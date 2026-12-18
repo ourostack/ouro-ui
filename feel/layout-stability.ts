@@ -17,6 +17,7 @@ interface LayoutDetail {
   physicalPosition?: number;
   /** For a cut focus ring: each clip around it, nearest first, with its box, overflow and transform. */
   clippers?: string[];
+  trace?: unknown;
 }
 
 interface LayoutResult {
@@ -1521,6 +1522,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
   let prevPrev: Snapshot | undefined;
   let previousAtMs = 0;
   let prevPrevAtMs = 0;
+  const history: { frame: number; atMs: number; boxes: Map<Element, Box>; moving: boolean; animated: boolean }[] = [];
   let active = true;
   let inputSinceSample = false;
   let discreteInputSinceSample = false;
@@ -1659,8 +1661,47 @@ function createWatch(hooks: Hooks): LayoutWatch {
       if (intendedReflow(element, move.dy, move.dx, move.dw, move.dh, beforeBox, afterBox)) continue;
       if ((phase !== "panel-toggle" && arrived(element, beforeBox, afterBox)) || (seenOnly && (!seen(beforeBox) && !seen(afterBox) || endUnseen(element, beforeBox, afterBox)))) continue;
       const valuePx = Math.max(Math.abs(move.dx), Math.abs(move.dy), Math.abs(move.dw), Math.abs(move.dh));
-      record({ measure, phase, element: move.element, measurement: "bounding-box", frame, atMs: Math.round(atMs), valuePx, before: beforeBox, after: afterBox }, element);
+      record({ measure, phase, element: move.element, measurement: "bounding-box", frame, atMs: Math.round(atMs), valuePx, before: beforeBox, after: afterBox, ...(measure === "panelToggleGeometryJumps" ? { trace: traceFor(element, hidden) } : {}) }, element);
     }
+  }
+
+  function traceFor(element: Element, hidden?: [Set<Element>, Set<Element>]): unknown {
+    const round = (n: number) => Math.round(n * 100) / 100;
+    const boxOf = (box?: Box) => box && { x: round(box.x), y: round(box.y), w: round(box.width), h: round(box.height) };
+    const chain: Element[] = [];
+    for (let node: Element | null = element; node && chain.length < 4; node = node.parentElement) chain.push(node);
+    const style = (node: Element) => {
+      const s = getComputedStyle(node);
+      return { transform: s.transform, rotate: s.rotate, scale: s.scale, translate: s.translate, transition: s.transitionProperty + " " + s.transitionDuration, animation: s.animationName + " " + s.animationDuration };
+    };
+    const animationsOf = (node: Element) => node.getAnimations().map((animation) => {
+      const effect = animation.effect;
+      const timing = effect?.getComputedTiming();
+      const keyframes = effect && "getKeyframes" in effect ? (effect as KeyframeEffect).getKeyframes() : [];
+      const pick = (frame: Record<string, unknown> | undefined) => frame && Object.fromEntries(Object.entries(frame).filter(([key]) => ["transform", "rotate", "scale", "translate", "opacity", "offset", "height", "width", "top", "left"].includes(key)));
+      return {
+        kind: animation.constructor.name,
+        name: (animation as CSSAnimation).animationName ?? (animation as CSSTransition).transitionProperty,
+        playState: animation.playState,
+        pending: animation.pending,
+        currentTime: animation.currentTime === null ? null : round(Number(animation.currentTime)),
+        progress: timing?.progress == null ? null : round(timing.progress),
+        delay: timing?.delay,
+        duration: timing?.duration,
+        direction: timing?.direction,
+        playbackRate: animation.playbackRate,
+        first: pick(keyframes[0] as Record<string, unknown>),
+        last: pick(keyframes[keyframes.length - 1] as Record<string, unknown>),
+      };
+    });
+    const samples = history.map((h) => ({ frame: h.frame, atMs: h.atMs, self: boxOf(h.boxes.get(element)), parent: boxOf(element.parentElement ? h.boxes.get(element.parentElement) : undefined), moving: h.moving, animated: h.animated }));
+    return {
+      chain: chain.map((node) => ({ id: describe(node), style: style(node), animations: animationsOf(node), layoutBox: (() => { const b = node.getBoundingClientRect(); return { x: round(b.x), y: round(b.y), w: round(b.width), h: round(b.height) }; })(), offset: node instanceof HTMLElement ? { left: node.offsetLeft, top: node.offsetTop, w: node.offsetWidth, h: node.offsetHeight } : null })),
+      samples,
+      hiddenBefore: hidden?.[0].has(element) ?? null,
+      hiddenAfter: hidden?.[1].has(element) ?? null,
+      intended: intended ? describe(intended) : null,
+    };
   }
 
   function recordCapsules(sample: Snapshot, atMs: number): void {
@@ -2488,6 +2529,8 @@ function createWatch(hooks: Hooks): LayoutWatch {
     recordEdgeEscapes(sample, atMs);
     pressSinceSample = false;
     discreteInputSinceSample = false;
+    history.push({ frame, atMs: Math.round(atMs), boxes: sample.boxes, moving: sample.moving.size > 0, animated: sample.animated.size > 0 });
+    if (history.length > 6) history.shift();
     prevPrev = previous;
     previous = sample;
     prevPrevAtMs = previousAtMs;
