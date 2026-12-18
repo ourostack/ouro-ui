@@ -29,11 +29,11 @@ jobs:
           node-version: 24
           cache: ""
       - run: pnpm i --frozen-lockfile
-      - name: Stray dump
+      - name: Sibling press test
         continue-on-error: true
         run: |
           set +e
-          node feel/motion.mts --engine chromium --fixtures --workers 1 --story feel-reach-fixture/FocusTipStray --out out > sweep.txt 2>&1
-          echo "== sweep exit $?"
-          node -e 'const r=require("./out/motion-report.json"); for (const a of r.attempts) { if (a.interaction!=="exercise") continue; console.log("##", a.motion, JSON.stringify({incomplete:a.incomplete, skipped:a.skipped})); for (const [n,c] of Object.entries(a.controls)) console.log("   ", n, JSON.stringify(c)); }'
+          node --test --test-name-pattern "waits for the tooltip a Tab" scripts/feel-motion-reach-lists.test.mjs > out.txt 2>&1
+          echo "== test exit $?"
+          grep -E "^ℹ (tests|pass|fail|duration)|^✖|AssertionError|FocusTip[A-Za-z]+ (normal|reduced)" out.txt | cut -c1-300 | head -20
           exit 0
