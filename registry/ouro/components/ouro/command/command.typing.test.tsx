@@ -45,6 +45,36 @@ describe("Command typing", () => {
     expect(visibility).not.toHaveBeenCalled();
   });
 
+  it("reads no computed style or visibility on Delete either", async () => {
+    await render(<Command title="Go to" open onOpenChange={() => {}} items={items} />);
+    await expect.poll(() => document.activeElement).toBe(input());
+    await userEvent.keyboard("pla");
+    await act(async () => input().setSelectionRange(0, 0));
+    const style = vi.spyOn(window, "getComputedStyle");
+    const visibility = vi.spyOn(Element.prototype, "checkVisibility");
+    await userEvent.keyboard("{Delete}");
+    expect(input().value).toBe("la");
+    expect(style).not.toHaveBeenCalled();
+    expect(visibility).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["a chord with Control", { ctrlKey: true }],
+    ["a chord with Meta", { metaKey: true }],
+    ["a chord with Alt", { altKey: true }],
+    ["a key pressed while an input method composes", { isComposing: true }],
+  ])("leaves %s to Base UI, which reads style or visibility for it", async (_name, init) => {
+    await render(<Command title="Go to" open onOpenChange={() => {}} items={items} />);
+    await expect.poll(() => document.activeElement).toBe(input());
+    await userEvent.keyboard("pla");
+    const style = vi.spyOn(window, "getComputedStyle");
+    const visibility = vi.spyOn(Element.prototype, "checkVisibility");
+    await act(async () => {
+      input().dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true, cancelable: true, ...init }));
+    });
+    expect(style.mock.calls.length + visibility.mock.calls.length).toBeGreaterThan(0);
+  });
+
   it("still moves the highlight with the arrow keys", async () => {
     await render(<Command title="Go to" open onOpenChange={() => {}} items={items} />);
     await expect.poll(() => document.activeElement).toBe(input());

@@ -860,7 +860,8 @@ export function Command(props: CommandProps): JSX.Element {
   // one, or, when it has gone, on the row now at its position rather than the first command.
   // Stryker disable next-line ObjectLiteral,StringLiteral: before any highlight, every start moves it to the first command, where autoHighlight puts it anyway.
   const held = useRef<{ value: string; query: string; index: number }>({ value: "", query: "", index: 0 });
-  const listNodeRef = useRef<HTMLElement | null>(null);
+  // Until the list mounts, and after it unmounts, a stand-in takes the offset write.
+  const listNodeRef = useRef<{ scrollTop: number }>({ scrollTop: 0 });
 
   const run = (item: CommandItem) => {
     keepFocus.current = item.restoreFocus === false || (item.navigates === true && item.restoreFocus !== true);
@@ -970,7 +971,7 @@ export function Command(props: CommandProps): JSX.Element {
       }}
       onValueChange={(next: string) => {
         // A new search starts at the top. The offset is set, never read: a read would measure layout on every key, and a scroll event arrives a frame late.
-        if (listNodeRef.current) listNodeRef.current.scrollTop = 0;
+        listNodeRef.current.scrollTop = 0;
         suppressListMetrics.current = true;
         queueMicrotask(() => {
           suppressListMetrics.current = false;
@@ -1500,7 +1501,7 @@ function CommandList({
   className: string;
   holding: boolean;
   snap: boolean;
-  listNodeRef: { current: HTMLElement | null };
+  listNodeRef: { current: { scrollTop: number } };
   suppressMetricsRef: { readonly current: boolean };
 }): JSX.Element {
   const filtered = Autocomplete.useFilteredItems() as readonly Group[];
@@ -1516,7 +1517,7 @@ function CommandList({
     const stopMetrics = guardUnscrolledListMetrics(node, suppressMetricsRef);
     return () => {
       stopMetrics();
-      listNodeRef.current = null;
+      listNodeRef.current = { scrollTop: 0 };
     };
   }, [listNodeRef, suppressMetricsRef]);
   // The list ends on a whole row, never through one or on a heading without its first row: its height is cut to the last bottom edge that fits. It is
