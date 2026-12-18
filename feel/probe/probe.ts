@@ -167,6 +167,8 @@ declare global {
 // The first app gate's definitions, under its names, so it reads the same numbers.
 // `jumps`: the reader's row moving 100 px or more in one frame, net of the input's own movement.
 // `shifts`: the same, 8 px or more. `blankFrames`: none of 5 points down the list falls in a row's box.
+/** The page's own `setTimeout`, taken before `watchTimers` can wrap it, for the probe's own waits. */
+const nativeSetTimeout: typeof setTimeout = typeof window === "undefined" ? setTimeout : window.setTimeout.bind(window);
 const JUMP_PX = 100;
 const SHIFT_PX = 8;
 const BLANK_PROBES = 5;
@@ -1000,11 +1002,10 @@ function install(): OuroFeel {
     watchTimers() {
       if (timersWatched) return;
       timersWatched = true;
-      const native = window.setTimeout.bind(window);
       window.setTimeout = ((handler: TimerHandler, timeout?: number, ...args: unknown[]) => {
-        if (typeof handler !== "function") return native(handler, timeout, ...args);
+        if (typeof handler !== "function") return nativeSetTimeout(handler, timeout, ...args);
         const set = performance.now();
-        return native((...given: unknown[]) => {
+        return nativeSetTimeout((...given: unknown[]) => {
           motionWatch?.timerFired(set);
           handler(...given);
         }, timeout, ...args);
@@ -1108,7 +1109,7 @@ async function bridge(feel: OuroFeel, base: string): Promise<void> {
       const response = await fetch(new URL("next", base), { cache: "no-store" });
       if (response.status === 204) {
         const waited = performance.now() - asked;
-        if (waited < POLL_FLOOR_MS) await new Promise((resume) => setTimeout(resume, POLL_FLOOR_MS - waited));
+        if (waited < POLL_FLOOR_MS) await new Promise((resume) => nativeSetTimeout(resume, POLL_FLOOR_MS - waited));
         continue;
       }
       if (!response.ok) return;

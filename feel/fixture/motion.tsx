@@ -36,7 +36,9 @@ const frame = () => new Promise<number>((done) => requestAnimationFrame(done));
 // A story that declares `ouroCheck.holdIntervals` moves on an interval for as long as it shows (RouteProgress's trickle).
 // Its intervals run while the sweep interacts, and are held once it waits for the story to rest, as Ouro check holds them.
 let holding = false;
-// The story's own timers, so a change a story timed itself that lands as the sweep hovers is not put down to the hover.
+// The story's own timers, so a change a story timed itself that lands as the sweep hovers is not put down to the hover; the
+// sweep's own waits keep the timer taken before.
+const setTimeoutNative = window.setTimeout.bind(window);
 window.ouroFeel?.watchTimers();
 const setIntervalNative = window.setInterval.bind(window);
 window.setInterval = ((handler: TimerHandler, timeout?: number, ...args: unknown[]) =>
@@ -694,7 +696,7 @@ async function render(name: string): Promise<string | undefined> {
   try {
     // A play function that never finishes is reported, rather than holding the story to its timeout.
     const deadline = story.playDeadlineMs ?? PLAY_DEADLINE_MS;
-    const late = new Promise<"late">((resolve) => setTimeout(() => resolve("late"), deadline));
+    const late = new Promise<"late">((resolve) => setTimeoutNative(() => resolve("late"), deadline));
     if (await Promise.race([story.play({ canvasElement: host }), late]) === "late") return `the play function did not finish in ${deadline / 1000} s`;
   } catch (error) {
     return String(error);
@@ -707,7 +709,7 @@ async function render(name: string): Promise<string | undefined> {
 async function settleRunning(): Promise<boolean> {
   const moving = document.getAnimations().filter((animation) => animation.effect?.getComputedTiming().iterations !== Infinity && animation.playState === "running");
   if (moving.length === 0) return false;
-  await Promise.race([Promise.all(moving.map((animation) => animation.finished.catch(() => {}))), new Promise((done) => setTimeout(done, 1500))]);
+  await Promise.race([Promise.all(moving.map((animation) => animation.finished.catch(() => {}))), new Promise((done) => setTimeoutNative(done, 1500))]);
   return true;
 }
 
