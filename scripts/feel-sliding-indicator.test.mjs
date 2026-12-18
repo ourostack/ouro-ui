@@ -325,6 +325,18 @@ for (const scale of SCALES) {
       );
       assert.equal(result.findings[0]?.kind, "unsettled", JSON.stringify(result));
     });
+    test(`a slide that finished on target is not unsettled because a colour animation outlasts it at ${scale}x`, async () => {
+      const { result } = await runIndicatorFixture(
+        "clean-colour-outlasts-slide",
+        scale,
+        tabsShell({
+          transitionCss: "transition: transform 200ms ease-out, width 200ms ease-out, background-color 4000ms linear;",
+          onClickJs: "place(tab, true); ind.style.backgroundColor = '#dbeafe';",
+        }),
+        { clickDelayMs: 100 },
+      );
+      assert.equal(result.findings.length, 0, JSON.stringify(result));
+    });
     test(`layout movement before the click does not end the observation early at ${scale}x`, async () => {
       const { result } = await runIndicatorFixture(
         "bad-pre-click-shift",

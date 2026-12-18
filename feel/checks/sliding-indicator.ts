@@ -371,7 +371,7 @@ export function judgeSlidingIndicator(
         kind: "unsettled",
         measurements: {
           tailMovePx: round2(tailMove),
-          animationRunningAtEnd: stillRunning,
+          animationRunningAtEnd: stillRunning ? 1 : 0,
           maxSettleErrorPx: round2(maxSettleErr),
           lastFrame: last.frame,
           lastAtMs: round2(last.atMs),
@@ -584,7 +584,23 @@ export async function probeSlidingIndicatorOnPage(
             el && typeof el.getAnimations === "function"
               ? el.getAnimations().some((anim) => anim.playState === "running")
               : false;
-          frameSample.running = running;
+          // Only motion that can move or resize the box counts as the slide still running; a colour or opacity animation may outlast it.
+          const boxMotionRunning =
+            el && typeof el.getAnimations === "function"
+              ? el.getAnimations().some((anim) => {
+                  if (anim.playState !== "running") return false;
+                  const names: string[] = [];
+                  const transitionProperty = (anim as { transitionProperty?: unknown }).transitionProperty;
+                  if (typeof transitionProperty === "string") names.push(transitionProperty);
+                  const effect = anim.effect as { getKeyframes?: () => object[] } | null;
+                  const keyframes = effect && typeof effect.getKeyframes === "function" ? effect.getKeyframes() : [];
+                  for (const keyframe of keyframes) for (const key of Object.keys(keyframe)) names.push(key);
+                  return names.some((name) =>
+                    /^(transform|translate|scale|rotate|offset.*|inset.*|left|right|top|bottom|width|height|min-?width|max-?width|margin.*|padding.*|border.*width|borderWidth.*)$/i.test(name),
+                  );
+                })
+              : false;
+          frameSample.running = boxMotionRunning;
           if ((movedOnce && !running && stillCount >= 3 && now - inputAt >= 80) || now - inputAt >= maxMs) {
             finish();
             return;
