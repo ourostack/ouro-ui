@@ -3173,9 +3173,6 @@ export function MessageList(props: MessageListProps): JSX.Element {
   // Whether widen() is starting a bounded per-frame overscan expansion, and whether active drip slices belong to it.
   // Stryker disable next-line BooleanLiteral: initial value only matters before wide.current becomes true; widen() always sets chunked.current = true when setting wide.current = true.
   const chunked = useRef(false);
-  // A frame callback's time is on the document timeline, so a frame is compared with a time read there, which a page's own
-  // clock (a test's, a tool's) cannot move past every frame.
-  const frameClock = () => Number(document.timeline.currentTime ?? performance.now());
   // Stryker disable next-line BooleanLiteral: widen() always sets widenSlice.current = true before adding widen keys to exposed, and reader scrolls always reset it to false before adding scroll-exposed keys.
   const widenSlice = useRef(false);
   const widening = useRef<{ frame: number; timer?: ReturnType<typeof setTimeout> } | null>(null);
@@ -3233,7 +3230,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
   const drip = () => {
     // Keep one request through its frame, task and commit, so a second cannot spend the same chunk.
     if (dripping.current !== null) return;
-    const pending: Drip = { frame: 0, after: frameClock() };
+    const pending: Drip = { frame: 0, after: performance.now() };
     dripping.current = pending;
     const frame = (time: number) => {
       // If the previous band has not committed in this frame, its commit will ask for a new frame.
@@ -3745,7 +3742,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
         }
       } else if (farJump.current) {
         farJump.current = false;
-        widen(frameClock());
+        widen(performance.now());
       }
       } finally {
         // Rows still waiting to draw (the frame and task that widen the band, or a slice that drips in) mark the scroller, so a

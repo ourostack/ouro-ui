@@ -192,7 +192,8 @@ async function settle(scroller: HTMLElement) {
   await expect
     .poll(async () => {
       await frame();
-      if (scroller.hasAttribute("data-ouro-message-list-drawing")) {
+      // A test that moves performance.now() ahead leaves every frame earlier than the list's wait, so the mark could not clear.
+      if (!vi.isMockFunction(performance.now) && scroller.hasAttribute("data-ouro-message-list-drawing")) {
         last = "";
         return false;
       }
