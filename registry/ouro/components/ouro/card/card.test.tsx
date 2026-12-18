@@ -851,6 +851,17 @@ describe("Card with href, zoomMedia and revealDescription", () => {
     await settled(picture, () => getComputedStyle(picture).scale).toBe("none");
   });
 
+  it("follows a hover over the fast duration, as a control people hover again and again should: the zoom, the rise and the fade", async () => {
+    const fast = getComputedStyle(document.documentElement).getPropertyValue("--ouro-duration-fast").trim();
+    const seconds = `${parseFloat(fast) / 1000}s`;
+    const { card } = await render(tile({ zoomMedia: true, revealDescription: "rise" }));
+    const durations = (element: Element) => [...new Set(getComputedStyle(element).transitionDuration.split(", "))];
+    expect(durations(card.querySelector("[data-picture]")!)).toEqual([seconds]);
+    expect(durations(card.querySelector('[data-card-reveal="rise"]')!)).toEqual([seconds]);
+    const faded = await render(tile({ revealDescription: true }));
+    expect(durations(faded.card.querySelector('[data-card-reveal=""]')!)).toEqual([seconds]);
+  });
+
   it("hides a revealDescription card's description only where the pointer can hover, so a stylus that cannot still sees it", () => {
     const conditions = hidingConditions(CSS.escape("group/card"));
     expect(conditions).not.toEqual([]);

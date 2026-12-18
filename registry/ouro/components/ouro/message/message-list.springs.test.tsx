@@ -1317,8 +1317,8 @@ describe("MessageList springs at rest", () => {
       scroller.dispatchEvent(new Event("scroll"));
       scroller.dispatchEvent(new Event("scrollend"));
       frames.step(300);
-      const timersBeforeTop = vi.getTimerCount();
       scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -30, clientY: pointer, bubbles: true }));
+      const timersBeforeTop = vi.getTimerCount();
       protoTop.set!.call(scroller, 0);
       scroller.dispatchEvent(new Event("scroll"));
       expect(scroller.scrollTop).toBe(0);

@@ -1034,6 +1034,30 @@ describe("Composer quote", () => {
     }
   });
 
+  it("draws a quote that arrives with a conversation switch at once, and still fades one added within a conversation", async () => {
+    await commands.emulateMedia({ reducedMotion: "no-preference" });
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    try {
+      const quote = () => host.querySelector<HTMLElement>("[data-ouro-composer-quote]")!;
+      const fades = () => quote().getAnimations().some((a) => a instanceof CSSTransition && a.transitionProperty === "opacity");
+      const show = (conversation: string, quoted: boolean) =>
+        flushSync(() => root.render(<Composer label="Reply" conversation={conversation} quote={quoted ? quoteOf() : undefined} onSend={() => {}} />));
+      show("a", false);
+      show("b", true);
+      expect(getComputedStyle(quote()).opacity).toBe("1");
+      expect(fades()).toBe(false);
+      show("b", false);
+      show("b", true);
+      expect(fades()).toBe(true);
+    } finally {
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      root.unmount();
+      host.remove();
+    }
+  });
+
   it("shows the quote inside the frame above the text: a bar, the author in semibold and the excerpt on one line, cut with an ellipsis", async () => {
     const { frame, textarea, quote } = await render(<Composer label="Reply to Ana" quote={quoteOf()} onSend={() => {}} />);
     expect(frame.contains(quote)).toBe(true);

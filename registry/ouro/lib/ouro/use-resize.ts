@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useLayoutEffect, useRef, useState, type HTMLAttributes, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type HTMLAttributes, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 
 /** What a resizable edge reads about its box when it needs to know, in px. */
 export interface ResizeRange {
@@ -79,8 +79,10 @@ export function useResize({ label, read, onResize, onPull, grow = "up" }: Resize
     latest.current = { read, onResize, onPull };
   });
   const refresh = useCallback(() => setValues(latest.current.read()), []);
-  // The edge says its values from the start, and again each time it takes focus and each time it moves the box.
-  useLayoutEffect(refresh, [refresh]);
+  // The edge says its values from the start, and again each time it takes focus and each time it moves the box. The first read
+  // waits for the passive effects: a box around the edge attaches its ref only after the edge's own layout effects have run.
+  // Stryker disable next-line ArrayDeclaration: refresh never changes, so its list runs the effect once, as an empty one does
+  useEffect(refresh, [refresh]);
   const land = (px: number, settled: boolean) => {
     latest.current.onResize(px, settled);
     if (settled) refresh();

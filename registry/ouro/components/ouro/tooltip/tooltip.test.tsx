@@ -553,12 +553,13 @@ describe("Tooltip", () => {
     }
   });
 
-  it("fades without scaling under reduced motion", async () => {
+  it("fades without scaling under reduced motion, over the fast duration as it does with motion", async () => {
     await commands.emulateMedia({ reducedMotion: "reduce" });
     await renderTooltip();
     await userEvent.hover(trigger());
     const element = await shown();
     expect(getComputedStyle(element).transitionProperty).toBe("opacity");
+    expect(getComputedStyle(element).transitionDuration).toBe(`${parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--ouro-duration-fast")) / 1000}s`);
   });
 
   it("closes on a click, and stays closed while its trigger's menu is open", async () => {

@@ -33,7 +33,7 @@ export interface CardOwnProps {
   description?: ReactNode;
   /**
    * With `href` and `media`: the media's pictures (`img` and `video`) grow by 3% while the pointer
-   * rests on the card or keyboard focus is in it, over `--ouro-duration-base` on
+   * rests on the card or keyboard focus is in it, over `--ouro-duration-fast` on
    * `--ouro-ease-out`, inside the media's frame, so the card's shape and size never change. With
    * reduced motion they hold still. Nothing fades.
    * @claim "the media's pictures (`img` and `video`)" registry/ouro/components/ouro/card/card.test.tsx verify:testExists(registry/ouro/components/ouro/card/card.test.tsx::Card with href, zoomMedia and revealDescription > grows the media's picture 3% inside its frame while the pointer rests on the card or keyboard focus is in it, and not with reduced motion)
@@ -195,16 +195,16 @@ const riseFocusRing =
   "after:pointer-events-none after:absolute after:inset-0 after:z-20 after:rounded-[inherit] after:[corner-shape:inherit] " +
   "after:[outline:inherit] after:[outline-offset:inherit]";
 
-// zoomMedia and revealDescription follow the card's hover with a mouse and keyboard focus anywhere in it.
+// zoomMedia and revealDescription follow the card's hover with a mouse and keyboard focus anywhere in it, over the fast
+// duration, as a control people hover again and again should.
 // Only pictures grow: a control over the media keeps its place above the card's link.
 const zoomMediaClass =
-  "motion-safe:[&_:is(img,video)]:transition-transform motion-safe:[&_:is(img,video)]:duration-(--ouro-duration-base) motion-safe:[&_:is(img,video)]:ease-(--ouro-ease-out) " +
+  "motion-safe:[&_:is(img,video)]:transition-transform motion-safe:[&_:is(img,video)]:duration-(--ouro-duration-fast) motion-safe:[&_:is(img,video)]:ease-(--ouro-ease-out) " +
   "motion-safe:[&_:is(img,video)]:scale-[calc(1+0.03*var(--ouro-card-fv,0))] motion-safe:pointer-fine:group-hover/card:[&_:is(img,video)]:scale-[1.03]";
 // The rising description: no room until the card is hovered with a mouse or focus is in it, then it
 // opens from nothing, and the body it is in, anchored to the media's bottom, grows up over the media.
 const riseClass =
-  "grid grid-rows-[1fr] transition-[grid-template-rows,opacity] duration-(--ouro-duration-base) ease-(--ouro-ease-out) " +
-  "motion-reduce:transition-opacity motion-reduce:duration-(--ouro-duration-fast) " +
+  "grid grid-rows-[1fr] transition-[grid-template-rows,opacity] duration-(--ouro-duration-fast) ease-(--ouro-ease-out) motion-reduce:transition-opacity " +
   "pointer-fine:[@media(hover:hover)]:not-group-hover/card:[grid-template-rows:var(--ouro-card-rise,0fr)] " +
   "pointer-fine:[@media(hover:hover)]:not-group-hover/card:[opacity:var(--ouro-card-fv,0)]";
 // The band a rising title lies on: the card's surface as glass over the media, so the picture reads through it, and
@@ -223,7 +223,7 @@ const riseGlassClass =
   "contrast-more:bg-(--card,var(--background)) contrast-more:backdrop-filter-none contrast-more:border-t contrast-more:border-solid contrast-more:border-foreground " +
   "forced-colors:bg-[Canvas] forced-colors:backdrop-filter-none forced-colors:border-t forced-colors:border-solid";
 const revealClass =
-  "transition-opacity duration-(--ouro-duration-base) ease-(--ouro-ease-out) motion-reduce:duration-(--ouro-duration-fast) " +
+  "transition-opacity duration-(--ouro-duration-fast) ease-(--ouro-ease-out) " +
   "pointer-fine:[@media(hover:hover)]:not-group-hover/card:[opacity:var(--ouro-card-fv,0)]";
 
 // Below the breakpoint the header's action drops under the title, at the start.
