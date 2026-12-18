@@ -418,6 +418,7 @@ describe("AgentChange", () => {
       const inner = () => document.querySelector<HTMLElement>('[data-slot="agent-change-fold-inner"]');
       expect(fold()?.getAttribute("data-leaving")).toBeNull();
       expect(inner()?.getAttribute("data-leaving")).toBeNull();
+      expect(getComputedStyle(inner()!).overflow).toBe("visible");
 
       await view.rerender(
         <OuroProvider motion="full">
@@ -426,6 +427,7 @@ describe("AgentChange", () => {
       );
       expect(fold()?.getAttribute("data-leaving")).toBe("");
       expect(inner()?.getAttribute("data-leaving")).toBe("");
+      expect(getComputedStyle(inner()!).overflow).toBe("hidden");
       expect(vi.getTimerCount()).toBe(1);
 
       await view.rerender(

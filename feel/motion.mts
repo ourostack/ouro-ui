@@ -24,7 +24,7 @@ type Landing = { landed: boolean; wentTo?: string };
 /** Whether a hover reached its control, and if not, where it went and whether the control moved off the point. */
 type Hovered = Landing & { moved?: boolean; gone?: boolean };
 type Pressed = Landing & { present: boolean; under: boolean; cover?: string; hiddenBy?: string; movedTo?: { x: number; y: number }; expanded: string | null; haspopup?: boolean; selected: string | null; targets: Target[] };
-type Step = { target: string; moved?: string; selected?: string | null; key?: string };
+type Step = { target: string; shifted?: { path: string; revealed: Set<string> }; selected?: string | null; key?: string };
 /** A control's structural path without copy suffixes or sibling indices, to match a control shifted by an unplayed sibling on reset. */
 const shapeOf = (name: string) => name.replace(/~\d+$/, "").replace(/:\d+(?=(?:>|⇢|$))/g, "");
 type Located = Target & { x: number; y: number; axis: "x" | "y"; reachable: boolean; concealed?: boolean; focused: boolean; focusedOn?: string; blocked?: string; absent?: string; unjudged?: string };
@@ -828,18 +828,28 @@ for (const engine of engines) {
               // A notice above a trigger can disappear before it opens its popup. On reset the notice is back.
               // Follow only that trigger's observed move, keeping the entire path inside its popup, including the option index.
               const step = ancestors.at(-1);
-              if (step?.moved && target.startsWith(`${step.moved}⇢`)) {
+              if (step?.shifted && step.shifted.revealed.has(target)) {
+                const { path, revealed } = step.shifted;
                 const openers = beforeLast.filter((item) => item.target === step.target && !item.undrawn);
                 if (openers.length !== 1) throw new Error("The popup opener was not uniquely identifiable on reset.");
-                const fresh = (openers[0]!.moved ?? step.target) + target.slice(step.moved.length);
-                if (fresh !== target) {
+                const current = openers[0]!.moved ?? step.target;
+                if (current !== path) {
+                  const fresh = current + target.slice(path.length);
                   await call(service, "appears", fresh);
                   const shown = await look();
-                  if (beforeLast.some((item) => item.target === fresh) || shown.some((item) => item.target === target) ||
-                      shown.filter((item) => item.target === fresh && !item.undrawn).length !== 1) {
-                    throw new Error(`The same opener did not reveal a unique match for ${fresh} on reset.`);
+                  // Restore the names of its other known choices too, or Tab discovers them again as new controls.
+                  const matches = new Map<string, string>();
+                  for (const item of shown) {
+                    if (item.undrawn || !item.target.startsWith(`${current}⇢`)) continue;
+                    const original = path + item.target.slice(current.length);
+                    if (!revealed.has(original)) continue;
+                    if (matches.has(original) || beforeLast.some((old) => old.target === item.target) || shown.some((other) => other.target === original)) {
+                      throw new Error(`The same opener did not reveal a unique match for ${item.target} on reset.`);
+                    }
+                    matches.set(original, item.target);
                   }
-                  await call(service, "alias", target, fresh);
+                  if (!matches.has(target)) throw new Error(`The same opener did not reveal ${fresh} on reset.`);
+                  for (const [original, name] of matches) await call(service, "alias", original, name);
                 }
               }
               let found = await call<Located | undefined>(service, "locate", target, focus, rest, opened);
@@ -1074,7 +1084,8 @@ for (const engine of engines) {
                       attempt.incomplete.push(`${target.target}: opened its popup, which showed no control`);
                     }
                     const moved = hovered.find((item) => item.target === target.target)?.moved;
-                    const opener: Step = moved ? { target: target.target, moved } : { target: target.target };
+                    const opener: Step = { target: target.target };
+                    if (moved) opener.shifted = { path: moved, revealed: new Set(revealed.map((item) => item.target).filter((name) => name.startsWith(`${moved}⇢`))) };
                     if (state.selected === null) {
                       await visit(revealed, [...ancestors, opener]);
                     } else {

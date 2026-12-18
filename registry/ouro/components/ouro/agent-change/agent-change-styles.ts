@@ -1,4 +1,4 @@
-export { actionsClass, changeClass, foldClass, foldInnerClass, defaultAgentChangeLabels, lineClass, reasonClass, receiptClass, targetClass };
+export { actionsClass, changeClass, foldClass, foldInnerClass, defaultAgentChangeLabels, highlightClass, lineClass, reasonClass, receiptClass, targetClass };
 export type { AgentChangeLabels };
 
 // Words and class strings for AgentChange, apart from the component so its file exports only components (React Fast
@@ -23,10 +23,13 @@ const defaultAgentChangeLabels: Required<AgentChangeLabels> = { dismiss: "Dismis
 const changeClass = "grid min-w-0";
 
 /** The receipt's fold: a one-row grid whose row shrinks to nothing when the receipt is dismissed. @internal */
-const foldClass = "grid min-w-0 grid-rows-[1fr] data-[leaving]:grid-rows-[0fr] data-[leaving]:opacity-0 data-[leaving]:transition-[grid-template-rows,opacity] data-[leaving]:duration-(--ouro-duration-base) data-[leaving]:ease-(--ouro-ease-out)";
+const foldClass = {
+  open: "grid min-w-0 grid-rows-[1fr]",
+  leaving: "grid min-w-0 grid-rows-[0fr] opacity-0 transition-[grid-template-rows,opacity] duration-(--ouro-duration-base) ease-(--ouro-ease-out)",
+};
 
 /** The row inside the fold, which carries the space under the receipt so it folds away with it. @internal */
-const foldInnerClass = "min-h-0 min-w-0 pb-2 data-[leaving]:overflow-hidden";
+const foldInnerClass = "min-h-0 min-w-0 pb-2";
 
 /** The receipt: its text, with its buttons beside it on a wide pane and under it in a narrower pane. @internal */
 const receiptClass =
@@ -53,6 +56,9 @@ const actionsClass = "flex flex-wrap items-center gap-1 @max-sm:-ms-3 @max-sm:sm
 const targetClass =
   "relative -mx-2 -my-1 min-w-0 rounded-[0.25rem] " +
   "[corner-shape:var(--ouro-control-corner-shape,var(--ouro-corner-shape))] px-2 py-1 " +
-  "data-[highlighted]:bg-primary/10 dark:data-[highlighted]:bg-primary/20 data-[highlighted]:[--ouro-target-muted:color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))] data-[highlighted]:[&>*]:[--muted-foreground:var(--ouro-target-muted)] " +
-  "data-[faded]:bg-transparent! data-[faded]:[transition:background-color_1800ms_var(--ouro-ease-out)] " +
-  "forced-colors:data-[highlighted]:outline forced-colors:data-[highlighted]:outline-1 forced-colors:data-[highlighted]:outline-[Highlight]";
+  "data-[faded]:bg-transparent! data-[faded]:[transition:background-color_1800ms_var(--ouro-ease-out)]";
+
+/** @internal */
+const highlightClass =
+  "bg-primary/10 dark:bg-primary/20 [--ouro-target-muted:color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))] [&>*]:[--muted-foreground:var(--ouro-target-muted)] " +
+  "forced-colors:outline forced-colors:outline-1 forced-colors:outline-[Highlight]";

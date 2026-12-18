@@ -159,9 +159,10 @@ test("the motion sweep follows a shifted popup opener but never credits a differ
       const shifted = attempt(story, "exercise", motion);
       assert.ok(shifted.actions.reset > 0, JSON.stringify(shifted.actions));
       assert.deepEqual(shifted.incomplete, [], `${story} ${motion}: ${JSON.stringify(shifted.incomplete)}`);
+      assert.ok(!Object.keys(shifted.controls).some((name) => name.includes("button:1⇢div>button:")), JSON.stringify(shifted.controls));
       assert.equal(choices(shifted).length, 2, JSON.stringify(shifted.controls));
       for (const [, counts] of choices(shifted)) {
-        assert.deepEqual([counts.hover, counts.click, counts.Tab, counts.ArrowDown, counts.Enter, counts.Space], [2, 1, 1, 1, 1, 1]);
+        assert.deepEqual(counts, { hover: 2, click: 1, Tab: 1, ArrowUp: 1, ArrowDown: 1, ArrowLeft: 1, ArrowRight: 1, Enter: 1, Space: 1 });
       }
     }
     const wrong = attempt("OtherOpener", "exercise", motion);

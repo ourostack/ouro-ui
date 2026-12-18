@@ -8,6 +8,7 @@ import {
   foldClass,
   foldInnerClass,
   defaultAgentChangeLabels,
+  highlightClass,
   lineClass,
   reasonClass,
   receiptClass,
@@ -235,8 +236,8 @@ export function AgentChange(props: AgentChangeProps): JSX.Element {
   return (
     <div ref={ref} data-ouro="agent-change" data-slot="agent-change" className={cn(changeClass, className)}>
       {shown === null ? null : (
-        <div data-slot="agent-change-fold" data-leaving={change === null ? "" : undefined} inert={change === null} className={foldClass}>
-        <div data-slot="agent-change-fold-inner" data-leaving={change === null ? "" : undefined} className={foldInnerClass}>
+        <div data-slot="agent-change-fold" data-leaving={change === null ? "" : undefined} inert={change === null} className={change === null ? foldClass.leaving : foldClass.open}>
+        <div data-slot="agent-change-fold-inner" data-leaving={change === null ? "" : undefined} className={cn(foldInnerClass, change === null && "overflow-hidden")}>
         <div ref={handoff} data-slot="agent-change-receipt" className={receiptClass}>
           <p data-slot="agent-change-text" className={lineClass}>
             {replaying ? (
@@ -413,7 +414,7 @@ export function AgentChangeTarget<T>(props: AgentChangeTargetProps<T>): JSX.Elem
       data-ouro-allow="near-miss"
       data-ouro-allow-why="The row's fading wash is a highlight behind a setting, not a surface standing apart from its neighbours."
       data-highlighted={highlighted ? "" : undefined}
-      className={cn(targetClass, className)}
+      className={cn(targetClass, highlighted && highlightClass, className)}
       onPointerDownCapture={finish}
       onKeyDownCapture={finish}
       onFocusCapture={finish}
