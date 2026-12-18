@@ -2345,6 +2345,22 @@ describe("Composer expanded motion", () => {
     await moves[0]!.playing;
   });
 
+  it("holds the content's easing at its start for the frames the clip waits, then plays it with the clip", async () => {
+    const { root } = await render(<Composer label="Reply" defaultExpanded toolbar={<span>Tools</span>} defaultValue={threeLines} onSend={() => {}} />);
+    const frame = frameOf(root);
+    const easings = () => [...frame.children].flatMap((child) => child.getAnimations()).filter((animation) => animation instanceof CSSTransition);
+    const release = holdFrames();
+    try {
+      await act(async () => expandButton()!.click());
+      expect(easings().length).toBeGreaterThan(0);
+      expect(easings().map((animation) => [animation.playState, animation.currentTime])).toEqual(easings().map(() => ["paused", 0]));
+    } finally {
+      release();
+    }
+    await expect.poll(() => easings().map((animation) => animation.playState)).toEqual(easings().map(() => "running"));
+    await expect.poll(() => frame.hasAttribute("data-ouro-moving")).toBe(false);
+  });
+
   it("puts the text where it rests at once when motion is reduced, both ways, with no frame between", async () => {
     const { root, textarea } = await render(<Composer label="Reply" defaultExpanded toolbar={<span>Tools</span>} defaultValue={threeLines} onSend={() => {}} />);
     const frame = frameOf(root);
