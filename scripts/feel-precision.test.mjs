@@ -1300,6 +1300,19 @@ test("settle jumps: an element that carries data-ouro-settling is watched with n
           if (mode === "preceding") {
             await new Promise((done) => requestAnimationFrame(() => { for (const end = performance.now() + 120; performance.now() < end;); done(); }));
           }
+          if (mode === "merged") {
+            // Two reads of at least 40ms each, both scrolling, so the probe merges them into one step of two reads.
+            document.body.style.height = "3000px";
+            for (const [to, top] of [[20, 10], [40, 20]]) {
+              await new Promise((done) => requestAnimationFrame(() => {
+                for (const end = performance.now() + 40; performance.now() < end;);
+                item.style.transform = `translateX(${to}px)`;
+                window.scrollTo(0, top);
+                done();
+              }));
+            }
+            item.removeAttribute("data-ouro-settling");
+          }
           await new Promise((done) => requestAnimationFrame(() => {
             // A long frame: the jump lands in a frame that could have held most of a real spring.
             if (mode === "long") for (const end = performance.now() + 120; performance.now() < end;);
@@ -1319,11 +1332,16 @@ test("settle jumps: an element that carries data-ouro-settling is watched with n
       assert.match(jumped.motionDetails.find((d) => d.measure === "motionSettleJumps").detail, /^settled 40\.0px with 40\.0px \(100%\) in one \d+ms frame, over 1 moving step$/, engine.name());
       const preceding = await run("preceding");
       assert.equal(preceding.measures.motionSettleJumps, undefined, engine.name());
-      assert.match(preceding.unmeasured.motionSettleJumps, /step 1 of 1(, onto the release)?: 40\.0px of 40\.0px, read over \d+ms across 1 read, up to (1[0-9]{2})ms between two reads\)$/, `${engine.name()} a long frame before the step shows as the longest gap, not as the step's own read`);
+      assert.match(preceding.unmeasured.motionSettleJumps, /step 1 of 1(, onto the release)?: 40\.0px of 40\.0px, read over \d+ms across 1 read, within a window of up to \d+ms: the gap before its reads or its reads combined\)$/, `${engine.name()} a long frame before the step widens its window, not its own read`);
+      const merged = await run("merged");
+      assert.equal(merged.measures.motionSettleJumps, undefined, engine.name());
+      const [, readMs, reads, windowMs] = merged.unmeasured.motionSettleJumps.match(/read over (\d+)ms across (\d+) reads, within a window of up to (\d+)ms/);
+      assert.equal(reads, "2", `${engine.name()} the two scrolling reads are one step`);
+      assert.ok(Number(windowMs) >= Number(readMs), `${engine.name()} the window covers the combined reads`);
       const long = await run("long");
       assert.equal(long.measures.motionSettleJumps, undefined, engine.name());
-      assert.match(long.unmeasured.motionSettleJumps, /in a \d+ms frame, which could hold most of a real spring/, engine.name());
-      assert.match(long.unmeasured.motionSettleJumps, /real spring \(html > body:nth-child\(\d+\) > [^,]*, step 1 of 1(, onto the release)?: 40\.0px of 40\.0px, read over \d+ms across 1 read, up to \d+ms between two reads\)$/, `${engine.name()} keeps the settling element's place, step, distance and read timing, with no id`);
+      assert.match(long.unmeasured.motionSettleJumps, /within a window of up to \d+ms, which could hold most of a real spring/, engine.name());
+      assert.match(long.unmeasured.motionSettleJumps, /real spring \(html > body:nth-child\(\d+\) > [^,]*, step 1 of 1(, onto the release)?: 40\.0px of 40\.0px, read over \d+ms across 1 read, within a window of up to \d+ms: the gap before its reads or its reads combined\)$/, `${engine.name()} keeps the settling element's place, step, distance and read timing, with no id`);
       await page.close();
     } finally {
       await browser.close();

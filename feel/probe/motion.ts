@@ -335,17 +335,17 @@ export function createMotionProbe(options: MotionOptions) {
       }
       const longIndex = settle.steps.findIndex((step, index) => index > 0 && step.wait > SETTLE_LONG_FRAME_MS);
       const longFrame = longIndex >= 0;
-      // What a blind report keeps of the step: where it fell, how far it moved, the time its reads cover, and the longest
-      // gap between two of them.
+      // What a blind report keeps of the step: where it fell, how far it moved, the time its reads cover, and the window it
+      // could have been drawn in (the longest gap before it, or its combined reads).
       const blind = (at: number) => {
         const step = settle.steps[at]!;
-        return ` (${shape(element)}, step ${at + 1} of ${settle.steps.length}${step.release ? ", onto the release" : ""}: ${step.px.toFixed(1)}px of ${path.toFixed(1)}px, read over ${Math.round(step.ms)}ms across ${step.span} read${step.span === 1 ? "" : "s"}, up to ${Math.round(step.wait)}ms between two reads)`;
+        return ` (${shape(element)}, step ${at + 1} of ${settle.steps.length}${step.release ? ", onto the release" : ""}: ${step.px.toFixed(1)}px of ${path.toFixed(1)}px, read over ${Math.round(step.ms)}ms across ${step.span} read${step.span === 1 ? "" : "s"}, within a window of up to ${Math.round(step.wait)}ms: the gap before its reads or its reads combined)`;
       };
       if (largest.px / span(largest) / path >= SETTLE_JUMP_SHARE) {
-        if (largest.wait > SETTLE_LONG_FRAME_MS) unmeasured.motionSettleJumps ??= `a settle covered most of its distance in a ${Math.round(largest.wait)}ms frame, which could hold most of a real spring${blind(settle.steps.indexOf(largest))}`;
+        if (largest.wait > SETTLE_LONG_FRAME_MS) unmeasured.motionSettleJumps ??= `a settle covered most of its distance within a window of up to ${Math.round(largest.wait)}ms, which could hold most of a real spring${blind(settle.steps.indexOf(largest))}`;
         else notes.push(`settled ${path.toFixed(1)}px with ${largest.px.toFixed(1)}px (${Math.round((largest.px / path) * 100)}%) in ${largest.release ? "one step onto the release" : largest.span > 1 ? `two frames, ${Math.round(largest.ms)}ms` : `one ${Math.round(largest.ms)}ms frame`}, over ${frames} moving step${frames === 1 ? "" : "s"}`);
       } else if (hurriedMs < SETTLE_HURRY_MS) {
-        if (longFrame) unmeasured.motionSettleJumps ??= `a settle covered 95% of its distance across a frame over ${SETTLE_LONG_FRAME_MS}ms, which could hide a real spring's time${blind(longIndex)}`;
+        if (longFrame) unmeasured.motionSettleJumps ??= `a settle covered 95% of its distance across a window of over ${SETTLE_LONG_FRAME_MS}ms, which could hide a real spring's time${blind(longIndex)}`;
         else notes.push(`settled ${path.toFixed(1)}px, 95% of it in ${Math.round(hurriedMs)}ms, under the ${Math.round(SETTLE_HURRY_MS)}ms a settle as quick as Ouro's stiffest spring takes (steps, as px/ms/px scrolled: ${settle.steps.map((step) => `${step.px.toFixed(1)}/${Math.round(step.ms)}/${step.scroll.toFixed(1)}`).join(", ")})`);
       }
     } else if (end === "stopped" && (path >= SETTLE_MIN_PX || element.hasAttribute("data-ouro-settling"))) unmeasured.motionSettleJumps ??= `a settle was still moving when the watch stopped (${shape(element)}, ${path.toFixed(1)}px over ${settle.steps.length} step${settle.steps.length === 1 ? "" : "s"})`;
