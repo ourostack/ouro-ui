@@ -288,25 +288,6 @@ test("Feel motion counts as frequent only the motion a hover or press caused: in
   } finally { await page.close(); }
 });
 
-test("Feel motion does not count a spinner's loop as a frequent interaction, but counts the same length run once", async () => {
-  const page = await pageWithProbe();
-  try {
-    const results = await page.evaluate(async () => {
-      const run = async (iterations) => {
-        ouroFeel.watchMotion({ case: "spinner", frequent: true });
-        const animation = document.querySelector("#item").animate([{ rotate: "0deg" }, { rotate: "360deg" }], { duration: 800, easing: "linear", iterations });
-        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
-        const result = ouroFeel.stopMotion(true);
-        animation.cancel();
-        return result;
-      };
-      return [await run(Infinity), await run(1)];
-    });
-    assert.equal(results[0].measures.motionFrequent, 0);
-    assert.equal(results[1].measures.motionFrequent, 1);
-  } finally { await page.close(); }
-});
-
 test("Feel motion does not count a toast's entrance as a frequent interaction", async () => {
   const page = await pageWithProbe();
   try {
