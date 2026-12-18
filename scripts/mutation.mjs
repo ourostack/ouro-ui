@@ -457,6 +457,23 @@ export function unitNodeExclusions(ids, units) {
 }
 
 /**
+ * By file, the lines a shard shares with other node units (a range that is no spanning unit's) and the
+ * nodes it owns there: what `scopeReport` keeps a mutant on those lines against, apart from
+ * `unitNodeExclusions`, which only names nodes inside the shard's own, never an ancestor.
+ */
+export function unitOwnedNodes(ids, units) {
+  const owned = {};
+  for (const id of ids) {
+    const { path, range, nodes, parts } = units[id];
+    if (!nodes || parts) continue;
+    const entry = (owned[path] ??= { lines: [], nodes: [] });
+    if (!entry.lines.some(([start, end]) => start === range[0] && end === range[1])) entry.lines.push(range);
+    entry.nodes.push(...nodes);
+  }
+  return owned;
+}
+
+/**
  * The estimated seconds (`shardCost`) a CI shard is planned to at most. A mutation shard is on the pull
  * request's critical path (scripts/ci-budget.mjs), and the fitted `shardCost` ran 0.6 to 2.2 times the
  * actual time over the 22 longest shards of 11 pull request runs. A Combobox change (CI run 46136739670) planned
@@ -683,6 +700,7 @@ async function main(args) {
   let changes = changed;
   let excluded = {};
   let excludedNodes = {};
+  let owned = {};
   let mutate;
   if (shard) {
     const seconds = testSeconds();
@@ -697,6 +715,7 @@ async function main(args) {
     changes = unitChanges(ids, units);
     excluded = unitExclusions(ids, units);
     excludedNodes = unitNodeExclusions(ids, units);
+    owned = unitOwnedNodes(ids, units);
     mutate = unitMutateRanges(ids, units);
   } else {
     mutate = mutateRanges(changes);
@@ -801,9 +820,9 @@ async function main(args) {
   } finally {
     // What this run owns, alone: Stryker also writes every kept mutant it did not run, with the
     // status it had, which another shard's fresh result must not meet in the merge.
-    if (existsSync(incrementalFile)) writeFileSync(incrementalFile, JSON.stringify(recordTests(recordSources(scopeReport(JSON.parse(readFileSync(incrementalFile, "utf8")), changes, excluded, excludedNodes), changedFiles), Object.keys(testsByFile))));
+    if (existsSync(incrementalFile)) writeFileSync(incrementalFile, JSON.stringify(recordTests(recordSources(scopeReport(JSON.parse(readFileSync(incrementalFile, "utf8")), changes, excluded, excludedNodes, owned), changedFiles), Object.keys(testsByFile))));
   }
-  results = results.filter((mutant) => inScope(mutant, changes, excluded, excludedNodes));
+  results = results.filter((mutant) => inScope(mutant, changes, excluded, excludedNodes, owned));
   const surviving = survivors(results);
   if (pin && !surviving.length && !pinKill(results, storedDryRun(), pin)) {
     console.error("The full run did not prove a kill of the release command mutant.");
@@ -831,9 +850,9 @@ export function mutationRunners(cores = availableParallelism(), override = proce
 }
 
 /** Whether Stryker's result for a mutant lies in the changed ranges this run mutated, outside the lines other shards own (its file name may be absolute). */
-export function inScope(mutant, changes, excluded = {}, excludedNodes = {}) {
+export function inScope(mutant, changes, excluded = {}, excludedNodes = {}, owned = {}) {
   const path = relative(root, resolvePath(root, mutant.fileName)).split("\\").join("/");
-  return Object.keys(scopeReport({ files: { [path]: { mutants: [mutant] } } }, changes, excluded, excludedNodes).files).length > 0;
+  return Object.keys(scopeReport({ files: { [path]: { mutants: [mutant] } } }, changes, excluded, excludedNodes, owned).files).length > 0;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) process.exitCode = await main(process.argv.slice(2));

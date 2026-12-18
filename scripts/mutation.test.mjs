@@ -5,7 +5,7 @@ import { dirname, join, matchesGlob } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { scratchDir } from "./scratch.mjs";
-import { changedLines, dryRunMinutes, runtimeIdentity, inScope, mutationRunners, HANG_UNIT_MUTANTS, HEAVY_TEST_SECONDS, SHARD_TARGET_SECONDS, nodeUnits, shardUnits, spanningMutants, splitRange, unitChanges, unitExclusions, unitMutateRanges, unitNodeExclusions, countDisables, describeSurvivor, disableProblems, estimateMutants, mutateRanges, mutates, parseShard, pinKill, pinMutationLine, runtimeSource, survivors, testFilesFor } from "./mutation.mjs";
+import { changedLines, dryRunMinutes, runtimeIdentity, inScope, mutationRunners, HANG_UNIT_MUTANTS, HEAVY_TEST_SECONDS, SHARD_TARGET_SECONDS, nodeUnits, shardUnits, spanningMutants, splitRange, unitChanges, unitExclusions, unitMutateRanges, unitNodeExclusions, unitOwnedNodes, countDisables, describeSurvivor, disableProblems, estimateMutants, mutateRanges, mutates, parseShard, pinKill, pinMutationLine, runtimeSource, survivors, testFilesFor } from "./mutation.mjs";
 import { parse } from "@babel/parser";
 import traverse from "@babel/traverse";
 import { DryRunStatus, MutantRunStatus, TestStatus } from "@stryker-mutator/api/test-runner";
@@ -1190,6 +1190,56 @@ test("the parts ignorer leaves out a node wholly in another shard's lines of the
     if (before === undefined) delete process.env["OURO_MUTATION_EXCLUDED"];
     else process.env["OURO_MUTATION_EXCLUDED"] = before;
   }
+});
+
+test("a shard on a line split into node units keeps only the mutants of its own nodes: a sibling's ancestor, stale Survived or Killed, neither fails nor fills its report, and no fresh mutant is lost", () => {
+  const file = "registry/ouro/components/ouro/message/message-list.tsx";
+  const text = "if (inline || hasOlder || !room) return;";
+  const nodeParts = nodeUnits(text, file, [1, 1], 1);
+  assert.equal(nodeParts.length, 4);
+  const units = Object.fromEntries(nodeParts.map((part, index) => [`${file}:1-1@${index}`, { path: file, range: [1, 1], nodes: part.nodes, nodeParts, mutants: part.mutants }]));
+  const ids = Object.keys(units);
+  // Every owned node's own mutant is fresh; every unit's ancestors (a node holding another unit's) are stale, as a restored merged report carries them.
+  const mutant = (location, status, name) => ({ id: name, location, status, mutatorName: name, replacement: name });
+  const fresh = ids.flatMap((id) => units[id].nodes.map((location, index) => mutant(location, "Survived", `own-${id}-${index}`)));
+  const whole = { start: { line: 1, column: 4 }, end: { line: 1, column: 31 } };
+  const stale = ["Survived", "NoCoverage", "Killed"].map((status) => mutant(whole, status, `stale-${status}`));
+  const seen = new Map();
+  for (const id of ids) {
+    const mine = unitChanges([id], units);
+    const args = [mine, unitExclusions([id], units), unitNodeExclusions([id], units), unitOwnedNodes([id], units)];
+    const scoped = scopeReport({ files: { [file]: { mutants: [...stale, ...fresh] } } }, ...args);
+    const kept = scoped.files[file].mutants;
+    // The condition's mutants are the one shard's whose node it is; the shard of its child and the shard of the statement around it drop them.
+    assert.deepEqual(
+      kept.filter(({ id: key }) => key.startsWith("stale-")).map(({ id: key }) => key),
+      units[id].nodes.some((node) => JSON.stringify(node) === JSON.stringify(whole)) ? ["stale-Survived", "stale-NoCoverage", "stale-Killed"] : [],
+    );
+    for (const { id: key, location } of kept.filter(({ id: key }) => key.startsWith("own-"))) {
+      seen.set(key, (seen.get(key) ?? 0) + 1);
+      assert.ok(units[id].nodes.some((node) => JSON.stringify(node) === JSON.stringify(location)), "only its own nodes' mutants");
+    }
+    for (const result of [...stale, ...fresh]) {
+      const inKept = kept.some(({ id: key }) => key === result.id);
+      assert.equal(inScope({ ...result, fileName: file }, ...args), inKept, "the survivors read the same ownership as the report");
+    }
+  }
+  assert.deepEqual([...seen.keys()].sort(), fresh.map(({ id }) => id).sort());
+  assert.ok([...seen.values()].every((count) => count === 1));
+  // The owner of the whole-condition node keeps it, and a stale Killed beside its fresh Survived cannot hide it, whichever report merges first.
+  const owner = ids.find((id) => units[id].nodes.some((node) => JSON.stringify(node) === JSON.stringify(whole)));
+  assert.ok(owner);
+  const key = { location: whole, mutatorName: "ConditionalExpression", replacement: "false" };
+  const ownerArgs = [unitChanges([owner], units), unitExclusions([owner], units), unitNodeExclusions([owner], units), unitOwnedNodes([owner], units)];
+  const reportOf = (status) => scopeReport({ files: { [file]: { mutants: [{ id: "0", status, ...key }] } } }, ...ownerArgs);
+  for (const order of [["Survived", "Killed"], ["Killed", "Survived"]]) {
+    const merged = mergeReports(order.map(reportOf));
+    assert.deepEqual(merged.files[file].mutants.map(({ status }) => status), ["Survived"]);
+  }
+  // Ranges not split into node units are untouched.
+  assert.deepEqual(unitOwnedNodes([`${file}:1-1`], { [`${file}:1-1`]: { path: file, range: [1, 1], mutants: 3 } }), {});
+  const plain = { files: { [file]: { mutants: [mutant(whole, "Killed", "x")] } } };
+  assert.equal(scopeReport(plain, { [file]: [[1, 1]] }).files[file].mutants.length, 1);
 });
 
 test("mutationRunners starts two test runners on four cores or more, one below, and takes an override", () => {

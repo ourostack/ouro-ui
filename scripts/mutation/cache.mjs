@@ -299,11 +299,18 @@ const undetected = ({ status }) => status === "Survived" || status === "NoCovera
  * when it lies wholly within it). Stryker writes into the report every mutant it was not asked to
  * run as well, with the status it last had: stale in another shard's report. A mutant wholly in
  * one of the `excluded` lines (`unitExclusions` in scripts/mutation.mjs) is another shard's too:
- * this run left it out, as Ignored.
+ * this run left it out, as Ignored. A line split into node units (`owned`, from `unitOwnedNodes`)
+ * is shared by several shards: a mutant on it counts only when it lies wholly within a node this
+ * shard owns, so a sibling's ancestor, which `excludedNodes` can never name (excluding it would
+ * blank the owned child), is not this shard's result either.
  */
-export function scopeReport(report, changes, excluded = {}, excludedNodes = {}) {
+const within = (location, ranges) => ranges.some(([start, end]) => location.start.line >= start && location.end.line <= end);
+
+export function scopeReport(report, changes, excluded = {}, excludedNodes = {}, owned = {}) {
   const files = {};
-  const within = (location, ranges) => ranges.some(([start, end]) => location.start.line >= start && location.end.line <= end);
+  const before = (a, b) => a.line < b.line || (a.line === b.line && a.column <= b.column);
+  const ownedBy = (location, { lines, nodes }) =>
+    !within(location, lines) || nodes.some((node) => before(node.start, location.start) && before(location.end, node.end));
   for (const [path, file] of Object.entries(report.files ?? {})) {
     const ranges = changes[path] ?? [];
     const nodes = excludedNodes[path] ?? [];
@@ -312,6 +319,7 @@ export function scopeReport(report, changes, excluded = {}, excludedNodes = {}) 
         location &&
         within(location, ranges) &&
         !within(location, excluded[path] ?? []) &&
+        (!owned[path] || ownedBy(location, owned[path])) &&
         !nodes.some(
           (node) =>
             location.start.line === node.start.line &&
