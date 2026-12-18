@@ -107,6 +107,12 @@ describe("MessageList find, at the list's opening", () => {
       expect(getComputedStyle(content).visibility).toBe("hidden");
       await act(async () => vi.advanceTimersByTime(1));
       expect(getComputedStyle(content).visibility).toBe("visible");
+      // It opened at the match's message, so the cap's end shows that message, not the newest.
+      const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+      const view = scroller.getBoundingClientRect();
+      const match = host.querySelector("#m12")!.getBoundingClientRect();
+      expect(match.top).toBeGreaterThanOrEqual(view.top - 1);
+      expect(match.bottom).toBeLessThanOrEqual(view.bottom + 1);
       // The code is still held: the find has drawn no match, and its scroll is still owed.
       expect(CSS.highlights.get("ouro-find-current")).toBeUndefined();
       expect(host.querySelector("[data-ouro-message-list-scroller]")!.hasAttribute(scrollOwed)).toBe(true);

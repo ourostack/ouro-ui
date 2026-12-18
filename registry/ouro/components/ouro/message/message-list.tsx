@@ -10,6 +10,7 @@ import { OLDER_CHUNK, SLOT, canTransitionScrollBand, isFlingKick, isPurePrepend,
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { announce as speak } from "@/registry/ouro/lib/ouro/announce";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
+import { findInMessages, locateMatch, messageText } from "@/registry/ouro/lib/ouro/find-messages";
 import { hasLazyType } from "@/registry/ouro/lib/ouro/server-element";
 import { halveShown } from "@/registry/ouro/lib/ouro/halve";
 import { createRowLayer, RowLayerContext, type RowLayer } from "@/registry/ouro/lib/ouro/row-hover";
@@ -1670,6 +1671,20 @@ export function MessageList(props: MessageListProps): JSX.Element {
   if (!windowed && top !== edge.first) setEdge({ first: top, drawn: all.findIndex((child) => keyOf(child) === edge.drawn) > OLDER_CHUNK ? edge.drawn : top });
   const shown = windowed ? all : all.slice(Math.max(0, all.findIndex((child) => keyOf(child) === edge.drawn)));
   const keys = useMemo(() => all.map((child, index) => String(keyOf(child) ?? index)), [all]);
+  // A find opened before its code is here still opens at its match: the message the find's current match lies in is where the
+  // list opens, so the first thing drawn when the hold ends is that message, not the newest. The find's own scroll then only
+  // brings the match itself into view. Read once, as the list opens.
+  const findOpen = useRef<string | undefined>(undefined);
+  const [openKey] = useState(() => {
+    if (find === undefined || initialAnchor !== undefined || findLoaded !== undefined) return undefined;
+    const spec = { query: find.query, fold: find.fold, locale: find.locale };
+    return locateMatch(findInMessages(all.map((child, index) => ({ key: keys[index]!, text: messageText(child) })), spec), find.current ?? 0)?.key;
+  });
+  const findOpening = useRef(openKey);
+  useLayoutEffect(() => {
+    findOpen.current = findOpening.current;
+    anchorFor.current = initialAnchor ?? findOpen.current;
+  });
   // How many messages each child drawn holds: a child that starts the conversation holds none. Read here, before the
   // keyboard's own effect, so a Message's position and the list's size are already right in its first render, from the
   // counts the last sync found; the keyboard's marks below write nothing more for a row these did not change.
@@ -1829,7 +1844,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
       const from = Math.min(indexes.get(String(edge.drawn))!, drawnBefore < 0 ? /* istanbul ignore next @preserve -- the edge's key was drawn, so drawnBefore is never negative */ Infinity : drawnBefore);
       range = [from, Math.min(last, from + windowAbove)];
     } else {
-      const anchorIdx = initialAnchor === undefined ? -1 : childNamed(all, keys, initialAnchor);
+      const opensAt = initialAnchor ?? findOpening.current;
+      const anchorIdx = opensAt === undefined ? -1 : childNamed(all, keys, opensAt);
       range = firstRange(keys.length, sizeOf, anchorIdx, firstView);
     }
     const kept: (number | undefined)[] = [last, indexes.get(focusKey!), reach === null ? undefined : indexes.get(reach.key)];
@@ -2511,6 +2527,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       for (const node of content.querySelectorAll<HTMLElement>(items)) seenMessages.add(node);
       seenKeys = new Set(viewRef.current.keys);
       const target = anchored();
+      findOpening.current = undefined;
       // None: the list stays at the end, as it opened, and follows the messages there: it goes there now, with messages that came
       // after it mounted empty, before the browser draws them, unless code already scrolled it to one of them.
       if (!target) {
