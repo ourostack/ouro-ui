@@ -628,7 +628,10 @@ describe("Resizable handle (window splitter)", () => {
     screen.host.append(surface);
     const grip = handle.querySelector<HTMLElement>("[data-ouro-resizable-grip]")!;
     const rect = handle.getBoundingClientRect();
-    expect(orientation === "horizontal" ? rect.width : rect.height).toBe(1);
+    const painted = getComputedStyle(handle);
+    // The line is the handle's content box; the padding around it is the larger grab target.
+    expect(parseFloat(orientation === "horizontal" ? painted.width : painted.height)).toBe(1);
+    expect(orientation === "horizontal" ? rect.width : rect.height).toBeGreaterThan(1);
     try {
       for (const dark of [false, true]) {
         document.documentElement.classList.toggle("dark", dark);
