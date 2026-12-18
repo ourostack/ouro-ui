@@ -280,6 +280,49 @@ function PopupLayers({ layers, ignored = false }: { layers: number; ignored?: bo
   );
 }
 
+// Per variant, and kept across fresh renders, as the page keeps them.
+const sharedBar = { plain: { acted: false }, ambiguous: { acted: false } };
+/**
+ * Rows of a long list (each a MessageList slot by its key, which draws no box of its own) sharing one action bar that follows the pointer, as a message
+ * list's does. Until the bar's Act is first pressed on the page, hovering row a shows the bar in row b, so the sweep finds row
+ * b's bar shown by row a; from then on a hover shows it in the hovered row, in fresh renders too. The bar's Pin item closes
+ * its menu and hides the bar, so each key on Pin goes back through a hover of row b. With `ambiguous`, Act's first press also
+ * draws a row c that says it is row b, on every render after it.
+ */
+function SharedBarRows({ ambiguous = false }: { ambiguous?: boolean }) {
+  const page = sharedBar[ambiguous ? "ambiguous" : "plain"];
+  const [acted, setActed] = useState(page.acted);
+  const [active, setActive] = useState<string | null>(null);
+  const [menu, setMenu] = useState(false);
+  const rows = ambiguous && acted ? [["a", "a"], ["b", "b"], ["c", "b"]] : [["a", "a"], ["b", "b"]];
+  return (
+    <div onPointerLeave={() => { setActive(null); setMenu(false); }}>
+      {rows.map(([id, slot]) => (
+        <div key={id} data-ouro-message-list-slot={slot} style={{ display: "contents" }}>
+          <div style={{ display: "flex", gap: 8, padding: 8, minHeight: 44 }}
+            onPointerOver={() => {
+              const shown = !acted && id === "a" ? "b" : id!;
+              if (shown !== active) setMenu(false);
+              setActive(shown);
+            }}>
+            <button type="button">Row {id}</button>
+            {active === id ? (
+              <span>
+                <button type="button" data-ouro-control="fixture" data-ouro-part="act" onClick={() => { page.acted = true; setActed(true); setMenu((open) => !open); }}>Act</button>
+                {menu ? (
+                  <div role="menu" data-open="">
+                    <button type="button" role="menuitem" data-ouro-control="fixture" data-ouro-part="pin" onClick={() => { setMenu(false); setActive(null); }}>Pin</button>
+                  </div>
+                ) : null}
+              </span>
+            ) : null}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /** A control in plain sight that a layer covers: no pointer reaches it, and the sweep says so. */
 function Covered() {
   return (
@@ -514,6 +557,84 @@ function DrawnBetweenLooks() {
     <div>
       <button type="button" onClick={() => setPhase("gone")}>Open</button>
       {phase === "drawn" && <AlikeList count={14} />}
+    </div>
+  );
+}
+
+/**
+ * A Jump button over the first 10 rows of 30, each row in a slot that says which row it holds, as a MessageList's slot
+ * does: Jump draws rows 21 to 30 in the slots that held rows 1 to 10, as a long list draws the rows a jump brings into view.
+ */
+function SlotsTakenOver() {
+  const [from, setFrom] = useState(0);
+  return (
+    <div>
+      <button type="button" onClick={() => setFrom(20)}>Jump</button>
+      <div data-ouro="fixture-list">
+        {Array.from({ length: 10 }, (_, n) => (
+          <div key={from + n} data-ouro-message-list-slot={`.$${from + n}`} style={{ display: "contents" }}>
+            <button type="button" data-ouro-control="fixture" data-ouro-part="item">Row {from + n + 1}</button>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The same with a windowed ConversationList's rows: each row's place in the list (`aria-posinset`) and its conversation's
+ * id (`data-chat-id`) on the button in it.
+ */
+function ChatRowsTakenOver() {
+  const [from, setFrom] = useState(0);
+  return (
+    <div>
+      <button type="button" onClick={() => setFrom(20)}>Jump</button>
+      <ul data-ouro="fixture-list" style={{ listStyle: "none", margin: 0, padding: 0 }}>
+        {Array.from({ length: 10 }, (_, n) => (
+          <li key={from + n} aria-posinset={from + n + 1} aria-setsize={30}>
+            <button type="button" data-ouro-control="fixture" data-ouro-part="item" data-chat-id={`chat-${from + n}`}>Chat {from + n + 1}</button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/**
+ * 10 rows in a scroller that holds its reader's place at the top, as a MessageList holds it against a scroll it did not
+ * make: a scroll to a place more than 50 px down that it has not taken back before is taken back to the top two frames
+ * later, and the same scroll again is let through, as a person who scrolls there again means it. So the scroll that brings
+ * a row past the second into view is taken back while the sweep waits for the row to rest, and leaves the row below the
+ * scroller, clipped, over the story's padding.
+ */
+function HoldsItsPlace() {
+  const scroller = useRef<HTMLDivElement>(null);
+  const own = useRef(false);
+  const taken = useRef(new Set<number>());
+  const onScroll = () => {
+    const element = scroller.current!;
+    const top = Math.round(element.scrollTop);
+    if (own.current) {
+      own.current = false;
+      return;
+    }
+    if (top <= 50 || taken.current.has(top)) return;
+    taken.current.add(top);
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      own.current = true;
+      element.scrollTo({ top: 0, behavior: "instant" });
+    }));
+  };
+  return (
+    <div style={{ paddingBlock: 200 }}>
+      <div ref={scroller} data-ouro="fixture-scroller" onScroll={onScroll} style={{ height: 120, width: 160, overflowY: "auto" }}>
+        {Array.from({ length: 10 }, (_, n) => (
+          <div key={n} style={{ height: 80 }}>
+            <button type="button" data-ouro-control="fixture" data-ouro-part="item" style={{ height: 80, width: "100%" }}>Row {n + 1}</button>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
@@ -2125,6 +2246,8 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/TypedReveal": TypedReveal,
   "feel-reach-fixture/TypedElsewhere": TypedElsewhere,
   "feel-reach-fixture/Covered": Covered,
+  "feel-reach-fixture/SharedBarRows": () => <SharedBarRows />,
+  "feel-reach-fixture/SharedBarAmbiguous": () => <SharedBarRows ambiguous />,
   "feel-reach-fixture/OpenMenuCovers": OpenMenuCovers,
   "feel-reach-fixture/UnrelatedPopupCover": UnrelatedPopupCover,
   "feel-reach-fixture/StackedPopups": () => <PopupLayers layers={2} />,
@@ -2159,6 +2282,9 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/FillsAfterReset": FillsAfterReset,
   "feel-reach-fixture/FillsAfterPress": FillsAfterPress,
   "feel-reach-fixture/KeyMore": KeyMore,
+  "feel-reach-fixture/SlotsTakenOver": SlotsTakenOver,
+  "feel-reach-fixture/ChatRowsTakenOver": ChatRowsTakenOver,
+  "feel-reach-fixture/HoldsItsPlace": HoldsItsPlace,
   "feel-reach-fixture/DrawsLate": DrawsLate,
   "feel-reach-fixture/DrawnBetweenLooks": DrawnBetweenLooks,
   "feel-reach-fixture/RevealsPastCap": RevealsPastCap,
