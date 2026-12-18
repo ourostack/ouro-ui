@@ -1401,7 +1401,9 @@ test("post-settle snaps: a bounding-box jump or painted border snap within 150ms
             assert.equal(typeof t.sibling, "boolean", name);
             assert.ok(t.sampledFinish || t.event || t.motion, `${name} ${JSON.stringify(t)}`);
             assert.ok(t.baselineFrame >= 1 && t.baselineFrame <= d.frame && t.rebases >= 0, `${name} ${JSON.stringify(t)}`);
-            assert.ok(Array.isArray(t.animations), name);
+            assert.equal(t.stalled, t.dtMs > 100 || t.prevDtMs > 100, `${name} ${JSON.stringify(t)}`);
+            assert.ok(Array.isArray(t.baseline.opener) && Array.isArray(t.found.member), name);
+            assert.equal("animations" in t, false, name);
             assert.doesNotMatch(JSON.stringify(t), /#box|#sib|Sibling/, name);
           }
           assert.ok(found.some((d) => targetRe.test(d.element) && d.measurement === measurement && d.valuePx >= (measurement === "post-settle-border-snap" ? 0.5 : 1) && d.before && d.after), `${name} ${JSON.stringify(found)}`);
@@ -1409,6 +1411,19 @@ test("post-settle snaps: a bounding-box jump or painted border snap within 150ms
           assert.equal(result.measures.postSettleSnaps, 0, `${name} ${JSON.stringify(found)}`);
         }
       }
+      // A gap after the comparison opened is judged at the finding, not frozen at opening.
+      const late = await watchScript(page, baseHtml(), `const box = document.getElementById("box");
+           box.style.height = "120px";
+           await frames(1);
+           await Promise.all(box.getAnimations().map((a) => a.finished));
+           await frames(2);
+           box.style.transition = "none";
+           box.style.height = "100px";
+           const until = performance.now() + 250;
+           while (performance.now() < until);
+           await frames(2);`);
+      const lateSnaps = late.details.filter((d) => d.measure === "postSettleSnaps" && d.trace);
+      assert.ok(lateSnaps.some((d) => d.trace.route === "watch" && d.trace.stalled && d.trace.dtMs > 100), `${engine.name()} ${JSON.stringify(lateSnaps)}`);
       // Static page with no transitions reports unmeasured.
       const quiet = await watchScript(page, baseHtml("transition:none"), `await frames(2);`);
       assert.equal(quiet.measures.postSettleSnaps, undefined, engine.name());
