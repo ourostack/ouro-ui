@@ -42,9 +42,13 @@ const fixture = `<style>
 #steady.on { --t-c: 14%; }
 #budget { width: 40px; height: 40px; background-image: linear-gradient(color-mix(in srgb, currentColor var(--t-c), transparent) 0 0); transition: --t-c 300ms linear; }
 #budget.on { --t-c: 14%; }
+#late { display: inline-block; height: 40px; transition: --t-y 600ms linear; }
+#late.on { --t-y: 20; }
+#late > span { display: inline-block; padding-inline: calc(max(0, var(--t-y) - 10) * 1px); }
+#late > span.wide { width: 50px; outline: 2px solid; }
 #idle { width: 40px; }
 </style>
-<div class="t" id="width"></div><div class="t" id="padding"><span>I</span></div><div class="t" id="colour"></div><div class="t" id="beside"></div><div class="t" id="idle"></div><div class="t" id="gone"></div><div class="t" id="crowd">${"<i></i>".repeat(100)}</div><div id="mover" style="width: 20px; height: 20px"></div><div id="steady"></div><div id="budget"></div><div id="fade" class="lit"></div><div id="pair"></div><div id="overlap"></div><div id="gap"></div><div id="slowhover"></div><button id="keyfrom" tabindex="0">A</button><button id="keyto" tabindex="0">B</button><div>${"<i class=\"load\"></i>".repeat(30)}</div>`;
+<div class="t" id="width"></div><div class="t" id="padding"><span>I</span></div><div class="t" id="colour"></div><div class="t" id="beside"></div><div class="t" id="idle"></div><div class="t" id="gone"></div><div class="t" id="crowd">${"<i></i>".repeat(100)}</div><div id="mover" style="width: 20px; height: 20px"></div><div id="steady"></div><div id="budget"></div><div id="late"><span>I</span></div><div id="fade" class="lit"></div><div id="pair"></div><div id="overlap"></div><div id="gap"></div><div id="slowhover"></div><button id="keyfrom" tabindex="0">A</button><button id="keyto" tabindex="0">B</button><div>${"<i class=\"load\"></i>".repeat(30)}</div>`;
 
 /** Starts each case's transition under a fresh watch, waits it out, and returns what the watch reports. */
 async function attempts(page, ids, { move = false } = {}) {
@@ -60,6 +64,11 @@ async function attempts(page, ids, { move = false } = {}) {
       el.classList.add("on");
       // A translate that runs beside it: the transform and reduced-motion rules judge it on their own.
       const mover = move ? document.getElementById("mover").animate([{ translate: "0px" }, { translate: "10px" }], { duration: 150 }) : undefined;
+      // An inherited custom property starts to move a child's padding only halfway through, as a class widens that child.
+      if (id === "late") {
+        for (let i = 0; i < 20; i++) await frame();
+        el.firstElementChild.classList.add("wide");
+      }
       if (["gone", "beside", "fade", "gap"].includes(id)) {
         await frame();
         await frame();
@@ -127,6 +136,35 @@ describe("Feel motion's custom-property attribution", () => {
       assert.equal(fade.unmeasured.motionProperties, undefined, engine);
       assert.equal(fade.measures.motionProperties, 0, engine);
       assert.deepEqual(fade.customProperties.map(({ properties, verdict }) => ({ properties, verdict })), [{ properties: ["--t-c"], verdict: "allowed" }], engine);
+    });
+  });
+
+  test("puts each change down to the same custom property, for the same reason, whichever frame its watch begins in, in Chromium and WebKit", async (t) => {
+    await inEngines(t, async (page, log, engine) => {
+      const results = await attempts(page, ["late", "width", "padding", "colour", "overlap"]);
+      // What the watch concluded, whole, so a run of the probe before a change and after it can be compared line by line.
+      for (const [id, result] of Object.entries(results)) {
+        t.diagnostic(`${engine} ${id} verdicts: ${JSON.stringify({
+          measures: result.measures.motionProperties ?? null,
+          unmeasured: result.unmeasured.motionProperties ?? null,
+          details: result.motionDetails.filter((d) => d.measure === "motionProperties").map((d) => `${d.element}: ${d.detail}`),
+          custom: result.customProperties.map(({ element, properties, verdict, changed, reason }) => ({ element, properties, verdict, changed, reason: reason ?? null })),
+        })}`);
+      }
+      const { late, width, padding, colour, overlap } = results;
+      assert.equal(late.unmeasured.motionProperties, undefined, engine);
+      assert.ok(late.measures.motionProperties >= 1, `${engine}: ${JSON.stringify(late.motionDetails)}`);
+      const lateDetail = detail(late, "motionProperties", "div#late > span:nth-child(1)");
+      assert.match(lateDetail, /animated properties: .*padding.*\(driven by --t-y on div#late\)$/, engine);
+      assert.doesNotMatch(lateDetail, /\b(width|inlineSize|outline\w*)\b/, engine);
+      assert.deepEqual(late.customProperties.map(({ element, properties, verdict }) => ({ element, properties, verdict })), [{ element: "div#late", properties: ["--t-y"], verdict: "finding" }], engine);
+      assert.ok(!late.customProperties[0].changed.some((property) => /^(width|inlineSize|outline)/.test(property)), `${engine}: ${JSON.stringify(late.customProperties)}`);
+      assert.equal(width.measures.motionProperties, 1, engine);
+      assert.match(detail(width, "motionProperties", "div#width"), /animated properties: .*\bwidth\b.*--t-x on div#width/, engine);
+      assert.match(detail(padding, "motionProperties", "div#padding > span:nth-child(1)"), /animated properties: .*padding.*--t-y on div#padding/, engine);
+      assert.equal(colour.measures.motionProperties, 0, engine);
+      assert.deepEqual(colour.customProperties.map(({ verdict }) => verdict), ["allowed"], engine);
+      assert.match(overlap.unmeasured.motionProperties, /div#overlap: backgroundImage on div#overlap follows --t-[cd] and --t-[cd] at once, so what each drives cannot be told apart/, engine);
     });
   });
 

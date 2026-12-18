@@ -554,7 +554,8 @@ export function createMotionProbe(options: MotionOptions) {
   // before undoes the change, so a focus ring or a class that changed beside it is not. Each custom property keeps its own
   // evidence, and what it drives is judged by the rules every other animation meets. Anything the probe cannot follow, or
   // cannot tell apart, leaves the measures unmeasured, with why.
-  interface CustomTarget { element: Element; pseudo: string | null; values: string[] }
+  /** An element or pseudo-element a watch reads, its last values, and its computed style, which stays live. */
+  interface CustomTarget { element: Element; pseudo: string | null; values: string[]; style?: CSSStyleDeclaration }
   /** One custom property's evidence on its element. */
   interface CustomEvidence {
     /** Whether every animation of it is a CSS transition, which may fade a colour. */
@@ -576,6 +577,9 @@ export function createMotionProbe(options: MotionOptions) {
     custom: string[];
     start: number;
     at: number;
+    /** The animation frame it began in, whose styles it read as it began, and whether a sample has run since. */
+    frame: number;
+    sampled: boolean;
     /** A problem with the element as a whole, which leaves every custom property on it unmeasured. */
     problem?: string;
   }
@@ -592,8 +596,11 @@ export function createMotionProbe(options: MotionOptions) {
     return styleProperties;
   };
   const readTarget = (target: CustomTarget) => {
-    const style = getComputedStyle(target.element, target.pseudo);
-    return readable().map((property) => style.getPropertyValue(property));
+    const style = target.style ??= getComputedStyle(target.element, target.pseudo);
+    const properties = readable();
+    const values = new Array<string>(properties.length);
+    for (let index = 0; index < properties.length; index++) values[index] = style.getPropertyValue(properties[index]!);
+    return values;
   };
   const customValues = (watch: CustomWatch) => {
     const style = getComputedStyle(watch.source);
@@ -616,7 +623,7 @@ export function createMotionProbe(options: MotionOptions) {
       const held = customValues(watch);
       const off = watch.properties.findIndex((property, index) => held[index] !== (reset.get(property) ?? current[index]));
       values = off >= 0 ? `the probe set ${names} back a frame to test what ${reset.size > 1 ? "they drive" : "it drives"}, but read ${watch.properties[off]} as ${held[off] || "nothing"}, not ${reset.get(watch.properties[off]!) ?? current[off]}` :
-        checks.map(({ target, index }) => getComputedStyle(target.element, target.pseudo).getPropertyValue(readable()[index]!));
+        checks.map(({ target, index }) => (target.style ??= getComputedStyle(target.element, target.pseudo)).getPropertyValue(readable()[index]!));
     } catch {
       values = `the probe could not set ${names} back a frame to test what ${reset.size > 1 ? "they drive" : "it drives"}`;
     } finally {
@@ -697,6 +704,7 @@ export function createMotionProbe(options: MotionOptions) {
   const sampleCustom = () => {
     if (!customWatches.size) return;
     const started = performance.now();
+    const frame = Number(document.timeline?.currentTime ?? Number.NaN);
     for (const watch of [...customWatches.values()]) {
       if (!watch.problem) {
         if (!watch.source.isConnected) watch.problem = "it was removed during the animation";
@@ -712,10 +720,20 @@ export function createMotionProbe(options: MotionOptions) {
         const moved = watch.properties.filter((property, index) => values[index] !== previous[index]);
         for (const property of moved) watch.evidence.get(property)!.moved = true;
         watch.custom = values;
-        const reads = watch.targets.map(readTarget);
+        // The frame a watch began in was read as it began, and no custom property it watches has moved since, so what else
+        // changed in that frame is no custom property's: it is tested, and set aside, in the next frame one moves in.
+        const began = !watch.sampled && frame === watch.frame && !moved.length;
+        watch.sampled = true;
+        const reads = began ? [] : watch.targets.map(readTarget);
         // Only a frame in which a custom property moved can hold its change; what changed in another is something else's. A
         // frame with no observed style change needs no test.
-        const checks = moved.length ? watch.targets.flatMap((target, at) => reads[at]!.flatMap((value, index) => value !== target.values[index] ? [{ target, index, at }] : [])) : [];
+        const checks: { target: CustomTarget; index: number; at: number }[] = [];
+        if (moved.length) {
+          for (const [at, target] of watch.targets.entries()) {
+            const read = reads[at]!;
+            for (let index = 0; index < read.length; index++) if (read[index] !== target.values[index]) checks.push({ target, index, at });
+          }
+        }
         if (checks.length) {
           const previousOf = (property: string) => previous[watch.properties.indexOf(property)]!;
           // Each moved custom property is set back alone; and, when more than one moved, all of them together, so a change
@@ -748,7 +766,7 @@ export function createMotionProbe(options: MotionOptions) {
             }
           }
         }
-        if (!watch.problem) watch.targets.forEach((target, at) => { target.values = reads[at]!; });
+        if (!watch.problem && !began) watch.targets.forEach((target, at) => { target.values = reads[at]!; });
       }
       watch.at = started;
       // The sample just taken counts toward the budget: a watch it ends is judged only if the attempt is still within it.
@@ -763,7 +781,10 @@ export function createMotionProbe(options: MotionOptions) {
     const watch = customWatches.get(source) ?? (() => {
       customSampling.watches++;
       const held = [source, ...source.querySelectorAll("*")];
-      const watch: CustomWatch = { source, properties: [], evidence: new Map(), animations: new Set(), iterations: 1, targets: [], held: held.length, custom: [], start: started, at: started };
+      const watch: CustomWatch = {
+        source, properties: [], evidence: new Map(), animations: new Set(), iterations: 1, targets: [], held: held.length, custom: [], start: started, at: started,
+        frame: Number(document.timeline?.currentTime ?? Number.NaN), sampled: false,
+      };
       const hidden = held.find((element) => element.shadowRoot || /^(canvas|iframe|object|embed|video)$/.test(element.localName));
       const lag = Number(animation.currentTime ?? 0) - Number(animation.effect?.getTiming().delay ?? 0);
       if (customSampling.ms > CUSTOM_BUDGET_MS) watch.problem = `the attempt's sampling budget of ${CUSTOM_BUDGET_MS} ms ran out`;
