@@ -1169,13 +1169,14 @@ const calls = {
     const gone = unique(after);
     if (gone) return gone;
     const row = after[0]!;
-    for (const box of drawnBy(row)) {
+    const boxes = drawnBy(row);
+    for (const box of boxes) {
       const point = reachablePoint(box);
       // A point on what holds the row (a list's padding beside it) is not the row.
       const hit = point && document.elementFromPoint(point.x, point.y);
       if (point && hit && row.contains(hit)) return point;
     }
-    const cover = storyPopupOver(drawn[0]!);
+    const cover = boxes[0] && storyPopupOver(boxes[0]);
     return cover ? { missing: `row ${key} is under ${describe(cover)}`, covered: describe(cover) } : { missing: `row ${key} is not reachable by pointer` };
   },
   /** Waits up to `REST_MS` for a control to be in the page under its name (one a hover shows after a moment). */
