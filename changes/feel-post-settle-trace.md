@@ -1,0 +1,1 @@
+- Fixed: A Feel post-settle finding now says how its comparison was opened.

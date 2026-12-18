@@ -1393,11 +1393,94 @@ test("post-settle snaps: a bounding-box jump or painted border snap within 150ms
         assert.equal(result.unmeasured?.postSettleSnaps, undefined, name);
         if (expected) {
           assert.ok(result.measures.postSettleSnaps >= 1, `${name} ${JSON.stringify(result)}`);
+          for (const d of found) {
+            const t = d.trace;
+            assert.ok(t && (t.route === "immediate" || t.route === "watch"), `${name} ${JSON.stringify(d)}`);
+            assert.equal(typeof t.opener.id, "number", name);
+            assert.match(t.opener.tag, /^[a-z0-9-]+$/, name);
+            assert.equal(typeof t.sibling, "boolean", name);
+            assert.ok(t.sampledFinish || t.event || t.motion, `${name} ${JSON.stringify(t)}`);
+            assert.ok(t.baselineFrame >= 1 && t.baselineFrame <= d.frame && t.rebases >= 0, `${name} ${JSON.stringify(t)}`);
+            assert.equal(t.stalled ? t.dtMs >= 100 || t.prevDtMs >= 100 : t.dtMs <= 100 && t.prevDtMs <= 100, true, `${name} ${JSON.stringify(t)}`);
+            assert.ok(Array.isArray(t.baseline.opener) && Array.isArray(t.found.member), name);
+            assert.equal("animations" in t, false, name);
+            assert.doesNotMatch(JSON.stringify(t), /#box|#sib|Sibling/, name);
+          }
           assert.ok(found.some((d) => targetRe.test(d.element) && d.measurement === measurement && d.valuePx >= (measurement === "post-settle-border-snap" ? 0.5 : 1) && d.before && d.after), `${name} ${JSON.stringify(found)}`);
         } else {
           assert.equal(result.measures.postSettleSnaps, 0, `${name} ${JSON.stringify(found)}`);
         }
       }
+      // A gap after the comparison opened, inside its window, is judged at the finding, not frozen at opening.
+      const late = await watchScript(page, baseHtml(), `const box = document.getElementById("box");
+           box.style.height = "120px";
+           await frames(1);
+           await Promise.all(box.getAnimations().map((a) => a.finished));
+           await frames(1);
+           box.style.transition = "none";
+           box.style.height = "100px";
+           const until = performance.now() + 105;
+           while (performance.now() < until);
+           await frames(2);`);
+      const lateSnaps = late.details.filter((d) => d.measure === "postSettleSnaps" && d.trace);
+      assert.ok(lateSnaps.some((d) => d.trace.route === "watch" && d.trace.stalled && d.trace.dtMs > 100), `${engine.name()} ${JSON.stringify(lateSnaps)}`);
+      const snapsOf = async (script, html = baseHtml()) => (await watchScript(page, html, script)).details.filter((d) => d.measure === "postSettleSnaps" && d.trace);
+      const settle = `const box = document.getElementById("box");
+           box.style.height = "120px";
+           await frames(1);
+           await Promise.all(box.getAnimations().map((a) => a.finished));
+           await frames(2);`;
+      // A sibling that moves after the opener settled is a sibling finding on the watched route; the opener itself is not.
+      const sibling = await snapsOf(`${settle}
+           document.getElementById("sib").style.height = "40px";
+           await frames(3);`);
+      const sibFound = sibling.find((d) => /#sib:/.test(d.element));
+      assert.ok(sibFound, `${engine.name()} ${JSON.stringify(sibling)}`);
+      assert.equal(sibFound.trace.sibling, true, engine.name());
+      assert.equal(sibFound.trace.route, "watch", engine.name());
+      assert.equal(sibFound.trace.sampledFinish || sibFound.trace.event, true, engine.name());
+      assert.ok(sibFound.trace.openedFrame < sibFound.frame, engine.name());
+      assert.equal(sibling.some((d) => /#box:/.test(d.element)), false, engine.name());
+      const self = await snapsOf(`${settle}
+           box.style.transition = "none";
+           box.style.height = "100px";
+           await frames(3);`);
+      const selfFound = self.find((d) => /#box:/.test(d.element));
+      assert.ok(selfFound, `${engine.name()} ${JSON.stringify(self)}`);
+      assert.equal(selfFound.trace.sibling, false, engine.name());
+      assert.equal(selfFound.trace.route, "watch", engine.name());
+      // A change in the very frame an animation finishes is judged at once, on the immediate route.
+      const immediate = await snapsOf(`const box = document.getElementById("box");
+           const anim = box.animate([{ height: "48px" }, { height: "48px" }], 200);
+           anim.onfinish = () => { document.getElementById("sib").style.height = "40px"; };
+           await anim.finished;
+           await frames(4);`);
+      const immFound = immediate.find((d) => /#sib:/.test(d.element));
+      assert.ok(immFound, `${engine.name()} ${JSON.stringify(immediate)}`);
+      assert.equal(immFound.trace.route, "immediate", engine.name());
+      assert.equal(immFound.trace.sibling, true, engine.name());
+      assert.equal(immFound.trace.rebases, 0, engine.name());
+      // A watch that a declared move rebased keeps its original opener, moves its baseline to the rebase frame, and the largest finding keeps its own evidence.
+      const rebased = await snapsOf(`${settle}
+           box.setAttribute("data-ouro-moving", "shrink");
+           box.style.transition = "none";
+           box.style.height = "100px";
+           await frames(2);
+           box.removeAttribute("data-ouro-moving");
+           box.style.height = "112px";
+           await frames(2);
+           box.style.height = "106px";
+           await frames(2);`);
+      const rebFound = rebased.filter((d) => /#box:/.test(d.element));
+      assert.equal(rebFound.length, 1, `${engine.name()} ${JSON.stringify(rebased)}`);
+      const rt = rebFound[0].trace;
+      assert.equal(rebFound[0].after.height, 112, engine.name());
+      assert.equal(rebFound[0].valuePx, 12, engine.name());
+      assert.equal(rt.route, "watch", engine.name());
+      assert.equal(rt.sibling, false, engine.name());
+      assert.ok(rt.rebases >= 1, engine.name());
+      assert.ok(rt.openedFrame < rt.baselineFrame && rt.baselineFrame < rebFound[0].frame, `${engine.name()} ${JSON.stringify(rt)}`);
+      assert.deepEqual(rt.baseline.member.filter((n) => n.endsWith("^")), [], engine.name());
       // Static page with no transitions reports unmeasured.
       const quiet = await watchScript(page, baseHtml("transition:none"), `await frames(2);`);
       assert.equal(quiet.measures.postSettleSnaps, undefined, engine.name());
