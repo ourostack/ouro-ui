@@ -1270,7 +1270,7 @@ test("settle jumps: a settle a new press cuts short is not judged, and one still
       });
       assert.equal(stopped.measures.motionSettleJumps, undefined, engine.name());
       assert.match(stopped.unmeasured.motionSettleJumps, /still moving when the watch stopped/, engine.name());
-      assert.match(stopped.unmeasured.motionSettleJumps, /watch stopped \(\w+#item, \d+\.\d+px over \d+ steps?\)$/, `${engine.name()} keeps the stopped settle's element and distance`);
+      assert.match(stopped.unmeasured.motionSettleJumps, /watch stopped \(html > body:nth-child\(\d+\) > [^,]*, \d+\.\d+px over \d+ steps?\)$/, `${engine.name()} keeps the stopped settle's element and distance`);
       await page.close();
     } finally {
       await browser.close();
@@ -1296,6 +1296,10 @@ test("settle jumps: an element that carries data-ouro-settling is watched with n
         } else {
           item.setAttribute("data-ouro-settling", "");
           await new Promise((done) => requestAnimationFrame(done));
+          // A long frame just before the jump: the step's own read is short, but the gap before it is long.
+          if (mode === "preceding") {
+            await new Promise((done) => requestAnimationFrame(() => { for (const end = performance.now() + 120; performance.now() < end;); done(); }));
+          }
           await new Promise((done) => requestAnimationFrame(() => {
             // A long frame: the jump lands in a frame that could have held most of a real spring.
             if (mode === "long") for (const end = performance.now() + 120; performance.now() < end;);
@@ -1313,10 +1317,13 @@ test("settle jumps: an element that carries data-ouro-settling is watched with n
       const jumped = await run("jump");
       assert.equal(jumped.measures.motionSettleJumps, 1, engine.name());
       assert.match(jumped.motionDetails.find((d) => d.measure === "motionSettleJumps").detail, /^settled 40\.0px with 40\.0px \(100%\) in one \d+ms frame, over 1 moving step$/, engine.name());
+      const preceding = await run("preceding");
+      assert.equal(preceding.measures.motionSettleJumps, undefined, engine.name());
+      assert.match(preceding.unmeasured.motionSettleJumps, /step 1 of 1(, onto the release)?: 40\.0px of 40\.0px, read over \d+ms across 1 read, up to (1[0-9]{2})ms between two reads\)$/, `${engine.name()} a long frame before the step shows as the longest gap, not as the step's own read`);
       const long = await run("long");
       assert.equal(long.measures.motionSettleJumps, undefined, engine.name());
       assert.match(long.unmeasured.motionSettleJumps, /in a \d+ms frame, which could hold most of a real spring/, engine.name());
-      assert.match(long.unmeasured.motionSettleJumps, /real spring \(\w+#item, step 1 of 1(, onto the release)?: 40\.0px of 40\.0px in a \d+ms frame, \d+ms since the step before, spanning 1 frame\)$/, `${engine.name()} keeps the settling element, step, distance and frame time`);
+      assert.match(long.unmeasured.motionSettleJumps, /real spring \(html > body:nth-child\(\d+\) > [^,]*, step 1 of 1(, onto the release)?: 40\.0px of 40\.0px, read over \d+ms across 1 read, up to \d+ms between two reads\)$/, `${engine.name()} keeps the settling element's place, step, distance and read timing, with no id`);
       await page.close();
     } finally {
       await browser.close();
