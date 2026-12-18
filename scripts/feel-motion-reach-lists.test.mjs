@@ -160,8 +160,9 @@ test("the motion sweep points at and presses Ouro's tooltip content wrapper but 
     assert.ok(wrapperCounts.hover >= 1 && wrapperCounts.click >= 1, JSON.stringify(page.controls));
     assert.deepEqual(["Tab", "Enter", "Space"].filter((key) => wrapperCounts[key]), [], JSON.stringify(page.controls));
     assert.ok((page.skipped ?? []).some((entry) => entry.startsWith(`${wrapperName}: `) && entry.includes("tooltip")), JSON.stringify(page.skipped));
-    // The same markup with a role of its own, and a plain button role, both at tabindex -1, take every key.
-    for (const part of ["roled", "plain"]) {
+    // The same markup with a role of its own, or marked as an Ouro control without a role, and a plain button role, each at
+    // tabindex -1, take every key.
+    for (const part of ["roled", "marked", "plain"]) {
       const [counts] = entries.filter(([name]) => name.includes(`[fixture:${part}]`)).map(([, value]) => value);
       assert.ok(counts?.Tab >= 1 && counts?.Enter >= 1 && counts?.Space >= 1, JSON.stringify(page.controls));
     }
