@@ -2426,6 +2426,31 @@ describe("Resizable slide", () => {
     for (const cancel of cancels) expect(cancel).toHaveBeenCalledTimes(1);
   });
 
+  it("cancels each animation of a slide still running once, when its effect goes", async () => {
+    const three = (hidden: boolean) => (
+      <Resizable>
+        <ResizablePanel label="One" defaultSize={30} hidden={hidden}>One</ResizablePanel>
+        <ResizablePanel label="Two" defaultSize={30}>Two</ResizablePanel>
+        <ResizablePanel label="Three">Three</ResizablePanel>
+      </Resizable>
+    );
+    const screen = await render(three(false));
+    await settle();
+    const original = Element.prototype.animate;
+    const cancels: ReturnType<typeof vi.spyOn>[] = [];
+    const animate = vi.spyOn(Element.prototype, "animate").mockImplementation(function (this: Element, ...args) {
+      const animation = original.apply(this, args);
+      animation.pause();
+      cancels.push(vi.spyOn(animation, "cancel"));
+      return animation;
+    });
+    await screen.rerender(three(true));
+    animate.mockRestore();
+    expect(cancels.length).toBeGreaterThan(0);
+    await screen.rerender(three(false));
+    for (const cancel of cancels) expect(cancel).toHaveBeenCalledTimes(1);
+  });
+
   it("does not finish a later slide when an interrupted slide's animations settle", async () => {
     const four = (first: boolean, second: boolean) => (
       <Resizable>
@@ -2516,10 +2541,10 @@ describe("Resizable slide", () => {
   it.each([undefined, "rtl"] as const)("keeps a caught handle in place when its slide is wider than its neighboring panels in %s", async (dir) => {
     const four = (hidden: boolean) => (
       <Resizable>
-        <ResizablePanel label="One" defaultSize={49} minSize={0}>One</ResizablePanel>
-        <ResizablePanel label="Two" defaultSize={1} minSize={0}>Two</ResizablePanel>
-        <ResizablePanel label="Three" defaultSize={1} minSize={0}>Three</ResizablePanel>
-        <ResizablePanel label="Four" defaultSize={49} minSize={0} hidden={hidden}>Four</ResizablePanel>
+        <ResizablePanel label="One" defaultSize={49.8} minSize={0}>One</ResizablePanel>
+        <ResizablePanel label="Two" defaultSize={0.2} minSize={0}>Two</ResizablePanel>
+        <ResizablePanel label="Three" defaultSize={0.2} minSize={0}>Three</ResizablePanel>
+        <ResizablePanel label="Four" defaultSize={49.8} minSize={0} hidden={hidden}>Four</ResizablePanel>
       </Resizable>
     );
     const screen = await render(four(false), dir ? { dir } : {});

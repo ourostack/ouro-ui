@@ -118,9 +118,9 @@ function slide(element: HTMLElement, row: HTMLElement, box: Box, lefts: Map<Elem
   if (held) Object.assign(element.style, frames[0]);
   // Stryker disable next-line ArrayDeclaration,ConditionalExpression,ObjectLiteral,StringLiteral: a handle that is still a sibling of a hiding panel is rare, since the group takes a hidden panel's handle out of the row at once, so a browser test of it never sees one animate; the handle's slide is the same motion as the panel's, and an empty or unnamed one only drops a decoration the slide tests cannot tell from none
   const animations = [...slideOthers(row, lefts, element, out && !toEnd ? { from: row.clientWidth, to: box.left } : null, timing), ...(handle?.getAttribute("data-ouro") === "resizable-handle" ? [handle.animate([{ transform: "none" }, { transform: away }], timing)] : []), element.animate(frames, timing)];
-  const cleared = { on: false };
+  let cleared = false;
   const end = () => {
-    cleared.on = true;
+    cleared = true;
     // Stryker disable next-line ConditionalExpression: a panel that was not held has no inline transform or opacity of its own to clear.
     if (held) element.style.transform = element.style.opacity = "";
     for (const a of animations) a.cancel();
@@ -144,14 +144,12 @@ function slide(element: HTMLElement, row: HTMLElement, box: Box, lefts: Map<Elem
   };
   state.active.add(finish);
   void Promise.allSettled(animations.map((a) => a.finished)).then(() => {
-    // Stryker disable next-line ConditionalExpression,OptionalChaining: the return slide has nothing to finish, and a stale done only sets leaving to false, which the change that stopped the slide has already done.
-    if (!live.on) return;
-    // Arrived: the panel's own style is where it ended, so nothing stays composited for a motion that is over.
+    // Arrived: the panel's own style is where it ended, so nothing stays composited for a motion that is over. A slide that already ended ignores it.
     finish(true);
   });
   return () => {
     // A slide that already ended still has its finished animations to clear when its effect goes.
-    if (!live.on) return cleared.on ? undefined : end();
+    if (!live.on) return cleared ? undefined : end();
     leave();
     // A settling panel stopped mid-move is handed on, so the next move goes back from where it is drawn.
     // Stryker disable next-line OptionalChaining: a settling slide is only ever set up with the way to hand its place on.
