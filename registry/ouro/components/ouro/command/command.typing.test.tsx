@@ -3,6 +3,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { Command } from "@/registry/ouro/components/ouro/command/command";
+import { editsOnlyText } from "@/registry/ouro/components/ouro/command/command-styles";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 
 // Runs in Chromium and WebKit.
@@ -59,20 +60,18 @@ describe("Command typing", () => {
   });
 
   it.each([
-    ["a chord with Control", { ctrlKey: true }],
-    ["a chord with Meta", { metaKey: true }],
-    ["a chord with Alt", { altKey: true }],
-    ["a key pressed while an input method composes", { isComposing: true }],
-  ])("leaves %s to Base UI, which reads style or visibility for it", async (_name, init) => {
-    await render(<Command title="Go to" open onOpenChange={() => {}} items={items} />);
-    await expect.poll(() => document.activeElement).toBe(input());
-    await userEvent.keyboard("pla");
-    const style = vi.spyOn(window, "getComputedStyle");
-    const visibility = vi.spyOn(Element.prototype, "checkVisibility");
-    await act(async () => {
-      input().dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true, cancelable: true, ...init }));
-    });
-    expect(style.mock.calls.length + visibility.mock.calls.length).toBeGreaterThan(0);
+    ["a letter", { key: "a" }, true],
+    ["Backspace", { key: "Backspace" }, true],
+    ["Delete", { key: "Delete" }, true],
+    ["ArrowDown", { key: "ArrowDown" }, false],
+    ["Enter", { key: "Enter" }, false],
+    ["Home", { key: "Home" }, false],
+    ["a chord with Control", { key: "a", ctrlKey: true }, false],
+    ["a chord with Meta", { key: "a", metaKey: true }, false],
+    ["a chord with Alt", { key: "a", altKey: true }, false],
+    ["a letter pressed while an input method composes", { key: "a", isComposing: true }, false],
+  ])("%s: edits only text is %s", (_name, init, edits) => {
+    expect(editsOnlyText(new KeyboardEvent("keydown", init))).toBe(edits);
   });
 
   it("still moves the highlight with the arrow keys", async () => {

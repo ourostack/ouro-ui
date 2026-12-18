@@ -53,6 +53,7 @@ import {
   commandSheetSearchClass,
   fairShare,
   guardInputScrollMetrics,
+  editsOnlyText,
   guardUnscrolledListMetrics,
   matchesQuery,
   queryMatch,
@@ -860,8 +861,8 @@ export function Command(props: CommandProps): JSX.Element {
   // one, or, when it has gone, on the row now at its position rather than the first command.
   // Stryker disable next-line ObjectLiteral,StringLiteral: before any highlight, every start moves it to the first command, where autoHighlight puts it anyway.
   const held = useRef<{ value: string; query: string; index: number }>({ value: "", query: "", index: 0 });
-  // Until the list mounts, and after it unmounts, a stand-in takes the offset write.
-  const listNodeRef = useRef<{ scrollTop: number }>({ scrollTop: 0 });
+  // The element that scrolls the results: set while the list is mounted, which it is whenever the search input can change.
+  const listNodeRef = useRef<HTMLElement | null>(null);
 
   const run = (item: CommandItem) => {
     keepFocus.current = item.restoreFocus === false || (item.navigates === true && item.restoreFocus !== true);
@@ -971,7 +972,7 @@ export function Command(props: CommandProps): JSX.Element {
       }}
       onValueChange={(next: string) => {
         // A new search starts at the top. The offset is set, never read: a read would measure layout on every key, and a scroll event arrives a frame late.
-        listNodeRef.current.scrollTop = 0;
+        listNodeRef.current!.scrollTop = 0;
         suppressListMetrics.current = true;
         queueMicrotask(() => {
           suppressListMetrics.current = false;
@@ -1010,7 +1011,7 @@ export function Command(props: CommandProps): JSX.Element {
             onKeyDown={(event) => {
               // A letter, Backspace or Delete only edits the text, and onChange carries it; Base UI's key handlers would read layout before finding that out.
               // A chord, or a key pressed while an input method composes, still goes to Base UI.
-              if (!event.nativeEvent.isComposing && !event.ctrlKey && !event.metaKey && !event.altKey && (event.key.length === 1 || event.key === "Backspace" || event.key === "Delete")) event.preventBaseUIHandler();
+              if (editsOnlyText({ key: event.key, ctrlKey: event.ctrlKey, metaKey: event.metaKey, altKey: event.altKey, isComposing: event.nativeEvent.isComposing })) event.preventBaseUIHandler();
             }}
           />
           {loading && <SearchingLabel label={loadingLabel} />}
@@ -1501,7 +1502,7 @@ function CommandList({
   className: string;
   holding: boolean;
   snap: boolean;
-  listNodeRef: { current: { scrollTop: number } };
+  listNodeRef: { current: HTMLElement | null };
   suppressMetricsRef: { readonly current: boolean };
 }): JSX.Element {
   const filtered = Autocomplete.useFilteredItems() as readonly Group[];
@@ -1517,7 +1518,7 @@ function CommandList({
     const stopMetrics = guardUnscrolledListMetrics(node, suppressMetricsRef);
     return () => {
       stopMetrics();
-      listNodeRef.current = { scrollTop: 0 };
+      listNodeRef.current = null;
     };
   }, [listNodeRef, suppressMetricsRef]);
   // The list ends on a whole row, never through one or on a heading without its first row: its height is cut to the last bottom edge that fits. It is
