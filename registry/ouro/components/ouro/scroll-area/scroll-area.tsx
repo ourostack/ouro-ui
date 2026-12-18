@@ -110,6 +110,11 @@ function useScrollTabStop(viewportRef: { current: HTMLDivElement | null }, verti
     // Seeded from the inline style, which outlives an Activity's hide and show, so a return at the same size writes nothing.
     let prevStart = viewport.style.getPropertyValue("--scroll-area-overflow-y-start");
     let prevEnd = viewport.style.getPropertyValue("--scroll-area-overflow-y-end");
+    const written: Record<string, string> = {};
+    const write = (name: string, value: string) => {
+      written[name] ??= viewport.style.getPropertyValue(name);
+      if (written[name] !== value) viewport.style.setProperty(name, (written[name] = value));
+    };
     let pauseWatch: MutationObserver | null = null;
     // Stryker disable next-line BooleanLiteral: initial mount's unpaused update() always resets deferredCheck to false before any pause can read it
     let deferredCheck = false;
@@ -194,11 +199,11 @@ function useScrollTabStop(viewportRef: { current: HTMLDivElement | null }, verti
       const xeOn = xe > 1;
       if (viewport.hasAttribute("data-overflow-x-start") !== xsOn) viewport.toggleAttribute("data-overflow-x-start", xsOn);
       if (viewport.hasAttribute("data-overflow-x-end") !== xeOn) viewport.toggleAttribute("data-overflow-x-end", xeOn);
-      viewport.style.setProperty("--scroll-area-overflow-x-start", `${xs}px`);
-      viewport.style.setProperty("--scroll-area-overflow-x-end", `${xe}px`);
+      write("--scroll-area-overflow-x-start", `${xs}px`);
+      write("--scroll-area-overflow-x-end", `${xe}px`);
       // The edge fade grows with the hidden distance up to its full width, so it is gone at the end and never animates.
-      viewport.style.setProperty("--scroll-area-fade-left", `${sidewaysOn ? Math.min(fadeWidth, left) : 0}px`);
-      viewport.style.setProperty("--scroll-area-fade-right", `${sidewaysOn ? Math.min(fadeWidth, right) : 0}px`);
+      write("--scroll-area-fade-left", `${sidewaysOn ? Math.min(fadeWidth, left) : 0}px`);
+      write("--scroll-area-fade-right", `${sidewaysOn ? Math.min(fadeWidth, right) : 0}px`);
       viewport.style.maskImage = xsOn || xeOn ? fade : "";
     };
     const onScroll = () => update(false);
