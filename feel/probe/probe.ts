@@ -1021,7 +1021,7 @@ function install(): OuroFeel {
             running = outer;
           }
         }, timeout, ...args);
-      }) as typeof window.setTimeout;
+      }) as unknown as typeof window.setTimeout;
     },
     painted() {
       const done = new Promise<void>((resolve) => paintWaiters.push(resolve));
