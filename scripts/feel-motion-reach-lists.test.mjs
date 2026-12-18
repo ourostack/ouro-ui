@@ -155,6 +155,12 @@ test("the motion sweep closes an open popup that covers a control with Escape, a
     assert.ok(page.actions.Escape >= 1, JSON.stringify(page.actions));
     const beside = Object.entries(page.controls).filter(([name]) => /\[fixture:beside\]/.test(name));
     assert.ok(beside.length === 1 && beside[0][1].click >= 1, JSON.stringify(page.controls));
+    // The repeated hovers too: their fresh render opens the story's menu again, and it gives way to Escape there as well.
+    const frequent = attempt("OpenMenuCovers", "frequent", motion);
+    assert.ok(!frequent.incomplete.some((entry) => /\[fixture:beside\]: not reachable for repeated hover/.test(entry)), JSON.stringify(frequent.incomplete));
+    assert.ok(frequent.actions.Escape >= 1, JSON.stringify(frequent.actions));
+    const hovered = Object.entries(frequent.controls ?? {}).filter(([name]) => /\[fixture:beside\]/.test(name));
+    assert.ok(hovered.length === 1 && hovered[0][1].hover >= 1, JSON.stringify(frequent.controls));
   }
 });
 
