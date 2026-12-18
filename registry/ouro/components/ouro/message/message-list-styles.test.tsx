@@ -1,5 +1,47 @@
 import { describe, expect, it } from "vitest";
-import { canTransitionScrollBand, isPurePrepend, isSteadyBandHit, isTailAppend, paceBand, pastEnd, pickDripCount, plainTextWithoutLayout, readTop, writeTop } from "@/registry/ouro/components/ouro/message/message-list-styles";
+import { canTransitionScrollBand, isPurePrepend, isSteadyBandHit, isTailAppend, paceBand, pastEnd, pickDripCount, plainTextWithoutLayout, readTop, scrollFeedback, writeTop } from "@/registry/ouro/components/ouro/message/message-list-styles";
+
+describe("MessageList scroll feedback", () => {
+  const payment = { from: 500, to: 740, delta: 0, sameWay: false, minimum: 240 };
+
+  it("requires a full step away from the new position and at most a quarter of the write away from the old one", () => {
+    expect(scrollFeedback(payment, 500, 2000)).toBe("echo");
+    expect(scrollFeedback(payment, 501, 2000)).toBeNull();
+    expect(scrollFeedback(payment, 440, 2000)).toBe("echo");
+    expect(scrollFeedback(payment, 439, 2000)).toBeNull();
+    expect(scrollFeedback(payment, 620, 2000)).toBe("landed");
+    expect(scrollFeedback(payment, 619, 2000)).toBeNull();
+  });
+
+  it("rejects the three-to-one tie and limits the old position's tolerance to the wheel travel plus one line", () => {
+    const near = { ...payment, to: 980 };
+    expect(scrollFeedback(near, 619, 2000)).toBe("echo");
+    expect(scrollFeedback(near, 620, 2000)).toBeNull();
+    const far = { ...payment, to: 1300, delta: -130 };
+    expect(scrollFeedback(far, 200, 2000)).toBe("echo");
+    expect(scrollFeedback(far, 199, 2000)).toBeNull();
+    expect(scrollFeedback(far, 1000, 2000)).toBe("landed");
+    expect(scrollFeedback(far, 999, 2000)).toBeNull();
+  });
+
+  it("accepts up to half a same-direction write but never a tie or movement past the new position", () => {
+    const forward = { ...payment, to: 700, sameWay: true, minimum: 80 };
+    expect(scrollFeedback(forward, 400, 2000)).toBe("echo");
+    expect(scrollFeedback(forward, 399, 2000)).toBeNull();
+    expect(scrollFeedback(forward, 599, 2000)).toBe("echo");
+    expect(scrollFeedback(forward, 600, 2000)).toBe("landed");
+    expect(scrollFeedback({ ...forward, delta: 250 }, 750, 2000)).toBe("landed");
+  });
+
+  it("compares the two reachable destinations at the top and bottom, including exactly half a write", () => {
+    const up = { ...payment, from: 300, to: 700, delta: -420 };
+    expect(scrollFeedback(up, 40, 1000)).toBe("echo");
+    expect(scrollFeedback(up, 41, 1000)).toBe("landed");
+    const down = { ...payment, to: 900, delta: 150, sameWay: true, minimum: 80 };
+    expect(scrollFeedback(down, 720, 920)).toBe("echo");
+    expect(scrollFeedback(down, 721, 920)).toBeNull();
+  });
+});
 
 describe("plainTextWithoutLayout", () => {
   const box = (html: string) => {
