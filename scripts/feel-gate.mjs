@@ -54,7 +54,7 @@ const everyMotionComponent = [
     "skip-link", "slider", "snap-pip", "spinner", "stack", "stacked-layout", "subagent-thread", "swipe-actions", "switch", "sync-status", "tab-bar",
     "table", "tabs", "text", "text-area", "text-field", "theme-picker", "thinking-block", "thread-layout",
     "thread-rail", "thread-summary", "time-grid", "timer", "timer-tray", "toaster", "todo-list", "toggle", "toggle-group",
-    "tool-call", "tool-call-group", "toolbar", "tooltip", "typing-indicator", "unread-dot", "update-surface"
+    "tool-call", "tool-call-group", "toolbar", "tooltip", "tree-row", "typing-indicator", "unread-dot", "update-surface"
   ];
 
 /**
@@ -100,7 +100,7 @@ export const gatedStability = {
     "subagent-thread", "swipe-actions", "switch", "sync-status", "tab-bar", "table", "tabs", "text", "text-area",
     "text-field", "theme-picker", "thinking-block", "thread-layout", "thread-rail", "thread-summary", "time-grid",
     "timer", "timer-tray", "toaster", "todo-list", "toggle", "toggle-group", "tool-call", "tool-call-group",
-    "toolbar", "tooltip", "typing-indicator", "unread-dot", "update-surface"
+    "toolbar", "tooltip", "tree-row", "typing-indicator", "unread-dot", "update-surface"
   ],
   bootScrollJumps: [
     "a2ui-surface", "accordion", "agent-change", "agent-handoff", "agent-presence", "alert", "app-window", "aspect-ratio", "attachment",
@@ -120,7 +120,7 @@ export const gatedStability = {
     "snap-pip", "spinner", "stack", "stacked-layout", "subagent-thread", "swipe-actions", "switch", "sync-status",
     "tab-bar", "table", "tabs", "text", "text-area", "text-field", "theme-picker", "thinking-block", "thread-layout",
     "thread-rail", "thread-summary", "time-grid", "timer", "timer-tray", "toaster", "todo-list", "toggle", "toggle-group",
-    "tool-call", "tool-call-group", "toolbar", "tooltip", "typing-indicator", "unread-dot", "update-surface",
+    "tool-call", "tool-call-group", "toolbar", "tooltip", "tree-row", "typing-indicator", "unread-dot", "update-surface",
   ],
 };
 

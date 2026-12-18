@@ -10,11 +10,11 @@ Every Ouro HX component and every core claim, on web, Apple, Android and Windows
 |---|---|---|---|---|
 | Kit | this repository | [ourostack/ouro-ui-apple v1.13.0](https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.13.0 "verify:equals(scripts/parity-data/platforms.json#apple.tag)=v1.13.0") | [ourostack/ouro-ui-android v0.12.1](https://github.com/ourostack/ouro-ui-android/releases/tag/v0.12.1 "verify:equals(scripts/parity-data/platforms.json#android.tag)=v0.12.1") | [ourostack/ouro-ui-windows v0.12.1](https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.12.1 "verify:equals(scripts/parity-data/platforms.json#windows.tag)=v0.12.1") |
 
-Components: Web has 153 of 157, Apple has 34 of 157, Android has 27 of 157, Windows has 30 of 157.[^matrix]
+Components: Web has 154 of 158, Apple has 34 of 158, Android has 27 of 158, Windows has 30 of 158.[^matrix]
 
 Claims covered: Web 7 of 19, Apple 16 of 19, Android 7 of 19, Windows 7 of 19.[^matrix]
 
-Gap cells: 423.[^matrix]
+Gap cells: 426.[^matrix]
 
 ### Components
 
@@ -171,6 +171,7 @@ Gap cells: 423.[^matrix]
 | [agent-change](https://ui.ouroboros.bot/docs/agent-change/) | `agent-change` | Not yet | Not yet | Not yet |
 | [context-meter](https://ui.ouroboros.bot/docs/context-meter/) | `context-meter` | Not yet | Not yet | Not yet |
 | [model-picker](https://ui.ouroboros.bot/docs/model-picker/) | `model-picker` | Not yet | Not yet | Not yet |
+| [tree-row](https://ui.ouroboros.bot/docs/tree-row/) | `tree-row` | Not yet | Not yet | Not yet |
 | [update-surface](https://ui.ouroboros.bot/docs/update-surface/) | `update-surface` | Not yet | Not yet | Not yet |
 | [fluid-surface](https://ui.ouroboros.bot/docs/fluid-surface/) | `fluid-surface` | Not yet | Not yet | Not yet |
 | immersive-controls | Not yet | `OuroImmersiveControls` | Not yet | Not yet |
