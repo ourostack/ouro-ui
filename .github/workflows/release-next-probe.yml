@@ -1,0 +1,63 @@
+name: Release handoff with a fake GitHub CLI
+on:
+  push:
+    branches: [probe/release-next-5cb78dc2]
+permissions:
+  contents: read
+jobs:
+  contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: ""
+      - id: red
+        shell: bash
+        run: |
+          set -euo pipefail
+          git switch --detach HEAD^
+          git log -1 --format='%H %P %T' > revision.log
+          git restore --source=HEAD^ --worktree -- .github/workflows/release.yml scripts/release-api.mjs
+          rc=0
+          node --test --test-reporter=tap --test-name-pattern='Release dispatches the follow-up' scripts/workflows.test.mjs > before.log 2>&1 || rc=$?
+          test "$rc" = 1
+          grep 'HTTP 503: No server is currently available' before.log
+          grep 'workflow run release-auto.yml --ref main -f after=123' before.log
+          git restore --source=HEAD --worktree -- .github/workflows/release.yml scripts/release-api.mjs
+          git diff --exit-code --stat
+      - id: green
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --test --test-reporter=tap scripts/release-api.test.mjs scripts/release-workflows.test.mjs > release.log 2>&1
+          node --test --test-reporter=tap --test-name-pattern="Release dispatches the follow-up|Release reports an unconfirmed follow-up|the pages job checks what is published|a release's Pages step|a release checks last|a release gives each job|every Release and Release auto job|public proof dependencies|Release deploys Pages itself|Release starts Docs pin" scripts/workflows.test.mjs > steps.log 2>&1
+          grep -E '^ok .*Release dispatches the follow-up|^ok .*Release reports an unconfirmed follow-up|^ok .*counts a Pages run' steps.log
+          grep '^# fail 0' release.log steps.log
+      - id: validate
+        run: |
+          pnpm i --frozen-lockfile > setup.log 2>&1
+          pnpm claims:check > claims.log 2>&1
+          pnpm exec eslint scripts/release-api.mjs scripts/workflows.test.mjs
+          git diff --exit-code --stat
+      - if: always()
+        shell: bash
+        run: |
+          echo 'Original 503 reproduced: ${{ steps.red.outcome }}; guarded dispatch: ${{ steps.green.outcome }}; claims/lint: ${{ steps.validate.outcome }}' >> revision.log
+          cat revision.log >> "$GITHUB_STEP_SUMMARY"
+          for file in before.log release.log steps.log claims.log; do
+            if test -f "$file"; then tail -12 "$file" >> "$GITHUB_STEP_SUMMARY"; fi
+          done
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-handoff
+          path: "*.log"
+          retention-days: 7
