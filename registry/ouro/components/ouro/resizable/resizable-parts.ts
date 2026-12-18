@@ -9,7 +9,7 @@ const SLIDE_EASE = "cubic-bezier(0.25, 1, 0.5, 1)";
 // The slides running in a row, with the row's own position and overflow from before the first one, which the last to end puts back.
 const slides = new WeakMap<HTMLElement, { active: Set<(arrived?: boolean) => void>; position: string; overflow: string }>();
 
-/** Ends the row's panel slides, each as if it had run out, before a direct resize. @internal */
+/** Ends the panel slides running in a row as if they had run out, before a direct resize. @internal */
 export function finishSlides(row: HTMLElement): void {
   for (const finish of [...(slides.get(row)?.active ?? [])]) finish();
 }
