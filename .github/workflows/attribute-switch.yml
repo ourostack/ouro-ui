@@ -1,0 +1,69 @@
+name: Attribute WebKit Switching settles
+on:
+  push:
+    branches: [probe/switch-75462-attribution]
+permissions:
+  contents: read
+  packages: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 16
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        side: [parent, recovery]
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 4
+          persist-credentials: false
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - name: Pin the side and save the diagnostic recipe
+        shell: bash
+        run: |
+          set -eu
+          cp .github/attribute-switch.mjs "$RUNNER_TEMP/"
+          case "${{ matrix.side }}" in
+            parent) git checkout --detach a5c415eb5f9e604f82b3de264b9bb4a6715aa35b;;
+            recovery) git checkout --detach 47a4684b1bb5c0e2e2982d30412339ec0ddecff7;;
+          esac
+      - run: pnpm install --frozen-lockfile
+      - name: Observe three independent full Switching exercises
+        shell: bash
+        run: |
+          set -eu
+          mkdir -p .tmp/switch
+          git rev-parse HEAD > .tmp/switch/source
+          node "$RUNNER_TEMP/attribute-switch.mjs" "${{ matrix.side }}"
+          git diff -- feel/ registry/ > .tmp/switch/observations.diff
+          for n in 1 2 3; do
+            rc=0
+            node feel/motion.mts --engine webkit --story message-list/Switching --gate motionSettleJumps --gate motionReduced --modes normal,reduced --out ".tmp/switch/$n" --reuse-build > ".tmp/switch/$n.log" 2>&1 || rc=$?
+            echo "exercise $n: exit $rc" | tee -a .tmp/switch/verdict
+            test -s ".tmp/switch/$n/motion-report.json" || { tail -20 ".tmp/switch/$n.log"; exit 1; }
+            cat ".tmp/switch/$n/motion-report.md" >> .tmp/switch/verdict
+          done
+      - if: always()
+        shell: bash
+        run: |
+          echo "Diagnostic: ${{ matrix.side }} ${{ job.status }}" >> "$GITHUB_STEP_SUMMARY"
+          if test -f .tmp/switch/verdict; then cat .tmp/switch/verdict >> "$GITHUB_STEP_SUMMARY"; fi
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: switch-${{ matrix.side }}
+          path: .tmp/switch
+          include-hidden-files: true
