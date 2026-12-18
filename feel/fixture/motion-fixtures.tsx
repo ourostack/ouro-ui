@@ -252,8 +252,9 @@ function RecycledRows() {
                   setActive(id);
                   if (id === "c") { recycledRows.wrong = true; setWrong(true); }
                 }}>
-                <button type="button">Row {id}</button>
-                {active === id ? (
+                {/* Row c holds no control and shows no bar, so only a hover meant for another row ever reaches it. */}
+                {id === "c" ? <span>Row c</span> : <button type="button">Row {id}</button>}
+                {active === id && id !== "c" ? (
                   <span>
                     <button type="button" data-ouro-control="fixture" data-ouro-part="act" onClick={() => { if (id === "b") away(); setActive(null); }}>Act</button>
                   </span>
