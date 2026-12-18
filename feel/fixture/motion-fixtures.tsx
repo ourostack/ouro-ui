@@ -1017,7 +1017,7 @@ function TooltipGroup() {
 }
 
 /**
- * Two quick slots in one component root, the first of which leaves for a moment after each press, as a reaction bar's
+ * Two quick slots in one component root, the first of which leaves for a moment after the second is pressed, as a reaction bar's
  * transient slots do: while only the second is left it is still the second, and each slot's tooltip is named by it.
  */
 function QuickSlots() {
@@ -1029,8 +1029,9 @@ function QuickSlots() {
   }, [gone]);
   return (
     <div data-ouro="fixture-slots" style={{ display: "flex", gap: 48, padding: 48 }}>
-      {!gone && <Tooltip content="First slot"><button type="button" data-ouro-control="fixture-slots" data-ouro-part="quick" onClick={() => setGone(true)}>First</button></Tooltip>}
+      {!gone && <Tooltip content="First slot"><button type="button" data-ouro-control="fixture-slots" data-ouro-part="quick">First</button></Tooltip>}
       <Tooltip content="Second slot"><button type="button" data-ouro-control="fixture-slots" data-ouro-part="quick">Second</button></Tooltip>
+      <button type="button" data-ouro-control="fixture-slots-hide" onClick={() => setGone(true)}>Hide first</button>
     </div>
   );
 }

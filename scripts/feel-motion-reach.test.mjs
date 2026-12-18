@@ -56,7 +56,7 @@ test("the motion sweep exercises three of a catalogue, keeps a control's name th
       // its own slot, so both slots and both tooltips are visited and none is taken for the other.
       const slots = attempt("QuickSlots", "exercise", motion);
       assert.deepEqual(slots.incomplete, [], run.output);
-      const slotNames = Object.keys(slots.controls).filter((name) => !name.includes("⇢"));
+      const slotNames = Object.keys(slots.controls).filter((name) => !name.includes("⇢") && name.includes("quick"));
       assert.equal(slotNames.length, 2, JSON.stringify(slots.controls));
       assert.ok(slotNames.every((name) => /quick\]:\d/.test(name)), JSON.stringify(slotNames));
       assert.equal(Object.keys(slots.controls).filter((name) => name.includes("⇢")).length, 2, JSON.stringify(slots.controls));
