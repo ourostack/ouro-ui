@@ -1,1 +1,0 @@
-- Changed: [Command skips the second size pass its own list cut causes](registry/ouro/components/ouro/command/command.selfcut.test.tsx "verify:testExists(registry/ouro/components/ouro/command/command.selfcut.test.tsx::shouldSkipSelfCutFit > skips the size report its own cut caused)").

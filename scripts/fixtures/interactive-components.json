@@ -1,5 +1,6 @@
 [
   "accordion",
+  "agent-change",
   "agent-handoff",
   "agent-presence",
   "alert",
@@ -101,5 +102,6 @@
   "toggle",
   "toggle-group",
   "toolbar",
+  "tree-row",
   "update-surface"
 ]

@@ -186,6 +186,8 @@ for (const path of PAGES) test(`keeps every control's boundary under forced colo
     // The ship's log fold holds lines only once something happens, so make something happen. The
     // stage writes the line in a transition, after the switch's own paint, so the click returns
     // before it; scan once the crew's newest line says it (and the fold has it).
+    await page.locator("#stage").scrollIntoViewIfNeeded();
+    await expect(page.locator("#stage[data-stage-hydrated]")).toBeAttached();
     await page.getByRole("switch", { name: "Forward tank", exact: true }).click();
     await expect(page.locator("[data-stage-crew]")).toContainText(LOG.tankFull(TANKS[0].noun, 1).text);
   } else {

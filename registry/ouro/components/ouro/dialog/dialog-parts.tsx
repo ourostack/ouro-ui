@@ -5,6 +5,7 @@ import { Dialog as BaseDialog } from "@base-ui/react/dialog";
 import { createContext, useCallback, useContext, type JSX, type Ref } from "react";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { devThrow } from "@/registry/ouro/lib/ouro/dev";
+import { useExitHandoff } from "@/registry/ouro/lib/ouro/exit-handoff";
 import { useMergedRef } from "@/registry/ouro/lib/ouro/refs";
 import { useBackdropAnchor } from "@/registry/ouro/lib/ouro/use-backdrop-anchor";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
@@ -255,11 +256,13 @@ export function DialogPopupUnchecked({
   ...props
 }: Omit<DialogPopupProps, "size"> & { size: DialogSize }): JSX.Element {
   useDialogPart("DialogPopup", "…");
-  const holdRef = useMergedRef(ref, useHeldTop());
+  const handoff = useExitHandoff(props.finalFocus, props.initialFocus);
+  const holdRef = useMergedRef(useMergedRef(ref, useHeldTop()), handoff.ref);
   return (
     <BaseDialog.Popup
       data-slot="dialog-content"
       {...props}
+      finalFocus={handoff.finalFocus as DialogPopupProps["finalFocus"]}
       ref={holdRef}
       className={cn(popupClass, popupSizes[size], className)}
       aria-modal="true"
@@ -284,27 +287,29 @@ function useHeldTop(): (popup: HTMLElement) => () => void {
     // Where the popup's top is held, from the viewport's top: where the viewport centred it when it opened.
     let held: number | undefined;
     let screenHeight: number | undefined;
+    // The viewport's height is read again only after it reports a size change, so a reopen at the same size reads none.
+    let screenChanged = true;
     let paddingBottom = 0;
     let reopenFrame = 0;
     // A relative offset from where the viewport's centring puts it, so the popup's own margins (Lightbox's full
     // screen) stay as they are.
-    const place = (entries?: readonly ResizeObserverEntry[]) => {
+    const place = () => {
       if (popup.hasAttribute("data-closed") || popup.hidden) {
         held = undefined;
-        screenHeight = undefined;
         return;
       }
-      const viewportHeight = viewport.clientHeight;
-      // A window of a new height centres it again; a width change (a page's scroll bar coming or going) does not.
-      if (screenHeight !== viewportHeight) {
-        held = undefined;
-        screenHeight = viewportHeight;
-        paddingBottom = parseFloat(getComputedStyle(viewport).paddingBottom);
+      if (screenChanged) {
+        screenChanged = false;
+        const viewportHeight = viewport.clientHeight;
+        // A window of a new height centres it again; a width change (a page's scroll bar coming or going) does not.
+        if (screenHeight !== viewportHeight) {
+          held = undefined;
+          screenHeight = viewportHeight;
+          paddingBottom = parseFloat(getComputedStyle(viewport).paddingBottom);
+        }
       }
-      // Stryker disable next-line all: reading borderBoxSize from the ResizeObserver entry only avoids an offsetHeight reflow; falling back to popup.offsetHeight produces the same height.
-      const popupEntry = Array.isArray(entries) ? entries.find((entry) => entry.target === popup) : undefined;
-      // Stryker disable next-line all: borderBoxSize equals offsetHeight; falling back to popup.offsetHeight produces the same height.
-      const height = popupEntry?.borderBoxSize?.[0]?.blockSize ?? popup.offsetHeight;
+      const viewportHeight = screenHeight!;
+      const height = popup.offsetHeight;
       const natural = popup.offsetTop - (parseFloat(popup.style.top) || 0);
       const lowest = viewportHeight - paddingBottom - height;
       held ??= natural;
@@ -316,7 +321,17 @@ function useHeldTop(): (popup: HTMLElement) => () => void {
     place();
     const content = new ResizeObserver(place);
     content.observe(popup);
-    const screen = new ResizeObserver(place);
+    // The observer reports the viewport's height as part of its entry, so a reopen at the same size costs no read.
+    let observedHeight: number | undefined;
+    const screen = new ResizeObserver((entries) => {
+      const height = entries[entries.length - 1]!.borderBoxSize[0]!.blockSize;
+      // A hidden viewport reports no height, and the same height after it shows again is no change.
+      if (height > 0 && height !== observedHeight) {
+        observedHeight = height;
+        screenChanged = true;
+      }
+      place();
+    });
     screen.observe(viewport);
     // A same-size reopen need not notify ResizeObserver, so one frame after it opens, place it if nothing has. Opening
     // forces no layout of its own: the observers report the new geometry after layout.
@@ -324,7 +339,6 @@ function useHeldTop(): (popup: HTMLElement) => () => void {
       cancelAnimationFrame(reopenFrame);
       if (popup.hasAttribute("data-closed") || popup.hidden) {
         held = undefined;
-        screenHeight = undefined;
         return;
       }
       reopenFrame = requestAnimationFrame(() => {

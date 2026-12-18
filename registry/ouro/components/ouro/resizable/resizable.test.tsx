@@ -5,8 +5,11 @@ import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
 import { Resizable, ResizableGroupFrame, ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/registry/ouro/components/ouro/resizable/resizable";
+import { finishSlides } from "@/registry/ouro/components/ouro/resizable/resizable-parts";
 import { cachedSavedText, notifySavedText, sameContent, subscribeSavedText } from "@/registry/ouro/components/ouro/resizable/resizable-styles";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
+import { parseDuration } from "@/registry/ouro/lib/ouro/testing/motion";
 
 const roots: Root[] = [];
 let mounted: Element[] = [];
@@ -93,6 +96,13 @@ describe("Resizable layout", () => {
     // 400px less the 1px handle, split 30/70.
     expect(widths(screen.panels)).toEqual([120, 279]);
     expect(heights(screen.panels)).toEqual([200, 200]);
+  });
+
+  it("makes each panel its own stacking context, so a z-indexed child stays under the handle", async () => {
+    const screen = await render(<Editor />);
+    const scrollers = screen.host.querySelectorAll<HTMLElement>('[data-ouro-part="panel"]');
+    expect(scrollers).toHaveLength(2);
+    for (const scroller of scrollers) expect(getComputedStyle(scroller).isolation).toBe("isolate");
   });
 
   it("hides a panel under its yieldBelow, with its handle, and gives its room to the rest", async () => {
@@ -607,6 +617,193 @@ describe("Resizable layout", () => {
 });
 
 describe("Resizable handle (window splitter)", () => {
+  it.each(["horizontal", "vertical"] as const)("draws a visible resting %s hairline, including in forced colours", async (orientation) => {
+    const screen = await render(<Editor orientation={orientation} />);
+    const handle = screen.handles[0]!;
+    const sample = document.createElement("div");
+    sample.className = "bg-border dark:bg-[color-mix(in_oklab,var(--border)_37%,var(--foreground))]";
+    screen.host.append(sample);
+    const surface = document.createElement("div");
+    surface.className = "bg-background";
+    screen.host.append(surface);
+    const grip = handle.querySelector<HTMLElement>("[data-ouro-resizable-grip]")!;
+    const rect = handle.getBoundingClientRect();
+    const painted = getComputedStyle(handle);
+    // The line is the handle's content box; the padding around it is the larger grab target.
+    expect(parseFloat(orientation === "horizontal" ? painted.width : painted.height)).toBe(1);
+    expect(orientation === "horizontal" ? rect.width : rect.height).toBeGreaterThan(1);
+    try {
+      for (const dark of [false, true]) {
+        document.documentElement.classList.toggle("dark", dark);
+        await expect.poll(() => getComputedStyle(handle).backgroundColor).toBe(getComputedStyle(sample).backgroundColor);
+        expect(getComputedStyle(grip).borderColor).toBe(getComputedStyle(sample).backgroundColor);
+        expect(getComputedStyle(grip).backgroundColor).toBe(getComputedStyle(surface).backgroundColor);
+      }
+      await commands.emulateMedia({ forcedColors: "active" });
+      sample.style.backgroundColor = "Canvas";
+      expect(getComputedStyle(handle).backgroundColor).not.toBe(getComputedStyle(sample).backgroundColor);
+      expect(getComputedStyle(handle).backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
+      expect(getComputedStyle(grip).borderColor).toBe(getComputedStyle(handle).backgroundColor);
+      expect(getComputedStyle(grip).backgroundColor).toBe(getComputedStyle(sample).backgroundColor);
+    } finally {
+      document.documentElement.classList.remove("dark");
+      await commands.emulateMedia({ forcedColors: "none" });
+    }
+  });
+
+  it("fills the outlined grip on keyboard focus, including in forced colours", async () => {
+    const screen = await render(<Editor />);
+    const handle = screen.handles[0]!;
+    const grip = handle.querySelector<HTMLElement>("[data-ouro-resizable-grip]")!;
+    const sample = document.createElement("div");
+    sample.className = "bg-ring";
+    screen.host.append(sample);
+    await pressTab();
+    expect(document.activeElement).toBe(handle);
+    await expect.poll(() => getComputedStyle(grip).backgroundColor).toBe(getComputedStyle(sample).backgroundColor);
+    try {
+      await commands.emulateMedia({ forcedColors: "active" });
+      sample.style.backgroundColor = "CanvasText";
+      expect(getComputedStyle(grip).backgroundColor).toBe(getComputedStyle(sample).backgroundColor);
+    } finally {
+      await commands.emulateMedia({ forcedColors: "none" });
+    }
+  });
+
+  it("fills and clears the grip on hover and drag in forced colours", async () => {
+    const screen = await render(<Editor />);
+    const handle = screen.handles[0]!;
+    const grip = handle.querySelector<HTMLElement>("[data-ouro-resizable-grip]")!;
+    const sample = document.createElement("div");
+    screen.host.append(sample);
+    await commands.emulateMedia({ forcedColors: "active" });
+    try {
+      sample.style.backgroundColor = "CanvasText";
+      await userEvent.hover(handle);
+      expect(getComputedStyle(grip).backgroundColor).toBe(getComputedStyle(sample).backgroundColor);
+      const rect = handle.getBoundingClientRect();
+      const x = rect.left + rect.width / 2;
+      const y = rect.top + rect.height / 2;
+      await commands.drag({ from: [x, y], to: [x + 40, y], steps: 4, durationMs: 80, hold: true });
+      expect(getComputedStyle(grip).backgroundColor).toBe(getComputedStyle(sample).backgroundColor);
+      await commands.pointerPress({ action: "up" });
+      sample.style.backgroundColor = "Canvas";
+      expect(getComputedStyle(grip).backgroundColor).toBe(getComputedStyle(sample).backgroundColor);
+    } finally {
+      await commands.emulateMedia({ forcedColors: "none" });
+    }
+  });
+
+  it.each(["horizontal", "vertical"] as const)("tracks a %s pointer move before React renders", async (orientation) => {
+    const screen = await render(<Editor orientation={orientation} />, { width: 400, height: 400 });
+    const handle = screen.handles[0]!;
+    const rect = handle.getBoundingClientRect();
+    const x = rect.left + rect.width / 2;
+    const y = rect.top + rect.height / 2;
+    let pointerId = -1;
+    handle.addEventListener("pointerdown", (event) => { pointerId = event.pointerId; }, { once: true });
+    await commands.drag({ from: [x, y], to: [x, y], steps: 2, durationMs: 40, hold: true });
+    try {
+      const before = handle.getBoundingClientRect();
+      let moved = 0;
+      await act(async () => {
+        handle.dispatchEvent(new PointerEvent("pointermove", {
+          bubbles: true,
+          pointerId,
+          clientX: x + (orientation === "horizontal" ? 40 : 0),
+          clientY: y + (orientation === "vertical" ? 40 : 0),
+        }));
+        const after = handle.getBoundingClientRect();
+        moved = orientation === "horizontal" ? after.left - before.left : after.top - before.top;
+      });
+      expect(moved).toBeCloseTo(40, 0);
+    } finally {
+      await commands.pointerPress({ action: "up" });
+    }
+  });
+
+  it("stops a release spring before a keyboard resize", async () => {
+    const screen = await render(<Editor />);
+    const handle = screen.handles[0]!;
+    const rect = handle.getBoundingClientRect();
+    const x = rect.left + rect.width / 2;
+    const y = rect.top + rect.height / 2;
+    await commands.drag({ from: [x, y], to: [x + 300, y], steps: 6, durationMs: 120 });
+    expect(handle.hasAttribute("data-ouro-settling")).toBe(true);
+    handle.focus();
+    await userEvent.keyboard("{ArrowLeft}");
+    expect(handle.hasAttribute("data-ouro-settling")).toBe(false);
+    expect(handle.style.translate).toBe("");
+  });
+
+  it("clears the drag highlight on release and restores hover after leaving", async () => {
+    const screen = await render(<Editor />);
+    const handle = screen.handles[0]!;
+    expect(handle.classList.contains("pointer-fine:hover:bg-ring")).toBe(true);
+    const sample = document.createElement("div");
+    sample.className = "bg-border";
+    screen.host.append(sample);
+    const grip = handle.querySelector<HTMLElement>("[data-ouro-resizable-grip]")!;
+    const resting = getComputedStyle(sample).backgroundColor;
+    const gripResting = getComputedStyle(grip).backgroundColor;
+    const rect = handle.getBoundingClientRect();
+    const x = rect.left + rect.width / 2;
+    const y = rect.top + rect.height / 2;
+    await commands.drag({ from: [x, y], to: [x + 40, y], steps: 4, durationMs: 80, hold: true });
+    await expect.poll(() => getComputedStyle(handle).backgroundColor).not.toBe(resting);
+    await expect.poll(() => getComputedStyle(grip).backgroundColor).not.toBe(gripResting);
+    expect(handle.classList.contains("bg-ring")).toBe(true);
+    await act(async () => handle.dispatchEvent(new PointerEvent("pointerout", { bubbles: true })));
+    expect(handle.classList.contains("bg-ring")).toBe(true);
+    await commands.pointerPress({ action: "up" });
+    expect(getComputedStyle(handle).backgroundColor).toBe(resting);
+    expect(getComputedStyle(grip).backgroundColor).toBe(gripResting);
+    expect(handle.classList.contains("transition-none")).toBe(true);
+    expect(handle.classList.contains("pointer-fine:hover:bg-ring")).toBe(false);
+    await screen.rerender(<Editor handleLabel="Resize {panel}" />);
+    expect(getComputedStyle(handle).backgroundColor).toBe(resting);
+    await userEvent.hover(screen.panels[0]!);
+    expect(handle.classList.contains("transition-none")).toBe(false);
+    expect(handle.classList.contains("pointer-fine:hover:bg-ring")).toBe(true);
+    await userEvent.hover(handle);
+    expect(handle.classList.contains("pointer-fine:hover:bg-ring")).toBe(true);
+    await expect.poll(() => getComputedStyle(handle).backgroundColor).not.toBe(resting);
+    await expect.poll(() => getComputedStyle(grip).backgroundColor).not.toBe(gripResting);
+  });
+
+  it("catches a settling handle without moving it on press", async () => {
+    const screen = await render(<Editor />);
+    const handle = screen.handles[0]!;
+    const rect = handle.getBoundingClientRect();
+    const x = rect.left + rect.width / 2;
+    const y = rect.top + rect.height / 2;
+    await commands.drag({ from: [x, y], to: [x + 300, y], steps: 6, durationMs: 120, hold: true });
+    const frames = vi.spyOn(window, "requestAnimationFrame").mockImplementation(() => 0);
+    try {
+      await commands.pointerPress({ action: "up" });
+      expect(handle.hasAttribute("data-ouro-settling")).toBe(true);
+      const caught = handle.getBoundingClientRect();
+      const position = caught.left + caught.width / 2;
+      let pointerId = -1;
+      handle.addEventListener("pointerdown", (event) => { pointerId = event.pointerId; }, { once: true });
+      await commands.drag({ from: [position, y], to: [position, y], steps: 0, durationMs: 0, hold: true });
+      try {
+        expect(handle.hasAttribute("data-ouro-settling")).toBe(false);
+        expect(handle.getBoundingClientRect().left).toBeCloseTo(caught.left, 0);
+        await act(async () => {
+          handle.dispatchEvent(new PointerEvent("pointermove", {
+            bubbles: true, pointerId, clientX: position, clientY: y,
+          }));
+        });
+        expect(handle.getBoundingClientRect().left).toBeCloseTo(caught.left, 0);
+      } finally {
+        await commands.pointerPress({ action: "up" });
+      }
+    } finally {
+      frames.mockRestore();
+    }
+  });
+
   it("is a focusable separator for the panel before it", async () => {
     const screen = await render(<Editor />);
     const handle = screen.handles[0]!;
@@ -618,6 +815,16 @@ describe("Resizable handle (window splitter)", () => {
     expect(handle.getAttribute("aria-valuemax")).toBe("60");
     expect(handle.getAttribute("aria-controls")).toBe(screen.panels[0]!.id);
     expect(screen.panels[0]!.id).not.toBe("");
+  });
+
+  it.each(["horizontal", "vertical"] as const)("draws the %s handle's keyboard focus at once, with no fade of its colour", async (orientation) => {
+    const screen = await render(<Editor orientation={orientation} />);
+    const handle = screen.handles[0]!;
+    await userEvent.keyboard("{ArrowDown}");
+    handle.focus({ focusVisible: true } as FocusOptions);
+    expect(handle.matches(":focus-visible")).toBe(true);
+    expect(handle.getAnimations()).toEqual([]);
+    expect(getComputedStyle(handle).backgroundColor).toBe(getComputedStyle(handle).outlineColor);
   });
 
   it.each(["horizontal", "vertical"] as const)("keeps the grip clear of the focused %s handle's ring", async (orientation) => {
@@ -702,6 +909,31 @@ describe("Resizable handle (window splitter)", () => {
       await expect.poll(() => screen.panels[0]!.hasAttribute("data-collapsed")).toBe(true);
       expect(screen.panels[0]!.style.flexGrow).toBe("var(--ouro-split-0, 0)");
       expect(screen.group.style.getPropertyValue("--ouro-split-0")).toBe("");
+    } finally {
+      await commands.pointerPress({ action: "up" });
+    }
+  });
+
+  it("reports the closed size on the handle when a release lands between the commit that closed the panel and its passive effects", async () => {
+    const screen = await render(<Closing />);
+    const handle = screen.handles[0]!;
+    const rect = handle.getBoundingClientRect();
+    const x = rect.left + rect.width / 2;
+    const y = rect.top + rect.height / 2;
+    let pointerId = -1;
+    handle.addEventListener("pointerdown", (event) => (pointerId = event.pointerId), { once: true });
+    try {
+      await commands.drag({ from: [x, y], to: [x - 2, y], steps: 2, durationMs: 40, hold: true });
+      const observer = new MutationObserver(() => {
+        if (!screen.panels[0]!.hasAttribute("data-collapsed")) return;
+        observer.disconnect();
+        handle.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, button: 0, clientX: x - 88, clientY: y, pointerId }));
+      });
+      observer.observe(screen.group, { attributes: true, subtree: true });
+      handle.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, button: 0, clientX: x - 88, clientY: y, pointerId }));
+      await expect.poll(() => screen.panels[0]!.hasAttribute("data-collapsed")).toBe(true);
+      observer.disconnect();
+      expect(handle.getAttribute("aria-valuenow")).toBe("0");
     } finally {
       await commands.pointerPress({ action: "up" });
     }
@@ -991,6 +1223,35 @@ describe("Resizable handle (window splitter)", () => {
     }
     expect(onLayout).not.toHaveBeenCalled();
     expect(handle.getAttribute("aria-valuenow")).toBe("30");
+  });
+
+  it("restores both neighbors when the second handle's drag is cancelled", async () => {
+    const screen = await render(
+      <Resizable>
+        <ResizablePanel label="One" defaultSize={20}>One</ResizablePanel>
+        <ResizablePanel label="Two" defaultSize={30}>Two</ResizablePanel>
+        <ResizablePanel label="Three">Three</ResizablePanel>
+      </Resizable>,
+    );
+    const handle = screen.handles[1]!;
+    const before = widths(screen.panels);
+    const rect = handle.getBoundingClientRect();
+    const x = rect.left + rect.width / 2;
+    const y = rect.top + rect.height / 2;
+    let pointerId = -1;
+    handle.addEventListener("pointerdown", (event) => { pointerId = event.pointerId; }, { once: true });
+    await commands.drag({ from: [x, y], to: [x + 40, y], steps: 4, durationMs: 80, hold: true });
+    try {
+      expect(widths(screen.panels)).not.toEqual(before);
+      await act(async () => {
+        handle.dispatchEvent(new PointerEvent("pointercancel", { bubbles: true, pointerId }));
+      });
+      expect(widths(screen.panels)).toEqual(before);
+      expect(screen.panels[2]!.style.flexGrow).toBe("var(--ouro-split-2, 50)");
+      expect(screen.group.style.getPropertyValue("--ouro-split-2")).toBe("");
+    } finally {
+      await commands.pointerPress({ action: "up" });
+    }
   });
 
   it("lets go when it loses the pointer without a release, so the next press can drag", async () => {
@@ -1954,8 +2215,11 @@ describe("ResizablePanel", () => {
 
 describe("Resizable slide", () => {
   const settle = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-  // WebKit reports a custom easing as the default one, so only the browser that keeps it is held to it.
-  const timing = { duration: 240, fill: "forwards", ...(/Chrome/.test(navigator.userAgent) ? { easing: "cubic-bezier(0.25, 0.1, 0.25, 1)" } : {}) };
+  // A pane sliding in from an edge runs on the column tokens. WebKit reports a custom easing as the default one, so only the
+  // browser that keeps it is held to it.
+  const token = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  const column = () => parseDuration(token("--ouro-duration-column"));
+  const timing = () => ({ duration: column(), fill: "forwards", ...(/Chrome/.test(navigator.userAgent) ? { easing: token("--ouro-ease-column") } : {}) });
   // The group sits 37px in and 23px down in its host, so a box measured against the host would be off.
   const tree = (hidden: boolean) => (
     <div style={{ boxSizing: "border-box", width: "100%", height: "100%", padding: "23px 0 0 37px" }}>
@@ -1979,9 +2243,393 @@ describe("Resizable slide", () => {
   };
   const lefts = (panels: HTMLElement[]) => panels.map((panel) => panel.getBoundingClientRect().left);
 
+  it("interrupts a panel slide when a remaining handle is resized with the keyboard", async () => {
+    const four = (hidden: boolean) => (
+      <Resizable>
+        <ResizablePanel label="One" defaultSize={25} hidden={hidden}>One</ResizablePanel>
+        <ResizablePanel label="Two" defaultSize={25}>Two</ResizablePanel>
+        <ResizablePanel label="Three" defaultSize={25}>Three</ResizablePanel>
+        <ResizablePanel label="Four">Four</ResizablePanel>
+      </Resizable>
+    );
+    const screen = await render(four(false));
+    await settle();
+    await screen.rerender(four(true));
+    const handle = screen.handles[0]!;
+    const slides = () => handle.getAnimations().filter((animation) =>
+      (animation.effect as KeyframeEffect).getKeyframes().some((frame) => frame.transform !== undefined),
+    );
+    expect(slides().length).toBeGreaterThan(0);
+    handle.focus();
+    await userEvent.keyboard("{ArrowRight}");
+    expect(slides()).toHaveLength(0);
+    expect(handle.hasAttribute("data-ouro-settling")).toBe(false);
+  });
+
+  it("does not start a drag when both panels measure zero during a slide", async () => {
+    const four = (hidden: boolean) => (
+      <Resizable>
+        <ResizablePanel label="One" defaultSize={25} hidden={hidden}>One</ResizablePanel>
+        <ResizablePanel label="Two" defaultSize={25}>Two</ResizablePanel>
+        <ResizablePanel label="Three" defaultSize={25}>Three</ResizablePanel>
+        <ResizablePanel label="Four">Four</ResizablePanel>
+      </Resizable>
+    );
+    const screen = await render(four(false));
+    await settle();
+    await screen.rerender(four(true));
+    const handle = screen.handles[0]!;
+    expect(handle.getAnimations().some((animation) =>
+      (animation.effect as KeyframeEffect).getKeyframes().some((frame) => frame.transform !== undefined),
+    )).toBe(true);
+    for (const child of screen.group.children) {
+      for (const animation of child.getAnimations()) {
+        animation.pause();
+        animation.currentTime = 120;
+      }
+    }
+    const frames = vi.spyOn(window, "requestAnimationFrame").mockImplementation(() => 0);
+    const capture = vi.spyOn(handle, "setPointerCapture");
+    for (const panel of [handle.previousElementSibling!, handle.nextElementSibling!]) {
+      vi.spyOn(panel, "getBoundingClientRect").mockReturnValue(new DOMRect());
+    }
+    await act(async () => {
+      handle.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerId: 7 }));
+      handle.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerId: 7, clientX: 10 }));
+    });
+    expect(capture).not.toHaveBeenCalled();
+    expect(screen.group.hasAttribute("data-ouro-resizing")).toBe(false);
+    expect(screen.panels.map((panel) => panel.style.flexGrow.replace(/^var\(--ouro-split-\d+, (.*)\)$/, "$1"))).toEqual(["25", "25", "25", "25"]);
+    expect(screen.group.getAttribute("style") ?? "").not.toContain("--ouro-split-");
+    expect(handle.hasAttribute("data-ouro-settling")).toBe(true);
+    expect(handle.style.translate).not.toBe("");
+    frames.mockRestore();
+  });
+
+  it("does not start a drag when both neighboring panels have zero size", async () => {
+    const screen = await render(
+      <Resizable>
+        <ResizablePanel label="One" defaultSize={0} collapsible>One</ResizablePanel>
+        <ResizablePanel label="Two" defaultSize={0} collapsible>Two</ResizablePanel>
+        <ResizablePanel label="Three" defaultSize={100}>Three</ResizablePanel>
+      </Resizable>,
+    );
+    const handle = screen.handles[0]!;
+    const capture = vi.spyOn(handle, "setPointerCapture");
+    for (const panel of [handle.previousElementSibling!, handle.nextElementSibling!]) {
+      vi.spyOn(panel, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 1, 200));
+    }
+    await act(async () => {
+      handle.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerId: 7 }));
+      handle.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerId: 7, clientX: 10 }));
+    });
+    expect(capture).not.toHaveBeenCalled();
+    expect(screen.group.hasAttribute("data-ouro-resizing")).toBe(false);
+    expect(screen.panels.map((panel) => panel.style.flexGrow.replace(/^var\(--ouro-split-\d+, (.*)\)$/, "$1"))).toEqual(["0", "0", "100"]);
+    expect(screen.group.getAttribute("style") ?? "").not.toContain("--ouro-split-");
+  });
+
+  it("restores the row after interrupting two simultaneous panel slides", async () => {
+    const five = (hidden: boolean) => (
+      <Resizable>
+        <ResizablePanel label="One" defaultSize={20} hidden={hidden}>One</ResizablePanel>
+        <ResizablePanel label="Two" defaultSize={20} hidden={hidden}>Two</ResizablePanel>
+        <ResizablePanel label="Three" defaultSize={20}>Three</ResizablePanel>
+        <ResizablePanel label="Four" defaultSize={20}>Four</ResizablePanel>
+        <ResizablePanel label="Five">Five</ResizablePanel>
+      </Resizable>
+    );
+    const screen = await render(five(false));
+    await settle();
+    await screen.rerender(five(true));
+    expect(screen.group.style.overflow).toBe("clip");
+    screen.handles[0]!.focus();
+    await userEvent.keyboard("{ArrowRight}");
+    expect(screen.group.style.position).toBe("");
+    expect(screen.group.style.overflow).toBe("");
+  });
+
+  it("keeps the row clipped until each concurrent slide finishes and restores its latest styles on the next slide", async () => {
+    const five = (first: boolean, second: boolean) => (
+      <Resizable>
+        <ResizablePanel label="One" defaultSize={20} hidden={first}>One</ResizablePanel>
+        <ResizablePanel label="Two" defaultSize={20} hidden={second}>Two</ResizablePanel>
+        <ResizablePanel label="Three" defaultSize={20}>Three</ResizablePanel>
+        <ResizablePanel label="Four" defaultSize={20}>Four</ResizablePanel>
+        <ResizablePanel label="Five">Five</ResizablePanel>
+      </Resizable>
+    );
+    const screen = await render(five(false, false));
+    await settle();
+    const panels = screen.panels;
+    const original = Element.prototype.animate;
+    const slides: Animation[][] = [];
+    let active: Animation[] = [];
+    const animate = vi.spyOn(Element.prototype, "animate").mockImplementation(function (this: Element, ...args) {
+      const animation = original.apply(this, args);
+      animation.pause();
+      active.push(animation);
+      if (this === panels[0] || this === panels[1]) {
+        slides.push(active);
+        active = [];
+      }
+      return animation;
+    });
+    await screen.rerender(five(true, true));
+    expect(slides).toHaveLength(2);
+    await act(async () => {
+      slides[0]!.forEach((animation) => animation.finish());
+      await Promise.resolve();
+    });
+    expect(screen.group.style.overflow).toBe("clip");
+    expect(slides[1]!.some((animation) => animation.playState !== "idle")).toBe(true);
+    await act(async () => {
+      slides[1]!.forEach((animation) => animation.finish());
+      await Promise.resolve();
+    });
+    expect(screen.group.style.overflow).toBe("");
+    expect(getComputedStyle(panels[0]!).display).toBe("none");
+    expect(getComputedStyle(panels[1]!).display).toBe("none");
+    animate.mockRestore();
+    screen.group.style.position = "relative";
+    screen.group.style.overflow = "auto";
+    await screen.rerender(five(false, true));
+    await act(async () => finishSlides(screen.group));
+    expect(screen.group.style.position).toBe("relative");
+    expect(screen.group.style.overflow).toBe("auto");
+  });
+
+  it("cancels each animation of a slide ended by a key press once, when its effect goes too", async () => {
+    const three = (hidden: boolean) => (
+      <Resizable>
+        <ResizablePanel label="One" defaultSize={30} hidden={hidden}>One</ResizablePanel>
+        <ResizablePanel label="Two" defaultSize={30}>Two</ResizablePanel>
+        <ResizablePanel label="Three">Three</ResizablePanel>
+      </Resizable>
+    );
+    const screen = await render(three(false));
+    await settle();
+    const original = Element.prototype.animate;
+    const cancels: ReturnType<typeof vi.spyOn>[] = [];
+    const animate = vi.spyOn(Element.prototype, "animate").mockImplementation(function (this: Element, ...args) {
+      const animation = original.apply(this, args);
+      animation.pause();
+      cancels.push(vi.spyOn(animation, "cancel"));
+      return animation;
+    });
+    await screen.rerender(three(true));
+    animate.mockRestore();
+    expect(cancels.length).toBeGreaterThan(0);
+    screen.handles[0]!.focus();
+    await userEvent.keyboard("{ArrowRight}");
+    await screen.rerender(three(false));
+    for (const cancel of cancels) expect(cancel).toHaveBeenCalledTimes(1);
+  });
+
+  it("cancels each animation of a slide still running once, when its effect goes", async () => {
+    const three = (hidden: boolean) => (
+      <Resizable>
+        <ResizablePanel label="One" defaultSize={30} hidden={hidden}>One</ResizablePanel>
+        <ResizablePanel label="Two" defaultSize={30}>Two</ResizablePanel>
+        <ResizablePanel label="Three">Three</ResizablePanel>
+      </Resizable>
+    );
+    const screen = await render(three(false));
+    await settle();
+    const original = Element.prototype.animate;
+    const cancels: ReturnType<typeof vi.spyOn>[] = [];
+    const animate = vi.spyOn(Element.prototype, "animate").mockImplementation(function (this: Element, ...args) {
+      const animation = original.apply(this, args);
+      animation.pause();
+      cancels.push(vi.spyOn(animation, "cancel"));
+      return animation;
+    });
+    await screen.rerender(three(true));
+    animate.mockRestore();
+    expect(cancels.length).toBeGreaterThan(0);
+    await screen.rerender(three(false));
+    for (const cancel of cancels) expect(cancel).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves the finished animations of a panel that slid in alone when its slide arrives", async () => {
+    const three = (hidden: boolean) => (
+      <Resizable>
+        <ResizablePanel label="One" defaultSize={30} hidden={hidden}>One</ResizablePanel>
+        <ResizablePanel label="Two" defaultSize={30}>Two</ResizablePanel>
+        <ResizablePanel label="Three">Three</ResizablePanel>
+      </Resizable>
+    );
+    const screen = await render(three(false));
+    await settle();
+    await screen.rerender(three(true));
+    await expect.poll(() => screen.group.getAnimations({ subtree: true }).length).toBe(0);
+    const original = Element.prototype.animate;
+    const made: Animation[] = [];
+    const cancels: ReturnType<typeof vi.spyOn>[] = [];
+    const animate = vi.spyOn(Element.prototype, "animate").mockImplementation(function (this: Element, ...args) {
+      const animation = original.apply(this, args);
+      made.push(animation);
+      cancels.push(vi.spyOn(animation, "cancel"));
+      return animation;
+    });
+    await screen.rerender(three(false));
+    animate.mockRestore();
+    expect(made.length).toBeGreaterThan(0);
+    await expect.poll(() => made.every((a) => a.playState === "finished")).toBe(true);
+    await settle();
+    for (const cancel of cancels) expect(cancel).not.toHaveBeenCalled();
+  });
+
+  it("gives the row back its own position and overflow when a running slide's panel goes", async () => {
+    const three = (hidden: boolean) => (
+      <Resizable>
+        <ResizablePanel label="One" defaultSize={30} hidden={hidden}>One</ResizablePanel>
+        <ResizablePanel label="Two" defaultSize={30}>Two</ResizablePanel>
+        <ResizablePanel label="Three">Three</ResizablePanel>
+      </Resizable>
+    );
+    const screen = await render(three(false));
+    await settle();
+    const original = Element.prototype.animate;
+    const animate = vi.spyOn(Element.prototype, "animate").mockImplementation(function (this: Element, ...args) {
+      const animation = original.apply(this, args);
+      animation.pause();
+      return animation;
+    });
+    await screen.rerender(three(true));
+    animate.mockRestore();
+    const row = screen.group;
+    expect(row.style.position).toBe("relative");
+    await screen.unmount();
+    expect(row.style.position).not.toBe("relative");
+  });
+
+  it("does not finish a later slide when an interrupted slide's animations settle", async () => {
+    const four = (first: boolean, second: boolean) => (
+      <Resizable>
+        <ResizablePanel label="One" defaultSize={25} hidden={first}>One</ResizablePanel>
+        <ResizablePanel label="Two" defaultSize={25} hidden={second}>Two</ResizablePanel>
+        <ResizablePanel label="Three" defaultSize={25}>Three</ResizablePanel>
+        <ResizablePanel label="Four">Four</ResizablePanel>
+      </Resizable>
+    );
+    const screen = await render(four(false, false));
+    await settle();
+    const original = Element.prototype.animate;
+    const finishOld: (() => void)[] = [];
+    const cancels: ReturnType<typeof vi.spyOn>[] = [];
+    const animate = vi.spyOn(Element.prototype, "animate").mockImplementation(function (this: Element, ...args) {
+      const animation = original.apply(this, args);
+      animation.pause();
+      cancels.push(vi.spyOn(animation, "cancel"));
+      const finished = new Promise<Animation>((resolve) => finishOld.push(() => resolve(animation)));
+      Object.defineProperty(animation, "finished", { value: finished });
+      return animation;
+    });
+    await screen.rerender(four(true, false));
+    expect(finishOld.length).toBeGreaterThan(0);
+    animate.mockRestore();
+    screen.handles[0]!.focus();
+    await userEvent.keyboard("{ArrowRight}");
+    expect(getComputedStyle(screen.panels[0]!).display).toBe("none");
+    for (const cancel of cancels) expect(cancel).toHaveBeenCalledTimes(1);
+    await screen.rerender(four(true, true));
+    expect(screen.group.style.overflow).toBe("clip");
+    const reads = vi.spyOn(screen.panels[1]!, "getClientRects");
+    await act(async () => {
+      finishOld.forEach((finish) => finish());
+      await Promise.resolve();
+    });
+    expect(screen.group.style.overflow).toBe("clip");
+    expect(screen.panels[1]!.style.position).toBe("absolute");
+    expect(reads).not.toHaveBeenCalled();
+    for (const cancel of cancels) expect(cancel).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([undefined, "rtl"] as const)("catches a handle during a panel slide without a jump in %s", async (dir) => {
+    const four = (hidden: boolean) => (
+      <Resizable>
+        <ResizablePanel label="One" defaultSize={25} hidden={hidden}>One</ResizablePanel>
+        <ResizablePanel label="Two" defaultSize={25} minSize={25}>Two</ResizablePanel>
+        <ResizablePanel label="Three" defaultSize={25}>Three</ResizablePanel>
+        <ResizablePanel label="Four">Four</ResizablePanel>
+      </Resizable>
+    );
+    const screen = await render(four(false), dir ? { dir } : {});
+    await settle();
+    await screen.rerender(four(true));
+    const handle = screen.handles[0]!;
+    for (const child of screen.group.children) {
+      for (const animation of child.getAnimations()) {
+        animation.pause();
+        animation.currentTime = 120;
+      }
+    }
+    const rect = handle.getBoundingClientRect();
+    const x = rect.left + rect.width / 2;
+    const y = rect.top + rect.height / 2;
+    let pointerId = -1;
+    let downX = 0;
+    handle.addEventListener("pointerdown", (event) => { pointerId = event.pointerId; downX = event.clientX; }, { once: true });
+    await commands.drag({ from: [x, y], to: [x, y], steps: 0, durationMs: 0, hold: true });
+    try {
+      expect(handle.getAnimations().filter((animation) =>
+        (animation.effect as KeyframeEffect).getKeyframes().some((frame) => frame.transform !== undefined),
+      )).toHaveLength(0);
+      expect(handle.getBoundingClientRect().left).toBeCloseTo(rect.left, 0);
+      let moved = 0;
+      await act(async () => {
+        handle.dispatchEvent(new PointerEvent("pointermove", {
+          bubbles: true, pointerId, clientX: downX + (dir ? -10 : 10), clientY: y,
+        }));
+        moved = handle.getBoundingClientRect().left - rect.left;
+      });
+
+      expect(moved).toBeCloseTo(dir ? -10 : 10, 0);
+    } finally {
+      await commands.pointerPress({ action: "up" });
+    }
+  });
+
+  it.each([undefined, "rtl"] as const)("keeps a caught handle in place when its slide is wider than its neighboring panels in %s", async (dir) => {
+    const four = (hidden: boolean) => (
+      <Resizable>
+        <ResizablePanel label="One" defaultSize={49.8} minSize={0}>One</ResizablePanel>
+        <ResizablePanel label="Two" defaultSize={0.2} minSize={0}>Two</ResizablePanel>
+        <ResizablePanel label="Three" defaultSize={0.2} minSize={0}>Three</ResizablePanel>
+        <ResizablePanel label="Four" defaultSize={49.8} minSize={0} hidden={hidden}>Four</ResizablePanel>
+      </Resizable>
+    );
+    const screen = await render(four(false), dir ? { dir } : {});
+    await settle();
+    await screen.rerender(four(true));
+    const handle = screen.handles[1]!;
+    for (const child of screen.group.children) {
+      for (const animation of child.getAnimations()) {
+        animation.pause();
+        animation.currentTime = 120;
+      }
+    }
+    const rect = handle.getBoundingClientRect();
+    const x = rect.left + rect.width / 2;
+    const y = rect.top + rect.height / 2;
+    let pointerId = -1;
+    let downX = 0;
+    handle.addEventListener("pointerdown", (event) => { pointerId = event.pointerId; downX = event.clientX; }, { once: true });
+    await commands.drag({ from: [x, y], to: [x, y], steps: 0, durationMs: 0, hold: true });
+    try {
+      await act(async () => {
+        handle.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerId, clientX: downX, clientY: y }));
+      });
+      expect(handle.getBoundingClientRect().left).toBeCloseTo(rect.left, 0);
+    } finally {
+      await commands.pointerPress({ action: "up" });
+    }
+  });
+
   it("slides a panel on the duration and easing it names, a token or a time, and the others with it", async () => {
     const own = (hidden: boolean, duration: string, ease: string) => (
-      <div style={{ width: "100%", height: "100%", ["--slide-ms" as string]: "200ms", ["--slide-ease" as string]: "cubic-bezier(0.2, 0, 0, 1)" }}>
+      <div style={{ width: "100%", height: "100%", ["--slide-ms" as string]: "260ms", ["--slide-ease" as string]: "cubic-bezier(0.2, 0, 0, 1)" }}>
         <Resizable>
           <ResizablePanel label="Left" defaultSize={20}>
             Left
@@ -1995,29 +2643,60 @@ describe("Resizable slide", () => {
     );
     const screen = await render(own(false, "var(--slide-ms)", "var(--slide-ease)"));
     await settle();
-    const [, middle] = screen.panels as [HTMLElement, HTMLElement, HTMLElement];
+    const middle = screen.panels[1]!;
+    const running = () => middle.getAnimations().filter((a) => a.playState === "running").at(-1)!;
     await screen.rerender(own(true, "var(--slide-ms)", "var(--slide-ease)"));
-    expect(middle.getAnimations()[0]!.effect!.getTiming().duration).toBe(200);
+    expect(running().effect!.getTiming().duration).toBe(260);
     // The others reflow once at the end, so the handle beside the panel is what slides with it.
-    expect(middle.nextElementSibling!.getAnimations()[0]!.effect!.getTiming().duration).toBe(200);
-    if (/Chrome/.test(navigator.userAgent)) expect(middle.getAnimations()[0]!.effect!.getTiming().easing).toBe("cubic-bezier(0.2, 0, 0, 1)");
+    expect(middle.nextElementSibling!.getAnimations()[0]!.effect!.getTiming().duration).toBe(260);
+    if (/Chrome/.test(navigator.userAgent)) expect(running().effect!.getTiming().easing).toBe("cubic-bezier(0.2, 0, 0, 1)");
     await vi.waitFor(() => expect(getComputedStyle(middle).display).toBe("none"), { timeout: 10_000 });
     await screen.rerender(own(false, "0.3s", "ease"));
-    expect(middle.getAnimations()[0]!.effect!.getTiming().duration).toBe(300);
+    await expect.poll(() => middle.getAnimations().filter((a) => a.playState === "running").map((a) => a.effect!.getTiming().duration)).toEqual([300]);
     await screen.rerender(own(true, "soon", "var(--missing)"));
-    expect(middle.getAnimations()[0]!.effect!.getTiming()).toMatchObject({ duration: 240 });
+    expect(running().effect!.getTiming()).toMatchObject({ duration: column() });
     await vi.waitFor(() => expect(getComputedStyle(middle).display).toBe("none"), { timeout: 10_000 });
     // A time with spaces round it still reads; a token with words round it is no token, so the group's own duration holds.
     await screen.rerender(own(false, " 0.3s ", "ease"));
-    expect(middle.getAnimations()[0]!.effect!.getTiming().duration).toBe(300);
+    await expect.poll(() => middle.getAnimations().filter((a) => a.playState === "running").map((a) => a.effect!.getTiming().duration)).toEqual([300]);
     await vi.waitFor(() => expect(middle.getAnimations().every((a) => a.playState === "finished")).toBe(true), { timeout: 10_000 });
     for (const written of ["x var(--slide-ms)", "var(--slide-ms) x", "9ms x", "x 9ms"]) {
       await screen.rerender(own(true, written, "ease"));
-      expect(middle.getAnimations()[0]!.effect!.getTiming().duration).toBe(240);
+      expect(running().effect!.getTiming().duration).toBe(column());
       await vi.waitFor(() => expect(getComputedStyle(middle).display).toBe("none"), { timeout: 10_000 });
       await screen.rerender(own(false, "0.3s", "ease"));
       await vi.waitFor(() => expect(middle.getAnimations().every((a) => a.playState === "finished")).toBe(true), { timeout: 10_000 });
       middle.getAnimations().forEach((a) => a.cancel());
+    }
+  });
+
+  it("slides on the theme's column tokens unless the panel names its own, and on their values where the theme leaves them out", async () => {
+    const themed = (hidden: boolean, tokens: Record<string, string>) => (
+      <div style={{ width: "100%", height: "100%", ...tokens }}>
+        <Resizable>
+          <ResizablePanel label="Left" defaultSize={20}>
+            Left
+          </ResizablePanel>
+          <ResizablePanel label="Middle" defaultSize={30} hidden={hidden}>
+            Middle
+          </ResizablePanel>
+          <ResizablePanel label="Right">Right</ResizablePanel>
+        </Resizable>
+      </div>
+    );
+    const chrome = /Chrome/.test(navigator.userAgent);
+    for (const [tokens, duration, easing] of [
+      [{ "--ouro-duration-column": "260ms", "--ouro-ease-column": "cubic-bezier(0.2, 0, 0, 1)" }, 260, "cubic-bezier(0.2, 0, 0, 1)"],
+      [{ "--ouro-duration-column": "initial", "--ouro-ease-column": "initial" }, 200, "cubic-bezier(0.25, 1, 0.5, 1)"],
+    ] as const) {
+      const screen = await render(themed(false, tokens));
+      await settle();
+      const [, middle] = screen.panels as [HTMLElement, HTMLElement, HTMLElement];
+      await screen.rerender(themed(true, tokens));
+      const slide = middle.getAnimations()[0]!.effect!.getTiming();
+      expect(slide.duration).toBe(duration);
+      if (chrome) expect(slide.easing).toBe(easing);
+      await act(async () => roots.splice(0).forEach((root) => root.unmount()));
     }
   });
 
@@ -2043,7 +2722,7 @@ describe("Resizable slide", () => {
     expect(none).toBe("none");
     expect(away).toBeCloseTo(-(was.left - rowBox.left + was.width), 2);
     const animation = middle.getAnimations()[0]!;
-    expect(animation.effect!.getTiming()).toMatchObject(timing);
+    expect(animation.effect!.getTiming()).toMatchObject(timing());
     expect(keyframes(left)).toEqual([]);
     // The one after it is laid out at its final place already, and follows the panel from where it was.
     expect(keyframes(right)).not.toEqual([]);
@@ -2062,7 +2741,7 @@ describe("Resizable slide", () => {
     const [from, to] = slideOf(middle);
     expect(from).toBeCloseTo(-(was.left - rowBox.left + was.width), 2);
     expect(to).toBe("none");
-    expect(middle.getAnimations()[0]!.effect!.getTiming()).toMatchObject(timing);
+    expect(middle.getAnimations()[0]!.effect!.getTiming()).toMatchObject(timing());
     const [back, there] = slideOf(right);
     expect(Math.abs((back as number) - (hiddenRight - (rowBox.left + right.offsetLeft - row.offsetLeft)))).toBeLessThan(1);
     expect(there).toBe("none");
@@ -2368,8 +3047,21 @@ describe("Resizable slide", () => {
     expect(back[0]!.playState).toBe("idle");
     const root = getComputedStyle(document.documentElement);
     expect(back[0]!.effect!.getTiming().easing).toBe(root.getPropertyValue("--ouro-ease-out").trim());
+    const fast = root.getPropertyValue("--ouro-duration-fast").trim();
+    expect(back[0]!.effect!.getTiming().duration).toBe(fast.endsWith("ms") ? parseFloat(fast) : parseFloat(fast) * 1000);
+    expect(back[0]!.effect!.getTiming().duration).not.toBe(240);
     await screen.unmount();
     expect(fades[0]!.playState).toBe("idle");
+  });
+
+  it("reads the panel's style once for the whole fade, not once for each of its tokens", async () => {
+    vi.spyOn(window, "matchMedia").mockImplementation((media: string) => ({ matches: media === "(prefers-reduced-motion: reduce)", media, addEventListener: () => {}, removeEventListener: () => {} }) as unknown as MediaQueryList);
+    const screen = await render(tree(false));
+    await settle();
+    const target = screen.panels[1]!;
+    const read = vi.spyOn(window, "getComputedStyle");
+    await screen.rerender(tree(true));
+    expect(read.mock.calls.filter(([element]) => element === target)).toHaveLength(1);
   });
 
   it("lets a keepsRoom panel fade out in its room under reduced motion, then reflows the rest, and takes an instant hide at once", async () => {
@@ -2644,21 +3336,31 @@ describe("Resizable slide", () => {
 
 describe("Resizable holdFirst", () => {
   const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 100)));
+  // A ResizeObserver attached after render() delivers after Resizable's own observer has recorded the initial length.
+  const observed = (element: Element) =>
+    act(
+      () =>
+        new Promise<void>((resolve) => {
+          const observer = new ResizeObserver(() => {
+            observer.disconnect();
+            resolve();
+          });
+          observer.observe(element);
+        }),
+    );
 
   it("keeps the first panel's width when the group narrows, and the second takes the change", async () => {
     const screen = await render(<Editor holdFirst />, { width: 900 });
-    await settle();
+    await observed(screen.group);
     const [first, second] = widths(screen.panels) as [number, number];
     screen.host.style.width = "600px";
-    await settle();
-    expect(widths(screen.panels)[0]).toBe(first);
-    expect(widths(screen.panels)[1]).toBe(second - 300);
+    await expect.poll(() => widths(screen.panels)).toEqual([first, second - 300]);
     await screen.unmount();
   });
 
   it("never paints the first panel at another width while the group resizes", async () => {
     const screen = await render(<Editor holdFirst />, { width: 900 });
-    await settle();
+    await observed(screen.group);
     const first = widths(screen.panels)[0]!;
     const seen: number[] = [];
     new ResizeObserver((entries) => {
@@ -2666,10 +3368,10 @@ describe("Resizable holdFirst", () => {
       for (const entry of entries) seen.push(entry.target.getBoundingClientRect().width);
     }).observe(screen.panels[0]!);
     screen.host.style.width = "700px";
-    await settle();
+    await expect.poll(() => seen.length).toBeGreaterThan(0);
+    const afterNarrow = seen.length;
     screen.host.style.width = "900px";
-    await settle();
-    expect(seen.length).toBeGreaterThan(0);
+    await expect.poll(() => seen.length).toBeGreaterThan(afterNarrow);
     expect(seen.every((width) => Math.abs(width - first) < 1)).toBe(true);
     await screen.unmount();
   });
@@ -2684,11 +3386,10 @@ describe("Resizable holdFirst", () => {
       </Resizable>,
       { width: 900 },
     );
-    await settle();
+    await observed(screen.group);
     expect(screen.panels[0]!.hasAttribute("data-yielded")).toBe(false);
     screen.host.style.width = "400px";
-    await settle();
-    expect(screen.panels[0]!.hasAttribute("data-yielded")).toBe(true);
+    await expect.poll(() => screen.panels[0]!.hasAttribute("data-yielded")).toBe(true);
     await screen.unmount();
   });
 
@@ -2714,10 +3415,9 @@ describe("Resizable holdFirst", () => {
       </Resizable>,
       { width: 900 },
     );
-    await settle();
+    await observed(screen.group);
     screen.host.style.width = "600px";
-    await settle();
-    expect(widths(screen.panels)[0]).toBeCloseTo(180, -1);
+    await expect.poll(() => Math.abs(widths(screen.panels)[0]! - 180)).toBeLessThanOrEqual(5);
     await screen.unmount();
   });
 
@@ -2730,27 +3430,27 @@ describe("Resizable holdFirst", () => {
       </Resizable>,
       { width: 900 },
     );
-    await settle();
+    await observed(screen.group);
+    const before = widths(screen.panels)[0]!;
     await dragHandle(screen.handles[0]!, 60, 0);
-    await settle();
+    await expect.poll(() => widths(screen.panels)[0]!).toBeGreaterThan(before + 30);
     const dragged = widths(screen.panels)[0]!;
     screen.host.style.width = "600px";
-    await settle();
-    expect(widths(screen.panels)[0]).toBeCloseTo((dragged * 600) / 900, 0);
+    await expect.poll(() => Math.abs(widths(screen.panels)[0]! - (dragged * 600) / 900)).toBeLessThanOrEqual(0.5);
     await screen.unmount();
   });
 
   it("holds the width a person dragged the first panel to, not the one it had before", async () => {
     const screen = await render(<Editor holdFirst />, { width: 900 });
-    await settle();
+    await observed(screen.group);
+    const [first, second] = widths(screen.panels) as [number, number];
     screen.host.style.width = "800px";
-    await settle();
+    await expect.poll(() => widths(screen.panels)).toEqual([first, second - 100]);
     await dragHandle(screen.handles[0]!, 50, 0);
-    await settle();
+    await expect.poll(() => widths(screen.panels)[0]!).toBeGreaterThan(first + 30);
     const dragged = widths(screen.panels)[0]!;
     screen.host.style.width = "700px";
-    await settle();
-    expect(widths(screen.panels)[0]).toBeCloseTo(dragged, 0);
+    await expect.poll(() => Math.abs(widths(screen.panels)[0]! - dragged)).toBeLessThanOrEqual(0.5);
     await screen.unmount();
   });
 

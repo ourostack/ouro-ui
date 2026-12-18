@@ -21,7 +21,11 @@ export const pages = [
   { name: "home", kind: "voyage", check: "page-css", file: "index.html" },
   { name: "nautilus", kind: "voyage", check: "page-css", file: "nautilus/index.html" },
   { name: "docs", kind: "docs", check: "page-css", file: "docs/index.html" },
+  { name: "docs-demo", kind: "docs", check: "shell-css", file: "docs/demo/index.html" },
   { name: "badge", kind: "docsPage", check: "shell-css", file: "docs/badge/index.html" },
+  { name: "message-list", kind: "docsPage", check: "shell-css", file: "docs/message-list/index.html" },
+  { name: "composed-surface", kind: "docsPage", check: "shell-css", file: "docs/composed-surface/index.html" },
+  { name: "accessibility-evidence", kind: "docsPage", check: "shell-css", file: "docs/accessibility-evidence/index.html" },
   { name: "docs-shell", kind: "docsShell", check: "shell-css", file: "docs/badge/index.html", sheet: /(^|\/)docs-shell-/ },
 ];
 
@@ -57,14 +61,40 @@ export function inlineStyles(html) {
 
 /** Each page's CSS in gzip bytes, with the ceiling it must stay within and whether it does. */
 export function measure(dist, ceilings) {
-  return pages.map(({ name, kind, file, sheet }) => {
+  return pages.map(({ name, kind, file, sheet, check }) => {
     const html = readFileSync(resolve(dist, file), "utf8");
-    const sheets = [...new Set(linkedStyles(html))].filter((path) => !sheet || sheet.test(path));
+    // The closure check counts unique requests. The catalog's shell check counts each link in the head.
+    const links = check === "shell-css" ? linkedStyles(html.slice(0, html.indexOf("</head>"))) : [...new Set(linkedStyles(html))];
+    if (!links.length) throw new Error(`${file}: no stylesheet found for ${name}`);
+    if (sheet && !sheet.test(links[0])) throw new Error(`${file}: first stylesheet must be the docs-shell sheet`);
+    const sheets = sheet ? [links[0]] : links;
     const sheetBytes = sheets.reduce((sum, path) => sum + gzipSync(readFileSync(resolve(dist, path))).byteLength, 0);
     const inline = sheet ? "" : inlineStyles(html);
     const bytes = sheetBytes + (inline ? gzipSync(inline).byteLength : 0);
     return { name, bytes, ceiling: ceilings[kind], ok: bytes <= ceilings[kind] };
   });
+}
+
+/**
+ * Judges each measured page against its growth budget and effective ceiling. `fresh-main` merges newer `main` commits
+ * on top of the pull request's pre-merge base report, so exact-raise slack is disabled here (just as in merge groups):
+ * the pull request's own `e2e` job checks its raises against its actual base commit, while this gate catches any
+ * combined ceiling or budget breach on the merged tree.
+ */
+export function judgeBudget(results, { mode = gateMode(), baseFor = readBase, raises, budget }) {
+  const byCheck = new Map();
+  for (const { name, check } of pages) byCheck.set(check, [...(byCheck.get(check) ?? []), name]);
+  const lines = [];
+  const tips = [];
+  let ok = true;
+  for (const [check, names] of byCheck) {
+    const sizes = Object.fromEntries(names.map((name) => [`${name} CSS, gzip bytes`, { ...results.find((result) => result.name === name), budget }]));
+    const verdict = judgeSizes(sizes, { mode, base: baseFor(check), ...(raises === undefined ? {} : { raises }), exact: false });
+    lines.push(...verdict.lines);
+    tips.push(...verdict.tips);
+    if (!verdict.ok) ok = false;
+  }
+  return { ok, lines, tips };
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
@@ -73,15 +103,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const budget = readMargin(spec);
   const results = measure(process.argv[2] ?? "site/dist", ceilings);
   for (const { name, bytes, ceiling, ok } of results) console.log(`${ok ? "ok  " : "FAIL"} ${name} CSS ${bytes} of ${ceiling} gzip bytes`);
-  const byCheck = new Map();
-  for (const { name, check } of pages) byCheck.set(check, [...(byCheck.get(check) ?? []), name]);
-  let failed = false;
-  for (const [check, names] of byCheck) {
-    const sizes = Object.fromEntries(names.map((name) => [`${name} CSS, gzip bytes`, { ...results.find((result) => result.name === name), budget }]));
-    const verdict = judgeSizes(sizes, { mode: gateMode(), base: readBase(check) });
-    for (const line of verdict.lines) console.log(`css-size-gate ${line}`);
-    for (const tip of verdict.tips) console.log(`::warning title=Pull request tips a size ceiling::${tip}`);
-    if (!verdict.ok) failed = true;
-  }
-  if (failed) process.exit(1);
+  const verdict = judgeBudget(results, { budget });
+  for (const line of verdict.lines) console.log(`css-size-gate ${line}`);
+  for (const tip of verdict.tips) console.log(`::warning title=Pull request tips a size ceiling::${tip}`);
+  if (!verdict.ok) process.exit(1);
 }

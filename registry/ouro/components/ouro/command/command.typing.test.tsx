@@ -67,4 +67,28 @@ describe("Command typing", () => {
     await userEvent.keyboard("1");
     await expect.poll(() => list.scrollTop).toBe(0);
   });
+  it("chooses the highlighted command with Enter after typing", async () => {
+    const onSelect = vi.fn();
+    await render(<Command title="Go to" open onOpenChange={() => {}} items={[{ label: "Place 1", onSelect }, { label: "Other", onSelect: () => {} }]} />);
+    await expect.poll(() => document.activeElement).toBe(input());
+    await userEvent.keyboard("place");
+    await expect.poll(() => document.querySelector("[data-highlighted]")?.getAttribute("data-ouro-command-value")).not.toBeNull();
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(() => onSelect).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves a key pressed during composition, and a chord, to Base UI, which can still move the highlight", async () => {
+    await render(<Command title="Go to" open onOpenChange={() => {}} items={items} />);
+    await expect.poll(() => document.activeElement).toBe(input());
+    await userEvent.keyboard("place");
+    await expect.poll(() => document.querySelector("[data-highlighted]")).not.toBeNull();
+    const before = document.querySelector("[data-highlighted]")!.getAttribute("data-ouro-command-value");
+    await act(async () => {
+      input().dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", isComposing: true, bubbles: true, cancelable: true }));
+      input().dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", ctrlKey: true, bubbles: true, cancelable: true }));
+    });
+    expect(input().value).toBe("place");
+    expect(document.querySelector("[data-highlighted]")!.getAttribute("data-ouro-command-value")).toBeTruthy();
+    expect(before).toBeTruthy();
+  });
 });

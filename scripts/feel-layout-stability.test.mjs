@@ -582,6 +582,77 @@ test("transient disappearances: an element that vanishes mid-transition and reap
           "vanished-opacity",
         ],
         [
+          "vanish on the very sample an ancestor's transition finishes",
+          frameHtml(),
+          `const cap = document.getElementById("cap");
+           const a = document.getElementById("frame").animate([{ opacity: 1 }, { opacity: 1 }], { duration: 500, fill: "forwards" });
+           a.finish();
+           cap.style.opacity = "0";
+           await frames(4);
+           cap.style.opacity = "1";
+           a.cancel();`,
+          false,
+          null,
+        ],
+        [
+          "vanish under an ancestor's transition that finished several samples earlier",
+          frameHtml(),
+          `const cap = document.getElementById("cap");
+           const a = document.getElementById("frame").animate([{ opacity: 1 }, { opacity: 1 }], { duration: 500, fill: "forwards" });
+           a.finish();
+           await frames(4);
+           cap.style.opacity = "0";
+           await frames(4);
+           cap.style.opacity = "1";
+           a.cancel();`,
+          true,
+          "vanished-opacity",
+        ],
+        [
+          "fade read as gone mid-way, then read back on that same fade's own last frame",
+          frameHtml(),
+          `const cap = document.getElementById("cap");
+           const kf = [{ opacity: 0 }, { opacity: 0, offset: 0.5 }, { opacity: 1 }];
+           const a = cap.animate(kf, { duration: 500, fill: "both" });
+           a.playbackRate = 0.001; a.currentTime = 200;
+           await frames(4);
+           a.currentTime = 497;
+           await frames(3);
+           a.cancel();`,
+          false,
+          null,
+        ],
+        [
+          "fade read as gone mid-way, then back under a new fade that was not the one running",
+          frameHtml(),
+          `const cap = document.getElementById("cap");
+           const kf = [{ opacity: 0 }, { opacity: 0, offset: 0.5 }, { opacity: 1 }];
+           const a = cap.animate(kf, { duration: 500, fill: "both" });
+           a.playbackRate = 0.001; a.currentTime = 200;
+           await frames(4);
+           a.cancel();
+           const b = cap.animate(kf, { duration: 500, fill: "both" });
+           b.playbackRate = 0.001; b.currentTime = 497;
+           await frames(3);
+           b.cancel();`,
+          true,
+          "vanished-opacity",
+        ],
+        [
+          "fade read as gone mid-way, then back while that fade is still far from its end",
+          frameHtml(),
+          `const cap = document.getElementById("cap");
+           const kf = [{ opacity: 0 }, { opacity: 0, offset: 0.5 }, { opacity: 1 }];
+           const a = cap.animate(kf, { duration: 500, fill: "both" });
+           a.playbackRate = 0.001; a.currentTime = 200;
+           await frames(4);
+           a.currentTime = 300;
+           await frames(3);
+           a.cancel();`,
+          true,
+          "vanished-opacity",
+        ],
+        [
           "infinite pulse animation is excluded",
           frameHtml(),
           `document.getElementById("cap").animate([{ opacity: 1 }, { opacity: 0 }, { opacity: 1 }], { duration: 120, iterations: Infinity }); await frames(8);`,
@@ -1229,6 +1300,20 @@ test("post-settle snaps: a bounding-box jump or painted border snap within 150ms
           /#box:/,
         ],
         [
+          "a transition the sampler never saw run, because the page stalled past it, is not a post-settle snap",
+          baseHtml("transition:height 120ms linear 250ms"),
+          `const box = document.getElementById("box");
+           await frames(2);
+           box.style.height = "120px";
+           await frames(4);
+           const until = performance.now() + 600;
+           while (performance.now() < until);
+           await frames(4);`,
+          false,
+          null,
+          null,
+        ],
+        [
           "new discrete user click after settle is not a post-settle snap",
           baseHtml(),
           `const box = document.getElementById("box");
@@ -1598,6 +1683,41 @@ test("overlaps under a running scale transform: moving a sampled box to its re-r
       assert.equal(textSeparated.measures.textControlCollisions ?? 0, 0, `${engine.name()} separated text ${JSON.stringify(textSeparated.details.filter((d) => d.measure === "textControlCollisions"))}`);
       const controlsOverlapping = await watchScript(page, controlHtml("margin-inline-start:-20px"), "await frames(3);");
       assert.ok(controlsOverlapping.measures.controlOverlaps > 0, `${engine.name()} real overlap ${JSON.stringify(controlsOverlapping.details)}`);
+      await page.close();
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
+test("text-control overlaps: re-reads the text range and control back to back when range drifted from its parent or a transition just ended (#6604)", async () => {
+  const html = (running, extra = "") =>
+    `<style>body { margin:0; font:14px/20px sans-serif } .row { display:flex; gap:8px; align-items:center } #label { display:inline-block; line-height:24px } button { height:32px; width:48px; border:1px solid #d4d4d8; background:#fff; flex:none } @keyframes grow { from { transform:scale(0.95) } to { transform:scale(0.95) } } #wrap { transform-origin:0 0; ${running ? "animation:grow 3s linear 1 forwards" : ""} }</style><div id="wrap"><div class="row"><div id="label">Fernwood</div><button id="b" style="${extra}">Z</button></div></div>`;
+  // Simulates WebKit advancing a transform between element.getBoundingClientRect() and range.getClientRects(),
+  // or across a finishing transition right after document.getAnimations() already cleared sample.transforming.
+  const staleRange = `<script>
+    const label = document.getElementById("label");
+    const origRangeRects = Range.prototype.getClientRects;
+    let calls = 0;
+    Range.prototype.getClientRects = function () {
+      const list = origRangeRects.call(this);
+      if (this.startContainer && label.contains(this.startContainer)) {
+        calls += 1;
+        if (calls === 2) return [...list].map((r) => new DOMRect(r.x + 25, r.y, r.width, r.height));
+      }
+      return list;
+    };
+  </script>`;
+  for (const engine of [chromium, webkit]) {
+    const browser = await launchBrowser(engine);
+    try {
+      const page = await browser.newPage({ viewport: { width: 600, height: 400 } });
+      const runningSkew = await watchScript(page, `${html(true)}${staleRange}`, "await frames(3);");
+      assert.equal(runningSkew.measures.textControlCollisions ?? 0, 0, `${engine.name()} running range skew ${JSON.stringify(runningSkew.details.filter((d) => d.measure === "textControlCollisions"))}`);
+      const endedSkew = await watchScript(page, `${html(false)}${staleRange}`, "await frames(3);");
+      assert.equal(endedSkew.measures.textControlCollisions ?? 0, 0, `${engine.name()} transition-end range skew ${JSON.stringify(endedSkew.details.filter((d) => d.measure === "textControlCollisions"))}`);
+      const realOverlap = await watchScript(page, html(false, "margin-inline-start:-40px"), "await frames(3);");
+      assert.ok(realOverlap.measures.textControlCollisions > 0, `${engine.name()} real overlap ${JSON.stringify(realOverlap.details)}`);
       await page.close();
     } finally {
       await browser.close();

@@ -2,6 +2,7 @@
 /* What the home and story pages never render, so their Tailwind build scans none of it. */
 @source not "../../../registry/ouro/components/ouro/a2ui-surface";
 @source not "../../../registry/ouro/components/ouro/accordion";
+@source not "../../../registry/ouro/components/ouro/agent-change";
 @source not "../../../registry/ouro/components/ouro/agent-presence";
 @source not "../../../registry/ouro/components/ouro/alert";
 @source not "../../../registry/ouro/components/ouro/aspect-ratio";
@@ -30,6 +31,7 @@
 @source not "../../../registry/ouro/components/ouro/empty";
 @source not "../../../registry/ouro/components/ouro/field/fieldset.tsx";
 @source not "../../../registry/ouro/components/ouro/file-field";
+@source not "../../../registry/ouro/components/ouro/fluid-surface";
 @source not "../../../registry/ouro/components/ouro/form/edit-sheet.tsx";
 @source not "../../../registry/ouro/components/ouro/freshness";
 @source not "../../../registry/ouro/components/ouro/image-cropper";
@@ -88,6 +90,7 @@
 @source not "../../../registry/ouro/components/ouro/toggle";
 @source not "../../../registry/ouro/components/ouro/tool-call";
 @source not "../../../registry/ouro/components/ouro/toolbar";
+@source not "../../../registry/ouro/components/ouro/tree-row";
 @source not "../../../registry/ouro/components/ouro/update-surface";
 @source not "../../../registry/ouro/ax";
 @source not "../../../registry/ouro/census";
@@ -105,6 +108,7 @@
 @source not "../../../registry/ouro/lib/ouro/fold-nav-placement.ts";
 @source not "../../../registry/ouro/lib/ouro/fold-posture.ts";
 @source not "../../../registry/ouro/lib/ouro/fragment-focus-script.ts";
+@source not "../../../registry/ouro/lib/ouro/glide-timing.ts";
 @source not "../../../registry/ouro/lib/ouro/hero-preload-script.ts";
 @source not "../../../registry/ouro/lib/ouro/mcp-app.ts";
 @source not "../../../registry/ouro/lib/ouro/measure-interaction.ts";
@@ -165,6 +169,7 @@
 @source not "../docs/call-demo.tsx";
 @source not "../docs/call-surface.tsx";
 @source not "../docs/chat-demo.tsx";
+@source not "../docs/claim-sources.tsx";
 @source not "../docs/demos";
 @source not "../docs/demos.tsx";
 @source not "../docs/markdown-table.tsx";

@@ -201,7 +201,7 @@ describe("Link", () => {
     expect(getComputedStyle(link).outlineStyle).toBe("solid");
   });
 
-  it("marks keyboard focus in running text with a thick underline in the ring's colour, not an outline drawn over the next character", async () => {
+  it("marks keyboard focus in running text with a thick underline in the ring's colour at once, not an outline drawn over the next character", async () => {
     const { host } = await render(
       <>
         <span data-rest="">Rest</span>
@@ -221,8 +221,8 @@ describe("Link", () => {
       const link = host.querySelector<HTMLAnchorElement>(`a[href="${href}"]`)!;
       await pressTab();
       expect(document.activeElement).toBe(link);
-      // The underline's colour eases in; its end is what focus shows.
-      for (const animation of link.getAnimations()) animation.finish();
+      // Focus shows at once, as a key's result should: the underline's colour takes the ring's on the focus's own frame.
+      expect(link.getAnimations()).toEqual([]);
       const style = getComputedStyle(link);
       return { outline: `${style.outlineStyle} ${style.outlineColor}`, underline: `${style.textDecorationThickness} ${style.textDecorationColor}` };
     };
