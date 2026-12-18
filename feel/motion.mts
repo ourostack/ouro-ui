@@ -243,8 +243,13 @@ function report() {
   const gateMd = [
     `## Ouro Feel motion gate (${gate.join(", ")}): ${gatePass ? "pass" : "fail"}`, "",
     `${versions.join(", ")}: ${selected.length} engine/story pairs selected, ${attempts.length} attempts, ${gated.length} with gated findings, ${blind.length} that could not measure a gated measure, ${errored.length} errored. Only findings for ${gate.join(", ")}, or an attempt that could not measure one, fail this run; its other findings are in the JSON report.`,
-    "", "| Measure | Observed | Unmeasured | Findings |", "| --- | ---: | ---: | ---: |",
-    ...gate.filter((m) => !unknown.includes(m)).map((m) => `| ${m} | ${totals[m as Measure].observed} | ${totals[m as Measure].unmeasured} | ${totals[m as Measure].findings} |`), "",
+    // Attempts that saw the measure, could not see it, or are not judged by it (motionReduced with motion on), its findings,
+    // and the stories that left any part of it unproven (an incomplete or unsettled attempt), each counted apart.
+    "", "| Measure | Observed | Unmeasured | Not applicable | Findings | Stories not proven |", "| --- | ---: | ---: | ---: | ---: | ---: |",
+    ...gate.filter((m) => !unknown.includes(m)).map((m) => {
+      const total = totals[m as Measure];
+      return `| ${m} | ${total.observed} | ${total.unmeasured} | ${total.notApplicable} | ${total.findings} | ${unmeasuredStories[m as Measure]} |`;
+    }), "",
     ...unknown.map((m) => `- ${m} is not a motion measure.`),
     ...(selected.length === 0 ? ["- No story was selected."] : []),
     ...gated.flatMap((a) => gatedOf(a).map((m) => `- ${prefixOf(a)}: ${m} = ${a.result!.measures[m]}; ${JSON.stringify(a.result!.motionDetails?.filter((d) => d.measure === m) ?? [])}`)),
