@@ -2092,6 +2092,49 @@ function ShiftingChips() {
   );
 }
 
+/** A notice disappears before the first open. On replay it is back, so the same trigger has a different sibling index. */
+function ShiftedOpener({ replay }: { replay?: "other" | "late" }) {
+  const hovers = useRef(0);
+  const [notice, setNotice] = useState(true);
+  const [open, setOpen] = useState<number>();
+  const [used, setUsed] = useState(false);
+  const [ready, setReady] = useState(false);
+  const delayed = replay === "late" && notice && open === 0;
+  useEffect(() => {
+    if (!delayed) return;
+    // On reset the trigger expands immediately, but its options mount after the three quick presses.
+    let remaining = 12;
+    let next = requestAnimationFrame(draw);
+    function draw() {
+      if (--remaining > 0) next = requestAnimationFrame(draw);
+      else setReady(true);
+    }
+    return () => cancelAnimationFrame(next);
+  }, [delayed]);
+  return (
+    <div style={{ margin: 48 }}>
+      {notice && <span style={{ position: "absolute", top: 4 }}>Updated</span>}
+      {[0, 1].map((index) => (
+        <button key={index} type="button" aria-controls={`options-${index}`} aria-expanded={open === index}
+          onPointerEnter={() => { if (index === 0 && ++hovers.current === 2) setNotice(false); }}
+          onClick={() => { if (!used) setOpen(replay === "other" && notice ? 1 : index); }}>
+          Choose {index}
+        </button>
+      ))}
+      {open !== undefined && (!delayed || ready) && createPortal(
+        <div id={`options-${open}`} role="listbox">
+          {["Small", "Large"].map((label) => (
+            <button key={label} type="button" role="option" aria-selected={false} onClick={() => { setOpen(undefined); setUsed(true); }}>
+              {label}
+            </button>
+          ))}
+        </div>,
+        document.body,
+      )}
+    </div>
+  );
+}
+
 const withPlay = (Story: ComponentType, play: (context: { canvasElement: HTMLElement }) => Promise<void>) => Object.assign((() => <Story />) as ComponentType, { play });
 
 /**
@@ -2221,6 +2264,9 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/CoveredClear": CoveredClear,
   "feel-reach-fixture/CollapsesWhileMoving": CollapsesWhileMoving,
   "feel-reach-fixture/ShiftingChips": ShiftingChips,
+  "feel-reach-fixture/ShiftedOpener": ShiftedOpener,
+  "feel-reach-fixture/LateOpener": () => <ShiftedOpener replay="late" />,
+  "feel-reach-fixture/OtherOpener": () => <ShiftedOpener replay="other" />,
   "feel-reach-fixture/ClosesOnSecondPress": ClosesOnSecondPress,
   "feel-reach-fixture/PlayFailsAfterward": withPlay(Dismissed, async ({ canvasElement }) => {
     // Dismissing marks the page, and the play function fails on every render after that: on the sweep's fresh render.
