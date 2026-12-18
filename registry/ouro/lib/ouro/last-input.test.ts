@@ -23,6 +23,7 @@ it("hides the ring on script focus before any input, shows it on the first Tab, 
   try {
     expect(modality()).toBeNull();
     expect(lastInput()).toBe("");
+    expect(lastPress()).toBe("");
     first!.focus();
     expect(document.activeElement).toBe(first);
     expect(first!.matches(":focus-visible")).toBe(true);
