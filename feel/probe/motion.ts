@@ -1,6 +1,6 @@
 import { springAt } from "../../registry/ouro/lib/ouro/spring.ts";
 
-/** Colour properties, which change how a part looks without moving it, as Web Animations name them. */
+/** Colour properties, which change how a part looks without moving it, as Web Animations name them; a transition may fade them. */
 const INTERRUPTION_STILL = /^(color|backgroundColor|border(?:Top|Right|Bottom|Left|BlockStart|BlockEnd|InlineStart|InlineEnd)?Color|outlineColor|textDecorationColor|fill|stroke)$/;
 
 /** A motion finding contains no page text or user input. */
@@ -24,6 +24,64 @@ export interface MotionOptions {
    */
   allowed?: Record<string, string[]> | undefined;
 }
+
+/** What an animated custom property was seen to drive, recorded by element and control part, never by text. */
+export interface CustomPropertyEffect {
+  /** The element whose custom properties animated. */
+  element: string;
+  /** Its nearest `data-ouro` root's name, its control's `data-ouro-control` and that control's `data-ouro-part`. */
+  owner: string | null;
+  control: string | null;
+  part: string | null;
+  properties: string[];
+  /**
+   * `finding` when what it drove breaks the property rules, `allowed` when the rules allow all of it, and `unmeasured` when
+   * its effect could not be followed (`reason`).
+   */
+  verdict: "finding" | "allowed" | "unmeasured";
+  /** The properties seen to change with it, in it and the elements it holds. */
+  changed: string[];
+  reason?: string;
+  /** How many animations of the attempt this record stands for. */
+  count: number;
+}
+
+/** Properties any animation may change: they move or fade an element without moving the boxes around it. */
+const ALLOWED_PROPERTIES = new Set(["transform", "translate", "rotate", "scale", "opacity"]);
+/** Spatial properties, which no animation changes under reduced motion. */
+const REDUCED_FORBIDDEN = /^(transform|translate|rotate|scale|top|right|bottom|left|inset(?:Block|Inline)?(?:Start|End)?|(?:min|max)?(?:Width|Height|InlineSize|BlockSize)|width|height|inlineSize|blockSize|margin.*|padding.*|gap|rowGap|columnGap|flexBasis|gridTemplate(?:Columns|Rows)|fontSize|lineHeight|letterSpacing|wordSpacing)$/;
+/** Properties that size or place a box: another animation of one moves boxes, so it makes a layout change's cause ambiguous. */
+const LAYOUT_PROPERTIES = /^(top|right|bottom|left|inset.*|(?:min|max)?(?:Width|Height|InlineSize|BlockSize)|width|height|inlineSize|blockSize|margin.*|padding.*|border(?:Top|Right|Bottom|Left|Block|Inline)?(?:Start|End)?Width|gap|rowGap|columnGap|flex|flexBasis|flexGrow|flexShrink|gridTemplate(?:Columns|Rows|Areas)?|fontSize|lineHeight|letterSpacing|wordSpacing)$/;
+/** A custom-property watch reads at most this many elements: the animated element and those it holds. */
+const CUSTOM_ELEMENTS = 64;
+/** The custom-property watches of one attempt spend at most this long, in ms, reading styles. */
+const CUSTOM_BUDGET_MS = 1000;
+/** Two reads further apart than this, in ms, could hide a change between them. */
+const CUSTOM_GAP_MS = 100;
+/** A colour as a computed value writes it. */
+const COLOUR_VALUE = /\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix)\([^()]*\)|\b(?:transparent|currentcolor)\b/gi;
+/** Whether a series of computed values differ only in their colours: a gradient or shadow whose colour fades. */
+const colourOnly = (values: string[]) => {
+  const shape = (value: string) => {
+    let previous: string;
+    do {
+      previous = value;
+      value = value.replace(COLOUR_VALUE, "<colour>");
+    } while (value !== previous);
+    return value;
+  };
+  const first = shape(values[0] ?? "");
+  return values.every((value) => shape(value) === first);
+};
+/** A computed style's property name as Web Animations writes it: `padding-left` is `paddingLeft`. */
+const camel = (property: string) => property.replace(/^-(?=webkit-|moz-)/, "").replace(/-([a-z])/g, (_, letter: string) => letter.toUpperCase());
+/** Whether an animation of `animated` changes `read`: the same property, or a shorthand of it (`borderColor` of `borderTopColor`). */
+const coversProperty = (animated: string, read: string) => {
+  if (animated === read) return true;
+  const words = (name: string) => name.split(/(?=[A-Z])/).map((word) => word.toLowerCase());
+  const [a, r] = [words(animated), words(read)];
+  return a[0] === r[0] && a.every((word) => r.includes(word));
+};
 
 /** A settle shorter than this, in px, is too small to judge; a step this large onto the release is a jump. */
 const SETTLE_MIN_PX = 4;
@@ -439,6 +497,248 @@ export function createMotionProbe(options: MotionOptions) {
     if (bezier) return `cubic-bezier(${bezier[1]!.split(",").map((part) => Number(part.trim())).join(",")})`;
     return canonical.replace(/\s+/g, "");
   };
+  // The component that owns the element, the nearest `data-ouro` root, keeps a property its allowance names; another
+  // component nested inside it does not. An SVG stroke may draw in, a clip may reveal, and a loop that never ends may
+  // step a sprite's object position.
+  const keeps = (el: Element, key: string, iterations: number) => {
+    const owner = el.closest("[data-ouro]")?.getAttribute("data-ouro");
+    if (owner && options.allowed?.[owner]?.includes(key)) return true;
+    return (key === "strokeDashoffset" && el instanceof SVGElement) || key === "clipPath" || (key === "objectPosition" && iterations === Infinity);
+  };
+
+  // An animated custom property draws nothing itself: what it drives shows in the computed styles of the element it animates
+  // on and of the elements it holds (through var(), inheritance or a container style query), and nowhere else. So while one
+  // runs, the probe reads those styles each frame, every property of each, and judges what changed with it by the rules every
+  // other animation meets. Anything it cannot follow leaves the measures unmeasured, with why.
+  interface CustomTarget { element: Element; pseudo: string | null; values: string[] }
+  interface CustomWatch {
+    source: Element;
+    properties: string[];
+    animations: Set<Animation>;
+    /** Whether every animation of it is a CSS transition, which may fade a colour. */
+    transition: boolean;
+    iterations: number;
+    targets: CustomTarget[];
+    /** How many elements it holds, so a change to what it holds is seen. */
+    held: number;
+    custom: string[];
+    start: number;
+    at: number;
+    samples: number;
+    moved: boolean;
+    changed: Map<CustomTarget, Map<string, string[]>>;
+    /** Whether another animation sized or placed a box while it ran. */
+    layoutElsewhere: boolean;
+    problem?: string;
+  }
+  const customWatches = new Map<Element, CustomWatch>();
+  const customEffects = new Map<string, CustomPropertyEffect>();
+  let customOmitted = 0;
+  const customSampling = { watches: 0, samples: 0, ms: 0 };
+  let styleProperties: string[] | undefined;
+  const readable = () => {
+    if (!styleProperties) {
+      const style = getComputedStyle(document.documentElement);
+      styleProperties = Array.from({ length: style.length }, (_, index) => style.item(index)).filter((property) => !property.startsWith("--"));
+    }
+    return styleProperties;
+  };
+  const readTarget = (target: CustomTarget) => {
+    const style = getComputedStyle(target.element, target.pseudo);
+    return readable().map((property) => style.getPropertyValue(property));
+  };
+  const customValues = (watch: CustomWatch) => {
+    const style = getComputedStyle(watch.source);
+    return watch.properties.map((property) => style.getPropertyValue(property).trim());
+  };
+  const targetName = (target: CustomTarget) => `${name(target.element)}${target.pseudo ?? ""}`;
+  /** The running animations other than custom-property ones: what each changes, on which element, and whether any sizes a box. */
+  const otherAnimations = () => {
+    const changing = new Map<Element, { pseudo: string | null; keys: string[] }[]>();
+    let layout = false;
+    for (const animation of animations()) {
+      if (animation.playState !== "running") continue;
+      const effect = animation.effect;
+      if (!(effect instanceof KeyframeEffect) || !(effect.target instanceof Element)) continue;
+      const keyframes = effect.getKeyframes();
+      // As the rules read keyframes: a property in one keyframe changes towards the element's own value.
+      const keys = [...new Set(keyframes.flatMap((keyframe) => Object.keys(keyframe)))].filter((key) => {
+        if (key.startsWith("--") || ["offset", "computedOffset", "easing", "composite"].includes(key)) return false;
+        const values = keyframes.flatMap((keyframe) => key in keyframe ? [keyframe[key as keyof Keyframe]] : []);
+        return values.length < 2 || values.some((value) => value !== values[0]);
+      });
+      if (!keys.length) continue;
+      if (keys.some((key) => LAYOUT_PROPERTIES.test(key))) layout = true;
+      const list = changing.get(effect.target) ?? [];
+      list.push({ pseudo: effect.pseudoElement, keys });
+      changing.set(effect.target, list);
+    }
+    return { changing, layout };
+  };
+  /** Whether another animation on the target, or on an element around it that the target inherits from, changes `property`. */
+  const animatedElsewhere = (target: CustomTarget, property: string, changing: Map<Element, { pseudo: string | null; keys: string[] }[]>) => {
+    for (let element: Element | null = target.element; element; element = element.parentElement) {
+      for (const entry of changing.get(element) ?? []) {
+        if (element === target.element && entry.pseudo !== null && entry.pseudo !== target.pseudo) continue;
+        if (entry.keys.some((key) => coversProperty(key, property))) return true;
+      }
+    }
+    return false;
+  };
+  const recordCustom = (effect: Omit<CustomPropertyEffect, "count">) => {
+    const key = JSON.stringify(effect);
+    const known = customEffects.get(key);
+    if (known) known.count++;
+    else if (customEffects.size < 50) customEffects.set(key, { ...effect, count: 1 });
+    else customOmitted++;
+  };
+  const judgeCustom = (watch: CustomWatch) => {
+    customWatches.delete(watch.source);
+    const control = watch.source.closest("[data-ouro-control]");
+    const who = {
+      element: name(watch.source),
+      owner: watch.source.closest("[data-ouro]")?.getAttribute("data-ouro") ?? null,
+      control: control?.getAttribute("data-ouro-control") ?? null,
+      part: control?.getAttribute("data-ouro-part") ?? null,
+      properties: watch.properties,
+    };
+    const changed = [...new Set([...watch.changed.values()].flatMap((properties) => [...properties.keys()]))].sort();
+    let problem = watch.problem;
+    if (!problem && (!watch.moved || watch.samples < 2)) problem = "its value was never seen to change between two samples";
+    if (!problem && !changed.length) problem = "no property in it changed while it moved, so an effect elsewhere (a script, a canvas) cannot be observed";
+    if (!problem && watch.layoutElsewhere && changed.some((property) => LAYOUT_PROPERTIES.test(property))) problem = `another animation sized or placed a box while ${changed.filter((property) => LAYOUT_PROPERTIES.test(property)).join(", ")} changed, so their cause is ambiguous`;
+    if (problem) {
+      const reason = `animated custom properties (${watch.properties.join(", ")}) on ${who.element}: ${problem}`;
+      unmeasured.motionProperties ??= reason;
+      if (reduced) unmeasured.motionReduced ??= reason;
+      recordCustom({ ...who, verdict: "unmeasured", changed, reason: problem });
+      return;
+    }
+    let finding = false;
+    for (const [target, properties] of watch.changed) {
+      const driven = `driven by ${watch.properties.join(", ")} on ${who.element}`;
+      const forbidden = [...properties].filter(([property, values]) => !ALLOWED_PROPERTIES.has(property) && property !== "visibility" &&
+        !(watch.transition && (INTERRUPTION_STILL.test(property) || colourOnly(values))) && !keeps(target.element, property, watch.iterations)).map(([property]) => property);
+      const where = target.pseudo ? ` on ${target.pseudo}` : "";
+      if (forbidden.length) {
+        finding = true;
+        add("motionProperties", target.element, `animated properties: ${forbidden.join(", ")}${where} (${driven})`);
+      }
+      const spatial = [...properties.keys()].filter((property) => REDUCED_FORBIDDEN.test(property));
+      if (reduced && spatial.length) {
+        finding = true;
+        add("motionReduced", target.element, `reduced-motion animated properties: ${spatial.join(", ")}${where} (${driven})`);
+      }
+    }
+    recordCustom({ ...who, verdict: finding ? "finding" : "allowed", changed });
+  };
+  const customEnded = (watch: CustomWatch, now: number) => {
+    const running = [...watch.animations].filter((animation) => animation.playState === "running" || animation.playState === "paused");
+    if (!running.length) return true;
+    // A loop that never ends is judged on its first iteration.
+    const loops = running.every((animation) => animation.effect?.getComputedTiming().iterations === Infinity);
+    const period = Math.max(...running.map((animation) => Number(animation.effect?.getComputedTiming().duration) || 0));
+    return loops && now - watch.start >= period + CUSTOM_GAP_MS / 2;
+  };
+  /** Reads every watched element's styles once: each change is put down to the one custom property that moved with it. */
+  const sampleCustom = () => {
+    if (!customWatches.size) return;
+    const started = performance.now();
+    const { changing, layout } = otherAnimations();
+    const moved = new Map<CustomWatch, boolean>();
+    const live = [...customWatches.values()];
+    for (const watch of live) {
+      if (watch.problem) continue;
+      if (!watch.source.isConnected) {
+        watch.problem = "it was removed during the animation";
+        continue;
+      }
+      const values = customValues(watch);
+      const did = values.some((value, index) => value !== watch.custom[index]);
+      if (did) watch.moved = true;
+      watch.custom = values;
+      moved.set(watch, did);
+    }
+    for (const watch of live) {
+      if (!watch.problem) {
+        if (customSampling.ms > CUSTOM_BUDGET_MS) watch.problem = `the attempt's sampling budget of ${CUSTOM_BUDGET_MS} ms ran out`;
+        else if (started - watch.at > CUSTOM_GAP_MS) watch.problem = `${Math.round(started - watch.at)} ms passed between two of its samples, which could hide a change`;
+        else if (watch.source.getElementsByTagName("*").length + 1 !== watch.held) watch.problem = "the elements it holds changed during the animation, so a change in them has no single cause";
+      }
+      if (!watch.problem) {
+        if (layout) watch.layoutElsewhere = true;
+        for (const target of watch.targets) {
+          if (!target.element.isConnected) {
+            watch.problem = "the elements it holds changed during the animation, so a change in them has no single cause";
+            break;
+          }
+          const values = readTarget(target);
+          for (let index = 0; index < values.length && !watch.problem; index++) {
+            if (values[index] === target.values[index]) continue;
+            const property = camel(readable()[index]!);
+            if (animatedElsewhere(target, property, changing)) continue;
+            const causes = live.filter((other) => other.source.contains(target.element) && moved.get(other));
+            if (causes.length === 1 && causes[0] !== watch) continue;
+            if (causes.length !== 1) {
+              watch.problem = causes.length ? `${property} on ${targetName(target)} changed while another custom-property animation around it moved too, so its cause is ambiguous` :
+                `${property} on ${targetName(target)} changed in a frame where its custom properties held still, so its cause is ambiguous`;
+              break;
+            }
+            const properties = watch.changed.get(target) ?? new Map<string, string[]>();
+            const series = properties.get(property) ?? [target.values[index]!];
+            if (series.length < 8) series.push(values[index]!);
+            properties.set(property, series);
+            watch.changed.set(target, properties);
+          }
+          target.values = values;
+        }
+        watch.samples++;
+      }
+      watch.at = started;
+      if (watch.problem || customEnded(watch, started)) judgeCustom(watch);
+    }
+    customSampling.samples++;
+    customSampling.ms += performance.now() - started;
+  };
+  const watchCustom = (animation: Animation, source: Element, properties: string[], transition: boolean) => {
+    const started = performance.now();
+    const watch = customWatches.get(source) ?? (() => {
+      customSampling.watches++;
+      const held = [source, ...source.querySelectorAll("*")];
+      const watch: CustomWatch = { source, properties: [], animations: new Set(), transition, iterations: 1, targets: [], held: held.length, custom: [], start: started, at: started, samples: 0, moved: false, changed: new Map(), layoutElsewhere: false };
+      const hidden = held.find((element) => element.shadowRoot || /^(canvas|iframe|object|embed|video)$/.test(element.localName));
+      const lag = Number(animation.currentTime ?? 0) - Number(animation.effect?.getTiming().delay ?? 0);
+      if (customSampling.ms > CUSTOM_BUDGET_MS) watch.problem = `the attempt's sampling budget of ${CUSTOM_BUDGET_MS} ms ran out`;
+      else if (held.length > CUSTOM_ELEMENTS) watch.problem = `it holds ${held.length} elements, over the sampling budget of ${CUSTOM_ELEMENTS}`;
+      else if (hidden) watch.problem = `${name(hidden)} draws what its styles cannot show (${hidden.shadowRoot ? "a shadow root" : `a ${hidden.localName}`})`;
+      else if (lag > CUSTOM_GAP_MS) watch.problem = `it had run ${Math.round(lag)} ms before the probe saw it`;
+      else {
+        for (const element of held) {
+          for (const pseudo of [null, "::before", "::after"]) {
+            if (pseudo && ["none", "normal"].includes(getComputedStyle(element, pseudo).content)) continue;
+            const target: CustomTarget = { element, pseudo, values: [] };
+            target.values = readTarget(target);
+            watch.targets.push(target);
+          }
+        }
+        const painted = watch.targets.find((target) => target.values.some((value) => value.includes("paint(")));
+        if (painted) watch.problem = `${targetName(painted)} is painted by a worklet, whose drawing its styles cannot show`;
+      }
+      customWatches.set(source, watch);
+      return watch;
+    })();
+    watch.animations.add(animation);
+    watch.transition &&= transition;
+    watch.iterations = Math.max(watch.iterations, Number(animation.effect?.getComputedTiming().iterations ?? 1));
+    const added = properties.filter((property) => !watch.properties.includes(property));
+    if (added.length || !watch.custom.length) {
+      watch.properties = [...watch.properties, ...added];
+      watch.custom = customValues(watch);
+    }
+    customSampling.ms += performance.now() - started;
+    if (watch.problem) judgeCustom(watch);
+  };
+
   const completed = new WeakMap<Element, Map<string, number>>();
   const scan = () => {
     for (const animation of animations()) {
@@ -450,9 +750,9 @@ export function createMotionProbe(options: MotionOptions) {
       const keyframes = effect.getKeyframes();
       const keys = [...new Set(keyframes.flatMap((keyframe) => Object.keys(keyframe)))];
       const metadata = new Set(["offset", "computedOffset", "easing", "composite"]);
-      const allowed = new Set(["transform", "translate", "rotate", "scale", "opacity"]);
+      const allowed = ALLOWED_PROPERTIES;
       const transition = typeof CSSTransition !== "undefined" ? animation instanceof CSSTransition : "transitionProperty" in animation;
-      const color = /^(color|backgroundColor|border(?:Top|Right|Bottom|Left|BlockStart|BlockEnd|InlineStart|InlineEnd)?Color|outlineColor|textDecorationColor|fill|stroke)$/;
+      const color = INTERRUPTION_STILL;
       // A scale, translate or rotate at its identity value is the same as none: from one to the other nothing moves.
       const identity: Record<string, RegExp> = { scale: /^1(?: 1){0,2}$/, translate: /^0(?:px)?(?: 0(?:px)?){0,2}$/, rotate: /^0(?:deg|rad|turn)?$/ };
       const same = (key: string, value: unknown) => typeof value === "string" && identity[key]?.test(value.trim()) ? "none" : value;
@@ -460,24 +760,13 @@ export function createMotionProbe(options: MotionOptions) {
         const values = keyframes.flatMap((keyframe) => key in keyframe ? [same(key, keyframe[key as keyof Keyframe])] : []);
         return values.length < 2 || values.some((value) => value !== values[0]);
       };
+      // What an animated custom property drives is followed in the element and what it holds, and judged by the rules below.
       const custom = keys.filter((key) => key.startsWith("--") && changes(key));
-      if (custom.length) {
-        const reason = `animated custom properties (${custom.join(", ")}) may affect other properties; their visible effect is not observable`;
-        unmeasured.motionProperties = reason;
-        if (reduced) unmeasured.motionReduced = reason;
-      }
-      // The component that owns the element, the nearest `data-ouro` root, keeps a property its allowance names; another
-      // component nested inside it does not. An SVG stroke may draw in, a clip may reveal, and a loop that never ends may
-      // step a sprite's object position.
-      const owner = el.closest("[data-ouro]")?.getAttribute("data-ouro");
-      const kept = (key: string) => {
-        if (owner && options.allowed?.[owner]?.includes(key)) return true;
-        return (key === "strokeDashoffset" && el instanceof SVGElement) || key === "clipPath" ||
-          (key === "objectPosition" && effect.getComputedTiming().iterations === Infinity);
-      };
+      if (custom.length) watchCustom(animation, el, custom, transition);
+      const kept = (key: string) => keeps(el, key, effect.getComputedTiming().iterations);
       const forbidden = keys.filter((key) => !key.startsWith("--") && !metadata.has(key) && key !== "visibility" && !allowed.has(key) && !(transition && color.test(key)) && changes(key) && !kept(key));
       if (forbidden.length) add("motionProperties", el, `animated properties: ${forbidden.join(", ")}`);
-      const reducedForbidden = keys.filter((key) => /^(transform|translate|rotate|scale|top|right|bottom|left|inset(?:Block|Inline)?(?:Start|End)?|(?:min|max)?(?:Width|Height|InlineSize|BlockSize)|width|height|inlineSize|blockSize|margin.*|padding.*|gap|rowGap|columnGap|flexBasis|gridTemplate(?:Columns|Rows)|fontSize|lineHeight|letterSpacing|wordSpacing)$/.test(key) && changes(key));
+      const reducedForbidden = keys.filter((key) => REDUCED_FORBIDDEN.test(key) && changes(key));
       if (reduced && reducedForbidden.length) add("motionReduced", el, `reduced-motion animated properties: ${reducedForbidden.join(", ")}`);
       const duration = effect.getComputedTiming().duration;
       if (typeof duration === "number" && duration > 0) {
@@ -578,6 +867,7 @@ export function createMotionProbe(options: MotionOptions) {
     sampled = true;
     sampleSettles(now);
     scan();
+    sampleCustom();
     frame = requestAnimationFrame(tick);
   };
   const keydown = (event: KeyboardEvent) => {
@@ -719,6 +1009,11 @@ export function createMotionProbe(options: MotionOptions) {
     },
     stop() {
       scan();
+      sampleCustom();
+      for (const watch of [...customWatches.values()]) {
+        watch.problem ??= "it was still running when the watch stopped";
+        judgeCustom(watch);
+      }
       active = false;
       cancelAnimationFrame(frame);
       document.removeEventListener("keydown", keydown, true);
@@ -738,7 +1033,11 @@ export function createMotionProbe(options: MotionOptions) {
       if (!sampled) for (const key of applicable) unmeasured[key] ??= "no animation frame was sampled";
       if (typeof matchMedia !== "function") unmeasured.motionReduced ??= "reduced-motion preference is unavailable";
       for (const key of Object.keys(unmeasured)) if (counts[key] === 0) delete counts[key];
-      return { measures: counts, unmeasured, motionDetails: details };
+      return {
+        measures: counts, unmeasured, motionDetails: details,
+        customProperties: [...customEffects.values()], ...(customOmitted ? { customPropertiesOmitted: customOmitted } : {}),
+        customPropertySampling: { ...customSampling, ms: Math.round(customSampling.ms * 10) / 10 },
+      };
     },
   };
 }

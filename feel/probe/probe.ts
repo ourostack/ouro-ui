@@ -5,7 +5,7 @@
 import { measureChrome, prepareChromeTokens } from "./chrome/index.ts";
 import { resetLabelFrames, sampleLabelFrame } from "./chrome/label-grouping.ts";
 import type { ChromeFinding } from "./chrome/common.ts";
-import { createMotionProbe, type MotionDetail, type MotionOptions } from "./motion.ts";
+import { createMotionProbe, type CustomPropertyEffect, type MotionDetail, type MotionOptions } from "./motion.ts";
 
 import { inspect, type FeelInspection, type InspectionDetail, type InspectionOptions } from "./inspection.ts";
 
@@ -64,6 +64,12 @@ export interface RunResult {
   unmeasured?: Record<string, string>;
   /** Individual motion findings, with element selectors and measurements. */
   motionDetails?: MotionDetail[];
+  /** What each animated custom property was seen to drive, and how it was judged, at most 50 records. */
+  customProperties?: CustomPropertyEffect[];
+  /** Records left out past the 50. */
+  customPropertiesOmitted?: number;
+  /** How many custom-property watches ran, how many frames they read and how long reading took, in ms. */
+  customPropertySampling?: { watches: number; samples: number; ms: number };
   /** Privacy-safe findings from the final scene. */
   details?: InspectionDetail[];
   /** The engine's own name for itself. */
