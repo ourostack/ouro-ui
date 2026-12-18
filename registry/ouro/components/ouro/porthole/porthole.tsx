@@ -406,7 +406,7 @@ export function Porthole(props: PortholeProps): JSX.Element {
         ref={pill}
         data-porthole-part="pill"
         className={cn(
-          "group/pill inline-flex h-ouro-8 max-w-full min-w-0 items-center overflow-hidden rounded-full border text-sm leading-5 text-card-foreground transition-[width,background-color,border-color,box-shadow] duration-(--ouro-duration-base) ease-(--ouro-ease-out) motion-reduce:transition-none pointer-coarse:h-ouro-12",
+          "group/pill inline-flex h-ouro-8 max-w-full min-w-0 items-center overflow-hidden rounded-full border text-sm leading-5 text-card-foreground transition-[width,background-color,border-color,box-shadow] duration-(--ouro-duration-fast) ease-(--ouro-ease-out) motion-reduce:transition-none pointer-coarse:h-ouro-12",
           floating ? portholeFloatingClass : "border-border bg-card",
           // Forced colours would paint the transparent edge, so quiet hushes it in Canvas there and draws it as the words show.
           hushed &&
@@ -435,7 +435,7 @@ export function Porthole(props: PortholeProps): JSX.Element {
               ref={words}
               data-porthole-part="words"
               className={cn(
-                "relative min-w-0 overflow-hidden transition-opacity duration-(--ouro-duration-base) ease-(--ouro-ease-out) motion-reduce:duration-(--ouro-duration-fast)",
+                "relative min-w-0 overflow-hidden transition-opacity duration-(--ouro-duration-fast) ease-(--ouro-ease-out)",
                 hushed && "opacity-0 group-focus-within/pill:opacity-100 pointer-fine:group-hover/pill:opacity-100",
               )}
             >

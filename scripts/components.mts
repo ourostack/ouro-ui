@@ -246,6 +246,12 @@ function checkTests(root: string, where: string, owner: string, tests: unknown):
   return tests as string[];
 }
 
+/**
+ * What may run with `prefers-reduced-motion: reduce`: opacity and the colour properties, so nothing moves, draws or scales
+ * and a change only fades or recolours (AGENTS.md, ouro-ui-core's MC-03). A part's `reduced` list holds no other property.
+ */
+export const REDUCED_PROPERTIES = ["opacity", "color", "background-color", "border-color", "outline-color"];
+
 /** Checks one stem's `motion` against the closed state list, the stem's rendered parts and the test files. */
 function checkMotion(root: string, where: string, folder: string, stem: string, motion: unknown): MotionMap {
   const map = (motion ?? {}) as Record<string, unknown>;
@@ -271,6 +277,14 @@ function checkMotion(root: string, where: string, folder: string, stem: string, 
         for (const list of [entry.properties, entry.reduced] as string[][]) {
           const twice = list.find((name, index) => list.indexOf(name) !== index);
           if (twice) throw new Error(`${where} ${owner} ${part} lists ${twice} twice.`);
+        }
+        const moving = (entry.reduced as string[]).find((name) => !REDUCED_PROPERTIES.includes(name));
+        if (moving) {
+          const kept = (entry.reduced as string[]).filter((name) => REDUCED_PROPERTIES.includes(name));
+          throw new Error(
+            `${where} ${owner} ${part} runs ${moving} with reduced motion, where only ${REDUCED_PROPERTIES.slice(0, -1).join(", ")} and ${REDUCED_PROPERTIES.at(-1)} may run: ` +
+              `make the part fade or change colour instead, and declare reduced: ${JSON.stringify(kept)}.`,
+          );
         }
         if (!rendered.has(part)) throw new Error(`${where} ${owner} names part ${part}, but ${stem} never renders data-ouro-part="${part}".`);
       }
