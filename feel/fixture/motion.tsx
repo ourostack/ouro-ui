@@ -256,6 +256,40 @@ function present(element: Element): boolean {
     !element.matches(":disabled, [aria-disabled=true], [data-disabled], [inert], [type=hidden]") && !element.closest("[inert], [aria-hidden=true]");
 }
 
+/** An open popup: a menu, a listbox, a dialog or a positioned popup. */
+const openPopup = '[role="menu"][data-open], [role="listbox"][data-open], [role="dialog"][data-open], [data-side][data-open]';
+
+/**
+ * The popups the story itself opened: those open when a fresh render was drawn, until the first change to their `data-open`
+ * or their place in the page. A popup closed and opened again, even on the same node and before any observer ran, was
+ * opened by whatever did it, not by the story.
+ */
+const storyPopups = new Set<Element>();
+let storyWatch: MutationObserver | undefined;
+const forgetChanged = (records: MutationRecord[]) => {
+  for (const record of records) {
+    // An added `data-open` (it was absent: the popup closed and opened again) or a removed one ends the story's opening;
+    // the same value set again does not.
+    if (record.type === "attributes" && (record.oldValue === null || !(record.target as Element).hasAttribute("data-open"))) storyPopups.delete(record.target as Element);
+    for (const node of record.removedNodes) {
+      for (const popup of [...storyPopups]) if (node === popup || node.contains(popup)) storyPopups.delete(popup);
+    }
+  }
+};
+async function markStoryPopups(): Promise<void> {
+  storyWatch?.disconnect();
+  storyPopups.clear();
+  // A popup the story opens is marked once its opening has ended, not while it is still arriving: up to a second, and only
+  // while a popup is arriving, so a fresh render with none open, or with one already open, costs no wait.
+  const arriving = () => [...document.querySelectorAll("[data-starting-style]")].some((element) =>
+    element.matches(openPopup) || !!element.closest(openPopup) || !!element.querySelector(openPopup) || element.matches('[role="presentation"][data-base-ui-inert]'));
+  const by = performance.now() + 1000;
+  while (arriving() && performance.now() < by) await frame();
+  for (const popup of document.querySelectorAll(openPopup)) if (popup.getClientRects().length > 0) storyPopups.add(popup);
+  storyWatch = new MutationObserver(forgetChanged);
+  storyWatch.observe(document.body, { subtree: true, childList: true, attributes: true, attributeOldValue: true, attributeFilter: ["data-open"] });
+}
+
 /** The control a name was given to, still in the page and drawn, but inert or hidden from assistive technology. */
 function hiddenByModal(target: string): Element | undefined {
   const element = holdersOf.get(target)?.deref();
@@ -906,6 +940,29 @@ declare global {
   }
 }
 
+/**
+ * The story's own open popup (a menu, a listbox, a dialog or a positioned popup) that covers an element's middle and does
+ * not hold it, so a person would close it, with Escape, to reach the element; null when none does. The popup covers it
+ * itself, or through its own backdrop: Base UI's, drawn just before the popup's positioner in the same portal. Any other
+ * layer is no popup's, whatever else is open.
+ */
+function storyPopupOver(element: Element): Element | null {
+  const rect = element.getBoundingClientRect();
+  const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+  if (!hit || element.contains(hit)) return null;
+  const backdropOf = (backdrop: Element) => {
+    for (let next = backdrop.nextElementSibling; next; next = next.nextElementSibling) {
+      const popup = next.matches(openPopup) ? next : next.querySelector(openPopup);
+      if (popup) return popup;
+    }
+    return null;
+  };
+  const layer = hit.closest(openPopup) ?? (hit.matches('[role="presentation"][data-base-ui-inert]') ? backdropOf(hit) : null);
+  // Changes not yet delivered to the observer count too: a close and reopen a moment ago already made it not the story's.
+  if (storyWatch) forgetChanged(storyWatch.takeRecords());
+  return layer && !layer.contains(element) && storyPopups.has(layer) ? layer : null;
+}
+
 const calls = {
   info: () => ({ stories: [...stories.keys()] }),
   async prepare(name: string) {
@@ -1056,13 +1113,27 @@ const calls = {
   gone: (target: string) => !find(target),
   /** Whether a modal hides the control a name was given to: still drawn, but inert or hidden from assistive technology. */
   hiddenByModal: (target: string) => !!hiddenByModal(target),
+  /** Marks the popups open now, right after a fresh render, as the story's own. */
+  markStoryPopups: () => markStoryPopups(),
+  /**
+   * The open popup the control is not in (a menu, a listbox, a dialog or a positioned popup) that covers the control's
+   * middle, named, so a person would close it, with Escape, to reach the control; null when none does. The popup covers it
+   * itself, or through its own backdrop: Base UI's, drawn just before the popup's positioner in the same portal. Any other
+   * layer is no popup's, whatever else is open.
+   */
+  coveredByPopup: (target: string): string | null => {
+    const element = find(target) ?? holdersOf.get(target)?.deref();
+    const layer = element?.isConnected ? storyPopupOver(element) : null;
+    return layer ? describe(layer) : null;
+  },
   /**
    * Where to hover to show a control again that a hover showed, when its name says which row of a long list it is in
    * (`@<key>`): that row, brought into view; `missing` when no row, or more than one, is that row now, so no other row's
    * hover can stand in for it. Null when the name names no row. A row that draws no box of its own (a MessageList slot, which
-   * is `display: contents`) is hovered on what it draws.
+   * is `display: contents`) is hovered on what it draws. A row the story's own popup covers names it (`covered`), so the
+   * sweep can close it first.
    */
-  async rowPoint(target: string): Promise<{ x: number; y: number } | { missing: string } | null> {
+  async rowPoint(target: string): Promise<{ x: number; y: number } | { missing: string; covered?: string } | null> {
     const segment = target.split(/>|⇢/).filter((part) => part.includes("@")).at(-1);
     if (segment === undefined) return null;
     const key = decodeURIComponent(segment.slice(segment.indexOf("@") + 1));
@@ -1098,13 +1169,15 @@ const calls = {
     const gone = unique(after);
     if (gone) return gone;
     const row = after[0]!;
-    for (const box of drawnBy(row)) {
+    const boxes = drawnBy(row);
+    for (const box of boxes) {
       const point = reachablePoint(box);
       // A point on what holds the row (a list's padding beside it) is not the row.
       const hit = point && document.elementFromPoint(point.x, point.y);
       if (point && hit && row.contains(hit)) return point;
     }
-    return { missing: `row ${key} is not reachable by pointer` };
+    const cover = boxes[0] && storyPopupOver(boxes[0]);
+    return cover ? { missing: `row ${key} is under ${describe(cover)}`, covered: describe(cover) } : { missing: `row ${key} is not reachable by pointer` };
   },
   /** Waits up to `REST_MS` for a control to be in the page under its name (one a hover shows after a moment). */
   async appears(target: string) {
