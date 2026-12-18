@@ -1,0 +1,138 @@
+name: Verify sibling replay and reduced AgentChange CSS
+on:
+  push:
+    branches: [probe/5682-siblings-5cb78dc2]
+permissions:
+  contents: read
+  packages: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    continue-on-error: true
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 6
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: ""
+      - id: deps
+        run: |
+          git switch --detach HEAD^
+          git log -1 --format='%H %P %T' | tee revision.log
+          pnpm i --frozen-lockfile
+      - id: compare
+        run: |
+          git diff --exit-code c3d2734a740a0eebe1c0abc3a7580d90964f3301 HEAD -- feel/motion-actions.json scripts/feel-gate.mjs
+          git show c3d2734a740a0eebe1c0abc3a7580d90964f3301:feel/motion.mts > feel/before.mts
+          node feel/before.mts --engine chromium --fixtures --story feel-reach-fixture/LateOpener --out .tmp/old > before.log 2>&1 || test -f .tmp/old/motion-report.json
+          rm feel/before.mts
+          cp .tmp/old/motion-report.json before.json
+          node --input-type=module <<'NODE'
+          import {readFileSync} from 'node:fs';
+          import assert from 'node:assert/strict';
+          const runs=JSON.parse(readFileSync('before.json')).attempts.filter(a=>a.interaction==='exercise');
+          assert.equal(runs.length,2);
+          for (const a of runs) assert(a.incomplete.some(s=>s.includes('button:1⇢div>button:')&&s.includes('not reachable by pointer')));
+          NODE
+      - id: reach
+        if: always() && steps.deps.outcome == 'success'
+        shell: bash
+        run: |
+          set -eo pipefail
+          node --test --test-reporter=spec --test-name-pattern="shifted popup opener|shifting listbox|closes a trigger's own" scripts/feel-motion-reach-waits.test.mjs 2>&1 | tee reaches.log
+      - id: size
+        if: always() && steps.deps.outcome == 'success'
+        shell: bash
+        run: |
+          set -eo pipefail
+          pnpm site:build > build.log 2>&1
+          node --input-type=module <<'NODE' | tee sizes.log
+          import {readFileSync} from 'node:fs';
+          import {measure, pages, readCeilings} from './scripts/size-budget.mjs';
+          import {readRaises,judgeSizes} from './scripts/size-gate.mjs';
+          pages.push({name:'docs-demo',kind:'docs',file:'docs/demo/index.html'}, {name:'composed-surface',kind:'docsPage',file:'docs/composed-surface/index.html'});
+          const raises=readRaises();
+          const sizes={};
+          for(const {name,bytes,ceiling} of measure('site/dist',readCeilings(readFileSync('site/e2e/catalog.spec.ts','utf8')))) {
+            sizes[name+' CSS, gzip bytes']={bytes,ceiling,budget:512};
+            console.log(name,bytes,ceiling+(raises[name+' CSS, gzip bytes']??0));
+            if(name==='docs-demo') console.log('Exact delta over base',bytes-(ceiling+raises[name+' CSS, gzip bytes']-345));
+          }
+          console.log(judgeSizes(sizes,{mode:'pull',base:null,raises,exact:false}).failures);
+          NODE
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: agent-change-sizing
+          path: |
+            revision.log
+            reaches.log
+            sizes.log
+            before.json
+          retention-days: 1
+      - id: sweep
+        if: always() && steps.deps.outcome == 'success'
+        shell: bash
+        run: |
+          set -eo pipefail
+          for engine in chromium webkit; do
+            node feel/motion.mts --engine "$engine" --story agent-change --workers 2 --modes normal,reduced --gate motionSettleJumps --gate motionReduced --reuse-build --out ".tmp/$engine" > "$engine.log" 2>&1
+            cp ".tmp/$engine/motion-report.json" "$engine.json"
+            node scripts/motion-actions.mjs check "$engine.json" | tee -a "$engine.log"
+            node --input-type=module - "$engine" <<'NODE' | tee -a "$engine.log"
+          import {readFileSync} from 'node:fs';
+          import assert from 'node:assert/strict';
+          const r=JSON.parse(readFileSync(process.argv[2]+'.json'));
+          assert.equal(r.selected.length,6);
+          assert.equal(r.attempts.length,24);
+          assert.equal(r.blind,0);
+          assert(r.attempts.every(a=>!a.error));
+          for (const a of r.attempts.filter(a=>a.story==='agent-change/WithUndo' && a.interaction==='exercise')){
+            const options=Object.entries(a.controls).filter(([k])=>k.includes('[select:option]'));
+            console.log(a.engine,a.motion,options,a.incomplete);
+            assert.equal(options.length,3);assert.deepEqual(a.incomplete,[]);
+            for(const [,counts]of options)for(const k of ['hover','click','Tab','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Enter','Space'])assert(counts[k]>0);
+          }
+          NODE
+          done
+      - id: metadata
+        if: always() && steps.deps.outcome == 'success'
+        shell: bash
+        run: |
+          set -eo pipefail
+          {
+            pnpm claims:check
+            pnpm registry --check
+            pnpm run docs --check
+            pnpm typecheck
+            pnpm exec vitest run --project ouro-chromium --project ouro-webkit registry/ouro/components/ouro/agent-change/agent-change.test.tsx
+          } 2>&1 | tee checks.log
+      - if: always()
+        run: |
+          echo "Install ${{ steps.deps.outcome }}, before ${{ steps.compare.outcome }}, after ${{ steps.reach.outcome }}, CSS ${{ steps.size.outcome }}, AgentChange ${{ steps.sweep.outcome }}, checks ${{ steps.metadata.outcome }}" > verdict.log
+          if test -f sizes.log; then cat sizes.log >> verdict.log; fi
+          cat verdict.log >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: agent-change-siblings
+          path: |
+            *.log
+            before.json
+            chromium.json
+            webkit.json
+            .tmp/chromium/motion-report.json
+            .tmp/webkit/motion-report.json
+          include-hidden-files: true
+          retention-days: 1
