@@ -3,6 +3,7 @@ import type { ComponentType } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import "../../app.css";
+import { lastInput as probeLastInput } from "@/registry/ouro/lib/ouro/last-input";
 import { OuroProvider } from "@/registry/ouro/lib/ouro/ouro-provider";
 import type { RunResult } from "../probe/probe";
 import { fixtures } from "./motion-fixtures";
@@ -41,8 +42,7 @@ for (const type of ["pointerdown", "keydown"]) document.addEventListener(type, (
     const gen = renderGen;
     requestAnimationFrame(() => requestAnimationFrame(() => {
       const to = document.activeElement;
-      if (!to?.hasAttribute("data-base-ui-tooltip-trigger") && !document.querySelector('[data-ouro="tooltip-portal"]')) return;
-      residueNames.push({ tab: true, gen, from, to: to?.getAttribute("aria-label") ?? to?.getAttribute("data-slot") ?? to?.tagName, trigger: to?.hasAttribute("data-base-ui-tooltip-trigger"), focusVisible: to?.matches(":focus-visible"), tooltip: [...document.querySelectorAll('[data-ouro="tooltip"]')].map((tip) => tip.textContent?.slice(0, 40)), pointerBefore: lastPointer, ms: Math.round(performance.now()) });
+      residueNames.push({ tab: true, gen, from, to: to?.getAttribute("aria-label") ?? to?.getAttribute("data-slot") ?? to?.tagName, trigger: to?.hasAttribute("data-base-ui-tooltip-trigger"), focusVisible: to?.matches(":focus-visible"), tooltip: [...document.querySelectorAll('[data-ouro="tooltip"]')].map((tip) => tip.textContent?.slice(0, 40)), pointerBefore: lastPointer, lastInput: probeLastInput(), ms: Math.round(performance.now()) });
     }));
   }
 }, true);

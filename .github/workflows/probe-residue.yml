@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        engine: [chromium, webkit]
+        engine: [chromium]
         order: ["normal,reduced"]
     container:
       image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
@@ -41,7 +41,7 @@ jobs:
           ENGINE: ${{ matrix.engine }}
         run: |
           set +e
-          node feel/motion.mts --engine "$ENGINE" --workers 1 --modes "$ORDER" --story model-picker/InComposer --story model-picker/SearchAtOnce --story-timeout 300 --out out > sweep.txt 2>&1
+          node feel/motion.mts --engine "$ENGINE" --workers 1 --modes "$ORDER" --story model-picker/InComposer --story-timeout 300 --out out > sweep.txt 2>&1
           echo "== sweep exit $?"
           cat residue.log | cut -c1-3000
           node -e 'const r=require("./out/motion-report.json"); for (const a of r.attempts) console.log("##", a.story, a.motion, a.interaction, a.error ?? "", JSON.stringify(Object.fromEntries(Object.entries(a.controls ?? {}).filter(([n]) => n.startsWith("div{}")))))'
