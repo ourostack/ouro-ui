@@ -1009,7 +1009,7 @@ const liveTip = (trigger: HTMLElement) => {
  * tooltip is the trigger's while the trigger says it is open, it is the one tooltip showing, and its name says it is that
  * trigger's; otherwise why not.
  */
-async function tipShown(trigger: HTMLElement): Promise<{ tip: Element } | { why: string }> {
+async function tipShown(trigger: HTMLElement): Promise<{ tip: Element } | { why: string; seen?: Element }> {
   const deadline = performance.now() + REST_MS;
   let tip = liveTip(trigger);
   while (!tip && document.activeElement === trigger && performance.now() < deadline) {
@@ -1024,7 +1024,8 @@ async function tipShown(trigger: HTMLElement): Promise<{ tip: Element } | { why:
   if (tip && liveTip(trigger) === tip && tip.isConnected && !arriving(tip)) {
     return describe(tip).startsWith(`${describe(trigger)}⇢`) ? { tip } : { why: `its tooltip ${describe(tip)} is not named for it` };
   }
-  return { why: document.activeElement !== trigger ? "focus left it before its tooltip settled" : tip ? `its tooltip was still arriving after ${REST_MS / 1000} s` : `its tooltip did not show within ${REST_MS / 1000} s` };
+  if (document.activeElement !== trigger) return { why: "focus left it before its tooltip settled", ...(tip ? { seen: tip } : {}) };
+  return tip ? { why: `its tooltip ${describe(tip)} was still arriving after ${REST_MS / 1000} s`, seen: tip } : { why: `its tooltip did not show within ${REST_MS / 1000} s` };
 }
 
 const calls = {
@@ -1033,11 +1034,11 @@ const calls = {
    * The tooltip a Tab's keyboard focus showed on the held-off trigger it landed on, with that trigger, or why it shows none;
    * nothing when focus landed on no such trigger.
    */
-  async focusTip(): Promise<{ trigger: string; look: string; tip?: string; why?: string } | undefined> {
+  async focusTip(): Promise<{ trigger: string; look: string; tip?: string; why?: string; seen?: string } | undefined> {
     const trigger = tipFocused();
     if (!trigger) return undefined;
     const shown = await tipShown(trigger);
-    return { trigger: describe(trigger), look: triggerLook(trigger), ...("tip" in shown ? { tip: describe(shown.tip) } : { why: shown.why }) };
+    return { trigger: describe(trigger), look: triggerLook(trigger), ...("tip" in shown ? { tip: describe(shown.tip) } : { why: shown.why, ...(shown.seen ? { seen: describe(shown.seen) } : {}) }) };
   },
   /** Whether `tip` shows now as `trigger`'s, the same one (`look`), with keyboard focus on it. */
   tipStill(trigger: string, look: string, tip: string): boolean {

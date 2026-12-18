@@ -152,7 +152,7 @@ test("the motion sweep waits for the tooltip a Tab's keyboard focus shows on its
     assert.ok((row("FocusTipLeaves").skipped ?? []).some((entry) => entry.endsWith("and focus left it before its tooltip settled")), JSON.stringify(row("FocusTipLeaves").skipped));
     // An arrival still running at the deadline is not taken, and the exercise says so.
     assert.deepEqual(tips(row("FocusTipSlow")), [], JSON.stringify(row("FocusTipSlow").controls));
-    assert.ok((row("FocusTipSlow").skipped ?? []).some((entry) => /and its tooltip was still arriving after [\d.]+ s$/.test(entry)), JSON.stringify(row("FocusTipSlow").skipped));
+    assert.ok((row("FocusTipSlow").skipped ?? []).some((entry) => /and its tooltip \S+ was still arriving after [\d.]+ s$/.test(entry)), JSON.stringify(row("FocusTipSlow").skipped));
     // On a fresh render the trigger is another: the exercise says so, and that trigger's tooltip is not visited in its place.
     const changed = row("FocusTipChanged");
     assert.ok(changed.incomplete.some((entry) => entry.endsWith("says something else now")), `${motion}: ${JSON.stringify(changed.incomplete)}`);
