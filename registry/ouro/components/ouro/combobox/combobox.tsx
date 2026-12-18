@@ -1213,6 +1213,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
   const sheetClear = !multiple && !readOnly;
   // The clear button's own mounted life, which outlasts the selection while it exits.
   const [clearMounted, setClearMounted] = useState(false);
+  const clearRef = useCallback((node: HTMLElement | null) => setClearMounted(node !== null), []);
   const showEmpty = !onInputChange || (inputValue ?? text) !== "";
 
   // A picked item's chip, in the desktop box or beside the button on a phone. On a phone its
@@ -1471,7 +1472,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
             // Beside the button, not in it: a button can't hold another. It is in the Tab order
             // here, since the button, not an input, has focus; clearing puts focus back on the button.
             <BaseCombobox.Clear
-              ref={(node) => setClearMounted(node !== null)}
+              ref={clearRef}
               tabIndex={0}
               data-ouro-combobox-clear=""
               className={sheetClearClass}
