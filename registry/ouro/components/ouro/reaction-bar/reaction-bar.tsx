@@ -419,7 +419,7 @@ function useGlide(bar: RefObject<HTMLDivElement | null>, reduced: boolean): void
     }
     for (const { item, old } of staying) {
       const frames = moveFrames(old.left - item.offsetLeft, old.top - item.offsetTop);
-      if (frames && false) run(item, frames);
+      if (frames && Math.abs(old.top - item.offsetTop) >= 0.5) run(item, frames);
     }
   });
 }
