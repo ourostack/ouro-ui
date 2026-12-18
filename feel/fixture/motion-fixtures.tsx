@@ -147,6 +147,53 @@ function OpenMenuCovers() {
   );
 }
 
+/**
+ * A plain layer over a button, while an unrelated menu stands open beside it without a backdrop: the layer is no popup's,
+ * so the sweep presses no Escape and says the button is covered.
+ */
+function UnrelatedPopupCover() {
+  return (
+    <div style={{ display: "flex", gap: 8 }}>
+      <div style={{ position: "relative", width: 160, height: 60 }}>
+        <button type="button" style={{ width: 120, height: 40 }}>Covered</button>
+        <div style={{ position: "absolute", inset: 0, background: "var(--background)" }} />
+      </div>
+      <BaseUiMenu.Root defaultOpen modal={false}>
+        <BaseUiMenu.Trigger>Actions</BaseUiMenu.Trigger>
+        <BaseUiMenu.Portal>
+          <BaseUiMenu.Positioner side="right" sideOffset={4}>
+            <BaseUiMenu.Popup className="feel-menu-popup">
+              <BaseUiMenu.Item closeOnClick={false}>Rename</BaseUiMenu.Item>
+            </BaseUiMenu.Popup>
+          </BaseUiMenu.Positioner>
+        </BaseUiMenu.Portal>
+      </BaseUiMenu.Root>
+    </div>
+  );
+}
+
+/** Layers over the whole page, each a dialog that Escape closes from the top, or, with `ignored`, one Escape never closes. */
+function PopupLayers({ layers, ignored = false }: { layers: number; ignored?: boolean }) {
+  const [open, setOpen] = useState(layers);
+  useEffect(() => {
+    if (ignored) return undefined;
+    const close = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen((count) => Math.max(0, count - 1));
+    };
+    document.addEventListener("keydown", close);
+    return () => document.removeEventListener("keydown", close);
+  }, [ignored]);
+  return (
+    <div>
+      <button type="button">Beside</button>
+      <button type="button">Below</button>
+      {Array.from({ length: open }, (_, index) => (
+        <div key={index} role="dialog" aria-label={`Layer ${index + 1}`} data-open="" style={{ position: "fixed", inset: 0, background: "transparent" }} />
+      ))}
+    </div>
+  );
+}
+
 /** A control in plain sight that a layer covers: no pointer reaches it, and the sweep says so. */
 function Covered() {
   return (
@@ -1990,6 +2037,9 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/HiddenUntilFocus": HiddenUntilFocus,
   "feel-reach-fixture/Covered": Covered,
   "feel-reach-fixture/OpenMenuCovers": OpenMenuCovers,
+  "feel-reach-fixture/UnrelatedPopupCover": UnrelatedPopupCover,
+  "feel-reach-fixture/StackedPopups": () => <PopupLayers layers={2} />,
+  "feel-reach-fixture/IgnoredPopup": () => <PopupLayers layers={1} ignored />,
   "feel-reach-fixture/Dismissed": Dismissed,
   "feel-reach-fixture/Guarded": () => <Guarded covers={false} />,
   "feel-reach-fixture/GuardedCovered": () => <Guarded covers />,

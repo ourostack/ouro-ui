@@ -134,6 +134,25 @@ test("the motion sweep closes an open popup that covers a control with Escape, a
   }
 });
 
+test("the motion sweep presses no Escape for a plain layer, closes stacked popups one by one, and tries a popup that ignores Escape once", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["UnrelatedPopupCover", "StackedPopups", "IgnoredPopup"]);
+  for (const motion of ["normal", "reduced"]) {
+    // A plain layer covers the button while an unrelated menu stands open: no Escape, and the button stays covered.
+    const unrelated = attempt("UnrelatedPopupCover", "exercise", motion);
+    assert.equal(unrelated.actions.Escape, undefined, JSON.stringify(unrelated.actions));
+    assert.ok(unrelated.incomplete.some((entry) => /not reachable by pointer: .*its middle hits div/.test(entry)), run.output);
+    // Two popups, one over the other: closing the top one uncovers the next, which is closed in its own right.
+    const stacked = attempt("StackedPopups", "exercise", motion);
+    assert.ok(!stacked.incomplete.some((entry) => /not reachable by pointer/.test(entry)), run.output);
+    assert.ok(stacked.actions.Escape >= 2, JSON.stringify(stacked.actions));
+    assert.equal(Object.keys(stacked.controls).filter((name) => /button/.test(name)).length, 2, JSON.stringify(stacked.controls));
+    // A popup that ignores Escape is tried once in the exercise, however many controls it covers or fresh renders bring it back.
+    const ignored = attempt("IgnoredPopup", "exercise", motion);
+    assert.equal(ignored.actions.Escape, 1, JSON.stringify(ignored.actions));
+    assert.ok(ignored.incomplete.filter((entry) => /not reachable by pointer/.test(entry)).length >= 2, run.output);
+  }
+});
+
 test("the motion sweep's first look waits for the rows a page draws of its own accord after it mounts, and visits them all", { timeout: 300_000 }, async () => {
   const { attempt, output } = await sweptAlone("feel-reach-fixture/DrawsLate", "drawslate");
   // The list drew its 14 rows a frame at a time after it mounted: the first look holds all of them, so the sweep visits them

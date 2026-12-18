@@ -1013,7 +1013,9 @@ const calls = {
   hiddenByModal: (target: string) => !!hiddenByModal(target),
   /**
    * The open popup the control is not in (a menu, a listbox, a dialog or a positioned popup) that covers the control's
-   * middle, named, so a person would close it, with Escape, to reach the control; null when none does.
+   * middle, named, so a person would close it, with Escape, to reach the control; null when none does. The popup covers it
+   * itself, or through its own backdrop: Base UI's, drawn just before the popup's positioner in the same portal. Any other
+   * layer is no popup's, whatever else is open.
    */
   coveredByPopup: (target: string): string | null => {
     const element = find(target) ?? holdersOf.get(target)?.deref();
@@ -1022,7 +1024,14 @@ const calls = {
     const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
     if (!hit || element.contains(hit)) return null;
     const open = '[role="menu"][data-open], [role="listbox"][data-open], [role="dialog"][data-open], [data-side][data-open]';
-    const layer = hit.closest(open) ?? [...document.body.children].find((root) => root.contains(hit))?.querySelector(open);
+    const backdropOf = (backdrop: Element) => {
+      for (let next = backdrop.nextElementSibling; next; next = next.nextElementSibling) {
+        const popup = next.matches(open) ? next : next.querySelector(open);
+        if (popup) return popup;
+      }
+      return null;
+    };
+    const layer = hit.closest(open) ?? (hit.matches('[role="presentation"][data-base-ui-inert]') ? backdropOf(hit) : null);
     return layer && !layer.contains(element) ? describe(layer) : null;
   },
   /** Waits up to `REST_MS` for a control to be in the page under its name (one a hover shows after a moment). */

@@ -771,17 +771,27 @@ for (const engine of engines) {
               await paint(page);
               const rested = await call<Located | undefined>(service, "locate", target, focus, rest);
               // An open popup the control is not in covers it (a story that renders with its menu open): a person closes the
-              // popup with Escape, once, and reaches the control behind it. One Escape left open is not tried again in this
-              // exercise, so a popup that ignores the key costs one wait, not one a control.
-              const layer = rested?.reachable ? null : await call<string | null>(service, "coveredByPopup", target);
-              if (!layer || escapeLeftOpen.has(layer)) return rested;
-              await page.keyboard.press("Escape");
-              count("Escape");
-              const closedBy = performance.now() + 1000;
-              let still: string | null;
-              do await paint(page); while ((still = await call<string | null>(service, "coveredByPopup", target)) && performance.now() < closedBy);
-              if (still) escapeLeftOpen.add(still);
-              return await call<Located | undefined>(service, "locate", target, focus, rest);
+              // popup with Escape and reaches the control behind it, closing each popup a closed one uncovers in turn, up to
+              // three. A popup Escape leaves open is not tried again in this exercise, so one that ignores the key costs one
+              // wait, not one a control; one Escape uncovered is tried in its own right.
+              let reached = rested;
+              let layer = reached?.reachable ? null : await call<string | null>(service, "coveredByPopup", target);
+              const tried = new Set<string>();
+              while (layer && !escapeLeftOpen.has(layer) && !tried.has(layer) && tried.size < 3) {
+                tried.add(layer);
+                await page.keyboard.press("Escape");
+                count("Escape");
+                const closedBy = performance.now() + 1000;
+                let now: string | null;
+                do await paint(page); while ((now = await call<string | null>(service, "coveredByPopup", target)) === layer && performance.now() < closedBy);
+                if (now === layer) {
+                  escapeLeftOpen.add(layer);
+                  break;
+                }
+                reached = await call<Located | undefined>(service, "locate", target, focus, rest);
+                layer = reached?.reachable ? null : now;
+              }
+              return reached;
             }
             async function reset(target: string, ancestors: Step[], focus: boolean, rest: boolean): Promise<Located | undefined> {
               // Out of the way, so the fresh render does not open under the pointer (Chromium hovers what appears under it).
