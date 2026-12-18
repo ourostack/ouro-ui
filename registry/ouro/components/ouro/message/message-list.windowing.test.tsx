@@ -1631,8 +1631,9 @@ describe("MessageList windowing", () => {
     // The wheel timer got there first. Run the later scrollend timer without giving it another wheel turn.
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     try {
-      const asked = vi.spyOn(window, "requestAnimationFrame");
       scroller.dispatchEvent(new Event("scrollend"));
+      // The event itself draws the scroll thumb. Only its delayed timer must leave the list idle.
+      const asked = vi.spyOn(window, "requestAnimationFrame");
       vi.advanceTimersByTime(400);
       expect(asked).not.toHaveBeenCalled();
       expect(scroller.scrollTop).toBe(0);

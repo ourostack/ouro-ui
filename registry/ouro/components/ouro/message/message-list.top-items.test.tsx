@@ -63,6 +63,10 @@ describe("topItems", () => {
     const search = vi.spyOn(container, "querySelectorAll");
     expect(topItems(container)).toEqual([outer]);
     expect(search).toHaveBeenCalledOnce();
+    nested.remove();
+    expect(topItems(container)).toEqual([outer]);
+    outer.remove();
+    expect(topItems(container)).toEqual([]);
   });
 });
 
