@@ -75,8 +75,8 @@ test("the motion sweep waits for a resting tooltip when a capped alike press put
   const tip = Object.entries(capped.controls).find(([name]) => /button:1⇢div>div:0>div:0$/.test(name));
   assert.ok(tip && tip[1].hover === 2 && tip[1].click === 3 && tip[1].reversal === 1 && !tip[1].Tab && !tip[1].Enter && !tip[1].Space, JSON.stringify(capped.controls));
   assert.ok((capped.skipped ?? []).includes(`${tip[0]}: takes no key: a tooltip's content, which no key reaches`), JSON.stringify(capped.skipped));
-  // Its trigger keeps every key.
-  const trigger = capped.controls[tip[0].split("⇢")[0]];
+  // Its trigger, Quick, keeps every key, counted under the name it was visited by before Add shifted it from `:0` to `:1`.
+  const trigger = capped.controls[tip[0].split("⇢")[0].replace(/button:1$/, "button:0")];
   assert.ok(trigger?.Tab === 1 && trigger?.Enter === 1 && trigger?.Space === 1, JSON.stringify(capped.controls));
 });
 
