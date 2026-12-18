@@ -115,9 +115,14 @@ export function ThreadLayout(props: ThreadLayoutProps): JSX.Element {
   // instead of in one; in a box so narrow that the thread takes all of it, the conversation is hidden and nothing widens.
   const reduced = useReducedMotion();
   const wasOpen = useRef(open);
+  const gapGlide = useRef<Animation | null>(null);
   useLayoutEffect(() => {
     const opened = open && !wasOpen.current;
     wasOpen.current = open;
+    // The conversation outlives the thread, so a gap glide cut short by a close, a reopen or reduced motion ends here,
+    // and the gap read below is its resting value, not one part-way.
+    gapGlide.current?.cancel();
+    gapGlide.current = null;
     // Stryker disable next-line OptionalChaining: the pane is mounted whenever a layout effect runs, so the chain never meets null.
     const box = pane.current?.nextElementSibling;
     if (!opened || reduced || !(box instanceof HTMLElement) || box.offsetWidth >= box.parentElement!.offsetWidth) return;
@@ -126,7 +131,7 @@ export function ThreadLayout(props: ThreadLayoutProps): JSX.Element {
     // The conversation's gap to the rail grows with it, so its content narrows over the same frames, not in the first.
     const content = pane.current!.firstElementChild;
     const gap = content instanceof HTMLElement ? getComputedStyle(content).paddingInlineEnd : "0px";
-    if (content instanceof HTMLElement && parseFloat(gap) > 0) content.animate([{ paddingInlineEnd: "0px" }, { paddingInlineEnd: gap }], { duration, easing });
+    if (content instanceof HTMLElement && parseFloat(gap) > 0) gapGlide.current = content.animate([{ paddingInlineEnd: "0px" }, { paddingInlineEnd: gap }], { duration, easing });
   }, [open, reduced]);
   const remember = (event: FocusEvent<HTMLElement>) => void (lastFocused.current = event.target);
 
