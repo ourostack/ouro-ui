@@ -1411,15 +1411,15 @@ test("post-settle snaps: a bounding-box jump or painted border snap within 150ms
           assert.equal(result.measures.postSettleSnaps, 0, `${name} ${JSON.stringify(found)}`);
         }
       }
-      // A gap after the comparison opened is judged at the finding, not frozen at opening.
+      // A gap after the comparison opened, inside its window, is judged at the finding, not frozen at opening.
       const late = await watchScript(page, baseHtml(), `const box = document.getElementById("box");
            box.style.height = "120px";
            await frames(1);
            await Promise.all(box.getAnimations().map((a) => a.finished));
-           await frames(2);
+           await frames(1);
            box.style.transition = "none";
            box.style.height = "100px";
-           const until = performance.now() + 250;
+           const until = performance.now() + 105;
            while (performance.now() < until);
            await frames(2);`);
       const lateSnaps = late.details.filter((d) => d.measure === "postSettleSnaps" && d.trace);
