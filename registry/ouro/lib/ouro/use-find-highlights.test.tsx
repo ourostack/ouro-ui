@@ -131,6 +131,9 @@ describe("useFindHighlights", () => {
     expect(await moveFor(160, 200)).toBe(0);
     expect(await moveFor(240, 252)).toBe(0);
     expect(await moveFor(250, 270)).toBe(18);
+    expect(await moveFor(147.4, 167.4)).toBe(0);
+    expect(await moveFor(252.6, 272.6)).toBe(0);
+    expect(await moveFor(146.9, 166.9)).toBeCloseTo(-1.1);
   });
 
   it("leaves out an element the result has no matches for, even when its text matches", async () => {
