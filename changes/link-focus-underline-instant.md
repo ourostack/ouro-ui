@@ -1,0 +1,1 @@
+- Link: keyboard focus shows its underline in the ring's colour at once, instead of fading it in over `--ouro-duration-fast`; a hover still eases it.

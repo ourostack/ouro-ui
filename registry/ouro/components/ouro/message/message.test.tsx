@@ -1,4 +1,4 @@
-import { createRef, Profiler, useState, type CSSProperties, type ReactNode } from "react";
+import { createRef, Profiler, startTransition, Suspense, use, useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
@@ -2872,6 +2872,71 @@ describe("Message actions", () => {
     );
     await expect.poll(() => barOf(message).querySelector('[data-ouro-message-action="edit"]')).not.toBeNull();
     expect(barOf(message).querySelector('[data-ouro-message-action="edit"]')!.getAttribute("aria-keyshortcuts")).toBe("Meta+E");
+  });
+
+  it("draws an action's button again only when it changes, and a click reaches the action's latest handler", async () => {
+    let reads = 0;
+    const shortcut = new Proxy(["1"], { get: (target, key, receiver) => (reads++, Reflect.get(target, key, receiver)) });
+    const log: string[] = [];
+    const actions = (tag: string): MessageAction[] => [
+      { key: "like", label: "Like", icon: "+", onClick: () => void log.push(`like ${tag}`), shortcut },
+      { key: "reply", label: "Reply", icon: "-", onClick: () => void log.push(`reply ${tag}`) },
+    ];
+    const { message, rerender } = await render(
+      <Message variant="chat" role="assistant" name="Jonah Vale" actions={actions("first")}>
+        Agenda
+      </Message>,
+    );
+    const like = () => barOf(message).querySelector<HTMLElement>('[data-ouro-message-action="like"]')!;
+    const reply = () => barOf(message).querySelector<HTMLElement>('[data-ouro-message-action="reply"]')!;
+    await act(async () => like().focus());
+    await userEvent.keyboard("{ArrowRight}");
+    expect(document.activeElement).toBe(reply());
+    await act(async () => reply().blur());
+    await expect.poll(() => document.querySelector('[data-ouro="tooltip"]')).toBeNull();
+    const drawn = reads;
+    await rerender(
+      <Message variant="chat" role="assistant" name="Jonah Vale" actions={actions("second")}>
+        Agenda
+      </Message>,
+    );
+    expect(reads).toBe(drawn);
+    await userEvent.click(like());
+    await userEvent.click(reply());
+    expect(log).toEqual(["like second", "reply second"]);
+  });
+
+  it("a click reaches the displayed action while an update suspends, and the new handler once it commits", async () => {
+    const log: string[] = [];
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let setTag!: (tag: string) => void;
+    const Gate = ({ tag }: { tag: string }): null => {
+      if (tag === "second") use(gate);
+      return null;
+    };
+    const Page = () => {
+      const [tag, set] = useState("first");
+      useEffect(() => void (setTag = set), [set]);
+      return (
+        <>
+          <Message variant="chat" role="assistant" name="Jonah Vale" actions={[{ key: "like", label: "Like", icon: "+", onClick: () => void log.push(`like ${tag}`) }]}>
+            Agenda
+          </Message>
+          <Suspense fallback={null}>
+            <Gate tag={tag} />
+          </Suspense>
+        </>
+      );
+    };
+    const { message } = await render(<Page />);
+    const like = () => barOf(message).querySelector<HTMLElement>('[data-ouro-message-action="like"]')!;
+    await act(async () => startTransition(() => setTag("second")));
+    await userEvent.click(like());
+    expect(log).toEqual(["like first"]);
+    await act(async () => release());
+    await userEvent.click(like());
+    expect(log).toEqual(["like first", "like second"]);
   });
 
   it("shows each action's shortcut in its tooltip and under its reaction in the menu, and gives it to screen readers", async () => {
