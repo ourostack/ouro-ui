@@ -17,6 +17,10 @@ How Ouro UI's CI decides a pull request: the required `ci` check and its jobs, t
 
 [^hx-keyboard-ci]: scripts/ci-relevance.test.mjs verify:testExists(scripts/ci-relevance.test.mjs::standalone HX keyboard tests keep full browser coverage without starting installs, the heavy tier or Feel)
 
+`fresh-main` checks the CSS of the live demo, MessageList, ComposedSurface and accessibility evidence pages as well as the index, Badge, the shared shell and the voyage pages on the built merge with main.[^docs-page-css] To check a proposed queue order, build each combined tree and run `SIZE_GATE=pull node scripts/size-budget.mjs site/dist` on it instead of adding up separate gzip measurements.
+
+[^docs-page-css]: scripts/size-budget.mjs; site/e2e/catalog.spec.ts verify:testExists(scripts/size-budget.test.mjs::fresh-main catches a demo-only CSS breach and counts each docs page's linked and inline CSS like the catalog) verify:fileLine(.github/workflows/ci.yml, /node scripts\/size-budget\.mjs site\/dist/)
+
 ## Headroom
 
 - On a pull request into main the plan lists the files the change touches (`changed`), the browser shards pass them as `HEADROOM_CHANGED`, and only tests in those files can fail the headroom check, so a test the change leaves alone cannot turn an unrelated pull request red. On main, in the merge queue and on a schedule a breach stays green: the reporter adds a `::warning` annotation for it, the shards upload the list, and `headroom-report.yml` opens or comments on one issue, "Headroom breaches on main", while the exemptions, the stale check and the ratchet are unchanged. A new check lands report-only on main first, and turns blocking only after a day of main runs shows it quiet, the way required checks go workflow-first. Judging a test over half only on a repeat run was weighed and left out: it would let a test that is slow on a quiet run through.
