@@ -260,6 +260,24 @@ describe("visibleAnimation", () => {
     expect(running(second!)).toBe(false);
   });
 
+  it("reads once an ancestor's visibility changes after the first sizes and transitions have settled, and not for its own paused marker", async () => {
+    const [icon] = render("<div><svg></svg></div>");
+    await frames();
+    await frames();
+    const read = vi.spyOn(icon!, "checkVisibility");
+    icon!.toggleAttribute("data-ouro-animation-paused", true);
+    icon!.toggleAttribute("data-ouro-animation-paused", false);
+    await frames();
+    expect(read).not.toHaveBeenCalled();
+    icon!.parentElement!.style.visibility = "hidden";
+    await frames();
+    expect(read).toHaveBeenCalled();
+    expect(running(icon!)).toBe(false);
+    icon!.parentElement!.style.visibility = "";
+    await frames();
+    expect(running(icon!)).toBe(true);
+  });
+
   it("tracks checkedness changed by native input without another focus or pointer event", async () => {
     const [icon] = render('<style>.panel:has(input:checked) {opacity:0}</style><div class="panel"><input type="checkbox"><svg></svg></div>');
     const input = host.querySelector("input")!;
