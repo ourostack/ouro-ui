@@ -2028,7 +2028,7 @@ jobs:
   feel-gate:
     # Ouro Feel's layout-stability sweep (feel/stability.mts) over the stories, in Chromium and WebKit, in jobs side by
     # side, failing only on findings for the measures scripts/feel-gate.mjs gates (`gatedMeasures`, focusRingDrops), or
-    # on a story it could not measure; then its motion sweep (feel/motion.mts) over the stories of the components
+    # on a story it could not measure; and its motion sweep (feel/motion.mts) over the stories of the components
     # `gatedMotion` names for each motion measure (motionSettleJumps), failing only on findings for that measure. A pull request sweeps the stories its change can render differently, or starts
     # none of these jobs; anything shared, the gate's own files, the merge queue and main sweep every story (the plan's
     # feel_gate outputs). Part of the ci check, which passes its skip only when the plan asked for it.
