@@ -828,10 +828,18 @@ describe("Combobox on a phone", () => {
   });
 
   it("leaves no end space on an empty single trigger, which has no clear button beside it", async () => {
-    const host = await render(<Combobox label="Herb" items={herbs} />);
+    const host = await render(
+      <>
+        <Combobox label="Herb" items={herbs} />
+        <Combobox label="Tag" allowCustomValue items={["Mint"]} value="" onValueChange={() => {}} />
+      </>,
+    );
     expect(host.querySelector("button[data-ouro-combobox-clear]")).toBeNull();
-    const value = host.querySelector<HTMLElement>(`${TRIGGER} > span`)!;
-    expect(parseFloat(getComputedStyle(value).marginInlineEnd)).toBe(0);
+    const triggers = host.querySelectorAll(TRIGGER);
+    expect(triggers).toHaveLength(2);
+    for (const trigger of triggers) {
+      expect(parseFloat(getComputedStyle(trigger.querySelector<HTMLElement>(":scope > span")!).marginInlineEnd)).toBe(0);
+    }
   });
 
   it.each(["ltr", "rtl"] as const)("keeps a single value clear of its exiting action in %s", async (direction) => {

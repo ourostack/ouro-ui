@@ -1211,6 +1211,8 @@ function ComboboxControl(props: ControlProps): JSX.Element {
   // The sheet's clear button, beside the field for a single pick that can change.
   // Stryker disable next-line ConditionalExpression,LogicalOperator,BooleanLiteral: the sheet shows only on a coarse-pointer phone, which the Chromium project mutation runs in cannot be; combobox.touch.test.tsx holds a read-only field's missing clear button there.
   const sheetClear = !multiple && !readOnly;
+  // The clear button's own mounted life, which outlasts the selection while it exits.
+  const [clearMounted, setClearMounted] = useState(false);
   const showEmpty = !onInputChange || (inputValue ?? text) !== "";
 
   // A picked item's chip, in the desktop box or beside the button on a phone. On a phone its
@@ -1440,7 +1442,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
             data-ouro-combobox-trigger=""
             data-ouro-control="combobox"
             data-ouro-part="trigger"
-            className={multiple ? sheetChipsTriggerClass : sheetClear && selected != null ? `${triggerClass} [&>span]:me-10` : triggerClass}
+            className={multiple ? sheetChipsTriggerClass : clearMounted ? `${triggerClass} [&>span]:me-10` : triggerClass}
             // With an inline list there is no Base UI popup for the trigger to open: it opens the sheet.
             onClick={() => setOpen(true)}
             // A button that opens the sheet's dialog. Base UI, finding no input outside a popup, makes it a combobox that
@@ -1469,6 +1471,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
             // Beside the button, not in it: a button can't hold another. It is in the Tab order
             // here, since the button, not an input, has focus; clearing puts focus back on the button.
             <BaseCombobox.Clear
+              ref={(node) => setClearMounted(node !== null)}
               tabIndex={0}
               data-ouro-combobox-clear=""
               className={sheetClearClass}

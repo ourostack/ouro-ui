@@ -1,0 +1,1 @@
+- Fixed: Combobox's single-value trigger keeps its end space while the clear button is mounted, including as it exits, and has none without one.
