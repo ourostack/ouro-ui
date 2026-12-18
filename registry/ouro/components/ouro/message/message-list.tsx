@@ -3117,8 +3117,9 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // What is carried goes into the scroll position before the reader reaches an end, so it never stops them there.
       if (nearEnd()) pay();
       release();
-      // Messages changed since the anchors were taken: leave them for the resize observer, which comes next.
-      if (farthest() === end) keepAnchor(undefined, true, event);
+      // Following the end already took the anchors there. A reader move coalesced with that
+      // scroll has a different position and still needs fresh anchors.
+      if ((!own || seenTop !== taken) && farthest() === end) keepAnchor(undefined, true, event);
       // Stryker disable next-line ConditionalExpression: hold() already ran syncJump() synchronously before the list's own scroll event fires, so updating belowAtScroll again on an own scroll only matters when a sub-line growth below coincides with growth above and is followed by a <= 2 px growth crossing LINE.
       if (!own) belowAtScroll = farthest() - readTop(scroller);
       syncJump();
