@@ -26,6 +26,10 @@ The test suites and lanes beyond a component's own tests: the conformance matrix
 
 - Links: `node scripts/links.mjs` (in `pnpm test:scripts`, and again over `site/dist` in CI) fails when a link in the README, the docs, a guide or an install message opens no page, letter case included, or when a `docs/*.md` file has no page on the site.[^a-links] Hand-written guides live in `docs/guides/` (`installing.md`, `testing.md`, `forms.md`); `pnpm run docs` lists them, and every export's page, in `site/src/docs/pages.json`, and writes the README's item list between the `items` markers.[^a-guides]
 
+When a docs pin changes only the version in the install command and its matching test, mutation testing first runs that test file without the mutation and then with it. Only a confirmed kill of the command’s string mutant by a passing baseline test finishes this short run. Otherwise the regular run includes the importers, without reusing the short run’s results.[^pin-mutation]
+
+[^pin-mutation]: scripts/mutation.mjs verify:testExists(scripts/mutation.test.mjs::only a synchronized install-command pin and its exact test qualify for the short mutation pass) verify:testExists(scripts/mutation.test.mjs::a pin needs its single string mutant killed by a passing baseline test, not missing or partial evidence)
+
 ## Story-wide tests
 
 - `test/stories.test.tsx` renders every story through `composeStories` and runs axe (zero violations) closed and with each overlay open, light and dark, at 390px and 1280px, in Chromium and WebKit.[^a-stories] `test/stories.tsx` finds every `*.stories.tsx` by glob and keys it by its file name in PascalCase, so two story files may not share a name (it throws).[^a-stories-glob] A controlled story that opens its overlay from a plain button names it in the story's parameters (`parameters: { plainOpeners: ["Open"] }`), and a story that is a screenshot subject names its baseline there (`parameters: { screenshot: { name: "dialog-open", open: true } }`, with `forcedColors: true` for one more shot under forced colours); the visual test fails when a committed baseline has no such story.[^a-screenshot-subjects]
