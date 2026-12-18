@@ -55,8 +55,8 @@ function hidingConditions(group: string): string[][] {
   const found: string[][] = [];
   const walk = (rules: CSSRuleList, chain: string[]) => {
     for (const rule of rules) {
-      // Tailwind 4.1 leaves the rule nested in the class's own rule and writes `opacity: 0%`; 4.3 flattens it.
-      if (rule instanceof CSSStyleRule && rule.selectorText.includes(`.${group}`) && Number.parseFloat(rule.style.opacity) === 0) found.push(chain);
+      // The opacity reads the card's focus property, so a rule holding it counts. Tailwind 4.1 leaves the rule nested in the class's own rule and writes `opacity: 0%`; 4.3 flattens it.
+      if (rule instanceof CSSStyleRule && rule.selectorText.includes(`.${group}`) && (Number.parseFloat(rule.style.opacity) === 0 || rule.style.opacity.includes("--ouro-card-fv"))) found.push(chain);
       if (rule instanceof CSSMediaRule) walk(rule.cssRules, [...chain, rule.conditionText]);
       else if (rule instanceof CSSGroupingRule || rule instanceof CSSStyleRule) walk(rule.cssRules, chain);
     }
@@ -830,7 +830,7 @@ describe("Card with href, zoomMedia and revealDescription", () => {
     const frame = picture.parentElement!.parentElement!;
     const before = card.getBoundingClientRect();
     expect(warn).not.toHaveBeenCalled();
-    expect(getComputedStyle(picture).scale).toBe("none");
+    expect(getComputedStyle(picture).scale).toBe("1");
     await userEvent.hover(card.querySelector("h3")!);
     await settled(picture, () => getComputedStyle(picture).scale).toBe("1.03");
     expect(card.getBoundingClientRect().height).toBe(before.height);
@@ -839,7 +839,7 @@ describe("Card with href, zoomMedia and revealDescription", () => {
     const [x, y] = center(share);
     expect(document.elementFromPoint(x, y)?.closest("[data-share]")).toBe(share);
     await commands.parkPointer();
-    await settled(picture, () => getComputedStyle(picture).scale).toBe("none");
+    await settled(picture, () => getComputedStyle(picture).scale).toBe("1");
     const start = document.createElement("button");
     card.parentElement!.prepend(start);
     start.focus();
@@ -1019,6 +1019,15 @@ describe("Card with href, zoomMedia and revealDescription", () => {
     await settled(reveal, () => getComputedStyle(reveal).opacity).toBe("1");
     expect(title.getBoundingClientRect().top).toBeGreaterThanOrEqual(card.getBoundingClientRect().top);
     expect(reveal.getBoundingClientRect().bottom).toBeLessThanOrEqual(card.getBoundingClientRect().bottom);
+  });
+
+  it("opens a rising description's row from 0px on keyboard focus, with the pointer away", async () => {
+    const { card } = await render(tile({ revealDescription: "rise" }));
+    const reveal = card.querySelector<HTMLElement>('[data-card-reveal="rise"]')!;
+    const rows = () => getComputedStyle(reveal).gridTemplateRows;
+    expect(rows()).toBe("0px");
+    card.querySelector<HTMLElement>("[data-card-link]")!.focus({ focusVisible: true } as FocusOptions);
+    await settled(reveal, rows).not.toBe("0px");
   });
 
   it("grows a rising card's picture with zoomMedia too", async () => {
