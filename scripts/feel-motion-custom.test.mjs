@@ -6,7 +6,8 @@ import { feelProbeScript } from "./registry.mts";
 import { launchBrowser } from "./chromium-launch.mjs";
 
 // Custom properties that feed what an element draws, each started by a CSS transition: one drives a width, an inherited one a
-// child's padding, one only a colour, one nothing at all; and two whose effect the probe cannot follow to its end.
+// child's padding, one only a colour (and, beside it, a class widens that element), one nothing at all; and two whose effect
+// the probe cannot follow to its end.
 const fixture = `<style>
 :root { --ouro-duration-fast: 150ms; --ouro-ease-out: cubic-bezier(0.23, 1, 0.32, 1) }
 @property --t-x { syntax: "<number>"; inherits: false; initial-value: 0; }
@@ -17,11 +18,12 @@ const fixture = `<style>
 #width.on { --t-x: 60; }
 #padding.on { --t-y: 20; }
 #padding > span { display: inline-block; padding-inline: calc(var(--t-y) * 1px); }
-#colour, #gone, #crowd { width: 40px; border: 1px solid color-mix(in srgb, currentColor var(--t-c), transparent); background-image: linear-gradient(color-mix(in srgb, currentColor var(--t-c), transparent) 0 0); }
-#colour.on, #gone.on, #crowd.on, #idle.on { --t-c: 14%; }
+#colour, #beside, #gone, #crowd { width: 40px; border: 1px solid color-mix(in srgb, currentColor var(--t-c), transparent); background-image: linear-gradient(color-mix(in srgb, currentColor var(--t-c), transparent) 0 0); }
+#colour.on, #beside.on, #gone.on, #crowd.on, #idle.on { --t-c: 14%; }
+#beside.wide { width: 80px; outline: 2px solid; }
 #idle { width: 40px; }
 </style>
-<div class="t" id="width"></div><div class="t" id="padding"><span>I</span></div><div class="t" id="colour"></div><div class="t" id="idle"></div><div class="t" id="gone"></div><div class="t" id="crowd">${"<i></i>".repeat(100)}</div><div id="mover" style="width: 20px; height: 20px"></div>`;
+<div class="t" id="width"></div><div class="t" id="padding"><span>I</span></div><div class="t" id="colour"></div><div class="t" id="beside"></div><div class="t" id="idle"></div><div class="t" id="gone"></div><div class="t" id="crowd">${"<i></i>".repeat(100)}</div><div id="mover" style="width: 20px; height: 20px"></div>`;
 
 /** Starts each case's transition under a fresh watch, waits it out, and returns what the watch reports. */
 async function attempts(page, ids, { move = false } = {}) {
@@ -34,10 +36,11 @@ async function attempts(page, ids, { move = false } = {}) {
       el.classList.add("on");
       // A translate that runs beside it: the transform and reduced-motion rules judge it on their own.
       const mover = move ? document.getElementById("mover").animate([{ translate: "0px" }, { translate: "10px" }], { duration: 150 }) : undefined;
-      if (id === "gone") {
+      if (id === "gone" || id === "beside") {
         await frame();
         await frame();
-        el.remove();
+        if (id === "gone") el.remove();
+        else el.classList.add("wide");
       }
       const end = performance.now() + 400;
       while (performance.now() < end) await frame();
@@ -71,9 +74,9 @@ const detail = (result, measure, element) => result.motionDetails.find((d) => d.
 describe("Feel motion's custom-property attribution", () => {
   test("judges what a custom property drives by the probe's property rules, naming the property and the element, in Chromium and WebKit", async (t) => {
     await inEngines(t, async (page, log, engine) => {
-      const results = await attempts(page, ["width", "padding", "colour"]);
+      const results = await attempts(page, ["width", "padding", "colour", "beside"]);
       for (const [id, result] of Object.entries(results)) log(id, result);
-      const { width, padding, colour } = results;
+      const { width, padding, colour, beside } = results;
       assert.equal(width.unmeasured.motionProperties, undefined, engine);
       assert.equal(width.measures.motionProperties, 1, engine);
       assert.match(detail(width, "motionProperties", "div#width"), /animated properties: .*\bwidth\b.*--t-x on div#width/, engine);
@@ -85,6 +88,10 @@ describe("Feel motion's custom-property attribution", () => {
       assert.equal(colour.measures.motionProperties, 0, engine);
       assert.deepEqual(colour.customProperties.map(({ element, properties, verdict }) => ({ element, properties, verdict })), [{ element: "div#colour", properties: ["--t-c"], verdict: "allowed" }], engine);
       assert.ok(colour.customProperties[0].changed.includes("backgroundImage"), `${engine}: ${JSON.stringify(colour.customProperties)}`);
+      // A class widened the element and drew its outline while the colour faded: setting the custom property changes neither.
+      assert.equal(beside.unmeasured.motionProperties, undefined, engine);
+      assert.equal(beside.measures.motionProperties, 0, engine);
+      assert.deepEqual(beside.customProperties.map(({ verdict, changed }) => ({ verdict, width: changed.includes("width"), outline: changed.some((property) => property.startsWith("outline")) })), [{ verdict: "allowed", width: false, outline: false }], engine);
     });
   });
 
