@@ -1618,6 +1618,32 @@ describe("MessageList windowing", () => {
     expect(asked).not.toHaveBeenCalled();
   });
 
+  it("does not start another frame when scrollend reaches a wheel that already rested at the top", async () => {
+    const { scroller, content, clock } = await wheelToTheTop();
+    await frame();
+    const floor = scroller.querySelector<HTMLElement>("[data-ouro-message-list-floor]")!;
+    expect(content.offsetTop).toBeGreaterThan(1);
+    expect(floor.getAttribute("data-ouro-message-list-floor")).toBe("held");
+    clock.now += 10_000;
+    await expect.poll(() => content.offsetTop).toBe(0);
+    await expect.poll(() => floor.getAttribute("data-ouro-message-list-floor")).toBe("");
+
+    // The wheel timer got there first. Run the later scrollend timer without giving it another wheel turn.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      scroller.dispatchEvent(new Event("scrollend"));
+      // The event itself draws the scroll thumb. Only its delayed timer must leave the list idle.
+      const asked = vi.spyOn(window, "requestAnimationFrame");
+      vi.advanceTimersByTime(400);
+      expect(asked).not.toHaveBeenCalled();
+      expect(scroller.scrollTop).toBe(0);
+      expect(content.offsetTop).toBe(0);
+      expect(floor.getAttribute("data-ouro-message-list-floor")).toBe("");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   /**
    * A header over twelve messages, each drawn in a box of its own while it is the first, as an app that draws the conversation's
    * first message with what goes above it: one no longer first is drawn anew, bare. `older` messages go in before the first.
@@ -4757,8 +4783,9 @@ describe("MessageList windowing", () => {
     const content = scroller.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
     await scrollTo(scroller, Math.max(0, scroller.scrollTop - 500));
     await settle(scroller);
-    const spy = vi.spyOn(content, "querySelectorAll");
-    const itemQueries = () => spy.mock.calls.filter(([selector]) => selector.includes('data-ouro="message"')).length;
+    // The mounted messages are read by walking the content's children from the first.
+    const spy = vi.spyOn(content, "firstElementChild", "get");
+    const itemQueries = () => spy.mock.calls.length;
     // First small scroll ensures scrollItems is populated; the next small scroll reuses it without querying DOM.
     scroller.scrollTop -= 1;
     scroller.dispatchEvent(new Event("scroll"));
@@ -5018,11 +5045,11 @@ describe("MessageList windowing", () => {
     expect(scroller.closest('[data-ouro="message-list"]')!.querySelector("[data-ouro-message-list-jump]")).toBeNull();
     await scrollTo(scroller, 10_000);
     expect(scroller.closest('[data-ouro="message-list"]')!.querySelector("[data-ouro-message-list-jump]")).not.toBeNull();
-    // Nested [data-ouro-message-list-item] elements are excluded by topItems' ancestor walk without calling closest(items).
+    // A tall outer message fills the view. Its nested reply is neither another row nor a separate anchor.
     const closestSpy = vi.spyOn(Element.prototype, "closest");
     const nested = await render(
       <MessageList label="Nested" windowing={false} style={{ height: 300, width: 360 }}>
-        <article key="a" id="top-a" data-ouro-message-list-item="" data-role="assistant">
+        <article key="a" id="top-a" data-ouro-message-list-item="" data-role="assistant" style={{ minHeight: 800 }}>
           <span data-ouro-message-author="">Ouro</span>
           <p data-ouro-message-content="">Outer A</p>
           <article id="inner-a" data-ouro-message-list-item="" data-role="assistant">
@@ -5035,11 +5062,16 @@ describe("MessageList windowing", () => {
         </article>
       </MessageList>,
     );
-    expect(document.getElementById("top-a")!.getAttribute("aria-posinset")).toBe("1");
+    await scrollTo(nested.scroller, 120);
+    const outer = document.getElementById("top-a")!;
+    const view = nested.scroller.getBoundingClientRect();
+    expect(outer.getBoundingClientRect().top).toBeLessThan(view.top);
+    expect(outer.getBoundingClientRect().bottom).toBeGreaterThan(view.bottom);
+    expect(outer.getAttribute("aria-posinset")).toBe("1");
     expect(document.getElementById("top-b")!.getAttribute("aria-posinset")).toBe("2");
     expect(document.getElementById("inner-a")!.getAttribute("aria-posinset")).toBeNull();
     expect(nested.scroller.querySelectorAll('[aria-posinset]').length).toBe(2);
-    expect(closestSpy.mock.calls.some(([selector]) => selector === "[data-ouro-message-list-item]")).toBe(false);
+    expect(closestSpy.mock.calls.some(([selector]) => selector.includes("[data-ouro-message-list-item]"))).toBe(false);
     closestSpy.mockRestore();
   });
 
