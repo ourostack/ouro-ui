@@ -698,7 +698,7 @@ const ResizableHandleBody = memo(function ResizableHandleBody({ "aria-label": ar
   const restore = useRef<number | undefined>(undefined);
   // Stryker disable next-line StringLiteral: an empty initial state selects the same resting class as "rest".
   const [interaction, setInteraction] = useState<"rest" | "drag" | "released">("rest");
-  const drag = useRef<{ pointerId: number; start: number; across: number; taken: boolean; sizes: number[]; pixels: number; latest: number[]; before: HTMLElement; after: HTMLElement; flip: boolean; overshoot: number; resistance: number } | undefined>(undefined);
+  const drag = useRef<{ pointerId: number; start: number; across: number; taken: boolean; sizes: number[]; pixels: number; latest: number[]; flip: boolean; overshoot: number; resistance: number } | undefined>(undefined);
   // Chromium starts a fling when a fast touch drag ends, whatever `touch-action` says, and
   // the tap that stops a fling gets no click. A drag whose touch moves were taken starts
   // none. The moves are taken only once the finger has gone further across the handle than
@@ -804,8 +804,6 @@ const ResizableHandleBody = memo(function ResizableHandleBody({ "aria-label": ar
       sizes,
       pixels,
       latest: sizes,
-      before,
-      after,
       flip,
       // Stryker disable next-line ArithmeticOperator: dividing by 1 or -1 gives what multiplying does.
       overshoot: caughtOffset * direction,
@@ -824,8 +822,6 @@ const ResizableHandleBody = memo(function ResizableHandleBody({ "aria-label": ar
     const moved = displacement * (current.flip ? -1 : 1);
     const percent = (moved * (current.sizes[index]! + current.sizes[index + 1]!)) / current.pixels;
     current.latest = clampSize(current.sizes, index, current.sizes[index]! + percent, panels);
-    current.before.style.flexGrow = String(current.latest[index]);
-    current.after.style.flexGrow = String(current.latest[index + 1]);
     preview(current.latest);
     // Past an end (or with nothing to resize into), the handle follows with resistance, and springs back on release.
     const over = ((current.sizes[index]! + percent - current.latest[index]!) * current.pixels) / (current.sizes[index]! + current.sizes[index + 1]!);
@@ -861,11 +857,7 @@ const ResizableHandleBody = memo(function ResizableHandleBody({ "aria-label": ar
   // an ordinary release the capture is lost too, and there is no drag left to end.
   const onPointerCancel = (event: PointerEvent<HTMLDivElement>) => {
     const current = release(event);
-    if (current) {
-      current.before.style.flexGrow = String(current.sizes[index]);
-      current.after.style.flexGrow = String(current.sizes[index + 1]);
-      preview(current.sizes);
-    }
+    if (current) preview(current.sizes);
   };
 
   return (
