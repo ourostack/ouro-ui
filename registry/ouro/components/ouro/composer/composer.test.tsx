@@ -2702,7 +2702,7 @@ describe("Composer expanded motion", () => {
 
   it("takes in a quote that arrives while motion is reduced, and leaves no variables behind when it collapses again before its expand has played", async () => {
     const quote = { author: "Ana", excerpt: "Lunch?", onRemove: () => {} };
-    const composer = (withQuote: boolean) => <Composer label="Reply" toolbar={<span>Tools</span>} defaultValue={threeLines} quote={withQuote ? quote : undefined} onSend={() => {}} />;
+    const composer = (withQuote: boolean) => <Composer label="Reply" defaultExpanded={false} toolbar={<span>Tools</span>} defaultValue={threeLines} quote={withQuote ? quote : undefined} onSend={() => {}} />;
     const { root, rerender } = await render(composer(false));
     const frame = frameOf(root);
     await commands.emulateMedia({ reducedMotion: "reduce" });
