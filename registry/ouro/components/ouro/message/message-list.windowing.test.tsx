@@ -192,6 +192,12 @@ async function settle(scroller: HTMLElement) {
   await expect
     .poll(async () => {
       await frame();
+      // A test that mocks performance.now() far ahead of the frame clock leaves every frame earlier than the list's wait, so the mark could not clear.
+      const skewed = vi.isMockFunction(performance.now) && performance.now() - Number(document.timeline.currentTime) > 1000;
+      if (!skewed && scroller.hasAttribute("data-ouro-message-list-drawing")) {
+        last = "";
+        return false;
+      }
       const slots = [...scroller.querySelectorAll("[data-ouro-message-list-slot]")].map((slot) => slot.getAttribute("data-ouro-message-list-slot")).join(",");
       const now = `${scroller.scrollTop}|${scroller.scrollHeight}|${slots}|${ids(scroller).join(",")}|${content?.style.translate}|${content?.style.marginBlockStart}`;
       const same = now === last;
@@ -338,6 +344,7 @@ describe("MessageList windowing", () => {
       expect(await waiting).toBe("rejected");
       expect(frameBails).toBe(1);
     } finally {
+      frameBails = 0;
       vi.useRealTimers();
     }
   });
@@ -360,6 +367,7 @@ describe("MessageList windowing", () => {
       expect(await waiting).toBe("rejected");
       expect(viewportBails).toBe(1);
     } finally {
+      viewportBails = 0;
       vi.useRealTimers();
       vi.restoreAllMocks();
     }
@@ -2783,6 +2791,40 @@ describe("MessageList windowing", () => {
       .toBe(true);
     expectBand(scroller, [199]);
     expect(older().length).toBeGreaterThan(OLDER_CHUNK);
+  });
+
+  it("holds settle() while data-ouro-message-list-drawing is set on the scroller", async () => {
+    const { scroller } = await render(<ShortRows ids={span(0, 20)} />);
+    await settle(scroller);
+    scroller.setAttribute("data-ouro-message-list-drawing", "");
+    let settled = false;
+    const waiting = settle(scroller).then(() => {
+      settled = true;
+    });
+    await rafs(6);
+    expect(settled).toBe(false);
+    scroller.removeAttribute("data-ouro-message-list-drawing");
+    await waiting;
+    expect(settled).toBe(true);
+  });
+
+  it("holds settle() on the drawing mark while performance.now is a spy that passes native time through", async () => {
+    const { scroller } = await render(<ShortRows ids={span(0, 20)} />);
+    await settle(scroller);
+    const spy = vi.spyOn(performance, "now");
+    try {
+      scroller.setAttribute("data-ouro-message-list-drawing", "");
+      let settled = false;
+      const waiting = settle(scroller).then(() => {
+        settled = true;
+      });
+      await rafs(6);
+      expect(settled).toBe(false);
+      scroller.removeAttribute("data-ouro-message-list-drawing");
+      await waiting;
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it("draws, in the task a page of older messages lands in, the rows of it the view shows, so no space kept for a row shows", async () => {
