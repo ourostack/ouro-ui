@@ -83,6 +83,15 @@ afterEach(async () => {
 });
 
 describe("Lightbox mosaic", () => {
+  it("zooms a tile's picture on hover over the fast duration, as a mosaic people hover again and again should", async () => {
+    await commands.emulateMedia({ reducedMotion: "no-preference" });
+    const { host } = await render(mosaic(offsite));
+    const fast = getComputedStyle(document.documentElement).getPropertyValue("--ouro-duration-fast");
+    const pictures = [...host.querySelectorAll("img")];
+    expect(pictures.length).toBeGreaterThan(0);
+    for (const picture of pictures) expect(getComputedStyle(picture).transitionDuration).toBe(`${parseFloat(fast) / 1000}s`);
+  });
+
   it("draws a focused tile's ring above the count scrim", async () => {
     const { host } = await render(mosaic(offsite));
     host.style.setProperty("--ring", "rgb(255, 0, 0)");

@@ -79,12 +79,12 @@ const handleClass = {
     "relative z-1 box-content flex w-px shrink-0 cursor-col-resize items-center justify-center " +
     "-mx-ouro-1_5 px-ouro-1_5 bg-clip-content bg-border touch-pan-y select-none " +
     "transition-colors duration-(--ouro-duration-fast) ease-[ease] pointer-fine:hover:bg-ring active:bg-ring " +
-    "outline-ring -outline-offset-2 focus-visible:bg-ring focus-visible:outline-2 focus-visible:outline-solid",
+    "outline-ring -outline-offset-2 focus-visible:bg-ring focus-visible:duration-0 focus-visible:outline-2 focus-visible:outline-solid",
   vertical:
     "relative z-1 box-content flex h-px w-full shrink-0 cursor-row-resize items-center justify-center " +
     "-my-ouro-1_5 py-ouro-1_5 bg-clip-content bg-border touch-pan-x select-none " +
     "transition-colors duration-(--ouro-duration-fast) ease-[ease] pointer-fine:hover:bg-ring active:bg-ring " +
-    "outline-ring -outline-offset-2 focus-visible:bg-ring focus-visible:outline-2 focus-visible:outline-solid",
+    "outline-ring -outline-offset-2 focus-visible:bg-ring focus-visible:duration-0 focus-visible:outline-2 focus-visible:outline-solid",
 } as const;
 
 /** The grip on the handle, so it reads as something to drag. @internal */
