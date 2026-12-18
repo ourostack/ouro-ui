@@ -342,6 +342,7 @@ export function NavigationMenuView(props: NavigationMenuViewProps): JSX.Element 
   };
   const directed = (
     <BaseNavigationMenu.Root
+      data-slot="navigation-menu"
       ref={mergedNav}
       data-ouro="navigation-menu"
       aria-label={label}
@@ -356,11 +357,16 @@ export function NavigationMenuView(props: NavigationMenuViewProps): JSX.Element 
       }}
       className={cn("min-w-0", className)}
     >
-      <BaseNavigationMenu.List ref={listRef} className={cn("m-0 flex list-none items-center gap-1 p-0", oneLine ? "flex-nowrap" : "flex-wrap")}>
+      <BaseNavigationMenu.List
+        data-slot="navigation-menu-list"
+        ref={listRef}
+        className={cn("m-0 flex list-none items-center gap-1 p-0", oneLine ? "flex-nowrap" : "flex-wrap")}
+      >
         {items.map((item, index) =>
           isPanel(item) ? (
             <BaseNavigationMenu.Item key={index} value={index}>
               <BaseNavigationMenu.Trigger
+                data-slot="navigation-menu-trigger"
                 // Stryker disable next-line StringLiteral: CSS matches data-current by its presence, not its value.
                 data-current={item.current || item.links?.some(isCurrent) ? "" : undefined}
                 data-ouro-control="navigation-menu"
@@ -368,13 +374,18 @@ export function NavigationMenuView(props: NavigationMenuViewProps): JSX.Element 
                 className={rowItem}
               >
                 {item.label}
-                <BaseNavigationMenu.Icon data-ouro-instant={instant ? "" : undefined} className={chevron}>
-                  <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="size-ouro-3_5">
+                <BaseNavigationMenu.Icon
+                  data-slot="navigation-menu-icon"
+                  data-ouro-instant={instant ? "" : undefined}
+                  className={chevron}
+                >
+                  <svg data-slot="navigation-menu-chevron" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="size-ouro-3_5">
                     <path d="m4 6 4 4 4-4" />
                   </svg>
                 </BaseNavigationMenu.Icon>
               </BaseNavigationMenu.Trigger>
               <BaseNavigationMenu.Content
+                data-slot="navigation-menu-content"
                 data-ouro-instant={instant ? "" : undefined}
                 // Stryker disable next-line StringLiteral: CSS matches data-wide by its presence, not its value.
                 data-wide={!item.fit && (item.content !== undefined || item.columns === 2) ? "" : undefined}
@@ -382,18 +393,25 @@ export function NavigationMenuView(props: NavigationMenuViewProps): JSX.Element 
                 data-fit={item.fit ? "" : undefined}
                 className={panel}
               >
-                <div className={cn("grid gap-2", item.content !== undefined && item.links !== undefined && "sm:grid-cols-[minmax(0,11rem)_minmax(0,1fr)]")}>
+                <div
+                  data-slot="navigation-menu-panel-grid"
+                  className={cn("grid gap-2", item.content !== undefined && item.links !== undefined && "sm:grid-cols-[minmax(0,11rem)_minmax(0,1fr)]")}
+                >
                   {item.content !== undefined && (
                     // A link in the content closes the panel, as the list's links do.
-                    <div data-ouro-navigation-menu-content="" onClick={closeOnLink} className="min-w-0">
+                    <div data-slot="navigation-menu-custom" data-ouro-navigation-menu-content="" onClick={closeOnLink} className="min-w-0">
                       {item.content}
                     </div>
                   )}
                   {item.links !== undefined && (
-                    <ul className={cn("m-0 grid list-none gap-1 p-0", item.columns === 2 && "sm:grid-cols-2")}>
+                    <ul
+                      data-slot="navigation-menu-links"
+                      className={cn("m-0 grid list-none gap-1 p-0", item.columns === 2 && "sm:grid-cols-2")}
+                    >
                       {item.links.map((link, position) => (
                         <li key={position}>
                           <BaseNavigationMenu.Link
+                            data-slot="navigation-menu-panel-link"
                             render={<RouterLink href={link.href} />}
                             active={currentOf(link) === "page"}
                             aria-current={currentOf(link)}
@@ -402,8 +420,13 @@ export function NavigationMenuView(props: NavigationMenuViewProps): JSX.Element 
                             data-ouro-part="panel-link"
                             className={panelLink}
                           >
-                            <span className={cn("font-medium", panelLabel, isCurrent(link) && "font-semibold underline")}>{link.label}</span>
-                            {link.description !== undefined && <span className="text-sm leading-5 text-muted-foreground">{link.description}</span>}
+                            <span
+                              data-slot="navigation-menu-panel-label"
+                              className={cn("font-medium", panelLabel, isCurrent(link) && "font-semibold underline")}
+                            >
+                              {link.label}
+                            </span>
+                            {link.description !== undefined && <span data-slot="navigation-menu-panel-description" className="text-sm leading-5 text-muted-foreground">{link.description}</span>}
                           </BaseNavigationMenu.Link>
                         </li>
                       ))}
@@ -415,6 +438,7 @@ export function NavigationMenuView(props: NavigationMenuViewProps): JSX.Element 
           ) : (
             <BaseNavigationMenu.Item key={index} value={index}>
               <BaseNavigationMenu.Link
+                data-slot="navigation-menu-link"
                 render={<RouterLink href={item.href} />}
                 active={currentOf(item) === "page"}
                 aria-current={currentOf(item)}
@@ -430,11 +454,28 @@ export function NavigationMenuView(props: NavigationMenuViewProps): JSX.Element 
       </BaseNavigationMenu.List>
       {/* Fixed at the screen's top, so its focus guards are always in view: placed in the page's flow, Tab from a button
           into its panel stepped through a guard far up the page, and the browser scrolled the page back to it. */}
-      <BaseNavigationMenu.Portal {...portal} data-ouro="navigation-menu-portal" className={cn(floatingPortalClass, "fixed inset-x-0 top-0")}>
+      <BaseNavigationMenu.Portal
+        data-slot="navigation-menu-portal"
+        {...portal}
+        data-ouro="navigation-menu-portal"
+        className={cn(floatingPortalClass, "fixed inset-x-0 top-0")}
+      >
         <PortalScope>
-          <BaseNavigationMenu.Positioner data-sliding={sliding ? "" : undefined} positionMethod={floatingPositionMethod} sideOffset={gapBelowBar} collisionPadding={16} className={positioner}>
-            <BaseNavigationMenu.Popup data-ouro="navigation-menu-popup" data-ouro-instant={instant ? "" : undefined} className={popup}>
-              <BaseNavigationMenu.Viewport className="relative h-full w-full overflow-hidden rounded-[inherit]" />
+          <BaseNavigationMenu.Positioner
+            data-slot="navigation-menu-positioner"
+            data-sliding={sliding ? "" : undefined}
+            positionMethod={floatingPositionMethod}
+            sideOffset={gapBelowBar}
+            collisionPadding={16}
+            className={positioner}
+          >
+            <BaseNavigationMenu.Popup
+              data-slot="navigation-menu-popup"
+              data-ouro="navigation-menu-popup"
+              data-ouro-instant={instant ? "" : undefined}
+              className={popup}
+            >
+              <BaseNavigationMenu.Viewport data-slot="navigation-menu-viewport" className="relative h-full w-full overflow-hidden rounded-[inherit]" />
             </BaseNavigationMenu.Popup>
           </BaseNavigationMenu.Positioner>
         </PortalScope>

@@ -536,6 +536,34 @@ function ScrollerWithViewer() {
   );
 }
 
+/** A button that opens a viewer on Enter alone, so only its keys reveal the viewer's button. */
+function KeyOpensViewer() {
+  const [open, setOpen] = useState(false);
+  return (
+    <div>
+      <button
+        type="button"
+        data-ouro-control="fixture-key-opener"
+        data-ouro-part="opener"
+        aria-haspopup="dialog"
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.preventDefault();
+            setOpen(true);
+          }
+        }}
+      >
+        Opener
+      </button>
+      {open ? (
+        <div data-test-harness role="dialog" aria-label="Viewer" style={{ position: "fixed", inset: 0, background: "rgb(0 0 0 / 0.5)" }}>
+          <button type="button" data-test-harness autoFocus onClick={() => setOpen(false)}>Close viewer</button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 /**
  * Rows whose alike buttons each open a menu of the same commands, as a reorderable list's handles do; each command closes
  * its menu.
@@ -1992,6 +2020,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/SlidesUnderPointer": SlidesUnderPointer,
   "feel-reach-fixture/CoveredOnce": CoveredOnce,
   "feel-reach-fixture/ScrollerWithViewer": ScrollerWithViewer,
+  "feel-reach-fixture/KeyOpensViewer": KeyOpensViewer,
   "feel-reach-fixture/GrowsAbove": GrowsAbove,
   "feel-reach-fixture/GrowsIn": GrowsIn,
   "feel-reach-fixture/StealsFocus": StealsFocus,

@@ -17,9 +17,11 @@
 // measurement within LOOKBACK commits, the ceiling decides, as it does on a run by hand.
 //
 // On a pull request's own run (not in the merge queue, where a pull request ahead in the group can shrink a size), a
-// raise must be exact: a size whose ceiling this pull request raised fails when its measurement sits under that ceiling,
-// naming the raise this run measured, so a raise with slack never waits for a person to spot it. The base's report
-// records the raises it carried, so only this pull request's own raise is judged. When the base's report cannot say (it
+// raise must carry no new slack: a size whose ceiling this pull request raised fails when the raise exceeds what this
+// run measured — up to its growth over base when crossing the ceiling on a direct base measurement, or else the bytes
+// over the ceiling or budget — so a raise with slack never waits for a person to spot it, while concurrent raising pull
+// requests on a base with unused headroom do not double-spend that headroom when they stack. The base's report records
+// the raises it carried, so only this pull request's own raise is judged. When the base's report cannot say (it
 // predates raise recording, or was measured commits back), the raise files the pull request adds or edits since the
 // commit it merges into say its own raise instead: the base step reads them with git and writes .tmp/size/own-raises.json.
 //
@@ -172,8 +174,10 @@ export function mainBreaches(sizes, raises = readRaises()) {
  * there is none. Returns `ok`, the failures (which, for a pull request, include a size over its ceiling whatever its
  * base, not only its own growth over budget), a tip naming the failures where this change is the first to carry a
  * size past its ceiling (its base was still under), and a line for every size for the job's log. With `exact` (a pull
- * request's own run, `exactRaise()`), a size whose ceiling this pull request raised also fails when it measures under it.
- * Its own raise is what its base's report says, or else what `own` (its raise files, `readOwnRaises()`) says.
+ * request's own run, `exactRaise()`), a size whose ceiling this pull request raised also fails when its raise exceeds
+ * what this run measured (allowing up to the pull request's own growth over a direct base when crossing that base's
+ * ceiling, so concurrent raising pull requests do not double-spend base headroom when stacked). Its own raise is what
+ * its base's report says, or else what `own` (its raise files, `readOwnRaises()`) says.
  */
 export function judgeSizes(rawSizes, { mode, base, raises = readRaises(), exact = exactRaise(), own = readOwnRaises() }) {
   const sizes = Object.fromEntries(Object.entries(rawSizes).map(([name, size]) => [name, { ...size, ceiling: size.ceiling + (raises[name] ?? 0) }]));
@@ -190,6 +194,7 @@ export function judgeSizes(rawSizes, { mode, base, raises = readRaises(), exact 
       const where = behind ? ` (measured at ${behind.commit.slice(0, 7)}, ${behind.behind} commit${behind.behind === 1 ? "" : "s"} before the commit this merges into; the growth includes theirs)` : "";
       const raised = raisedBy(name, size, was, behind, own);
       const growth = `${grew >= 0 ? `${grew} more` : `${-grew} less`} than its base's ${was.bytes}${where}`;
+      const needed = exactRaiseCap({ bytes: size.bytes, baseCeiling: size.ceiling - raised, grew, budget: size.budget, behind });
       if (grew > allowed) {
         failures.push(`${name}: ${size.bytes} bytes, ${growth}, over the ${allowed} a pull request may add. Make it smaller, or raise its ceiling with the new measurement and why`);
         lines.push(failures.at(-1));
@@ -199,8 +204,7 @@ export function judgeSizes(rawSizes, { mode, base, raises = readRaises(), exact 
         failures.push(failure);
         if (first) tips.push(failure);
         lines.push(failure);
-      } else if (exact && raised > 0 && raised > Math.max(0, size.bytes - (size.ceiling - raised), grew - size.budget)) {
-        const needed = Math.max(0, size.bytes - (size.ceiling - raised), grew - size.budget);
+      } else if (exact && raised > 0 && raised > needed) {
         const fix = needed > 0 ? `Set the raise to +${needed}, the exact figure this run measured` : "Drop the raise: this run measured it under the ceiling without one";
         failures.push(`${name}: ${size.bytes} bytes, under the ceiling of ${size.ceiling} this pull request raised by ${raised}: ${raised - needed} bytes of slack. ${fix}`);
         lines.push(failures.at(-1));
@@ -214,6 +218,17 @@ export function judgeSizes(rawSizes, { mode, base, raises = readRaises(), exact 
     if (over && mode !== "main") failures.push(line);
   }
   return { ok: failures.length === 0, failures, lines, tips };
+}
+
+/**
+ * The largest raise a pull request's own run accepts without calling it slack: when bytes cross the base's ceiling on a
+ * direct base measurement (`!behind`), up to the pull request's own growth over base (`grew`), so concurrent raising
+ * pull requests preserve rather than double-spend base headroom when stacked; otherwise only the bytes over the ceiling
+ * or budget.
+ */
+function exactRaiseCap({ bytes, baseCeiling, grew, budget, behind }) {
+  const needed = Math.max(0, bytes - baseCeiling, grew - budget);
+  return !behind && bytes > baseCeiling ? Math.max(needed, grew) : needed;
 }
 
 /** How much this pull request raised a size's ceiling: from its base's report when that says, else from its raise files. */
