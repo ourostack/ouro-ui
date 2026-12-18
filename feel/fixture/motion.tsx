@@ -237,6 +237,9 @@ function present(element: Element): boolean {
     !element.matches(":disabled, [aria-disabled=true], [data-disabled], [inert], [type=hidden]") && !element.closest("[inert], [aria-hidden=true]");
 }
 
+/** An open popup: a menu, a listbox, a dialog or a positioned popup. */
+const openPopup = '[role="menu"][data-open], [role="listbox"][data-open], [role="dialog"][data-open], [data-side][data-open]';
+
 /** The control a name was given to, still in the page and drawn, but inert or hidden from assistive technology. */
 function hiddenByModal(target: string): Element | undefined {
   const element = holdersOf.get(target)?.deref();
@@ -1011,6 +1014,8 @@ const calls = {
   gone: (target: string) => !find(target),
   /** Whether a modal hides the control a name was given to: still drawn, but inert or hidden from assistive technology. */
   hiddenByModal: (target: string) => !!hiddenByModal(target),
+  /** The open popups now, named: read after a fresh render, they are the ones the story itself opened. */
+  openPopups: () => [...document.querySelectorAll(openPopup)].filter((popup) => popup.getClientRects().length > 0).map(describe),
   /**
    * The open popup the control is not in (a menu, a listbox, a dialog or a positioned popup) that covers the control's
    * middle, named, so a person would close it, with Escape, to reach the control; null when none does. The popup covers it
@@ -1023,7 +1028,7 @@ const calls = {
     const rect = element.getBoundingClientRect();
     const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
     if (!hit || element.contains(hit)) return null;
-    const open = '[role="menu"][data-open], [role="listbox"][data-open], [role="dialog"][data-open], [data-side][data-open]';
+    const open = openPopup;
     const backdropOf = (backdrop: Element) => {
       for (let next = backdrop.nextElementSibling; next; next = next.nextElementSibling) {
         const popup = next.matches(open) ? next : next.querySelector(open);
