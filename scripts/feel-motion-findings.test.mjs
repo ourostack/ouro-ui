@@ -78,6 +78,10 @@ test("a report from a failed discovery, or with an assigned story never attempte
   let r = run({ ...complete(), "feel-motion-webkit-2": [failed] }, expect);
   assert.equal(r.status, 1);
   assert.match(r.stdout, /webkit-2: no browser version/);
+  const bare = { versions: ["webkit 1.0"], available: [{ engine: "webkit", stories: 0 }], components: {}, pass: true };
+  r = run({ ...complete(), "feel-motion-webkit-2": [bare] }, expect);
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /no selected stories or attempts list/);
   const snapshot = { ...report("webkit"), attempts: [] };
   r = run({ ...complete(), "feel-motion-webkit-2": [snapshot] }, expect);
   assert.equal(r.status, 1);

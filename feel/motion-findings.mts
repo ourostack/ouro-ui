@@ -15,7 +15,7 @@ function reports(dir: string): string[] {
 }
 
 /** A report found in a shard's artifact, with the artifact folder (`feel-motion-<engine>-<n>`) it came from. */
-export interface Found { shard: string; engines: string[]; versions?: string[]; selected?: { engine: string; story: string }[]; attempts?: { engine: string; story: string }[] }
+export interface Found { shard: string; engines: string[]; versions?: string[] | undefined; selected?: { engine: string; story: string }[] | undefined; attempts?: { engine: string; story: string }[] | undefined }
 
 /**
  * What is wrong with the set of reports against the shards the run expects: a shard with no report, a shard
@@ -36,6 +36,7 @@ export function completeness(found: Found[], expected: string[]): string[] {
     const engine = /^feel-motion-([a-z]+)-\d+$/.exec(f.shard)?.[1];
     if (engine && (f.engines.length !== 1 || f.engines[0] !== engine)) problems.push(`${f.shard}: report covers ${f.engines.join(", ") || "no engine"}, expected only ${engine}.`);
     if (engine && !(f.versions ?? []).some((v) => v.startsWith(`${engine} `))) problems.push(`${f.shard}: no browser version, so story discovery failed and nothing was run.`);
+    if (!f.selected || !f.attempts) problems.push(`${f.shard}: the report has no selected stories or attempts list, so its work cannot be checked.`);
     for (const { engine: e, story } of f.selected ?? []) {
       if (!(f.attempts ?? []).some((a) => a.engine === e && a.story === story)) problems.push(`${f.shard}: ${story} (${e}) was assigned but has no attempt recorded.`);
     }
