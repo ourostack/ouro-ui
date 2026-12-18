@@ -44,6 +44,7 @@ import {
   sheetQuery,
   sheetTitleClass,
 } from "@/registry/ouro/components/ouro/select/select-styles";
+import { centerInput } from "@/registry/ouro/lib/ouro/input-center";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { useDisabledReason } from "@/registry/ouro/lib/ouro/disabled-reason";
@@ -848,6 +849,7 @@ export function ModelPicker(props: ModelPickerProps): JSX.Element {
     searchShownRef.current?.focus();
   };
   const searchRef = (input: HTMLInputElement | null) => {
+    centerInput(input);
     searchShownRef.current = input;
     if (wantSearch.current) input?.focus();
     // Stryker disable next-line ConditionalExpression,BooleanLiteral: the want only matters to a search that mounts again, which is a phone sheet reopening.
