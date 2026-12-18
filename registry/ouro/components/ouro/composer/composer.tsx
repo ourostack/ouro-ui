@@ -500,11 +500,12 @@ const frameClass =
   "data-[ouro-moving=grow]:motion-safe:animate-[ouro-composer-reveal_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both] " +
   "data-[ouro-moving=shrink]:motion-safe:animate-[ouro-composer-conceal_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both] " +
   // The content follows the clip as the move sets it (--ouro-composer-follow and --ouro-composer-offset), so it starts where it
-  // was drawn and ends where it rests: a translate, which lays nothing out, on each child, which takes the frame's inset
-  // (a registered property that does not inherit) by name. What it carries past the foot is cut there.
+  // was drawn and ends where it rests: a translate, which lays nothing out, on each child. The shift is worked out on the frame,
+  // from its own inset as it animates, and reaches the children as an ordinary inherited value: WebKit does not update a
+  // child that takes the animated inset by `inherit`. What the content carries past the foot is cut there.
   "motion-safe:data-[ouro-moving]:overflow-clip " +
-  "motion-safe:data-[ouro-moving]:[&>:not([data-ouro-part=resize-edge])]:[--ouro-composer-inset:inherit] " +
-  "motion-safe:data-[ouro-moving]:[&>:not([data-ouro-part=resize-edge])]:[translate:0_calc(var(--ouro-composer-inset)*var(--ouro-composer-follow,0)_+_var(--ouro-composer-offset,0px))]";
+  "motion-safe:data-[ouro-moving]:[--ouro-composer-shift:calc(var(--ouro-composer-inset)*var(--ouro-composer-follow,0)_+_var(--ouro-composer-offset,0px))] " +
+  "motion-safe:data-[ouro-moving]:[&>:not([data-ouro-part=resize-edge])]:[translate:0_var(--ouro-composer-shift,0px)]";
 
 // The thumb that shows the text scrolls: thin, in the muted foreground the browser's own scrollbar takes in ScrollArea,
 // a hair in from the text's inline end, and solid in forced colors. An empty span, it is 4px wide from its padding alone,
@@ -1699,6 +1700,7 @@ export function Composer(props: ComposerProps): JSX.Element {
   // toolbar and the old height while the clip closes). Nothing lays out while it runs.
   useLayoutEffect(() => {
     const frame = frameRef.current!;
+    const body = bodyRef.current!;
     const running = move.current;
     // A render that leaves the box expanded or collapsed as it was lets the move run on.
     // Stryker disable next-line ConditionalExpression,OptionalChaining: a render that changes nothing during a move and one that restarts it with the same result differ only in frames a test cannot sample.
@@ -1710,7 +1712,7 @@ export function Composer(props: ComposerProps): JSX.Element {
       requestAnimationFrame(() => {
         if (height.current !== first) return;
         first.px = frame.offsetHeight;
-        first.top = bodyRef.current!.offsetTop;
+        first.top = body.offsetTop;
       });
       return;
     }
@@ -1723,7 +1725,7 @@ export function Composer(props: ComposerProps): JSX.Element {
       requestAnimationFrame(() => {
         if (height.current !== settled) return;
         settled.px = frame.offsetHeight;
-        settled.top = bodyRef.current!.offsetTop;
+        settled.top = body.offsetTop;
       });
       return;
     }
@@ -1737,7 +1739,6 @@ export function Composer(props: ComposerProps): JSX.Element {
     if (toolbarElement && leaving) toolbarElement.style.display = "none";
     const px = frame.offsetHeight;
     // Where the body rests once the move is over, read in the same layout as the height.
-    const body = bodyRef.current!;
     const rest = body.offsetTop;
     // Stryker disable next-line ConditionalExpression,StringLiteral: showing the toolbar again is undone by the next render's own style, so a test reads the same box.
     if (toolbarElement) toolbarElement.style.display = "";
