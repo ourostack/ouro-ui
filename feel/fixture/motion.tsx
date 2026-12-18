@@ -873,7 +873,14 @@ function targetInfo(element: Control) {
     element instanceof HTMLSelectElement || ["range", "number", "radio"].includes(input);
   // A separator that takes focus is a splitter or a resize edge a pointer can drag (WAI-ARIA's window splitter).
   const gesture = element.matches('input[type=range]') ? "range" : element.matches('[data-ouro-control="resizable"][data-ouro-part="handle"], [data-feel-drag], [role=slider], [role=separator][tabindex]:not([tabindex="-1"])') ? "drag" : undefined;
-  const menu = element.getAttribute("aria-haspopup") === "menu" || /menu/.test(element.getAttribute("data-ouro-control") ?? "");
+  // What opens a menu, by positive evidence: it says so (`aria-haspopup` "menu" or "true"), or it is a menu's own trigger,
+  // bar trigger or submenu trigger. A menu's items, checkbox and radio items, and close and back controls act or leave
+  // instead. A navigation menu's link opens nothing; it keeps the repeated presses it always had, as the one exception.
+  const ouroControl = element.getAttribute("data-ouro-control") ?? "";
+  const ouroPart = element.getAttribute("data-ouro-part") ?? "";
+  const menu = ["menu", "true"].includes(element.getAttribute("aria-haspopup") ?? "") ||
+    (/menu/.test(ouroControl) && ["trigger", "bar-trigger", "submenu-trigger"].includes(ouroPart)) ||
+    (ouroControl === "navigation-menu" && ouroPart === "link");
   const haspopup = ["menu", "listbox", "tree", "grid", "true"].includes(element.getAttribute("aria-haspopup") ?? "");
   const tooltip = element.hasAttribute("data-base-ui-tooltip-trigger");
   // Ouro's tooltip content wrapper, by its own markup: Base UI makes it focusable only to manage focus, and it has no
@@ -1049,6 +1056,56 @@ const calls = {
   gone: (target: string) => !find(target),
   /** Whether a modal hides the control a name was given to: still drawn, but inert or hidden from assistive technology. */
   hiddenByModal: (target: string) => !!hiddenByModal(target),
+  /**
+   * Where to hover to show a control again that a hover showed, when its name says which row of a long list it is in
+   * (`@<key>`): that row, brought into view; `missing` when no row, or more than one, is that row now, so no other row's
+   * hover can stand in for it. Null when the name names no row. A row that draws no box of its own (a MessageList slot, which
+   * is `display: contents`) is hovered on what it draws.
+   */
+  async rowPoint(target: string): Promise<{ x: number; y: number } | { missing: string } | null> {
+    const segment = target.split(/>|⇢/).filter((part) => part.includes("@")).at(-1);
+    if (segment === undefined) return null;
+    const key = decodeURIComponent(segment.slice(segment.indexOf("@") + 1));
+    const keyed = () => [...document.querySelectorAll("[data-ouro-message-list-slot], li[aria-posinset]")].filter((row) => rowIdentity(row) === key);
+    const drawnBy = (row: Element) => (getComputedStyle(row).display === "contents" ? [...row.children] : [row])
+      .filter((box): box is HTMLElement | SVGElement => box instanceof HTMLElement || box instanceof SVGElement);
+    const unique = (rows: Element[]) => rows.length === 1 ? undefined : { missing: rows.length === 0 ? `no row ${key} in the page` : `${rows.length} rows are ${key}` };
+    const before = keyed();
+    const none = unique(before);
+    if (none) return none;
+    const first = drawnBy(before[0]!);
+    if (first.length === 0) return { missing: `row ${key} draws nothing` };
+    bringIntoView(first[0]!);
+    // A windowed list can give the row's node to another key, or draw a second row with this key, as it scrolls, and redraws
+    // a task or more after the scroll: the row is looked for again once the rows with this key and the first one's box have
+    // held for two frames, up to ten.
+    const state = () => {
+      const rows = keyed();
+      const box = rows.length === 1 ? drawnBy(rows[0]!)[0]?.getBoundingClientRect() : undefined;
+      return { rows, at: box ? `${Math.round(box.x)},${Math.round(box.y)} ${Math.round(box.width)}x${Math.round(box.height)}` : "" };
+    };
+    let last = state();
+    let held = 0;
+    for (let frames = 0; held < 2 && frames < 10; frames++) {
+      await frame();
+      const now = state();
+      held = now.at === last.at && now.rows.length === last.rows.length && now.rows.every((row, index) => row === last.rows[index]) ? held + 1 : 0;
+      last = now;
+    }
+    // A row still moving after ten frames is no place to hover: nothing is.
+    if (held < 2) return { missing: `row ${key} was still moving` };
+    const after = keyed();
+    const gone = unique(after);
+    if (gone) return gone;
+    const row = after[0]!;
+    for (const box of drawnBy(row)) {
+      const point = reachablePoint(box);
+      // A point on what holds the row (a list's padding beside it) is not the row.
+      const hit = point && document.elementFromPoint(point.x, point.y);
+      if (point && hit && row.contains(hit)) return point;
+    }
+    return { missing: `row ${key} is not reachable by pointer` };
+  },
   /** Waits up to `REST_MS` for a control to be in the page under its name (one a hover shows after a moment). */
   async appears(target: string) {
     const start = performance.now();
