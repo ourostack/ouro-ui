@@ -513,7 +513,10 @@ for (const engine of engines) {
           const commandMenus = new Map<string, Set<string>>();
           // For each such kind, the `ALIKE` others the attempt presses once (`spread`); the rest are not pressed.
           const goneChosen = new Map<string, Set<string>>();
+          let lastStep = "start";
+          let jumpSeen = false;
           const count = (name: string, target?: string) => {
+            lastStep = `${name} on ${(target ?? "-").slice(-70)} at ${Math.round(performance.now() - started)} ms`;
             attempt.actions[name] = (attempt.actions[name] ?? 0) + 1;
             if (target === undefined) return;
             const on = ((attempt.controls ??= {})[target] ??= {});
@@ -532,6 +535,9 @@ for (const engine of engines) {
             let rendered = false;
             const look = async () => {
               const found = await call<Target[]>(service, "targets");
+              const jumpNow = found.some((item) => item.target.includes("message-list:jump"));
+              if (jumpNow !== jumpSeen) (attempt.skipped ??= []).push(`DEBUG jump ${jumpNow ? "shown" : "hidden"} by look after ${lastStep}`);
+              jumpSeen = jumpNow;
               if (!rendered) for (const item of found) if (item.catalogue !== undefined && !item.undrawn) looked.set(item.target, item);
               return found;
             };
