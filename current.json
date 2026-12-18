@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-18T20:03:50.854Z",
+  "generatedAt": "2026-12-18T20:28:36.366Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -75,7 +75,7 @@
     },
     {
       "repo": "ourostack/desk",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "plugins/desk/mcp/src/lib/ouro-actions/dist-manifest.json",
@@ -87,24 +87,21 @@
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit 59fe829",
+          "current": "commit 4cb2579",
           "label": "the 18 Dec build",
           "latest": "v1.3.1283",
-          "behind": true
+          "behind": false
         },
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit 59fe829",
+          "current": "commit 4cb2579",
           "label": "the 18 Dec build",
           "latest": "v1.3.1283",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 2911,
-        "url": "https://github.com/ourostack/desk/pull/2911"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/factory",
@@ -439,7 +436,7 @@
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.1280",
+          "current": "v1.3.1281",
           "latest": "v1.3.1283",
           "behind": true
         },
@@ -452,8 +449,8 @@
         }
       ],
       "pr": {
-        "number": 1137,
-        "url": "https://github.com/spoonjoy/spoonjoy-v2/pull/1137"
+        "number": 1139,
+        "url": "https://github.com/spoonjoy/spoonjoy-v2/pull/1139"
       }
     }
   ]
