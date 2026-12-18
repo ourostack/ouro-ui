@@ -2099,16 +2099,15 @@ describe("Composer expanded motion", () => {
     expect(frame.style.getPropertyValue("--ouro-composer-gap")).not.toBe("");
     expect(frame.style.clipPath).not.toBe("");
     expect(frame.style.getPropertyValue("--ouro-composer-margin")).not.toBe("");
-    expect(frame.style.getPropertyValue("--ouro-composer-follow")).not.toBe("");
-    expect(frame.style.getPropertyValue("--ouro-composer-offset")).not.toBe("");
+    const body = root.querySelector<HTMLElement>("[data-ouro-composer-body]")!;
+    expect(body.style.translate).not.toBe("");
     expect(ringOf(root).hasAttribute("style")).toBe(true);
     await moves[0]!.playing;
     expect(frame.style.minHeight).toBe("");
     expect(frame.style.getPropertyValue("--ouro-composer-gap")).toBe("");
     expect(frame.style.clipPath).toBe("");
     expect(frame.style.getPropertyValue("--ouro-composer-margin")).toBe("");
-    expect(frame.style.getPropertyValue("--ouro-composer-follow")).toBe("");
-    expect(frame.style.getPropertyValue("--ouro-composer-offset")).toBe("");
+    for (const element of [...frame.children, body.lastElementChild!] as HTMLElement[]) expect([element.style.translate, element.style.transition]).toEqual(["", ""]);
     expect(ringOf(root).hasAttribute("style")).toBe(false);
     expect(getComputedStyle(ringOf(root)).display).toBe("none");
     await act(async () => expandButton()!.click());
@@ -2147,7 +2146,7 @@ describe("Composer expanded motion", () => {
           await Promise.all([
             expectMotion(frameOf(root), { stem: "composer", state: "data-expanded", properties: { "--ouro-composer-inset": slow }, reduced }),
             expectMotion(ringOf(root), { stem: "composer", state: "data-expanded", properties: { "--ouro-composer-inset": slow }, reduced }),
-            expectMotion(toolbar(), { stem: "composer", state: "data-expanded", properties: { opacity: slow, transform: slow }, reduced }),
+            expectMotion(toolbar(), { stem: "composer", state: "data-expanded", properties: { opacity: slow, transform: slow, translate: slow }, reduced }),
           ]);
         }
         await userEvent.click(expandButton()!);
@@ -2188,10 +2187,11 @@ describe("Composer expanded motion", () => {
       for (const callback of held.splice(0)) requestAnimationFrame(callback);
     };
   };
-  /** Holds the move's own animations (the frame's clip, the ring's and the toolbar's) at `ms`, off the page's clock. */
+  /** Holds the move's own animations (the frame's clip, the ring's, the toolbar's and the content's translates) at `ms`, off the page's clock. */
   const holdAt = (root: HTMLElement, ms: number) => {
     for (const animation of [...frameOf(root).getAnimations({ subtree: true }), ...ringOf(root).getAnimations()]) {
-      if (animation instanceof CSSTransition) continue;
+      // The frame's border colour fades on its own clock; the content's translates go with the clip.
+      if (animation instanceof CSSTransition && animation.transitionProperty !== "translate") continue;
       animation.pause();
       animation.currentTime = ms;
     }
