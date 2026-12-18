@@ -153,6 +153,18 @@ describe("findLayoutIssues: near-miss", () => {
     `<div id="${id}" style="position:fixed;left:${left}px;top:${top}px;width:${width}px;height:${height}px;box-sizing:border-box;${style}"></div>`;
   const found = () => of("near-miss").map(({ element, detail }) => [element, detail.replace(/ apart.*$/, "")]);
 
+  it("leaves a surface part way through its open transition to the settled frame, and still fails a real near miss once it ends", async () => {
+    render(`
+      ${box("trigger", 20, 20, 60, 30)}
+      <div id="menu" style="position:fixed;left:20px;top:55px;width:120px;height:80px;box-sizing:border-box;background:#cde"></div>`);
+    const menu = host.querySelector<HTMLElement>("#menu")!;
+    const slide = menu.animate([{ top: "56px" }, { top: "56px" }], { duration: 600, fill: "none" });
+    expect(found()).toEqual([]);
+    slide.finish();
+    await slide.finished;
+    expect(found()).toEqual([["div#trigger and div#menu", "5px"]]);
+  });
+
   it("does not mistake a transparent colored container for a painted surface", () => {
     render(`
       <div id="transparent" style="position:fixed;left:10px;top:10px;width:200px;height:60px;background:rgba(255,255,255,0)">
@@ -241,6 +253,13 @@ describe("findLayoutIssues: near-miss", () => {
     expect(found()).toEqual([]);
   });
 
+  it("skips a surface another element covers at its centre, and still judges one that is only partly covered", () => {
+    render(`${box("a", 10, 10, 60, 30)}${box("b", 74, 10, 60, 30)}${box("sheet", 0, 0, 140, 60, "background:#fff;z-index:2")}`);
+    expect(found()).toEqual([]);
+    host.innerHTML = `${box("a", 10, 10, 60, 30)}${box("b", 74, 10, 60, 30)}${box("sheet", 120, 0, 140, 60, "background:#fff;z-index:2")}`;
+    expect(found()).toEqual([["div#a and div#b", "4px"]]);
+  });
+
   it("finds two surfaces a few pixels apart, across and down, and a surface a few pixels inside the one around it", () => {
     render(`${box("a", 10, 10, 60, 30)}${box("b", 74, 10, 60, 30)}${box("c", 10, 100, 60, 30)}${box("d", 10, 133, 60, 30)}`);
     const issues = of("near-miss");
@@ -266,12 +285,21 @@ describe("findLayoutIssues: near-miss", () => {
     render(`
       ${box("behind", 10, 20, 60, 30)}
       ${box("back-a", 10, 160, 60, 30)}${box("back-b", 74, 160, 60, 30)}
-      <div role="dialog" aria-modal="true" style="position:fixed;left:40px;top:0;width:240px;height:120px;background:white;z-index:2">
+      <div role="dialog" aria-modal="true" style="position:fixed;left:42px;top:0;width:240px;height:120px;background:white;z-index:2">
         ${box("front-a", 74, 20, 60, 30)}${box("front-b", 138, 20, 60, 30)}
       </div>`);
     expect(found()).toEqual([["div#back-a and div#back-b", "4px"], ["div#front-a and div#front-b", "4px"]]);
-    host.querySelector('[role="dialog"]')!.removeAttribute("aria-modal");
+    host.querySelector('[role="dialog"]')!.setAttribute("role", "group");
     expect(found()).toContainEqual(["div#behind and div#front-a", "4px"]);
+  });
+
+  it("judges a floating non-modal sheet apart from the sticky header behind it, and still fails a near miss within one plane", () => {
+    render(`
+      <header id="header" style="position:fixed;left:0;width:600px;top:0;height:60px;background:#eee"></header>
+      <div role="dialog" data-ouro="sheet" style="position:fixed;left:0;top:20px;width:240px;height:200px;background:white;z-index:2">
+        ${box("text", 10, 63, 60, 30)}${box("other", 74, 63, 60, 30)}
+      </div>`);
+    expect(found()).toEqual([["div#text and div#other", "4px"]]);
   });
 
   it("keeps a modal's inner spacing separate from a surface outside its unfilled frame", () => {
@@ -282,7 +310,7 @@ describe("findLayoutIssues: near-miss", () => {
         </div>
       </div>`);
     expect(found()).toEqual([]);
-    host.querySelector('[role="alertdialog"]')!.removeAttribute("aria-modal");
+    host.querySelector('[role="alertdialog"]')!.setAttribute("role", "group");
     expect(found()).toEqual([["div#background and div#inside", "4px"]]);
   });
 
@@ -463,6 +491,41 @@ describe("findLayoutIssues: near-miss", () => {
       <div id="header" style="position:fixed;left:10px;top:170px;width:200px;height:30px"><div id="pill" style="width:60px;height:30px;background:#cde"></div></div>`);
     host.querySelector("#scroller")!.scrollTop = 174;
     expect(found()).toEqual([]);
+  });
+
+  it("passes a sticky or fixed header paired with page content scrolled under it, while still finding gaps at scroll zero and inside the header", () => {
+    render(`
+      <header id="sticky" style="position:sticky;top:0;height:30px;display:flex;gap:16px">
+        <div id="logo" style="width:40px;height:30px;background:#cde"></div>
+        <div id="search" style="width:40px;height:30px;background:#cde"></div>
+      </header>
+      <div id="top-item" style="margin-top:4px;width:40px;height:30px;background:#cde"></div>
+      <div style="height:1200px"></div>
+      <div id="deep-item" style="width:40px;height:30px;background:#cde"></div>
+      <div style="height:1200px"></div>`);
+    window.scrollTo({ top: 0, behavior: "instant" });
+    try {
+      // At scroll zero the sticky header sits in normal flow, so a 4px gap below it is a real near miss.
+      expect(found()).toContainEqual(["div#logo and div#top-item", "4px"]);
+      const deepTop = host.querySelector("#deep-item")!.getBoundingClientRect().top + window.scrollY;
+      // Scrolled so #deep-item lands 4px below the stuck #logo: their gap is the scroll position, not the design's.
+      window.scrollTo({ top: deepTop - 34, behavior: "instant" });
+      expect(found().filter(([el]) => el?.includes("deep-item"))).toEqual([]);
+      // Two surfaces inside the stuck header are still judged against each other.
+      (host.querySelector("#sticky") as HTMLElement).style.gap = "4px";
+      expect(found()).toContainEqual(["div#logo and div#search", "4px"]);
+      // Same across a horizontally scrolled page: a sticky sidebar paired with content scrolled beside it passes.
+      host.innerHTML = `
+        <div style="display:flex;width:2400px">
+          <div id="rail" style="position:sticky;left:0;width:40px;height:60px;background:#cde;flex:none"></div>
+          <div style="width:800px;flex:none"></div>
+          <div id="wide-item" style="width:40px;height:60px;background:#cde;flex:none"></div>
+        </div>`;
+      window.scrollTo({ left: 796, top: 0, behavior: "instant" });
+      expect(found().filter(([el]) => el?.includes("wide-item"))).toEqual([]);
+    } finally {
+      window.scrollTo({ left: 0, top: 0, behavior: "instant" });
+    }
   });
 
   it("passes the parts of one control group, and finds two groups, or a group and a surface outside it, that nearly touch", () => {

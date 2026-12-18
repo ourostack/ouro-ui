@@ -11,21 +11,27 @@ import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
-/** The Chapter III controls the first of its two shards runs; the second runs every other test in that file. */
-const CHAPTER_THREE_FIRST = "(encounter-code|alarm|orders|palette|feathers|surface|saloon-code)\\sanswers";
+/** Controls run in each chapter's first shard; every remaining test across those chapters runs under `--grep-invert` with this same pattern. */
+const CHAPTER_ONE_FIRST = "shipyard-code|next|launch|signed-next|sign|leave|order|jobs";
+const CHAPTER_TWO_FIRST = "chart-room-code|ports|classify|members|radio-code|catalogue-code|filter|museum|channels|sort|react|compose";
+const CHAPTER_THREE_FIRST = "organ|again|reveal|feathers|encounter-code|surface|palette|saloon-code";
+const SPLIT_FIRST = `\\b(${CHAPTER_THREE_FIRST}|${CHAPTER_ONE_FIRST}|${CHAPTER_TWO_FIRST})\\sanswers`;
 
 /**
- * Each shard's spec files, with the seconds they took in run 45625761833 (summed per file from the
- * four shards' logs; Chapter III's 329 s is split in half between its two shards, by test count).
- * A shard with a `grep` or `grepInvert` runs only the tests whose title matches (or does not match) it.
+ * Each shard's spec files, with the seconds they took in merge_group run 49451552171 (jobs
+ * 152226492340–152226492526). Chapter I (265 s), II (241 s) and III (298 s) each run their
+ * heavier controls in their own shard (`grep: SPLIT_FIRST`) and pool their lighter remainders into
+ * shards 5 and 6 (`grepInvert: SPLIT_FIRST`), keeping all six shards within 190–206 s of test work
+ * (shard 6 sits at 166 s of tests to offset its extra pattern-app build). A shard with a `grep` or
+ * `grepInvert` runs only the tests whose title matches (or does not match) it.
  */
 export const LATENCY_SHARDS = [
-  { files: ["chapter-three.latency.spec.ts"], grep: CHAPTER_THREE_FIRST, seconds: 165 },
-  { files: ["chapter-three.latency.spec.ts"], grepInvert: CHAPTER_THREE_FIRST, seconds: 165 },
-  { files: ["chapter-one.latency.spec.ts"], seconds: 230 },
-  { files: ["chapter-two.latency.spec.ts"], seconds: 224 },
-  { files: ["stage.latency.spec.ts", "stage-switch.latency.spec.ts"], seconds: 226 },
-  { files: ["site-menu.latency.spec.ts", "patterns.latency.spec.ts", "tabs.latency.spec.ts"], seconds: 160 },
+  { files: ["chapter-three.latency.spec.ts"], grep: SPLIT_FIRST, seconds: 206 },
+  { files: ["chapter-one.latency.spec.ts"], grep: SPLIT_FIRST, seconds: 204 },
+  { files: ["chapter-two.latency.spec.ts"], grep: SPLIT_FIRST, seconds: 200 },
+  { files: ["stage.latency.spec.ts"], seconds: 190 },
+  { files: ["chapter-three.latency.spec.ts", "site-menu.latency.spec.ts", "stage-switch.latency.spec.ts"], grepInvert: SPLIT_FIRST, seconds: 195 },
+  { files: ["chapter-one.latency.spec.ts", "chapter-two.latency.spec.ts", "patterns.latency.spec.ts", "tabs.latency.spec.ts"], grepInvert: SPLIT_FIRST, seconds: 166 },
 ];
 
 /** The spec files on disk, as the latency config matches them. */

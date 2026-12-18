@@ -10,6 +10,28 @@
 }
 
 @font-face {
+  font-family: "Geist Fallback";
+  font-style: normal;
+  font-weight: 100 500;
+  src: local("Arial"), local("Liberation Sans"), local("Roboto");
+  size-adjust: 102.9%;
+  ascent-override: 97.7%;
+  descent-override: 28.7%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Geist Fallback";
+  font-style: normal;
+  font-weight: 600 900;
+  src: local("Arial Bold"), local("Liberation Sans Bold"), local("Roboto Bold");
+  size-adjust: 100%;
+  ascent-override: 100.5%;
+  descent-override: 29.5%;
+  line-gap-override: 0%;
+}
+
+@font-face {
   font-family: "Geist Mono";
   font-style: normal;
   font-display: swap;
@@ -136,14 +158,14 @@
   --sidebar-accent-foreground: #1d1d1f;
   --sidebar-border: #e3e3e8;
   --sidebar-ring: #0071e3;
-  --font-heading: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Geist", ui-sans-serif, system-ui, sans-serif;
+  --font-heading: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Geist", "Geist Fallback", ui-sans-serif, system-ui, sans-serif;
   --shadow-xs: 0 1px 1px rgb(0 0 0 / 0.04);
   --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.05), 0 2px 6px rgb(0 0 0 / 0.04);
   --shadow-md: 0 2px 6px rgb(0 0 0 / 0.05), 0 8px 24px rgb(0 0 0 / 0.07);
   --shadow-lg: 0 4px 12px rgb(0 0 0 / 0.06), 0 18px 44px rgb(0 0 0 / 0.11);
   --shadow-xl: 0 8px 24px rgb(0 0 0 / 0.08), 0 32px 80px rgb(0 0 0 / 0.18);
   --ouro-backdrop-color: #1d1d1f;
-  --font-sans: "Geist", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Geist", "Geist Fallback", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --font-wordmark: var(--font-heading);
 }
@@ -229,7 +251,7 @@
   --shadow-lg: 0 18px 40px -12px oklch(0.3 0.1 215 / 0.28);
   --shadow-xl: 0 32px 72px -18px oklch(0.3 0.1 215 / 0.36);
   --ouro-backdrop-color: oklch(0.2 0.05 225);
-  --font-sans: "Geist", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Geist", "Geist Fallback", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --font-wordmark: "Space Grotesk Wordmark", ui-sans-serif, system-ui, sans-serif;
 }
@@ -315,7 +337,7 @@
   --shadow-lg: 0 2px 0 oklch(0.25 0.035 50 / 0.05), 0 16px 34px -10px oklch(0.25 0.035 50 / 0.26);
   --shadow-xl: 0 3px 0 oklch(0.25 0.035 50 / 0.06), 0 28px 60px -16px oklch(0.25 0.035 50 / 0.36);
   --ouro-backdrop-color: oklch(0.2 0.03 50);
-  --font-sans: "Geist", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Geist", "Geist Fallback", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --font-wordmark: "Cormorant Garamond Wordmark", Georgia, "Times New Roman", serif;
 }
@@ -403,7 +425,7 @@
   --shadow-lg: 4px 4px 0 oklch(0.25 0.045 262 / 0.24);
   --shadow-xl: 6px 6px 0 oklch(0.25 0.045 262 / 0.28);
   --ouro-backdrop-color: oklch(0.25 0.045 262);
-  --font-sans: "Geist", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Geist", "Geist Fallback", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --font-wordmark: "Chart Fell Wordmark", Georgia, "Times New Roman", serif;
 }
@@ -491,7 +513,7 @@
   --shadow-lg: 0 16px 36px -10px oklch(0.45 0.1 35 / 0.24);
   --shadow-xl: 0 28px 64px -16px oklch(0.45 0.1 35 / 0.32);
   --ouro-backdrop-color: oklch(0.25 0.05 30);
-  --font-sans: "Geist", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Geist", "Geist Fallback", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --font-wordmark: "Nunito Wordmark", ui-rounded, ui-sans-serif, system-ui, sans-serif;
 }
@@ -606,7 +628,7 @@
   --ouro-shadow-sheet-top: 0 1px 0 color-mix(in oklab, var(--border) 60%, transparent), 0 8px 32px rgb(0 0 0 / 0.12);
   --ouro-shadow-sheet-left: 8px 0 32px rgb(0 0 0 / 0.12);
   --ouro-shadow-sheet-right: -8px 0 32px rgb(0 0 0 / 0.12);
-  --font-sans: "Geist", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Geist", "Geist Fallback", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --font-wordmark: "Fraunces Wordmark", Georgia, "Times New Roman", serif;
 }

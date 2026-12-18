@@ -1,0 +1,1 @@
+- Fixed: [a plain button's hover ring leaves with its fill](test/state-hovers.test.tsx "verify:testExists(test/state-hovers.test.tsx::Button's hover exit > drops the wash and the ring together, leaving no outline behind a plain button's fill)"), so the outline no longer lingers a few frames after the pointer goes, in Button, Toggle, Badge and ModelPicker.

@@ -6,6 +6,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  packages: read
 concurrency:
   group: feel-settled-${{ github.run_id }}
   cancel-in-progress: false
@@ -20,7 +21,10 @@ jobs:
       matrix:
         shard: [1, 2, 3, 4, 5, 6]
     container:
-      image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
       options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

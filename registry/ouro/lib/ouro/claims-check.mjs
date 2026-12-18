@@ -23,6 +23,7 @@
 // surfaces, the exemptions and the required jobs and checks (docs: claim, in Ouro UI's docs).
 import { Buffer } from "node:buffer";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -94,8 +95,10 @@ const RUN_ID = /(?<=\b(?:run|job)s?\s+)\d{6,}\b/gi;
 const COMMIT = /\b(?=[0-9a-f]{7,40}\b)(?=[0-9a-f]*[a-f])(?=[0-9a-f]*\d)[0-9a-f]{7,40}\b/g;
 /** A commit named on its repository, "owner/repo@9836987", GitHub's commit reference: a short SHA of digits only is still a commit there. */
 const COMMIT_REFERENCE = /(?<=\b[\w.-]+\/[\w.-]+@)[0-9a-f]{7,40}\b/g;
-/** The names a sentence may use for a thread, run or commit are not counts. */
-const IDENTIFIERS = [REFERENCE, RUN_ID, COMMIT, COMMIT_REFERENCE];
+/** A UUID, such as a session ID: a name, not a count. */
+const UUID = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi;
+/** The names a sentence may use for a thread, run, commit or session are not counts. */
+const IDENTIFIERS = [UUID, REFERENCE, RUN_ID, COMMIT, COMMIT_REFERENCE];
 
 /** Numbers in words: "three themes", "a dozen helpers". Not "one", which mostly means "a" ("in one app"). */
 const NUMBER_WORDS = /\b(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundreds?|thousands?|millions?|dozens?)\b/gi;
@@ -773,7 +776,7 @@ export function lintTypeScript(source, { file, jsdoc = false, copy = false, clai
  */
 export function testNames(source, file) {
   const kind = /\.[jt]sx$/.test(file) ? ts.ScriptKind.TSX : /\.m?js$/.test(file) ? ts.ScriptKind.JS : ts.ScriptKind.TS;
-  const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, kind);
+  const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, false, kind);
   const names = new Map();
   const visit = (node, prefix, skipped) => {
     if (ts.isCallExpression(node)) {
@@ -812,28 +815,52 @@ export function testNames(source, file) {
  * `{ match, job }`, or `{ match, job, listedIn: "package.json#scripts.test:scripts" }` for a file
  * that runs only when that command lists it.
  */
-function requiredJobFor(root, file, config) {
+function requiredJobFor(root, file, config, context) {
   if (!config.requiredTests) return "any";
-  for (const rule of config.requiredTests) {
-    if (!new RegExp(rule.match).test(file)) continue;
-    if (!rule.listedIn) return rule.job;
+  const cache = context ? (context.requiredJobs ??= new Map()) : undefined;
+  if (cache?.has(file)) return cache.get(file);
+  const rules = context
+    ? (context.requiredTestRules ??= config.requiredTests.map((rule) => ({ ...rule, pattern: new RegExp(rule.match) })))
+    : config.requiredTests.map((rule) => ({ ...rule, pattern: new RegExp(rule.match) }));
+  let result = null;
+  for (const rule of rules) {
+    if (!rule.pattern.test(file)) continue;
+    if (!rule.listedIn) {
+      result = rule.job;
+      break;
+    }
     const [json, path] = rule.listedIn.split("#");
     const [key, ...rest] = path.split(".");
-    const listed = readJson(root, json)?.[key]?.[rest.join(".")];
-    if (typeof listed === "string" && listed.split(/\s+/).includes(file)) return rule.job;
+    const listed = readJson(root, json, context)?.[key]?.[rest.join(".")];
+    if (typeof listed === "string" && listed.split(/\s+/).includes(file)) {
+      result = rule.job;
+      break;
+    }
   }
-  return null;
+  cache?.set(file, result);
+  return result;
 }
 
 // ---------------------------------------------------------------------------------------
 // Checks
 
-function readJson(root, file) {
+function readJson(root, file, context) {
+  const cache = context ? (context.jsons ??= new Map()) : undefined;
+  if (cache?.has(file)) return cache.get(file);
   const path = join(root, file);
-  return existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : undefined;
+  const value = existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : undefined;
+  cache?.set(file, value);
+  return value;
 }
 
-const read = (root, file) => (existsSync(join(root, file)) && statSync(join(root, file)).isFile() ? readFileSync(join(root, file), "utf8") : undefined);
+const read = (root, file, context) => {
+  const cache = context ? (context.files ??= new Map()) : undefined;
+  if (cache?.has(file)) return cache.get(file);
+  const full = join(root, file);
+  const value = existsSync(full) && statSync(full).isFile() ? readFileSync(full, "utf8") : undefined;
+  cache?.set(file, value);
+  return value;
+};
 
 /** A field path into JSON: `ouro.latestRelease`, `items.0.name`, `items[0]`. */
 function field(value, path) {
@@ -907,8 +934,8 @@ function gitOrigin(root) {
  * `repository` (a string or `{ url }`), else the `origin` remote. Undefined if neither is a
  * GitHub repository, so the checker cannot fall back to another repository's.
  */
-function repoSlug(root) {
-  const field = readJson(root, "package.json")?.repository;
+function repoSlug(root, context) {
+  const field = readJson(root, "package.json", context)?.repository;
   return githubSlug(typeof field === "string" ? field : field?.url) ?? githubSlug(gitOrigin(root));
 }
 
@@ -971,15 +998,21 @@ function isRequired(job, required) {
 }
 
 /** Whether a test exists, is not skipped and runs in a required CI job; the failure message otherwise. */
-function testProblem(root, id, config) {
+function testProblem(root, id, config, context) {
   const [file, name] = [id.slice(0, id.indexOf("::")), id.slice(id.indexOf("::") + 2)];
-  const source = read(root, file);
-  if (source === undefined) return `${file} does not exist.`;
-  const names = testNames(source, file);
+  const tests = context ? (context.tests ??= new Map()) : undefined;
+  let names;
+  if (tests?.has(file)) names = tests.get(file);
+  else {
+    const source = read(root, file, context);
+    names = source === undefined ? null : testNames(source, file);
+    tests?.set(file, names);
+  }
+  if (names === null) return `${file} does not exist.`;
   const found = names.get(name);
   if (!found) return `${file} has no test "${name}"; it has: ${[...names.keys()].slice(0, 12).join(", ")}${names.size > 12 ? ", …" : ""}. (A computed name cannot be cited; cite the file with verify:fileLine instead.)`;
   if (found.skipped) return `${file}::${name} is skipped, so it proves nothing.`;
-  if (!requiredJobFor(root, file, config)) return `no required CI job runs ${file}, so a green main does not mean it passed. Cite a test a required job runs, or the run's address.`;
+  if (!requiredJobFor(root, file, config, context)) return `no required CI job runs ${file}, so a green main does not mean it passed. Cite a test a required job runs, or the run's address.`;
   return null;
 }
 
@@ -999,13 +1032,18 @@ export async function verify(checks, context, sources = []) {
     if ("count" in check) {
       const what = check.count;
       let count;
-      if (what.startsWith("registry:")) count = (readJson(root, "registry.json")?.items ?? []).filter((item) => item.type === what).length;
+      if (what.startsWith("registry:")) count = (readJson(root, "registry.json", context)?.items ?? []).filter((item) => item.type === what).length;
       else if (what.startsWith("dir:")) {
         const dir = join(root, what.slice(4));
-        count = existsSync(dir) ? readdirSync(dir).filter((name) => !name.startsWith(".")).length : undefined;
+        const dirs = (context.dirCounts ??= new Map());
+        if (dirs.has(dir)) count = dirs.get(dir);
+        else {
+          count = existsSync(dir) ? readdirSync(dir).filter((name) => !name.startsWith(".")).length : undefined;
+          dirs.set(dir, count);
+        }
       } else if (what.includes("#")) {
         const [file, path] = what.split("#");
-        const value = field(readJson(root, file), path);
+        const value = field(readJson(root, file, context), path);
         count = value.missing ? undefined : Array.isArray(value.value) ? value.value.length : value.value && typeof value.value === "object" ? Object.keys(value.value).length : undefined;
       } else {
         fail(`count(${what}): count registry:<type>, dir:<path> or <file>#<field path>.`);
@@ -1015,13 +1053,13 @@ export async function verify(checks, context, sources = []) {
       else if (count !== check.is) fail(`count(${what}) counts ${count}, not ${check.is}.`);
     } else if ("equals" in check) {
       const [file, path] = check.equals.split("#");
-      const json = readJson(root, file);
+      const json = readJson(root, file, context);
       const value = json === undefined ? { missing: true } : field(json, path);
       if (json === undefined) fail(`${file} does not exist.`);
       else if (value.missing) fail(`${file} has no ${path}.`);
       else if (String(value.value) !== String(check.is)) fail(`equals(${check.equals}) is ${JSON.stringify(value.value)}, not ${JSON.stringify(check.is)}.`);
     } else if ("fileLine" in check) {
-      const text = read(root, check.fileLine);
+      const text = read(root, check.fileLine, context);
       const pattern = new RegExp(check.pattern, check.line ? "" : "m");
       if (text === undefined) fail(`${check.fileLine} does not exist.`);
       else if (check.line) {
@@ -1029,14 +1067,15 @@ export async function verify(checks, context, sources = []) {
         if (line === undefined || !pattern.test(line)) fail(`${check.fileLine}:${check.line} does not match /${check.pattern}/${line === undefined ? ` (it has ${lines(text)} lines)` : `: ${line.trim().slice(0, 120)}`}.`);
       } else if (!pattern.test(text)) fail(`${check.fileLine} does not match /${check.pattern}/.`);
     } else if ("ciJob" in check) {
-      const jobs = workflowJobs(root).filter((job) => !check.workflow || job.workflow === check.workflow);
+      const allJobs = (context.workflows ??= workflowJobs(root));
+      const jobs = check.workflow ? allJobs.filter((job) => job.workflow === check.workflow) : allJobs;
       const job = jobs.find((each) => each.id === check.ciJob || each.name === check.ciJob);
       const required = requiredChecks(root, context);
       if (!job) fail(`No workflow${check.workflow ? ` (${check.workflow})` : ""} defines a job "${check.ciJob}"; jobs: ${[...new Set(jobs.map((each) => each.id))].join(", ")}.`);
       else if (!required) fail(`verify:ciJob needs the list of required checks, ${config.requiredChecks}: the checks a branch must pass to merge, as a JSON array of names.`);
       else if (!isRequired(job, required)) fail(`"${check.ciJob}" is not a required check (${config.requiredChecks}: ${required.join(", ")}), so a green main does not mean it passed. Cite a required check, or a test one runs.`);
     } else if ("testExists" in check) {
-      const problem = testProblem(root, check.testExists, config);
+      const problem = testProblem(root, check.testExists, config, context);
       if (problem) fail(problem);
     } else if ("urlOk" in check) {
       // A file or folder on GitHub at a branch or tag still answers after its contents change.
@@ -1075,23 +1114,23 @@ export async function verify(checks, context, sources = []) {
   }
   // A GitHub address is this repository's own only when its slug is known, so the checker names the missing field instead of guessing.
   const githubSpec = sources.some((source) => "spec" in source && /^https:\/\/github\.com\//.test(source.spec));
-  const slug = githubSpec ? repoSlug(root) : undefined;
+  const slug = githubSpec ? ("slug" in context ? context.slug : (context.slug = repoSlug(root, context))) : undefined;
   if (githubSpec && slug === undefined) fail(NO_REPO_SLUG);
   for (const source of sources) {
     if ("file" in source || "evidence" in source) {
       const file = source.file ?? source.evidence;
-      const text = read(root, file);
+      const text = read(root, file, context);
       if (text === undefined && !(existsSync(join(root, file)) && statSync(join(root, file)).isDirectory())) fail(`${file} does not exist.`);
       else if (source.line && text !== undefined && source.line > lines(text)) fail(`${file} has ${lines(text)} lines, not ${source.line}.`);
     } else if ("test" in source) {
-      const problem = testProblem(root, source.test, config);
+      const problem = testProblem(root, source.test, config, context);
       if (problem) fail(problem);
     } else if ("spec" in source) {
       const own = slug && new RegExp(`^https://github\\.com/${slug.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/(?:blob|tree)/[^/]+/([^#?]+)(?:#L(\\d+))?`).exec(source.spec);
       if (own) {
         const file = decodeURIComponent(own[1]).replace(/\/$/, "");
-        const text = read(root, file);
-        if (!existsSync(join(root, file))) fail(`${file} does not exist.`);
+        const text = read(root, file, context);
+        if (text === undefined && !existsSync(join(root, file))) fail(`${file} does not exist.`);
         else if (own[2] && text !== undefined && Number(own[2]) > lines(text)) fail(`${file} has ${lines(text)} lines, not ${own[2]}.`);
       }
     }
@@ -1197,9 +1236,39 @@ async function verifyClaims(claims, context) {
   return failures;
 }
 
-/** Writes the addresses `--network` checked into the URL cache, sorted. */
+/**
+ * Orders URL cache entries so every key already in `existing` keeps its relative position and each
+ * newly added key inserts before the existing entry picked by its SHA-256 hash (#6340): two pull
+ * requests adding sequential CI job URLs then touch different lines instead of colliding at the end
+ * of the `actions/runs/` block, and the last entry's closing brace is never rewritten.
+ *
+ * @claim "Orders URL cache entries" scripts/claims.test.mjs verify:testExists(scripts/claims.test.mjs::orderUrlCache keeps existing entries in place, places new entries by URL hash, and lets git merge-file merge two concurrent CI job URLs without conflict)
+ */
+export function orderUrlCache(existing, next) {
+  const existingKeys = Array.isArray(existing) ? existing : Object.keys(existing ?? {});
+  const kept = existingKeys.filter((url) => Object.hasOwn(next, url));
+  const keptSet = new Set(kept);
+  const added = Object.keys(next)
+    .filter((url) => !keptSet.has(url))
+    .map((url) => ({ url, digest: createHash("sha256").update(url).digest() }));
+  if (added.length === 0) return Object.fromEntries(kept.map((url) => [url, next[url]]));
+  const compareAdded = (a, b) => a.digest.compare(b.digest) || (a.url < b.url ? -1 : a.url > b.url ? 1 : 0);
+  if (kept.length === 0) return Object.fromEntries(added.sort(compareAdded).map(({ url }) => [url, next[url]]));
+  const buckets = Array.from({ length: kept.length }, () => []);
+  for (const entry of added) buckets[entry.digest.readUInt32BE(0) % kept.length].push(entry);
+  const ordered = [];
+  for (let index = 0; index < kept.length; index++) {
+    for (const { url } of buckets[index].sort(compareAdded)) ordered.push([url, next[url]]);
+    ordered.push([kept[index], next[kept[index]]]);
+  }
+  return Object.fromEntries(ordered);
+}
+
+/** Writes the addresses `--network` checked into the URL cache, keeping existing entries in place and placing new ones by hash. */
 function saveUrlCache(context) {
-  if (context.cacheChanged) writeFileSync(join(context.root, context.urlCache), `${JSON.stringify(Object.fromEntries(Object.entries(context.cache).sort()), null, 2)}\n`);
+  if (!context.cacheChanged) return;
+  const existing = readJson(context.root, context.urlCache) ?? {};
+  writeFileSync(join(context.root, context.urlCache), `${JSON.stringify(orderUrlCache(existing, context.cache), null, 2)}\n`);
 }
 
 /** A claim's text as a generated file would repeat it: without code marks or link targets, in single spaces. */
@@ -1246,9 +1315,24 @@ function generatorClaims(root, config) {
 /** The addresses the claims cite with urlOk. */
 const citedUrls = (claims) => new Set(claims.flatMap((claim) => claim.checks.filter((check) => "urlOk" in check).map((check) => check.urlOk)));
 
+/** Explicit urlOk checks in input surfaces are evidence, not prose to lint. */
+function inputUrlChecks(root, inputs) {
+  const checks = [];
+  const seen = new Set();
+  for (const { file } of inputs) {
+    const text = readFileSync(join(root, file), "utf8");
+    for (const match of text.matchAll(/\bverify:urlOk\((https?:\/\/[^)\s]+)\)/g)) {
+      if (seen.has(match[1])) continue;
+      seen.add(match[1]);
+      checks.push({ file, line: text.slice(0, match.index).split("\n").length, url: match[1] });
+    }
+  }
+  return checks;
+}
+
 /**
  * The URL cache against its base: the entries a pull request adds or changes, which CI fetches
- * again (`--network=changed`), and the entries no claim cites, which fail.
+ * again (`--network=changed`), and the entries no claim or input evidence cites, which fail.
  *
  * @claim "The URL cache against its base" scripts/claims.test.mjs verify:testExists(scripts/claims.test.mjs::the URL cache: new or changed entries are fetched again, and an entry no claim cites fails)
  */
@@ -1267,7 +1351,9 @@ export async function checkClaims({ root = process.cwd(), network = false, files
     const base = ref ? JSON.parse(gitShow(root, ref, config.urlCache) ?? "{}") : {};
     context.refresh = new Set(urlCacheReview(base, readJson(root, config.urlCache) ?? {}, new Set()).refresh);
   }
-  const all = surfaces(root, config).filter((entry) => entry.mode === "lint");
+  const allSurfaces = surfaces(root, config);
+  const all = allSurfaces.filter((entry) => entry.mode === "lint");
+  const inputChecks = files ? [] : inputUrlChecks(root, allSurfaces.filter((entry) => entry.mode === "input"));
   const generated = config.generated.map((pattern) => new RegExp(pattern));
   // A generated file needs its sources' claims, so they are read even when only it is linted.
   const needsAll = !files || files.some((file) => generated.some((pattern) => pattern.test(file)));
@@ -1288,8 +1374,13 @@ export async function checkClaims({ root = process.cwd(), network = false, files
   const failures = [...fromGenerators.findings, ...allowed.findings, ...allowed.unused];
   failures.push(...(await verifyClaims(claims.filter((claim) => inScope(claim.file) || !files), context)));
   if (!files) {
+    for (const { file, line, url } of inputChecks) {
+      for (const failure of await verify([{ urlOk: url }], context)) failures.push({ message: `${file}:${line}: ${failure.message}` });
+    }
     const cache = readJson(root, config.urlCache) ?? {};
-    for (const url of urlCacheReview(cache, cache, citedUrls(claims)).uncited) failures.push({ message: `${config.urlCache}: ${url} is cited by no claim. Remove it.` });
+    const cited = citedUrls(claims);
+    for (const { url } of inputChecks) cited.add(url);
+    for (const url of urlCacheReview(cache, cache, cited).uncited) failures.push({ message: `${config.urlCache}: ${url} is cited by no claim or input evidence. Remove it.` });
     if (hooks.extraFailures) failures.push(...(await hooks.extraFailures(root)));
   }
   saveUrlCache(context);
@@ -1451,10 +1542,11 @@ export async function main(argv, { root: defaultRoot = process.cwd(), hooks = {}
     return report(policyProblems({ base, head: config, body: process.env.PR_BODY ?? "", baseChecks, headChecks }), "No exemption added without its reason and a mention.");
   }
   if (command === "show") {
+    const context = { root, network, config };
     for (const file of positional) {
       const { claims, findings } = await readSurface(root, file, undefined, config, hooks);
       for (const claim of claims) {
-        const failures = await verify(claim.checks, { root, network, config }, claim.sources);
+        const failures = await verify(claim.checks, context, claim.sources);
         process.stdout.write(`${claim.file}:${claim.line}: ${claim.text}\n`);
         for (const source of claim.sources) process.stdout.write(`  source ${JSON.stringify(source)}\n`);
         for (const check of claim.checks) process.stdout.write(`  verify ${JSON.stringify(check)}\n`);

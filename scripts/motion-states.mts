@@ -23,6 +23,7 @@ export const STATE_ATTRIBUTES: readonly string[] = [
   "data-starting-style",
   "data-ending-style",
   "data-out-of-order",
+  "data-growing",
 ];
 
 /** The kinds of state a `motion` map declares. */

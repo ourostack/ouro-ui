@@ -39,7 +39,7 @@ async function openFromTap() {
 }
 
 describe("Command on a phone", () => {
-  it("keeps the commands and the loading rows 44px to a finger at a compact --spacing", async () => {
+  it("keeps the commands 44px to a finger at a compact --spacing", async () => {
     const host = document.createElement("div");
     document.body.append(host);
     nodes.push(host);
@@ -55,13 +55,12 @@ describe("Command on a phone", () => {
       .toBe(true);
     const sizes = () => [
       [...document.querySelectorAll<HTMLElement>('[role="option"]')].map((option) => option.getBoundingClientRect().height),
-      [...document.querySelectorAll<HTMLElement>("[data-ouro-command-loading-rows] > div")].map((row) => row.getBoundingClientRect().height),
       [document.querySelector<HTMLElement>("[data-ouro-command-search] svg")!.getBoundingClientRect().width],
     ];
-    expect(sizes()).toEqual([[44], [44, 44, 44], [16]]);
+    expect(sizes()).toEqual([[44], [16]]);
     document.body.style.setProperty("--spacing", "0.2rem");
     try {
-      expect(sizes()).toEqual([[44], [44, 44, 44], [16]]);
+      expect(sizes()).toEqual([[44], [16]]);
     } finally {
       document.body.style.removeProperty("--spacing");
     }

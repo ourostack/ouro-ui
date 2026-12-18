@@ -269,8 +269,8 @@ function ChartRoom(): JSX.Element {
   const [line, setLine] = useState<CrewLine>(ROUTE.opening);
   // Whether the reader has planned the course (moved a port or picked the day): only then does the ship's log sail it.
   const [planned, setPlanned] = useState(false);
-  // The map, the total and the chart follow the controls a frame later: a press repaints its own
-  // control first (and the days beside the ports, which are cheap), then the drawing and the chart.
+  // The map, the total, the arrival dates and the chart follow the controls a frame later: a press
+  // repaints its own control first (Reorderable moves the row immediately), then the route updates.
   const shown = useDeferredValue(route);
   useEffect(() => store.set({ route: shown }), [store, shown]);
   useEffect(() => {
@@ -282,11 +282,13 @@ function ChartRoom(): JSX.Element {
 
   const reorder = (ids: string[]) => {
     const next = ids as PortId[];
-    setRoute(next);
-    setPlanned(true);
-    if (isShortest(next)) say(ROUTE.shortest);
-    else if (isBook(next)) say(ROUTE.book);
-    else say(ROUTE.longer(writeLeagues(routeLeagues(next) - SHORTEST)));
+    startTransition(() => {
+      setRoute(next);
+      setPlanned(true);
+      if (isShortest(next)) setLine(ROUTE.shortest);
+      else if (isBook(next)) setLine(ROUTE.book);
+      else setLine(ROUTE.longer(writeLeagues(routeLeagues(next) - SHORTEST)));
+    });
   };
   // A typed day that is not a date yet reports "": the plan keeps the last good day until it is one.
   const pickDay = useCallback(
@@ -311,7 +313,7 @@ function ChartRoom(): JSX.Element {
         </div>
         <div className="grid content-start gap-6">
           <Departure onPick={pickDay} />
-          <Total route={shown} last={writeDay(days.at(-1)!)} />
+          <Total route={shown} day={day} />
         </div>
       </div>
       <div className="grid gap-4 border-t border-border/70 py-4 sm:py-6">
@@ -337,8 +339,9 @@ const Departure = memo(function Departure({ onPick }: { onPick: (value: string) 
 });
 
 /** The leagues counter: the whole route, Conseil's best beside it, and the day the last port is reached. */
-function Total({ route, last }: { route: readonly PortId[]; last: string }): JSX.Element {
+const Total = memo(function Total({ route, day }: { route: readonly PortId[]; day: string }): JSX.Element {
   const leagues = routeLeagues(route);
+  const last = writeDay(arrivals(route, day).at(-1)!);
   return (
     <div className="grid gap-1" data-chapter-total="">
       <p className="site-eyebrow">{CHART_ROOM.total}</p>
@@ -350,7 +353,7 @@ function Total({ route, last }: { route: readonly PortId[]; last: string }): JSX
       </p>
     </div>
   );
-}
+});
 
 /** One of the chart's axis labels, where Chart put it, from the top left of the chart's box. */
 interface AxisLabel {
@@ -507,7 +510,7 @@ function Catalogue(): JSX.Element {
               key: "kind",
               header: CATALOGUE.kind,
               cell: (row) => (
-                <span className="inline-flex flex-wrap gap-1.5">
+                <span className="inline-flex flex-wrap gap-2">
                   <Badge tone="secondary" variant="soft">
                     {kindLabel(row.kind)}
                   </Badge>

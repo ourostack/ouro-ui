@@ -1069,11 +1069,11 @@ describe("Popover motion", () => {
     element.removeAttribute("data-ending-style");
   });
 
-  it("drops the scale under reduced motion and keeps the fade", async () => {
+  it("drops the scale under reduced motion and keeps the fade, over the fast duration", async () => {
     await commands.emulateMedia({ reducedMotion: "reduce" });
     const element = await openUncontrolled();
     expect(transitionOf(element, "transform")).toBeUndefined();
-    expect(transitionOf(element, "opacity")!.duration).not.toBe("0s");
+    expect(transitionOf(element, "opacity")!.duration).toBe(`${parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--ouro-duration-fast")) / 1000}s`);
     element.style.transition = "none";
     element.setAttribute("data-ending-style", "");
     expect(getComputedStyle(element).transform).toBe("none");
@@ -1569,6 +1569,74 @@ describe("Popover under forced colours", () => {
     } finally {
       await commands.emulateMedia({ forcedColors: "none" });
     }
+  });
+});
+
+describe("Popover glass", () => {
+  const open = async (props: { glass?: boolean; presentation?: "popover" | "sheet" } = {}) => {
+    await render(
+      <Popover title="Profile" trigger={<Button>Open</Button>} {...(props.glass === undefined ? {} : { glass: props.glass })} {...(props.presentation === undefined ? {} : { presentation: props.presentation })}>
+        <p>Details</p>
+      </Popover>,
+    );
+    await userEvent.click(trigger());
+    await settled();
+  };
+
+  it("draws a blurred, tinted surface with a shadow and is marked as glass", async () => {
+    await open({ glass: true });
+    const panel = popoverPopup()!;
+    const style = getComputedStyle(panel);
+    expect(panel.getAttribute("data-ouro-glass")).toBe("");
+    expect(style.backdropFilter).toMatch(/^blur\(/);
+    expect(style.backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
+    expect(style.boxShadow).not.toBe("none");
+  });
+
+  it("rounds its corners a step wider than the plain popover, as the theme's other glass panels do", async () => {
+    await open({ glass: true });
+    const glass = parseFloat(getComputedStyle(popoverPopup()!).borderTopLeftRadius);
+    await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+    for (const node of mounted) node.remove();
+    mounted = [];
+    await open();
+    expect(glass).toBeGreaterThan(parseFloat(getComputedStyle(popoverPopup()!).borderTopLeftRadius));
+  });
+
+  it("is a solid, unblurred surface without glass", async () => {
+    await open();
+    const panel = popoverPopup()!;
+    expect(panel.hasAttribute("data-ouro-glass")).toBe(false);
+    expect(getComputedStyle(panel).backdropFilter).toBe("none");
+  });
+
+  it("has a see-through fill where the plain popover's is opaque", async () => {
+    await open({ glass: true });
+    const glass = getComputedStyle(popoverPopup()!).backgroundColor;
+    await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+    for (const node of mounted) node.remove();
+    mounted = [];
+    await open();
+    const solid = getComputedStyle(popoverPopup()!).backgroundColor;
+    expect(glass).not.toBe(solid);
+  });
+
+  it("is solid with a defined edge under more contrast", async () => {
+    await commands.emulateMedia({ contrast: "more" } as never);
+    try {
+      await open({ glass: true });
+      expect(getComputedStyle(popoverPopup()!).backdropFilter).toBe("none");
+    } finally {
+      await commands.emulateMedia({ contrast: "no-preference" } as never);
+    }
+  });
+
+  it("keeps the bottom sheet solid", async () => {
+    await open({ glass: true, presentation: "sheet" });
+    const sheet = popup()!;
+    expect(sheet.getAttribute("data-ouro-presentation")).toBe("sheet");
+    expect(sheet.hasAttribute("data-ouro-glass")).toBe(false);
+    expect(getComputedStyle(sheet).backdropFilter).toBe("none");
   });
 });
 

@@ -5,7 +5,7 @@ import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { commands, page, server, userEvent } from "vitest/browser";
 import { Toaster, type ToasterProps } from "@/registry/ouro/components/ouro/toast/toaster";
-import { toast, type ToastOptions } from "@/registry/ouro/lib/ouro/toast";
+import { announceUpdated, toast, TOAST_PENDING_EVENT, type ToastOptions } from "@/registry/ouro/lib/ouro/toast";
 import { rubberband, springAt } from "@/registry/ouro/lib/ouro/spring";
 import { OuroProvider } from "@/registry/ouro/lib/ouro/ouro-provider";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
@@ -66,7 +66,44 @@ async function until<T>(read: () => T, expected: T) {
   const same = () => JSON.stringify(read()) === JSON.stringify(expected);
   const deadline = performance.now() + 10_000;
   while (!same() && performance.now() < deadline) await frame();
-  expect(read()).toEqual(expected);
+  expect(read(), same() ? undefined : toasterState()).toEqual(expected);
+}
+
+/**
+ * The focus events, presses and scrolls of the test so far, kept so a wait that fails can say what the page heard: a
+ * WebKit install run once left the stack under a Tab-focused control and never started a move (#5543).
+ */
+let heard: string[] = [];
+let heardFrom = 0;
+for (const type of ["focusin", "focusout", "keydown", "pointerdown", "scroll", "blur", "focus"]) {
+  window.addEventListener(
+    type,
+    (event) => {
+      const target = event.target instanceof Element ? (event.target.getAttribute("data-case") ?? event.target.tagName.toLowerCase()) : event.target === window ? "window" : "document";
+      // It reads no layout (not even scrollY), so it neither moves the timing it records nor counts in watchLayoutReads.
+      if (heard.length < 200) heard.push(`${Math.round(performance.now() - heardFrom)}ms ${type} ${target}`);
+    },
+    { capture: true, passive: true },
+  );
+}
+
+/** What a failing wait reports of the Toaster: its state attributes, where focus is and whether it shows, and what the page heard. */
+function toasterState(): string | undefined {
+  const bar = viewport();
+  if (!bar) return undefined;
+  const active = document.activeElement;
+  const box = (rect: DOMRect) => `${Math.round(rect.top)}..${Math.round(rect.bottom)}`;
+  const top = document
+    .elementsFromPoint(innerWidth / 2, 0)
+    .filter((node) => ["fixed", "sticky"].includes(getComputedStyle(node).position))
+    .map((node) => `${node.tagName.toLowerCase()}${node.getAttribute("data-ouro") ? `[${node.getAttribute("data-ouro")}]` : ""} ${box(node.getBoundingClientRect())}`);
+  return [
+    `edge=${bar.getAttribute("data-edge")} moved=${bar.getAttribute("data-ouro-toaster-moved")} fading=${bar.hasAttribute("data-ouro-toaster-fading")} opacity=${getComputedStyle(bar).opacity}`,
+    `focus on ${active?.getAttribute("data-case") ?? active?.tagName.toLowerCase()} ${active ? box(active.getBoundingClientRect()) : ""} focus-visible=${active?.matches(":focus-visible")} document has focus=${document.hasFocus()}`,
+    `window ${innerHeight}px scrolled ${Math.round(scrollY)}, toasts ${toasts().map((item) => box(item.getBoundingClientRect())).join(", ")}, viewport ${box(bar.getBoundingClientRect())}`,
+    `fixed or sticky at the top edge: ${top.join(", ") || "none"}`,
+    `heard: ${heard.join(" | ") || "nothing"}`,
+  ].join("\n");
 }
 
 /**
@@ -121,6 +158,8 @@ window.addEventListener("pointermove", (event) => (pointer = { x: event.clientX,
 
 let warn: ReturnType<typeof vi.spyOn>;
 beforeEach(async () => {
+  heard = [];
+  heardFrom = performance.now();
   // A pointer left where an earlier test pressed a toast would hover new ones and pause them.
   if (pointer.x > 8 || pointer.y > 8) await moveMouseAway();
   warn = vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -170,15 +209,42 @@ describe("Toaster", () => {
   it("reads its edge when a toast arrives, and not when the last one leaves", async () => {
     await render(<Toaster />);
     await show("Only", { duration: 0 });
+    // The arrival's own read comes on the next frame; let it pass before watching.
+    await new Promise((resolve) => requestAnimationFrame(resolve));
     const reads = watchLayoutReads();
     await act(async () => toast.dismiss());
     await gone("Only");
+    // A read the departure asked for would come on the next frame.
+    await new Promise((resolve) => requestAnimationFrame(resolve));
     reads.stop();
     expect(reads.reads.filter((read) => read.name === "getBoundingClientRect" && read.target === viewport())).toEqual([]);
     const arriving = watchLayoutReads();
     await show("Next", { duration: 0 });
+    await new Promise((resolve) => requestAnimationFrame(resolve));
     arriving.stop();
     expect(arriving.reads.some((read) => read.name === "getBoundingClientRect" && read.target === viewport())).toBe(true);
+  });
+
+  it("reads no layout in the commit that brings a toast or changes its classes, only on the next frame", async () => {
+    await render(<Toaster />);
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    const reads = watchLayoutReads();
+    flushSync(() => {
+      toast("Sync", { duration: 0 });
+    });
+    reads.stop();
+    expect(reads.reads.filter((read) => read.name === "getBoundingClientRect" && read.target === viewport())).toEqual([]);
+    const classes = watchLayoutReads();
+    flushSync(() => roots.at(-1)!.render(<Toaster className="top-4 bottom-auto" />));
+    classes.stop();
+    expect(classes.reads.filter((read) => read.name === "getBoundingClientRect" && read.target === viewport())).toEqual([]);
+    const frame = watchLayoutReads();
+    flushSync(() => roots.at(-1)!.render(<Toaster className="top-2 bottom-auto" />));
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    frame.stop();
+    // The arrival and both class changes asked before the frame; the page is read once.
+    expect(frame.reads.filter((read) => read.name === "getBoundingClientRect" && read.target === viewport())).toHaveLength(1);
+    await until(() => viewport()!.getAttribute("data-edge"), "top");
   });
 
   it("hangs from the top and unfurls downward when its layout classes put it at the top", async () => {
@@ -215,20 +281,20 @@ describe("Toaster", () => {
     expect(box("Older").top).toBeGreaterThanOrEqual(box("Newer").bottom);
     // Layout classes that move it to the bottom read the edge again, with no resize.
     await act(async () => roots.at(-1)!.render(<Toaster className="bottom-4" />));
-    expect(viewport()!.getAttribute("data-edge")).toBe("bottom");
+    await until(() => viewport()!.getAttribute("data-edge"), "bottom");
     await act(async () => roots.at(-1)!.render(<Toaster className="top-4 bottom-auto" />));
-    expect(viewport()!.getAttribute("data-edge")).toBe("top");
+    await until(() => viewport()!.getAttribute("data-edge"), "top");
     // A toast arriving reads the edge again, after the app's own CSS moved the toaster with no resize.
     await act(async () => toast.dismiss());
     await gone("Older");
     await gone("Newer");
     await act(async () => roots.at(-1)!.render(<Toaster />));
-    expect(viewport()!.getAttribute("data-edge")).toBe("bottom");
+    await until(() => viewport()!.getAttribute("data-edge"), "bottom");
     const sheet = document.head.appendChild(document.createElement("style"));
     sheet.textContent = '[data-ouro="toaster"] { top: 72px !important; bottom: auto !important; }';
     try {
       await show("Moved", { duration: 0 });
-      expect(viewport()!.getAttribute("data-edge")).toBe("top");
+      await until(() => viewport()!.getAttribute("data-edge"), "top");
     } finally {
       sheet.remove();
     }
@@ -244,14 +310,63 @@ describe("Toaster", () => {
     expect(viewport()!.getAttribute("data-edge")).toBe("bottom");
     // A bottom toaster `avoid` lifted past the middle (an inline bottom) stays at the bottom.
     viewport()!.style.bottom = `${window.innerHeight / 2 + 40}px`;
+    const synchronous = vi.spyOn(viewport()!, "getBoundingClientRect");
     window.dispatchEvent(new Event("resize"));
+    expect(synchronous).not.toHaveBeenCalled();
+    synchronous.mockRestore();
+    await new Promise((resolve) => requestAnimationFrame(resolve));
     expect(viewport()!.getAttribute("data-edge")).toBe("bottom");
     viewport()!.style.bottom = "";
     await act(async () => roots.at(-1)!.render(<Toaster className="top-4 bottom-auto" />));
     // A resize reads the edge again: a viewport whose top edge is at the middle counts as the bottom.
     viewport()!.style.top = "50vh";
     window.dispatchEvent(new Event("resize"));
+    await new Promise((resolve) => requestAnimationFrame(resolve));
     expect(viewport()!.getAttribute("data-edge")).toBe("bottom");
+  });
+
+  it("defers ResizeObserver edge reads to the next animation frame and cancels them on unmount", async () => {
+    const OrigRO = window.ResizeObserver;
+    const observers: { cb: ResizeObserverCallback; targets: Element[] }[] = [];
+    vi.stubGlobal(
+      "ResizeObserver",
+      function WrappedRO(cb: ResizeObserverCallback) {
+        const rec = { cb, targets: [] as Element[] };
+        observers.push(rec);
+        const ro = new OrigRO(cb);
+        const observe = ro.observe.bind(ro);
+        ro.observe = (target: Element, options?: ResizeObserverOptions) => {
+          rec.targets.push(target);
+          return observe(target, options);
+        };
+        return ro;
+      } as unknown as typeof ResizeObserver,
+    );
+    try {
+      const { unmount } = await render(<Toaster />);
+      held?.release();
+      held = undefined;
+      const bar = viewport()!;
+      const vpObserver = observers.find((o) => o.targets.includes(bar));
+      expect(vpObserver).toBeDefined();
+      bar.removeAttribute("data-edge");
+      const reads = vi.spyOn(bar, "getBoundingClientRect");
+      // Invoking the observer callback must not read layout or write data-edge synchronously mid-delivery.
+      vpObserver!.cb([{ target: bar } as unknown as ResizeObserverEntry], {} as ResizeObserver);
+      expect(reads).not.toHaveBeenCalled();
+      expect(bar.getAttribute("data-edge")).toBeNull();
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      expect(reads).toHaveBeenCalledTimes(1);
+      expect(bar.getAttribute("data-edge")).toBe("bottom");
+      // Unmounting while a deferred edge read is queued cancels it without reading the detached viewport.
+      vpObserver!.cb([{ target: bar } as unknown as ResizeObserverEntry], {} as ResizeObserver);
+      await unmount();
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      expect(reads).toHaveBeenCalledTimes(1);
+      reads.mockRestore();
+    } finally {
+      vi.stubGlobal("ResizeObserver", OrigRO);
+    }
   });
 
   // Prospective cast lets the RED browser run reach unchanged pre-className runtime.
@@ -768,6 +883,31 @@ describe("toast()", () => {
     await gone("Plain");
     await advance(60_000);
     expect(showing("Recipe deleted")).toBe(true);
+  });
+
+  it("confirms an update with a toast whose What's new action opens the release", async () => {
+    await render(<Toaster />);
+    fakeClock();
+    const open = vi.fn();
+    await act(async () => void announceUpdated({ appName: "Tandem", version: "1.4", onOpenRelease: open }));
+    await until(() => showing("Tandem updated to 1.4"), true);
+    const action = toastNamed("Tandem updated to 1.4")!.querySelector<HTMLButtonElement>('[data-ouro-part="action"]')!;
+    expect(action.textContent).toBe("What's new");
+    await act(async () => action.click());
+    expect(open).toHaveBeenCalledOnce();
+  });
+
+  it("confirms an update with a toast that has no action and goes by itself after 5 seconds", async () => {
+    await render(<Toaster />);
+    fakeClock();
+    await act(async () => void announceUpdated({ appName: "Tandem", version: "1.5" }));
+    await advance(150);
+    expect(showing("Tandem updated to 1.5")).toBe(true);
+    expect(toastNamed("Tandem updated to 1.5")!.querySelector('[data-ouro-part="action"]')).toBeNull();
+    await advance(4849);
+    expect(showing("Tandem updated to 1.5")).toBe(true);
+    await advance(1);
+    expect(toastNamed("Tandem updated to 1.5")!.hasAttribute("data-ending-style")).toBe(true);
   });
 
   it("warns for a negative or NaN duration and uses the default", async () => {
@@ -1303,6 +1443,41 @@ describe("toast()", () => {
     await render(<Toaster />);
     await act(async () => {});
     expect(toastNamed("Dropped")).toBeUndefined();
+  });
+
+  it("tells the window when a toast waits for a Toaster, so an app can load one, and stops saying so once none waits", async () => {
+    const heard = vi.fn();
+    window.addEventListener(TOAST_PENDING_EVENT, heard);
+    onTestFinished(() => window.removeEventListener(TOAST_PENDING_EVENT, heard));
+    const flag = () => (window as unknown as { __ouroToastPending?: boolean }).__ouroToastPending;
+    expect(flag()).toBeUndefined();
+    toast("Waiting", { duration: 0 });
+    expect(heard).toHaveBeenCalledTimes(1);
+    expect(flag()).toBe(true);
+    toast.dismiss();
+    expect(flag()).toBeUndefined();
+    toast("Waiting again", { duration: 0 });
+    expect(flag()).toBe(true);
+    await render(<Toaster />);
+    expect(flag()).toBeUndefined();
+    toast.dismiss();
+    await act(async () => {});
+    toast("Shown", { duration: 0 });
+    expect(heard).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps saying a toast waits while others still wait, and names its event ouro:toast-pending", async () => {
+    const heard = vi.fn();
+    window.addEventListener("ouro:toast-pending", heard);
+    onTestFinished(() => window.removeEventListener("ouro:toast-pending", heard));
+    const flag = () => (window as unknown as { __ouroToastPending?: boolean }).__ouroToastPending;
+    toast("First", { id: "first", duration: 0 });
+    toast("Second", { id: "second", duration: 0 });
+    expect(heard).toHaveBeenCalledTimes(2);
+    toast.dismiss("first");
+    expect(flag()).toBe(true);
+    toast.dismiss("second");
+    expect(flag()).toBeUndefined();
   });
 
   it("warns when no Toaster mounts", async () => {
@@ -1931,9 +2106,15 @@ describe("Toaster avoid", () => {
   it("covers the same control without avoid, as it always has", async () => {
     await page.viewport(1280, 800);
     const join = corner("right");
+    // Without avoid, the selector does not include literal "undefined" (a valid CSS tag selector).
+    const undef = document.createElement("undefined");
+    undef.style.cssText = "position: fixed; bottom: 16px; right: 16px; width: 140px; height: 44px; z-index: 0";
+    document.body.append(undef);
+    mounted.push(undef);
     await render(<Toaster />);
     const item = await show("Recording saved", { duration: Infinity });
     expect(overlaps(item.getBoundingClientRect(), join.getBoundingClientRect())).toBe(true);
+    expect(overlaps(item.getBoundingClientRect(), undef.getBoundingClientRect())).toBe(true);
   });
 
   it("stays where it is for a matched control away from its column or in the window's top half", async () => {
@@ -1965,6 +2146,14 @@ describe("Toaster avoid", () => {
     expect(overlaps(item.getBoundingClientRect(), join.getBoundingClientRect())).toBe(true);
     await act(async () => root.render(<Toaster avoid="[data-call]" />));
     await until(() => above(item, join), 8);
+  });
+
+  it("attaches no body MutationObserver while no toasts are showing, and starts watching once one arrives", async () => {
+    const observed = vi.spyOn(MutationObserver.prototype, "observe");
+    await render(<Toaster avoid="[data-keep-clear]" />);
+    expect(observed.mock.calls.filter(([target]) => target === document.body)).toEqual([]);
+    await show("Recording saved", { duration: Infinity });
+    expect(observed.mock.calls.filter(([target]) => target === document.body).length).toBeGreaterThan(0);
   });
 
   it("lets go of the page and the window when avoid goes", async () => {
@@ -2263,10 +2452,10 @@ describe("keyboard focus under the stack", () => {
       const boxes = stack();
       const animations = bar.getAnimations({ subtree: true }).map((animation) => `${(animation as CSSTransition).transitionProperty ?? (animation as CSSAnimation).animationName} ${animation.playState}`);
       const state = `Focus on ${focused()} (focus-visible ${document.activeElement?.matches(":focus-visible")}), Before at ${Math.round(box.top)} to ${Math.round(box.bottom)}, the stack at ${Math.round(Math.min(...boxes.map((item) => item.top)))} to ${Math.round(Math.max(...boxes.map((item) => item.bottom)))}, scrolled ${Math.round(scrollY)}, the viewport ${marks.join(" ")}, opacity ${getComputedStyle(bar).opacity}, animations ${animations.join("; ") || "none"}`;
-      // Whether the keeper missed the focus or saw it and kept the stack (#1764): told the focus came again, does it move?
+      // Whether the keeper missed the focus or saw it and kept the stack (#1764): told the focus came again, does it start moving?
       caseOf("before").dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
-      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-      throw new Error(`${error.message}. ${state}. Told the focus again, the stack is ${moved() ?? "back at the bottom"}`, { cause: error });
+      await frames(3);
+      throw new Error(`${error.message}. ${state}. Told the focus again, fading is ${bar.hasAttribute("data-ouro-toaster-fading")} and the stack is ${moved() ?? "back at the bottom"}`, { cause: error });
     });
     await pressTab();
     await pressTab();
@@ -2285,7 +2474,12 @@ describe("keyboard focus under the stack", () => {
     caseOf("before").focus();
     await pressTab();
     await pressTab();
-    await until(moved, "top");
+    // It never moved in a WebKit run (ourostack/ouro-ui#5543), so a failure says where the move stopped.
+    await until(moved, "top").catch((error: Error) => {
+      const bar = viewport()!;
+      const animations = bar.getAnimations({ subtree: true }).map((animation) => `${(animation as CSSTransition).transitionProperty ?? (animation as CSSAnimation).animationName} ${animation.playState}`);
+      throw new Error(`${error.message}. Focus on ${focused()} (focus-visible ${document.activeElement?.matches(":focus-visible")}), fading ${bar.hasAttribute("data-ouro-toaster-fading")}, edge ${bar.getAttribute("data-edge")}, scrolled ${Math.round(scrollY)}, fake timers pending ${vi.getTimerCount()}, animations ${animations.join("; ") || "none"}`, { cause: error });
+    });
     await advance(600);
     await frames();
     expect(moved()).toBe("top");

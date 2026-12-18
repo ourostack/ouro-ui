@@ -83,7 +83,7 @@ function submitted(form: HTMLFormElement): Record<string, FormDataEntryValue> {
 
 describe("DatePicker", () => {
   it.each(["ltr", "rtl"] as const)("keeps its hovered and focused calendar button clear of the field frame (%s)", async (direction) => {
-    const { host } = await render(<DatePicker label="Delivery date" name="delivery" />);
+    const { host, input } = await render(<DatePicker label="Delivery date" name="delivery" />);
     host.setAttribute("dir", direction);
     host.style.setProperty("--ouro-gap-min", "12px");
     const frame = host.querySelector<HTMLElement>("[data-ouro-input-group]")!;
@@ -98,7 +98,9 @@ describe("DatePicker", () => {
     };
     await userEvent.hover(button);
     expect(clearance()).toBeGreaterThanOrEqual(11.9);
-    await act(async () => button.focus({ preventScroll: true, focusVisible: true } as FocusOptions));
+    input.focus();
+    await pressTab();
+    expect(document.activeElement).toBe(button);
     expect(button.matches(":focus-visible")).toBe(true);
     expect(clearance()).toBeGreaterThanOrEqual(11.9);
     const box = frame.getBoundingClientRect();
@@ -362,6 +364,19 @@ describe("DatePicker", () => {
     await act(async () => other.reset());
     expect(input.value).toBe("10/11/2026");
     expect(submitted(host.querySelector("form")!).date).toBe("2026-10-11");
+  });
+
+  it("reuses the cached Intl.DateTimeFormat per locale across repeated formatDateInput calls", () => {
+    const spy = vi.spyOn(Intl, "DateTimeFormat");
+    try {
+      expect(formatDateInput("2026-10-11", "sv-SE")).toBe("2026-10-11");
+      expect(formatDateInput("2026-10-12", "sv-SE")).toBe("2026-10-12");
+      expect(spy).toHaveBeenCalledTimes(1);
+      expect(formatDateInput("2026-10-11", "fr-CA")).toBe("2026-10-11");
+      expect(spy).toHaveBeenCalledTimes(2);
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   describe("the calendar popover", () => {

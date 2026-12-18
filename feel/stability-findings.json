@@ -1,0 +1,698 @@
+{
+  "a2ui-surface": {
+    "restingOffPixelElements": {
+      "count": 56,
+      "example": "webkit a2ui-surface/RecipeCard boot: div#root:0>div:0>div:0>div[a2ui-surface]:0>div[card]:0 bottom-border-off-physical-pixel"
+    }
+  },
+  "agent-handoff": {
+    "restingOffPixelElements": {
+      "count": 2,
+      "example": "webkit agent-handoff/InContext boot: div#root:0>div:0>div:0>div[agent-handoff]:2>div:0>p#_r_0_:0 text-baseline-0-off-physical-pixel"
+    }
+  },
+  "agent-presence": {
+    "restingOffPixelElements": {
+      "count": 24,
+      "example": "webkit agent-presence/Unread boot: div#root:0>div:0>div:0>div:0>div:0>span:0 text-baseline-0-off-physical-pixel"
+    }
+  },
+  "app-window": {
+    "restingOffPixelElements": {
+      "count": 12,
+      "example": "webkit app-window/InContext boot: div#root:0>div:0>div:0>div[app-window]:0>div:0>span:0 text-baseline-0-off-physical-pixel"
+    },
+    "panelToggleGeometryJumps": {
+      "count": 24,
+      "example": "webkit app-window/InContext panel-toggle: div#root:0 bounding-box"
+    }
+  },
+  "attachment": {
+    "restingOffPixelElements": {
+      "count": 4,
+      "example": "webkit attachment/Preview boot: div#root:0>div:0>div:0>div[attachment]:0>span:0>span:1>span:0 text-baseline-0-off-physical-pixel"
+    }
+  },
+  "attention-card": {
+    "restingOffPixelElements": {
+      "count": 6,
+      "example": "webkit attention-card/Actions boot: div#root:0>div:0>div:0>article[attention-card]:0>button:1>span:1>span:0 text-baseline-0-off-physical-pixel"
+    }
+  },
+  "auth-layout": {
+    "restingOffPixelElements": {
+      "count": 10,
+      "example": "webkit auth-layout/InContext boot: div#root:0>div:0>main[auth-layout]:0>div[card]:0>div:0>div:0>form[form]:1>div[text-field]:0>div:0>label#_r_18_-label:0 text-baseline-0-off-physical-pixel"
+    }
+  },
+  "autocomplete": {
+    "restingOffPixelElements": {
+      "count": 6,
+      "example": "webkit autocomplete/Composer boot: div#root:0>div:0>div:0 bottom-border-off-physical-pixel"
+    }
+  },
+  "avatar": {
+    "restingOffPixelElements": {
+      "count": 38,
+      "example": "webkit avatar/Shapes boot: div#root:0>div:0>div:0>div:0>span[avatar]:1 top-ring-off-physical-pixel"
+    }
+  },
+  "badge": {
+    "panelToggleGeometryJumps": {
+      "count": 24,
+      "example": "webkit badge/Filters panel-toggle: div#root:0>div:0>div:0>div:0>button[badge:root]:0 bounding-box"
+    },
+    "restingOffPixelElements": {
+      "count": 1,
+      "example": "chromium badge/Playground boot: div#root:0>div:0>span[badge]:0 text-baseline-0-off-physical-pixel"
+    }
+  },
+  "card": {
+    "restingOffPixelElements": {
+      "count": 58,
+      "example": "webkit card/InContext boot: div#root:0>div:0>div:0>ul:1>li[card]:0 bottom-border-off-physical-pixel"
+    }
+  },
+  "chart": {
+    "restingOffPixelElements": {
+      "count": 275,
+      "example": "webkit chart/Areas boot: div#root:0>div:0>div:0 bottom-border-off-physical-pixel"
+    }
+  },
+  "checkbox": {
+    "restingOffPixelElements": {
+      "count": 13,
+      "example": "webkit checkbox/Indeterminate boot: div#root:0>div:0>div:0>div:0>div[checkbox]:0>div:2>label#_r_4r_-label:0 text-baseline-0-off-physical-pixel"
+    }
+  },
+  "checkbox-group": {
+    "restingOffPixelElements": {
+      "count": 20,
+      "example": "webkit checkbox-group/States boot: div#root:0>div:0>div:0>div[checkbox-group]:0>div:0>span#_r_4s_-label:0 text-baseline-0-off-physical-pixel"
+    }
+  },
+  "choice-card": {
+    "restingOffPixelElements": {
+      "count": 53,
+      "example": "webkit choice-card/InContext boot: div#root:0>div:0>fieldset[choice-card]:0>legend:0>span#_r_a1_-legend:0 text-baseline-0-off-physical-pixel"
+    }
+  },
+  "color-field": {
+    "restingOffPixelElements": {
+      "count": 5,
+      "example": "webkit color-field/Controlled boot: div#root:0>div:0>div:0>div[color-field]:0>div:0>label#_r_a9_-label:0 text-baseline-0-off-physical-pixel"
+    }
+  },
+  "combobox": {
+    "restingOffPixelElements": {
+      "count": 47,
+      "example": "webkit combobox/PhoneCapsules boot: div#root:0>div:0>div:0>div:0>div[combobox]:0>div:0>label#_r_bu_-label:0 text-baseline-0-off-physical-pixel"
+    }
+  },
+  "command": {
+    "restingOffPixelElements": {
+      "count": 125,
+      "example": "webkit command/Recents panel-toggle: div#_r_hs_[dialog-portal]:1>div[dialog-viewport]:2>div#_r_hr_[dialog]:1>div[command]:1>div:2>div#_r_hv_:1>div:0>div#base-ui-_r_hu_-0:1>kbd[kbd]:1 top-border-off-physical-pixel"
+    }
+  },
+  "composed-surface": {
+    "restingOffPixelElements": {
+      "count": 42,
+      "example": "webkit composed-surface/Fields boot: div#root:0>div:0>div:0>div[composed-surface]:0>div[card]:0>div:0>div[stack]:0>div[number-field]:1>div:0>span:0>div:0>label#_r_n5_-label:0 text-baseline-0-off-physical-pixel"
+    }
+  },
+  "composer": {
+    "restingOffPixelElements": {
+      "count": 44,
+      "example": "webkit composer/Basic boot: div#root:0>div:0>div:0>div[composer]:0>div:0>div:0>div[text-area]:0>div:0>label#_r_i6_-label:0 text-baseline-0-off-physical-pixel"
+    },
+    "bootGeometryJumps": {
+      "count": 26,
+      "example": "webkit composer/RichPictures boot: div#root:0 bounding-box"
+    },
+    "panelToggleGeometryJumps": {
+      "count": 130,
+      "example": "chromium composer/BehindBackdrop panel-toggle: div#root:0>div:0>div:0>div:0>div:0>div[composer]:0>div:0>div:0 bounding-box"
+    },
+    "splitContainerMotion": {
+      "count": 4,
+      "example": "webkit composer/Resizable split: div#root:0>div:0>div:0>div[composer]:0 bounding-box"
+    },
+    "splitContentMotion": {
+      "count": 4,
+      "example": "webkit composer/Resizable split: div#root:0>div:0>div:0>div[composer]:0>div:0>div:1>div[text-area]:0>textarea#base-ui-_r_em_:1 bounding-box"
+    }
+  },
+  "conversation-find": {
+    "restingOffPixelElements": {
+      "count": 63,
+      "example": "webkit conversation-find/LongConversation boot: div#root:0>div:0>div:0>div[conversation-find]:0>div[text-field]:0>div:0>label#_r_jb_-label:0 text-baseline-0-off-physical-pixel"
+    },
+    "bootGeometryJumps": {
+      "count": 33,
+      "example": "chromium conversation-find/LongConversation boot: div#root:0>div:0>div:0>div[message-list]:1>div:0>div:0>div:1 bounding-box"
+    }
+  },
+  "conversation-list": {
+    "restingOffPixelElements": {
+      "count": 6,
+      "example": "webkit conversation-list/EmojiInTitles boot: div#root:0>div:0>div:0>div[conversation-list]:0>ul:0>li:0>button:0>span#_r_tv_:1>span:0>span:0>span:0>span:0>span[emoji-text]:0 text-baseline-0-off-physical-pixel"
+    },
+    "panelToggleGeometryJumps": {
+      "count": 764,
+      "example": "webkit conversation-list/Sections panel-toggle: div#root:0 bounding-box"
+    }
+  },
+  "copy-button": {
+    "restingOffPixelElements": {
+      "count": 1,
+      "example": "webkit copy-button/InContext boot: div#root:0>div:0>div:0>div:0>span[text]:0>code:0 text-baseline-0-off-physical-pixel"
+    }
+  },
+  "cover": {
+    "restingOffPixelElements": {
+      "count": 10,
+      "example": "webkit cover/Hero boot: div#root:0>div:0>div:0>div[cover]:0>span:0 text-baseline-0-off-physical-pixel"
+    }
+  },
+  "date-picker": {
+    "restingOffPixelElements": {
+      "count": 12,
+      "example": "webkit date-picker/Controlled boot: div#root:0>div:0>div:0>div[date-picker]:0>div:0>label#_r_3l_-label:0 text-baseline-0-off-physical-pixel"
+    }
+  },
+  "description-list": {
+    "restingOffPixelElements": {
+      "count": 1,
+      "example": "webkit description-list/InContext boot: div#root:0>div:0>div:0>dl[description-list]:0>dd:7>a[link:root]:0 text-baseline-0-off-physical-pixel"
+    }
+  },
+  "dialog": {
+    "restingOffPixelElements": {
+      "count": 48,
+      "example": "webkit dialog/WideTable panel-toggle: div#_r_i8_[dialog-portal]:1>div[dialog-viewport]:2>div#_r_i7_[dialog]:1 top-ring-off-physical-pixel"
+    }
+  },
+  "edit-sheet": {
+    "restingOffPixelElements": {
+      "count": 9,
+      "example": "webkit edit-sheet/DiscardPrompt panel-toggle: div#_r_147_[dialog-portal]:1>div[dialog-viewport]:2>div#_r_146_[dialog]:1>div:1>div:0>form#_r_144_[form]:0>div[text-field]:0>div:0>label#_r_14a_-label:0 text-baseline-0-off-physical-pixel"
+    }
+  },
+  "emoji": {
+    "restingOffPixelElements": {
+      "count": 2,
+      "example": "webkit emoji/InMessages boot: div#root:0>div:0>div:0>div:0>span[emoji-text]:0 text-baseline-0-off-physical-pixel"
+    }
+  },
+  "emoji-picker": {
+    "panelToggleGeometryJumps": {
+      "count": 133,
+      "example": "webkit emoji-picker/ImageCatalogue panel-toggle: div#_r_jk_[popover-portal]:1>div[popover-positioner]:1>div#_r_jj_[popover]:1 bounding-box"
+    },
+    "subpixelShifts": {
+      "count": 41,
+      "example": "webkit emoji-picker/ImageCatalogue panel-toggle: div#_r_jk_[popover-portal]:1>div[popover-positioner]:1>div#_r_jj_[popover]:1 bounding-box"
+    }
+  },
+  "family-bar": {
+    "restingOffPixelElements": {
+      "count": 8,
+      "example": "webkit family-bar/InContext boot: div#root:0>div:0>div:0>header[navbar]:1>div:1>p[text]:0>strong:0 text-baseline-0-off-physical-pixel"
+    }
+  },
+  "field": {
+    "restingOffPixelElements": {
+      "count": 10,
+      "example": "webkit field/OtherElement boot: div#root:0>div:0>div:0>div[field]:0>div:0>label#_r_12b_-label:0 text-baseline-0-off-physical-pixel"
+    }
+  },
+  "fieldset": {
+    "restingOffPixelElements": {
+      "count": 9,
+      "example": "webkit fieldset/Address boot: div#root:0>div:0>div:0>fieldset[fieldset]:0>div[field]:1>div:0>label#_r_130_-label:0 text-baseline-0-off-physical-pixel"
+    }
+  },
+  "file-field": {
+    "restingOffPixelElements": {
+      "count": 8,
+      "example": "webkit file-field/Limits boot: div#root:0>div:0>div:0>div[file-field]:0>div:0>label#_r_12o_-label:0 text-baseline-0-off-physical-pixel"
+    }
+  },
+  "form": {
+    "restingOffPixelElements": {
+      "count": 12,
+      "example": "webkit form/ServerErrors boot: div#root:0>div:0>div:0>form[form]:0>div[text-field]:0>div:0>label#_r_lj_-label:0 text-baseline-0-off-physical-pixel"
+    }
+  },
+  "freshness": {
+    "restingOffPixelElements": {
+      "count": 3,
+      "example": "webkit freshness/Playground boot: div#root:0>div:0>span[freshness]:0>span:0 text-baseline-0-off-physical-pixel"
+    }
+  },
+  "hero": {
+    "restingOffPixelElements": {
+      "count": 4,
+      "example": "webkit hero/FullWidth boot: div#root:0>div:0>div:0>p:1 text-baseline-0-off-physical-pixel"
+    }
+  },
+  "image-field": {
+    "capsuleOverflows": {
+      "count": 1,
+      "example": "webkit image-field/InContext boot: div#root:0>div:0>div[image-field]:0>div:1 vertical-overflow"
+    },
+    "restingOffPixelElements": {
+      "count": 3,
+      "example": "webkit image-field/InContext boot: div#root:0>div:0>div[image-field]:0>div:0>span:0>span#_r_161_-label:0 text-baseline-0-off-physical-pixel"
+    }
+  },
+  "inspector": {
+    "restingOffPixelElements": {
+      "count": 3,
+      "example": "webkit inspector/InContext boot: div#root:0>div:0>div:0>div[switch]:0>div:2>label#_r_ob_-label:0 text-baseline-0-off-physical-pixel"
+    }
+  },
+  "kbd": {
+    "restingOffPixelElements": {
+      "count": 30,
+      "example": "webkit kbd/InContext boot: div#root:0>div:0>div:0>p[text]:0>kbd[kbd]:0 top-border-off-physical-pixel"
+    }
+  },
+  "level-meter": {
+    "restingOffPixelElements": {
+      "count": 6,
+      "example": "webkit level-meter/Live boot: div#root:0>div:0>div:0>div:1>div[level-meter]:1>span:1>span:0 top-border-off-physical-pixel"
+    }
+  },
+  "lightbox": {
+    "restingOffPixelElements": {
+      "count": 282,
+      "example": "webkit lightbox/LoopWithOriginals boot: div#root:0>div:0>div:0 bottom-border-off-physical-pixel"
+    },
+    "panelToggleGeometryJumps": {
+      "count": 2,
+      "example": "webkit lightbox/Zoomed panel-toggle: div#_r_oi_[dialog-portal]:1>div[dialog-viewport]:2>div#_r_oh_[dialog]:1>div:0>button[button:zoom]:2>span:1>svg:0>path:1 bounding-box"
+    }
+  },
+  "link": {
+    "restingOffPixelElements": {
+      "count": 1,
+      "example": "webkit link/InContext boot: div#root:0>div:0>div:0>p[text]:2>a[link:root]:0>span:0 text-baseline-0-off-physical-pixel"
+    }
+  },
+  "live-captions": {
+    "restingOffPixelElements": {
+      "count": 42,
+      "example": "webkit live-captions/States boot: div#root:0>div:0>div:0>div:0>div[live-captions]:1>div:1>div:0>p:0>span:0 text-baseline-0-off-physical-pixel"
+    },
+    "bootGeometryJumps": {
+      "count": 2,
+      "example": "webkit live-captions/Live boot: div#root:0>div:0>div:0>div[live-captions]:1>div:1>div:0>p:0>span:2 bounding-box"
+    }
+  },
+  "local-date": {
+    "restingOffPixelElements": {
+      "count": 2,
+      "example": "webkit local-date/InContext boot: div#root:0>div:0>div:0>p[text]:1>time[local-date]:0 text-baseline-0-off-physical-pixel"
+    }
+  },
+  "markdown": {
+    "restingOffPixelElements": {
+      "count": 107,
+      "example": "webkit markdown/Playground boot: div#root:0>div:0>div:0>div[markdown]:0>h3[heading]:0 text-baseline-0-off-physical-pixel"
+    },
+    "bootGeometryJumps": {
+      "count": 32,
+      "example": "webkit markdown/Streaming boot: div#root:0 bounding-box"
+    },
+    "panelToggleGeometryJumps": {
+      "count": 60,
+      "example": "webkit markdown/Streaming panel-toggle: div#root:0 bounding-box"
+    }
+  },
+  "media-tile": {
+    "restingOffPixelElements": {
+      "count": 59,
+      "example": "webkit media-tile/Playground boot: div#root:0>div:0>div:0>div[media-tile]:0>div:1>span:0 text-baseline-0-off-physical-pixel"
+    }
+  },
+  "message": {
+    "restingOffPixelElements": {
+      "count": 735,
+      "example": "webkit message/ChatLeaving boot: div#root:0>div:0>div:0>div[message-list]:0>div:0>div:0>div:1>div:0>article[message:item]:0>div:1>span:0>span#_r_1n2_:0 text-baseline-0-off-physical-pixel"
+    },
+    "panelToggleGeometryJumps": {
+      "count": 22,
+      "example": "webkit message/ChatTimes panel-toggle: div#root:0>div:0>div:0>div:1>div[message-list]:0>div:0>div:0>div:1>div:2>article[message:item]:0>div:1>div:2 bounding-box"
+    }
+  },
+  "message-list": {
+    "restingOffPixelElements": {
+      "count": 814,
+      "example": "webkit message-list/ActionsMenu boot: div#root:0>div:0>div:0>div[message-list]:0>div:0>div:0>div:1>div:1>article#post-25[message:item]:0>div:1>span:0>span#_r_19s_:0 text-baseline-0-off-physical-pixel"
+    },
+    "bootGeometryJumps": {
+      "count": 121,
+      "example": "chromium message-list/ActionsMenu boot: div#root:0>div:0>div:0>div[message-list]:0>div:0>div:0>div:1>div:0 bounding-box"
+    }
+  },
+  "native-select": {
+    "restingOffPixelElements": {
+      "count": 5,
+      "example": "webkit native-select/Playground boot: div#root:0>div:0>div[native-select]:0>div:0>label#_r_1mq_-label:0 text-baseline-0-off-physical-pixel"
+    }
+  },
+  "navbar": {
+    "restingOffPixelElements": {
+      "count": 24,
+      "example": "webkit navbar/Groups boot: div#root:0>div:0>header[navbar]:0>div:1>nav[navigation-menu]:0>ul:0>li:0>button:0 text-baseline-0-off-physical-pixel"
+    },
+    "panelToggleGeometryJumps": {
+      "count": 15,
+      "example": "chromium navbar/Groups panel-toggle: div#_r_1rr_[navigation-menu-portal]:1>div:0>nav#base-ui-_r_1rt_[navigation-menu-popup]:0 bounding-box"
+    }
+  },
+  "navigation-menu": {
+    "panelToggleGeometryJumps": {
+      "count": 107,
+      "example": "webkit navigation-menu/Featured panel-toggle: div#_r_1e7_[navigation-menu-portal]:1>div:0>nav#base-ui-_r_1e9_[navigation-menu-popup]:0 bounding-box"
+    }
+  },
+  "number-field": {
+    "restingOffPixelElements": {
+      "count": 55,
+      "example": "webkit number-field/Playground boot: div#root:0>div:0>div[number-field]:0>div:0>span:0>div:0>label#_r_1s1_-label:0 text-baseline-0-off-physical-pixel"
+    }
+  },
+  "otp-field": {
+    "restingOffPixelElements": {
+      "count": 6,
+      "example": "webkit otp-field/Playground boot: div#root:0>div:0>div[otp-field]:0>div:0>label#_r_1c0_-label:0 text-baseline-0-off-physical-pixel"
+    }
+  },
+  "ouro-mcp-app": {
+    "restingOffPixelElements": {
+      "count": 32,
+      "example": "webkit ouro-mcp-app/InHostTree boot: div#root:0>div:0>div:0>div[ouro-mcp-app]:0>div[composed-surface]:0>div[card]:0 bottom-border-off-physical-pixel"
+    }
+  },
+  "page-header": {
+    "restingOffPixelElements": {
+      "count": 6,
+      "example": "chromium page-header/InContext boot: div#root:0>div:0>div:0>div[page-header]:0 bottom-border-off-physical-pixel"
+    }
+  },
+  "porthole": {
+    "restingOffPixelElements": {
+      "count": 38,
+      "example": "webkit porthole/Live boot: div#root:0>div:0>div:0>div[switch]:1>button#base-ui-_r_1tp_:0 top-border-off-physical-pixel"
+    }
+  },
+  "queue-dock": {
+    "restingOffPixelElements": {
+      "count": 27,
+      "example": "webkit queue-dock/InAConversation boot: div#root:0>div:0>div:0>section[queue-dock]:1 top-border-off-physical-pixel"
+    }
+  },
+  "radio-group": {
+    "restingOffPixelElements": {
+      "count": 24,
+      "example": "webkit radio-group/States boot: div#root:0>div:0>div:0>div[radio-group]:0>div:0>span#_r_224_-label:0 text-baseline-0-off-physical-pixel"
+    }
+  },
+  "reaction-bar": {
+    "restingOffPixelElements": {
+      "count": 218,
+      "example": "webkit reaction-bar/WithPicker boot: div#root:0>div:0>div:0 bottom-border-off-physical-pixel"
+    },
+    "panelToggleGeometryJumps": {
+      "count": 122,
+      "example": "webkit reaction-bar/ImageCatalogue panel-toggle: div#root:0>div:0>div:0>article[message]:0>div:1>div:2 bounding-box"
+    }
+  },
+  "read-receipt": {
+    "restingOffPixelElements": {
+      "count": 18,
+      "example": "webkit read-receipt/InAChat boot: div#root:0>div:0>div:0>div[message-list]:0>div:0>div:0>div:1>div:0>article[message:item]:0>div:1>span:0>span#_r_1g9_:0 text-baseline-0-off-physical-pixel"
+    }
+  },
+  "relative-time": {
+    "restingOffPixelElements": {
+      "count": 8,
+      "example": "webkit relative-time/InContext boot: div#root:0>div:0>ul:0>li:0>p[text]:0>strong:0 text-baseline-0-off-physical-pixel"
+    }
+  },
+  "reorderable": {
+    "panelToggleGeometryJumps": {
+      "count": 606,
+      "example": "webkit reorderable/ScrollsInPlace panel-toggle: div#root:0>div:0>div:0>div:0>div[reorderable]:0>ol:0 bounding-box"
+    }
+  },
+  "resizable": {
+    "splitContentMotion": {
+      "count": 36,
+      "example": "webkit resizable/LongContent split: div#root:0>div:0>div:0>div[resizable]:0>div#_r_274_panel-0[resizable-panel]:0 bounding-box"
+    },
+    "restingOffPixelElements": {
+      "count": 20,
+      "example": "webkit resizable/Stacked boot: div#root:0>div:0>div:0>div[resizable]:0>div[resizable-handle:handle]:1>span:2 top-border-off-physical-pixel"
+    },
+    "splitContainerMotion": {
+      "count": 2,
+      "example": "webkit resizable/HiddenSidebar split: div#root:0>div:0>div:0>div:1>div[resizable]:0 bounding-box"
+    },
+    "bootGeometryJumps": {
+      "count": 13,
+      "example": "chromium resizable/YieldBelow boot: div#root:0>div:0>div:0>div[resizable]:0>div#_r_1nk_panel-1[resizable-panel]:1 bounding-box"
+    }
+  },
+  "ring-card": {
+    "restingOffPixelElements": {
+      "count": 3,
+      "example": "webkit ring-card/Answering boot: div#root:0>div:0>div:0>div:0>div[text-field]:0>div:0>label#_r_276_-label:0 text-baseline-0-off-physical-pixel"
+    }
+  },
+  "route-progress": {
+    "restingOffPixelElements": {
+      "count": 1,
+      "example": "webkit route-progress/InContext boot: div#root:0>div:0>div:0>div[switch]:2>div:2>label#_r_2d8_-label:0 text-baseline-0-off-physical-pixel"
+    }
+  },
+  "row": {
+    "restingOffPixelElements": {
+      "count": 1,
+      "example": "webkit row/InContext boot: div#root:0>div:0>div:0>div[stack]:0>div[row]:2>p[text]:1 text-baseline-0-off-physical-pixel"
+    }
+  },
+  "section-header": {
+    "restingOffPixelElements": {
+      "count": 3,
+      "example": "webkit section-header/InContext boot: div#root:0>div:0>div:0>section:0>div[section-header]:0>div:0>p:1 text-baseline-0-off-physical-pixel"
+    }
+  },
+  "select": {
+    "restingOffPixelElements": {
+      "count": 21,
+      "example": "webkit select/Multiple boot: div#root:0>div:0>div:0>div[select]:0>div:0>div#_r_28b_-label:0 text-baseline-0-off-physical-pixel"
+    }
+  },
+  "show-more": {
+    "panelToggleGeometryJumps": {
+      "count": 82,
+      "example": "webkit show-more/LoadMore panel-toggle: div#root:0 bounding-box"
+    }
+  },
+  "sidebar": {
+    "panelToggleGeometryJumps": {
+      "count": 148,
+      "example": "webkit sidebar/Items panel-toggle: div#root:0>div:0>div:0>div:0>div[sidebar]:0>nav:1>div:0>div:0 bounding-box"
+    },
+    "restingOffPixelElements": {
+      "count": 2,
+      "example": "webkit sidebar/StatusBadges panel-toggle: div#root:0>div:0>div:0>div:0>div[sidebar]:0>nav:1>div:0>div:0>ul:1>li:0>a:0>span:2>span[badge]:0 text-baseline-0-off-physical-pixel"
+    }
+  },
+  "sidebar-layout": {
+    "restingOffPixelElements": {
+      "count": 4,
+      "example": "webkit sidebar-layout/InContext boot: div#root:0>div:0>div[sidebar-layout]:0>header:2>p[text]:0 text-baseline-0-off-physical-pixel"
+    },
+    "panelToggleGeometryJumps": {
+      "count": 112,
+      "example": "webkit sidebar-layout/InContext panel-toggle: div#root:0 bounding-box"
+    }
+  },
+  "skip-link": {
+    "capsuleOverflows": {
+      "count": 4,
+      "example": "webkit skip-link/Playground boot: div#root:0>div:0>div:0>a[skip-link:root]:0 horizontal-overflow"
+    }
+  },
+  "slider": {
+    "restingOffPixelElements": {
+      "count": 7,
+      "example": "webkit slider/Playground boot: div#root:0>div:0>div[slider]:0>div:0>label#_r_1tn_-label:0 text-baseline-0-off-physical-pixel"
+    }
+  },
+  "snap-pip": {
+    "restingOffPixelElements": {
+      "count": 2,
+      "example": "webkit snap-pip/ControlledCorner boot: div#root:0>div:0>div:0>div:0>span:2 text-baseline-0-off-physical-pixel"
+    },
+    "panelToggleGeometryJumps": {
+      "count": 14,
+      "example": "webkit snap-pip/Hideable panel-toggle: div#root:0>div:0>div:0>div[snap-pip:pip]:1 bounding-box"
+    }
+  },
+  "stacked-layout": {
+    "restingOffPixelElements": {
+      "count": 30,
+      "example": "webkit stacked-layout/Reader boot: div#root:0>div:0>div[stacked-layout]:0>div:1>header[navbar]:0>div:1>p[text]:0>strong:0 text-baseline-0-off-physical-pixel"
+    }
+  },
+  "subagent-thread": {
+    "restingOffPixelElements": {
+      "count": 67,
+      "example": "webkit subagent-thread/Playground boot: div#root:0>div:0>div:0>article[subagent-thread]:0>div:1>p#_r_2b3_:0>span:0 text-baseline-0-off-physical-pixel"
+    },
+    "panelToggleGeometryJumps": {
+      "count": 80,
+      "example": "webkit subagent-thread/InAConversation panel-toggle: div#root:0>div:0>div:0>div[thread-layout]:0>div:0 bounding-box"
+    }
+  },
+  "switch": {
+    "restingOffPixelElements": {
+      "count": 8,
+      "example": "webkit switch/States boot: div#root:0>div:0>div:0>div[switch]:0>div:2>label#_r_2b5_-label:0 text-baseline-0-off-physical-pixel"
+    }
+  },
+  "sync-status": {
+    "restingOffPixelElements": {
+      "count": 10,
+      "example": "webkit sync-status/InContext boot: div#root:0>div:0>div:0>div[text-area]:0>div:0>label#_r_201_-label:0 text-baseline-0-off-physical-pixel"
+    }
+  },
+  "tab-bar": {
+    "restingOffPixelElements": {
+      "count": 8,
+      "example": "webkit tab-bar/Playground boot: div#root:0>div:0>div:0>div[tab-bar]:1>nav:0>ul:0>li:0>a:0>span:1 text-baseline-0-off-physical-pixel"
+    }
+  },
+  "table": {
+    "restingOffPixelElements": {
+      "count": 50,
+      "example": "webkit table/SortableParts boot: div#root:0>div:0>div:0>div[table]:0>div[scroll-area]:1>div:0>div:0>table:0>thead:1>tr:0>th:0 bottom-border-off-physical-pixel"
+    }
+  },
+  "text-area": {
+    "restingOffPixelElements": {
+      "count": 8,
+      "example": "webkit text-area/Playground boot: div#root:0>div:0>div[text-area]:0>div:0>label#_r_2f0_-label:0 text-baseline-0-off-physical-pixel"
+    }
+  },
+  "text-field": {
+    "restingOffPixelElements": {
+      "count": 29,
+      "example": "webkit text-field/Types boot: div#root:0>div:0>div:0>div[text-field]:0>div:0>label#_r_2fe_-label:0 text-baseline-0-off-physical-pixel"
+    }
+  },
+  "theme-picker": {
+    "restingOffPixelElements": {
+      "count": 25,
+      "example": "webkit theme-picker/InPopover boot: div#root:0>div:0>div:0>div[theme-picker]:1>button#base-ui-_r_2jf_[button:trigger]:0>span:1>span:1>span:0>span:0 text-baseline-0-off-physical-pixel"
+    }
+  },
+  "thinking-block": {
+    "restingOffPixelElements": {
+      "count": 22,
+      "example": "webkit thinking-block/InAConversation boot: div#root:0>div:0>div:0 bottom-border-off-physical-pixel"
+    }
+  },
+  "thread-layout": {
+    "panelToggleGeometryJumps": {
+      "count": 6,
+      "example": "webkit thread-layout/Closed panel-toggle: div#root:0>div:0>div:0>div[thread-layout]:0>div:0 bounding-box"
+    },
+    "restingOffPixelElements": {
+      "count": 22,
+      "example": "webkit thread-layout/Closed panel-toggle: div#root:0>div:0>div:0>div[thread-layout]:0>div:1>aside[thread-rail]:0>div:1>div[message-list]:0>div:0>div:0>div:1>div:0>article[message:item]:0>div:1>div:1 text-baseline-0-off-physical-pixel"
+    }
+  },
+  "thread-rail": {
+    "panelToggleGeometryJumps": {
+      "count": 4,
+      "example": "webkit thread-rail/Controlled panel-toggle: div#root:0>div:0>div:0>div:0 bounding-box"
+    },
+    "restingOffPixelElements": {
+      "count": 10,
+      "example": "webkit thread-rail/Controlled panel-toggle: div#root:0>div:0>div:0>aside[thread-rail]:1>div:1>div[message-list]:0>div:0>div:0>div:1>div:0>article[message:item]:0>div:1>div:1 text-baseline-0-off-physical-pixel"
+    }
+  },
+  "thread-summary": {
+    "restingOffPixelElements": {
+      "count": 23,
+      "example": "webkit thread-summary/UnderPosts boot: div#root:0>div:0>div:0 bottom-border-off-physical-pixel"
+    }
+  },
+  "time-grid": {
+    "restingOffPixelElements": {
+      "count": 178,
+      "example": "webkit time-grid/BackgroundEventsDay boot: div#root:0>div:0>div[time-grid]:0>div[scroll-area]:0>div:0>div:0>div:1>div:1>div:3 top-border-off-physical-pixel"
+    },
+    "bootGeometryJumps": {
+      "count": 280,
+      "example": "chromium time-grid/BackgroundEventsDay boot: div#root:0>div:0>div[time-grid]:0>div[scroll-area]:0>div:0>div:0 bounding-box"
+    },
+    "panelToggleGeometryJumps": {
+      "count": 898,
+      "example": "webkit time-grid/Locales panel-toggle: div#root:0>div:0>div:0>div[time-grid]:0>div[scroll-area]:0>div:0>div:0 bounding-box"
+    }
+  },
+  "timer": {
+    "restingOffPixelElements": {
+      "count": 1,
+      "example": "chromium timer/Paused boot: div#root:0>div:0>div[timer]:0>div:0>p:1>span:0 text-baseline-0-off-physical-pixel"
+    }
+  },
+  "toaster": {
+    "restingOffPixelElements": {
+      "count": 8,
+      "example": "webkit toaster/AtTheTop boot: div#_r_2c0_:1>div[toaster]:0>div[toast:toast]:1 top-border-off-physical-pixel"
+    }
+  },
+  "todo-list": {
+    "restingOffPixelElements": {
+      "count": 46,
+      "example": "webkit todo-list/Done boot: div#root:0>div:0>div:0>div[todo-list]:0>div[collapsible]:0>div#_r_2ce_:1>div:0>div:0>ol:0>li:1>span:1 text-baseline-0-off-physical-pixel"
+    },
+    "subpixelShifts": {
+      "count": 2,
+      "example": "chromium todo-list/LongStep panel-toggle: div#root:0>div:0>div:0>div[todo-list]:0>div[collapsible]:0>div#_r_27t_:1>div:0>div:0>ol:0>li:0>span:0>span[spinner]:0>svg:0 bounding-box"
+    }
+  },
+  "toggle-group": {
+    "panelToggleGeometryJumps": {
+      "count": 60,
+      "example": "webkit toggle-group/ScrollingPills panel-toggle: div#root:0>div:0>div:0>div:0>div[toggle-group]:0>div:1>button:0 bounding-box"
+    }
+  },
+  "tool-call-group": {
+    "subpixelShifts": {
+      "count": 2,
+      "example": "chromium tool-call-group/InAConversation panel-toggle: div#root:0>div:0>div:0>div[tool-call-group]:0>div[collapsible]:0>div#_r_2l9_:1>div:0>div:0>ul:0>li:1>div[tool-call]:0>span:0>span[spinner]:0>svg:0 bounding-box"
+    }
+  },
+  "toolbar": {
+    "restingOffPixelElements": {
+      "count": 9,
+      "example": "webkit toolbar/Composer boot: div#root:0>div:0>div:0 bottom-border-off-physical-pixel"
+    }
+  },
+  "update-surface": {
+    "restingOffPixelElements": {
+      "count": 7,
+      "example": "webkit update-surface/InstallingIndeterminate boot: div#root:0>div:0>div:0>section[update-surface]:0>div[progress]:1>div:0>span#_r_2oq_-label:0 text-baseline-0-off-physical-pixel"
+    }
+  }
+}

@@ -82,12 +82,12 @@ describe("Ouro check", () => {
     // page's prose, which holds narrow-text off everywhere.
     const result = await check({ targets: [fixtures], out, sizes: two, themes: ["light"], axe, config: { measure: { "main p": "100 chars" } }, chromium, log: quiet });
     // http-error and not-ready are about the page, not its content, https about a site on the web, and dark-art compares
-    // a light run with a dark one, and decision runs only what the config declares: each has tests of its own.
+    // a light run with a dark one, and decision and hard-corner run only where the config declares them: each has tests of its own.
     // The wrap rules read where a font broke a page's lines, and the system font the other fixtures' words are set in breaks
     // them differently on a Mac and on CI's Linux: each wrap rule is held to its own pages, set in monospace. Near-miss reads the gaps the other rules' pages leave between their demo controls,
     // so it too is held to its own pages.
     const wrap = new Set(["lone-word", "tall-heading", "one-word-line", "narrow-heading", "near-miss"]);
-    for (const rule of RULES.filter((r) => r !== "http-error" && r !== "not-ready" && r !== "https" && r !== "dark-art" && r !== "squircle-missing" && r !== "decision")) {
+    for (const rule of RULES.filter((r) => r !== "http-error" && r !== "not-ready" && r !== "https" && r !== "dark-art" && r !== "squircle-missing" && r !== "decision" && r !== "hard-corner")) {
       assert.ok(result.findings.some((f) => f.page === `/${rule}-fail.html` && f.rule === rule), `${rule} fires on its fail page`);
       const pass = result.findings.filter((f) => f.page === `/${rule}-pass.html` && (f.rule === rule || !wrap.has(f.rule)));
       assert.deepEqual(pass, [], `nothing fires on the ${rule} pass page`);
@@ -233,6 +233,12 @@ describe("Ouro check", () => {
   test("a page's two themes go to different shards, and each shard shots only its theme", async () => {
     const options = { targets: [fixtures], pages: "axe-fail.html", sizes: [[390, 844]] as [number, number][], themes: ["light", "dark"], axe, chromium, log: quiet };
     const reports = await Promise.all([1, 2].map((k) => check({ ...options, out: dir("themes"), shard: [k, 2] })));
+    assert.deepEqual(reports.map((report) => [...new Set(report.shots.map((shot) => shot.theme))]), [["light"], ["dark"]]);
+  });
+
+  test("with pageWeights, a page's two themes are dealt by weight to different shards, each shotting only its theme", async () => {
+    const options = { targets: [fixtures], pages: "axe-fail.html", sizes: [[390, 844]] as [number, number][], themes: ["light", "dark"], axe, config: { pageWeights: { "/axe-fail.html": 5 } }, chromium, log: quiet };
+    const reports = await Promise.all([1, 2].map((k) => check({ ...options, out: dir("weighted"), shard: [k, 2] })));
     assert.deepEqual(reports.map((report) => [...new Set(report.shots.map((shot) => shot.theme))]), [["light"], ["dark"]]);
   });
 

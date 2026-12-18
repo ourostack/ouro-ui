@@ -1,0 +1,1 @@
+- Fixed: Ouro Feel's `floatingPlaneTangent` judges a floating composer in a one-sided chat, such as an incoming-only one, against the message column's inner edge on the empty side, so a composer flush with that edge is found.

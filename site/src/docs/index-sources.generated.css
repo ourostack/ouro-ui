@@ -22,6 +22,7 @@
 @source not "../../../registry/ouro/ax/effects.ts";
 @source not "../../../registry/ouro/ax/example-cli.ts";
 @source not "../../../registry/ouro/ax/exit-codes.ts";
+@source not "../../../registry/ouro/ax/feedback-command.ts";
 @source not "../../../registry/ouro/ax/fixtures";
 @source not "../../../registry/ouro/ax/flows.ts";
 @source not "../../../registry/ouro/ax/help.ts";

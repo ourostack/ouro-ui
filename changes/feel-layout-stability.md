@@ -1,0 +1,1 @@
+- New: Ouro Feel [measures first-painted geometry jumps, split motion, capsule overflow, resting physical-pixel alignment and subpixel shifts](feel/README.md#L85 "verify:testExists(scripts/feel-precision.test.mjs::layout precision detects a single-frame prepend drift and resting physical pixels at each device scale)").

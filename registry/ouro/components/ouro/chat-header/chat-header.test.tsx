@@ -132,6 +132,66 @@ describe("ChatHeader", () => {
     expect(rows[1]!.querySelectorAll(":scope > span:last-child > span")).toHaveLength(1);
   });
 
+  it("mounts the member list only after the count is hovered, focused or pressed, keeping the same button", async () => {
+    const { header } = await render(<ChatHeader title="The whole crew" members={crew} />);
+    const button = header.querySelector<HTMLElement>('[data-ouro-part="members"]')!;
+    expect(button.getAttribute("aria-expanded")).toBe("false");
+    expect(document.querySelector("[data-ouro-chat-header-members]")).toBeNull();
+    await userEvent.hover(button);
+    expect(header.querySelector('[data-ouro-part="members"]')).toBe(button);
+    expect(document.querySelector("[data-ouro-chat-header-members]")).toBeNull();
+    await userEvent.click(button);
+    await expect.element(page.getByRole("dialog", { name: "Members" })).toBeVisible();
+    expect(header.querySelector('[data-ouro-part="members"]')).toBe(button);
+    expect(button.getAttribute("aria-expanded")).toBe("true");
+    await userEvent.keyboard("{Escape}");
+    await expect.element(page.getByRole("dialog", { name: "Members" })).not.toBeInTheDocument();
+    expect(button.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("arms the member list when the count takes focus from the keyboard, and closes it when the chat stops being a group", async () => {
+    const view = await render(<ChatHeader title="The whole crew" members={crew} />);
+    const button = view.header.querySelector<HTMLElement>('[data-ouro-part="members"]')!;
+    button.focus();
+    await userEvent.keyboard("{Enter}");
+    await expect.element(page.getByRole("dialog", { name: "Members" })).toBeVisible();
+    await act(async () => roots.at(-1)!.render(<ChatHeader title="Captain Nemo" members={[nemo]} />));
+    await expect.element(page.getByRole("dialog", { name: "Members" })).not.toBeInTheDocument();
+    await act(async () => roots.at(-1)!.render(<ChatHeader title="The whole crew" members={crew} />));
+    expect(view.host.querySelector('[data-ouro-part="members"]')!.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("starts the member list's media query listener when the count is hovered or focused, and not before", async () => {
+    const calls = vi.spyOn(window, "matchMedia");
+    try {
+      for (const arm of [(button: HTMLElement) => userEvent.hover(button), async (button: HTMLElement) => act(async () => button.focus())]) {
+        const { header } = await render(<ChatHeader title="The whole crew" members={crew} />);
+        const button = header.querySelector<HTMLElement>('[data-ouro-part="members"]')!;
+        await act(async () => {});
+        const before = calls.mock.calls.length;
+        await arm(button);
+        await act(async () => {});
+        expect(calls.mock.calls.length).toBeGreaterThan(before);
+        expect(document.querySelector("[data-ouro-chat-header-members]")).toBeNull();
+      }
+    } finally {
+      calls.mockRestore();
+    }
+  });
+
+  it("closes the member list when the count is pressed again, and opens it on the press after", async () => {
+    const { header } = await render(<ChatHeader title="The whole crew" members={crew} />);
+    const button = header.querySelector<HTMLElement>('[data-ouro-part="members"]')!;
+    const dialog = page.getByRole("dialog", { name: "Members" });
+    await userEvent.click(button);
+    await expect.element(dialog).toBeVisible();
+    await userEvent.click(button);
+    await expect.element(dialog).not.toBeInTheDocument();
+    expect(button.getAttribute("aria-expanded")).toBe("false");
+    await userEvent.click(button);
+    await expect.element(dialog).toBeVisible();
+  });
+
   it("shows a group chat as its members, says who is in it, and opens the member list from the count", async () => {
     const { header } = await render(<ChatHeader title="The whole crew" members={crew} />);
     const avatar = header.querySelector<HTMLElement>('[data-ouro="avatar"]')!;
@@ -159,6 +219,25 @@ describe("ChatHeader", () => {
     await userEvent.keyboard("{Escape}");
     await expect.element(list).not.toBeInTheDocument();
     expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("draws a group's avatar from avatarMembers while the count and the member list keep every member in roster order", async () => {
+    const roster = [{ name: "Quinn Ash" }, { name: "Rae Birch" }, { name: "Ana Lind" }, { name: "Ben Oak" }];
+    const faces = (header: HTMLElement) => [...header.querySelectorAll("[data-ouro-avatar-slice]")].map((slice) => slice.getAttribute("data-ouro-avatar-initials"));
+    const { header } = await render(<ChatHeader title="Crew" members={roster} avatarMembers={[roster[2]!, roster[3]!]} />);
+    expect(faces(header)).toEqual(["A", "B"]);
+    const button = page.getByRole("button", { name: "4 members" });
+    await expect.element(button).toHaveTextContent("4");
+    await userEvent.click(button);
+    const list = page.getByRole("dialog", { name: "Members" });
+    await expect.element(list).toBeVisible();
+    expect([...list.element().querySelectorAll("[data-ouro-chat-header-members] li")].map((row) => row.textContent)).toEqual(["Quinn Ash", "Rae Birch", "Ana Lind", "Ben Oak"]);
+    await userEvent.keyboard("{Escape}");
+    expect(faces((await render(<ChatHeader title="Crew" members={roster} avatarMembers={[]} />)).header)).toEqual(["Q", "R", "A"]);
+    expect(faces((await render(<ChatHeader title="Crew" members={roster} />)).header)).toEqual(["Q", "R", "A"]);
+    const one = (await render(<ChatHeader title="Ana Lind" members={[roster[2]!]} avatarMembers={[roster[3]!]} />)).header;
+    expect(one.querySelector('[data-ouro="avatar"]')!.getAttribute("data-shape")).not.toBe("group");
+    expect(one.querySelector("[data-ouro-avatar-slice]")).toBeNull();
   });
 
   it("says who is in a group under its title, by name for two and with a count past that", async () => {
@@ -237,6 +316,7 @@ describe("ChatHeader", () => {
     await userEvent.hover(button);
     expect(gaps()[0]).toBeGreaterThanOrEqual(-0.1);
     expect(gaps()[1]).toBeGreaterThanOrEqual(11.9);
+    await userEvent.keyboard("{ArrowDown}");
     await act(async () => button.focus({ preventScroll: true, focusVisible: true } as FocusOptions));
     expect(button.matches(":focus-visible")).toBe(true);
     expect(gaps()[0]).toBeGreaterThanOrEqual(-0.1);
@@ -261,6 +341,17 @@ describe("ChatHeader", () => {
     expect(html).toContain("<h2");
     expect(html).toContain('data-shape="group"');
     expect(html).toContain("Captain Nemo and 3 others");
+  });
+
+  it("draws a 32px avatar at size sm, in a group and one-to-one, and 40px by default", async () => {
+    const width = async (node: ReactNode) => {
+      const { header } = await render(node);
+      return header.querySelector<HTMLElement>('[data-ouro="avatar"]')!.getBoundingClientRect().width;
+    };
+    expect(await width(<ChatHeader title="Crew" members={crew} />)).toBe(40);
+    expect(await width(<ChatHeader title="Crew" members={crew} size="sm" />)).toBe(32);
+    expect(await width(<ChatHeader title="Captain Nemo" members={[nemo]} size="sm" />)).toBe(32);
+    expect(await width(<ChatHeader title="Captain Nemo" members={[nemo]} size="md" />)).toBe(40);
   });
 });
 

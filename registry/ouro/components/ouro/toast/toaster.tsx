@@ -106,7 +106,8 @@ export interface ToasterProps {
  * At the bottom edge, keyboard focus stays clear of the stack. The page scrolls a control into view
  * above it. If focus from the keyboard still lands under the stack, the stack moves to the top edge
  * unless the top edge would cover the control too, and it moves back once focus has left and the
- * stack has rested. A pointer's focus does not move it to the top.
+ * stack has rested. A pointer's focus does not move it to the top, and a press on the stack as it
+ * starts to move keeps it where it is, so the press reaches the button it began on.
  *
  * Render one Toaster. A second one warns in development and shows nothing until the
  * first unmounts, then takes over.
@@ -129,6 +130,7 @@ export interface ToasterProps {
  * @claim "the stack moves to the top edge" registry/ouro/components/ouro/toast/toaster.test.tsx verify:testExists(registry/ouro/components/ouro/toast/toaster.test.tsx::keyboard focus under the stack > moves the stack to the top when focus lands under it at the page's end, and back once focus has left and it has rested)
  * @claim "and it moves back once focus has left" registry/ouro/components/ouro/toast/toaster.test.tsx verify:testExists(registry/ouro/components/ouro/toast/toaster.test.tsx::keyboard focus under the stack > moves the stack to the top when focus lands under it at the page's end, and back once focus has left and it has rested)
  * @claim "A pointer's focus does not move it" registry/ouro/components/ouro/toast/toaster.test.tsx verify:testExists(registry/ouro/components/ouro/toast/toaster.test.tsx::keyboard focus under the stack > does not move the stack for a pointer click on a control it covers)
+ * @claim "a press on the stack as it starts to move" registry/ouro/lib/ouro/keep-focus-clear.test.ts verify:testExists(registry/ouro/lib/ouro/keep-focus-clear.test.ts::keepFocusClear > the fade > keeps the stack where it is for a press on it while it fades out to move, and moves it for the next keyboard focus it covers (#6151))
  * @group Feedback
  * @see https://ui.ouroboros.bot/docs/toaster
  *
@@ -172,8 +174,9 @@ export function Toaster(props: ToasterProps): JSX.Element | null {
     // Stryker disable next-line ConditionalExpression: equivalent; the effect runs only when className changes, and on mount the viewport is not yet mounted, so viewportElement.current is null and nothing is read.
     if (classed.current === className) return;
     classed.current = className;
+    // Stryker disable next-line ConditionalExpression: equivalent; the viewport is mounted by the first className change, and before it nothing reaches this line.
     /* istanbul ignore else @preserve -- the viewport mounts once Connect reports active, in the first commit's passive effects, before any later className change */
-    if (viewportElement.current) markEdge(viewportElement.current);
+    if (viewportElement.current) markEdgeInFrame(viewportElement.current);
   }, [className]);
   const [active, setActive] = useState(false);
   useAppearanceClassNameCheck(
@@ -197,7 +200,7 @@ export function Toaster(props: ToasterProps): JSX.Element | null {
         ]
       : /* istanbul ignore next @preserve -- production only */ undefined,
   );
-  const keepingClear = <KeepClear avoid={avoid === undefined ? OPEN_POPOVERS : `${OPEN_POPOVERS}, ${avoid}`} />;
+  const avoidSelector = avoid === undefined ? OPEN_POPOVERS : `${OPEN_POPOVERS}, ${avoid}`;
   return (
     <Toast.Provider limit={VISIBLE}>
       <Connect onActive={setActive} />
@@ -218,9 +221,8 @@ export function Toaster(props: ToasterProps): JSX.Element | null {
               onBlur={onViewportBlur}
               onMouseLeave={onViewportMouseLeave}
             >
-              <ToastList closeLabel={closeLabel} />
+              <ToastList closeLabel={closeLabel} avoid={avoidSelector} />
               <ToastAnnouncer />
-              {keepingClear}
             </Toast.Viewport>
           </PortalScope>
         </Toast.Portal>
@@ -233,12 +235,14 @@ export function Toaster(props: ToasterProps): JSX.Element | null {
 const OPEN_POPOVERS = '[data-ouro="popover"][data-open], [data-ouro="autocomplete"][data-open]';
 
 /**
- * Keeps the toasts' viewport clear of the elements `avoid` matches (see keepClear). It lives in the
- * viewport, so it runs while there are toasts.
+ * Keeps the toasts' viewport clear of the elements `avoid` matches (see keepClear). It mounts inside
+ * `ToastList` only while there are toasts, so an idle page pays no body-wide MutationObserver.
+ *
+ * @claim "It mounts inside `ToastList` only while there are toasts, so an idle page pays no body-wide MutationObserver." registry/ouro/components/ouro/toast/toaster.test.tsx verify:testExists(registry/ouro/components/ouro/toast/toaster.test.tsx::Toaster avoid > attaches no body MutationObserver while no toasts are showing, and starts watching once one arrives)
  */
 function KeepClear({ avoid }: { avoid: string }): JSX.Element {
   const mark = useRef<HTMLSpanElement | null>(null);
-  useEffect(() => keepClear(mark.current!.closest<HTMLElement>('[data-ouro="toaster"]')!, avoid), [avoid]);
+  useLayoutEffect(() => keepClear(mark.current!.closest<HTMLElement>('[data-ouro="toaster"]')!, avoid), [avoid]);
   return <span ref={mark} hidden data-ouro-toaster-keep-clear="" />;
 }
 
@@ -387,12 +391,12 @@ function Connect({ onActive }: { onActive: (active: boolean) => void }): null {
  * @claim "Each is announced as it arrives" registry/ouro/components/ouro/toast/toaster.test.tsx verify:testExists(registry/ouro/components/ouro/toast/toaster.test.tsx::toast() > is announced once, its message and description only: politely, and a destructive toast assertively (Review Focus 5))
  * @claim "Each is announced as it arrives" registry/ouro/components/ouro/toast/toaster.test.tsx verify:testExists(registry/ouro/components/ouro/toast/toaster.test.tsx::toast() > starts a waiting toast's countdown only when it shows, so it shows for its full duration and is announced once)
  */
-function ToastList({ closeLabel }: { closeLabel: string }): JSX.Element {
+function ToastList({ closeLabel, avoid }: { closeLabel: string; avoid: string }): JSX.Element {
   const { toasts } = Toast.useToastManager();
   // Read the edge again as toasts come and go: the app's own CSS may have moved the toaster since.
   useLayoutEffect(() => {
     // With no toasts there is nothing to swipe or unfurl, and a read would lay the page out for nothing.
-    if (toasts.length > 0) markEdge(document.querySelector<HTMLElement>('[data-ouro="toaster"]')!);
+    if (toasts.length > 0) markEdgeInFrame(document.querySelector<HTMLElement>('[data-ouro="toaster"]')!);
   }, [toasts.length]);
   return (
     <>
@@ -400,8 +404,13 @@ function ToastList({ closeLabel }: { closeLabel: string }): JSX.Element {
         <ToastItem key={item.id} item={item} closeLabel={closeLabel} />
       ))}
       {
-        // Stryker disable next-line ConditionalExpression,EqualityOperator: with no toasts the keeper measures nothing and moves nothing; the check only spares its listeners while none show.
-        toasts.length > 0 && <FocusClear toasts={toasts} />
+        // Stryker disable next-line ConditionalExpression,EqualityOperator: with no toasts the keepers measure nothing and move nothing; the check only spares their listeners while none show.
+        toasts.length > 0 && (
+          <>
+            <KeepClear avoid={avoid} />
+            <FocusClear toasts={toasts} />
+          </>
+        )
       }
     </>
   );
@@ -437,16 +446,42 @@ function markEdge(viewport: HTMLElement): void {
   if (viewport.getAttribute("data-edge") !== edge) viewport.setAttribute("data-edge", edge);
 }
 
+const edgeFrames = new WeakMap<HTMLElement, number>();
+
+/**
+ * Reads the edge on the page's next frame, once, however many commits ask before it: a commit that
+ * reads layout makes the browser lay the page out in the middle of React's work.
+ */
+function markEdgeInFrame(viewport: HTMLElement): void {
+  if (edgeFrames.has(viewport)) return;
+  edgeFrames.set(
+    viewport,
+    requestAnimationFrame(() => {
+      edgeFrames.delete(viewport);
+      markEdge(viewport);
+    }),
+  );
+}
+
 function readEdge(viewport: HTMLElement | null): (() => void) | undefined {
   /* istanbul ignore if @preserve -- React 19 calls a ref that returns a cleanup only with the element */
   // Stryker disable next-line ConditionalExpression,BooleanLiteral: React 19 calls a ref that returns a cleanup only with the element.
   if (!viewport) return undefined;
-  const read = () => markEdge(viewport);
-  // An observer's first callback comes once the page is laid out, where reads are free.
-  const sizes = new ResizeObserver(read);
+  const read = () => markEdgeInFrame(viewport);
+  // Deferring the read out of the ResizeObserver delivery avoids calling getBoundingClientRect() mid-delivery,
+  // which in WebKit can flush pending stylesheet invalidation and jump a newly mounted viewport from 0x0 to its
+  // styled width during its own delivery, raising "ResizeObserver loop completed with undelivered notifications."
+  const sizes = new ResizeObserver(() => markEdgeInFrame(viewport));
   sizes.observe(viewport);
   window.addEventListener("resize", read);
   return () => {
+    const frame = edgeFrames.get(viewport);
+    // Stryker disable next-line ConditionalExpression: cancelAnimationFrame(undefined) is a no-op when no frame is queued.
+    if (frame !== undefined) {
+      cancelAnimationFrame(frame);
+      // Stryker disable next-line CallExpression: viewport is unmounting so its WeakMap entry is never read again.
+      edgeFrames.delete(viewport);
+    }
     sizes.disconnect();
     window.removeEventListener("resize", read);
   };

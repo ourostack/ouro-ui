@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { classify } from "./ci-paths.mjs";
 import { storyFileSelected } from "../test/story-selection.ts";
-import { conformanceShards, decideReducedRun, e2eArgs, runBrowserShard, storyFolders, testImpact, vitestArgs } from "./test-impact.mjs";
+import { browserShards, conformanceShards, decideReducedRun, e2eArgs, installShards, runBrowserShard, storyFolders, testImpact, vitestArgs } from "./test-impact.mjs";
 import { treeFiles } from "./tree.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -187,12 +187,12 @@ test("no changed file at all runs everything", () => {
 });
 
 test("docs, change fragments, generated files, the site and Ouro Feel affect no component's tests", () => {
-  const impact = testImpact(["README.md", "docs/Checkbox.md", "changes/checkbox.md", "registry.json", "site/src/docs/catalog.json", "site/public/llms.txt", "UPGRADING.md", "feel/probe/probe.ts"], fixture());
+  const impact = testImpact(["README.md", "docs/Checkbox.md", "changes/checkbox.md", "ceiling-raises/5905-site-menu.md", "registry.json", "site/src/docs/catalog.json", "site/public/llms.txt", "UPGRADING.md", "feel/probe/probe.ts"], fixture());
   assert.ok(impact.reasons.some((reason) => reason.startsWith("site/src/docs/catalog.json: the site")));
   assert.ok(impact.reasons.includes("feel/probe/probe.ts: Ouro Feel, which its own workflow runs (feel.yml), no component's tests"));
   assert.equal(impact.full, false);
   assert.deepEqual(impact.components, []);
-  assert.equal(impact.reasons.length, 8);
+  assert.equal(impact.reasons.length, 9);
 });
 
 test("the reduced Vitest run keeps every project, measures coverage over the selected folders and the lib/ files they load, and filters the stories", () => {
@@ -266,10 +266,17 @@ test("a docs demo selects its component; the site's stylesheet, which the text-s
   const toggle = testImpact([`${components}/checkbox/checkbox.tsx`], dir);
   assert.ok(toggle.components.includes("toggle"), toggle.components.join());
   assert.ok(toggle.reasons.includes("toggle: its tests, stories or docs demo import checkbox"), toggle.reasons.join("\n"));
-  // Every demo in this repository is named after a component, so none forces a full run.
+  // Every demo in this repository is named after a component, so none forces a full run. Passing all
+  // demos together builds the import graph once and still sets full = true if any single demo is unmapped.
+  assert.equal(testImpact(["site/src/docs/demos/checklist.demo.tsx", "site/src/docs/demos/nobody.demo.tsx"], dir).full, true);
   const demos = treeFiles(join(root, "site/src/docs/demos")).filter((file) => file.endsWith(".demo.tsx"));
   assert.ok(demos.length > 0);
-  for (const demo of demos) assert.equal(testImpact([`site/src/docs/demos/${demo}`]).full, false, demo);
+  const allDemos = testImpact(demos.map((file) => `site/src/docs/demos/${file}`));
+  assert.equal(allDemos.full, false, allDemos.reasons.filter((reason) => reason.includes("everything runs")).join("\n"));
+  for (const file of demos) {
+    const stem = file.replace(/\.demo\.tsx$/, "").replace(/^.*\//, "");
+    assert.ok(allDemos.reasons.includes(`site/src/docs/demos/${file}: ${stem}'s docs demo`), file);
+  }
 });
 
 test("the reference stories (stories/), which no folder owns, are scanned on every reduced run", () => {
@@ -384,6 +391,15 @@ test("in this repository, a reduced run checks conformance on one shard for a fe
   assert.equal(conformanceShards(button.rendered), "[1,2,3]");
 });
 
+test("in this repository, a reduced run plans twelve browser shards for a few components' stories and eighteen for most of them", () => {
+  const slider = browserShards(testImpact([`${components}/slider/slider.tsx`]).rendered);
+  assert.equal(slider.count, 12);
+  assert.deepEqual(JSON.parse(slider.list), Array.from({ length: 12 }, (_, index) => index + 1));
+  const button = browserShards(testImpact([`${components}/button/button.tsx`]).rendered);
+  assert.equal(button.count, 18);
+  assert.equal(JSON.parse(button.list).length, 18);
+});
+
 test("a test file that renders no story and that no other file imports, and the evidence folder, keep a pull request a reduced run", () => {
   for (const path of ["test/field-contract.test.tsx", "test/check-known.test.ts", "test/stock-theme.test.tsx", "evidence/4351-scroll-publication.json"]) {
     const impact = testImpact([path]);
@@ -410,5 +426,161 @@ test("no test file a rule narrows renders a story or is imported by another file
     const stem = path.replace(/^test\//, "").replace(/\.tsx?$/, "");
     const importers = [...sources].filter(([other, text]) => other !== path && text.includes(`${stem}"`) && /import|from|require/.test(text)).map(([other]) => other);
     assert.deepEqual(importers, [], `${path} is imported: leave it out of the narrowed rule in scripts/ci-paths.mjs`);
+  }
+});
+
+test("installShards plans one shard for no components and never more than ten", () => {
+  assert.deepEqual(installShards([]), { count: 1, list: "[1]" });
+  const button = installShards(["button"]);
+  assert.ok(button.count >= 1 && button.count <= 10);
+  assert.equal(button.list, JSON.stringify(Array.from({ length: button.count }, (_, index) => index + 1)));
+  const all = installShards(readdirSync(join(root, components)));
+  assert.equal(all.count, 10);
+});
+
+test("a narrow lib/ouro/ helper selects only the components that import it directly or through another lib helper, and its unit test renders no story", () => {
+  const dir = fixture();
+  const write = (path, text) => {
+    mkdirSync(dirname(join(dir, path)), { recursive: true });
+    writeFileSync(join(dir, path), text);
+  };
+  write("registry/ouro/lib/ouro/narrow-leaf.ts", "export const leaf = 1;\n");
+  write("registry/ouro/lib/ouro/narrow-leaf.test.ts", 'import { leaf } from "./narrow-leaf";\nexport const tested = leaf;\n');
+  write("registry/ouro/lib/ouro/narrow-mid.ts", 'import { leaf } from "./narrow-leaf";\nexport const mid = leaf;\n');
+  write(`${components}/slider/slider.tsx`, 'import { mid } from "@/registry/ouro/lib/ouro/narrow-mid";\nexport const Slider = mid;\n');
+
+  const runtime = testImpact(["registry/ouro/lib/ouro/narrow-leaf.ts"], dir);
+  assert.equal(runtime.full, false, runtime.reasons.join("\n"));
+  assert.deepEqual(runtime.components, ["slider"]);
+  assert.deepEqual(runtime.rendered, ["slider"]);
+  // vitestArgs runs narrow-leaf's own test and measures its coverage through slider.
+  const args = vitestArgs(runtime.components, dir);
+  assert.ok(args.includes("--coverage.include=registry/ouro/lib/ouro/narrow-leaf.ts"), args.join(" "));
+  assert.ok(args.includes("registry/ouro/lib/ouro/narrow-leaf."), args.join(" "));
+
+  const unit = testImpact(["registry/ouro/lib/ouro/narrow-leaf.test.ts"], dir);
+  assert.equal(unit.full, false, unit.reasons.join("\n"));
+  assert.deepEqual(unit.components, ["slider"]);
+  assert.deepEqual(unit.rendered, []);
+
+  const typeOnly = testImpact(["registry/ouro/lib/ouro/narrow-leaf.test-d.ts"], dir);
+  assert.equal(typeOnly.full, false);
+  assert.deepEqual(typeOnly.components, []);
+  assert.deepEqual(typeOnly.rendered, []);
+});
+
+test("universal, broadly imported, unreferenced, test-harness, removed or non-source lib/ouro/ files fail closed to a full run", () => {
+  const dir = fixture();
+  const write = (path, text) => {
+    mkdirSync(dirname(join(dir, path)), { recursive: true });
+    writeFileSync(join(dir, path), text);
+  };
+  write("registry/ouro/lib/ouro/shared-harness.ts", "export const h = 1;\n");
+  write("test/shared-harness.test.ts", 'import { h } from "@/registry/ouro/lib/ouro/shared-harness";\nexport const u = h;\n');
+  write(`${components}/slider/slider.tsx`, 'import { h } from "@/registry/ouro/lib/ouro/shared-harness";\nexport const Slider = h;\n');
+  write("registry/ouro/lib/ouro/broad.ts", "export const b = 1;\n");
+  // checkbox reaches 5 of 7 folders through checklist/form/radio/toggle (>= 50% fan-out).
+  write(`${components}/checkbox/checkbox.tsx`, 'import { b } from "@/registry/ouro/lib/ouro/broad";\nexport const Checkbox = () => b;\n');
+  write("registry/ouro/lib/ouro/type-tested.ts", "export type T = string;\nexport const x = 1;\n");
+  write("registry/ouro/lib/ouro/type-tested.test.ts", 'import { x } from "./type-tested";\nexport const t = x;\n');
+  write(`${components}/field/field.tsx`, 'import type { T } from "@/registry/ouro/lib/ouro/type-tested";\nexport const Field = (v: T) => v;\n');
+
+  for (const path of [
+    "registry/ouro/lib/ouro/cn.ts",
+    "registry/ouro/lib/ouro/cn.test.ts",
+    "registry/ouro/lib/ouro/tones.ts",
+    "registry/ouro/lib/ouro/toast.ts",
+    "registry/ouro/lib/ouro/shared-harness.ts",
+    "registry/ouro/lib/ouro/broad.ts",
+    "registry/ouro/lib/ouro/type-tested.ts",
+    "registry/ouro/lib/ouro/removed.ts",
+    "registry/ouro/lib/ouro/env.d.ts",
+    "registry/ouro/lib/ouro/testing/act.ts",
+  ]) {
+    assert.equal(testImpact([path], dir).full, true, path);
+  }
+});
+
+test("in this repository, narrow lib/ouro/ helpers like row-hover.ts scope tightly while universal or broad helpers fail closed", () => {
+  const rowHover = testImpact(["registry/ouro/lib/ouro/row-hover.ts"]);
+  assert.equal(rowHover.full, false, rowHover.reasons.join("\n"));
+  assert.ok(rowHover.components.includes("message") && rowHover.rendered.includes("message"));
+  assert.ok(!rowHover.components.includes("slider"));
+
+  const rowHoverTest = testImpact(["registry/ouro/lib/ouro/row-hover.test.tsx"]);
+  assert.equal(rowHoverTest.full, false, rowHoverTest.reasons.join("\n"));
+  assert.ok(rowHoverTest.components.includes("message"));
+  assert.deepEqual(rowHoverTest.rendered, []);
+
+  for (const universal of [
+    "registry/ouro/lib/ouro/cn.ts",
+    "registry/ouro/lib/ouro/dev.ts",
+    "registry/ouro/lib/ouro/ouro-provider.tsx",
+    "registry/ouro/lib/ouro/tones.ts",
+    "registry/ouro/lib/ouro/use-dev-messages.ts",
+    "registry/ouro/lib/ouro/class-name-check.ts",
+    "registry/ouro/lib/ouro/use-media-query.ts",
+    "registry/ouro/lib/ouro/touch-target.tsx",
+  ]) {
+    assert.equal(testImpact([universal]).full, true, universal);
+  }
+});
+
+test("reduced Vitest coverage skips unselected dependency stories' lib/ imports and pulls in the runtime owner when a running story or test loads an unowned lib/ file", () => {
+  const dir = fixture();
+  const write = (path, text) => {
+    mkdirSync(dirname(join(dir, path)), { recursive: true });
+    writeFileSync(join(dir, path), text);
+  };
+  // toast/ owns lib/ouro/toast.ts at runtime (no co-located toast.test.ts).
+  write(`${components}/toast/component.json`, JSON.stringify({ order: 8, components: ["toast"] }));
+  write(`${components}/toast/toaster.tsx`, 'import { toast } from "@/registry/ouro/lib/ouro/toast";\nexport const Toaster = () => toast;\n');
+  // radio is pulled into field's run via field.test.tsx (dependency folder, NOT selected).
+  // radio's story and type test import toast.ts, neither of which runs when only field is selected.
+  write(`${components}/radio/radio.stories.tsx`, 'import { toast } from "@/registry/ouro/lib/ouro/toast";\nexport const S = () => toast;\n');
+  write(`${components}/radio/radio.test-d.ts`, 'import { toast } from "@/registry/ouro/lib/ouro/toast";\nexport const T = toast;\n');
+  // slider's own test imports toast.ts directly (runs whenever slider is selected).
+  write(`${components}/slider/slider.test.tsx`, 'import { toast } from "@/registry/ouro/lib/ouro/toast";\nexport const U = toast;\n');
+  // Unrelated folder owning tones.ts at runtime must NOT be pulled in when cn.test.ts already covers tones.ts.
+  write(`${components}/badge/component.json`, JSON.stringify({ order: 9, components: ["badge"] }));
+  write(`${components}/badge/badge.tsx`, 'import { tone } from "@/registry/ouro/lib/ouro/tones";\nexport const Badge = () => tone;\n');
+
+  // 1. Selecting field pulls radio as a dependency folder, NOT radio.stories.tsx, so toast.ts is not measured.
+  const fieldArgs = vitestArgs(["field"], dir);
+  assert.ok(fieldArgs.includes(`${components}/radio/`), fieldArgs.join(" "));
+  assert.ok(!fieldArgs.includes("--coverage.include=registry/ouro/lib/ouro/toast.ts"), fieldArgs.join(" "));
+  assert.ok(!fieldArgs.includes(`${components}/toast/`), fieldArgs.join(" "));
+
+  // 2. Selecting radio runs radio.stories.tsx, which loads toast.ts, so toast/ (runtime owner) is included to cover it.
+  const radioArgs = vitestArgs(["radio"], dir);
+  assert.ok(radioArgs.includes("--coverage.include=registry/ouro/lib/ouro/toast.ts"), radioArgs.join(" "));
+  assert.ok(radioArgs.includes(`${components}/toast/`), radioArgs.join(" "));
+  assert.ok(radioArgs.includes(`--coverage.include=${components}/toast/**`), radioArgs.join(" "));
+  assert.equal(storyFolders(["radio"], dir), "radio");
+
+  // 3. Selecting slider runs slider.test.tsx, which loads toast.ts, so toast/ is included too.
+  const sliderArgs = vitestArgs(["slider"], dir);
+  assert.ok(sliderArgs.includes("--coverage.include=registry/ouro/lib/ouro/toast.ts"), sliderArgs.join(" "));
+  assert.ok(sliderArgs.includes(`${components}/toast/`), sliderArgs.join(" "));
+
+  // 4. Selecting checkbox runs cn.test.ts (which covers tones.ts), so badge/ is NOT pulled in.
+  const checkboxArgs = vitestArgs(["checkbox"], dir);
+  assert.ok(checkboxArgs.includes("--coverage.include=registry/ouro/lib/ouro/tones.ts"), checkboxArgs.join(" "));
+  assert.ok(!checkboxArgs.includes(`${components}/badge/`), checkboxArgs.join(" "));
+});
+
+test("in this repository, markdown, message and scroll-area omit toast.ts from reduced coverage while swipe-actions and update-surface pull in toast/", () => {
+  for (const stems of [
+    ["attachment", "markdown", "message", "message-list", "message-list-row", "thread-summary"],
+    ["scroll-area"],
+  ]) {
+    const args = vitestArgs(stems);
+    assert.ok(!args.includes("--coverage.include=registry/ouro/lib/ouro/toast.ts"), `${stems.join(",")}: unexpected toast.ts`);
+    assert.ok(!args.includes(`${components}/toast/`), `${stems.join(",")}: unexpected toast/`);
+  }
+  for (const stem of ["swipe-actions", "update-surface"]) {
+    const args = vitestArgs([stem]);
+    assert.ok(args.includes("--coverage.include=registry/ouro/lib/ouro/toast.ts"), `${stem}: missing toast.ts`);
+    assert.ok(args.includes(`${components}/toast/`), `${stem}: missing toast/`);
   }
 });

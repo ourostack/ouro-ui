@@ -1,0 +1,1 @@
+- Changed: `Link` and a link `Button` draw an internal `href` as a plain anchor straight away under `OuroProvider`'s default link component, one component fewer per link.

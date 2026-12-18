@@ -8,6 +8,7 @@ import { Row } from "@/registry/ouro/components/ouro/stack/row";
 import { Stack } from "@/registry/ouro/components/ouro/stack/stack";
 import { Text } from "@/registry/ouro/components/ouro/text/text";
 import { actionButtonProps, applyTreeUpdate, loadCatalog, validateTree, type ComposedNode, type Obj, type PersonPress } from "@/registry/ouro/lib/ouro/a2ui-core";
+import { pressOrigin } from "@/registry/ouro/lib/ouro/press-origin";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 
 // Runs in Chromium and WebKit. The tree is built in code, with no A2UI in between: a recipe app's catalog, cut down to
@@ -112,11 +113,27 @@ describe("ComposedSurface", () => {
     await userEvent.click(shop);
     expect(onPress).toHaveBeenCalledTimes(1);
     const [press, button] = onPress.mock.calls[0]!;
-    expect(press).toEqual({ action: "add_recipe_to_shopping_list", input: { recipe: "rcp_1", servings: 4 }, consent: "write", label: "Add ingredients to list", by: "person" });
+    expect(press).toEqual({ action: "add_recipe_to_shopping_list", input: { recipe: "rcp_1", servings: 4 }, consent: "write", label: "Add ingredients to list", by: "person", origin: "pointer" });
     expect(button.id).toBe("shop");
     await expect.poll(() => shop.getAttribute("aria-busy")).toBe("true");
     await act(async () => finish());
     await expect.poll(() => shop.getAttribute("aria-busy")).not.toBe("true");
+  });
+
+  it("sends one identical press whether it arrived by pointer, keyboard or a virtual click, each with its origin", async () => {
+    const onPress = vi.fn<(press: PersonPress, button: ComposedNode) => void>();
+    const host = await render(<ComposedSurface {...props({ onPress })} />);
+    const shop = host.querySelector<HTMLButtonElement>('button[data-action="add_recipe_to_shopping_list"]')!;
+    await userEvent.click(shop);
+    shop.focus();
+    await userEvent.keyboard("{Enter}");
+    // The key's mark clears on a task after its keyup, and a click before that is still the keyboard's.
+    await expect.poll(() => pressOrigin({ detail: 0, target: shop })).toBe("assistive-technology");
+    await act(async () => shop.click());
+    const origins = onPress.mock.calls.map(([press]) => press.origin);
+    expect(origins).toEqual(["pointer", "keyboard", "assistive-technology"]);
+    const [pointer, ...rest] = onPress.mock.calls.map(([press]) => press);
+    for (const press of rest) expect({ ...press, origin: undefined }).toEqual({ ...pointer, origin: undefined });
   });
 
   it("presses a button whose handler returns nothing without waiting", async () => {
@@ -133,6 +150,16 @@ describe("ComposedSurface", () => {
     expect(busy).not.toContain("true");
   });
 
+  it("keeps the origin of the press that opened the confirm sheet when it is confirmed", async () => {
+    const onPress = vi.fn<(press: PersonPress, button: ComposedNode) => void>();
+    const host = await render(<ComposedSurface {...props({ onPress })} />);
+    const share = host.querySelector<HTMLButtonElement>('button[data-action="share_recipe"]')!;
+    share.focus();
+    await userEvent.keyboard("{Enter}");
+    await userEvent.click(page.getByRole("alertdialog").getByRole("button", { name: "Share recipe" }));
+    expect(onPress.mock.calls[0]![0].origin).toBe("keyboard");
+  });
+
   it("asks the person to confirm a consequential action with what the agent prepared, and presses it only on confirm", async () => {
     const onPress = vi.fn();
     const host = await render(<ComposedSurface {...props({ onPress })} />);
@@ -146,7 +173,7 @@ describe("ComposedSurface", () => {
     await userEvent.click(host.querySelector<HTMLButtonElement>('button[data-action="share_recipe"]')!);
     await userEvent.click(page.getByRole("alertdialog").getByRole("button", { name: "Share recipe" }));
     expect(onPress).toHaveBeenCalledTimes(1);
-    expect(onPress.mock.calls[0]![0]).toEqual({ action: "share_recipe", input: { recipe: "rcp_1", with: "sam@example.com" }, consent: "consequential", label: "Share recipe", by: "person", confirmed: true });
+    expect(onPress.mock.calls[0]![0]).toEqual({ action: "share_recipe", input: { recipe: "rcp_1", with: "sam@example.com" }, consent: "consequential", label: "Share recipe", by: "person", confirmed: true, origin: "pointer" });
   });
 
   it("hands a person-only action to the app's own screen and never presses it", async () => {
@@ -350,7 +377,7 @@ describe("ComposedSurface fields", () => {
     expect([...dialog.element().querySelectorAll("p span.block")].map((l) => l.textContent)).toEqual(["Recipe: Charred Lemon Orzo rcp_1", "With: kim@example.com"]);
     await userEvent.click(dialog.getByRole("button", { name: "Share recipe" }));
     expect(onPress).toHaveBeenCalledTimes(1);
-    expect(onPress.mock.calls[0]![0]).toEqual({ action: "share_recipe", input: { recipe: "rcp_1", with: "kim@example.com" }, consent: "consequential", label: "Share recipe", by: "person", confirmed: true });
+    expect(onPress.mock.calls[0]![0]).toEqual({ action: "share_recipe", input: { recipe: "rcp_1", with: "kim@example.com" }, consent: "consequential", label: "Share recipe", by: "person", confirmed: true, origin: "pointer" });
   });
 
   it("takes the agent's value where new data changes it, and sends null for a bound value the data lacks", async () => {

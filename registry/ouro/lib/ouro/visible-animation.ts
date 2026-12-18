@@ -8,7 +8,10 @@ const documents = new WeakMap<Document, RegisterAnimation>();
  * Keeps an active loading icon still while its box is hidden. Inactive icons take no ref.
  * CSS handles explicit hidden subtrees; computed ancestor opacity and zero-size boxes need a
  * shared observer. Registration reads no layout; the first native size report resumes a shown
- * icon before paint. Updates read no layout either. There is no timer or frame loop at rest.
+ * icon before paint. Updates read no layout either. There is no timer or frame loop at rest. A listener only asks for
+ * a read, which waits for the frame's layout, and is skipped while all icons are inert or have no size.
+ * @claim "A listener only asks for a read, which waits for the frame's layout" registry/ouro/lib/ouro/visible-animation.test.ts verify:testExists(registry/ouro/lib/ouro/visible-animation.test.ts::visibleAnimation > reads no visibility inside a listener, and reads once after the layout for a burst of events)
+ * @claim "is skipped while all icons are inert or have no size." registry/ouro/lib/ouro/visible-animation.test.ts verify:testExists(registry/ouro/lib/ouro/visible-animation.test.ts::visibleAnimation > reads no visibility on an event while every icon is inert or has no size)
  * @claim "Inactive icons take no ref." registry/ouro/components/ouro/sync-status/sync-status.tsx verify:fileLine(registry/ouro/components/ouro/sync-status/sync-status.tsx, /ref=\{animated && state === "saving" \? visibleAnimation : undefined\}/)
  * @claim "CSS handles explicit hidden subtrees; computed ancestor opacity and zero-size boxes need a shared observer." registry/ouro/components/ouro/spinner/spinner.test.tsx verify:testExists(registry/ouro/components/ouro/spinner/spinner.test.tsx::Spinner > pauses its loading animation while hidden and resumes when shown)
  * @claim "There is no timer or frame loop at rest." registry/ouro/lib/ouro/visible-animation.test.ts verify:testExists(registry/ouro/lib/ouro/visible-animation.test.ts::visibleAnimation > pauses after a fade out and resumes during a fade in, without a loop at rest)
@@ -24,11 +27,34 @@ function visibleAnimation(element: SVGSVGElement): () => void {
     const elements = new Set<SVGSVGElement>();
     const shown = new WeakMap<Element, number>();
     const update = () => {
-      const states = [...elements].map((icon) => [icon, !icon.checkVisibility({ visibilityProperty: true, opacityProperty: true }) || !shown.get(icon)] as const);
+      const states = [...elements].map((icon) => [icon, !shown.get(icon) || icon.closest("[inert]") != null || !icon.checkVisibility({ visibilityProperty: true, opacityProperty: true })] as const);
       states.forEach(([icon, hidden]) => icon.toggleAttribute(paused, hidden));
     };
+    // A change or event only asks for a read; the read runs once the frame's layout is done, so it forces no style or layout inside a listener.
+    let postLayout: ResizeObserver | null = null;
+    const runPostLayout = () => {
+      const once = new ResizeObserver(() => {
+        postLayout = null;
+        once.disconnect();
+        update();
+      });
+      postLayout = once;
+      once.observe(document.documentElement);
+    };
+    const live = () => [...elements].some((icon) => shown.get(icon) && icon.closest("[inert]") == null);
+    const schedule = () => {
+      if (!frame && !postLayout) frame = window.requestAnimationFrame(tick);
+    };
+    const onEvent = () => {
+      if (live()) schedule();
+    };
     const mutations = new MutationObserver((records) => {
-      if (records.some((record) => record.attributeName !== paused)) frame ||= window.requestAnimationFrame(tick);
+      // Only a stylesheet's text can change what a box shows; other text is content.
+      const hit = ({ type, attributeName, target }: MutationRecord) => {
+        const element = target instanceof Element ? target : target.parentElement;
+        return attributeName !== paused && (attributeName === "inert" || ((type !== "characterData" || element?.tagName === "STYLE") && !element!.closest("[inert]")));
+      };
+      if (records.some(hit)) schedule();
     });
     mutations.observe(document.documentElement, { attributes: true, childList: true, characterData: true, subtree: true });
     const resize = new ResizeObserver((entries) => {
@@ -46,8 +72,9 @@ function visibleAnimation(element: SVGSVGElement): () => void {
       }
     };
     const tick = () => {
-      update();
-      frame = transitions.size && window.requestAnimationFrame(tick);
+      frame = 0;
+      runPostLayout();
+      if (transitions.size) frame = window.requestAnimationFrame(tick);
     };
     const transition = ({ target, type, propertyName }: Event & Partial<TransitionEvent>) => {
       if (!["opacity", "visibility"].includes(propertyName!) || !(target instanceof Element)) return;
@@ -58,13 +85,13 @@ function visibleAnimation(element: SVGSVGElement): () => void {
       } else {
         transitions.delete(target);
         prune();
-        update();
+        onEvent();
       }
     };
     const events = ["toggle", "focusin", "focusout", "pointerover", "pointerout", "input", "change", "animationend", "animationcancel"];
-    for (const event of events) document.addEventListener(event, update, true);
+    for (const event of events) document.addEventListener(event, onEvent, true);
     for (const event of ["transitionrun", "transitionend", "transitioncancel"]) document.addEventListener(event, transition, true);
-    window.addEventListener("resize", update);
+    window.addEventListener("resize", onEvent);
     register = (icon) => {
       elements.add(icon);
       icon.toggleAttribute(paused, true);
@@ -75,11 +102,13 @@ function visibleAnimation(element: SVGSVGElement): () => void {
         resize.unobserve(icon);
         icon.removeAttribute(paused);
         if (!elements.size) {
+          postLayout?.disconnect();
+          postLayout = null;
           mutations.disconnect();
           resize.disconnect();
-          for (const event of events) document.removeEventListener(event, update, true);
+          for (const event of events) document.removeEventListener(event, onEvent, true);
           for (const event of ["transitionrun", "transitionend", "transitioncancel"]) document.removeEventListener(event, transition, true);
-          window.removeEventListener("resize", update);
+          window.removeEventListener("resize", onEvent);
           documents.delete(document);
         }
       };

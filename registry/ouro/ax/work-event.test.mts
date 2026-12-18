@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { outcome } from "#ouro-ax/outcome.ts";
-import { actorOf, checkWorkEvent, foldWork, WORK_EVENT_VERSION, WORK_KINDS, workEventOf, type WorkEvent } from "#ouro-ax/work-event.ts";
+import { actorOf, checkWorkEvent, foldWork, PRESS_ORIGINS, WORK_EVENT_VERSION, WORK_KINDS, workEventOf, type WorkEvent } from "#ouro-ax/work-event.ts";
 
 const at = (min: number) => new Date(Date.UTC(2026, 9, 30, 9, min)).toISOString();
 let n = 0;
@@ -107,4 +107,28 @@ test("foldWork keeps an open wait and an open handoff apart per target; a wait e
   assert.deepEqual(untargeted!.agents, ["agent:planner"]);
   assert.equal(unmatched!.waitedMs, null);
   assert.equal(unmatched!.waitingSince, null);
+});
+
+test("a person's work event carries how the press arrived; an unknown origin or an agent's origin names its fix", () => {
+  for (const origin of PRESS_ORIGINS) assert.ok(checkWorkEvent(ev("action", 0, { actor: "person", onBehalfOf: null, origin })).ok);
+  assert.ok(checkWorkEvent(ev("action", 0, { actor: "person", onBehalfOf: null, origin: null } as unknown as Partial<WorkEvent>)).ok);
+  const unknown = checkWorkEvent(ev("action", 0, { actor: "person", onBehalfOf: null, origin: "touch" } as unknown as Partial<WorkEvent>));
+  assert.equal(unknown.ok, false);
+  if (!unknown.ok) {
+    assert.match(unknown.problem, /origin is "touch"/);
+    assert.equal(unknown.fix, "origin: one of pointer, keyboard, assistive-technology, or left out");
+  }
+  const agent = checkWorkEvent(ev("action", 0, { origin: "pointer" }));
+  assert.equal(agent.ok, false);
+  if (!agent.ok) {
+    assert.match(agent.problem, /an agent's event has an origin/);
+    assert.equal(agent.fix, "leave origin out of an agent's event");
+  }
+});
+
+test("workEventOf records the press origin when one is given, and leaves the key out otherwise", () => {
+  const o = outcome({ action: "x", state: "done", summary: "s" });
+  const who = { id: "e6", actor: "person", onBehalfOf: null, at: at(1) };
+  assert.equal(workEventOf(o, { ...who, origin: "keyboard" })!.origin, "keyboard");
+  assert.equal("origin" in workEventOf(o, who)!, false);
 });

@@ -389,12 +389,16 @@ describe("Sidebar", () => {
     const { root, nav } = await render(<Sidebar label="Main" sections={sections} onCollapsedChange={onCollapsedChange} />);
     const toggle = page.getByRole("button", { name: "Collapse sidebar" });
     await expect.element(toggle).toHaveAttribute("aria-pressed", "false");
+    expect(toggle.element().getAttribute("aria-controls")).toBe(nav!.id);
+    expect(nav!.id).not.toBe("");
     const full = nav!.getBoundingClientRect().width;
     expect(full).toBe(256);
     await userEvent.click(toggle);
     expect(onCollapsedChange).toHaveBeenLastCalledWith(true);
     await expect.element(toggle).toHaveAttribute("aria-pressed", "true");
-    expect(root.hasAttribute("data-collapsed")).toBe(true);
+    expect(root.getAttribute("data-collapsed")).toBe("");
+    expect(nav!.getAttribute("data-collapsed")).toBe("");
+    expect(nav!.querySelector('[data-slot="sidebar-menu"]')!.hasAttribute("aria-labelledby")).toBe(false);
     await expect.poll(() => nav!.getBoundingClientRect().width).toBe(61);
     // The labels are still each link's name, and the section's name, for a screen reader.
     await expect.element(page.getByRole("link", { name: "Recipes" })).toBeVisible();
@@ -513,6 +517,9 @@ describe("Sidebar", () => {
     const { menuButton } = await render(<Sidebar label="Main" sections={sections} menuLabel="Menü" closeLabel="Schließen" />);
     await userEvent.click(menuButton);
     await expect.element(page.getByRole("heading", { name: "Menü" })).toBeVisible();
+    const drawer = page.getByRole("dialog").element();
+    expect(drawer.querySelector('[data-slot="sidebar-header"]')).toBeNull();
+    expect(drawer.querySelector('[data-slot="sidebar-footer"]')).toBeNull();
     await expect.element(page.getByRole("button", { name: "Schließen" })).toBeInTheDocument();
     await settled();
     await userEvent.keyboard("{Escape}");
@@ -722,7 +729,7 @@ describe("Sidebar items", () => {
     await render(<Sidebar label="Main" sections={withButton} collapsed onCollapsedChange={onCollapsedChange} currentPath="/settings/billing" />);
     const toggle = page.getByRole("button", { name: "Settings" }).element() as HTMLElement;
     // It holds the current page, which shows on the button.
-    expect(toggle.hasAttribute("data-current")).toBe(true);
+    expect(toggle.getAttribute("data-current")).toBe("");
     expect(toggle.getAttribute("aria-haspopup")).toBe("menu");
     expect(toggle.hasAttribute("aria-controls")).toBe(false);
     toggle.focus();

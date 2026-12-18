@@ -35,5 +35,15 @@ mkdir -p "$src"
 git -C "$root" archive "$ref" | tar -x -C "$src"
 node -e 'const r = require(process.argv[1]); if (`v${r.version}` !== process.argv[2]) throw new Error(`${process.argv[2]}: registry.json has version ${r.version}, not a release registry`)' "$src/registry.json" "$tag"
 node "$root/scripts/registry.mts" --from "$src/registry.json" --out "$src/namespace.json" --deps "@ouro/{name}"
+# Resolve npx shadcn's dependencies as the registry stood a day ago through scripts/npm-cutoff, with
+# fetch retries, so a live npm split-publish (such as @babel/* 7.29.20 on Release v1.3.1138) cannot
+# break Release, Pages or local namespace builds (#6403).
+export npm_config_fetch_retries=5 npm_config_fetch_retry_mintimeout=2000 npm_config_fetch_retry_maxtimeout=60000
+export npm_config_before="${npm_config_before:-$(date -u -d '1 day ago' +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -v-1d +%Y-%m-%dT%H:%M:%SZ)}"
+case ":$PATH:" in
+  *":$root/scripts/npm-cutoff:"*) ;;
+  *) export PATH="$root/scripts/npm-cutoff:$PATH" ;;
+esac
+export OURO_NPM_BEFORE_FILE="${OURO_NPM_BEFORE_FILE:-$src/npm-before}"
 npx --yes shadcn@4.21.1 build "$src/namespace.json" --output "$out" --cwd "$src"
 echo "Built the @ouro namespace for $tag from $ref in $out ($src holds its files)."

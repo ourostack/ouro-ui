@@ -1,5 +1,5 @@
-export { at, checkCall, defineFlow, defineSuite, inProcess, listedCommands, main, matches, report, runFlows, runSuite, spawned, unlisted };
-export type { Driver, Expect, Finding, Flow, FlowReport, FlowSuite, Harness, HarnessStep, Match, Mock, Ran, RequestStep, Rubric, RunStep, Step, StderrRule };
+export { at, checkCall, defineFlow, defineSuite, frictionCounts, inProcess, listedCommands, main, matches, nextWaitFinding, report, runFlows, runSuite, spawned, unlisted };
+export type { AgentCall, Driver, Expect, Finding, Flow, FlowReport, FlowSuite, Friction, Harness, HarnessStep, Match, Mock, Ran, RequestStep, Rubric, RunStep, Step, StderrRule };
 
 // The export list comes first because the shadcn CLI drops comments before a file's
 // first statement, which would take the JSDoc below with it.
@@ -338,6 +338,117 @@ function unlisted(flow: Flow, listed: ReadonlySet<string>): string[] {
   return [...words].filter((w) => !listed.has(w));
 }
 
+/**
+ * The check every action a flow runs gets when the tool has a wait (`watch` or `wait`): an outcome other people see,
+ * done or queued, names that wait in `next` on the action's target and from a `--cursor`, so an answer that lands
+ * before the agent starts waiting is still new to it. Null when the call printed no such outcome.
+ *
+ * @claim "Null when the call printed no such outcome" registry/ouro/ax/flows.test.mts verify:testExists(registry/ouro/ax/flows.test.mts::an action other people see names the tool's wait on its target, from a cursor, or it is a finding with the fix)
+ * @claim "names that wait in `next` on the action's target and from a `--cursor`" registry/ouro/ax/flows.test.mts verify:testExists(registry/ouro/ax/flows.test.mts::an action other people see names the tool's wait on its target, from a cursor, or it is a finding with the fix)
+ * @claim "an answer that lands before the agent starts waiting is still new to it" registry/ouro/ax/cli.test.mts verify:testExists(registry/ouro/ax/cli.test.mts::the wait a post names hears a reply that lands before the agent starts waiting)
+ */
+function nextWaitFinding(flow: Pick<Flow, "id" | "surface">, step: Pick<StepBase, "id" | "known">, ran: Ran, options: { tool: string; wait: string }): Finding | null {
+  const j = parsed(ran.out);
+  const o = j.ok && isObject(j.value) ? j.value : null;
+  const target = o && isObject(o["target"]) ? o["target"]["id"] : undefined;
+  if (!o || o["ax"] !== "outcome/1" || o["effect"] !== "others" || (o["state"] !== "done" && o["state"] !== "queued") || typeof target !== "string") return null;
+  const commands = (Array.isArray(o["next"]) ? o["next"] : []).filter(isObject).map((n) => String(n["command"] ?? ""));
+  const pass = commands.some((c) => {
+    const w = c.trim().split(/\s+/);
+    const cursor = w.indexOf("--cursor");
+    return w[0] === options.tool && w[1] === options.wait && w[2] === target && cursor !== -1 && /^[^-]/.test(w[cursor + 1] ?? "");
+  });
+  return {
+    flow: flow.id,
+    step: step.id,
+    surface: flow.surface,
+    cell: null,
+    check: "next-wait-from-cursor",
+    pass,
+    ms: 0,
+    rubric: "predictable",
+    selector: "next[].command",
+    ...(pass ? {} : { evidence: commands.length ? `next: ${clip(commands.join("; "))}` : "next names nothing", fix: `name the wait in next: ${options.tool} ${options.wait} ${target} --cursor <the cursor just after this action>` }),
+    ...(step.known ? { known: step.known } : {}),
+  };
+}
+
+/** One call an agent made, as an evaluation's call log records it: the command line, and the exit code it got. */
+interface AgentCall {
+  line: string;
+  exit: number;
+}
+
+/**
+ * How often a run's calls took a shape that says the agent was stuck, counted from the calls alone (no text, refs or
+ * output is kept):
+ * - `pollAfterWrite`: an action, then two or more reads of its target before a wait on it (a wait it was not told of).
+ * - `waitsInRow`: a one-ref wait straight after a one-ref wait on another ref (one wait on both would do).
+ * - `bracketingRead`: a read of a target, an action on it, a wait on it with no `--cursor`, then a read of it again (a
+ *   wait that could not say what landed since the action).
+ * - `helpAfterUse`: help on a command straight after a call of that command (what it needed was not where it looked).
+ *
+ * @claim "counted from the calls alone (no text, refs or output is kept)" registry/ouro/ax/flows.test.mts verify:testExists(registry/ouro/ax/flows.test.mts::friction: each signal counts its shape, and the legitimate flows around it count nothing)
+ * @claim "two or more reads of its target before a wait on it" registry/ouro/ax/flows.test.mts verify:testExists(registry/ouro/ax/flows.test.mts::friction: each signal counts its shape, and the legitimate flows around it count nothing)
+ * @claim "a wait on it with no `--cursor`, then a read of it again" registry/ouro/ax/flows.test.mts verify:testExists(registry/ouro/ax/flows.test.mts::friction: each signal counts its shape, and the legitimate flows around it count nothing)
+ */
+interface Friction {
+  pollAfterWrite: number;
+  waitsInRow: number;
+  bracketingRead: number;
+  helpAfterUse: number;
+}
+
+/**
+ * Counts the friction in an agent's calls, reading each line by the tool's own `help --json`: a `watch` or `wait`
+ * command is a wait, a command help marks `readOnly` (or, without that mark, one only you see) is a read, and any other
+ * command is an action; an action that failed changed nothing, so it counts as none. A call's target is its first word
+ * after the command's own, and a wait's refs are all of them.
+ *
+ * @claim "a `watch` or `wait` command is a wait, a command help marks `readOnly`" registry/ouro/ax/flows.test.mts verify:testExists(registry/ouro/ax/flows.test.mts::friction: each signal counts its shape, and the legitimate flows around it count nothing)
+ * @claim "a wait's refs are all of them" registry/ouro/ax/flows.test.mts verify:testExists(registry/ouro/ax/flows.test.mts::friction: each signal counts its shape, and the legitimate flows around it count nothing)
+ * @example
+ * frictionCounts([{ line: "notes post abc123 hi --why x", exit: 0 }, { line: "notes read abc123", exit: 0 }, { line: "notes read abc123", exit: 0 }], helpJson, "notes");
+ * // { pollAfterWrite: 1, waitsInRow: 0, bracketingRead: 0, helpAfterUse: 0 }
+ */
+function frictionCounts(calls: readonly AgentCall[], help: unknown, tool: string): Friction {
+  const listed = isObject(help) && Array.isArray(help["commands"]) ? help["commands"].filter(isObject) : [];
+  const commands = listed.map((c) => ({ words: String(c["name"]).split(" "), readOnly: c["readOnly"], effect: c["effect"] })).sort((a, b) => b.words.length - a.words.length);
+  type Shape = { kind: "read" | "action" | "wait" | "help" | "other"; command: string; refs: string[]; cursor: boolean; ok: boolean };
+  const shapes: Shape[] = calls.map(({ line, exit }) => {
+    const words = (line.match(/"[^"]*"|'[^']*'|\S+/g) ?? []).map((w) => w.replace(/^(["'])(.*)\1$/, "$2"));
+    if (words[0] === tool) words.shift();
+    const asksHelp = words[0] === "help" || words.includes("--help");
+    if (words[0] === "help") words.shift();
+    const found = commands.find((c) => c.words.every((w, i) => words[i] === w));
+    const command = found ? found.words.join(" ") : "";
+    const rest = words.slice(found ? found.words.length : 0);
+    const end = rest.findIndex((w) => w.startsWith("-"));
+    const refs = end === -1 ? rest : rest.slice(0, end);
+    const kind = asksHelp ? "help" : !found ? "other" : found.words.at(-1) === "watch" || found.words.at(-1) === "wait" ? "wait" : found.readOnly === true || (found.readOnly === undefined && found.effect !== "others") ? "read" : "action";
+    return { kind, command, refs, cursor: words.includes("--cursor"), ok: exit === 0 };
+  });
+  const on = (s: Shape, target: string) => s.refs[0] === target;
+  const count: Friction = { pollAfterWrite: 0, waitsInRow: 0, bracketingRead: 0, helpAfterUse: 0 };
+  shapes.forEach((s, i) => {
+    const before = shapes[i - 1];
+    if (before && s.kind === "wait" && before.kind === "wait" && s.refs.length === 1 && before.refs.length === 1 && s.refs[0] !== before.refs[0]) count.waitsInRow++;
+    if (before && s.kind === "help" && before.kind !== "help" && s.command !== "" && s.command === before.command) count.helpAfterUse++;
+    const target = s.refs[0];
+    if (s.kind !== "action" || !s.ok || target === undefined) return;
+    // What happened to the target from this action until the next action on it.
+    const next = shapes.findIndex((x, j) => j > i && x.kind === "action" && x.ok && on(x, target));
+    const after = shapes.slice(i + 1, next === -1 ? undefined : next);
+    const waited = after.findIndex((x) => x.kind === "wait" && x.refs.includes(target));
+    if ((waited === -1 ? after : after.slice(0, waited)).filter((x) => x.kind === "read" && on(x, target)).length >= 2) count.pollAfterWrite++;
+    const previous = shapes.slice(0, i).findLastIndex((x) => x.kind === "action" && x.ok && on(x, target));
+    const readFirst = shapes.slice(previous + 1, i).some((x) => x.kind === "read" && on(x, target));
+    const blind = after.findIndex((x) => x.kind === "wait" && x.refs.includes(target) && !x.cursor);
+    if (readFirst && blind !== -1 && after.slice(blind + 1).some((x) => x.kind === "read" && on(x, target))) count.bracketingRead++;
+  });
+  return count;
+}
+
 const fill = (s: string, vars: Readonly<Record<string, string>>) => s.replace(/\{(\w+)\}/g, (all, k: string) => vars[k] ?? all);
 
 async function post(url: string, body: unknown): Promise<Response> {
@@ -354,6 +465,7 @@ async function runFlows(suite: FlowSuite, mock: Mock, options: { dir: string; sl
   const findings: Finding[] = [];
   const env = (flow: Flow) => ({ ...mock.env, ...flow.env });
   const listed = listedCommands(await suite.cli(["help", "--json"], { ...mock.env }), await suite.cli(["--help"], { ...mock.env }));
+  const wait = ["watch", "wait"].find((w) => listed.has(w));
   const stateOf = async (flow: Flow) => {
     const r = await suite.cli(suite.state!, env(flow));
     const j = parsed(r.out);
@@ -384,6 +496,8 @@ async function runFlows(suite: FlowSuite, mock: Mock, options: { dir: string; sl
         ran = { code: r.status, out: await r.text(), err: "", ms: Math.round(performance.now() - started) };
       }
       findings.push(...checkCall(flow, step, ran, { tool: suite.tool, slack: options.slack ?? 1, ...("run" in step ? { argv: step.run } : {}), ...(suite.brandNames ? { brandNames: suite.brandNames } : {}) }));
+      const named = "run" in step && wait ? nextWaitFinding(flow, step, ran, { tool: suite.tool, wait }) : null;
+      if (named) findings.push({ ...knownOf(named.check), ...named });
       const j = parsed(ran.out);
       for (const [name, p] of Object.entries(step.save ?? {})) {
         const v = j.ok ? at(j.value, p).values[0] : undefined;

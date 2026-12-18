@@ -1,4 +1,4 @@
-import { useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -39,6 +39,9 @@ async function render(node: ReactNode) {
 
 const sheet = () => document.querySelector<HTMLElement>('[data-ouro="sheet"]');
 const TRIGGER = "[data-ouro-combobox-trigger]";
+// The chevron, at the field's end, where no chip reaches: the chips sit over the button, so a tap
+// on its middle can land on a chip's remove button, depending on how wide the app's font sets them.
+const OPEN = `${TRIGGER} > svg`;
 const chipLabels = (host: HTMLElement) => [...host.querySelectorAll("[data-ouro-combobox-chip] > span")].map((span) => span.textContent);
 
 /** Waits for the sheet's entrance to finish. */
@@ -55,7 +58,7 @@ async function opened() {
 describe("Combobox on a phone", () => {
   it("keeps the first result in place when the first selection is made", async () => {
     await render(<Combobox label="Herbs" multiple items={herbs} />);
-    await commands.tap(TRIGGER);
+    await commands.tap(OPEN);
     const panel = await opened();
     const option = page.getByRole("option", { name: "Basil" });
     const top = option.element().getBoundingClientRect().top;
@@ -66,7 +69,7 @@ describe("Combobox on a phone", () => {
 
   it("keeps scrolled options clear of the search as its height changes", async () => {
     await render(<Combobox label="Herbs" multiple items={herbs} />);
-    await commands.tap(TRIGGER);
+    await commands.tap(OPEN);
     const panel = await opened();
     const search = panel.querySelector<HTMLElement>("[data-ouro-combobox-search]")!;
     const scroller = search.closest<HTMLElement>("[data-ouro-sheet-content]")!;
@@ -77,7 +80,7 @@ describe("Combobox on a phone", () => {
 
   it("keeps the selection action in place when the query filters the list", async () => {
     await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Mint"]} />);
-    await commands.tap(TRIGGER);
+    await commands.tap(OPEN);
     const panel = await opened();
     const input = panel.querySelector<HTMLInputElement>('input[role="combobox"]')!;
     const clear = page.getByRole("dialog").getByRole("button", { name: "Clear all selections" }).element() as HTMLElement;
@@ -90,7 +93,7 @@ describe("Combobox on a phone", () => {
   it("keeps search and results usable when a selected label is very long", async () => {
     const longLabel = "Supercalifragilisticexpialidocious".repeat(30);
     await render(<Combobox label="Herbs" multiple items={[{ value: "long", label: longLabel }, { value: "mint", label: "Mint" }]} defaultValue={["long"]} />);
-    await commands.tap(TRIGGER);
+    await commands.tap(OPEN);
     const panel = await opened();
     const summary = panel.querySelector<HTMLElement>("[data-ouro-combobox-selected]")!;
     const search = panel.querySelector<HTMLInputElement>('input[role="combobox"]')!;
@@ -123,7 +126,7 @@ describe("Combobox on a phone", () => {
       );
     }
     await render(<Picker />);
-    await commands.tap(TRIGGER);
+    await commands.tap(OPEN);
     const panel = await opened();
     if (mode === "remote") await userEvent.type(panel.querySelector<HTMLInputElement>('input[role="combobox"]')!, "mint");
     const show = panel.querySelector<HTMLElement>('[data-ouro-part="selected"]')!;
@@ -156,11 +159,11 @@ describe("Combobox on a phone", () => {
 
   it("collapses selected details when the sheet closes or the selections are cleared", async () => {
     await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil"]} />);
-    await commands.tap(TRIGGER);
+    await commands.tap(OPEN);
     await opened();
     await commands.tap('[data-ouro-part="selected"]');
     await commands.tap('[data-ouro-part="done"]');
-    await commands.tap(TRIGGER);
+    await commands.tap(OPEN);
     let panel = await opened();
     expect(panel.querySelector('[data-ouro-part="selected"]')!.getAttribute("aria-expanded")).toBe("false");
     await commands.tap('[data-ouro-part="selected"]');
@@ -174,7 +177,7 @@ describe("Combobox on a phone", () => {
   it("lets a keyboard reach and scroll long selected details", async () => {
     const longLabel = "Lemon thyme from the garden ".repeat(40).trim();
     await render(<Combobox label="Herbs" multiple items={[longLabel]} defaultValue={[longLabel]} />);
-    await commands.tap(TRIGGER);
+    await commands.tap(OPEN);
     const panel = await opened();
     const show = panel.querySelector<HTMLElement>('[data-ouro-part="selected"]')!;
     await commands.tap('[data-ouro-part="selected"]');
@@ -192,7 +195,7 @@ describe("Combobox on a phone", () => {
 
   it("keeps selected details open when another option is picked", async () => {
     await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil"]} />);
-    await commands.tap(TRIGGER);
+    await commands.tap(OPEN);
     const panel = await opened();
     await commands.tap('[data-ouro-part="selected"]');
     await expect.poll(() => panel.querySelector('[data-ouro-part="selected"]')!.getAttribute("aria-expanded")).toBe("true");
@@ -202,7 +205,7 @@ describe("Combobox on a phone", () => {
 
   it("shows no search clear and no selected details until there is a query or a selection", async () => {
     await render(<Combobox label="Herbs" multiple items={herbs} />);
-    await commands.tap(TRIGGER);
+    await commands.tap(OPEN);
     const panel = await opened();
     expect(panel.querySelector('[data-ouro-part="search-clear"]')).toBeNull();
     expect(panel.querySelector("[data-ouro-combobox-selection-details]")).toBeNull();
@@ -212,7 +215,7 @@ describe("Combobox on a phone", () => {
 
   it("gives a single picker's sheet no selected details and no multiple-field search clear", async () => {
     await render(<Combobox label="Herb" items={herbs} defaultValue="Basil" />);
-    await commands.tap(TRIGGER);
+    await commands.tap(OPEN);
     const panel = await opened();
     await userEvent.type(panel.querySelector<HTMLInputElement>('input[role="combobox"]')!, "di");
     expect(panel.querySelector("[data-ouro-combobox-selection-details]")).toBeNull();
@@ -224,11 +227,13 @@ describe("Combobox on a phone", () => {
     let update!: (values: string[]) => void;
     function Picker() {
       const [values, setValues] = useState(["Basil"]);
-      update = setValues;
+      useEffect(() => {
+        update = setValues;
+      }, [setValues]);
       return <Combobox label="Herbs" multiple items={herbs} value={values} onValueChange={setValues} />;
     }
     await render(<Picker />);
-    await commands.tap(TRIGGER);
+    await commands.tap(OPEN);
     const panel = await opened();
     await commands.tap('[data-ouro-part="selected"]');
     await act(async () => update([]));
@@ -238,7 +243,7 @@ describe("Combobox on a phone", () => {
 
   it("reaches both sheet clear actions by keyboard and returns focus to search", async () => {
     const host = await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Mint"]} />);
-    await commands.tap(TRIGGER);
+    await commands.tap(OPEN);
     const panel = await opened();
     const input = panel.querySelector<HTMLInputElement>('input[role="combobox"]')!;
     await userEvent.click(input);
@@ -277,7 +282,7 @@ describe("Combobox on a phone", () => {
   it("clears a sheet query without removing selected chips", async () => {
     const changed = vi.fn();
     const host = await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Mint"]} selectedLabel="Chosen" onValueChange={changed} />);
-    await commands.tap(TRIGGER);
+    await commands.tap(OPEN);
     const panel = await opened();
     const input = panel.querySelector<HTMLInputElement>('input[role="combobox"]')!;
     await userEvent.type(input, "di");
@@ -293,7 +298,7 @@ describe("Combobox on a phone", () => {
 
   it("clears a sheet query without focusing search when the sheet has focus", async () => {
     const host = await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil"]} />);
-    await commands.tap(TRIGGER);
+    await commands.tap(OPEN);
     const panel = await opened();
     const input = panel.querySelector<HTMLInputElement>('input[role="combobox"]')!;
     await userEvent.type(input, "mi");
@@ -313,7 +318,7 @@ describe("Combobox on a phone", () => {
   ])("clears a sheet's selections by pointer when %s owns them", async (_owner, owned) => {
     const changed = vi.fn();
     await render(<Combobox label="Herbs" multiple items={herbs} {...owned} onValueChange={changed} />);
-    await commands.tap(TRIGGER);
+    await commands.tap(OPEN);
     await opened();
     await userEvent.click(page.getByRole("dialog").getByRole("button", { name: "Clear all selections" }));
     expect(changed).toHaveBeenLastCalledWith([]);
@@ -327,7 +332,7 @@ describe("Combobox on a phone", () => {
         <button type="reset">Reset</button>
       </form>,
     );
-    await commands.tap(TRIGGER);
+    await commands.tap(OPEN);
     await opened();
     await userEvent.click(page.getByRole("dialog").getByRole("button", { name: "Clear all selections" }));
     expect(changed).toHaveBeenLastCalledWith([]);
@@ -338,7 +343,7 @@ describe("Combobox on a phone", () => {
   it("clears a sheet's custom chips by pointer", async () => {
     const changed = vi.fn();
     await render(<Combobox label="Tags" multiple allowCustomValue items={["Mint"]} defaultValue={["Mint", "Odd"]} onValueChange={changed} />);
-    await commands.tap(TRIGGER);
+    await commands.tap(OPEN);
     await opened();
     await userEvent.click(page.getByRole("dialog").getByRole("button", { name: "Clear all selections" }));
     expect(changed).toHaveBeenLastCalledWith([]);
@@ -348,7 +353,7 @@ describe("Combobox on a phone", () => {
   it("keeps keyboard-highlighted options below the sticky search while scrolling upward", async () => {
     await rotate(390, 445);
     await render(<Combobox label="Spices" multiple items={many} defaultValue={["Spice 1"]} />);
-    await commands.tap(TRIGGER);
+    await commands.tap(OPEN);
     const panel = await opened();
     const input = panel.querySelector<HTMLInputElement>('input[role="combobox"]')!;
     const body = panel.querySelector<HTMLElement>("[data-ouro-sheet-content]")!;
@@ -366,7 +371,7 @@ describe("Combobox on a phone", () => {
   it("keeps the first four option labels whole above the footer on a short phone viewport", async () => {
     await rotate(390, 445);
     await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Mint"]} />);
-    await commands.tap(TRIGGER);
+    await commands.tap(OPEN);
     const panel = await opened();
     const input = panel.querySelector<HTMLInputElement>('input[role="combobox"]')!;
     await userEvent.type(input, "mi");
@@ -375,6 +380,132 @@ describe("Combobox on a phone", () => {
     const label = [...panel.querySelectorAll<HTMLElement>('[role="option"]')][3]!.querySelector<HTMLElement>("span.col-start-2")!;
     expect(label.textContent).toBe("Mint");
     expect(label.getBoundingClientRect().bottom).toBeLessThanOrEqual(body.getBoundingClientRect().bottom);
+  });
+
+  const borderTokenColor = () => {
+    const probe = document.createElement("div");
+    probe.style.borderTop = "1px solid var(--border)";
+    document.body.append(probe);
+    const color = getComputedStyle(probe).borderTopColor;
+    probe.remove();
+    return color;
+  };
+
+  it("draws a solid divider above Done only while the sheet list scrolls, and keeps scrolled options clear at the theme gap", async () => {
+    const host = await render(
+      <div style={{ "--ouro-gap-min": "28px" } as CSSProperties}>
+        <Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Mint", "Thyme"]} />
+      </div>,
+    );
+    document.documentElement.style.setProperty("--ouro-gap-min", "28px");
+    try {
+      await rotate(390, 445);
+      await commands.tap(OPEN);
+      const panel = await opened();
+      const body = panel.querySelector<HTMLElement>("[data-ouro-sheet-content]")!;
+      const footer = panel.querySelector<HTMLElement>('[data-slot="sheet-footer"]')!;
+      const input = panel.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+      // Suppress classic scrollbar width changes so viewport-height rotation exercises scroller observation directly.
+      body.style.scrollbarWidth = "none";
+      expect(getComputedStyle(body).paddingTop).toBe("0px");
+      await expect.poll(() => body.scrollHeight > body.clientHeight).toBe(true);
+      expect(footer.style.borderTopStyle).toBe("solid");
+      await expect.poll(() => getComputedStyle(footer).borderTopStyle).toBe("solid");
+      expect(getComputedStyle(footer).borderTopWidth).toBe("1px");
+      await expect.poll(() => getComputedStyle(footer).borderTopColor).toBe(borderTokenColor());
+
+      // Keyboard-scrolled options and the final scrolled option stay at least --ouro-gap-min (28px) clear of the footer.
+      await userEvent.click(input);
+      for (let index = 0; index < 6; index++) await userEvent.keyboard("{ArrowDown}");
+      await expect.poll(() => body.scrollTop).toBeGreaterThan(0);
+      await expect.poll(() => {
+        const current = panel.querySelector<HTMLElement>('[role="option"][data-highlighted]');
+        return current ? footer.getBoundingClientRect().top - current.getBoundingClientRect().bottom : -1;
+      }).toBeGreaterThanOrEqual(27.5);
+      body.scrollTop = body.scrollHeight;
+      const last = [...panel.querySelectorAll<HTMLElement>('[role="option"]')].at(-1)!;
+      expect(footer.getBoundingClientRect().top - last.getBoundingClientRect().bottom).toBeGreaterThanOrEqual(27.5);
+
+      // Filtering so the list fits turns the divider transparent without changing its 1px border width.
+      await userEvent.type(input, "mi");
+      await expect.poll(() => body.scrollHeight <= body.clientHeight).toBe(true);
+      await expect.poll(() => getComputedStyle(footer).borderTopColor).toBe("rgba(0, 0, 0, 0)");
+      expect(getComputedStyle(footer).borderTopWidth).toBe("1px");
+
+      // Clearing search restores overflow and the divider; rotating taller so all herbs fit hides it again.
+      await commands.tap('[data-ouro-part="search-clear"]');
+      await expect.poll(() => getComputedStyle(footer).borderTopColor).toBe(borderTokenColor());
+      await rotate(390, 844);
+      await expect.poll(() => body.scrollHeight <= body.clientHeight).toBe(true);
+      await expect.poll(() => getComputedStyle(footer).borderTopColor).toBe("rgba(0, 0, 0, 0)");
+      void host;
+    } finally {
+      document.documentElement.style.removeProperty("--ouro-gap-min");
+    }
+  });
+
+  const openAtFitHeight = async () => {
+    await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Mint", "Thyme"]} />);
+    await commands.tap(OPEN);
+    const panel = await opened();
+    const body = panel.querySelector<HTMLElement>("[data-ouro-sheet-content]")!;
+    const footer = panel.querySelector<HTMLElement>('[data-slot="sheet-footer"]')!;
+    body.style.scrollbarWidth = "none";
+    await expect.poll(() => body.scrollHeight <= body.clientHeight).toBe(true);
+    const lastOption = [...panel.querySelectorAll<HTMLElement>('[role="option"]')].at(-1)!;
+    const contentHeight = lastOption.getBoundingClientRect().bottom - body.getBoundingClientRect().top + parseFloat(getComputedStyle(body).paddingBottom);
+    const fitHeight = 844 - Math.max(0, Math.floor(body.clientHeight - contentHeight - 20));
+    await rotate(390, fitHeight);
+    await expect.poll(() => body.scrollHeight <= body.clientHeight).toBe(true);
+    return { panel, body, footer };
+  };
+
+  it("updates the sheet footer divider for selected-details and container height changes", async () => {
+    const { panel, body, footer } = await openAtFitHeight();
+    await expect.poll(() => getComputedStyle(footer).borderTopColor).toBe("rgba(0, 0, 0, 0)");
+
+    // Expanding selected details on a height where it tips the list into scrolling shows the divider.
+    await commands.tap('[data-ouro-part="selected"]');
+    await expect.poll(() => body.scrollHeight > body.clientHeight).toBe(true);
+    await expect.poll(() => getComputedStyle(footer).borderTopColor).toBe(borderTokenColor());
+
+    // Unmounting expanded selected details via clear-selections also removes the divider (childList mutation).
+    await commands.tap('[data-ouro-part="clear-selections"]');
+    await expect.poll(() => body.scrollHeight <= body.clientHeight).toBe(true);
+    await expect.poll(() => getComputedStyle(footer).borderTopColor).toBe("rgba(0, 0, 0, 0)");
+
+    // With no selected details mounted, shrinking the sheet container vertically still shows the divider via ResizeObserver on the scroller.
+    panel.style.height = "360px";
+    await expect.poll(() => body.scrollHeight > body.clientHeight).toBe(true);
+    await expect.poll(() => getComputedStyle(footer).borderTopColor).toBe(borderTokenColor());
+    panel.style.height = "";
+    await expect.poll(() => getComputedStyle(footer).borderTopColor).toBe("rgba(0, 0, 0, 0)");
+  });
+
+  it("preserves the sheet footer divider in forced colours while scrolling and hides it when the list fits", async () => {
+    try {
+      await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Mint", "Thyme"]} />);
+      await commands.tap(OPEN);
+      const panel = await opened();
+      const body = panel.querySelector<HTMLElement>("[data-ouro-sheet-content]")!;
+      const footer = panel.querySelector<HTMLElement>('[data-slot="sheet-footer"]')!;
+      body.style.scrollbarWidth = "none";
+      panel.style.height = "360px";
+      await expect.poll(() => body.scrollHeight > body.clientHeight).toBe(true);
+
+      await commands.emulateMedia({ forcedColors: "active" });
+      await expect.poll(() => getComputedStyle(footer).borderTopStyle).toBe("solid");
+      await expect.poll(() => getComputedStyle(footer).borderTopColor).not.toBe(getComputedStyle(panel).backgroundColor);
+      panel.style.height = "";
+      await expect.poll(() => body.scrollHeight <= body.clientHeight).toBe(true);
+      await expect.poll(() => getComputedStyle(footer).borderTopColor).toBe(getComputedStyle(panel).backgroundColor);
+      await commands.emulateMedia({ forcedColors: "none" });
+      await expect.poll(() => getComputedStyle(footer).borderTopColor).toBe("rgba(0, 0, 0, 0)");
+      await commands.emulateMedia({ forcedColors: "active" });
+      await expect.poll(() => getComputedStyle(footer).borderTopColor).toBe(getComputedStyle(panel).backgroundColor);
+    } finally {
+      await commands.emulateMedia({ forcedColors: "none" });
+    }
   });
 
   it("keeps the wide touch layout's search clear target away from the chevron", async () => {
@@ -396,7 +527,7 @@ describe("Combobox on a phone", () => {
   it("clears the sheet's selected chips without discarding its query", async () => {
     const changed = vi.fn();
     const host = await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Mint"]} onValueChange={changed} />);
-    await commands.tap(`${TRIGGER} > svg`);
+    await commands.tap(OPEN);
     const panel = await opened();
     const input = panel.querySelector<HTMLInputElement>('input[role="combobox"]')!;
     await commands.tap('[data-ouro="sheet"] input[role="combobox"]');
@@ -412,7 +543,7 @@ describe("Combobox on a phone", () => {
 
   it("clears sheet selections without opening search when search was not focused", async () => {
     await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil"]} />);
-    await commands.tap(TRIGGER);
+    await commands.tap(OPEN);
     const panel = await opened();
     const input = panel.querySelector<HTMLInputElement>('input[role="combobox"]')!;
     expect(document.activeElement).not.toBe(input);
@@ -426,7 +557,7 @@ describe("Combobox on a phone", () => {
 
   it("finishes a selection after clearing the sheet's search and picks", async () => {
     const host = await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Mint"]} />);
-    await commands.tap(TRIGGER);
+    await commands.tap(OPEN);
     const panel = await opened();
     const input = panel.querySelector<HTMLInputElement>('input[role="combobox"]')!;
     await userEvent.type(input, "mi");
@@ -444,7 +575,7 @@ describe("Combobox on a phone", () => {
 
   it("keeps search focused while Done is pressed, then closes the sheet", async () => {
     const host = await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Mint"]} />);
-    await commands.tap(TRIGGER);
+    await commands.tap(OPEN);
     const panel = await opened();
     const input = panel.querySelector<HTMLInputElement>('input[role="combobox"]')!;
     await commands.tap('[data-ouro="sheet"] input[role="combobox"]');
@@ -461,7 +592,7 @@ describe("Combobox on a phone", () => {
 
   it("keeps the search and selection clear touch targets apart", async () => {
     await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Mint"]} />);
-    await commands.tap(TRIGGER);
+    await commands.tap(OPEN);
     const panel = await opened();
     await userEvent.type(panel.querySelector<HTMLInputElement>('input[role="combobox"]')!, "mi");
     const search = panel.querySelector<HTMLElement>('[data-ouro-part="search-clear"] [data-ouro-touch-target]')!.getBoundingClientRect();
@@ -475,7 +606,7 @@ describe("Combobox on a phone", () => {
 
   it("prompts the sheet's search with 'Search' unless told otherwise, and turns the selections chevron only when they show", async () => {
     await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil"]} />);
-    await commands.tap(TRIGGER);
+    await commands.tap(OPEN);
     const panel = await opened();
     expect(panel.querySelector<HTMLInputElement>('input[role="combobox"]')!.placeholder).toBe("Search");
     const icon = panel.querySelector<HTMLElement>('[data-slot="combobox-selections-icon"]')!;
@@ -486,7 +617,7 @@ describe("Combobox on a phone", () => {
 
   it("identifies the sheet's empty search input, with a translatable prompt", async () => {
     await render(<Combobox label="Herbs" multiple items={herbs} searchPlaceholder="Find an herb" />);
-    await commands.tap(TRIGGER);
+    await commands.tap(OPEN);
     const panel = await opened();
     expect(panel.querySelector<HTMLInputElement>('input[role="combobox"]')!.placeholder).toBe("Find an herb");
   });
@@ -505,7 +636,7 @@ describe("Combobox on a phone", () => {
       );
     }
     await render(<Picker />);
-    await commands.tap(TRIGGER);
+    await commands.tap(OPEN);
     const panel = await opened();
     const input = panel.querySelector<HTMLInputElement>('input[role="combobox"]')!;
     await userEvent.type(input, "di");
@@ -521,7 +652,7 @@ describe("Combobox on a phone", () => {
 
   it("keeps the chevron's box and glyph, and each option, to a finger at a compact --spacing", async () => {
     const host = await render(<Combobox label="Herb" name="herb" items={herbs} placeholder="Pick a herb" />);
-    await commands.tap(TRIGGER);
+    await commands.tap(OPEN);
     const panel = await opened();
     const option = panel.querySelector<HTMLElement>('[role="option"]')!;
     const chevron = host.querySelector<HTMLElement>(`${TRIGGER} svg`)!;
@@ -535,6 +666,35 @@ describe("Combobox on a phone", () => {
     }
   });
 
+  /**
+   * The phone field's trigger is a plain button that opens a dialog: no combobox role, and none of the attributes only a
+   * combobox may carry; it names no popup that isn't there.
+   */
+  async function expectSheetButton(trigger: HTMLButtonElement) {
+    const aria = () => Object.fromEntries(["role", "aria-haspopup", "aria-expanded", "aria-required", "aria-readonly", "aria-controls"].map((name) => [name, trigger.getAttribute(name)]));
+    expect(trigger.tagName).toBe("BUTTON");
+    expect(aria()).toEqual({ role: null, "aria-haspopup": "dialog", "aria-expanded": "false", "aria-required": null, "aria-readonly": null, "aria-controls": null });
+    await expect.element(page.getByRole("button", { name: "Herb", exact: true })).toBe(trigger);
+    await commands.tap(OPEN);
+    await opened();
+    expect(aria()).toEqual({ role: null, "aria-haspopup": "dialog", "aria-expanded": "true", "aria-required": null, "aria-readonly": null, "aria-controls": null });
+  }
+
+  it.each([false, true])("reads as a button that opens a dialog, required too, when multiple is %s", async (multiple) => {
+    const host = await render(multiple ? <Combobox multiple required label="Herb" items={herbs} /> : <Combobox required label="Herb" items={herbs} />);
+    // The sheet loads apart from the field, so a first render draws its trigger once it has.
+    await expect.poll(() => host.querySelector(TRIGGER)).not.toBeNull();
+    await expectSheetButton(host.querySelector<HTMLButtonElement>(TRIGGER)!);
+    // Required still reaches a screen reader in the sheet, on its search box.
+    expect(sheet()!.querySelector("input")!.getAttribute("aria-required")).toBe("true");
+  });
+
+  it("reads as a button when read-only, which still opens to browse", async () => {
+    const host = await render(<Combobox readOnly label="Herb" items={herbs} defaultValue="Dill" />);
+    await expect.poll(() => host.querySelector(TRIGGER)).not.toBeNull();
+    await expectSheetButton(host.querySelector<HTMLButtonElement>(TRIGGER)!);
+  });
+
   it("is a button in the field that opens a sheet titled with the label", async () => {
     const host = await render(<Combobox label="Herb" name="herb" items={herbs} placeholder="Pick a herb" description="For the sauce." />);
     const trigger = host.querySelector<HTMLButtonElement>(TRIGGER)!;
@@ -542,7 +702,7 @@ describe("Combobox on a phone", () => {
     expect(trigger.textContent).toContain("Pick a herb");
     expect(host.querySelector(`#${CSS.escape(trigger.getAttribute("aria-describedby")!.split(" ")[0]!)}`)!.textContent).toBe("For the sauce.");
     expect(trigger.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
-    await commands.tap(TRIGGER);
+    await commands.tap(OPEN);
     const panel = await opened();
     await expect.element(page.getByRole("dialog", { name: "Herb" })).toBeVisible();
     expect(panel.querySelectorAll('[role="option"]')).toHaveLength(herbs.length);
@@ -550,7 +710,7 @@ describe("Combobox on a phone", () => {
 
   it("keeps a single picker's translated corner close action", async () => {
     await render(<Combobox label="Herb" items={herbs} closeLabel="Close picker" />);
-    await commands.tap(TRIGGER);
+    await commands.tap(OPEN);
     await opened();
     await userEvent.click(page.getByRole("dialog").getByRole("button", { name: "Close picker" }));
     await expect.poll(sheet).toBeNull();
@@ -558,7 +718,7 @@ describe("Combobox on a phone", () => {
 
   it("pins the search input at the top, with 16px text, and filters as you type", async () => {
     await render(<Combobox label="Herb" items={many} />);
-    await commands.tap(TRIGGER);
+    await commands.tap(OPEN);
     const panel = await opened();
     const input = panel.querySelector<HTMLInputElement>('input[role="combobox"]')!;
     expect(input.getAttribute("aria-label")).toBe("Herb");
@@ -577,7 +737,7 @@ describe("Combobox on a phone", () => {
 
   it("scrolls a long list with a finger without closing the sheet", async () => {
     await render(<Combobox label="Spice" items={many} />);
-    await commands.tap(TRIGGER);
+    await commands.tap(OPEN);
     const panel = await opened();
     const body = panel.querySelector<HTMLElement>("[data-ouro-sheet-content]")!;
     expect(body.scrollHeight).toBeGreaterThan(body.clientHeight);
@@ -595,7 +755,7 @@ describe("Combobox on a phone", () => {
   it("picks an item with a tap, closes the sheet and returns focus to the button", async () => {
     const onValueChange = vi.fn();
     const host = await render(<Combobox label="Herb" name="herb" items={herbs} onValueChange={onValueChange} />);
-    await commands.tap(TRIGGER);
+    await commands.tap(OPEN);
     await opened();
     await commands.tap('[role="option"]:nth-child(3)');
     expect(onValueChange).toHaveBeenLastCalledWith("Dill");
@@ -613,7 +773,7 @@ describe("Combobox on a phone", () => {
     }
     const host = await render(<Picker />);
     expect(chipLabels(host)).toEqual(["Basil"]);
-    await commands.tap(TRIGGER);
+    await commands.tap(OPEN);
     await opened();
     await commands.tap('[role="option"]:nth-child(3)');
     await expect.poll(() => chipLabels(host)).toEqual(["Basil", "Dill"]);
@@ -628,7 +788,7 @@ describe("Combobox on a phone", () => {
       return <Combobox label="Herbs" multiple items={herbs} value={value} onValueChange={setValue} />;
     }
     const host = await render(<Picker />);
-    await commands.tap(TRIGGER);
+    await commands.tap(OPEN);
     const panel = await opened();
     expect(page.getByRole("dialog").getByRole("button", { name: "Done" }).element()).toBeTruthy();
     expect(page.getByRole("dialog").getByRole("button", { name: "Close" }).element()).toBe(panel.querySelector("[data-ouro-sheet-close]"));
@@ -674,17 +834,19 @@ describe("Combobox on a phone", () => {
         <Combobox label="Herb" items={[longText]} defaultValue={longText} placeholder={longText} />
       </div>,
     );
-    host.style.setProperty("--ouro-duration-press", "2s");
     const trigger = host.querySelector<HTMLElement>(TRIGGER)!;
     const value = trigger.querySelector<HTMLElement>(":scope > span")!;
     const clear = () => host.querySelector<HTMLButtonElement>("button[data-ouro-combobox-clear]");
     expect(clear()).not.toBeNull();
     expect(parseFloat(getComputedStyle(value).marginInlineEnd)).toBeGreaterThan(0);
+    // The exit waits on the button's running animations, so this one holds it open however long the tap takes.
+    const hold = clear()!.animate({ opacity: [1, 1] }, { duration: 3_600_000 });
 
     await commands.tap("button[data-ouro-combobox-clear]");
     expect(trigger.textContent).toContain(longText);
     expect(clear()).not.toBeNull();
     expect(parseFloat(getComputedStyle(value).marginInlineEnd)).toBeGreaterThan(0);
+    hold.finish();
     await expect.poll(clear).toBeNull();
     expect(parseFloat(getComputedStyle(value).marginInlineEnd)).toBe(0);
   });
@@ -718,7 +880,7 @@ describe("Combobox on a phone", () => {
     expect(sheet()).toBeNull();
 
     // From the keyboard: Tab from the field's button reaches Clear, and Enter clears.
-    await commands.tap(TRIGGER);
+    await commands.tap(OPEN);
     await opened();
     await commands.tap('[role="option"]:nth-child(2)');
     await expect.poll(sheet).toBeNull();
@@ -732,7 +894,7 @@ describe("Combobox on a phone", () => {
 
   it("keeps the search input still while results filter and load", async () => {
     await render(<Combobox label="Spice" items={many} />);
-    await commands.tap(TRIGGER);
+    await commands.tap(OPEN);
     const panel = await opened();
     const input = panel.querySelector<HTMLInputElement>('input[role="combobox"]')!;
     const top = input.getBoundingClientRect().top;
@@ -749,7 +911,7 @@ describe("Combobox on a phone", () => {
     const announced = watchAnnouncements();
     try {
       await render(<Combobox label="Herb" items={herbs} empty={<strong>No herbs by that name.</strong>} />);
-      await commands.tap(TRIGGER);
+      await commands.tap(OPEN);
       const panel = await opened();
       await commands.tap('[data-ouro="sheet"] input[role="combobox"]');
       await userEvent.type(panel.querySelector("input")!, "zz");
@@ -768,7 +930,7 @@ describe("Combobox on a phone", () => {
       return <Combobox label="Recipe" items={items} onInputChange={(text) => setItems(text === "leek" ? ["Leek soup"] : [])} />;
     }
     await render(<Search />);
-    await commands.tap(TRIGGER);
+    await commands.tap(OPEN);
     const panel = await opened();
     expect(panel.textContent).not.toContain("No results");
     await commands.tap('[data-ouro="sheet"] input[role="combobox"]');
@@ -784,7 +946,7 @@ describe("Combobox on a phone", () => {
       </form>,
     );
     expect(host.querySelector(TRIGGER)!.textContent).toContain("Any cuisine");
-    await commands.tap(TRIGGER);
+    await commands.tap(OPEN);
     const panel = await opened();
     const input = panel.querySelector<HTMLInputElement>('input[role="combobox"]')!;
     await commands.tap('[data-ouro="sheet"] input[role="combobox"]');
@@ -798,7 +960,7 @@ describe("Combobox on a phone", () => {
     expect(new FormData(host.querySelector("form")!).get("cuisine")).toBe("Georgian");
 
     // A suggestion picks as usual, and the row is not offered for text that is an item.
-    await commands.tap(TRIGGER);
+    await commands.tap(OPEN);
     await opened();
     await userEvent.clear(sheet()!.querySelector("input")!);
     await userEvent.type(sheet()!.querySelector("input")!, "Thai");
@@ -865,7 +1027,7 @@ describe("Combobox on a phone", () => {
       <form><Combobox label="Cuisine" name="cuisine" allowCustomValue defaultValue={defaultValue} items={["Italian"]} placeholder="Any cuisine" onValueChange={onValueChange} /></form>,
     );
     if (portrait) {
-      await commands.tap(TRIGGER);
+      await commands.tap(OPEN);
       await opened();
       await userEvent.fill(sheet()!.querySelector("input")!, "Sushi");
       await expect.poll(() => sheet()!.querySelector('[role="option"]')?.textContent).toBe("Use “Sushi”");
@@ -963,7 +1125,7 @@ describe("Combobox on a phone", () => {
     }
     const host = await render(<Cuisine />);
     expect(host.querySelector("button[data-ouro-combobox-clear]")).toBeNull();
-    await commands.tap(TRIGGER);
+    await commands.tap(OPEN);
     const panel = await opened();
     await commands.tap('[data-ouro="sheet"] input[role="combobox"]');
     await userEvent.type(panel.querySelector("input")!, "Georgian");
@@ -996,7 +1158,7 @@ describe("Combobox on a phone", () => {
         layout === "sheet" ? sheet()!.querySelector<HTMLInputElement>('input[role="combobox"]')! : host.querySelector<HTMLInputElement>('input[role="combobox"]')!;
       const openAndType = async (text: string) => {
         if (layout === "sheet") {
-          await commands.tap(TRIGGER);
+          await commands.tap(OPEN);
           await opened();
           await commands.tap('[data-ouro="sheet"] input[role="combobox"]');
         } else {
@@ -1030,7 +1192,7 @@ describe("Combobox on a phone", () => {
 
   it("translates the row that keeps the typed text", async () => {
     await render(<Combobox label="Küche" allowCustomValue items={[]} customValueLabel={(text) => `„${text}“ verwenden`} />);
-    await commands.tap(TRIGGER);
+    await commands.tap(OPEN);
     const panel = await opened();
     await commands.tap('[data-ouro="sheet"] input[role="combobox"]');
     await userEvent.type(panel.querySelector("input")!, "Thai");
@@ -1040,7 +1202,7 @@ describe("Combobox on a phone", () => {
   it("offers the sheet's row for typed text only, even when its label does not repeat the text", async () => {
     const onValueChange = vi.fn();
     await render(<Combobox label="Tags" multiple allowCustomValue items={["Weeknight", "Vegan"]} onValueChange={onValueChange} customValueLabel={() => "Add as a new tag"} />);
-    await commands.tap(TRIGGER);
+    await commands.tap(OPEN);
     const panel = await opened();
     const rows = () => [...panel.querySelectorAll('[role="option"]')].map((option) => option.textContent);
     await expect.poll(rows).toEqual(["Weeknight", "Vegan"]);
@@ -1078,7 +1240,7 @@ describe("Combobox on a phone", () => {
         />
       </form>,
     );
-    await commands.tap(TRIGGER);
+    await commands.tap(OPEN);
     const panel = await opened();
     const rows = () => [...panel.querySelectorAll('[role="option"]')].map((option) => option.textContent);
     await commands.tap('[data-ouro="sheet"] input[role="combobox"]');
@@ -1091,7 +1253,7 @@ describe("Combobox on a phone", () => {
 
     // Text that is an item, ignoring case, offers the item and no row of its own.
     if (!sheet()) {
-      await commands.tap(TRIGGER);
+      await commands.tap(OPEN);
       await opened();
     }
     const search = sheet()!.querySelector("input")!;
@@ -1282,7 +1444,7 @@ describe("Combobox pressed on a phone", () => {
 
   it("tints an item in the sheet on pointer-down, from the press alone", async () => {
     await render(<Combobox label="Herb" items={herbs} />);
-    await commands.tap(TRIGGER);
+    await commands.tap(OPEN);
     const panel = await opened();
     const item = [...panel.querySelectorAll<HTMLElement>('[role="option"]')][2]!;
     const { rest, pressed, active } = await pressTint(item, { clearHighlight: true });
@@ -1292,7 +1454,7 @@ describe("Combobox pressed on a phone", () => {
 
   it("does not tint a disabled item", async () => {
     await render(<Combobox label="Herb" items={[{ value: "a", label: "Basil" }, { value: "b", label: "Dill", disabled: true }]} />);
-    await commands.tap(TRIGGER);
+    await commands.tap(OPEN);
     const panel = await opened();
     const item = [...panel.querySelectorAll<HTMLElement>('[role="option"]')][1]!;
     const rest = getComputedStyle(item).backgroundColor;

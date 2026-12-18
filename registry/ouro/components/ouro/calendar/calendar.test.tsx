@@ -90,18 +90,13 @@ describe("Calendar", () => {
     expect(nextLeft - selectedRight).toBeGreaterThanOrEqual(parseFloat(spacing) / 2);
     await userEvent.hover(selected);
 
-    const modality = document.documentElement.getAttribute("data-ouro-modality");
-    try {
-      document.documentElement.setAttribute("data-ouro-modality", "keyboard");
-      await act(async () => next.focus({ focusVisible: true } as FocusOptions));
-      const style = getComputedStyle(next);
-      expect(style.outlineStyle).not.toBe("none");
-      expect(next.getBoundingClientRect().left - parseFloat(style.outlineOffset) - parseFloat(style.outlineWidth))
-        .toBeGreaterThanOrEqual(selectedRight);
-    } finally {
-      if (modality === null) document.documentElement.removeAttribute("data-ouro-modality");
-      else document.documentElement.setAttribute("data-ouro-modality", modality);
-    }
+    await act(async () => selected.focus());
+    await press("{ArrowRight}");
+    expect(document.activeElement).toBe(next);
+    const style = getComputedStyle(next);
+    expect(style.outlineStyle).not.toBe("none");
+    expect(next.getBoundingClientRect().left - parseFloat(style.outlineOffset) - parseFloat(style.outlineWidth))
+      .toBeGreaterThanOrEqual(selectedRight);
   });
 
   it("is a labeled grid of the month, with one Tab stop and each day named in full", async () => {

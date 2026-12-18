@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -139,12 +139,14 @@ test("reconcileDuplicateTails trims a shard's own zero-hit duplicate tail back t
   assert.deepEqual(mismatchedShapes(maps, ["browser-6", "browser-21", "browser-17"]), []);
 });
 
-test("reconcileDuplicateTails leaves a shard alone when its extra entries hold even one hit", () => {
+test("reconcileDuplicateTails trims an executed duplicate tail too, discarding its hits so coverage can only fall (issue #6130)", () => {
   const withAHit = duplicateTail("/people-cache.ts", { s: [0, 0] });
   withAHit["/people-cache.ts"].s[2] = 1;
+  withAHit["/people-cache.ts"].f[1] = 3;
+  withAHit["/people-cache.ts"].b[1] = [2, 0];
   const { maps, notes } = reconcileDuplicateTails([map("/people-cache.ts"), map("/people-cache.ts"), withAHit], ["browser-6", "browser-21", "browser-17"]);
-  assert.deepEqual(notes, []);
-  assert.deepEqual(maps[2], withAHit);
+  assert.deepEqual(notes, [{ file: "/people-cache.ts", shard: "browser-17" }]);
+  assert.deepEqual(maps[2], map("/people-cache.ts"));
 });
 
 test("reconcileDuplicateTails leaves a shard alone when it disagrees with the majority on a location they both claim to share", () => {
@@ -182,6 +184,11 @@ test("the command merges cleanly, noting the reconciliation, when a shard's extr
 test("the merge holds the shards to the thresholds vitest.config.ts holds an unsharded run to", async () => {
   const config = (await import("../vitest.config.ts")).default;
   assert.deepEqual(config.test.coverage.thresholds, thresholds);
+});
+
+test("a shard writes its coverage after a run that failed only quarantined tests, which the merge counts one file per shard", () => {
+  const config = readFileSync(join(root, "vitest.config.ts"), "utf8");
+  assert.match(config, /\.\.\.\(shard \? \{ reportOnFailure: true \} : \{\}\)/);
 });
 
 test("the command fails when a shard's coverage is missing, and when the merge is short", () => {

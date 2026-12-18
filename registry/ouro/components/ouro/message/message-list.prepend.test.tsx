@@ -66,13 +66,14 @@ const frames = async (count: number) => {
   for (let frame = 0; frame < count; frame++) await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 };
 
-/** Waits until the scroll position reads the same across two frames, and no message springs. */
+/** Waits until the scroll position, scroll height, and mounted slots read the same across two frames, and no message springs. */
 async function settle(scroller: HTMLElement) {
-  let last = -1;
+  let last = "";
   await expect.poll(async () => {
     await frames(1);
-    const same = scroller.scrollTop === last;
-    last = scroller.scrollTop;
+    const now = `${scroller.scrollTop}|${scroller.scrollHeight}|${scroller.querySelectorAll("[data-ouro-message-list-slot]").length}`;
+    const same = now === last;
+    last = now;
     return same;
   }).toBe(true);
   await expect.poll(() => scroller.querySelector("[data-ouro-settling]")).toBeNull();

@@ -23,6 +23,7 @@ import { holdPageAtPress } from "@/registry/ouro/lib/ouro/page-scroll-hold";
 import { returnFocusTo } from "@/registry/ouro/lib/ouro/return-focus";
 import { useMountedOpen } from "@/registry/ouro/lib/ouro/use-mounted-open";
 import { useSheetPresentation } from "@/registry/ouro/lib/ouro/use-sheet-presentation";
+import type { SheetOpenChangeReason } from "@/registry/ouro/components/ouro/sheet/sheet";
 import { sheetHint } from "@/registry/ouro/components/ouro/sheet/sheet-styles";
 import { useLatchedSheet } from "@/registry/ouro/components/ouro/sheet/sheet-loader";
 import {
@@ -48,6 +49,9 @@ export type { DialogSize } from "@/registry/ouro/components/ouro/dialog/dialog-p
  * @claim "How a Dialog presents: `auto` is" registry/ouro/components/ouro/dialog/dialog.test.tsx verify:testExists(registry/ouro/components/ouro/dialog/dialog.test.tsx::automatic presentation > renders the bottom sheet at 390px)
  */
 export type DialogPresentation = "auto" | "dialog" | "sheet";
+
+/** What changed the dialog's open state, as `onOpenChange`'s second argument: an Escape press, a press outside, the close button, a swipe or something else. */
+export type DialogOpenChangeReason = SheetOpenChangeReason;
 
 const presentations: readonly DialogPresentation[] = ["auto", "dialog", "sheet"];
 
@@ -173,8 +177,11 @@ export type DialogControlledProps = DialogBaseProps & {
    * @claim "When a touch or pen tap" registry/ouro/components/ouro/dialog/dialog.touch.test.tsx verify:testExists(registry/ouro/components/ouro/dialog/dialog.touch.test.tsx::initial focus in a controlled dialog opened from the app's own button > focuses the centered popup's first input after a keyboard open)
    */
   open: boolean;
-  /** Called with `false` when the user dismisses the dialog (close button, Escape, outside press, swipe). */
-  onOpenChange: (open: boolean) => void;
+  /**
+   * Called with `false` when the user dismisses the dialog, and with why as a second argument:
+   * `"close-press"` for the close button, `"escape-key"`, `"outside-press"` or `"swipe"`.
+   */
+  onOpenChange: (open: boolean, reason?: DialogOpenChangeReason) => void;
   /** Not with `open`. Remove `open` and `onOpenChange` to let a trigger open the dialog. */
   trigger?: never;
 };
@@ -190,6 +197,7 @@ type TriggerProps = {
   onKeyDown?: ((event: KeyboardEvent<HTMLElement>) => void) | undefined;
   "aria-haspopup"?: string;
   "aria-expanded"?: boolean;
+  "aria-busy"?: boolean | undefined;
 };
 
 /**
@@ -322,7 +330,7 @@ export function Dialog(props: DialogProps): JSX.Element {
   } = props as DialogBaseProps & {
     trigger?: ReactElement;
     open?: boolean;
-    onOpenChange?: (open: boolean) => void;
+    onOpenChange?: (open: boolean, reason?: DialogOpenChangeReason) => void;
   };
 
   checkOpenMode("Dialog", "dialog", trigger !== undefined, open, onOpenChange);
@@ -411,7 +419,7 @@ export interface DialogFrameProps {
   /** The opening element. May come with `open`, when a pattern such as `EditSheet` owns the state. */
   trigger?: ReactElement | undefined;
   open?: boolean | undefined;
-  onOpenChange?: ((open: boolean) => void) | undefined;
+  onOpenChange?: ((open: boolean, reason?: DialogOpenChangeReason) => void) | undefined;
   /** Called once an open or a close has finished, its transition included (`Dialog`'s `onOpenChangeComplete`). */
   onOpenChangeComplete?: ((open: boolean) => void) | undefined;
   /** Disables the close button, as `EditSheet` does while a save is pending. */
@@ -448,7 +456,7 @@ export function DialogFrame({
   const [ownOpen, setOwnOpen] = useState(false);
   const controlled = open !== undefined;
   const isOpenNow = controlled ? open : ownOpen;
-  const setOpen = controlled ? onOpenChange! : setOwnOpen;
+  const setOpen: (open: boolean, reason?: DialogOpenChangeReason) => void = controlled ? onOpenChange! : setOwnOpen;
 
   // The trigger is rendered once, outside both presentations, so its DOM node (and
   // its focus, and the server-rendered node after hydration) survives a switch
@@ -460,6 +468,7 @@ export function DialogFrame({
   // software keyboard); the cloned trigger records it here instead.
   const [lastPointer, setLastPointer] = useState<string>();
   const [tapOpened, setTapOpened] = useState(false);
+  const { sheet, asSheet, waiting, entering } = useLatchedSheet(useSheetPresentation(presentation), isOpenNow);
   // A Server Component's trigger can arrive as a lazy wrapper; resolve it before cloning.
   const triggerElement = serverElement(trigger);
   const triggerProps = (triggerElement?.props ?? {}) as TriggerProps;
@@ -487,6 +496,8 @@ export function DialogFrame({
       },
       "aria-haspopup": "dialog",
       "aria-expanded": isOpenNow,
+      // A tap that beat the sheet's code shows busy until the sheet opens.
+      "aria-busy": waiting || undefined,
     });
   // Focus returns to the trigger on close, in either presentation, unless a dialog opened since has it. The
   // sheet's frame makes that check for its own popup; the centered popup makes it here.
@@ -504,7 +515,6 @@ export function DialogFrame({
   };
 
   // The server and hydration render the dialog form; the client corrects it after.
-  const { sheet, asSheet } = useLatchedSheet(useSheetPresentation(presentation), isOpenNow);
   const SheetFrame = sheet?.SheetFrame;
   const presented = asSheet && SheetFrame ? (
     <SheetFrame
@@ -516,7 +526,7 @@ export function DialogFrame({
       side="bottom"
       closeOnOutsidePress={closeOnOutsidePress}
       className={className}
-      open={isOpenNow}
+      open={isOpenNow && !entering}
       onOpenChange={setOpen}
       footer={footer}
       presentation="sheet"
@@ -533,8 +543,8 @@ export function DialogFrame({
     </SheetFrame>
   ) : (
     <DialogRoot
-      open={isOpenNow}
-      onOpenChange={(next) => setOpen(next)}
+      open={isOpenNow && !waiting}
+      onOpenChange={(next, details) => setOpen(next, details.reason)}
       onOpenChangeComplete={onOpenChangeComplete}
       disablePointerDismissal={!closeOnOutsidePress}
     >

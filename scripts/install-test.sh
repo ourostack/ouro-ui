@@ -109,11 +109,33 @@ export npm_config_fetch_retries=5 npm_config_fetch_retry_mintimeout=2000 npm_con
 # published minutes ago can name a dependency version the registry doesn't serve yet (ETARGET), and the day is a minimum
 # release age for what an add installs. So SHADCN_VERSION=latest is the newest shadcn published a day or more ago.
 export npm_config_before="${npm_config_before:-$(date -u -d '1 day ago' +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -v-1d +%Y-%m-%dT%H:%M:%SZ)}"
+# A cutoff can fall inside a family's publish window, where a parent is out and the exact version it names is not yet: every
+# npm and npx, the ones the CLIs start too, runs through scripts/npm-cutoff.mjs, which steps the cutoff back past it (#5129) and
+# keeps the stepped cutoff for the rest of the run.
+export PATH="$root/scripts/npm-cutoff:$PATH" OURO_NPM_BEFORE_FILE="${OURO_NPM_BEFORE_FILE:-$(mktemp)}"
 ref=${3:-$(git -C "$root" rev-parse HEAD)}
 # The pinned CLI, or SHADCN_VERSION (CI's install-latest job sets "latest" on a release branch,
 # so a release is tagged only when every item also installs with the newest shadcn).
 shadcn=(npx --yes shadcn@4.21.1)
 [ -z "${SHADCN_VERSION:-}" ] || shadcn=(npx --yes "shadcn@$SHADCN_VERSION")
+
+# An npm install that shadcn runs inside an add can fail on the registry alone: the packument fetch times out or ends
+# early and npm reports a version it never read (`storybook@undefined`, ERESOLVE, #5665) or the network error itself.
+# This reruns the add once or twice for that failure only, with a warning each time; any other failure stays red.
+# Usage: shadcn_add <shadcn add arguments>...
+shadcn_add() {
+  local log attempt=0 delays=(5 15)
+  log=$(mktemp)
+  while ! "${shadcn[@]}" add --yes "$@" 2>&1 | tee "$log"; do
+    grep -q 'Command failed with exit code 1: npm install' "$log" || { rm -f "$log"; return 1; }
+    grep -Eq 'ETIMEDOUT|ECONNRESET|EAI_AGAIN|ENOTFOUND|socket hang up|other side closed|@undefined' "$log" || { rm -f "$log"; return 1; }
+    [ "$attempt" -lt "${#delays[@]}" ] || { rm -f "$log"; return 1; }
+    echo "::warning::npm could not read the registry during shadcn add (attempt $((attempt + 1)) of $((${#delays[@]} + 1)) failed); retrying the same add in ${delays[$attempt]}s"
+    sleep "${delays[$attempt]}"
+    attempt=$((attempt + 1))
+  done
+  rm -f "$log"
+}
 # The README's init uses --preset nova. OURO_PRESET runs the same test with another of
 # shadcn's presets (CI runs vega too), so the docs can say which presets are verified.
 preset=${OURO_PRESET:-nova}
@@ -141,6 +163,23 @@ runtime_only() {
   grep -q "No test files found" <<<"$out" || { echo "vitest run found tests after a runtime-only install"; exit 1; }
 }
 
+# Pins the test tooling that -tests items name without a version (registry.mts) to the exact versions
+# this repository tests, so `shadcn add` skips unpinned npm resolution (#5220) and leaves package.json alone.
+pin_test_tools() {
+  node -e '
+    const fs = require("node:fs");
+    const ours = require(process.argv[1]).devDependencies;
+    const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+    pkg.devDependencies ??= {};
+    for (const name of ["@playwright/test", "@storybook/react-vite", "@vitest/browser-playwright", "axe-core", "playwright", "storybook", "vitest"]) {
+      pkg.devDependencies[name] = ours[name].replace(/^[\^~]/, "");
+    }
+    pkg.devDependencies = Object.fromEntries(Object.entries(pkg.devDependencies).sort(([a], [b]) => a.localeCompare(b)));
+    fs.writeFileSync("package.json", JSON.stringify(pkg, null, 2) + "\n");
+  ' "$root/package.json"
+  npm install --no-audit --no-fund
+}
+
 mkdir -p "$app"
 app=$(cd "$app" && pwd)
 registry=$(mktemp -d)
@@ -164,7 +203,7 @@ if [ "$variant" = next ]; then
   while IFS= read -r names; do
     step=()
     for name in $names; do step+=("$registry/r/$name.json"); done
-    "${shadcn[@]}" add --yes "${step[@]}"
+    shadcn_add "${step[@]}"
   done < <(node -e 'for (const names of JSON.parse(process.argv[1])) console.log(names.join(" "))' "$(node "$root/scripts/readme-steps.mjs")")
   test -f src/lib/ouro/ouro-provider.tsx || { echo "the README's steps did not install OuroProvider"; exit 1; }
   node "$root/scripts/readme-steps.mjs" write "$app"
@@ -176,7 +215,7 @@ if [ "$variant" = next ]; then
   # ouro-base is in the app already, from the README's steps above.
   items_json=()
   for item in "${items[@]}"; do items_json+=("$registry/r/$item.json"); done
-  "${shadcn[@]}" add --yes "${items_json[@]}"
+  shadcn_add "${items_json[@]}"
   # Core's A2UI module arrives as one file with no relative imports (scripts/core-bundle.mts), so the
   # type check and build below prove a default create-next-app, without allowImportingTsExtensions, takes it.
   node -e 'if (require("./tsconfig.json").compilerOptions.allowImportingTsExtensions) throw new Error("create-next-app now sets allowImportingTsExtensions, so this app no longer proves the default needs none")'
@@ -364,6 +403,9 @@ if [ "$variant" = current ]; then
   npx tsc -b
   npx vite build
   cp -R "$root/test/install-fixture-tests/." "$app/"
+  # Pin the test tooling to this repository's tested versions before adding -tests items, as shadcn and ouro do (#5220).
+  pin_test_tools
+  cp package.json "$registry/package.before.json"
   # The -tests items whose tests compare a component's corners with Ouro's radius steps, through a probe that
   # wears a `rounded-ouro-*` class or reads `--radius-ouro-*`; the components are left as Ouro Current wrote them.
   # shellcheck disable=SC2207 # item names have no spaces
@@ -374,18 +416,15 @@ if [ "$variant" = current ]; then
   for file in "${radius_tests[@]}"; do test_files+=("${file##*/}"); done
   # shellcheck disable=SC2207 # item names have no spaces
   test_items=($(for file in "${radius_tests[@]}"; do dir="${file%/*}"; echo "$registry/r/${dir##*/}-tests.json"; done | sort -u))
-  "${shadcn[@]}" add --yes "${test_items[@]}"
+  shadcn_add "${test_items[@]}"
+  cmp package.json "$registry/package.before.json" || { echo "adding -tests items changed package.json"; diff "$registry/package.before.json" package.json || true; exit 1; }
   node "$root/scripts/install-check.mjs" --sources "$app" "$root"
-  playwright_version=$(node -e 'console.log(require(process.argv[1]).devDependencies.playwright)' "$root/package.json")
-  npm install --no-audit --no-fund --save-dev --save-exact "playwright@$playwright_version" "@playwright/test@$playwright_version"
-  installed_playwright_version=$(node -p 'require("./node_modules/playwright/package.json").version')
-  [ "$installed_playwright_version" = "$playwright_version" ] || {
-    echo "The current-install fixture has Playwright $installed_playwright_version, but the image has $playwright_version."
-    exit 1
-  }
-  if [ "${OURO_SYSTEM_PACKAGES:-}" != image ]; then
-    npx playwright install ${CI:+--with-deps} chromium
+  # In Playwright's image (OURO_SYSTEM_PACKAGES=image) the browser system packages are already there, so never run apt.
+  current_deps=(${CI:+--with-deps})
+  if [ "${OURO_SYSTEM_PACKAGES:-}" = image ]; then
+    current_deps=()
   fi
+  npx playwright install ${current_deps[@]+"${current_deps[@]}"} chromium
   npx vitest run --project ouro-chromium "${test_files[@]}"
   echo "::endgroup::"
   exit 0
@@ -443,7 +482,7 @@ if [ "$variant" = namespace ]; then
   node -e 'const f = "components.json"; const c = JSON.parse(require("fs").readFileSync(f, "utf8"));
     c.registries = { "@ouro": "http://127.0.0.1:8765/r/{name}.json" };
     require("fs").writeFileSync(f, JSON.stringify(c, null, 2) + "\n");'
-  "${shadcn[@]}" add --yes @ouro/ouro-base @ouro/dialog
+  shadcn_add @ouro/ouro-base @ouro/dialog
   for item in "${closure[@]}"; do
     grep -q "GET /r/$item.json" "$registry/served.log" || { echo "$item did not resolve through @ouro"; exit 1; }
   done
@@ -610,7 +649,7 @@ if [ "$variant" = ouro ]; then
     add_retrying_raw_fetch "${shadcn[2]}" "ourostack/ouro-ui/ouro-theme#$ref"
   else
     echo "::group::ouro-theme from this commit's registry ($ref commits no registry.json, as main does not)"
-    "${shadcn[@]}" add --yes "$registry/r/ouro-theme.json"
+    shadcn_add "$registry/r/ouro-theme.json"
   fi
   echo "::endgroup::"
 fi
@@ -620,7 +659,7 @@ if [ "$variant" = shadcn ]; then
   # A theme with no field border color and no radius scale: ouro-base must add them.
   node "$root/scripts/install-check.mjs" --strip-field-tokens src/index.css
 fi
-"${shadcn[@]}" add --yes "$registry/r/ouro-base.json"
+shadcn_add "$registry/r/ouro-base.json"
 echo "::endgroup::"
 
 echo "::group::Every component, runtime only"
@@ -628,14 +667,14 @@ echo "::group::Every component, runtime only"
 cp src/index.css "$registry/index.after-base.css"
 items_json=()
 for item in "${items[@]}"; do items_json+=("$registry/r/$item.json"); done
-"${shadcn[@]}" add --yes "${items_json[@]}"
+shadcn_add "${items_json[@]}"
 cmp src/index.css "$registry/index.after-base.css" || { echo "adding the components changed src/index.css"; diff "$registry/index.after-base.css" src/index.css || true; exit 1; }
 echo "::endgroup::"
 
 if [ "$variant" = shadcn ]; then
   echo "::group::Stock shadcn button beside Ouro's"
   # With the stock dialog, which the checks below read.
-  "${shadcn[@]}" add --yes button dialog
+  shadcn_add button dialog
   cat > src/App.tsx <<'EOF'
 import { Button as OuroButton } from "~/components/ouro/button/button";
 import { Button } from "~/components/ui/button";
@@ -699,20 +738,10 @@ fi
 # the app already has alone. The shipped tests below then run with this setup.
 echo "::group::Later adds leave the app's stylesheet and package.json alone"
 printf '\n:root {\n  --ouro-layer: 60;\n}\n\n/* The app'"'"'s own rule. */\n.app-own {\n  color: rebeccapurple;\n}\n' >>src/index.css
-node -e '
-  const fs = require("node:fs");
-  const ours = require(process.argv[1]).devDependencies;
-  const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
-  for (const name of ["@playwright/test", "@storybook/react-vite", "@vitest/browser-playwright", "axe-core", "playwright", "storybook", "vitest"]) {
-    pkg.devDependencies[name] = ours[name].replace(/^[\^~]/, "");
-  }
-  pkg.devDependencies = Object.fromEntries(Object.entries(pkg.devDependencies).sort(([a], [b]) => a.localeCompare(b)));
-  fs.writeFileSync("package.json", JSON.stringify(pkg, null, 2) + "\n");
-' "$root/package.json"
-npm install --no-audit --no-fund
+pin_test_tools
 cp src/index.css "$registry/index.before.css"
 cp package.json "$registry/package.before.json"
-"${shadcn[@]}" add --yes --overwrite "$registry/r/sheet.json" "$registry/r/button-tests.json"
+shadcn_add --overwrite "$registry/r/sheet.json" "$registry/r/button-tests.json"
 cmp src/index.css "$registry/index.before.css" || { echo "a later add changed src/index.css"; diff "$registry/index.before.css" src/index.css || true; exit 1; }
 cmp package.json "$registry/package.before.json" || { echo "a later add changed package.json"; diff "$registry/package.before.json" package.json || true; exit 1; }
 test -f src/components/ouro/button/button.test.tsx || { echo "button-tests was not installed"; exit 1; }
@@ -821,14 +850,15 @@ fi
 # The Node-only tools, added by the CLI where it puts them. A strict app tsconfig with no Node types must
 # pass with them installed beside the app's own files, each Ouro AX file must install once, the kit's
 # tests must run in Node through the imports entry alone, the check's help must run, and Ouro Feel's probe
-# must arrive unchanged. Only the check
-# job runs this (OURO_CHECK_ONLY, on an app it restored and may change: it saves nothing).
-if [ -n "${OURO_CHECK_ONLY:-}" ] && [ "$variant" = shadcn ]; then
+# must arrive unchanged. Only the shadcn/nova check job runs this (OURO_CHECK_ONLY, on an app it restored
+# and may change: it saves nothing); vega does not change the Node-only tools and checks tsc, vite build
+# and install-check above.
+if [ -n "${OURO_CHECK_ONLY:-}" ] && [ "$variant" = shadcn ] && [ "${OURO_PRESET:-nova}" = nova ]; then
 echo "::group::The Node-only tools where the CLI puts them: a strict type check, the kit's tests, the check's help"
 # The check job restores the app without building a registry, so this builds this commit's, as the delta path does.
 node "$root/scripts/registry.mts" --out "$registry/registry.json" --deps "$registry/r/{name}.json"
 "${shadcn[@]}" build "$registry/registry.json" --output "$registry/r" --cwd "$root"
-"${shadcn[@]}" add --yes "$registry/r/ouro-check.json" "$registry/r/ouro-images.json" "$registry/r/ouro-ax.json" "$registry/r/ouro-ax-tests.json" "$registry/r/ouro-feel-probe.json"
+shadcn_add "$registry/r/ouro-check.json" "$registry/r/ouro-images.json" "$registry/r/ouro-ax.json" "$registry/r/ouro-ax-tests.json" "$registry/r/ouro-feel-probe.json"
 npm pkg set "imports.#ouro-ax/*=./src/lib/ouro/ax/*"
 if [ "$ax_first" = 1 ]; then
 node "$root/scripts/install-check.mjs" --node-tools "$app"
@@ -882,22 +912,36 @@ if [ -n "${OURO_COMPONENTS+set}" ]; then
 fi
 shard=()
 [ -z "${OURO_SHARD:-}" ] || shard=(--shard="$OURO_SHARD")
-# A full run's shard takes the shipped Vitest files and specs whose times here add up to its share
-# (scripts/shard.mjs install and install-e2e): Vitest's own --shard counts files, and Playwright's
-# gave one shard the Chromium tests and the other the slower WebKit ones. Playwright runs a shard's
-# tests one by one across its workers (--fully-parallel). A reduced run keeps their own --shard.
+# A sharded run (full or reduced) takes the shipped Vitest files and specs whose times here add up to
+# its share (scripts/shard.mjs install and install-e2e): Vitest's own --shard counts files
+# alphabetically, and Playwright's gave one shard the Chromium tests and the other the slower WebKit
+# ones. Playwright runs a shard's tests one by one across its workers (--fully-parallel).
 vitest_shard=(${shard[@]+"${shard[@]}"})
 spec_shard=(${shard[@]+"${shard[@]}"})
-if [ -n "${OURO_SHARD:-}" ] && [ -z "${OURO_COMPONENTS+set}" ]; then
-  # shellcheck disable=SC2207 # the app's test paths have no spaces
-  vitest_filters=($(node "$root/scripts/shard.mjs" install "$OURO_SHARD" .))
-  # shellcheck disable=SC2207
-  spec_filters=($(node "$root/scripts/shard.mjs" install-e2e "$OURO_SHARD" .))
-  [ "${#vitest_filters[@]}" -gt 0 ] || { echo "Shard $OURO_SHARD has no shipped test file to run."; exit 1; }
-  [ "${#spec_filters[@]}" -gt 0 ] || { echo "Shard $OURO_SHARD has no shipped spec to run."; exit 1; }
+if [ -n "${OURO_SHARD:-}" ]; then
+  if [ -z "${OURO_COMPONENTS+set}" ]; then
+    # shellcheck disable=SC2207 # the app's test paths have no spaces
+    vitest_filters=($(node "$root/scripts/shard.mjs" install "$OURO_SHARD" .))
+    # shellcheck disable=SC2207
+    spec_filters=($(node "$root/scripts/shard.mjs" install-e2e "$OURO_SHARD" .))
+    [ "${#vitest_filters[@]}" -gt 0 ] || { echo "Shard $OURO_SHARD has no shipped test file to run."; exit 1; }
+    [ "${#spec_filters[@]}" -gt 0 ] || { echo "Shard $OURO_SHARD has no shipped spec to run."; exit 1; }
+  else
+    selected_vitest=(${vitest_filters[@]+"${vitest_filters[@]}"})
+    selected_specs=(${spec_filters[@]+"${spec_filters[@]}"})
+    filter_args=(--files ${selected_vitest[@]+"${selected_vitest[@]}"} --specs ${selected_specs[@]+"${selected_specs[@]}"})
+    # shellcheck disable=SC2207 # the app's test paths have no spaces
+    vitest_filters=($(node "$root/scripts/shard.mjs" install "$OURO_SHARD" . "${filter_args[@]}"))
+    # shellcheck disable=SC2207
+    spec_filters=($(node "$root/scripts/shard.mjs" install-e2e "$OURO_SHARD" . "${filter_args[@]}"))
+  fi
   vitest_shard=()
   spec_shard=()
   echo "Shard $OURO_SHARD: ${#vitest_filters[@]} shipped Vitest files and ${#spec_filters[@]} specs, balanced by their measured times."
+fi
+if [ -n "${OURO_COMPONENTS+set}" ] && [ "${#vitest_filters[@]}" -eq 0 ] && [ "${#spec_filters[@]}" -eq 0 ]; then
+  echo "Shard ${OURO_SHARD:-1/1} has no selected test or spec to run."
+  exit 0
 fi
 
 # CI installs the browsers' system packages in the background while it builds the app
@@ -961,7 +1005,24 @@ if [ -n "${OURO_TIMINGS_DIR:-}" ] && [ -n "${OURO_SHARD:-}" ]; then
   timings+=(--reporter=json "--outputFile.json=$OURO_TIMINGS_DIR/install-vitest.json")
   export PLAYWRIGHT_JSON_OUTPUT_FILE="$OURO_TIMINGS_DIR/install-playwright.json"
 fi
-npx vitest run ${workers[@]+"${workers[@]}"} ${stall[@]+"${stall[@]}"} ${timings[@]+"${timings[@]}"} ${lenient_vitest[@]+"${lenient_vitest[@]}"} ${vitest_shard[@]+"${vitest_shard[@]}"} ${vitest_filters[@]+"${vitest_filters[@]}"}
+# A shard whose run failed only on quarantined tests passes, as a browser shard does (scripts/quarantine.mjs shard): the
+# reporter writes the run's failures under this app's .tmp/quarantine, and the judge maps the installed copy's path
+# (src/<path>) back to the registry path an entry names. Anything that failed unnamed, or unquarantined, still fails.
+judge=()
+if [ -n "${CI:-}" ] && [ -n "${OURO_SHARD:-}" ] && [ -f "$root/scripts/quarantine-reporter.mts" ]; then
+  [ "${#stall[@]}" -gt 0 ] || [ "${#timings[@]}" -gt 0 ] || judge+=(--reporter=default)
+  judge+=("--reporter=$root/scripts/quarantine-reporter.mts")
+fi
+if [ "${#vitest_filters[@]}" -gt 0 ] || [ -z "${OURO_COMPONENTS+set}" ]; then
+  vitest_status=0
+  npx vitest run ${workers[@]+"${workers[@]}"} ${stall[@]+"${stall[@]}"} ${timings[@]+"${timings[@]}"} ${judge[@]+"${judge[@]}"} ${lenient_vitest[@]+"${lenient_vitest[@]}"} ${vitest_shard[@]+"${vitest_shard[@]}"} ${vitest_filters[@]+"${vitest_filters[@]}"} || vitest_status=$?
+  if [ "$vitest_status" -ne 0 ]; then
+    [ "${#judge[@]}" -gt 0 ] || exit "$vitest_status"
+    node "$root/scripts/quarantine.mjs" shard || exit "$vitest_status"
+  fi
+else
+  echo "No selected Vitest file in this shard."
+fi
 echo "::endgroup::"
 
 echo "::group::Shipped Playwright specs"

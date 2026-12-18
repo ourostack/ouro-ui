@@ -1,0 +1,1 @@
+- Changed: Feel corners budgets time-grid/BackgroundEvents at its 3x reading since whole-pixel event edges moved its geometry, a deterministic count, so the check compares it exactly ([test](scripts/corners-known.test.mjs "verify:testExists(scripts/corners-known.test.mjs::a known gap over its budget by one pixel fails, and a story with no budget fails on one pixel)")).

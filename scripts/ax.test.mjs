@@ -21,6 +21,8 @@ test("the Ouro AX tests pass and cover every line, branch and function of Ouro A
   const result = spawnSync(
     process.execPath,
     [
+      // V8 drops a function's bytecode, and its block counts with it, once it has been idle through enough garbage collections; a loaded run then reads branches it ran as never run.
+      "--no-flush-bytecode",
       "--test",
       // One report format on every Node version (Node 24 defaults to spec even when piped).
       "--test-reporter=tap",

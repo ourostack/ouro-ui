@@ -1,0 +1,1 @@
+- Fixed: [Markdown wraps inline code after slashes and hyphens, breaking mid-word only when a single token exceeds the line](registry/ouro/components/ouro/markdown/markdown.tsx "verify:testExists(registry/ouro/components/ouro/markdown/markdown.test.tsx::Markdown > wraps inline code after slashes and hyphens, and breaks mid-word only when a single token exceeds the line)").

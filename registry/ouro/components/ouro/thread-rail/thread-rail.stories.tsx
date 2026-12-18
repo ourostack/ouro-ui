@@ -98,3 +98,26 @@ function ControlledRail() {
 export const Controlled: Story = {
   render: () => <ControlledRail />,
 };
+
+const longReplies = Array.from({ length: 14 }, (_, index) => ({
+  id: `long-${index}`,
+  author: index % 2 === 0 ? "Ana Lind" : "Fen",
+  text: index % 2 === 0 ? "Another pass on the engine notes, with the open questions at the end." : "Looks right to me; the settings page follows it.",
+}));
+
+/** A thread longer than the rail: once its replies scroll under the header, the header draws a hairline under it. */
+export const LongThread: Story = {
+  render: (args) => (
+    <Page>
+      <ThreadRail {...args} meta="14 replies" className="w-96 max-w-[65%]">
+        <MessageList label="Replies" className="min-h-0 flex-1">
+          {longReplies.map((reply) => (
+            <Message key={reply.id} role="user" name={reply.author}>
+              {reply.text}
+            </Message>
+          ))}
+        </MessageList>
+      </ThreadRail>
+    </Page>
+  ),
+};

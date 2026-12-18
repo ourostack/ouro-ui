@@ -5,10 +5,10 @@ import { dirname, join, matchesGlob } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { scratchDir } from "./scratch.mjs";
-import { changedLines, dryRunMinutes, runtimeIdentity, inScope, mutationRunners, HEAVY_TEST_SECONDS, SHARD_TARGET_SECONDS, shardUnits, spanningMutants, splitRange, unitChanges, unitExclusions, unitNodeExclusions, countDisables, describeSurvivor, disableProblems, estimateMutants, mutateRanges, mutates, parseShard, runtimeSource, survivors, testFilesFor } from "./mutation.mjs";
+import { changedLines, dryRunMinutes, runtimeIdentity, inScope, mutationRunners, HANG_UNIT_MUTANTS, HEAVY_TEST_SECONDS, SHARD_TARGET_SECONDS, nodeUnits, shardUnits, spanningMutants, splitRange, unitChanges, unitExclusions, unitMutateRanges, unitNodeExclusions, countDisables, describeSurvivor, disableProblems, estimateMutants, mutateRanges, mutates, parseShard, runtimeSource, survivors, testFilesFor } from "./mutation.mjs";
 import { parse } from "@babel/parser";
 import traverse from "@babel/traverse";
-import { TestStatus } from "@stryker-mutator/api/test-runner";
+import { DryRunStatus, MutantRunStatus, TestStatus } from "@stryker-mutator/api/test-runner";
 import { ignoreReason, inOtherShard, isClassList, keepDryRun, storedDryRun, SurvivorReporter, testPhases, VitestBrowserRunner } from "./mutation/plugins.mjs";
 import { dependencyFiles, dependencyHash, dryRunKey, harnessFiles, mergeReports, parseTestSeconds, planShards, pruneChangedFiles, recordSources, recordTests, scopeReport, shardCost, shardCount, strykerTimeout, hangRates, testSeconds, testsOf, timeoutRate, unmeasuredSeconds } from "./mutation/cache.mjs";
 
@@ -209,6 +209,64 @@ test("VitestBrowserRunner runs browser projects in turn and returns only this ru
     ["two.touch.test.tsx", TestStatus.Success],
   ]);
   assert.deepEqual(result.errors, []);
+});
+
+test("mutants try edited tests before the rest of their phase, while the dry run still runs every file on one page", async (t) => {
+  const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+  const edited = "message-list.arrival.test.tsx";
+  const before = process.env.OURO_MUTATION_CHANGED_TESTS;
+  t.after(() => {
+    if (before === undefined) delete process.env.OURO_MUTATION_CHANGED_TESTS;
+    else process.env.OURO_MUTATION_CHANGED_TESTS = before;
+  });
+  process.env.OURO_MUTATION_CHANGED_TESTS = JSON.stringify([edited, "importer.test.tsx", "unrelated.test.tsx"]);
+  const project = { name: "ouro-chromium", config: { maxWorkers: 2 } };
+  const spec = (file) => ({ project, moduleId: join(root, file) });
+  const slow = spec("message-list.windowing.test.tsx");
+  const arrival = spec(edited);
+  const importer = spec("importer.test.tsx");
+  const runner = new VitestBrowserRunner({});
+  runner.byFile = new Map([["message-list.tsx", { own: [slow, arrival], wider: [importer] }]]);
+  const calls = [];
+  let fail;
+  runner.vitest = {
+    config: { root },
+    async runTestSpecifications(batch) {
+      calls.push([project.config.maxWorkers, ...batch]);
+      return { testModules: batch.map((s) => mutationTestModule(s, s === fail ? "failed" : "passed")), unhandledErrors: [] };
+    },
+  };
+  const dry = await runner.dryRun({ timeout: 10_000 });
+  assert.equal(dry.status, DryRunStatus.Complete);
+  assert.deepEqual(calls.splice(0), [[1, slow, arrival, importer]]);
+  const mutate = () => runner.mutantRun({ activeMutant: { id: "1", fileName: join(root, "message-list.tsx") }, timeout: 10_000 });
+  fail = arrival;
+  const killed = await mutate();
+  assert.equal(killed.status, MutantRunStatus.Killed);
+  assert.equal(killed.nrOfTests, 1);
+  assert.deepEqual(calls.splice(0), [[2, arrival]]);
+  fail = undefined;
+  const survived = await mutate();
+  assert.equal(survived.status, MutantRunStatus.Survived);
+  assert.equal(survived.nrOfTests, 3);
+  assert.deepEqual(calls, [[2, arrival], [2, slow], [2, importer]]);
+});
+
+test("VitestBrowserRunner narrows a run to the width it is given and restores the project's own", async () => {
+  const config = { maxWorkers: 2 };
+  const specification = { project: { name: "ouro-chromium", config }, moduleId: "one.test.tsx" };
+  const widths = [];
+  const runner = new VitestBrowserRunner({});
+  runner.vitest = {
+    async runTestSpecifications(batch) {
+      widths.push(config.maxWorkers);
+      return { testModules: batch.map((spec) => mutationTestModule(spec)), unhandledErrors: [] };
+    },
+  };
+  await runner.run(10_000, [specification], { workers: 1 });
+  await runner.run(10_000, [specification]);
+  assert.deepEqual(widths, [1, 2]);
+  assert.equal(config.maxWorkers, 2);
 });
 
 test("VitestBrowserRunner stops after a failing project or its shared deadline", async () => {
@@ -623,6 +681,10 @@ test("shardUnits drops static-import-only ranges but keeps runtime code on the s
   });
   assert.deepEqual(
     Object.values(units).map(({ range }) => range.join("-")).sort(),
+    // Line 5's two sibling statements (the "./other" import and the enabled declaration) and line 6's
+    // arrow function and the dynamic import nested inside it (import("./next")) are each their own
+    // node unit (chunkNodes's flat preorder chunking, one node at a time) once a line holds more than
+    // one mutant, each unit's own Stryker scope being that node's exact location (unitMutateRanges).
     ["5-5", "5-5", "6-6", "6-6"],
   );
 });
@@ -655,6 +717,9 @@ test("shardUnits makes each changed range of runtime source a unit of its own, w
   const units = shardUnits(changed, { read: () => text, testsFor: () => ({ own: ["sheet.test.tsx"], wider: [] }) });
   assert.deepEqual(
     Object.values(units).map(({ range }) => range.join("-")).sort(),
+    // Line 216's "x > 1" comparison is nested inside the "&& y" logical expression: an
+    // ancestor/descendant chain, so chunkNodes (flat preorder) splits it into its own node unit
+    // alongside the outer expression's, each scoped to its own node's exact location.
     ["216-216", "216-216", "438-439"],
   );
   for (const unit of Object.values(units)) assert.deepEqual(unit.own, ["sheet.test.tsx"]);
@@ -665,7 +730,10 @@ test("shardUnits makes each changed range of runtime source a unit of its own, w
 
 test("shardUnits can split a same-line expression into AST-node units and scopes each mutant to exactly one shard", () => {
   const file = "registry/ouro/components/ouro/big/big.tsx";
-  const text = `const changed = ${Array.from({ length: 20 }, (_, index) => `left > ${index}`).join(" && ")};`;
+  // 20 independent (sibling) statements on one line, not one nested chain: each is its own node
+  // (chunkNodes's flat preorder chunking), so they can safely split across units, each unit's own
+  // Stryker run scoped to just its own node's exact location (unitMutateRanges).
+  const text = Array.from({ length: 20 }, (_, index) => `const v${index} = left > ${index};`).join(" ");
   const units = shardUnits({ [file]: [[1, 1]] }, { read: () => text, testsFor: () => ({ own: ["big.test.tsx"], wider: [] }) });
   const ids = Object.keys(units);
   assert.ok(ids.length > 1);
@@ -676,12 +744,16 @@ test("shardUnits can split a same-line expression into AST-node units and scopes
   assert.ok(shards.every((shard) => shard.length > 0));
   assert.ok(Math.max(...shards.map((shard) => shardCost(shard, units, measuredSeconds))) < SHARD_TARGET_SECONDS);
 
-  const mutants = ids.flatMap((id, index) =>
+  // Each unit's own Stryker run only ever makes mutants for the nodes its own mutate range names
+  // (unitMutateRanges), never another unit's -- so, unlike a shared whole-range run, no exclusion is
+  // needed here for these disjoint siblings to land in exactly one unit each.
+  const allMutants = ids.flatMap((id, index) =>
     units[id].nodes.map((location) => ({ id: `${index}-${location.start.column}`, location })),
   );
-  const report = { files: { [file]: { mutants } } };
-  const seen = new Map(mutants.map(({ id }) => [id, 0]));
-  for (const id of ids) {
+  const seen = new Map(allMutants.map(({ id }) => [id, 0]));
+  for (const [index, id] of ids.entries()) {
+    const ownMutants = units[id].nodes.map((location) => ({ id: `${index}-${location.start.column}`, location }));
+    const report = { files: { [file]: { mutants: ownMutants } } };
     const scoped = scopeReport(report, unitChanges([id], units), unitExclusions([id], units), unitNodeExclusions([id], units));
     for (const mutant of scoped.files[file]?.mutants ?? []) seen.set(mutant.id, seen.get(mutant.id) + 1);
   }
@@ -789,6 +861,270 @@ test("shardUnits avoids collecting many slow mutants in one spanning unit when f
     for (const mutant of scoped.files[file]?.mutants ?? []) seen.set(mutant.id, seen.get(mutant.id) + 1);
   }
   assert.ok([...seen.values()].every((count) => count === 1), "every mutant belongs to exactly one unit");
+});
+
+test("shardUnits splits one ancestor/descendant chain of nested nodes (message-list.tsx's hold()) across several spanning units at HANG_UNIT_MUTANTS, with each unit's own Stryker scope its own nodes' exact locations, never an ancestor's", () => {
+  // A straight chain of nested ifs is one ancestor/descendant chain end to end: the outermost if
+  // wholly contains every inner one. chunkNodes's flat preorder chunking can still safely cut this
+  // chain into several node-sub-units, because each unit's own Stryker run is scoped to its own
+  // nodes' exact locations (unitMutateRanges) rather than a shared outer range or an exclusion of
+  // everything else: an ancestor outside a unit's own mutate ranges simply never runs for that unit,
+  // so excluding it is unnecessary, and the one thing that does need excluding -- another unit's node
+  // nested inside one of this unit's own (unitNodeExclusions) -- is always a descendant, never an
+  // ancestor, so it is safe to exclude (see chunkNodes's comment, and the real-instrumenter test next).
+  const file = "registry/ouro/components/ouro/heavy/heavy-nested.tsx";
+  const depth = 12;
+  const lines = ["export function heavy(x) {"];
+  for (let index = 0; index < depth; index += 1) lines.push("  ".repeat(index + 1) + `if (x > ${index}) {`);
+  lines.push("  ".repeat(depth + 1) + "x = x + 1;");
+  for (let index = depth - 1; index >= 0; index -= 1) lines.push("  ".repeat(index + 1) + "}");
+  lines.push("  return x;", "}");
+  const text = lines.join("\n");
+  const range = [1, lines.length];
+  const units = shardUnits({ [file]: [range] }, {
+    read: () => text,
+    testsFor: () => ({ own: ["heavy.test.tsx"], wider: [] }),
+    seconds: { "heavy.test.tsx": HEAVY_TEST_SECONDS },
+  });
+  const spanning = Object.entries(units).filter(([id]) => id.startsWith(`${file}:${range[0]}-${range[1]}@`));
+  assert.ok(spanning.length > 1, "the chain splits into more than one spanning unit");
+  for (const [id, unit] of spanning) {
+    assert.ok(unit.mutants <= HANG_UNIT_MUTANTS, `${id} should hold at most HANG_UNIT_MUTANTS (${unit.mutants} mutants)`);
+
+    // Each unit still owns every one of its own nodes: unitNodeExclusions must never exclude a node
+    // this unit itself holds (that would wrongly blank the unit's own mutants, since excluding a node
+    // excludes its whole subtree).
+    const excludedNodes = unitNodeExclusions([id], units);
+    const ownNodes = new Set((unit.nodes ?? []).map((location) => JSON.stringify(location)));
+    for (const node of excludedNodes[file] ?? []) assert.ok(!ownNodes.has(JSON.stringify(node)), `${id} excludes its own node`);
+  }
+
+  // No node is owned by more than one spanning unit.
+  const ownedKeys = spanning.flatMap(([, unit]) => (unit.nodes ?? []).map((location) => JSON.stringify(location)));
+  assert.equal(new Set(ownedKeys).size, ownedKeys.length, "no node is owned by more than one unit");
+});
+
+test("spanningNodeUnits and nodeUnits' own unitMutateRanges and unitNodeExclusions, together, leave every mutant of a split ancestor/descendant chain running in exactly one unit in the real Stryker instrumenter", async () => {
+  // shardUnits/chunkNodes only ever decide which node *locations* belong to which unit. Whether that
+  // split actually works in a real Stryker run is a property of two separate real mechanisms:
+  // unitMutateRanges, read through Stryker core's own CLI-string `mutate` option parsing and
+  // `locationIncluded`'s containment check (so a unit instruments only its own nodes' exact
+  // locations, never an ancestor it doesn't own), and unitNodeExclusions, read through the real
+  // ignorer (IgnorerBookkeeper, via OURO_MUTATION_EXCLUDED_NODES), which still needs to drop another
+  // unit's node nested inside this unit's own mutate range. Testing exclusions alone would pass even
+  // if `mutate` scoping were wired up wrong (every unit would just instrument the whole file and rely
+  // on exclusions alone to separate them); testing mutate ranges alone would miss a same-line node
+  // nested inside another unit's own range. This instruments a fixture with the real
+  // @stryker-mutator/instrumenter and ouro's own ignoreReason, combining both mechanisms exactly as
+  // scripts/mutation.mjs's main() does, so it would have caught the bug chunkNodes once had: before
+  // grouping nodes into components, splitting a straight chain of 12 nested ifs by raw mutant count
+  // split an ancestor if into one unit and its descendants into others; the ignorer then blanked out
+  // every mutant nested inside the excluded ancestor, including the "owning" unit's own, dropping 56
+  // of 62 mutants (90%) with none ever running in any unit.
+  const { Instrumenter } = await import("@stryker-mutator/instrumenter");
+  const instrumenter = new Instrumenter({
+    debug() {}, info() {}, isDebugEnabled: () => false, trace() {}, warn() {}, error() {},
+  });
+
+  /** Parses one of unitMutateRanges's CLI-form `path:startLine:startCol-endLine:endCol` patterns back
+   * into the `{start:{line,column}, end:{line,column}}` shape Instrumenter.instrument's own `mutate`
+   * option takes, converting line numbers to 0-indexed: `toBabelLineNumber` (in the real instrumenter,
+   * `util/syntax-helpers.js`) adds 1 to every `mutate` range's line before comparing it against
+   * babel's 1-indexed `node.loc`, which is exactly what Stryker core's own CLI-string parsing
+   * (`project-reader.ts`) does on the way in -- so a direct `instrument()` call, bypassing that core
+   * parsing layer, must redo the same -1 by hand to land on the identical node set. */
+  function parseMutateRange(pattern, path) {
+    const match = /^(.*):(\d+):(\d+)-(\d+):(\d+)$/.exec(pattern);
+    assert.ok(match, `unparseable mutate range: ${pattern}`);
+    const [, file, startLine, startColumn, endLine, endColumn] = match;
+    assert.equal(file, path, `mutate range for the wrong file: ${pattern}`);
+    return {
+      start: { line: Number(startLine) - 1, column: Number(startColumn) },
+      end: { line: Number(endLine) - 1, column: Number(endColumn) },
+    };
+  }
+
+  async function instrumentWith(file, text, mutate, excludedNodes) {
+    const previous = process.env["OURO_MUTATION_EXCLUDED_NODES"];
+    process.env["OURO_MUTATION_EXCLUDED_NODES"] = JSON.stringify(excludedNodes);
+    try {
+      // ignoreReason's inAnotherNodeUnit resolves `filename` against the real repo root
+      // (scripts/mutation/plugins.mjs's `root`) to match OURO_MUTATION_EXCLUDED_NODES's keys, so
+      // `file`'s own repo-relative path is passed as-is: the fixture need not exist on disk since
+      // its `content` is given directly.
+      const { mutants } = await instrumenter.instrument(
+        [{ name: file, mutate, content: text }],
+        { plugins: ["typescript", "jsx"], excludedMutations: [], ignorers: [{ shouldIgnore: ignoreReason }] },
+      );
+      return mutants;
+    } finally {
+      if (previous === undefined) delete process.env["OURO_MUTATION_EXCLUDED_NODES"];
+      else process.env["OURO_MUTATION_EXCLUDED_NODES"] = previous;
+    }
+  }
+
+  /** A mutant's identity across differently-scoped instrumentation runs: Stryker's own object
+   * identity (`mutant.id`) restarts from 0 within every separate `instrument()` call, so matching by
+   * index only works when every run instruments the very same mutant set (true when the scope differs
+   * only by exclusion-tagging, false here: a restricted `mutate` option drops out-of-range mutants
+   * from the array entirely instead of tagging them Ignored, `shouldMutate`/`locationIncluded` in
+   * `babel-transformer.js`). Location plus what Stryker would change the code to is stable and unique
+   * per mutant regardless of which run's `mutate`/exclusion scope produced it. */
+  function mutantKey(mutant) {
+    const { start, end } = mutant.location;
+    return `${start.line}:${start.column}-${end.line}:${end.column}:${mutant.mutatorName}:${mutant.replacement}`;
+  }
+
+  /** Asserts that instrumenting `file` once per unit in `units`, scoped to that unit's own
+   * `unitMutateRanges` (as the real `mutate` option) and excluding every other unit's nodes
+   * (`unitNodeExclusions`, as `OURO_MUTATION_EXCLUDED_NODES`) each time, leaves each of the baseline
+   * instrumentation's mutants non-ignored in exactly one unit (never zero — dropped; never more than
+   * one — double-counted). A unit's own `mutate` range can still admit a mutant it doesn't own (a
+   * node wholly inside one of its own owned nodes' ranges, such as a nested descendant another unit
+   * owns): `unitNodeExclusions` is what then drops that one, so both mechanisms are required together
+   * for a unit to run only its own mutants, matching scripts/mutation.mjs's main(). */
+  async function assertNoneDroppedOrDoubled(file, text, units) {
+    const baseline = await instrumentWith(file, text, true, {});
+    assert.ok(baseline.length > 0, "the fixture produces at least one mutant");
+    const baselineKeys = baseline.map(mutantKey);
+    assert.equal(new Set(baselineKeys).size, baselineKeys.length, "the fixture's own mutants collide by location and replacement");
+    const seen = new Map();
+    for (const id of Object.keys(units)) {
+      const excludedNodes = unitNodeExclusions([id], units);
+      const mutate = unitMutateRanges([id], units)
+        .filter((pattern) => pattern.startsWith(`${file}:`))
+        .map((pattern) => parseMutateRange(pattern, file));
+      assert.ok(mutate.length > 0, `${id} has no mutate ranges`);
+      const mutants = await instrumentWith(file, text, mutate, excludedNodes);
+      for (const mutant of mutants) {
+        if (mutant.status === "Ignored") continue;
+        const key = mutantKey(mutant);
+        assert.ok(baselineKeys.includes(key), `${id} ran a mutant outside the fixture's baseline: ${key}`);
+        seen.set(key, (seen.get(key) ?? 0) + 1);
+      }
+    }
+    const never = baselineKeys.filter((key) => !seen.has(key));
+    const twice = [...seen.entries()].filter(([, count]) => count > 1).map(([key]) => key);
+    assert.deepEqual(never, [], `mutants never run in any unit: ${never.join(", ")}`);
+    assert.deepEqual(twice, [], `mutants run in more than one unit: ${twice.join(", ")}`);
+  }
+
+  // The spanning-unit path (shardUnits splitting a heavy file's leftover unsplit nodes).
+  {
+    const file = "registry/ouro/components/ouro/heavy/heavy-nested.tsx";
+    const depth = 12;
+    const lines = ["export function heavy(x) {"];
+    for (let index = 0; index < depth; index += 1) lines.push("  ".repeat(index + 1) + `if (x > ${index}) {`);
+    lines.push("  ".repeat(depth + 1) + "x = x + 1;");
+    for (let index = depth - 1; index >= 0; index -= 1) lines.push("  ".repeat(index + 1) + "}");
+    lines.push("  return x;", "}");
+    const text = lines.join("\n");
+    const range = [1, lines.length];
+    const units = shardUnits({ [file]: [range] }, {
+      read: () => text,
+      testsFor: () => ({ own: ["heavy.test.tsx"], wider: [] }),
+      seconds: { "heavy.test.tsx": HEAVY_TEST_SECONDS },
+    });
+    // Node exclusions (OURO_MUTATION_EXCLUDED_NODES) only separate spanning sub-units of the same
+    // range from each other; a plain line-range part of the file (unitExclusions/OURO_MUTATION_EXCLUDED)
+    // is scoped separately, so comparing it here would spuriously look like every spanning mutant
+    // "double-runs" once more per unrelated part.
+    const spanning = Object.fromEntries(Object.entries(units).filter(([id]) => id.startsWith(`${file}:${range[0]}-${range[1]}@`)));
+    await assertNoneDroppedOrDoubled(file, text, spanning);
+  }
+
+  // The pre-existing same-line path (nodeUnits, used when a part's own cut lands mid-line): a line
+  // with several nested mutable nodes (nested ternaries/logical expressions) has the identical
+  // ancestor/descendant structure, so it needs the same component-aware grouping.
+  {
+    const file = "registry/ouro/components/ouro/heavy/same-line.tsx";
+    const text = "export function pick(a, b, c, d, e) {\n  return a ? (b ? (c ? d : e) : a && b) : (c || d) && (a ? b : c);\n}\n";
+    const range = [1, text.split("\n").length];
+    const parts = nodeUnits(text, file, range, 1);
+    const units = {};
+    for (const [index, part] of parts.entries()) {
+      units[`${file}:${range[0]}-${range[1]}@${index}`] = { path: file, range, nodes: part.nodes, nodeParts: parts, mutants: part.mutants };
+    }
+    await assertNoneDroppedOrDoubled(file, text, units);
+  }
+
+  // Non-contiguous node units in the same shard (e.g. @0 and @2 together, @1 in another shard) must
+  // never exclude an ancestor between two owned units, or Stryker's ignorer blanks the deeper one.
+  {
+    const file = "registry/ouro/components/ouro/heavy/same-line.tsx";
+    const text = "export function pick(a, b, c, d, e) {\n  return a ? (b ? (c ? d : e) : a && b) : (c || d) && (a ? b : c);\n}\n";
+    const range = [1, text.split("\n").length];
+    const parts = nodeUnits(text, file, range, 1);
+    const units = Object.fromEntries(parts.map((part, index) => [`${file}:${range[0]}-${range[1]}@${index}`, { path: file, range, nodes: part.nodes, nodeParts: parts, mutants: part.mutants }]));
+    const ids = Object.keys(units);
+    const baseline = (await instrumentWith(file, text, true, {})).map(mutantKey);
+    const seen = new Set();
+    for (const group of [ids.filter((_, index) => index % 2 === 0), ids.filter((_, index) => index % 2 === 1)]) {
+      const mutate = unitMutateRanges(group, units).map((pattern) => parseMutateRange(pattern, file));
+      const mutants = await instrumentWith(file, text, mutate, unitNodeExclusions(group, units));
+      for (const mutant of mutants) if (mutant.status !== "Ignored") seen.add(mutantKey(mutant));
+    }
+    assert.deepEqual(baseline.filter((key) => !seen.has(key)), [], "even/odd shard grouping dropped mutants");
+  }
+
+  // Multi-line heavy range with a dense line (message-list-styles.ts's rawKey in #6241): line-based
+  // splitting cannot cut inside line 4, so shardUnits falls back to AST-node units capped at
+  // HANG_UNIT_MUTANTS and leaves every real Stryker mutant covered across single and merged shards.
+  {
+    const file = "registry/ouro/components/ouro/message/message-list-styles.ts";
+    const text = [
+      "/** Strips React's prefix. */",
+      "export function rawKey(childKey: string): string {",
+      '  const at = childKey.indexOf("$");',
+      '  return at !== -1 ? childKey.slice(at + 1).replace(/=([02])/g, (_, code) => (code === "0" ? "=" : ":")) : childKey;',
+      "}",
+    ].join("\n");
+    const seconds = { "message-list.test.tsx": 566 };
+    const units = shardUnits({ [file]: [[1, 5]] }, { read: () => text, testsFor: () => ({ own: ["message-list.test.tsx"], wider: [] }), seconds });
+    const ids = Object.keys(units);
+    assert.ok(ids.length >= 4, `expected dense heavy range to split into >=4 units, got ${ids.length}`);
+    for (const [id, unit] of Object.entries(units)) {
+      assert.ok(unit.mutants <= HANG_UNIT_MUTANTS, `${id} holds ${unit.mutants} mutants, over HANG_UNIT_MUTANTS`);
+    }
+    await assertNoneDroppedOrDoubled(file, text, units);
+    const baseline = (await instrumentWith(file, text, true, {})).map(mutantKey);
+    const seen = new Set();
+    for (const group of [ids.filter((_, index) => index % 2 === 0), ids.filter((_, index) => index % 2 === 1)]) {
+      const mutate = unitMutateRanges(group, units).map((pattern) => parseMutateRange(pattern, file));
+      const mutants = await instrumentWith(file, text, mutate, unitNodeExclusions(group, units));
+      for (const mutant of mutants) {
+        if (mutant.status === "Ignored") continue;
+        const key = mutantKey(mutant);
+        assert.ok(baseline.includes(key), `spurious mutant in merged shard: ${key}`);
+        seen.add(key);
+      }
+    }
+    assert.deepEqual(baseline.filter((key) => !seen.has(key)), [], "merged shards dropped rawKey mutants");
+  }
+
+  // Regex, method, array, loop, switch and leaf call/throw statements all land in exactly one unit,
+  // and a call statement whose inner arguments move to another unit never emits a spurious empty-call mutant.
+  {
+    const file = "registry/ouro/components/ouro/message/all-mutators.ts";
+    const text = [
+      "export const RE = /=([02])/g;",
+      'export const topTrim = "abc".trim();',
+      "export const arr = Array(1, 2);",
+      "export const arrNew = new Array(1, 2);",
+      "export function run(flag: boolean, x: number, a: number, b: number, fn: (v?: boolean) => void) {",
+      "  const y = a > 1 && b > 2;",
+      "  fn(a > 3 && b > 4);",
+      "  while (flag) { fn(); break; }",
+      "  do { fn(); } while (flag);",
+      "  for (;;) { break; }",
+      "  switch (x) { case 1: fn(); break; default: throw new Error(); }",
+      '  if (y) throw new Error("bad");',
+      "}",
+    ].join("\n");
+    const units = shardUnits({ [file]: [[1, 13]] }, { read: () => text, testsFor: () => ({ own: ["big.test.tsx"], wider: [] }), seconds: { "big.test.tsx": 500 } });
+    assert.ok(Object.keys(units).length >= 6);
+    await assertNoneDroppedOrDoubled(file, text, units);
+  }
 });
 
 test("scopeReport and inScope drop the mutants of lines another shard owns, so a spanning unit reports only its own", () => {

@@ -546,10 +546,32 @@ export function SnapPiP(props: SnapPiPProps): JSX.Element {
 
   // A new size, shape or container size: it stays in its corner, at once.
   // Opening it again by hand is the person's call, so it stays until a keep-out changes.
+  // Its box as the last commit left it, so a swap between the picture and its chip can grow or shrink from there.
+  const lastBox = useRef<DOMRect | undefined>(undefined);
   useLayoutEffect(() => {
     held.current = !collapsed;
+    const before = lastBox.current;
     reflow(true);
+    const pip = element.current!;
+    const style = getComputedStyle(pip);
+    const duration = Number.parseFloat(style.getPropertyValue("--ouro-duration-fast"));
+    if (!before || latest.current.reduced) return;
+    const { x, y } = at.current;
+    const now = pip.getBoundingClientRect();
+    // Scaled about its centre from the old box, so nothing but a transform moves.
+    pip.animate(
+      [
+        { translate: `${x + before.x + before.width / 2 - (now.x + now.width / 2)}px ${y + before.y + before.height / 2 - (now.y + now.height / 2)}px`, scale: `${before.width / now.width} ${before.height / now.height}` },
+        { translate: `${x}px ${y}px`, scale: "1 1" },
+      ],
+      { duration, easing: style.getPropertyValue("--ouro-ease-out") },
+    );
+    return;
   }, [collapsed, reflow]);
+  // After paint, so the corner it settled into is what the next swap starts from.
+  useEffect(() => {
+    lastBox.current = element.current!.getBoundingClientRect();
+  });
   useLayoutEffect(() => reflow(true), [stage, size, aspectRatio, reflow]);
   // New keep-out rectangles or a new inset: it follows its corner's new place with the spring.
   const keepKey = JSON.stringify((keepOut ?? []).map((item) => ("current" in item ? null : item)));

@@ -166,6 +166,10 @@ export function voyageSmallModules(): Rolldown.CodeSplittingGroup {
     const page = site("./src/pages/voyage.tsx");
     const shell = closure(site("./src/entry-client.tsx"), ctx);
     const docs = closure(site("./src/pages/docs.tsx"), ctx);
+    // The preset chunk is in the docs page's closure, so what its modules import is already loaded there.
+    for (const module of closure(page, ctx)) {
+      if (PRESET_CHUNK.has(sourceName(repo, module))) for (const dependency of closure(module, ctx)) docs.add(dependency);
+    }
     const small = (module: string) => !/\.css($|\?)/.test(module) && (ctx.getModuleInfo(module)?.code?.length ?? Infinity) <= SMALL_MODULE;
     const candidates = [...closure(page, ctx)].filter((module) => module !== page && !shell.has(module) && small(module));
     const shared = new Set(candidates.filter((module) => docs.has(module)));
@@ -216,7 +220,7 @@ export default defineConfig(({ isSsrBuild }) => {
       // page's first load (about 700 bytes gzip for the four), and an island loads half a screen
       // before it is seen, so its imports can follow it.
       modulePreload: {
-        resolveDependencies: (file, deps) => (/(^|\/)(chapter-(one|two|three)|agents)-[\w-]+\.js$/.test(file) ? [] : deps.filter((dep) => !/(^|\/)entry-[\w-]+\.js$/.test(dep))),
+        resolveDependencies: (file, deps) => (/(^|\/)(chapter-(one|two|three)|agents|stage)-[\w-]+\.js$/.test(file) ? [] : deps.filter((dep) => !/(^|\/)entry-[\w-]+\.js$/.test(dep))),
       },
       // The pages' Tailwind sheets are entries of their own, linked from each page's head by the prerender.
       ...(isSsrBuild

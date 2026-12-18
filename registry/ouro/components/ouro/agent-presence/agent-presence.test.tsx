@@ -359,7 +359,7 @@ describe("AgentPresence", () => {
     await expect.element(page.getByRole("button", { name: "2 agents listening: inbox agent, research agent", exact: true })).toBeVisible();
     expect(chip().innerText.trim()).toBe("2");
     await rerender(<AgentPresence {...base} compact agents={[inbox]} />);
-    await expect.element(page.getByRole("button", { name: "inbox agent listening", exact: true })).toBeVisible();
+    await expect.element(page.getByRole("button", { name: "1: inbox agent listening", exact: true })).toBeVisible();
     expect(chip().innerText.trim()).toBe("1");
     const full = chip().getBoundingClientRect().width;
     await rerender(<AgentPresence {...base} agents={[inbox]} />);
@@ -383,7 +383,7 @@ describe("AgentPresence", () => {
     await rerender(<AgentPresence {...base} unread agents={[inbox, research]} />);
     await expect.element(page.getByRole("button", { name: "2 agents listening: inbox agent, research agent. Something new from your agents", exact: true })).toBeVisible();
     await rerender(<AgentPresence {...base} unread compact agents={[inbox]} />);
-    await expect.element(page.getByRole("button", { name: "inbox agent listening. Something new from your agents", exact: true })).toBeVisible();
+    await expect.element(page.getByRole("button", { name: "1: inbox agent listening. Something new from your agents", exact: true })).toBeVisible();
     // It opens nothing by itself.
     expect(popup()).toBeNull();
   });

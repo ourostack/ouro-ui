@@ -188,7 +188,15 @@ function hasEdge(control: Element): boolean {
   return false;
 }
 
-const frames = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+const twoFrames = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+
+// A part that fades in on focus (a row's quick actions) is still at opacity 0 for the first frames of its transition, so it is
+// read once the transitions it started have ended, not after a fixed number of frames.
+async function frames() {
+  await twoFrames();
+  await Promise.all(document.getAnimations().filter((animation) => animation instanceof CSSTransition).map((animation) => animation.finished.catch(() => {})));
+  await twoFrames();
+}
 
 /** An item's look with its highlight. */
 const highlightedLook = (item: Element) => look(item);

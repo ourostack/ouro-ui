@@ -107,6 +107,7 @@ export function island(id: string, load: () => Promise<{ default: ComponentType 
   return function Island(): JSX.Element {
     const hydrated = useRef(false);
     const held = useRef<HTMLElement | null>(null);
+    const stopListeners = useRef<(() => void) | null>(null);
     useEffect(() => {
       const element = document.getElementById(id);
       if (!element || hydrated.current) return;
@@ -125,24 +126,31 @@ export function island(id: string, load: () => Promise<{ default: ComponentType 
       const drop = (event: Event) => {
         if (held.current && !(event.target instanceof Node && held.current.contains(event.target))) held.current = null;
       };
-      window.addEventListener("click", hold, true);
-      window.addEventListener("pointerdown", drop, true);
-      window.addEventListener("keydown", drop, true);
-      return () => {
+      const stop = () => {
         window.removeEventListener("click", hold, true);
         window.removeEventListener("pointerdown", drop, true);
         window.removeEventListener("keydown", drop, true);
+        stopListeners.current = null;
       };
+      stopListeners.current = stop;
+      window.addEventListener("click", hold, true);
+      window.addEventListener("pointerdown", drop, true);
+      window.addEventListener("keydown", drop, true);
+      return stop;
     }, []);
     const onHydrated = useCallback(() => {
       hydrated.current = true;
       waiting.delete(id);
-      if (!held.current) return;
+      if (!held.current) {
+        stopListeners.current?.();
+        return;
+      }
       // A task later, so the press meets state React brought up to date after hydrating, such as the
       // reader's stored theme. It stays held until then, so a press or key in between still drops it.
       setTimeout(() => {
         const target = held.current;
         held.current = null;
+        stopListeners.current?.();
         if (target?.isConnected) target.click();
       });
     }, []);
@@ -175,6 +183,9 @@ export const HomeReferenceIsland = island("reference", () => import("../home-ref
 
 /** The home page's flywheel, benchmark and evidence strip, as an island in the same way (home-sections.tsx). */
 export const StoryIsland = island("story", () => import("../home-sections"));
+
+/** The home page's interactive porthole stage: SSR renders it whole, and its chunk loads once it nears the viewport (#6648). */
+export const StageIsland = island("stage", () => import("../stage/stage").then((module) => ({ default: module.HomeStage })));
 
 /** The home page's themes section, as an island in the same way (repaint.tsx): its Checklist and Dialog load as it nears the screen. */
 export const RepaintIsland = island("themes", () => import("../repaint").then((module) => ({ default: module.Repaint })));

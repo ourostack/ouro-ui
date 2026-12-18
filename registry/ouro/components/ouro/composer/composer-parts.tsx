@@ -1,13 +1,13 @@
 "use client";
 
-import { CodeNode } from "@lexical/code-core";
+import { $isCodeNode, CodeNode } from "@lexical/code-core";
 import { createEmptyHistoryState, registerHistory } from "@lexical/history";
 import { $createLinkNode, $isLinkNode, $toggleLink, LinkNode } from "@lexical/link";
 import { $isListItemNode, $isListNode, ListItemNode, ListNode, registerList } from "@lexical/list";
 import { $convertFromMarkdownString, $convertToMarkdownString, registerMarkdownShortcuts, BOLD_STAR, CODE, INLINE_CODE, ITALIC_UNDERSCORE, LINK, ORDERED_LIST, QUOTE, STRIKETHROUGH, UNORDERED_LIST, type ElementTransformer, type TextFormatTransformer, type TextMatchTransformer, type Transformer } from "@lexical/markdown";
 import { $isQuoteNode, QuoteNode, registerRichText } from "@lexical/rich-text";
 import { $findMatchingParent } from "@lexical/utils";
-import { $getNodeByKey, $createLineBreakNode, $createParagraphNode, $createTextNode, $getRoot, $isLineBreakNode, $isTextNode, $getSelection, $isRangeSelection, $isElementNode, $createRangeSelection, $createRangeSelectionFromDom, $setSelection, $getState, $setState, createState, COMMAND_PRIORITY_HIGH, createEditor, FOCUS_COMMAND, SKIP_DOM_SELECTION_TAG, FORMAT_TEXT_COMMAND, INSERT_LINE_BREAK_COMMAND, INSERT_PARAGRAPH_COMMAND, KEY_ESCAPE_COMMAND, PASTE_COMMAND, type EditorState, type ElementNode, type LexicalEditor, type LexicalNode, type TextFormatType, type TextNode, type RangeSelection, type NodeKey, type SerializedLexicalNode, type Spread, CONTROLLED_TEXT_INSERTION_COMMAND, DecoratorNode, $isDecoratorNode, $isParagraphNode, $nodesOfType } from "lexical";
+import { $addUpdateTag, $getNodeByKey, $createLineBreakNode, $createParagraphNode, $createTextNode, $getRoot, $isLineBreakNode, $isTextNode, $getSelection, $getPreviousSelection, $isRangeSelection, $isElementNode, $createRangeSelection, $createRangeSelectionFromDom, $setSelection, $getState, $setState, createState, CLEAR_HISTORY_COMMAND, COMMAND_PRIORITY_HIGH, COMMAND_PRIORITY_LOW, INDENT_CONTENT_COMMAND, OUTDENT_CONTENT_COMMAND, KEY_DOWN_COMMAND, KEY_TAB_COMMAND, createEditor, FOCUS_COMMAND, INPUT_COMMAND, SKIP_DOM_SELECTION_TAG, SKIP_SCROLL_INTO_VIEW_TAG, FORMAT_TEXT_COMMAND, INSERT_LINE_BREAK_COMMAND, INSERT_PARAGRAPH_COMMAND, KEY_ESCAPE_COMMAND, PASTE_COMMAND, type EditorState, type ElementNode, type LexicalEditor, type LexicalNode, type TextFormatType, type TextNode, type RangeSelection, type NodeKey, type SerializedLexicalNode, type Spread, CONTROLLED_TEXT_INSERTION_COMMAND, SELECTION_CHANGE_COMMAND, DecoratorNode, $isDecoratorNode, $isParagraphNode, $createTabNode, $nodesOfType } from "lexical";
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import type { JSX, KeyboardEvent, MutableRefObject, Ref, RefObject } from "react";
 import type { ComposerFormat, ComposerPicture } from "@/registry/ouro/components/ouro/composer/composer";
@@ -20,6 +20,7 @@ import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Popover } from "@/registry/ouro/components/ouro/popover/popover";
 import { TextField } from "@/registry/ouro/components/ouro/text-field/text-field";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
+import { bindRichControl, drawPicture, pictureMarkdown, readPictureSource, writePictureSource, type PictureSize } from "@/registry/ouro/components/ouro/composer/composer-styles";
 
 export { RichEditor };
 export type { RichEditorHandle, RichEditorProps, RichKeys };
@@ -28,12 +29,16 @@ export type { RichEditorHandle, RichEditorProps, RichKeys };
 
 /** What Composer drives the rich editor with. @internal */
 interface RichEditorHandle {
-  /** Applies a mark to the selection, or takes it away when the selection has it already. */
-  format: (format: ComposerFormat) => void;
+  /** Applies a mark to the selection (or the given offset range, keeping the mark active at its end), or takes it away when the selection has it already. */
+  format: (format: ComposerFormat, range?: { start: number; end: number }) => void;
   /** Puts plain text in place of the selection. */
   insert: (text: string) => void;
   /** Puts the caret at the end of the text and focuses the editor. */
   focus: () => void;
+  /** Opens or toggles a link on the current selection, as Mod+K does. */
+  openLink: () => void;
+  /** Pastes HTML (or plain text fallback) at the current selection through the allowlist. */
+  pasteHtml: (html: string, text: string) => void;
 }
 
 /** The keys and presses the editor sees before Lexical does, which the box Composer draws hands it once it binds. @internal */
@@ -44,6 +49,8 @@ interface RichKeys {
 
 /** @internal */
 interface RichEditorProps {
+  /** The conversation the editor shows; a change clears its undo history and closes an open link popover, so a reused editor starts clean. */
+  conversation?: string | undefined;
   /** Whether the element answers its value and selection in Markdown offsets, read when asked. */
   markdownOffsets: boolean;
   /** The emoji whose `:shortcode:` tokens the editor draws as pictures. */
@@ -75,6 +82,8 @@ interface RichEditorProps {
   frameRef: RefObject<HTMLDivElement | null>;
   /** Where the editor puts its own key and press handlers, which the box calls first. */
   keysRef: RefObject<RichKeys | null>;
+  /** Shared with RichBox so Mod+Shift+V pressed just before Lexical binds still pastes plain text. */
+  plainPasteRef: MutableRefObject<boolean>;
   /** The id the marks' description takes, which the box adds to its description while there is one. */
   marksId: string;
   /** Told whether the text is empty, so the box shows its placeholder. */
@@ -157,6 +166,18 @@ function $fromMarkdown(markdown: string, transformersArg: Transformer[], node?: 
   $convertFromMarkdownString(markPreservingSyntax(markdown), transformersArg, node, shouldPreserveNewLines);
   $joinItemLines(node ?? $getRoot());
   $restoreMarkMemory(node ?? $getRoot());
+  $keepLiteralBackslashes(node ?? $getRoot(), markdown);
+}
+
+// Markdown reads `\\` as one backslash, but a draft with no mark in it is plain text whose backslashes are its own, so each line goes back in as it was written.
+function $keepLiteralBackslashes(root: ElementNode, markdown: string) {
+  const lines = markdown.split("\n");
+  if (!lines.some(literalBackslashLine) || !lines.every((line) => literalBackslashLine(line) || !/[*~`\uE000\\_]/.test(line))) return;
+  const blocks = root.getChildren();
+  // With new lines kept, Lexical's import makes each line a block of its own and gives it a text node, an empty line an empty one. Only a list item that takes the next line in, or a code fence, spans lines, and neither is a paragraph, so the check below turns that draft away.
+  const leaves = blocks.map((block) => ($isParagraphNode(block) && block.getChildrenSize() === 1 ? block.getFirstChild() : null));
+  if (!leaves.every((leaf): leaf is TextNode => $isTextNode(leaf) && leaf.getFormat() === 0)) return;
+  leaves.forEach((leaf, i) => leaf.setTextContent(lines[i]!));
 }
 
 // A line indented under a list item, straight after it, is the item's next line: a line break in it, as `keepItemLines` writes one.
@@ -283,49 +304,41 @@ function $insertWithEmoji(selection: RangeSelection, text: string, catalogue: Em
   }
 }
 
-type SerializedPictureNode = Spread<{ id: string; src: string; alt: string }, SerializedLexicalNode>;
+type SerializedPictureNode = Spread<{ id: string; src: string; alt: string; size?: PictureSize | undefined }, SerializedLexicalNode>;
 
-// A picture the person pasted or dropped, drawn at its natural proportions inside the box and written as `![alt](src)`.
+// A picture the person pasted or dropped, written as `![alt](src)`, with its size as a hint at the end of the address when
+// it is known, and drawn in its slot (`drawPicture`).
 class PictureNode extends DecoratorNode<null> {
   __id: string;
   __src: string;
   __alt: string;
   __file: File | undefined;
+  __size: PictureSize | undefined;
   static override getType(): string {
     return "ouro-picture";
   }
   static override clone(node: PictureNode): PictureNode {
-    return new PictureNode(node.__id, node.__src, node.__alt, node.__file, node.__key);
+    return new PictureNode(node.__id, node.__src, node.__alt, node.__file, node.__size, node.__key);
   }
   static override importJSON(json: SerializedPictureNode): PictureNode {
-    return new PictureNode(json.id, json.src, json.alt);
+    return new PictureNode(json.id, json.src, json.alt, undefined, json.size);
   }
-  constructor(id: string, src: string, alt: string, file?: File, key?: NodeKey) {
+  constructor(id: string, src: string, alt: string, file?: File, size?: PictureSize, key?: NodeKey) {
     super(key);
     this.__id = id;
     this.__src = src;
     this.__alt = alt;
     this.__file = file;
+    this.__size = size;
   }
   override exportJSON(): SerializedPictureNode {
-    return { ...super.exportJSON(), id: this.__id, src: this.__src, alt: this.__alt };
+    return { ...super.exportJSON(), id: this.__id, src: this.__src, alt: this.__alt, size: this.__size };
   }
   override createDOM(): HTMLElement {
-    const frame = document.createElement("span");
-    frame.dataset.ouroPicture = "";
-    frame.contentEditable = "false";
-    frame.setAttribute("role", "img");
-    frame.setAttribute("aria-label", this.__alt || "picture");
-    frame.className = "inline-block max-w-full align-text-bottom outline-2 outline-offset-2 outline-transparent data-selected:outline-ring";
-    const picture = document.createElement("img");
-    picture.alt = "";
-    picture.src = this.__src;
-    picture.draggable = false;
-    picture.className = "block h-auto max-h-80 max-w-full rounded-ouro-lg";
-    frame.append(picture);
-    return frame;
+    return drawPicture(this.__src, this.__alt, this.__size);
   }
   override updateDOM(prev: PictureNode): boolean {
+    // A picture's size is set when it goes in and never changes after, so only its address and alt text can.
     return prev.__src !== this.__src || prev.__alt !== this.__alt;
   }
   override isInline(): true {
@@ -336,16 +349,32 @@ class PictureNode extends DecoratorNode<null> {
   }
 }
 
+// A picture file's size in pixels, or `undefined` for one the browser can't decode as a bitmap (an SVG, in some).
+const pictureSize = (file: File): Promise<PictureSize | undefined> =>
+  createImageBitmap(file).then(
+    (bitmap) => {
+      const size = { width: bitmap.width, height: bitmap.height };
+      // Its pixels are let go of at once, rather than when the bitmap is collected.
+      bitmap.close();
+      return size;
+    },
+    () => undefined,
+  );
+
 // A picture's alt text keeps the brackets out of it, which would end the Markdown early.
 const pictureAlt = (alt: string) => alt.replace(/[[\]\n]/g, " ").trim();
 
-// `![alt](src)` reads in as a picture of a `blob:` address, an image `data:` address or a web address, and writes back as it came.
+// `![alt](src)` reads in as a picture of a `blob:` address, an image `data:` address or a web address, and writes back as it
+// came; a size hint at the end of the address (`#ouro=160x90`) reads in as the picture's size, off the address apps see.
 const PICTURE: TextMatchTransformer = {
   dependencies: Array.of(PictureNode),
-  export: (node) => (node instanceof PictureNode ? `![${pictureAlt(node.__alt)}](${node.__src})` : null),
-  importRegExp: /!\[([^\]\n]*)\]\(((?:blob:|data:image\/|https?:)[^()\s]*)\)/,
+  export: (node) => (node instanceof PictureNode ? `![${pictureAlt(node.__alt)}](${writePictureSource(node.__src, node.__size)})` : null),
+  importRegExp: pictureMarkdown,
   regExp: /(?!)/,
-  replace: (node, match) => void node.replace(new PictureNode(`picture-${pictureCount++}`, match[2]!, match[1]!)),
+  replace: (node, match) => {
+    const { src, size } = readPictureSource(match[2]!);
+    node.replace(new PictureNode(`picture-${pictureCount++}`, src, match[1]!, undefined, size));
+  },
   type: "text-match",
 };
 let pictureCount = 0;
@@ -421,6 +450,9 @@ const markCommands: Partial<Record<ComposerFormat, TextFormatType>> = { bold: "b
 // What a change from the app, rather than the person, carries, so the editor does not report it back.
 // Stryker disable next-line StringLiteral: the tag is only compared with itself, so any other name reads the same.
 const synced = "composer-sync";
+// What an edit that Lexical took from the browser carries, so the box does not report it a second time.
+// Stryker disable next-line StringLiteral: the tag is only compared with itself, so any other name reads the same.
+const hadInput = "composer-input";
 // Stryker disable next-line ArrayDeclaration: a list with one constant item runs an effect once, as an empty list does.
 const MOUNT_ONLY: never[] = [];
 
@@ -488,10 +520,44 @@ const safeHref = (text: string): string | undefined => {
 
 const htmlFormats: Record<string, TextFormatType> = { B: "bold", STRONG: "bold", I: "italic", EM: "italic", U: "underline", S: "strikethrough", DEL: "strikethrough", STRIKE: "strikethrough", CODE: "code" };
 const htmlBlocks = new Set(["P", "DIV", "LI", "BLOCKQUOTE", "PRE", "H1", "H2", "H3", "H4", "H5", "H6", "UL", "OL", "TR"]);
+const htmlRichBlocks = new Set(["LI", "UL", "OL", "BLOCKQUOTE", "PRE"]);
 const htmlSkipped = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "IFRAME", "OBJECT", "NOEMBED", "NOFRAMES", "TITLE", "SVG"]);
+const normalizeLineBreaks = (text: string) => text.replace(/\r\n?|\u2028|\u2029/g, "\n");
+
+type HtmlWhiteSpace = "normal" | "pre" | "pre-line";
+
+const whiteSpaceText: Record<HtmlWhiteSpace, (raw: string) => string> = {
+  normal: (raw) => raw.replace(/\s+/g, " "),
+  "pre-line": (raw) => normalizeLineBreaks(raw).replace(/[ \t\f]+/g, " "),
+  pre: normalizeLineBreaks,
+};
+
+function htmlWhiteSpace(element: Element, inherited: HtmlWhiteSpace): HtmlWhiteSpace {
+  const style = element.getAttribute("style");
+  if (!style) return inherited;
+  let mode = inherited;
+  for (const m of style.matchAll(/(?:^|;)\s*white-space\s*:\s*([a-z-]+)/gi)) {
+    const v = m[1]!.toLowerCase();
+    if (v === "pre" || v === "pre-wrap" || v === "break-spaces") mode = "pre";
+    else if (v === "pre-line") mode = "pre-line";
+    else if (v === "normal" || v === "nowrap" || v === "collapse") mode = "normal";
+  }
+  return mode;
+}
+
+function hasRichHtml(root: Element): boolean {
+  for (const child of root.children) {
+    const tag = child.tagName.toUpperCase();
+    if (htmlSkipped.has(tag)) continue;
+    if (tag in htmlFormats || htmlRichBlocks.has(tag)) return true;
+    if (child.matches("a[href]") && safeHref(child.getAttribute("href")!)) return true;
+    if (hasRichHtml(child)) return true;
+  }
+  return false;
+}
 
 // The allowlist for a formatted paste: bold, italic, underline, strikethrough, code, links to http, https and mailto addresses, line breaks and paragraphs. A list item, quote or heading comes in as a line, a list item and a quote with the Markdown that starts them; every other tag, style and attribute is dropped, keeping its text.
-function $nodesFromHtml(html: string): LexicalNode[][] {
+function $nodesFromHtml(html: string, fallbackPlain: string): LexicalNode[][] {
   const lines: LexicalNode[][] = [];
   let line: LexicalNode[] = [];
   let pending = "";
@@ -508,9 +574,10 @@ function $nodesFromHtml(html: string): LexicalNode[][] {
     }
     line = [];
   };
-  const walk = (node: Node, formats: TextFormatType[], inPre: boolean): LexicalNode[] => {
+  const walk = (node: Node, formats: TextFormatType[], ws: HtmlWhiteSpace): LexicalNode[] => {
     if (node.nodeType === Node.TEXT_NODE) {
-      const text = inPre ? node.textContent! : node.textContent!.replace(/\s+/g, " ");
+      const raw = node.textContent!;
+      const text = whiteSpaceText[ws](raw);
       return text.split("\n").flatMap((part, index) => {
         const out = $createTextNode(part);
         formats.forEach((format) => out.toggleFormat(format));
@@ -524,6 +591,7 @@ function $nodesFromHtml(html: string): LexicalNode[][] {
     if (tag === "BR") return [$createLineBreakNode()];
     const format = htmlFormats[tag];
     const next = format && !formats.includes(format) ? [...formats, format] : formats;
+    const nextWs: HtmlWhiteSpace = tag === "PRE" ? "pre" : htmlWhiteSpace(element, ws);
     const block = htmlBlocks.has(tag);
     if (block) endLine();
     if (tag === "LI") {
@@ -533,7 +601,7 @@ function $nodesFromHtml(html: string): LexicalNode[][] {
     }
     if (tag === "BLOCKQUOTE") pending = "> ";
     const children = [...element.childNodes].flatMap((child) => {
-      const made = walk(child, next, inPre || tag === "PRE");
+      const made = walk(child, next, nextWs);
       if (block) line.push(...made);
       // Stryker disable next-line ArrayDeclaration: a block's children are never read, so what it returns here is unused.
       return block ? [] : made;
@@ -550,8 +618,10 @@ function $nodesFromHtml(html: string): LexicalNode[][] {
     return [link];
   };
   const body = new DOMParser().parseFromString(html, "text/html").body;
+  // Unformatted HTML (spans/divs/paragraphs with no allowlisted marks or links) yields to text/plain so exact line breaks and blank lines survive.
+  if (fallbackPlain && !hasRichHtml(body)) return [];
   // Stryker disable next-line ArrayDeclaration: an unknown format name toggles nothing.
-  body.childNodes.forEach((child) => void line.push(...walk(child, [], false)));
+  body.childNodes.forEach((child) => void line.push(...walk(child, [], "normal")));
   endLine();
   return lines;
 }
@@ -559,28 +629,168 @@ function $nodesFromHtml(html: string): LexicalNode[][] {
 // ⌘K: takes a link off a selection that holds one, makes a selected web address a link to itself, and otherwise gives back
 // the selection, for the editor to ask for the address in its own popover; with just the caret, it still asks, and the
 // typed address becomes the new link's own text.
-function toggleLinkOfSelection(): RangeSelection | null {
+/** Pastes HTML through the allowlist, or plain text (turning a bare web address over a selection into a link). */
+function $insertHtmlOrText(selection: RangeSelection, html: string, text: string, catalogue: EmojiCatalogue | undefined): void {
+  const href = safeHref(text);
+  if (!selection.isCollapsed() && href && !/\s/.test(text.trim())) {
+    $toggleLink(href);
+    return;
+  }
+  const lines = html ? $nodesFromHtml(html, text) : [];
+  if (lines.length === 0) {
+    $insertWithEmoji(selection, text, catalogue, (run) => selection.insertRawText(run));
+    return;
+  }
+  const [only] = lines;
+  if (lines.length === 1) selection.insertNodes(only!);
+  else selection.insertNodes(lines.map((nodes) => $createParagraphNode().append(...nodes)));
+}
+
+// ⌘K: with the caret or selection in a link, gives back that link's words and address for the editor to edit in its own
+// popover; makes a selected web address a link to itself, and otherwise gives back the selection, for the popover to ask
+// for the address (with just the caret, the typed address becomes the new link's own text).
+interface LinkAsk {
+  selection: RangeSelection;
+  address: string;
+  label: string;
+  existing: boolean;
+}
+function $linkOfSelection(selection: RangeSelection): LinkNode | null {
+  for (const node of [selection.anchor.getNode(), selection.focus.getNode(), ...selection.getNodes()]) {
+    const link = $isLinkNode(node) ? node : node.getParent();
+    if ($isLinkNode(link)) return link;
+  }
+  return null;
+}
+function toggleLinkOfSelection(): LinkAsk | null {
   const selection = $getSelection();
   // Stryker disable next-line ConditionalExpression: this only runs from the editor's own ⌘K handler, inside an update
   // while the editor still has focus, so $getSelection() is always this RangeSelection; the guard only narrows its type.
   /* istanbul ignore if @preserve -- only the editor's own ⌘K handler calls this, with its RangeSelection in place; the guard only narrows the type */
   if (!$isRangeSelection(selection)) return null;
-  if (selection.getNodes().some((node) => $isLinkNode(node) || $isLinkNode(node.getParent()))) {
-    $toggleLink(null);
-    return null;
-  }
+  const link = $linkOfSelection(selection);
+  if (link) return { selection: selection.clone(), label: link.getTextContent(), address: link.getURL(), existing: true };
+  const label = selection.getTextContent();
   // Stryker disable next-line ConditionalExpression: a collapsed selection's getTextContent() is "", so removing this
   // branch still falls through to the !href return two lines down and clones the same selection either way.
-  if (selection.isCollapsed()) return selection.clone();
-  const href = safeHref(selection.getTextContent());
-  if (!href) return selection.clone();
+  if (selection.isCollapsed()) return { selection: selection.clone(), label, address: "", existing: false };
+  const href = safeHref(label);
+  if (!href) return { selection: selection.clone(), label, address: "", existing: false };
   $toggleLink(href);
   return null;
 }
 
 // An input method's composition leaves a zero-width character in the text until it ends, which is no part of the message.
 const NODES = [ListNode, ListItemNode, QuoteNode, CodeNode, LinkNode, EmojiNode, MentionNode, PictureNode];
-const toMarkdown = (editor: LexicalEditor) => separateBlocks(unescapeSafeMarkText(editor.getEditorState().read(() => $convertToMarkdownString(transformers, undefined, true)).replaceAll("\u200b", "")));
+
+// The keys that leave a Tab after Escape moving focus: Tab itself, and Shift and Option pressed for it.
+const keepsTabLeaving = new Set(["Tab", "Shift", "Alt"]);
+
+// Takes the tab off the start of the code line the caret is on, and says whether there was one. The block's text is
+// read as a whole, since its lines end in line break nodes where they were typed and in "\n" inside a text node where
+// they came in with the Markdown. A tab is always a node of its own, typed (see onTab) or read from the Markdown.
+function $outdentCaretLine({ anchor }: RangeSelection, code: ElementNode): boolean {
+  const children = code.getChildren();
+  const before = (index: number) => children.slice(0, index).reduce((sum, child) => sum + child.getTextContentSize(), 0);
+  const caret = anchor.type === "text" ? before(anchor.getNode().getIndexWithinParent()) + anchor.offset : before(anchor.offset);
+  const text = code.getTextContent();
+  const lineStart = text.slice(0, caret).lastIndexOf("\n") + 1;
+  if (text[lineStart] !== "\t") return false;
+  let index = 0;
+  while (before(index + 1) <= lineStart) index++;
+  children[index]!.remove();
+  return true;
+}
+const PLAIN_MARKDOWN_UNSAFE = /[\\*_~`\n\uE000]/;
+const PLAIN_BLOCK_LINE = /^\s*(?:[-*+]|\d+\.) |^>/;
+
+// A line whose backslashes are the person's own words: each run of them stands before an `_`, with no mark that one could open and no `_` that could pair, so the engine keeps it as typed and sends it as typed, and neither import nor export may take a backslash off it or put one on. A backslash before anything else (`\-`, `\\ `) stays Markdown's escape.
+function literalBackslashLine(line: string): boolean {
+  if (!line.includes("\\") || /\\(?![\\_])|[*~`\uE000]/.test(line) || PLAIN_BLOCK_LINE.test(line)) return false;
+  return !/(?<![\\\w])_|(?<!\\)_(?!\w)/.test(line);
+}
+
+/**
+ * A single printable ASCII character: it cannot be a line break, a mention or an emoji, so typing it can skip their checks.
+ * @internal
+ */
+function isPlainAsciiInsert(payload: string): boolean {
+  if (payload.length !== 1) return false;
+  const code = payload.charCodeAt(0);
+  return code >= 0x20 && code < 0x7f;
+}
+
+/**
+ * Whether the character before the caret can finish a Markdown shortcut: a trigger of an inline one, or a space after the
+ * start of a block one. The checks Lexical's own update listener makes (a collapsed selection in a text node the update
+ * changed) are left to it.
+ * @internal
+ */
+function mayTriggerMarkdownShortcut(editorState: EditorState, triggers: ReadonlySet<string | undefined>, blockStarts: readonly RegExp[]): boolean {
+  return editorState.read(() => {
+    const selection = $getSelection();
+    return $isRangeSelection(selection) && endsMarkdownShortcut(selection, triggers, blockStarts);
+  });
+}
+
+function endsMarkdownShortcut({ anchor }: RangeSelection, triggers: ReadonlySet<string | undefined>, blockStarts: readonly RegExp[]): boolean {
+  const text = anchor.getNode().getTextContent();
+  const last = text.charAt(anchor.offset - 1);
+  return triggers.has(last) || (last === " " && blockStarts.some((start) => start.test(text)));
+}
+
+/**
+ * Registers the Markdown shortcuts so a plain letter does not run their second editor update: they run only after a character that can finish one.
+ * @internal
+ */
+function registerFastMarkdownShortcuts(editor: LexicalEditor, reading: Transformer[]): () => void {
+  // A text-match transformer with no trigger adds undefined, which no typed character is.
+  const triggers = new Set<string | undefined>();
+  const blockStarts: RegExp[] = [];
+  for (const t of reading) {
+    if (t.type === "text-format") triggers.add(t.tag.slice(-1));
+    else if (t.type === "text-match") triggers.add(t.trigger);
+    else blockStarts.push(t.type === "element" ? t.regExp : t.regExpStart);
+  }
+  const listen: LexicalEditor["registerUpdateListener"] = (listener) =>
+    editor.registerUpdateListener((payload) => {
+      if (mayTriggerMarkdownShortcut(payload.editorState, triggers, blockStarts)) listener(payload);
+    });
+  // registerMarkdownShortcuts reads only methods off the editor it is given (hasNode, isComposing, update and the two
+  // register functions), each bound to the editor itself so the shortcuts' updates run on it.
+  const gated = new Proxy(editor, { get: (target, prop) => (prop === "registerUpdateListener" ? listen : Reflect.get(target, prop).bind(target)) });
+  return registerMarkdownShortcuts(gated, reading);
+}
+
+// Fast path when every block is a plain ParagraphNode of unformatted TextNodes with no Markdown syntax: plain text and
+// Markdown (and their character offsets) are identical, avoiding $convertToMarkdownString and scratch discrete updates.
+function plainMarkdownIfSimple(editor: LexicalEditor): string | null {
+  return editor.getEditorState().read(() => {
+    const children = $getRoot().getChildren();
+    let out = "";
+    for (const [i, block] of children.entries()) {
+      if (!$isParagraphNode(block)) return null;
+      let line = "";
+      for (const node of block.getChildren()) {
+        if (!$isTextNode(node) || node.getFormat() !== 0) return null;
+        const text = node.getTextContent();
+        if (PLAIN_MARKDOWN_UNSAFE.test(text) && !literalBackslashLine(text)) return null;
+        line += text;
+      }
+      line = line.replaceAll("\u200b", "");
+      if (PLAIN_BLOCK_LINE.test(line)) return null;
+      if (i > 0) out += "\n";
+      out += line;
+    }
+    return out;
+  });
+}
+const toMarkdown = (editor: LexicalEditor) => {
+  const plain = plainMarkdownIfSimple(editor);
+  // Stryker disable next-line ConditionalExpression: the conversion below reads the same text as the fast path, which only spares its work.
+  if (plain !== null) return plain;
+  return separateBlocks(unescapeSafeMarkText(editor.getEditorState().read(() => $convertToMarkdownString(transformers, undefined, true)).replaceAll("\u200b", "")));
+};
 
 // The editor's element answers as a textarea does, over the text without its marks, one line to each block, so Autocomplete finds a trigger at the caret and puts a pick in place of it.
 const $isLeaf = (node: ElementNode) => !node.getChildren().some((child) => $isElementNode(child) && !child.isInline());
@@ -672,6 +882,10 @@ function $currentSelection(editor: LexicalEditor) {
   // Stryker disable next-line OptionalChaining: the root element is set for as long as the editor is mounted, so the guard cannot see null
   return dom && editor.getRootElement()?.contains(dom.anchorNode) ? $createRangeSelectionFromDom(dom, editor) : $getSelection();
 }
+const $plainValue = () => withoutMarks($leaves($getRoot()).map((leaf) => leaf.getTextContent()).join("\n"));
+function readPlainValue(editor: LexicalEditor): string {
+  return editor.read($plainValue);
+}
 function readControl(editor: LexicalEditor) {
   return editor.read(() => {
     const leaves = $leaves($getRoot());
@@ -700,6 +914,8 @@ function markdownIndex(scratch: LexicalEditor, state: EditorState, [key, offset,
 }
 // The last text offset whose point is at or before the Markdown offset `target`: a place among Markdown marks is the point just inside them.
 function textOffsetOf(editor: LexicalEditor, scratch: LexicalEditor, target: number): number {
+  const plain = plainMarkdownIfSimple(editor);
+  if (plain !== null) return Math.min(Math.max(target, 0), plain.length);
   const state = editor.getEditorState();
   let low = 0;
   let high = readControl(editor).value.length;
@@ -715,15 +931,17 @@ function textOffsetOf(editor: LexicalEditor, scratch: LexicalEditor, target: num
   return low;
 }
 // The Markdown, with the selection's ends as offsets into it.
-function readMarkdownControl(editor: LexicalEditor, scratch: LexicalEditor) {
-  const value = toMarkdown(editor);
+function readMarkdownControl(editor: LexicalEditor, scratch: LexicalEditor, value: string) {
+  if (plainMarkdownIfSimple(editor) !== null) return readControl(editor);
   const points = editor.read((): Point[] | undefined => {
     const selection = $currentSelection(editor);
     return $isRangeSelection(selection) ? [selection.anchor, selection.focus].map((point): Point => [point.key, point.offset, point.type]) : undefined;
   });
   if (!points) return { value, start: value.length, end: value.length };
   const state = editor.getEditorState();
-  const [a, b] = points.map((point) => markdownIndex(scratch, state, point)) as [number, number];
+  const [anchor, focus] = points as [Point, Point];
+  const a = markdownIndex(scratch, state, anchor);
+  const b = anchor[0] === focus[0] && anchor[1] === focus[1] ? a : markdownIndex(scratch, state, focus);
   return { value, start: Math.min(a, b), end: Math.max(a, b) };
 }
 
@@ -800,8 +1018,9 @@ function measureMarks(editor: LexicalEditor, scratch: LexicalEditor, frame: HTML
  *
  * @internal
  */
-function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, disabled, readOnly, onKeyDown, enterSends, composedRef, handleRef, rootRef, frameRef, keysRef, marksId, onEmptyChange, onDescribedChange, markdownOffsets, catalogue, highlights, onHighlightsChange, pasteText }: RichEditorProps): JSX.Element {
+function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onValueChange, disabled, readOnly, onKeyDown, enterSends, composedRef, handleRef, rootRef, frameRef, keysRef, plainPasteRef, marksId, onEmptyChange, onDescribedChange, markdownOffsets, catalogue, highlights, onHighlightsChange, pasteText }: RichEditorProps): JSX.Element {
   const editorRef = useRef<LexicalEditor | null>(null);
+  const shownConversation = useRef(conversation);
   // The Markdown the editor holds, and the callbacks as of the last render, which its listeners read.
   const held = useRef(value);
   const report = useRef(onValueChange);
@@ -826,19 +1045,48 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
     if (track.moved) marksChange.current?.(track.ranges);
   }, [track]);
   // ⌘K over words that aren't an address asks for one in the editor's own popover: the selection it links, and the address typed.
-  const [linking, setLinking] = useState<{ selection: RangeSelection; address: string } | null>(null);
+  const [linking, setLinking] = useState<(LinkAsk & { original: string }) | null>(null);
+  // A link popover open for the last conversation's words closes with it.
+  const [linkConversation, setLinkConversation] = useState(conversation);
+  if (linkConversation !== conversation) {
+    setLinkConversation(conversation);
+    setLinking(null);
+  }
   const linkHref = linking ? safeHref(linking.address) : undefined;
   // Back to the words with the caret where it was, the link added or not. With no words to wrap (the caret alone asked),
   // the typed address becomes the new link's own text instead.
-  const endLinking = (href: string | undefined) => {
-    const selection = linking!.selection;
+  // Cancelling (no address, not unlinking) leaves an existing link as it was.
+  const endLinking = (href: string | undefined, label?: string, unlink = false) => {
+    const { selection } = linking!;
+    const editing = linking!.existing && (!!href || unlink);
     const collapsed = selection.isCollapsed();
     setLinking(null);
     editorRef.current!.update(() => {
       // Stryker disable next-line CallExpression: a test's popover never moves the real document selection away from the editor, so skipping the restore reads the same selection either way; a person who tabbed to the popover's own field would lose their place without it.
       $setSelection(selection.clone());
+      if (editing) {
+        const link = $linkOfSelection(selection);
+        // Stryker disable next-line ConditionalExpression: a selection whose nodes are still there still sits in the link the popover opened in (a value swapped in meanwhile builds new nodes, and reading the old ones throws first); the guard only narrows the type.
+        /* istanbul ignore if @preserve -- the link the popover opened in is still under its selection; the guard only narrows the type */
+        if (!link) return;
+        if (!href) return void $toggleLink(null);
+        link.setURL(href);
+        // New words take the first word's formatting.
+        if (label && label !== link.getTextContent()) {
+          const [first, ...rest] = link.getAllTextNodes();
+          first!.setTextContent(label);
+          rest.forEach((node) => node.remove());
+        }
+        return;
+      }
       if (!href) return;
       if (!collapsed) {
+        if (label && label !== selection.getTextContent()) {
+          const link = $createLinkNode(href);
+          link.append($createTextNode(label));
+          $getSelection()!.insertNodes([link]);
+          return;
+        }
         $toggleLink(href);
         return;
       }
@@ -848,7 +1096,7 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
       /* istanbul ignore if @preserve -- current is the RangeSelection $setSelection just set; the guard only narrows the type */
       if (!$isRangeSelection(current)) return;
       const link = $createLinkNode(href);
-      link.append($createTextNode(href));
+      link.append($createTextNode(label || href));
       current.insertNodes([link]);
     },
     // Stryker disable next-line ObjectLiteral,BooleanLiteral: discrete only forces this update's DOM reconciliation to flush before the function returns; a test that reads the result afterwards, as every one here does, cannot tell a flushed render from a microtask-later one apart.
@@ -866,12 +1114,16 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
   }, [marksDescription]);
   // A press places the caret where it lands; any other way in puts it at the end.
   const pressed = useRef(false);
+  // Escape gives the next Tab back to moving focus (KEY_TAB_COMMAND below).
+  // Stryker disable next-line BooleanLiteral: the editor's focus clears it before any key can read it.
+  const tabLeaves = useRef(false);
   const inMarkdown = useRef(markdownOffsets);
   useEffect(() => {
     inMarkdown.current = markdownOffsets;
   });
   const emoji = useRef(catalogue);
   const readingRef = useRef<Transformer[]>(transformers);
+  const placeRef = useRef<((offset: number) => number) | null>(null);
   const pasting = useRef(pasteText);
   const accepting = useRef(acceptPicture);
   const picturesReport = useRef(onPicturesChange);
@@ -886,8 +1138,6 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
     picturesReport.current = onPicturesChange;
     sendsOnEnter.current = enterSends;
   });
-  // ⌘⇧V was pressed, so the paste that follows takes the clipboard's text alone.
-  const plainPaste = useRef(false);
   const showEmpty = useRef(onEmptyChange);
   // Stryker disable next-line BlockStatement,CallExpression: the box passes its state setter, which React keeps the same from render to render.
   useEffect(() => {
@@ -901,7 +1151,8 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
       nodes: NODES,
       // Lexical writes underline and strikethrough as classes only; bold, italic and code are elements.
       // A list keeps its bullets and numbers, which Tailwind's reset takes away from every ul and ol.
-      theme: { text: { underline: "underline", strikethrough: "line-through", underlineStrikethrough: "underline line-through" }, list: { ul: "list-disc ps-5", ol: "list-decimal ps-5" } },
+      // A link takes the accent and a soft underline, as Link does, not the browser's bare blue.
+      theme: { text: { underline: "underline", strikethrough: "line-through", underlineStrikethrough: "underline line-through" }, list: { ul: "list-disc ps-5", ol: "list-decimal ps-5" }, link: "text-primary underline decoration-current/40 decoration-1 underline-offset-4" },
       // Stryker disable next-line BlockStatement: Lexical reports an error only for a state it cannot reach from the commands under test.
       onError: /* istanbul ignore next @preserve -- Lexical reports an error only for a state the commands under test cannot reach. */ (error) => {
         throw error;
@@ -912,7 +1163,9 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
     // value and selection before the editor answers them; the editor draws its own lines in their place.
     const focused = document.activeElement === root;
     const typed = root as unknown as { value: string; selectionStart: number; selectionEnd: number };
-    const before = { text: typed.value, start: typed.selectionStart, end: typed.selectionEnd };
+    const before = focused
+      ? { text: typed.value, start: typed.selectionStart, end: typed.selectionEnd }
+      : { text: typed.value, start: 0, end: 0 };
     held.current = before.text;
     // Some sequences never fire compositionend after an input method commits a word (ourostack/ouro-ui#3843): a plain insertText while composition is still open is the only other signal that word landed, so a later Enter's stale isComposing is not trusted past it.
     let composing = false;
@@ -935,7 +1188,10 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
     readingRef.current = reading;
     // Puts each image file in at the caret, or at `point` for a drop, after the app has had its say.
     const made = madeRef.current;
-    const addPictures = async (files: File[], point?: { x: number; y: number }) => {
+    // Pictures go in one at a time, in the order they came, though reading each one's size takes a while.
+    let adding = Promise.resolve();
+    const addPictures = (files: File[], point?: { x: number; y: number }) => (adding = adding.then(() => addPicturesInTurn(files, point)));
+    const addPicturesInTurn = async (files: File[], point?: { x: number; y: number }) => {
       for (const file of files) {
         const verdict = (await accepting.current?.(file)) ?? true;
         if (verdict === false) continue;
@@ -944,6 +1200,8 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
           src = URL.createObjectURL(file);
           made.add(src);
         }
+        // Its size, read from the file before it goes in, so the box draws it in its own shape and the Markdown keeps it.
+        const size = await pictureSize(file);
         const id = `picture-${pictureCount++}`;
         editor.update(
           () => {
@@ -953,12 +1211,12 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
               if (range && dom) {
                 dom.setBaseAndExtent(range.offsetNode, range.offset, range.offsetNode, range.offset);
                 $setSelection($createRangeSelectionFromDom(dom, editor));
-              }
+              } else $setSelection(null);
               point = undefined;
             }
             const selection = $getSelection();
             const at = $isRangeSelection(selection) ? selection : $getRoot().selectEnd();
-            at.insertNodes([new PictureNode(id, src as string, "", file)]);
+            at.insertNodes([new PictureNode(id, src as string, "", file, size)]);
           },
         );
       }
@@ -974,13 +1232,31 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
     };
     root.addEventListener("drop", dropPictures);
     root.addEventListener("dragover", overPictures);
-    editor.setRootElement(root);
     editorRef.current = editor;
     // A copy of the editor that Markdown offsets are worked out in, made when first asked.
     let scratch: LexicalEditor | undefined;
     // Stryker disable next-line ObjectLiteral,StringLiteral,BlockStatement: the copy only receives the editor's own state and writes a mark into it, so its options, namespace and error handler are never read
     const copy = () => (scratch ??= createEditor({ namespace: "ouro-composer-offsets", nodes: NODES, onError: /* istanbul ignore next @preserve -- the copy only writes text into states that already hold */ (error) => { throw error; } }));
-    // One editor state and one DOM selection read the same every time, and an app reads value, selectionStart and
+    // Value reads depend only on the Lexical editor state and format mode; keeping them separate from selectionStart/selectionEnd
+    // avoids calling window.getSelection() (which forces synchronous layout on a dirty DOM) or running scratch markdown offset passes.
+    let lastMarkdown: { state: EditorState; value: string } | undefined;
+    const readMarkdown = () => {
+      const state = editor.getEditorState();
+      if (lastMarkdown && lastMarkdown.state === state) return lastMarkdown.value;
+      const value = toMarkdown(editor);
+      lastMarkdown = { state, value };
+      return value;
+    };
+    let lastPlain: { state: EditorState; value: string } | undefined;
+    const readValue = () => {
+      if (inMarkdown.current) return readMarkdown();
+      const state = editor.getEditorState();
+      if (lastPlain && lastPlain.state === state) return lastPlain.value;
+      const value = readPlainValue(editor);
+      lastPlain = { state, value };
+      return value;
+    };
+    // One editor state and one DOM selection read the same every time, and an app reads selectionStart and
     // selectionEnd one after another, as often as it likes on each key: each pair is read once.
     let last: { key: unknown[]; read: ReturnType<typeof readControl> } | undefined;
     const read = () => {
@@ -989,16 +1265,14 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
       const key = [editor.getEditorState(), inMarkdown.current, anchorNode, anchorOffset, focusNode, focusOffset];
       const prior = last;
       if (prior && key.every((part, i) => part === prior.key[i])) return prior.read;
-      last = { key, read: inMarkdown.current ? readMarkdownControl(editor, copy()) : readControl(editor) };
+      last = { key, read: inMarkdown.current ? readMarkdownControl(editor, copy(), readMarkdown()) : readControl(editor) };
+      // Stryker disable next-line ConditionalExpression: a Markdown box that stored this entry marks it plain, and the value read only reuses an entry of its own mode, so the store changes nothing it reads
+      if (!inMarkdown.current) lastPlain = { state: key[0] as EditorState, value: last.read.value };
       return last.read;
     };
-    Object.defineProperties(root, {
-      value: { configurable: true, get: () => read().value },
-      selectionStart: { configurable: true, get: () => read().start },
-      selectionEnd: { configurable: true, get: () => read().end },
-    });
     // The text offset a Markdown offset stands at.
     const place = (offset: number) => (inMarkdown.current ? textOffsetOf(editor, copy(), offset) : offset);
+    placeRef.current = place;
     // Puts Markdown in place of the Markdown between two offsets, and the caret after it.
     const putMarkdown = (text: string, start: number, end: number) => {
       const markdown = toMarkdown(editor);
@@ -1008,12 +1282,14 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
       // Stryker disable next-line ObjectLiteral,BooleanLiteral: the caret is placed in the same task either way, so only when it is drawn differs
       editor.update(() => $selectText(at, at), { discrete: true });
     };
-    Object.assign(root, {
-      setSelectionRange: (start: number, end: number) => {
+    const unbindControl = bindRichControl(root, {
+      readValue,
+      readSelection: read,
+      setSelectionRange: (_root, start: number, end: number) => {
         const [from, to] = [place(start), place(end)];
         editor.update(() => $selectText(from, to), { discrete: true });
       },
-      setRangeText: (text: string, start: number, end: number) => {
+      setRangeText: (_root, text: string, start: number, end: number) => {
         if (inMarkdown.current) {
           if (root.getAttribute("contenteditable") !== "true") return;
           putMarkdown(text, start, end);
@@ -1032,11 +1308,65 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
         );
       },
     });
+    // Tab is how a person moves on, and the browser moves focus for it, except where formatting expects it: a list item
+    // nests under the one before it (Shift+Tab brings a nested one back out), and a code block indents its line (Shift+Tab
+    // takes a tab back off). Where there is nothing to nest or take off, focus moves. Option+Tab, which Safari moves focus
+    // with while its keyboard setting is off, is Tab here too; Ctrl+Tab and Command+Tab are the browser's and the system's.
+    // After Escape, Tab moves focus whatever the caret is in.
+    // Leaves the event alone where focus should move; prevents it where the key nests, indents or takes an indent off.
+    const onTab = (event: globalThis.KeyboardEvent): void => {
+      // Focus leaves, and coming back to the editor (FOCUS_COMMAND below) arms Tab to indent again.
+      if (tabLeaves.current) return;
+      // Stryker disable next-line OptionalChaining,LogicalOperator: a key reaches the editor only while it has a selection, which holds a node.
+      const node: LexicalNode = $getSelection()?.getNodes()[0] ?? /* istanbul ignore next @preserve -- a key reaches the editor only while it has a selection */ $getRoot();
+      const item = $findMatchingParent(node, $isListItemNode);
+      if (item) {
+        const nests = event.shiftKey ? item.getParents().filter($isListNode).length > 1 : item.getPreviousSibling() !== null;
+        if (!nests) return;
+        event.preventDefault();
+        editor.dispatchCommand(event.shiftKey ? OUTDENT_CONTENT_COMMAND : INDENT_CONTENT_COMMAND, undefined);
+        return;
+      }
+      const code = $findMatchingParent(node, $isCodeNode);
+      if (!code) return;
+      if (!event.shiftKey) {
+        event.preventDefault();
+        // A tab of its own, as the Markdown reads one in, in every engine.
+        ($getSelection() as RangeSelection).insertNodes([$createTabNode()]);
+        return;
+      }
+      if ($outdentCaretLine($getSelection() as RangeSelection, code)) event.preventDefault();
+    };
+    // Stryker disable next-line BooleanLiteral: nothing reports before the root is attached, as the first state carries the synced tag, so the start value is never read
+    let attaching = false;
     const stops = [
       registerRichText(editor),
       registerHistory(editor, createEmptyHistoryState(), 300),
       registerList(editor),
-      registerMarkdownShortcuts(editor, reading),
+      registerFastMarkdownShortcuts(editor, reading),
+      // A selectionchange gives the caret the format of the text it sits in, unless it comes within 200 ms of the editor placing the caret with a format of its own. A loaded page reports it later, and the plain caret a typed-out **bold** leaves at the bold's end turned bold, taking the next words with it (ourostack/ouro-ui#6054). So a selectionchange that leaves the selection where it was keeps its format, however late it comes.
+      editor.registerCommand(
+        SELECTION_CHANGE_COMMAND,
+        () => {
+          // The editor's own updates notify this command too, and a format command at the caret must keep its change.
+          // Stryker disable next-line BooleanLiteral: no other handler of this command is registered on the editor, so whether this one stops the chain changes nothing.
+          if (window.event?.type !== "selectionchange") return false;
+          const selection = $getSelection();
+          const before = $getPreviousSelection();
+          if ($isRangeSelection(selection) && $isRangeSelection(before)) {
+            const kept = selection.clone();
+            kept.format = before.format;
+            kept.style = before.style;
+            if (kept.is(before)) {
+              selection.format = before.format;
+              selection.style = before.style;
+            }
+          }
+          // Stryker disable next-line BooleanLiteral: no other handler of this command is registered on the editor, so whether this one stops the chain changes nothing.
+          return false;
+        },
+        COMMAND_PRIORITY_HIGH,
+      ),
       // An emoji the system inserts goes in as its picture, with the token that stands for it as its text.
       editor.registerCommand(
         CONTROLLED_TEXT_INSERTION_COMMAND,
@@ -1045,26 +1375,72 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
           // native event instead, and is left to Lexical's own insertion, which this line's test covers.
           const selection = $getSelection();
           if (typeof payload !== "string" || !$isRangeSelection(selection)) return false;
-          const hasEmoji = emoji.current ? splitEmojiText(payload, emoji.current).some((part) => typeof part !== "string") : false;
+          const plainAscii = isPlainAsciiInsert(payload);
+          const normalized = plainAscii ? payload : normalizeLineBreaks(payload);
+          const hasEmoji = !plainAscii && emoji.current ? splitEmojiText(normalized, emoji.current).some((part) => typeof part !== "string") : false;
           // Plain typing (no emoji, no line break) is handed back to Lexical, whose own insertion of the same text is identical.
-          if (!hasEmoji && !payload.includes("\n")) return false;
+          if (plainAscii || (!hasEmoji && !normalized.includes("\n"))) {
+            // The first letter fits on an empty box: keep Lexical's selection update without measuring every ancestor to scroll it.
+            if (held.current === "") $addUpdateTag(SKIP_SCROLL_INTO_VIEW_TAG);
+            return false;
+          }
           // A line dictation or an input method delivers whole, unlike a key at a time, keeps its line break the way a plain-text paste does: as raw text, not spliced into a text node where it would be lost to whitespace collapsing.
-          $insertWithEmoji(selection, payload, emoji.current, (run) => selection.insertRawText(run));
+          $insertWithEmoji(selection, normalized, emoji.current, (run) => selection.insertRawText(run));
           return true;
         },
         COMMAND_PRIORITY_HIGH,
       ),
       // Where Enter sends, Shift+Enter is how a block goes on: a list starts its next item, a code block its next line, a plain line a new paragraph, and a quote stays on one line until an empty one leaves it. Where it doesn't, Enter goes on with the block and Shift+Enter is a line break.
       editor.registerCommand(INSERT_LINE_BREAK_COMMAND, () => sendsOnEnter.current && leaveOrContinueBlock(editor), COMMAND_PRIORITY_HIGH),
-      // Escape is not a request to leave the box: Lexical would blur it, which drops a keyboard person's place.
-      editor.registerCommand(KEY_ESCAPE_COMMAND, () => true, COMMAND_PRIORITY_HIGH),
+      // Escape is not a request to leave the box: Lexical would blur it, which drops a keyboard person's place. It does
+      // give the next Tab back to moving focus, wherever the caret is, so a list or a code block never traps the keyboard.
+      editor.registerCommand(
+        KEY_ESCAPE_COMMAND,
+        () => {
+          tabLeaves.current = true;
+          return true;
+        },
+        COMMAND_PRIORITY_HIGH,
+      ),
+      // Any other key ends that: the person is writing again.
+      editor.registerCommand(
+        KEY_DOWN_COMMAND,
+        (event) => {
+          if (event.key === "Tab" && event.altKey && !event.ctrlKey && !event.metaKey) {
+            onTab(event);
+            // Stryker disable next-line BooleanLiteral: Lexical reads no Tab with Option held, so nothing runs after this either way.
+            return true;
+          }
+          if (!keepsTabLeaving.has(event.key)) tabLeaves.current = false;
+          return false;
+        },
+        COMMAND_PRIORITY_LOW,
+      ),
+      // What the handler returns only decides whether rich text's own Tab handler, which moves no caret, runs after it.
+      editor.registerCommand(
+        KEY_TAB_COMMAND,
+        (event) => {
+          onTab(event);
+          // Stryker disable next-line BooleanLiteral: rich text's own Tab handler only closes a format trigger, which no Tab here leaves open.
+          return false;
+        },
+        COMMAND_PRIORITY_HIGH,
+      ),
       // A caret is placed only when the box takes focus, so that loading it never moves focus.
       editor.registerCommand(
         FOCUS_COMMAND,
         () => {
-          // Stryker disable next-line ConditionalExpression: a press puts the caret where it landed after this focus, over the end-of-text caret.
-          if (!pressed.current) $getRoot().selectEnd();
+          const placed = pressed.current;
           pressed.current = false;
+          // Stryker disable next-line ConditionalExpression: a press puts the caret where it landed after this focus, over the end-of-text caret.
+          if (!placed) {
+            // A discrete update after the focus settles; a plain one lets two editors focused in one tick take focus from each other every frame.
+            queueMicrotask(() => {
+              // Stryker disable next-line ObjectLiteral,BooleanLiteral: discrete only changes whether the selection's DOM update flushes before this returns; the focus-settling test sees the same final state, and the flush difference shows only in WebKit.
+              if (document.activeElement === editor.getRootElement()) editor.update(() => $getRoot().selectEnd(), { discrete: true });
+            });
+          }
+          tabLeaves.current = false;
           // Stryker disable next-line BooleanLiteral: no other focus handler is registered, so whether this one stops the chain changes nothing.
           return false;
         },
@@ -1075,8 +1451,8 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
         PASTE_COMMAND,
         (event) => {
           const data = (event as ClipboardEvent).clipboardData;
-          const plain = plainPaste.current;
-          plainPaste.current = false;
+          const plain = plainPasteRef.current;
+          plainPasteRef.current = false;
           const selection = $getSelection();
           // Stryker disable next-line BooleanLiteral: with no clipboard text or caret, the handlers after this one have nothing to insert either way.
           if (!data || !$isRangeSelection(selection)) return false;
@@ -1086,47 +1462,48 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
             void addPictures(files);
             return true;
           }
-          const given = pasting.current?.(data);
+          const given = plain ? undefined : pasting.current?.(data);
           if (given !== undefined) {
             // The Markdown goes in once this update has ended, as the editorRef's setRangeText puts it in.
             queueMicrotask(() => {
-              const { start, end } = readMarkdownControl(editor, copy());
+              const { start, end } = readMarkdownControl(editor, copy(), readMarkdown());
               putMarkdown(given, start, end);
             });
             return true;
           }
-          const text = data.getData("text/plain");
+          const text = normalizeLineBreaks(data.getData("text/plain"));
           const html = plain ? "" : data.getData("text/html");
-          const href = safeHref(text);
-          if (!selection.isCollapsed() && href && !/\s/.test(text.trim())) {
-            $toggleLink(href);
-            return true;
-          }
-          const lines = html ? $nodesFromHtml(html) : [];
-          if (lines.length === 0) {
-            $insertWithEmoji(selection, text, emoji.current, (run) => selection.insertRawText(run));
-            return true;
-          }
-          const [only] = lines;
-          if (lines.length === 1) selection.insertNodes(only!);
-          else selection.insertNodes(lines.map((nodes) => $createParagraphNode().append(...nodes)));
+          $insertHtmlOrText(selection, html, text, emoji.current);
           return true;
         },
         COMMAND_PRIORITY_HIGH,
       ),
-      editor.registerUpdateListener(({ tags }) => {
-        const markdown = toMarkdown(editor);
+      // Lexical handles some keys in beforeinput and lets the browser insert others: only the former need a synthetic input event.
+      editor.registerCommand(
+        INPUT_COMMAND,
+        () => {
+          $addUpdateTag(hadInput);
+          return false;
+        },
+        COMMAND_PRIORITY_HIGH,
+      ),
+      editor.registerUpdateListener(({ tags, dirtyElements, dirtyLeaves }) => {
+        // Stryker disable next-line ConditionalExpression,BooleanLiteral: a move of the caret alone leaves the Markdown as held, the empty state as shown and the pictures as reported, so the lines below end with the same page whether or not they run; the guard only spares their work.
+        if (!dirtyElements.size && !dirtyLeaves.size) return;
+        const markdown = readMarkdown();
         showEmpty.current(markdown === "");
-        const pictures = editor.getEditorState().read(() => $nodesOfType(PictureNode).map((node) => ({ id: node.__id, src: node.__src, alt: node.__alt, file: node.__file })));
-        const key = JSON.stringify(pictures.map(({ id, src, alt }) => [id, src, alt]));
-        if (key !== lastPictures.current) {
-          lastPictures.current = key;
-          picturesReport.current?.(pictures);
+        if (picturesReport.current) {
+          const pictures = editor.getEditorState().read(() => $nodesOfType(PictureNode).map((node) => ({ id: node.__id, src: node.__src, alt: node.__alt, file: node.__file })));
+          const key = JSON.stringify(pictures.map(({ id, src, alt }) => [id, src, alt]));
+          if (key !== lastPictures.current) {
+            lastPictures.current = key;
+            picturesReport.current(pictures);
+          }
         }
-        if (tags.has(synced) || markdown === held.current) return;
+        if (attaching || tags.has(synced) || markdown === held.current) return;
         held.current = markdown;
         report.current(markdown);
-        rootRef.current!.dispatchEvent(new InputEvent("input", { bubbles: true }));
+        if (!tags.has(hadInput)) rootRef.current!.dispatchEvent(new InputEvent("input", { bubbles: true }));
       }),
     ];
     editor.update(
@@ -1137,6 +1514,14 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
       // A box the person isn't in keeps out of the page's selection, which would move focus into it.
       { tag: focused ? [synced, "history-merge"] : [synced, "history-merge", SKIP_DOM_SELECTION_TAG], discrete: true },
     );
+    // Attach the DOM root after initial markdown state is built so Lexical's initial update never calls window.getSelection() on a dirty DOM (forcing synchronous layout on mount/reveal).
+    // Stryker disable next-line BooleanLiteral: the editor's own listener sees no change while the root attaches to a state it already holds, so this guard is never read
+    attaching = true;
+    try {
+      editor.setRootElement(root);
+    } finally {
+      attaching = false;
+    }
     if (focused) {
       const [from, to] = [textOffsetOf(editor, copy(), before.start), textOffsetOf(editor, copy(), before.end)];
       // Stryker disable next-line ObjectLiteral,BooleanLiteral: a selection that waits a microtask is in place before the person's next key or a test's next read.
@@ -1156,8 +1541,10 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
       made.forEach((src) => URL.revokeObjectURL(src));
       // Stryker disable next-line CallExpression: the editor is dropped with the box, so the cleared root is never read.
       editor.setRootElement(null);
+      unbindControl();
       editorRef.current = null;
       keysRef.current = null;
+      placeRef.current = null;
     };
   }, MOUNT_ONLY); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -1188,35 +1575,85 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
   }, [rangesKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // A value the app sets, such as the empty one after a send, replaces what the editor holds.
+  // No dependency array: a controlled parent can re-render with the same value after an editor mutation
+  // (e.g. rejecting an edit or batching "" -> text -> "" on send), where [value] skips syncing Lexical back.
   useLayoutEffect(() => {
-    const editor = editorRef.current!;
-    // Stryker disable next-line ConditionalExpression: converting the Markdown the editor already holds leaves the same content.
-    if (value === held.current) return;
-    held.current = value;
-    const focused = document.activeElement === editor.getRootElement();
-    editor.update(
-      () => {
-        $fromMarkdown(value, readingRef.current, undefined, true);
-        // Stryker disable next-line ConditionalExpression: the conversion leaves the caret at the end already.
-        if (focused) $getRoot().selectEnd();
-      },
-      // A box the person isn't in keeps out of the page's selection, which would move focus into it: an app's draft written
-      // while the person is in a dialog or another field leaves them there.
-      // Stryker disable next-line ObjectLiteral,ArrayDeclaration,StringLiteral,BooleanLiteral: the held-Markdown guard in the update listener already keeps an app-set value from being reported or undone.
-      { tag: focused ? [synced, "history-merge"] : [synced, "history-merge", SKIP_DOM_SELECTION_TAG], discrete: true },
-    );
-  }, [value]);
+    const editor = editorRef.current;
+    const switched = conversation !== shownConversation.current;
+    shownConversation.current = conversation;
+    // Under React <Activity>, revealing a hidden composer runs layout effects before the passive mount effect re-binds Lexical.
+    if (!editor) return;
+    if (value !== held.current) {
+      held.current = value;
+      const focused = document.activeElement === editor.getRootElement();
+      // Where the person's caret or selection is, in the box's own words, to keep if the value reads back as the same words.
+      const kept = focused && !switched ? readControl(editor) : null;
+      editor.update(
+        () => {
+          // Stryker disable next-line ConditionalExpression,StringLiteral: an empty value converts to the same empty paragraph either way; this only spares the conversion.
+          if (value === "") {
+            const root = $getRoot();
+            const line = root.getFirstChild();
+            const selection = $getSelection();
+            // Removing the only text leaf leaves the native caret where it was; replacing the paragraph makes Lexical set the selection again, laying out the new message mid-commit.
+            if (!switched && !editor.isComposing() && root.getChildrenSize() === 1 && $isParagraphNode(line) &&
+                !line.getFormat() && !line.getIndent() && !line.getTextFormat() && !line.getTextStyle() &&
+                $isRangeSelection(selection) && selection.isCollapsed() && !selection.format && !selection.style) {
+              line.clear().setDirection(null).selectStart();
+              $addUpdateTag(SKIP_DOM_SELECTION_TAG);
+              return;
+            }
+            root.clear().append($createParagraphNode());
+          } else {
+            $fromMarkdown(value, readingRef.current, undefined, true);
+            // The same words in other Markdown (a saved draft's escapes) leave the caret or selection where the person had it.
+            if (kept?.value === $plainValue()) {
+              $selectText(kept.start, kept.end);
+              return;
+            }
+          }
+          // Stryker disable next-line ConditionalExpression: the conversion leaves the caret at the end already.
+          if (focused) $getRoot().selectEnd();
+        },
+        // A box the person isn't in keeps out of the page's selection, which would move focus into it: an app's draft written
+        // while the person is in a dialog or another field leaves them there. Clearing to empty needs no scrollIntoViewIfNeeded
+        // ancestor geometry walk (which forces style/layout on every send).
+        // Stryker disable next-line ObjectLiteral,ArrayDeclaration,StringLiteral,BooleanLiteral: the held-Markdown guard in the update listener already keeps an app-set value from being reported or undone.
+        { tag: focused ? (value === "" ? [synced, "history-merge", SKIP_SCROLL_INTO_VIEW_TAG] : [synced, "history-merge"]) : [synced, "history-merge", SKIP_DOM_SELECTION_TAG], discrete: true },
+      );
+    }
+    if (switched) editor.dispatchCommand(CLEAR_HISTORY_COMMAND, undefined);
+  });
 
   useEffect(() => {
     editorRef.current!.setEditable(!disabled && !readOnly);
   }, [disabled, readOnly]);
 
   const focus = () => {
+    const root = rootRef.current!;
+    // After Enter sends, focus is already in the editor; skipping the redundant discrete selectEnd avoids forcing Lexical's scrollIntoView layout pass before the box clears.
+    if (document.activeElement === root) return;
     const editor = editorRef.current!;
     // Stryker disable next-line ObjectLiteral,BooleanLiteral,ArrowFunction,CallExpression: the focus call below puts the caret at the end through the focus command, and this update only moves it there sooner.
     editor.update(() => $getRoot().selectEnd(), { discrete: true });
     // Stryker disable next-line ObjectLiteral,BooleanLiteral,CallExpression: setting the selection in the update above already focuses the box, so this call only adds the no-scroll option; scrolling on focus is the browser's, which a test cannot tell from the caret moving.
-    rootRef.current!.focus({ preventScroll: true });
+    root.focus({ preventScroll: true });
+  };
+  const openLink = () => {
+    let ask: LinkAsk | null = null;
+    // Stryker disable next-line ObjectLiteral,BooleanLiteral: the updater runs synchronously either way, so `ask` holds its answer by the next line regardless; discrete only changes when the resulting render flushes, which a test polling for the popover afterwards cannot tell apart.
+    editorRef.current!.update(() => void (ask = toggleLinkOfSelection()), { discrete: true });
+    if (ask) setLinking({ ...(ask as LinkAsk), original: (ask as LinkAsk).label });
+  };
+  const pasteHtml = (html: string, text: string) => {
+    editorRef.current!.update(
+      () => {
+        const selection = $getSelection();
+        $insertHtmlOrText($isRangeSelection(selection) ? selection : $getRoot().selectEnd(), html, text, emoji.current);
+      },
+      // Stryker disable next-line ObjectLiteral,BooleanLiteral: discrete only flushes the DOM synchronously; a test polling for the pasted Markdown sees the same content either way.
+      { discrete: true },
+    );
   };
   // The box hands the editor its keys and presses first, once the editor has bound to it.
   useEffect(() => {
@@ -1230,13 +1667,10 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
       // The box calls this in its capture phase, before the editor's own listener, so a key the composer takes never reaches it.
       keyDown: (event) => {
         const mod = event.metaKey || event.ctrlKey;
-        if (mod && event.shiftKey && !event.altKey && event.key.toLowerCase() === "v") plainPaste.current = true;
+        if (mod && event.shiftKey && !event.altKey && event.key.toLowerCase() === "v") plainPasteRef.current = true;
         if (mod && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "k" && !readOnly) {
           event.preventDefault();
-          let ask: RangeSelection | null = null;
-          // Stryker disable next-line ObjectLiteral,BooleanLiteral: the updater runs synchronously either way, so `ask` holds its answer by the next line regardless; discrete only changes when the resulting render flushes, which a test polling for the popover afterwards cannot tell apart.
-          editorRef.current!.update(() => void (ask = toggleLinkOfSelection()), { discrete: true });
-          if (ask) setLinking({ selection: ask, address: "" });
+          openLink();
         }
         onKeyDown(event);
         if (event.defaultPrevented) event.stopPropagation();
@@ -1245,10 +1679,43 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
   });
 
   useImperativeHandle(handleRef, () => ({
-    format: (format) => {
+    format: (format, range) => {
       const command = markCommands[format];
       // Stryker disable next-line ConditionalExpression,LogicalOperator: Lexical drops a format command whose type is missing, and a read-only box takes none.
-      if (command && !readOnly) editorRef.current!.dispatchCommand(FORMAT_TEXT_COMMAND, command);
+      if (!command || readOnly) return;
+      if (range) {
+        const [from, to] = [placeRef.current!(range.start), placeRef.current!(range.end)];
+        editorRef.current!.update(
+          () => {
+            $selectText(from, to);
+            const selection = $getSelection();
+            /* istanbul ignore else @preserve -- $selectText has just made a range selection */
+            // Stryker disable next-line ConditionalExpression: $selectText has just made a range selection, so the guard only narrows the type
+            if ($isRangeSelection(selection)) selection.formatText(command);
+          },
+          // Stryker disable next-line ObjectLiteral,BooleanLiteral: the update below runs in the same task, and any read after sees the formatted text either way.
+          { discrete: true },
+        );
+        editorRef.current!.update(
+          () => {
+            const selection = $getSelection();
+            /* istanbul ignore else @preserve -- the update above left a range selection */
+            // Stryker disable next-line ConditionalExpression: the update above left a range selection, so the guard only narrows the type
+            if ($isRangeSelection(selection)) {
+              const end = selection.focus;
+              selection.anchor.set(end.key, end.offset, end.type);
+              const node = end.getNode();
+              /* istanbul ignore else @preserve -- formatting a non-empty text range ends in a TextNode */
+              // Stryker disable next-line ConditionalExpression: formatting a non-empty text range ends in a TextNode, so the guard only narrows the type
+              if ($isTextNode(node)) selection.format = node.getFormat();
+            }
+          },
+          // Stryker disable next-line ObjectLiteral,BooleanLiteral: a selection that waits a microtask is in place before the person's next key or a test's next read.
+          { discrete: true },
+        );
+        return;
+      }
+      editorRef.current!.dispatchCommand(FORMAT_TEXT_COMMAND, command);
     },
     insert: (text) => {
       if (readOnly) return;
@@ -1258,6 +1725,8 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
       });
     },
     focus,
+    openLink,
+    pasteHtml,
   }));
 
   // The box, its placeholder and its form field are Composer's, drawn before this module arrives; the editor adds the marks
@@ -1277,20 +1746,28 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
         </span>
       )}
       {linking && (
-        <Popover title="Add a link" open onOpenChange={(open) => open || endLinking(undefined)} anchor={frameRef} side="top" align="start">
+        <Popover title={linking.existing ? "Edit link" : "Add a link"} open onOpenChange={(open) => open || endLinking(undefined)} anchor={frameRef} side="top" align="start">
           <form
             data-slot="composer-link-form"
             data-ouro-composer-link=""
-            className="flex items-end gap-2"
+            className="flex flex-col gap-2"
             onSubmit={(event) => {
               event.preventDefault();
-              if (linkHref) endLinking(linkHref);
+              if (linkHref) endLinking(linkHref, linking.label !== linking.original ? linking.label.trim() || undefined : undefined);
             }}
           >
-            <TextField label="Link address" type="url" value={linking.address} onValueChange={(address: string) => setLinking({ ...linking, address })} autoFocus className="min-w-0 flex-1" />
-            <Button type="submit" disabledReason={linkHref ? undefined : "Type a web address first"}>
-              Add link
-            </Button>
+            <TextField label="Text" value={linking.label} onValueChange={(label: string) => setLinking({ ...linking, label })} className="min-w-0" />
+            <TextField label="Link address" type="url" value={linking.address} onValueChange={(address: string) => setLinking({ ...linking, address })} autoFocus className="min-w-0" />
+            <div data-slot="composer-link-actions" className="flex items-center justify-end gap-2">
+              {linking.existing && (
+                <Button type="button" variant="plain" onClick={() => endLinking(undefined, undefined, true)}>
+                  Unlink
+                </Button>
+              )}
+              <Button type="submit" disabledReason={linkHref ? undefined : "Type a web address first"}>
+                {linking.existing ? "Save" : "Add link"}
+              </Button>
+            </div>
           </form>
         </Popover>
       )}

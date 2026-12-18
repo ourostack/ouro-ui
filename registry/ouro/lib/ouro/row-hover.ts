@@ -85,7 +85,8 @@ let pointerAt: { x: number; y: number } | null = null;
 // and sends pointerover (WebKit, a moment later, pointermove too) where it already was. The page moved, not the person.
 const resting = new WeakSet<Event>();
 // What the pointer last moved onto itself: a row drawn under a pointer that has stayed still is not one it went to.
-let movedOnto: Element | null = null;
+// Held weakly, so a row removed from the page while hovered is not kept alive by it.
+let movedOnto: WeakRef<Element> | null = null;
 const still = (event: PointerEvent) => event.clientX === pointerAt?.x && event.clientY === pointerAt.y;
 /* istanbul ignore else @preserve -- the else path is server rendering, which has no document */
 // Stryker disable next-line ConditionalExpression,StringLiteral: on a server there is no page to listen to, and every browser the tests run in has a document, so the server branch cannot be reached.
@@ -101,7 +102,7 @@ if (typeof document !== "undefined") {
     (event) => {
       // Stryker disable next-line ConditionalExpression,CallExpression: Chromium, where the mutants run, sends no pointermove for a pointer that has not moved; the WebKit runs of the tests hold it.
       if (still(event)) resting.add(event);
-      else movedOnto = event.target instanceof Element ? event.target : null;
+      else movedOnto = event.target instanceof Element ? new WeakRef(event.target) : null;
       // Stryker disable next-line ConditionalExpression,EqualityOperator,StringLiteral: a finger leaves nothing resting; no browser test can move a touch pointer without lifting it.
       pointerAt = event.pointerType === "touch" ? null : { x: event.clientX, y: event.clientY };
     },
@@ -109,7 +110,7 @@ if (typeof document !== "undefined") {
     { capture: true, passive: true },
   );
   // A press is the person's too: a click on a row drawn under a pointer that stayed still goes to that row.
-  document.addEventListener("pointerdown", (event) => void (movedOnto = event.target as Element | null), {
+  document.addEventListener("pointerdown", (event) => void (movedOnto = event.target instanceof Element ? new WeakRef(event.target) : null), {
     capture: true,
     // Stryker disable next-line BooleanLiteral: passive only tells the browser the listener never cancels the event.
     passive: true,
@@ -185,6 +186,12 @@ function listenOn<T>(root: HTMLElement, layer: RowLayer<T>, { live, menuRef, api
   };
   const hide = () => show(null, null);
 
+  // A portaled tooltip sits outside `root`, so moving onto it leaves `root`: keep or restore the row's
+  // layer while the pointer rests on a tooltip opened from a trigger inside a row of `root`.
+  const tooltipRow = (target: EventTarget | null): HTMLElement | null => {
+    if (!(target instanceof Element) || target.closest('[data-ouro="tooltip"]') === null) return null;
+    return rowOf(root.querySelector('[data-base-ui-tooltip-trigger][data-popup-open]'));
+  };
   const over = (event: PointerEvent) => {
     if (held || event.pointerType === "touch") return;
     // A pointer that has not moved takes nothing: the layer stays where it is until the pointer moves.
@@ -192,8 +199,14 @@ function listenOn<T>(root: HTMLElement, layer: RowLayer<T>, { live, menuRef, api
     root.removeEventListener("pointermove", over);
     show(rowOf(event.target), "pointer");
   };
+  const overOutside = (event: PointerEvent) => {
+    if (held || event.pointerType === "touch" || resting.has(event) || root.contains(event.target as Node)) return;
+    const tipRow = tooltipRow(event.target);
+    if (tipRow !== null) show(tipRow, "pointer");
+    else if (via === "pointer") hide();
+  };
   const leave = (event: PointerEvent) => {
-    if (event.pointerType !== "touch" && via === "pointer") hide();
+    if (event.pointerType !== "touch" && via === "pointer" && tooltipRow(event.relatedTarget) === null) hide();
   };
   const tap = (event: PointerEvent) => {
     if (held || event.pointerType !== "touch") return;
@@ -215,7 +228,7 @@ function listenOn<T>(root: HTMLElement, layer: RowLayer<T>, { live, menuRef, api
     else if (via === "focus") hide();
   };
   const focusOut = (event: FocusEvent) => {
-    if (via === "focus" && !root.contains(event.relatedTarget as Node | null)) hide();
+    if (via === "focus" && !root.contains(event.relatedTarget as Node | null)) show(null, null, false);
   };
   const key = (event: KeyboardEvent) => {
     const target = event.target as Element;
@@ -226,9 +239,12 @@ function listenOn<T>(root: HTMLElement, layer: RowLayer<T>, { live, menuRef, api
       return;
     }
     // A key on a focused row whose layer is hidden (after Escape, or focus that came before the layer could show)
-    // shows it, before the list's own handler, so the right arrow finds it.
+    // shows it, before the list's own handler, so the right arrow finds it. A modifier key, or a shortcut (a key held
+    // with Meta, Control or Alt, or one the app took), shows nothing, so a shortcut that opens a dialog does not mount
+    // the layer only to take it down.
     const keyed = rowOf(target);
-    if (!held && keyed === target && keyed !== row && event.key !== "Escape") show(keyed, "focus");
+    const shortcut = event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || ["Meta", "Control", "Alt", "Shift"].includes(event.key);
+    if (!held && keyed === target && keyed !== row && event.key !== "Escape" && !shortcut) show(keyed, "focus");
     if (!((event.key === "F10" && event.shiftKey) || event.key === "ContextMenu") || event.defaultPrevented || menuRef.current === undefined) return;
     if (keyed !== null && target.closest(editable) === null) open(event, keyed, null);
   };
@@ -238,12 +254,25 @@ function listenOn<T>(root: HTMLElement, layer: RowLayer<T>, { live, menuRef, api
     event.preventDefault();
     hide();
   };
+  // The row holding the selected text, if any.
+  const selectedRow = (): HTMLElement | null => {
+    const selection = doc.getSelection()!;
+    if (selection.isCollapsed) return null;
+    const node = selection.getRangeAt(0).commonAncestorContainer;
+    return rowOf(node instanceof Element ? node : node.parentElement);
+  };
+  // The row holding a selection when a mouse button went down (null: none; undefined: no press, as for the context-menu key).
+  let pressedIn: HTMLElement | null | undefined;
+  const press = (event: MouseEvent) => {
+    pressedIn = event.button === 2 || (event.button === 0 && event.ctrlKey) ? selectedRow() : undefined;
+  };
   const contextMenu = (event: MouseEvent) => {
+    const pressed = pressedIn;
+    pressedIn = undefined;
     const clicked = rowOf(event.target);
     if (clicked === null || menuRef.current === undefined || (event.target as Element).closest(ownMenu) !== null) return;
-    const selection = doc.getSelection();
-    // Stryker disable next-line ConditionalExpression,EqualityOperator: `doc.getSelection()` is never null in a live document (only before dom-shim-less SSR, which this file's own document guard above already rules out), and a real Selection that is not collapsed always has at least one range (isCollapsed is true whenever rangeCount is 0), so `> 0` and `>= 0` agree on every reachable selection; no test can make a null or rangeless-uncollapsed selection to tell these apart.
-    if (selection !== null && !selection.isCollapsed && selection.rangeCount > 0 && clicked.contains(selection.getRangeAt(0).commonAncestorContainer)) return;
+    // WebKit selects the word under a right-click before this event, so what counts is the selection at the press.
+    if ((pressed === undefined ? selectedRow() : pressed) === clicked) return;
     // The context-menu key, where the browser sends this event for it, opens it at the row, as Shift+F10 does.
     open(event, clicked, lastInput() === "keyboard" ? null : { x: event.clientX, y: event.clientY });
   };
@@ -272,17 +301,17 @@ function listenOn<T>(root: HTMLElement, layer: RowLayer<T>, { live, menuRef, api
   // onto (the layer's code came after the pointer did, and a pointer that stays still sends nothing more). Not a row
   // drawn under a pointer that stayed still: the page moved, not the person, as for `over`; its first move shows it.
   const focused = rowOf(doc.activeElement);
-  // pointerAt is only ever set by a real event, but nothing clears it when the pointer leaves with
-  // no event the page can see (parked off the viewport between tests; a real tab or window switch).
-  // :hover is live and physical, never stale, so it alone says whether the pointer is still there:
-  // a row that moved under a pointer that stayed still keeps matching it, and a pointerAt the
-  // pointer already left never does.
-  const hit = pointerAt === null ? null : doc.elementFromPoint(pointerAt.x, pointerAt.y);
-  const pointed = hit !== null && hit.matches(":hover") ? rowOf(hit) : null;
-  const under = pointed !== null && pointed.contains(movedOnto) ? pointed : null;
   // Stryker disable next-line ConditionalExpression: row and via are freshly null at the top of this effect, so forcing this guard true when focused is actually null calls show(null, "focus", false), which show's own (next === row && to === via) guard already turns into a no-op.
   if (focused !== null && lastInput() === "keyboard") show(focused, "focus", false);
-  else {
+  // pointerAt is only ever set by a real event, but nothing clears it when the pointer leaves with
+  // no event the page can see (parked off the viewport between tests; a real tab or window switch).
+  // :hover is live and physical, never stale, and propagates to every ancestor, so checking
+  // root.matches(":hover") first skips doc.elementFromPoint() (which forces synchronous layout and
+  // hit-testing of a freshly mounted list) whenever the pointer is outside this list.
+  else if (pointerAt !== null && root.matches(":hover")) {
+    const hit = doc.elementFromPoint(pointerAt.x, pointerAt.y);
+    const pointed = hit !== null && hit.matches(":hover") ? rowOf(hit) : null;
+    const under = pointed !== null && pointed.contains(movedOnto?.deref() ?? null) ? pointed : null;
     // Stryker disable next-line ConditionalExpression,StringLiteral,LogicalOperator: a touch's lingering hover is the tap handler's to decide; no browser test can make one before the layer arrives. Forcing the whole condition true calls show(null, "pointer", false) when under is null, which is a no-op: row and via are freshly null at the top of this effect, so show's own (next === row && to === via) guard already returns before anything happens.
     if (under !== null && lastInput() !== "touch") show(under, "pointer", false);
     // A row drawn under the pointer shows on the pointer's first move, as one `over` turned away does.
@@ -295,10 +324,12 @@ function listenOn<T>(root: HTMLElement, layer: RowLayer<T>, { live, menuRef, api
   root.addEventListener("focusin", focusIn);
   root.addEventListener("focusout", focusOut);
   root.addEventListener("keydown", key);
+  root.addEventListener("mousedown", press, true);
   root.addEventListener("contextmenu", contextMenu);
   // Scrolling does not bubble; the capture phase sees the list's own and any scroller's in it.
   // Stryker disable next-line BooleanLiteral: passive only tells the browser this listener never cancels the scroll, which changes nothing this handler does or a dispatched (never cancelable) test scroll can observe.
   root.addEventListener("scroll", scrolled, { capture: true, passive: true });
+  doc.addEventListener("pointerover", overOutside);
   doc.addEventListener("pointerdown", away, true);
   win.addEventListener("blur", hide);
   const stop = layer.listen(changed);
@@ -311,8 +342,11 @@ function listenOn<T>(root: HTMLElement, layer: RowLayer<T>, { live, menuRef, api
     root.removeEventListener("focusin", focusIn);
     root.removeEventListener("focusout", focusOut);
     root.removeEventListener("keydown", key);
+    // Stryker disable next-line StringLiteral,BooleanLiteral,CallExpression: a press listener left on a removed list only sets a local the unmounted handlers never read again, so no test can see it remain.
+    root.removeEventListener("mousedown", press, true);
     root.removeEventListener("contextmenu", contextMenu);
     root.removeEventListener("scroll", scrolled, { capture: true });
+    doc.removeEventListener("pointerover", overOutside);
     doc.removeEventListener("pointerdown", away, true);
     win.removeEventListener("blur", hide);
   };

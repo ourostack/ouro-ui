@@ -9,6 +9,7 @@
 //   screens   CI's design shards (.github/workflows/ci.yml): Ouro check over the site as it builds,
 //             which Screens (.github/workflows/screens.yml) runs at every size on main daily
 //   installs  CI's install test (install-prep, install-shard, install, install-upgrade, install-current)
+//   check     CI's Ouro check Node tests (check-node and check-node-merge: scripts/check/*.test.mts, in pieces)
 //   heavy     CI's heavy tier (themes, visual, theme-install, latency, lighthouse, e2e and sweeps, with the sweeps comparison inside the e2e gate)
 //
 // Each target lists the paths it never reads. A change runs the target unless every file it
@@ -32,6 +33,7 @@ const testOrStory = /(^|\/)[^/]+\.(test\.(ts|tsx|mts|mjs)|test-d\.ts|stories\.ts
 /** What neither the install test nor the heavy tier reads: only prose, other workflows and Node script tests. */
 const quiet = [
   [/^changes\/[^/]+\.md$/, "a change fragment, which only scripts/changes.mjs reads"],
+  [/^ceiling-raises\/[^/]+\.md$/, "a ceiling raise, which only the size gate, the claims check and the Node script tests read"],
   [/^AGENTS\.md$/, "the contributors' rules"],
   [/^flows\//, "a Flow review flow"],
   [/^feel\//, "Ouro Feel, which its own workflow runs (feel.yml)"],
@@ -39,6 +41,7 @@ const quiet = [
   [/^\.agents\/skills\//, "an agent skill, which only Ouro Current and its Node script test read"],
   [/^scripts\/.+\.test\.mjs$/, "a Node script test (pnpm test:scripts)"],
   [/^scripts\/agent-usability\//, "the agent-usability test, which runs in Node"],
+  [/^claims\.config\.json$/, "the claims configuration, which only the claims check and Node script tests read"],
   [/^\.github\/workflows\/(?!ci\.yml$)/, "another workflow"],
 ];
 
@@ -50,12 +53,35 @@ const quiet = [
 export const targets = {
   installs: {
     name: "the install test",
-    unread: [...quiet, ...unreadBy("installs")],
+    unread: [
+      ...quiet,
+      // The install test never builds or serves the site: only generate.mjs reads site/llms.txt
+      // (to write site/public/llms.txt) and Ouro Current reads site/public/css/ for plain-CSS apps.
+      [/^site\/(?!llms\.txt$|public\/css\/)/, "the site, which the install test does not read"],
+      ...unreadBy("installs"),
+    ],
     readers: [/^scripts\/install-[^/]+\.mjs$/],
+  },
+  "install-current": {
+    name: "the Ouro Current install test",
+    unread: [
+      ...quiet.filter(([pattern]) => pattern.source !== "^\\.agents\\/skills\\/"),
+      [/^site\/(?!llms\.txt$|public\/css\/)/, "the site, which the Ouro Current install test does not read"],
+      ...unreadBy("install-current"),
+    ],
+    readers: [/^scripts\/current\/(?!.*\.test\.mjs$).+\.mjs$/],
   },
   heavy: {
     name: "the heavy tier",
-    unread: [...quiet, ...unreadBy("heavy")],
+    unread: [
+      ...quiet,
+      // Component and lib/ouro/ unit tests and type tests run only in Vitest and tsc, never in themes,
+      // visual, theme-install, latency, lighthouse, e2e or sweeps; lib/ouro/testing/, stories, specs,
+      // test/ and helper files stay fail-closed.
+      [/^registry\/ouro\/(?:components\/ouro\/[^/]+|lib\/ouro)\/[^/]+\.(?:test\.tsx?|test-d\.ts)$/, "a component or lib unit or type test, which only Vitest and tsc read"],
+      [/^registry\/ouro\/lib\/ouro\/claims-check\.mjs$/, "the Node claims checker CLI, which only the claims check, Node script tests and install checks run"],
+      ...unreadBy("heavy"),
+    ],
     readers: [/^site\/scripts\/[^/]+\.mts$/],
   },
   browser: {
@@ -64,13 +90,16 @@ export const targets = {
     // (vitest.config.ts), with what they import and what vitest.config.ts loads.
     unread: [
       [/^changes\/[^/]+\.md$/, "a change fragment, which only scripts/changes.mjs reads"],
+      [/^ceiling-raises\/[^/]+\.md$/, "a ceiling raise, which only the size gate, the claims check and the Node script tests read"],
       [/^AGENTS\.md$/, "the contributors' rules"],
       [/^flows\//, "a Flow review flow"],
-      [/^feel\/(?!checks\/(?:modal-body|chrome\/)|probe\/chrome\/|fixture\/chrome-fixtures)/, "Ouro Feel, which its own workflow runs (feel.yml)"],
+      [/^feel\/(?!checks\/|probe\/(?:chrome\/|probe\.ts$)|fixture\/chrome-fixtures)/, "Ouro Feel, which its own workflow runs (feel.yml)"],
       [/^plugins\//, "an agent plugin, which only scripts/agent-plugin.test.mjs and the claims check read"],
       [/^\.agents\/skills\//, "an agent skill, which only Ouro Current and its Node script test read"],
       [/^scripts\/.+\.test\.mjs$/, "a Node script test (pnpm test:scripts)"],
       [/^scripts\/agent-usability\//, "the agent-usability test, which runs in Node"],
+      [/^claims\.config\.json$/, "the claims configuration, which only the claims check and Node script tests read"],
+      [/^registry\/ouro\/lib\/ouro\/claims-check\.mjs$/, "the Node claims checker CLI, which only the claims check, Node script tests and install checks run"],
       [/^site\/e2e\/(?!voyage-presets\.spec\.ts$).+\.spec\.ts$/, "a site end-to-end spec, which Playwright runs"],
       [/^registry\/ouro\/e2e\/.+\.spec\.ts$/, "an end-to-end spec, which Playwright runs"],
       [/^test\/__screenshots__\//, "a screenshot baseline, which only the visual job reads"],
@@ -85,11 +114,14 @@ export const targets = {
     // reads) and Ouro check over site/dist, with .github/ouro-check.json and .github/actions/check.
     unread: [
       [/^changes\/[^/]+\.md$/, "a change fragment, which only scripts/changes.mjs reads"],
+      [/^ceiling-raises\/[^/]+\.md$/, "a ceiling raise, which only the size gate, the claims check and the Node script tests read"],
       [/^AGENTS\.md$/, "the contributors' rules"],
       [/^flows\//, "a Flow review flow"],
-      [/^feel\/(?!probe\/chrome\/)/, "Ouro Feel, which its own workflow runs (feel.yml)"],
+      [/^feel\/(?!probe\/(?:inspection\.ts$|chrome\/))/, "Ouro Feel, which its own workflow runs (feel.yml)"],
       [/^plugins\//, "an agent plugin, which only scripts/agent-plugin.test.mjs and the claims check read"],
       [/^\.agents\/skills\//, "an agent skill, which only Ouro Current and its Node script test read"],
+      [/^claims\.config\.json$/, "the claims configuration, which only the claims check and Node script tests read"],
+      [/^registry\/ouro\/lib\/ouro\/claims-check\.mjs$/, "the Node claims checker CLI, which only the claims check, Node script tests and install checks run"],
       // site/scripts/proof.mts reads voyage-presets.spec.ts for the hero's proof line.
       [/^site\/e2e\/(?!voyage-presets\.spec\.ts$)/, "a site end-to-end spec or its helpers"],
       [/^site\/test\//, "a site test helper"],
@@ -107,6 +139,25 @@ export const targets = {
       ...unreadBy("screens"),
     ],
     readers: [/^site\/(?!e2e\/|test\/).+\.(ts|tsx|mts|mjs)$/, /^scripts\/(generate\.mjs|gen-docs\.mts|registry\.mts|components\.mts|catalog-groups\.mts|docs-summary\.mts)$/],
+  },
+  check: {
+    name: "Ouro check's Node tests",
+    // They load registry/ouro/check/, scripts/check/, a few registry/ouro/lib files, scripts/scratch.mjs and
+    // site/public/fonts, with the lockfile and toolchain, plus the check-tier helpers in scripts/ci-paths.mjs.
+    unread: [
+      ...quiet,
+      [/^registry\/ouro\/components\//, "a component, its tests and stories, which Ouro check's tests never load"],
+      // Transitive lib/ouro/ allowlist verified by scripts/ci-relevance.test.mjs against scripts/check/ and registry/ouro/check/.
+      [/^registry\/ouro\/lib\/ouro\/(?!squircle-corners\.ts$|squircle-curve\.ts$|fragment-focus-script\.ts$)[^/]+\.(?:tsx?|mjs)$/, "a lib/ouro/ helper Ouro check's tests never load"],
+      [/^registry\/ouro\/e2e\//, "an end-to-end spec, which Playwright runs"],
+      [/^site\/(?!public\/fonts\/)/, "the site, which these tests do not build (they read only its fonts)"],
+      [/^test\/(?!install-fixture|fixtures\/accessible-name\/)/, "the shared browser test setup and baselines"],
+      [/^(stories|docs)\//, "a repository-only story or a docs page"],
+      [/^\.storybook\//, "Storybook's configuration"],
+      [/^(?!registry\/ouro\/check\/|scripts\/check\/).+\.(test\.(ts|tsx|mts)|test-d\.ts|stories\.tsx)$/, "a test, type test or story outside Ouro check"],
+      ...unreadBy("check"),
+    ],
+    readers: [/^scripts\/check\/.+\.mts$/, /^registry\/ouro\/check\/.+\.ts$/],
   },
 };
 
@@ -128,6 +179,9 @@ export function relevance(target, changedFiles) {
   return { run, reasons };
 }
 
+/** Targets that skip a pure docs pin (only #vX.Y.Z / @vX.Y.Z literals moved; docs --check verifies every one). */
+const pinSkips = new Set(["heavy", "screens", "check"]);
+
 /** Whether the commits are a docs pin (scripts/pin-only.mjs): only the release tag the docs name moved. */
 const isDocsPin = (base, head) => spawnSync(process.execPath, [join(repoRoot, "scripts", "pin-only.mjs"), base, head], { cwd: repoRoot, stdio: "ignore" }).status === 0;
 
@@ -144,8 +198,8 @@ function main([target, base, head]) {
     output("run=true");
     return 0;
   }
-  if (target === "heavy" && isDocsPin(base, head)) {
-    console.log("Nothing the heavy tier reads changed: only the release tag the docs name moved (scripts/pin-only.mjs), and docs --check holds every literal to it.");
+  if (pinSkips.has(target) && isDocsPin(base, head)) {
+    console.log(`Nothing ${targets[target].name} read changed: only the release tag the docs name moved (scripts/pin-only.mjs), and docs --check holds every literal to it.`);
     output("run=false");
     return 0;
   }

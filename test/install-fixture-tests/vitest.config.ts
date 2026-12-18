@@ -6,7 +6,7 @@ import { ouroTestProjects } from "./src/lib/ouro/testing/vitest.ts";
 export default mergeConfig(
   viteConfig,
   defineConfig({
-    optimizeDeps: { include: ["class-variance-authority", "cn"] },
+    optimizeDeps: { include: ["class-variance-authority", "cn", "@base-ui/react/button"] },
     test: { projects: ouroTestProjects({ css: "./src/index.css" }) },
   }),
 );

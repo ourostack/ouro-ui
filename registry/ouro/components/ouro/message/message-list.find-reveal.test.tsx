@@ -302,12 +302,14 @@ describe("MessageList find in a windowed list", () => {
     scroller.scrollTo = ((options: ScrollToOptions) => {
       scrollTo(options);
       calls += 1;
-      // The match's text changes under the find, so nothing is drawn as the current match once the scroll rests.
-      for (const part of host.querySelectorAll("#m200 [data-ouro-message-content]")) part.textContent = "gone";
+      // Keep the tall spacer: collapsing the row can window it out and remount its original matching text.
+      for (const part of host.querySelectorAll("#m200 [data-ouro-message-content]")) part.lastChild!.textContent = "gone";
     }) as typeof scroller.scrollTo;
     try {
       await act(async () => root.render(<Chat tall current={1} report={report} />));
       await log.report(() => expect.poll(() => calls).toBe(1));
+      expect(host.querySelector("#m200 [data-ouro-message-content] > div")?.getBoundingClientRect().height).toBe(1200);
+      await expect.poll(() => [...(CSS.highlights.get("ouro-find-current") ?? [])].map((range) => range.toString())).toEqual([]);
       for (let count = 0; count < 40; count += 1) await frame();
       await log.report(() => expect(calls).toBe(1));
     } finally {
@@ -337,6 +339,24 @@ describe("MessageList find in a windowed list", () => {
     expect(scroller.scrollTop).toBe(top);
   });
 
+  it("tells the newest onSettled it was given that its scroll has come, not the one from its first render", async () => {
+    const host = document.body.appendChild(document.createElement("div"));
+    mounted.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    const content = { current: host };
+    const layer = (query: string, onSettled: () => void) => (
+      <MessageFindLayer all={[]} keys={[]} find={{ query }} hasOlder={false} scroller={{ current: host }} content={content} slot="data-slot-key" onFindMatches={undefined} onMarks={() => {}} request={{ current: () => {} }} reserveJumpRoom={() => {}} onSettled={onSettled} />
+    );
+    const first = vi.fn();
+    const second = vi.fn();
+    await act(async () => root.render(layer("needle", first)));
+    expect(first).toHaveBeenCalledTimes(1);
+    await act(async () => root.render(layer("thread", second)));
+    expect(second).toHaveBeenCalledTimes(1);
+    expect(first).toHaveBeenCalledTimes(1);
+  });
+
   it("asks for no message to be drawn when nothing matches", async () => {
     const host = document.body.appendChild(document.createElement("div"));
     mounted.push(host);
@@ -346,7 +366,7 @@ describe("MessageList find in a windowed list", () => {
     const content = { current: host };
     await act(async () =>
       root.render(
-        <MessageFindLayer all={[]} keys={[]} find={{ query: "needle" }} hasOlder={false} scroller={{ current: host }} content={content} slot="data-slot-key" onFindMatches={undefined} onMarks={() => {}} request={request} reserveJumpRoom={() => {}} />,
+        <MessageFindLayer all={[]} keys={[]} find={{ query: "needle" }} hasOlder={false} scroller={{ current: host }} content={content} slot="data-slot-key" onFindMatches={undefined} onMarks={() => {}} request={request} reserveJumpRoom={() => {}} onSettled={() => {}} />,
       ),
     );
     await frame();

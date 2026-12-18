@@ -67,7 +67,7 @@ function git(args) {
 /** The text of `path` at `rev`, or null when the commit has no such file. */
 function contentAt(rev, path) {
   try {
-    return git(["show", `${rev}:${path}`]);
+    return execFileSync("git", ["show", `${rev}:${path}`], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"] });
   } catch {
     return null;
   }

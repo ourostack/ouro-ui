@@ -10,6 +10,29 @@ const html = `<main>
   <button data-ouro-control="beta" data-ouro-part="trigger" style="padding: 12px 8px; font: 14px sans-serif">Beta</button>
 </main>`;
 
+test("a nested control token radius equal to half its height is not flagged as a round part, while genuine round parts drawn as squircles still are", async ({ page }) => {
+  await page.setContent(`<!doctype html><style>
+    .sq { corner-shape: squircle; background: #cde; display: inline-block; }
+  </style><main>
+    <div data-ouro="segmented-control">
+      <span data-ouro-part="thumb" class="sq rounded-ouro-control-md" style="width:33px;height:32px;border-radius:16px"></span>
+      <span data-ouro-part="inner" class="sq rounded-ouro-inner" style="width:32px;height:32px;border-radius:16px"></span>
+      <span data-ouro-part="derived" class="sq rounded-[max(0px,calc(var(--ouro-control-r)-2px))]" style="width:33px;height:32px;border-radius:16px"></span>
+      <span data-ouro-part="pill-override" class="sq rounded-ouro-control-md" style="width:32px;height:32px;border-radius:9999px"></span>
+      <span data-ouro-part="dot" class="sq rounded-full" style="width:12px;height:12px;border-radius:9999px"></span>
+      <span data-ouro-part="circle" class="sq" style="width:24px;height:24px;border-radius:50%"></span>
+    </div>
+  </main>`);
+  const supported = await page.evaluate(() => CSS.supports("corner-shape", "squircle"));
+  test.skip(!supported, "requires native corner-shape support");
+  const { escapes } = await page.evaluate(describe, { selector: LOOK_SELECTOR });
+  expect(escapes).toEqual([
+    expect.stringMatching(/^segmented-control\|pill-override\|32x32: round part \(radius 9999px\) is drawn (?:squircle|superellipse\(2\))$/),
+    expect.stringMatching(/^segmented-control\|dot\|12x12: round part \(radius 9999px\) is drawn (?:squircle|superellipse\(2\))$/),
+    expect.stringMatching(/^segmented-control\|circle\|24x24: round part \(radius 12px\) is drawn (?:squircle|superellipse\(2\))$/),
+  ]);
+});
+
 test("toolbar item tones separate different looks and keep matching tones comparable", async ({ page }) => {
   await page.goto("./docs/");
   await page.evaluate(() => {

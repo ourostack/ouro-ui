@@ -186,6 +186,8 @@ for (const path of PAGES) test(`keeps every control's boundary under forced colo
     // The ship's log fold holds lines only once something happens, so make something happen. The
     // stage writes the line in a transition, after the switch's own paint, so the click returns
     // before it; scan once the crew's newest line says it (and the fold has it).
+    await page.locator("#stage").scrollIntoViewIfNeeded();
+    await expect(page.locator("#stage[data-stage-hydrated]")).toBeAttached();
     await page.getByRole("switch", { name: "Forward tank", exact: true }).click();
     await expect(page.locator("[data-stage-crew]")).toContainText(LOG.tankFull(TANKS[0].noun, 1).text);
   } else {
@@ -275,13 +277,64 @@ test("loads Geist, Geist Mono and the looks' wordmark subsets, and a preset's di
   const wordmarkFamilies = ["Chart Fell Wordmark", "Cormorant Garamond Wordmark", "Fraunces Wordmark", "Nunito Wordmark", "Space Grotesk Wordmark"];
   // WebKit fetches a preloaded font a second time (from cache) when the @font-face uses it.
   expect([...new Set(requested)].sort()).toEqual(["geist-5.3.0.woff2", "geist-mono-5.3.0.woff2", ...wordmarks].sort());
-  // "Ouro Text" is a local() face the site loads to see whether it applies (text-face.ts); it fetches nothing.
-  const loaded = () => page.evaluate(() => [...document.fonts].filter((face) => face.status === "loaded" && !face.family.includes("Ouro Text")).map((face) => face.family.replaceAll('"', "")).sort());
+  // "Ouro Text" and "* Fallback" are local() metric faces; they fetch nothing.
+  const loaded = () =>
+    page.evaluate(() =>
+      [...document.fonts]
+        .filter((face) => face.status === "loaded" && !face.family.includes("Ouro Text") && !face.family.includes("Fallback"))
+        .map((face) => face.family.replaceAll('"', ""))
+        .sort(),
+    );
   expect(await loaded()).toEqual(["Geist", "Geist Mono", ...wordmarkFamilies].sort());
   await page.getByRole("group", { name: "Presets" }).getByRole("button", { name: "Abyss", exact: true }).click();
   await expect.poll(loaded).toEqual(["Geist", "Geist Mono", "Space Grotesk", ...wordmarkFamilies].sort());
   expect(requested).toContain("space-grotesk-5.3.0.woff2");
   expect(requested.filter((file) => !/^(geist|geist-mono|space-grotesk)-5\.3\.0\.woff2$/.test(file) && !wordmarks.includes(file))).toEqual([]);
+});
+
+test("swapping Geist in after first paint on /composed-ui/ at 390px stays well under the 0.1 layout-shift budget", async ({ browser, browserName }) => {
+  // LayoutShift PerformanceEntry is Chromium-only (WebKit does not emit layout-shift entries).
+  test.skip(browserName !== "chromium", "layout-shift PerformanceEntry is Chromium-only");
+  const baseURL = test.info().project.use.baseURL;
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    deviceScaleFactor: 2,
+    ...(baseURL ? { baseURL } : {}),
+    ignoreHTTPSErrors: true,
+  });
+  const page = await context.newPage();
+  try {
+    await page.addInitScript(() => {
+      (window as unknown as { __cls: number }).__cls = 0;
+      new PerformanceObserver((list) => {
+        for (const entry of list.getEntries() as Array<PerformanceEntry & { value: number; hadRecentInput: boolean }>) {
+          if (!entry.hadRecentInput) (window as unknown as { __cls: number }).__cls += entry.value;
+        }
+      }).observe({ type: "layout-shift", buffered: true });
+    });
+    let release!: () => void;
+    const hold = new Promise<void>((done) => {
+      release = done;
+    });
+    await page.route("**/fonts/geist-*.woff2", async (route) => {
+      await hold;
+      await route.continue();
+    });
+    await page.goto("composed-ui/", { waitUntil: "domcontentloaded" });
+    // Wait until stylesheets apply and the page paints in Geist Fallback, forcing a post-paint swap (#6163).
+    await page.waitForFunction(() => {
+      const line = document.querySelector<HTMLElement>(".story-world-line");
+      return line !== null && getComputedStyle(line).fontSize === "20px";
+    });
+    await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+    release();
+    await page.evaluate(() => document.fonts.ready);
+    await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+    const cls = await page.evaluate(() => (window as unknown as { __cls: number }).__cls);
+    expect(cls, "CLS when Geist swaps in after first paint on /composed-ui/ at 390px").toBeLessThan(0.05);
+  } finally {
+    await context.close();
+  }
 });
 
 test("the header works from the keyboard: picker, mode, X-ray and the command palette, with focus returned", async ({ page }) => {

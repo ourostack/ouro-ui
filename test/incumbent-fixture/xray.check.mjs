@@ -1,7 +1,7 @@
 import { chromium } from "@playwright/test";
 
 const base = process.argv[2];
-const browser = await chromium.launch();
+const browser = await chromium.launch({ args: ["--use-mock-keychain", "--password-store=basic"] });
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
 const outlines = async (path, query = "?xray") => {
   await page.goto(`${base}${path}${query}`);

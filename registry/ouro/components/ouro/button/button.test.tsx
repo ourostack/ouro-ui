@@ -80,6 +80,11 @@ const Star = (props: SVGProps<SVGSVGElement>) => (
 );
 
 describe("button branch", () => {
+  it("draws its touch target once, as its first child, in place", async () => {
+    const { button } = await render(<Button>Save</Button>);
+    expect(button.querySelectorAll("[data-ouro-touch-target]")).toHaveLength(1);
+    expect(button.firstElementChild?.hasAttribute("data-ouro-touch-target")).toBe(true);
+  });
   it("pauses its loading animation while hidden and resumes when shown", async () => {
     const { button } = await render(<div style={{ opacity: 0 }}><Button loading>Save</Button></div>);
     await expectHiddenSpinner(button.querySelector("svg")!, button.parentElement!);
@@ -327,6 +332,37 @@ describe("loading", () => {
     expect(getComputedStyle(button).opacity).toBe("1");
   });
 
+  it("lets a command, control or alt chord through while it holds focus, and still holds the other keys", async () => {
+    const seen = new Map<string, boolean>();
+    const onKey = (e: KeyboardEvent) => seen.set(e.key, e.defaultPrevented);
+    document.addEventListener("keydown", onKey);
+    try {
+      const screen = await render(<Button loading>Save recipe</Button>);
+      (screen.button as HTMLButtonElement).focus();
+      await userEvent.keyboard("{Meta>}1{/Meta}");
+      await userEvent.keyboard("{Control>}e{/Control}");
+      await userEvent.keyboard("{Alt>}x{/Alt}");
+      await userEvent.keyboard("a");
+      expect([seen.get("1"), seen.get("e"), seen.get("x")]).toEqual([false, false, false]);
+      expect(seen.get("a")).toBe(true);
+
+      seen.clear();
+      await screen.rerender(<Button disabledReason="Fix errors first">Save recipe</Button>);
+      (screen.button as HTMLButtonElement).focus();
+      await userEvent.keyboard("{Meta>}1{/Meta}");
+      expect(seen.get("1")).toBe(false);
+
+      // When enabled, the button does not intercept preventDefault on the caller's own key handler.
+      seen.clear();
+      await screen.rerender(<Button onKeyDown={(e) => e.preventDefault()}>Save recipe</Button>);
+      (screen.button as HTMLButtonElement).focus();
+      await userEvent.keyboard("{Meta>}1{/Meta}");
+      expect(seen.get("1")).toBe(true);
+    } finally {
+      document.removeEventListener("keydown", onKey);
+    }
+  });
+
   it("draws the spinner at once when the button mounts loading, and fades it in when loading turns on later", async () => {
     await commands.emulateMedia({ reducedMotion: "no-preference" });
     const host = document.createElement("div");
@@ -472,7 +508,7 @@ describe("loading", () => {
     expect(getComputedStyle(spinner(spinning.host)).animationName).toBe("ouro-spin");
     await commands.emulateMedia({ reducedMotion: "reduce" });
     // WebKit hasn't always applied the emulated media by the next statement (#3518): poll instead of reading once.
-    await expect.poll(() => getComputedStyle(spinner(spinning.host)).animationName).toBe("ouro-pulse");
+    await expect.poll(() => getComputedStyle(spinner(spinning.host)).animationName).toBe("none");
   });
 });
 
@@ -675,6 +711,21 @@ describe("appearance", () => {
     expect(style.outlineWidth).toBe("2px");
     expect(style.outlineOffset).toBe("2px");
     expect(style.outlineColor).toBe(getComputedStyle(host.querySelector("i")!).backgroundColor);
+  });
+
+  it("hides a plain button's ring after a press and restores it on a focus key", async () => {
+    const { button } = await render(<Button variant="plain">Plain</Button>);
+    document.body.focus();
+    await pressTab();
+    expect(document.activeElement).toBe(button);
+    expect(getComputedStyle(button).outlineStyle).toBe("solid");
+    button.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "mouse" }));
+    expect(button.matches(":focus-visible")).toBe(true);
+    expect(button.hasAttribute("data-ouro-pressed-focus")).toBe(true);
+    expect(getComputedStyle(button).outlineStyle).toBe("none");
+    await userEvent.keyboard("{ArrowDown}");
+    expect(button.hasAttribute("data-ouro-pressed-focus")).toBe(false);
+    expect(getComputedStyle(button).outlineStyle).toBe("solid");
   });
 });
 
@@ -1597,4 +1648,3 @@ describe("Button and a page scroll at the press", () => {
     });
   }
 });
-

@@ -5,7 +5,7 @@ import type { CSSProperties, HTMLAttributes, JSX, ReactNode, Ref } from "react";
 import { sizeFor } from "@/registry/ouro/lib/ouro/appearance-hints";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
-import { isPictureReady, rememberPicture } from "@/registry/ouro/lib/ouro/avatar-pictures";
+import { forgetPicture, isPictureKnown, rememberPicture } from "@/registry/ouro/lib/ouro/avatar-pictures";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import { Skeleton } from "@/registry/ouro/components/ouro/skeleton/skeleton";
 import { groupChatWith } from "@/registry/ouro/components/ouro/avatar/avatar-styles";
@@ -348,7 +348,7 @@ const biteSizes = {
   "2xl": ["5.7px", "13.6px"],
   "3xl": ["8.9px", "21.1px"],
 } as const;
-// Below 40px a glyph cannot be read, so the dot is a plain colour; from 40px up it carries its glyph.
+// Below 40px the dot's marks are drawn bolder, so they still read on an 8 or 9px dot.
 const plainSizes: readonly AvatarSize[] = ["xs", "sm"];
 
 // Each hue tints the surface and colors the initials: ouro-base mixes each hue toward the theme's
@@ -388,18 +388,28 @@ const subscribeNever = () => () => {};
  * failure. A picture the browser has already shows on the first paint, and so does one the app marked
  * ready with `markPicturesReady`.
  */
-function useImageStatus(src: string | undefined): "idle" | "loading" | "loaded" | "error" {
+function useImageStatus(src: string | undefined): { status: "idle" | "loading" | "loaded" | "error"; onError: () => void } {
   // In server HTML and while it hydrates, no picture is ready: the initials, as the server drew them.
   const ready = useSyncExternalStore(
     subscribeNever,
-    () => isPictureReady(src as string),
+    () => isPictureKnown(src as string),
     // Stryker disable next-line ArrowFunction: undefined reads as false where ready is read.
     () => false,
   );
+  // Once this mounted Avatar has observed `src` ready, keep it loaded even if eviction or trimming drops `src`.
+  const [held, setHeld] = useState<string | undefined>(undefined);
+  const readySrc = src !== held ? (src && ready ? src : undefined) : held;
+  if (readySrc !== held) setHeld(readySrc);
   // The status of the picture last asked for: an avatar with no picture never sets state, so it never draws twice.
   const [fetched, setFetched] = useState<{ src: string; status: "loading" | "loaded" | "error" } | null>(null);
+  const failed = fetched?.src === src && fetched?.status === "error";
+  const settledReady = !failed && (ready || (!!src && readySrc === src));
+  const onError = () => {
+    forgetPicture(src as string);
+    setFetched({ src: src as string, status: "error" });
+  };
   useLayoutEffect(() => {
-    if (!src || ready) return;
+    if (!src || settledReady || failed) return;
     let current = true;
     let shown: "loading" | "loaded" | "error" | undefined;
     // A status the avatar already shows sets no state, so a cached picture's late load event draws nothing again.
@@ -410,31 +420,35 @@ function useImageStatus(src: string | undefined): "idle" | "loading" | "loaded" 
     };
     const image = new window.Image();
     image.onload = () => {
-      rememberPicture(src, image);
-      settle("loaded");
+      // A picture with no width is one the browser cannot draw, so the initials stay.
+      if (image.naturalWidth > 0) {
+        rememberPicture(src, image);
+        settle("loaded");
+      } else settle("error");
     };
     image.onerror = () => settle("error");
     image.src = src;
     // Before paint, so a picture already in the browser's cache is there on the avatar's first frame.
-    // An image is complete as its address is set only when the browser holds that picture ready.
-    settle(image.complete ? "loaded" : "loading");
+    // An image is complete as its address is set only when the browser holds that picture ready; a failed one is complete too, with no width.
+    settle(image.complete && image.naturalWidth > 0 ? "loaded" : "loading");
     return () => {
       current = false;
     };
-  }, [src, ready]);
-  if (src === undefined) return "idle";
-  if (!src) return "error";
-  if (fetched?.src === src) return fetched.status;
-  return ready ? "loaded" : "idle";
+  }, [src, settledReady, failed]);
+  if (src === undefined) return { status: "idle", onError };
+  if (!src || failed) return { status: "error", onError };
+  if (settledReady) return { status: "loaded", onError };
+  if (fetched?.src === src) return { status: fetched.status, onError };
+  return { status: "idle", onError };
 }
 
 /** The first letters of the first and last words, by code point so emoji stay whole. */
-// An agent with no icon or picture shows this sparkle in its hue, not an initial.
+// An agent with no icon or picture shows this neutral agent shape (a hexagon within a hexagon) in its hue, not an initial.
+// Never a sparkle: that says "AI" for every product alike. An app that has its agent's own mark passes it as `icon`.
 function AgentGlyph(): ReactNode {
   return (
-    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" data-ouro-avatar-glyph="">
-      <path d="M12 2l2.4 6.6L21 11l-6.6 2.4L12 20l-2.4-6.6L3 11l6.6-2.4z" />
-      <path d="M19 16l.9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9z" />
+    <svg viewBox="0 0 24 24" fill="currentColor" fillRule="evenodd" aria-hidden="true" data-ouro-avatar-glyph="">
+      <path d="M12 2.5l8.2 4.75v9.5L12 21.5l-8.2-4.75v-9.5zM12 5l-6 3.5v7L12 19l6-3.5v-7zM12 9.2l2.4 1.4v2.8L12 14.8l-2.4-1.4v-2.8z" />
     </svg>
   );
 }
@@ -450,7 +464,7 @@ function initialsOf(name: string): string {
  * letter, which a slice has room for) in their hue. A quarter's letter is smaller than a half's.
  */
 function GroupSlice({ member, tint, quarter, singleMember }: { member: AvatarMember; tint: Tint | undefined; quarter: boolean; singleMember: boolean }): JSX.Element {
-  const image = useImageStatus(member.src);
+  const { status: image, onError } = useImageStatus(member.src);
   const loaded = image === "loaded";
   const icon = singleMember && member.icon !== null ? member.icon : undefined;
   const iconShown = !loaded && icon !== undefined;
@@ -483,7 +497,7 @@ function GroupSlice({ member, tint, quarter, singleMember }: { member: AvatarMem
         !loaded && !iconShown && "before:block before:whitespace-nowrap before:content-[attr(data-ouro-avatar-initials)] before:[text-box:trim-both_cap_alphabetic]",
       )}
     >
-      {loaded ? <img src={member.src} alt="" className="size-full object-cover" /> : iconShown ? icon : null}
+      {loaded ? <img src={member.src} alt="" onError={onError} className="size-full object-cover" /> : iconShown ? icon : null}
     </span>
   );
 }
@@ -544,15 +558,17 @@ const awayInk = "stroke-(--ouro-presence-away-foreground,var(--warning-foregroun
 const offline = "stroke-(--ouro-presence-offline,var(--muted-foreground))";
 const outOfOffice = "stroke-(--ouro-presence-out-of-office,var(--primary))";
 
-// The dot's outline is the avatar's own squircle (corner-shape: superellipse(2), so |x|^4 + |y|^4 = r^4 on this 16-unit viewBox), drawn as a path so every engine
-// shows the same shape the surface has: r is 8 for the filled dot and 7 for the ring's centerline.
-const dotFill = "M16.0 8.0L16.0 9.1L16.0 10.1L15.9 11.3L15.8 12.5L15.4 13.7L14.7 14.7L13.7 15.4L12.5 15.8L11.3 15.9L10.1 16.0L9.1 16.0L8.0 16.0L6.9 16.0L5.9 16.0L4.7 15.9L3.5 15.8L2.3 15.4L1.3 14.7L0.6 13.7L0.2 12.5L0.1 11.3L0.0 10.1L0.0 9.1L0.0 8.0L0.0 6.9L0.0 5.9L0.1 4.7L0.2 3.5L0.6 2.3L1.3 1.3L2.3 0.6L3.5 0.2L4.7 0.1L5.9 0.0L6.9 0.0L8.0 0.0L9.1 0.0L10.1 0.0L11.3 0.1L12.5 0.2L13.7 0.6L14.7 1.3L15.4 2.3L15.8 3.5L15.9 4.7L16.0 5.9L16.0 6.9Z";
-const dotRing = "M15.0 8.0L15.0 8.9L15.0 9.9L14.9 10.9L14.8 11.9L14.5 13.0L13.9 13.9L13.0 14.5L11.9 14.8L10.9 14.9L9.9 15.0L8.9 15.0L8.0 15.0L7.1 15.0L6.1 15.0L5.1 14.9L4.1 14.8L3.0 14.5L2.1 13.9L1.5 13.0L1.2 11.9L1.1 10.9L1.0 9.9L1.0 8.9L1.0 8.0L1.0 7.1L1.0 6.1L1.1 5.1L1.2 4.1L1.5 3.0L2.1 2.1L3.0 1.5L4.1 1.2L5.1 1.1L6.1 1.0L7.1 1.0L8.0 1.0L8.9 1.0L9.9 1.0L10.9 1.1L11.9 1.2L13.0 1.5L13.9 2.1L14.5 3.0L14.8 4.1L14.9 5.1L15.0 6.1L15.0 7.1Z";
+// The dot's outline is the avatar's own squircle (corner-shape: superellipse(2), |x|^4 + |y|^4 = r^4 on this 16-unit viewBox),
+// drawn as four cubic Bézier quarters (0.9185r handles, within 0.03px of the exact curve at 11px) so every engine shows the same shape
+// and Linux WebKit's non-composited and composited rasterizers agree: a 48-vertex straight-line polygon switched rasterizers across layers (#6160).
+// r is 8 for the filled dot and 7 for the ring's centerline.
+const dotFill = "M16 8C16 15.35 15.35 16 8 16C0.65 16 0 15.35 0 8C0 0.65 0.65 0 8 0C15.35 0 16 0.65 16 8Z";
+const dotRing = "M15 8C15 14.43 14.43 15 8 15C1.57 15 1 14.43 1 8C1 1.57 1.57 1 8 1C14.43 1 15 1.57 15 8Z";
 
 /** The presence dot's glyph: a shape per state, so color is not the only cue. */
 function PresenceGlyph({ presence, plain }: { presence: AvatarPresence; plain: boolean }): JSX.Element {
-  // Available and away draw a stroked mark at every size (ourostack/ouro-ui#3805), not just from
-  // 40px up: at the 8 and 9px dot sizes, the mark's own stroke widens from 1.75 to 2.5 of this
+  // Every state draws its mark at every size, not just from 40px up (ourostack/ouro-ui#3805 for
+  // available and away): a bare ring at 8 or 9px reads as an empty checkbox. At the 8 and 9px dot sizes, the mark's own stroke widens from 1.75 to 2.5 of this
   // 16-unit viewBox's units so it still anti-aliases to a crisp, bold edge rather than fading, as
   // measured on the actual 8px and 9px dots; 40px and up, where the thinner weight already reads
   // clearly, keeps the original weight so its baseline stays unchanged. Do not disturb's bar is a
@@ -582,13 +598,13 @@ function PresenceGlyph({ presence, plain }: { presence: AvatarPresence; plain: b
       {presence === "offline" && (
         <>
           <path data-ouro-presence-shape="" d={dotRing} {...line} strokeWidth={2} className={offline} />
-          {!plain && <path d="m5.75 5.75 4.5 4.5m0-4.5-4.5 4.5" {...line} className={offline} />}
+          <path d="m5.75 5.75 4.5 4.5m0-4.5-4.5 4.5" {...line} className={offline} />
         </>
       )}
       {presence === "out-of-office" && (
         <>
           <path data-ouro-presence-shape="" d={dotRing} {...line} strokeWidth={2} className={outOfOffice} />
-          {!plain && <path d="M11 8H5.25M7.5 5.5 5 8l2.5 2.5" {...line} className={outOfOffice} />}
+          <path d="M11 8H5.25M7.5 5.5 5 8l2.5 2.5" {...line} className={outOfOffice} />
         </>
       )}
     </svg>
@@ -673,7 +689,7 @@ export function Avatar(props: AvatarProps): JSX.Element {
   const color = oneOf(colors, colorProp);
   // A team has no presence: a square draws no dot and says none; nor does a group.
   const presence = shape === "square" || shape === "agent" || group ? undefined : oneOf(presences, presenceProp);
-  const image = useImageStatus(src);
+  const { status: image, onError } = useImageStatus(src);
   useAppearanceClassNameCheck(
     "Avatar",
     className,
@@ -812,7 +828,7 @@ export function Avatar(props: AvatarProps): JSX.Element {
         )}
       >
         {image === "loaded" ? (
-          <img src={src} alt="" className="row-span-2 size-full object-cover" />
+          <img src={src} alt="" onError={onError} className="row-span-2 size-full object-cover" />
         ) : group ? (
           slices.map((member, index) => (
             <GroupSlice
@@ -837,7 +853,7 @@ export function Avatar(props: AvatarProps): JSX.Element {
           data-ouro-allow="nested-frame"
           data-ouro-allow-why="An overlay mark that overhangs the avatar's upper end corner, not a frame drawn inside it."
           className={cn(
-            "pointer-events-none absolute box-border flex items-center justify-center rounded-[44%] supports-[corner-shape:squircle]:[corner-shape:squircle] bg-primary text-primary-foreground outline-2 outline-(--ouro-avatar-ring,var(--background)) top-0 -translate-y-[22%]",
+            "pointer-events-none absolute box-border flex items-center justify-center rounded-[44%] supports-[corner-shape:squircle]:[corner-shape:squircle] bg-primary text-primary-foreground outline-2 outline-(--ouro-avatar-ring,var(--background)) -top-[6%]",
             presenceBoxes[size],
           )}
         >

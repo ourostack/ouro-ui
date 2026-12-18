@@ -1,5 +1,6 @@
 "use client";
 
+import { CssPanel } from "@/registry/ouro/lib/ouro/css-panel";
 import {
   isValidElement,
   memo,
@@ -11,6 +12,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type HTMLAttributes,
   type JSX,
   type KeyboardEvent,
@@ -30,15 +32,17 @@ import { UnreadDot } from "@/registry/ouro/components/ouro/unread-dot/unread-dot
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { announce } from "@/registry/ouro/lib/ouro/announce";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
+import { spring, type SpringHandle } from "@/registry/ouro/lib/ouro/spring";
 import { useDrag } from "@/registry/ouro/lib/ouro/use-drag";
+import { useReducedMotion } from "@/registry/ouro/lib/ouro/use-reduced-motion";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 
-type MenuModule = typeof import("@/registry/ouro/components/ouro/menu/menu");
+type MenuModule = typeof import("@/registry/ouro/components/ouro/menu/menu-lazy");
 
 // Menu's code, loaded once, as the first row with a menu renders, so a press opens the menu at once.
 let menuModule: Promise<MenuModule> | undefined;
 let menuLoaded: MenuModule | undefined;
-const loadMenu = () => (menuModule ??= import("@/registry/ouro/components/ouro/menu/menu").then((module) => (menuLoaded = module)));
+const loadMenu = () => (menuModule ??= import("@/registry/ouro/components/ouro/menu/menu-lazy").then((module) => (menuLoaded = module)));
 
 // How long a finger rests on a row, in ms, before its menu opens, as a long press does on a phone.
 const LONG_PRESS = 500;
@@ -96,10 +100,18 @@ export interface ConversationListItemFields {
   draft?: ReactNode;
   /** When the latest message arrived, already formatted ("9:41", `<RelativeTime>`). */
   time?: ReactNode;
+  /** With a `context` line, keep the time on the title line opposite the name, as a mail list does, instead of moving it to the row's last line. */
+  timeOnTitle?: boolean | undefined;
   /** There are messages the person has not read: the title is bold and a dot shows. */
   unread?: boolean | undefined;
-  /** A small icon before the title, in the muted color, such as a pin or a muted bell. Give it a name (`role="img"` and `aria-label`) when it means something. */
-  icon?: ReactNode;
+  /**
+   * A small status mark beside the time, in the muted color, such as a pin or a muted bell. It sits in the row's trailing
+   * column, never before the title, so every row's title starts at the same left edge. Give it a name (`role="img"` and
+   * `aria-label`) when it means something.
+   *
+   * @claim "It sits in the row's trailing" registry/ouro/components/ouro/conversation-list/conversation-list.test.tsx verify:testExists(registry/ouro/components/ouro/conversation-list/conversation-list.test.tsx::ConversationList > shows a status mark beside the time in the muted color, so every title starts at the same left edge)
+   */
+  status?: ReactNode;
   /** Small marks after the title, such as a `<Badge>`. */
   badges?: ReactNode;
   /**
@@ -129,10 +141,32 @@ export interface ConversationListItemFields {
   /**
    * The row's own menu, as `Menu` entries: what a right-click, a long press, Shift+F10 or the Menu key on the row opens, such
    * as Mark as read, Pin and Mute. It opens at the pointer, or beside the row from the keyboard, and focus goes back to the
-   * row when it closes. A row the list stops drawing while its menu is open (scrolled far away) keeps the menu where it
-   * opened. A row without one keeps the browser's own menu.
+   * row when it closes, or to the row now in its place when an entry took the row away (Archive). A row the list stops
+   * drawing while its menu is open (scrolled far away) keeps the menu where it opened. A row without one keeps the
+   * browser's own menu.
+   * @claim "or to the row now in its place when an entry took the row away" registry/ouro/components/ouro/conversation-list/conversation-list.hover.test.tsx verify:testExists(registry/ouro/components/ouro/conversation-list/conversation-list.hover.test.tsx::ConversationList actions > hands focus to the row now in its place when a menu entry takes its row away)
    */
   menu?: readonly MenuEntry[] | undefined;
+  /**
+   * The row's quick actions, such as Archive, Delete and Flag: icon buttons with names
+   * (`<Button variant="plain" size="sm" aria-label="Archive">`). They float in a small raised bar at the row's end, shown while
+   * a mouse rests on the row, keyboard focus is on it or on them, or a menu of theirs is open; the time and the row's
+   * other end marks fade under the bar, and the row keeps its size.
+   * The Right arrow on the row reaches them, Left and Right move between them, and Left from the first or Escape goes back to the row;
+   * the list stays one Tab stop. A press on one runs it and leaves the open conversation as it was, and one that takes its
+   * row away hands focus to the row now in its place. Where nothing
+   * hovers, as on a touch screen, a hidden bar lets a tap through to the row: give the row a `menu` with the same commands,
+   * which a long press opens. With a `menu` too, the more button ends the bar.
+   * @claim "They float in a small raised" registry/ouro/components/ouro/conversation-list/conversation-list.hover.test.tsx verify:testExists(registry/ouro/components/ouro/conversation-list/conversation-list.hover.test.tsx::ConversationList actions > shows a row's actions in a raised bar over its end on hover and on keyboard focus, and the row holds still, in a %s list)
+   * @claim "The Right arrow on the row" registry/ouro/components/ouro/conversation-list/conversation-list.hover.test.tsx verify:testExists(registry/ouro/components/ouro/conversation-list/conversation-list.hover.test.tsx::ConversationList actions > reaches the actions with the arrow keys from the row, out of the Tab order, and goes back with Left or Escape)
+   * @claim "A press on one runs it" registry/ouro/components/ouro/conversation-list/conversation-list.hover.test.tsx verify:testExists(registry/ouro/components/ouro/conversation-list/conversation-list.hover.test.tsx::ConversationList actions > runs an action without choosing its row, and keeps the bar while a menu of its actions is open)
+   * @claim "one that takes its row away hands focus" registry/ouro/components/ouro/conversation-list/conversation-list.hover.test.tsx verify:testExists(registry/ouro/components/ouro/conversation-list/conversation-list.hover.test.tsx::ConversationList actions > hands focus to the row now in its place when an action takes its row away, the row before it at the end, and the empty message after the last)
+   * @claim "a hidden bar lets a tap" registry/ouro/components/ouro/conversation-list/conversation-list.touch.test.tsx verify:testExists(registry/ouro/components/ouro/conversation-list/conversation-list.touch.test.tsx::hides a row's actions from a finger, letting a tap through to the row, and keeps its more button)
+   * @claim "the more button ends the bar" registry/ouro/components/ouro/conversation-list/conversation-list.hover.test.tsx verify:testExists(registry/ouro/components/ouro/conversation-list/conversation-list.hover.test.tsx::ConversationList actions > ends the bar with the more button when the row has a menu too)
+   * @example
+   * { id: "q3", title: "Jordan Lee", actions: <Button variant="plain" size="sm" aria-label="Archive" onClick={() => archive("q3")}><ArchiveIcon /></Button> }
+   */
+  actions?: ReactNode;
 }
 
 /** A conversation whose title is text. */
@@ -227,6 +261,11 @@ export interface ConversationListReorderMessages {
   instructions?: string | undefined;
 }
 
+export { CONVERSATION_ROW_HEIGHT, CONVERSATION_ROW_HEIGHT_TIGHT, type ConversationListLines } from "./conversation-list-styles";
+import { CONVERSATION_ROW_HEIGHT, CONVERSATION_ROW_HEIGHT_TIGHT, planConversationWindow, stepConversationOverscan, type ConversationListLines } from "./conversation-list-styles";
+
+/** How much room a list gives its rows: `roomy` spaces them by the theme's minimum gap, `tight` packs them closer. */
+export type ConversationListSpacing = "roomy" | "tight";
 /** The density of the rows. */
 export type ConversationListDensity = "comfortable" | "compact";
 
@@ -262,6 +301,14 @@ export interface ConversationListOwnProps {
    * <ConversationList sections={[{ id: "projects", title: "Projects", acceptsItems: true }]} onItemMove={(id, section) => file(id, section)} />
    */
   onItemMove?: ((id: string, sectionId: string) => void) | undefined;
+  /**
+   * Whether a row dragged with a mouse can also be dropped on elements outside the list that carry `data-drop-id="<id>"`,
+   * such as the folders of a sidebar. The row then follows the pointer on both axes, the element under the pointer is marked
+   * `data-drop="into"` for you to light, and `onItemMove` is called with the row's `id` and that element's. Name the element
+   * for screen readers with `data-drop-label`; it is spoken as the section's title is.
+   * @default false
+   */
+  outsideDrops?: boolean | undefined;
   /** The `id` of the open conversation. Its row is highlighted and marked `aria-current`. */
   selectedId?: string | null | undefined;
   /** Whether a changed selection brings its row into view. Disable for an automatic restore that must retain the viewport. @default true */
@@ -281,6 +328,14 @@ export interface ConversationListOwnProps {
    * Set it when the list sits in a panel much shorter than the window; leave it out and the window's height is used, which is an upper bound.
    */
   firstViewHeight?: number | undefined;
+  /** How many lines the rows draw. The list takes their height from it (`CONVERSATION_ROW_HEIGHT`) unless `estimatedRowHeight` is set, and a row keeps at least that height, a row with less to show centred in it, so the rows keep an even pitch. */
+  lines?: ConversationListLines | undefined;
+  /**
+   * How close the rows sit. `roomy` spaces rows by the theme's minimum gap and the lines of a row by a small gap; `tight` packs rows a small gap apart
+   * and draws the lines of a row together, so rows take `CONVERSATION_ROW_HEIGHT_TIGHT` with `lines`. Use `tight` where a list has to show more rows in a small panel.
+   * @default "roomy"
+   */
+  spacing?: ConversationListSpacing | undefined;
   /**
    * How tall a row is, in pixels, before it is measured: the first render mounts as many rows as fill the view at this height, and the space of rows not drawn is counted with it.
    * Set it when your rows are shorter than the defaults, so the first view mounts no more rows than it shows; rows taller than it are measured and shift the rows below.
@@ -303,6 +358,8 @@ export interface ConversationListOwnProps {
   itemMovedMessage?: string | undefined;
   /** What screen readers hear before a row's name on its more button, for other languages. @default "More options for" */
   moreLabel?: string | undefined;
+  /** What screen readers hear before a row's name on the bar of its `actions`, for other languages. @default "Actions for" */
+  actionsLabel?: string | undefined;
   /**
    * What screen readers hear after a group chat's title, from its `members`' names, for other languages.
    * @default "group chat with" the first two names, then the rest's count ("and 2 others")
@@ -334,11 +391,12 @@ const quiet = "text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foregr
 // A row highlights while pressed instead of scaling, as Item's linked row does, and is a
 // full touch target on a coarse pointer. The focus outline sits inside the row, so a list
 // in a scrolling pane never clips it. Forced colours rule each row's bottom edge, with no box
-// around the list or the row, so a container the app draws is never doubled.
+// around the list or the row, so a container the app draws is never doubled. A hovered row takes
+// a quiet fill and no edge, so hover, the open row's fill and the focus ring stay three looks apart.
 const controlClass =
   "press relative box-border flex w-full min-w-0 cursor-pointer items-center rounded-(--ouro-row-radius,var(--radius-ouro-md)) border-0 bg-transparent px-3 forced-colors:border-b forced-colors:border-solid " +
   "text-start text-foreground select-none touch-manipulation [-webkit-tap-highlight-color:transparent] " +
-  "outline-ring -outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid pointer-coarse:min-h-ouro-11 pointer-fine:group-hover/row:bg-[color:var(--ouro-row-hover,color-mix(in_oklab,var(--muted)_60%,var(--background)))] pointer-fine:group-hover/row:shadow-(--ouro-row-hover-shadow,0_0_0_1px_var(--border)) forced-colors:pointer-fine:group-hover/row:border forced-colors:pointer-fine:group-hover/row:border-solid forced-colors:pointer-fine:group-hover/row:border-[Highlight] active:bg-[color:var(--ouro-row-pressed,var(--muted))] pointer-fine:hover:active:bg-[color:var(--ouro-row-pressed,var(--muted))]";
+  "outline-ring -outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid pointer-coarse:min-h-ouro-11 pointer-fine:group-hover/row:bg-[color:var(--ouro-row-hover,color-mix(in_oklab,var(--muted)_60%,var(--background)))] forced-colors:pointer-fine:group-hover/row:border forced-colors:pointer-fine:group-hover/row:border-solid forced-colors:pointer-fine:group-hover/row:border-[Highlight] active:bg-[color:var(--ouro-row-pressed,var(--muted))] pointer-fine:hover:active:bg-[color:var(--ouro-row-pressed,var(--muted))]";
 // A row opens and closes at once (`press` eases no colour): the open row is drawn in its accent on the first frame after
 // it becomes current, and the row that closes drops it on that frame. Forced colours show the open row
 // with the system's selected-item look (Highlight, with HighlightText for its text) rather than a plain border.
@@ -346,19 +404,22 @@ const rowClass =
   "gap-3 aria-[current=true]:bg-[color:var(--ouro-row-selected,color-mix(in_oklab,var(--accent)_94%,var(--foreground)))] aria-[current=true]:text-accent-foreground " +
   "data-[drop=into]:bg-[color:var(--ouro-row-selected,color-mix(in_oklab,var(--accent)_94%,var(--foreground)))] data-[drop=into]:text-accent-foreground " +
   "forced-colors:aria-[current=true]:forced-color-adjust-none forced-colors:aria-[current=true]:bg-[Highlight] forced-colors:aria-[current=true]:text-[HighlightText]";
+// Under more contrast a hovered row and header also draw the theme's hover edge; the open row does not (#3477).
+const hoverEdge = "contrast-more:pointer-fine:group-hover/row:shadow-(--ouro-row-hover-shadow,0_0_0_1px_var(--border))";
 // The open row keeps its highlight under the pointer and while pressed: the plain rows' muted
-// hover would make it look closed, and their hover ring would make it look raised off the list
-// as if it were not the open row (#3477). These replace controlClass's hover and press colours
-// and drop its hover shadow, so the open row is marked by its selected fill alone.
+// hover would make it look closed (#3477). These replace controlClass's hover and press colours,
+// so the open row is marked by its selected fill alone.
 const currentClass =
-  "pointer-fine:group-hover/row:bg-[color:var(--ouro-row-selected-hover,color-mix(in_oklab,var(--accent)_86%,var(--foreground)))] pointer-fine:group-hover/row:[box-shadow:none] active:bg-[color:var(--ouro-row-selected-pressed,color-mix(in_oklab,var(--accent)_75%,var(--foreground)))] pointer-fine:hover:active:bg-[color:var(--ouro-row-selected-pressed,color-mix(in_oklab,var(--accent)_75%,var(--foreground)))]";
+  "pointer-fine:group-hover/row:bg-[color:var(--ouro-row-selected-hover,color-mix(in_oklab,var(--accent)_86%,var(--foreground)))] active:bg-[color:var(--ouro-row-selected-pressed,color-mix(in_oklab,var(--accent)_75%,var(--foreground)))] pointer-fine:hover:active:bg-[color:var(--ouro-row-selected-pressed,color-mix(in_oklab,var(--accent)_75%,var(--foreground)))]";
 // A section header is lit as the place a dragged row would land: the open row's fill and a ring, and its rows the fill,
 // where a dragged section shows a line between headers instead.
 const headerClass =
   "gap-1.5 py-1.5 text-sm data-[drop=into]:bg-[color:var(--ouro-row-selected,color-mix(in_oklab,var(--accent)_94%,var(--foreground)))] data-[drop=into]:text-accent-foreground data-[drop=into]:outline-2 data-[drop=into]:outline-solid";
 // A dragged header or row is lifted off the list, as Reorderable lifts a row.
 const liftedClass = "data-dragging:z-10 data-dragging:rounded-ouro-lg data-dragging:bg-background data-dragging:shadow-(--shadow-lg)";
-const listClass = "m-0 flex list-none flex-col gap-(--ouro-gap-min) p-0";
+const listClass = "m-0 flex list-none flex-col p-0";
+// The gaps are inline: --conversation-list-gap is set on the list's root by `spacing`, and an inline value adds no class to an app's CSS.
+const listGap: CSSProperties = { gap: "var(--conversation-list-gap)" };
 
 const moves: Readonly<Record<string, (index: number, last: number) => number>> = {
   ArrowDown: (index, last) => Math.min(index + 1, last),
@@ -368,11 +429,67 @@ const moves: Readonly<Record<string, (index: number, last: number) => number>> =
 };
 
 const shown = (node: ReactNode): boolean => node !== undefined && node !== null && node !== false;
+const hasActions = (item: { actions?: ReactNode }) => shown(item.actions);
+
+// A row's quick actions float in a raised bar at its end, as a message's action bar does, shown while a mouse rests on
+// the row, keyboard focus is on it or among them, and while a menu of theirs is open: the row says which in one variable
+// the bar and the marks under it read. Opacity alone moves, so reduced motion keeps it. To a finger the hidden bar lets
+// a tap through to the row, so a tap never lands on an action no one sees; a mouse over the bar is over the row, which
+// shows it.
+const withActionsClass = "pointer-fine:hover:[--ouro-row-actions:1] has-focus-visible:[--ouro-row-actions:1] has-aria-expanded:[--ouro-row-actions:1]";
+const actionsClass =
+  "absolute end-3 flex -translate-y-1/2 items-center gap-1 rounded-ouro-lg bg-popover p-0.5 text-popover-foreground ring-1 ring-border/60 shadow-(--shadow-sm) forced-colors:border forced-colors:border-solid " +
+  "[opacity:var(--ouro-row-actions,0)] transition-opacity duration-(--ouro-duration-fast) ease-[ease] pointer-coarse:not-focus-within:pointer-events-none";
+// The time and the row's other end marks fade under the bar as it shows, so nothing peeks past it and nothing moves.
+const underActions = "[opacity:calc(1-var(--ouro-row-actions,0))] transition-opacity duration-(--ouro-duration-fast) ease-[ease]";
+// What can take focus among the actions an app passes: the list keeps them out of the Tab order.
+const focusable = "a[href], button, input, select, textarea, [contenteditable], [tabindex]";
+// What a row's arrow keys reach after it: its actions, then its more button, as they are drawn now (a pointer leaves one
+// of a row's two more buttons out of the layout).
+const trailingControls = `[data-ouro-conversation-actions] :is(${focusable}), [data-ouro-control="conversation-list"][data-ouro-part="more"]`;
+const trailing = (slot: Element) => [...slot.querySelectorAll<HTMLElement>(trailingControls)].filter((control) => !(control as HTMLButtonElement).disabled && control.getClientRects().length > 0);
+
+// Where focus goes for a control that may have left the list: the control itself while it is drawn (a row moved to another
+// section is drawn anew there), else the one now in its place, or the one before it at the end, else the list's first
+// control when every row it was among has gone. Undefined only when the list is empty, and its empty message shows.
+function landing(key: string, before: readonly string[], now: readonly string[]): string | undefined {
+  const at = before.indexOf(key);
+  return [key, ...before.slice(at + 1), ...before.slice(0, Math.max(at, 0)).reverse()].find((candidate) => now.includes(candidate)) ?? now[0];
+}
+
+// Left and Right step through a row's trailing controls, Home and End jump to the first and last, and Left from the first
+// or Escape goes back to the row. A key from anything else, such as a menu an action opened, passes by.
+function onTrailingKey(event: KeyboardEvent<HTMLElement>) {
+  if (event.defaultPrevented) return;
+  const slot = event.currentTarget.closest("li")!;
+  const controls = trailing(slot);
+  const at = controls.indexOf(event.target as HTMLElement);
+  if (at < 0) return;
+  const to = ({ ArrowLeft: at - 1, ArrowRight: Math.min(at + 1, controls.length - 1), Home: 0, End: controls.length - 1, Escape: -1 } as Record<string, number>)[event.key];
+  if (to === undefined) return;
+  event.preventDefault();
+  (to < 0 ? slot.querySelector<HTMLElement>('[data-ouro-control="conversation-list"][data-ouro-part="row"]')! : controls[to]!).focus();
+}
+
+/** The bar a row's `actions` float in. */
+function RowActions({ label, top, children }: { label: string; top: string; children: ReactNode }): JSX.Element {
+  const bar = useRef<HTMLDivElement>(null);
+  // The list is one Tab stop, and the arrow keys reach a row's actions from it, so none of them is a Tab stop of its own.
+  useLayoutEffect(() => {
+    for (const control of bar.current!.querySelectorAll<HTMLElement>(focusable)) control.tabIndex = -1;
+  });
+  return (
+    <div ref={bar} role="toolbar" aria-label={label} data-slot="conversation-list-actions" data-ouro-conversation-actions="" onKeyDown={onTrailingKey} style={{ top }} className={actionsClass}>
+      {children}
+    </div>
+  );
+}
 
 // Above this many conversations the list renders only the rows near the view, so a long list costs what a screenful does.
 const windowAbove = 20;
 // How far past the view's top and bottom edges rows still render, in pixels, so a scroll shows rows already drawn.
 const overscan = 320;
+
 // How much of the list renders before the view is known, as in server HTML, in pixels.
 const firstView = 1000;
 // Stryker disable next-line ArrowFunction: the window's height is read once and never subscribed to, so an empty unsubscribe changes nothing a test can see.
@@ -413,7 +530,7 @@ const kindOf = (key: string) => (key.startsWith("section:") ? "section" : "row")
 // Where each control's slot starts in a windowed list, and the list's height. A slot not measured yet takes the average
 // height of the measured slots of its kind, leaving out the first slot, which has no gap before it; before any is
 // measured, it takes the estimate.
-function place(keys: readonly string[], heights: ReadonlyMap<string, number>, estimate: number, headerEstimate = estimate) {
+function place(keys: readonly string[], heights: ReadonlyMap<string, number>, estimate: number, headerEstimate: number) {
   const known = { row: { sum: 0, count: 0 }, section: { sum: 0, count: 0 } };
   keys.forEach((key, index) => {
     const height = heights.get(key);
@@ -426,7 +543,7 @@ function place(keys: readonly string[], heights: ReadonlyMap<string, number>, es
   for (const key of keys) {
     offsets.push(total);
     const { sum, count } = known[kindOf(key)];
-    total += heights.get(key) ?? (count ? sum / count : kindOf(key) === "section" ? headerEstimate : estimate);
+    total += heights.get(key) ?? (count ? Math.round(sum / count) : kindOf(key) === "section" ? headerEstimate : estimate);
   }
   return { offsets, total };
 }
@@ -451,6 +568,60 @@ function Chevron({ open }: { open: boolean }): JSX.Element {
   );
 }
 
+export interface ConversationListSectionHeaderProps {
+  /** The header's words: "Skimming", "Quiet". They also name the section for screen readers. */
+  title: ReactNode;
+  /** A quieter line after the title: a count, or what the section holds. */
+  note?: ReactNode;
+  /** Whether the section below shows its content. */
+  open: boolean;
+  /** Called with whether the section is now open, when the header is pressed. */
+  onOpenChange: (open: boolean) => void;
+  /** The `id` of the content the header opens and closes. */
+  controls?: string | undefined;
+}
+
+/**
+ * A section header drawn as ConversationList's own, for a section whose content is not rows: it has the size, weight,
+ * indent and press of the headers inside the list, so the list's headers match. It opens and closes what
+ * follows it; the app draws that content and keeps the state.
+ *
+ * Use ConversationList's own `sections` instead when its rows are the content.
+ * @group Chat
+ * @example
+ * <ConversationListSectionHeader title="Skimming" note="3 teams" open={open} onOpenChange={setOpen} />
+ */
+export function ConversationListSectionHeader({ title, note, open, onOpenChange, controls }: ConversationListSectionHeaderProps): JSX.Element {
+  return (
+    <button
+      type="button"
+      data-slot="conversation-list-section-toggle"
+      data-ouro-control="conversation-list"
+      data-ouro-part="section"
+      aria-expanded={open}
+      aria-controls={open ? controls : undefined}
+      onClick={() => onOpenChange(!open)}
+      onKeyDown={(event) => {
+        if ((event.key === "ArrowRight" && !open) || (event.key === "ArrowLeft" && open)) {
+          event.preventDefault();
+          onOpenChange(!open);
+        }
+      }}
+      className={cn(controlClass, hoverEdge, headerClass)}
+    >
+      <Chevron open={open} />
+      <span data-slot="conversation-list-section-title" data-ouro-conversation-section-title="" className="min-w-0 truncate font-semibold">
+        {title}
+      </span>
+      {shown(note) && (
+        <span data-slot="conversation-list-section-note" data-ouro-conversation-section-note="" className={cn("min-w-0 max-w-max flex-[1_1_0%] truncate text-xs", quiet)}>
+          {note}
+        </span>
+      )}
+    </button>
+  );
+}
+
 type RowProps = {
   item: ConversationListItem;
   rowKey: string;
@@ -462,6 +633,7 @@ type RowProps = {
   selected: boolean;
   tabStop: boolean;
   windowed: boolean;
+  minHeight: number | undefined;
   top: number | undefined;
   paddingTop: string | undefined;
   slotClass?: string | undefined;
@@ -472,14 +644,16 @@ type RowProps = {
   onKey: (event: KeyboardEvent<HTMLButtonElement>, key: string) => void;
   onActive: (key: string) => void;
   moreLabel: string;
+  actionsLabel: string;
   onMore: (key: string, anchor: HTMLElement) => void;
+  onLeave: (key: string, slot: HTMLLIElement) => void;
   /** Starts the row's drag onto a section, when the list has `onItemMove`. */
   onGrab: ((event: PointerEvent<HTMLButtonElement>) => void) | undefined;
 };
 
 // A row renders again only when its own conversation, place or state changes, so opening another conversation renders
 // the row that closes and the row that opens, not the list.
-const Row = memo(function Row({ item, rowKey: key, density, unreadLabel, draftLabel, membersText, selected, tabStop, windowed, top, paddingTop, slotClass, position, count, register, onPick, onKey, onActive, moreLabel, onMore, onGrab }: RowProps): JSX.Element {
+const Row = memo(function Row({ item, rowKey: key, density, unreadLabel, draftLabel, membersText, selected, tabStop, windowed, minHeight, top, paddingTop, slotClass, position, count, register, onPick, onKey, onActive, moreLabel, actionsLabel, onMore, onLeave, onGrab }: RowProps): JSX.Element {
   // An avatar the app passes in (an object, not Avatar's own initials) can carry its own accessible name
   // (a presence dot's words); aria-labelledby reads the title and the rest of the row first, the avatar last,
   // whatever order the DOM draws them in for the visual layout.
@@ -489,6 +663,7 @@ const Row = memo(function Row({ item, rowKey: key, density, unreadLabel, draftLa
   // is never typeof "object", so checking it separately here would be redundant.
   const avatarIsElement = typeof item.avatar === "object";
   const drafted = shown(item.draft);
+  const previewTitle = drafted ? (typeof item.draft === "string" ? `${draftLabel} ${item.draft}` : undefined) : typeof item.preview === "string" ? item.preview : undefined;
   const withPreview = density === "comfortable" && (drafted || shown(item.preview));
   // The mark and the unread dot end the last line: the preview's, else the context's, else the subtitle's, else the title's.
   const withContext = shown(item.context);
@@ -498,49 +673,69 @@ const Row = memo(function Row({ item, rowKey: key, density, unreadLabel, draftLa
   const hasTime = shown(item.time);
   // An activity row's context line is what happened; the time reads after it, not between the title and it, so
   // the time moves to the row's last line along with the mark and the unread dot, instead of the title's.
-  const timeOnLastLine = withContext && hasTime;
+  const timeOnLastLine = withContext && hasTime && !item.timeOnTitle;
+  const withActions = hasActions(item);
+  const fade = withActions && underActions;
+  const name = item.name ?? (item.title as string);
+  const leave = useCallback(
+    // React 19 calls the cleanup a ref returns where it would pass null, so the slot is always the row's.
+    (slot: HTMLLIElement | null) => () => onLeave(key, slot!),
+    // Stryker disable next-line ArrayDeclaration: a row's key is its id, which also keys the row, and onLeave never changes, so the callback is the same either way.
+    [key, onLeave],
+  );
   const time = hasTime && (
     <span
       data-ouro-conversation-time=""
       className={cn(
         "shrink-0 text-xs tabular-nums transition-opacity duration-(--ouro-duration-fast) ease-[ease]",
-        hasMenu(item) && !timeOnLastLine && "pointer-fine:group-hover/row:opacity-0 pointer-fine:group-focus-within/row:opacity-0",
+        hasMenu(item) && !withActions && !timeOnLastLine && "pointer-fine:group-hover/row:opacity-0 pointer-fine:group-focus-within/row:opacity-0",
+        fade,
         quiet,
       )}
     >
       {item.time}
     </span>
   );
+  const status = shown(item.status) && (
+    <span data-ouro-conversation-status="" className={cn("flex shrink-0 items-center [&_svg]:size-ouro-4", fade, quiet)}>
+      {item.status}
+    </span>
+  );
   const end = (
     <>
+      {timeOnLastLine && status}
       {timeOnLastLine && time}
       {hasMark && (
         // As tall as the line, so a badge that is a little taller leaves the row the height of the others.
-        <span data-ouro-conversation-mark="" className={cn("flex h-ouro-5 shrink-0 items-center text-xs", quiet)}>
+        <span data-ouro-conversation-mark="" className={cn("flex h-ouro-5 shrink-0 items-center text-xs", fade, quiet)}>
           {item.mark}
         </span>
       )}
-      {item.unread && <UnreadDot data-ouro-conversation-unread="" label={unreadLabel} dot={!hasMark} />}
+      {item.unread && <UnreadDot data-ouro-conversation-unread="" label={unreadLabel} dot={!hasMark} className={fade || undefined} />}
     </>
   );
   return (
     <li
+      ref={leave}
+      // Focus on the row or among its actions keeps the row the list's Tab stop, and keeps it drawn in a long list.
+      onFocus={() => onActive(key)}
       {...(windowed && { style: { top, paddingTop }, "aria-posinset": position, "aria-setsize": count })}
-      className={cn("group/row relative m-0 p-0", onGrab && liftedClass, windowed && slotClass)}
+      className={cn("group/row relative m-0 p-0", withActions && withActionsClass, onGrab && liftedClass, windowed && slotClass)}
     >
       <button
         ref={(node) => register(key, node)}
         type="button"
         data-ouro-control="conversation-list"
         data-ouro-part="row"
+        data-chat-id={item.id}
+        style={minHeight === undefined ? undefined : { minHeight: `calc(var(--spacing) * ${minHeight / 4})` }}
         tabIndex={tabStop ? 0 : -1}
         aria-current={selected ? "true" : undefined}
         onClick={(event) => onPick(item.id, event)}
         onKeyDown={(event) => onKey(event, key)}
-        onFocus={() => onActive(key)}
         onPointerDown={onGrab}
         // A row with a menu opens it on a long press, in place of the phone's own callout.
-        className={cn(controlClass, rowClass, selected && currentClass, density === "compact" ? "py-1.5" : "py-2", hasMenu(item) && "[-webkit-touch-callout:none]")}
+        className={cn(controlClass, rowClass, selected ? currentClass : hoverEdge, density === "compact" ? "py-1.5" : "py-2", hasMenu(item) && "[-webkit-touch-callout:none]")}
         aria-labelledby={avatarIsElement ? `${contentId} ${avatarId}` : undefined}
       >
         {item.avatar === false ? null : typeof item.avatar === "object" ? (
@@ -550,14 +745,9 @@ const Row = memo(function Row({ item, rowKey: key, density, unreadLabel, draftLa
         ) : (
           <Avatar name={item.name ?? (item.title as string)} src={item.avatar} members={item.members} alt="" size={density === "compact" ? "xs" : "sm"} />
         )}
-        <span id={contentId} className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span id={contentId} className="flex min-w-0 flex-1 flex-col" style={{ gap: "var(--conversation-list-line-gap)" }}>
           <span className="flex min-w-0 items-center gap-2">
             <span className="flex min-w-0 flex-1 items-center gap-1.5">
-              {shown(item.icon) && (
-                <span data-ouro-conversation-icon="" className={cn("flex shrink-0 items-center [&_svg]:size-ouro-4", quiet)}>
-                  {item.icon}
-                </span>
-              )}
               <span data-ouro-conversation-title="" className={cn("min-w-0 truncate text-base pointer-fine:text-sm", item.unread ? "font-semibold" : "font-normal")}>
                 {item.name === undefined ? (
                   item.title
@@ -579,15 +769,17 @@ const Row = memo(function Row({ item, rowKey: key, density, unreadLabel, draftLa
                 // One line tall: the where wraps past the empty first item when it does not fit, and the wrapped line is clipped.
                 <span data-ouro-conversation-where="" className={cn("flex h-lh min-w-0 max-w-max flex-[1_1_0%] flex-wrap overflow-hidden text-sm pointer-fine:text-xs", quiet)}>
                   <span className="h-lh w-0" />
+                  {/* The dot is a drawn circle, not a glyph, so the row's visible text is its name's: axe's label-content-name-mismatch reads a text dot as a label the name lacks. */}
                   <span className="whitespace-nowrap">
-                    <span aria-hidden="true">· </span>
+                    <span aria-hidden="true" data-slot="conversation-list-where-dot" className="me-1 inline-block h-ouro-0_5 w-ouro-0_5 rounded-full bg-current align-middle forced-colors:bg-[CanvasText]" />
+                    <span data-slot="conversation-list-where-space" className="sr-only">{" "}</span>
                     {item.where}
                   </span>
                 </span>
               )}
               {item.badges}
             </span>
-            {((hasTime && !timeOnLastLine) || (endsTitle && (hasMark || item.unread)) || hasMenu(item)) && (
+            {(((hasTime || !!status) && !timeOnLastLine) || (endsTitle && (hasMark || item.unread)) || hasMenu(item)) && (
               // The time and what ends the title fade as one under the more button, which takes their place on a fine pointer
               // and sits beside them on a coarse one. The slot is reserved either way, so the row never changes size.
               <span
@@ -596,6 +788,7 @@ const Row = memo(function Row({ item, rowKey: key, density, unreadLabel, draftLa
                   hasMenu(item) && "pointer-fine:min-w-ouro-7 pointer-fine:justify-end pointer-coarse:me-ouro-9 [&>:not([data-ouro-conversation-time])]:order-first",
                 )}
               >
+                {!timeOnLastLine && status}
                 {!timeOnLastLine && time}
                 {endsTitle && end}
               </span>
@@ -619,7 +812,7 @@ const Row = memo(function Row({ item, rowKey: key, density, unreadLabel, draftLa
           )}
           {withPreview && (
             <span className="flex min-w-0 items-center gap-2">
-              <span data-ouro-conversation-preview="" className={cn("min-w-0 flex-1 truncate text-sm", item.unread ? "text-foreground" : quiet)}>
+              <span data-ouro-conversation-preview="" title={previewTitle} className={cn("min-w-0 flex-1 truncate text-sm", item.unread ? "text-foreground" : quiet)}>
                 {drafted ? (
                   <>
                     <span data-ouro-conversation-draft="" className="font-medium text-[color-mix(in_oklab,var(--destructive)_80%,var(--foreground))]">
@@ -636,13 +829,21 @@ const Row = memo(function Row({ item, rowKey: key, density, unreadLabel, draftLa
           )}
         </span>
       </button>
-      {hasMenu(item) && <MoreButton rowKey={key} name={item.name ?? (item.title as string)} moreLabel={moreLabel} onMore={onMore} className="top-2" />}
+      {withActions && (
+        // Centred on the row: the slot's padding is the gap above the row in a long list.
+        <RowActions label={`${actionsLabel} ${name}`} top={paddingTop === undefined ? "50%" : `calc(50% + (${paddingTop}) / 2)`}>
+          {item.actions}
+          {hasMenu(item) && <MoreButton rowKey={key} name={name} moreLabel={moreLabel} onMore={onMore} inBar />}
+        </RowActions>
+      )}
+      {/* A row with actions shows the more button at the end of their bar to a mouse, and this one to a finger. */}
+      {hasMenu(item) && <MoreButton rowKey={key} name={name} moreLabel={moreLabel} onMore={onMore} className={withActions ? "top-2 pointer-fine:hidden" : "top-2"} onKeyDown={withActions ? onTrailingKey : undefined} />}
     </li>
   );
 });
 
-/** The "…" button beside a row or a section header, which opens its menu. */
-function MoreButton({ rowKey, name, moreLabel, onMore, className }: { rowKey: string; name: string; moreLabel: string; onMore: (key: string, anchor: HTMLElement) => void; className: string }): JSX.Element {
+/** The "…" button beside a row or a section header, which opens its menu; `inBar`, it ends the bar of a row's actions. */
+function MoreButton({ rowKey, name, moreLabel, onMore, className, inBar = false, onKeyDown }: { rowKey: string; name: string; moreLabel: string; onMore: (key: string, anchor: HTMLElement) => void; className?: string; inBar?: boolean; onKeyDown?: ((event: KeyboardEvent<HTMLElement>) => void) | undefined }): JSX.Element {
   return (
     <button
       type="button"
@@ -650,25 +851,39 @@ function MoreButton({ rowKey, name, moreLabel, onMore, className }: { rowKey: st
       data-ouro-control="conversation-list"
       data-ouro-part="more"
       onClick={(event) => onMore(rowKey, event.currentTarget)}
-      onKeyDown={(event) => {
-        if (event.key === "ArrowLeft" || event.key === "Escape") {
-          event.preventDefault();
-          (event.currentTarget.previousElementSibling as HTMLElement).focus();
-        }
-      }}
+      // In the bar, the bar's own keys step to it and away from it.
+      onKeyDown={
+        inBar
+          ? undefined
+          : (onKeyDown ??
+            ((event) => {
+              if (event.key === "ArrowLeft" || event.key === "Escape") {
+                event.preventDefault();
+                (event.currentTarget.previousElementSibling as HTMLElement).focus();
+              }
+            }))
+      }
       className={cn(
-        "press absolute end-3 box-border flex h-ouro-5 w-ouro-7 cursor-pointer items-center justify-center rounded-(--ouro-row-radius,var(--radius-ouro-md)) border-0 bg-transparent p-0 text-base leading-none text-foreground",
+        "press box-border flex cursor-pointer items-center justify-center rounded-(--ouro-row-radius,var(--radius-ouro-md)) border-0 bg-transparent p-0 text-base leading-none text-foreground",
         "touch-manipulation [-webkit-tap-highlight-color:transparent] outline-ring outline-offset-0 focus-visible:outline-2 focus-visible:outline-solid",
-        // Shown by the row's hover or focus-within on a fine pointer, where the more button floats
-        // free of the row: forced colours give it its own edge there only (#2489), matching a plain
-        // button's own "borderless until hover or focus" look.
-        "transition-opacity duration-(--ouro-duration-fast) ease-[ease] pointer-fine:opacity-0 pointer-fine:group-hover/row:opacity-100 pointer-fine:group-focus-within/row:opacity-100 forced-colors:pointer-fine:group-hover/row:border forced-colors:pointer-fine:group-hover/row:border-solid forced-colors:pointer-fine:group-focus-within/row:border forced-colors:pointer-fine:group-focus-within/row:border-solid",
+        // In the bar it is as big as the actions' small buttons, and shows with them; a finger has the row's own.
+        inBar
+          ? "relative size-ouro-9 shrink-0 sm:size-ouro-8 pointer-coarse:hidden"
+          : // Shown by the row's hover or focus-within on a fine pointer, where the more button floats
+            // free of the row: forced colours give it its own edge there only (#2489), matching a plain
+            // button's own "borderless until hover or focus" look.
+            "absolute end-3 h-ouro-5 w-ouro-7 transition-opacity duration-(--ouro-duration-fast) ease-[ease] pointer-fine:opacity-0 pointer-fine:group-hover/row:opacity-100 pointer-fine:group-focus-within/row:opacity-100 forced-colors:pointer-fine:group-hover/row:border forced-colors:pointer-fine:group-hover/row:border-solid forced-colors:pointer-fine:group-focus-within/row:border forced-colors:pointer-fine:group-focus-within/row:border-solid",
         "pointer-fine:hover:bg-[color:var(--ouro-row-pressed,var(--muted))] active:bg-[color:var(--ouro-row-pressed,var(--muted))]",
         className,
       )}
     >
       <TouchTarget fine />
-      <span aria-hidden="true">⋯</span>
+      {/* Three dots drawn about the button's middle: a typed "…" would rest on the text's baseline, low in the button. */}
+      <svg data-slot="conversation-list-more-icon" aria-hidden="true" viewBox="0 0 16 16" className="size-ouro-4" fill="currentColor">
+        <circle cx="3" cy="8" r="1.25" />
+        <circle cx="8" cy="8" r="1.25" />
+        <circle cx="13" cy="8" r="1.25" />
+      </svg>
       <span className="sr-only">
         {moreLabel} {name}
       </span>
@@ -722,6 +937,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
     onSectionOpenChange,
     onSectionsReorder,
     onItemMove,
+    outsideDrops = false,
     reorderLabel = "Move section",
     reorderMessages,
     itemMovedMessage = "{label} moved to {section}.",
@@ -730,11 +946,15 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
     onSelect,
     empty = "Nothing here yet",
     density: densityProp = "comfortable",
+    lines,
+    // Stryker disable next-line StringLiteral: only "tight" changes anything, so any other default draws the same.
+    spacing = "roomy",
     firstViewHeight,
     estimatedRowHeight,
     unreadLabel = "Unread",
     draftLabel = "Draft:",
     moreLabel = "More options for",
+    actionsLabel = "Actions for",
     membersLabel = groupChatWith,
     className,
     // Guard props (hint types), dropped here so they never reach the DOM.
@@ -746,9 +966,14 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
     ...rest
   } = props;
   const density: ConversationListDensity = (densities as readonly string[]).includes(densityProp) ? (densityProp as ConversationListDensity) : "comfortable";
-  // Stryker disable next-line ConditionalExpression: an absent estimate fails the >= 1 test too; the check only narrows the type
-  const rowEstimate = estimatedRowHeight !== undefined && estimatedRowHeight >= 1 ? estimatedRowHeight : estimates[density];
+  const tight = spacing === "tight";
+  const rowHeights = tight ? CONVERSATION_ROW_HEIGHT_TIGHT : CONVERSATION_ROW_HEIGHT;
+  // A height under one pixel, or none, is no estimate.
+  const givenEstimate = estimatedRowHeight ?? 0;
+  const rowEstimate = givenEstimate >= 1 ? givenEstimate : lines && density === "comfortable" ? rowHeights[lines] + (tight ? 2 : 0) : estimates[density];
   const listRef = useRef<HTMLUListElement>(null);
+  // The empty message, which takes focus when the last row goes while it holds it.
+  const emptyRef = useRef<HTMLParagraphElement>(null);
   const baseId = useId();
   // The control that has focus, while focus is in the list: it keeps the list's one Tab stop.
   // Stryker disable next-line StringLiteral: no control's key is this string, which is all "nothing has focus" needs.
@@ -766,6 +991,9 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
   const controls = useRef(new Map<string, HTMLButtonElement>());
   const latest = useRef<Laid | null>(null);
   const clips = useRef<HTMLElement[] | null>(null);
+  // The boxes around the list that clip it, as the first observer callback found them. They are the list's ancestors, which
+  // stay while it is mounted, so a list hidden and shown again (an <Activity> revealed) reads no style to find them again.
+  const boxes = useRef<{ clips: HTMLElement[]; scroller: Element | null } | null>(null);
   const scroller = useRef<Element | null>(null);
   // Whether the list has been scrolled since it mounted.
   const scrolled = useRef(false);
@@ -775,7 +1003,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
   const viewSize = useRef("");
   const selectionFrame = useRef(0);
   // What every render, scroll and resize runs, from the latest render; set before any scroll or resize can call it.
-  const sync = useRef<(() => void) | null>(null);
+  const sync = useRef<((fromScroll?: boolean) => void) | null>(null);
   // Stryker disable next-line ArrowFunction,ArrayDeclaration,CallExpression: the cleanup only stops a late frame reading a gone list; no test can observe it.
   useLayoutEffect(() => () => cancelAnimationFrame(selectionFrame.current), []);
   // What the last sync ran for, and the observer that reports a row's change of size once the page is laid out.
@@ -790,7 +1018,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
   // The row to keep in view while the heights around it settle, and where in the view.
   const keepInView = useRef<{ key: string; block: "nearest" | "center" } | null>(null);
   const known = useMemo(() => new Set<string | undefined>(sections.map((section) => section.id)), [sections]);
-  const stray = items.find((item) => item.section !== undefined && !known.has(item.section));
+  const stray = process.env.NODE_ENV !== "production" ? items.find((item) => item.section !== undefined && !known.has(item.section)) : /* istanbul ignore next @preserve -- production only */ undefined;
   const grouped = process.env.NODE_ENV !== "production" ? items.find((item) => isValidElement(item.avatar) && (item.avatar as ReactElement).type === AvatarGroup) : /* istanbul ignore next @preserve -- production only */ undefined;
   useAppearanceClassNameCheck(
     "ConversationList",
@@ -844,21 +1072,24 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
     // The order is always of these same sections, so each id names one.
     return sections.map((section) => (section.reorderable === true ? byId.get(ids[at++]!)! : section));
   }, [sections, ids]);
-  const { loose, groupsShown, keys } = useMemo(() => {
+  const { loose, groupsShown, fresh } = useMemo(() => {
     const loose = items.filter((item) => !known.has(item.section));
     const groupsShown = shownSections.map((section) => ({ section, rows: items.filter((item) => item.section === section.id) })).filter((group) => group.rows.length > 0);
-    const keys = [
+    const fresh = [
       ...loose.map((item) => `row:${item.id}`),
       ...groupsShown.flatMap(({ section, rows }) => [`section:${section.id}`, ...(openOf(section, opened) ? rows : []).map((item) => `row:${item.id}`)]),
     ];
-    return { loose, groupsShown, keys };
+    return { loose, groupsShown, fresh };
   }, [items, shownSections, known, opened]);
+  // Keep the same keys array when an update leaves the order alone (a new preview), so index and place memos skip rebuilding.
+  const [keys, setKeys] = useState(fresh);
+  if (keys.length !== fresh.length || fresh.some((key, index) => key !== keys[index])) setKeys(fresh);
   const movable = groupsShown.filter(({ section }) => section.reorderable === true).map(({ section }) => section.id);
   const current = `row:${String(selectedId)}`;
   const tabStop = keys.includes(active) ? active : keys.includes(current) ? current : keys[0];
 
   const heights = measured?.density === density ? measured.heights : noHeights;
-  const { offsets, total } = useMemo(() => place(keys, heights, rowEstimate), [keys, heights, rowEstimate]);
+  const { offsets, total } = useMemo(() => place(keys, heights, rowEstimate, rowEstimate), [keys, heights, rowEstimate]);
   // The first frame counts its rows from the estimates alone: counting from measured heights would grow the window after the first measurement.
   const guessed = place(keys, noHeights, rowEstimate, Math.min(rowEstimate, headerHeight)).offsets;
   // Stryker disable next-line EqualityOperator: a slot that starts exactly where the first view ends may render or not, and the first layout corrects it.
@@ -878,7 +1109,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
   const flow = windowed && start === 0;
   const slot = (key: string) => {
     const index = indexes.get(key)!;
-    const paddingTop = index > 0 ? (kindOf(key) === "section" ? "calc(var(--ouro-gap-min) + var(--spacing) * 2)" : "var(--ouro-gap-min)") : undefined;
+    const paddingTop = index > 0 ? (kindOf(key) === "section" ? "calc(var(--conversation-list-gap) + var(--spacing) * 2)" : "var(--conversation-list-gap)") : undefined;
     // Stryker disable next-line EqualityOperator: a kept row at index end follows the last flowed row, so flow and its absolute place agree.
     if (flow && index < end) return { className: "", style: { top: undefined, paddingTop } };
     return { className: "absolute inset-x-0", style: { top: offsets[index], paddingTop } };
@@ -903,7 +1134,8 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
     }
     return { top: top - box.top, bottom: bottom - box.top };
   };
-  // Renders the slots the view and its overscan reach.
+  const overscanFrame = useRef(0);
+  // Renders the slots the view reaches at once, and those its overscan reaches on the next frame.
   const update = () => {
     const { offsets: at, total: height, range: was } = latest.current!;
     const { top, bottom } = view();
@@ -912,28 +1144,24 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
     if (scroller.current!.scrollTop !== seenTop.current) scrolled.current = true;
     seenTop.current = scroller.current!.scrollTop;
     seenView.current = top;
-    let first = at.length;
-    let last = 0;
-    at.forEach((offset, index) => {
-      if ((at[index + 1] ?? height) > top - overscan && offset < bottom + overscan) {
-        first = Math.min(first, index);
-        last = index + 1;
-      }
-    });
-    // Until the first scroll, rows rendered on the first frame stay: measuring narrows the window, and a row or section
-    // that unmounts after the first paint would make the first frame differ from the finished screen.
-    // Stryker disable next-line EqualityOperator: an empty window (nothing reaches the view) keeps the last one either way.
-    // Stryker disable next-line ConditionalExpression: with an empty range the unions below leave the window as it was.
-    if (!scrolled.current && last > 0) {
-      // Stryker disable next-line MethodExpression: the first frame's window starts at the top, so min and max agree until a scroll.
-      first = Math.min(first, was[0]);
-      last = Math.max(last, was[1]);
-      // A first window that already covers the view does not grow once measured rows are shorter than the estimates.
-      // Stryker disable next-line ConditionalExpression: a window ending exactly at the view's bottom covers it either way.
-      // Stryker disable next-line EqualityOperator: a window ending exactly at the view's bottom covers it either way.
-      if ((at[was[1]] as number) >= bottom) last = was[1];
+    const { immediate, deferred } = planConversationWindow({ offsets: at, total: height, top, bottom, overscan, was, scrolled: scrolled.current });
+    // Stryker disable next-line CallExpression: a newer plan's step runs later in the same frame and draws over one left running, and the rows each step mounts re-plan the window, so an uncancelled step shows in no test.
+    cancelAnimationFrame(overscanFrame.current);
+    overscanFrame.current = 0;
+    if (immediate !== null) setRange(immediate);
+    if (deferred !== null) {
+      // The overscan arrives a few rows a frame, so a long jump mounts none of it all at once. Each step reads the
+      // range already committed, so two animation frames firing before React commits the first step never coalesce
+      // into one double-sized commit, and renders as an ordinary update so syncs a scroll or resize runs cannot interrupt it.
+      const step = () => {
+        overscanFrame.current = 0;
+        const drawn = stepConversationOverscan(latest.current!.range, deferred);
+        setRange(drawn);
+        // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator: the rows a step mounts are observed, and their first size report re-plans the window and starts the next step itself, so whether this step asks for another frame shows in no test.
+        if (drawn[0] !== deferred[0] || drawn[1] !== deferred[1]) overscanFrame.current = requestAnimationFrame(step);
+      };
+      overscanFrame.current = requestAnimationFrame(step);
     }
-    if (was[0] !== first || was[1] !== last) setRange([first, last]);
   };
   // Measures the rendered slots; says whether a height changed.
   const measure = () => {
@@ -949,7 +1177,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
     const { top } = view();
     // Stryker disable next-line EqualityOperator: a slot that ends exactly at the view's top keeps the next one where it is too.
     const anchor = order.findIndex((key, index) => had.has(key) && (at[index + 1] ?? height) > top);
-    scroller.current!.scrollTop += (place(order, next, rowEstimate).offsets[anchor] ?? 0) - (at[anchor] ?? 0);
+    scroller.current!.scrollTop += (place(order, next, rowEstimate, rowEstimate).offsets[anchor] ?? 0) - (at[anchor] ?? 0);
     setMeasured({ density, heights: next });
     return true;
   };
@@ -984,27 +1212,33 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
     const list = listRef.current!;
     let found: HTMLElement[] = [];
     let frame = 0;
+    let syncFrame = 0;
     const onScroll = (event: Event) => {
       // Stryker disable next-line ConditionalExpression: a scroll elsewhere would only read a view that has not changed.
       if (event.target === document || found.includes(event.target as HTMLElement)) {
         scrolled.current = true;
-        flushSync(() => sync.current!());
+        flushSync(() => sync.current!(true));
       }
     };
     const onResize = () => {
+      const first = !clips.current;
       // Stryker disable next-line ConditionalExpression: finding the clips again would find the same boxes, which `found` already holds
       if (!clips.current) {
-        let scrolls: HTMLElement | undefined;
-        for (let node = list.parentElement; node; node = node.parentElement) {
-          const { overflowY } = getComputedStyle(node);
-          if (overflowY === "visible") continue;
-          found.push(node);
-          // Stryker disable next-line LogicalOperator: the window reads the list's rectangle against each clip, so which scroller is kept changes only where scroll events are filtered
-          // Stryker disable next-line ConditionalExpression: same reason, the kept scroller does not change what the window shows
-          if (!scrolls && /auto|scroll/.test(overflowY)) scrolls = node;
+        if (boxes.current) found = boxes.current.clips;
+        else {
+          let scrolls: HTMLElement | undefined;
+          for (let node = list.parentElement; node; node = node.parentElement) {
+            const { overflowY } = getComputedStyle(node);
+            if (overflowY === "visible") continue;
+            found.push(node);
+            // Stryker disable next-line LogicalOperator: the window reads the list's rectangle against each clip, so which scroller is kept changes only where scroll events are filtered
+            // Stryker disable next-line ConditionalExpression: same reason, the kept scroller does not change what the window shows
+            if (!scrolls && /auto|scroll/.test(overflowY)) scrolls = node;
+          }
+          boxes.current = { clips: found, scroller: scrolls ?? document.scrollingElement };
         }
         clips.current = found;
-        scroller.current = scrolls ?? document.scrollingElement;
+        scroller.current = boxes.current.scroller;
         document.addEventListener("scroll", onScroll, { capture: true });
         addEventListener("resize", onResize);
         // Boxes above the list are observed after this frame, or the observer reports their first sizes as a loop.
@@ -1016,8 +1250,12 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
       const size = `${innerHeight}:${clips.current.map((clip) => clip.clientHeight).join()}`;
       if (viewSize.current && viewSize.current !== size) scrolled.current = true;
       viewSize.current = size;
-      if (scroller.current!.scrollTop !== 0) flushSync(() => sync.current!());
-      else sync.current!();
+      // Committed inside this callback, a scrolled list resizes the box around it, a shallower depth, and observes the new rows, which WebKit reports as a "ResizeObserver loop" error; the next frame commits it. The first callback fills a restored view before it paints.
+      cancelAnimationFrame(syncFrame);
+      if (scroller.current!.scrollTop !== 0) {
+        if (first) flushSync(() => sync.current!());
+        else syncFrame = requestAnimationFrame(() => flushSync(() => sync.current!()));
+      } else sync.current!();
     };
     const resizes = new ResizeObserver(onResize);
     // Stryker disable next-line CallExpression: the rows observed on the first sync also deliver the first callback; observing the list only adds its own later resizes
@@ -1032,6 +1270,10 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
       found = [];
       // Stryker disable next-line CallExpression: a frame cancelled late observes boxes of a disconnected observer, which does nothing
       cancelAnimationFrame(frame);
+      cancelAnimationFrame(syncFrame);
+      // Stryker disable next-line CallExpression: an overscan step that runs after the list is gone sets the range of an unmounted list, which shows nothing
+      cancelAnimationFrame(overscanFrame.current);
+      overscanFrame.current = 0;
       document.removeEventListener("scroll", onScroll, { capture: true });
       removeEventListener("resize", onResize);
       resizes.disconnect();
@@ -1070,7 +1312,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
     if (opened !== current) opening.current = revealSelection;
     // Measures what rendered, moves focus to the row the keyboard reached once it has, keeps a row that must show in
     // view while the heights around it settle, and renders the slots in view; on every render, scroll and resize.
-    sync.current = () => {
+    const settleOpening = () => {
       if (opening.current) {
         opening.current = false;
         const row = controls.current.get(current)?.getBoundingClientRect();
@@ -1080,7 +1322,12 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
           keepInView.current = { key: current, block: "center" };
         }
       }
-      const changed = measure();
+    };
+    sync.current = (fromScroll = false) => {
+      settleOpening();
+      // A scroll changes no row's height, and the observer measures the rows it draws once the page is laid out, so a
+      // scroll's own sync reads none, unless a row is held in view while the heights around it settle.
+      const changed = (!fromScroll || keepInView.current !== null) && measure();
       const reached = focusNext.current && controls.current.get(focusNext.current);
       if (reached) {
         keepInView.current = { key: focusNext.current!, block: "nearest" };
@@ -1114,7 +1361,13 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
       // Stryker disable next-line CallExpression: cancelling a frame that already ran is a no-op; it matters only when a newer switch arrives first.
       cancelAnimationFrame(selectionFrame.current);
       // Stryker disable next-line ConditionalExpression,LogicalOperator,ArrowFunction,EqualityOperator: the frame only repeats a reveal the observer's next callback also makes, so tests cannot tell the two apart.
-      if ((opening.current || keepInView.current) && clips.current) selectionFrame.current = requestAnimationFrame(() => sync.current!());
+      if ((opening.current || keepInView.current) && clips.current) {
+        selectionFrame.current = requestAnimationFrame(() => {
+          // A switch to a row that is not rendered or already in view needs no reveal, so it measures nothing.
+          settleOpening();
+          if (keepInView.current) sync.current!();
+        });
+      }
       return;
     }
     // Until the observer's first callback has found the boxes around the list, nothing is read. Nor is it while the window's
@@ -1167,10 +1420,16 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
     setMenu((previous) => previous && { ...previous, open: false });
     // Back to the row once Menu has finished closing, unless the chosen item moved focus elsewhere; drawn again first if it
     // was scrolled out of the window.
+    // An entry that took the row away (Archive) leaves focus to the row now in its place.
+    const before = keys;
     setTimeout(() => {
       if (movedAway.current?.isConnected) return;
       const active = document.activeElement as Element;
-      if (active === document.body || active.closest('[data-ouro="menu-positioner"]') !== null) focusKey(key);
+      const { keys: now, focusKey: focus } = handlers.current;
+      if (active !== document.body && active.closest('[data-ouro="menu-positioner"]') === null) return;
+      const next = landing(key, before, now);
+      if (next !== undefined) focus(next);
+      else emptyRef.current!.focus();
     });
   };
   // A finger resting on a row: where, and the timer that opens its menu. The click that ends a press that opened one is the menu's.
@@ -1316,12 +1575,28 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
   // Dragging a header with a mouse, or a grip with any pointer: the section follows the pointer, and the header it would take
   // the place of shows a line.
   type Spot = { id: string; el: HTMLElement; top: number };
-  const drag = useRef<{ id: string; movable: boolean; own: HTMLElement; spots: Spot[]; from: number; to: number; cancelled: boolean; stop?: () => void } | null>(null);
-  type Held = { own: HTMLElement; spots: readonly { el: HTMLElement }[]; cancelled: boolean; stop?: () => void };
+  const drag = useRef<{ id: string; movable: boolean; own: HTMLElement; spots: Spot[]; from: number; to: number; base: number; cancelled: boolean; stop?: () => void } | null>(null);
+  // A header let go springs from where it shows into its place, at the speed it was let go with (MC-06); a press catches it there.
+  const reduced = useReducedMotion();
+  const settling = useRef<{ el: HTMLElement; handle: SpringHandle } | null>(null);
+  const settleHeader = (el: HTMLElement, from: number, velocity: number) => {
+    // The first frame draws before the page paints, so the header never shows in its place before the spring starts.
+    // With reduced motion the spring jumps there at once.
+    settling.current = { el, handle: spring({ from, to: 0, velocity, reduced, element: el, onUpdate: (value) => (el.style.transform = value === 0 ? "" : `translateY(${value}px)`) }) };
+  };
+  /** Stops a header still springing into place, where it shows, and says how far from its place that is. */
+  const catchHeader = (el: HTMLElement): number => {
+    const held = settling.current;
+    if (held?.el !== el) return 0;
+    return held.handle.stop().value;
+  };
+  type Held = { own: HTMLElement; ghost?: HTMLElement | undefined; spots: readonly { el: HTMLElement }[]; cancelled: boolean; stop?: () => void };
   const clearDrag = (held: Held) => {
     for (const spot of held.spots) spot.el.removeAttribute("data-drop");
     held.own.style.transform = "";
     held.own.removeAttribute("data-dragging");
+    held.own.style.opacity = "";
+    held.ghost?.remove();
   };
   // Escape puts what is dragged back where it began, and its release then moves nothing.
   const lift = (held: Held) => {
@@ -1345,8 +1620,15 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
       const el = (event.target as Element).closest("[data-ouro-reorder]")!;
       // A finger or pen scrolls from the header; a mouse drags by it, and anything by the grip.
       const movable = event.pointerType === "mouse" || el.hasAttribute("data-ouro-reorder-handle");
+      const own = el.closest<HTMLElement>("[data-ouro-section-header]")!;
       // Stryker disable next-line ArrayDeclaration: a press ends a drag only once it has started, which finds the spots.
-      drag.current = { id: el.getAttribute("data-ouro-reorder")!, movable, own: el.closest<HTMLElement>("[data-ouro-section-header]")!, spots: [], from: 0, to: 0, cancelled: false };
+      drag.current = { id: el.getAttribute("data-ouro-reorder")!, movable, own, spots: [], from: 0, to: 0, base: catchHeader(own), cancelled: false };
+    },
+    onPressEnd: () => {
+      // Only pressed: a header caught on its way goes on into its place.
+      const held = drag.current!;
+      drag.current = null;
+      if (held.base !== 0) settleHeader(held.own, held.base, 0);
     },
     onStart: () => {
       const held = drag.current!;
@@ -1360,19 +1642,24 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
     onMove: ({ delta }) => {
       const held = drag.current!;
       if (held.cancelled) return;
-      held.own.style.transform = `translateY(${delta}px)`;
+      held.own.style.transform = `translateY(${held.base + delta}px)`;
+      // A header caught on its way is drawn base px from its place, as its spot's top was read; dropIndex leaves its own out.
       const to = dropIndex(held.spots.map((spot) => spot.top), held.from, held.spots[held.from]!.top + delta);
       held.to = to;
       // Stryker disable next-line EqualityOperator: the line shows only where it would land is not where it began, where > and >= agree.
       held.spots.forEach((spot, at) => (at === to && to !== held.from ? spot.el.setAttribute("data-drop", to > held.from ? "after" : "before") : spot.el.removeAttribute("data-drop")));
     },
-    onEnd: ({ cancelled }) => {
+    onEnd: ({ cancelled, velocity }) => {
       const held = drag.current!;
       drag.current = null;
       held.stop!();
+      // Escape put it back already.
+      if (held.cancelled) return;
+      const shown = held.own.getBoundingClientRect().top;
       clearDrag(held);
-      if (cancelled || held.cancelled) return;
-      land(held.id, ids, moveItem(ids, ids.indexOf(held.id), ids.indexOf(held.spots[held.to]!.id)));
+      if (!cancelled) flushSync(() => land(held.id, ids, moveItem(ids, ids.indexOf(held.id), ids.indexOf(held.spots[held.to]!.id))));
+      const header = listRef.current!.querySelector<HTMLElement>(`[data-ouro-section-header="${CSS.escape(held.id)}"]`)!;
+      settleHeader(header, shown - header.getBoundingClientRect().top, cancelled ? 0 : velocity);
     },
   });
   // The header takes a mouse's drag only, so a finger's touch moves on it stay the page's scroll.
@@ -1381,12 +1668,12 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
   // Dragging a row with a mouse onto a section that takes rows: the row follows the pointer, and the section it would land
   // in lights, its header and its rows, since the row it carries may cover the header. A finger or pen scrolls and
   // long-presses the row as before.
-  type Into = { id: string; title: string; el: HTMLElement; top: number; bottom: number };
-  const carry = useRef<{ item: ConversationListItem; mouse: boolean; own: HTMLElement; spots: Into[]; to: Into | undefined; cancelled: boolean; stop?: () => void } | null>(null);
+  type Into = { id: string; title: string; el: HTMLElement; top: number; bottom: number; left: number; right: number };
+  const carry = useRef<{ item: ConversationListItem; mouse: boolean; own: HTMLElement; ghost?: HTMLElement | undefined; spots: Into[]; to: Into | undefined; cancelled: boolean; stop?: () => void } | null>(null);
   const rowGesture = useDrag({
     // Stryker disable next-line StringLiteral: any axis but "x" is the vertical one.
     axis: "y",
-    crossAxis: "ignore",
+    crossAxis: outsideDrops ? "follow" : "ignore",
     onPress: (event) => {
       const key = rowAt(event.target!)!;
       carry.current = { item: itemOf(key)!, mouse: event.pointerType === "mouse", own: controls.current.get(key)!.parentElement!, spots: [], to: undefined, cancelled: false };
@@ -1405,18 +1692,41 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
         const boxes = parts.map((part) => part.getBoundingClientRect());
         const top = Math.min(...boxes.map((box) => box.top));
         const bottom = Math.max(...boxes.map((box) => box.bottom));
-        for (const el of parts) held.spots.push({ id: section.id, title: section.title, el, top, bottom });
+        const left = listRef.current!.getBoundingClientRect().left;
+        const right = listRef.current!.getBoundingClientRect().right;
+        for (const el of parts) held.spots.push({ id: section.id, title: section.title, el, top, bottom, left: outsideDrops ? left : -Infinity, right: outsideDrops ? right : Infinity });
+      }
+      if (outsideDrops) {
+        for (const el of document.querySelectorAll<HTMLElement>("[data-drop-id]")) {
+          if (listRef.current!.contains(el)) continue;
+          const box = el.getBoundingClientRect();
+          if (box.width === 0 || box.height === 0) continue;
+          held.spots.push({ id: el.dataset.dropId!, title: el.dataset.dropLabel ?? el.textContent, el, top: box.top, bottom: box.bottom, left: box.left, right: box.right });
+        }
       }
       if (held.spots.length === 0) return false;
       lift(held);
+      if (outsideDrops) {
+        // The list clips what leaves it, so a copy of the row follows the pointer over the page, and the row itself stays, dimmed, where it is.
+        const box = held.own.getBoundingClientRect();
+        const ghost = held.own.cloneNode(true) as HTMLElement;
+        for (const el of [ghost, ...ghost.querySelectorAll<HTMLElement>("[id]")]) el.removeAttribute("id");
+        ghost.setAttribute("aria-hidden", "true");
+        ghost.inert = true;
+        ghost.style.cssText = `position:fixed;margin:0;pointer-events:none;z-index:2147483000;left:${box.left}px;top:${box.top}px;width:${box.width}px;height:${box.height}px;`;
+        document.body.append(ghost);
+        held.ghost = ghost;
+        held.own.style.opacity = "0.4";
+      }
       return undefined;
     },
-    onMove: ({ delta, event }) => {
+    onMove: ({ delta, crossDelta, event }) => {
       const held = carry.current!;
       if (held.cancelled) return;
-      held.own.style.transform = `translateY(${delta}px)`;
+      if (held.ghost) held.ghost.style.transform = `translate(${crossDelta}px, ${delta}px)`;
+      else held.own.style.transform = `translateY(${delta}px)`;
       // Stryker disable next-line EqualityOperator: a pointer exactly on a section's top or bottom edge may land in it or not.
-      held.to = held.spots.find((spot) => event.clientY >= spot.top && event.clientY < spot.bottom);
+      held.to = held.spots.find((spot) => event.clientY >= spot.top && event.clientY < spot.bottom && event.clientX >= spot.left && event.clientX <= spot.right);
       for (const spot of held.spots) {
         if (spot.id === held.to?.id) spot.el.setAttribute("data-drop", "into");
         else spot.el.removeAttribute("data-drop");
@@ -1443,6 +1753,13 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
       event.preventDefault();
       return openMenu(target, key, frozen(event.currentTarget));
     }
+    // Right on a row with actions goes to the first of them, or its more button, whichever shows.
+    const item = itemOf(key);
+    if (event.key === "ArrowRight" && item !== undefined && hasActions(item)) {
+      event.preventDefault();
+      trailing(event.currentTarget.parentElement!)[0]?.focus();
+      return;
+    }
     if (event.key === "ArrowRight" && (menuOf(key) !== undefined || movable.some((id) => key === `section:${id}`))) {
       const more = event.currentTarget.nextElementSibling as HTMLElement | null;
       event.preventDefault();
@@ -1458,9 +1775,9 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
   // The rows are memoised, so they call the latest handlers through these stable ones.
   const more = (key: string, anchor: HTMLElement) => openMenu(menuOf(key)!, key, frozen(anchor));
   // Stryker disable next-line ObjectLiteral: the layout effect below sets the handlers before any row can call them.
-  const handlers = useRef({ onSelect, move, more });
+  const handlers = useRef({ onSelect, move, more, focusKey, keys });
   useLayoutEffect(() => {
-    handlers.current = { onSelect, move, more };
+    handlers.current = { onSelect, move, more, focusKey, keys };
   });
   const onPick = useCallback((id: string, event: MouseEvent<HTMLButtonElement>) => {
     const { onSelect: select } = handlers.current;
@@ -1474,6 +1791,22 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
 
   // Stryker disable next-line ArrayDeclaration: the callback reads only a ref, so any constant list keeps it stable.
   const onMore = useCallback((key: string, anchor: HTMLElement) => handlers.current.more(key, anchor), []);
+  // A row that goes while focus is in it (an action of its own archived it) hands focus to the row now in its place,
+  // or the one before it at the end, so a keyboard keeps working down the list, and the last row to the empty message.
+  const onLeave = useCallback((key: string, slot: HTMLLIElement) => {
+    if (!slot.contains(document.activeElement)) return;
+    const before = handlers.current.keys;
+    queueMicrotask(() => {
+      // Focus is on the body once the element holding it has left the page, unless the app has put it somewhere already.
+      if (document.activeElement !== document.body) return;
+      const { keys: now, focusKey: focus } = handlers.current;
+      const next = landing(key, before, now);
+      if (next !== undefined) focus(next);
+      else emptyRef.current!.focus();
+    });
+  },
+  // Stryker disable next-line ArrayDeclaration: the callback reads only a ref, so any constant list keeps it stable.
+  []);
 
   const rowFor = (item: ConversationListItem, position: number, count: number) => {
     const key = `row:${item.id}`;
@@ -1490,6 +1823,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
         selected={item.id === selectedId}
         tabStop={key === tabStop}
         windowed={windowed}
+        minHeight={lines && density === "comfortable" ? rowHeights[lines] : undefined}
         top={windowed ? placement!.style.top : 0}
         paddingTop={placement?.style.paddingTop}
         slotClass={placement?.className}
@@ -1500,7 +1834,9 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
         onKey={onKey}
         onActive={setActive}
         moreLabel={moreLabel}
+        actionsLabel={actionsLabel}
         onMore={onMore}
+        onLeave={onLeave}
         onGrab={grab}
       />
     );
@@ -1512,11 +1848,15 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
       {...rest}
       data-ouro="conversation-list"
       data-density={density}
+      data-spacing={tight ? "tight" : "roomy"}
+      style={{ ...rest.style, "--conversation-list-gap": tight ? "calc(var(--spacing) * 0.5)" : "var(--ouro-gap-min)", "--conversation-list-line-gap": tight ? "0px" : "calc(var(--spacing) * 0.5)" } as CSSProperties}
       // Forced colours draw each row's rule (see controlClass above), not a box around the list, so an app's own frame is never doubled.
       className={cn("box-border min-w-0", className)}
     >
       {items.length === 0 ? (
-        <p className={cn("m-0 px-3 py-2 text-sm", quiet)}>{empty}</p>
+        <p ref={emptyRef} tabIndex={-1} className={cn("m-0 rounded-(--ouro-row-radius,var(--radius-ouro-md)) px-3 py-2 text-sm outline-ring -outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid", quiet)}>
+          {empty}
+        </p>
       ) : (
         // Focus moving to another control sets it again; leaving the list hands the stop back to the open conversation.
         // The window losing focus blurs the row too, but focus stays on it, and so do the stop and the row.
@@ -1534,108 +1874,113 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
           onPointerCancel={endPress}
           onClickCapture={onClickCapture}
           className={cn(listClass, windowed && "relative block")}
-          style={windowed ? { height: total } : undefined}
+          style={windowed ? { height: total } : listGap}
         >
           {loose.map((item, index) => rendered(`row:${item.id}`) && rowFor(item, index + 1, outer))}
           {groupsShown.map(({ section, rows }, index) => {
             const key = `section:${section.id}`;
             const open = isOpen(section);
             const groupId = `${baseId}-section-${index}`;
-            const shownRows = open ? rows.flatMap((item, at) => (rendered(`row:${item.id}`) ? [rowFor(item, at + 1, rows.length)] : [])) : [];
+            const shownRows = open || !windowed ? rows.flatMap((item, at) => (rendered(`row:${item.id}`) ? [rowFor(item, at + 1, rows.length)] : [])) : [];
             if (windowed && !rendered(key) && shownRows.length === 0) return null;
             const withMore = hasMenu(section);
             const reorderable = section.reorderable === true;
-            const headerButton = (
-              <button
-                ref={controlRef(key)}
-                type="button"
-                data-ouro-control="conversation-list"
-                data-ouro-part="section"
-                aria-expanded={open}
-                aria-controls={open ? groupId : undefined}
-                tabIndex={key === tabStop ? 0 : -1}
-                onClick={() => toggle(section, !open)}
-                onKeyDown={(event) => {
-                  if (reorderable && event.altKey && (event.key === "ArrowUp" || event.key === "ArrowDown") && !event.defaultPrevented) nudge(event, section.id);
-                  else if ((event.key === "ArrowRight" && !open) || (event.key === "ArrowLeft" && open)) {
-                    event.preventDefault();
-                    toggle(section, !open);
-                  } else move(event, key);
-                }}
-                onFocus={() => setActive(key)}
-                {...(reorderable ? { ...headerDrag, "data-ouro-reorder": section.id } : undefined)}
-                className={cn(controlClass, headerClass, withMore && "[-webkit-touch-callout:none]", reorderable && withMore ? "pe-[5.5rem]" : (reorderable || withMore) && "pe-ouro-9")}
-              >
-                <Chevron open={open} />
-                <span data-ouro-conversation-section-title="" className="min-w-0 truncate font-semibold">
-                  {section.title}
-                </span>
-                {shown(section.note) && (
-                  <span data-ouro-conversation-section-note="" className={cn("min-w-0 max-w-max flex-[1_1_0%] truncate text-xs", quiet)}>
-                    {section.note}
+            // The header names its rows' list in aria-controls while the list is in the page: open, and closing too.
+            const headerFor = (listShown: boolean) => {
+              const headerButton = (
+                <button
+                  key={0}
+                  ref={controlRef(key)}
+                  type="button"
+                  data-ouro-control="conversation-list"
+                  data-ouro-part="section"
+                  aria-expanded={open}
+                  aria-controls={listShown ? groupId : undefined}
+                  tabIndex={key === tabStop ? 0 : -1}
+                  onClick={() => toggle(section, !open)}
+                  onKeyDown={(event) => {
+                    if (reorderable && event.altKey && (event.key === "ArrowUp" || event.key === "ArrowDown") && !event.defaultPrevented) nudge(event, section.id);
+                    else if ((event.key === "ArrowRight" && !open) || (event.key === "ArrowLeft" && open)) {
+                      event.preventDefault();
+                      toggle(section, !open);
+                    } else move(event, key);
+                  }}
+                  onFocus={() => setActive(key)}
+                  {...(reorderable ? { ...headerDrag, "data-ouro-reorder": section.id } : undefined)}
+                  className={cn(controlClass, hoverEdge, headerClass, withMore && "[-webkit-touch-callout:none]", reorderable && withMore ? "pe-[5.5rem]" : (reorderable || withMore) && "pe-ouro-9")}
+                >
+                  <Chevron open={open} />
+                  <span data-ouro-conversation-section-title="" className="min-w-0 truncate font-semibold">
+                    {section.title}
                   </span>
-                )}
-                {!open && rows.some((item) => item.unread) && (
-                  <span className="ms-auto flex shrink-0 items-center">
-                    <UnreadDot data-ouro-conversation-unread="" label={unreadLabel} />
-                  </span>
-                )}
-              </button>
-            );
-            const header = withMore || reorderable ? (
-              <div
-                data-slot="conversation-list-section-header"
-                data-ouro-section-header={reorderable ? section.id : undefined}
-                // Lifted while it is dragged. The line where it would land is in the gap above or below
-                // a header: below by default, where an absolute box with no top sits after the header's button.
-                className={
-                  `group/row relative ${liftedClass} ` +
-                  "after:pointer-events-none after:absolute after:inset-x-0 data-drop:after:h-0.5 data-drop:after:bg-ring forced-colors:after:bg-[Highlight] data-[drop=before]:after:-top-0.5"
-                }
-              >
-                {headerButton}
-                {reorderable && (
-                  <button
-                    {...headerDrag}
-                    ref={gripRef}
-                    type="button"
-                    tabIndex={-1}
-                    data-slot="conversation-list-section-handle"
-                    data-ouro-control="conversation-list"
-                    data-ouro-part="section-handle"
-                    data-ouro-reorder={section.id}
-                    data-ouro-reorder-handle=""
-                    data-grabbed={grabbed?.id === section.id || undefined}
-                    aria-describedby={`${baseId}-reorder`}
-                    onFocus={() => setActive(key)}
-                    onKeyDown={(event) => onHandleKey(event, section.id)}
-                    // Focus the person moves elsewhere drops a picked-up section where it is.
-                    onBlur={() => grabbedRef.current !== null && drop(grabbedRef.current.id, grabbedRef.current.original)}
-                    className={cn(
-                      "press absolute box-border flex h-ouro-5 w-ouro-7 cursor-grab touch-none items-center justify-center rounded-(--ouro-row-radius,var(--radius-ouro-md)) border-0 bg-transparent p-0 text-muted-foreground top-1/2 -translate-y-1/2",
-                      withMore ? "end-[2.75rem]" : "end-3",
-                      "[-webkit-tap-highlight-color:transparent] outline-ring outline-offset-0 focus-visible:outline-2 focus-visible:outline-solid",
-                      "transition-opacity duration-(--ouro-duration-fast) ease-[ease] pointer-fine:opacity-0 pointer-fine:group-hover/row:opacity-100 pointer-fine:group-focus-within/row:opacity-100",
-                      "pointer-fine:hover:bg-[color:var(--ouro-row-pressed,var(--muted))] data-grabbed:bg-accent data-grabbed:text-accent-foreground",
-                    )}
-                  >
-                    <TouchTarget fine />
-                    <svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16" fill="currentColor">
-                      <circle cx="6" cy="4" r="1.2" />
-                      <circle cx="10" cy="4" r="1.2" />
-                      <circle cx="6" cy="8" r="1.2" />
-                      <circle cx="10" cy="8" r="1.2" />
-                      <circle cx="6" cy="12" r="1.2" />
-                      <circle cx="10" cy="12" r="1.2" />
-                    </svg>
-                    <span data-slot="conversation-list-section-handle-label" className="sr-only">{`${reorderLabel} ${section.title}`}</span>
-                  </button>
-                )}
-                {withMore && <MoreButton rowKey={key} name={section.title} moreLabel={moreLabel} onMore={onMore} className="top-1/2 -translate-y-1/2" />}
-              </div>
-            ) : (
-              headerButton
-            );
+                  {shown(section.note) && (
+                    <span data-ouro-conversation-section-note="" className={cn("min-w-0 max-w-max flex-[1_1_0%] truncate text-xs", quiet)}>
+                      {section.note}
+                    </span>
+                  )}
+                  {!open && rows.some((item) => item.unread) && (
+                    <span className="ms-auto flex shrink-0 items-center">
+                      <UnreadDot data-ouro-conversation-unread="" label={unreadLabel} />
+                    </span>
+                  )}
+                </button>
+              );
+              return withMore || reorderable ? (
+                <div
+                  key={0}
+                  data-slot="conversation-list-section-header"
+                  data-ouro-section-header={reorderable ? section.id : undefined}
+                  // Lifted while it is dragged. The line where it would land is in the gap above or below
+                  // a header: below by default, where an absolute box with no top sits after the header's button.
+                  className={
+                    `group/row relative ${liftedClass} ` +
+                    "after:pointer-events-none after:absolute after:inset-x-0 data-drop:after:h-0.5 data-drop:after:bg-ring forced-colors:after:bg-[Highlight] data-[drop=before]:after:-top-0.5"
+                  }
+                >
+                  {headerButton}
+                  {reorderable && (
+                    <button
+                      {...headerDrag}
+                      ref={gripRef}
+                      type="button"
+                      tabIndex={-1}
+                      data-slot="conversation-list-section-handle"
+                      data-ouro-control="conversation-list"
+                      data-ouro-part="section-handle"
+                      data-ouro-reorder={section.id}
+                      data-ouro-reorder-handle=""
+                      data-grabbed={grabbed?.id === section.id || undefined}
+                      aria-describedby={`${baseId}-reorder`}
+                      onFocus={() => setActive(key)}
+                      onKeyDown={(event) => onHandleKey(event, section.id)}
+                      // Focus the person moves elsewhere drops a picked-up section where it is.
+                      onBlur={() => grabbedRef.current !== null && drop(grabbedRef.current.id, grabbedRef.current.original)}
+                      className={cn(
+                        "press absolute box-border flex h-ouro-5 w-ouro-7 cursor-grab touch-none items-center justify-center rounded-(--ouro-row-radius,var(--radius-ouro-md)) border-0 bg-transparent p-0 text-muted-foreground top-1/2 -translate-y-1/2",
+                        withMore ? "end-[2.75rem]" : "end-3",
+                        "[-webkit-tap-highlight-color:transparent] outline-ring outline-offset-0 focus-visible:outline-2 focus-visible:outline-solid",
+                        "transition-opacity duration-(--ouro-duration-fast) ease-[ease] pointer-fine:opacity-0 pointer-fine:group-hover/row:opacity-100 pointer-fine:group-focus-within/row:opacity-100",
+                        "pointer-fine:hover:bg-[color:var(--ouro-row-pressed,var(--muted))] data-grabbed:bg-accent data-grabbed:text-accent-foreground",
+                      )}
+                    >
+                      <TouchTarget fine />
+                      <svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16" fill="currentColor">
+                        <circle cx="6" cy="4" r="1.2" />
+                        <circle cx="10" cy="4" r="1.2" />
+                        <circle cx="6" cy="8" r="1.2" />
+                        <circle cx="10" cy="8" r="1.2" />
+                        <circle cx="6" cy="12" r="1.2" />
+                        <circle cx="10" cy="12" r="1.2" />
+                      </svg>
+                      <span data-slot="conversation-list-section-handle-label" className="sr-only">{`${reorderLabel} ${section.title}`}</span>
+                    </button>
+                  )}
+                  {withMore && <MoreButton rowKey={key} name={section.title} moreLabel={moreLabel} onMore={onMore} className="top-1/2 -translate-y-1/2" />}
+                </div>
+              ) : (
+                headerButton
+              );
+            };
             return (
               <li
                 key={key}
@@ -1644,17 +1989,26 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
                 aria-setsize={windowed ? outer : undefined}
                 className={windowed ? "m-0 p-0" : "m-0 p-0 not-first:mt-2"}
               >
-                {!windowed ? header : rendered(key) && <div {...slot(key)}>{header}</div>}
-                {open &&
+                {windowed && rendered(key) && <div {...slot(key)}>{headerFor(open)}</div>}
+                {windowed ? (
+                  open &&
                   // Stryker disable next-line ConditionalExpression,EqualityOperator: an empty <div> and an empty <ul> differ only for assistive tech, which the accessibility-tree test covers for open sections with rows outside the window
                   (shownRows.length > 0 ? (
-                    <ul id={groupId} aria-label={section.title} className={windowed ? "m-0 list-none p-0" : cn(listClass, "mt-(--ouro-gap-min)")}>
+                    <ul id={groupId} aria-label={section.title} className="m-0 list-none p-0">
                       {shownRows}
                     </ul>
                   ) : (
                     // The section's rows are all outside the window: no list, so none reads as empty, but the header's aria-controls still finds this.
                     <div id={groupId} />
-                  ))}
+                  ))
+                ) : (
+                  // The rows stay mounted so the section's height eases to and from its rows instead of snapping the whole list.
+                  <CssPanel open={open} onFound={() => toggle(section, true)} before={headerFor}>
+                    <ul id={groupId} data-slot="conversation-list-section-rows" aria-label={section.title} className={cn(listClass, "mt-(--conversation-list-gap)")} style={listGap}>
+                      {shownRows}
+                    </ul>
+                  </CssPanel>
+                )}
               </li>
             );
           })}

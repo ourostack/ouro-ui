@@ -24,6 +24,7 @@ import { floatingPositionMethod } from "@/registry/ouro/lib/ouro/floating";
 import { PortalScope, usePortalContainer } from "@/registry/ouro/lib/ouro/portal-container";
 import { visibleAnimation } from "@/registry/ouro/lib/ouro/visible-animation";
 import { useKeyboardScrollable } from "@/registry/ouro/lib/ouro/use-keyboard-scrollable";
+import { scrollThumbsRef } from "@/registry/ouro/lib/ouro/scroll-thumb";
 import {
   chipClass,
   chipRemoveClass,
@@ -417,6 +418,8 @@ interface ControlProps {
 
 /** Field's messages and root name Combobox. */
 const owner = { name: "Combobox", data: "combobox" };
+// What Base UI gives a combobox trigger that a button opening the phone sheet must not have.
+const sheetButton = { role: undefined, "aria-required": undefined, "aria-readonly": undefined, "aria-controls": undefined };
 /** Marks the hidden input Base UI submits a picked value with. */
 const markInput = controlRef("combobox", "hidden-input");
 
@@ -499,6 +502,7 @@ const ChevronIcon = () => (
  * keyboard does not cover the list until people tap the search (as Base UI does for touch).
  * In a right-to-left page (`dir="rtl"` on `<html>`) the arrow keys move between chips from the right: ArrowRight goes from the input to the last chip.
  * There, End also scrolls long typed text to its end, on the left.
+ * Escape over a closed list keeps what is picked and reaches the popover or dialog around the field, which closes; with nothing picked it clears the typed text.
  *
  * Use `Select` instead for a short list people don't need to search, and `TextField` for
  * free text with no suggestions.
@@ -516,7 +520,10 @@ const ChevronIcon = () => (
  * @claim "With `multiple` and `allowCustomValue`" registry/ouro/components/ouro/combobox/combobox.test.tsx verify:testExists(registry/ouro/components/ouro/combobox/combobox.test.tsx::Combobox multiple allowCustomValue > makes a chip at each comma, and a pasted list becomes a chip per entry)
  * @claim "With `multiple` and `allowCustomValue`" registry/ouro/components/ouro/combobox/combobox.test.tsx verify:testExists(registry/ouro/components/ouro/combobox/combobox.test.tsx::Combobox multiple allowCustomValue > picks the item that typed text matches ignoring case, so no duplicate chip appears)
  * @claim "On a phone (below 640px with" registry/ouro/components/ouro/combobox/combobox.touch.test.tsx verify:testExists(registry/ouro/components/ouro/combobox/combobox.touch.test.tsx::Combobox on a phone > is a button in the field that opens a sheet titled with the label)
+ * @claim "On a phone (below 640px with" registry/ouro/components/ouro/combobox/combobox.touch.test.tsx verify:testExists(registry/ouro/components/ouro/combobox/combobox.touch.test.tsx::Combobox on a phone > reads as a button that opens a dialog, required too, when multiple is %s)
  * @claim "In a right-to-left page" registry/ouro/components/ouro/combobox/combobox.test.tsx verify:testExists(registry/ouro/components/ouro/combobox/combobox.test.tsx::Combobox multiple > moves between its chips with the arrow keys of a right-to-left page, where the last chip sits right of the input)
+ * @claim "Escape over a closed list keeps what is picked" registry/ouro/components/ouro/combobox/combobox.test.tsx verify:testExists(registry/ouro/components/ouro/combobox/combobox.test.tsx::Combobox in a Dialog > keeps its pick on Escape over a closed list, and the dialog around it closes)
+ * @claim "with nothing picked it clears the typed text" registry/ouro/components/ouro/combobox/combobox.test.tsx verify:testExists(registry/ouro/components/ouro/combobox/combobox.test.tsx::Combobox in a Dialog > clears what was typed on Escape over a closed list when nothing is picked)
  * @claim "There, End also scrolls long" registry/ouro/components/ouro/combobox/combobox.test.tsx verify:testExists(registry/ouro/components/ouro/combobox/combobox.test.tsx::Combobox allowCustomValue > shows the end of long text on End in a right-to-left page, where the end is on the left)
  * @claim "On a phone (below 640px with" registry/ouro/components/ouro/combobox/combobox.touch.test.tsx verify:testExists(registry/ouro/components/ouro/combobox/combobox.touch.test.tsx::Combobox on a phone > clears a single pick with a clear button beside the field, by tap or from the keyboard)
  */
@@ -599,7 +606,7 @@ export function Combobox(props: ComboboxProps): JSX.Element {
   const custom = allowCustomValue && !multiple;
   // Stryker disable next-line BooleanLiteral: only a phone's custom field, never focused, differs, and mutation's Chromium project cannot be a phone; combobox.custom-unfocused.touch.test.tsx holds it.
   const [typing, setTyping] = useState(false);
-  const sheet = useLatchedSheet(phone, custom && typing).asSheet;
+  const sheet = useLatchedSheet(phone, custom && typing, true).asSheet;
   const customProps = props.allowCustomValue && !props.multiple ? props : undefined;
   const resetCustom = customProps && customProps.value === undefined ? () => {
     const next = customProps.defaultValue ?? "";
@@ -690,13 +697,15 @@ export function Combobox(props: ComboboxProps): JSX.Element {
 /**
  * The input's press and key handlers: the page hold's, with the app's `onInputKeyDown` ahead of
  * it. Base UI merges handlers so the last runs first; a key the app prevents skips the rest, the
- * page hold's and Base UI's own.
+ * page hold's and Base UI's own. `keepsPick` says whether Escape should leave the value alone:
+ * Base UI's Escape over a closed list clears a committed pick and stops the key there, so the
+ * popover or dialog around the field stays open.
  */
-function inputHandlers(onInputKeyDown: ((event: KeyboardEvent<HTMLInputElement>) => void) | undefined) {
+function inputHandlers(onInputKeyDown: ((event: KeyboardEvent<HTMLInputElement>) => void) | undefined, keepsPick?: () => boolean) {
   return mergeProps<"input">(holdPageAtPress.listInput, {
     onKeyDown: (event) => {
       onInputKeyDown?.(event);
-      if (event.defaultPrevented) event.preventBaseUIHandler();
+      if (event.defaultPrevented || (event.key === "Escape" && keepsPick?.())) event.preventBaseUIHandler();
     },
   });
 }
@@ -763,7 +772,7 @@ function ListBody({
               ref={visibleAnimation}
               viewBox="0 0 24 24"
               fill="none"
-              className="size-ouro-4 animate-[ouro-spin_0.8s_linear_infinite] motion-reduce:animate-[ouro-pulse_1.6s_ease-in-out_infinite]"
+              className="size-ouro-4 animate-[ouro-spin_0.8s_linear_infinite] motion-reduce:animate-none"
             >
               <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="2.5" opacity="0.25" />
               <path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
@@ -773,7 +782,7 @@ function ListBody({
         )}
       </BaseCombobox.Status>
       <BaseCombobox.Empty className={emptyClass}>{!loading && showEmpty && (empty ?? emptyLabel)}</BaseCombobox.Empty>
-      <BaseCombobox.List className={className}>{renderItem}</BaseCombobox.List>
+      <BaseCombobox.List ref={scrollThumbsRef} className={className}>{renderItem}</BaseCombobox.List>
     </>
   );
 }
@@ -811,6 +820,19 @@ function KeepPageExposed({ input, list }: { input: RefObject<HTMLElement | null>
 }
 
 /** The popup under (or over) the input, on wider screens and with a mouse. */
+let sideOffsetKey: string | undefined;
+let sideOffsetPx = 0;
+/** Half a rem, the popup's gap from the field, read again only when the page's density, classes, inline text size or window width (where the type step follows it) change. */
+function comboboxSideOffset(): number {
+  const html = document.documentElement;
+  const key = `${html.className}|${html.getAttribute("data-density")}|${html.style.fontSize}|${innerWidth}`;
+  if (key !== sideOffsetKey) {
+    sideOffsetKey = key;
+    sideOffsetPx = parseFloat(getComputedStyle(html).fontSize) / 2;
+  }
+  return sideOffsetPx;
+}
+
 function Popup({ input, loading, children }: { input: RefObject<HTMLElement | null>; loading: boolean | undefined; children: ReactNode }): JSX.Element {
   const portal = usePortalContainer("Combobox", true);
   const list = useRef<HTMLDivElement>(null);
@@ -821,7 +843,7 @@ function Popup({ input, loading, children }: { input: RefObject<HTMLElement | nu
     <BaseCombobox.Portal {...portal} data-ouro="combobox-portal" className="relative isolate z-[calc(var(--ouro-layer)+1000)]">
       <PortalScope>
         <KeepPageExposed input={input} list={list} />
-        <BaseCombobox.Positioner ref={positionerRef} sideOffset={() => parseFloat(getComputedStyle(document.documentElement).fontSize) / 2} positionMethod={floatingPositionMethod} className="outline-none">
+        <BaseCombobox.Positioner ref={positionerRef} sideOffset={comboboxSideOffset} positionMethod={floatingPositionMethod} className="outline-none">
           <BaseCombobox.Popup data-ouro="combobox-popup" aria-busy={loading || undefined} className={popupClass}>
             {children}
           </BaseCombobox.Popup>
@@ -942,8 +964,10 @@ function ComboboxControl(props: ControlProps): JSX.Element {
   const { label, items, multiple, value, defaultValue, onValueChange, onInputChange, placeholder, required, loading } = props;
   const { loadingLabel, emptyLabel, empty, clearLabel, clearSearchLabel, selectedLabel, doneLabel, closeLabel, removeLabel, customValueLabel, custom, tokens, inputRef, phone, searchPlaceholder } = props;
   const [open, setOpen] = useState(false);
-  // A field opened as the popup while the sheet's code was on its way stays the popup until it closes.
-  const latched = useLatchedSheet(phone, open);
+  const [focused, setFocused] = useState(false);
+  // A field opened or focused as the popup while the sheet's code was on its way stays the popup until it closes and loses focus,
+  // so the code arriving never replaces the input under a person's focus; typing is input, so it never waits for the code.
+  const latched = useLatchedSheet(phone, open || focused, true);
   const sheet = latched.asSheet;
   const SheetFrame = latched.sheet?.SheetFrame;
   const { autoHighlight, onInputKeyDown, readOnly, inputValue, resultsFor, disabled } = props;
@@ -1018,21 +1042,42 @@ function ComboboxControl(props: ControlProps): JSX.Element {
   const fieldSelectionClearRef = useRef<HTMLButtonElement>(null);
   // Stryker disable next-line BooleanLiteral: every pointer press on a clear action sets this before the click reads it
   const searchFocusedBeforeClear = useRef(false);
+  // Stryker disable next-line BooleanLiteral: a pointer press on the input resets this before any mousedown it ends in, so the starting value never decides the guard
+  const dismissedSincePress = useRef(false);
   const setInputRef = useMergedRef(inputRef, resetInputRef);
   // React calls a ref callback that returns a cleanup only with the element, and the sheet's search always sits in its content.
   const markSheetSearch = useCallback((element: HTMLDivElement) => {
     const scroller = element.closest<HTMLElement>("[data-ouro-sheet-content]")!;
+    const footer = scroller.closest('[data-ouro="sheet"]')!.querySelector<HTMLElement>('[data-slot="sheet-footer"]');
+    const forced = matchMedia("(forced-colors: active)");
     const update = () => {
       scroller.style.scrollPaddingTop = `calc(${element.getBoundingClientRect().height}px + var(--ouro-gap-min))`;
+      if (footer) {
+        footer.style.borderTopColor = scroller.scrollHeight > scroller.clientHeight ? "var(--border)" : forced.matches ? "Canvas" : "transparent";
+      }
     };
     const observer = new ResizeObserver(update);
+    const mutations = new MutationObserver(update);
+    scroller.style.paddingTop = "0px";
+    observer.observe(element);
+    if (footer) {
+      scroller.style.scrollPaddingBottom = "var(--ouro-gap-min)";
+      scroller.style.paddingBottom = "max(calc(var(--spacing) * 5), var(--ouro-gap-min))";
+      footer.style.borderTopWidth = "1px";
+      footer.style.borderTopStyle = "solid";
+      mutations.observe(scroller, { childList: true, attributes: true, attributeFilter: ["hidden"], subtree: true });
+      forced.addEventListener("change", update);
+    }
     // Stryker disable next-line CallExpression: the observer reports the element's size as soon as it is observed
     update();
-    observer.observe(element);
-    // Stryker disable next-line BlockStatement: the observer and the scroll padding go with the unmounted list, so undoing them is unobservable
+    // Stryker disable next-line BlockStatement: the observers, listener and scroll padding go with the unmounted sheet, so undoing them is unobservable
     return () => {
       // Stryker disable next-line CallExpression: the observer goes with the unmounted list
       observer.disconnect();
+      // Stryker disable next-line CallExpression: the observer goes with the unmounted list
+      mutations.disconnect();
+      // Stryker disable next-line CallExpression,StringLiteral: the listener goes with the unmounted sheet
+      forced.removeEventListener("change", update);
       // Stryker disable next-line CallExpression,StringLiteral: the scroll padding goes with the unmounted list
       scroller.style.removeProperty("scroll-padding-top");
     };
@@ -1293,9 +1338,14 @@ function ComboboxControl(props: ControlProps): JSX.Element {
   const input = (className: string, extra: { "aria-label"?: string } = {}) => (
     <BaseCombobox.Input
       {...extra}
-      {...inputHandlers(tokenHandlers.onKeyDown)}
+      {...inputHandlers(tokenHandlers.onKeyDown, () => !open && (Array.isArray(baseValue) ? baseValue.length > 0 : baseValue !== null))}
       onPaste={tokenHandlers.onPaste}
-      onBlur={() => setPending(null)}
+      onPointerDownCapture={() => { dismissedSincePress.current = false; }}
+      onFocus={() => setFocused(true)}
+      onBlur={() => {
+        setFocused(false);
+        setPending(null);
+      }}
       readOnly={readOnly}
       ref={setInputRef}
       data-ouro-control="combobox"
@@ -1354,6 +1404,13 @@ function ComboboxControl(props: ControlProps): JSX.Element {
           // Stryker disable next-line OptionalChaining: outside a sheet the input is mounted, so its ref is never empty
           resetInputRef.current?.focus();
         }
+        // A touch press ends in a compatibility mousedown with no pointerdown of its own; one arriving after Escape must not reopen the list.
+        // No `next` test: input-press only opens. No event type test: Base UI's click handling for it is mousedown-only. No pointer type test: a real mouse press has its own pointerdown, which clears the flag first.
+        if (details.reason === "input-press" && dismissedSincePress.current) {
+          // The list is controlled, so leaving it unchanged is enough.
+          return;
+        }
+        dismissedSincePress.current = !next;
         // An inline trigger closes Base UI's always-open list; its own click opens our sheet.
         if (!sheet || details.reason !== "trigger-press") changeOpen(next);
       }}
@@ -1385,6 +1442,10 @@ function ComboboxControl(props: ControlProps): JSX.Element {
             className={multiple ? sheetChipsTriggerClass : triggerClass}
             // With an inline list there is no Base UI popup for the trigger to open: it opens the sheet.
             onClick={() => setOpen(true)}
+            // A button that opens the sheet's dialog. Base UI, finding no input outside a popup, makes it a combobox that
+            // controls its own popup, which the sheet replaces: the role, the attributes only a combobox takes and the
+            // popup it names go. The sheet's search box carries aria-required.
+            render={(trigger) => <button {...trigger} {...sheetButton} />}
           >
             <BaseCombobox.Value placeholder={placeholder}>
               {(picked: Option | Option[] | null) => {
@@ -1468,7 +1529,10 @@ function ComboboxControl(props: ControlProps): JSX.Element {
                   {(picked: Option[]) => (
                     <>
                       {picked.map(renderChip)}
-                      <div data-slot="combobox-input-row" className="flex min-w-48 flex-1 items-center">
+                      {/* A 12rem basis, so a short search wraps below the chips rather than squeezing beside them, and no
+                          minimum width, so on its own line it narrows to the field's: a round corner's inset leaves less than
+                          12rem in a narrow field. */}
+                      <div data-slot="combobox-input-row" className="flex min-w-0 flex-1 basis-48 items-center">
                         {input(chipsInputClass)}
                         <span data-slot="combobox-end" className={endSlotClass}>
                           {!readOnly && currentText !== "" && (

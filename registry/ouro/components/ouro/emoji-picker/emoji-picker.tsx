@@ -3,6 +3,7 @@
 import {
   cloneElement,
   memo,
+  useCallback,
   useEffect,
   useId,
   useLayoutEffect,
@@ -28,6 +29,7 @@ import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import { useSheetPresentation } from "@/registry/ouro/lib/ouro/use-sheet-presentation";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Popover, type PopoverAlign, type PopoverPresentation, type PopoverSide } from "@/registry/ouro/components/ouro/popover/popover";
+import { useLatchedSheet } from "@/registry/ouro/components/ouro/sheet/sheet-loader";
 import { TextField } from "@/registry/ouro/components/ouro/text-field/text-field";
 import { Emoji, type EmojiCatalogue, type EmojiItem } from "@/registry/ouro/components/ouro/emoji/emoji";
 import { catalogueIndex, emojiToken } from "@/registry/ouro/components/ouro/emoji/emoji-styles";
@@ -357,10 +359,13 @@ const controlFix = "<EmojiPicker open={open} onOpenChange={setOpen} anchor={butt
  * A closed picker makes nothing from its emoji, so one in each conversation's reply box costs
  * next to nothing to mount; the first to open makes what it shows from a catalogue, once for every
  * picker given that catalogue.
+ * For a reaction, pass the message as `anchor`, not the button that opens the picker: the picker then stays clear of
+ * the message, so the person sees what they react to, and focus still returns to the button on close.
  *
  * Use `ReactionBar` instead to show a message's reactions and its few quick ones, with an
  * EmojiPicker beside it for the rest. Use `Command` instead for a searchable list of actions.
  *
+ * @claim "the picker then stays clear of" registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx verify:testExists(registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx::EmojiPicker surfaces > stays clear of a message it is anchored to in a %s window (%s×%s) at the %s)
  * @claim "A closed picker makes nothing from its" registry/ouro/components/ouro/emoji-picker/emoji-picker.catalogue.test.tsx verify:testExists(registry/ouro/components/ouro/emoji-picker/emoji-picker.catalogue.test.tsx::EmojiPicker with a catalogue > reads none of its catalogue while closed, and builds what it shows once per catalogue as pickers open)
  * @group Chat
  * @see https://ui.ouroboros.bot/docs/emoji-picker
@@ -491,8 +496,9 @@ export function EmojiPicker(props: EmojiPickerProps): JSX.Element {
   };
 
 
-  // A presentation that is not one of Popover's is a popover there, and is no sheet here either.
-  const asSheet = useSheetPresentation(presentation);
+  // A presentation that is not one of Popover's is a popover there, and is no sheet here either. Until the sheet's code is
+  // here, Popover draws its wide form, and keeps it while open: the panel follows the form Popover draws.
+  const { asSheet } = useLatchedSheet(useSheetPresentation(presentation), isOpenNow);
 
   const triggerRef = useRef<HTMLElement>(null);
   // A Server Component's trigger can arrive as a lazy wrapper; resolve it before cloning.
@@ -751,6 +757,7 @@ const glyphOf = (item: EmojiPickerEmoji, tone: EmojiSkinTone, render: GlyphRende
 const Cell = memo(function Cell({ item, tone, render, index, active, quick, priority }: { item: EmojiPickerEmoji; tone: EmojiSkinTone; render: GlyphRender | undefined; index: number; active: boolean; quick: boolean; priority: GlyphPriority }) {
   return (
     <button
+      data-slot="emoji-picker-cell"
       type="button"
       tabIndex={active ? 0 : -1}
       aria-label={item.name}
@@ -864,6 +871,7 @@ function ToneChoice({ tone, setTone, labels, glyph, buttonRef, onDone }: { tone:
   useEffect(() => group.current!.querySelector<HTMLElement>('[aria-checked="true"]')!.focus(), []);
   return (
     <div
+      data-slot="emoji-picker-tone-choice"
       className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-1 pointer-coarse:max-[359px]:-mx-5"
       // Safari does not focus a pressed button; keep focus in the group until its click lands.
       onMouseDown={(event) => event.preventDefault()}
@@ -880,6 +888,7 @@ function ToneChoice({ tone, setTone, labels, glyph, buttonRef, onDone }: { tone:
       }}
     >
       <div
+        data-slot="emoji-picker-tone-group"
         ref={group}
         role="radiogroup"
         aria-label={labels.skinToneLabel}
@@ -896,6 +905,7 @@ function ToneChoice({ tone, setTone, labels, glyph, buttonRef, onDone }: { tone:
       >
         {emojiSkinTones.map((option) => (
           <button
+            data-slot="emoji-picker-tone-option"
             key={option}
             type="button"
             role="radio"
@@ -912,13 +922,13 @@ function ToneChoice({ tone, setTone, labels, glyph, buttonRef, onDone }: { tone:
           >
             <span
               aria-hidden="true"
-              data-slot="emoji-tone-ring"
+              data-slot="emoji-picker-tone-ring"
               className={cn("box-border flex size-ouro-9 items-center justify-center rounded-full border-2 border-solid border-transparent", option === tone && "border-primary forced-colors:border-[Highlight]")}
             >
-              <span data-slot="emoji-tone-glyph" className="flex size-ouro-7 items-center justify-center rounded-full dark:bg-muted-foreground">{glyph(option)}</span>
+              <span data-slot="emoji-picker-tone-glyph" className="flex size-ouro-7 items-center justify-center rounded-full dark:bg-muted-foreground">{glyph(option)}</span>
             </span>
             {option === tone && (
-              <svg aria-hidden="true" data-slot="emoji-tone-selected" viewBox="0 0 12 12" className="absolute end-2 bottom-2 size-ouro-3 text-primary forced-colors:text-[Highlight]">
+              <svg aria-hidden="true" data-slot="emoji-picker-tone-selected" viewBox="0 0 12 12" className="absolute end-2 bottom-2 size-ouro-3 text-primary forced-colors:text-[Highlight]">
                 <path d="m3 6 2 2 4-4" fill="none" stroke="var(--popover)" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
                 <path d="m3 6 2 2 4-4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
@@ -932,7 +942,7 @@ function ToneChoice({ tone, setTone, labels, glyph, buttonRef, onDone }: { tone:
 }
 
 /**
- * The categories' or results' grids, each labelled by its heading, which stays at the top as its emoji scroll.
+ * The categories' or results' grids, each labelled by its heading above its emoji as the grid scrolls.
  * Every image is fetched as the picker opens: the first eight rows' (about what shows first) at high priority, the rest at low, in order.
  * While the browser asks to save data, the rest wait until they near the screen.
  *
@@ -940,7 +950,27 @@ function ToneChoice({ tone, setTone, labels, glyph, buttonRef, onDone }: { tone:
  * @claim "Every image is fetched as the picker" registry/ouro/components/ouro/emoji-picker/emoji-picker.catalogue.test.tsx verify:testExists(registry/ouro/components/ouro/emoji-picker/emoji-picker.catalogue.test.tsx::EmojiPicker with a catalogue > fetches every image as it opens, the quick row and the grid's first eight rows first, then the rest in order)
  * @claim "each labelled by its heading" registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx verify:testExists(registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx::EmojiPicker content > shows the quick row, the frequently used emoji and every category, each emoji named for screen readers)
  */
-function Grids({ id, sections, rows, tone, render, active, sectionRefs, saving }: { id: string; sections: readonly Section[]; rows: readonly Row[]; tone: EmojiSkinTone; render: GlyphRender | undefined; active: number; sectionRefs: RefObject<(HTMLElement | null)[]>; saving: boolean }) {
+function Grids({ id, sections, rows, tone, render, active, sectionRefs, saving, onMeasureHeadings }: { id: string; sections: readonly Section[]; rows: readonly Row[]; tone: EmojiSkinTone; render: GlyphRender | undefined; active: number; sectionRefs: RefObject<(HTMLElement | null)[]>; saving: boolean; onMeasureHeadings: ((heights: { total: number; maximum: number }) => void) | undefined }) {
+  // Stryker disable next-line ArrayDeclaration: every rendered heading's ref overwrites its slot before the effect reads it, so the initial contents never show
+  const headingRefs = useRef<(HTMLDivElement | null)[]>([]);
+  useLayoutEffect(() => {
+    if (!onMeasureHeadings) return;
+    // Measure only committed grids, not the parent's measuring cell or empty result.
+    const headings = headingRefs.current.slice(0, sections.length).map((heading) => heading!);
+    const measure = () => {
+      // Bounding rectangles follow the opening popover's scale; computed heights do not.
+      const heights = headings.map((heading) => {
+        const style = getComputedStyle(heading);
+        const extra = style.boxSizing === "border-box" ? 0 : parseFloat(style.paddingTop) + parseFloat(style.paddingBottom) + parseFloat(style.borderTopWidth) + parseFloat(style.borderBottomWidth);
+        return parseFloat(style.height) + extra;
+      });
+      onMeasureHeadings({ total: heights.reduce((sum, height) => sum + height, 0), maximum: Math.max(0, ...heights) });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    for (const heading of headings) observer.observe(heading, { box: "border-box" });
+    return () => observer.disconnect();
+  }, [onMeasureHeadings, sections]);
   return sections.map((section, index) => (
     <div
       key={index}
@@ -948,16 +978,16 @@ function Grids({ id, sections, rows, tone, render, active, sectionRefs, saving }
         sectionRefs.current[index] = element;
       }}
     >
-      <div id={`${id}-s${index}`} className={headingClass}>
+      <div data-slot="emoji-picker-heading" id={`${id}-s${index}`} className={headingClass} ref={(element) => { headingRefs.current[index] = element; }}>
         {section.label}
       </div>
-      <div role="grid" aria-labelledby={`${id}-s${index}`} className="grid">
+      <div data-slot="emoji-picker-grid" role="grid" aria-labelledby={`${id}-s${index}`} className="grid">
         {rows
           .filter((row) => row.section === index)
           .map((row) => (
-            <div role="row" key={row.start} className={gridClass}>
+            <div data-slot="emoji-picker-row" role="row" key={row.start} className={gridClass}>
               {section.items.slice(row.start - section.start, row.start - section.start + row.length).map((item, offset) => (
-                <div role="gridcell" key={offset} className="flex justify-center">
+                <div data-slot="emoji-picker-gridcell" role="gridcell" key={offset} className="flex justify-center">
                   <Cell item={item} tone={tone} render={render} index={row.start + offset} active={row.start + offset === active} quick={false} priority={row.start + offset < FIRST_CELLS ? "high" : saving ? "saved" : "low"} />
                 </div>
               ))}
@@ -1013,7 +1043,7 @@ function useCategoryScroll(scrollerRef: RefObject<HTMLDivElement | null>, sectio
     setInView(index);
     scrollerRef.current!.scrollTop = sectionRefs.current[index]!.offsetTop;
     jumpedTo.current = scrollerRef.current!.scrollTop;
-    // The cell sits just under its sticky heading, which its scroll margin clears, so focus does not scroll.
+    // The heading stays above the first cell, and the cell's scroll margin keeps it clear.
     focusFirst(index);
   };
   return { categoryActive, setCategoryActive, inView, onScroll, jumpTo };
@@ -1075,6 +1105,7 @@ function QuickRow({ quick, tone, render, label, onChoose }: { quick: readonly Em
   const [quickActive, setQuickActive] = useState(0);
   return (
     <div
+      data-slot="emoji-picker-quick"
       role="toolbar"
       aria-label={label}
       className={quickClass}
@@ -1093,10 +1124,26 @@ function QuickRow({ quick, tone, render, label, onChoose }: { quick: readonly Em
 
 /** The category bar: a toolbar with a button per category, one Tab stop, marking the one in view. */
 function CategoryBar({ sections, label, active, inView, setActive, onJump }: { sections: readonly Section[]; label: string; active: number; inView: number; setActive: (index: number) => void; onJump: (index: number) => void }) {
+  // The bar rests at the opacity --ouro-emoji-bar-rest names, and shows in full under a mouse or with focus inside. Drawn inline, so the
+  // states add no CSS to the page.
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
   return (
-    <div role="toolbar" aria-label={label} className={barClass} onKeyDown={(event) => onRowKey(event, sections.length, active, setActive)}>
+    <div
+      data-slot="emoji-picker-categories"
+      role="toolbar"
+      aria-label={label}
+      className={barClass}
+      style={{ opacity: hovered || focused ? 1 : "var(--ouro-emoji-bar-rest, 1)" }}
+      onPointerEnter={(event) => setHovered(event.pointerType === "mouse")}
+      onPointerLeave={() => setHovered(false)}
+      onFocus={() => setFocused(true)}
+      onBlur={(event) => setFocused(event.currentTarget.contains(event.relatedTarget as Node | null))}
+      onKeyDown={(event) => onRowKey(event, sections.length, active, setActive)}
+    >
       {sections.map((section, index) => (
         <button
+          data-slot="emoji-picker-category"
           key={index}
           type="button"
           aria-label={section.label}
@@ -1107,7 +1154,7 @@ function CategoryBar({ sections, label, active, inView, setActive, onJump }: { s
           className={barButtonClass}
           onClick={() => onJump(index)}
         >
-          <span aria-hidden="true" className="flex items-center justify-center">
+          <span data-slot="emoji-picker-category-icon" aria-hidden="true" className="flex items-center justify-center">
             {section.icon}
           </span>
         </button>
@@ -1196,33 +1243,15 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
     // Stryker disable next-line ArrowFunction: the observer is torn down with the panel; a leftover observer only re-measures detached nodes
     return () => observer.disconnect();
   }, [columns, sections, quick]);
+  const onMeasureHeadings = useCallback((next: { total: number; maximum: number }) => {
+    setHeadingHeights((previous) => previous?.total === next.total && previous.maximum === next.maximum ? previous : next);
+  },
+  // Stryker disable next-line ArrayDeclaration: replacing the empty dependencies with a constant string still keeps the callback stable across renders.
+  []);
   useLayoutEffect(() => {
-    // Stryker disable next-line ConditionalExpression: with no columns measured yet the heading heights are measured again once they are
-    if (searching || columns === undefined) return;
-    const headings = sectionRefs.current.slice(0, sections.length).map((section) => section!.firstElementChild!);
-    const measure = () => {
-      // Bounding rectangles follow the opening popover's scale; computed heights do not.
-      const heights = headings.map((heading) => {
-        const style = getComputedStyle(heading);
-        // Stryker disable next-line ArithmeticOperator: border-box headings add no padding or border, and the picker's headings are border-box
-        const extra = style.boxSizing === "border-box" ? 0 : parseFloat(style.paddingTop) + parseFloat(style.paddingBottom) + parseFloat(style.borderTopWidth) + parseFloat(style.borderBottomWidth);
-        // Stryker disable next-line ArithmeticOperator: border-box headings add no padding or border, and the picker's headings are border-box
-        return parseFloat(style.height) + extra;
-      });
-      // Stryker disable next-line MethodExpression: the maximum only matters when headings differ in height, which the picker's own headings never do
-      const next = { total: heights.reduce((sum, height) => sum + height, 0), maximum: Math.max(0, ...heights) };
-      // Stryker disable next-line ConditionalExpression,EqualityOperator: an unchanged heading total and maximum keeps the same state object; a fresh equal object only re-renders to the same output
-      setHeadingHeights((previous) => previous?.total === next.total && previous.maximum === next.maximum ? previous : next);
-    };
-    // Stryker disable next-line CallExpression: the first measure is repeated by the ResizeObserver's initial callback, so skipping it cannot change the settled heights
-    measure();
-    const observer = new ResizeObserver(measure);
-    for (const heading of headings) observer.observe(heading, { box: "border-box" });
-    return () => observer.disconnect();
-  }, [columns, searching, sections]);
-  useLayoutEffect(() => {
-    if (!asSheet) return;
-    const sheet = scrollerRef.current!.closest<HTMLElement>('[data-ouro="sheet"]')!;
+    const sheet = scrollerRef.current!.closest<HTMLElement>('[data-ouro="sheet"]');
+    // A popover that closes once the sheet's code has come is still the wide form until it is gone: no sheet to fit.
+    if (!asSheet || !sheet) return;
     const content = scrollerRef.current!.closest<HTMLElement>("[data-ouro-sheet-content]")!;
     const measure = () => {
       const max = parseFloat(getComputedStyle(sheet).maxHeight);
@@ -1304,7 +1333,13 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
   // Stryker disable next-line StringLiteral: the measuring cell is only ever invisible, so its class is not asserted
   const measureClass = cn(cellClass, "absolute invisible");
   return (
-    <div data-ouro="emoji-picker" data-ouro-tooltip-boundary="overlay" className={cn(panelClass, asSheet ? "w-full pt-ouro-7" : "w-[22rem] max-w-full", className)} style={{ maxHeight: asSheet ? panelMaxHeight : undefined, "--ouro-emoji-columns": layoutColumns, "--ouro-emoji-content-width": contentWidth === undefined ? "100%" : `${contentWidth}px`, "--ouro-emoji-heading-height": headingHeights ? `${headingHeights.maximum}px` : "calc(6 * var(--spacing))" } as CSSProperties}>
+    <div
+      data-slot="emoji-picker"
+      data-ouro="emoji-picker"
+      data-ouro-tooltip-boundary="overlay"
+      className={cn(panelClass, asSheet ? "w-full pt-ouro-7" : "w-[22rem] max-w-full", className)}
+      style={{ maxHeight: asSheet ? panelMaxHeight : undefined, "--ouro-emoji-columns": layoutColumns, "--ouro-emoji-content-width": contentWidth === undefined ? "100%" : `${contentWidth}px`, "--ouro-emoji-heading-height": headingHeights ? `${headingHeights.maximum}px` : "calc(6 * var(--spacing))" } as CSSProperties}
+    >
       <div data-slot="emoji-picker-header" className="flex min-w-0 shrink-0 items-center gap-(--ouro-gap-min)">
         <TextField
           ref={searchRef}
@@ -1335,6 +1370,7 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
       </div>
       {quick?.length ? <QuickRow quick={quick} tone={tone} render={render} label={labels.quickLabel} onChoose={onChoose} /> : null}
       <div
+        data-slot="emoji-picker-body"
         className={cn(
           bodyClass,
           "[--ouro-emoji-row:var(--ouro-size-10)]",
@@ -1353,13 +1389,14 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
       >
         {barShown &&
           (searching ? (
-            <div aria-hidden="true" inert className={cn(barClass, "invisible")}>
-              <span className={barButtonClass} />
+            <div data-slot="emoji-picker-categories-spacer" aria-hidden="true" inert className={cn(barClass, "invisible")}>
+              <span data-slot="emoji-picker-category-spacer" className={barButtonClass} />
             </div>
           ) : (
             <CategoryBar sections={sections} label={labels.categoriesLabel} active={categoryActive} inView={inView} setActive={setCategoryActive} onJump={jumpTo} />
           ))}
         <div
+          data-slot="emoji-picker-scroller"
           ref={scrollerRef}
           className={cn(scrollerClass, searching && barShown && "absolute inset-0")}
           onScroll={onScroll}
@@ -1384,9 +1421,9 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
           {measuring ? (
             <span ref={measureRef} aria-hidden="true" data-slot="emoji-picker-measure" className={measureClass} />
           ) : total === 0 ? (
-            <p className="m-0 px-1 py-6 text-sm leading-5 text-muted-foreground">{searching ? labels.noResultsLabel : null}</p>
+            <p data-slot="emoji-picker-empty" className="m-0 px-1 py-6 text-sm leading-5 text-muted-foreground">{searching ? labels.noResultsLabel : null}</p>
           ) : (
-            <Grids id={id} sections={sections} rows={rows} tone={tone} render={render} active={active} sectionRefs={sectionRefs} saving={saving} />
+            <Grids id={id} sections={sections} rows={rows} tone={tone} render={render} active={active} sectionRefs={sectionRefs} saving={saving} onMeasureHeadings={searching ? undefined : onMeasureHeadings} />
           )}
         </div>
       </div>

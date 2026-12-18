@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from "react";
+import { Profiler, useRef, useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -99,6 +99,155 @@ const trigger = (host: Element) => host.querySelector<HTMLButtonElement>("button
 const focused = () => document.activeElement as HTMLElement;
 
 describe("EmojiPicker surfaces", () => {
+  it("keeps the largest heading measured when its height changes without changing the total", async () => {
+    let commits = 0;
+    const callbacks = new Map<Element, () => void>();
+    class SilentResizeObserver {
+      constructor(private callback: ResizeObserverCallback) {}
+      observe(target: Element) { callbacks.set(target, () => this.callback([], this as unknown as ResizeObserver)); }
+      unobserve() {}
+      disconnect() {}
+    }
+    vi.stubGlobal("ResizeObserver", SilentResizeObserver);
+    const { host, rerender } = await render(<Profiler id="picker" onRender={() => commits++}>{picker()}</Profiler>);
+    await userEvent.click(trigger(host));
+    await settled();
+    const elements = [...panel()!.querySelectorAll('[role="grid"]')].map((grid) =>
+      document.getElementById(grid.getAttribute("aria-labelledby")!)!,
+    );
+    const measure = callbacks.get(elements[0]!)!;
+    expect(measure).toBeTypeOf("function");
+    const measured = () => panel()!.style.getPropertyValue("--ouro-emoji-heading-height");
+    const setHeights = async (heights: number[]) => {
+      elements.forEach((element, index) => { element.style.height = `${heights[index]}px`; });
+      await act(() => measure());
+    };
+
+    await setHeights([80, 40, 40]);
+    expect(measured()).toBe("80px");
+    await setHeights([60, 60, 40]);
+    expect(measured()).toBe("60px");
+    expect(headings()).toEqual(["Smileys", "People", "Food"]);
+
+    // React renders a component once more before it settles on an unchanged state; repeats after that must not redraw the picker.
+    await act(() => measure());
+    const before = commits;
+    await act(() => measure());
+    expect(measured()).toBe("60px");
+    expect(commits).toBe(before);
+
+    await rerender(<Profiler id="picker" onRender={() => commits++}>{picker()}</Profiler>);
+    expect(callbacks.get(elements[0]!)).toBe(measure);
+    expect(measured()).toBe("60px");
+  });
+
+  it("measures headings on mount without waiting for a resize, counting padding and borders outside a content box", async () => {
+    const observed: { target: Element; callback: ResizeObserverCallback }[] = [];
+    class SilentResizeObserver {
+      constructor(private callback: ResizeObserverCallback) {}
+      observe(target: Element) { observed.push({ target, callback: this.callback }); }
+      unobserve() {}
+      disconnect() {}
+    }
+    vi.stubGlobal("ResizeObserver", SilentResizeObserver);
+    const { host } = await render(picker());
+    await userEvent.click(trigger(host));
+    await settled();
+    const measured = () => panel()!.style.getPropertyValue("--ouro-emoji-heading-height");
+    expect(measured()).toMatch(/^\d+(\.\d+)?px$/);
+    const elements = [...panel()!.querySelectorAll('[role="grid"]')].map((grid) =>
+      document.getElementById(grid.getAttribute("aria-labelledby")!)!,
+    );
+    for (const element of elements) {
+      Object.assign(element.style, { boxSizing: "content-box", height: "20px", paddingTop: "1px", paddingBottom: "2px", borderTopWidth: "4px", borderBottomWidth: "8px", borderStyle: "solid" });
+    }
+    await act(() => observed.find((entry) => entry.target === elements[0])!.callback([], {} as ResizeObserver));
+    expect(measured()).toBe("35px");
+  });
+
+  it.each([
+    [390, "a long unbroken search", "overflow ".repeat(12)],
+    [390, "a search with no match", "ouro-feel-no-matching-result-839271"],
+    [1280, "a long unbroken search", "overflow ".repeat(12)],
+    [1280, "a search with no match", "ouro-feel-no-matching-result-839271"],
+  ])("remeasures returned category headings while choosing a tone at %s px after %s", async (width, _name, query) => {
+    await page.viewport(width, 844);
+    try {
+      await open({ presentation: width === 390 ? "sheet" : "popover" });
+      await userEvent.click(toneButton()!);
+      await userEvent.fill(search(), query);
+      expect(cells()).toHaveLength(0);
+      await userEvent.clear(search());
+      expect(headings()).toEqual(["Smileys", "People", "Food"]);
+      const heading = document.getElementById(panel()!.querySelector('[role="grid"]')!.getAttribute("aria-labelledby")!)!;
+      heading.style.height = "48px";
+      await expect.poll(() => panel()!.style.getPropertyValue("--ouro-emoji-heading-height")).toBe("48px");
+      heading.style.height = "64px";
+      await expect.poll(() => panel()!.style.getPropertyValue("--ouro-emoji-heading-height")).toBe("64px");
+      await userEvent.click(toneButton()!);
+      expect(toneOptions()).toHaveLength(6);
+    } finally {
+      await page.viewport(1280, 800);
+    }
+  });
+
+  const anchorBands = [
+    ["top edge", (width: number) => [8, (width - 240) / 2, width - 248].map((left) => ({ left, top: 8, wide: 240, tall: 100 }))],
+    ["middle", (width: number, height: number) => [8, (width - 240) / 2, width - 248].map((left) => ({ left, top: (height - 100) / 2, wide: 240, tall: 100 }))],
+    [
+      "bottom edge and with no room on any side",
+      (width: number, height: number) => [
+        ...[8, (width - 240) / 2, width - 248].map((left) => ({ left, top: height - 108, wide: 240, tall: 100 })),
+        { left: 16, top: 120, wide: width - 32, tall: height - 240 },
+      ],
+    ],
+  ] as const;
+
+  it.each(
+    ([
+      ["wide", 1440, 912],
+      ["narrow", 390, 800],
+    ] as const).flatMap(([size, width, height]) => anchorBands.map(([band, places]) => [size, width, height, band, places] as const)),
+  )("stays clear of a message it is anchored to in a %s window (%s×%s) at the %s", async (_size, width, height, _band, placesFor) => {
+    function Message({ left, top, width: wide, height: tall }: { left: number; top: number; width: number; height: number }) {
+      const anchor = useRef<HTMLDivElement>(null);
+      const opener = useRef<HTMLButtonElement>(null);
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <div ref={anchor} style={{ position: "fixed", left, top, width: wide, height: tall }}>
+            Message
+            <button ref={opener} onClick={() => setOpen(true)}>React</button>
+          </div>
+          <EmojiPicker label="Add a reaction" categories={categories} presentation="popover" align="end" open={open} onOpenChange={setOpen} anchor={anchor} onSelect={() => {}} />
+        </>
+      );
+    }
+
+    try {
+      await page.viewport(width, height);
+      const places = placesFor(width, height);
+      const first = places[0]!;
+      const view = await render(<Message left={first.left} top={first.top} width={first.wide} height={first.tall} />);
+      const anchor = view.host.querySelector("div")!;
+      const opener = view.host.querySelector("button")!;
+      for (const [index, { left, top, wide, tall }] of places.entries()) {
+        if (index > 0) await view.rerender(<Message left={left} top={top} width={wide} height={tall} />);
+        opener.focus();
+        await userEvent.keyboard("{Enter}");
+        await settled();
+        const a = anchor.getBoundingClientRect();
+        const b = popup()!.getBoundingClientRect();
+        expect(b.right <= a.left || b.left >= a.right || b.bottom <= a.top || b.top >= a.bottom, `${width}x${height}, ${wide}x${tall} message at ${left},${top}: ${JSON.stringify({ a, b })}`).toBe(true);
+        await userEvent.keyboard("{Escape}");
+        await closed();
+        expect(document.activeElement).toBe(opener);
+      }
+    } finally {
+      await page.viewport(1280, 800);
+    }
+  });
+
   it("keeps an empty search result from gaining a one-pixel scrollbar", async () => {
     await open({ categories: [{ label: "People", emoji: people.slice(0, 2) }] });
     await userEvent.fill(search(), "no matching emoji");
@@ -292,6 +441,7 @@ describe("EmojiPicker surfaces", () => {
       };
       await userEvent.hover(tone);
       expect(clearance()).toBeGreaterThanOrEqual(11.9);
+      await userEvent.keyboard("{ArrowDown}");
       await act(async () => tone.focus({ preventScroll: true, focusVisible: true } as FocusOptions));
       expect(tone.matches(":focus-visible")).toBe(true);
       expect(clearance()).toBeGreaterThanOrEqual(11.9);
@@ -310,6 +460,7 @@ describe("EmojiPicker surfaces", () => {
     try {
       await userEvent.click(toneButton()!);
       expect(scrolled()).toEqual([]);
+      await userEvent.keyboard("{ArrowDown}");
       await act(async () => toneButton()!.focus({ preventScroll: true, focusVisible: true } as FocusOptions));
       expect(toneButton()!.matches(":focus-visible")).toBe(true);
       expect(scroll).toHaveBeenCalledWith({ block: "nearest", inline: "nearest", behavior: "instant" });
@@ -365,9 +516,6 @@ describe("EmojiPicker surfaces", () => {
       await open({ categories: many });
       const scroller = cells()[0]!.closest<HTMLElement>(".overflow-y-auto")!;
       expect(getComputedStyle(scroller).backgroundColor).toBe(getComputedStyle(popup()!).backgroundColor);
-      const grid = scroller.querySelector('[role="grid"]')!;
-      const heading = document.getElementById(grid.getAttribute("aria-labelledby")!)!;
-      expect(getComputedStyle(heading).backgroundColor).toBe(getComputedStyle(scroller).backgroundColor);
     } finally {
       root.classList.toggle("dark", wasDark);
     }
@@ -453,6 +601,7 @@ beforeEach(() => {
 afterEach(async () => {
   vi.restoreAllMocks();
   await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+  vi.unstubAllGlobals();
   for (const node of mounted) node.remove();
   mounted = [];
   document.documentElement.removeAttribute("dir");
@@ -551,6 +700,38 @@ describe("EmojiPicker content", () => {
     expect(headings()).not.toContain("Nothing");
   });
 
+  it("rests its category bar at --ouro-emoji-bar-rest and shows it in full with focus inside", async () => {
+    await open({ frequent, categories });
+    const bar = page.getByRole("toolbar", { name: "Categories" }).element() as HTMLElement;
+    const opacity = () => getComputedStyle(bar).opacity;
+    expect(opacity()).toBe("1");
+    bar.style.setProperty("--ouro-emoji-bar-rest", "0.5");
+    expect(opacity()).toBe("0.5");
+    await act(async () => categoryButtons()[0]!.focus());
+    expect(opacity()).toBe("1");
+    // Focus moving between its buttons keeps it in full; focus leaving it rests it again.
+    await act(async () => categoryButtons()[1]!.focus());
+    expect(opacity()).toBe("1");
+    await act(async () => categoryButtons()[1]!.blur());
+    expect(opacity()).toBe("0.5");
+  });
+
+  it("shows its resting category bar in full under a mouse, and not for a finger", async () => {
+    await open({ frequent, categories });
+    const bar = page.getByRole("toolbar", { name: "Categories" }).element() as HTMLElement;
+    bar.style.setProperty("--ouro-emoji-bar-rest", "0.5");
+    const opacity = () => getComputedStyle(bar).opacity;
+    const pointer = (type: "pointerover" | "pointerout", pointerType: string) =>
+      act(async () => void bar.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType, relatedTarget: document.body })));
+    await pointer("pointerover", "touch");
+    expect(opacity()).toBe("0.5");
+    await pointer("pointerout", "touch");
+    await pointer("pointerover", "mouse");
+    expect(opacity()).toBe("1");
+    await pointer("pointerout", "mouse");
+    expect(opacity()).toBe("0.5");
+  });
+
   it("chooses a quick reaction with a press", async () => {
     const onSelect = vi.fn();
     await open({ quick, onSelect });
@@ -604,6 +785,30 @@ describe("EmojiPicker content", () => {
 });
 
 describe("EmojiPicker categories", () => {
+  it("keeps category headings clear of emoji throughout the scroll range", async () => {
+    await phone();
+    const sections = Array.from({ length: 7 }, (_, index) => ({
+      label: `Category ${index + 1}`,
+      emoji: many[index % many.length]!.emoji,
+    }));
+    await open({ categories: sections });
+    const scroller = cells()[0]!.closest<HTMLElement>(".overflow-y-auto")!;
+    const categoryHeadings = [...panel()!.querySelectorAll<HTMLElement>('[role="grid"]')].map((grid) =>
+      document.getElementById(grid.getAttribute("aria-labelledby")!)!,
+    );
+    const overlaps = (left: DOMRect, right: DOMRect) =>
+      left.left < right.right && right.left < left.right && left.top < right.bottom && right.top < left.bottom;
+
+    expect(scroller.scrollHeight).toBeGreaterThan(scroller.clientHeight);
+    for (const fraction of [0.5, 1]) {
+      scroller.scrollTop = fraction * (scroller.scrollHeight - scroller.clientHeight);
+      await expect.poll(() => scroller.scrollTop).toBeGreaterThan(0);
+      expect(categoryHeadings.flatMap((heading) => cells()
+        .filter((cell) => overlaps(heading.getBoundingClientRect(), cell.getBoundingClientRect()))
+        .map((cell) => [heading.textContent, cell.getAttribute("aria-label")]))).toEqual([]);
+    }
+  });
+
   it("scrolls the search results without marking a category", async () => {
     await open({ categories: many });
     await type("sample");
@@ -632,6 +837,12 @@ describe("EmojiPicker categories", () => {
     await userEvent.click(categoryButtons()[4]!);
     expect(focused()).toBe(cells()[75]);
     await expect.poll(() => categoryButtons()[4]!.getAttribute("aria-current")).toBe("true");
+    // The jump's own scrolling (the focused first emoji being revealed) ends before the grid is scrolled by hand: wait
+    // until two frames agree on the position, then scroll to the top once. Nothing is re-applied, so a scroll that
+    // the component or the browser carried back afterwards would fail here.
+    const frame = () => new Promise<number>((resolve) => requestAnimationFrame(() => resolve(scroller.scrollTop)));
+    let settled = await frame();
+    await expect.poll(async () => { const now = await frame(); const same = now === settled; settled = now; return same; }).toBe(true);
     const bottom = scroller.scrollTop;
     scroller.scrollTop = 0;
     await expect.poll(() => categoryButtons()[0]!.getAttribute("aria-current")).toBe("true");
@@ -1005,19 +1216,19 @@ describe("EmojiPicker skin tones", () => {
     await userEvent.click(toneButton()!);
     expect(toneButton()!.getAttribute("aria-expanded")).toBe("true");
     expect(panel()!.textContent).toContain("Default");
-    const selected = toneOptions()[0]!.querySelector<SVGElement>('[data-slot="emoji-tone-selected"]')!;
+    const selected = toneOptions()[0]!.querySelector<SVGElement>('[data-slot="emoji-picker-tone-selected"]')!;
     expect(selected).not.toBeNull();
     const buttonBox = toneOptions()[0]!.getBoundingClientRect();
     const markBox = selected.getBoundingClientRect();
     const dx = Math.max(Math.abs(markBox.left - (buttonBox.left + buttonBox.width / 2)), Math.abs(markBox.right - (buttonBox.left + buttonBox.width / 2)));
     const dy = Math.max(Math.abs(markBox.top - (buttonBox.top + buttonBox.height / 2)), Math.abs(markBox.bottom - (buttonBox.top + buttonBox.height / 2)));
     expect(Math.hypot(dx, dy)).toBeLessThan(buttonBox.width / 2 - 2);
-    expect(toneOptions()[1]!.querySelector('[data-slot="emoji-tone-selected"]')).toBeNull();
+    expect(toneOptions()[1]!.querySelector('[data-slot="emoji-picker-tone-selected"]')).toBeNull();
 
     await userEvent.keyboard("{ArrowRight}");
     expect(panel()!.textContent).toContain("Light");
-    expect(toneOptions()[0]!.querySelector('[data-slot="emoji-tone-selected"]')).toBeNull();
-    expect(toneOptions()[1]!.querySelector('[data-slot="emoji-tone-selected"]')).not.toBeNull();
+    expect(toneOptions()[0]!.querySelector('[data-slot="emoji-picker-tone-selected"]')).toBeNull();
+    expect(toneOptions()[1]!.querySelector('[data-slot="emoji-picker-tone-selected"]')).not.toBeNull();
 
     await userEvent.click(toneButton()!);
     expect(toneOptions()).toEqual([]);
@@ -1035,7 +1246,7 @@ describe("EmojiPicker skin tones", () => {
       await open();
       await userEvent.click(toneButton()!);
       for (const option of toneOptions()) {
-        const backing = option.querySelector<HTMLElement>('[data-slot="emoji-tone-glyph"]')!;
+        const backing = option.querySelector<HTMLElement>('[data-slot="emoji-picker-tone-glyph"]')!;
         expect(backing).not.toBeNull();
         expect(getComputedStyle(backing).backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
       }
@@ -1057,7 +1268,7 @@ describe("EmojiPicker skin tones", () => {
     expect(changes).toEqual(["light", "medium-light"]);
     expect(focused()).toBe(toneOptions()[2]);
     expect(toneOptions().map((option) => option.getAttribute("aria-checked"))).toEqual(["false", "false", "true", "false", "false", "false"]);
-    const ringColors = toneOptions().map((option) => getComputedStyle(option.querySelector('[data-slot="emoji-tone-ring"]')!).borderTopColor);
+    const ringColors = toneOptions().map((option) => getComputedStyle(option.querySelector('[data-slot="emoji-picker-tone-ring"]')!).borderTopColor);
     expect(ringColors[2]).not.toBe("rgba(0, 0, 0, 0)");
     expect(ringColors.filter((color) => color === ringColors[2])).toHaveLength(1);
     expect(new Set(ringColors.filter((_, index) => index !== 2)).size).toBe(1);
@@ -1538,6 +1749,7 @@ describe("EmojiPicker opening and closing", () => {
     probe.style.cssText = "position:absolute;visibility:hidden;width:calc(var(--spacing, 0.25rem) * 0.5)";
     panel()!.append(probe);
     const clearOfClose = async (control: HTMLElement) => {
+      await userEvent.keyboard("{ArrowDown}");
       await act(async () => control.focus({ preventScroll: true, focusVisible: true } as FocusOptions));
       const style = getComputedStyle(control);
       const ring = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);

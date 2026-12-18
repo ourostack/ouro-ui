@@ -80,11 +80,11 @@ export function FamilyFooter(props: FamilyFooterProps): JSX.Element {
   );
 
   return (
-    <div ref={ref} data-ouro="family-footer" className={cn(familyFooterClass, className)}>
-      <nav aria-label={label} className="min-w-0 max-sm:w-full">
-        <ul className={familyFooterListClass}>
+    <div ref={ref} data-slot="family-footer" data-ouro="family-footer" className={cn(familyFooterClass, className)}>
+      <nav data-slot="family-footer-nav" aria-label={label} className="min-w-0 max-sm:w-full">
+        <ul data-slot="family-footer-list" className={familyFooterListClass}>
           {links.map((link, index) => (
-            <li key={index} className="flex">
+            <li key={index} data-slot="family-footer-item" className="flex">
               <RouterLink
                 href={link.href}
                 aria-current={link.id === current ? "true" : undefined}
@@ -99,7 +99,7 @@ export function FamilyFooter(props: FamilyFooterProps): JSX.Element {
         </ul>
       </nav>
       {children !== undefined && (
-        <div data-ouro-family-extras="" className={familyExtrasClass}>
+        <div data-slot="family-footer-extras" data-ouro-family-extras="" className={familyExtrasClass}>
           {children}
         </div>
       )}

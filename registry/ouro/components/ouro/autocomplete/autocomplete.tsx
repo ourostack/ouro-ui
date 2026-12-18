@@ -4,8 +4,10 @@ import { Popover as BasePopover } from "@base-ui/react/popover";
 import {
   cloneElement,
   isValidElement,
+  memo,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -30,7 +32,7 @@ import { PortalScope, usePortalContainer } from "@/registry/ouro/lib/ouro/portal
 import { useMergedRef } from "@/registry/ouro/lib/ouro/refs";
 import { serverElement } from "@/registry/ouro/lib/ouro/server-element";
 import { useDevWarnings, type DevWarning } from "@/registry/ouro/lib/ouro/use-dev-messages";
-import { caretRect, filterItems, findMatch, matchAt, type AutocompleteMatch } from "@/registry/ouro/components/ouro/autocomplete/autocomplete-styles";
+import { caretRect, filterItems, findMatch, hasAutocompleteTrigger, matchAt, sameAutocompleteMatch, type AutocompleteMatch } from "@/registry/ouro/components/ouro/autocomplete/autocomplete-styles";
 import { insertText } from "@/registry/ouro/lib/ouro/insert-text";
 
 /** One suggestion in the list a trigger opens. */
@@ -96,6 +98,11 @@ export interface AutocompleteTrigger {
   onPick?: ((item: AutocompleteItem, query: string) => void) | undefined;
   /** How many characters must follow the trigger before the list opens: a couple for emoji shortcodes, so a colon in a time stays quiet. @default 0 */
   minQueryLength?: number | undefined;
+  /**
+   * What the text after the trigger must start with for the list to open: `queryPattern: /^\p{L}/u` keeps an emoticon, such as `:)` or `:-(`, from opening an emoji list, since a shortcode starts with a letter.
+   * @default any text
+   */
+  queryPattern?: RegExp | undefined;
   /** Keeps the list open across spaces, for names with a first and last name. A line break still closes it. */
   allowSpaces?: boolean | undefined;
 }
@@ -115,10 +122,10 @@ export interface AutocompleteProps {
    */
   resultsLabel?: ((count: number, trigger: AutocompleteTrigger) => string) | undefined;
   /**
-   * The row the list shows, and what screen readers hear, when a trigger's query matches nothing.
+   * The row the list shows, and what screen readers hear, when a trigger's query matches nothing. `null` shows nothing: the list closes when nothing matches, as a message box wants.
    * @default "No matches"
    */
-  emptyLabel?: string | undefined;
+  emptyLabel?: string | null | undefined;
 
   /** Not a prop. Ouro UI takes a list: `<Autocomplete triggers={[{ char: "@", label: "People", items }]}>`. */
   trigger?: { 'Use triggers={[{ char: "@", label: "People", items }]}': never };
@@ -140,8 +147,6 @@ type ControlProps = {
 
 const defaultResultsLabel = (count: number) => (count === 1 ? "1 suggestion" : `${count} suggestions`);
 const preventDefault = (event: MouseEvent) => event.preventDefault();
-const sameMatch = (a: AutocompleteMatch | null, b: AutocompleteMatch | null) =>
-  a !== null && b !== null && a.trigger === b.trigger && a.start === b.start && a.query === b.query;
 
 const popupClass = cn(
   floatingSurfaceClass,
@@ -205,7 +210,8 @@ export function Autocomplete(props: AutocompleteProps): JSX.Element {
   const setRef = useMergedRef(control.props.ref, controlRef);
   const listId = useId();
   const state = useSuggestions(triggers);
-  const { match, trigger, items, open, empty, current } = state;
+  const { match, trigger, items, open, current } = state;
+  const empty = state.empty && emptyLabel !== null;
 
   const pick = (item: AutocompleteItem, element: HTMLTextAreaElement | HTMLInputElement) => {
     state.setPicked({ start: match!.start, query: insertPick(element, match!, trigger!, item) });
@@ -242,9 +248,23 @@ export function Autocomplete(props: AutocompleteProps): JSX.Element {
     document.fonts.addEventListener("loadingdone", onFontLoad);
     return () => document.fonts.removeEventListener("loadingdone", onFontLoad);
   }, [open]);
+  const showing = open || empty;
+  // The list mounts once typing puts a trigger character in the text, or once it shows, never for plain typing.
+  const [warmed, setWarmed] = useState(false);
+  if (showing && !warmed) setWarmed(true);
+  const [boundary, setBoundary] = useState<ReturnType<typeof composerSpan>>(null);
+  // Measured before paint, so a list in a composer opens in its place; a ref is not read while rendering.
+  useLayoutEffect(() => {
+    setBoundary(showing ? composerSpan(controlRef.current) : null);
+  }, [showing]);
   const anchor = useMemo(
     () => ({
-      getBoundingClientRect: () => caretRect(controlRef.current!, anchorAt),
+      getBoundingClientRect: () => {
+        const caret = caretRect(controlRef.current!, anchorAt);
+        const frame = controlRef.current!.closest<HTMLElement>("[data-ouro-composer-frame]")?.getBoundingClientRect();
+        // In a composer the list sits beside the whole box, at the caret's column, so it never covers the box's own controls.
+        return frame ? new DOMRect(caret.left, frame.top, caret.width, frame.height) : caret;
+      },
       get contextElement() {
         return controlRef.current!;
       },
@@ -262,11 +282,13 @@ export function Autocomplete(props: AutocompleteProps): JSX.Element {
         "aria-controls": open ? listId : undefined,
         "aria-activedescendant": open ? `${listId}-${current}` : undefined,
         onKeyDown,
-        ...watchedHandlers(control.props, state),
+        ...watchedHandlers(control.props, state, () => setWarmed(true)),
       } as ControlProps & Record<string, unknown>)}
+      {warmed && (
       <SuggestionList
-        open={open || empty}
-        emptyLabel={empty ? emptyLabel : undefined}
+        open={showing}
+        emptyLabel={empty ? emptyLabel! : undefined}
+        boundary={boundary}
         listId={listId}
         label={trigger?.label}
         query={match?.query}
@@ -276,6 +298,7 @@ export function Autocomplete(props: AutocompleteProps): JSX.Element {
         onHover={state.setActive}
         onPick={(item) => pick(item, controlRef.current!)}
       />
+      )}
     </>
   );
 }
@@ -345,7 +368,8 @@ interface SuggestionState {
   setFocused: (focused: boolean) => void;
   setDismissed: (start: number) => void;
   setPicked: (picked: PickedText) => void;
-  evaluate: (element: HTMLTextAreaElement | HTMLInputElement) => void;
+  /** Looks for a trigger at the caret, and says whether the text holds any trigger character. */
+  evaluate: (element: HTMLTextAreaElement | HTMLInputElement) => boolean;
 }
 
 function useSuggestions(triggers: readonly AutocompleteTrigger[]): SuggestionState {
@@ -375,17 +399,29 @@ function useSuggestions(triggers: readonly AutocompleteTrigger[]): SuggestionSta
   const empty = visible && items.length === 0 && !/\s/.test(match.query);
   const current = Math.min(active, items.length - 1);
 
+  const lastMatch = useRef<AutocompleteMatch | null>(null);
   const evaluate = (element: HTMLTextAreaElement | HTMLInputElement) => {
-    // Null for an input type with no caret (email, number), which finds no match.
-    const caret = element.selectionStart!;
-    const next = element.selectionEnd === caret ? findMatch(element.value, caret, triggers) : null;
-    setMatch((previous) => (sameMatch(previous, next) ? previous : next));
+    const text = element.value;
+    // Text with no trigger character has no match, so the caret, which a rich editor walks its text to find, is not read.
+    const triggered = hasAutocompleteTrigger(text, triggers);
+    const next = triggered ? caretMatch(element, text, triggers) : null;
+    if (sameAutocompleteMatch(lastMatch.current, next)) return triggered;
+    lastMatch.current = next;
+    setMatch(next);
     if (next) setAnchorAt(next.start);
-    if (!sameMatch(match, next)) setActive(0);
+    setActive(0);
     if (next?.start !== dismissed) setDismissed(null);
+    return triggered;
   };
 
   return { match, trigger, items, open, empty, current, anchorAt, setActive, setFocused, setDismissed, setPicked, evaluate };
+}
+
+/** The trigger at the caret of `element`, whose text is `text`, or null while text is selected. */
+function caretMatch(element: HTMLTextAreaElement | HTMLInputElement, text: string, triggers: readonly AutocompleteTrigger[]): AutocompleteMatch | null {
+  // Null for an input type with no caret (email, number), which finds no match.
+  const caret = element.selectionStart!;
+  return element.selectionEnd === caret ? findMatch(text, caret, triggers) : null;
 }
 
 /** A catalogue's emoji as a suggestion in a skin tone: its name, its token as the description and what it inserts, and its image. */
@@ -451,11 +487,14 @@ function useActiveInView(activeId: string | undefined): void {
   }, [activeId]);
 }
 
-/** The field's handlers that look for a trigger at the caret, or open and close the list, then run its own. */
-function watchedHandlers(own: ControlProps, state: SuggestionState): ControlProps {
+/**
+ * The field's handlers that look for a trigger at the caret, or open and close the list, then run its own.
+ * Typing that puts a trigger character in the text calls `warm`, so the list is mounted before it opens.
+ */
+function watchedHandlers(own: ControlProps, state: SuggestionState, warm: () => void): ControlProps {
   return {
     onInput: (event) => {
-      state.evaluate(event.currentTarget);
+      if (state.evaluate(event.currentTarget)) warm();
       own.onInput?.(event);
     },
     onSelect: (event) => {
@@ -463,6 +502,9 @@ function watchedHandlers(own: ControlProps, state: SuggestionState): ControlProp
       own.onSelect?.(event);
     },
     onFocus: (event) => {
+      // A held match that no longer reads from the text (a box reused for another conversation) is read again; one that does keeps its place, as a browser may move the caret on focus.
+      const { match } = state;
+      if (match !== null && !event.currentTarget.value.startsWith(match.query, match.start + 1)) state.evaluate(event.currentTarget);
       state.setFocused(true);
       own.onFocus?.(event);
     },
@@ -476,6 +518,8 @@ function watchedHandlers(own: ControlProps, state: SuggestionState): ControlProp
 interface SuggestionListProps {
   open: boolean;
   emptyLabel: string | undefined;
+  /** The span the list must stay inside sideways, such as the composer's width; it opens above the text, which has room where a composer sits at the foot of a pane. */
+  boundary: { x: number; y: number; width: number; height: number } | null | undefined;
   listId: string;
   label: string | undefined;
   query: string | undefined;
@@ -486,15 +530,29 @@ interface SuggestionListProps {
   onPick: (item: AutocompleteItem) => void;
 }
 
+// The composer's left and right edges with the whole window's height, so the list is held to the composer's width and still flips on the window.
+function composerSpan(control: Element | null): { x: number; y: number; width: number; height: number } | null {
+  // Stryker disable next-line OptionalChaining: the control ref is set before any layout effect reads it.
+  const frame = control?.closest<HTMLElement>("[data-ouro-composer-frame]");
+  if (!frame) return null;
+  const { left, width } = frame.getBoundingClientRect();
+  return { x: left, y: 0, width, height: window.innerHeight };
+}
+
 // The listbox beside the caret. Focus stays in the text, so its blur closes the list on a press elsewhere.
-function SuggestionList({ open, emptyLabel, listId, label, query, items, current, anchor, onHover, onPick }: SuggestionListProps): JSX.Element {
+function SuggestionListInner({ open, emptyLabel, boundary, listId, label, query, items, current, anchor, onHover, onPick }: SuggestionListProps): JSX.Element {
   const portal = usePortalContainer("Autocomplete");
+  // Base UI draws a popover that mounts open at rest, with no starting style, and typing "@" can mount and open the list in one render. So the list draws closed in its first commit and opens in the next, before paint.
+  const [drawn, setDrawn] = useState(false);
+  // Stryker disable next-line ArrayDeclaration: equivalent; any constant dependency list runs this once, at mount.
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- the open must come a commit after the mount, which only a state set after it gives.
+  useLayoutEffect(() => setDrawn(true), []);
   return (
-    <BasePopover.Root open={open}>
-      <BasePopover.Portal {...portal} data-ouro="autocomplete-portal" className={floatingPortalClass}>
+    <BasePopover.Root open={open && drawn}>
+      <BasePopover.Portal data-slot="autocomplete-portal" {...portal} data-ouro="autocomplete-portal" className={floatingPortalClass}>
         <PortalScope>
-          <BasePopover.Positioner anchor={anchor} positionMethod={floatingPositionMethod} side="bottom" align="start" sideOffset={4} collisionPadding={8} data-ouro="autocomplete-positioner">
-            <BasePopover.Popup initialFocus={false} finalFocus={false} role="listbox" id={listId} aria-label={label} data-ouro="autocomplete" className={popupClass}>
+          <BasePopover.Positioner anchor={anchor} positionMethod={floatingPositionMethod} side={boundary ? "top" : "bottom"} align="start" sideOffset={4} collisionPadding={8} {...(boundary ? { collisionBoundary: boundary } : {})} data-ouro="autocomplete-positioner">
+            <BasePopover.Popup data-slot="autocomplete" initialFocus={false} finalFocus={false} role="listbox" id={listId} aria-label={label} data-ouro="autocomplete" className={popupClass}>
               {emptyLabel !== undefined && (
                 <div role="option" aria-disabled="true" aria-selected="false" data-slot="autocomplete-empty" className={cn(optionClass, "text-muted-foreground")}>
                   {emptyLabel}
@@ -505,6 +563,7 @@ function SuggestionList({ open, emptyLabel, listId, label, query, items, current
                   key={item.value}
                   id={`${listId}-${index}`}
                   role="option"
+                  data-slot="autocomplete-option"
                   aria-selected={index === current}
                   data-highlighted={index === current ? "" : undefined}
                   data-ouro-control="autocomplete"
@@ -524,6 +583,8 @@ function SuggestionList({ open, emptyLabel, listId, label, query, items, current
     </BasePopover.Root>
   );
 }
+// While closed a render changes nothing the popover shows, so it is skipped.
+const SuggestionList = memo(SuggestionListInner, (a, b) => !a.open && !b.open);
 
 /** A suggestion's row: its avatar, emoji or glyph, its label with the typed part in bold, and its description. */
 function OptionContent({ item, query, active }: { item: AutocompleteItem; query: string; active: boolean }): JSX.Element {
@@ -531,23 +592,23 @@ function OptionContent({ item, query, active }: { item: AutocompleteItem; query:
   return (
     <>
       {item.emoji ? (
-        <span aria-hidden="true" className="inline-flex size-ouro-6 shrink-0 items-center justify-center text-lg leading-none">
+        <span aria-hidden="true" data-slot="autocomplete-emoji" className="inline-flex size-ouro-6 shrink-0 items-center justify-center text-lg leading-none">
           <Emoji item={item.emoji} skinTone={item.skinTone} play={active} />
         </span>
       ) : item.avatar ? (
         <Avatar name={item.label} alt="" size="xs" src={item.avatar.src} initials={item.avatar.initials} className="shrink-0" />
       ) : item.glyph !== undefined ? (
-        <span aria-hidden="true" className="inline-flex size-ouro-6 shrink-0 items-center justify-center text-lg leading-none">
+        <span aria-hidden="true" data-slot="autocomplete-glyph" className="inline-flex size-ouro-6 shrink-0 items-center justify-center text-lg leading-none">
           {item.glyph}
         </span>
       ) : null}
-      <span className="min-w-0 flex-1 truncate">
+      <span data-slot="autocomplete-label" className="min-w-0 flex-auto truncate">
         {at < 0 ? (
           item.label
         ) : (
           <>
             {item.label.slice(0, at)}
-            <span data-ouro-autocomplete-match="" className="font-semibold">
+            <span data-slot="autocomplete-match" data-ouro-autocomplete-match="" className="font-semibold">
               {item.label.slice(at, at + query.length)}
             </span>
             {item.label.slice(at + query.length)}
@@ -555,7 +616,7 @@ function OptionContent({ item, query, active }: { item: AutocompleteItem; query:
         )}
       </span>
       {item.description && (
-        <span className="ms-2 shrink-0 text-sm text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))] sm:pointer-fine:text-xs">{item.description}</span>
+        <span data-slot="autocomplete-description" className="ms-2 min-w-0 shrink-[20] truncate text-end text-sm text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))] sm:pointer-fine:text-xs">{item.description}</span>
       )}
     </>
   );

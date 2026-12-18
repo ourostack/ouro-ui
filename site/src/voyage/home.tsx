@@ -66,7 +66,7 @@ function Shot({ theme, className }: { theme: "light" | "dark"; className: string
         src={url(shot.src)}
         width={shot.width}
         height={shot.height}
-        alt={TWO_SHIPS.spoonjoy.shot.alt[theme]}
+        alt={TWO_SHIPS.spoonjoy.shot.alt}
         loading="lazy"
         decoding="async"
         className="site-ship-shot-img"

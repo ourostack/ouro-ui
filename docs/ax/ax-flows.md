@@ -9,12 +9,23 @@ node scripts/ouro/ax/flows.ts run <suite module> [--out report] [--flows a,b] [-
 ```
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ax-flows#v1.3.871
+npx shadcn@latest add ourostack/ouro-ui/ax-flows#v1.3.1191
 ```
 
 It installs `scripts/ouro/ax/flows.kit.mts` and `scripts/ouro/ax/flows.ts`, with `ax-cli`, `ax-command`, `ax-outcome`, `ax-problem`. Its tests are `ax-flows-tests`. Every item runs on Node 22.18 or later as it is copied: the files import each other as `./<file>.ts`, and the shared kit as `#ouro-ax/<file>`. The [Ouro AX guide](../guides/ax.md) shows how they fit together.
 
 ## Exports
+
+### `AgentCall`
+
+One call an agent made, as an evaluation's call log records it: the command line, and the exit code it got.
+
+```ts
+interface AgentCall {
+  line: string;
+  exit: number;
+}
+```
 
 ### `at`
 
@@ -139,6 +150,42 @@ interface FlowSuite {
 }
 ```
 
+### `Friction`
+
+```sh
+How often a run's calls took a shape that says the agent was stuck, counted from the calls alone (no text, refs or
+output is kept):
+- `pollAfterWrite`: an action, then two or more reads of its target before a wait on it (a wait it was not told of).
+- `waitsInRow`: a one-ref wait straight after a one-ref wait on another ref (one wait on both would do).
+- `bracketingRead`: a read of a target, an action on it, a wait on it with no `--cursor`, then a read of it again (a
+wait that could not say what landed since the action).
+- `helpAfterUse`: help on a command straight after a call of that command (what it needed was not where it looked).
+```
+
+```ts
+interface Friction {
+  pollAfterWrite: number;
+  waitsInRow: number;
+  bracketingRead: number;
+  helpAfterUse: number;
+}
+```
+
+### `frictionCounts`
+
+Counts the friction in an agent's calls, reading each line by the tool's own `help --json`: a `watch` or `wait` command is a wait, a command help marks `readOnly` (or, without that mark, one only you see) is a read, and any other command is an action; an action that failed changed nothing, so it counts as none. A call's target is its first word after the command's own, and a wait's refs are all of them.
+
+```ts
+function frictionCounts(calls: readonly AgentCall[], help: unknown, tool: string): Friction
+```
+
+Example:
+
+```ts
+frictionCounts([{ line: "notes post abc123 hi --why x", exit: 0 }, { line: "notes read abc123", exit: 0 }, { line: "notes read abc123", exit: 0 }], helpJson, "notes");
+// { pollAfterWrite: 1, waitsInRow: 0, bracketingRead: 0, helpAfterUse: 0 }
+```
+
 ### `Harness`
 
 A request to the mock's control port, such as a reply arriving; it is set-up, not checked.
@@ -209,6 +256,14 @@ interface Mock {
   vars?: Readonly<Record<string, string>>;
   stop(): void | Promise<void>;
 }
+```
+
+### `nextWaitFinding`
+
+The check every action a flow runs gets when the tool has a wait (`watch` or `wait`): an outcome other people see, done or queued, names that wait in `next` on the action's target and from a `--cursor`, so an answer that lands before the agent starts waiting is still new to it. Null when the call printed no such outcome.
+
+```ts
+function nextWaitFinding(flow: Pick<Flow, "id" | "surface">, step: Pick<StepBase, "id" | "known">, ran: Ran, options: { tool: string; wait: string; }): Finding | null
 ```
 
 ### `Ran`

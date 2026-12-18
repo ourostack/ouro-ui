@@ -11,6 +11,8 @@ import { promisify } from "node:util";
 
 const run = promisify(execFile);
 const GENERATOR = /(^|\/)ouro-actions\.mts$/;
+/** The other ouro-actions generators, such as ouro-actions-tools.mts, which import the main one. */
+const SIBLING = /(^|\/)ouro-actions-[\w-]+\.mts$/;
 /**
  * Where a repository says how it runs generate: its package scripts, its workflows, its Makefile or justfile, and a
  * shell script those call, such as ouro-md's `scripts/ouro-actions.sh generate` (ouro-md#215).
@@ -118,10 +120,24 @@ async function generateOnce(step, files, ctx) {
  */
 export async function regenerate(files, ctx) {
   const generators = [];
-  for (const path of Object.keys(files).filter((path) => GENERATOR.test(path)).sort()) {
+  for (const path of Object.keys(files).filter((path) => GENERATOR.test(path) || SIBLING.test(path)).sort()) {
     if (files[path] === null) continue; // a generator the update deletes generates nothing
     const before = await ctx.consumerFile(path);
     if (!before || !before.equals(Buffer.from(files[path]))) generators.push(path);
+  }
+  // A generator beside a moved one that imports it writes what it imports, such as the version stamp
+  // ouro-actions-tools.mts takes from ouro-actions.mts, so it generates again too (ourostack/ouroboros#2132).
+  for (let added = generators.length > 0; added; ) {
+    added = false;
+    for (const path of ctx.consumerPaths().filter((path) => SIBLING.test(path) && !notRead.test(path) && !generators.includes(path)).sort()) {
+      if (path in files && files[path] === null) continue;
+      const text = (await fileOf(files, ctx, path))?.toString("utf8") ?? "";
+      const imports = [...text.matchAll(RELATIVE)].map((match) => posix.normalize(posix.join(posix.dirname(path), match[1])));
+      if (imports.some((target) => generators.includes(target))) {
+        generators.push(path);
+        added = true;
+      }
+    }
   }
   const out = {};
   const notes = [];

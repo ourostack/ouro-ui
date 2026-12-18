@@ -3,6 +3,7 @@ import test from "node:test";
 import postcss from "postcss";
 import { chromium, webkit } from "playwright";
 import { squircleCorners } from "../registry/ouro/lib/ouro/squircle-corners.ts";
+import { launchBrowser } from "./chromium-launch.mjs";
 
 test("squircle strokes preserve their painted contours", { timeout: 120_000 }, async () => {
   const corners = ["tl", "tr", "br", "bl"];
@@ -20,7 +21,7 @@ test("squircle strokes preserve their painted contours", { timeout: 120_000 }, a
     { name: "unset" },
   ];
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch({ headless: true });
+    const browser = await launchBrowser(engine, { headless: true });
     try {
       const page = await browser.newPage({ viewport: { width: 100, height: 80 }, deviceScaleFactor: 2 });
       for (const sample of cases) {

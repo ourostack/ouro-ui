@@ -1,9 +1,13 @@
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { closure, designPages, outputsFor, shardsFor, voyagePaths } from "./design-pages.mjs";
 import { scratchDir } from "./scratch.mjs";
+
+const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 // A small site: the shell imports `shared`; `leaf` and `twin` are read only by their demos; `leaf` has a docs page.
 function site(extra = {}) {
@@ -70,7 +74,7 @@ test("design-pages: closure follows imports, import() and a literal glob, and sk
 });
 
 test("design-pages: the shards follow the pages, never more than a full run's, and the matrix lists them", () => {
-  assert.deepEqual([0, 1, 4, 5, 9, 1000].map(shardsFor), [1, 1, 1, 2, 3, 116]);
+  assert.deepEqual([0, 1, 4, 5, 9, 1000].map(shardsFor), [1, 1, 1, 2, 3, 28]);
   assert.deepEqual(outputsFor("", 3), ["pages=", "shards=3", "matrix=[1,2,3]"]);
 });
 
@@ -112,4 +116,94 @@ test("design-pages: a component named in kebab case has its page at /docs/<stem>
   assert.deepEqual(designPages(["registry/ouro/components/ouro/time-grid/time-grid.tsx"], root).pages, ["time-grid"]);
   const orphan = site({ "site/src/docs/demos/ghost.demo.tsx": 'import "@/registry/ouro/components/ouro/twin/twin";' });
   assert.equal(designPages(["registry/ouro/components/ouro/twin/twin.tsx"], orphan).all, true, "a demo stem with no docs file and no component has no page to name");
+});
+
+test("design-pages: a narrow lib/ouro/ helper checks only its importing docs and voyage pages, while shell-shared, documented or unreferenced helpers check every page", () => {
+  const paths = 'export const APPLE_PATHS = ["/apple/"] as const;\nexport const PLATFORM_PATHS = ["/hx/", "/windows/", "/android/"] as const;\nexport const PART_PATHS = ["/actions/", "/xray/"] as const;\nexport const VOYAGE_PATHS = ["/", "/nautilus/", "/ax/", ...APPLE_PATHS, ...PLATFORM_PATHS, "/adoption/", "/proof/", "/current/", ...PART_PATHS] as const;';
+  const root = site({
+    "site/src/entry-server.tsx": 'import "./app.tsx";',
+    "site/src/app.tsx": 'import("./pages/voyage.tsx");\nimport("./pages/docs.tsx");',
+    "site/src/pages/voyage.tsx": 'import { Hero } from "../voyage/hero";\nexport default Hero;',
+    "site/src/pages/docs.tsx": 'import { Header } from "../voyage/header";\nexport default Header;',
+    "site/src/voyage/hero.tsx": 'import { Twin } from "@/registry/ouro/components/ouro/twin/twin";\nexport const Hero = Twin;',
+    "site/src/voyage/header.tsx": 'import { Shared } from "@/registry/ouro/components/ouro/shared/shared";\nexport const Header = Shared;',
+    "site/src/voyage/unused.tsx": "export const Unused = 1;",
+    "site/src/voyage/voyage.css": ".v {}",
+    "site/src/paths.ts": paths,
+    "registry/ouro/lib/ouro/leaf-helper.ts": "export const h = 1;",
+    "registry/ouro/lib/ouro/shell-helper.ts": "export const s = 1;",
+    "registry/ouro/lib/ouro/doc-helper.ts": "export const d = 1;",
+    "registry/ouro/lib/ouro/orphan-helper.ts": "export const o = 1;",
+    "registry/ouro/components/ouro/leaf/leaf.tsx": 'import { h } from "@/registry/ouro/lib/ouro/leaf-helper";\nexport const Leaf = h;',
+    "registry/ouro/components/ouro/shared/shared.tsx": 'import { s } from "@/registry/ouro/lib/ouro/shell-helper";\nexport const Shared = s;',
+    "registry/ouro/components/ouro/twin/twin.tsx": 'import { d } from "@/registry/ouro/lib/ouro/doc-helper";\nexport const Twin = d;',
+    "scripts/gen-docs.mts": 'const componentFiles = ["registry/ouro/lib/ouro/doc-helper.ts"];',
+  });
+
+  const narrow = designPages(["registry/ouro/lib/ouro/leaf-helper.ts"], root);
+  assert.equal(narrow.all, false);
+  assert.equal(narrow.voyage, false);
+  assert.deepEqual(narrow.pages, ["leaf"]);
+
+  assert.equal(designPages(["registry/ouro/lib/ouro/shell-helper.ts"], root).all, true, "imported by docs shell");
+  assert.equal(designPages(["registry/ouro/lib/ouro/doc-helper.ts"], root).all, true, "documented by gen-docs.mts");
+  assert.equal(designPages(["registry/ouro/lib/ouro/orphan-helper.ts"], root).all, true, "unreferenced helper");
+  assert.equal(designPages(["registry/ouro/lib/ouro/removed.ts"], root).all, true, "removed helper");
+
+  // Voyage-only source checks only the voyage pages; a voyage file imported by docs.tsx still checks every page.
+  const voyageOnly = designPages(["site/src/voyage/hero.tsx"], root);
+  assert.equal(voyageOnly.all, false);
+  assert.equal(voyageOnly.voyage, true);
+  assert.deepEqual(voyageOnly.pages, []);
+
+  const voyageRoot = designPages(["site/src/pages/voyage.tsx"], root);
+  assert.equal(voyageRoot.all, false);
+  assert.equal(voyageRoot.voyage, true);
+  assert.deepEqual(voyageRoot.pages, []);
+
+  assert.equal(designPages(["site/src/voyage/header.tsx"], root).all, true, "shared with docs shell");
+  assert.equal(designPages(["site/src/voyage/unused.tsx"], root).all, true, "not reached from voyage.tsx");
+  assert.equal(designPages(["site/src/voyage/voyage.css"], root).all, true, "voyage stylesheet fails closed");
+});
+
+test("design-pages: in this repository, voyage-only modules and row-hover.ts scope cleanly while shared header and documented lib helpers fail closed", () => {
+  const hero = designPages(["site/src/voyage/hero.tsx"]);
+  assert.equal(hero.all, false);
+  assert.equal(hero.voyage, true);
+  assert.deepEqual(hero.pages, []);
+
+  const rowHover = designPages(["registry/ouro/lib/ouro/row-hover.ts"]);
+  assert.equal(rowHover.all, false);
+  assert.ok(rowHover.pages.includes("message"));
+
+  for (const full of ["site/src/voyage/header.tsx", "site/src/voyage/site-nav.tsx", "registry/ouro/lib/ouro/ouro-provider.tsx", "registry/ouro/lib/ouro/use-media-query.ts", "registry/ouro/lib/ouro/cn.ts"]) {
+    assert.equal(designPages([full]).all, true, full);
+  }
+});
+
+test("design-pages: CLI writes only voyage pages (not all 28 shards) when a voyage-only file changes", () => {
+  const paths = 'export const APPLE_PATHS = ["/apple/"] as const;\nexport const PLATFORM_PATHS = ["/hx/", "/windows/", "/android/"] as const;\nexport const PART_PATHS = ["/actions/", "/xray/"] as const;\nexport const VOYAGE_PATHS = ["/", "/nautilus/", "/ax/", ...APPLE_PATHS, ...PLATFORM_PATHS, "/adoption/", "/proof/", "/current/", ...PART_PATHS] as const;';
+  const root = site({
+    "site/src/entry-server.tsx": 'import "./app.tsx";',
+    "site/src/app.tsx": 'import("./pages/voyage.tsx");\nimport("./pages/docs.tsx");',
+    "site/src/pages/voyage.tsx": 'import { Hero } from "../voyage/hero";\nexport default Hero;',
+    "site/src/pages/docs.tsx": 'import { Shared } from "@/registry/ouro/components/ouro/shared/shared";\nexport default Shared;',
+    "site/src/voyage/hero.tsx": "export const Hero = 1;",
+    "site/src/paths.ts": paths,
+    "scripts/design-pages.mjs": readFileSync(join(repoRoot, "scripts/design-pages.mjs"), "utf8"),
+    "scripts/ci-relevance.mjs": readFileSync(join(repoRoot, "scripts/ci-relevance.mjs"), "utf8"),
+    "scripts/ci-paths.mjs": readFileSync(join(repoRoot, "scripts/ci-paths.mjs"), "utf8"),
+  });
+  const git = (...args) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { cwd: root, encoding: "utf8" });
+  git("init", "-q");
+  git("add", ".");
+  git("commit", "-q", "-m", "base");
+  writeFileSync(join(root, "site/src/voyage/hero.tsx"), "export const Hero = 2;");
+  git("commit", "-q", "-am", "voyage edit");
+  const out = join(root, "github-output.txt");
+  const res = spawnSync(process.execPath, ["scripts/design-pages.mjs", "HEAD~1", "HEAD"], { cwd: root, encoding: "utf8", env: { ...process.env, GITHUB_OUTPUT: out } });
+  assert.equal(res.status, 0, res.stderr + res.stdout);
+  const output = readFileSync(out, "utf8");
+  assert.match(output, /^pages=\/.*\/nautilus\//m, output);
+  assert.match(output, /^shards=3$/m, output);
 });

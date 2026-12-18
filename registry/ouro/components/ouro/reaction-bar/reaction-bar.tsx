@@ -267,6 +267,7 @@ export function ReactionBar(props: ReactionBarProps): JSX.Element | null {
         // The emoji, then its name and count for screen readers, as siblings rather than fragments, so each draws no component of its own.
         const emoji = <span aria-hidden="true">{reaction.emoji}</span>;
         const name = <span className="sr-only">{counted ? `${reaction.label}, ` : reaction.label}</span>;
+        const count = counted && <span data-slot="reaction-count" className="[text-box:trim-both_cap_alphabetic]">{reaction.count}</span>;
         // Every pressable reaction has a tooltip, its name or who reacted, so a reaction keeps its button as one comes.
         return onReact ? (
           <Tooltip key={reaction.key} content={reasoned ?? reaction.tooltip ?? reaction.label}>
@@ -282,7 +283,7 @@ export function ReactionBar(props: ReactionBarProps): JSX.Element | null {
             >
               {emoji}
               {name}
-              {counted && reaction.count}
+              {count}
               {described && (
                 <span id={described} hidden>
                   {reaction.tooltip}
@@ -294,7 +295,7 @@ export function ReactionBar(props: ReactionBarProps): JSX.Element | null {
           <Badge key={reaction.key} {...look}>
             {emoji}
             {name}
-            {counted && reaction.count}
+            {count}
             {reaction.mine && <span className="sr-only">, {mineLabel}</span>}
             {reaction.tooltip && <span className="sr-only">, {reaction.tooltip}</span>}
           </Badge>

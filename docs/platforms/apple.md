@@ -4,10 +4,10 @@ The same colours, motion and manners as this site, in Swift, for iPhone, iPad an
 
 ## What ships today
 
-Release [v1.12.1](https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.12.1) meets core v1.9.0, and v1.2.0 for its A2UI conformance cases: its tokens are core's, byte for byte, and its CI checks the hashes in `core-provenance.json`.[^core] Add it with Swift Package Manager:
+Release [v1.13.0](https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.13.0) meets core v1.9.0, and v1.2.0 for its A2UI conformance cases: its tokens are core's, byte for byte, and its CI checks the hashes in `core-provenance.json`.[^core] Add it with Swift Package Manager:
 
 ```swift
-.package(url: "https://github.com/ourostack/ouro-ui-apple.git", from: "1.12.1")
+.package(url: "https://github.com/ourostack/ouro-ui-apple.git", from: "1.13.0")
 ```
 
 Version 0.5.0 adds `OuroA2UI`, which draws agent-composed UI from Ouro HX's A2UI catalog and is proved against all 10 of core v0.7.1's conformance cases.[^a2ui] Version 1.1.0 adds `TextField`, `Checkbox` and `Select` to that catalog, so a person can answer a composed card's fields, with a confirm sheet that shows what will be sent, and `ComposedTree`, which draws a tree that didn't come as A2UI.[^a2ui-1-1] Version 1.2.0 applies an agent's update to a card it already shows, `structuredContent.ouro.update`, with `ComposedSurface(results:catalog:)`, keeping what the person entered except where the update changed it.[^apple-update]
@@ -32,6 +32,8 @@ ContentView().ouroTheme(.pearl)
 
 ## What is coming
 
+Thirteen more `OuroHX` components are on `ouro-ui-apple`'s `main` branch and come in a later release: `OuroDialog`, `OuroConfirmDialog`, `OuroField`, `OuroSwitch`, `OuroSelect` and `OuroTabs` for dialogs, forms and tabs, and `OuroSidebar`, `OuroConversationList`, `OuroMessage`, `OuroMessageList`, `OuroComposer`, `OuroReactionBar` and `OuroTable` for navigation, chat and data.[^next-hx] The [parity matrix](parity.md) stays on the released tag until a release carries them.[^parity-pinned]
+
 Apple opened Siri AI to developers as a preview in the 27.3 betas, and customers get it later.[^siri] On Apple, Siri is the agent and App Intents are the door, so this is where Ouro AX for Apple grows up:
 
 - Tool intents. `OuroAXToolIntent` is written and waiting: it compiles only with the Xcode 27.3 SDK, so apps built with Xcode 27.2 build exactly as they do today.[^fenced]
@@ -47,7 +49,7 @@ These switch on when you build with the Siri AI SDK. Until then they are written
 - [Ouro AX for Apple's standard](https://github.com/ourostack/ouro-ui-core/blob/9f6a0aa65c3e74b2d6b3287bc621c8cd12f66d52/standard/ax/surfaces/apple.md), in core.
 - [The Platforms page](README.md) and its version table.
 
-[^core]: https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.12.1; https://github.com/ourostack/ouro-ui-apple/blob/45b1051ba818251b42b97aaa21065e057812ac29/core-provenance.json; https://github.com/ourostack/ouro-ui-apple/blob/9931f6d284f44014648482bde69b114e48b7b7de/.github/workflows/ci.yml#L74-L96 verify:urlOk(https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.12.1) verify:urlOk(https://github.com/ourostack/ouro-ui-apple/blob/45b1051ba818251b42b97aaa21065e057812ac29/core-provenance.json) verify:urlOk(https://github.com/ourostack/ouro-ui-apple/blob/9931f6d284f44014648482bde69b114e48b7b7de/.github/workflows/ci.yml#L74-L96) verify:equals(scripts/parity-data/versions.json#apple.coreTag)=v1.9.0
+[^core]: https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.13.0; https://github.com/ourostack/ouro-ui-apple/blob/b0daca9e47b0d2e6ed44499dc89b52f58e821016/core-provenance.json; https://github.com/ourostack/ouro-ui-apple/blob/9931f6d284f44014648482bde69b114e48b7b7de/.github/workflows/ci.yml#L74-L96 verify:urlOk(https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.13.0) verify:urlOk(https://github.com/ourostack/ouro-ui-apple/blob/b0daca9e47b0d2e6ed44499dc89b52f58e821016/core-provenance.json) verify:urlOk(https://github.com/ourostack/ouro-ui-apple/blob/9931f6d284f44014648482bde69b114e48b7b7de/.github/workflows/ci.yml#L74-L96) verify:equals(scripts/parity-data/versions.json#apple.coreTag)=v1.9.0
 [^a2ui]: https://github.com/ourostack/ouro-ui-apple/releases/tag/v0.5.0; https://github.com/ourostack/ouro-ui-apple/blob/d096f5f2ac6ada9fcb5fafcd531f287401880d2e/README.md#agent-composed-ui-a2ui verify:urlOk(https://github.com/ourostack/ouro-ui-apple/releases/tag/v0.5.0) verify:urlOk(https://github.com/ourostack/ouro-ui-apple/blob/d096f5f2ac6ada9fcb5fafcd531f287401880d2e/README.md#agent-composed-ui-a2ui)
 [^a2ui-1-1]: https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.1.0 verify:urlOk(https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.1.0)
 [^floor]: https://github.com/ourostack/ouro-ui-apple/blob/d096f5f2ac6ada9fcb5fafcd531f287401880d2e/Package.swift#L1-L9 verify:urlOk(https://github.com/ourostack/ouro-ui-apple/blob/d096f5f2ac6ada9fcb5fafcd531f287401880d2e/Package.swift#L1-L9)
@@ -58,3 +60,5 @@ These switch on when you build with the Siri AI SDK. Until then they are written
 [^xray]: https://github.com/ourostack/ouro-ui-core/blob/9f6a0aa65c3e74b2d6b3287bc621c8cd12f66d52/standard/ax/surfaces/apple.md#how-each-claim-is-checked; https://github.com/ourostack/ouro-ui-apple/blob/d096f5f2ac6ada9fcb5fafcd531f287401880d2e/README.md#x-ray-your-apps-app-intents verify:urlOk(https://github.com/ourostack/ouro-ui-core/blob/9f6a0aa65c3e74b2d6b3287bc621c8cd12f66d52/standard/ax/surfaces/apple.md#how-each-claim-is-checked) verify:urlOk(https://github.com/ourostack/ouro-ui-apple/blob/d096f5f2ac6ada9fcb5fafcd531f287401880d2e/README.md#x-ray-your-apps-app-intents)
 [^evals]: https://github.com/ourostack/ouro-ui-apple/blob/d096f5f2ac6ada9fcb5fafcd531f287401880d2e/README.md#whats-in-the-box verify:urlOk(https://github.com/ourostack/ouro-ui-apple/blob/d096f5f2ac6ada9fcb5fafcd531f287401880d2e/README.md#whats-in-the-box)
 [^apple-update]: https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.2.0; https://github.com/ourostack/ouro-ui-apple/blob/dfdcc158b659e6448beec6a290fa161911e04d93/README.md verify:urlOk(https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.2.0) verify:urlOk(https://github.com/ourostack/ouro-ui-apple/blob/dfdcc158b659e6448beec6a290fa161911e04d93/README.md)
+[^next-hx]: https://github.com/ourostack/ouro-ui-apple/tree/d8fc1fa845ff44d3edb44e3eb270786a5f61898b/Sources/OuroHX/Components; https://github.com/ourostack/ouro-ui-apple/blob/d8fc1fa845ff44d3edb44e3eb270786a5f61898b/README.md#whats-in-the-box verify:urlOk(https://github.com/ourostack/ouro-ui-apple/tree/d8fc1fa845ff44d3edb44e3eb270786a5f61898b/Sources/OuroHX/Components) verify:urlOk(https://github.com/ourostack/ouro-ui-apple/blob/d8fc1fa845ff44d3edb44e3eb270786a5f61898b/README.md#whats-in-the-box)
+[^parity-pinned]: scripts/parity-matrix.mjs; scripts/parity-matrix.test.mjs verify:fileLine(scripts/parity-matrix.mjs, /its components at the release versions\.json pins/) verify:testExists(scripts/parity-matrix.test.mjs::the parity page shows what its data renders)

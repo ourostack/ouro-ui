@@ -22,8 +22,12 @@ it("keeps a custom field's input, focus and text when the sheet's code arrives w
   document.body.append(host);
   root = createRoot(host);
   await act(async () => root!.render(<Combobox label="Herb" items={["Basil", "Chives", "Dill"]} allowCustomValue />));
-  await commands.tap('input[data-ouro-part="input"]');
   const input = host.querySelector<HTMLInputElement>('input[data-ouro-part="input"]')!;
+  let clicked = false;
+  input.addEventListener("click", () => (clicked = true), { once: true });
+  await commands.tap('input[data-ouro-part="input"]');
+  // A tap's compatibility mouse events can land after the command resolves; one that lands after Escape would reopen the list.
+  await expect.poll(() => clicked).toBe(true);
   await userEvent.type(input, "Ba");
   await expect.poll(() => document.querySelector('[role="listbox"]')).not.toBeNull();
 

@@ -1,0 +1,1 @@
+- Fixed: Tailwind's transition utilities inside an Ouro component ease with `--ouro-ease-out`, so a colour or opacity change uses Ouro's own curve.

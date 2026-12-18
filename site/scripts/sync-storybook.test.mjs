@@ -19,9 +19,15 @@ const sha = (buf) => createHash("sha256").update(buf).digest("hex");
 const COMMIT = "b".repeat(40);
 const served = JSON.parse(readFileSync(join(copy, "provenance.json"), "utf8"));
 
-async function sync(overrides = {}, canonicalFiles = served.files) {
+async function sync(overrides = {}, canonicalFiles = served.files, limitOnce = false) {
   const files = { ...overrides, "provenance.json": Buffer.from(JSON.stringify(canonicalFiles)) };
+  let limited = !limitOnce;
   const server = http.createServer((req, res) => {
+    if (!limited) {
+      limited = true;
+      res.writeHead(429, { "retry-after": "1" }).end("");
+      return;
+    }
     const rel = decodeURIComponent(req.url).replace(`/${COMMIT}/brand/`, "");
     const body = files[rel] ?? (existsSync(join(copy, rel)) ? readFileSync(join(copy, rel)) : null);
     res.writeHead(body ? 200 : 404).end(body ?? "");
@@ -58,4 +64,9 @@ test("a redrawn file is copied over and the served provenance follows it, with t
 test("a file whose bytes differ from the canonical provenance fails the sync instead of shipping", async () => {
   const target = served.files.find((e) => e.file.startsWith("headers/"));
   await assert.rejects(sync({ [target.file]: Buffer.from("not the art") }), /does not match provenance/);
+});
+
+test("a rate-limited read waits as long as the server asks and then goes through", async () => {
+  const { out } = await sync({}, served.files, true);
+  assert.equal(readFileSync(join(out, "provenance.json"), "utf8"), readFileSync(join(copy, "provenance.json"), "utf8"));
 });

@@ -45,7 +45,7 @@ import readme from "../../README.md?raw";
 import registry from "../../registry.json";
 import { siteGroups } from "../../scripts/catalog-groups.mts";
 
-await loadPageCode("/");
+await Promise.all([loadPageCode("/"), loadPageCode("/docs/updating/")]);
 
 const llmsResponse = await fetch(href("/llms.txt"));
 if (!llmsResponse.ok || !llmsResponse.headers.get("content-type")?.includes("text/plain")) {
@@ -505,6 +505,7 @@ describe("home page", () => {
       expect([image.getAttribute("width"), image.getAttribute("height"), image.loading]).toEqual(["2560", "1380", "lazy"]);
       expect(image.alt).toMatch(/^Spoonjoy's Crispy Lemon Chickpeas recipe/);
     }
+    expect(pictures[1]!.querySelector("img")!.alt).toBe(pictures[0]!.querySelector("img")!.alt);
     // Not a link of its own: the row's "X-ray it" already opens the Test Kitchen with X-ray on.
     expect(pictures[0]!.closest("a")).toBeNull();
     await expect.element(page.getByText(/Real app, real recipe, real chickpeas\.$/)).toBeVisible();
@@ -560,8 +561,8 @@ describe("home page", () => {
       expect([...night.querySelectorAll("source")].every((source) => source.srcset.split(", ").every((entry) => entry.includes(`/${scene}-dark`)))).toBe(true);
       const [dayImage, nightImage] = [day.querySelector("img")!, night.querySelector("img")!];
       expect([nightImage.loading, nightImage.fetchPriority === "high"]).toEqual(["lazy", false]);
-      expect(nightImage.alt).toBe(SCENES[scene as keyof typeof SCENES].night.alt ?? dayImage.alt);
-      expect(nightImage.alt).toMatch(/\b(night|moon|moonlit)\b/);
+      expect(dayImage.alt).toBe(SCENES[scene as keyof typeof SCENES].alt);
+      expect(nightImage.alt).toBe(dayImage.alt);
       const shown = () => [getComputedStyle(day).display, getComputedStyle(night).display];
       document.documentElement.classList.remove("dark");
       expect(shown()).toEqual(["block", "none"]);
@@ -936,12 +937,17 @@ describe("docs", () => {
       await userEvent.fill(filter, own);
       await expect.element(nav.getByRole("status")).not.toBeInTheDocument();
     }
-    // An export's name (ResizablePanel) is not in the sidebar, so it doesn't decide the line; a component one slip from the
-    // filter does: "panel" is a slip of PaneHeader's start, listed with Card, and no line sends you past it.
+    // An export's name (ResizablePanel) is not in the sidebar, so it doesn't decide the line. Another kit's word typed
+    // whole is meant as typed, not a slip of a name: "panel" finds Card (and Sheet, "a side panel"), not PaneHeader, and
+    // "modal" Dialog, not ModelPicker.
     await userEvent.fill(filter, "panel");
-    expect(found()).toEqual(expect.arrayContaining(["PaneHeader", "Card"]));
+    expect(found()).toEqual(expect.arrayContaining(["Card", "Sheet"]));
+    expect(found()).not.toContain("PaneHeader");
     expect(found()).not.toContain("ResizablePanel");
-    await expect.element(nav.getByRole("status")).not.toBeInTheDocument();
+    await expect.element(nav.getByRole("status")).toHaveTextContent("Looking for a panel? Here it's Card.");
+    // A slip that is no other kit's word still finds the name it slips from.
+    await userEvent.fill(filter, "paneheder");
+    expect(found()).toContain("PaneHeader");
     // Never from the middle of a word: "own" is in "dropdown", but nobody means Menu by it.
     await userEvent.fill(filter, "own");
     expect(found()).not.toContain("Menu");
@@ -1435,7 +1441,6 @@ describe.each([
     it.each(sliced(routes, "site: axe"))("$path has zero axe violations", async ({ path }) => {
       setScheme(scheme);
       await renderPage(path);
-      await settle();
       const violations = await scan();
       // A scrollable region with no tab stop: what each ScrollArea viewport looked like when the scan ended (#1620).
       const viewports = violations.some((violation) => violation.rule === "scrollable-region-focusable")
@@ -1489,7 +1494,7 @@ describe("head tags", () => {
   });
   it("end a card's title with a full stop before its scene in the alt text, when the title has none", () => {
     const tags = headTags({ path: "/ax/", title: "Ouro AX", description: "A morning with an agent" }, true).join("\n");
-    expect(tags).toContain('<meta property="og:image:alt" content="Ouro AX: A morning with an agent. Inside a sleek high-speed train in low golden morning sun, ');
+    expect(tags).toContain('<meta property="og:image:alt" content="Ouro AX: A morning with an agent. Inside a sleek high-speed train, ');
     expect(tags).not.toContain("agent..");
   });
   it("give a component page Open Graph and Twitter tags with the docs card, a 1200x630 storybook scene", async () => {
@@ -1605,7 +1610,28 @@ describe("guides and exports without an item", () => {
     expect(document.getElementById(ref.getAttribute("href")!.slice(1))).not.toBeNull();
   });
 
-  it("reads a claim source and its checks as words, keeps the raw form in the title, and sets a footnote mark apart from its sentence", async () => {
+  it("keeps a page's claim sources closed, and a footnote mark opens them at its source", async () => {
+    await renderPage("/docs/claims/");
+    const sources = document.getElementById("claim-sources")!.parentElement!;
+    const count = sources.querySelectorAll("li[id^='source-']").length;
+    const toggle = page.getByRole("button", { name: `${count} sources` });
+    await expect.element(toggle).toHaveAttribute("aria-expanded", "false");
+    const mark = document.querySelector<HTMLAnchorElement>("sup a[href^='#source-']")!;
+    const target = document.getElementById(mark.getAttribute("href")!.slice(1))!;
+    expect(target.checkVisibility()).toBe(false);
+    try {
+      await userEvent.click(mark);
+      await expect.element(toggle).toHaveAttribute("aria-expanded", "true");
+      await expect.poll(() => location.hash).toBe(mark.getAttribute("href"));
+      // Jumped to once the list has grown to it, so it lands where the browser's own jump puts a :target, below the sticky header.
+      await expect.poll(() => Math.round(target.getBoundingClientRect().top)).toBe(Math.round(parseFloat(getComputedStyle(target).scrollMarginTop)));
+      expect(target.checkVisibility()).toBe(true);
+    } finally {
+      history.replaceState(null, "", location.pathname + location.search);
+    }
+  });
+
+  it("reads a claim source and its checks as words, keeps the raw form in a data attribute, not a tooltip, and sets a footnote mark apart from its sentence", async () => {
     expect(sourceLabel("test:scripts/claims.test.mjs::lint > a name")).toBe("The test that proves it: lint > a name");
     expect(sourceLabel("scripts/claims.mjs#L12")).toBe("The source file claims.mjs");
     expect(sourceLabel("https://example.com/spec")).toBe("The page at example.com");
@@ -1616,7 +1642,8 @@ describe("guides and exports without an item", () => {
     page.innerHTML = renderToStaticMarkup(<Markdown blocks={parse("Held.[^a]\n\n[^a]: test:a/b.test.ts::it works verify:testExists(a/b.test.ts::it works)")} />);
     expect(page.querySelector("sup")!.className).toContain("ms-1");
     expect(page.querySelector("li a")!.textContent).toBe("The test that proves it: it works");
-    expect(page.querySelector("li a")!.getAttribute("title")).toBe("test:a/b.test.ts::it works");
+    expect(page.querySelector("li a")!.getAttribute("data-ouro-source")).toBe("test:a/b.test.ts::it works");
+    expect(page.querySelector("li a")!.hasAttribute("title")).toBe(false);
     expect(page.querySelector("li")!.textContent).not.toMatch(/verify:|\.test\.ts/);
   });
 });

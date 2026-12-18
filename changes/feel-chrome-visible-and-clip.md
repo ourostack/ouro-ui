@@ -1,0 +1,1 @@
+- `feel/probe/chrome`: skip elements inside `inert` or transparent ancestors in `visible`, and clip `labelGrouping` text rects to overflow-clipping ancestors.

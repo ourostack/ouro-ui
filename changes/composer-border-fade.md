@@ -1,0 +1,1 @@
+- Fixed: Composer's frame border fades to its focus colour instead of switching at once.

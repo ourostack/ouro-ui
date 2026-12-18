@@ -132,6 +132,99 @@ describe("visibleAnimation", () => {
     expect(running(icon!)).toBe(true);
   });
 
+  it("reads no visibility for an icon inside an inert subtree, nor for changes made inside one", async () => {
+    const [icon, other] = render("<div><svg></svg></div><svg></svg>");
+    await frames();
+    const inside = icon!.parentElement!;
+    inside.inert = true;
+    await frames();
+    expect(running(icon!)).toBe(false);
+    const read = vi.spyOn(other!, "checkVisibility");
+    inside.setAttribute("data-state", "busy");
+    inside.append(document.createElement("span"));
+    await frames();
+    expect(read).not.toHaveBeenCalled();
+    inside.inert = false;
+    await frames();
+    expect(read).toHaveBeenCalled();
+    expect(running(icon!)).toBe(true);
+  });
+
+  it("reads no visibility inside a listener, and reads once after the layout for a burst of events", async () => {
+    const [icon] = render("<div><svg></svg></div>");
+    await frames();
+    const read = vi.spyOn(icon!, "checkVisibility");
+    for (const type of ["pointerover", "pointerout", "input", "focusin"]) document.body.dispatchEvent(new Event(type, { bubbles: true }));
+    expect(read).not.toHaveBeenCalled();
+    await frames();
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads no visibility on an event while every icon is inert or has no size", async () => {
+    const [icon] = render("<div><svg></svg></div>");
+    await frames();
+    const read = vi.spyOn(icon!, "checkVisibility");
+    icon!.parentElement!.inert = true;
+    await frames();
+    read.mockClear();
+    document.body.dispatchEvent(new Event("pointerout", { bubbles: true }));
+    await frames();
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it("asks for no frame on an event while every icon is inert", async () => {
+    const [icon] = render("<div><svg></svg></div>");
+    await frames();
+    icon!.parentElement!.inert = true;
+    await frames();
+    const ask = vi.spyOn(window, "requestAnimationFrame");
+    document.body.dispatchEvent(new Event("pointerout", { bubbles: true }));
+    expect(ask).not.toHaveBeenCalled();
+  });
+
+  it("still reads a live icon on an event while another icon is inert", async () => {
+    const [icon, live] = render("<div><svg></svg></div><svg></svg>");
+    await frames();
+    icon!.parentElement!.inert = true;
+    await frames();
+    const read = vi.spyOn(live!, "checkVisibility");
+    document.body.dispatchEvent(new Event("pointerover", { bubbles: true }));
+    await frames();
+    expect(read).toHaveBeenCalled();
+  });
+
+  it("lets go of its one-shot layout observer after each read", async () => {
+    render("<div><svg></svg></div>");
+    await frames();
+    const stop = vi.spyOn(ResizeObserver.prototype, "disconnect");
+    document.body.dispatchEvent(new Event("pointerout", { bubbles: true }));
+    await frames();
+    expect(stop).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not check visibility for a change to text outside a stylesheet", async () => {
+    const [icon] = render("<p>one</p><svg></svg>");
+    await frames();
+    const read = vi.spyOn(icon!, "checkVisibility");
+    host.querySelector("p")!.firstChild!.textContent = "two";
+    await frames();
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it("reads the other icons once an ancestor becomes inert, and survives a changed text node that has left the page", async () => {
+    const [icon, other] = render("<div><svg></svg></div><p>one</p><svg></svg>");
+    await frames();
+    const read = vi.spyOn(other!, "checkVisibility");
+    icon!.parentElement!.setAttribute("inert", "");
+    await frames();
+    expect(read).toHaveBeenCalled();
+    const text = host.querySelector("p")!.firstChild!;
+    text.textContent = "two";
+    text.remove();
+    await frames();
+    expect(running(icon!)).toBe(false);
+  });
+
   it("tracks visibility controlled by siblings and replacement stylesheets", async () => {
     const [icon] = render('<style>.closed + .panel {opacity:0}</style><div class="closed"></div><div class="panel"><svg></svg></div>');
     const sibling = host.querySelector<HTMLElement>(".closed")!;
@@ -186,9 +279,11 @@ describe("visibleAnimation", () => {
     const target = type === "resize" ? window : input;
     input.checked = true;
     target.dispatchEvent(new Event(type, { bubbles: true }));
+    await frames();
     expect(running(icon!)).toBe(false);
     input.checked = false;
     target.dispatchEvent(new Event(type, { bubbles: true }));
+    await frames();
     expect(running(icon!)).toBe(true);
   });
 
@@ -241,6 +336,8 @@ describe("visibleAnimation", () => {
     await frames();
     expect(running(second!)).toBe(false);
     expect(first!.hasAttribute("data-ouro-animation-paused")).toBe(false);
+    // The one-shot observers a frame's read uses disconnect themselves; only the shared one is left.
+    resize.mockClear();
     cleanups.shift()!();
     expect(mutations).toHaveBeenCalledOnce();
     expect(resize).toHaveBeenCalledOnce();
@@ -276,6 +373,17 @@ describe("visibleAnimation", () => {
     read.mockClear();
     await frames();
     expect(read).not.toHaveBeenCalled();
+  });
+
+  it("cancels a queued frame when the last icon leaves", async () => {
+    render("<svg></svg>");
+    await frames();
+    const queued = vi.spyOn(window, "requestAnimationFrame");
+    const cancelled = vi.spyOn(window, "cancelAnimationFrame");
+    document.body.dispatchEvent(new Event("pointerover", { bubbles: true }));
+    expect(queued).toHaveBeenCalledOnce();
+    cleanups.shift()!();
+    expect(cancelled).toHaveBeenCalledWith(queued.mock.results[0]!.value);
   });
 
   it("keeps sampling the remaining fade when a different fading icon leaves", async () => {

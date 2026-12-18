@@ -1,0 +1,15 @@
+{
+  "repository": "ourostack/ouro-ui-core",
+  "coreTag": "v1.15.2",
+  "note": "Copied from ouro-ui-core at coreTag, byte for byte. Never edit them: take a new release and update this file.",
+  "files": {
+    "registry/ouro/check/ouro-accessible-name.mts": {
+      "from": "dist/hx/ouro-accessible-name.mts",
+      "sha256": "e109f6c8d254909597c1f3a4175d6c252200978fdc27c10e65faa50d226dc221"
+    },
+    "test/fixtures/accessible-name/accessible-names.cases.json": {
+      "from": "dist/hx/accessible-names.cases.json",
+      "sha256": "29373254818962a897d739ee494d6c22a84f69bbf815c1fad4af385f7bc03d3d"
+    }
+  }
+}

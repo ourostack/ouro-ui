@@ -8,6 +8,7 @@ import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { EditSheet, type EditSheetProps } from "@/registry/ouro/components/ouro/form/edit-sheet";
 import { Form, type FormErrors } from "@/registry/ouro/components/ouro/form/form";
 import { Select } from "@/registry/ouro/components/ouro/select/select";
+import { loadSheet } from "@/registry/ouro/components/ouro/sheet/sheet-loader";
 import { TextField } from "@/registry/ouro/components/ouro/text-field/text-field";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 
@@ -402,6 +403,8 @@ describe("EditSheet", () => {
 
   it("is a bottom sheet on a phone, through Dialog", async () => {
     await page.viewport(390, 844);
+    // An overlay opened before the sheet's code is here keeps its wide form until it closes (sheet-loader.ts): load it first.
+    await loadSheet();
     await open();
     expect(popup()!.getAttribute("data-ouro-presentation")).toBe("sheet");
     expect(popup()!.querySelector("form")).not.toBeNull();
@@ -639,6 +642,7 @@ describe("EditSheet with unsaved edits (review fix round 1, rulings 4 and 5)", (
 
   it.skipIf(server.browser !== "chromium")("asks before a swipe down on the phone sheet discards edits, and stays open", async () => {
     await page.viewport(390, 844);
+    await loadSheet();
     await open();
     await userEvent.fill(page.getByRole("textbox", { name: "Name" }), "Soup");
     (document.activeElement as HTMLElement).blur();
@@ -737,12 +741,18 @@ describe("EditSheet's discard guard keeps the opening's values (review fix round
     await userEvent.click(trigger());
     await settled();
     const firstForm = popup()!.querySelector("form");
+    // The reopening renders a fresh form, so the field a normal open focused is a new element with the same name.
+    const openedOn = (document.activeElement as HTMLInputElement | null)?.name;
+    expect(openedOn).toBe("name");
     // Cancel, then reopen at once: Base UI keeps the popup mounted through the exit, and the
     // new opening gets a fresh form inside it.
     await act(async () => (dialogButton("Cancel").element() as HTMLButtonElement).click());
     await act(async () => trigger().click());
     await settled();
     expect(popup()!.querySelector("form")).not.toBe(firstForm);
+    // The reopened popup is live again: not inert, with focus on the same element a normal open focused.
+    expect(popup()!.inert).toBe(false);
+    await expect.poll(() => popup()!.contains(document.activeElement) && (document.activeElement as HTMLInputElement).name).toBe(openedOn);
     await userEvent.click(dialogButton("Cancel"));
     await expect.poll(() => popup()).toBeNull();
     expect(confirmRow()).toBeNull();

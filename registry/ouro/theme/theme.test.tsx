@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
 import { Avatar } from "@/registry/ouro/components/ouro/avatar/avatar";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { parseDuration } from "@/registry/ouro/lib/ouro/testing/motion";
 import { pageCss } from "@/registry/ouro/lib/ouro/testing/page-css";
 import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
 import ouroPlain from "./ouro-plain.css?inline";
@@ -474,6 +475,13 @@ describe("fixed sizes", () => {
   });
 });
 
+describe("default transition easing", () => {
+  it("is the ease-out token inside an Ouro component, so Tailwind's transition utilities use Ouro's own curve", () => {
+    const inside = mount('<div data-ouro="x"><span class="transition-colors"></span></div>').querySelector("span")!;
+    expect(getComputedStyle(inside).transitionTimingFunction).toBe("cubic-bezier(0.23, 1, 0.32, 1)");
+  });
+});
+
 describe("press utility", () => {
   it("scales in and out in 160ms on the ease-out token, and changes colors at once", () => {
     const style = getComputedStyle(mount('<button class="press"></button>').firstElementChild!);
@@ -746,5 +754,45 @@ describe("current, toggle, segment and option classes for plain markup", () => {
     expect(selected!.backgroundColor).toBe(color("accent"));
     expect(selected!.color).toBe(color("accent-foreground"));
     expect(other!.backgroundColor).toBe("rgba(0, 0, 0, 0)");
+  });
+});
+
+describe("arrival classes", () => {
+  it("fade an arrival in on the ease-out token, and with reduced motion only fade it, over the fast duration on that token", async () => {
+    const root = getComputedStyle(document.documentElement);
+    const easeOut = root.getPropertyValue("--ouro-ease-out").trim();
+    const read = (classes: string) => {
+      const style = getComputedStyle(mount(`<div class="${classes}"></div>`).firstElementChild!);
+      return { name: style.animationName, duration: parseDuration(style.animationDuration), easing: style.animationTimingFunction };
+    };
+    expect(read("ouro-arrive")).toEqual({ name: "ouro-composer-fade-in", duration: parseDuration(root.getPropertyValue("--ouro-duration-base")), easing: easeOut });
+    expect(read("ouro-arrive ouro-arrive-rise").name).toBe("ouro-queue-rise");
+    await commands.emulateMedia({ reducedMotion: "reduce" });
+    try {
+      const fast = parseDuration(root.getPropertyValue("--ouro-duration-fast"));
+      expect(read("ouro-arrive")).toEqual({ name: "ouro-composer-fade-in", duration: fast, easing: easeOut });
+      expect(read("ouro-arrive ouro-arrive-rise")).toEqual({ name: "ouro-composer-fade-in", duration: fast, easing: easeOut });
+    } finally {
+      await commands.emulateMedia({ reducedMotion: "no-preference" });
+    }
+  });
+});
+
+describe("a message's arrival mark", () => {
+  it("tints the bubble alone while on: no outline, no edge, and fades over a second once it is off", () => {
+    const host = document.createElement("div");
+    host.innerHTML = '<article data-arrived="on"><div data-ouro-arrival-target="">Hi</div></article>';
+    document.body.append(host);
+    try {
+      const bubble = host.querySelector<HTMLElement>("[data-ouro-arrival-target]")!;
+      const layer = getComputedStyle(bubble, "::after");
+      expect(layer.backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
+      expect(layer.boxShadow).toBe("none");
+      expect(layer.outlineStyle).toBe("none");
+      host.firstElementChild!.setAttribute("data-arrived", "off");
+      expect(getComputedStyle(bubble, "::after").transitionDuration).toBe("1s");
+    } finally {
+      host.remove();
+    }
   });
 });

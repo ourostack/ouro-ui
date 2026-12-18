@@ -674,7 +674,8 @@ describe("Card with href", () => {
     );
     host.style.setProperty("--ring", "rgb(255 0 0)");
     expect(getComputedStyle(card, "::after").outlineStyle).toBe("none");
-    card.querySelector<HTMLElement>("[data-card-link]")!.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    await pressTab();
+    expect(document.activeElement).toBe(card.querySelector("[data-card-link]"));
     expect(getComputedStyle(card, "::after").outlineStyle).toBe("solid");
     expect(getComputedStyle(card, "::after").outlineWidth).toBe("2px");
     const image = new Image();
@@ -848,6 +849,17 @@ describe("Card with href, zoomMedia and revealDescription", () => {
     await commands.emulateMedia({ reducedMotion: "reduce" });
     await userEvent.hover(card.querySelector("h3")!);
     await settled(picture, () => getComputedStyle(picture).scale).toBe("none");
+  });
+
+  it("follows a hover over the fast duration, as a control people hover again and again should: the zoom, the rise and the fade", async () => {
+    const fast = getComputedStyle(document.documentElement).getPropertyValue("--ouro-duration-fast").trim();
+    const seconds = `${parseFloat(fast) / 1000}s`;
+    const { card } = await render(tile({ zoomMedia: true, revealDescription: "rise" }));
+    const durations = (element: Element) => [...new Set(getComputedStyle(element).transitionDuration.split(", "))];
+    expect(durations(card.querySelector("[data-picture]")!)).toEqual([seconds]);
+    expect(durations(card.querySelector('[data-card-reveal="rise"]')!)).toEqual([seconds]);
+    const faded = await render(tile({ revealDescription: true }));
+    expect(durations(faded.card.querySelector('[data-card-reveal=""]')!)).toEqual([seconds]);
   });
 
   it("hides a revealDescription card's description only where the pointer can hover, so a stylus that cannot still sees it", () => {

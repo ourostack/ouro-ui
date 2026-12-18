@@ -59,7 +59,7 @@ const DOCS_URL = "https://ui.ouroboros.bot/docs";
 const components = readComponents();
 
 /** Registry files that test this repository itself and never ship. */
-const repoOnly = new Set(["registry/ouro/theme/theme.test.tsx", "registry/ouro/theme/corner-bridge-layer.test.tsx", "registry/ouro/theme/round-parts.test.tsx", "registry/ouro/theme/control-shape.test.tsx", "registry/ouro/theme/hover-tokens.test.tsx", "registry/ouro/theme/plain-classes.touch.test.tsx", "registry/ouro/e2e/ouro-fixtures.ts"]);
+const repoOnly = new Set(["registry/ouro/theme/theme.test.tsx", "registry/ouro/theme/corner-bridge-layer.test.tsx", "registry/ouro/theme/round-parts.test.tsx", "registry/ouro/theme/control-shape.test.tsx", "registry/ouro/theme/hover-tokens.test.tsx", "registry/ouro/theme/squircle-hosts.test.tsx", "registry/ouro/theme/plain-classes.touch.test.tsx", "registry/ouro/theme/focus-ring-scope.test.tsx", "registry/ouro/e2e/ouro-fixtures.ts"]);
 
 /**
  * Repository-only folders: the screen-reader lane's specs (playwright.screen-reader.config.ts) need VoiceOver or NVDA,
@@ -73,6 +73,24 @@ const appPackages = new Set(["react", "react-dom"]);
 
 /** Packages an import needs alongside it (peer dependencies). */
 const companions: Record<string, string[]> = { "@storybook/react-vite": ["storybook"] };
+
+/**
+ * Animation and gesture libraries no shipped item may depend on (MC-16 in ouro-ui-core's standard/hx/motion-craft.md): Ouro's
+ * motion is CSS transitions on the theme's tokens, and its gesture settles are lib/ouro/spring.ts and lib/ouro/use-drag.ts, so a
+ * library added to make motion pass is a dependency every app pays for. A scope (`@react-spring/`) covers each package in it.
+ */
+export const animationLibraries = [
+  "motion", "framer-motion", "@motionone/", "gsap", "@gsap/", "react-spring", "@react-spring/", "animejs", "popmotion", "@formkit/auto-animate",
+  "react-transition-group", "react-motion", "velocity-animate", "@use-gesture/", "lottie-web", "lottie-react", "@lottiefiles/", "@rive-app/", "theatre", "@theatre/",
+];
+
+/** The animation or gesture libraries (`animationLibraries`) among an item's dependencies, as the item names them. */
+export function animationDependencies(item: { dependencies?: string[] | undefined }): string[] {
+  return (item.dependencies ?? []).filter((dependency) => {
+    const name = dependency.replace(/(?<=.)@[^@/]*$/, "");
+    return animationLibraries.some((library) => (library.endsWith("/") ? name.startsWith(library) : name === library));
+  });
+}
 
 /**
  * The files an app adds to run the shipped tests and specs, exactly as the ouro-testing
@@ -89,7 +107,7 @@ export const testingSetup: Record<string, string> = {
     "export default mergeConfig(",
     "  viteConfig,",
     "  defineConfig({",
-    '    optimizeDeps: { include: ["class-variance-authority", "cn"] },',
+    '    optimizeDeps: { include: ["class-variance-authority", "cn", "@base-ui/react/button"] },',
     '    test: { projects: ouroTestProjects({ css: "./src/index.css" }) },',
     "  }),",
     ");",
@@ -104,7 +122,7 @@ export const testingSetup: Record<string, string> = {
     "export default defineConfig({",
     '  testDir: "e2e",',
     "  projects: [",
-    '    { name: "chromium", use: { ...devices["Desktop Chrome"], trace: "retain-on-failure", screenshot: "only-on-failure" } },',
+    '    { name: "chromium", use: { ...devices["Desktop Chrome"], launchOptions: { args: ["--use-mock-keychain", "--password-store=basic"] }, trace: "retain-on-failure", screenshot: "only-on-failure" } },',
     '    { name: "webkit", use: { ...devices["Desktop Safari"], trace: "retain-on-failure", screenshot: "only-on-failure" } },',
     "  ],",
     "  webServer: {",
@@ -117,15 +135,24 @@ export const testingSetup: Record<string, string> = {
     "",
   ].join("\n"),
   "e2e/ouro-fixtures.ts": [
-    "import { expect, test as base } from \"@playwright/test\";",
+    "import { expect, test as base, type Page } from \"@playwright/test\";",
     "",
     "// Ouro UI's specs (e2e/ouro) take test and expect from this file. It is yours: export your",
     "// own fixtures here to run them with your setup. No Ouro UI item ships or overwrites it.",
-    "// This one attaches each page's performance timeline (long tasks and animation frames, slow input",
-    "// events, layout shifts) to a failed test, beside its trace and screenshot.",
+    "// This one fails a test on any uncaught page error and attaches each page's performance timeline",
+    "// (long tasks and animation frames, slow input events, layout shifts) to a failed test, beside",
+    "// its trace and screenshot.",
     "export const test = base.extend<{ timeline: void }>({",
     "  timeline: [",
     "    async ({ context }, use, testInfo) => {",
+    "      const pageErrors: string[] = [];",
+    "      const watch = (page: Page) => {",
+    "        page.on(\"pageerror\", (error) => {",
+    "          pageErrors.push(error.message || String(error));",
+    "        });",
+    "      };",
+    "      context.on(\"page\", watch);",
+    "      for (const page of context.pages()) watch(page);",
     "      await context.addInitScript(() => {",
     "        const entries: Record<string, unknown>[] = [];",
     "        (window as unknown as { __ouroTimeline: unknown }).__ouroTimeline = entries;",
@@ -140,11 +167,13 @@ export const testingSetup: Record<string, string> = {
     "        }",
     "      });",
     "      await use();",
-    "      if (testInfo.status === testInfo.expectedStatus) return;",
+    "      const failed = testInfo.status !== testInfo.expectedStatus || pageErrors.length > 0;",
+    "      if (!failed) return;",
     "      for (const [index, page] of context.pages().entries()) {",
     "        const entries = await page.evaluate(() => (window as unknown as { __ouroTimeline?: unknown }).__ouroTimeline ?? []).catch(() => []);",
     "        await testInfo.attach(`performance-timeline-${index}.json`, { body: JSON.stringify(entries, null, 1), contentType: \"application/json\" });",
     "      }",
+    "      if (pageErrors.length > 0) throw new Error(`Uncaught page error(s):\\n${pageErrors.join(\"\\n\")}`);",
     "    },",
     "    { auto: true },",
     "  ],",
@@ -362,7 +391,19 @@ const kits = [
       source: { test: "scripts/registry.test.mjs::ouro-feel-probe ships one plain script with the chrome measures, built from its source modules" },
       verify: { testExists: "scripts/registry.test.mjs::ouro-feel-probe ships one plain script with the chrome measures, built from its source modules" },
     })} It installs scripts/ouro/feel/ouro-feel-probe.js.`,
-    docs: `Ouro Feel's probe is scripts/ouro/feel/ouro-feel-probe.js. Put it first in the page you measure, before the page's own scripts (inject it into your web view, or serve it with data-ouro-feel-bridge), and call window.ouroFeel.watch from your cases. Docs: ${DOCS_URL}/guardrails.md`,
+    docs: `Ouro Feel's probe is scripts/ouro/feel/ouro-feel-probe.js. Put it first in the page you measure, before the page's own scripts (inject it into your web view, or serve it with data-ouro-feel-bridge), and call window.ouroFeel.watch or window.ouroFeel.layoutStability from your cases. Docs: ${DOCS_URL}/guardrails.md`,
+  },
+  {
+    name: "ouro-feel-judge",
+    title: "Ouro Feel judge",
+    description: "Optional: Ouro Feel's judge, a pure Node script that holds a case's measures to its limits (at most, at least or exactly), fails a measure that is missing or unmeasured with its reason, and leaves a limit for another leg out. It installs scripts/ouro/feel/ouro-feel-judge.ts.",
+    docs: `Ouro Feel's judge is scripts/ouro/feel/ouro-feel-judge.ts. Call judgeCase(measures, limits, leg) for a case's checks and casePasses(checks) for its verdict. The limits come from ouro-feel-limits. Docs: ${DOCS_URL}/guardrails.md`,
+  },
+  {
+    name: "ouro-feel-limits",
+    title: "Ouro Feel limits",
+    description: "Optional: Ouro Feel's limits as data: the list meter's, which cases hold which of them, and the budgets of MessageList, Composer and Picture. It installs scripts/ouro/feel/ouro-feel-limits.json.",
+    docs: `Ouro Feel's limits are scripts/ouro/feel/ouro-feel-limits.json. Read meter for the list meter's limits and components for each component's budget, and hold them with ouro-feel-judge. Docs: ${DOCS_URL}/guardrails.md`,
   },
 ];
 
@@ -410,15 +451,26 @@ const censusDir = "registry/ouro/census/";
 /** Ouro Feel's probe, built from its source modules by feelProbeScript. */
 const feelDir = "registry/ouro/feel/";
 const FEEL_PROBE = `${feelDir}ouro-feel-probe.js`;
+const FEEL_LAYOUT_SOURCE = "feel/layout-stability.ts";
+const FEEL_TRANSITION_SOURCE = "feel/transition-check.ts";
+/** What the layout sampler and inspect() share to judge overlap, inlined into both. */
+const FEEL_OVERLAPS_SOURCE = "feel/overlaps.ts";
 const FEEL_SOURCES = [
+  "feel/probe/inspection.ts",
   "feel/probe/chrome/common.ts",
   "feel/probe/chrome/agent-presence.ts",
   "feel/probe/chrome/elevation-mismatch.ts",
+  "feel/probe/chrome/ghost-avatar-gutter.ts",
+  "feel/probe/chrome/floating-plane-tangent.ts",
   "feel/probe/chrome/label-grouping.ts",
   "feel/probe/chrome/nested-surface.ts",
+  "feel/probe/chrome/opaque-scroll-shelf.ts",
   "feel/probe/chrome/pane-edge-mismatch.ts",
   "feel/probe/chrome/text-off-center.ts",
   "feel/probe/chrome/index.ts",
+  // The settle-jump measure reads Ouro's own spring, so its thresholds follow the spring's defaults.
+  "registry/ouro/lib/ouro/spring.ts",
+  "feel/probe/motion.ts",
   "feel/probe/probe.ts",
 ];
 const sourceRulesDir = "registry/ouro/source-rules/";
@@ -489,6 +541,8 @@ export function itemForFile(path: string): string | null {
   } else if (path.startsWith(imagesDir)) {
     return "ouro-images";
   } else if (path.startsWith(feelDir)) {
+    if (file === "ouro-feel-judge.ts") return "ouro-feel-judge";
+    if (file === "ouro-feel-limits.json") return "ouro-feel-limits";
     return "ouro-feel-probe";
   } else if (path.startsWith(testingDir) || path === `${e2eDir}story.ts`) {
     return "ouro-testing";
@@ -503,7 +557,7 @@ export function itemForFile(path: string): string | null {
     const component = components.find(
       (entry) =>
         entry.folder === folder &&
-        (new RegExp(`^${entry.stem}(-parts|-styles|-loader)?\\.(tsx|ts|test\\.tsx|touch\\.test\\.tsx|test-d\\.ts|stories\\.tsx)$`).test(file) ||
+        (new RegExp(`^${entry.stem}(-parts|-styles|-loader|-lazy)?\\.(tsx|ts|test\\.tsx|touch\\.test\\.tsx|test-d\\.ts|stories\\.tsx)$`).test(file) ||
           // A test file of its own, for a case that needs fresh module state: dialog.first-mount.touch.test.tsx.
           new RegExp(`^${entry.stem}\\.[a-z][a-z-]*\\.(test|touch\\.test)\\.tsx$`).test(file)),
     );
@@ -1027,13 +1081,20 @@ export function withLlmsItems(llms: string, registry: Registry): string {
  * in a function of its own so its names stay out of the page's. This script writes it, and --check fails when it differs.
  */
 export function feelProbeScript(root: string): string {
-  const source = FEEL_SOURCES.map((path) => readFileSync(join(root, path), "utf8"))
+  const overlaps = readFileSync(join(root, FEEL_OVERLAPS_SOURCE), "utf8").replace(/^export (?=(?:interface|type|const|function)\b)/gm, "");
+  const withoutOverlapsImport = (text: string) => text.replace(/^import \{[^}]*\} from "\.\.?\/(?:\.\.\/)?overlaps\.ts";\s*/m, "");
+  const inspection = ts.transpile(`${overlaps}\n${withoutOverlapsImport(readFileSync(join(root, FEEL_SOURCES[0]!), "utf8"))}`, { module: 1, removeComments: false });
+  const source = FEEL_SOURCES.slice(1).map((path) => readFileSync(join(root, path), "utf8"))
     .join("\n")
     .replace(/^import .*;\s*$/gm, "")
+    .replace(/^export (?:type )?\{[^}]*\};\s*$/gm, "")
     .replace(/^export\s+/gm, "");
   const outputText = ts.transpile(source, { removeComments: false });
   const body = outputText.replace(/^export \{\};\n?/m, "").trimEnd();
-  return `(() => {\n// Generated by scripts/registry.mts from feel/probe/. Edit those files and run pnpm registry.\n${body}\n})();\n`;
+  const transition = readFileSync(join(root, FEEL_TRANSITION_SOURCE), "utf8").replace(/^export (?=(?:interface|type|const|function)\b)/gm, "");
+  const layout = withoutOverlapsImport(readFileSync(join(root, FEEL_LAYOUT_SOURCE), "utf8").replace(/^import \{ moves, type Box \} from "\.\/transition-check\.ts";\s*/m, ""));
+  const layoutBody = [transition, overlaps, layout].map((part) => ts.transpile(part, { removeComments: false }).replace(/^export \{\};\n?/m, "").trimEnd()).join("\n");
+  return `(() => {\n// Generated by scripts/registry.mts from feel/probe/ and the layout helpers. Edit those files and run pnpm registry.\n{\n${layoutBody}\n}\n{\nconst inspection = {};\n((exports) => {\n${inspection}\n})(inspection);\nconst { inspect } = inspection;\n${body}\n}\n})();\n`;
 }
 
 /**
@@ -1100,7 +1161,7 @@ function main(argv: string[]): number {
   const llmsText = own ? withLlmsItems(readFileSync(join(root, llmsSource), "utf8"), buildRegistry(root)) : undefined;
   const censusPath = join(root, "registry/ouro/census/census-axe-version.mjs");
   const census = own ? censusAxeVersion(root) : undefined;
-  // Ouro Feel's built probe, which main does not commit either, so no source change can leave a stale copy: it is
+  // Ouro Feel's built probe, which main does not commit either, so no change to its sources can leave a stale copy: it is
   // built on every run, as the files the run reads, unless git tracks it (a release commit's), which --check compares.
   const feelFile = FEEL_PROBE;
   const feelPath = join(root, feelFile);
@@ -1147,7 +1208,7 @@ function main(argv: string[]): number {
       return 1;
     }
     if (feelTracked && feel !== readText(feelPath)) {
-      process.stderr.write(`${feelFile} differs from feel/probe source modules. Run pnpm registry and commit the result.\n`);
+      process.stderr.write(`${feelFile} differs from its feel sources. Run pnpm registry and commit the result.\n`);
       return 1;
     }
     process.stdout.write(own && !outTracked ? "registry.json and site/public/llms.txt are written, and git does not track them.\n" : "registry.json is up to date.\n");

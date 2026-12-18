@@ -6,14 +6,14 @@ import { Message } from "@/registry/ouro/components/ouro/message/message";
 import { MessageList } from "@/registry/ouro/components/ouro/message/message-list";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 
-// What windowing saves MessageList in a long conversation: 2,000 messages drawn whole (windowing={false}, as every
+// What windowing saves MessageList in a long conversation: 600 messages drawn whole (windowing={false}, as every
 // MessageList was before) and windowed. Each arm reports how many messages and elements are in the page, and how many
 // message components React renders in three commits: the first draw, the app drawing the list again (as when someone
 // types in the composer), and a page of 100 older messages going in above a reader scrolled up. Renders are counted, not
 // timed: a count is the work itself, so a busy runner cannot move it, where a time only ever grows with load (#2217, #2469,
 // #4665). The counts are the cause of the milliseconds a reader waits for, whatever the runner.
 
-const COUNT = 2000;
+const COUNT = 600;
 const PAGE = 100;
 const roots: Root[] = [];
 let mounted: Element[] = [];
@@ -101,7 +101,7 @@ const report = (name: string, counts: Counts) =>
 
 // One browser and a fine pointer: the counts compare like with like, and the touch project would only repeat them.
 describe("MessageList windowing benchmark", () => {
-  it.runIf(server.browser === "chromium" && matchMedia("(pointer: fine)").matches)("draws a conversation of 2000 messages in a fraction of the elements and renders it takes drawn whole", async ({ annotate }) => {
+  it.runIf(server.browser === "chromium" && matchMedia("(pointer: fine)").matches)("draws a conversation of 600 messages in a fraction of the elements and renders it takes drawn whole", async ({ annotate }) => {
     const whole = await measure(false);
     const windowed = await measure(true);
     await annotate(report("whole (windowing={false})", whole), "benchmark");

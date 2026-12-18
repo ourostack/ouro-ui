@@ -420,15 +420,16 @@ export function Chart<Row extends object = Record<string, unknown>>(props: Chart
   const plotProps = { "aria-label": title, "aria-describedby": summaryId, "data-ouro-control": "chart", "data-ouro-part": "plot" };
   return (
     <figure
+      data-slot="chart"
       {...rest}
       data-ouro="chart"
       aria-describedby={[summaryId, rest["aria-describedby"]].filter(Boolean).join(" ")}
       style={{ ...colors, ...style }}
-      className={cn("[@layer_ouro-reset]:m-0 box-border flex w-full min-w-0 flex-col gap-3 text-foreground", className)}
+      className={cn("[@layer_ouro-reset]:m-0 @container box-border flex w-full min-w-0 flex-col gap-3 text-foreground", className)}
     >
-      <figcaption className={hideTitle ? "sr-only" : "text-base font-semibold pointer-fine:text-sm"}>{title}</figcaption>
-      {description !== undefined && <p className="-mt-2 mb-0 text-sm text-muted-foreground">{description}</p>}
-      <div ref={plotRef} data-ouro-chart-plot="" className={plotClass}>
+      <figcaption data-slot="chart-title" className={hideTitle ? "sr-only" : "text-base font-semibold pointer-fine:text-sm"}>{title}</figcaption>
+      {description !== undefined && <p data-slot="chart-description" className="-mt-2 mb-0 text-sm text-muted-foreground">{description}</p>}
+      <div ref={plotRef} data-slot="chart-plot" data-ouro-chart-plot="" className={plotClass}>
         <ChartContext value={state}>
           {child
             ? composed &&
@@ -439,27 +440,27 @@ export function Chart<Row extends object = Record<string, unknown>>(props: Chart
       </div>
       {/* Chart's own legend is here from the server HTML on. A Recharts chart's ChartLegend portals its list here once it
           draws; until then the legend of the series it draws holds its place, so nothing under the chart moves. */}
-      <div ref={setLegendTarget} data-ouro-chart-legend-slot="" className="empty:hidden">
+      <div ref={setLegendTarget} data-slot="chart-legend-slot" data-ouro-chart-legend-slot="" className="empty:hidden">
         {(child ? !composed && hasLegend(child) : series.length > 1) && (
           <ChartContext value={state}>
             <LegendContent payload={child ? drawnKeys(child) : series.map((item) => ({ dataKey: item.key }))} />
           </ChartContext>
         )}
       </div>
-      <p id={summaryId} data-ouro-chart-summary="" className="sr-only">
+      <p id={summaryId} data-slot="chart-summary" data-ouro-chart-summary="" className="sr-only">
         {summary({ title, type: child ? undefined : type, series: series.map((item) => item.label), category, count: rows.length })}
       </p>
       {/* A table can't shrink below its content, so the wrapper is what hides it. */}
-      <div data-ouro-chart-table="" className={showTable ? "max-w-full overflow-x-auto" : "sr-only"}>
-        <table className="w-full border-collapse text-sm tabular-nums">
-          <caption className="sr-only">{title}</caption>
+      <div data-slot="chart-table-wrapper" data-ouro-chart-table="" className={showTable ? "max-w-full overflow-x-auto" : "sr-only"}>
+        <table data-slot="chart-table" className="w-full border-collapse text-sm tabular-nums">
+          <caption data-slot="chart-table-caption" className="sr-only">{title}</caption>
           <thead>
-            <tr className="border-b border-solid border-border">
-              <th scope="col" className="px-2 py-1.5 text-start font-medium">
+            <tr data-slot="chart-table-head-row" className="border-b border-solid border-border">
+              <th scope="col" data-slot="chart-table-head-cell" className="px-2 py-1.5 text-start font-medium">
                 {category}
               </th>
               {series.map((item) => (
-                <th key={item.key} scope="col" className="px-2 py-1.5 text-end font-medium">
+                <th key={item.key} scope="col" data-slot="chart-table-head-cell" className="px-2 py-1.5 text-end font-medium">
                   {item.label}
                 </th>
               ))}
@@ -467,12 +468,12 @@ export function Chart<Row extends object = Record<string, unknown>>(props: Chart
           </thead>
           <tbody>
             {rows.map((row, index) => (
-              <tr key={index} className="border-b border-solid border-border last:border-0">
-                <th scope="row" className="px-2 py-1.5 text-start font-normal">
+              <tr key={index} data-slot="chart-table-row" className="border-b border-solid border-border last:border-0">
+                <th scope="row" data-slot="chart-table-row-header" className="px-2 py-1.5 text-start font-normal">
                   {String(row[categoryKey] ?? "")}
                 </th>
                 {series.map((item) => (
-                  <td key={item.key} className="px-2 py-1.5 text-end">
+                  <td key={item.key} data-slot="chart-table-cell" className="px-2 py-1.5 text-end">
                     {typeof row[item.key] === "number" ? formatValue(row[item.key] as number, item.key) : String(row[item.key] ?? "")}
                   </td>
                 ))}
@@ -666,9 +667,9 @@ function SeriesPlot({ type, data, categoryKey, series, formatValue, plotProps, s
 
   const cursor =
     index === null ? null : type === "bar" ? (
-      <rect data-ouro-chart-cursor="" x={left + band * index} y={top} width={band} height={bottom - top} className="fill-muted" />
+      <rect data-slot="chart-cursor" data-ouro-chart-cursor="" x={left + band * index} y={top} width={band} height={bottom - top} className="fill-muted" />
     ) : (
-      <line data-ouro-chart-cursor="" x1={x(index)} x2={x(index)} y1={top} y2={bottom} className="stroke-border" strokeWidth={1} />
+      <line data-slot="chart-cursor" data-ouro-chart-cursor="" x1={x(index)} x2={x(index)} y1={top} y2={bottom} className="stroke-border" strokeWidth={1} />
     );
   // The ticks always reach 0, so bars and areas grow from it.
   const zero = y(0);
@@ -679,7 +680,7 @@ function SeriesPlot({ type, data, categoryKey, series, formatValue, plotProps, s
       const color = `var(--color-${item.key})`;
       if (type === "bar") {
         return (
-          <g key={item.key} data-ouro-chart-series={item.key} className={`ouro-chart-series-${item.key}`}>
+          <g key={item.key} data-slot="chart-series" data-ouro-chart-series={item.key} className={`ouro-chart-series-${item.key}`}>
             {data.map((row, category) => {
               const value = row[item.key];
               if (!isValue(value)) return null;
@@ -710,7 +711,7 @@ function SeriesPlot({ type, data, categoryKey, series, formatValue, plotProps, s
       });
       const lines = runs.filter((run) => run.length > 0);
       return (
-        <g key={item.key} data-ouro-chart-series={item.key} className={`ouro-chart-series-${item.key}`}>
+        <g key={item.key} data-slot="chart-series" data-ouro-chart-series={item.key} className={`ouro-chart-series-${item.key}`}>
           {type === "area" &&
             lines.map((run, number) => (
               <path key={`area-${number}`} data-ouro-chart-area="" d={`${curvePath(run)}L${run.at(-1)![0]},${zero}L${run[0]![0]},${zero}Z`} fill={color} fillOpacity={0.2} />
@@ -738,6 +739,7 @@ function SeriesPlot({ type, data, categoryKey, series, formatValue, plotProps, s
                 >
                   {/* The point under the tooltip grows, so the eye finds it; with reduced motion it changes size at once. */}
                   <g
+                    data-slot="chart-dot"
                     data-ouro-part="dot"
                     data-highlighted={category === index ? "" : undefined}
                     className="[transform-box:fill-box] origin-center transition-[scale] duration-(--ouro-duration-fast) ease-(--ouro-ease-out) data-highlighted:scale-140 motion-reduce:transition-none"
@@ -754,6 +756,7 @@ function SeriesPlot({ type, data, categoryKey, series, formatValue, plotProps, s
   return (
     <>
       <svg
+        data-slot="chart-surface"
         {...plotProps}
         data-ouro-chart-surface=""
         role="application"
@@ -785,7 +788,7 @@ function SeriesPlot({ type, data, categoryKey, series, formatValue, plotProps, s
           reach(move(index ?? -1));
         }}
       >
-        <g data-ouro-chart-grid="" className="stroke-border">
+        <g data-slot="chart-grid" data-ouro-chart-grid="" className="stroke-border">
           {ticks.map((tick) => (
             <line key={tick} x1={left} x2={right} y1={y(tick)} y2={y(tick)} />
           ))}
@@ -795,14 +798,14 @@ function SeriesPlot({ type, data, categoryKey, series, formatValue, plotProps, s
         {marks}
         {type !== "bar" && cursor}
         {dots}
-        <g data-ouro-chart-axis="y" className="fill-muted-foreground">
+        <g data-slot="chart-axis-y" data-ouro-chart-axis="y" className="fill-muted-foreground">
           {ticks.map((tick, place) => (
             <text key={tick} data-ouro-chart-tick="" x={rtl ? right + tickRoom : left - tickRoom} y={y(tick)} dy="0.355em" textAnchor={rtl ? "start" : "end"}>
               {labels[place]}
             </text>
           ))}
         </g>
-        <g data-ouro-chart-axis="x" className="fill-muted-foreground">
+        <g data-slot="chart-axis-x" data-ouro-chart-axis="x" className="fill-muted-foreground">
           {categories.map((category) => (
             <text key={category.index} data-ouro-chart-tick="" x={category.x} y={bottom + tickRoom} dy="0.71em" textAnchor="middle">
               {category.text}
@@ -814,6 +817,7 @@ function SeriesPlot({ type, data, categoryKey, series, formatValue, plotProps, s
         // Fades in where it first shows, then glides from point to point; with reduced motion it only fades.
         <div
           ref={card}
+          data-slot="chart-tooltip-positioner"
           data-ouro-chart-tooltip-place=""
           className="pointer-events-none absolute top-0 transition-[opacity,translate] duration-(--ouro-duration-fast) ease-(--ouro-ease-out) starting:opacity-0 motion-reduce:transition-opacity"
           style={{ left: 0, translate: `${beside(active!.x, cardWidth, width)}px ${beside(active!.y, cardHeight, height)}px` }}
@@ -848,7 +852,7 @@ function MarkerPath({ shape, size }: { shape: ChartMarkerShape; size: number }):
 /** A legend or tooltip marker: the series' shape in its color. */
 function Marker({ item }: { item: Series }): JSX.Element {
   return (
-    <svg aria-hidden="true" data-ouro-chart-marker={item.shape} viewBox="-6 -6 12 12" className="size-ouro-3 shrink-0" style={{ color: item.color }}>
+    <svg aria-hidden="true" data-slot="chart-marker" data-ouro-chart-marker={item.shape} viewBox="-6 -6 12 12" className="size-ouro-3 shrink-0" style={{ color: item.color }}>
       <MarkerPath shape={item.shape} size={10} />
     </svg>
   );
@@ -881,17 +885,18 @@ function TooltipContent({ active, payload, label }: { active: boolean; payload: 
     // A polite live region (recharts' own card is assertive), so a screen reader in the plot
     // hears each point the arrow keys reach.
     <div
+      data-slot="chart-tooltip"
       data-ouro-chart-tooltip=""
       role="status"
       aria-live="polite"
       className="grid min-w-ouro-32 gap-1.5 rounded-ouro-lg border border-solid border-border bg-popover px-2.5 py-1.5 text-xs text-popover-foreground shadow-(--shadow-lg)"
     >
-      <div className="font-medium">{heading}</div>
+      <div data-slot="chart-tooltip-label" className="font-medium">{heading}</div>
       {entries.map(({ item, value }) => (
-        <div key={item.key} className="flex items-center gap-2">
+        <div key={item.key} data-slot="chart-tooltip-item" className="flex items-center gap-2">
           <Marker item={item} />
-          <span className="text-muted-foreground">{item.label}</span>
-          <span className="ms-auto ps-3 font-medium tabular-nums">{formatValue(Number(value), item.key)}</span>
+          <span data-slot="chart-tooltip-series" className="text-muted-foreground">{item.label}</span>
+          <span data-slot="chart-tooltip-value" className="ms-auto ps-3 font-medium tabular-nums">{formatValue(Number(value), item.key)}</span>
         </div>
       ))}
     </div>
@@ -921,9 +926,9 @@ function LegendContent({ payload }: { payload: readonly { dataKey?: unknown }[] 
   const { byKey } = useChartPart("ChartLegend");
   const shown = payload.flatMap((entry) => byKey.get(String(entry.dataKey)) ?? []);
   return (
-    <ul data-ouro-chart-legend="" className="m-0 flex list-none flex-wrap items-center justify-center gap-x-4 gap-y-1 p-0 text-xs text-foreground">
+    <ul data-slot="chart-legend" data-ouro-chart-legend="" className="m-0 flex list-none flex-wrap items-center justify-center gap-x-4 gap-y-1 p-0 text-xs text-foreground">
       {shown.map((item) => (
-        <li key={item.key} className="flex items-center gap-1.5">
+        <li key={item.key} data-slot="chart-legend-item" className="flex items-center gap-1.5">
           <Marker item={item} />
           {item.label}
         </li>
@@ -963,7 +968,9 @@ export const ChartTooltip = /* @__PURE__ */ memo(
       if (process.env.NODE_ENV !== "production") checkPartContent(ChartTooltip, props, warnKey);
     });
     if (!parts) return null;
-    return <parts.Tooltip cursor content={(tooltip) => <TooltipContent active={tooltip.active} payload={tooltip.payload as readonly TooltipEntry[]} label={tooltip.label} />} />;
+    // Recharts glides the card on its own timing; it glides as Chart's own tooltip does, and with reduced motion not at all:
+    // ouro-base sets --ouro-state-duration to 0s then, so the style needs no script and a chart drawn by type carries none of it.
+    return <parts.Tooltip cursor wrapperStyle={{ transition: "transform var(--ouro-state-duration, var(--ouro-duration-fast)) var(--ouro-ease-out)" }} content={(tooltip) => <TooltipContent active={tooltip.active} payload={tooltip.payload as readonly TooltipEntry[]} label={tooltip.label} />} />;
   }, { ouroChartPart: { name: "ChartTooltip", load: loadRecharts } satisfies PartTag }),
 );
 

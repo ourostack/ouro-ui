@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
@@ -9,7 +10,10 @@ const nodes: Element[] = [];
 async function probe(base: number, options?: OptimisticActionOptions) {
   const state = {} as { current: OptimisticAction<number> };
   function Probe() {
-    state.current = useOptimisticAction(base, options);
+    const action = useOptimisticAction(base, options);
+    useEffect(() => {
+      state.current = action;
+    });
     return null;
   }
   const host = document.createElement("div");
@@ -53,6 +57,36 @@ describe("useOptimisticAction", () => {
     });
     expect(state.current.pending).toBe(false);
     expect(state.current.value).toBe(1);
+  });
+
+  it("keeps one value identity across renders until a change or the base moves", async () => {
+    const seen: { value: object }[] = [];
+    let rerender!: () => void;
+    let act1!: OptimisticAction<object>;
+    function Same() {
+      const [, tick] = useState(0);
+      const latest = useOptimisticAction<object>(base0);
+      useEffect(() => {
+        rerender = () => tick((n) => n + 1);
+        act1 = latest;
+      });
+      seen.push({ value: latest.value });
+      return null;
+    }
+    const base0 = {};
+    const host = document.createElement("div");
+    document.body.append(host);
+    nodes.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    await act(async () => root.render(<Same />));
+    const pending = deferred();
+    await act(async () => void act1.run((o) => ({ ...o }), () => pending.promise));
+    const first = act1.value;
+    expect(first).not.toBe(base0);
+    await act(async () => rerender());
+    expect(act1.value).toBe(first);
+    expect(seen.at(-1)!.value).toBe(first);
   });
 
   it("undoes a refused change and says why, leaving the others in place", async () => {
@@ -116,7 +150,10 @@ describe("useOptimisticAction", () => {
   it("describes a refusal with the describe the latest render gave", async () => {
     const state = {} as { current: OptimisticAction<number> };
     function Probe({ word }: { word: string }) {
-      state.current = useOptimisticAction(0, { describe: () => word });
+      const action = useOptimisticAction(0, { describe: () => word });
+      useEffect(() => {
+        state.current = action;
+      });
       return null;
     }
     const host = document.createElement("div");

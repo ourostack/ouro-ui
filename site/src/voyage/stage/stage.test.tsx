@@ -37,6 +37,15 @@ const scene = () => document.querySelector<HTMLElement>(".stage-scene")!;
 // The log's lines, oldest first, as its fold holds them; the newest is also the crew's line under the porthole.
 const logText = () => [...document.querySelectorAll(".stage-log-fold [data-ouro='message']")].map((message) => message.textContent ?? "");
 const TANK_NAMES = TANKS.map((tank) => tank.name);
+// The stage's own intersection observer reports a scroll a frame or more after it, and its report renders the stage. A second
+// observer made after it is told in the same pass, after it: once this one has reported, the stage's report has landed.
+const intersectionSettled = async (element: Element) => {
+  await new Promise<void>((done) => {
+    const observer = new IntersectionObserver(() => (observer.disconnect(), done()));
+    observer.observe(element);
+  });
+  await act(() => Promise.resolve());
+};
 const lastLog = () => document.querySelector("[data-stage-crew] .stage-crew-words")?.textContent ?? "";
 
 beforeEach(async () => {
@@ -380,10 +389,18 @@ describe("the stage's controls", () => {
     for (const name of TANK_NAMES) await userEvent.click(page.getByRole("switch", { name }));
     expect(stage.hasAttribute("data-paced")).toBe(true);
     await expect.element(page.getByRole("button", { name: STAGE_COPY.dive, exact: true })).toBeEnabled();
+    // The crew's lines and the picture are transitions that render the stage a frame after the press that changed them, each
+    // from its own task: wait for both, or the later lands inside the window below and reads as a render the press caused.
+    await expect.poll(lastLog).toContain(LOG.allFull.text);
+    await expect.poll(() => scene().dataset.tanks).toBe("3");
+    await intersectionSettled(stage);
     vi.mocked(bandAt).mockClear();
     await act(() => stage.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })));
     expect(bandAt).not.toHaveBeenCalled();
     await userEvent.click(page.getByRole("switch", { name: STAGE_COPY.lights }));
+    await expect.poll(lastLog).toContain(LOG.lightsOn.text);
+    await expect.poll(() => scene().hasAttribute("data-lights")).toBe(true);
+    await intersectionSettled(stage);
     vi.mocked(bandAt).mockClear();
     await act(() => stage.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Enter" })));
     expect(bandAt).not.toHaveBeenCalled();
@@ -659,6 +676,61 @@ describe("the stage's pacing judge, once it is off the real screen", () => {
       expect(lastLog()).not.toContain(LOG.stillWater.text);
     } finally {
       window.IntersectionObserver = realObserver;
+      window.scrollTo(0, 0);
+    }
+  });
+});
+
+describe("the stage's pacing judge, on a screen whose frames come late and in bunches", () => {
+  // A screen that draws on its own clock, its frames these many milliseconds apart in turn: every callback asked for
+  // before a frame runs in it, with that frame's time, a few real milliseconds after the ask.
+  const drawFrames = (gaps: number[]) => {
+    const ask = window.requestAnimationFrame;
+    const cancel = window.cancelAnimationFrame;
+    let waiting = new Map<number, FrameRequestCallback>();
+    let id = 0;
+    let timer = 0;
+    let clock = performance.now();
+    let next = 0;
+    const frame = () => {
+      timer = 0;
+      clock += gaps[next++ % gaps.length]!;
+      const due = waiting;
+      waiting = new Map();
+      for (const callback of due.values()) callback(clock);
+    };
+    window.requestAnimationFrame = (callback) => {
+      waiting.set(++id, callback);
+      timer ||= window.setTimeout(frame, 4);
+      return id;
+    };
+    window.cancelAnimationFrame = (handle) => void waiting.delete(handle);
+    return () => {
+      window.requestAnimationFrame = ask;
+      window.cancelAnimationFrame = cancel;
+    };
+  };
+
+  // CI's WebKit under the slow-frame stand-in drew a late frame, then one or two more within 14 ms of it, then waited
+  // 150 ms again (probe run 50085319503): the picture stood still 150 ms at a time, yet half its gaps were short.
+  it.each([
+    { screen: "a frame every 150 ms with one or two straight after it", gaps: [150, 5, 1], speed: "Stop" },
+    { screen: "a frame every 4 ms, as a 240 Hz screen draws", gaps: [4], speed: "Half" },
+  ])("judges $screen by how long the picture stands still: $speed", async ({ gaps, speed }) => {
+    await commands.emulateMedia({ reducedMotion: "no-preference" });
+    const restore = drawFrames(gaps);
+    try {
+      await renderPage("/");
+      const stage = document.querySelector<HTMLElement>("[data-stage]")!;
+      stage.scrollIntoView({ block: "center", behavior: "instant" });
+      // real clock: the judge's own 500 ms beat, then the frames above, which come a few real milliseconds apart.
+      await expect.poll(() => stage.hasAttribute("data-paced")).toBe(true);
+      // The control and the crew's line commit with data-paced; the picture follows them a frame later.
+      await expect.element(page.getByRole("radio", { name: speed })).toBeChecked();
+      expect(lastLog().includes(LOG.stillWater.text)).toBe(speed === "Stop");
+      await expect.poll(() => scene().dataset.speed).toBe(speed.toLowerCase());
+    } finally {
+      restore();
       window.scrollTo(0, 0);
     }
   });

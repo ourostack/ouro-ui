@@ -58,10 +58,13 @@ const skipClass =
 // stays in view; below, it is the start of a sticky top bar and the page spans both columns.
 const sidebarCell =
   "z-10 col-start-1 row-start-1 box-border bg-background " +
-  "max-sm:sticky max-sm:top-0 max-sm:flex max-sm:min-h-14 max-sm:items-center max-sm:border-0 max-sm:border-b max-sm:border-solid max-sm:border-border " +
+  "max-sm:sticky max-sm:top-0 max-sm:flex max-sm:min-h-14 max-sm:items-center max-sm:border-0 max-sm:border-b max-sm:border-solid max-sm:border-border/60 max-sm:bg-background/80 max-sm:backdrop-blur-xl " +
+  "max-sm:[@media(prefers-reduced-transparency:reduce)]:bg-background max-sm:[@media(prefers-reduced-transparency:reduce)]:backdrop-blur-none max-sm:contrast-more:border-current max-sm:contrast-more:bg-background max-sm:contrast-more:backdrop-blur-none " +
   "max-sm:ps-[max(0.5rem,env(safe-area-inset-left,0px))] sm:sticky sm:top-0 sm:row-span-2 sm:h-dvh";
 const headerCell =
-  "sticky top-0 z-10 col-start-2 row-start-1 box-border flex min-w-0 items-center gap-2 border-0 border-b border-solid border-border bg-background " +
+  "sticky top-0 z-10 col-start-2 row-start-1 box-border flex min-w-0 items-center gap-2 border-0 border-b border-solid border-border/60 bg-background/80 backdrop-blur-xl " +
+  "[@media(prefers-reduced-transparency:reduce)]:bg-background [@media(prefers-reduced-transparency:reduce)]:backdrop-blur-none " +
+  "contrast-more:border-current contrast-more:bg-background contrast-more:backdrop-blur-none " +
   "ps-2 pe-[max(1rem,env(safe-area-inset-right,0px))] sm:ps-6";
 
 /**

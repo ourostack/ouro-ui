@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { findTextIssues } from "@/registry/ouro/check/text-check";
 
-// Ouro check's text rules, leaked-value, odd-timestamp and unknown-value, in a real browser: for each kind a page that fails and the
+// Ouro check's text rules, leaked-value, machine-id, odd-timestamp and unknown-value, in a real browser: for each kind a page that fails and the
 // near misses that pass, and the opt-outs. scripts/check/check.test.mts runs the whole check on their fixture pages.
 
 const state = window as unknown as { __ouroCheckRef?: number };
@@ -19,15 +19,74 @@ function render(html: string): HTMLDivElement {
   return host;
 }
 
-// A commit's hash, 40 and 64 characters.
+// A commit's hash.
 const H = "9fceb02d0ae598e95dc970b74767f19372d61af8";
-const H64 = `${H}${H.slice(0, 24)}`;
 const of = (rule: string) => findTextIssues().filter((issue) => issue.rule === rule);
 // Each line in a paragraph of its own; the details the rule gives, in order.
 const details = (rule: string, lines: string[]) => {
   render(lines.map((line) => `<p>${line}</p>`).join(""));
   return of(rule).map((issue) => issue.detail);
 };
+
+describe("findTextIssues: machine-id", () => {
+  it("finds a GUID, a hex id, a commit hash and a base64 token, wherever a person reads it, even in monospace or after a label", () => {
+    expect(
+      details("machine-id", [
+        "Chat 3f2504e0-4f89-11d3-9a0c-0305e82c3301",
+        "Message 5f8d0d55b54764421b7156c3 failed",
+        `Built from commit ${H}`,
+        "Short hash 3f2504e",
+        `<span style="font-family:monospace">${H}</span>`,
+        "Session aB3dE5fG7hJ9kL1mN3pQ5rS7tU",
+        "Key dGhpcyBpcyBhIHRlc3Q9PQ+Zm9vYmFy==",
+      ]),
+    ).toEqual([
+      `shows a GUID: "3f2504e0-4f89-11d3-9a0c-0305e82c3301"`,
+      `shows a hex id: "5f8d0d55b54764421b7156c3"`,
+      `shows a hex id: "${H}"`,
+      `shows a hex id: "3f2504e"`,
+      `shows a hex id: "${H}"`,
+      `shows a token: "aB3dE5fG7hJ9kL1mN3pQ5rS7tU"`,
+      `shows a token: "dGhpcyBpcyBhIHRlc3Q9PQ+Zm9vYmFy=="`,
+    ]);
+  });
+
+  it("finds a hash in a sentence's inline code, which a person reads", () => {
+    render(`<p>Built from <code>${H}</code> today. Call <code>format(undefined)</code>.</p>`);
+    expect(of("machine-id").map((issue) => issue.detail)).toEqual([`shows a hex id: "${H}"`]);
+    expect(of("leaked-value")).toEqual([]);
+  });
+
+  it("finds an id in an alt, a title and an aria-label", () => {
+    render(`<img alt="Avatar ${H}" width="10" height="10"><span title="Run 3f2504e0-4f89-11d3-9a0c-0305e82c3301">Run</span>`);
+    expect(of("machine-id").map((issue) => issue.detail)).toEqual([`shows a hex id in its alt: "${H}"`, `shows a GUID in its title: "3f2504e0-4f89-11d3-9a0c-0305e82c3301"`]);
+  });
+
+  it("finds a token with a slash beside a plus or an equals sign, or cut by underscores into parts that are no words, and names an input by its placeholder", () => {
+    expect(details("machine-id", ["Key aB3/dE5+fG7hJ9kL1mN3pQ", "Ref aB3_dE5_fG7_hJ9_kL1_mN3"])).toEqual([`shows a token: "aB3/dE5+fG7hJ9kL1mN3pQ"`, `shows a token: "aB3_dE5_fG7_hJ9_kL1_mN3"`]);
+    host.remove();
+    render(`<input placeholder="Paste aB3dE5fG7hJ9kL1mN3pQ5rS7tU">`);
+    const [issue] = of("machine-id");
+    expect(issue!.detail).toBe(`shows a token in its placeholder: "aB3dE5fG7hJ9kL1mN3pQ5rS7tU"`);
+    expect(issue!.element).toContain('"Paste aB3dE5fG7hJ9kL1mN3pQ5rS7tU"');
+  });
+
+  it("passes a path with capitals and digits, a hyphenated name with a word in it, and a long run that seldom switches between letters and digits", () => {
+    expect(details("machine-id", ["src/Components/Button2/Group", "Ouro-Release-2026-Final", "Abcdefghijklmnop12345XYZ"])).toEqual([]);
+  });
+
+  it("passes words, dates, versions, colours, names, slugs, code and an allow with its reason", () => {
+    render(`
+      <p>Decade, defaced, facade, effaced, beaded, cafe 2024, 4815162342 and ABCDEF are not ids.</p>
+      <p>Version 1.3.881 on 2026-11-03, colour #ff00aa80, order 1234567.</p>
+      <p>ImplementationOfTheAbstractFactoryPattern and a-very-long-hyphenated-slug-of-real-words-2026</p>
+      <p>docs/guides/design-craft/the-beauty-gate and Report.Q3.Final.docx</p>
+      <kbd>${H}</kbd><pre><code>${H}</code></pre><div data-ouro="code-block"><code>${H}</code></div>
+      <p data-ouro-allow="machine-id" data-ouro-allow-why="a page that teaches what a hash looks like">${H}</p>
+      <p data-ouro-allow="machine-id">${H}</p>`);
+    expect(of("machine-id").map((issue) => issue.detail)).toEqual([`shows a hex id: "${H}"`]);
+  });
+});
 
 describe("findTextIssues: leaked-value", () => {
   it("finds each kind of value the program meant for itself, quoting what it shows", () => {
@@ -36,8 +95,6 @@ describe("findTextIssues: leaked-value", () => {
         "Owner: [object Object]",
         "Hello {{firstName}}",
         "Total ${total}",
-        "Chat 3f2504e0-4f89-11d3-9a0c-0305e82c3301",
-        "Message 5f8d0d55b54764421b7156c3 failed",
         "settings.profile.saveButton",
         "chat:list.empty_state.title",
         "Lorem ipsum dolor sit amet",
@@ -45,8 +102,6 @@ describe("findTextIssues: leaked-value", () => {
         "TODO(avery) wire this up",
         "XXX: later",
         "FIXME",
-        H,
-        `commit ${H} and ${H}`,
         "console.log(here)",
         "3 of NaN done",
       ]),
@@ -54,8 +109,6 @@ describe("findTextIssues: leaked-value", () => {
       `shows an object's default string: "[object Object]"`,
       `shows an unfilled template: "{{firstName}}"`,
       `shows an unfilled template: "\${total}"`,
-      `shows a GUID: "3f2504e0-4f89-11d3-9a0c-0305e82c3301"`,
-      `shows an id: "5f8d0d55b54764421b7156c3"`,
       `shows a translation key: "settings.profile.saveButton"`,
       `shows a translation key: "chat:list.empty_state.title"`,
       `shows lorem ipsum: "Lorem ipsum"`,
@@ -63,8 +116,6 @@ describe("findTextIssues: leaked-value", () => {
       `shows a developer's note: "TODO("`,
       `shows a developer's note: "XXX"`,
       `shows a developer's note: "FIXME"`,
-      `shows an id: "${H}"`,
-      `shows an id: "${H}"`,
       `shows debug output: "console.log"`,
       `shows NaN: "NaN"`,
     ]);
@@ -119,20 +170,10 @@ describe("findTextIssues: leaked-value", () => {
       <p>The lookup returns null when nothing matches, and undefined is left unset.</p>
       <p>Null and void. A nullable field.</p>
       <p>Read docs.example.com and github.io, version v1.3.10, file notes.final.md and Report.Q3.Final.docx, e.g. this.</p>
-      <p>Its short hash is 3f2504e and its order is 4815162342.</p>
+      <p>Its order is 4815162342.</p>
       <p>{ name } and $5 and 50%</p>
       <p>Bring the slides todo list</p>
       <ul><li>TODO</li><li>Status: TODO</li><li>Doing</li></ul>
-      <p>Built from commit ${H}.</p>
-      <p>sha: ${H64}</p>
-      <p>Exact prefix · SHA-256 ${H64}</p>
-      <p>digest ${H}</p>
-      <p>Tenant 3f2504e0-4f89-11d3-9a0c-0305e82c3301 (made up) · prepared Nov 3</p>
-      <p>Fetched <span style="font-family:ui-monospace, Menlo, monospace">${H}</span> and tenant <span style="font-family:monospace">3f2504e0-4f89-11d3-9a0c-0305e82c3301</span></p>
-      <p>@${H}</p>
-      <dl><dt>Build</dt>
-        <dd>${H}</dd></dl>
-      <p>See <a href="#c">${H}</a>.</p>
       <p><code>format(undefined)</code> <kbd>{{x}}</kbd> <samp>NaN</samp> <var>null</var></p>
       <pre>[object Object]</pre>
       <textarea>TODO</textarea>

@@ -12,6 +12,7 @@ import {
   cookbookCss,
   cookbookParts,
   extractSpoonjoy,
+  fallbackFaces,
   FONT_BUDGET,
   fontFace,
   parseBlocks,
@@ -76,6 +77,24 @@ test("a preset must set its display face and a radius", () => {
 test("the site's @font-face rules point at the public folder, which Vite puts under the base", () => {
   assert.match(fontFace(fonts[0], ""), /src: url\("\/fonts\/geist-5\.3\.0\.woff2"\) format\("woff2"\);/);
   assert.match(fontFace(fonts[0], ""), /font-display: swap;/);
+});
+
+test("Geist declares metric-adjusted Regular and Bold local fallback faces and lists Geist Fallback in --font-sans and Pearl's --font-heading", () => {
+  const geist = fonts.find((font) => font.family === "Geist");
+  const rules = fallbackFaces(geist);
+  assert.equal(rules.length, 2);
+  assert.match(rules[0], /font-family: "Geist Fallback";/);
+  assert.match(rules[0], /font-weight: 100 500;/);
+  assert.match(rules[0], /local\("Liberation Sans"\)/);
+  assert.match(rules[0], /size-adjust: 102\.9%;/);
+  assert.match(rules[1], /font-weight: 600 900;/);
+  assert.match(rules[1], /local\("Liberation Sans Bold"\)/);
+  assert.match(rules[1], /ascent-override: 100\.5%;/);
+  const css = build()["presets.generated.css"];
+  assert.ok(css.includes('font-family: "Geist Fallback";'));
+  assert.ok(css.includes('--font-sans: "Geist", "Geist Fallback", '));
+  const pearlRoot = css.split('[data-theme="pearl"] {')[1]?.split("}")[0] ?? "";
+  assert.ok(pearlRoot.includes('"Geist", "Geist Fallback", '), "Pearl --font-heading includes Geist Fallback");
 });
 
 test("every font is OFL, unchanged and within budget: 90 KB preloaded, 40 KB per display face", () => {

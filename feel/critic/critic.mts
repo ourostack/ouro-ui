@@ -3,7 +3,7 @@
 // confirms gets a deterministic Ouro Feel check (the class's `detector`), so the model only hunts for classes nothing
 // guards. It never gates a merge: it takes minutes, so it runs beside a pull request's checks and posts what it finds.
 import { spawn, spawnSync } from "node:child_process";
-import { mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -65,7 +65,7 @@ interface Answer {
 export type Model = (call: { prompt: string; images: string[]; cmd?: string | undefined; model?: string | undefined; timeoutMs?: number | undefined }) => Promise<string>;
 
 const here = fileURLToPath(new URL(".", import.meta.url));
-export const CLASSES = (JSON.parse(readFileSync(join(here, "classes.json"), "utf8")) as { schema: string; classes: DefectClass[] });
+export const CLASSES = (JSON.parse(readFileSync(join(here, "classes.json"), "utf8")) as { schema: string; classes: DefectClass[]; notDefects?: string[] });
 const CLASS_IDS = new Set(CLASSES.classes.map((c) => c.id));
 const VIDEO = /\.(mov|mp4|m4v|webm|mkv)$/i;
 const IMAGE = /\.(jpe?g|png|webp)$/i;
@@ -84,8 +84,17 @@ export function principles(guide = GUIDE): string {
     .trim();
 }
 
-/** Frames from each input: a video keeps a frame wherever the picture changes by more than `scene` (0 to 1; 0 turns this off) and at least one every `everyMs` while it is still; a folder's images are taken in name order. */
-export function collectFrames(inputs: string[], framesDir: string, { everyMs = 2000, scene = 0.02, width = 1600, ffmpeg = "ffmpeg" } = {}): Frame[] {
+/** The index and time, in ms, of a video's last decodable frame, read from the video itself; fails if it has none. */
+function finalFrame(input: string, ffmpeg: string): { n: number; ms: number } {
+  const r = spawnSync(ffmpeg, ["-hide_banner", "-loglevel", "info", "-i", input, "-map", "0:v:0", "-vf", "showinfo", "-f", "null", "-"], { encoding: "utf8", maxBuffer: 1 << 28 });
+  if (r.status !== 0) throw new Error(`ffmpeg could not read ${input}: ${(r.stderr || r.error?.message || "").trim().split("\n").pop()}`);
+  const last = [...(r.stderr ?? "").matchAll(/showinfo.*?\bn:\s*(\d+).*?pts_time:\s*([0-9.]+)/g)].at(-1);
+  if (!last) throw new Error(`${input} has no decodable video frame`);
+  return { n: Number(last[1]), ms: Math.round(Number(last[2]) * 1000) };
+}
+
+/** Frames from each input: a video keeps a frame wherever the picture changes by more than `scene` (0 to 1; 0 turns this off) and at least one every `everyMs` while it is still; the video's last frame is always kept, at its own time; a folder's images are taken in name order. */
+export function collectFrames(inputs: string[], framesDir: string, { everyMs = 2000, scene = 0.02, width = 1600, ffmpeg = "ffmpeg", settleMs = 400 } = {}): Frame[] {
   rmSync(framesDir, { recursive: true, force: true });
   mkdirSync(framesDir, { recursive: true });
   const frames: Frame[] = [];
@@ -103,10 +112,41 @@ export function collectFrames(inputs: string[], framesDir: string, { everyMs = 2
       const r = spawnSync(ffmpeg, ["-hide_banner", "-loglevel", "info", "-y", "-i", input, "-vf", `${pick},scale='min(${width},iw)':-2`, "-fps_mode", "vfr", "-q:v", "3", pattern], { encoding: "utf8", maxBuffer: 1 << 28 });
       if (r.status !== 0) throw new Error(`ffmpeg could not read ${input}: ${(r.stderr || r.error?.message || "").trim().split("\n").pop()}`);
       const times = [...(r.stderr ?? "").matchAll(/showinfo.*?pts_time:\s*([0-9.]+)/g)].map((m) => Math.round(Number(m[1]) * 1000));
-      readdirSync(framesDir)
+      const names = readdirSync(framesDir)
         .filter((f) => f.startsWith(`${source}-f`))
-        .sort()
-        .forEach((f, n) => frames.push({ id: f.replace(/\.jpg$/, ""), source, input, file: join(framesDir, f), atMs: times[n] ?? n * everyMs }));
+        .sort();
+      const caught = names.map((f, n) => ({ file: join(framesDir, f), ms: times[n] ?? n * everyMs }));
+      const final = finalFrame(input, ffmpeg);
+      const take = (file: string, args: string[], ms: number) => {
+        const r2 = spawnSync(ffmpeg, ["-hide_banner", "-loglevel", "error", "-y", ...args, "-map", "0:v:0", "-frames:v", "1", "-q:v", "3", file], { encoding: "utf8" });
+        if (r2.status !== 0 || !existsSync(file)) throw new Error(`ffmpeg could not read a frame of ${input}, at ${ms} ms`);
+      };
+      const have = new Set(caught.map((c) => c.ms));
+      const extra: { file: string; ms: number }[] = [];
+      // A change is caught on its first frame, which is mid-crossfade or mid-paint: a frame a beat later, once the picture has settled, sits beside it, so a one-frame flash is kept and the model also sees what a person sees. A settled time never passes the last frame.
+      const want = scene > 0 && settleMs > 0 ? caught.map((c) => Math.min(c.ms + settleMs, final.ms)) : [];
+      if ((caught.at(-1)?.ms ?? -1) < final.ms) want.push(final.ms);
+      for (const ms of want) {
+        if (have.has(ms)) continue;
+        have.add(ms);
+        const file = join(framesDir, `${source}-x${extra.length}.jpg`);
+        if (ms >= final.ms) take(file, ["-i", input, "-vf", `select=eq(n\\,${final.n}),scale='min(${width},iw)':-2`, "-fps_mode", "vfr"], ms);
+        else take(file, ["-ss", String(ms / 1000), "-i", input, "-vf", `scale='min(${width},iw)':-2`], ms);
+        extra.push({ file, ms });
+      }
+      [...caught, ...extra]
+        .sort((x, y) => x.ms - y.ms)
+        .map((e, k) => {
+          const tmp = join(framesDir, `${source}-g${k}.jpg`);
+          renameSync(e.file, tmp);
+          return { tmp, ms: e.ms };
+        })
+        .forEach((e, k) => {
+          const id = `${source}-f${String(k + 1).padStart(3, "0")}`;
+          const file = join(framesDir, `${id}.jpg`);
+          renameSync(e.tmp, file);
+          frames.push({ id, source, input, file, atMs: e.ms });
+        });
     } else throw new Error(`${input} is not a video (${VIDEO.source}) or a folder of images`);
   });
   if (!frames.length) throw new Error("no frames to review");
@@ -173,6 +213,7 @@ export function groupByPlace(frames: Frame[], items: unknown[], places: string[]
 
 export function promptFor(batch: Frame[], { note, craft = principles(), reference, place }: { note?: string | undefined; craft?: string; reference?: Reference | undefined; place?: string | undefined } = {}): string {
   const classes = CLASSES.classes.map((c) => `- ${c.id}: ${c.title}. ${c.ask}`).join("\n");
+  const quiet = CLASSES.notDefects?.length ? `\nThese are not defects; do not report them:\n${CLASSES.notDefects.map((n) => `- ${n}`).join("\n")}\n` : "";
   const rules = reference?.rules ? `\nThe team's decided rules:\n${reference.rules.trim()}\n` : "";
   const refs = reference?.images.length
     ? `\nThe first ${reference.images.length} attached images (${reference.images.map((f, i) => `R${i + 1} ${basename(f)}`).join(", ")}) are the approved design, not frames to review. A frame that departs from them is a defect; never cite R images as frames.${place ? `\nEvery frame below shows the ${place} Place. Set each frame beside the approved picture of it and say what differs: what is where, what is missing, what takes the space, how things are grouped and labelled.` : ""}`
@@ -180,14 +221,14 @@ export function promptFor(batch: Frame[], { note, craft = principles(), referenc
   const list = batch.map((f, i) => `${i + 1}. ${f.id}${f.atMs === null ? "" : ` (${(f.atMs / 1000).toFixed(1)} s)`}`).join("\n");
   return `You are a design critic reviewing ordered frames from a screen recording of an app, as a person who made the Mac and the iPhone would. Look at every attached image, in order:
 ${list}
-${note ? `\nContext: ${note}\n` : ""}${refs}${rules}
+${note ? `\nContext: ${note}\n` : ""}${refs}${rules}${quiet}
 Judge by Ouro's design craft:
 
 ${craft}
 
 Start from what the person was trying to do, and ask whether the screen made it easy. The incumbent's shape (the platform's own app for the job) is the starting point: where the app departs from it, the departure has to earn its place.
 
-Report every distinct visual, layout, motion, information-architecture or interaction defect you can see, small ones too. Compare frames to catch what changes between them (things that jump, vanish, pop in, or lag). Use these classes; use "other" with a "suggestedClass" only when none fits:
+Report every distinct visual, layout, motion, information-architecture or interaction defect you can see, small ones too, but nothing a person would shrug at: if the app would be right to ship it, leave it out. Compare frames to catch what changes between them (things that jump, vanish, pop in, or lag). Frames are sampled when the picture changes, so some are caught mid-motion: a control whose marker sits one step behind the content it selects, or a pane half way in, is moving, not stuck. Call it a defect only if the next frame still shows it. The same goes for a crossfade between two places (two sidebars or headers drawn together, text of two screens overlapping), a panel or sidebar sliding open or shut, a row cut by the edge of the scrolling area it sits in, and a placeholder branch or build name from a sample setup. The capture's browser draws no blur behind a floating header, so text under a floating head (a calendar day head, a place head, a mail or chat band) shows faintly; the real window blurs it. That is not a defect. Name none of these. Judge cold-launch, boot and loading frames, from the first one, by the same bar as a settled screen: a loading skeleton on its own is not a defect, but words on it are (a status line saying the app is starting or loading, which the skeleton already says), and so is a skeleton shaped unlike the screen that replaces it. Use these classes; use "other" with a "suggestedClass" only when none fits:
 ${classes}
 
 Answer with only a JSON array, no prose. Each item: {"class": "<id>", "title": "<short>", "frames": ["<frame id>", ...], "observation": "<what is wrong, with positions or text you read>", "fix": "<what a good app does>", "confidence": 0 to 1}. One item per distinct defect; cite only frame ids from the list; say only what you can see.`;
@@ -372,7 +413,7 @@ export function settle(findings: Finding[], minConfidence = 0.5): { kept: Findin
   return { kept: kept.sort((a, b) => a.frame - b.frame), merged, lowConfidence };
 }
 
-/** Asks for groups of findings that report the same defect, whatever their class or frames, and merges each group into its most confident member. A bad answer merges nothing. */
+/** Asks for groups of findings that report the same defect, whatever their class or frames, and merges each group (within one recording; findings of different recordings never merge) into its most confident member. A bad answer merges nothing. */
 export function mergeGroups(findings: Finding[], answer: unknown[] | null): { kept: Finding[]; merged: number } {
   const taken = new Set<number>();
   const groups: number[][] = [];
@@ -381,8 +422,15 @@ export function mergeGroups(findings: Finding[], answer: unknown[] | null): { ke
     if (!Array.isArray(ids)) continue;
     const ok = [...new Set(ids.filter((i): i is number => Number.isInteger(i) && i >= 0 && i < findings.length && !taken.has(i)))];
     if (ok.length < 2) continue;
-    ok.forEach((i) => taken.add(i));
-    groups.push(ok);
+    const bySource = new Map<string, number[]>();
+    for (const i of ok) {
+      const key = (findings[i] as Finding).frames[0]?.split("-")[0] ?? "";
+      bySource.set(key, [...(bySource.get(key) ?? []), i]);
+    }
+    for (const part of bySource.values()) if (part.length >= 2) {
+      groups.push(part);
+      part.forEach((i) => taken.add(i));
+    }
   }
   const drop = new Set<number>();
   for (const g of groups) {
@@ -460,10 +508,21 @@ export async function critique({ inputs, out = "critic", everyMs, scene, batchSi
         const i = next++;
         const job = jobs[i];
         const batch = job?.batch ?? [];
-        const prompt = promptFor(batch, { note, craft, reference: job?.reference, place: job?.place });
-        const images = [...(job?.reference?.images ?? []).map((f) => resolve(f)), ...batch.map((f) => resolve(f.file))];
-        const r = await call(prompt, images, `batch-${String(i + 1).padStart(2, "0")}.txt`);
-        results[i] = "items" in r ? answered(toFindings(r.items, batch, { flow: flow ?? basename(batch[0]?.input ?? "recording") }), i) : { findings: [], rejected: 0, error: r.error, batch: i };
+        const flowName = flow ?? basename(batch[0]?.input ?? "recording");
+        // A batch the model cannot answer (it times out or never gives JSON) is halved and each half reviewed, so one heavy batch leaves no hole in the review.
+        const review = async (part: Frame[], file: string): Promise<{ findings: Finding[]; rejected: number; error?: string }> => {
+          const prompt = promptFor(part, { note, craft, reference: job?.reference, place: job?.place });
+          const images = [...(job?.reference?.images ?? []).map((f) => resolve(f)), ...part.map((f) => resolve(f.file))];
+          const r = await call(prompt, images, file);
+          if ("items" in r) return toFindings(r.items, part, { flow: flowName });
+          if (part.length < 2) return { findings: [], rejected: 0, error: r.error };
+          const mid = Math.ceil(part.length / 2);
+          const [first, second] = await Promise.all([review(part.slice(0, mid), file.replace(/\.txt$/, "a.txt")), review(part.slice(mid), file.replace(/\.txt$/, "b.txt"))]);
+          const error = first.error ?? second.error;
+          return { findings: [...first.findings, ...second.findings], rejected: first.rejected + second.rejected, ...(error ? { error: `${r.error}; ${error}` } : {}) };
+        };
+        const r = await review(batch, `batch-${String(i + 1).padStart(2, "0")}.txt`);
+        results[i] = r.error ? { ...r, batch: i } : answered(r, i);
       }
     }),
   );
@@ -492,6 +551,9 @@ export async function critique({ inputs, out = "critic", everyMs, scene, batchSi
   const report = {
     schema: "ouro-feel-critic/0",
     classes: CLASSES.schema,
+    // Which input each source id stands for, by its file or folder name, so a report reads without the command line that
+    // made it. The model never sees these: its prompts name frames by id only.
+    sources: Object.fromEntries([...new Map(frames.map((f) => [f.source, basename(f.input)]))]),
     frames: frames.map((f) => ({ id: f.id, source: f.source, file: rel(f.file), atMs: f.atMs })),
     batches: batches.length,
     findings: findings.length,

@@ -51,9 +51,19 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   process.exit(found.length ? 1 : 0);
 }
 
+// A patch moved to a new file name with its content unchanged (a version bump carrying it over) is no change to what consumers miss.
+export function changedFromStatus(output) {
+  return output
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => line.split("\t"))
+    .filter(([status, from, to]) => !(status === "R100" && patchedPackage(from) === patchedPackage(to)))
+    .map((columns) => columns.at(-1));
+}
+
 // CI fetches the base at depth 1, which leaves no merge base: the plain two-dot diff then stands in.
 function changedPatches(base) {
-  const run = (range) => execFileSync("git", ["diff", "--name-only", range, "--", "patches"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).split("\n").filter(Boolean);
+  const run = (range) => changedFromStatus(execFileSync("git", ["diff", "--name-status", "--find-renames=100%", range, "--", "patches"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }));
   try {
     return run(`${base}...HEAD`);
   } catch {

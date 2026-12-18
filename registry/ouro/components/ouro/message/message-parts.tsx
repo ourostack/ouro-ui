@@ -35,12 +35,12 @@ const buttons = (bar: HTMLElement) => [...bar.querySelectorAll<HTMLElement>("[da
 // Stryker disable next-line StringLiteral: any key no action uses works the same.
 const MENU_KEY = " menu";
 
-type MenuModule = typeof import("@/registry/ouro/components/ouro/menu/menu");
+type MenuModule = typeof import("@/registry/ouro/components/ouro/menu/menu-lazy");
 
 // Menu's code, loaded once, as the first bar with a menu mounts, so a press opens the menu at once.
 let menuModule: Promise<MenuModule> | undefined;
 let menuLoaded: MenuModule | undefined;
-const loadMenu = () => (menuModule ??= import("@/registry/ouro/components/ouro/menu/menu").then((module) => (menuLoaded = module)));
+const loadMenu = () => (menuModule ??= import("@/registry/ouro/components/ouro/menu/menu-lazy").then((module) => (menuLoaded = module)));
 
 /**
  * What a message in a `MessageList` gives the list's one action bar and menu, in place of drawing its own.
@@ -323,10 +323,12 @@ export function MessageActionBar({
 // Loaded with this file: the list's one bar shows as soon as the pointer is over a message.
 // Bars that have had their entrance, so one that moves between messages does not fade in again.
 const entered = new WeakSet<Element>();
+// A beside bar sits inside a room wrapper that carries no transition of its own; the toolbar inside it is what fades in and out.
+const barOf = (host: HTMLElement) => host.querySelector("[data-ouro-message-actions]");
 const layerClass =
   "z-10 flex items-center gap-1 rounded-ouro-lg bg-popover p-0.5 text-popover-foreground ring-1 ring-border/60 shadow-(--shadow-lg) forced-colors:border forced-colors:border-solid " +
-  // Fades in as it first shows (the layer marks it data-starting-style for its first frame) and out as the pointer leaves, which the layer waits for before it unmounts the bar. Opacity alone moves, so reduced motion keeps it.
-  "transition-opacity duration-(--ouro-duration-fast) ease-(--ouro-ease-out) data-starting-style:opacity-0 data-ending-style:pointer-events-none data-ending-style:opacity-0";
+  // Fades in as it first shows (the layer marks it data-entering for its first frame, an attribute of its own: the starting style is gone before the transition begins) and out as the pointer leaves, which the layer waits for before it unmounts the bar. Opacity alone moves, so reduced motion keeps it.
+  "transition-opacity duration-(--ouro-duration-fast) ease-(--ouro-ease-out) data-entering:opacity-0 data-ending-style:pointer-events-none data-ending-style:opacity-0";
 
 /**
  * A MessageList's shared action bar and menu: the bar on the message the pointer is over (or that
@@ -385,6 +387,13 @@ export function MessageBarLayer({ scroller, layer }: { scroller: RefObject<HTMLE
   // The message a bar beside its bubble is on measures its width (100cqw) while the bar is there, and only then: the browser
   // styles a container's insides as it lays the container out, which a list paid for each message it drew as it opened.
   const [contained] = useState<{ row: HTMLElement | null }>(() => ({ row: null }));
+  // The pointer left: the bar stays in the message it was on while it fades, and goes when its transition ends (at once when none runs).
+  // Stryker disable next-line ConditionalExpression: forcing shown !== null to true only matters while shown is actually null, before any
+  // bar has ever rendered; the layout effect it lets through then finds an unattached, childless host with no animations, so it only
+  // schedules an early setParked(true) that the first real hover clears (on !== null && parked resets it) before anything paints.
+  const ending = shown !== null && on === null && !parked;
+  // A fading bar is still on its message, which stays its container until the bar is gone, so the bar beside the bubble holds its place.
+  const active = on ?? (ending ? shown : null);
   useLayoutEffect(() => {
     /* istanbul ignore if @preserve -- server only */
     // Stryker disable next-line ConditionalExpression: the host is null only where there is no document (a server's render), and layout effects run only in a browser.
@@ -397,33 +406,32 @@ export function MessageBarLayer({ scroller, layer }: { scroller: RefObject<HTMLE
     }
     // The portal renders the bar in the same commit shown first holds data (the render above corrects shown synchronously
     // before any commit), so a slot (which needs on, which needs shown to already match) never finds the host without a
-    // bar already in it: the firstElementChild assertion holds whenever slot !== null does.
-    if (slot !== null && !entered.has(host.firstElementChild!)) {
-      const bar = host.firstElementChild!;
-      entered.add(bar);
-      // Styled transparent once, then cleared, so the opacity runs as a transition.
-      // Stryker disable next-line StringLiteral: the stylesheet reads the attribute's presence, never its value.
-      bar.setAttribute("data-starting-style", "");
-      void getComputedStyle(bar).opacity;
-      bar.removeAttribute("data-starting-style");
+    // bar already in it: barOf(host) holds whenever slot !== null does.
+    if (slot !== null) {
+      const bar = barOf(host)!;
+      if (!entered.has(bar)) {
+        entered.add(bar);
+        // Styled transparent for one painted frame, then cleared, so the opacity runs as a transition without
+        // the commit forcing the browser to style the page early to read it.
+        // Stryker disable next-line StringLiteral: the stylesheet reads the attribute's presence, never its value.
+        bar.setAttribute("data-entering", "");
+        requestAnimationFrame(() => requestAnimationFrame(() => bar.removeAttribute("data-entering")));
+      }
     }
-    contain(contained, on !== null && on.data.beside !== undefined ? on.row : null);
+    contain(contained, active !== null && active.data.beside !== undefined ? active.row : null);
   });
-  // The pointer left: the bar stays in the message it was on while it fades, and goes when its transition ends (at once when none runs).
-  // Stryker disable next-line ConditionalExpression: forcing shown !== null to true only matters while shown is actually null, before any
-  // bar has ever rendered; the layout effect it lets through then finds an unattached, childless host with no animations, so it only
-  // schedules an early setParked(true) that the first real hover clears (on !== null && parked resets it) before anything paints.
-  const ending = shown !== null && on === null && !parked;
   useLayoutEffect(() => {
     if (!ending) return;
     let current = true;
+    const bar = barOf(host!);
     // Stryker disable next-line OptionalChaining,ArrayDeclaration: the bar is in the host while it ends (it was shown), and an element always answers getAnimations, so the fallback list is never read.
     /* istanbul ignore next @preserve -- same invariant: the bar is in the host while it ends, so the optional chain and the fallback list are never read */
-    const running = host!.firstElementChild?.getAnimations() ?? [];
+    // A bar behind a modal (aria-hidden or inert) has no fade to wait for, and asking would force a style recalculation as the modal opens.
+    const running = host!.closest('[aria-hidden="true"], [inert]') === null ? (bar?.getAnimations() ?? []) : [];
     void Promise.allSettled(running.map((animation) => animation.finished)).then(() => {
       if (!current) return;
-      // The next showing fades in again: the bar stays in the host while it ends, so firstElementChild is never null here.
-      entered.delete(host!.firstElementChild!);
+      // The next showing fades in again: the bar stays in the host while it ends, so bar is never null here.
+      entered.delete(bar!);
       setParked(true);
     });
     return () => {
@@ -669,6 +677,20 @@ export function MessageTimeSlide({ handleRef, scroller, content, reduced }: { ha
       base = offset;
       return true;
     };
+    // A finger that comes down on the slide as it springs back holds it where it shows (MC-06); one that lifts without
+    // dragging lets it spring back from there.
+    let caught = false;
+    const catchIt = () => {
+      if (!running) return;
+      offset = running.stop().value;
+      running = null;
+      caught = true;
+    };
+    const letGo = () => {
+      if (!caught) return;
+      caught = false;
+      release(0);
+    };
     // Unmounted mid-slide: nothing is left to run against a list that is gone.
     const stop = () => {
       running?.stop();
@@ -676,7 +698,7 @@ export function MessageTimeSlide({ handleRef, scroller, content, reduced }: { ha
     };
     // A mouse's drag selects no text while it slides.
     const grab = () => void (list().style.userSelect = "none");
-    return { open, stop, grab, draw, shape, show, release, begin, base: () => base, sign: () => sign, held: (on?: boolean) => (on === undefined ? held : (held = on)), wheel(event: WheelEvent) {
+    return { open, stop, grab, draw, shape, show, release, begin, catchIt, letGo, base: () => base, sign: () => sign, held: (on?: boolean) => (on === undefined ? held : (held = on)), wheel(event: WheelEvent) {
       const scale = event.deltaMode === 1 ? WHEEL_LINE : 1;
       if (!wheelTimer) {
         // Stryker disable next-line ConditionalExpression: sign only ever comes from direction(), so reading it again while the slide is open gives the same value.
@@ -699,6 +721,8 @@ export function MessageTimeSlide({ handleRef, scroller, content, reduced }: { ha
   });
   const drag = useDrag({
     axis: "x",
+    onPress: slide.catchIt,
+    onPressEnd: slide.letGo,
     onStart: ({ delta, event }) => {
       if (!slide.begin(delta)) return false;
       if (event.pointerType === "mouse") {

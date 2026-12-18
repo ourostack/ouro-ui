@@ -165,11 +165,26 @@ export function SiteMenu({ page, more }: { page: string; more?: Readonly<Record<
   // behind. Navbar builds its kept sheet afresh after each close, so each open starts from the sheet's top.
   const frame = useRef(0);
   const revealToken = useRef(0);
+  const cap = useRef(0);
   useSheetShown(list, (on) => {
     cancelAnimationFrame(frame.current);
+    clearTimeout(cap.current);
     revealToken.current += 1;
-    if (!on) return;
+    const show = (): void => {
+      if (list.current) list.current.style.visibility = "";
+    };
+    if (!on) return show();
     const token = revealToken.current;
+    let measured = "";
+    // The menu stays out of sight until it is scrolled to the page you are on, so its first drawn frame is its place.
+    if (list.current) list.current.style.visibility = "hidden";
+    // Safety net for panels that never arrive: the menu shows as it is, and says so, so a run where this fires fails.
+    cap.current = window.setTimeout(() => {
+      cancelAnimationFrame(frame.current);
+      list.current?.setAttribute("data-site-menu-capped", "");
+      console.warn("[ouro-ui] SiteMenu: the menu showed before it was scrolled to the current page. Fix: load the nav panels sooner.");
+      show();
+    }, 2000);
     const reveal = (): boolean => {
       if (!list.current) return true;
       if (list.current.querySelector("[data-nav-pending]")) return false;
@@ -187,29 +202,40 @@ export function SiteMenu({ page, more }: { page: string; more?: Readonly<Record<
       // observer's first height (the style attribute lands), and for the box's only transition (height) to clear:
       // getAnimations() also lists one for a moment after it ends in WebKit, which keeps this waiting through that.
       const crossfade = list.current.querySelector<HTMLElement>("[data-site-crossfade]");
-      if (crossfade && (crossfade.style.height === "" || crossfade.getAnimations().length > 0)) return false;
+      const pane = crossfade?.querySelector<HTMLElement>("[data-site-pane]:not([inert])");
+      if (crossfade && (crossfade.style.height === "" || crossfade.getAnimations().length > 0 || (pane && Math.abs(crossfade.offsetHeight - pane.offsetHeight) > 1))) return false;
       scroller.scrollTop = 0;
       const box = scroller.getBoundingClientRect();
       const spot = link.getBoundingClientRect();
       const top = box.top + (scroller.querySelector<HTMLElement>("[data-site-menu-pinned]")?.offsetHeight ?? 0);
+      let by = 0;
       if (spot.bottom > box.bottom - 16) {
         const third = spot.top - top - (box.bottom - top) / 3;
         const heading = (link.closest("[data-site-menu-group]")?.getBoundingClientRect().top ?? -Infinity) - top - 8;
-        scroller.scrollTop += heading >= spot.top - top - (box.bottom - top) * 0.6 ? heading : third;
+        by = Math.round(heading >= spot.top - top - (box.bottom - top) * 0.6 ? heading : third);
+        scroller.scrollTop += by;
       }
-      return true;
+      // Rows above the page's row can still be settling (a fold's height, a font); a place measured while they move is a
+      // few pixels off, so it commits only once consecutive frames measure the same place.
+      const place = `${by}:${scroller.scrollHeight}`;
+      const settled = place === measured;
+      measured = place;
+      return settled;
     };
-    let tries = 0;
     // The panels above the page's list load on demand, so the scroll waits for them, and a frame for them to draw.
     void loadNavPanels().catch(() => {}).then(() => {
       if (token !== revealToken.current) return;
       frame.current = requestAnimationFrame(function again() {
-        if (!reveal() && ++tries < 30) frame.current = requestAnimationFrame(again);
+        if (!reveal()) frame.current = requestAnimationFrame(again);
+        else {
+          clearTimeout(cap.current);
+          show();
+        }
       });
     });
   });
   return (
-    <div ref={list} className="pt-2">
+    <div ref={list} data-site-menu-list="" className="pt-2">
       <PhoneNav current={current} more={more} />
     </div>
   );

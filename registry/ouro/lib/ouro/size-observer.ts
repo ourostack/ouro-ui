@@ -19,22 +19,23 @@ function observeSize(targets: Element | Element[], callback: (entries: ResizeObs
   const list = Array.isArray(targets) ? targets : [targets];
   const resizing = () => list.some((target) => target.closest("[data-ouro-resizing]") !== null);
   // What the observer last reported, so a held notification reaches the callback whole when the drag ends.
-  let held: ResizeObserverEntry[] | null = null;
+  const held = new Map<Element, ResizeObserverEntry>();
   const entry = {
     flush: () => {
-      if (!held || resizing()) return;
-      const entries = held;
-      held = null;
+      if (!held.size || resizing()) return;
+      const entries = [...held.values()];
+      held.clear();
       callback(entries);
     },
   };
   const observer = new ResizeObserver((entries) => {
     if (resizing()) {
       // Each target keeps its latest entry.
-      held = [...(held ?? []).filter((old) => !entries.some((entry) => entry.target === old.target)), ...entries];
+      for (const e of entries) held.set(e.target, e);
       return;
     }
-    held = null;
+    // Stryker disable next-line CallExpression: a drag's end flushes before a report can arrive, so held is already empty here; this only guards a stale delivery.
+    held.clear();
     callback(entries);
   });
   for (const target of list) observer.observe(target);

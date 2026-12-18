@@ -25,6 +25,7 @@ import { measureTextContrast } from "@/registry/ouro/lib/ouro/testing/axe";
 import { OuroProvider } from "@/registry/ouro/lib/ouro/ouro-provider";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { expectMotion, expectNoMotion, parseDuration } from "@/registry/ouro/lib/ouro/testing/motion";
+import { pressAndLetGo } from "@/registry/ouro/lib/ouro/testing/press";
 import { isMoving } from "@/registry/ouro/lib/ouro/testing/settled";
 import { squircleCorner, splitCornerRadii } from "@/registry/ouro/lib/ouro/squircle-curve";
 
@@ -293,6 +294,21 @@ describe("Inspector geometry", () => {
     const diagonal = (20 * (200 / 320) - 0.5) * (1 - Math.SQRT1_2);
     expect(curve.isPointInStroke(new DOMPoint(99.5 - diagonal, 0.5 + diagonal))).toBe(true);
     expect(curve.isPointInStroke(new DOMPoint(0.5, 0.5))).toBe(true);
+  });
+
+  it("draws a plain frame when the engine reports no corner radius at all, as a DOM without layout does", async () => {
+    component(100, 200, 200, 100);
+    const read = CSSStyleDeclaration.prototype.getPropertyValue;
+    const spy = vi.spyOn(CSSStyleDeclaration.prototype, "getPropertyValue").mockImplementation(function (this: CSSStyleDeclaration, name: string) {
+      return /-radius$/.test(name) ? "" : read.call(this, name);
+    });
+    try {
+      await xray();
+      await drawn(1);
+      expect(outlines()[0]!.querySelector("path")).not.toBeNull();
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it("resolves CSS min, max and clamp radii instead of adding their terms", async () => {
@@ -965,7 +981,7 @@ describe("Inspector", () => {
     }
   });
   it("tags a part's own root with the item it ships in, and its docs", () => {
-    expect([itemFor("time-grid-nav"), itemFor("toast"), itemFor("time-grid"), itemFor("snap-pip-frame"), itemFor("snap-pip-hint"), itemFor("page-section")]).toEqual(["time-grid", "toaster", "time-grid", "snap-pip", "snap-pip", "page-shell"]);
+    expect([itemFor("time-grid-nav"), itemFor("toast"), itemFor("time-grid"), itemFor("snap-pip-frame"), itemFor("snap-pip-hint"), itemFor("page-section"), itemFor("model-picker-popup")]).toEqual(["time-grid", "toaster", "time-grid", "snap-pip", "snap-pip", "page-shell", "model-picker"]);
   });
 
   it("outlines every Ouro component on the page, each tagged with its item and linked to its docs", async () => {
@@ -1658,7 +1674,9 @@ describe("Inspector", () => {
     await drawn(5);
     const under = page.getByRole("button", { name: "Under" }).element();
     await expect.poll(() => live(tagOn(under))).toBe(true);
-    await userEvent.click(page.getByRole("combobox", { name: "Course" }));
+    // Hold the timer clock across press and release so a runner stall cannot let Base UI's 400ms
+    // SELECTED_DELAY expire and make pointerup select an aligned option and close the list (#6610).
+    await pressAndLetGo('[data-ouro-control="select"][data-ouro-part="trigger"]', { frames: 1 });
     await expect.element(page.getByRole("listbox")).toBeVisible();
     await settled();
     await expect.poll(() => hidden(under)).toBe(true);
@@ -1922,6 +1940,7 @@ describe("Inspector", () => {
       // Opened synchronously, so the check runs before the frame in which a layer with nothing to fade drops its entering state.
       flushSync(() => setOpen(true));
       const opened = layer()!;
+      expect(opened.getAttribute("data-starting-style")).toBe("");
       if (reduced) {
         await expectNoMotion(opened, { stem: "inspector", state: "data-starting-style", reduced });
         // Nothing moves: no transform runs on any outline either.
@@ -1936,7 +1955,6 @@ describe("Inspector", () => {
   }, 15_000);
 
   it("opens with a scan down the screen that shows the outlines as it passes, and at once with reduced motion", async () => {
-    const sweep = 2 * parseDuration(getComputedStyle(document.documentElement).getPropertyValue("--ouro-duration-slow"));
     await render(<Page open={false} />);
     for (const reduced of [false, true]) {
       await commands.emulateMedia({ reducedMotion: reduced ? "reduce" : "no-preference" });
@@ -1944,6 +1962,9 @@ describe("Inspector", () => {
       const opened = layer()!;
       const outlines = opened.querySelector<HTMLElement>('[data-ouro-part="outlines"]')!;
       const scan = opened.querySelector<HTMLElement>('[data-ouro-part="scan"]')!;
+      // A named token the layer sets, which Ouro Feel reads as the sweep's duration.
+      const sweep = parseDuration(getComputedStyle(outlines).getPropertyValue("--ouro-duration-scan"));
+      expect(sweep).toBe(600);
       if (reduced) {
         await Promise.all([
           expectNoMotion(outlines, { stem: "inspector", state: "data-starting-style", reduced }),
@@ -1958,6 +1979,12 @@ describe("Inspector", () => {
         ]);
         // The scan has gone below the screen, and every outline shows.
         expect(scan.getBoundingClientRect().top).toBeGreaterThanOrEqual(innerHeight);
+        // Its slide over, the band is hidden, so a browser still reading the old style cannot draw it moving.
+        expect(scan.style.visibility).toBe("hidden");
+        // Another property's transition ending leaves the band as it is.
+        scan.style.visibility = "";
+        scan.dispatchEvent(new TransitionEvent("transitionend", { propertyName: "opacity", bubbles: true }));
+        expect(scan.style.visibility).toBe("");
       }
       // Every outline shows: the clip ends as the whole screen, and the tags take the pointer where they sit.
       expect(getComputedStyle(outlines).clipPath).toBe("inset(0px)");

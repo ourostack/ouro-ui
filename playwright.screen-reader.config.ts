@@ -22,7 +22,7 @@ export default defineConfig({
   projects: [
     { name: "stories", testMatch: /stories\.sr\.setup\.ts$/ },
     { name: "voiceover", dependencies: ["stories"], use: { ...devices["Desktop Safari"], headless: false } },
-    { name: "nvda", dependencies: ["stories"], use: { ...devices["Desktop Chrome"], headless: false } },
+    { name: "nvda", dependencies: ["stories"], use: { ...devices["Desktop Chrome"], launchOptions: { args: ["--use-mock-keychain", "--password-store=basic"] }, headless: false } },
   ],
   webServer: {
     command: "pnpm build-storybook --output-dir .tmp/storybook-sr && pnpm exec vite preview --outDir .tmp/storybook-sr --port 6006 --strictPort",

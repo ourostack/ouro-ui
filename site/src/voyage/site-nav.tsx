@@ -24,7 +24,7 @@ export interface NavPlatform {
 }
 
 const four = (name: string, paths: readonly [string, string, string, string]): NavPlatform["pages"] => [
-  { label: "Overview", path: paths[0], hint: `Ouro UI for ${name}` },
+  { label: "Overview", path: paths[0], hint: `Overview — Ouro UI for ${name}` },
   { label: "Ouro HX", path: paths[1], hint: `Ouro HX for ${name}` },
   { label: "Ouro AX", path: paths[2], hint: `Ouro AX for ${name}` },
   { label: "Get started", path: paths[3], hint: `Get started on ${name}` },
@@ -218,6 +218,7 @@ export function Head({ page, title, hint, current, end }: { page?: NavPage; titl
  * long before a person can open one: a page nobody ever points at the header on never pays for them. */
 let navPanels: typeof import("./nav-panels") | undefined;
 export const loadNavPanels = () => import("./nav-panels").then((module) => (navPanels = module));
+export const navPanelsLoaded = () => navPanels !== undefined;
 const LazyPlatformsPanel = lazy(() => loadNavPanels().then((module) => ({ default: module.PlatformsPanel })));
 const LazyPartsPanel = lazy(() => loadNavPanels().then((module) => ({ default: module.PartsPanel })));
 const LazyProofPanel = lazy(() => loadNavPanels().then((module) => ({ default: module.ProofPanel })));
@@ -260,6 +261,7 @@ export function ProofPanel({ current, compact = false }: { current: string; comp
  * own module loads as soon as the page is live (loadDocsPanel), long before a person can open it. */
 let docsPanel: typeof import("./docs-panel") | undefined;
 export const loadDocsPanel = () => import("./docs-panel").then((module) => (docsPanel = module));
+export const docsPanelLoaded = () => docsPanel !== undefined;
 const LazyDocsPanel = lazy(() => loadDocsPanel().then((module) => ({ default: module.DocsPanel })));
 
 /** Docs: the components by group and the guides (docs-panel.tsx), under the panel's head while they load. */
@@ -350,6 +352,9 @@ function Crossfade({ shown, panes }: { shown: string; panes: ReadonlyArray<{ id:
   const box = useRef<HTMLDivElement>(null);
   const [height, setHeight] = useState<number | undefined>(undefined);
   const [warm, setWarm] = useState(false);
+  // Transition height only once the person switches panes, never while the initial pane resolves from its pending fallback (#5850).
+  const [from, setFrom] = useState<string | null>(shown);
+  if (from && from !== shown) setFrom(null);
   // The pane that is not shown mounts after the press's first paint, so opening the menu draws and lays out one pane,
   // not both (#3628); by the time anyone switches it is there to fade in.
   useEffect(() => {
@@ -376,7 +381,7 @@ function Crossfade({ shown, panes }: { shown: string; panes: ReadonlyArray<{ id:
     <div
       ref={box}
       data-site-crossfade=""
-      style={{ height }}
+      style={{ height, transition: from ? "none" : undefined }}
       className="relative overflow-hidden motion-safe:transition-[height] motion-safe:duration-(--ouro-duration-base) motion-safe:ease-(--ouro-ease-out)"
     >
       {panes.map((pane) => {

@@ -1522,6 +1522,31 @@ test("an update that vendors a new action generator finds generate in a workflow
   assert.match(broken.pulls[0].body, /Running `generate` with the new `tools\/ouro-actions\/ouro-actions\.mts` on `actions\/gone\.actions\.mts`, as `package\.json` does, failed: 'actions\/gone\.actions\.mts' is not in the repository\./);
 });
 
+test("an update that vendors a new action generator also generates again with a generator beside it that imports it, though its own bytes did not change (ourostack/ouroboros#2132)", async () => {
+  // As ouroboros vendors core: ouro-actions-tools.mts is unchanged between releases, but stamps tools.json with the
+  // ACTIONS_VERSION it imports from ouro-actions.mts, so its check fails when only ouro-actions.mts moves.
+  const tools = [
+    'import { mkdirSync, writeFileSync } from "node:fs";',
+    'import { ACTIONS_VERSION } from "./ouro-actions.mts";',
+    "const [cmd, , dir] = process.argv.slice(2);",
+    'if (cmd === "generate") { mkdirSync(dir, { recursive: true }); writeFileSync(`${dir}/tools.json`, `${JSON.stringify({ generator: `ouro-actions-tools ${ACTIONS_VERSION}` })}\\n`); }',
+    "",
+  ].join("\n");
+  const workflow = "jobs:\n  x:\n    steps:\n      - run: |\n          node tools/ouro-actions/ouro-actions.mts check actions/notes.actions.mts actions/generated\n          node tools/ouro-actions/ouro-actions-tools.mts check actions/notes.actions.mts actions/generated/notes-tools\n";
+  const repo = fakeRepo(oldActionsApp({
+    ".github/workflows/ax-xray.yml": workflow,
+    "tools/ouro-actions/ouro-actions-tools.mts": tools,
+    "actions/generated/notes-tools/tools.json": `${JSON.stringify({ generator: "ouro-actions-tools 1.1.0" })}\n`,
+  }));
+  await keepRepo(repo.gh, "o/r", RELEASES, newCore());
+  const version = /export const ACTIONS_VERSION = "([^"]+)"/.exec(NEW_GENERATOR)[1];
+  assert.equal(repo.fileAt(BRANCH, "tools/ouro-actions/ouro-actions-tools.mts"), tools, "the unchanged generator stays as it was");
+  assert.equal(repo.fileAt(BRANCH, "actions/generated/notes-tools/tools.json"), `${JSON.stringify({ generator: `ouro-actions-tools ${version}` })}\n`);
+  assert.match(repo.pulls[0].body, /Runs `generate` with the new `tools\/ouro-actions\/ouro-actions-tools\.mts` on `actions\/notes\.actions\.mts`, as `\.github\/workflows\/ax-xray\.yml` does, and commits what it changed: `actions\/generated\/notes-tools\/tools\.json`/);
+  assert.doesNotMatch(repo.pulls[0].body, /could not find a step that runs `tools\/ouro-actions\/ouro-actions-tools\.mts`/);
+  assert.deepEqual(lintMarkdown(repo.pulls[0].body, { file: "pull request body" }), []);
+});
+
 test("a repository whose whole update is held back gets no pull request, and the reason", async () => {
   const oldManifest = { coreTag: "v0.13.0", files: { "dist/actions/ouro-actions.mts": sha256("gen v1") } };
   const newManifest = JSON.stringify({ coreTag: "v0.15.0", files: { "dist/actions/ouro-actions.mts": sha256("gen v2") } });
@@ -2302,6 +2327,12 @@ test("a fragment name can carry the version with dashes for dots (ourostack/gate
   const result = await keepRepo(repo.gh, "o/r", RELEASES, {});
   assert.equal(result.state, "pr");
   assert.equal(repo.fileAt(BRANCH, "changelog.d/ouro-ui-0-9-0.md"), "---\ntitle: New parts\n---\nUses Ouro UI for Apple v0.9.0.\n");
+  // Ouro UI core and Ouro UI for Apple both released v1.13.0: the second update rewrote the first one's fragment
+  // instead of adding its own, and gatefold's changelog check failed it (ourostack/gatefold#1207).
+  const taken = fakeRepo({ "Package.swift": SWIFT, ".github/ouro-current.json": JSON.stringify(rules), "changelog.d/ouro-ui-0-9-0.md": "Earlier.\n" });
+  await keepRepo(taken.gh, "o/r", RELEASES, {});
+  assert.equal(taken.fileAt(BRANCH, "changelog.d/ouro-ui-0-9-0.md"), "Earlier.\n");
+  assert.equal(taken.fileAt(BRANCH, "changelog.d/ouro-ui-0-9-0-2.md"), "---\ntitle: New parts\n---\nUses Ouro UI for Apple v0.9.0.\n");
 });
 
 test("the versions of ouro-ui-apple a Swift manifest takes, as SwiftPM reads them", () => {
@@ -2375,7 +2406,8 @@ test("an update that leaves fewer lint hits in the files it vendors lowers the a
   assert.equal((await keepRepo(fewer.gh, "o/r", RELEASES, lintedRelease(hits(1)))).state, "pr");
   assert.equal(fewer.fileAt(BRANCH, "oxlint.baseline.json"), `${JSON.stringify({ "app/root.tsx": { "react(only-export-components)": 1 }, [VENDORED]: { "comments(no-orphan-doc)": 2, "react(no-children-prop)": 1 } }, null, 2)}\n`, "a count that falls is lowered, one that reaches 0 goes, and the rest is as it was");
   const body = fewer.pulls[0].body;
-  assert.match(body, /Lowers `oxlint\.baseline\.json` to the hits left in the files this update changes, counted with oxlint `1\.86\.0` and `\.oxlintrc\.json`, as the repository pins them \(the rules of its JavaScript plugins, `comments`, are its own code, which Ouro Current does not run, so their counts stay as they were\): `tools\/ouro-actions\/ouro-actions\.mts` `react\(no-children-prop\)` `3` to `1`, `unused-disable-directive` `1` to `0`\./);
+  assert.match(body, /Lowers `oxlint\.baseline\.json` to the hits left in the files this update changes, counted with the repository's pinned oxlint and `\.oxlintrc\.json` \(the rules of its JavaScript plugins, `comments`, are its own code, which Ouro Current does not run, so their counts stay as they were\): `tools\/ouro-actions\/ouro-actions\.mts` `react\(no-children-prop\)` `3` to `1`, `unused-disable-directive` `1` to `0`\./);
+  assert.doesNotMatch(body, /\b1\.86\.0\b/);
   assert.deepEqual(lintMarkdown(body, { file: "pull request body" }), []);
 
   // A file with none left loses its entry.
@@ -2393,7 +2425,8 @@ test("an update that raises a lint count in the files it vendors leaves the base
   assert.equal((await keepRepo(more.gh, "o/r", RELEASES, lintedRelease(hits(5)))).state, "pr");
   assert.equal(more.fileAt(BRANCH, "oxlint.baseline.json"), more.fileAt("main", "oxlint.baseline.json"), "a baseline is never raised, and not lowered either when a count rises");
   const body = more.pulls[0].body;
-  assert.match(body, /Leaves `oxlint\.baseline\.json` as it was: this update raises `tools\/ouro-actions\/ouro-actions\.mts` `react\(no-children-prop\)` from `3` to `5`, counted with oxlint `1\.86\.0`/);
+  assert.match(body, /Leaves `oxlint\.baseline\.json` as it was: this update raises `tools\/ouro-actions\/ouro-actions\.mts` `react\(no-children-prop\)` from `3` to `5`, counted with the repository's pinned oxlint/);
+  assert.doesNotMatch(body, /\b1\.86\.0\b/);
   assert.deepEqual(lintMarkdown(body, { file: "pull request body" }), []);
 });
 
@@ -2556,4 +2589,117 @@ test("a tree refused for a blob GitHub has not yet read back is tried again, and
   } finally {
     BLOB_SETTLE.delays = saved;
   }
+});
+
+// An app's HX census (registry/ouro/census) holds each page's controls to a baseline. A release that renames an Ouro
+// control without changing its ARIA role (such as Combobox's clear button becoming "Clear all selections") changes that
+// baseline, which the update has to carry; an ARIA role change (such as spoonjoy-v2#1074, where Combobox's phone trigger
+// shifted from button to combobox) is refused for human review.
+const CENSUS = "e2e/ouro-census/census.baseline.json";
+const censusOf = (controls) => ({ "desktop-chrome": { recipe: { default: controls } } });
+const censusText = (controls) => `${JSON.stringify(censusOf(controls), null, 2)}\n`;
+const run = (census) => ({ census: { $expected: { $projects: ["desktop-chrome"], recipe: ["default"] }, ...census }, run: { id: 42, url: "https://github.com/o/r/actions/runs/42" } });
+const BEFORE = [
+  { identity: 'button "Clear" [combobox/clear] in main', count: 1 },
+  { identity: 'button "Save" [-/-] in main', count: 1 },
+];
+
+test("an update whose own census run changed only Ouro's controls records them in the census baseline, the run after, and keeps them while the next checks run", async () => {
+  const repo = fakeRepo({ "Package.swift": SWIFT, [CENSUS]: censusText(BEFORE) });
+  let census = null;
+  const sources = { ciCensus: async (gh, name, sha) => (sha === repo.refs.get(BRANCH) ? census : null) };
+  await keepRepo(repo.gh, "o/r", RELEASES, sources);
+  assert.equal(repo.fileAt(BRANCH, CENSUS), censusText(BEFORE), "the push that brings the release has no census of it yet");
+  const after = [
+    { identity: 'button "Clear all selections" [combobox/clear] in main', count: 1 },
+    { identity: 'button "Save" [-/-] in main', count: 1 },
+  ];
+  census = run(censusOf(after));
+  await keepRepo(repo.gh, "o/r", RELEASES, sources);
+  assert.deepEqual(JSON.parse(repo.fileAt(BRANCH, CENSUS)), censusOf(after));
+  assert.equal(repo.fileAt("main", CENSUS), censusText(BEFORE), "the default branch is never written");
+  assert.match(repo.pulls[0].body, /census baseline records the Ouro controls this release changed, from \[its census run\]\(https:\/\/github\.com\/o\/r\/actions\/runs\/42\): `desktop-chrome \/ recipe \/ default`/);
+  // The recorded commit's census has not run yet: what the last run recorded stays, and nothing is pushed.
+  const head = repo.refs.get(BRANCH);
+  census = null;
+  await keepRepo(repo.gh, "o/r", RELEASES, sources);
+  assert.equal(repo.refs.get(BRANCH), head);
+  assert.deepEqual(JSON.parse(repo.fileAt(BRANCH, CENSUS)), censusOf(after));
+});
+
+test("an update whose census run changed a control Ouro does not mark leaves the census baseline as it is, and says which", async () => {
+  const repo = fakeRepo({ "Package.swift": SWIFT, [CENSUS]: censusText(BEFORE) });
+  let census = null;
+  const sources = { ciCensus: async (gh, name, sha) => (sha === repo.refs.get(BRANCH) ? census : null) };
+  await keepRepo(repo.gh, "o/r", RELEASES, sources);
+  const head = repo.refs.get(BRANCH);
+  census = run(censusOf([
+    { identity: 'button "Clear all selections" [combobox/clear] in main', count: 1 },
+    { identity: 'button "Save changes" [-/-] in main', count: 1 },
+  ]));
+  await keepRepo(repo.gh, "o/r", RELEASES, sources);
+  assert.equal(repo.fileAt(BRANCH, CENSUS), censusText(BEFORE));
+  assert.match(repo.pulls[0].body, /census baseline stays as it is: \[its census run\]\(https:\/\/github\.com\/o\/r\/actions\/runs\/42\) changed a control Ouro does not mark, in `desktop-chrome \/ recipe \/ default`/);
+  assert.equal(repo.refs.get(BRANCH), head, "the body says so; nothing is pushed");
+});
+
+test("an update whose census run changes an Ouro control's ARIA role leaves the census baseline as it is and drops any role-changed branch baseline", async () => {
+  const before = [
+    { identity: 'button "Categories" [combobox/trigger] in main', count: 1 },
+    ...BEFORE,
+  ];
+  const repo = fakeRepo({ "Package.swift": SWIFT, [CENSUS]: censusText(before) });
+  let census = null;
+  const sources = { ciCensus: async (gh, name, sha) => (sha === repo.refs.get(BRANCH) ? census : null) };
+  await keepRepo(repo.gh, "o/r", RELEASES, sources);
+  const head = repo.refs.get(BRANCH);
+  census = run(censusOf([
+    { identity: 'combobox "Categories" [combobox/trigger] in main', count: 1 },
+    { identity: 'button "Clear all selections" [combobox/clear] in main', count: 1 },
+    { identity: 'button "Save" [-/-] in main', count: 1 },
+  ]));
+  await keepRepo(repo.gh, "o/r", RELEASES, sources);
+  assert.equal(repo.fileAt(BRANCH, CENSUS), censusText(before));
+  assert.match(repo.pulls[0].body, /census baseline stays as it is: \[its census run\]\(https:\/\/github\.com\/o\/r\/actions\/runs\/42\) changed an Ouro control's ARIA role, in `desktop-chrome \/ recipe \/ default` \(\[combobox\/trigger\]: button → combobox\)/);
+  assert.equal(repo.refs.get(BRANCH), head, "the body says so; nothing is pushed");
+
+  // If an earlier run already wrote a role-changed baseline onto the branch, a follow-up run with no fresh census drops it back to main's baseline.
+  const polluted = censusText([
+    { identity: 'combobox "Categories" [combobox/trigger] in main', count: 1 },
+    { identity: 'button "Clear all selections" [combobox/clear] in main', count: 1 },
+    { identity: 'button "Save" [-/-] in main', count: 1 },
+  ]);
+  const existingCommit = await repo.gh.get(`repos/o/r/git/commits/${head}`);
+  const blob = await repo.gh.post("repos/o/r/git/blobs", { content: Buffer.from(polluted).toString("base64"), encoding: "base64" });
+  const tree = await repo.gh.post("repos/o/r/git/trees", { base_tree: existingCommit.tree.sha, tree: [{ path: CENSUS, mode: "100644", type: "blob", sha: blob.sha }] });
+  const pollutedCommit = await repo.gh.post("repos/o/r/git/commits", { message: existingCommit.message, tree: tree.sha, parents: existingCommit.parents.map((p) => p.sha) });
+  await repo.gh.patch(`repos/o/r/git/refs/heads/${BRANCH}`, { sha: pollutedCommit.sha, force: true });
+  assert.equal(repo.fileAt(BRANCH, CENSUS), polluted);
+  census = null;
+  await keepRepo(repo.gh, "o/r", RELEASES, sources);
+  assert.equal(repo.fileAt(BRANCH, CENSUS), censusText(before));
+  assert.notEqual(repo.refs.get(BRANCH), pollutedCommit.sha, "the unauthorized branch baseline is dropped");
+});
+
+test("ciCensus reads the newest census a commit's runs uploaded, and none when no run has one or neither token can read them", async () => {
+  const runs = [
+    { id: 1, html_url: "https://github.com/o/r/actions/runs/1", status: "completed", created_at: "2026-12-06T22:00:00Z" },
+    { id: 2, html_url: "https://github.com/o/r/actions/runs/2", status: "completed", created_at: "2026-12-06T22:30:00Z" },
+    { id: 3, html_url: "https://github.com/o/r/actions/runs/3", status: "completed", created_at: "2026-12-06T23:00:00Z" },
+  ];
+  const artifacts = { 1: [{ name: "ouro-census-actual", archive_download_url: "zip-1" }], 2: [{ name: "ouro-census-actual", archive_download_url: "zip-2" }], 3: [{ name: "journeys-report", archive_download_url: "zip-3" }] };
+  const client = { get: async (path) => {
+    if (/actions\/runs\?head_sha=/.test(path)) return { workflow_runs: runs };
+    const match = /runs\/(\d+)\/artifacts/.exec(path);
+    if (match) return { artifacts: artifacts[match[1]] };
+    return Buffer.from(path);
+  } };
+  const unzip = (zip, file) => Buffer.from(JSON.stringify({ zip: String(zip), file }));
+  const sources = createSources(client, { unzip });
+  assert.deepEqual(await sources.ciCensus(client, "o/r", "abc"), { census: { zip: "zip-2", file: "census-actual.json" }, run: { id: 2, url: "https://github.com/o/r/actions/runs/2" } });
+  artifacts[2] = [{ name: "ouro-census-actual", archive_download_url: "zip-2", expired: true }];
+  artifacts[1] = [];
+  assert.equal(await sources.ciCensus(client, "o/r", "abc"), null);
+  const failing = { get: async () => { throw Object.assign(new Error("no"), { status: 403 }); } };
+  assert.equal(await createSources(failing).ciCensus(failing, "o/r", "abc"), null);
 });

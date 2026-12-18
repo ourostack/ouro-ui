@@ -5,7 +5,7 @@ import { expect, test } from "@playwright/test";
 import { auditPage } from "./audit";
 import { assetHashes, distGzip, distHashes, stableGzip } from "./bytes";
 import { diagnostics } from "./diagnostics";
-import { gateMode, judgeSizes, readBase, type Sizes, writeReport } from "../../scripts/size-gate.mjs";
+import { effectiveCeiling, gateMode, judgeSizes, readBase, type Sizes, writeReport } from "../../scripts/size-gate.mjs";
 import { declarationsByRule, fullDocsReferenceCss } from "../scripts/docs-css.mts";
 
 interface BuildEntry {
@@ -187,7 +187,13 @@ function initialFiles(manifest: Record<string, BuildEntry>, kind: "voyage" | "do
 // #4460's controller adds 545 voyage bytes over main's runtime (291,471 -> 292,016), preserving its headroom.
 // CI run 46258685631, job 141333279842: docs are 204,530 bytes, 529 over their current base's 204,001.
 // Pay that measured controller cost without new headroom. Pinned Node 24.
-const MEASURED = { voyage: 303_774 + 545, docs: 204_001 + 529 } as const;
+// Ouro's scroll thumbs (#5416) add 1,401 voyage bytes over main's 294,733 (to 296,134): CI run 47705091942, e2e job
+// 146267342254. The thumb draws beside every scroll surface the pages carry, where the browser's own scrollbar shows
+// nothing at rest; loading it on first use put a chunk outside the page's closure, and CSS alone misses phones and Firefox.
+// The voyage's set again to 297,660 bytes, what main measures with the scroll thumbs merged (#5416): merge-group
+// run 48453982464, e2e job 148837486347. That is 8,060 under the 305,720 it was, so its ceiling comes down to what
+// main carries.
+const MEASURED = { voyage: 297_660, docs: 204_001 + 529 } as const;
 /**
  * How far a page may grow past what CI measured before its ceiling is raised, and how much one pull request may add to
  * it: on a pull request the check judges that pull request's growth over its base, so a ceiling main has nearly reached
@@ -268,7 +274,17 @@ const CEILINGS = { voyage: MEASURED.voyage + MARGIN, docs: MEASURED.docs } as co
 // experience, and all share one ouro-arrive class in ouro-base, which already saved 94 bytes of the 318 the separate strings cost.
 // Raised docs to 64,352 with side sheets' column motion (#5278, CI run 47541309252: 75 gzip bytes over main's 64,277): the column
 // duration and ease tokens, and the left and right sheets' rules that read them.
-const CSS_CEILINGS = { voyage: 63200, docs: 64352, docsPage: 43900, docsShell: 32700 } as const;
+// Raised docs to 64,362 with Toolbar's pending item state (#5282, CI: 10 gzip bytes over main's 64,352): the pending look, read from the theme.
+// Raised docs by 1 byte, 64,362 to 64,363 (#5296): Sheet asks for its compositing layer only while it is dragged
+// (data-swiping:will-change-transform, MC-16), not while it rests.
+// Raised docs to 64,419 with PaneHeader's floating pills and Toolbar's menu (#5279: 56 gzip bytes over main's 64,363).
+// Raised docs by 6 bytes, 64,419 to 64,425 (#5304, CI run 47600980228: 6 gzip bytes over its base's 64,362): the default-easing line in ouro-base,
+// --default-transition-timing-function: var(--ouro-ease-out), so Tailwind's transitions use Ouro's own curve.
+// Raised docsShell by 191 bytes, 32,700 to 32,891 (#5359, CI run 47627835451: 287 gzip bytes over its base's 32,604): the arrival mark, a fading tint on a message the reader is brought to.
+// Raised docs 64,425 to 64,633 and docsPage 43,900 to 44,054 (#5359, CI run 47630123969: 273 and 287 gzip bytes over their bases' 64,360 and 43,767): the same arrival mark.
+// Raised docs 64,633 to 64,648 (#5359, CI run 47651842908: 272 gzip bytes over main's new base of 64,376): the same arrival mark.
+// Raised docs 64,648 to 64,662 (#5391, CI job 146933732039: 15 gzip bytes over main's base of 64,647): NavigationRail draws its count from data-count.
+const CSS_CEILINGS = { voyage: 61588, docs: 64662, docsPage: 44054, docsShell: 32891 } as const;
 /**
  * How much one pull request may add to a page's CSS before its ceiling is raised: judged the same way as a page's
  * JavaScript closure (MARGIN above), by growth over the pull request's own base, so a ceiling main is already over,
@@ -460,9 +476,11 @@ test("each page loads only its own JavaScript closure, within its ceiling, and n
     const island = new Set([
       ...(name === "nautilus"
         ? islandFiles(manifest).filter((file) => !expected.includes(file))
-        : kind === "docs"
-          ? [...lazyFiles(manifest, "src/components/docs-sidebar.tsx", expected), ...lazyFiles(manifest, "src/components/docs-header.tsx", expected)]
-          : []),
+        : name === "home"
+          ? [...lazyFiles(manifest, "src/voyage/stage/stage.tsx", expected), ...lazyFiles(manifest, "../registry/ouro/components/ouro/message/message-parts.tsx", expected)]
+          : kind === "docs"
+            ? [...lazyFiles(manifest, "src/components/docs-sidebar.tsx", expected), ...lazyFiles(manifest, "src/components/docs-header.tsx", expected)]
+            : []),
       // The header's panels load once the page is idle (header.tsx), so a first open draws them whole: no part of the ceiling.
       ...lazyFiles(manifest, "src/voyage/nav-panels.tsx", expected),
       ...lazyFiles(manifest, "src/voyage/docs-panel.tsx", expected),
@@ -487,17 +505,19 @@ test("each page loads only its own JavaScript closure, within its ceiling, and n
     }
     // OuroProvider loads the squircle polyfill after mount, in a chunk of its own that is no part of the first load.
     const isPolyfill = (file: string) => (moduleMap[file] ?? []).length > 0 && (moduleMap[file] ?? []).every((module) => module.startsWith("registry/ouro/lib/ouro/squircle"));
-    const loaded = [...new Set(reads)].filter((file) => !file.includes(".demo-") && !island.has(file) && !previews.has(file) && !isPolyfill(file));
+    // The page's scroll hold loads its code after first paint, in a chunk of its own that is no part of the first load.
+    const isScrollHold = (file: string) => (moduleMap[file] ?? []).length > 0 && (moduleMap[file] ?? []).every((module) => module.startsWith("registry/ouro/lib/ouro/page-scroll-hold-impl"));
+    const loaded = [...new Set(reads)].filter((file) => !file.includes(".demo-") && !island.has(file) && !previews.has(file) && !isPolyfill(file) && !isScrollHold(file));
     expect(loaded.sort(), `${name} loads its closure and nothing else`).toEqual(expected);
     // Chunk hashes are measured as one placeholder, so a module renamed by another's change costs nothing (bytes.ts).
     const gzip = expected.reduce((sum, file) => sum + distGzip(file, hashes), 0);
     const css = [...new Set(styles)].reduce((sum, file) => sum + gzipSync(readFileSync(resolve("site/dist", file))).byteLength, 0);
     report[name] = { gzip, ceiling: CEILINGS[kind], files: expected.length, css, cssCeiling: CSS_CEILINGS[kind] };
-    console.log(`script-size ${name} ${gzip} of ${CEILINGS[kind]}`);
+    console.log(`script-size ${name} ${gzip} of ${effectiveCeiling(`${name} initial JavaScript, gzip bytes`, CEILINGS[kind])}`);
     sizes[`${name} initial JavaScript, gzip bytes`] = { bytes: gzip, ceiling: CEILINGS[kind], budget: MARGIN };
     expect(styles.length, `${name} loads its stylesheets`).toBeGreaterThan(0);
     sheets[name] = [...new Set(styles)];
-    console.log(`css-size ${name} ${css} of ${CSS_CEILINGS[kind]}`);
+    console.log(`css-size ${name} ${css} of ${effectiveCeiling(`${name} CSS, gzip bytes`, CSS_CEILINGS[kind])}`);
     cssSizes[`${name} CSS, gzip bytes`] = { bytes: css, ceiling: CSS_CEILINGS[kind], budget: CSS_MARGIN };
   }
   // On a pull request, each page's JavaScript is judged by what the pull request added over its base (scripts/size-gate.mjs).
@@ -598,7 +618,7 @@ test("each docs page links its own stylesheet and inlines only its demo's classe
   const shellDeclarations = declarationsOf(shellCss);
   const shellKeyframes = declarationsByRule(shellCss).keyframes;
   const shellGzip = gzip(shellCss);
-  console.log(`css-size docs-shell ${shellGzip} of ${CSS_CEILINGS.docsShell}`);
+  console.log(`css-size docs-shell ${shellGzip} of ${effectiveCeiling("docs-shell CSS, gzip bytes", CSS_CEILINGS.docsShell)}`);
   cssSizes["docs-shell CSS, gzip bytes"] = { bytes: shellGzip, ceiling: CSS_CEILINGS.docsShell, budget: CSS_MARGIN };
   const wholeCss = await fullDocsReferenceCss();
   const wholeClasses = classNames(wholeCss);
@@ -647,7 +667,7 @@ test("each docs page links its own stylesheet and inlines only its demo's classe
     expect(sheets[0], `${name} links its Tailwind sheet first`).toMatch(new RegExp(`(^|/)docs-${sheet}-`));
     const bytes = sheets.reduce((sum, file) => sum + gzip(built(file)), 0) + (inline ? gzip(inline) : 0);
     // In the job's log on every run, so a raise is set from what CI measures (#2724).
-    console.log(`css-size ${name} ${bytes} of ${CSS_CEILINGS[kind]}`);
+    console.log(`css-size ${name} ${bytes} of ${effectiveCeiling(`${name} CSS, gzip bytes`, CSS_CEILINGS[kind])}`);
     cssSizes[`${name} CSS, gzip bytes`] = { bytes, ceiling: CSS_CEILINGS[kind], budget: CSS_MARGIN };
     if (sheet !== "shell") continue;
     const own = declarationsOf(inline);

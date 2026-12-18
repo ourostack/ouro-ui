@@ -1,7 +1,7 @@
 name: Scheduled install
 # Every week, installs every item into fresh apps from main and from the newest release tag
 # (GitHub's newest release), with each ref's own install test. Item dependency ranges
-# float (@base-ui/react@^1.8.0), so a new upstream release can change what a pinned #v<x.y.z>
+# float (@base-ui/react@^1.9.0), so a new upstream release can change what a pinned #v<x.y.z>
 # install gets without any commit here; this run notices. A variant the tag's install test
 # does not have yet is skipped with a notice. The run also fails when the
 # published llms.txt names another release in an install command (scripts/published-release.mjs).
@@ -44,7 +44,14 @@ jobs:
       matrix:
         ref: [main, "${{ needs.refs.outputs.tag }}"]
         variant: [shadcn, ouro, namespace, next]
-    name: install (${{ matrix.ref }}, ${{ matrix.variant }})
+        include:
+          - ref: main
+            variant: shadcn
+            preset: vega
+          - ref: "${{ needs.refs.outputs.tag }}"
+            variant: shadcn
+            preset: vega
+    name: install (${{ matrix.ref }}, ${{ matrix.variant }}${{ matrix.preset && format(', {0}', matrix.preset) || '' }})
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -69,6 +76,8 @@ jobs:
       - if: steps.has.outputs.variant == 'true'
         run: pnpm i --frozen-lockfile
       - if: steps.has.outputs.variant == 'true'
+        env:
+          OURO_PRESET: ${{ matrix.preset || 'nova' }}
         run: scripts/install-test.sh ${{ matrix.variant }} "$RUNNER_TEMP/app" "$(git rev-parse HEAD)"
   install-latest:
     # shadcn@latest, unpinned: ci.yml no longer runs it on main, so an upstream CLI change shows here.

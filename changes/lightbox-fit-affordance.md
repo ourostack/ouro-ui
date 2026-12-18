@@ -1,0 +1,1 @@
+- Fixed: a fit Lightbox with several pictures marks its own Previous and Next as the way to scroll the pictures, since the carousel's own buttons give way to them.

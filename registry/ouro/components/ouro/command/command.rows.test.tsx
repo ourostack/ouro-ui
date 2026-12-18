@@ -3,6 +3,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { Command } from "@/registry/ouro/components/ouro/command/command";
+import { canSkipOverflowFit, shouldSkipSelfCutFit } from "@/registry/ouro/components/ouro/command/command-styles";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 
 // Runs in Chromium and WebKit.
@@ -71,6 +72,224 @@ describe("Command rows", () => {
     return render(<Command title="Go to" open onOpenChange={() => {}} items={items} />);
   };
 
+  it("does not read the list's own height to fit a short list that has room to spare", async () => {
+    await page.viewport(1280, 900);
+    const style = document.createElement("style");
+    style.textContent = "[data-ouro-command-list] { height: auto !important; max-height: 400px; } [data-ouro-command-list] > [role=listbox] { height: auto !important; }";
+    document.head.append(style);
+    try {
+      await show(3, false);
+      const box = listbox();
+      const parent = box.parentElement!;
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      let heights = 0;
+      Object.defineProperty(box, "offsetHeight", { configurable: true, get: () => (heights++, 100) });
+      const original = window.getComputedStyle;
+      let fits = 0;
+      vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
+        if (element === parent) fits++;
+        return original(element, pseudo);
+      });
+      window.dispatchEvent(new Event("resize"));
+      await expect.poll(() => fits).toBeGreaterThan(0);
+      delete (box as { offsetHeight?: number }).offsetHeight;
+      expect(heights).toBe(0);
+    } finally {
+      style.remove();
+    }
+  });
+
+  it("reads the list's own height to fit when something else beside it holds content", async () => {
+    await page.viewport(1280, 900);
+    const style = document.createElement("style");
+    style.textContent = "[data-ouro-command-list] { height: auto !important; max-height: 400px; } [data-ouro-command-list] > [role=listbox] { height: auto !important; }";
+    document.head.append(style);
+    try {
+      const rows = Array.from({ length: 1 }, (_, index) => ({ label: `Place ${index}`, alwaysShown: true, onSelect: () => {} }));
+      await render(<Command title="Go to" open onOpenChange={() => {}} items={rows} empty={<div style={{ height: 20 }} />} />);
+      await userEvent.type(page.getByRole("combobox"), "zzz");
+      const box = listbox();
+      const parent = box.parentElement!;
+      await expect.poll(() => parent.querySelector("[data-ouro-command-no-match]")!.childNodes.length).toBeGreaterThan(0);
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      let heights = 0;
+      Object.defineProperty(box, "offsetHeight", { configurable: true, get: () => (heights++, 100) });
+      const original = window.getComputedStyle;
+      let fits = 0;
+      vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
+        if (element === parent) fits++;
+        return original(element, pseudo);
+      });
+      window.dispatchEvent(new Event("resize"));
+      await expect.poll(() => fits).toBeGreaterThan(0);
+      delete (box as { offsetHeight?: number }).offsetHeight;
+      expect(heights).toBeGreaterThan(0);
+    } finally {
+      style.remove();
+    }
+  });
+
+  it("reads the list's own height to fit when its own max height is about to cut it", async () => {
+    await page.viewport(1280, 900);
+    const style = document.createElement("style");
+    style.textContent = "[data-ouro-command-list] { height: auto !important; max-height: 600px; } [data-ouro-command-list] > [role=listbox] { height: auto !important; max-height: 120px; }";
+    document.head.append(style);
+    try {
+      await show(40, false);
+      const box = listbox();
+      const parent = box.parentElement!;
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      let heights = 0;
+      Object.defineProperty(box, "offsetHeight", { configurable: true, get: () => (heights++, 100) });
+      const original = window.getComputedStyle;
+      let fits = 0;
+      vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
+        if (element === parent) fits++;
+        return original(element, pseudo);
+      });
+      window.dispatchEvent(new Event("resize"));
+      await expect.poll(() => fits).toBeGreaterThan(0);
+      delete (box as { offsetHeight?: number }).offsetHeight;
+      expect(heights).toBeGreaterThan(0);
+    } finally {
+      style.remove();
+    }
+  });
+
+  it("fits a box once for a change in its rows, not again for the report of the cut it wrote", async () => {
+    await page.viewport(1280, 900);
+    const style = document.createElement("style");
+    style.textContent = "[data-ouro-command-list] { height: auto !important; max-height: 300px; border: 10px solid transparent; } [data-ouro-command-list] > [role=listbox] { height: auto !important; }";
+    document.head.append(style);
+    try {
+      const original = window.getComputedStyle;
+      let fits = 0;
+      vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
+        if (element.matches?.("[data-ouro-command-list]")) fits++;
+        return original(element, pseudo);
+      });
+      await show(40, false);
+      const box = listbox();
+      await expect.poll(() => box.style.maxHeight).not.toBe("");
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      expect(fits).toBe(1);
+    } finally {
+      style.remove();
+    }
+  });
+
+  it("lifts the cut when fewer rows leave the list room to spare in an auto-height box", async () => {
+    await page.viewport(1280, 900);
+    const style = document.createElement("style");
+    style.textContent = "[data-ouro-command-list] { height: auto !important; max-height: 300px; } [data-ouro-command-list] > [role=listbox] { height: auto !important; }";
+    document.head.append(style);
+    try {
+      await show(40, false);
+      const box = listbox();
+      await expect.poll(() => box.style.maxHeight).not.toBe("");
+      await userEvent.type(page.getByRole("combobox"), "Place 39");
+      await expect.poll(() => box.style.maxHeight).toBe("");
+    } finally {
+      style.remove();
+    }
+  });
+
+  it("refits a box whose size stays the same when new rows put the last whole edge elsewhere", async () => {
+    await page.viewport(1280, 600);
+    const rows = Array.from({ length: 40 }, (_, index) => ({ label: `Place ${index}`, onSelect: () => {} }));
+    const tall = document.createElement("style");
+    tall.textContent = "[data-ouro-command-value] { height: 110px !important; }";
+    await render(<Command title="Go to" open onOpenChange={() => {}} items={rows} />);
+    const box = listbox();
+    await expect.poll(() => box.style.maxHeight).not.toBe("");
+    const first = box.style.maxHeight;
+    document.head.append(tall);
+    try {
+      await act(async () => roots[roots.length - 1]!.render(<Command title="Go to" open onOpenChange={() => {}} items={rows.map((row) => ({ ...row, label: `Tall ${row.label}` }))} />));
+      await expect.poll(() => box.style.maxHeight).not.toBe(first);
+    } finally {
+      tall.remove();
+    }
+  });
+
+  it("cuts the list to the room the box has left beside what else it holds", async () => {
+    await page.viewport(1280, 900);
+    const style = document.createElement("style");
+    style.textContent = "[data-ouro-command-list] { height: auto !important; max-height: 400px; } [data-ouro-command-list] > [role=listbox] { height: auto !important; }";
+    document.head.append(style);
+    try {
+      const rows = Array.from({ length: 40 }, (_, index) => ({ label: `Place ${index}`, alwaysShown: true, onSelect: () => {} }));
+      await render(<Command title="Go to" open onOpenChange={() => {}} items={rows} empty={<div style={{ height: 200 }} />} />);
+      await userEvent.type(page.getByRole("combobox"), "zzz");
+      const box = listbox();
+      const parent = box.parentElement!;
+      await expect.poll(() => parent.querySelector("[data-ouro-command-no-match]")!.childNodes.length).toBeGreaterThan(0);
+      await expect.poll(() => box.style.maxHeight).not.toBe("");
+      const beside = [...parent.children].filter((other) => other !== box).reduce((sum, other) => sum + (other as HTMLElement).offsetHeight, 0);
+      expect(beside).toBeGreaterThan(100);
+      expect(parseFloat(box.style.maxHeight)).toBeLessThanOrEqual(400 - beside);
+    } finally {
+      style.remove();
+    }
+  });
+
+  it("fits a window resize after the page has laid out, not inside the listener", async () => {
+    await page.viewport(1280, 520);
+    await show(40, true);
+    const box = listbox();
+    await expect.poll(() => box.style.maxHeight).not.toBe("");
+    const boxStyle = box.parentElement!;
+    const original = window.getComputedStyle;
+    let reads = 0;
+    vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
+      if (element === boxStyle) reads++;
+      return original(element, pseudo);
+    });
+    window.dispatchEvent(new Event("resize"));
+    window.dispatchEvent(new Event("resize"));
+    expect(reads).toBe(0);
+    await expect.poll(() => reads).toBeGreaterThan(0);
+  });
+
+  it("waits on one observer for any number of resizes before the page lays out", async () => {
+    await page.viewport(1280, 520);
+    await show(40, true);
+    await expect.poll(() => listbox().style.maxHeight).not.toBe("");
+    const Real = ResizeObserver;
+    let made = 0;
+    vi.stubGlobal(
+      "ResizeObserver",
+      class extends Real {
+        constructor(callback: ResizeObserverCallback) {
+          super(callback);
+          made++;
+        }
+      },
+    );
+    window.dispatchEvent(new Event("resize"));
+    window.dispatchEvent(new Event("resize"));
+    window.dispatchEvent(new Event("resize"));
+    vi.unstubAllGlobals();
+    expect(made).toBe(1);
+  });
+
+  it("fits a window resize inside the listener where there is no ResizeObserver", async () => {
+    await page.viewport(1280, 520);
+    await show(40, true);
+    const box = listbox();
+    await expect.poll(() => box.style.maxHeight).not.toBe("");
+    const original = window.getComputedStyle;
+    let reads = 0;
+    vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
+      if (element === box.parentElement) reads++;
+      return original(element, pseudo);
+    });
+    vi.stubGlobal("ResizeObserver", undefined);
+    window.dispatchEvent(new Event("resize"));
+    vi.unstubAllGlobals();
+    expect(reads).toBe(1);
+  });
+
   it("lets the list grow back to its content when the window gets taller", async () => {
     await page.viewport(1280, 520);
     await show(12, false);
@@ -79,6 +298,108 @@ describe("Command rows", () => {
     const short = parseFloat(box.style.maxHeight);
     await page.viewport(1280, 1600);
     await expect.poll(() => parseFloat(box.style.maxHeight)).toBeGreaterThan(short);
+  });
+
+  it("holds the list's height while results are on their way, and lets it go once they arrive", async () => {
+    await page.viewport(1280, 900);
+    const rows = (count: number) => Array.from({ length: count }, (_, index) => ({ label: `Place ${index}`, onSelect: () => {} }));
+    const draw = (count: number, loading: boolean) => <Command title="Go to" open onOpenChange={() => {}} items={rows(count)} loading={loading} />;
+    const host = document.createElement("div");
+    document.body.append(host);
+    mounted.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    await act(async () => root.render(draw(8, false)));
+    const box = listbox();
+    await expect.poll(() => box.offsetHeight).toBeGreaterThan(200);
+    const before = box.offsetHeight;
+    // The fit that records the height runs after the browser's next layout.
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    await act(async () => root.render(draw(3, true)));
+    expect(box.offsetHeight, "the list does not draw shorter while loading").toBeGreaterThanOrEqual(before);
+    await act(async () => root.render(draw(3, false)));
+    expect(box.style.minHeight).toBe("");
+    expect(box.offsetHeight).toBeLessThan(before);
+  });
+
+  it("holds the list's height from the start of loading, and shows the loading rows only after loadingDelay", async () => {
+    await page.viewport(1280, 900);
+    const rows = (count: number) => Array.from({ length: count }, (_, index) => ({ label: `Place ${index}`, onSelect: () => {} }));
+    const draw = (count: number, loading: boolean) => <Command title="Go to" open onOpenChange={() => {}} items={rows(count)} loading={loading} loadingDelay={300} />;
+    const host = document.createElement("div");
+    document.body.append(host);
+    mounted.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    await act(async () => root.render(draw(8, false)));
+    const box = listbox();
+    await expect.poll(() => box.offsetHeight).toBeGreaterThan(200);
+    const before = box.offsetHeight;
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      await act(async () => root.render(draw(3, true)));
+      expect(box.offsetHeight, "held before the loading line shows").toBeGreaterThanOrEqual(before);
+      expect(document.querySelector("[data-ouro-command-loading]"), "no loading line before loadingDelay").toBeNull();
+      expect(box.querySelector("[data-ouro-command-loading-rows]")).toBeNull();
+      await act(async () => void vi.advanceTimersByTime(299));
+      expect(document.querySelector("[data-ouro-command-loading]"), "still hidden just before loadingDelay").toBeNull();
+      await act(async () => void vi.advanceTimersByTime(1));
+      expect(document.querySelector("[data-ouro-command-loading]")).not.toBeNull();
+      expect(box.querySelector("[data-ouro-command-loading-rows]")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("waits out loadingDelay afresh each time loading starts, however long it was off before", async () => {
+    await page.viewport(1280, 900);
+    const rows = (count: number) => Array.from({ length: count }, (_, index) => ({ label: `Place ${index}`, onSelect: () => {} }));
+    const draw = (loading: boolean) => <Command title="Go to" open onOpenChange={() => {}} items={rows(3)} loading={loading} loadingDelay={100} />;
+    const host = document.createElement("div");
+    document.body.append(host);
+    mounted.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    const line = () => document.querySelector("[data-ouro-command-loading]");
+    // Whether the loading line was drawn at all while loading started, even for a commit React then replaced.
+    const drawnWhile = async (start: () => Promise<void>) => {
+      let drawn = false;
+      // The records, not the page: by the time the observer is called React may have taken the line away again.
+      const watch = new MutationObserver((records) => {
+        for (const record of records) {
+          for (const node of record.addedNodes) {
+            if (node instanceof Element && (node.matches("[data-ouro-command-loading]") || node.querySelector("[data-ouro-command-loading]"))) drawn = true;
+          }
+        }
+      });
+      watch.observe(document.body, { childList: true, subtree: true });
+      await start();
+      watch.disconnect();
+      return drawn || line() !== null;
+    };
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      await act(async () => root.render(draw(false)));
+      await act(async () => void vi.advanceTimersByTime(250));
+      expect(await drawnWhile(() => act(async () => root.render(draw(true)))), "no loading line at once after a long while not loading").toBe(false);
+      await act(async () => void vi.advanceTimersByTime(100));
+      expect(line()).not.toBeNull();
+      await act(async () => root.render(draw(false)));
+      expect(await drawnWhile(() => act(async () => root.render(draw(true)))), "no loading line at once when loading starts again").toBe(false);
+      await act(async () => void vi.advanceTimersByTime(100));
+      expect(line()).not.toBeNull();
+      // A loading that ends before its delay leaves no timer behind to draw the line the next one starts with.
+      await act(async () => root.render(draw(false)));
+      await act(async () => root.render(draw(true)));
+      await act(async () => root.render(draw(false)));
+      await act(async () => void vi.advanceTimersByTime(250));
+      expect(await drawnWhile(() => act(async () => root.render(draw(true)))), "no loading line at once after a loading cut short").toBe(false);
+      await act(async () => void vi.advanceTimersByTime(100));
+      expect(line()).not.toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("leaves the list to overflow, uncut, when the window is too short for even one whole row", async () => {
@@ -214,5 +535,58 @@ describe("Command rows", () => {
         }, { message: `${height}px` })
         .toBe(false);
     }
+  });
+
+  it("refits the cut when a heading grows after it, as when a font arrives", async () => {
+    await page.viewport(1280, 600);
+    await show(40, true);
+    const box = listbox();
+    await expect.poll(() => box.style.maxHeight).not.toBe("");
+    const before = box.style.maxHeight;
+    for (const heading of box.querySelectorAll<HTMLElement>("[data-ouro-command-group-label]")) heading.style.paddingBlock = "14px";
+    await expect.poll(() => box.style.maxHeight).not.toBe(before);
+    await expect
+      .poll(() => {
+        const bottom = box.getBoundingClientRect().bottom - parseFloat(getComputedStyle(box).paddingBottom);
+        return edges().filter((edge) => {
+          const rect = edge.getBoundingClientRect();
+          return rect.top < bottom - 0.5 && rect.bottom > bottom + 0.5;
+        }).length;
+      })
+      .toBe(0);
+  });
+});
+
+describe("Command fit shortcuts", () => {
+  const cut = { cut: "200px", winH: 800, boxWidth: 400 };
+
+  it("skips a box report that only answers the cut just written, and fits anything else", () => {
+    expect(shouldSkipSelfCutFit(true, cut, "200px", 800, 400)).toBe(true);
+    expect(shouldSkipSelfCutFit(true, cut, "200px", 800, undefined)).toBe(true);
+    expect(shouldSkipSelfCutFit(true, cut, "200px", 800, 400.4)).toBe(true);
+    expect(shouldSkipSelfCutFit(false, cut, "200px", 800, 400)).toBe(false);
+    expect(shouldSkipSelfCutFit(true, null, "200px", 800, 400)).toBe(false);
+    expect(shouldSkipSelfCutFit(true, cut, "180px", 800, 400)).toBe(false);
+    expect(shouldSkipSelfCutFit(true, cut, "200px", 700, 400)).toBe(false);
+    expect(shouldSkipSelfCutFit(true, cut, "200px", 800, 401)).toBe(false);
+    expect(shouldSkipSelfCutFit(true, cut, "200px", 800, 399)).toBe(false);
+  });
+
+  it("skips the overflow reads only for an uncut list with nothing beside it that sits well inside its room", () => {
+    expect(shouldSkipSelfCutFit(true, { cut: "", winH: 900, boxWidth: 100 }, "", 900, 100.5)).toBe(false);
+    expect(canSkipOverflowFit(100, "", 300, 400, false)).toBe(true);
+    expect(canSkipOverflowFit(100, "90px", 300, 400, false)).toBe(false);
+    expect(canSkipOverflowFit(100, "", 300, 400, true)).toBe(false);
+    expect(canSkipOverflowFit(Number.NaN, "", 300, 400, false)).toBe(false);
+    expect(canSkipOverflowFit(0, "", 300, 400, false)).toBe(false);
+    expect(canSkipOverflowFit(undefined, "", 300, 400, false)).toBe(false);
+    expect(canSkipOverflowFit(100, "", 300, Infinity, false)).toBe(true);
+    expect(canSkipOverflowFit(100, "", Infinity, 400, false)).toBe(false);
+    expect(canSkipOverflowFit(100, "", NaN, 400, false)).toBe(false);
+    expect(canSkipOverflowFit(100, "", 300, 100, false)).toBe(false);
+    expect(canSkipOverflowFit(100, "", 100.5, 400, false)).toBe(false);
+    expect(canSkipOverflowFit(100, "", 101, 400, false)).toBe(false);
+    expect(canSkipOverflowFit(100, "", 101.5, 400, false)).toBe(true);
+    expect(canSkipOverflowFit(100, "", 300, 100.5, false)).toBe(false);
   });
 });

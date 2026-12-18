@@ -10,15 +10,15 @@ import { defineComponentAx } from "@/registry/ouro/ax/component";
 const updateStates = ["notChecked", "checking", "current", "updateAvailable", "installing", "readyToRelaunch", "installed", "unavailable", "failed"] as const;
 type UpdateState = (typeof updateStates)[number];
 
-/** A state's label, badge tone and bar, as Swift's `ReleaseUpdateViewState` has them. */
+/** A state's label, badge tone and bar, in sentence case. */
 const stateInfo: Readonly<Record<UpdateState, { label: string; tone: "secondary" | "success" | "warning" | "destructive"; progress: boolean; wash: string }>> = {
-  notChecked: { label: "Not Checked", tone: "secondary", progress: false, wash: "" },
+  notChecked: { label: "Not checked", tone: "secondary", progress: false, wash: "" },
   checking: { label: "Checking", tone: "secondary", progress: true, wash: "" },
   current: { label: "Current", tone: "success", progress: false, wash: "" },
   updateAvailable: { label: "Available", tone: "warning", progress: false, wash: "bg-[color-mix(in_oklab,var(--warning)_8%,var(--card))]" },
   installing: { label: "Installing", tone: "secondary", progress: true, wash: "" },
   readyToRelaunch: { label: "Ready", tone: "warning", progress: false, wash: "bg-[color-mix(in_oklab,var(--warning)_8%,var(--card))]" },
-  installed: { label: "Installed", tone: "success", progress: false, wash: "bg-[color-mix(in_oklab,var(--success)_8%,var(--card))]" },
+  installed: { label: "Installed", tone: "success", progress: false, wash: "" },
   unavailable: { label: "Unavailable", tone: "secondary", progress: false, wash: "" },
   failed: { label: "Failed", tone: "destructive", progress: false, wash: "bg-[color-mix(in_oklab,var(--destructive)_8%,var(--card))]" },
 };
@@ -26,6 +26,7 @@ const stateInfo: Readonly<Record<UpdateState, { label: string; tone: "secondary"
 /** Root classes by presentation. */
 const root = {
   inline: "grid gap-3 text-sm text-foreground",
+  window: "grid max-w-sm gap-2 p-4 text-sm text-foreground",
   prominent: "grid gap-3 rounded-ouro-xl border border-border bg-card p-4 text-sm text-card-foreground ring-1 ring-border/60",
 } as const;
 
@@ -45,7 +46,7 @@ const updateSurfaceAx = defineComponentAx({
   reads: [
     {
       id: "update",
-      summary: "The app's update state, versions, progress, What's New and which actions are allowed now.",
+      summary: "The app's update state, versions, progress, What's new and which actions are allowed now.",
       fields: ["state", "current", "version", "progress", "message", "whatsNew", "back", "actions"],
       consent: "none",
     },
@@ -61,7 +62,7 @@ const updateSurfaceAx = defineComponentAx({
 /** The actions a state offers, by the rule the buttons follow. */
 function allowedUpdateActions(state: UpdateState, hasBack = false): UpdateAction[] {
   const out: UpdateAction[] = [];
-  if (state === "notChecked" || state === "current" || state === "failed") out.push("check");
+  if (state === "notChecked" || state === "current" || state === "installed" || state === "failed") out.push("check");
   if (state === "updateAvailable") out.push("download");
   if (state === "readyToRelaunch") out.push("relaunch");
   if (hasBack && state !== "installing") out.push("goBack");
@@ -83,7 +84,7 @@ interface UpdateSnapshot {
 
 /**
  * Reads an update's state as an `UpdateSnapshot`: the state name, versions, `progress` (a fraction,
- * or null when indeterminate), What's New, the earlier version and the actions
+ * or null when indeterminate), What's new, the earlier version and the actions
  * allowed now.
  *
  * @example

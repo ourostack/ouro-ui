@@ -2,6 +2,7 @@ import type { JSX, ReactNode } from "react";
 import { Heading } from "@/registry/ouro/components/ouro/text/heading";
 import { Text } from "@/registry/ouro/components/ouro/text/text";
 import { CodeBlock, InlineCode } from "../components/code";
+import { ClaimSources } from "./claim-sources";
 import { GITHUB } from "../paths";
 import { Table } from "./markdown-table";
 
@@ -10,7 +11,7 @@ import { Table } from "./markdown-table";
  * so a parser this size covers it: `#` headings, paragraphs, fenced code, pipe tables,
  * `-` lists, inline code, links and `**bold**`, and the claim syntax (docs/guides/claims.md): a link's
  * `"verify:…"` title, and footnotes (`[^id]` with `[^id]: <source> verify:<check>`), which
- * gather into a Claim sources list at the end. Anything else would be a gen-docs change, and the
+ * gather into a Claim sources list at the end, closed until asked for (`ClaimSources`). Anything else would be a gen-docs change, and the
  * docs tests would show it.
  */
 export type Block =
@@ -101,7 +102,7 @@ export function sourceLabel(source: string): string {
   return `The source file ${source.replace(/[#@].*$/, "").split("/").pop()}`;
 }
 
-/** A check as words, for a reader; the raw `verify:` form stays in the link's title for machines. */
+/** A check as words, for a reader; the raw `verify:` form stays in `data-ouro-check` for machines, never a tooltip a person reads. */
 export function checkLabel(check: string): string {
   const call = /^(\w+)\(([\s\S]*)\)$/.exec(check);
   if (!call) return check;
@@ -121,7 +122,7 @@ function sourceBody(text: string): ReactNode[] {
   sources.forEach((source, index) => {
     if (index > 0) out.push("; ");
     out.push(
-      <a key={`source-${index}`} data-test-harness="" href={sourceHref(source)} title={source} data-ouro-allow="leaked-value odd-timestamp" data-ouro-allow-why="a source names its test or file as written" className="font-medium text-primary underline underline-offset-4 [overflow-wrap:anywhere]">
+      <a key={`source-${index}`} data-test-harness="" href={sourceHref(source)} data-ouro-source={source} data-ouro-allow="leaked-value odd-timestamp" data-ouro-allow-why="a source names its test or file as written" className="font-medium text-primary underline underline-offset-4 [overflow-wrap:anywhere]">
         {sourceLabel(source)}
       </a>,
     );
@@ -134,7 +135,7 @@ function sourceBody(text: string): ReactNode[] {
         <ul className="mt-1 space-y-1">
           {checks.map((check, index) => (
             <li key={index}>
-              <span title={`verify:${check}`} data-ouro-allow="leaked-value odd-timestamp" data-ouro-allow-why="a check names its test, file or pattern as written" className="[overflow-wrap:anywhere]">{checkLabel(check)}</span>
+              <span data-ouro-check={`verify:${check}`} data-ouro-allow="leaked-value odd-timestamp" data-ouro-allow-why="a check names its test, file or pattern as written" className="[overflow-wrap:anywhere]">{checkLabel(check)}</span>
             </li>
           ))}
         </ul>
@@ -256,15 +257,17 @@ export function Markdown({ blocks, link }: { blocks: Block[]; link?: (href: stri
                 <Heading level={2} size="lg" id="claim-sources" className="mb-4">
                   Claim sources
                 </Heading>
-                <ul className="grid max-w-[68ch] gap-2" data-ouro-allow="lone-word" data-ouro-allow-why="a source is a path, a test name or a check as written, which breaks where its characters allow">
-                  {block.items.map((item) => (
-                    <li key={item.id} id={`source-${slug(item.id)}`}>
-                      <Text as="span">
-                        <span className="font-medium text-foreground">{item.id}:</span> {sourceBody(item.text)}
-                      </Text>
-                    </li>
-                  ))}
-                </ul>
+                <ClaimSources count={block.items.length}>
+                  <ul className="grid max-w-[68ch] gap-2 pt-2" data-ouro-allow="lone-word" data-ouro-allow-why="a source is a path, a test name or a check as written, which breaks where its characters allow">
+                    {block.items.map((item) => (
+                      <li key={item.id} id={`source-${slug(item.id)}`}>
+                        <Text as="span">
+                          <span className="font-medium text-foreground">{item.id}:</span> {sourceBody(item.text)}
+                        </Text>
+                      </li>
+                    ))}
+                  </ul>
+                </ClaimSources>
               </section>
             );
         }

@@ -18,9 +18,9 @@ import { relevance } from "./ci-relevance.mjs";
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 
-/** Pages one shard checks, at the three sizes and both themes (a full run is 116 shards over about 440 pages). */
+/** Pages one shard checks, at the three sizes and both themes (a full run is 28 shards over about 326 pages). */
 export const PAGES_PER_SHARD = 4;
-export const FULL_SHARDS = 116;
+export const FULL_SHARDS = 28;
 
 const CODE = /\.(tsx?|mts|mjs|js)$/;
 const EXTENSIONS = ["", ".ts", ".tsx", ".mts", ".mjs", ".js", ".json", "/index.ts", "/index.tsx"];
@@ -106,6 +106,8 @@ export function designPages(changedFiles, root = repoRoot) {
   let voyageFiles;
   let shared;
   let demos;
+  let componentClosures;
+  let documentedLib;
   let stems;
   try {
     for (const path of changedFiles) {
@@ -115,16 +117,28 @@ export function designPages(changedFiles, root = repoRoot) {
       }
       const folder = /^registry\/ouro\/components\/ouro\/([^/]+)\/[^/]+\.tsx?$/.exec(path)?.[1];
       const demo = /^site\/src\/docs\/demos\/[^/]+\.(page-)?demo\.tsx$/.test(path);
-      if (!folder && !demo) return everything(`${path}: not a component's own source or a docs demo, so every page can show it`);
+      const lib = /^registry\/ouro\/lib\/ouro\/[^/]+\.tsx?$/.test(path) && !path.endsWith(".d.ts");
+      const voyageSource = /^site\/src\/(?:pages\/voyage\.tsx|voyage\/.+\.tsx?)$/.test(path) && !path.endsWith(".d.ts");
+      if (!folder && !demo && !lib && !voyageSource) return everything(`${path}: not a component's own source, a lib helper, a voyage module or a docs demo, so every page can show it`);
       if (/-parts\.tsx?$/.test(path)) return everything(`${path}: parts files are listed on the parts page and in every item's source`);
       if (!existsSync(join(root, path))) return everything(`${path}: removed, so what read it cannot be traced`);
+      if (lib) {
+        documentedLib ??= (() => {
+          const genDocs = join(root, "scripts/gen-docs.mts");
+          if (!existsSync(genDocs)) return new Set();
+          return new Set([...readFileSync(genDocs, "utf8").matchAll(/"(registry\/ouro\/lib\/ouro\/[^"]+\.tsx?)"/g)].map((m) => m[1]));
+        })();
+        if (documentedLib.has(path)) return everything(`${path}: generates its own docs page(s) in scripts/gen-docs.mts, so every page is checked`);
+      }
       const voyagePage = join(root, VOYAGE_MODULE);
       const hasVoyage = existsSync(voyagePage);
       shared ??= closure(root, [join(root, "site/src/entry-server.tsx"), join(root, "site/src/entry-client.tsx")], (target) => isDemo(target) || (hasVoyage && target === voyagePage));
       voyageFiles ??= hasVoyage ? closure(root, [voyagePage], isDemo) : new Set();
       const file = join(root, path);
       if (shared.has(file)) return everything(`${path}: the docs shell or the navigation imports it`);
-      if (voyageFiles.has(file)) voyage = true;
+      const inVoyage = voyageFiles.has(file);
+      if (voyageSource && !inVoyage) return everything(`${path}: not reached from the voyage module, so every page is checked`);
+      if (inVoyage) voyage = true;
       demos ??= readdirSync(join(root, "site/src/docs/demos"))
         .filter((name) => isDemo(name))
         .map((name) => ({ stem: demoStem(name), files: closure(root, [join(root, "site/src/docs/demos", name)]) }));
@@ -134,15 +148,34 @@ export function designPages(changedFiles, root = repoRoot) {
         const manifest = JSON.parse(readFileSync(join(root, "registry/ouro/components/ouro", folder, "component.json"), "utf8"));
         readers.push(...manifest.components);
       }
+      if (lib) {
+        componentClosures ??= readdirSync(join(root, "registry/ouro/components/ouro")).flatMap((name) => {
+          const dir = join(root, "registry/ouro/components/ouro", name);
+          const manifestFile = join(dir, "component.json");
+          if (!existsSync(manifestFile)) return [];
+          const manifest = JSON.parse(readFileSync(manifestFile, "utf8"));
+          const runtimeRoots = readdirSync(dir)
+            .filter((entry) => /\.tsx?$/.test(entry) && !/\.test\.tsx?$|\.test-d\.ts$|\.stories\.tsx$|\.d\.ts$/.test(entry))
+            .map((entry) => join(dir, entry));
+          return [{ components: manifest.components, files: closure(root, runtimeRoots) }];
+        });
+        for (const entry of componentClosures) if (entry.files.has(file)) readers.push(...entry.components);
+      }
       // A page is /docs/<name>/ for a docs/<name>.md and for each registry component, whose docs file is named by its export.
       stems ??= new Set(readdirSync(join(root, "registry/ouro/components/ouro")).flatMap((name) => {
-        const file = join(root, "registry/ouro/components/ouro", name, "component.json");
-        return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")).components : [];
+        const manifestFile = join(root, "registry/ouro/components/ouro", name, "component.json");
+        return existsSync(manifestFile) ? JSON.parse(readFileSync(manifestFile, "utf8")).components : [];
       }));
-      const known = [...new Set(readers)].filter((stem) => existsSync(join(root, "docs", `${stem}.md`)) || stems.has(stem));
-      if (known.length !== new Set(readers).size) return everything(`${path}: read by ${[...new Set(readers)].sort().join(", ")}, one of which has no docs page, so its page cannot be named`);
+      const uniqueReaders = [...new Set(readers)];
+      const known = uniqueReaders.filter((stem) => existsSync(join(root, "docs", `${stem}.md`)) || stems.has(stem));
+      if (known.length !== uniqueReaders.length) return everything(`${path}: read by ${uniqueReaders.sort().join(", ")}, one of which has no docs page, so its page cannot be named`);
+      if (known.length === 0 && !inVoyage) return everything(`${path}: read by no mapped docs page or voyage page, so every page is checked`);
       for (const stem of known) pages.add(stem);
-      reasons.push(`${path}: read only by ${[...new Set(readers)].sort().join(", ")}`);
+      reasons.push(
+        known.length > 0
+          ? `${path}: read only by ${uniqueReaders.sort().join(", ")}${inVoyage ? " and the voyage pages" : ""}`
+          : `${path}: read only by the voyage pages`,
+      );
     }
   } catch (error) {
     return everything(`the import graph could not be read (${error.message}), so every page is checked`);
@@ -178,7 +211,7 @@ function main([base, head]) {
   }
   const result = designPages(diff.stdout.split("\n").filter(Boolean));
   for (const reason of result.reasons) console.log(`- ${reason}`);
-  if (result.all || result.pages.length === 0) {
+  if (result.all || (result.pages.length === 0 && !result.voyage)) {
     console.log("Every page is checked.");
     all();
     return 0;

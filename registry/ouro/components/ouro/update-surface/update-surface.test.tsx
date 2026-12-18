@@ -65,11 +65,28 @@ describe("UpdateSurface", () => {
       const button = [...host.querySelectorAll("button")].find((b) => b.textContent === name)!;
       await act(async () => button.click());
     };
-    await press("updateAvailable", "Download Update");
-    await press("readyToRelaunch", "Relaunch to Update");
-    await press("failed", "Try Again");
-    await press("current", "Check for Updates...");
+    await press("updateAvailable", "Download update");
+    await press("readyToRelaunch", "Relaunch to update");
+    await press("failed", "Try again");
+    await press("current", "Check for updates");
     expect(calls).toEqual(["download", "relaunch", "check", "check"]);
+  });
+
+  it("keeps Check for updates reachable in installed and current", async () => {
+    for (const state of ["installed", "current"] as const) {
+      const onCheck = vi.fn();
+      const { host } = await render(<UpdateSurface {...base} state={state} onCheck={onCheck} />);
+      const button = [...host.querySelectorAll("button")].find((b) => b.textContent === "Check for updates")!;
+      await act(async () => button.click());
+      expect(onCheck).toHaveBeenCalledOnce();
+    }
+  });
+
+  it("fills a compact window of about 420px for the window presentation, whatever the container", async () => {
+    const { host } = await render(<div style={{ width: 900 }}><UpdateSurface {...base} state="updateAvailable" version="1.4.0" onDownload={() => {}} onCheck={() => {}} presentation="window" /></div>);
+    const node = host.querySelector<HTMLElement>('[data-ouro="update-surface"]')!;
+    expect(node.getAttribute("data-presentation")).toBe("window");
+    expect(node.getBoundingClientRect().width).toBeLessThanOrEqual(420);
   });
 
   it("keeps the check button focusable but unavailable while checking", async () => {
@@ -81,32 +98,39 @@ describe("UpdateSurface", () => {
     expect(onCheck).not.toHaveBeenCalled();
   });
 
-  it("shows What's New only with an update to read about, and Go Back only with a version to go back to", async () => {
+  it("shows What's new only with an update to read about, and Go back only with a version to go back to", async () => {
     const onGoBack = vi.fn();
     const { host, rerender } = await render(
       <UpdateSurface {...base} state="updateAvailable" whatsNew={{ version: "1.4", text: "Faster" }} back={{ version: "1.2" }} onGoBack={onGoBack} />,
     );
-    expect(host.textContent).toContain("What's New in 1.4");
-    await act(async () => [...host.querySelectorAll("button")].find((b) => b.textContent === "Go Back to 1.2")!.click());
+    expect(host.textContent).toContain("What's new in 1.4");
+    await act(async () => [...host.querySelectorAll("button")].find((b) => b.textContent === "Go back to 1.2")!.click());
     expect(onGoBack).toHaveBeenCalledOnce();
     await rerender(<UpdateSurface {...base} state="current" whatsNew={{ text: "Faster" }} onGoBack={onGoBack} />);
-    expect(host.textContent).not.toContain("What's New");
+    expect(host.textContent).not.toContain("What's new");
     expect(host.querySelectorAll("button")).toHaveLength(0);
   });
 
-  it("writes a warning in the warning colour ahead of the message, and a failure's reason beside Try Again", async () => {
+  it("writes a warning in the warning colour ahead of the message, and a failure's reason beside Try again", async () => {
     const { host } = await render(<UpdateSurface {...base} state="failed" message="Server said no" warning="No network" onCheck={() => {}} />);
     expect(host.querySelector("[data-ouro-update-detail]")!.textContent).toBe("No network");
-    expect(host.textContent).toContain("Try Again");
+    expect(host.textContent).toContain("Try again");
   });
 
-  it("is the installed confirmation when prominent and installed, with Done and release notes", async () => {
+  it("corrects a prominent installed surface to inline and names announceUpdated once", async () => {
     const onDismiss = vi.fn();
-    const { host } = await render(<UpdateSurface {...base} state="installed" version="1.4.0" presentation="prominent" onDismiss={onDismiss} onOpenRelease={() => {}} />);
-    expect(host.textContent).toContain("Tandem 1.4.0 is installed");
-    await act(async () => [...host.querySelectorAll("button")].find((b) => b.textContent === "Done")!.click());
-    expect(onDismiss).toHaveBeenCalledOnce();
-    expect(host.textContent).toContain("View Release Notes");
+    const node = <UpdateSurface {...base} state="installed" version="1.4.0" presentation="prominent" onDismiss={onDismiss} onOpenRelease={() => {}} />;
+    const { host, rerender } = await render(node);
+    await rerender(<UpdateSurface {...node.props} />);
+    expect(host.querySelector("[data-presentation]")!.getAttribute("data-presentation")).toBe("inline");
+    expect(host.textContent).toContain("Updated to 1.4.0 on this launch.");
+    expect(host.textContent).not.toContain("Done");
+    expect(host.querySelector('[data-slot="update-surface-confirmation"]')).toBeNull();
+    expect(onDismiss).not.toHaveBeenCalled();
+    expect(host.textContent).toContain("View release notes");
+    expect(warn.mock.calls).toHaveLength(1);
+    expect(warn.mock.calls[0]![0]).toContain("[ouro-ui] UpdateSurface: installed updates belong inline");
+    expect(warn.mock.calls[0]![0]).toContain("Fix: announceUpdated({ appName, version, onOpenRelease })");
   });
 
   it("never takes focus, in either presentation", async () => {

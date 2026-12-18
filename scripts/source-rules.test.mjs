@@ -10,7 +10,7 @@ import { findOffendersInSource } from "../registry/ouro/source-rules/source-rule
 import { viewportClass } from "../registry/ouro/components/ouro/toast/toaster-styles.ts";
 import { cn } from "../registry/ouro/lib/ouro/cn.ts";
 import { squircleCorners } from "../registry/ouro/lib/ouro/squircle-corners.ts";
-import { alarmingFileName, alarmingTestTitle, comments, directTabPresses, duplicateTestNames, gradientKnown, gradients, hasClientDirective, leadingComment, namedRenderFunctions, needsClientDirective, numericSizes, layoutAnimationAllowed, physicalAllowed, physicalUtilities, pollTimeoutFiles, radiusSteps, realClockEscapeKeys, realClockEscapes, realClockProblems, shortPollTimeouts, spreadRingCircles, spreadRings, testNames, timerBoundFiles, timerBoundReads, unpreservedHints } from "./source-rules.mjs";
+import { alarmingFileName, alarmingTestTitle, chromiumKeychainFlags, comments, directTabPresses, duplicateTestNames, gradientKnown, gradients, hasClientDirective, leadingComment, namedRenderFunctions, needsClientDirective, numericSizes, layoutAnimationAllowed, physicalAllowed, physicalUtilities, pollTimeoutFiles, radiusSteps, realClockEscapeKeys, realClockEscapes, realClockProblems, shortPollTimeouts, spreadRingCircles, spreadRings, testNames, timerBoundFiles, timerBoundReads, unpreservedHints } from "./source-rules.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const tracked = (...globs) =>
@@ -902,4 +902,54 @@ test("no component, lib or theme file draws a gradient or a mask unless gradient
     assert.ok(reason.length > 0, `${path} needs a reason`);
     assert.ok(found.some((entry) => entry.path === path), `${path} no longer draws a gradient: remove it from scripts/gradient-known.json`);
   }
+});
+
+test("chromiumKeychainFlags catches any Chromium or Chrome launch omitting --use-mock-keychain or --password-store=basic, and lets guarded launches through", () => {
+  const bad = [
+    'import { chromium, webkit } from "playwright";',
+    'import { playwright } from "@vitest/browser-playwright";',
+    'import { devices } from "@playwright/test";',
+    'import { spawn } from "node:child_process";',
+    'await chromium.launch();',
+    'await chromium.launch({ args: ["--use-mock-keychain"] });',
+    'await chromium.launchPersistentContext("/tmp/p", { headless: true });',
+    'await webkit.launch({ headless: true });',
+    'const provider = playwright();',
+    'const proj = { use: { ...devices["Desktop Chrome"] } };',
+    'spawn(edge, ["--no-first-run"]);',
+    'const mixed = { browser: { provider: playwright({ launchOptions: { args: ["--use-mock-keychain", "--password-store=basic"] } }), instances: [{ browser: "chromium" }, { browser: "webkit" }] } };',
+  ].join("\n");
+  assert.deepEqual(
+    chromiumKeychainFlags("x.ts", bad).map((line) => line.split(":")[0]),
+    ["5", "6", "7", "9", "10", "11", "12", "12"],
+  );
+
+  const good = [
+    'import { chromium } from "playwright";',
+    'import { playwright } from "@vitest/browser-playwright";',
+    'import { devices } from "@playwright/test";',
+    'import { spawn } from "node:child_process";',
+    'import { CHROMIUM_KEYCHAIN_ARGS, launchBrowser } from "./chromium-launch.mjs";',
+    'const flags = ["--use-mock-keychain", "--password-store=basic"];',
+    'await launchBrowser(chromium);',
+    'await chromium.launch({ args: flags });',
+    'const provider = playwright({ launchOptions: { args: CHROMIUM_KEYCHAIN_ARGS } });',
+    'const mixed = { browser: { instances: [{ browser: "chromium", provider: playwright({ launchOptions: { args: CHROMIUM_KEYCHAIN_ARGS } }) }, { browser: "webkit", provider: playwright() }] } };',
+    'const proj = { use: { ...devices["Desktop Chrome"], launchOptions: { args: ["--use-mock-keychain", "--password-store=basic"] } } };',
+    'spawn(edge, ["--no-first-run", "--use-mock-keychain", "--password-store=basic"]);',
+  ].join("\n");
+  assert.deepEqual(chromiumKeychainFlags("x.ts", good), []);
+});
+
+test("every Chromium or Chrome launch in the repository and in ouro-check passes --use-mock-keychain and --password-store=basic", () => {
+  const files = tracked(
+    "registry/**/*.ts", "registry/**/*.tsx", "registry/**/*.mts", "registry/**/*.mjs",
+    "feel/**/*.ts", "feel/**/*.tsx", "feel/**/*.mts", "feel/**/*.mjs",
+    "scripts/**/*.ts", "scripts/**/*.tsx", "scripts/**/*.mts", "scripts/**/*.mjs",
+    "site/**/*.ts", "site/**/*.tsx", "site/**/*.mts", "site/**/*.mjs",
+    "test/**/*.ts", "test/**/*.tsx", "test/**/*.mts", "test/**/*.mjs",
+    "*.config.ts", "*.config.mts", "*.config.mjs",
+  ).filter((path) => !/\.d\.m?ts$/.test(path));
+  const offenders = files.map(read).flatMap(({ path, text }) => chromiumKeychainFlags(path, text).map((found) => `${path}:${found}`));
+  assert.deepEqual(offenders, [], "Every Chromium/Chrome launch must pass --use-mock-keychain and --password-store=basic so unattended macOS runs never pop a Keychain dialog. Use launchBrowser() / CHROMIUM_KEYCHAIN_ARGS from scripts/chromium-launch.mjs, or pass both flags directly in shipped files.");
 });

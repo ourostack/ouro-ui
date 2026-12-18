@@ -16,6 +16,7 @@ async function render(node: ReactNode) {
   const root = createRoot(host);
   roots.push(root);
   await act(async () => root.render(node));
+  await act(async () => void host.querySelector('[data-ouro="composer"]')?.dispatchEvent(new PointerEvent("pointerover", { bubbles: true })));
   const find = () => host.querySelector<HTMLElement>("[data-ouro-composer-editor][data-lexical-editor]");
   await expect.poll(find).not.toBeNull();
   return find()!;
@@ -77,7 +78,8 @@ describe("Composer rich paste", () => {
   });
 
   const linkForm = () => document.querySelector<HTMLFormElement>("[data-ouro-composer-link]");
-  const addressField = () => linkForm()!.querySelector<HTMLInputElement>("input")!;
+  const addressField = () => linkForm()!.querySelector<HTMLInputElement>("input[type=url]")!;
+  const textField = () => linkForm()!.querySelector<HTMLInputElement>("input:not([type=url])")!;
   // Disabled, the button also holds its hidden disabledReason text, so the match only starts with the label.
   const addButton = () => [...linkForm()!.querySelectorAll("button")].find((button) => button.textContent?.startsWith("Add link"))!;
 
@@ -90,7 +92,18 @@ describe("Composer rich paste", () => {
     await expect.poll(() => seen.at(-1)).toBe("a [b](https://x.test/) c");
     await selectAll(editor);
     await key(editor, { key: "k", metaKey: true });
+    await expect.poll(linkForm).not.toBeNull();
+    expect(textField().value).toBe("b");
+    expect(addressField().value).toBe("https://x.test/");
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(linkForm).toBeNull();
+    expect(seen.at(-1)).toBe("a [b](https://x.test/) c");
+    await selectAll(editor);
+    await key(editor, { key: "k", metaKey: true });
+    await expect.poll(linkForm).not.toBeNull();
+    await userEvent.click([...linkForm()!.querySelectorAll("button")].find((button) => button.textContent === "Unlink")!);
     await expect.poll(() => seen.at(-1)).toBe("a b c");
+    await selectAll(editor);
     // Typing over the selection, not pasting, puts the address in as plain text: a paste here would link
     // the still-selected "a b c" to the pasted address instead (ourostack/ouro-ui#3538's other paste test).
     await userEvent.keyboard("https://y.test/");
@@ -100,6 +113,55 @@ describe("Composer rich paste", () => {
     await expect.poll(() => seen.at(-1)).toBe("[https://y.test/](https://y.test/)");
     expect(linkForm()).toBeNull();
     expect(prompt).not.toHaveBeenCalled();
+  });
+
+  it("edits a link's words and address from inside it", async () => {
+    const seen: string[] = [];
+    const editor = await render(rich({ defaultValue: "see [**the** plan](https://x.test/a) now", onValueChange: (value: string) => void seen.push(value) }));
+    await selectAll(editor);
+    await key(editor, { key: "k", metaKey: true });
+    await expect.poll(linkForm).not.toBeNull();
+    await userEvent.clear(textField());
+    await userEvent.type(textField(), "the schedule");
+    await userEvent.clear(addressField());
+    await userEvent.type(addressField(), "https://x.test/b");
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(() => seen.at(-1)).toBe("see [**the schedule**](https://x.test/b) now");
+  });
+
+  it("keeps a link's words when its Text field is emptied", async () => {
+    const seen: string[] = [];
+    const editor = await render(rich({ defaultValue: "see [the plan](https://x.test/a) now", onValueChange: (value: string) => void seen.push(value) }));
+    await selectAll(editor);
+    await key(editor, { key: "k", metaKey: true });
+    await expect.poll(linkForm).not.toBeNull();
+    await userEvent.clear(textField());
+    await userEvent.clear(addressField());
+    await userEvent.type(addressField(), "https://x.test/b");
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(() => seen.at(-1)).toBe("see [the plan](https://x.test/b) now");
+  });
+
+  it("keeps a link's words and their formatting when only its address changes, or its words come back the same", async () => {
+    const seen: string[] = [];
+    const editor = await render(rich({ defaultValue: "see [the **plan**](https://x.test/a) now", onValueChange: (value: string) => void seen.push(value) }));
+    await selectAll(editor);
+    await key(editor, { key: "k", metaKey: true });
+    await expect.poll(linkForm).not.toBeNull();
+    expect(document.querySelector("[data-ouro-popover-title]")?.textContent).toBe("Edit link");
+    await userEvent.clear(addressField());
+    await userEvent.type(addressField(), "https://x.test/b");
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(() => seen.at(-1)).toBe("see [the **plan**](https://x.test/b) now");
+    await selectAll(editor);
+    await key(editor, { key: "k", metaKey: true });
+    await expect.poll(linkForm).not.toBeNull();
+    await userEvent.clear(textField());
+    await userEvent.type(textField(), "the plan ");
+    await userEvent.clear(addressField());
+    await userEvent.type(addressField(), "https://x.test/c");
+    await userEvent.click([...linkForm()!.querySelectorAll("button")].find((button) => button.textContent === "Save")!);
+    await expect.poll(() => seen.at(-1)).toBe("see [the **plan**](https://x.test/c) now");
   });
 
   it("asks for an address in its own popover, never the browser's prompt, and links the words it was asked over", async () => {
@@ -118,6 +180,46 @@ describe("Composer rich paste", () => {
     await expect.poll(() => seen.at(-1)).toBe("[read this](https://z.test/)");
     await expect.poll(linkForm).toBeNull();
     expect(document.activeElement).toBe(editor);
+  });
+
+  it("links picked words as the Text field reads them once it changes", async () => {
+    const seen: string[] = [];
+    const editor = await render(rich({ defaultValue: "read this", onValueChange: (value: string) => void seen.push(value) }));
+    await selectAll(editor);
+    await key(editor, { key: "k", metaKey: true });
+    await expect.poll(linkForm).not.toBeNull();
+    expect(textField().value).toBe("read this");
+    await userEvent.clear(textField());
+    await userEvent.type(textField(), "that page");
+    await userEvent.type(addressField(), "https://z.test/");
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(() => seen.at(-1)).toBe("[that page](https://z.test/)");
+  });
+
+  it("keeps picked words and their formatting when the Text field comes back to the same words", async () => {
+    const seen: string[] = [];
+    const editor = await render(rich({ defaultValue: "read **this**", onValueChange: (value: string) => void seen.push(value) }));
+    await selectAll(editor);
+    await key(editor, { key: "k", metaKey: true });
+    await expect.poll(linkForm).not.toBeNull();
+    await userEvent.clear(textField());
+    await userEvent.type(textField(), "read this ");
+    await userEvent.type(addressField(), "https://z.test/");
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(() => seen.at(-1)).toBe("[read **this**](https://z.test/)");
+  });
+
+  it("keeps the space at the edge of picked words when the Text field is left alone", async () => {
+    const editor = await render(rich({ defaultValue: "see plan now" }));
+    await selectAll(editor);
+    await userEvent.keyboard("{ArrowRight}{Shift>}{ArrowLeft}{ArrowLeft}{ArrowLeft}{ArrowLeft}{/Shift}");
+    await key(editor, { key: "k", metaKey: true });
+    await expect.poll(linkForm).not.toBeNull();
+    expect(textField().value).toBe(" now");
+    await userEvent.type(addressField(), "https://z.test/");
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(() => editor.querySelector("a")?.textContent).toBe(" now");
+    expect(editor.textContent).toBe("see plan now");
   });
 
   it("adds nothing for words that aren't an address, and Escape leaves the words as they were, back in the box", async () => {
@@ -344,6 +446,8 @@ describe("Composer rich paste", () => {
     expect(prompt).not.toHaveBeenCalled();
     await selectAll(editor);
     await key(editor, { key: "k", ctrlKey: true });
+    await expect.poll(linkForm).not.toBeNull();
+    await userEvent.click([...linkForm()!.querySelectorAll("button")].find((button) => button.textContent === "Unlink")!);
     await expect.poll(() => seen.at(-1)).toBe("https://x.test/");
     expect(editor.querySelector("a")).toBeNull();
     const words = await render(rich({ defaultValue: "words", onValueChange: (value: string) => void seen.push(value) }));
@@ -376,5 +480,83 @@ describe("Composer rich paste", () => {
     await selectAll(locked);
     await key(locked, { key: "k", metaKey: true });
     expect(linkForm()).toBeNull();
+  });
+
+  it("keeps multiline breaks when pasting unformatted or white-space pre HTML, CR/U+2028 text, and skips pasteText on ⌘⇧V", async () => {
+    const seen: string[] = [];
+    const editor = await render(rich({ onValueChange: (value: string) => void seen.push(value) }));
+    editor.focus();
+    // Unformatted pre-wrap HTML + text/plain keeps exact line breaks and blank lines.
+    await paste(editor, { "text/plain": "line 1\nline 2\n\nline 3", "text/html": '<span style="white-space: pre-wrap">line 1\nline 2\n\nline 3</span>' });
+    await expect.poll(() => seen.at(-1)).toBe("line 1\nline 2\n\nline 3");
+    // HTML-only CSS white-space modes: pre-wrap, pre, pre-line, break-spaces, and reset to normal.
+    await selectAll(editor);
+    await paste(editor, { "text/html": '<div style="white-space: pre-wrap"><b>bold</b>\n<span style="white-space: normal">c\nd</span></div>' });
+    await expect.poll(() => seen.at(-1)).toBe("**bold**\nc d");
+    await selectAll(editor);
+    await paste(editor, { "text/html": '<div style="white-space: pre-line">a   b\n  c</div>' });
+    await expect.poll(() => seen.at(-1)).toBe("a b\n c");
+    await selectAll(editor);
+    await paste(editor, { "text/html": '<div style="white-space: break-spaces">x\ry</div>' });
+    await expect.poll(() => seen.at(-1)).toBe("x\ny");
+    await selectAll(editor);
+    await paste(editor, { "text/html": '<div style="white-space: pre">p\nq</div>' });
+    await expect.poll(() => seen.at(-1)).toBe("p\nq");
+    await selectAll(editor);
+    await paste(editor, { "text/html": '<div style="white-space: pre-wrap"><span style="white-space: inherit">e\nf</span> <span style="white-space: nowrap">g\nh</span> <span style="white-space: collapse">i\nj</span></div>' });
+    await expect.poll(() => seen.at(-1)).toBe("e\nf g h i j");
+    // Unformatted HTML with script/bare anchor/unsafe anchor yields to text/plain, while a valid link or list stays rich.
+    await selectAll(editor);
+    await paste(editor, { "text/plain": "P\nQ", "text/html": '<div style="white-space:pre"><b>x</b><span style="white-space:collapse">a\n  b</span></div>' });
+    await expect.poll(() => seen.at(-1)).toBe("**x**a b");
+    await selectAll(editor);
+    await paste(editor, { "text/plain": "P\nQ", "text/html": "<b>x</b>a\n   b" });
+    await expect.poll(() => seen.at(-1)).toBe("**x**a b");
+    for (const style of ["color:red; white-space: pre-wrap", "white-space : pre-wrap", "white-space:pre-wrap"]) {
+      await selectAll(editor);
+      await paste(editor, { "text/html": `<span style="${style}">a\n  b</span>` });
+      await expect.poll(() => seen.at(-1)).toBe("a\n  b");
+    }
+    await selectAll(editor);
+    await paste(editor, { "text/plain": "r1\nr2", "text/html": '<script>x</script><a>bare</a><a href="javascript:alert(1)">r1</a><span>r2</span>' });
+    await expect.poll(() => seen.at(-1)).toBe("r1\nr2");
+    await selectAll(editor);
+    await paste(editor, { "text/plain": "site", "text/html": '<a href="https://x.test/">site</a>' });
+    await expect.poll(() => seen.at(-1)).toBe("[site](https://x.test/)");
+    await selectAll(editor);
+    await paste(editor, { "text/plain": "item", "text/html": "<ul><li>item</li></ul>" });
+    await expect.poll(() => seen.at(-1)).toBe("- item");
+    // Bare CR and Unicode line/paragraph separators normalize to \n.
+    await selectAll(editor);
+    await paste(editor, { "text/plain": "u1\ru2\u2028u3\u2029u4" });
+    await expect.poll(() => seen.at(-1)).toBe("u1\nu2\nu3\nu4");
+    // ⌘⇧V skips pasteText too, pasting plain text alone.
+    const withPasteText = await render(rich({ pasteText: () => "**from-pasteText**", onValueChange: (value: string) => void seen.push(value) }));
+    withPasteText.focus();
+    await key(withPasteText, { key: "v", metaKey: true, shiftKey: true });
+    await paste(withPasteText, { "text/plain": "plain 1\nplain 2", "text/html": "<b>plain</b>" });
+    await expect.poll(() => seen.at(-1)).toBe("plain 1\nplain 2");
+  });
+
+  it("keeps what a list, quote or preformatted block holds as rich, and what only a skipped tag holds as plain text", async () => {
+    const seen: string[] = [];
+    const editor = await render(rich({ onValueChange: (value: string) => void seen.push(value) }));
+    editor.focus();
+    const cases: [string, string][] = [
+      ["<ul><span>t</span></ul>", "t"],
+      ["<ol><span>t</span></ol>", "t"],
+      ["<li><span>t</span></li>", "- t"],
+      ["<blockquote><span>t</span></blockquote>", "> t"],
+      ["<pre><span>t</span></pre>", "t"],
+      ["<pre>a\nb</pre>", "a\nb"],
+    ];
+    for (const [html, expected] of cases) {
+      await selectAll(editor);
+      await paste(editor, { "text/plain": "PLAIN\nTEXT", "text/html": html });
+      await expect.poll(() => seen.at(-1)).toBe(expected);
+    }
+    await selectAll(editor);
+    await paste(editor, { "text/plain": "r1\nr2", "text/html": "<object><b>x</b></object><span>r2</span>" });
+    await expect.poll(() => seen.at(-1)).toBe("r1\nr2");
   });
 });

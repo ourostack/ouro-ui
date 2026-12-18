@@ -83,6 +83,36 @@ async function wheelX(scroller: HTMLElement, deltaX: number, deltaY = 0, on: Ele
   });
 }
 
+// Proves the times' fade in, checked the moment they open, in the task that opens them: the fade lasts only the fast
+// duration, and on a loaded runner the swipe's act can hand back after it has ended. Await it after the swipe.
+function fadeIn(host: Element, reduced: boolean): Promise<void> {
+  const fading = new Promise<void>((resolve, reject) => {
+    const watch = new MutationObserver(() => {
+      const layer = host.querySelector<HTMLElement>('[data-slot="message-list-times"][data-open]');
+      if (!layer) return;
+      watch.disconnect();
+      expectMotion(layer, { stem: "message", state: "data-open", properties: ["opacity"], reduced }).then(resolve, reject);
+    });
+    watch.observe(host, { subtree: true, attributes: true, attributeFilter: ["data-open"] });
+  });
+  // Awaited after the swipe: a failure found meanwhile is not an unhandled rejection.
+  fading.catch(() => {});
+  return fading;
+}
+
+// Releases a held drag and proves the bubbles spring back. The frames are held from before the release, so the spring
+// is still running when it is checked, however long the release takes to come back from the browser on a loaded runner,
+// and it is stepped to its rest rather than waited for on real frames.
+async function releaseDrag(content: HTMLElement) {
+  const frames = holdFrames();
+  await commands.pointerPress({ action: "up" });
+  frames.step(16);
+  const settled = expectGestureSettle(content, { stem: "message", gesture: "slide-times" });
+  frames.until(() => !content.hasAttribute("data-ouro-settling"));
+  frames.release();
+  await settled;
+}
+
 describe("MessageList slide to see times", () => {
   it("adds no listener and draws no time until the reader slides", async () => {
     const spy = () => vi.spyOn(EventTarget.prototype, "addEventListener");
@@ -121,8 +151,7 @@ describe("MessageList slide to see times", () => {
     }
     // Each drag is one press and one release: pressing a held button again is input no person makes,
     // and WebKit then believes the button stays down for the files that run after this one.
-    await commands.pointerPress({ action: "up" });
-    await expectGestureSettle(content, { stem: "message", gesture: "slide-times" });
+    await releaseDrag(content);
     await commands.drag({ from: [x, y], to: [x - 240, y], steps: 10, durationMs: 400, hold: true });
     // Past its width it resists: it follows less than the pointer did, and still a little more than its width.
     await expect.poll(() => -slid(content)).toBeGreaterThan(SLIDE);
@@ -136,8 +165,7 @@ describe("MessageList slide to see times", () => {
       expect(at.left).toBeGreaterThan(Math.max(...tops.map((bubble) => bubble.getBoundingClientRect().right)));
       expect(tops.some((bubble) => Math.abs(bubble.getBoundingClientRect().top + bubble.getBoundingClientRect().height / 2 - (at.top + at.height / 2)) < 1)).toBe(true);
     }
-    await commands.pointerPress({ action: "up" });
-    await expectGestureSettle(content, { stem: "message", gesture: "slide-times" });
+    await releaseDrag(content);
     expect(slid(content)).toBe(0);
     await expect.poll(() => times(host)).toEqual([]);
     expect(content.style.transform).toBe("");
@@ -150,8 +178,7 @@ describe("MessageList slide to see times", () => {
     const [x, y] = gap(scroller);
     await commands.drag({ from: [x, y], to: [x + 40, y], steps: 8, durationMs: 400, hold: true });
     await expect.poll(() => slid(content)).toBeCloseTo(40, 0);
-    await commands.pointerPress({ action: "up" });
-    await expectGestureSettle(content, { stem: "message", gesture: "slide-times" });
+    await releaseDrag(content);
     expect(slid(content)).toBe(0);
   });
 
@@ -185,9 +212,10 @@ describe("MessageList slide to see times", () => {
     await wheelX(scroller, 30, 30);
     expect(slid(content)).toBe(0);
     expect(times(host)).toEqual([]);
-    await wheelX(scroller, 30, 2);
     // The times fade in as they show.
-    await expectMotion(host.querySelector('[data-slot="message-list-times"]')!, { stem: "message", state: "data-open", properties: ["opacity"], reduced: false });
+    const opening = fadeIn(host, false);
+    await wheelX(scroller, 30, 2);
+    await opening;
     await wheelX(scroller, 20, 0);
     await expect.poll(() => slid(content)).toBeCloseTo(-50, 0);
     expect(times(host).length).toBeGreaterThan(0);
@@ -386,9 +414,12 @@ describe("MessageList slide to see times", () => {
     const { host, scroller, content } = await render(<Chat maxWidth={400} />);
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const before = bubbles(host).map((bubble) => bubble.getBoundingClientRect().left);
+    const opening = fadeIn(host, true);
     await wheelX(scroller, 60);
     const layer = host.querySelector<HTMLElement>('[data-slot="message-list-times"]')!;
-    await expectMotion(layer, { stem: "message", state: "data-open", properties: ["opacity"], reduced: true });
+    // A loaded runner can stall the page for the whole fade before the swipe's act hands back: let it run its course here.
+    while (layer.getAnimations().some((animation) => animation.playState === "running")) await new Promise((resolve) => requestAnimationFrame(resolve));
+    await opening;
     expect(getComputedStyle(layer).opacity).toBe("1");
     bubbles(host).forEach((bubble, index) => expect(bubble.getBoundingClientRect().left).toBe(before[index]));
     expect(content.hasAttribute("data-ouro-settling")).toBe(false);
@@ -408,9 +439,14 @@ describe("MessageList slide to see times", () => {
       }
     }
     // Once the swipe rests the times fade out, then go.
-    await act(async () => vi.advanceTimersByTime(200));
+    // Read as the release lands: the fade is 150ms of real time, and a slow frame after it would find it done and the layer gone.
+    let fading: string[] = [];
+    await act(async () => {
+      vi.advanceTimersByTime(200);
+      fading = layer.getAnimations().map((animation) => (animation as CSSTransition).transitionProperty);
+    });
     expect(layer.hasAttribute("data-open")).toBe(false);
-    expect(layer.getAnimations().map((animation) => (animation as CSSTransition).transitionProperty)).toEqual(["opacity"]);
+    expect(fading).toEqual(["opacity"]);
     await expect.poll(() => times(host)).toEqual([]);
   });
 
@@ -421,8 +457,12 @@ describe("MessageList slide to see times", () => {
     await wheelX(scroller, 60);
     const layer = host.querySelector<HTMLElement>('[data-slot="message-list-times"]')!;
     await expect.poll(() => getComputedStyle(layer).opacity).toBe("1");
-    await act(async () => vi.advanceTimersByTime(200));
-    expect(layer.getAnimations()).toHaveLength(1);
+    let fading = 0;
+    await act(async () => {
+      vi.advanceTimersByTime(200);
+      fading = layer.getAnimations().length;
+    });
+    expect(fading).toBe(1);
     await wheelX(scroller, 10);
     await expect.poll(() => getComputedStyle(layer).opacity).toBe("1");
     expect(layer.hasAttribute("data-open")).toBe(true);

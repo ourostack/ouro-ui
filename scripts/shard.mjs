@@ -37,8 +37,14 @@ export const slicedSuites = [
   "site/src/site.test.tsx",
   "test/controls.test.tsx",
   "test/controls.touch.test.tsx",
+  "test/feel-chrome-craft.test.tsx",
+  "test/feel-chrome.test.tsx",
+  "test/feel-layers.test.tsx",
+  "test/feel-modal-body.test.tsx",
   "test/first-frame.test.tsx",
+  "test/feel-gesture.test.tsx",
   "test/stories.test.tsx",
+  "test/feel-origin.test.tsx",
   "test/text-size.touch.test.tsx",
   "test/theme-tokens.test.tsx",
   "test/themes/cookbook-dark.test.ts",
@@ -157,7 +163,13 @@ function apartFromWindowing(shards, timings) {
 export const projectOf = (key) => key.slice(0, key.indexOf(") ") + 1);
 
 /** The modules `file` (relative to `rootDir`) imports for their runtime, not for types only: the specifiers. */
-const runtimeImports = (file, rootDir) => [...readFileSync(join(rootDir, file), "utf8").matchAll(/^import (?!type )[^;]*?from "([^"]+)";/gms)].map((match) => match[1]);
+const runtimeImports = (file, rootDir) => {
+  const source = readFileSync(join(rootDir, file), "utf8");
+  return [
+    ...source.matchAll(/^import (?!type )[^;]*?from "([^"]+)";/gms),
+    ...source.matchAll(/\bimport\(\s*"([^"]+)"\s*\)/g),
+  ].map((match) => match[1]);
+};
 
 /**
  * Whether the script test `file` drives a browser: it, or a module of this repository it imports
@@ -309,19 +321,43 @@ export function installShare(files, specs, shard, vitest = readTimings("vitest")
   return { files: keys.filter((key) => !isSpec.has(key)), specs: keys.filter((key) => isSpec.has(key)) };
 }
 
+/** Splits optional `--files ... --specs ...` arguments for a reduced install shard, or returns null for a full run. */
+export function parseInstallFilters(args) {
+  if (args.length === 0) return null;
+  const files = [];
+  const specs = [];
+  let mode = null;
+  for (const arg of args) {
+    if (arg === "--files") {
+      mode = "files";
+      continue;
+    }
+    if (arg === "--specs") {
+      mode = "specs";
+      continue;
+    }
+    if (mode === "files") files.push(arg.startsWith("src/") ? arg : `src/${arg}`);
+    else if (mode === "specs") specs.push(arg);
+  }
+  return { files, specs };
+}
+
 const sortedObject = (object) => Object.fromEntries(Object.entries(object).sort(([a], [b]) => (a < b ? -1 : 1)));
 
 /** Script tests that run as their own CI jobs, in pieces (scripts/check-node-coverage.mjs), so no scripts-browser shard runs them. */
 export const ownJobs = ["scripts/check.test.mjs"];
 
+/** Tests whose import graph includes an optional browser loader that they never call. */
+export const browserlessScriptTests = ["scripts/adoption/ledger.test.mjs"];
+
 function main([command, ...args]) {
   if (command === "scripts-browser") {
-    const files = scriptTestFiles().filter((file) => drivesBrowser(file) && !ownJobs.includes(file));
+    const files = scriptTestFiles().filter((file) => drivesBrowser(file) && !browserlessScriptTests.includes(file) && !ownJobs.includes(file));
     console.log((args[0] ? shardKeys(files, parseShard(args[0]), readTimings("scripts")) : files).join("\n"));
     return 0;
   }
   if (command === "scripts") {
-    const files = scriptTestFiles().filter((file) => !drivesBrowser(file));
+    const files = scriptTestFiles().filter((file) => browserlessScriptTests.includes(file) || !drivesBrowser(file));
     console.log(shardKeys(files, parseShard(args[0]), readTimings("scripts")).join("\n"));
     return 0;
   }
@@ -334,12 +370,13 @@ function main([command, ...args]) {
     console.log(shardKeys(sweepFiles(), parseShard(args[0]), readTimings("e2e")).join("\n"));
     return 0;
   }
-  if (command === "install-e2e") {
-    console.log(installShare(installFiles(args[1] ?? "."), installSpecs(args[1] ?? "."), parseShard(args[0])).specs.join("\n"));
-    return 0;
-  }
-  if (command === "install") {
-    console.log(installShare(installFiles(args[1] ?? "."), installSpecs(args[1] ?? "."), parseShard(args[0])).files.join("\n"));
+  if (command === "install-e2e" || command === "install") {
+    const app = args[1] ?? ".";
+    const filters = parseInstallFilters(args.slice(2));
+    const files = filters ? (filters.files.length > 0 ? filesWithin(installFiles(app), filters.files) : []) : installFiles(app);
+    const specs = filters ? (filters.specs.length > 0 ? filesWithin(installSpecs(app), filters.specs) : []) : installSpecs(app);
+    const share = installShare(files, specs, parseShard(args[0]));
+    console.log((command === "install" ? share.files : share.specs).join("\n"));
     return 0;
   }
   if (command === "plan") {

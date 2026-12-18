@@ -48,7 +48,7 @@ test.describe("by touch on a phone", () => {
     await openStory(page, "forms-combobox--modes");
     const keepsClick = await tapKeepsCancelledClick(page);
     // With a coarse pointer on a narrow screen, the field is a button that opens a sheet, once the sheet's code is here.
-    const herb = page.getByRole("combobox", { name: "Herb", exact: true });
+    const herb = page.getByRole("button", { name: "Herb", exact: true });
     await expect(herb).toHaveAttribute("aria-haspopup", "dialog");
     await herb.tap();
     const sheet = page.getByRole("dialog", { name: "Herb" });
@@ -73,7 +73,7 @@ test.describe("by touch on a phone", () => {
 
   test("the sheet's search field, panel and top stay put on every frame while typing filters the list", async ({ page }) => {
     await openStory(page, "forms-combobox--modes");
-    const herb = page.getByRole("combobox", { name: "Herb", exact: true });
+    const herb = page.getByRole("button", { name: "Herb", exact: true });
     await expect(herb).toHaveAttribute("aria-haspopup", "dialog");
     await herb.tap();
     const sheet = page.getByRole("dialog", { name: "Herb" });

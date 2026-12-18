@@ -1,7 +1,14 @@
 import { expect, test } from "vitest";
+import { userEvent } from "vitest/browser";
 
 // Fails on purpose, only when scripts/failure-evidence.test.mjs runs it, to prove a failed browser test leaves its evidence.
 test.skipIf(!import.meta.env["VITE_FAIL_ON_PURPOSE"])("fails on purpose to leave its evidence", async () => {
+  // A press, so its trace records an action, which is what a trace's DOM snapshots are taken around.
+  const button = document.createElement("button");
+  button.textContent = "Press";
+  document.body.append(button);
+  await userEvent.click(button);
+  button.remove();
   await new Promise((resolve) => setTimeout(resolve, 50));
   expect(1).toBe(2);
 });

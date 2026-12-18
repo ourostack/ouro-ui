@@ -1,20 +1,56 @@
 export { findSquirclePaint };
-export type { PaintCapture, PaintClip };
+export type { PaintCapture, PaintClip, PaintSlice };
 
 import type { PageIssue } from "./size-check.ts";
 
-/** A rectangle in viewport CSS pixels. */
-interface PaintClip { x: number; y: number; width: number; height: number }
+/** Which part of the page's painted surfaces to judge: `count` reports how many there are, `slice` is a part [index, parts] of them. */
+interface PaintSlice { count?: boolean; slice?: [number, number]; surfaceMs?: number }
+/** A rectangle in viewport CSS pixels, with its document-space origin for hosts that capture via CDP without a layout-metrics query. */
+interface PaintClip { x: number; y: number; width: number; height: number; pageX?: number; pageY?: number }
 /** Captures the whole rectangle as a base64 PNG or data URL, at a consistent pixel scale. */
 type PaintCapture = (clip: PaintClip) => Promise<string>;
 
 // Runs in the page. The host supplies __ouroPaintCapture, which returns a PNG of the requested viewport rectangle.
-async function findSquirclePaint(): Promise<PageIssue[]> {
+async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]> {
   type Corner = { x: number; y: number; squircle: boolean };
   type Saved = { value: string; priority: string };
   type InlineElement = Element & { style: CSSStyleDeclaration };
   const capture = (window as unknown as { __ouroPaintCapture?: PaintCapture }).__ouroPaintCapture;
   if (!capture) throw new Error("squircle-paint needs a screenshot capture supplied by its host");
+  // A tab the browser never paints (hidden, occluded) never runs animation frames, so a bare wait for one never ends; the
+  // timer fails the scan by name, so the page is reported as unscanned rather than judged on a frame that never painted.
+  // Where the scan is, so a step that stalls is named with its surface instead of the page's whole deadline.
+  let at = "setup";
+  // Tells the host where the scan is, so a page deadline that trips can say where it was.
+  let surfaceAt = "";
+  let surfaceStart = Date.now();
+  let steps = 0;
+  const budget = options.surfaceMs ?? 60_000;
+  const mark = (where: string) => {
+    at = where;
+    (window as { __ouroPaintAt?: (where: string) => void }).__ouroPaintAt?.(where);
+  };
+  // Names the step inside a surface, so a surface that takes far longer than its neighbours is reported at the step it was in.
+  const step = (what: string) => {
+    steps++;
+    mark(`${surfaceAt}, step ${steps}: ${what}`);
+    if (Date.now() - surfaceStart > budget) throw new Error(`squircle-paint: one surface took over ${budget / 1000} s, at ${at}`);
+  };
+  const nextFrame = (count: number) => new Promise<void>((resolve, reject) => {
+    step(`wait ${count} frame${count === 1 ? "" : "s"}`);
+    let left = count;
+    /* istanbul ignore next @preserve -- runs only in a tab that paints nothing, which the script test in check-corners.test.mts drives from Node */
+    const dead = () => reject(new Error(`squircle-paint: no frame painted in 5 s at ${at}`));
+    let timer = setTimeout(dead, 5000);
+    const onFrame = () => {
+      clearTimeout(timer);
+      if (--left > 0) {
+        timer = setTimeout(dead, 5000);
+        requestAnimationFrame(onFrame);
+      } else resolve();
+    };
+    requestAnimationFrame(onFrame);
+  });
   const names = [
     { key: "tl", property: "TopLeft", shape: "top-left" },
     { key: "tr", property: "TopRight", shape: "top-right" },
@@ -222,15 +258,23 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
     }).join(" ");
     return `path("${path}")`;
   };
-  const pixels = async (data: string) => {
+  const decoded = new Map<string, Promise<{ width: number; height: number; data: Uint8ClampedArray }>>();
+  const decodePixels = async (data: string) => {
     const comma = data.indexOf(",");
     const url = data.startsWith("data:");
     const content = url ? data.slice(comma + 1) : data;
     const binary = url && !/;base64$/i.test(data.slice(0, comma))
       ? content.replace(/%([0-9a-f]{2})/gi, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)))
       : atob(content);
-    const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
-    const image = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // A decode that never settles is named with the surface instead of holding the page to its deadline.
+    const lost = new Promise<never>((_, reject) => {
+      /* istanbul ignore next @preserve -- fires only when the browser never settles a decode, which no test can stage */
+      timer = setTimeout(() => reject(new Error(`squircle-paint: decoding a capture did not finish in 20 s at ${at}`)), 20_000);
+    });
+    const image = await Promise.race([createImageBitmap(new Blob([bytes], { type: "image/png" })), lost]).finally(() => clearTimeout(timer));
     const canvas = document.createElement("canvas");
     const { width, height } = image;
     try {
@@ -245,8 +289,23 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
       canvas.width = canvas.height = 0;
     }
   };
-  const differences = async (actual: string, masked: string, hidden: string, solo: string | null, withoutBadges: string | null, badges: DOMRect[], clippedBadgeBackground: ((x: number, y: number) => boolean) | undefined, withoutStrokes: string | null, strokePads: { x: number; y: number }[], clip: PaintClip, rect: DOMRect, width: number, height: number, corners: Corner[], native: boolean, clipped: boolean, clippedContents: boolean, ownBorderImage: boolean, otherFragments: DOMRect[], fragmented: boolean, attributable: (x: number, y: number) => boolean, restored: string | null, withoutEffects: string | null, withoutNativePaint: string | null, roundedEffects: boolean[], clippedEffects: boolean[], withoutLines: string | null) => {
-    const [a, b, c, own, noBadges, noStrokes, stable, noEffects, noNativePaint, noLines] = await Promise.all([pixels(actual), pixels(masked), pixels(hidden), solo ? pixels(solo) : null, withoutBadges ? pixels(withoutBadges) : null, withoutStrokes ? pixels(withoutStrokes) : null, restored ? pixels(restored) : null, withoutEffects ? pixels(withoutEffects) : null, withoutNativePaint ? pixels(withoutNativePaint) : null, withoutLines ? pixels(withoutLines) : null]);
+  const pixels = (data: string) => {
+    let pending = decoded.get(data);
+    if (!pending) {
+      pending = decodePixels(data);
+      decoded.set(data, pending);
+    }
+    return pending;
+  };
+  // Promise.all rejects while the other decodes are still running, so a failed read would return with images and canvases yet to be released.
+  const together = async <T extends readonly unknown[]>(work: T): Promise<{ -readonly [K in keyof T]: Awaited<T[K]> }> => {
+    const done = await Promise.allSettled(work);
+    const failed = done.find((result): result is PromiseRejectedResult => result.status === "rejected");
+    if (failed) throw failed.reason;
+    return done.map((result) => (result as PromiseFulfilledResult<unknown>).value) as { -readonly [K in keyof T]: Awaited<T[K]> };
+  };
+  const differences = async (actual: string, masked: string, hidden: string, solo: string | null, withoutBadges: string | null, badges: DOMRect[], clippedBadgeBackground: ((x: number, y: number) => boolean) | undefined, withoutStrokes: string | null, strokePads: { x: number; y: number }[], clip: PaintClip, rect: DOMRect, width: number, height: number, corners: Corner[], native: boolean, clipped: boolean, clippedContents: boolean, ownBorderImage: boolean, otherFragments: DOMRect[], fragmented: boolean, attributable: (x: number, y: number) => boolean, restored: string | null, withoutEffects: string | null, withoutNativePaint: string | null, roundedEffects: boolean[], clippedEffects: boolean[], withoutLines: string | null, region: PaintClip = clip) => {
+    const [a, b, c, own, noBadges, noStrokes, stable, noEffects, noNativePaint, noLines] = await together([pixels(actual), pixels(masked), pixels(hidden), solo ? pixels(solo) : null, withoutBadges ? pixels(withoutBadges) : null, withoutStrokes ? pixels(withoutStrokes) : null, restored ? pixels(restored) : null, withoutEffects ? pixels(withoutEffects) : null, withoutNativePaint ? pixels(withoutNativePaint) : null, withoutLines ? pixels(withoutLines) : null]);
     if (a.width !== b.width || a.height !== b.height || a.width !== c.width || a.height !== c.height || (own && (a.width !== own.width || a.height !== own.height)) || (noBadges && (a.width !== noBadges.width || a.height !== noBadges.height)) || (noStrokes && (a.width !== noStrokes.width || a.height !== noStrokes.height)) || (stable && (a.width !== stable.width || a.height !== stable.height)) || (noEffects && (a.width !== noEffects.width || a.height !== noEffects.height)) || (noNativePaint && (a.width !== noNativePaint.width || a.height !== noNativePaint.height)) || (noLines && (a.width !== noLines.width || a.height !== noLines.height))) {
       throw new Error("squircle-paint screenshots changed size during measurement");
     }
@@ -255,14 +314,23 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
     )) {
       throw new Error(`squircle-paint capture must cover the requested clip at CSS or device pixel scale: requested ${clip.width}x${clip.height} at ${window.devicePixelRatio}x, received ${a.width}x${a.height}`);
     }
+    if (!fragmented && !own && a === b) return null;
     const guardX = Math.max(1, Math.ceil(a.width / clip.width * 0.75));
     const guardY = Math.max(1, Math.ceil(a.height / clip.height * 0.75));
+    const regMinX = region === clip ? 0 : Math.max(0, Math.floor((region.x - clip.x) * a.width / clip.width));
+    const regMaxX = region === clip ? a.width : Math.min(a.width, Math.ceil((region.x + region.width - clip.x) * a.width / clip.width));
+    const regMinY = region === clip ? 0 : Math.max(0, Math.floor((region.y - clip.y) * a.height / clip.height));
+    const regMaxY = region === clip ? a.height : Math.min(a.height, Math.ceil((region.y + region.height - clip.y) * a.height / clip.height));
     const difference = (first: Uint8ClampedArray, second: Uint8ClampedArray, index: number) => Math.max(
       Math.abs(first[index]! - second[index]!),
       Math.abs(first[index + 1]! - second[index + 1]!),
       Math.abs(first[index + 2]! - second[index + 2]!),
       Math.abs(first[index + 3]! - second[index + 3]!),
     );
+    // Chromium paints an unfragmented box on its pixel-snapped rectangle: the origin and the far edge each round to a whole CSS pixel, before any device scale.
+    const snapped = !fragmented && Math.abs(rect.width - width) < 0.01 && Math.abs(rect.height - height) < 0.01;
+    const snap = (value: number) => snapped ? Math.round(value) : value;
+    const box = { left: snap(rect.left), right: snap(rect.right), top: snap(rect.top), bottom: snap(rect.bottom) };
     const snappedEdge = (position: number, start: number, end: number, halfPixel: number) => {
       const edge = position < start ? start : end;
       const snapped = Math.round(edge);
@@ -272,26 +340,26 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
       if (!corner.squircle) continue;
       const left = cornerIndex === 0 || cornerIndex === 3;
       const top = cornerIndex < 2;
-      const cornerX = left ? rect.left + corner.x * rect.width / width : rect.right - corner.x * rect.width / width;
-      const cornerY = top ? rect.top + corner.y * rect.height / height : rect.bottom - corner.y * rect.height / height;
+      const cornerX = left ? box.left + corner.x * rect.width / width : box.right - corner.x * rect.width / width;
+      const cornerY = top ? box.top + corner.y * rect.height / height : box.bottom - corner.y * rect.height / height;
       const availableGuard = (radius: number) => Math.max(0, Math.floor(radius * (1 - 2 ** -0.25) - 1));
       const nearbyX = Math.min(guardX, availableGuard(corner.x * rect.width / width * a.width / clip.width));
       const nearbyY = Math.min(guardY, availableGuard(corner.y * rect.height / height * a.height / clip.height));
       const pixelX = (cornerX - clip.x) * a.width / clip.width;
       const pixelY = (cornerY - clip.y) * a.height / clip.height;
-      const startX = left ? 0 : Math.max(0, Math.floor(pixelX));
-      const endX = left ? Math.min(a.width, Math.ceil(pixelX)) : a.width;
-      const startY = top ? 0 : Math.max(0, Math.floor(pixelY));
-      const endY = top ? Math.min(a.height, Math.ceil(pixelY)) : a.height;
-      let previous = new Uint8Array(a.width);
+      const startX = left ? regMinX : Math.max(regMinX, Math.floor(pixelX));
+      const endX = left ? Math.min(regMaxX, Math.ceil(pixelX)) : regMaxX;
+      const startY = top ? regMinY : Math.max(regMinY, Math.floor(pixelY));
+      const endY = top ? Math.min(regMaxY, Math.ceil(pixelY)) : regMaxY;
+      let previous = new Uint8Array(Math.max(0, endX - startX));
       for (let y = startY; y < endY; y++) {
-        const row = new Uint8Array(a.width);
+        const row = new Uint8Array(Math.max(0, endX - startX));
         for (let x = startX; x < endX; x++) {
           const index = (y * a.width + x) * 4;
           if (stable && difference(a.data, stable.data, index) >= 2) continue;
           const px = clip.x + (x + 0.5) * clip.width / a.width;
           const py = clip.y + (y + 0.5) * clip.height / a.height;
-          // A fragment also owns the antialiased pixel straddling its rectangular edge.
+          // A fragment also owns the partly covered pixel straddling its rectangular edge.
           if (otherFragments.some((other) =>
             px >= other.left - clip.width / a.width / 2 && px < other.right + clip.width / a.width / 2 &&
             py >= other.top - clip.height / a.height / 2 && py < other.bottom + clip.height / a.height / 2,
@@ -304,32 +372,32 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
           const insideY = dy - clip.height / a.height / 2 / (corner.y * rect.height / height);
           const straddlesCurve = insideX <= 0 || insideY <= 0 || insideX ** 4 + insideY ** 4 <= 1;
           if (straddlesCurve && (!fragmented || !native)) continue;
-          const outsideX = px < rect.left || px >= rect.right;
-          const outsideY = py < rect.top || py >= rect.bottom;
+          const outsideX = px < box.left || px >= box.right;
+          const outsideY = py < box.top || py >= box.bottom;
           const outsideCorner = outsideX || outsideY;
           // The browser's native clip can antialias differently from the analytic mask.
           if (clippedContents && !outsideCorner) continue;
-          const detached = px < rect.left - clip.width / a.width / 2 || px >= rect.right + clip.width / a.width / 2 ||
-            py < rect.top - clip.height / a.height / 2 || py >= rect.bottom + clip.height / a.height / 2;
+          const detached = px < box.left - clip.width / a.width / 2 || px >= box.right + clip.width / a.width / 2 ||
+            py < box.top - clip.height / a.height / 2 || py >= box.bottom + clip.height / a.height / 2;
           if (detached && noLines && difference(a.data, noLines.data, index) >= 2 && difference(noLines.data, c.data, index) < 2) continue;
           // A separate rounded badge or detached indicator is not paint from the surface.
           if (noBadges && difference(a.data, noBadges.data, index) >= 2 && badges.some((badge) => {
             const radius = Math.min(badge.width, badge.height) / 2;
             const dx = Math.max(0, Math.abs(px - (badge.left + badge.right) / 2) - (badge.width / 2 - radius));
             const dy = Math.max(0, Math.abs(py - (badge.top + badge.bottom) / 2) - (badge.height / 2 - radius));
-            // Fractional badge placement can extend the antialiased edge by another quarter physical pixel.
+            // Fractional badge placement can extend the soft edge by another quarter physical pixel.
             const pixelRadius = Math.hypot(clip.width / a.width, clip.height / a.height) / 2
               + Math.max(clip.width / a.width, clip.height / a.height) / 4;
             return dx * dx + dy * dy <= (radius + pixelRadius) ** 2;
           }) && (difference(noBadges.data, c.data, index) < 2 || clippedBadgeBackground?.(px, py))) continue;
           // A pixel straddling the box edge can contain the surface's own antialiasing, even when its centre is inside.
-          const edgeX = Math.min(Math.abs(px - rect.left), Math.abs(px - rect.right)) <= clip.width / a.width / 2 + 0.001;
-          const edgeY = Math.min(Math.abs(py - rect.top), Math.abs(py - rect.bottom)) <= clip.height / a.height / 2 + 0.001;
+          const edgeX = Math.min(Math.abs(px - box.left), Math.abs(px - box.right)) <= clip.width / a.width / 2 + 0.001;
+          const edgeY = Math.min(Math.abs(py - box.top), Math.abs(py - box.bottom)) <= clip.height / a.height / 2 + 0.001;
           if ((outsideX && edgeX) || (outsideY && edgeY) || (own && difference(a.data, own.data, index) < 2 && (edgeX || edgeY))) continue;
           // Chromium can snap an inline fragment's painted edge to a CSS pixel beyond its fractional client rect.
           if (fragmented && own && difference(a.data, own.data, index) < 2 &&
-            ((outsideX && snappedEdge(px, rect.left, rect.right, clip.width / a.width / 2)) ||
-             (outsideY && snappedEdge(py, rect.top, rect.bottom, clip.height / a.height / 2)))) continue;
+            ((outsideX && snappedEdge(px, box.left, box.right, clip.width / a.width / 2)) ||
+             (outsideY && snappedEdge(py, box.top, box.bottom, clip.height / a.height / 2)))) continue;
           const ownReference = own && !ownBorderImage && (native || outsideCorner);
           const reference = fragmented && !(native && ownReference) ? c.data : ownReference ? own.data : outsideCorner ? c.data : b.data;
           const delta = difference(a.data, reference, index);
@@ -372,10 +440,10 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
             if (edge) continue;
           }
           if (outsideCorner && !attributable(px, py)) continue;
-          if (delta >= 64 || (x > startX && row[x - 1]) || previous[x]) {
+          if (delta >= 64 || (x > startX && row[x - startX - 1]) || previous[x - startX]) {
             return { corner: cornerIndex, x: Math.round(px - rect.left), y: Math.round(py - rect.top) };
           }
-          row[x] = 1;
+          row[x - startX] = 1;
         }
         previous = row;
       }
@@ -463,7 +531,7 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
     return (horizontal && (y + h < bounds.top - 1 || y > bounds.bottom + 1)) ||
       (vertical && (x + w < bounds.left - 1 || x > bounds.right + 1));
   };
-  const hasPaint = (element: Element, corner?: number, bounds?: DOMRect) => {
+  const hasPaint = (element: Element, corner?: number, bounds?: DOMRect, pseudos = true) => {
     if (element.matches("img, video, canvas, svg")) return true;
     const paintedStyle = (style: CSSStyleDeclaration) => {
       if (style.backgroundImage !== "none" || style.borderImageSource !== "none" || alpha(style.backgroundColor) > 0 || style.boxShadow !== "none" ||
@@ -476,7 +544,7 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
       );
     };
     if (paintedStyle(getComputedStyle(element))) return true;
-    return ["::before", "::after"].some((pseudo) => {
+    return pseudos && ["::before", "::after"].some((pseudo) => {
       const style = getComputedStyle(element, pseudo);
       return style.content !== "none" && style.content !== "normal" && paintedStyle(style) &&
         (!bounds || !detachedDivider(element, style, bounds));
@@ -493,15 +561,97 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
       return length(x!, width) >= radius && length(y!, height) >= radius;
     });
   };
+  const margin = 32;
+  const clipOf = (rect: DOMRect): PaintClip => {
+    // Screenshots round fractional clips; integral bounds keep their pixels aligned to the viewport.
+    const x = Math.max(0, Math.floor(rect.left - margin));
+    const y = Math.max(0, Math.floor(rect.top - margin));
+    return {
+      x,
+      y,
+      width: Math.min(Math.ceil(rect.right + margin), innerWidth) - x,
+      height: Math.min(Math.ceil(rect.bottom + margin), innerHeight) - y,
+      pageX: visualViewport!.pageLeft + x,
+      pageY: visualViewport!.pageTop + y,
+    };
+  };
+  const shoot = async (area: PaintClip, target: string) => {
+    step("capture");
+    try {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      // The host bounds a screenshot at 10 s; this names a capture whose reply never comes back.
+      const lost = new Promise<never>((_, reject) => {
+        /* istanbul ignore next @preserve -- fires only when the host's reply is lost, which no test can stage */
+        timer = setTimeout(() => reject(new Error(`capture did not return in 20 s at ${at}`)), 20_000);
+      });
+      try {
+        return await Promise.race([capture(area), lost]);
+      } finally {
+        clearTimeout(timer);
+      }
+    } catch (error) {
+      throw new Error(`squircle-paint could not capture ${target}: ${error instanceof Error ? error.message.split("\n")[0] : /* istanbul ignore next @preserve -- the host's exposed function always rejects the page with an Error */ String(error)}`, { cause: error });
+    }
+  };
   const issues: PageIssue[] = [];
   const targets = [document.documentElement, document.body, ...document.body.querySelectorAll<HTMLElement>("*")]
     .filter((el) => !el.closest("svg, script, style, template") && !optedOut(el) && visible(el));
   const svgLayers = [...document.querySelectorAll<SVGSVGElement>("svg")].filter((svg) => visible(svg) && !optedOut(svg));
-  for (const el of targets) {
+  const painted = targets.filter((el) => {
     const initial = geometry(el);
-    if (!initial || inverseCutout(el, initial)) continue;
+    return initial && !inverseCutout(el, initial);
+  });
+  if (options.count) return [{ ref: "", rule: "squircle-paint", element: "count", detail: String(painted.length) }];
+  const [part, parts] = options.slice ?? [0, 1];
+  const mine = painted.filter((_, index) => index % parts === part);
+  // In a native squircle that paints nothing itself, a descendant that is a native squircle of its own and nests with it,
+  // on its box or outside it with each corner's radius grown by its distance out (ThemePicker's tile and the chosen look's
+  // ring), is judged as its own surface. While the wrapper is judged, that descendant's own fill, border and shadow are
+  // cleared, so its curve is not measured against the wrapper's; what is inside it still is. A surface with paint of its
+  // own keeps judging what its descendants paint over it.
+  const nestedSurfaces = (el: HTMLElement, bounds: DOMRect, initial: NonNullable<ReturnType<typeof geometry>>) => {
+    if (!initial.native || hasPaint(el, undefined, undefined, false)) return [];
+    return [...el.querySelectorAll<HTMLElement>("*")].filter((other) => {
+      if (!(other instanceof HTMLElement) || !visible(other)) return false;
+      const own = geometry(other);
+      if (!own?.native) return false;
+      const rect = other.getBoundingClientRect();
+      const out = { left: bounds.left - rect.left, top: bounds.top - rect.top, right: rect.right - bounds.right, bottom: rect.bottom - bounds.bottom };
+      if (Object.values(out).some((distance) => distance < -0.5)) return false;
+      const scaleX = bounds.width / initial.width;
+      const scaleY = bounds.height / initial.height;
+      const otherScaleX = rect.width / own.width;
+      const otherScaleY = rect.height / own.height;
+      return initial.corners.every((corner, index) => {
+        const nested = own.corners[index]!;
+        if (corner.squircle !== nested.squircle) return false;
+        if (!corner.squircle) return true;
+        const outX = index === 0 || index === 3 ? out.left : out.right;
+        const outY = index < 2 ? out.top : out.bottom;
+        return Math.abs(nested.x * otherScaleX - (corner.x * scaleX + outX)) <= 0.5 &&
+          Math.abs(nested.y * otherScaleY - (corner.y * scaleY + outY)) <= 0.5;
+      });
+    });
+  };
+  const ownSurface = "data-ouro-paint-own";
+  const ownSurfaceSheet = new CSSStyleSheet();
+  ownSurfaceSheet.replaceSync(`[${ownSurface}] { background: none !important; border-color: transparent !important; box-shadow: none !important; outline-color: transparent !important; }`);
+  const hideNested = (nested: HTMLElement[]) => {
+    if (!nested.length) return () => {};
+    for (const other of nested) other.setAttribute(ownSurface, "");
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, ownSurfaceSheet];
+    return () => {
+      document.adoptedStyleSheets = document.adoptedStyleSheets.filter((sheet) => sheet !== ownSurfaceSheet);
+      for (const other of nested) other.removeAttribute(ownSurface);
+    };
+  };
+  const prepareSurface = (el: HTMLElement) => {
+    const initial = geometry(el)!;
     const bounds = el.getBoundingClientRect();
-    const style = getComputedStyle(el);
+    const nested = nestedSurfaces(el, bounds, initial);
+    const showNested = hideNested(nested);
+    try {
+      const style = getComputedStyle(el);
     const transform = style.transform;
     const ownEffects = style.boxShadow !== "none" || style.outlineStyle !== "none";
     const ownBorderImage = style.borderImageSource !== "none";
@@ -617,7 +767,7 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
         !independent.some((surface) => surface.contains(other)) && suppliesCorner(other, corner, index) && hasPaint(other, index, bounds),
       )) corner.squircle = false;
     }
-    if (!initial.corners.some((corner) => corner.squircle)) continue;
+    if (!initial.corners.some((corner) => corner.squircle)) return null;
     const strokes = outlines.flatMap((svg) => [...svg.querySelectorAll<SVGGraphicsElement>("path, rect, circle, ellipse, line, polyline, polygon, use")].flatMap((node) => {
       const stroke = getComputedStyle(node);
       const width = parseFloat(stroke.strokeWidth);
@@ -630,101 +780,276 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
         y: width / 2 * (nonScaling ? 1 : Math.hypot(matrix.b, matrix.d)) + 1,
       }];
     }));
-    const layers = [el, ...siblings, ...outlines].map((layer) => ({
-      el: layer,
-      originalStyle: layer.getAttribute("style"),
-      normalizedStyle: layer.style.cssText,
-      saved: new Map(["clip-path", "opacity", "box-shadow", "outline", "transition"].map((property) => [property, save(layer, property)])),
-    }));
-    const covers = (other: HTMLElement, rect: DOMRect) => {
-      const box = other.getBoundingClientRect();
-      if (![box.left - rect.left, box.top - rect.top, box.right - rect.right, box.bottom - rect.bottom].every((distance) => Math.abs(distance) < 0.5)) return false;
-      const otherStyle = getComputedStyle(other);
-      const opaqueCover = Number(otherStyle.opacity) === 1 && otherStyle.clipPath === "none" && otherStyle.maskImage === "none" && otherStyle.filter === "none" && otherStyle.mixBlendMode === "normal" &&
-        otherStyle.backgroundImage === "none" && otherStyle.backgroundClip === "border-box" &&
-        names.every(({ property }) => parseFloat(otherStyle[`border${property}Radius`]) === 0) && opaque(otherStyle.backgroundColor);
-      if (!opaqueCover) return false;
-      const ownStyle = el.getAttribute("style")!;
-      const siblingStyle = other.getAttribute("style")!;
-      const x = (Math.max(0, rect.left) + Math.min(innerWidth, rect.right)) / 2;
-      const y = (Math.max(0, rect.top) + Math.min(innerHeight, rect.bottom)) / 2;
-      try {
-        el.style.setProperty("pointer-events", "auto", "important");
-        other.style.setProperty("pointer-events", "auto", "important");
-        return other.contains(document.elementFromPoint(x, y));
-      } finally {
-        el.setAttribute("style", ownStyle);
-        other.setAttribute("style", siblingStyle);
+      return { el, initial, nested, style, ownEffects, ownBorderImage, scaleX, scaleY, siblings, outlines, surfaceLayers, clipped, clippedContents, strokes };
+    } finally {
+      showNested();
+    }
+  };
+  type Prepared = NonNullable<ReturnType<typeof prepareSurface>>;
+  type Box = { left: number; top: number; right: number; bottom: number };
+  const overlaps = (first: Box, second: Box) =>
+    first.left < second.right && first.right > second.left && first.top < second.bottom && first.bottom > second.top;
+  const inViewport = (rect: DOMRect) =>
+    rect.width >= 1 && rect.height >= 1 && rect.left >= 0 && rect.top >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight;
+  const fullyVisible = (el: HTMLElement, rect: DOMRect) => {
+    if (!inViewport(rect)) return false;
+    for (let parent = el.parentElement; parent && parent !== document.documentElement; parent = parent.parentElement) {
+      const parentStyle = getComputedStyle(parent);
+      if (parentStyle.overflowX !== "visible" || parentStyle.overflowY !== "visible") {
+        const parentRect = parent.getBoundingClientRect();
+        if (rect.left < parentRect.left || rect.top < parentRect.top || rect.right > parentRect.right || rect.bottom > parentRect.bottom) return false;
       }
+    }
+    return true;
+  };
+  const hasOutwardEffect = (computed: CSSStyleDeclaration) =>
+    !["", "none"].includes(computed.filter) ||
+    !["", "none"].includes(computed.backdropFilter) ||
+    computed.boxShadow !== "none" ||
+    computed.outlineStyle !== "none" ||
+    !["", "none"].includes(computed.textShadow) ||
+    computed.borderImageOutset.split(/\s+/).some((value) => parseFloat(value) > 0);
+  const batchCandidate = (index: number, prep: Prepared) => {
+    if (prep.nested.length > 0 || prep.siblings.length > 0 || prep.outlines.length > 0 || prep.ownEffects || prep.ownBorderImage) return null;
+    const rect = prep.el.getBoundingClientRect();
+    if (!fullyVisible(prep.el, rect)) return null;
+    if (prep.style.display === "inline" && [...prep.el.getClientRects()].filter((part) => part.width >= 2 && part.height >= 2).length > 1) return null;
+    const sources = [prep.el, ...prep.el.querySelectorAll("*")].filter(visible);
+    const sourceRects = sources.map((source) => source.getBoundingClientRect());
+    for (const source of sources) {
+      const computed = getComputedStyle(source);
+      if (computed.display === "list-item" || hasOutwardEffect(computed)) return null;
+      for (const pseudo of ["::before", "::after"]) {
+        const pseudoStyle = getComputedStyle(source, pseudo);
+        if (pseudoStyle.content === "none" || pseudoStyle.content === "normal") continue;
+        if (!prep.clipped || hasOutwardEffect(pseudoStyle)) return null;
+      }
+    }
+    const paintBounds: Box = {
+      left: Math.min(...sourceRects.map((box) => box.left)) - 2,
+      top: Math.min(...sourceRects.map((box) => box.top)) - 2,
+      right: Math.max(...sourceRects.map((box) => box.right)) + 2,
+      bottom: Math.max(...sourceRects.map((box) => box.bottom)) + 2,
     };
-    const scroll = [...function* () { for (let n = el.parentElement; n; n = n.parentElement) yield n; }()]
-      .map((node) => ({ node, left: node.scrollLeft, top: node.scrollTop }));
-    const windowScroll = { x: scrollX, y: scrollY };
-    let found: { corner: number; x: number; y: number } | null = null;
-    try {
-      for (const layer of layers) layer.el.style.setProperty("transition", "none", "important");
-      const blocks: ScrollLogicalPosition[] = el.getBoundingClientRect().height > innerHeight ? ["start", "end"] : ["nearest"];
-      const inlines: ScrollLogicalPosition[] = el.getBoundingClientRect().width > innerWidth ? ["start", "end"] : ["nearest"];
-      for (const block of blocks) {
-        for (const inline of inlines) {
-          el.scrollIntoView({ block, inline, behavior: "instant" });
-          await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-          const r = el.getBoundingClientRect();
-          const margin = 32;
-          // Screenshots round fractional clips; integral bounds keep their pixels aligned to the viewport.
-          const x = Math.max(0, Math.floor(r.left - margin));
-          const y = Math.max(0, Math.floor(r.top - margin));
-          const clip = { x, y, width: Math.min(Math.ceil(r.right + margin), innerWidth) - x, height: Math.min(Math.ceil(r.bottom + margin), innerHeight) - y };
-          if (clip.width < 1 || clip.height < 1) continue;
-          const active = layers.filter((layer) => layer.el === el || !(layer.el instanceof HTMLElement) || !covers(layer.el, r));
-          const sources = [...new Set(active.flatMap((layer) => [layer.el, ...layer.el.querySelectorAll("*")]))].filter(visible);
-          const sourceRects = sources.map((source) => source.getBoundingClientRect());
-          const composited = sources.some((source) => [null, "::before", "::after"].some((pseudo) => {
-            const computed = getComputedStyle(source, pseudo);
-            return (computed.backdropFilter && computed.backdropFilter !== "none") || (computed.filter && computed.filter !== "none");
-          }));
-          const sameCorners = async (first: string, second: string) => {
-            const [a, b] = await Promise.all([pixels(first), pixels(second)]);
-            if (a.width !== b.width || a.height !== b.height) throw new Error("squircle-paint screenshots changed size during measurement");
-            const scaleX = a.width / clip.width;
-            const scaleY = a.height / clip.height;
-            for (const fragment of fragments) {
-              for (const [index, corner] of fragment.corners.entries()) {
-                if (!corner.squircle) continue;
-                const left = index === 0 || index === 3;
-                const top = index < 2;
-                const centerX = left ? fragment.rect.left + corner.x * fragment.rect.width / fragment.width : fragment.rect.right - corner.x * fragment.rect.width / fragment.width;
-                const centerY = top ? fragment.rect.top + corner.y * fragment.rect.height / fragment.height : fragment.rect.bottom - corner.y * fragment.rect.height / fragment.height;
-                const guardX = Math.ceil(scaleX * 0.75) + 1;
-                const guardY = Math.ceil(scaleY * 0.75) + 1;
-                const x = (centerX - clip.x) * scaleX;
-                const y = (centerY - clip.y) * scaleY;
-                const startX = left ? 0 : Math.max(0, Math.floor(x) - guardX);
-                const endX = left ? Math.min(a.width, Math.ceil(x) + guardX) : a.width;
-                const startY = top ? 0 : Math.max(0, Math.floor(y) - guardY);
-                const endY = top ? Math.min(a.height, Math.ceil(y) + guardY) : a.height;
-                for (let py = startY; py < endY; py++) {
-                  for (let px = startX; px < endX; px++) {
-                    const offset = (py * a.width + px) * 4;
-                    if (a.data[offset] !== b.data[offset] || a.data[offset + 1] !== b.data[offset + 1] ||
-                      a.data[offset + 2] !== b.data[offset + 2] || a.data[offset + 3] !== b.data[offset + 3]) return false;
+    const clip = clipOf(rect);
+    const corners = prep.initial.corners;
+    const mask = clipPath([{ width: prep.initial.width, height: prep.initial.height, corners, offsetX: 0, offsetY: 0 }]);
+    return { index, prep, rect, clip, sourceRects, paintBounds, corners, mask };
+  };
+  const done = new Uint8Array(mine.length);
+  const forceSingle = new Uint8Array(mine.length);
+  const prepared = new Map<number, Prepared | null>();
+  const getPrepared = (index: number) => {
+    if (!prepared.has(index)) prepared.set(index, prepareSurface(mine[index]!));
+    return prepared.get(index)!;
+  };
+  const initialWindowScroll = { x: scrollX, y: scrollY };
+  const savedScrollers = new Map<Element, { left: number; top: number }>();
+  const recordScrollers = (el: HTMLElement) => {
+    const nodes: Element[] = [];
+    for (let node = el.parentElement; node; node = node.parentElement) {
+      nodes.push(node);
+      if (!savedScrollers.has(node)) savedScrollers.set(node, { left: node.scrollLeft, top: node.scrollTop });
+    }
+    return nodes;
+  };
+  let threw = true;
+  try {
+    if (mine.length > 0) {
+      surfaceAt = `surface 1 of ${mine.length} (${describe(mine[0]!)})`;
+      surfaceStart = Date.now();
+      steps = 0;
+      mark(surfaceAt);
+      // Confirm once per slice that the tab is painting frames so a dead or hidden tab still fails by name.
+      await nextFrame(1);
+    }
+    for (let position = 0; position < mine.length; position++) {
+      if (done[position]) continue;
+      const el = mine[position]!;
+      surfaceAt = `surface ${position + 1} of ${mine.length} (${describe(el)})`;
+      surfaceStart = Date.now();
+      steps = 0;
+      mark(surfaceAt);
+      let single = getPrepared(position);
+      if (!single) { done[position] = 1; continue; }
+      const ancestorScrollers = recordScrollers(el);
+      const scrollState = () => ancestorScrollers.map((node) => `${node.scrollLeft},${node.scrollTop}`).join(";") + `;${scrollX},${scrollY}`;
+      // Batch disjoint plain surfaces currently visible together; any difference or frame drift falls back to a lone check.
+      if (!forceSingle[position]) {
+        const currentRect = el.getBoundingClientRect();
+        if (currentRect.height <= innerHeight && currentRect.width <= innerWidth) {
+          if (!fullyVisible(el, currentRect)) {
+            const scrolledFrom = scrollState();
+            el.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+            if (scrollState() !== scrolledFrom) {
+              prepared.clear();
+              await nextFrame(2);
+              single = getPrepared(position)!;
+            }
+          }
+          const first = batchCandidate(position, single);
+          if (first) {
+            const group = [first];
+            const union: PaintClip = { ...first.clip };
+            for (let next = position + 1; next < mine.length; next++) {
+              if (done[next] || forceSingle[next]) continue;
+              const otherEl = mine[next]!;
+              const br = otherEl.getBoundingClientRect();
+              if (!inViewport(br)) continue;
+              const approx: Box = { left: br.left - 2, top: br.top - 2, right: br.right + 2, bottom: br.bottom + 2 };
+              if (group.some((existing) => existing.prep.el.contains(otherEl) || otherEl.contains(existing.prep.el) || overlaps(approx, existing.paintBounds))) continue;
+              const otherPrep = getPrepared(next);
+              if (!otherPrep) { done[next] = 1; continue; }
+              const candidate = batchCandidate(next, otherPrep);
+              if (!candidate || group.some((existing) => overlaps(candidate.paintBounds, existing.paintBounds))) continue;
+              const ux = Math.min(union.x, candidate.clip.x);
+              const uy = Math.min(union.y, candidate.clip.y);
+              const ur = Math.max(union.x + union.width, candidate.clip.x + candidate.clip.width);
+              const ub = Math.max(union.y + union.height, candidate.clip.y + candidate.clip.height);
+              group.push(candidate);
+              union.x = ux;
+              union.y = uy;
+              union.width = ur - ux;
+              union.height = ub - uy;
+              union.pageX = visualViewport!.pageLeft + ux;
+              union.pageY = visualViewport!.pageTop + uy;
+            }
+            if (group.length >= 2) {
+              const savedGroup = group.map((entry) => ({
+                entry,
+                originalStyle: entry.prep.el.getAttribute("style"),
+                normalizedStyle: entry.prep.el.style.cssText,
+                clipPath: save(entry.prep.el, "clip-path"),
+                transition: save(entry.prep.el, "transition"),
+              }));
+              try {
+                for (const item of savedGroup) item.entry.prep.el.style.setProperty("transition", "none", "important");
+                const batchActual = await shoot(union, describe(el));
+                for (const item of savedGroup) item.entry.prep.el.style.setProperty("clip-path", item.entry.mask, "important");
+                const batchMasked = await shoot(union, describe(el));
+                for (const item of savedGroup) restore(item.entry.prep.el, "clip-path", item.clipPath);
+                await nextFrame(2);
+                const batchRestored = await shoot(union, describe(el));
+                for (const entry of group) {
+                  const ownPoint = (px: number, py: number) => entry.sourceRects.some((box) =>
+                    px >= box.left - 0.5 && px < box.right + 0.5 && py >= box.top - 0.5 && py < box.bottom + 0.5,
+                  );
+                  const firstDiff = await differences(batchActual, batchMasked, batchMasked, null, null, [], undefined, null, [], union, entry.rect, entry.prep.initial.width, entry.prep.initial.height, entry.corners, entry.prep.initial.native, entry.prep.clipped, entry.prep.clippedContents, false, [], false, ownPoint, null, null, null, [], [], null, entry.clip);
+                  const secondDiff = firstDiff || batchRestored === batchActual ? firstDiff :
+                    await differences(batchRestored, batchMasked, batchMasked, null, null, [], undefined, null, [], union, entry.rect, entry.prep.initial.width, entry.prep.initial.height, entry.corners, entry.prep.initial.native, entry.prep.clipped, entry.prep.clippedContents, false, [], false, ownPoint, null, null, null, [], [], null, entry.clip);
+                  if (!firstDiff && !secondDiff) done[entry.index] = 1;
+                  else forceSingle[entry.index] = 1;
+                }
+              } finally {
+                for (const item of savedGroup) {
+                  restore(item.entry.prep.el, "clip-path", item.clipPath);
+                  void getComputedStyle(item.entry.prep.el).opacity;
+                  restore(item.entry.prep.el, "transition", item.transition);
+                }
+                for (const item of savedGroup) restoreStyle(item.entry.prep.el, item.originalStyle, item.normalizedStyle);
+                decoded.clear();
+              }
+              if (done[position]) continue;
+            }
+          }
+        }
+      }
+      const { initial, nested, style, ownEffects, ownBorderImage, scaleX, scaleY, siblings, outlines, surfaceLayers, clipped, clippedContents, strokes } = single;
+      const layers = [el, ...siblings, ...outlines].map((layer) => ({
+        el: layer,
+        originalStyle: layer.getAttribute("style"),
+        normalizedStyle: layer.style.cssText,
+        saved: new Map(["clip-path", "opacity", "box-shadow", "outline", "transition"].map((property) => [property, save(layer, property)])),
+      }));
+      const covers = (other: HTMLElement, rect: DOMRect) => {
+        const box = other.getBoundingClientRect();
+        if (![box.left - rect.left, box.top - rect.top, box.right - rect.right, box.bottom - rect.bottom].every((distance) => Math.abs(distance) < 0.5)) return false;
+        const otherStyle = getComputedStyle(other);
+        const opaqueCover = Number(otherStyle.opacity) === 1 && otherStyle.clipPath === "none" && otherStyle.maskImage === "none" && otherStyle.filter === "none" && otherStyle.mixBlendMode === "normal" &&
+          otherStyle.backgroundImage === "none" && otherStyle.backgroundClip === "border-box" &&
+          names.every(({ property }) => parseFloat(otherStyle[`border${property}Radius`]) === 0) && opaque(otherStyle.backgroundColor);
+        if (!opaqueCover) return false;
+        const ownStyle = el.getAttribute("style")!;
+        const siblingStyle = other.getAttribute("style")!;
+        const x = (Math.max(0, rect.left) + Math.min(innerWidth, rect.right)) / 2;
+        const y = (Math.max(0, rect.top) + Math.min(innerHeight, rect.bottom)) / 2;
+        try {
+          el.style.setProperty("pointer-events", "auto", "important");
+          other.style.setProperty("pointer-events", "auto", "important");
+          return other.contains(document.elementFromPoint(x, y));
+        } finally {
+          el.setAttribute("style", ownStyle);
+          other.setAttribute("style", siblingStyle);
+        }
+      };
+      let showNested: (() => void) | undefined;
+      let found: { corner: number; x: number; y: number } | null = null;
+      try {
+        showNested = hideNested(nested);
+        for (const layer of layers) layer.el.style.setProperty("transition", "none", "important");
+        const blocks: ScrollLogicalPosition[] = el.getBoundingClientRect().height > innerHeight ? ["start", "end"] : ["nearest"];
+        const inlines: ScrollLogicalPosition[] = el.getBoundingClientRect().width > innerWidth ? ["start", "end"] : ["nearest"];
+        for (const block of blocks) {
+          for (const inline of inlines) {
+            const scrolledFrom = scrollState();
+            el.scrollIntoView({ block, inline, behavior: "instant" });
+            // A scroll that moved nothing paints nothing new, so the frames it would wait for are skipped.
+            if (scrollState() !== scrolledFrom) {
+              prepared.clear();
+              await nextFrame(2);
+            }
+            const r = el.getBoundingClientRect();
+            const clip = clipOf(r);
+            if (clip.width < 1 || clip.height < 1) continue;
+            const active = layers.filter((layer) => layer.el === el || !(layer.el instanceof HTMLElement) || !covers(layer.el, r));
+            const sources = [...new Set(active.flatMap((layer) => [layer.el, ...layer.el.querySelectorAll("*")]))].filter(visible);
+            const sourceRects = sources.map((source) => source.getBoundingClientRect());
+            const composited = sources.some((source) => [null, "::before", "::after"].some((pseudo) => {
+              const computed = getComputedStyle(source, pseudo);
+              return (computed.backdropFilter && computed.backdropFilter !== "none") || (computed.filter && computed.filter !== "none");
+            }));
+            const sameCorners = async (first: string, second: string) => {
+              const [a, b] = await together([pixels(first), pixels(second)] as const);
+              if (a.width !== b.width || a.height !== b.height) throw new Error("squircle-paint screenshots changed size during measurement");
+              const scaleX = a.width / clip.width;
+              const scaleY = a.height / clip.height;
+              for (const fragment of fragments) {
+                for (const [index, corner] of fragment.corners.entries()) {
+                  if (!corner.squircle) continue;
+                  const left = index === 0 || index === 3;
+                  const top = index < 2;
+                  const centerX = left ? fragment.rect.left + corner.x * fragment.rect.width / fragment.width : fragment.rect.right - corner.x * fragment.rect.width / fragment.width;
+                  const centerY = top ? fragment.rect.top + corner.y * fragment.rect.height / fragment.height : fragment.rect.bottom - corner.y * fragment.rect.height / fragment.height;
+                  const guardX = Math.ceil(scaleX * 0.75) + 1;
+                  const guardY = Math.ceil(scaleY * 0.75) + 1;
+                  const x = (centerX - clip.x) * scaleX;
+                  const y = (centerY - clip.y) * scaleY;
+                  const startX = left ? 0 : Math.max(0, Math.floor(x) - guardX);
+                  const endX = left ? Math.min(a.width, Math.ceil(x) + guardX) : a.width;
+                  const startY = top ? 0 : Math.max(0, Math.floor(y) - guardY);
+                  const endY = top ? Math.min(a.height, Math.ceil(y) + guardY) : a.height;
+                  for (let py = startY; py < endY; py++) {
+                    for (let px = startX; px < endX; px++) {
+                      const offset = (py * a.width + px) * 4;
+                      if (a.data[offset] !== b.data[offset] || a.data[offset + 1] !== b.data[offset + 1] ||
+                        a.data[offset + 2] !== b.data[offset + 2] || a.data[offset + 3] !== b.data[offset + 3]) return false;
+                    }
                   }
                 }
               }
-            }
-            return true;
-          };
-          const captureFrame = async () => {
-            if (!composited) return capture(clip);
-            let previous = await capture(clip);
-            for (let frame = 0; frame < 4; frame++) {
-              await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-              const current = await capture(clip);
-              if (current === previous || await sameCorners(previous, current)) return current;
-              previous = current;
-            }
-            throw new Error(`squircle-paint could not capture a stable corner on ${describe(el)}`);
-          };
+              return true;
+            };
+            const captureFrame = async () => {
+              if (!composited) return shoot(clip, describe(el));
+              let previous = await shoot(clip, describe(el));
+              for (let frame = 0; frame < 4; frame++) {
+                await nextFrame(2);
+                const current = await shoot(clip, describe(el));
+                if (current === previous || await sameCorners(previous, current)) return current;
+                previous = current;
+              }
+              throw new Error(`squircle-paint could not capture a stable corner on ${describe(el)}`);
+            };
           let effectBounds: { rect: DOMRect; pad: number }[] | undefined;
           let unboundedEffect = false;
           let hasPseudo = false;
@@ -874,18 +1199,25 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
                   }
                 }
                 for (const layer of active.slice(1)) layer.el.style.setProperty("opacity", "0", "important");
-                const isolated = () => [...el.querySelectorAll("*")].every((node) => getComputedStyle(node).opacity === "0") &&
+                // A descendant without a box paints nothing, and some never take the probe's style: Chromium keeps a
+                // video's <source> and <track> out of its rendered tree, so their opacity stays 1 (ouro-ui#5565).
+                const painting = () => [...el.querySelectorAll("*")].find((node) => getComputedStyle(node).opacity !== "0" && node.getClientRects().length > 0);
+                const isolated = () => !painting() &&
                   (["before", "after"] as const).filter((pseudo) => !keep.includes(pseudo)).every((pseudo) => {
                     const computed = getComputedStyle(el, `::${pseudo}`);
                     return computed.content === "none" || computed.content === "normal" || computed.opacity === "0";
                   });
+                const unisolated = () => {
+                  const node = painting();
+                  return new Error(`squircle-paint could not isolate a surface's descendant paint: ${node ? `${describe(node)} in ${describe(el)}` : `${describe(el)}::before or ::after`}`);
+                };
                 // Wait on the condition, not a fixed frame count: a loaded runner takes longer to apply the probe.
                 for (let frames = 0; frames < 90 && (frames < 2 || !isolated()); frames++) {
-                  await new Promise((resolve) => requestAnimationFrame(resolve));
+                  await nextFrame(1);
                 }
-                if (!isolated()) throw new Error("squircle-paint could not isolate a surface's descendant paint");
+                if (!isolated()) throw unisolated();
                 const frame = await captureFrame();
-                if (!isolated()) throw new Error("squircle-paint could not isolate a surface's descendant paint");
+                if (!isolated()) throw unisolated();
                 return frame;
               } finally {
                 // Restore opacity before transitions, or a pseudo-element can animate from the probe's zero.
@@ -921,32 +1253,40 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
             const actual = await captureFrame();
             // A mask can change how a browser composites the restored shadow, so take this reference first.
             let solo = ownEffects ? await captureSolo() : null;
-            for (const layer of active) {
-              const layerRect = layer.el.getBoundingClientRect();
-              const layerStyle = getComputedStyle(layer.el);
-              const { width: layerWidth, height: layerHeight } = layer.el instanceof HTMLElement
-                ? dimensions(layer.el, layerStyle) : { width: parseFloat(layerStyle.width), height: parseFloat(layerStyle.height) };
-              const layerScaleX = layerRect.width / layerWidth;
-              const layerScaleY = layerRect.height / layerHeight;
-              const regions = fragments.map((fragment) => {
-                const x = scaleX / layerScaleX;
-                const y = scaleY / layerScaleY;
-                return {
-                  width: fragment.width * x, height: fragment.height * y,
-                  corners: fragment.corners.map((corner) => ({ ...corner, x: corner.x * x, y: corner.y * y })),
-                  offsetX: (fragment.rect.left - layerRect.left) / layerScaleX,
-                  offsetY: (fragment.rect.top - layerRect.top) / layerScaleY,
-                };
-              });
-              layer.el.style.setProperty("clip-path", clipPath(regions), "important");
-            }
-            const masked = await captureFrame();
-            for (const layer of active) layer.el.style.setProperty("opacity", "0", "important");
-            const hidden = await captureFrame();
-            for (const layer of active) {
-              restore(layer.el, "opacity", layer.saved.get("opacity")!);
-              restore(layer.el, "clip-path", layer.saved.get("clip-path")!);
-            }
+            let masked: string | null = null;
+            let hidden: string | null = null;
+            const captureMasked = async () => {
+              for (const layer of active) {
+                const layerRect = layer.el.getBoundingClientRect();
+                const layerStyle = getComputedStyle(layer.el);
+                const { width: layerWidth, height: layerHeight } = layer.el instanceof HTMLElement
+                  ? dimensions(layer.el, layerStyle) : { width: parseFloat(layerStyle.width), height: parseFloat(layerStyle.height) };
+                const layerScaleX = layerRect.width / layerWidth;
+                const layerScaleY = layerRect.height / layerHeight;
+                const regions = fragments.map((fragment) => {
+                  const x = scaleX / layerScaleX;
+                  const y = scaleY / layerScaleY;
+                  return {
+                    width: fragment.width * x, height: fragment.height * y,
+                    corners: fragment.corners.map((corner) => ({ ...corner, x: corner.x * x, y: corner.y * y })),
+                    offsetX: (fragment.rect.left - layerRect.left) / layerScaleX,
+                    offsetY: (fragment.rect.top - layerRect.top) / layerScaleY,
+                  };
+                });
+                layer.el.style.setProperty("clip-path", clipPath(regions), "important");
+              }
+              masked = await captureFrame();
+            };
+            const captureHidden = async () => {
+              for (const layer of active) layer.el.style.setProperty("opacity", "0", "important");
+              hidden = await captureFrame();
+            };
+            const restoreLayers = () => {
+              for (const layer of active) {
+                restore(layer.el, "opacity", layer.saved.get("opacity")!);
+                restore(layer.el, "clip-path", layer.saved.get("clip-path")!);
+              }
+            };
             let clippedEffects: boolean[] = [];
             let withoutLines: string | null = null;
             let clippedBadgeBackground: ((x: number, y: number) => boolean) | undefined;
@@ -954,7 +1294,7 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
               try {
                 for (const fragment of fragments) {
                   const otherFragments = fragments.filter((other) => other !== fragment).map((other) => other.rect);
-                  const result = await differences(current, masked, hidden, solo, withoutBadges, badges, clippedBadgeBackground, withoutStrokes, strokes, clip, fragment.rect, fragment.width, fragment.height, fragment.corners, initial.native, clipped, clippedContents, ownBorderImage, otherFragments, fragmented, attributable, restored, withoutEffects, withoutNativePaint, roundedEffects, clippedEffects, withoutLines);
+                  const result = await differences(current, masked ?? solo!, hidden ?? masked ?? solo!, solo, withoutBadges, badges, clippedBadgeBackground, withoutStrokes, strokes, clip, fragment.rect, fragment.width, fragment.height, fragment.corners, initial.native, clipped, clippedContents, ownBorderImage, otherFragments, fragmented, attributable, restored, withoutEffects, withoutNativePaint, roundedEffects, clippedEffects, withoutLines);
                   if (result) return { ...result, x: Math.round(result.x + fragment.rect.left - r.left), y: Math.round(result.y + fragment.rect.top - r.top) };
                 }
                 return null;
@@ -963,7 +1303,34 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
                 stopHit = undefined;
               }
             };
-            let differs = await compare(null, [], null);
+            // On a clean surface, `differences` skips every pixel whose delta against `solo` (native shadowed) or
+            // `masked` (unfragmented plain) is < 2, so `hidden` (and `masked` for native `solo`) is only needed when a
+            // corner pixel actually differs. A retry (`attempt === 1`) always takes every capture eagerly.
+            let differs: { corner: number; x: number; y: number } | null;
+            if (attempt === 0 && solo && initial.native && !ownBorderImage) {
+              differs = await compare(null, [], null);
+              if (differs) {
+                await captureMasked();
+                await captureHidden();
+                restoreLayers();
+                differs = await compare(null, [], null);
+              }
+            } else {
+              await captureMasked();
+              if (attempt === 0 && !solo && !fragmented) {
+                restoreLayers();
+                differs = await compare(null, [], null);
+                if (differs) {
+                  await captureHidden();
+                  restoreLayers();
+                  differs = await compare(null, [], null);
+                }
+              } else {
+                await captureHidden();
+                restoreLayers();
+                differs = await compare(null, [], null);
+              }
+            }
             if (differs && !solo) {
               solo = await captureSolo();
               differs = await compare(null, [], null);
@@ -1116,7 +1483,7 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
                     layer.el.style.setProperty("box-shadow", "none", "important");
                     layer.el.style.setProperty("outline", "none", "important");
                   }
-                  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+                  await nextFrame(2);
                   withoutEffects = await captureFrame();
                 } finally {
                   for (const layer of roundedLayers) {
@@ -1170,7 +1537,7 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
                   for (const { source } of saved) {
                     for (const property of properties) source.style.setProperty(property, replacement(property), "important");
                   }
-                  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+                  await nextFrame(2);
                   // `inherit` can make hiding a fill also hide a descendant or pseudo-element's square paint.
                   if (observed.every((entry, index) => snapshot(entry) === before[index])) {
                     const isolated = await captureFrame();
@@ -1287,8 +1654,8 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
               }
             }
             let changed = false;
-            // Restored backdrop-filter layers can still show the masked frame until the compositor catches up.
-            await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+            // Restored layers can still show the masked frame until the compositor catches up.
+            await nextFrame(2);
             if (differs) {
               const restored = await captureFrame();
               differs = await compare(withoutBadges, badgeRects, withoutStrokes, restored, withoutEffects, roundedEffects, withoutNativePaint);
@@ -1297,6 +1664,13 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
               const restored = await captureFrame();
               if (restored !== actual) {
                 let restoredDifference = await compare(withoutBadges, badgeRects, withoutStrokes, null, withoutEffects, roundedEffects, withoutNativePaint, restored);
+                if (restoredDifference && !hidden) {
+                  if (!masked) await captureMasked();
+                  await captureHidden();
+                  restoreLayers();
+                  await nextFrame(2);
+                  restoredDifference = await compare(withoutBadges, badgeRects, withoutStrokes, null, withoutEffects, roundedEffects, withoutNativePaint, restored);
+                }
                 if (restoredDifference && !solo) {
                   solo = await captureSolo();
                   differs = await compare(withoutBadges, badgeRects, withoutStrokes, restored, withoutEffects, roundedEffects, withoutNativePaint);
@@ -1314,16 +1688,35 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
         if (found) break;
       }
     } finally {
-      for (const layer of layers) for (const [property, value] of layer.saved) restore(layer.el, property, value);
-      for (const position of scroll) position.node.scrollTo({ left: position.left, top: position.top, behavior: "instant" });
-      window.scrollTo({ left: windowScroll.x, top: windowScroll.y, behavior: "instant" });
-      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      for (const layer of layers) {
+        for (const [property, value] of layer.saved) if (property !== "transition") restore(layer.el, property, value);
+        void getComputedStyle(layer.el).opacity;
+        restore(layer.el, "transition", layer.saved.get("transition")!);
+      }
       for (const layer of layers) restoreStyle(layer.el, layer.originalStyle, layer.normalizedStyle);
+      showNested?.();
+      decoded.clear();
     }
-    if (found) {
-      const corner = ["top left", "top right", "bottom right", "bottom left"][found.corner]!;
-      issues.push({ ref: ref(el), rule: "squircle-paint", element: describe(el), detail: `paint shows outside the ${corner} squircle corner at (${found.x}, ${found.y})` });
+      done[position] = 1;
+      if (found) {
+        const corner = ["top left", "top right", "bottom right", "bottom left"][found.corner]!;
+        issues.push({ ref: ref(el), rule: "squircle-paint", element: describe(el), detail: `paint shows outside the ${corner} squircle corner at (${found.x}, ${found.y})` });
+      }
     }
+    threw = false;
+  } finally {
+    let scrollMoved = scrollX !== initialWindowScroll.x || scrollY !== initialWindowScroll.y;
+    for (const [node, pos] of savedScrollers) {
+      if (node.scrollLeft !== pos.left || node.scrollTop !== pos.top) {
+        scrollMoved = true;
+        node.scrollTo({ left: pos.left, top: pos.top, behavior: "instant" });
+      }
+    }
+    if (scrollMoved) {
+      window.scrollTo({ left: initialWindowScroll.x, top: initialWindowScroll.y, behavior: "instant" });
+      if (!threw) await nextFrame(2);
+    }
+    decoded.clear();
   }
   return issues;
 }

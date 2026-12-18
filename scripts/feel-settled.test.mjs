@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { webkit } from "playwright";
@@ -41,13 +41,15 @@ test("Ouro Feel's settled check reports a group that snaps after its motion ends
   const out = scratchDir("feel-settled-");
   const none = join(scratchDir("feel-settled-known-"), "known.json");
   writeFileSync(none, JSON.stringify({ known: [] }));
+  // Its own build folder, as feel-stability.test.mjs does: buildAll empties the probe folder, and feel-corners.test.mjs may be loading that probe in the same shard.
+  const work = `feel-settled-test-work-${process.pid}`;
   const run = await new Promise((resolve) => {
-    const child = spawn(process.execPath, ["feel/settled.mts", "--fixtures", "--out", out, "--known", none]);
+    const child = spawn(process.execPath, ["feel/settled.mts", "--fixtures", "--out", out, "--known", none], { env: { ...process.env, OURO_FEEL_WORK: work } });
     let output = "";
     child.stdout.on("data", (chunk) => (output += chunk));
     child.stderr.on("data", (chunk) => (output += chunk));
     child.on("close", (status) => resolve({ status, output }));
-  });
+  }).finally(() => rmSync(work, { recursive: true, force: true }));
   assert.equal(run.status, 1, run.output);
   const report = JSON.parse(readFileSync(join(out, "settled-report.json"), "utf8"));
   const snaps = report.fresh.filter((f) => f.story === "feel-fixture/Snaps");

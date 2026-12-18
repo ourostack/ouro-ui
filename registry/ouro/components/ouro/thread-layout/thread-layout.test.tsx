@@ -1,7 +1,7 @@
 import { type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { ThreadLayout, type ThreadLayoutProps } from "@/registry/ouro/components/ouro/thread-layout/thread-layout";
 import { Message } from "@/registry/ouro/components/ouro/message/message";
 import { MessageList } from "@/registry/ouro/components/ouro/message/message-list";
@@ -274,6 +274,7 @@ describe("ThreadLayout", () => {
     host.style.height = "160px";
     const pane = host.querySelector<HTMLElement>("[data-ouro-thread-layout-conversation]")!;
     const content = host.querySelector<HTMLElement>("[data-pane-content]")!;
+    await userEvent.keyboard("{ArrowDown}");
     pane.focus();
     expect(pane.matches(":focus-visible")).toBe(true);
     const probe = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;

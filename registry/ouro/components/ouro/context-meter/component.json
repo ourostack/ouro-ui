@@ -1,0 +1,9 @@
+{
+  "order": 2860,
+  "components": ["context-meter"],
+  "controls": {
+    "context-meter": [
+      {"part": "trigger", "role": "button", "portal": false}
+    ]
+  }
+}

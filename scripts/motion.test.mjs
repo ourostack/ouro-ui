@@ -92,6 +92,7 @@ test("the state attributes are a closed list, and no other data-* attribute is a
     "data-starting-style",
     "data-ending-style",
     "data-out-of-order",
+    "data-growing",
   ]);
 });
 
@@ -118,6 +119,7 @@ test("the reader rejects a motion map that names nothing real", () => {
     ["a part with empty properties", (manifest) => (checked(manifest).parts.tick.properties = []), /checkbox's data-checked tick needs "properties"/],
     ["a part with no reduced list", (manifest) => delete checked(manifest).parts.tick.reduced, /checkbox's data-checked tick needs "reduced"/],
     ["a property listed twice", (manifest) => (checked(manifest).parts.tick.properties = ["opacity", "opacity"]), /checkbox's data-checked tick lists opacity twice/],
+    ["a spatial property that runs with reduced motion", (manifest) => (checked(manifest).parts.tick.reduced = ["opacity", "scale"]), /checkbox's data-checked tick runs scale with reduced motion, where only opacity, color, background-color, border-color and outline-color may run: .*declare reduced: \["opacity"\]/],
     ["a reduced property listed twice", (manifest) => (checked(manifest).parts.box.reduced = ["border-color", "border-color"]), /checkbox's data-checked box lists border-color twice/],
     ["a property that is no CSS property name", (manifest) => (checked(manifest).parts.tick.properties = ["Opacity"]), /checkbox's data-checked tick needs "properties"/],
     ["an extra part the stem never renders", (manifest) => (checked(manifest).parts.glow = { properties: ["opacity"], reduced: [] }), /checkbox's data-checked names part glow, but checkbox never renders data-ouro-part="glow"/],
@@ -202,7 +204,9 @@ test("the motion matrix is plain data a browser test can import, one row per ste
       "choice-card data-invalid card",
       "choice-card data-disabled -",
       "composer data-expanded frame",
+      "composer data-expanded ring",
       "composer data-expanded toolbar",
+      "composer data-growing frame",
       "composer data-dragging resize-line",
       "navigation-rail data-selected indicator",
       "level-meter data-highlighted segment",
