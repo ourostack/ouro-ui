@@ -7,6 +7,7 @@ import { Select } from "@/registry/ouro/components/ouro/select/select";
 import { OuroProvider } from "@/registry/ouro/lib/ouro/ouro-provider";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { watchAnnouncements } from "@/registry/ouro/lib/ouro/testing/announcements";
+import { parseDuration } from "@/registry/ouro/lib/ouro/testing/motion";
 
 const roots: Root[] = [];
 let mounted: Element[] = [];
@@ -88,6 +89,41 @@ describe("AgentChange", () => {
     expect(performance.now() - start).toBeGreaterThanOrEqual(750);
     await expect.poll(() => row("Text size").hasAttribute("data-faded")).toBe(true);
     expect(getComputedStyle(row("Text size")).transitionProperty).toBe("background-color");
+  });
+
+  it.each(["no-preference", "reduce"] as const)("uses the theme's highlight fade duration with motion set to %s", async (reducedMotion) => {
+    await commands.emulateMedia({ reducedMotion });
+    try {
+      const view = await render(null);
+      view.host.style.setProperty("--ouro-duration-reading", "830ms");
+      view.host.style.setProperty("--ouro-duration-fast", "115ms");
+      await view.rerender(<Pane />);
+      expect(field("Text size").value).toBe(reducedMotion === "reduce" ? "large" : "medium");
+      await expect.poll(() => row("Text size").hasAttribute("data-faded")).toBe(true);
+      const style = getComputedStyle(row("Text size"));
+      expect(style.transitionProperty).toBe("background-color");
+      expect(parseDuration(style.transitionDuration)).toBe(reducedMotion === "reduce" ? 115 : 830);
+    } finally {
+      await commands.emulateMedia({ reducedMotion: "no-preference" });
+    }
+  });
+
+  it("does not flash a finished highlight again when the device starts reducing motion", async () => {
+    const view = await render(<Pane />);
+    view.host.style.setProperty("--ouro-duration-fast", "750ms");
+    const target = row("Text size");
+    await expect.poll(() => target.hasAttribute("data-faded")).toBe(true);
+    await expect.poll(() => target.getAnimations().length).toBe(0);
+    const clear = getComputedStyle(target).backgroundColor;
+    await commands.emulateMedia({ reducedMotion: "reduce" });
+    try {
+      await expect.poll(() => parseDuration(getComputedStyle(target).transitionDuration)).toBe(750);
+      expect(target.getAnimations()).toHaveLength(0);
+      expect(getComputedStyle(target).backgroundColor).toBe(clear);
+      expect(field("Text size").value).toBe("large");
+    } finally {
+      await commands.emulateMedia({ reducedMotion: "no-preference" });
+    }
   });
 
   it("scrolls a changed setting into view without moving focus", async () => {
@@ -526,6 +562,7 @@ describe("AgentChange", () => {
         </AgentChange>,
       );
       expect(row("Text size").hasAttribute("data-faded")).toBe(false);
+      expect(row("Text size").style.transition).toBe("");
 
       await view.rerender(
         <AgentChange change={same} onDismiss={() => {}}>
