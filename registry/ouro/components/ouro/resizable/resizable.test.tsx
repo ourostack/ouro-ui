@@ -2451,6 +2451,35 @@ describe("Resizable slide", () => {
     for (const cancel of cancels) expect(cancel).toHaveBeenCalledTimes(1);
   });
 
+  it("leaves the finished animations of a panel that slid in alone when its slide arrives", async () => {
+    const three = (hidden: boolean) => (
+      <Resizable>
+        <ResizablePanel label="One" defaultSize={30} hidden={hidden}>One</ResizablePanel>
+        <ResizablePanel label="Two" defaultSize={30}>Two</ResizablePanel>
+        <ResizablePanel label="Three">Three</ResizablePanel>
+      </Resizable>
+    );
+    const screen = await render(three(false));
+    await settle();
+    await screen.rerender(three(true));
+    await expect.poll(() => screen.group.getAnimations({ subtree: true }).length).toBe(0);
+    const original = Element.prototype.animate;
+    const made: Animation[] = [];
+    const cancels: ReturnType<typeof vi.spyOn>[] = [];
+    const animate = vi.spyOn(Element.prototype, "animate").mockImplementation(function (this: Element, ...args) {
+      const animation = original.apply(this, args);
+      made.push(animation);
+      cancels.push(vi.spyOn(animation, "cancel"));
+      return animation;
+    });
+    await screen.rerender(three(false));
+    animate.mockRestore();
+    expect(made.length).toBeGreaterThan(0);
+    await expect.poll(() => made.every((a) => a.playState === "finished")).toBe(true);
+    await settle();
+    for (const cancel of cancels) expect(cancel).not.toHaveBeenCalled();
+  });
+
   it("does not finish a later slide when an interrupted slide's animations settle", async () => {
     const four = (first: boolean, second: boolean) => (
       <Resizable>
