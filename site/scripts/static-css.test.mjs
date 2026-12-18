@@ -20,6 +20,8 @@ test("ouro-plain keeps every class of ouro-plain.css and its tokens, as plain CS
   const source = readFileSync("registry/ouro/theme/ouro-plain.css", "utf8");
   const classes = [...new Set([...source.matchAll(/\.(ouro-[\w-]+)/g)].map((match) => match[1]))];
   assert.ok(classes.length > 10);
+  const { utilities } = splitBase(readFileSync(join(repo, "registry/ouro/theme/ouro-base.css"), "utf8"));
+  assert.deepEqual(utilities.filter((name) => classes.includes(name)), [], "a Tailwind utility would also style plain markup using the same class");
   for (const name of classes) assert.ok(outputs["ouro-plain.css"].includes(`.${name}`), `ouro-plain.css lacks .${name}`);
   assert.match(outputs["ouro-plain.css"], /--ouro-segment-selected: var\(--background\)/);
   assert.match(outputs["ouro-plain.css"], /prefers-color-scheme: dark/);
@@ -37,7 +39,7 @@ test("the files are plain CSS: no Tailwind at-rules, imports or nested rules", (
 test("ouro-base keeps every value of ouro-base.css, turns @theme inline into :root and leaves out its Tailwind utilities", () => {
   const source = readFileSync(join(repo, "registry/ouro/theme/ouro-base.css"), "utf8");
   const split = splitBase(source);
-  const utilities = ["rounded-full", "rounded-ouro-control", "rounded-ouro-control-md", "rounded-ouro-inner", "rounded-ouro-picture", "rounded-ouro-check", "ouro-option", "ouro-option-ring", "press", "ouro-fade-end", "ouro-fade-start", "ouro-fade-scroll", "ouro-theme-picker-spacing", "state-layer", "bdw", "state-wash", "ouro-inline-context", "ouro-rich-gap", "ouro-code-gap", "ouro-code-surface", "ouro-code-copy", "ouro-code-text"];
+  const utilities = ["rounded-full", "rounded-ouro-control", "rounded-ouro-control-md", "rounded-ouro-inner", "rounded-ouro-picture", "rounded-ouro-check", "ouro-option-fill", "ouro-option-ring", "press", "ouro-fade-end", "ouro-fade-start", "ouro-fade-scroll", "ouro-theme-picker-spacing", "state-layer", "bdw", "state-wash", "ouro-inline-context", "ouro-rich-gap", "ouro-code-gap", "ouro-code-surface", "ouro-code-copy", "ouro-code-text"];
   assert.deepEqual(split.utilities, utilities);
   assert.deepEqual(
     split.keyframes.map((text) => /@keyframes\s+([\w-]+)/.exec(text)[1]),
