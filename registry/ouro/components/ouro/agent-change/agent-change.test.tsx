@@ -102,6 +102,14 @@ describe("AgentChange", () => {
     expect(document.activeElement).toBe(outside);
   });
 
+  it("leaves the reader's scroll position alone when a changed setting mounts inside an inert preview", async () => {
+    const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+    await render(scroller(<div inert><Pane before={spacer} /></div>));
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    expect(scroll).not.toHaveBeenCalled();
+    expect(document.querySelector<HTMLElement>("[data-testid=scroller]")!.scrollTop).toBe(0);
+  });
+
   it("shows the after value at once under reduced motion, and still fades the highlight", async () => {
     await render(
       <OuroProvider motion="reduced">

@@ -358,7 +358,10 @@ export function AgentChangeTarget<T>(props: AgentChangeTargetProps<T>): JSX.Elem
   useEffect(() => {
     if (!changed) return;
     const row = element.current!;
-    const frame = requestAnimationFrame(() => row.scrollIntoView({ block: "nearest", inline: "nearest", behavior: reduced ? "instant" : "smooth" }));
+    const frame = requestAnimationFrame(() => {
+      // An inert preview can mount just outside the viewport while the reader scrolls past it.
+      if (!row.closest("[inert]")) row.scrollIntoView({ block: "nearest", inline: "nearest", behavior: reduced ? "instant" : "smooth" });
+    });
     return () => cancelAnimationFrame(frame);
   }, [changed, key, reduced]);
 
