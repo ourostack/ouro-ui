@@ -305,18 +305,28 @@ describe("Composer's expand and collapse, in painted frames", () => {
 
   const long = "The quick brown fox jumps over the lazy dog, then naps in the warm afternoon sun by the river. ".repeat(3).trim();
 
+  // Short lines that fit both widths: the text's box changes its width at once, and its letters stay where they are.
+  const short = "Proofing times for Saturday's class:\nRye, three hours at room temperature.\nWhite, overnight in the fridge.";
+
   it.each([
-    ["collapses", 640, true],
-    ["expands", 640, false],
-    ["collapses", 420, true],
-    ["expands", 420, false],
-  ] as const)("redraws long text that wraps differently at its two widths with no jump and no cut as it %s at %ipx", async (direction, width, startExpanded) => {
+    ["collapses", 640, true, long],
+    ["expands", 640, false, long],
+    ["collapses", 420, true, long],
+    ["expands", 420, false, long],
+  ] as const)("redraws long text that wraps differently at its two widths with no jump and no cut as it %s at %ipx", (direction, width, startExpanded, value) => rewraps(direction, width, startExpanded, value));
+
+  it.each([
+    ["collapses", 640, true, short],
+    ["expands", 640, false, short],
+  ] as const)("keeps the letters of short lines that fit both widths where they are, with no cut, as it %s at %ipx", (direction, width, startExpanded, value) => rewraps(direction, width, startExpanded, value));
+
+  async function rewraps(direction: string, width: number, startExpanded: boolean, value: string) {
     const view = await render(
       <Composer
         label="Reply"
         defaultExpanded={startExpanded}
         toolbar={<span style={{ marginInlineStart: 200 }}>Tools</span>}
-        defaultValue={long}
+        defaultValue={value}
         style={{ background: "#a0a0a0", color: "#000", caretColor: "transparent" }}
         onSend={() => {}}
       />,
@@ -331,7 +341,7 @@ describe("Composer's expand and collapse, in painted frames", () => {
       await expand();
       after = view.textarea().getBoundingClientRect();
       await view.moves[0]!.playing;
-    }, `rewrap-${direction}-${width}`, region);
+    }, `rewrap-${direction}-${width}-${value.length}`, region);
     const first = tracked[0]!;
     const last = tracked.at(-1)!;
     const moving = tracked.filter((frame) => frame.edge !== first.edge && frame.edge !== last.edge);
@@ -382,5 +392,5 @@ describe("Composer's expand and collapse, in painted frames", () => {
       was = now;
     }
     expect({ cut, jumps }).toEqual({ cut: [], jumps: [] });
-  });
+  }
 });

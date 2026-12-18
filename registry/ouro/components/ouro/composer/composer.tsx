@@ -843,6 +843,15 @@ const clipTop = (frame: HTMLElement) => parseFloat(getComputedStyle(frame).getPr
 // How far an element's translate moves it down now, in px: 0 with none.
 const shiftOf = (element: HTMLElement) => parseFloat(getComputedStyle(element).translate.split(" ")[1]!) || 0;
 
+/**
+ * Where the text's row (the body) lies below the frame's top, and its buttons below the row's, in the layout, past the
+ * translates they ride on: read from their boxes, which keep the fractions of a pixel that offsetTop rounds away.
+ */
+function places(frame: HTMLElement, content: HTMLElement, body: HTMLElement, actions: HTMLElement): { top: number; actions: number } {
+  const row = body.getBoundingClientRect().top;
+  return { top: row - shiftOf(content) - frame.getBoundingClientRect().top, actions: actions.getBoundingClientRect().top - shiftOf(actions) - row };
+}
+
 const textSelector = "textarea, [data-ouro-composer-editor]";
 /** The text's own box (the textarea, or the rich editor) as it is drawn: its size and how far it is scrolled. */
 type TextPlace = { width: number; height: number; scroll: number };
@@ -1769,8 +1778,7 @@ export function Composer(props: ComposerProps): JSX.Element {
   const setExpanded = (next: boolean) => {
     if (!move.current && height.current?.expanded === expanded && Number.isFinite(height.current.px)) {
       height.current.px = frameRef.current!.offsetHeight;
-      height.current.top = bodyRef.current!.offsetTop;
-      height.current.actions = actionsRef.current!.offsetTop;
+      Object.assign(height.current, places(frameRef.current!, contentRef.current!, bodyRef.current!, actionsRef.current!));
       height.current.text = textPlace(bodyRef.current!);
     }
     setOwnExpanded(next);
@@ -1837,8 +1845,7 @@ export function Composer(props: ComposerProps): JSX.Element {
       requestAnimationFrame(() => {
         if (height.current !== first) return;
         first.px = frame.offsetHeight;
-        first.top = body.offsetTop;
-        first.actions = actions.offsetTop;
+        Object.assign(first, places(frame, content, body, actions));
         first.text = textPlace(body);
       });
       return;
@@ -1852,8 +1859,7 @@ export function Composer(props: ComposerProps): JSX.Element {
       requestAnimationFrame(() => {
         if (height.current !== settled) return;
         settled.px = frame.offsetHeight;
-        settled.top = body.offsetTop;
-        settled.actions = actions.offsetTop;
+        Object.assign(settled, places(frame, content, body, actions));
         settled.text = textPlace(body);
       });
       return;
@@ -1872,8 +1878,9 @@ export function Composer(props: ComposerProps): JSX.Element {
     if (toolbarElement && leaving) toolbarElement.style.position = "absolute";
     let px = frame.offsetHeight;
     // Where the body and its buttons rest once the move is over, read in the same layout as the height.
-    let rest = body.offsetTop;
-    const restActions = actions.offsetTop;
+    const resting = places(frame, content, body, actions);
+    let rest = resting.top;
+    const restActions = resting.actions;
     const restText = textPlace(body);
     // Stryker disable next-line ConditionalExpression: showing the toolbar again is undone by the next render's own style, so a test reads the same box.
     if (toolbarElement) toolbarElement.style.position = toolbarPosition!;
@@ -1902,7 +1909,7 @@ export function Composer(props: ComposerProps): JSX.Element {
     let top = rest;
     let placed = restActions;
     // What the frame holds, as tall as it is drawn in the layout the move holds: a part that comes or goes mid-way changes it.
-    const holding = () => content.offsetHeight + (frame.querySelector<HTMLElement>("[data-ouro-composer-context]")?.offsetHeight ?? 0);
+    const holding = () => content.getBoundingClientRect().height + (frame.querySelector("[data-ouro-composer-context]")?.getBoundingClientRect().height ?? 0);
     let held = 0;
     // Where the content starts and ends, below the frame's top; each part's length runs from its travel to 0 as the box
     // expands, and from 0 to it as it collapses, so its translate (its shift plus that length) goes from one to the other.
@@ -1925,8 +1932,7 @@ export function Composer(props: ComposerProps): JSX.Element {
       // The content keeps its place on screen: the body starts where it was drawn and ends where it rests, both measured from
       // the clip's top edge, and so do the buttons inside it, which a collapse puts beside the text and an expand under it.
       // Read in the one layout the ring's foot reads below.
-      top = body.offsetTop;
-      placed = actions.offsetTop;
+      ({ top, actions: placed } = places(frame, content, body, actions));
       const [was, had] = drawn ?? [before.top, before.actions];
       const [startInset, endInset] = expanded ? [gap, 0] : [0, gap];
       ring.style.bottom = `${(frame.offsetParent as HTMLElement).getBoundingClientRect().bottom - frame.getBoundingClientRect().bottom}px`;
@@ -1997,16 +2003,16 @@ export function Composer(props: ComposerProps): JSX.Element {
       const context = frame.querySelector("[data-ouro-composer-context]");
       if (start !== null && context) for (const animation of context.getAnimations()) animation.startTime = start;
       if (reduced) return;
-      const now = holding();
+      const tall = holding();
       // Stryker disable next-line EqualityOperator: a change of exactly half a pixel is no change a person sees.
-      if (Math.abs(now - held) < 0.5) return;
-      px += now - held;
-      held = now;
-      // The body's top in the frame, read past the translate the content rides on, which lays nothing out.
-      const moved = content.offsetTop + body.getBoundingClientRect().top - content.getBoundingClientRect().top - top;
-      top += moved;
+      if (Math.abs(tall - held) < 0.5) return;
+      px += tall - held;
+      held = tall;
+      const now = places(frame, content, body, actions);
+      const moved = now.top - top;
+      top = now.top;
       rest += moved;
-      placed = actions.offsetTop;
+      placed = now.actions;
       full = expanded ? px : Math.max(full, px);
       ring.style.setProperty("--ouro-composer-full", `${full}px`);
       if (!expanded) {
@@ -2034,7 +2040,9 @@ export function Composer(props: ComposerProps): JSX.Element {
       frames = requestAnimationFrame(() => {
         for (const element of elements) element.style.animationPlayState = "";
         frame.style.removeProperty("--ouro-composer-play");
-        void Promise.allSettled(frame.getAnimations({ subtree: true }).map((animation) => animation.finished)).then(() => {
+        // The move's own animations, never a transition the app runs on what is inside.
+        const own = frame.getAnimations({ subtree: true }).filter((animation) => animation instanceof CSSAnimation && animation.animationName.startsWith("ouro-composer-"));
+        void Promise.allSettled(own.map((animation) => animation.finished)).then(() => {
           // One more frame, so the browser reports the animations' ends before they are removed.
           frames = requestAnimationFrame(() => end());
         });
