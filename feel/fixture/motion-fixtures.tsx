@@ -126,33 +126,33 @@ function HiddenUntilFocus() {
 }
 
 // Per variant, and kept across fresh renders, as the page keeps them.
-const sharedBar = { plain: { hovers: 0, mounts: 0 }, ambiguous: { hovers: 0, mounts: 0 } };
+const sharedBar = { plain: { acted: false }, ambiguous: { acted: false } };
 /**
- * Two rows of a long list (each a MessageList slot by its key) sharing one action bar that follows the pointer, as a
- * message list's does. The page's first hover shows the bar in row b though row a is hovered, so the sweep finds row b's bar
- * shown by row a; any later hover shows it in the hovered row. The bar's Pin item closes its menu and hides the bar, so each
- * key on Pin goes back through a hover of row b. With `ambiguous`, every render after the first draws two rows that both say
- * they are row b.
+ * Rows of a long list (each a MessageList slot by its key) sharing one action bar that follows the pointer, as a message
+ * list's does. Until the bar's Act is first pressed on the page, hovering row a shows the bar in row b, so the sweep finds row
+ * b's bar shown by row a; from then on a hover shows it in the hovered row, in fresh renders too. The bar's Pin item closes
+ * its menu and hides the bar, so each key on Pin goes back through a hover of row b. With `ambiguous`, Act's first press also
+ * draws a row c that says it is row b, on every render after it.
  */
 function SharedBarRows({ ambiguous = false }: { ambiguous?: boolean }) {
-  const counts = sharedBar[ambiguous ? "ambiguous" : "plain"];
-  const [mount] = useState(() => ++counts.mounts);
+  const page = sharedBar[ambiguous ? "ambiguous" : "plain"];
+  const [acted, setActed] = useState(page.acted);
   const [active, setActive] = useState<string | null>(null);
   const [menu, setMenu] = useState(false);
-  const rows = ambiguous && mount > 1 ? [["a", "b"], ["c", "b"]] : [["a", "a"], ["b", "b"]];
+  const rows = ambiguous && acted ? [["a", "a"], ["b", "b"], ["c", "b"]] : [["a", "a"], ["b", "b"]];
   return (
     <div onPointerLeave={() => { setActive(null); setMenu(false); }}>
       {rows.map(([id, slot]) => (
         <div key={id} data-ouro-message-list-slot={slot} style={{ display: "flex", gap: 8, padding: 8, minHeight: 44 }}
           onPointerOver={() => {
-            const shown = counts.hovers++ === 0 ? "b" : id!;
+            const shown = !acted && id === "a" ? "b" : id!;
             if (shown !== active) setMenu(false);
             setActive(shown);
           }}>
           <button type="button">Row {id}</button>
           {active === id ? (
             <span>
-              <button type="button" data-ouro-control="fixture" data-ouro-part="act" onClick={() => setMenu((open) => !open)}>Act</button>
+              <button type="button" data-ouro-control="fixture" data-ouro-part="act" onClick={() => { page.acted = true; setActed(true); setMenu((open) => !open); }}>Act</button>
               {menu ? (
                 <div role="menu" data-open="">
                   <button type="button" role="menuitem" data-ouro-control="fixture" data-ouro-part="pin" onClick={() => { setMenu(false); setActive(null); }}>Pin</button>
