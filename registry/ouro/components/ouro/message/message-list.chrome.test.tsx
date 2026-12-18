@@ -213,6 +213,8 @@ describe("MessageList inline chrome", () => {
     expect(row().getAttribute("aria-hidden")).toBe("true");
     await rerender(<Chat hasOlder loadingOlder />);
     expect(row().classList.contains("invisible")).toBe(false);
+    expect(row().hasAttribute("aria-hidden")).toBe(false);
+    expect(row().textContent).toContain("Loading older messages");
     await rerender(<Chat />);
     expect(host.querySelector("[data-ouro-message-list-older]")).toBeNull();
   });
