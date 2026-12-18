@@ -1278,6 +1278,7 @@ for (const engine of engines) {
                 }
                 position = await uncover(target.target, position, false, true);
                 if (!position?.reachable) {
+                  (frequent.skipped ??= []).push(`DEBUG frequent reset for ${target.target}: ${why(position)}`);
                   // An earlier control's popup or dismissal is in the way: render the story afresh, as the exercise does.
                   await page.mouse.move(0, 0);
                   const playError = await call<string | undefined>(service, "reset", story, !!again.drew);
