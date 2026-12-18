@@ -6,6 +6,13 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 const SLIDE: SlideTiming = { duration: "var(--ouro-duration-column)", ease: "var(--ouro-ease-column)" };
 const SLIDE_MS = 200;
 const SLIDE_EASE = "cubic-bezier(0.25, 1, 0.5, 1)";
+// The slides running in a row, with the row's own position and overflow from before the first one, which the last to end puts back.
+const slides = new WeakMap<HTMLElement, { active: Set<(arrived?: boolean) => void>; position: string; overflow: string }>();
+
+/** Ends the row's panel slides, each as if it had run out, before a direct resize. @internal */
+export function finishSlides(row: HTMLElement): void {
+  for (const finish of [...(slides.get(row)?.active ?? [])]) finish();
+}
 
 interface Box {
   left: number;
@@ -88,7 +95,8 @@ function slide(element: HTMLElement, row: HTMLElement, box: Box, lefts: Map<Elem
   const style = styleOf(element);
   const timing = timingOf(style, own);
   const travel = travelOf(style, own);
-  const was = { position: row.style.position, overflow: row.style.overflow };
+  const state = slides.get(row) ?? { active: new Set<(arrived?: boolean) => void>(), position: row.style.position, overflow: row.style.overflow };
+  slides.set(row, state);
   if (out) {
     if (getComputedStyle(row).position === "static") row.style.setProperty("position", "relative");
     row.style.overflow = "clip";
@@ -116,18 +124,32 @@ function slide(element: HTMLElement, row: HTMLElement, box: Box, lefts: Map<Elem
     for (const a of animations) a.cancel();
   };
   const live = { on: true };
+  const leave = () => {
+    live.on = false;
+    state.active.delete(finish);
+    if (state.active.size === 0) {
+      row.style.position = state.position;
+      row.style.overflow = state.overflow;
+      slides.delete(row);
+    }
+  };
+  const finish = (arrived = false) => {
+    if (!live.on) return;
+    leave();
+    // Stryker disable next-line ConditionalExpression: ending a slide that was not held only cancels animations that have finished, and a finished fade out is on a panel already out of view.
+    if (!arrived || held) end();
+    done?.();
+  };
+  state.active.add(finish);
   void Promise.allSettled(animations.map((a) => a.finished)).then(() => {
     // Stryker disable next-line ConditionalExpression,OptionalChaining: the return slide has nothing to finish, and a stale done only sets leaving to false, which the change that stopped the slide has already done.
     if (!live.on) return;
     // Arrived: the panel's own style is where it ended, so nothing stays composited for a motion that is over.
-    // Stryker disable next-line ConditionalExpression: ending a slide that was not held only cancels animations that have finished, and a finished fade out is on a panel already out of view.
-    if (held) end();
-    done?.();
+    finish(true);
   });
   return () => {
-    // Stryker disable next-line BooleanLiteral: same as the stale done above.
-    live.on = false;
-    Object.assign(row.style, was);
+    if (!live.on) return;
+    leave();
     // A settling panel stopped mid-move is handed on, so the next move goes back from where it is drawn.
     // Stryker disable next-line OptionalChaining: a settling slide is only ever set up with the way to hand its place on.
     if (travel !== undefined && element.getAnimations().length) drawn?.({ transform: getComputedStyle(element).transform, opacity: getComputedStyle(element).opacity });
