@@ -696,6 +696,13 @@ async function main(args) {
     [readFileSync(fileURLToPath(import.meta.url), "utf8"), runtimeIdentity(), JSON.stringify(quarantined)].join("\0"),
   );
   process.env["OURO_MUTATION_DRYRUN_FILE"] = join(root, ".tmp/stryker-dry-run.json");
+  // Experiment (#6784), off unless set: the same inputs without the ranges, for a run-local share.
+  process.env["OURO_MUTATION_DRYRUN_SHARE_KEY"] = dryRunKey(
+    mutatedFiles,
+    [...new Set(Object.values(testsByFile).flatMap(({ own, wider }) => [...own, ...wider]))],
+    [],
+    [readFileSync(fileURLToPath(import.meta.url), "utf8"), runtimeIdentity(), JSON.stringify(quarantined)].join("\0"),
+  );
   const incrementalFile = join(root, ".tmp/stryker-incremental.json");
   const survivorFile = join(root, ".tmp/stryker-survivors.jsonl");
   rmSync(survivorFile, { force: true });
@@ -728,6 +735,7 @@ async function main(args) {
     incrementalFile: ".tmp/stryker-incremental.json",
     timeoutMS: 10_000,
     dryRunTimeoutMinutes: dryRunMinutes(testsByFile),
+    dryRunOnly: process.env["OURO_MUTATION_DRYRUN_ONLY"] === "1",
     thresholds: { high: 100, low: 100, break: null },
   });
   let results;

@@ -111,11 +111,27 @@ export function storedDryRun(key = process.env["OURO_MUTATION_DRYRUN_KEY"], file
   }
 }
 
+/** Experiment (#6784): a producer's dry run, taken only when its range-free key is this run's. */
+export function sharedDryRun(key = process.env["OURO_MUTATION_DRYRUN_SHARE_KEY"], file = process.env["OURO_MUTATION_DRYRUN_SHARE_FILE"]) {
+  if (!key || !file || !existsSync(file)) return null;
+  try {
+    const kept = JSON.parse(readFileSync(file, "utf8"));
+    return kept.shareKey === key && Array.isArray(kept.tests) ? kept.tests : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Keeps a passing dry run's tests under the key, for the next run with the same one. */
 export function keepDryRun(tests, key = process.env["OURO_MUTATION_DRYRUN_KEY"], file = process.env["OURO_MUTATION_DRYRUN_FILE"]) {
   if (!key || !file) return;
   mkdirSync(dirname(file), { recursive: true });
   writeAtomic(file, JSON.stringify({ key, tests }));
+  const out = process.env["OURO_MUTATION_DRYRUN_SHARE_WRITE"];
+  if (out) {
+    mkdirSync(dirname(out), { recursive: true });
+    writeAtomic(out, JSON.stringify({ shareKey: process.env["OURO_MUTATION_DRYRUN_SHARE_KEY"], key, tests }));
+  }
 }
 
 export class VitestBrowserRunner {
@@ -196,6 +212,9 @@ export class VitestBrowserRunner {
     globalThis.__ouroMutant = undefined;
     const stored = storedDryRun();
     if (stored) return { status: DryRunStatus.Complete, tests: stored };
+    const shared = sharedDryRun();
+    console.log(`DRYRUN-SOURCE ${shared ? "shared" : "own"}`);
+    if (shared) return { status: DryRunStatus.Complete, tests: shared };
     // One page at a time: the dry run's budget (dryRunMinutes) already counts the files in series, and a wedged renderer fails it whole (#3914).
     const run = await this.run(timeout, unique(this.phases("").flat()), { workers: 1 });
     if (run.timeout) return { status: DryRunStatus.Timeout };

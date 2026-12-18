@@ -1,0 +1,117 @@
+name: Probe dry-run share
+# Probe (#6784): a producer job runs one dry run, and consumer shards of the same run reuse it when its range-free key matches
+# (scripts/mutation/plugins.mjs sharedDryRun), against independent baselines. Artifacts stay in this run. Every job ends green.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: read
+  issues: read
+env:
+  BASE: a892e7513a9ba12fcedbfb7d69f67ac0af9e7b81
+jobs:
+  baseline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    container: &container
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: base-3, shard: 3, mode: own, artifact: none, tamper: none }
+          - { name: base-15, shard: 15, mode: own, artifact: none, tamper: none }
+          - { name: base-24, shard: 24, mode: own, artifact: none, tamper: none }
+    name: ${{ matrix.name }}
+    steps: &steps
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: ""
+      - run: pnpm i --frozen-lockfile
+        continue-on-error: true
+      - if: matrix.artifact != 'none'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: share-${{ matrix.artifact }}
+          path: share
+      - name: Mutation shard
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHARD: ${{ matrix.shard }}
+          MODE: ${{ matrix.mode }}
+          TAMPER: ${{ matrix.tamper }}
+          NAME: ${{ matrix.name }}
+        run: |
+          mkdir -p out
+          case "$TAMPER" in
+            comment) echo "// probe" >> scripts/mutation/setup.ts ;;
+            throw) echo 'throw new Error("probe: broken baseline");' >> scripts/mutation/setup.ts ;;
+          esac
+          if [ -f share/share.json ]; then export OURO_MUTATION_DRYRUN_SHARE_FILE="$PWD/share/share.json"; fi
+          if [ "$MODE" = producer ]; then export OURO_MUTATION_DRYRUN_ONLY=1 OURO_MUTATION_DRYRUN_SHARE_WRITE="$PWD/out/share.json"; fi
+          start=$(date +%s)
+          set +e
+          pnpm mutation "$BASE" --shard "$SHARD/24" 2>&1 | tee out/run.log
+          code=${PIPESTATUS[0]}
+          set -e
+          end=$(date +%s)
+          cp .tmp/stryker-incremental.json out/incremental.json 2>/dev/null || true
+          cp .tmp/stryker-dry-run.json out/dry-run.json 2>/dev/null || true
+          {
+            echo "### $NAME (shard $SHARD/24, $MODE, tamper $TAMPER)"
+            echo "- exit code $code, mutation step $((end - start)) s"
+            echo "- artifact present: $([ -f share/share.json ] && echo yes || echo no)"
+            grep -h "DRYRUN-SOURCE" out/run.log | sort | uniq -c | sed 's/^/- /'
+          } | tee out/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: ./.github/actions/upload-artifact
+        with:
+          name: ${{ matrix.mode == 'producer' && format('share-{0}', matrix.name) || format('result-{0}', matrix.name) }}
+          path: out
+          if-no-files-found: ignore
+          retention-days: 1
+  producer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    container: *container
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: good, shard: 1, mode: producer, artifact: none, tamper: none }
+          - { name: tampered, shard: 1, mode: producer, artifact: none, tamper: comment }
+          - { name: broken, shard: 1, mode: producer, artifact: none, tamper: throw }
+    name: producer-${{ matrix.name }}
+    steps: *steps
+  shared:
+    needs: [producer]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    container: *container
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: shared-3, shard: 3, mode: consume, artifact: good, tamper: none }
+          - { name: shared-15, shard: 15, mode: consume, artifact: good, tamper: none }
+          - { name: shared-24, shard: 24, mode: consume, artifact: good, tamper: none }
+          - { name: mismatch-24, shard: 24, mode: consume, artifact: tampered, tamper: none }
+          - { name: brokenproducer-24, shard: 24, mode: consume, artifact: broken, tamper: none }
+          - { name: failing-24, shard: 24, mode: consume, artifact: good, tamper: throw }
+    name: ${{ matrix.name }}
+    steps: *steps
