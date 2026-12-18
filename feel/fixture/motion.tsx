@@ -1041,7 +1041,8 @@ const calls = {
   /**
    * Where to hover to show a control again that a hover showed, when its name says which row of a long list it is in
    * (`@<key>`): that row, brought into view; `missing` when no row, or more than one, is that row now, so no other row's
-   * hover can stand in for it. Null when the name names no row.
+   * hover can stand in for it. Null when the name names no row. A row that draws no box of its own (a MessageList slot, which
+   * is `display: contents`) is hovered on what it draws.
    */
   async rowPoint(target: string): Promise<{ x: number; y: number } | { missing: string } | null> {
     const segment = target.split(/>|⇢/).filter((part) => part.includes("@")).at(-1);
@@ -1050,10 +1051,16 @@ const calls = {
     const rows = [...document.querySelectorAll("[data-ouro-message-list-slot], li[aria-posinset]")].filter((row) => rowIdentity(row) === key);
     if (rows.length !== 1) return { missing: rows.length === 0 ? `no row ${key} in the page` : `${rows.length} rows are ${key}` };
     const row = rows[0]!;
-    bringIntoView(row);
+    const drawn = (getComputedStyle(row).display === "contents" ? [...row.children] : [row])
+      .filter((box): box is HTMLElement | SVGElement => box instanceof HTMLElement || box instanceof SVGElement);
+    if (drawn.length === 0) return { missing: `row ${key} draws nothing` };
+    bringIntoView(drawn[0]!);
     await frame();
-    const point = row instanceof HTMLElement || row instanceof SVGElement ? reachablePoint(row) : undefined;
-    return point ?? { missing: `row ${key} is not reachable by pointer` };
+    for (const box of drawn) {
+      const point = reachablePoint(box);
+      if (point) return point;
+    }
+    return { missing: `row ${key} is not reachable by pointer` };
   },
   /** Waits up to `REST_MS` for a control to be in the page under its name (one a hover shows after a moment). */
   async appears(target: string) {
