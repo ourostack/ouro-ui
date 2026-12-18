@@ -147,6 +147,27 @@ test("the motion sweep does not credit a field's typing with what its replay typ
   }
 });
 
+test("the motion sweep opens and closes again only what opens a menu, and only hovers again a menu's items, which act and close it", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["MenuOpeners"]);
+  for (const motion of ["normal", "reduced"]) {
+    const frequent = attempt("MenuOpeners", "frequent", motion);
+    const named = (part) => Object.entries(frequent.controls ?? {}).filter(([name]) => name.includes(`[menu:${part}]`));
+    // The bar trigger opens and closes its real menu with every repeated press.
+    const [[, trigger]] = named("bar-trigger");
+    assert.equal(trigger.menu, 4, JSON.stringify(frequent.controls));
+    // The items and the checkbox item are hovered again, twice, and never pressed as openers, so none goes missing.
+    for (const part of ["item", "checkbox-item"]) {
+      const items = named(part);
+      assert.ok(items.length >= 1 && items.every(([, counts]) => counts.hover === 2 && !counts.menu), JSON.stringify(frequent.controls));
+    }
+    assert.ok(!frequent.incomplete.some((entry) => entry.includes("menu trigger not reachable")), JSON.stringify(frequent.incomplete));
+    assert.equal(frequent.actions.reset, undefined, JSON.stringify(frequent.actions));
+    // The submenu trigger, which says it opens a menu, keeps its repeated presses.
+    const [[, submenu]] = named("submenu-trigger");
+    assert.ok(submenu.menu >= 1, JSON.stringify(frequent.controls));
+  }
+});
+
 test("the motion sweep's first look waits for the rows a page draws of its own accord after it mounts, and visits them all", { timeout: 300_000 }, async () => {
   const { attempt, output } = await sweptAlone("feel-reach-fixture/DrawsLate", "drawslate");
   // The list drew its 14 rows a frame at a time after it mounted: the first look holds all of them, so the sweep visits them

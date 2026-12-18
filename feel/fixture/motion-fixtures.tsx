@@ -178,6 +178,40 @@ function TypedElsewhere() {
   );
 }
 
+/**
+ * A real menu, open as the story renders, beside nothing it covers: its bar trigger and its submenu trigger open menus, so
+ * the repeated presses open and close them; its items and its checkbox item act and close the menu, so they are only
+ * hovered again, never pressed as if they opened one.
+ */
+function MenuOpeners() {
+  return (
+    <div style={{ display: "flex", gap: 8 }}>
+      <BaseUiMenu.Root defaultOpen modal={false}>
+        <BaseUiMenu.Trigger data-ouro-control="menu" data-ouro-part="bar-trigger">Actions</BaseUiMenu.Trigger>
+        <BaseUiMenu.Portal>
+          <BaseUiMenu.Positioner side="right" sideOffset={4}>
+            <BaseUiMenu.Popup className="feel-menu-popup">
+              <BaseUiMenu.Item data-ouro-control="menu" data-ouro-part="item">Rename</BaseUiMenu.Item>
+              <BaseUiMenu.Item data-ouro-control="menu" data-ouro-part="item">Archive</BaseUiMenu.Item>
+              <BaseUiMenu.CheckboxItem data-ouro-control="menu" data-ouro-part="checkbox-item">Pin</BaseUiMenu.CheckboxItem>
+              <BaseUiMenu.SubmenuRoot>
+                <BaseUiMenu.SubmenuTrigger data-ouro-control="menu" data-ouro-part="submenu-trigger">Move to</BaseUiMenu.SubmenuTrigger>
+                <BaseUiMenu.Portal>
+                  <BaseUiMenu.Positioner side="right" sideOffset={4}>
+                    <BaseUiMenu.Popup className="feel-menu-popup">
+                      <BaseUiMenu.Item data-ouro-control="menu" data-ouro-part="item">Inbox</BaseUiMenu.Item>
+                    </BaseUiMenu.Popup>
+                  </BaseUiMenu.Positioner>
+                </BaseUiMenu.Portal>
+              </BaseUiMenu.SubmenuRoot>
+            </BaseUiMenu.Popup>
+          </BaseUiMenu.Positioner>
+        </BaseUiMenu.Portal>
+      </BaseUiMenu.Root>
+    </div>
+  );
+}
+
 /** A control in plain sight that a layer covers: no pointer reaches it, and the sweep says so. */
 function Covered() {
   return (
@@ -2023,6 +2057,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/TypedReveal": TypedReveal,
   "feel-reach-fixture/TypedElsewhere": TypedElsewhere,
   "feel-reach-fixture/Covered": Covered,
+  "feel-reach-fixture/MenuOpeners": MenuOpeners,
   "feel-reach-fixture/Dismissed": Dismissed,
   "feel-reach-fixture/Guarded": () => <Guarded covers={false} />,
   "feel-reach-fixture/GuardedCovered": () => <Guarded covers />,
