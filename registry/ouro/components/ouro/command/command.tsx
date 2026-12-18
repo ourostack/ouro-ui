@@ -1511,17 +1511,20 @@ function CommandList({
   const observer = useRef<ResizeObserver | null>(null);
   const settled = useRef(0);
   const selfCut = useRef<SelfCutState | null>(null);
-  useLayoutEffect(() => {
-    const node = list.current!;
-    // The list scrolls itself in the dialog; in the phone sheet the sheet's body scrolls it.
-    listNodeRef.current = node.closest<HTMLElement>("[data-ouro-sheet-content]") ?? node;
-    const stopMetrics = guardUnscrolledListMetrics(node, suppressMetricsRef);
-    return () => {
-      stopMetrics();
-      listNodeRef.current = null;
-    };
-  // Stryker disable next-line ArrayDeclaration: equivalent; both dependencies are refs from the Command root (useRef at its list-node and suppress-metrics declarations), the same objects for its life, so any constant list runs this effect once.
-  }, [listNodeRef, suppressMetricsRef]);
+  useLayoutEffect(
+    () => {
+      const node = list.current!;
+      // The list scrolls itself in the dialog; in the phone sheet the sheet's body scrolls it.
+      listNodeRef.current = node.closest<HTMLElement>("[data-ouro-sheet-content]") ?? node;
+      const stopMetrics = guardUnscrolledListMetrics(node, suppressMetricsRef);
+      return () => {
+        stopMetrics();
+        listNodeRef.current = null;
+      };
+    },
+    // Stryker disable next-line ArrayDeclaration: equivalent; both dependencies are refs from the Command root (useRef at its list-node and suppress-metrics declarations), the same objects for its life, so any constant list runs this effect once.
+    [listNodeRef, suppressMetricsRef],
+  );
   // The list ends on a whole row, never through one or on a heading without its first row: its height is cut to the last bottom edge that fits. It is
   // measured in a ResizeObserver's callback, once the browser has laid the list out, so a key that changes the rows reads
   // no layout of its own: the room is the box around the list less what else that box holds, never the list's own height
