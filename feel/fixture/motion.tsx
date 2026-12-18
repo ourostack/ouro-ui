@@ -84,6 +84,14 @@ function forgetNames(): void {
   holdersOf.clear();
 }
 
+/** Whether an element is a part its component's root has held more than once, whose indexed name holds while it is alone. */
+function heldRepeated(element: Element): boolean {
+  const control = element.getAttribute("data-ouro-control");
+  const part = element.getAttribute("data-ouro-part");
+  const root = control && part ? element.parentElement?.closest("[data-ouro]") : undefined;
+  return !!root && !!repeated.get(root)?.has(`${control}:${part}`);
+}
+
 /** The trigger owning the body portal holding `element`, if any. */
 function portalOwner(element: Element): Element | undefined {
   let node: Element | null = element;
@@ -210,7 +218,7 @@ function place(element: Element): string {
     if (owner) {
       ownerDepth++;
       try {
-        return `${named.get(owner)?.name ?? place(owner)}⇢${[node.tagName.toLowerCase(), ...parts].join(">")}`;
+        return `${(heldRepeated(owner) ? named.get(owner)?.name : undefined) ?? place(owner)}⇢${[node.tagName.toLowerCase(), ...parts].join(">")}`;
       } finally {
         ownerDepth--;
       }

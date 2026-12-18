@@ -1017,16 +1017,11 @@ function TooltipGroup() {
 }
 
 /**
- * Two quick slots in one component root, the first of which leaves for a moment after the second is pressed, as a reaction bar's
- * transient slots do: while only the second is left it is still the second, and each slot's tooltip is named by it.
+ * Two quick slots in one component root, the first of which a press of the Hide button takes away, as a reaction bar's
+ * transient slots go: while only the second is left it is still the second, and each slot's tooltip is named by its slot.
  */
 function QuickSlots() {
   const [gone, setGone] = useState(false);
-  useEffect(() => {
-    if (!gone) return undefined;
-    const timer = setTimeout(() => setGone(false), 400);
-    return () => clearTimeout(timer);
-  }, [gone]);
   return (
     <div data-ouro="fixture-slots" style={{ display: "flex", gap: 48, padding: 48 }}>
       {!gone && <Tooltip content="First slot"><button type="button" data-ouro-control="fixture-slots" data-ouro-part="quick">First</button></Tooltip>}
