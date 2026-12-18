@@ -222,6 +222,10 @@ function report() {
   const unknown = gate.filter((m) => !(measures as readonly string[]).includes(m));
   const gatedOf = (a: Attempt) => gate.filter((m) => !unknown.includes(m) && !notApplicable(a, m as Measure) && (a.result?.measures[m as Measure] ?? 0) > 0) as Measure[];
   const gated = attempts.filter((a) => gatedOf(a).length > 0);
+  // A gated measure an attempt ran but could not see (an animated custom property, say) is not 0, so it fails the gate.
+  const blindOf = (a: Attempt) => a.error || !a.result ? [] : gate.filter((m) => !unknown.includes(m) && !notApplicable(a, m as Measure) &&
+    (a.result!.unmeasured?.[m] || typeof a.result!.measures[m as Measure] !== "number")) as Measure[];
+  const blind = attempts.filter((a) => blindOf(a).length > 0);
   const errored = attempts.filter((a) => a.error);
   const proof = new Map<string, { engine: string; component: string; stories: number; unproven: number }>();
   for (const { engine, story } of selected) {
@@ -234,14 +238,17 @@ function report() {
   }
   const unproven = [...proof.values()].filter((entry) => entry.unproven > 0);
   const noneProven = unproven.filter((entry) => entry.unproven === entry.stories);
-  const gatePass = available.length === engines.length && selected.length > 0 && unknown.length === 0 && gated.length === 0 && noneProven.length === 0;
+  const gatePass = available.length === engines.length && selected.length > 0 && unknown.length === 0 && gated.length === 0 && blind.length === 0 && noneProven.length === 0;
   const prefixOf = (a: Attempt) => `${a.engine} ${a.story} ${a.motion} ${a.interaction}${a.target ? ` on \`${a.target}\`` : ""}`;
   const gateMd = [
     `## Ouro Feel motion gate (${gate.join(", ")}): ${gatePass ? "pass" : "fail"}`, "",
-    `${versions.join(", ")}: ${selected.length} engine/story pairs selected, ${attempts.length} attempts, ${gated.length} with gated findings, ${errored.length} errored. Only findings for ${gate.join(", ")} fail this run; its other findings are in the JSON report.`,
+    `${versions.join(", ")}: ${selected.length} engine/story pairs selected, ${attempts.length} attempts, ${gated.length} with gated findings, ${blind.length} that could not measure a gated measure, ${errored.length} errored. Only findings for ${gate.join(", ")}, or an attempt that could not measure one, fail this run; its other findings are in the JSON report.`,
+    "", "| Measure | Observed | Unmeasured | Findings |", "| --- | ---: | ---: | ---: |",
+    ...gate.filter((m) => !unknown.includes(m)).map((m) => `| ${m} | ${totals[m as Measure].observed} | ${totals[m as Measure].unmeasured} | ${totals[m as Measure].findings} |`), "",
     ...unknown.map((m) => `- ${m} is not a motion measure.`),
     ...(selected.length === 0 ? ["- No story was selected."] : []),
     ...gated.flatMap((a) => gatedOf(a).map((m) => `- ${prefixOf(a)}: ${m} = ${a.result!.measures[m]}; ${JSON.stringify(a.result!.motionDetails?.filter((d) => d.measure === m) ?? [])}`)),
+    ...blind.flatMap((a) => blindOf(a).map((m) => `- ${prefixOf(a)}: ${m} unmeasured: ${a.result!.unmeasured?.[m] ?? "probe returned no value"}.`)),
     ...noneProven.map((entry) => `- ${entry.engine} ${entry.component}: none of its ${entry.stories} stories is proven, so the gate proves nothing for it.`),
     ...errored.map((a) => `- ${prefixOf(a)}: not proven, the attempt errored: ${a.error}`),
     ...(unproven.length > 0 ? ["", "| Engine | Component | Stories | Not proven |", "| --- | --- | ---: | ---: |", ...unproven.map((entry) => `| ${entry.engine} | ${entry.component} | ${entry.stories} | ${entry.unproven} |`)] : []),
@@ -275,7 +282,7 @@ function report() {
     "### Findings and unmeasured attempts", "", ...details,
   ].join("\n");
   if (!values["internal-discover"] && !values["internal-story"]) {
-    writeFileSync(join(out, "motion-report.json"), `${JSON.stringify({ versions, available, selected, gate, modes, gated: gated.length, unproven, attempts, totals, unmeasuredStories, components, incomplete: incomplete.length, pass: gate.length > 0 ? gatePass : pass }, null, 2)}\n`);
+    writeFileSync(join(out, "motion-report.json"), `${JSON.stringify({ versions, available, selected, gate, modes, gated: gated.length, blind: blind.length, unproven, attempts, totals, unmeasuredStories, components, incomplete: incomplete.length, pass: gate.length > 0 ? gatePass : pass }, null, 2)}\n`);
     writeFileSync(join(out, "motion-report.md"), `${gate.length > 0 ? gateMd : md}\n`);
   }
   return gate.length > 0 ? { pass: gatePass, md: gateMd } : { pass, md };
