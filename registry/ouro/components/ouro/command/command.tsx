@@ -987,7 +987,7 @@ export function Command(props: CommandProps): JSX.Element {
           className={inSheet ? commandSheetSearchClass : commandSearchClass}
         >
           <SearchIcon />
-          <Autocomplete.Input ref={setSearchInputRef} aria-label={searchLabel} placeholder={placeholder} data-ouro-control="command" data-ouro-part="input" className={commandInputClass} />
+          <Autocomplete.Input ref={setSearchInputRef} aria-label={searchLabel} placeholder={placeholder} data-ouro-control="command" data-ouro-part="input" className={commandInputClass} style={{ caretColor: "var(--primary)" }} />
           {loading && <SearchingLabel label={loadingLabel} />}
 
           <span data-ouro-command-status="" role="status" aria-live="polite" className="sr-only">

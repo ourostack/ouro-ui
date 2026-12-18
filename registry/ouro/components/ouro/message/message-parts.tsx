@@ -28,8 +28,9 @@ const barClass =
   "pointer-coarse:group-data-ouro-message-active/message:pointer-events-auto pointer-coarse:data-menu-open:pointer-events-auto";
 
 
-/** The bar's buttons that can take focus, in order. */
-const buttons = (bar: HTMLElement) => [...bar.querySelectorAll<HTMLElement>("[data-ouro-message-action]:not(:disabled)")];
+/** The bar's buttons that can take focus, in order: those an app's styles hide with `display: none` leave the order. */
+const buttons = (bar: HTMLElement) =>
+  [...bar.querySelectorAll<HTMLElement>("[data-ouro-message-action]:not(:disabled)")].filter((button) => getComputedStyle(button).display !== "none");
 
 // The menu button's key in the bar's roving focus, apart from the actions' keys by its leading space.
 // Stryker disable next-line StringLiteral: any key no action uses works the same.
@@ -253,6 +254,26 @@ export function MessageActionBar({
     event.preventDefault();
     list[next]!.focus();
   };
+  // One observer at a time, on the bar and each of its buttons: a button's size drops to nothing when an app
+  // hides it and returns when it is shown, so the Tab stop moves to the first shown button if its own is hidden.
+  // A new observer after the buttons, the menu's trigger, the row or the stop change reports once, with no layout read in a render.
+  const barRef = useRef<HTMLDivElement>(null);
+  const stopRef = useRef<{ tabStop: string | undefined; row: Element | undefined }>(undefined);
+  useLayoutEffect(() => {
+    stopRef.current = { tabStop, row };
+  });
+  const watched = JSON.stringify(keys);
+  useEffect(() => {
+    const bar = barRef.current!;
+    const observer = new ResizeObserver(() => {
+      const shown = buttons(bar).map((button) => button.getAttribute("data-ouro-message-action")!);
+      const { tabStop: stop, row: at } = stopRef.current!;
+      if (shown.length > 0 && !shown.some((key) => key === stop)) setCurrent({ row: at, key: shown[0]! });
+    });
+    observer.observe(bar);
+    for (const button of bar.querySelectorAll("[data-ouro-message-action]:not(:disabled)")) observer.observe(button);
+    return () => observer.disconnect();
+  }, [watched, M, row, tabStop]);
   const focus = (event: FocusEvent<HTMLDivElement>) => {
     const key = (event.target as HTMLElement).getAttribute("data-ouro-message-action");
     // Stryker disable next-line ConditionalExpression: only the bar's buttons take focus, and a key of null falls back to the first button anyway.
@@ -262,6 +283,7 @@ export function MessageActionBar({
   const more = <MoreIcon aria-hidden="true" className="size-ouro-4" />;
   const bar = (
     <div
+      ref={barRef}
       role="toolbar"
       aria-label={label}
       data-ouro-message-actions=""
