@@ -308,6 +308,8 @@ test("pending animations: a box that jumps on a frame whose animations are still
       for (const [label, state, jumps, expected] of [
         ["pending at progress 0 while a box jumps", { pending: true, progress: 0 }, true, true],
         ["pending at progress 0 and nothing moves", { pending: true, progress: 0 }, false, false],
+        ["pending, reversed, at its first keyframe (progress at the end) while a box jumps", { pending: true, progress: 1, direction: "reverse" }, true, true],
+        ["pending, reversed, part-way while a box jumps", { pending: true, progress: 0.5, direction: "reverse" }, true, false],
         ["pending but starting part-way (a reversal) while a box jumps", { pending: true, progress: 0.5 }, true, false],
         ["pending with a negative delay, so progress is above zero at currentTime 0", { pending: true, progress: 0.3 }, true, false],
         ["running while a box jumps", { pending: false, progress: 0.5 }, true, false],
@@ -321,13 +323,13 @@ test("pending animations: a box that jumps on a frame whose animations are still
           const state = ${JSON.stringify(state)};
           Object.defineProperties(fake, { pending: { get: () => state.pending }, playState: { get: () => "running" } });
           const timing = fake.effect.getComputedTiming.bind(fake.effect);
-          fake.effect.getComputedTiming = () => ({ ...timing(), progress: state.progress });
+          fake.effect.getComputedTiming = () => ({ ...timing(), progress: state.progress, direction: state.direction ?? "normal", currentIteration: 0 });
           document.getAnimations = () => [fake];
           ${jumps ? 'document.getElementById("jumper").style.marginTop = "30px";' : ""}
           await frames(3);`,
         );
         const name = `${engine.name()} ${label}`;
-        const excused = state.progress > 0;
+        const excused = (state.direction === "reverse" ? 1 - state.progress : state.progress) > 0;
         assert.equal(result.unmeasured?.panelToggleGeometryJumps !== undefined, excused, `${name} ${JSON.stringify(result.unmeasured)}`);
         const found = result.details.filter((d) => d.measure === "panelToggleGeometryJumps");
         assert.equal(found.length > 0, expected, `${name} ${JSON.stringify(found)}`);
