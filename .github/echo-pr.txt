@@ -1,0 +1,8 @@
+Recover the Tab-stop change from [#6157](https://github.com/ourostack/ouro-ui/pull/6157) on top of [#6822](https://github.com/ourostack/ouro-ui/pull/6822). Place the stop once the wheel and its trailing scroll events are quiet, or immediately when Tab enters the list.[^place]
+
+Keep the current focus handoff and incremental guard checks. Cancel pending placement when the list unmounts.[^focus] Leave the independent opening-scroll optimization for a separate comparison.
+
+[MessageList](https://ui.ouroboros.bot/docs/message-list/) · [Unchanged parent](https://github.com/ourostack/ouro-ui/actions/runs/50366918095)
+
+[^place]: registry/ouro/components/ouro/message/message-list.wheel-place.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.wheel-place.test.tsx::MessageList wheel place > leaves the Tab stop where it was while the wheel turns, and moves it to the view once the wheel rests) verify:testExists(registry/ouro/components/ouro/message/message-list.wheel-place.test.tsx::MessageList wheel place > moves the Tab stop before the browser enters the list during a wheel scroll)
+[^focus]: registry/ouro/components/ouro/message/message-list.wheel-place.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.wheel-place.test.tsx::MessageList wheel place > leaves a new guard out of the Tab order and respects focus before the next scroll) verify:testExists(registry/ouro/components/ouro/message/message-list.wheel-place.test.tsx::MessageList wheel place > does not place a Tab stop on a detached list after a wheel scroll)
