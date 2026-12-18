@@ -177,6 +177,19 @@ test("the motion sweep looks for a row again after scrolling it into view, so a 
   }
 });
 
+test("the motion sweep hovers no row that is still moving when it would show that row's bar again", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["ShiftingRow"]);
+  for (const motion of ["normal", "reduced"]) {
+    const page = attempt("ShiftingRow", "exercise", motion);
+    // Row b's Act was found shown by row a; once pressed, only a hover of row b shows it again, and row b never stops
+    // changing size, so the sweep hovers nothing there: Act takes no key, and the sweep says what it missed.
+    const [act] = Object.entries(page.controls).filter(([name]) => name.includes("@b>") && name.includes("[fixture:act]")).map(([, counts]) => counts);
+    assert.ok(act?.click >= 1, JSON.stringify(page.controls));
+    assert.deepEqual(["Tab", "Enter", "Space"].filter((key) => act[key]), [], JSON.stringify(page.controls));
+    assert.ok(page.incomplete.some((entry) => /@b>.*\[fixture:act\].*gone before Tab$/.test(entry)), run.output);
+  }
+});
+
 test("the motion sweep's first look waits for the rows a page draws of its own accord after it mounts, and visits them all", { timeout: 300_000 }, async () => {
   const { attempt, output } = await sweptAlone("feel-reach-fixture/DrawsLate", "drawslate");
   // The list drew its 14 rows a frame at a time after it mounted: the first look holds all of them, so the sweep visits them

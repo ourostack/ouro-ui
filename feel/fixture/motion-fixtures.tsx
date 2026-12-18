@@ -269,6 +269,49 @@ function RecycledRows() {
   );
 }
 
+// Kept across fresh renders, as the page keeps it.
+const shiftingRow = { acted: false };
+/**
+ * Two rows of a long list, each a MessageList slot that draws no box, sharing one action bar that follows the pointer.
+ * Until the bar's Act is first pressed, row a's hover shows row b's bar, so the sweep finds row b's Act shown by row a; row
+ * b holds no control. Act's press hides the bar, and from then on row b changes its size every frame, on every render, so
+ * it never holds still: the bar shows in row b only on a hover of row b, which a sweep must not make on a row still moving.
+ */
+function ShiftingRow() {
+  const [acted, setActed] = useState(shiftingRow.acted);
+  const [active, setActive] = useState<string | null>(null);
+  const moving = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!acted) return;
+    let id = 0;
+    let wide = false;
+    const step = () => {
+      wide = !wide;
+      if (moving.current) moving.current.style.paddingBlock = wide ? "12px" : "8px";
+      id = requestAnimationFrame(step);
+    };
+    id = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(id);
+  }, [acted]);
+  return (
+    <div onPointerLeave={() => setActive(null)}>
+      {["a", "b"].map((id) => (
+        <div key={id} data-ouro-message-list-slot={id} style={{ display: "contents" }}>
+          <div ref={id === "b" ? moving : undefined} style={{ display: "flex", gap: 8, padding: 8, minHeight: 44 }}
+            onPointerOver={() => setActive(!acted && id === "a" ? "b" : id)}>
+            {id === "a" ? <button type="button">Row a</button> : <span>Row b</span>}
+            {active === id ? (
+              <span>
+                <button type="button" data-ouro-control="fixture" data-ouro-part="act" onClick={() => { shiftingRow.acted = true; setActed(true); setActive(null); }}>Act</button>
+              </span>
+            ) : null}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /** A control in plain sight that a layer covers: no pointer reaches it, and the sweep says so. */
 function Covered() {
   return (
@@ -2195,6 +2238,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/SharedBarRows": () => <SharedBarRows />,
   "feel-reach-fixture/SharedBarAmbiguous": () => <SharedBarRows ambiguous />,
   "feel-reach-fixture/RecycledRows": RecycledRows,
+  "feel-reach-fixture/ShiftingRow": ShiftingRow,
   "feel-reach-fixture/Dismissed": Dismissed,
   "feel-reach-fixture/Guarded": () => <Guarded covers={false} />,
   "feel-reach-fixture/GuardedCovered": () => <Guarded covers />,
