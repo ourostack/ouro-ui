@@ -147,6 +147,27 @@ test("the motion sweep does not credit a field's typing with what its replay typ
   }
 });
 
+test("the motion sweep points at and presses Ouro's tooltip content wrapper but sends it no key, and still keys a control at tabindex -1", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["TooltipContentKeys"]);
+  for (const motion of ["normal", "reduced"]) {
+    const page = attempt("TooltipContentKeys", "exercise", motion);
+    assert.deepEqual(page.incomplete, [], run.output);
+    const entries = Object.entries(page.controls);
+    // The wrapper, found by its own markup: hovered and pressed as any pointer target, with no key, and said why.
+    const wrapper = entries.filter(([name]) => !name.includes("[fixture:") && /div:0$/.test(name));
+    assert.equal(wrapper.length, 1, JSON.stringify(page.controls));
+    const [[wrapperName, wrapperCounts]] = wrapper;
+    assert.ok(wrapperCounts.hover >= 1 && wrapperCounts.click >= 1, JSON.stringify(page.controls));
+    assert.deepEqual(["Tab", "Enter", "Space"].filter((key) => wrapperCounts[key]), [], JSON.stringify(page.controls));
+    assert.ok((page.skipped ?? []).some((entry) => entry.startsWith(`${wrapperName}: `) && entry.includes("tooltip")), JSON.stringify(page.skipped));
+    // The same markup with a role of its own, and a plain button role, both at tabindex -1, take every key.
+    for (const part of ["roled", "plain"]) {
+      const [counts] = entries.filter(([name]) => name.includes(`[fixture:${part}]`)).map(([, value]) => value);
+      assert.ok(counts?.Tab >= 1 && counts?.Enter >= 1 && counts?.Space >= 1, JSON.stringify(page.controls));
+    }
+  }
+});
+
 test("the motion sweep's first look waits for the rows a page draws of its own accord after it mounts, and visits them all", { timeout: 300_000 }, async () => {
   const { attempt, output } = await sweptAlone("feel-reach-fixture/DrawsLate", "drawslate");
   // The list drew its 14 rows a frame at a time after it mounted: the first look holds all of them, so the sweep visits them
