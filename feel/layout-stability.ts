@@ -1668,7 +1668,6 @@ function createWatch(hooks: Hooks): LayoutWatch {
           return false;
         };
         const [layoutBefore, layoutAfter] = [was.layouts.get(element), is.layouts.get(element)];
-        ((window as any).__dbg ??= []).push([move.element, drawn(was), drawn(is), layoutBefore, layoutAfter, [...was.transforming].length, [...is.transforming].length]);
         if ((drawn(was) || drawn(is)) && layoutBefore !== undefined && layoutBefore === layoutAfter) continue;
       }
       const beforeBox = before.get(element)!;
