@@ -16,7 +16,8 @@ function HeldList({ holdMs, owedMs, never = false }: { holdMs: number; owedMs: n
       clearTimeout(second);
     };
   }, [holdMs, owedMs, never]);
-  const rows = phase === "hidden" ? [1, 2, 3] : [1, 2, 3, 4, 5];
+  // Each phase draws more rows, so a first look taken before the boot ended names fewer rows than the finished list has.
+  const rows = phase === "hidden" ? [1, 2, 3] : phase === "owed" ? [1, 2, 3, 4, 5] : [1, 2, 3, 4, 5, 6];
   return (
     <div data-ouro-scroll-owed={phase === "done" ? undefined : ""} style={{ height: 200, overflow: "auto" }}>
       <div data-ouro-message-list-content style={{ visibility: phase === "hidden" ? "hidden" : undefined }}>

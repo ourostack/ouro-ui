@@ -197,7 +197,7 @@ test("the motion sweep's first look waits for a list that holds its rows hidden,
     const held = attempt("HeldList", "exercise", motion);
     assert.deepEqual(held.incomplete, [], run.output);
     const rows = Object.entries(held.controls).filter(([name]) => name.includes("held-row") || /button:\d$/.test(name));
-    assert.equal(rows.length, 5, JSON.stringify(held.controls));
+    assert.equal(rows.length, 6, JSON.stringify(held.controls));
     assert.ok(rows.every(([, counts]) => counts.click >= 1), JSON.stringify(held.controls));
   }
 });
