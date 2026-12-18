@@ -1,1 +1,1 @@
-- Fixed: Combobox's single-value trigger keeps its end space while the clear button is mounted, including as it exits, and has none without one.
+- Fixed: [Combobox's single-value trigger keeps its end space while the clear button is mounted, including as it exits](registry/ouro/components/ouro/combobox/combobox.touch.test.tsx "verify:testExists(registry/ouro/components/ouro/combobox/combobox.touch.test.tsx::keeps a single value clear of its exiting action in %s)").
