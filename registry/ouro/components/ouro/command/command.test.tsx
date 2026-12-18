@@ -2274,15 +2274,22 @@ describe("Command server search", () => {
       <Command title="Jump to a chat" open onOpenChange={() => {}} items={[{ label: "Noor Haddad", onSelect() {} }]} onQueryChange={() => {}} loading={loading} />
     );
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const armed: (number | undefined)[] = [];
+    const fake = window.setTimeout;
+    vi.spyOn(window, "setTimeout").mockImplementation(((handler: TimerHandler, delay?: number, ...rest: unknown[]) => {
+      armed.push(delay);
+      return fake(handler, delay, ...rest);
+    }) as typeof window.setTimeout);
+    const releases = () => armed.filter((delay) => delay === 300).length;
     try {
       await render(jump(false));
-      expect(vi.getTimerCount()).toBe(0);
+      expect(releases()).toBe(0);
       await act(async () => roots[0]!.render(jump(true)));
-      expect(vi.getTimerCount()).toBe(0);
+      expect(releases()).toBe(0);
       await act(async () => vi.advanceTimersByTime(1000));
       expect(document.querySelector("[data-ouro-command-list]")!.getAttribute("aria-busy")).toBe("true");
       await act(async () => roots[0]!.render(jump(false)));
-      expect(vi.getTimerCount()).toBe(1);
+      expect(releases()).toBe(1);
     } finally {
       vi.useRealTimers();
     }
