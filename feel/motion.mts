@@ -489,6 +489,10 @@ for (const engine of engines) {
           const queued = new Set<string>();
           // Controls only a key revealed, with the steps that reveal them, left until every other path has had its turn.
           const keyedLater: { item: Target; steps: Step[] }[] = [];
+          // The ways back (a control, and the steps that reach it) that ended without it after a fresh render and the whole
+          // wait, in this exercise.
+          const failedWays = new Set<string>();
+          const wayTo = (target: string, ancestors: Step[]) => JSON.stringify([target, ancestors]);
           // The popups an Escape left open in this exercise.
           const escapeLeftOpen = new Set<string>();
           // Each control's catalogue (if any), so reset() can still match an Ouro part even when only one of its kind
@@ -584,6 +588,12 @@ for (const engine of engines) {
               let stuck = false;
               // A control the pointer reaches that takes no focus, or one only the keyboard reaches, is where it should be.
               if (reached(found) || found?.concealed || (focus && found?.reachable)) return found;
+              // One whose way back already ended without it, after a fresh render and the whole wait for it, is gone again.
+              if (focus && found?.absent && failedWays.has(wayTo(target, ancestors))) {
+                const note = `${target}: its way back ended without it once, after a fresh render and the whole wait, so that way was not replayed for its later keys`;
+                if (!(attempt.skipped ?? []).includes(note)) (attempt.skipped ??= []).push(note);
+                return found;
+              }
               // A key that opened a modal (a thumbnail's Enter opening its lightbox) hid the control behind it: close the
               // modal as a person would, with Escape, and reach the control again before its next key.
               if (focus && found?.absent && await call<boolean>(service, "hiddenByModal", target)) {
@@ -946,6 +956,9 @@ for (const engine of engines) {
               if (found?.absent && focus && opened) {
                 await call(service, "appears", target);
                 found = await call<Located | undefined>(service, "locate", target, focus, rest, opened);
+                // The way back ended without it, after the whole wait: the next key on it would replay the same way to the
+                // same end, so it is not replayed for that key.
+                if (found?.absent) failedWays.add(wayTo(target, ancestors));
               }
               // A control whose sibling index shifted on the fresh render because an unplayed sibling is absent (a chip
               // added at index 2 in the exercise that lands at index 1 on reset) is uniquely identified by its catalogue or
