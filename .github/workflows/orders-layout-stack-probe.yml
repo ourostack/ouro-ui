@@ -4,7 +4,7 @@ name: Orders layout stack probe
 # the trace is instrumented evidence, never gate timing. Runs on a push to its own probe branch; every job ends green.
 on:
   push:
-    branches: [probe/orders-layout-stack]
+    branches: [probe/orders-invalidation]
 permissions:
   contents: read
   packages: read
@@ -23,7 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        copy: [1, 2, 3]
+        copy: [1]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -37,6 +37,7 @@ jobs:
       - name: Trace
         continue-on-error: true
         run: |
+          set +e
           grep -m1 "model name" /proc/cpuinfo || true
           node site/scripts/ship-components.mts && node site/scripts/art.mts
           pnpm exec vite build --config site/vite.config.ts --sourcemap
@@ -45,10 +46,16 @@ jobs:
           pnpm site:preview --host 127.0.0.1 --port 4179 --strictPort > /tmp/preview.log 2>&1 &
           for i in $(seq 1 60); do curl -sf http://127.0.0.1:4179/ > /dev/null && break; sleep 1; done
           node scripts/probe-orders-layout-stack.mjs
+          code=$?
+          echo "probe exit code: $code" | tee -a "$GITHUB_STEP_SUMMARY"
+          exit 0
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: orders-layout-stack-${{ matrix.copy }}
-          path: orders-layout-stack.json
+          name: orders-invalidation-${{ matrix.copy }}
+          path: |
+            orders-invalidation.json
+            orders-invalidation-perpress.json
+            orders-invalidation-raw.json.gz
           if-no-files-found: ignore
           retention-days: 7
