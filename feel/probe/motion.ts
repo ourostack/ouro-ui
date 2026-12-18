@@ -82,6 +82,9 @@ interface Settle {
  */
 interface Frame { edges: number[]; across: number; down: number; ms: number; wait: number; release: boolean; span: number }
 
+/** The keys a keyboard finding names; every other key, typed text included, is reported only as keyboard input. */
+const navigationKeys = new Set(["Tab", "Enter", "Escape", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", "PageUp", "PageDown"]);
+
 /** Watches browser animations and, when requested, a drag target. */
 export function createMotionProbe(options: MotionOptions) {
   const details: MotionDetail[] = [];
@@ -95,6 +98,21 @@ export function createMotionProbe(options: MotionOptions) {
   // The control a key was pressed on: its colour or an icon turning in it acknowledges the key, and delays neither focus,
   // selection, text nor the action's result (MC-02), so only its other motion counts.
   let pressedKey: Element | null = null;
+  let keyName = "keyboard input";
+  // What a key moved focus to. MC-02 asks that focus, selection and text appear at once, so the measure judges those: the
+  // element focus moved to, a selection in what the key's control names, and the text field typed in. A pressed control's
+  // own crossfade, what it reveals and the overlays it opens are judged by the duration and interruption measures.
+  const focusedByKey = new Set<Element>();
+  const textEntry = 'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="searchbox"], [role="combobox"]';
+  const selection = '[aria-selected="true"], [data-highlighted], [aria-current]:not([aria-current="false"])';
+  // An overlay that takes focus itself (a sheet, a toast, a menu, a listbox, or a positioned popup, which Base UI marks with
+  // the side it opens on): its entrance is the overlay's own motion.
+  const overlay = '[role="dialog"], [role="alertdialog"], [role="listbox"], [role="menu"], [role="tooltip"], [popover], [data-side]';
+  // Controls that turned disabled or enabled since the last key: their dim or brighten is their state, not focus drawn late.
+  let toggledDisabled = new Set<Element>();
+  // The overlays already showing when the key went down, and not on their way out (Base UI marks a closing popup
+  // data-closed and data-ending-style): one of them moving as focus enters it is not its entrance.
+  let openBeforeKey = new WeakSet<Element>();
   // The elements a key moved focus to, each with the reads left in which its own move is not a settle's: focus a key moves
   // lands at once, as keyboard navigation should, in the read after the key or, paired with a scroll, the one after that.
   const keyedFocus = new Map<Element, number>();
@@ -372,6 +390,8 @@ export function createMotionProbe(options: MotionOptions) {
     for (const record of records) {
       if (record.type === "childList") {
         for (const node of record.addedNodes) if (node instanceof Element) appeared.push(node);
+      } else if (record.attributeName !== "data-ouro-settling") {
+        if (record.target instanceof Element) toggledDisabled.add(record.target);
       } else if (record.target instanceof Element && record.target.hasAttribute("data-ouro-settling")) watchSettle(record.target, false);
     }
   }) : undefined;
@@ -408,8 +428,11 @@ export function createMotionProbe(options: MotionOptions) {
       const allowed = new Set(["transform", "translate", "rotate", "scale", "opacity"]);
       const transition = typeof CSSTransition !== "undefined" ? animation instanceof CSSTransition : "transitionProperty" in animation;
       const color = /^(color|backgroundColor|border(?:Top|Right|Bottom|Left|BlockStart|BlockEnd|InlineStart|InlineEnd)?Color|outlineColor|textDecorationColor|fill|stroke)$/;
+      // A scale, translate or rotate at its identity value is the same as none: from one to the other nothing moves.
+      const identity: Record<string, RegExp> = { scale: /^1(?: 1){0,2}$/, translate: /^0(?:px)?(?: 0(?:px)?){0,2}$/, rotate: /^0(?:deg|rad|turn)?$/ };
+      const same = (key: string, value: unknown) => typeof value === "string" && identity[key]?.test(value.trim()) ? "none" : value;
       const changes = (key: string) => {
-        const values = keyframes.flatMap((keyframe) => key in keyframe ? [keyframe[key as keyof Keyframe]] : []);
+        const values = keyframes.flatMap((keyframe) => key in keyframe ? [same(key, keyframe[key as keyof Keyframe])] : []);
         return values.length < 2 || values.some((value) => value !== values[0]);
       };
       const custom = keys.filter((key) => key.startsWith("--") && changes(key));
@@ -500,7 +523,25 @@ export function createMotionProbe(options: MotionOptions) {
         // Nothing changes, or only the state wash, which shows hover, press or open and never focus or selection: no key waits on it.
         const acknowledges = moving.every((key) => key === "--ouro-state") || (!!pressedKey?.contains(el) &&
           (moving.every((key) => color.test(key)) || (el instanceof SVGElement && moving.every((key) => key === "rotate"))));
-        if (keyboard && !acknowledges && !(reduced && !reducedForbidden.length) && [...keyboardTargets].some((target) => target === el || target.contains(el))) add("motionKeyboard", el, `motion lasting ${duration}ms (animating ${keys.filter((key) => !metadata.has(key) && changes(key)).join(", ") || "no changing property"}) was observed on the keyboard target or its controlled element within two frames of keyboard input`);
+        const typedIn = pressedKey?.closest(textEntry);
+        const dims = toggledDisabled.has(el) && moving.every((key) => key === "opacity");
+        // A chart's marker that grows where it is, from a size already seen, as the arrows reach it: its place and its
+        // tooltip are there at once. A point that grows from nothing, or a selection outside a chart, is drawn late.
+        const scales = keyframes.map((keyframe) => {
+          const value = String(keyframe["scale" as keyof Keyframe] ?? "none");
+          const parts = value === "none" ? [1, 1] : value.split(/\s+/).map((part) => Number.parseFloat(part));
+          return parts.length === 1 ? [parts[0]!, parts[0]!] : parts;
+        });
+        const area = (parts: number[]) => parts[0]! * parts[1]!;
+        const pointGrows = el instanceof SVGElement && !!el.closest('[data-ouro="chart"]') && moving.every((key) => key === "scale") &&
+          scales.every((parts) => parts.every((part) => part > 0)) && area(scales.at(-1)!) > area(scales[0]!);
+        // The entrance of an overlay this key opened (it fades, slides or scales in) is the overlay's motion; anything else on
+        // it, such as an outline as focus reaches it, and any motion of one already open, is focus drawn late.
+        const entrance = el.matches(overlay) && !openBeforeKey.has(el) && moving.every((key) => ["opacity", "transform", "translate", "scale", "rotate"].includes(key));
+        const delays = focusedByKey.has(el) && !entrance && !dims ? `the element focus moved to${el.matches(overlay) ? ", an overlay open before the key" : ""}`
+          : typedIn?.contains(el) ? "the text being typed"
+          : el.matches(selection) && !pointGrows && [...keyboardTargets].some((target) => target.contains(el)) ? "a selection the key moved" : undefined;
+        if (keyboard && delays && !acknowledges && !(reduced && !reducedForbidden.length)) add("motionKeyboard", el, `motion lasting ${duration}ms (animating ${moving.join(", ")}) on ${delays}, within two frames of ${keyName}`);
       }
     }
   };
@@ -519,6 +560,11 @@ export function createMotionProbe(options: MotionOptions) {
     keyboard = true;
     keyboardTargets.clear();
     pressedKey = event.target instanceof Element ? event.target : null;
+    // Only a navigation key is named in a finding; anything else, typed text above all, is "keyboard input".
+    keyName = event.key === " " ? "the Space key" : navigationKeys.has(event.key) ? `the ${event.key} key` : "keyboard input";
+    focusedByKey.clear();
+    toggledDisabled = new Set();
+    openBeforeKey = new WeakSet([...document.querySelectorAll(overlay)].filter((open) => open.getClientRects().length > 0 && !open.matches("[data-closed], [data-ending-style]")));
     if (event.target instanceof Element) {
       keyboardTargets.add(event.target);
       for (const id of (event.target.getAttribute("aria-controls") ?? "").split(/\s+/)) {
@@ -534,6 +580,7 @@ export function createMotionProbe(options: MotionOptions) {
   const focus = (event: FocusEvent) => {
     if (keyboard && event.target instanceof Element) {
       keyboardTargets.add(event.target);
+      focusedByKey.add(event.target);
       keyedFocus.set(event.target, 2);
     }
   };
@@ -631,7 +678,7 @@ export function createMotionProbe(options: MotionOptions) {
   document.addEventListener("click", click, true);
   document.addEventListener("animationstart", scan, true);
   document.addEventListener("transitionrun", scan, true);
-  marks?.observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-ouro-settling"] });
+  marks?.observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-ouro-settling", "disabled", "aria-disabled", "data-ouro-off"] });
   if (supportsAnimations) frame = requestAnimationFrame(tick);
   return {
     // The sweep is about to move the page itself, to reach its next control: each settle under way is cut short there, as a
