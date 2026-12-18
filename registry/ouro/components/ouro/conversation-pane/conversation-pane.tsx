@@ -187,7 +187,7 @@ export function ConversationPane({
         </div>
       </ScrollArea>
       <MessageList {...messageList} label={label} chrome="inline" className="flex-1">{children}</MessageList>
-      <ScrollArea label={composerLabel} contain data-slot="conversation-pane-composer" className="max-h-[30%] shrink-0">
+      <ScrollArea label={composerLabel} contain data-slot="conversation-pane-composer" className="shrink-0" style={{ maxHeight: "30%" }}>
         {composer}
       </ScrollArea>
     </div>
