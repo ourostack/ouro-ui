@@ -108,6 +108,24 @@ describe("AgentChange", () => {
     }
   });
 
+  it("does not flash a finished highlight again when the device starts reducing motion", async () => {
+    const view = await render(<Pane />);
+    view.host.style.setProperty("--ouro-duration-fast", "750ms");
+    const target = row("Text size");
+    await expect.poll(() => target.hasAttribute("data-faded")).toBe(true);
+    await expect.poll(() => target.getAnimations().length).toBe(0);
+    const clear = getComputedStyle(target).backgroundColor;
+    await commands.emulateMedia({ reducedMotion: "reduce" });
+    try {
+      await expect.poll(() => parseDuration(getComputedStyle(target).transitionDuration)).toBe(750);
+      expect(target.getAnimations()).toHaveLength(0);
+      expect(getComputedStyle(target).backgroundColor).toBe(clear);
+      expect(field("Text size").value).toBe("large");
+    } finally {
+      await commands.emulateMedia({ reducedMotion: "no-preference" });
+    }
+  });
+
   it("scrolls a changed setting into view without moving focus", async () => {
     await render(scroller(<Pane before={spacer} />));
     const scrolled = document.querySelector<HTMLElement>("[data-testid=scroller]")!;
