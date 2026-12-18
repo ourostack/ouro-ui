@@ -1120,7 +1120,9 @@ for (const engine of engines) {
                       count("typing", target.target);
                       await paint(page);
                       // A control the text revealed is visited through typing on this field, as one a key revealed is.
-                      for (const item of await look()) if (!beforeKeys.has(item.target) && !item.undrawn && !item.catalogue && !shapesBeforeKeys.has(shape(item.target)) && !keyRevealed.has(item.target)) typeRevealed.set(item.target, item);
+                      // A control is new to this field's text unless the sweep already visited its kind (a row of a list).
+                      const metTyped = new Set(catalogues.values());
+                      for (const item of await look()) if (!beforeKeys.has(item.target) && !item.undrawn && !(item.catalogue !== undefined && metTyped.has(item.catalogue)) && !shapesBeforeKeys.has(shape(item.target)) && !keyRevealed.has(item.target)) typeRevealed.set(item.target, item);
                     } else attempt.incomplete.push(`${target.target}: takes focus but did not for typing`);
                   }
                   // Rows the control's keys drew after its presses' look into a list they also moved (a find field's Enter
