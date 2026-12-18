@@ -572,7 +572,13 @@ function useEasedGrowth(frameRef: RefObject<HTMLDivElement | null>, rich: boolea
     };
     const ended = (event: TransitionEvent) => {
       // Stryker disable next-line ConditionalExpression,LogicalOperator: no part inside the frame transitions its height, so only the frame's own ending reaches here with that name.
-      if (event.target === frame && event.propertyName === "height") settle();
+      if (event.target !== frame || event.propertyName !== "height") return;
+      // The easing has finished, and it ends finished: Chromium before 160 lets a finished transition go only in a style update
+      // that still lists it, and cancels it in one that doesn't (chromium/chromium@4ed5c80ec4ad). So the frame shows
+      // its whole box again and reads its style while its height and transition are still set, and only then lets go of those.
+      frame.style.overflow = "";
+      void getComputedStyle(frame).overflow;
+      settle();
     };
     const ease = (height: number, width: number) => {
       // A change of width alone is kept for the height change it brings, which a measured box (WebKit's) reports a pass later.
