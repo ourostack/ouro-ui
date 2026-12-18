@@ -299,17 +299,18 @@ test("text nudges: a heading a state change nudges by under a line is a finding,
   }
 });
 
-test("pending animations: a box that jumps on a frame whose animations are still pending at progress 0 is a finding, and a stationary pending animation, a pending one that starts part-way or a running one is not, in Chromium and WebKit", async () => {
+test("pending animations: a box that jumps on a frame whose animations are still pending before their first tick is a finding, and a stationary pending animation, a pending one with progress already (a reversal, a negative delay) or a running one is not, in Chromium and WebKit", async () => {
   const html = '<div id="anim" style="width:100px;height:20px"></div><div id="wrap"><div id="jumper" style="height:20px">Row</div><p style="margin:0">After</p></div>';
   for (const engine of [chromium, webkit]) {
     const browser = await launchBrowser(engine);
     try {
       const tab = await browser.newPage({ viewport: { width: 600, height: 400 } });
       for (const [label, state, jumps, expected] of [
-        ["pending at progress 0 while a box jumps", { pending: true, currentTime: 0 }, true, true],
-        ["pending at progress 0 and nothing moves", { pending: true, currentTime: 0 }, false, false],
-        ["pending but starting part-way (a reversal) while a box jumps", { pending: true, currentTime: 60 }, true, false],
-        ["running while a box jumps", { pending: false, currentTime: 60 }, true, false],
+        ["pending at progress 0 while a box jumps", { pending: true, progress: 0 }, true, true],
+        ["pending at progress 0 and nothing moves", { pending: true, progress: 0 }, false, false],
+        ["pending but starting part-way (a reversal) while a box jumps", { pending: true, progress: 0.5 }, true, false],
+        ["pending with a negative delay, so progress is above zero at currentTime 0", { pending: true, progress: 0.3 }, true, false],
+        ["running while a box jumps", { pending: false, progress: 0.5 }, true, false],
       ]) {
         const result = await watchScript(
           tab,
@@ -318,13 +319,15 @@ test("pending animations: a box that jumps on a frame whose animations are still
           const target = document.getElementById("anim");
           const fake = new Animation(new KeyframeEffect(target, [{ width: "100px" }, { width: "120px" }], 100000), document.timeline);
           const state = ${JSON.stringify(state)};
-          Object.defineProperties(fake, { pending: { get: () => state.pending }, playState: { get: () => "running" }, currentTime: { get: () => state.currentTime } });
+          Object.defineProperties(fake, { pending: { get: () => state.pending }, playState: { get: () => "running" } });
+          const timing = fake.effect.getComputedTiming.bind(fake.effect);
+          fake.effect.getComputedTiming = () => ({ ...timing(), progress: state.progress });
           document.getAnimations = () => [fake];
           ${jumps ? 'document.getElementById("jumper").style.marginTop = "30px";' : ""}
           await frames(3);`,
         );
         const name = `${engine.name()} ${label}`;
-        const excused = state.currentTime > 0;
+        const excused = state.progress > 0;
         assert.equal(result.unmeasured?.panelToggleGeometryJumps !== undefined, excused, `${name} ${JSON.stringify(result.unmeasured)}`);
         const found = result.details.filter((d) => d.measure === "panelToggleGeometryJumps");
         assert.equal(found.length > 0, expected, `${name} ${JSON.stringify(found)}`);
