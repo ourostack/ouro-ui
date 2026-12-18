@@ -3004,6 +3004,39 @@ describe("Message actions", () => {
     }
   });
 
+  it("keeps the last chosen Tab stop through every action being hidden and shown again", async () => {
+    const style = document.createElement("style");
+    document.head.append(style);
+    try {
+      const { host } = await render(
+        <MessageActionBar
+          row={document.createElement("div")}
+          actions={[
+            { key: "like", label: "Like", icon: "+", onClick: () => {} },
+            { key: "reply", label: "Reply", icon: "-", onClick: () => {} },
+          ]}
+          label="Actions"
+          menuLabel="More"
+          start={false}
+          post={false}
+        />,
+      );
+      const buttons = () => [...host.querySelectorAll<HTMLElement>("[data-ouro-message-action]")];
+      const stops = () => buttons().filter((button) => getComputedStyle(button).display !== "none" && button.tabIndex === 0).map((button) => button.getAttribute("data-ouro-message-action"));
+      await expect.poll(stops).toEqual(["like"]);
+      await act(async () => buttons()[1]!.focus());
+      await expect.poll(stops).toEqual(["reply"]);
+      style.textContent = "[data-ouro-message-action] { display: none; }";
+      await expect.poll(() => buttons().every((button) => getComputedStyle(button).display === "none")).toBe(true);
+      // The observer reports before the next paint: let it see the empty bar.
+      for (let frame = 0; frame < 3; frame++) await new Promise((resolve) => requestAnimationFrame(resolve));
+      style.textContent = "";
+      await expect.poll(stops).toEqual(["reply"]);
+    } finally {
+      style.remove();
+    }
+  });
+
   it("shows each action's shortcut in its tooltip and under its reaction in the menu, and gives it to screen readers", async () => {
     const { message } = await render(
       <Message
