@@ -171,4 +171,14 @@ describe("ReactionBar glide", () => {
     await act(async () => root!.render(<ReactionBar catalogue={catalogue} reactions={[{ key: "party", count: 1, mine: false }]} ref={object} />));
     expect(object.current).toBe(host.querySelector('[data-ouro="reaction-bar"]'));
   });
+
+  it("runs a function ref's own cleanup when the bar unmounts", async () => {
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    const log: string[] = [];
+    await act(async () => root!.render(<ReactionBar catalogue={catalogue} reactions={[{ key: "party", count: 1, mine: false }]} ref={() => () => void log.push("cleanup")} />));
+    await act(async () => root!.render(null));
+    expect(log).toEqual(["cleanup"]);
+  });
 });

@@ -347,8 +347,14 @@ export function ReactionBar(props: ReactionBarProps): JSX.Element | null {
       {...rest}
       ref={(node) => {
         bar.current = node;
-        if (typeof ref === "function") ref(node);
-        else if (ref) (ref as { current: HTMLDivElement | null }).current = node;
+        const cleanup = typeof ref === "function" ? ref(node) : undefined;
+        if (ref && typeof ref !== "function") (ref as { current: HTMLDivElement | null }).current = node;
+        return () => {
+          bar.current = null;
+          if (typeof cleanup === "function") cleanup();
+          else if (typeof ref === "function") ref(null);
+          else if (ref) (ref as { current: HTMLDivElement | null }).current = null;
+        };
       }}
       role="group"
       aria-label={label}
