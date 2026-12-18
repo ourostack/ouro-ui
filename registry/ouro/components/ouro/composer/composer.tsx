@@ -499,7 +499,7 @@ const frameClass =
   "data-[ouro-moving]:[margin-block-start:calc(var(--ouro-composer-margin)-var(--ouro-composer-inset))] " +
   "data-[ouro-moving=grow]:motion-safe:animate-[ouro-composer-reveal_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both] " +
   "data-[ouro-moving=shrink]:motion-safe:animate-[ouro-composer-conceal_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both] " +
-  // The content eases with the clip on a translate of its own (contentShifts), which what it carries past the foot is cut at.
+  // While it moves, the content rides a translate of its own (contentShifts), and what that carries past the foot is cut there.
   "motion-safe:data-[ouro-moving]:overflow-clip";
 
 // The thumb that shows the text scrolls: thin, in the muted foreground the browser's own scrollbar takes in ScrollArea,
@@ -812,9 +812,8 @@ const shiftOf = (element: HTMLElement) => parseFloat(getComputedStyle(element).t
 
 /**
  * Starts the content's own easing for a move, held at its start like the clip's: the frame's children go from `body[0]` to
- * `body[1]` px down, and the buttons inside the body from `inside[0]` to `inside[1]` more, on the move's
- * duration and curve, so they keep in step with the clip's edge. A translate lays nothing out. Returns what it moves, and
- * the easings, paused.
+ * `body[1]` px down, and the buttons inside the body from `inside[0]` to `inside[1]` more, on the move's duration and curve,
+ * so they keep in step with the clip's edge. A translate lays nothing out. Returns what it moves, and the easings, paused.
  */
 function contentShifts(frame: HTMLElement, buttons: HTMLElement, body: readonly [number, number], inside: readonly [number, number]): { moved: HTMLElement[]; easings: Animation[] } {
   const shifts = new Map<HTMLElement, readonly [number, number]>();
