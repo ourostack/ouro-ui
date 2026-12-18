@@ -765,6 +765,87 @@ test("Feel motion judges a key's motion on focus, selection and text only, and l
   } finally { await page.close(); }
 });
 
+test("Feel motion leaves a hover's colour on the focused element to the hover, but never a late focus ring, nor once the pointer left or lifted", async () => {
+  const page = await pageWithProbe();
+  try {
+    await page.evaluate(() => {
+      const el = document.querySelector("#item");
+      el.innerHTML = '<button id="trigger" style="width: 40px; height: 40px; border: 1px solid">Pick</button><div id="list" tabindex="-1"></div>';
+    });
+    // The pointer rests where a popup closed: over the trigger focus comes back to.
+    const box = await page.locator("#trigger").boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    const results = await page.evaluate(async () => {
+      const trigger = document.querySelector("#trigger");
+      const run = async (keyframes) => {
+        ouroFeel.watchMotion({ case: "hovered" });
+        document.querySelector("#list").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+        trigger.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+        const animation = trigger.animate(keyframes, { duration: 150 });
+        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+        const result = ouroFeel.stopMotion(true);
+        animation.cancel();
+        return result.measures.motionKeyboard;
+      };
+      return {
+        border: await run([{ borderColor: "gray" }, { borderColor: "blue" }]),
+        ring: await run([{ outlineColor: "transparent" }, { outlineColor: "blue" }]),
+        moves: await run([{ translate: "0 0" }, { translate: "4px 0" }]),
+      };
+    });
+    // With the pointer elsewhere, the same colour is focus drawn late.
+    await page.mouse.move(300, 300);
+    const away = await page.evaluate(async () => {
+      const trigger = document.querySelector("#trigger");
+      ouroFeel.watchMotion({ case: "away" });
+      document.querySelector("#list").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      trigger.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+      const animation = trigger.animate([{ borderColor: "gray" }, { borderColor: "blue" }], { duration: 150 });
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      const result = ouroFeel.stopMotion(true);
+      animation.cancel();
+      return result.measures.motionKeyboard;
+    });
+    // A pointer that left the page, or a finger that lifted, hovers nothing: where it last was is forgotten.
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    const gone = await page.evaluate(async ({ x, y }) => {
+      const trigger = document.querySelector("#trigger");
+      const run = async (leave) => {
+        leave();
+        ouroFeel.watchMotion({ case: "gone" });
+        document.querySelector("#list").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+        trigger.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+        const animation = trigger.animate([{ borderColor: "gray" }, { borderColor: "blue" }], { duration: 150 });
+        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+        const result = ouroFeel.stopMotion(true);
+        animation.cancel();
+        return result.measures.motionKeyboard;
+      };
+      const at = { clientX: x, clientY: y, bubbles: true };
+      return {
+        leftPage: await run(() => trigger.dispatchEvent(new PointerEvent("pointerout", { ...at, relatedTarget: null }))),
+        stillIn: await run(() => {
+          trigger.dispatchEvent(new PointerEvent("pointermove", at));
+          trigger.dispatchEvent(new PointerEvent("pointerout", { ...at, relatedTarget: document.body }));
+        }),
+        touchEnded: await run(() => {
+          trigger.dispatchEvent(new PointerEvent("pointerdown", { ...at, pointerType: "touch" }));
+          trigger.dispatchEvent(new PointerEvent("pointerup", { ...at, pointerType: "touch" }));
+        }),
+        touchCancelled: await run(() => {
+          trigger.dispatchEvent(new PointerEvent("pointerdown", { ...at, pointerType: "touch" }));
+          trigger.dispatchEvent(new PointerEvent("pointercancel", { ...at, pointerType: "touch" }));
+        }),
+        mouseUp: await run(() => {
+          trigger.dispatchEvent(new PointerEvent("pointerdown", { ...at, pointerType: "mouse" }));
+          trigger.dispatchEvent(new PointerEvent("pointerup", { ...at, pointerType: "mouse" }));
+        }),
+      };
+    }, { x: box.x + box.width / 2, y: box.y + box.height / 2 });
+    assert.deepEqual({ ...results, away, ...gone }, { border: 0, ring: 1, moves: 1, away: 1, leftPage: 1, stillIn: 0, touchEnded: 1, touchCancelled: 1, mouseUp: 0 });
+  } finally { await page.close(); }
+});
+
 test("Feel motion lets a reduced-motion fade follow keyboard input but still counts a reduced transform", async () => {
   const page = await pageWithProbe();
   try {
