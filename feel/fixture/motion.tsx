@@ -1121,7 +1121,10 @@ const calls = {
       const point = reachablePoint(box);
       if (point) return point;
     }
-    return { missing: `row ${key} is not reachable by pointer` };
+    const box0 = drawn[0]!.getBoundingClientRect();
+    const hit0 = document.elementFromPoint(box0.x + box0.width / 2, box0.y + box0.height / 2);
+    const hitDesc = hit0 ? `${hit0.tagName.toLowerCase()}[role=${hit0.getAttribute("role")}][ouro=${hit0.closest("[data-ouro]")?.getAttribute("data-ouro")}][inert=${hit0.hasAttribute("data-base-ui-inert")}][popup=${!!hit0.closest("[role=menu],[role=dialog],[data-open]")}]` : "none";
+    return { missing: `row ${key} is not reachable by pointer; box ${Math.round(box0.x)},${Math.round(box0.y)},${Math.round(box0.width)}x${Math.round(box0.height)} vis=${drawn[0]!.checkVisibility()} viewport ${innerWidth}x${innerHeight}; center hits ${hitDesc}` };
   },
   /** Waits up to `REST_MS` for a control to be in the page under its name (one a hover shows after a moment). */
   async appears(target: string) {
