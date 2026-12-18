@@ -157,6 +157,7 @@ test("the motion sweep waits for the tooltip a Tab's keyboard focus shows on its
     // neither credited to the key nor pressed.
     const stray = row("FocusTipStray");
     assert.deepEqual(Object.keys(stray.controls).filter((name) => name.startsWith("div{}")), [], JSON.stringify(stray.controls));
+    assert.ok(!stray.incomplete.some((entry) => /^div\{\}\S*: (not reachable|gone before|unjudged)/.test(entry)), JSON.stringify(stray.incomplete));
     assert.ok(stray.incomplete.some((entry) => /and its tooltip div\{\}:\d+\S* is not named for it$/.test(entry)), JSON.stringify(stray.incomplete));
     // On a fresh render the trigger is another: the exercise says so, and that trigger's tooltip is not visited in its place.
     const changed = row("FocusTipChanged");
