@@ -498,7 +498,13 @@ const frameClass =
   // hidden part, so what sits around it moves with the visible edge rather than in one frame.
   "data-[ouro-moving]:[margin-block-start:calc(var(--ouro-composer-margin)-var(--ouro-composer-inset))] " +
   "data-[ouro-moving=grow]:motion-safe:animate-[ouro-composer-reveal_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both] " +
-  "data-[ouro-moving=shrink]:motion-safe:animate-[ouro-composer-conceal_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both] data-[ouro-moving=shrink]:justify-end";
+  "data-[ouro-moving=shrink]:motion-safe:animate-[ouro-composer-conceal_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both] " +
+  // The content follows the clip as the move sets it (--ouro-composer-follow and --ouro-composer-offset), so it starts where it
+  // was drawn and ends where it rests: a translate, which lays nothing out, on each child, which takes the frame's inset
+  // (a registered property that does not inherit) by name. What it carries past the foot is cut there.
+  "motion-safe:data-[ouro-moving]:overflow-clip " +
+  "motion-safe:data-[ouro-moving]:[&>:not([data-ouro-part=resize-edge])]:[--ouro-composer-inset:inherit] " +
+  "motion-safe:data-[ouro-moving]:[&>:not([data-ouro-part=resize-edge])]:[translate:0_calc(var(--ouro-composer-inset)*var(--ouro-composer-follow,0)_+_var(--ouro-composer-offset,0px))]";
 
 // The thumb that shows the text scrolls: thin, in the muted foreground the browser's own scrollbar takes in ScrollArea,
 // a hair in from the text's inline end, and solid in forced colors. An empty span, it is 4px wide from its padding alone,
@@ -1403,8 +1409,10 @@ export function Composer(props: ComposerProps): JSX.Element {
   // The frame, and its height after the last render, from which it grows or shrinks when the box expands or collapses.
   const frameRef = useRef<HTMLDivElement | null>(null);
   const ringRef = useRef<HTMLSpanElement | null>(null);
-  const height = useRef<{ expanded: boolean; px: number } | null>(null);
-  const move = useRef<{ end: (duringEffect?: boolean) => void; full: number } | null>(null);
+  // With the height, the top of the text's row (the body) in the frame, which a move keeps where it was drawn.
+  const height = useRef<{ expanded: boolean; px: number; top: number } | null>(null);
+  // A running move: the body's top in the layout it holds, and how far its content is moved for the clip's inset (`follow` times it, plus `offset`).
+  const move = useRef<{ end: (duringEffect?: boolean) => void; full: number; top: number; follow: number; offset: number } | null>(null);
   // A collapse keeps the toolbar on screen while it fades out; the render that collapses sets this.
   const [wasExpanded, setWasExpanded] = useState(expanded);
   const [leaving, setLeaving] = useState(false);
@@ -1642,6 +1650,7 @@ export function Composer(props: ComposerProps): JSX.Element {
   const setExpanded = (next: boolean) => {
     if (!move.current && height.current?.expanded === expanded && Number.isFinite(height.current.px)) {
       height.current.px = frameRef.current!.offsetHeight;
+      height.current.top = bodyRef.current!.offsetTop;
     }
     setOwnExpanded(next);
     onExpandedChange?.(next);
@@ -1696,10 +1705,12 @@ export function Composer(props: ComposerProps): JSX.Element {
     if (running && height.current?.expanded === expanded) return;
     // Let the browser take the initial layout in its own frame, without forcing it in the commit.
     if (height.current === null) {
-      const first = { expanded, px: Number.NaN };
+      const first = { expanded, px: Number.NaN, top: Number.NaN };
       height.current = first;
       requestAnimationFrame(() => {
-        if (height.current === first) first.px = frame.offsetHeight;
+        if (height.current !== first) return;
+        first.px = frame.offsetHeight;
+        first.top = bodyRef.current!.offsetTop;
       });
       return;
     }
@@ -1710,22 +1721,28 @@ export function Composer(props: ComposerProps): JSX.Element {
     if (!running && height.current.expanded === expanded) {
       const settled = height.current;
       requestAnimationFrame(() => {
-        if (height.current === settled) settled.px = frame.offsetHeight;
+        if (height.current !== settled) return;
+        settled.px = frame.offsetHeight;
+        settled.top = bodyRef.current!.offsetTop;
       });
       return;
     }
     // Only an expand or collapse gets here, which measures the box at its natural height, so a line's easing still running stops first.
     growthRef.current!.stop();
-    const shown = running ? running.full - clipTop(frame) : frame.offsetHeight;
+    const inset = running ? clipTop(frame) : 0;
+    const shown = running ? running.full - inset : frame.offsetHeight;
     running?.end(true);
     const toolbarElement = frame.querySelector<HTMLElement>("[data-ouro-composer-toolbar]");
     // Stryker disable next-line ConditionalExpression,LogicalOperator,StringLiteral: the hidden toolbar only changes the short height by the toolbar row, which the sampled browser tests cover but a mutant run cannot tell from the long one.
     if (toolbarElement && leaving) toolbarElement.style.display = "none";
     const px = frame.offsetHeight;
+    // Where the body rests once the move is over, read in the same layout as the height.
+    const body = bodyRef.current!;
+    const rest = body.offsetTop;
     // Stryker disable next-line ConditionalExpression,StringLiteral: showing the toolbar again is undone by the next render's own style, so a test reads the same box.
     if (toolbarElement) toolbarElement.style.display = "";
     const before = height.current;
-    height.current = { expanded, px };
+    height.current = { expanded, px, top: rest };
     if (Number.isNaN(before.px)) return;
     const reduced = matchMedia(reducedQuery).matches;
     if (reduced && !expanded) return;
@@ -1736,8 +1753,10 @@ export function Composer(props: ComposerProps): JSX.Element {
     // Stryker disable next-line ArrayDeclaration,ArrowFunction,ConditionalExpression: the elements only hold the animations' paused state for two frames, which a test cannot sample.
     const elements = [frame, ring, toolbarElement].filter((element) => element !== null);
     const full = expanded ? px : Math.max(from, px);
+    const gap = Math.abs(px - from);
+    let [top, follow, offset] = [rest, 0, 0];
     if (!expanded) frame.style.minHeight = `${full}px`;
-    frame.style.setProperty("--ouro-composer-gap", `${Math.abs(px - from)}px`);
+    frame.style.setProperty("--ouro-composer-gap", `${gap}px`);
     frame.style.setProperty("--ouro-composer-margin", getComputedStyle(frame).marginBlockStart);
     if (!reduced) {
       ring.style.setProperty("--ouro-composer-gap", `${Math.abs(px - from)}px`);
@@ -1747,7 +1766,18 @@ export function Composer(props: ComposerProps): JSX.Element {
       frame.style.clipPath = moveClip(frame);
       frame.style.transition = "none";
       ring.style.setProperty("--ouro-composer-full", `${full}px`);
-      ring.style.bottom = `${(frame.offsetParent as HTMLElement).getBoundingClientRect().bottom - frame.getBoundingClientRect().bottom}px`;
+      const foot = (frame.offsetParent as HTMLElement).getBoundingClientRect().bottom - frame.getBoundingClientRect().bottom;
+      // The content keeps its place on screen: the body starts where it was drawn and ends where it rests, both measured from
+      // the clip's top edge, and between them follows that edge's inset in step. Read in the layout the foot was just read from.
+      top = body.offsetTop;
+      const [startInset, endInset] = expanded ? [gap, 0] : [0, gap];
+      const was = running ? running.top - inset + running.follow * inset + running.offset : before.top;
+      const [startShift, endShift] = [was - top + startInset, rest - top + endInset];
+      follow = gap > 0 ? (startShift - endShift) / (startInset - endInset) : 0;
+      offset = endShift - follow * endInset;
+      frame.style.setProperty("--ouro-composer-follow", `${follow}`);
+      frame.style.setProperty("--ouro-composer-offset", `${offset}px`);
+      ring.style.bottom = `${foot}px`;
       ring.style.border = `${style.borderTopWidth} ${style.borderTopStyle} ${style.borderTopColor}`;
       ring.style.borderRadius = style.borderRadius;
       ring.style.setProperty("corner-shape", style.getPropertyValue("corner-shape"));
@@ -1794,13 +1824,15 @@ export function Composer(props: ComposerProps): JSX.Element {
       frame.style.transition = "";
       frame.style.removeProperty("--ouro-composer-gap");
       frame.style.removeProperty("--ouro-composer-margin");
+      frame.style.removeProperty("--ouro-composer-follow");
+      frame.style.removeProperty("--ouro-composer-offset");
       // Stryker disable next-line StringLiteral: clearing the paused state or writing any other value plays the animation the same.
       for (const element of elements) element.style.animationPlayState = "";
       ring.removeAttribute("style");
       move.current = null;
       finish();
     };
-    move.current = { end, full };
+    move.current = { end, full, top, follow, offset };
     // The animations wait two frames, so the commit's own work does not eat their first ones.
     frames = requestAnimationFrame(() => {
       frames = requestAnimationFrame(() => {
