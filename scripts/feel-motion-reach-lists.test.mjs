@@ -152,9 +152,16 @@ test("the motion sweep opens and closes again only what opens a menu, and only h
   for (const motion of ["normal", "reduced"]) {
     const frequent = attempt("MenuOpeners", "frequent", motion);
     const named = (part) => Object.entries(frequent.controls ?? {}).filter(([name]) => name.includes(`[menu:${part}]`));
-    // The bar trigger opens and closes its real menu with every repeated press.
-    const [[, trigger]] = named("bar-trigger");
+    // The bar trigger opens and closes its real menu with every repeated press: each press lands and flips the state it
+    // says, so no press is said to have opened or closed nothing.
+    const [[triggerName, trigger]] = named("bar-trigger");
     assert.equal(trigger.menu, 4, JSON.stringify(frequent.controls));
+    const nothing = (name) => (frequent.skipped ?? []).filter((entry) => entry.startsWith(`${name}: its menu press `) && entry.endsWith("so it opened or closed nothing"));
+    assert.deepEqual(nothing(triggerName), [], JSON.stringify(frequent.skipped));
+    // A button that says it opens a menu and never does: its presses land, and each is said to have opened or closed nothing.
+    const [[stuckName, stuck]] = Object.entries(frequent.controls ?? {}).filter(([name]) => name.includes("[fixture:stuck]"));
+    assert.equal(stuck.menu, 4, JSON.stringify(frequent.controls));
+    assert.equal(nothing(stuckName).length, 4, JSON.stringify(frequent.skipped));
     // The items and the checkbox item are hovered again, twice, and never pressed as openers, so none goes missing.
     for (const part of ["item", "checkbox-item"]) {
       const items = named(part);
