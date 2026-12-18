@@ -2230,26 +2230,26 @@ function OwnedPanels() {
 }
 
 /**
- * A stand-in for Tooltip's trigger that shows its tooltip a few frames after keyboard focus, as a page's first tooltip does
- * while its popup's code loads, and hides it as focus leaves. `menu` gives it a menu, open at first, that keeps the
- * tooltip shut while it is open, as Tooltip does; `hop` hands focus straight on to the next button.
+ * A stand-in for Tooltip's trigger on a control disabled with a reason, as Send is with nothing to send, that shows its
+ * tooltip a few frames after keyboard focus, as a page's first tooltip does while its popup's code loads, and hides it as
+ * focus leaves. `menu` gives it an open menu, which keeps the tooltip shut, as Tooltip does; `hop` hands focus straight on
+ * to the next button.
  */
 function LateTip({ label, menu = false, hop = false }: { label: string; menu?: boolean; hop?: boolean }) {
   const [shown, setShown] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(menu);
   const frames = useRef(0);
   return (
     <>
       <button
         type="button"
+        aria-disabled="true"
         data-base-ui-tooltip-trigger=""
         {...(shown ? { "data-popup-open": "" } : {})}
-        {...(menu ? { "aria-haspopup": "menu" as const, "aria-expanded": menuOpen } : {})}
-        onClick={() => menu && setMenuOpen((open) => !open)}
+        {...(menu ? { "aria-haspopup": "menu" as const, "aria-expanded": true } : {})}
         onFocus={(event) => {
           const trigger = event.currentTarget;
           if (hop) (trigger.nextElementSibling as HTMLElement | null)?.focus();
-          if (!trigger.matches(":focus-visible") || (menu && menuOpen)) return;
+          if (!trigger.matches(":focus-visible") || menu) return;
           let left = 6;
           const step = () => {
             if (document.activeElement !== trigger) return;
@@ -2266,7 +2266,7 @@ function LateTip({ label, menu = false, hop = false }: { label: string; menu?: b
         {label}
       </button>
       {hop && <button type="button">Landing</button>}
-      {menu && menuOpen && <div role="menu"><button type="button" role="menuitem" onClick={() => setMenuOpen(false)}>Item</button></div>}
+      {menu && <div role="menu"><button type="button" role="menuitem">Item</button></div>}
       {shown && createPortal(
         <div data-ouro="tooltip" data-slot="tooltip-content" tabIndex={-1} style={{ position: "fixed", left: 48, top: 160, padding: 8, background: "var(--popover)" }}>
           {`${label} tip`}

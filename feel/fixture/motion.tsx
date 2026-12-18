@@ -973,13 +973,14 @@ function hashOf(text: string): string {
 /** What a tooltip's trigger says, but not whether its tooltip is open, so the same trigger is known again shut. */
 const triggerLook = (element: Element) => hashOf(`${element.textContent?.trim() ?? ""}\0${element.getAttribute("aria-label") ?? ""}\0${element.getAttribute("aria-disabled") ?? ""}`);
 /**
- * The control keyboard focus is on, when it is a tooltip's trigger whose tooltip that focus shows: focus a key or script
- * gave it that the page draws as keyboard focus (`:focus-visible`), with its own menu or popover shut and the last input
- * not a touch, as Tooltip opens on focus. One disabled with a reason (`aria-disabled`) takes it too.
+ * The element keyboard focus is on, when it is a tooltip's trigger that is no control the sweep visits (one disabled with
+ * a reason, `aria-disabled`, as Send is with nothing to send) and focus shows its tooltip: focus the page draws as keyboard
+ * focus (`:focus-visible`), with its own menu or popover shut and the last input not a touch, as Tooltip opens on focus.
+ * A trigger the sweep visits shows its tooltip to the sweep's resting pointer instead.
  */
 function tipFocused(): HTMLElement | undefined {
   const element = document.activeElement;
-  if (!(element instanceof HTMLElement) || !element.hasAttribute("data-base-ui-tooltip-trigger") || !element.matches(":focus-visible")) return undefined;
+  if (!(element instanceof HTMLElement) || !element.hasAttribute("data-base-ui-tooltip-trigger") || operable(element) || !element.matches(":focus-visible")) return undefined;
   const haspopup = element.getAttribute("aria-haspopup");
   if (element.getAttribute("aria-expanded") === "true" && haspopup !== null && haspopup !== "false") return undefined;
   return lastInput() === "touch" ? undefined : element;
