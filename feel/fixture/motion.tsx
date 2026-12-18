@@ -1038,6 +1038,23 @@ const calls = {
   gone: (target: string) => !find(target),
   /** Whether a modal hides the control a name was given to: still drawn, but inert or hidden from assistive technology. */
   hiddenByModal: (target: string) => !!hiddenByModal(target),
+  /**
+   * Where to hover to show a control again that a hover showed, when its name says which row of a long list it is in
+   * (`@<key>`): that row, brought into view; `missing` when no row, or more than one, is that row now, so no other row's
+   * hover can stand in for it. Null when the name names no row.
+   */
+  async rowPoint(target: string): Promise<{ x: number; y: number } | { missing: string } | null> {
+    const segment = target.split(/>|⇢/).filter((part) => part.includes("@")).at(-1);
+    if (segment === undefined) return null;
+    const key = decodeURIComponent(segment.slice(segment.indexOf("@") + 1));
+    const rows = [...document.querySelectorAll("[data-ouro-message-list-slot], li[aria-posinset]")].filter((row) => rowIdentity(row) === key);
+    if (rows.length !== 1) return { missing: rows.length === 0 ? `no row ${key} in the page` : `${rows.length} rows are ${key}` };
+    const row = rows[0]!;
+    bringIntoView(row);
+    await frame();
+    const point = row instanceof HTMLElement || row instanceof SVGElement ? reachablePoint(row) : undefined;
+    return point ?? { missing: `row ${key} is not reachable by pointer` };
+  },
   /** Waits up to `REST_MS` for a control to be in the page under its name (one a hover shows after a moment). */
   async appears(target: string) {
     const start = performance.now();

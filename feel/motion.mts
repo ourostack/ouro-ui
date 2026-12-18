@@ -520,6 +520,20 @@ for (const engine of engines) {
               if (prepared.drew) await call(service, "still");
             };
             /**
+             * Where to hover to show again a control a hover showed: the row its own name says it is in, when it names a
+             * long list's row, since one bar that follows the pointer is that row's only while that row is hovered; what
+             * showed it otherwise. A named row that is gone, or that two rows claim, shows nothing, so no other row's
+             * hover earns the control.
+             */
+            async function showerPoint(name: string): Promise<{ x: number; y: number } | undefined> {
+              const row = await call<{ x: number; y: number } | { missing: string } | null>(service, "rowPoint", name);
+              if (row) return "missing" in row ? undefined : row;
+              const shower = hoverShownBy.get(name);
+              if (shower === undefined) return undefined;
+              const way = await call<Located | undefined>(service, "locate", shower, false, false);
+              return way?.reachable ? { x: way.x, y: way.y } : undefined;
+            }
+            /**
              * Finds a control and opens the way to it. With `rest`, a control the pointer will hover and press waits until
              * it has come to rest (the fixture's `rests`); a catalogue's control, pressed once at once, does not.
              */
@@ -558,10 +572,9 @@ for (const engine of engines) {
               // One a hover showed (a message's action bar, which follows the pointer to another message) is shown again
               // the same way: the pointer leaves and comes back into the control that showed it, as a person's does, and
               // waits there for it, up to 1.5 s.
-              const hoveredOn = hoverShownBy.get(target);
-              if (hoveredOn !== undefined && !hoverNotShownAgain.has(target)) {
-                const way = await call<Located | undefined>(service, "locate", hoveredOn, false, false);
-                if (way?.reachable) {
+              if (hoverShownBy.has(target) && !hoverNotShownAgain.has(target)) {
+                const way = await showerPoint(target);
+                if (way) {
                   await page.mouse.move(0, 0);
                   await page.mouse.move(way.x, way.y);
                   await call(service, "appears", target);
@@ -580,8 +593,8 @@ for (const engine of engines) {
                 const shower = hoverShownBy.get(step);
                 if (shower === undefined || hoverNotShownAgain.has(step)) continue;
                 fromAt = await call<Located | undefined>(service, "locate", step, false);
-                const way = fromAt?.reachable ? undefined : await call<Located | undefined>(service, "locate", shower, false, false);
-                if (way?.reachable) {
+                const way = fromAt?.reachable ? undefined : await showerPoint(step);
+                if (way) {
                   await page.mouse.move(0, 0);
                   await page.mouse.move(way.x, way.y);
                   // It may show a moment after the pointer arrives: up to 1.5 s.
