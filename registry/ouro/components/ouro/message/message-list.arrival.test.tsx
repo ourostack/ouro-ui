@@ -2029,6 +2029,7 @@ describe("MessageList arrival", () => {
     );
     await act(async () => root.render(view(24)));
     const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+    const content = host.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
     const floorMark = host.querySelector<HTMLElement>("[data-ouro-message-list-floor]")!;
     await settle(scroller);
     await act(async () => {
@@ -2052,24 +2053,28 @@ describe("MessageList arrival", () => {
         reads.mockClear();
         writes.mockClear();
       };
+      // Check equality before appending: an arrival can still add space for Jump to latest on the next frame.
       await leaveFloor();
-      flushSync(() => root.render(view(25)));
+      expect(parseFloat(floorMark.style.top) + 1).toBe(content.offsetHeight);
+      actions.current!.holdPlace();
       expect(floorMark.getAttribute("data-ouro-message-list-floor")).toBe("");
       expect(reads).toHaveBeenCalled();
       expect(writes.mock.invocationCallOrder[0]).toBeGreaterThan(reads.mock.invocationCallOrder.at(-1)!);
 
-      // An unchanged height also clears after the reads, even without a following window sync.
-      await leaveFloor();
-      actions.current!.holdPlace();
-      expect(floorMark.getAttribute("data-ouro-message-list-floor")).toBe("");
-      expect(writes.mock.invocationCallOrder[0]).toBeGreaterThan(reads.mock.invocationCallOrder.at(-1)!);
-
       // A shrink changes the scroll range, so the floor must go before the anchor is measured.
       await leaveFloor();
-      host.querySelector<HTMLElement>("#fc-4")!.style.display = "none";
+      const row = host.querySelector<HTMLElement>("#fc-4")!;
+      row.style.display = "none";
+      expect(parseFloat(floorMark.style.top) + 1).toBeGreaterThan(content.offsetHeight);
       actions.current!.holdPlace();
       expect(floorMark.getAttribute("data-ouro-message-list-floor")).toBe("");
       expect(writes.mock.invocationCallOrder[0]).toBeLessThan(reads.mock.invocationCallOrder[0]!);
+      row.style.display = "";
+
+      await leaveFloor();
+      flushSync(() => root.render(view(25)));
+      expect(floorMark.getAttribute("data-ouro-message-list-floor")).toBe("");
+      expect(writes.mock.invocationCallOrder[0]).toBeGreaterThan(reads.mock.invocationCallOrder.at(-1)!);
     } finally {
       vi.useRealTimers();
       clock.mockRestore();
