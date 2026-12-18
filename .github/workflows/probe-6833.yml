@@ -1,6 +1,5 @@
 name: Probe 6833
-# One diagnostic run for #6833 (QueueDock InAConversation moved 5.39 px in WebKit): feel/probe-6833.mts. Report-only: the job continues on
-# error and the verdict, with every run's per-frame trace, is in the job summary and the `probe-6833` artifact. It runs on a push to its own
+# One diagnostic run for #6833 (QueueDock InAConversation moved 5.39 px in WebKit): feel/probe-6833.mts. The job is not report-only: a failed step or an unmeasured run fails it. The verdict, with every run's per-frame trace, is in the job summary and the `probe-6833` artifact. It runs on a push to its own
 # branch and never on a pull request, and is not retried.
 on:
   push:
@@ -16,7 +15,6 @@ jobs:
     name: Probe 6833
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    continue-on-error: true
     container:
       image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
       credentials:
@@ -34,11 +32,10 @@ jobs:
           cache: ""
       - run: pnpm i --frozen-lockfile
       - name: Record the QueueDock boot frame by frame
-        continue-on-error: true
         run: node feel/probe-6833.mts --runs 12 --out .tmp/feel/probe-6833
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: probe-6833
           path: .tmp/feel/probe-6833
-          if-no-files-found: warn
+          if-no-files-found: error

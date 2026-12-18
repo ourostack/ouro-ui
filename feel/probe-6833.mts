@@ -117,7 +117,10 @@ try {
       const reply = await service.send({ type: "call", name: "boot", args: [values.story] });
       if (!reply.ok) throw new Error(`boot: ${reply.error}`);
       entry.boot = reply.value;
-      await page.waitForTimeout(500);
+      let truncated: string | undefined;
+      await page.waitForFunction(() => (window as unknown as { __qd: { stoppedAt?: number } }).__qd.stoppedAt !== undefined, undefined, { timeout: 8000 }).catch((error) => {
+        truncated = `The recorder's stop marker never arrived: ${String(error).split("\n")[0]}`;
+      });
       const log = (await page.evaluate(() => (window as unknown as { __qd: unknown }).__qd)) as PageLog;
       entry.page = log;
       entry.frameCount = log.frames.length;
@@ -127,8 +130,16 @@ try {
         const to = log.frames[i]!.dock?.y;
         if (from !== undefined && to !== undefined && Math.abs(to - from) > 0.01) entry.dockMoves.push({ atMs: log.frames[i]!.t - (log.firstDockAt ?? 0), from, to });
       }
-      entry.measured = log.frames.length >= 2 && log.firstDockAt !== undefined;
-      if (!entry.measured) entry.setupError = `Only ${log.frames.length} frame(s) were recorded with the dock present.`;
+      const withoutBlock = log.frames.filter((frame) => Object.keys((frame as unknown as { block: object }).block).length === 0).length;
+      const problems = [
+        truncated,
+        log.firstDockAt === undefined ? "The dock never appeared." : undefined,
+        log.frames.length < 2 ? `Only ${log.frames.length} frame(s) were recorded with the dock present.` : undefined,
+        log.frames.length > 0 && withoutBlock === log.frames.length ? "No ThinkingBlock was found in any frame." : undefined,
+        withoutBlock > 0 && withoutBlock < log.frames.length ? `${withoutBlock} frame(s) had no ThinkingBlock.` : undefined,
+      ].filter((problem) => problem !== undefined);
+      entry.measured = problems.length === 0;
+      if (!entry.measured) entry.setupError = problems.join(" ");
     } catch (error) {
       entry.setupError = String(error);
     } finally {
