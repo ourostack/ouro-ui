@@ -2667,4 +2667,21 @@ describe("Command kept mounted and closed (#4696)", () => {
     flushSync(() => root.render(<Command title="Command palette" items={entries()} open onOpenChange={() => {}} keepMounted />));
     expect(palette()).not.toBeNull();
   });
+
+  it("applies font-metric centering padding to the command search input", async () => {
+    const prev = document.body.style.fontFamily;
+    document.body.style.fontFamily = '"OuroCommandCenterTest"';
+    vi.spyOn(CanvasRenderingContext2D.prototype, "measureText").mockReturnValue({
+      fontBoundingBoxAscent: 15,
+      fontBoundingBoxDescent: 3,
+      actualBoundingBoxAscent: 10,
+    } as TextMetrics);
+    try {
+      await render(<Command title="Command palette" items={entries()} open onOpenChange={() => {}} />);
+      const input = document.querySelector<HTMLInputElement>('input[data-ouro-part="input"]')!;
+      expect(getComputedStyle(input).paddingBlockEnd).toBe("2px");
+    } finally {
+      document.body.style.fontFamily = prev;
+    }
+  });
 });
