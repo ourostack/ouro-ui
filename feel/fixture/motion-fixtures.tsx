@@ -181,7 +181,7 @@ function TypedElsewhere() {
 /**
  * A real menu, open as the story renders, beside nothing it covers: its bar trigger and its submenu trigger open menus, so
  * the repeated presses open and close them; its items and its checkbox item act and close the menu, so they are only
- * hovered again, never pressed as if they opened one. Beside it, a button that says it opens a menu and never does.
+ * hovered again, never pressed as if they opened one. In it, a button that says it opens a menu and never does.
  */
 function MenuOpeners() {
   return (
@@ -204,14 +204,13 @@ function MenuOpeners() {
                   </BaseUiMenu.Positioner>
                 </BaseUiMenu.Portal>
               </BaseUiMenu.SubmenuRoot>
+              {/* Says it opens a menu but never does: its presses land and open or close nothing, which the sweep says. In the
+                  menu, whose own presses leave it open, so its presses never close the menu before its items are reached. */}
+              <button type="button" aria-haspopup="menu" aria-expanded="false" data-ouro-control="fixture" data-ouro-part="stuck">Stuck</button>
             </BaseUiMenu.Popup>
           </BaseUiMenu.Positioner>
         </BaseUiMenu.Portal>
       </BaseUiMenu.Root>
-      {/* Says it opens a menu but never does: its presses land and open or close nothing, which the sweep says. Last in the
-          page, so its presses, which close the menu, come last, and drawn first, left of the trigger, where neither the menu
-          below the trigger nor its submenu to the right covers it. */}
-      <button type="button" aria-haspopup="menu" aria-expanded="false" data-ouro-control="fixture" data-ouro-part="stuck" style={{ order: -1 }}>Stuck</button>
     </div>
   );
 }
