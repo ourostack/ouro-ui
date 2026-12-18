@@ -1,0 +1,176 @@
+name: Measure isolated and combined CSS before queue entry
+on:
+  push:
+    branches: [probe/ordered-5cb78dc2-*]
+permissions:
+  contents: read
+  packages: read
+jobs:
+  measure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        include:
+          - name: options
+            refs: 1 2
+          - name: preview
+            refs: 2 3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 5
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - id: compare
+        run: |
+          set -eo pipefail
+          refRoot=$(git rev-parse HEAD)
+          export PREFIX=$(git rev-parse "$refRoot^1")
+          refs=""
+          for n in ${{ matrix.refs }}; do
+            ref=$(git rev-parse --short=10 "$refRoot^$n")
+            refs="$refs $ref"
+            git switch --detach "$ref"
+            git log -1 --format='%H %P %T' >> sizes.log
+            git merge-base --is-ancestor "$PREFIX" HEAD
+            pnpm i --frozen-lockfile > "$ref-install.log" 2>&1
+            pnpm site:build > "$ref-build.log" 2>&1
+            node --input-type=module - "$ref" <<'NODE' | tee -a sizes.log
+          import {readFileSync,writeFileSync} from 'node:fs';
+          import {measure,pages,readCeilings,readMargin,linkedStyles,inlineStyles} from './scripts/size-budget.mjs';
+          import {gzipSync} from 'node:zlib';
+          import {readRaises,judgeSizes,gitOwnRaises} from './scripts/size-gate.mjs';
+          import {measureAll,patternSizes} from './scripts/pattern-size.mjs';
+          import {scratchDir} from './scripts/scratch.mjs';
+          const ref=process.argv[2], spec=readFileSync('site/e2e/catalog.spec.ts','utf8'),raises=readRaises(),own=gitOwnRaises(process.env.PREFIX);
+          if (!pages.some(p=>p.name==='docs-demo')) pages.push({name:'docs-demo',kind:'docs',file:'docs/demo/index.html'},...['composed-surface','message-list','accessibility-evidence'].map(name=>({name,kind:'docsPage',file:`docs/${name}/index.html`})));
+          const sizes=patternSizes(await measureAll({registry:JSON.parse(readFileSync('registry.json')),work:scratchDir('ouro-size-check-')}));
+          for(const {name,bytes,ceiling} of measure('site/dist',readCeilings(spec)))sizes[name+' CSS, gzip bytes']={bytes,ceiling,budget:readMargin(spec)};
+          for(const [name,s] of Object.entries(sizes)){
+            s.raise=raises[name]??0;
+            const limit=s.ceiling+s.raise-(own[name]??0);
+            console.log(name, 'bytes',s.bytes,'parent limit',limit,'needed',Math.max(0,s.bytes-limit),'declared',own[name]??0);
+          }
+          writeFileSync(ref+'.measure.json',JSON.stringify(sizes));
+          console.log(judgeSizes(sizes,{mode:'pull',base:null,raises,exact:false}).failures);
+          if (ref!==process.env.PREFIX.slice(0,10)) {
+            const css=pages.filter(p=>['home','docs','docs-shell','docs-demo','composed-surface'].includes(p.name)).map(p=>{
+              const html=readFileSync('site/dist/'+p.file,'utf8');
+              const links=p.check==='shell-css'?linkedStyles(html.split('</head>')[0]):[...new Set(linkedStyles(html))];
+              const files=(p.sheet?links.slice(0,1):links).map(f=>readFileSync('site/dist/'+f,'utf8'));
+              const inline=inlineStyles(html);if(!p.sheet&&inline)files.push(inline);
+              return [p.name,files];
+            });
+            for(const name of ['ouro-option-fill','ouro-option-highlighted','ouro-option-bg','ouro-option-highlight','ouro-highlight','ouro-highlighted','ouro-option-active','ouro-highlight-fill','ouro-option-accent','ouro-option-plain','ouro-option-selected','ouro-command-option','ouro-option-soft']) {
+              const result=Object.fromEntries(css.map(([page,files])=>[page,files.reduce((n,f)=>n+gzipSync(f.replaceAll('ouro-option-fill',name)).byteLength,0)]));
+              console.log('Estimate',ref,name,JSON.stringify(result));
+            }
+          }
+          NODE
+          done
+          node --input-type=module - $refs <<'NODE' | tee -a sizes.log
+          import {readFileSync} from 'node:fs';
+          import {gitOwnRaises,judgeSizes,readRaises} from './scripts/size-gate.mjs';
+          import assert from 'node:assert/strict';
+          const [from,to]=process.argv.slice(2);
+          const [base,sizes]=[from,to].map(ref=>JSON.parse(readFileSync(ref+'.measure.json')));
+          const own=gitOwnRaises(from);
+          const v=judgeSizes(sizes,{mode:'pull',base,raises:readRaises(),own,exact:true});
+          console.log('Exact parent',from,'→',to,own,v.failures);
+          assert(v.ok);
+          assert(Object.keys(own).length>0);
+          for (const k of Object.keys(own)) {
+            assert.equal(sizes[k].bytes,base[k].ceiling+base[k].raise+own[k],k);
+            assert.equal(sizes[k].raise,base[k].raise+own[k],k);
+          }
+          NODE
+          SIZE_GATE=pull node scripts/size-budget.mjs site/dist > budget.log
+          node --test --test-reporter=spec site/scripts/static-css.test.mjs > static-css.log 2>&1
+          pnpm claims:check > claims.log 2>&1
+      - if: always()
+        run: |
+          echo "Measurement ${{ steps.compare.outcome }}" >> sizes.log
+          cat sizes.log >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: size-${{ matrix.name }}
+          path: |
+            *.log
+            *.measure.json
+          retention-days: 1
+  behavior:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    continue-on-error: true
+    strategy:
+      max-parallel: 2
+      fail-fast: false
+      matrix:
+        include:
+          - name: options
+            ref: HEAD^2
+          - name: preview
+            ref: HEAD^3
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 4
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: ""
+      - id: deps
+        run: |
+          git switch --detach ${{ matrix.ref }}
+          git log -1 --format='%H %P %T' > revision.log
+          pnpm i --frozen-lockfile
+      - id: test
+        shell: bash
+        run: |
+          set -eo pipefail
+          if test "${{ matrix.name }}" = inputs; then
+            pnpm exec vitest run --project ouro-chromium --project ouro-webkit --project ouro-touch registry/ouro/components/ouro/{field,number-field,otp-field,command,model-picker,combobox}/ registry/ouro/lib/ouro/input-center.test.ts test/text-trim.test.tsx -t 'font-metric centering|centerInput|descenders' > browser.log 2>&1
+          elif test "${{ matrix.name }}" = options; then
+            pnpm exec vitest run --project ouro-chromium --project ouro-webkit registry/ouro/components/ouro/{command,combobox}/ registry/ouro/theme/theme.test.tsx -t 'highlights the selected option as Command does|paints the highlighted|system.s highlight colours|moves the highlight|highlights.*chip|chip.*highlight|ring.*highlight' > browser.log 2>&1
+          else
+            mkdir -p .tmp
+            git show HEAD^1:feel/motion-actions.json > .tmp/prior-actions.json
+            node scripts/motion-actions.mjs compare .tmp/prior-actions.json > motion.log 2>&1
+            node scripts/parity-matrix.mjs > parity.log 2>&1
+            node --test --test-concurrency=1 --test-reporter=spec --test-name-pattern='shifted popup opener|closes a trigger.s own open popup|shows a row.s bar again by hovering|opens and closes again only what opens a menu|closes an open popup that covers a control with Escape' scripts/feel-motion-reach-waits.test.mjs scripts/feel-motion-reach-lists.test.mjs > trigger.log 2>&1
+            pnpm exec vitest run --project site site/src/site.test.tsx -t 'draws each component small beside its name|fades a preview in' > site.log 2>&1
+            pnpm exec vitest run --project ouro-chromium --project ouro-webkit registry/ouro/components/ouro/agent-change/agent-change.test.tsx > browser.log 2>&1
+          fi
+      - id: checks
+        if: always() && steps.deps.outcome == 'success'
+        run: |
+          pnpm claims:check > claims.log 2>&1
+          pnpm registry --check > registry.log 2>&1
+          pnpm typecheck > types.log 2>&1
+      - if: always()
+        run: |
+          echo "Behavior ${{ steps.test.outcome }}; checks ${{ steps.checks.outcome }}" >> revision.log
+          cat revision.log >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: behavior-${{ matrix.name }}
+          path: "*.log"
+          retention-days: 1
