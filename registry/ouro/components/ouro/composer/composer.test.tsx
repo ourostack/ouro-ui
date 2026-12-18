@@ -2099,7 +2099,7 @@ describe("Composer expanded motion", () => {
     expect(frame.style.getPropertyValue("--ouro-composer-gap")).not.toBe("");
     expect(frame.style.clipPath).not.toBe("");
     expect(frame.style.getPropertyValue("--ouro-composer-margin")).not.toBe("");
-    for (const name of ["shift", "travel", "actions-shift", "actions-travel", "play"]) expect(frame.style.getPropertyValue(`--ouro-composer-${name}`), name).not.toBe("");
+    for (const name of ["shift", "travel", "actions-shift", "actions-travel"]) expect(frame.style.getPropertyValue(`--ouro-composer-${name}`), name).not.toBe("");
     expect(ringOf(root).hasAttribute("style")).toBe(true);
     await moves[0]!.playing;
     expect(frame.style.minHeight).toBe("");
@@ -2678,7 +2678,14 @@ describe("Composer expanded motion", () => {
     for (const value of ["", threeLines]) {
       await act(async () => roots.splice(0).forEach((each) => each.unmount()));
       const other = await render(<Composer label="Reply" defaultExpanded defaultValue={value} onSend={() => {}} />, 640);
-      await act(async () => expandButton()!.click());
+      // Lines that plainly fit the narrower box are found to fit without a copy of the box laid out.
+      const clones = vi.spyOn(Node.prototype, "cloneNode");
+      try {
+        await act(async () => expandButton()!.click());
+        expect(clones.mock.contexts.filter((node) => other.root.contains(node as Node)), value).toEqual([]);
+      } finally {
+        clones.mockRestore();
+      }
       expect(frameOf(other.root).hasAttribute("data-ouro-moving"), value).toBe(true);
       expect(other.root.querySelector("[data-ouro-composer-body] > [inert]"), value).toBeNull();
       expect(frameOf(other.root).hasAttribute("data-ouro-composer-rewrap"), value).toBe(false);

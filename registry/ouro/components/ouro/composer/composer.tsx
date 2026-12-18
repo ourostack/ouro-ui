@@ -530,21 +530,21 @@ const resizeLineClass =
   "absolute inset-x-0 pointer-fine:group-hover/edge:opacity-60 group-data-[dragging]/edge:opacity-100";
 
 // The toolbar fades and slides up into place when the box expands, and out when it collapses; with
-// reduced motion it only fades in. It waits with the clip while --ouro-composer-play is paused.
+// reduced motion it only fades in. It waits with the clip for the frames the clip waits.
 const toolbarClass =
   "flex min-w-0 flex-wrap items-center gap-0.5 border-0 border-b border-solid border-border px-1 py-1 " +
-  "group-data-[ouro-moving=grow]/frame:motion-safe:animate-[ouro-composer-toolbar-in_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both_var(--ouro-composer-play,running)] " +
-  "group-data-[ouro-moving=grow]/frame:motion-reduce:animate-[ouro-composer-fade-in_var(--ouro-duration-fast)_var(--ouro-ease-out)_var(--ouro-composer-play,running)] " +
-  "group-data-[ouro-moving=shrink]/frame:motion-safe:animate-[ouro-composer-toolbar-in_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both_reverse_var(--ouro-composer-play,running)]";
+  "group-data-[ouro-moving=grow]/frame:motion-safe:animate-[ouro-composer-toolbar-in_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both] " +
+  "group-data-[ouro-moving=grow]/frame:motion-reduce:animate-[ouro-composer-fade-in_var(--ouro-duration-fast)_var(--ouro-ease-out)] " +
+  "group-data-[ouro-moving=shrink]/frame:motion-safe:animate-[ouro-composer-toolbar-in_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both_reverse]";
 
 // While the box expands or collapses, its parts ride the clip's edge: each runs the clip's own keyframes on a length of its
 // own (--ouro-composer-inset, over its own --ouro-composer-gap) and is translated by it, so every frame draws them from the
 // same main-thread timeline as the clip, a stalled one included, and nothing of them is composited apart from it. They wait
-// with the frame's while --ouro-composer-play is paused, and the frame sets their gaps and shifts (--ouro-composer-*-travel,
+// with the frame's for its first frames, and the frame sets their gaps and shifts (--ouro-composer-*-travel,
 // --ouro-composer-*-shift) for each move.
 const rideClass =
-  "group-data-[ouro-moving=grow]/frame:motion-safe:animate-[ouro-composer-reveal_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both_var(--ouro-composer-play,running)] " +
-  "group-data-[ouro-moving=shrink]/frame:motion-safe:animate-[ouro-composer-conceal_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both_var(--ouro-composer-play,running)]";
+  "group-data-[ouro-moving=grow]/frame:motion-safe:animate-[ouro-composer-reveal_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both] " +
+  "group-data-[ouro-moving=shrink]/frame:motion-safe:animate-[ouro-composer-conceal_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both]";
 // The context stays on the clip's edge: it rides the frame's own gap. It is drawn over the content, on the card, so a toolbar
 // that a collapse carries up goes under it and then under the edge.
 const contextClass =
@@ -860,6 +860,32 @@ function textPlace(body: HTMLElement): TextPlace {
   return { width: box.offsetWidth, height: box.offsetHeight, scroll: box.scrollTop };
 }
 
+/** A canvas the text's lines are measured on, made the first time it is needed. */
+let ruler: CanvasRenderingContext2D | null | undefined;
+
+/**
+ * Whether every line of a plain box's text fits `width` (its offset width) unbroken, read off a canvas in the text's own
+ * font, so no copy of the box has to be laid out to find it: true only when the widest line is clear of the edge by a fiftieth
+ * of the width. Anything a canvas would measure otherwise than the box draws it (a tab, letter or word spacing, a text transform,
+ * the rich editor) is left to the copy: null.
+ */
+function fitsUnbroken(text: HTMLElement, width: number): boolean | null {
+  // Stryker disable next-line ConditionalExpression,LogicalOperator,StringLiteral: only sends the question to the copy, which answers it the same.
+  if (!(text instanceof HTMLTextAreaElement) || text.value.includes("\t")) return null;
+  const style = getComputedStyle(text);
+  // Stryker disable next-line ConditionalExpression,LogicalOperator,StringLiteral: only sends the question to the copy, which answers it the same.
+  if (style.letterSpacing !== "normal" || style.wordSpacing !== "0px" || style.textTransform !== "none" || style.font === "") return null;
+  ruler ??= document.createElement("canvas").getContext("2d");
+  // Stryker disable next-line ConditionalExpression: every test browser has a canvas; without one the copy answers.
+  /* istanbul ignore next @preserve -- every test browser has a canvas */ if (!ruler) return null;
+  ruler.font = style.font;
+  const room = width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - parseFloat(style.borderLeftWidth) - parseFloat(style.borderRightWidth);
+  // A line's trailing spaces hang past the edge without breaking it.
+  const widest = Math.max(...text.value.split("\n").map((line) => ruler!.measureText(line.trimEnd()).width));
+  // Stryker disable next-line EqualityOperator,ArithmeticOperator: the margin keeps a line the canvas and the layout might measure apart on the copy's side of the question, and no test can lay a line out at the margin's edge in both engines.
+  return widest < room * 0.98 ? true : null;
+}
+
 /**
  * Crossfades the text from the lines it was drawn with, at `drawn`'s size, to the ones it has at `next`'s: copies of its box at
  * the size it had and at the new one, in the body, which the move carries with it, hidden from assistive technology and the
@@ -882,6 +908,7 @@ function crossfadeText(frame: HTMLElement, body: HTMLElement, drawn: TextPlace, 
     Object.assign(text.style, { height: `${place.height}px`, minHeight: "0", maxHeight: "none" });
     return { copy, text };
   };
+  if (fitsUnbroken(box.matches(textSelector) ? box : box.querySelector<HTMLElement>(textSelector)!, Math.min(drawn.width, next.width))) return null;
   const layer = document.createElement("div");
   layer.setAttribute("aria-hidden", "true");
   layer.inert = true;
@@ -1904,7 +1931,7 @@ export function Composer(props: ComposerProps): JSX.Element {
     // Stryker disable next-line EqualityOperator: a change of exactly half a pixel is no change a person sees.
     if (Math.abs(px - from) < 0.5 && !toolbarElement) return;
     const ring = ringRef.current!;
-    // The frame and the ring hold their animations paused for two frames; the parts inside wait on --ouro-composer-play.
+    // The frame and the ring hold their animations paused for two frames, and so do the parts inside.
     const elements = [frame, ring];
     let full = expanded ? px : Math.max(from, px);
     let gap = Math.abs(px - from);
@@ -1952,14 +1979,21 @@ export function Composer(props: ComposerProps): JSX.Element {
       // the clip shows them, and their soft corner pixels, drawn twice, read as a heavier edge than the box has at rest.
       frame.style.borderColor = "transparent";
       frame.style.outlineColor = "transparent";
-      // The ring keeps its foot where the frame's foot is, whatever the page around does with the move: the one read after
-      // the writes, so the browser restyles the box once.
-      ring.style.bottom = `${(frame.offsetParent as HTMLElement).getBoundingClientRect().bottom - frame.getBoundingClientRect().bottom}px`;
     }
     // Stryker disable next-line StringLiteral: a paused state that is not "paused" only lets the first two frames run, which no test can sample.
     for (const element of elements) element.style.animationPlayState = "paused";
-    frame.style.setProperty("--ouro-composer-play", "paused");
     for (const element of [frame, ring]) element.setAttribute("data-ouro-moving", expanded ? "grow" : "shrink");
+    // The ring keeps its foot where the frame's foot is, whatever the page around does with the move: the one read after the
+    // writes, so the browser restyles the box once, in the state it moves in. The frame's top margin, which eases with the
+    // clip, moves its foot and what holds it alike.
+    if (edge) ring.style.bottom = `${(frame.offsetParent as HTMLElement).getBoundingClientRect().bottom - frame.getBoundingClientRect().bottom}px`;
+    // The move's own animations on an element, never one the app runs there.
+    const own = (element: Element | null) => element?.getAnimations().filter((animation) => animation instanceof CSSAnimation && animation.animationName.startsWith("ouro-composer-")) ?? [];
+    // The parts inside the frame are held through the animations themselves: a style the frame passes down would restyle all
+    // it holds as it lets go. A part that mounts while they wait is held as it joins.
+    const riding = () => [frame.querySelector("[data-ouro-composer-toolbar]"), frame.querySelector("[data-ouro-composer-context]"), content, actions].flatMap(own);
+    for (const animation of riding()) animation.pause();
+    let waiting = true;
     let finish!: () => void;
     const playing = new Promise<void>((resolve) => (finish = resolve));
     let frames = 0;
@@ -1993,7 +2027,7 @@ export function Composer(props: ComposerProps): JSX.Element {
       // The edge's colours return with the transition still off and are read once, so the fade only ever runs between rest and focus, never from the transparent the move left.
       frame.getBoundingClientRect();
       frame.style.transition = "";
-      for (const name of ["gap", "margin", "play", "shift", "travel", "actions-shift", "actions-travel"]) frame.style.removeProperty(`--ouro-composer-${name}`);
+      for (const name of ["gap", "margin", "shift", "travel", "actions-shift", "actions-travel"]) frame.style.removeProperty(`--ouro-composer-${name}`);
       fadeRef.current?.();
       // Stryker disable next-line StringLiteral: clearing the paused state or writing any other value plays the animation the same.
       for (const element of elements) element.style.animationPlayState = "";
@@ -2009,8 +2043,11 @@ export function Composer(props: ComposerProps): JSX.Element {
       if (ended) return;
       const start = frame.getAnimations().find((animation) => animation instanceof CSSAnimation)?.startTime ?? null;
       const context = frame.querySelector("[data-ouro-composer-context]");
-      // A context that mounts mid-way takes the clip's start; while the clip waits, unstarted, so does the context.
-      if (context) for (const animation of context.getAnimations()) animation.startTime = start;
+      // A context that mounts mid-way takes the clip's start, or waits with the parts while they wait.
+      for (const animation of own(context)) {
+        if (waiting) animation.pause();
+        else animation.startTime = start;
+      }
       // Stryker disable next-line ConditionalExpression: with reduced motion nothing rides the clip, so what follows aims nothing, and the next move measures the box afresh.
       if (reduced) return;
       const tall = holding();
@@ -2049,10 +2086,10 @@ export function Composer(props: ComposerProps): JSX.Element {
     frames = requestAnimationFrame(() => {
       frames = requestAnimationFrame(() => {
         for (const element of elements) element.style.animationPlayState = "";
-        frame.style.removeProperty("--ouro-composer-play");
-        // The move's own animations, never a transition the app runs on what is inside.
-        const own = frame.getAnimations({ subtree: true }).filter((animation) => animation instanceof CSSAnimation && animation.animationName.startsWith("ouro-composer-"));
-        void Promise.allSettled(own.map((animation) => animation.finished)).then(() => {
+        waiting = false;
+        const parts = riding();
+        for (const animation of parts) animation.play();
+        void Promise.allSettled([...elements.flatMap(own), ...parts].map((animation) => animation.finished)).then(() => {
           // One more frame, so the browser reports the animations' ends before they are removed.
           frames = requestAnimationFrame(() => end());
         });
