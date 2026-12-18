@@ -1,0 +1,3 @@
+# Changes in this release
+
+- Improved: [MessageList waits for a wheel scroll to rest before moving the Tab stop](registry/ouro/components/ouro/message/message-list.wheel-place.test.tsx "verify:testExists(registry/ouro/components/ouro/message/message-list.wheel-place.test.tsx::MessageList wheel place > leaves the Tab stop where it was while the wheel turns, and moves it to the view once the wheel rests)"). [Pressing Tab still moves focus to a visible message immediately](registry/ouro/components/ouro/message/message-list.wheel-place.test.tsx "verify:testExists(registry/ouro/components/ouro/message/message-list.wheel-place.test.tsx::MessageList wheel place > moves the Tab stop before the browser enters the list during a wheel scroll)").
