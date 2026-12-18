@@ -966,12 +966,26 @@ function storyPopupOver(element: Element): Element | null {
 const calls = {
   info: () => ({ stories: [...stories.keys()] }),
   async prepare(name: string) {
+    const log: string[] = [];
+    const t0 = performance.now();
+    const isList = (e: unknown) => e instanceof HTMLElement && e.hasAttribute("data-ouro-message-list-scroller");
+    const stack = () => (new Error().stack ?? "").split("\n").slice(2, 6).map((l) => l.replace(/https?:\/\/[^ )]*\//g, "").trim()).join(" < ");
+    const desc = Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!;
+    const trace = name.includes("LongConversationFindOnly");
+    if (trace) {
+      Object.defineProperty(Element.prototype, "scrollTop", { ...desc, set(v) { if (isList(this)) log.push(`${Math.round(performance.now() - t0)} top=${v} from ${this.scrollTop} ${stack()}`); desc.set!.call(this, v); } });
+      for (const m of ["scrollTo", "scrollBy", "scrollIntoView"] as const) {
+        const orig = (Element.prototype as any)[m];
+        (Element.prototype as any)[m] = function (...a: unknown[]) { if (isList(this) || isList(this.parentElement)) log.push(`${Math.round(performance.now() - t0)} ${m} ${JSON.stringify(a)} ${stack()}`); return orig.apply(this, a); };
+      }
+    }
     const playError = await mount(name);
     const feel = window.ouroFeel;
     if (!feel) throw new Error("Ouro Feel's probe did not load.");
     feel.watchMotion({ case: name, allowed: window.ouroFeelLayoutAllowed });
     const drew = await drawn();
-    return { playError, drew };
+    if (trace) await new Promise((r) => setTimeout(r, 2000));
+    return { playError: trace ? `TRACE ${log.join(" || ")}` : playError, drew };
   },
   /** Waits for a control a press moved to hold still, then where a press can reach it now (a toast its neighbour's dismissal slides). */
   async restedPoint(target: string): Promise<{ x: number; y: number } | undefined> {
