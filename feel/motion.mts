@@ -13,6 +13,7 @@ import { launchBrowser } from "../scripts/chromium-launch.mjs";
 import { buildAll, work } from "./engines.mts";
 import { serveWithProbe, type ProbeService } from "./service.mts";
 import { motionWorkers } from "./motion-workers.mts";
+import { layoutAllowances } from "./layout-allowed.mts";
 import { notApplicable, sweptModes, type MotionMode } from "./motion-modes.mts";
 import type { RunResult } from "./probe/probe.ts";
 
@@ -24,7 +25,8 @@ type Landing = { landed: boolean; wentTo?: string };
 /** Whether a hover reached its control, and if not, where it went and whether the control moved off the point. */
 type Hovered = Landing & { moved?: boolean; gone?: boolean };
 type Pressed = Landing & { present: boolean; under: boolean; cover?: string; hiddenBy?: string; movedTo?: { x: number; y: number }; expanded: string | null; haspopup?: boolean; selected: string | null; targets: Target[] };
-type Step = { target: string; selected?: string | null; key?: string };
+// A typing step names where the text went when the sweep found what it revealed: the field itself, or where it handed focus.
+type Step = { target: string; selected?: string | null; key?: string; type?: string; typedInto?: string };
 /** A control's structural path without copy suffixes or sibling indices, to match a control shifted by an unplayed sibling on reset. */
 const shapeOf = (name: string) => name.replace(/~\d+$/, "").replace(/:\d+(?=(?:>|⇢|$))/g, "");
 type Located = Target & { x: number; y: number; axis: "x" | "y"; reachable: boolean; concealed?: boolean; focused: boolean; focusedOn?: string; blocked?: string; absent?: string; unjudged?: string };
@@ -222,6 +224,10 @@ function report() {
   const unknown = gate.filter((m) => !(measures as readonly string[]).includes(m));
   const gatedOf = (a: Attempt) => gate.filter((m) => !unknown.includes(m) && !notApplicable(a, m as Measure) && (a.result?.measures[m as Measure] ?? 0) > 0) as Measure[];
   const gated = attempts.filter((a) => gatedOf(a).length > 0);
+  // A gated measure an attempt ran but could not see (an animated custom property, say) is not 0, so it fails the gate.
+  const blindOf = (a: Attempt) => a.error || !a.result ? [] : gate.filter((m) => !unknown.includes(m) && !notApplicable(a, m as Measure) &&
+    (a.result!.unmeasured?.[m] || typeof a.result!.measures[m as Measure] !== "number")) as Measure[];
+  const blind = attempts.filter((a) => blindOf(a).length > 0);
   const errored = attempts.filter((a) => a.error);
   const proof = new Map<string, { engine: string; component: string; stories: number; unproven: number }>();
   for (const { engine, story } of selected) {
@@ -234,14 +240,22 @@ function report() {
   }
   const unproven = [...proof.values()].filter((entry) => entry.unproven > 0);
   const noneProven = unproven.filter((entry) => entry.unproven === entry.stories);
-  const gatePass = available.length === engines.length && selected.length > 0 && unknown.length === 0 && gated.length === 0 && noneProven.length === 0;
+  const gatePass = available.length === engines.length && selected.length > 0 && unknown.length === 0 && gated.length === 0 && blind.length === 0 && noneProven.length === 0;
   const prefixOf = (a: Attempt) => `${a.engine} ${a.story} ${a.motion} ${a.interaction}${a.target ? ` on \`${a.target}\`` : ""}`;
   const gateMd = [
     `## Ouro Feel motion gate (${gate.join(", ")}): ${gatePass ? "pass" : "fail"}`, "",
-    `${versions.join(", ")}: ${selected.length} engine/story pairs selected, ${attempts.length} attempts, ${gated.length} with gated findings, ${errored.length} errored. Only findings for ${gate.join(", ")} fail this run; its other findings are in the JSON report.`,
+    `${versions.join(", ")}: ${selected.length} engine/story pairs selected, ${attempts.length} attempts, ${gated.length} with gated findings, ${blind.length} that could not measure a gated measure, ${errored.length} errored. Only findings for ${gate.join(", ")}, or an attempt that could not measure one, fail this run; its other findings are in the JSON report.`,
+    // Attempts that saw the measure, could not see it, or are not judged by it (motionReduced with motion on), its findings,
+    // and the stories that left any part of it unproven (an incomplete or unsettled attempt), each counted apart.
+    "", "| Measure | Observed | Unmeasured | Not applicable | Findings | Stories not proven |", "| --- | ---: | ---: | ---: | ---: | ---: |",
+    ...gate.filter((m) => !unknown.includes(m)).map((m) => {
+      const total = totals[m as Measure];
+      return `| ${m} | ${total.observed} | ${total.unmeasured} | ${total.notApplicable} | ${total.findings} | ${unmeasuredStories[m as Measure]} |`;
+    }), "",
     ...unknown.map((m) => `- ${m} is not a motion measure.`),
     ...(selected.length === 0 ? ["- No story was selected."] : []),
     ...gated.flatMap((a) => gatedOf(a).map((m) => `- ${prefixOf(a)}: ${m} = ${a.result!.measures[m]}; ${JSON.stringify(a.result!.motionDetails?.filter((d) => d.measure === m) ?? [])}`)),
+    ...blind.flatMap((a) => blindOf(a).map((m) => `- ${prefixOf(a)}: ${m} unmeasured: ${a.result!.unmeasured?.[m] ?? "probe returned no value"}.`)),
     ...noneProven.map((entry) => `- ${entry.engine} ${entry.component}: none of its ${entry.stories} stories is proven, so the gate proves nothing for it.`),
     ...errored.map((a) => `- ${prefixOf(a)}: not proven, the attempt errored: ${a.error}`),
     ...(unproven.length > 0 ? ["", "| Engine | Component | Stories | Not proven |", "| --- | --- | ---: | ---: |", ...unproven.map((entry) => `| ${entry.engine} | ${entry.component} | ${entry.stories} | ${entry.unproven} |`)] : []),
@@ -275,7 +289,7 @@ function report() {
     "### Findings and unmeasured attempts", "", ...details,
   ].join("\n");
   if (!values["internal-discover"] && !values["internal-story"]) {
-    writeFileSync(join(out, "motion-report.json"), `${JSON.stringify({ versions, available, selected, gate, modes, gated: gated.length, unproven, attempts, totals, unmeasuredStories, components, incomplete: incomplete.length, pass: gate.length > 0 ? gatePass : pass }, null, 2)}\n`);
+    writeFileSync(join(out, "motion-report.json"), `${JSON.stringify({ versions, available, selected, gate, modes, gated: gated.length, blind: blind.length, unproven, attempts, totals, unmeasuredStories, components, incomplete: incomplete.length, pass: gate.length > 0 ? gatePass : pass }, null, 2)}\n`);
     writeFileSync(join(out, "motion-report.md"), `${gate.length > 0 ? gateMd : md}\n`);
   }
   return gate.length > 0 ? { pass: gatePass, md: gateMd } : { pass, md };
@@ -374,6 +388,7 @@ for (const engine of engines) {
       let timer: ReturnType<typeof setTimeout>;
       const startup = (async () => {
         page = await browser.newPage({ viewport: { width: Number(values.width), height: Number(values.height) } });
+        await page.addInitScript((allowed) => { window.ouroFeelLayoutAllowed = allowed; }, layoutAllowances(join(dirname(fileURLToPath(import.meta.url)), "..")));
         if (expired) {
           await page.close();
           throw new Error("worker startup timed out");
@@ -789,6 +804,22 @@ for (const engine of engines) {
               for (const [index, step] of ancestors.entries()) {
                 const last = index === ancestors.length - 1;
                 if (last) beforeLast = await look();
+                if (step.type) {
+                  // A control typing revealed (a field's clear button, a composer's send) is reached by typing the same text.
+                  const typed = await call<Located | undefined>(service, "locate", step.target, true);
+                  if (!typed || typed.absent) break;
+                  // The text goes where it went when the control was found, or the replay types somewhere else and proves nothing.
+                  const into = typed.focused ? step.target : typed.focusedOn;
+                  if (into !== (step.typedInto ?? step.target)) {
+                    const lost = `${step.target}: typing on the way reached ${into ?? "nothing"}, not ${step.typedInto ?? step.target} as when it revealed ${target}`;
+                    if (!attempt.incomplete.includes(lost)) attempt.incomplete.push(lost);
+                    break;
+                  }
+                  await page.keyboard.type(step.type);
+                  await paint(page);
+                  await drawnOut();
+                  continue;
+                }
                 if (step.key) {
                   // A control a key revealed is reached by the same key on its opener, as a person's keyboard reaches it.
                   const keyed = await call<Located | undefined>(service, "locate", step.target, true);
@@ -1065,6 +1096,8 @@ for (const engine of engines) {
                   const shape = (target: string) => target.replace(/:\d+/g, ":#");
                   const shapesBeforeKeys = new Set(lookedBeforeKeys.map((item) => shape(item.target)));
                   const keyRevealed = new Map<string, { item: Target; key: string }>();
+                  const typeRevealed = new Map<string, Target>();
+                  let typedInto: string | undefined;
                   const keys = ["Tab", ...(target.arrows ? ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"] : []), "Enter", "Space"];
                   for (const key of keys) {
                     let located = await locate(target.target, ancestors, true);
@@ -1109,6 +1142,12 @@ for (const engine of engines) {
                     if (located?.focused || located?.focusedOn) {
                       await page.keyboard.type("a");
                       count("typing", target.target);
+                      typedInto = located.focused ? target.target : located.focusedOn;
+                      await paint(page);
+                      // A control the text revealed is visited through typing on this field, as one a key revealed is.
+                      // A control is new to this field's text unless the sweep already visited its kind (a row of a list).
+                      const metTyped = new Set(catalogues.values());
+                      for (const item of await look()) if (!beforeKeys.has(item.target) && !item.undrawn && !(item.catalogue !== undefined && metTyped.has(item.catalogue)) && !shapesBeforeKeys.has(shape(item.target)) && !keyRevealed.has(item.target)) typeRevealed.set(item.target, item);
                     } else attempt.incomplete.push(`${target.target}: takes focus but did not for typing`);
                   }
                   // Rows the control's keys drew after its presses' look into a list they also moved (a find field's Enter
@@ -1123,6 +1162,7 @@ for (const engine of engines) {
                   // A control the keys alone revealed (a viewer Enter opens) is visited through that key on this control, as one
                   // a press revealed is, instead of being left for the last look to name as never visited.
                   for (const entry of keyRevealed.values()) keyedLater.push({ item: entry.item, steps: [...ancestors, { target: target.target, key: entry.key }] });
+                  for (const item of typeRevealed.values()) keyedLater.push({ item, steps: [...ancestors, { target: target.target, type: "a", ...(typedInto && typedInto !== target.target ? { typedInto } : {}) }] });
                 } catch (error) {
                   if (controller.signal.aborted) throw error;
                   attempt.incomplete.push(`${target.target}: ${String(error)}`);

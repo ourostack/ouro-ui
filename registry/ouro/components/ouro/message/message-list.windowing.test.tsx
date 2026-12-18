@@ -806,6 +806,8 @@ describe("MessageList windowing", () => {
     vi.useRealTimers();
     await expect.poll(() => content.style.translate).toBe("");
     await settle(scroller);
+    // The scroll can settle while the row's spring still shifts its bounding box.
+    await expect.poll(() => reading.message.hasAttribute("data-ouro-settling")).toBe(false);
     delete (scroller as { scrollTop?: number }).scrollTop;
     log.push(`final top=${Math.round(reading.message.getBoundingClientRect().top)} want=${Math.round(reading.top + 300)} scrollTop=${Math.round(scroller.scrollTop)}`);
     expect(aboveView, `m${above} was above the view as it changed`).toBe(true);
@@ -2099,6 +2101,8 @@ describe("MessageList windowing", () => {
         requestAnimationFrame(tick);
       },
     );
+    // Two frames can show the same rows while the last older-page slice still waits for its task.
+    await expect.poll(() => scroller.hasAttribute("data-ouro-message-list-drawing")).toBe(false);
     await settle(scroller);
     watching = false;
     watch();
