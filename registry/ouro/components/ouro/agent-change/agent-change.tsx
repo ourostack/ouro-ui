@@ -338,14 +338,19 @@ export function AgentChangeTarget<T>(props: AgentChangeTargetProps<T>): JSX.Elem
 
   useEffect(() => register?.(id, { element: element.current!, changed }), [register, id, changed]);
 
-  // The wash is drawn first, then fades: reading the style settles the first one, so setting data-faded is a transition.
+  // Keep data-faded through a motion preference change, or the style read paints the wash a second time.
   useEffect(() => {
-    if (!highlighted) return;
     const row = element.current!;
+    if (!highlighted) {
+      row.removeAttribute("data-faded");
+      row.style.transition = "";
+      return;
+    }
     void getComputedStyle(row).backgroundColor;
+    const duration = reduced ? "var(--ouro-duration-fast)" : "var(--ouro-duration-reading)";
+    row.style.transition = `background-color ${duration} var(--ouro-ease-out)`;
     row.setAttribute("data-faded", "");
-    return () => row.removeAttribute("data-faded");
-  }, [highlighted]);
+  }, [highlighted, reduced]);
 
   useEffect(() => {
     if (changed && !replayed) {
