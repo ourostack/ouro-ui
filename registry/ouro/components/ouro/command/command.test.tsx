@@ -2269,6 +2269,34 @@ describe("Command server search", () => {
     }
   });
 
+  it("arms the busy release only once a search has ended: none while idle, none while searching", async () => {
+    const jump = (loading: boolean) => (
+      <Command title="Jump to a chat" open onOpenChange={() => {}} items={[{ label: "Noor Haddad", onSelect() {} }]} onQueryChange={() => {}} loading={loading} />
+    );
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      await render(jump(false));
+      expect(vi.getTimerCount()).toBe(0);
+      await act(async () => roots[0]!.render(jump(true)));
+      expect(vi.getTimerCount()).toBe(0);
+      await act(async () => vi.advanceTimersByTime(1000));
+      expect(document.querySelector("[data-ouro-command-list]")!.getAttribute("aria-busy")).toBe("true");
+      await act(async () => roots[0]!.render(jump(false)));
+      expect(vi.getTimerCount()).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("lets go of the results list's scroll listener when the list unmounts", async () => {
+    await render(<Command title="Jump to a chat" open onOpenChange={() => {}} items={[{ label: "Noor Haddad", onSelect() {} }]} />);
+    await settled();
+    const list = document.querySelector<HTMLElement>("[data-ouro-command-list]")!;
+    const remove = vi.spyOn(list, "removeEventListener");
+    await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+    expect(remove).toHaveBeenCalledWith("scroll", expect.any(Function));
+  });
+
   it("keeps the highlighted result where it is, and highlighted, as loading ends", async () => {
     const jump = (loading: boolean) => (
       <Command
