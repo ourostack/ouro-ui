@@ -76,20 +76,19 @@ function counted(element: Element): boolean {
  */
 let named = new WeakMap<Element, { name: string; owner?: WeakRef<Element> }>();
 const holdersOf = new Map<string, WeakRef<Element>>();
-/** The parts a component's root has held more than once, which keep their indexed names when only one is left. */
-let repeated = new WeakMap<Element, Set<string>>();
 function forgetNames(): void {
-  repeated = new WeakMap();
   named = new WeakMap();
   holdersOf.clear();
 }
 
-/** Whether an element is a part its component's root has held more than once, whose indexed name holds while it is alone. */
-function heldRepeated(element: Element): boolean {
-  const control = element.getAttribute("data-ouro-control");
-  const part = element.getAttribute("data-ouro-part");
-  const root = control && part ? element.parentElement?.closest("[data-ouro]") : undefined;
-  return !!root && !!repeated.get(root)?.has(`${control}:${part}`);
+/**
+ * A tooltip's owner's name: the indexed name it was given while its siblings were drawn, when it has since been drawn alone
+ * and its live name is the shortened one, so a sibling that leaves does not rename the tooltip. Otherwise its live name.
+ */
+function ownerName(owner: Element): string {
+  const live = place(owner);
+  const held = named.get(owner)?.name;
+  return held && held !== live && /\]:\d+$/.test(held) && live.endsWith("]") ? held : live;
 }
 
 /** The trigger owning the body portal holding `element`, if any. */
@@ -208,9 +207,7 @@ function place(element: Element): string {
     // A copy in a panel playing its exit beside the new one does not count.
     const same = [...root.querySelectorAll(`[data-ouro-control="${CSS.escape(control)}"][data-ouro-part="${CSS.escape(part)}"]`)]
       .filter((other) => other === element || !other.closest("[data-ending-style]"));
-    const key = `${control}:${part}`;
-    if (same.length > 1) repeated.set(root, (repeated.get(root) ?? new Set()).add(key));
-    if (same.length === 1 && !repeated.get(root)?.has(key)) return `${place(root)}>…>${element.tagName.toLowerCase()}[${control}:${part}]`;
+    if (same.length === 1) return `${place(root)}>…>${element.tagName.toLowerCase()}[${control}:${part}]`;
   }
   const parts: string[] = [];
   for (let node: Element | null = element; node && node !== host && node !== document.body; node = node.parentElement) {
@@ -218,7 +215,7 @@ function place(element: Element): string {
     if (owner) {
       ownerDepth++;
       try {
-        return `${(heldRepeated(owner) ? named.get(owner)?.name : undefined) ?? place(owner)}⇢${[node.tagName.toLowerCase(), ...parts].join(">")}`;
+        return `${ownerName(owner)}⇢${[node.tagName.toLowerCase(), ...parts].join(">")}`;
       } finally {
         ownerDepth--;
       }
