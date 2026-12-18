@@ -2172,6 +2172,167 @@ describe("Composer expanded motion", () => {
       await commands.emulateMedia({ reducedMotion: "no-preference" });
     }
   });
+
+  /** Holds every animation frame the page asks for until the returned function lets them run, so a move that has just started stays on the first frame it paints. */
+  const holdFrames = () => {
+    const held: FrameRequestCallback[] = [];
+    const frames = vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => held.push(callback));
+    return () => {
+      frames.mockRestore();
+      for (const callback of held.splice(0)) requestAnimationFrame(callback);
+    };
+  };
+  /** Holds the move's own animations (the frame's clip, the ring's and the toolbar's) at `ms`, off the page's clock. */
+  const holdAt = (root: HTMLElement, ms: number) => {
+    for (const animation of [...frameOf(root).getAnimations({ subtree: true }), ...ringOf(root).getAnimations()]) {
+      if (animation instanceof CSSTransition) continue;
+      animation.pause();
+      animation.currentTime = ms;
+    }
+  };
+  /** Lets every animation in the composer run on to its end. */
+  const letRun = (root: HTMLElement) => {
+    for (const animation of root.getAnimations({ subtree: true })) animation.play();
+  };
+  /** How far below the clip's top edge an element's top is drawn: at rest the frame's own top. */
+  const belowEdge = (root: HTMLElement, element: Element) => element.getBoundingClientRect().top - (frameOf(root).getBoundingClientRect().top + clipTop(frameOf(root)));
+  const moveDuration = (root: HTMLElement) => parseDuration(getComputedStyle(frameOf(root)).animationDuration.split(",")[0]!);
+  /**
+   * Holds a move that has just started at its end and at points early in its time, where the curve has the edge a part of the way, and checks that the
+   * text keeps in step with the clip's edge: it goes from where it was drawn (`start`, below the edge) to where the move ends,
+   * in proportion to how far the edge has gone. Returns where the move ends it.
+   */
+  const expectInStepWithEdge = (root: HTMLElement, text: Element, start: number) => {
+    const frame = frameOf(root);
+    const duration = moveDuration(root);
+    const gap = parseFloat(frame.style.getPropertyValue("--ouro-composer-gap"));
+    const [from, to] = frame.getAttribute("data-ouro-moving") === "grow" ? [gap, 0] : [0, gap];
+    holdAt(root, duration);
+    const end = belowEdge(root, text);
+    for (const share of [0.05, 0.12, 0.25]) {
+      holdAt(root, duration * share);
+      const progress = (clipTop(frame) - from) / (to - from);
+      expect(progress).toBeGreaterThan(0.05);
+      expect(progress).toBeLessThan(0.999);
+      expect(Math.abs(belowEdge(root, text) - (start + (end - start) * progress))).toBeLessThan(1);
+    }
+    return end;
+  };
+  const threeLines = "One\nTwo\nThree";
+
+  it.each([
+    ["collapses", true],
+    ["expands", false],
+  ] as const)("keeps the toolbar and the text where they were on the first frame it %s, then moves them with the clip's edge to where they rest", async (_, startExpanded) => {
+    const { host, root, textarea } = await render(<Composer label="Reply" defaultExpanded={startExpanded} toolbar={<span>Tools</span>} defaultValue={threeLines} onSend={() => {}} />);
+    const frame = frameOf(root);
+    const toolbar = () => root.querySelector<HTMLElement>('[data-ouro-part="toolbar"]');
+    const moves: ComposerMove[] = [];
+    host.addEventListener("ouro-composer-move", (event) => moves.push((event as CustomEvent<ComposerMove>).detail));
+    const before = { edge: frame.getBoundingClientRect().top, text: textarea.getBoundingClientRect().top, toolbar: toolbar()?.getBoundingClientRect().top };
+    const release = holdFrames();
+    try {
+      await act(async () => expandButton()!.click());
+      expect(frame.getAttribute("data-ouro-moving")).toBe(startExpanded ? "shrink" : "grow");
+      // The first frame the move paints: the clip's edge, the text and a toolbar that stays are each where they were.
+      expect(Math.abs(frame.getBoundingClientRect().top + clipTop(frame) - before.edge)).toBeLessThan(1);
+      expect(Math.abs(textarea.getBoundingClientRect().top - before.text)).toBeLessThan(1);
+      if (startExpanded) expect(Math.abs(toolbar()!.getBoundingClientRect().top - before.toolbar!)).toBeLessThan(1);
+      const end = expectInStepWithEdge(root, textarea, before.text - before.edge);
+      letRun(root);
+      release();
+      await moves[0]!.playing;
+      // Where the move ended the text is where it rests.
+      expect(Math.abs(belowEdge(root, textarea) - end)).toBeLessThan(1);
+    } finally {
+      release();
+    }
+  });
+
+  it.each([
+    ["a collapse into an expand", true],
+    ["an expand into a collapse", false],
+  ] as const)("keeps the text where it was drawn when %s turns round mid-way, and moves it with the clip's edge from there", async (_, startExpanded) => {
+    const { host, root, textarea } = await render(<Composer label="Reply" defaultExpanded={startExpanded} toolbar={<span>Tools</span>} defaultValue={threeLines} onSend={() => {}} />);
+    const frame = frameOf(root);
+    const moves: ComposerMove[] = [];
+    host.addEventListener("ouro-composer-move", (event) => moves.push((event as CustomEvent<ComposerMove>).detail));
+    await act(async () => expandButton()!.click());
+    holdAt(root, moveDuration(root) / 2);
+    const before = { edge: frame.getBoundingClientRect().top + clipTop(frame), text: textarea.getBoundingClientRect().top };
+    const release = holdFrames();
+    try {
+      await act(async () => expandButton()!.click());
+      expect(frame.getAttribute("data-ouro-moving")).toBe(startExpanded ? "grow" : "shrink");
+      expect(Math.abs(frame.getBoundingClientRect().top + clipTop(frame) - before.edge)).toBeLessThan(1);
+      expect(Math.abs(textarea.getBoundingClientRect().top - before.text)).toBeLessThan(1);
+      const end = expectInStepWithEdge(root, textarea, before.text - before.edge);
+      letRun(root);
+      release();
+      await moves[1]!.playing;
+      expect(Math.abs(belowEdge(root, textarea) - end)).toBeLessThan(1);
+    } finally {
+      release();
+    }
+  });
+
+  it("puts the text where it rests at once when motion is reduced, both ways, with no frame between", async () => {
+    const { root, textarea } = await render(<Composer label="Reply" defaultExpanded toolbar={<span>Tools</span>} defaultValue={threeLines} onSend={() => {}} />);
+    const frame = frameOf(root);
+    await commands.emulateMedia({ reducedMotion: "reduce" });
+    try {
+      for (const direction of ["collapse", "expand"]) {
+        const edge = frame.getBoundingClientRect().top;
+        const release = holdFrames();
+        let first: number;
+        try {
+          await act(async () => expandButton()!.click());
+          expect(getComputedStyle(frame).clipPath, direction).toBe("none");
+          expect(Math.abs(frame.getBoundingClientRect().top - edge)).toBeLessThan(1);
+          first = belowEdge(root, textarea);
+        } finally {
+          release();
+        }
+        await expect.poll(() => frame.hasAttribute("data-ouro-moving")).toBe(false);
+        await expect.poll(() => root.getAnimations({ subtree: true }).length).toBe(0);
+        expect(Math.abs(belowEdge(root, textarea) - first), direction).toBeLessThan(0.5);
+      }
+    } finally {
+      await commands.emulateMedia({ reducedMotion: "no-preference" });
+    }
+  });
+
+  it.each([
+    ["no", 0],
+    ["a small", 3],
+  ] as const)("moves its content by finite amounts when the expanded and collapsed heights leave %s gap", async (_, gap) => {
+    const { host, root, textarea } = await render(<Composer label="Reply" defaultExpanded toolbar={<span>Tools</span>} defaultValue={threeLines} onSend={() => {}} />);
+    const frame = frameOf(root);
+    const tall = frame.getBoundingClientRect().height;
+    const moves: ComposerMove[] = [];
+    host.addEventListener("ouro-composer-move", (event) => moves.push((event as CustomEvent<ComposerMove>).detail));
+    for (const direction of ["collapse", "expand"]) {
+      // Both heights come within the gap of each other: the short one is held up by a minimum height.
+      frame.style.minHeight = `${tall - gap}px`;
+      const text = textarea.getBoundingClientRect().top;
+      const release = holdFrames();
+      try {
+        await act(async () => expandButton()!.click());
+        expect(parseFloat(frame.style.getPropertyValue("--ouro-composer-gap")), direction).toBeCloseTo(gap, 0);
+        const drawn = () => [frame.getAttribute("style") ?? "", ...[...frame.children].map((child) => getComputedStyle(child).translate)].join(" ");
+        expect(drawn()).not.toMatch(/NaN|Infinity/);
+        expect(Number.isFinite(textarea.getBoundingClientRect().top)).toBe(true);
+        // With a gap to move through, the text starts where it was.
+        if (gap > 0) expect(Math.abs(textarea.getBoundingClientRect().top - text), direction).toBeLessThan(1);
+        holdAt(root, moveDuration(root) / 2);
+        expect(drawn()).not.toMatch(/NaN|Infinity/);
+        letRun(root);
+      } finally {
+        release();
+      }
+      await moves.at(-1)!.playing;
+    }
+  });
 });
 
 /** The platform's command key, as userEvent names it. */
