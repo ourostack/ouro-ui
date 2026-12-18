@@ -2234,9 +2234,10 @@ function OwnedPanels() {
  * tooltip a few frames after keyboard focus, as a page's first tooltip does while its popup's code loads, and hides it as
  * focus leaves. `menu` gives it an open menu, which keeps the tooltip shut, as Tooltip does; `hop` hands focus straight on
  * to the next button; `leave` fades the tooltip in and hands focus on to the next button once it shows; `slow` fades it in
- * for longer than the sweep waits.
+ * for longer than the sweep waits; `stray` adds a second element that says it is an open tooltip trigger, so the tooltip
+ * has no one owner and is named by its place, not for this trigger.
  */
-function LateTip({ label, menu = false, hop = false, leave = false, slow = false }: { label: string; menu?: boolean; hop?: boolean; leave?: boolean; slow?: boolean }) {
+function LateTip({ label, menu = false, hop = false, leave = false, slow = false, stray = false }: { label: string; menu?: boolean; hop?: boolean; leave?: boolean; slow?: boolean; stray?: boolean }) {
   const [shown, setShown] = useState(false);
   const frames = useRef(0);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -2269,6 +2270,7 @@ function LateTip({ label, menu = false, hop = false, leave = false, slow = false
         {label}
       </button>
       {(hop || leave) && <button type="button">Landing</button>}
+      {stray && <span data-base-ui-tooltip-trigger="" data-popup-open="">Stray</span>}
       {menu && <div role="menu"><button type="button" role="menuitem">Item</button></div>}
       {shown && createPortal(
         <div style={{ position: "fixed", left: 48, top: 160 }}>
@@ -2670,6 +2672,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/FocusTipHop": () => <FocusTip><LateTip label="Hop" hop /></FocusTip>,
   "feel-reach-fixture/FocusTipLeaves": () => <FocusTip><LateTip label="Leaves" leave /></FocusTip>,
   "feel-reach-fixture/FocusTipSlow": () => <FocusTip><LateTip label="Slow" slow /></FocusTip>,
+  "feel-reach-fixture/FocusTipStray": () => <FocusTip><LateTip label="Stray" stray /></FocusTip>,
   "feel-reach-fixture/FocusTipTwo": () => (
     <FocusTip>
       <Tooltip content="Write a message first"><button type="button" aria-disabled="true">Send</button></Tooltip>

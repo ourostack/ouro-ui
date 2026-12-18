@@ -1022,7 +1022,7 @@ async function tipShown(trigger: HTMLElement): Promise<{ tip: Element } | { why:
     tip = liveTip(trigger);
   }
   if (tip && liveTip(trigger) === tip && tip.isConnected && !arriving(tip)) {
-    return describe(tip).startsWith(`${describe(trigger)}⇢`) ? { tip } : { why: `its tooltip ${describe(tip)} is not named for it`, missed: true };
+    return describe(tip).startsWith(`${describe(trigger)}⇢`) ? { tip } : { why: `its tooltip ${describe(tip)} is not named for it`, seen: tip, missed: true };
   }
   // Focus the story moves on as the tooltip comes takes the tooltip with it, as it would a person's; a tooltip that keeps
   // focus and is not settled by the deadline is one the sweep missed.
