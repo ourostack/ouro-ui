@@ -13,8 +13,8 @@
             "context": {"properties": ["--ouro-composer-inset"], "reduced": []},
             "content": {"properties": ["--ouro-composer-inset"], "reduced": []},
             "actions": {"properties": ["--ouro-composer-inset"], "reduced": []},
-            "drawn-text": {"properties": ["opacity"], "reduced": ["opacity"]},
-            "next-text": {"properties": ["opacity"], "reduced": ["opacity"]}
+            "drawn-text": {"properties": ["--ouro-state"], "reduced": ["opacity"]},
+            "next-text": {"properties": ["--ouro-state"], "reduced": ["opacity"]}
           },
           "tests": ["registry/ouro/components/ouro/composer/composer.test.tsx::Composer expanded motion > clips and fades the box in over a moment, and only fades the toolbar in with reduced motion"]
         },

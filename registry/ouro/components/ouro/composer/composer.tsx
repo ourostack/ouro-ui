@@ -556,14 +556,13 @@ const contentClass =
   "group-data-[ouro-moving]/frame:motion-safe:[translate:0_calc(var(--ouro-composer-shift)_+_var(--ouro-composer-inset))]";
 // Text that the box's new width rewraps fades from the lines it was drawn with (drawn-text, a copy at the width it had) to its
 // new ones (next-text, a copy at the new width), the two summed so the words they share stay whole, while the text itself
-// waits unseen under them; with reduced motion it fades the same way over a moment.
-const rewrapClass = "pointer-events-none absolute start-0 top-0 isolate";
-const drawnTextClass =
-  "absolute start-0 top-0 mix-blend-plus-lighter motion-safe:animate-[ouro-composer-fade-in_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both_reverse_var(--ouro-composer-play,running)] " +
-  "motion-reduce:animate-[ouro-composer-fade-in_var(--ouro-duration-fast)_var(--ouro-ease-out)_both_reverse]";
-const nextTextClass =
-  "absolute start-0 top-0 motion-safe:animate-[ouro-composer-fade-in_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both_var(--ouro-composer-play,running)] " +
-  "motion-reduce:animate-[ouro-composer-fade-in_var(--ouro-duration-fast)_var(--ouro-ease-out)_both]";
+// waits unseen under them. The fade runs on --ouro-state, ouro-base's registered percentage, so the main thread draws it
+// with the clip and nothing of it is composited; with reduced motion it is an opacity fade over a moment.
+// The copies are cut to the text's row and drawn under its buttons, so the lines a box of the other size holds never cover what is beside or below it.
+const rewrapClass = "pointer-events-none absolute inset-0 -z-1 isolate overflow-clip";
+const copyClass =
+  "absolute start-0 top-0 [opacity:var(--ouro-state)] motion-safe:[transition:--ouro-state_var(--ouro-duration-slow)_var(--ouro-ease-drawer)] " +
+  "motion-reduce:[transition:opacity_var(--ouro-duration-fast)_var(--ouro-ease-out)]";
 
 // The buttons, which a collapse puts beside the text and an expand under it, go there inside the text's row.
 const actionsClass =
@@ -853,48 +852,77 @@ function textPlace(body: HTMLElement): TextPlace {
 }
 
 /**
- * Crossfades the text from the lines it was drawn with, at `drawn`'s size, to the ones it has at `next`'s: a copy of its box
- * at each size beside it in the body, which the move carries with it, hidden from assistive technology and the pointer.
- * Returns what takes them away; they also go a frame after their fades have played.
+ * Crossfades the text from the lines it was drawn with, at `drawn`'s size, to the ones it has at `next`'s: copies of its box at
+ * the size it had and at the new one, in the body, which the move carries with it, hidden from assistive technology and the
+ * pointer. The fade waits two frames, as the clip does. Returns what takes the copies away; they also go a frame after the
+ * fade ends. Text whose lines are no wider than the narrower box keeps its lines, and gets no copies: it returns null.
  */
-function crossfadeText(frame: HTMLElement, body: HTMLElement, drawn: TextPlace, next: TextPlace, done: () => void): () => void {
+function crossfadeText(frame: HTMLElement, body: HTMLElement, drawn: TextPlace, next: TextPlace, done: () => void): (() => void) | null {
   const box = body.firstElementChild as HTMLElement;
-  const layer = document.createElement("div");
-  layer.setAttribute("aria-hidden", "true");
-  layer.inert = true;
-  layer.className = rewrapClass;
-  const sides = [
-    { "data-ouro-part": "drawn-text", place: drawn, className: drawnTextClass },
-    { "data-ouro-part": "next-text", place: next, className: nextTextClass },
-  ] as const;
-  const scrolls = sides.map(({ "data-ouro-part": part, place, className }) => {
+  const copyOf = (place: TextPlace) => {
     const copy = box.cloneNode(true) as HTMLElement;
     const text = copy.matches(textSelector) ? copy : copy.querySelector<HTMLElement>(textSelector)!;
     // The copy is no control, and names nothing the page holds once; it keeps what styles it.
     for (const element of [copy, ...copy.querySelectorAll("*")]) {
-      for (const name of element.getAttributeNames()) if (/^(id|name|for|data-ouro-control|data-ouro-part|data-lexical.*)$/.test(name)) element.removeAttribute(name);
+      for (const name of element.getAttributeNames()) if (/^(id|name|for|data-ouro|data-ouro-control|data-ouro-part|data-lexical.*)$/.test(name)) element.removeAttribute(name);
     }
-    copy.setAttribute("data-ouro-part", part);
-    copy.classList.add(...className.split(" "));
+    copy.classList.add(...copyClass.split(" "));
     copy.style.width = `${place.width}px`;
     // The sizes were read as offset sizes, which take in the padding and the border, and hold whatever bounds the text grows within.
     for (const element of [copy, text]) element.style.boxSizing = "border-box";
     Object.assign(text.style, { height: `${place.height}px`, minHeight: "0", maxHeight: "none" });
     text.style.setProperty("field-sizing", "fixed");
-    layer.append(copy);
-    return () => void (text.scrollTop = place.scroll);
-  });
+    return { copy, text };
+  };
+  const layer = document.createElement("div");
+  layer.setAttribute("aria-hidden", "true");
+  layer.inert = true;
+  layer.className = rewrapClass;
   box.after(layer);
-  for (const scroll of scrolls) scroll();
+  // Lines that fit the narrower box unbroken fit both, and both boxes break them alike.
+  const unbroken = copyOf({ ...next, width: Math.min(drawn.width, next.width) });
+  unbroken.text.style.whiteSpace = "pre";
+  layer.append(unbroken.copy);
+  if (unbroken.text.scrollWidth <= unbroken.text.clientWidth) {
+    layer.remove();
+    return null;
+  }
+  unbroken.copy.remove();
+  const sides = [
+    { "data-ouro-part": "drawn-text", place: drawn, from: "100%", to: "0%" },
+    { "data-ouro-part": "next-text", place: next, from: "0%", to: "100%" },
+  ] as const;
+  const copies = sides.map(({ "data-ouro-part": part, place, from, to }) => {
+    const { copy, text } = copyOf(place);
+    copy.setAttribute("data-ouro-part", part);
+    copy.style.setProperty("--ouro-state", from);
+    layer.append(copy);
+    text.scrollTop = place.scroll;
+    return { copy, to };
+  });
+  // Summed, so a word both copies draw in one place stays whole through the fade.
+  layer.firstElementChild!.classList.add("mix-blend-plus-lighter");
   frame.setAttribute("data-ouro-composer-rewrap", "");
   const end = () => {
-    // Stryker disable next-line ConditionalExpression,BlockStatement: a layer already taken away reaches here only when a move turns round in the frame its fades end in, which a test cannot sample.
+    // Stryker disable next-line ConditionalExpression,BlockStatement: a layer already taken away reaches here only when a move turns round in the frame its fade ends in, which a test cannot sample.
     if (!layer.isConnected) return;
     layer.remove();
     frame.removeAttribute("data-ouro-composer-rewrap");
     done();
   };
-  void Promise.all(layer.getAnimations({ subtree: true }).map((animation) => animation.finished)).then(() => requestAnimationFrame(end), () => {});
+  // Each copy starts where it is drawn, and its fade is held there until the clip plays.
+  for (const { copy, to } of copies) {
+    void getComputedStyle(copy).getPropertyValue("--ouro-state");
+    copy.style.setProperty("--ouro-state", to);
+  }
+  const fades = layer.getAnimations({ subtree: true });
+  for (const fade of fades) fade.pause();
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => {
+      for (const fade of fades) fade.play();
+      void Promise.all(fades.map((fade) => fade.finished)).then(() => requestAnimationFrame(end), () => {});
+    }),
+  );
   return end;
 }
 
@@ -1838,16 +1866,17 @@ export function Composer(props: ComposerProps): JSX.Element {
     const drawn: [number, number] | null = running ? [running.top - inset + shiftOf(content), running.actions + shiftOf(actions)] : null;
     running?.end(true);
     const toolbarElement = frame.querySelector<HTMLElement>("[data-ouro-composer-toolbar]");
-    const toolbarDisplay = toolbarElement?.style.display;
-    // Stryker disable next-line ConditionalExpression,LogicalOperator,StringLiteral: the hidden toolbar only changes the short height by the toolbar row, which the sampled browser tests cover but a mutant run cannot tell from the long one.
-    if (toolbarElement && leaving) toolbarElement.style.display = "none";
+    // Out of the flow, not hidden, so the toolbar's own transitions run on.
+    const toolbarPosition = toolbarElement?.style.position;
+    // Stryker disable next-line ConditionalExpression,LogicalOperator,StringLiteral: the toolbar out of the flow only changes the short height by the toolbar row, which the sampled browser tests cover but a mutant run cannot tell from the long one.
+    if (toolbarElement && leaving) toolbarElement.style.position = "absolute";
     let px = frame.offsetHeight;
     // Where the body and its buttons rest once the move is over, read in the same layout as the height.
     let rest = body.offsetTop;
     const restActions = actions.offsetTop;
     const restText = textPlace(body);
     // Stryker disable next-line ConditionalExpression: showing the toolbar again is undone by the next render's own style, so a test reads the same box.
-    if (toolbarElement) toolbarElement.style.display = toolbarDisplay!;
+    if (toolbarElement) toolbarElement.style.position = toolbarPosition!;
     const before = height.current;
     height.current = { expanded, px, top: rest, actions: restActions, text: restText };
     if (Number.isNaN(before.px)) return;
@@ -2170,7 +2199,7 @@ export function Composer(props: ComposerProps): JSX.Element {
             ref={bodyRef}
             data-ouro-composer-body=""
             className={cn(
-              "relative flex min-w-0 flex-wrap items-end group-data-[ouro-composer-rewrap]/frame:[&>:first-child]:opacity-0 [--ouro-composer-action-h:calc(var(--spacing)*9)] [--ouro-composer-lh:1.5rem] [--ouro-composer-action-pad:max(var(--ouro-gap-min),var(--spacing))] [--ouro-composer-py:calc((var(--ouro-composer-action-h)+var(--ouro-composer-action-pad)*2-var(--ouro-composer-lh))/2)] [&_:is(textarea,[data-ouro-composer-editor],[data-ouro-composer-placeholder])]:[--ouro-text-area-py:var(--ouro-composer-py)] sm:[--ouro-composer-action-h:calc(var(--spacing)*8)] sm:pointer-fine:[--ouro-composer-lh:1.25rem]",
+              "relative flex min-w-0 flex-wrap items-end group-data-[ouro-composer-rewrap]/frame:isolate group-data-[ouro-composer-rewrap]/frame:[&>:first-child]:opacity-0 [--ouro-composer-action-h:calc(var(--spacing)*9)] [--ouro-composer-lh:1.5rem] [--ouro-composer-action-pad:max(var(--ouro-gap-min),var(--spacing))] [--ouro-composer-py:calc((var(--ouro-composer-action-h)+var(--ouro-composer-action-pad)*2-var(--ouro-composer-lh))/2)] [&_:is(textarea,[data-ouro-composer-editor],[data-ouro-composer-placeholder])]:[--ouro-text-area-py:var(--ouro-composer-py)] sm:[--ouro-composer-action-h:calc(var(--spacing)*8)] sm:pointer-fine:[--ouro-composer-lh:1.25rem]",
               (actions || showSendLabel) && "[--ouro-composer-action-h:calc(var(--spacing)*11)] sm:[--ouro-composer-action-h:calc(var(--spacing)*9)]",
               canExpand && "[--ouro-composer-action-pad:max(var(--ouro-gap-min),calc(var(--spacing)*2))]",
             )}

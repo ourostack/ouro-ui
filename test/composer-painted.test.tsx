@@ -38,8 +38,9 @@ const greyText = { background: "#999", color: "#999", caretColor: "transparent" 
 async function render(node: ReactNode, width: number) {
   const host = document.createElement("div");
   Object.assign(host.style, { width: `${width}px`, height: "520px", boxSizing: "border-box", padding: "16px", display: "flex", flexDirection: "column", justifyContent: "flex-end", background: "#fff" });
-  // A move three times its usual length, so even WebKit's screencast, which sends fewer frames, paints many of them.
-  for (const [name, value] of [["--ouro-composer-border", "#000"], ["--ring", "#000"], ["--ouro-composer-focus-stroke", "transparent"], ["--ouro-duration-slow", "900ms"]]) host.style.setProperty(name!, value!);
+  // A move three times its usual length, on a straight curve, so even WebKit's screencast, which sends fewer frames, paints
+  // many of them part of the way.
+  for (const [name, value] of [["--ouro-composer-border", "#000"], ["--ring", "#000"], ["--ouro-composer-focus-stroke", "transparent"], ["--ouro-duration-slow", "900ms"], ["--ouro-ease-drawer", "linear"]]) host.style.setProperty(name!, value!);
   const sentinel = document.createElement("div");
   Object.assign(sentinel.style, { position: "absolute", width: "6px", height: "6px", background: "#fff" });
   host.append(sentinel);
@@ -332,26 +333,31 @@ describe("Composer's expand and collapse, in painted frames", () => {
     }, `rewrap-${direction}-${width}`, region);
     const first = tracked[0]!;
     const last = tracked.at(-1)!;
-    // The text's box keeps inside the frame, under its edge and over its foot, in every frame the edge moves in: the lines
-    // it was drawn with while they are the stronger, its new ones after.
     const moving = tracked.filter((frame) => frame.edge !== first.edge && frame.edge !== last.edge);
     expect(moving.length).toBeGreaterThan(3);
-    // The foot is read against where the box's foot is at rest, before the press and after the move, which the box meets.
-    const overFoot = (frame: Tracked, height: number) => frame.parts.text! + height - frame.foot;
-    const cut = moving.filter((frame) => {
-      const [height, rest] = (frame.edge - first.edge) / (last.edge - first.edge) < 0.5 ? [before.height, overFoot(first, before.height)] : [after.height, overFoot(last, after.height)];
+    // No line is cut: the text's box starts under the clip's edge in every frame, and no letter reaches the two rows over the
+    // frame's foot, where one that the foot cut would show.
+    const inner = { left: 14, width: Math.min(before.width, after.width) - 28, height: Math.min(before.height, after.height) - 8 };
+    const shotOf = (index: number) => {
+      const shot = painted.frames[index]!.region!;
+      return { shot, bytes: Uint8Array.from(atob(shot.data), (char) => char.charCodeAt(0)) };
+    };
+    const cut = tracked.flatMap((frame, index) => {
+      const { shot, bytes } = shotOf(index);
+      const foot = Math.round(frame.foot * painted.scale + painted.offset) - shot.top;
+      let ink = 0;
+      for (const r of [foot - 3, foot - 2]) {
+        for (let c = Math.round(inner.left * painted.scale); c < Math.round((inner.left + inner.width) * painted.scale); c++) if ((bytes[r * shot.width + c] ?? 255) < 80) ink++;
+      }
       const text = frame.parts.text ?? null;
-      return text === null || text < frame.edge - 1 || overFoot(frame, height) > rest + 1;
+      return text === null || text < frame.edge - 1 || ink > 0 ? [{ index, edge: frame.edge, foot: frame.foot, text, ink }] : [];
     });
-    expect(cut.map((frame) => ({ edge: frame.edge, foot: frame.foot, text: frame.parts.text }))).toEqual([]);
     // Between any two frames, the words inside the text box, read from its top, change by less than a jump: a word that
     // moves to another line at once darkens or lightens whole letters in one frame, which stays so with the frame softened
     // over five pixels, where a box that moves by a fraction of a pixel, or a fade by one frame's step, does not.
-    const inner = { left: 14, width: Math.min(before.width, after.width) - 28, height: Math.min(before.height, after.height) - 8 };
     const size = { width: Math.round(inner.width * painted.scale), height: Math.floor(inner.height * painted.scale) };
     const softened = (index: number) => {
-      const shot = painted.frames[index]!.region!;
-      const bytes = Uint8Array.from(atob(shot.data), (char) => char.charCodeAt(0));
+      const { shot, bytes } = shotOf(index);
       const top = Math.round(tracked[index]!.parts.text! * painted.scale + painted.offset) - shot.top + 4;
       const left = Math.round(inner.left * painted.scale);
       const read = (r: number, c: number) => bytes[(top + r) * shot.width + left + c] ?? 255;
@@ -374,6 +380,6 @@ describe("Composer's expand and collapse, in painted frames", () => {
       if (changed / now.length > 0.01) jumps.push({ index, share: Math.round((changed / now.length) * 1000) / 1000 });
       was = now;
     }
-    expect(jumps).toEqual([]);
+    expect({ cut, jumps }).toEqual({ cut: [], jumps: [] });
   });
 });
