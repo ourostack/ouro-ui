@@ -1,0 +1,81 @@
+name: Measure the initial and deferred scripts of a Toaster consumer
+on:
+  push:
+    branches: [probe/toaster-entry-5cb78dc2, probe/toaster-entry-final-5cb78dc2]
+permissions:
+  contents: read
+jobs:
+  entry:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 9
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 4
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - id: measure
+        shell: bash
+        run: |
+          set -eo pipefail
+          root=$(git rev-parse HEAD)
+          for n in 1 2; do
+            git switch --detach "$root^$n"
+            git log -1 --format='%H %T' >> entry.log
+            pnpm i --frozen-lockfile > "deps-$n.log" 2>&1
+            node --input-type=module - "$n" <<'NODE' | tee -a entry.log
+          import {readFileSync,writeFileSync,readdirSync} from 'node:fs';
+          import {dirname,join,resolve,relative} from 'node:path';
+          import {gzipSync} from 'node:zlib';
+          import {parse} from '@babel/parser';
+          import {buildApp,owners,closure} from './scripts/pattern-size.mjs';
+          import {scratchDir} from './scripts/scratch.mjs';
+          import assert from 'node:assert/strict';
+          const registry=JSON.parse(readFileSync('registry.json'));
+          const sources=closure(registry,'toaster').flatMap(name=>registry.items.find(item=>item.name===name).files.map(f=>f.path));
+          const dir=join(scratchDir('toaster-entry-'),'app');
+          const entry=`import { createRoot } from "react-dom/client";\nimport "./index.css";\nimport { Toaster } from "@/registry/ouro/components/ouro/toast/toaster";\ncreateRoot(document.getElementById("root")!).render(<Toaster />);\n`;
+          const full=await buildApp({dir,entry,sources,files:owners(registry)});
+          assert(full.modules.toaster>0);
+          const dist=resolve(dir,'dist'),initial=new Set();
+          function visit(path) {
+            if(initial.has(path))return;
+            initial.add(path);
+            for(const stmt of parse(readFileSync(path,'utf8'),{sourceType:'module'}).program.body)
+              if(['ImportDeclaration','ExportAllDeclaration','ExportNamedDeclaration'].includes(stmt.type)&&stmt.source)visit(resolve(dirname(path),stmt.source.value));
+          }
+          for(const [,src]of readFileSync(join(dist,'index.html'),'utf8').matchAll(/<script\b[^>]*src="([^"]+)"/g))visit(resolve(dist,src));
+          assert(initial.size>0);
+          const files=readdirSync(join(dist,'assets')).filter(f=>f.endsWith('.js')).map(file=>{
+            const path=join(dist,'assets',file);
+            return {file:relative(dist,path),initial:initial.has(path),bytes:gzipSync(readFileSync(path)).byteLength};
+          });
+          const sum=rows=>rows.reduce((s,r)=>s+r.bytes,0);
+          assert.equal(sum(files),full.js);
+          const result={initial:sum(files.filter(f=>f.initial)),deferred:sum(files.filter(f=>!f.initial)),all:full.js,css:full.css};
+          console.log(files,result);
+          writeFileSync(process.argv[2]+'.json',JSON.stringify(result));
+          if(process.argv[2]==='2'){
+            const parent=JSON.parse(readFileSync('1.json'));
+            console.log('delta',Object.fromEntries(Object.entries(result).map(([k,v])=>[k,v-parent[k]])));
+          }
+          NODE
+          done
+      - if: always()
+        run: |
+          echo "Measurement ${{ steps.measure.outcome }}" >> entry.log
+          cat entry.log >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: toaster-entry
+          path: |
+            *.log
+            1.json
+            2.json
+          retention-days: 2
