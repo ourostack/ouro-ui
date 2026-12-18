@@ -2379,13 +2379,13 @@ describe("Composer expanded motion", () => {
     ).filter((part) => part !== null);
     expect(parts.length).toBeGreaterThanOrEqual(4);
     for (const part of parts) {
-      part.style.transition = "opacity 4s linear";
+      part.style.transition = "background-color 4s linear";
       part.style.setProperty("--app-mark", "1");
-      void getComputedStyle(part).opacity;
-      part.style.opacity = "0.5";
+      void getComputedStyle(part).backgroundColor;
+      part.style.backgroundColor = "rgb(1, 2, 3)";
     }
     const styles = parts.map((part) => part.getAttribute("style"));
-    const fading = () => parts.map((part) => part.getAnimations().find((animation) => animation instanceof CSSTransition && animation.transitionProperty === "opacity")?.playState);
+    const fading = () => parts.map((part) => part.getAnimations().find((animation) => animation instanceof CSSTransition && animation.transitionProperty === "background-color")?.playState);
     expect(fading()).toEqual(parts.map(() => "running"));
     const release = holdFrames();
     try {
@@ -2460,13 +2460,15 @@ describe("Composer expanded motion", () => {
   const copies = (root: HTMLElement) => ["drawn-text", "next-text"].map((part) => root.querySelector<HTMLElement>(`[data-ouro-part="${part}"]`));
   /** Every attribute in a copy that names something the page holds once, or marks a control or a part. */
   const named = (copy: HTMLElement) =>
-    [copy, ...copy.querySelectorAll("*")].flatMap((element) => element.getAttributeNames().filter((name) => /^(id|name|for|data-lexical)/.test(name) || (name.startsWith("data-ouro") && !(element === copy && name === "data-ouro-part"))));
+    [copy, ...copy.querySelectorAll("*")].flatMap((element) =>
+      element.getAttributeNames().filter((name) => /^(id|name|for|data-lexical|data-ouro-control)/.test(name) || (name === "data-ouro-part" && element !== copy)),
+    );
 
   it.each([
     ["collapses", true],
     ["expands", false],
   ] as const)("crossfades text it rewraps as it %s, from a copy at the width it was drawn to one at its new width, scrolled as it was, and leaves nothing behind", async (_, startExpanded) => {
-    const { host, root, textarea } = await render(<Composer id="reply" label="Reply" name="reply" defaultExpanded={startExpanded} defaultValue={longText} maxRows={2} expandedMaxRows={2} onSend={() => {}} />, 640);
+    const { host, root, textarea } = await render(<Composer id="reply" label="Reply" name="reply" defaultExpanded={startExpanded} defaultValue={`${longText} ${longText}`} maxRows={2} expandedRows={2} expandedMaxRows={2} onSend={() => {}} />, 640);
     const moves: ComposerMove[] = [];
     host.addEventListener("ouro-composer-move", (event) => moves.push((event as CustomEvent<ComposerMove>).detail));
     textarea.scrollTop = textarea.scrollHeight;
@@ -2484,7 +2486,7 @@ describe("Composer expanded motion", () => {
     expect(getComputedStyle(textarea.closest("[data-ouro-composer-body] > *")!).opacity).toBe("0");
     for (const [copy, place] of [[was, drawn], [next, { width: textarea.offsetWidth, height: textarea.offsetHeight, scroll: textarea.scrollTop }]] as const) {
       const text = copy.querySelector("textarea")!;
-      expect([text.value, copy.offsetWidth, text.offsetHeight, text.scrollTop, getComputedStyle(copy).position]).toEqual([longText, place.width, place.height, place.scroll, "absolute"]);
+      expect([text.value, copy.offsetWidth, text.offsetHeight, text.scrollTop, getComputedStyle(copy).position]).toEqual([`${longText} ${longText}`, place.width, place.height, place.scroll, "absolute"]);
       expect(named(copy)).toEqual([]);
     }
     expect(getComputedStyle(was).mixBlendMode).toBe("plus-lighter");
@@ -2515,6 +2517,7 @@ describe("Composer expanded motion", () => {
     host.addEventListener("ouro-composer-move", (event) => moves.push((event as CustomEvent<ComposerMove>).detail));
     await act(async () => expandButton()!.click());
     const [first] = copies(root);
+    await expect.poll(() => clipTop(frameOf(root))).not.toBe(0);
     await act(async () => expandButton()!.click());
     // The first move's copies go as it turns round, and the move back crossfades from the lines it was heading to.
     expect(first!.isConnected).toBe(false);

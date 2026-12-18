@@ -545,8 +545,11 @@ const toolbarClass =
 const rideClass =
   "group-data-[ouro-moving=grow]/frame:motion-safe:animate-[ouro-composer-reveal_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both_var(--ouro-composer-play,running)] " +
   "group-data-[ouro-moving=shrink]/frame:motion-safe:animate-[ouro-composer-conceal_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both_var(--ouro-composer-play,running)]";
-// The context stays on the clip's edge: it rides the frame's own gap.
-const contextClass = `flex min-w-0 flex-col gap-1 px-3 pt-2 text-sm text-muted-foreground ${rideClass} group-data-[ouro-moving]/frame:motion-safe:[translate:0_var(--ouro-composer-inset)]`;
+// The context stays on the clip's edge: it rides the frame's own gap. It is drawn over the content, on the card, so a toolbar
+// that a collapse carries up goes under it and then under the edge.
+const contextClass =
+  `flex min-w-0 flex-col gap-1 px-3 pt-2 text-sm text-muted-foreground ${rideClass} group-data-[ouro-moving]/frame:motion-safe:[translate:0_var(--ouro-composer-inset)] ` +
+  "group-data-[ouro-moving]/frame:motion-safe:z-1 group-data-[ouro-moving]/frame:motion-safe:bg-card";
 // Everything under the context (the toolbar, the quote, the text's row and the attachments) goes from where it was drawn to where it rests.
 const contentClass =
   `flex min-w-0 flex-col ${rideClass} group-data-[ouro-moving]/frame:[--ouro-composer-gap:var(--ouro-composer-travel)] ` +
@@ -850,9 +853,9 @@ function textPlace(body: HTMLElement): TextPlace {
 }
 
 /**
- * Crossfades the text from the lines it was drawn with, at `drawn`'s size, to the ones it has at `next`'s: two copies of its
- * box beside it in the body, which the move carries with it, hidden from assistive technology and the pointer. Returns what
- * takes them away; they also go once their fades have played.
+ * Crossfades the text from the lines it was drawn with, at `drawn`'s size, to the ones it has at `next`'s: a copy of its box
+ * at each size beside it in the body, which the move carries with it, hidden from assistive technology and the pointer.
+ * Returns what takes them away; they also go a frame after their fades have played.
  */
 function crossfadeText(frame: HTMLElement, body: HTMLElement, drawn: TextPlace, next: TextPlace, done: () => void): () => void {
   const box = body.firstElementChild as HTMLElement;
@@ -867,16 +870,17 @@ function crossfadeText(frame: HTMLElement, body: HTMLElement, drawn: TextPlace, 
   const scrolls = sides.map(({ "data-ouro-part": part, place, className }) => {
     const copy = box.cloneNode(true) as HTMLElement;
     const text = copy.matches(textSelector) ? copy : copy.querySelector<HTMLElement>(textSelector)!;
-    // The copy is no control, and names nothing the page holds once.
+    // The copy is no control, and names nothing the page holds once; it keeps what styles it.
     for (const element of [copy, ...copy.querySelectorAll("*")]) {
-      for (const name of element.getAttributeNames()) if (/^(id|name|for|data-ouro.*|data-lexical.*)$/.test(name)) element.removeAttribute(name);
+      for (const name of element.getAttributeNames()) if (/^(id|name|for|data-ouro-control|data-ouro-part|data-lexical.*)$/.test(name)) element.removeAttribute(name);
     }
     copy.setAttribute("data-ouro-part", part);
     copy.classList.add(...className.split(" "));
     copy.style.width = `${place.width}px`;
-    // The sizes were read as offset sizes, which take in the padding and the border.
+    // The sizes were read as offset sizes, which take in the padding and the border, and hold whatever bounds the text grows within.
     for (const element of [copy, text]) element.style.boxSizing = "border-box";
-    text.style.height = `${place.height}px`;
+    Object.assign(text.style, { height: `${place.height}px`, minHeight: "0", maxHeight: "none" });
+    text.style.setProperty("field-sizing", "fixed");
     layer.append(copy);
     return () => void (text.scrollTop = place.scroll);
   });
@@ -884,11 +888,13 @@ function crossfadeText(frame: HTMLElement, body: HTMLElement, drawn: TextPlace, 
   for (const scroll of scrolls) scroll();
   frame.setAttribute("data-ouro-composer-rewrap", "");
   const end = () => {
+    // Stryker disable next-line ConditionalExpression,BlockStatement: a layer already taken away reaches here only when a move turns round in the frame its fades end in, which a test cannot sample.
+    if (!layer.isConnected) return;
     layer.remove();
     frame.removeAttribute("data-ouro-composer-rewrap");
     done();
   };
-  void Promise.all(layer.getAnimations({ subtree: true }).map((animation) => animation.finished)).then(end, () => {});
+  void Promise.all(layer.getAnimations({ subtree: true }).map((animation) => animation.finished)).then(() => requestAnimationFrame(end), () => {});
   return end;
 }
 
@@ -1956,6 +1962,8 @@ export function Composer(props: ComposerProps): JSX.Element {
     // height: a context starts its keyframes late, so it takes the frame's start; the ring takes the new height, and a
     // collapse closes the clip, and moves the content, by what the box gained less.
     const join = () => {
+      // The render that takes a collapse's toolbar away, inside end, changes nothing about the move.
+      if (ended) return;
       const start = frame.getAnimations().find((animation) => animation instanceof CSSAnimation)?.startTime ?? null;
       const context = frame.querySelector("[data-ouro-composer-context]");
       if (start !== null && context) for (const animation of context.getAnimations()) animation.startTime = start;

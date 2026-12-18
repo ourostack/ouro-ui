@@ -251,10 +251,12 @@ describe("Composer's expand and collapse, in painted frames", () => {
 
   it.each(twoDirections)("moves a quote and an attachment that arrive mid-way with the text in every painted frame as it %s", async (direction, startExpanded) => {
     const quote = { author: "A", excerpt: "B", avatar: mark(16, 16), onRemove: () => {} };
+    // Expanded, the box holds more rows than the text has, so a collapse still has height to give up once they arrive.
     const composer = (arrived: boolean) => (
       <Composer
         label="Reply"
         defaultExpanded={startExpanded}
+        expandedRows={7}
         toolbar={<span style={{ marginInlineStart: 200 }}>Tools</span>}
         defaultValue={"One\nTwo\nThree"}
         style={greyText}
@@ -334,10 +336,12 @@ describe("Composer's expand and collapse, in painted frames", () => {
     // it was drawn with while they are the stronger, its new ones after.
     const moving = tracked.filter((frame) => frame.edge !== first.edge && frame.edge !== last.edge);
     expect(moving.length).toBeGreaterThan(3);
+    // The foot is read against where the box's foot is at rest, before the press and after the move, which the box meets.
+    const overFoot = (frame: Tracked, height: number) => frame.parts.text! + height - frame.foot;
     const cut = moving.filter((frame) => {
-      const height = (frame.edge - first.edge) / (last.edge - first.edge) < 0.5 ? before.height : after.height;
+      const [height, rest] = (frame.edge - first.edge) / (last.edge - first.edge) < 0.5 ? [before.height, overFoot(first, before.height)] : [after.height, overFoot(last, after.height)];
       const text = frame.parts.text ?? null;
-      return text === null || text < frame.edge - 1 || text + height > frame.foot + 1;
+      return text === null || text < frame.edge - 1 || overFoot(frame, height) > rest + 1;
     });
     expect(cut.map((frame) => ({ edge: frame.edge, foot: frame.foot, text: frame.parts.text }))).toEqual([]);
     // Between any two frames, the words inside the text box, read from its top, change by less than a jump: a word that
