@@ -51,6 +51,8 @@ interface Snapshot {
   splitContent: Map<Element, Box>;
   capsules: Map<Element, { box: Box; overflowX: number; overflowY: number }>;
   animated: Set<Element>;
+  /** The part of animated that is not just a toggle's pending first frame: the only set a panel-toggle jump comparison is suppressed by. */
+  moving: Set<Element>;
   hidden: Set<Element>;
   /** Targets of any running or pending finite animation or transition (geometry, clip, custom property, etc.). */
   finiteAnimated: Set<Element>;
@@ -1139,6 +1141,7 @@ function snapshot(phase: LayoutPhase): Snapshot {
   const splitContent = new Map<Element, Box>();
   const capsules = new Map<Element, { box: Box; overflowX: number; overflowY: number }>();
   const animated = new Set<Element>();
+  const moving = new Set<Element>();
   const finiteAnimated = new Set<Element>();
   const transforming = new Set<Element>(document.querySelectorAll("[data-starting-style]"));
   const layoutFiniteAnimated = new Set<Element>();
@@ -1244,11 +1247,15 @@ function snapshot(phase: LayoutPhase): Snapshot {
     const travelled = timing.progress == null ? null : reversed ? 1 - timing.progress : timing.progress;
     // Only a toggle's own first painted frame, and only for an animation that starts at once: boot and a delayed start keep their suppression.
     const unstarted = phase === "panel-toggle" && animation.pending && travelled === 0 && timing.delay === 0;
-    if (isGeometry && !unstarted) {
-      animated.add(target);
-      if (target.parentElement && target.parentElement !== document.body && target.parentElement !== document.documentElement) animated.add(target.parentElement);
+    if (isGeometry) {
+      const mark = (element: Element) => {
+        animated.add(element);
+        if (!unstarted) moving.add(element);
+      };
+      mark(target);
+      if (target.parentElement && target.parentElement !== document.body && target.parentElement !== document.documentElement) mark(target.parentElement);
       const componentRoot = target.closest("[data-ouro]");
-      if (componentRoot) animated.add(componentRoot);
+      if (componentRoot) mark(componentRoot);
     }
   }
   const pinnedMemo = new Map<Element, boolean>();
@@ -1474,7 +1481,7 @@ function snapshot(phase: LayoutPhase): Snapshot {
   }
   return {
     boxes, visibleBoxes, texts, edges, shifts, inked, splitContainers, splitContent, capsules,
-    animated, hidden, finiteAnimated, transforming, layoutFiniteAnimated, borderAnimated, borderColorAnimated, scroll, focus: focusSample(), scrollers,
+    animated, moving, hidden, finiteAnimated, transforming, layoutFiniteAnimated, borderAnimated, borderColorAnimated, scroll, focus: focusSample(), scrollers,
     worded, pinned, corners, opacityFades, backgroundFades, rounding, sliding, viewportWidth: document.documentElement.clientWidth,
     visibility, controls, textLines, borders, scrollClips, escapes, skeletons,
   };
@@ -2462,7 +2469,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
       if (bootJudged && previous && !prompted) recordScrollJumps(previous, sample, atMs);
     } else if (phase === "panel-toggle") {
       observed.panel += comparable(previous?.boxes, sample.boxes, previous, sample);
-      if (previous && !scrolled(previous, sample)) recordMoves(previous.boxes, sample.boxes, "panelToggleGeometryJumps", atMs, previous.animated, sample.animated, { before: previous.texts, after: sample.texts }, false, [previous.hidden, sample.hidden]);
+      if (previous && !scrolled(previous, sample)) recordMoves(previous.boxes, sample.boxes, "panelToggleGeometryJumps", atMs, previous.moving, sample.moving, { before: previous.texts, after: sample.texts }, false, [previous.hidden, sample.hidden]);
     } else {
       observed.container += comparable(previous?.splitContainers, sample.splitContainers, previous, sample);
       observed.content += comparable(previous?.splitContent, sample.splitContent, previous, sample);
