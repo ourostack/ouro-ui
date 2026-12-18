@@ -159,7 +159,7 @@ export function ConversationPane({
                 data-ouro-part="pinned-toggle"
                 aria-expanded={expanded}
                 aria-controls={detailId}
-                className="h-auto min-h-11 w-full justify-start whitespace-normal focus-visible:-outline-offset-2"
+                className="h-auto min-h-11 w-full justify-start whitespace-normal"
                 onClick={() => {
                   if (expanded && detail.current!.contains(document.activeElement)) toggle.current!.focus({ preventScroll: true });
                   setChoice(!expanded);
