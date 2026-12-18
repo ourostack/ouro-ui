@@ -867,6 +867,31 @@ test("Feel motion lets a reduced-motion fade follow keyboard input but still cou
   } finally { await page.close(); }
 });
 
+test("Feel motion counts a key's slow motion on the same target, and not a press's that lands before the key's frames", async () => {
+  const page = await pageWithProbe();
+  try {
+    const [slowKey, pressAfterKey] = await page.evaluate(async () => {
+      const el = document.querySelector("#item");
+      // Space moves focus here, then the press scale on the same element starts within the key's two frames.
+      const run = async (pressFirst) => {
+        ouroFeel.watchMotion({ case: pressFirst ? "press-after-key" : "slow-key" });
+        el.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true }));
+        el.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+        // A pointer press before any frame has drawn, as under a stalled page: what moves after it is the press's.
+        if (pressFirst) el.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+        const animation = el.animate([{ scale: "1" }, { scale: "0.96" }], { duration: 150 });
+        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+        const result = ouroFeel.stopMotion(true);
+        animation.cancel();
+        return result;
+      };
+      return [await run(false), await run(true)];
+    });
+    assert.equal(slowKey.measures.motionKeyboard, 1);
+    assert.equal(pressAfterKey.measures.motionKeyboard, 0);
+  } finally { await page.close(); }
+});
+
 test("Feel motion records an instant keyboard action and a missing duration token honestly", async () => {
   const page = await pageWithProbe();
   try {
