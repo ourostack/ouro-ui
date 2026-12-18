@@ -286,7 +286,7 @@ export function ReactionBar(props: ReactionBarProps): JSX.Element | null {
           <Tooltip key={reaction.key} content={reasoned ?? reaction.tooltip ?? reaction.label}>
             <Badge
               data-ouro-control="reaction-bar"
-              data-ouro-part={counted ? "reaction" : "quick"}
+              data-ouro-part={counted && !quickSlots.some((option) => option.key === reaction.key) ? "reaction" : "quick"}
               data-glide={slot}
               {...look}
               aria-pressed={reaction.mine === true}
@@ -419,7 +419,7 @@ function useGlide(bar: RefObject<HTMLDivElement | null>, reduced: boolean): void
     }
     for (const { item, old } of staying) {
       const frames = moveFrames(old.left - item.offsetLeft, old.top - item.offsetTop);
-      if (frames && false) run(item, frames);
+      if (frames) run(item, frames);
     }
   });
 }
