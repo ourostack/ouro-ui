@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6]
+        shard: [1]
     container:
       image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
       credentials:
@@ -44,7 +44,7 @@ jobs:
         run: |
           mkdir -p .tmp/feel/stability .tmp/feel/fixtures
           node --test --test-name-pattern="scale-in that goes" scripts/feel-layout-stability.test.mjs > .tmp/feel/stability/candidate-${{ matrix.shard }}.txt 2>&1 || true
-          git show a03eb6f87a:feel/layout-stability.ts > feel/layout-stability.ts
+          cp feel/control-sampler.txt feel/layout-stability.ts
           node --test --test-name-pattern="scale-in that goes" scripts/feel-layout-stability.test.mjs > .tmp/feel/stability/control-${{ matrix.shard }}.txt 2>&1 || true
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

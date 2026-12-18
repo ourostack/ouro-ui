@@ -1798,7 +1798,7 @@ test("a scale-in that goes from its pending first frame straight to rest is not 
           await frames(3);`,
         );
         const found = result.details.filter((d) => d.measure === "panelToggleGeometryJumps");
-        assert.equal(found.length > 0, expected, `${engine.name()} ${label} ${JSON.stringify(found)}`);
+        assert.equal(found.length > 0, expected, `${engine.name()} ${label} ${JSON.stringify(found)} DBG ${JSON.stringify(await tab.evaluate(() => window.__dbg))}`);
         if (expected) assert.ok(found.some((d) => d.element.includes("#row") && d.valuePx >= 29), `${engine.name()} ${label}`);
       }
       await tab.close();
