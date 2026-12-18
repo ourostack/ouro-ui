@@ -186,13 +186,10 @@ function TypedElsewhere() {
 function MenuOpeners() {
   return (
     <div style={{ display: "flex", gap: 8 }}>
-      {/* Says it opens a menu but never does: its presses land and open or close nothing, which the sweep says. Before the
-          trigger, so the menu, which opens to the trigger's right, never covers it. */}
-      <button type="button" aria-haspopup="menu" aria-expanded="false" data-ouro-control="fixture" data-ouro-part="stuck">Stuck</button>
       <BaseUiMenu.Root defaultOpen modal={false}>
         <BaseUiMenu.Trigger data-ouro-control="menu" data-ouro-part="bar-trigger">Actions</BaseUiMenu.Trigger>
         <BaseUiMenu.Portal>
-          <BaseUiMenu.Positioner side="right" sideOffset={4}>
+          <BaseUiMenu.Positioner side="bottom" align="start" sideOffset={4}>
             <BaseUiMenu.Popup className="feel-menu-popup">
               <BaseUiMenu.Item data-ouro-control="menu" data-ouro-part="item">Rename</BaseUiMenu.Item>
               <BaseUiMenu.Item data-ouro-control="menu" data-ouro-part="item">Archive</BaseUiMenu.Item>
@@ -211,6 +208,9 @@ function MenuOpeners() {
           </BaseUiMenu.Positioner>
         </BaseUiMenu.Portal>
       </BaseUiMenu.Root>
+      {/* Says it opens a menu but never does: its presses land and open or close nothing, which the sweep says. After the
+          menu, which opens below its trigger and so never covers it, so its presses, which close the menu, come last. */}
+      <button type="button" aria-haspopup="menu" aria-expanded="false" data-ouro-control="fixture" data-ouro-part="stuck">Stuck</button>
     </div>
   );
 }
