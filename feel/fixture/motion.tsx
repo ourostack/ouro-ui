@@ -170,7 +170,7 @@ function ownerOf(node: Element): Element | undefined {
   if (node.parentElement === document.body && node.querySelector('[data-ouro="tooltip"]')) {
     const open = [...document.querySelectorAll("[data-base-ui-tooltip-trigger][data-popup-open]")].filter((trigger) => !node.contains(trigger));
     const [only] = open;
-    if (open.length === 1 && only && only.matches(selector) && (operable(only) || heldOff(only))) return only;
+    if (open.length === 1 && only && only.matches(selector) && operable(only)) return only;
   }
   const byControls = node.id ? ownersById().get(node.id) : undefined;
   if (byControls && !node.contains(byControls)) return byControls;
