@@ -1,7 +1,8 @@
 name: Probe held WebKit
 # Probe: runs one test file in WebKit and Chromium, records the output in the summary and an artifact. Every job continues on error so the run ends green. Dispatch by hand only.
 on:
-  workflow_dispatch:
+  push:
+    branches: [probe/held-wk]
 permissions:
   contents: read
   packages: read
