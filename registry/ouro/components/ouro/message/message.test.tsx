@@ -11,7 +11,7 @@ import { Lightbox } from "@/registry/ouro/components/ouro/lightbox/lightbox";
 import { Markdown } from "@/registry/ouro/components/ouro/markdown/markdown";
 import { Attachment } from "@/registry/ouro/components/ouro/message/attachment";
 import { Message, type MessageAction, type MessageProps } from "@/registry/ouro/components/ouro/message/message";
-import type { MessageBarData } from "@/registry/ouro/components/ouro/message/message-parts";
+import { MessageActionBar, type MessageBarData } from "@/registry/ouro/components/ouro/message/message-parts";
 import { ThreadSummary } from "@/registry/ouro/components/ouro/message/thread-summary";
 import { Table } from "@/registry/ouro/components/ouro/table/table";
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/registry/ouro/components/ouro/table/table-parts";
@@ -2872,6 +2872,170 @@ describe("Message actions", () => {
     );
     await expect.poll(() => barOf(message).querySelector('[data-ouro-message-action="edit"]')).not.toBeNull();
     expect(barOf(message).querySelector('[data-ouro-message-action="edit"]')!.getAttribute("aria-keyshortcuts")).toBe("Meta+E");
+  });
+
+  it("leaves out an action an app hides with display none, so the Tab stop and the arrow keys skip it", async () => {
+    const style = document.createElement("style");
+    style.textContent = '[data-ouro-message-action="like"] { display: none; }';
+    document.head.append(style);
+    try {
+      const { message } = await render(
+        <Message
+          variant="chat"
+          role="assistant"
+          name="Jonah Vale"
+          actions={[
+            { key: "like", label: "Like", icon: "+", onClick: () => {} },
+            { key: "reply", label: "Reply", icon: "-", onClick: () => {} },
+            { key: "share", label: "Share", icon: "*", onClick: () => {} },
+          ]}
+        >
+          Agenda
+        </Message>,
+      );
+      const action = (key: string) => barOf(message).querySelector<HTMLElement>(`[data-ouro-message-action="${key}"]`)!;
+      await expect.poll(() => [action("like").tabIndex, action("reply").tabIndex]).toEqual([-1, 0]);
+      await act(async () => action("reply").focus());
+      await userEvent.keyboard("{ArrowLeft}");
+      expect(document.activeElement).toBe(action("share"));
+    } finally {
+      style.remove();
+    }
+  });
+
+  it("moves the Tab stop off a button hidden after mount while an equal-width sibling is shown, and keeps one when a row changes or an action is disabled", async () => {
+    const style = document.createElement("style");
+    document.head.append(style);
+    try {
+      style.textContent = '[data-ouro-message-action="share"] { display: none; }';
+      const make = (disabled: boolean) => (
+        <Message
+          variant="chat"
+          role="assistant"
+          name="Jonah Vale"
+          actions={[
+            { key: "like", label: "Like", icon: "+", onClick: () => {} },
+            { key: "reply", label: "Reply", icon: "-", onClick: () => {}, disabled },
+            { key: "share", label: "Share", icon: "*", onClick: () => {} },
+          ]}
+        >
+          Agenda
+        </Message>
+      );
+      const { message, rerender } = await render(make(false));
+      const action = (key: string) => barOf(message).querySelector<HTMLElement>(`[data-ouro-message-action="${key}"]`)!;
+      const stops = () => ["like", "reply", "share"].map((key) => action(key).tabIndex);
+      await expect.poll(stops).toEqual([0, -1, -1]);
+      style.textContent = '[data-ouro-message-action="like"] { display: none; }';
+      await expect.poll(stops).toEqual([-1, 0, -1]);
+      style.textContent = '[data-ouro-message-action="reply"] { display: none; }';
+      await expect.poll(stops).toEqual([0, -1, -1]);
+      await rerender(make(true));
+      await expect.poll(stops).toEqual([0, -1, -1]);
+      style.textContent = '[data-ouro-message-action="like"] { display: none; }';
+      await expect.poll(stops).toEqual([-1, -1, 0]);
+    } finally {
+      style.remove();
+    }
+  });
+
+  it("keeps exactly one shown Tab stop as a shared bar moves to another row with the same keys, and as the menu's trigger replaces the button", async () => {
+    const style = document.createElement("style");
+    style.textContent = '[data-ouro-message-action="like"] { display: none; }';
+    document.head.append(style);
+    let spy: { mockRestore: () => void } | undefined;
+    let stopSpy: { mockRestore: () => void } | undefined;
+    try {
+      const rows = [document.createElement("div"), document.createElement("div")];
+      const bar = (row: Element) => (
+        <MessageActionBar
+          row={row}
+          actions={[
+            { key: "like", label: "Like", icon: "+", onClick: () => {} },
+            { key: "reply", label: "Reply", icon: "-", onClick: () => {} },
+          ]}
+          menu={[{ label: "Copy link", onClick: () => {} }]}
+          label="Actions"
+          menuLabel="More"
+          start={false}
+          post={false}
+        />
+      );
+      const observed = new Map<ResizeObserver, Set<Element>>();
+      const observe = ResizeObserver.prototype.observe;
+      spy = vi.spyOn(ResizeObserver.prototype, "observe").mockImplementation(function (this: ResizeObserver, target, options) {
+        observed.set(this, (observed.get(this) ?? new Set()).add(target));
+        return observe.call(this, target, options);
+      });
+      const disconnected = new Set<ResizeObserver>();
+      const disconnect = ResizeObserver.prototype.disconnect;
+      stopSpy = vi.spyOn(ResizeObserver.prototype, "disconnect").mockImplementation(function (this: ResizeObserver) {
+        disconnected.add(this);
+        return disconnect.call(this);
+      });
+      const { host, rerender } = await render(bar(rows[0]!));
+      const shown = () => [...host.querySelectorAll<HTMLElement>("[data-ouro-message-action]")].filter((button) => getComputedStyle(button).display !== "none");
+      const stops = () => shown().filter((button) => button.tabIndex === 0).map((button) => button.getAttribute("data-ouro-message-action"));
+      await expect.poll(stops).toEqual(["reply"]);
+      await act(async () => shown()[0]!.focus());
+      await rerender(bar(rows[1]!));
+      await expect.poll(stops).toEqual(["reply"]);
+      const trigger = () => host.querySelector<HTMLElement>('[data-ouro-message-action=" menu"]')!;
+      const plain = trigger();
+      await act(async () => plain.focus());
+      await expect.poll(stops).toEqual([" menu"]);
+      await act(async () => plain.click());
+      await expect.poll(() => trigger() !== plain).toBe(true);
+      const toolbar = host.querySelector('[role="toolbar"]')!;
+      const live = () => [...observed].filter(([observer, targets]) => !disconnected.has(observer) && targets.has(toolbar));
+      await expect.poll(() => live().length).toBe(1);
+      await expect.poll(() => live()[0]![1].has(trigger())).toBe(true);
+      style.textContent = '[data-ouro-message-action="like"], [data-ouro-message-action=" menu"] { display: none; }';
+      await expect.poll(stops).toEqual(["reply"]);
+      // Each earlier observer was given up when its buttons changed, and the last one as the bar unmounts.
+      const last = live()[0]![0];
+      await act(async () => roots.pop()!.unmount());
+      expect(disconnected.has(last)).toBe(true);
+      expect([...observed.keys()].every((observer) => disconnected.has(observer))).toBe(true);
+    } finally {
+      stopSpy?.mockRestore();
+      spy?.mockRestore();
+      style.remove();
+    }
+  });
+
+  it("keeps the last chosen Tab stop through every action being hidden and shown again", async () => {
+    const style = document.createElement("style");
+    document.head.append(style);
+    try {
+      const { host } = await render(
+        <MessageActionBar
+          row={document.createElement("div")}
+          actions={[
+            { key: "like", label: "Like", icon: "+", onClick: () => {} },
+            { key: "reply", label: "Reply", icon: "-", onClick: () => {} },
+          ]}
+          menu={undefined}
+          label="Actions"
+          menuLabel="More"
+          start={false}
+          post={false}
+        />,
+      );
+      const buttons = () => [...host.querySelectorAll<HTMLElement>("[data-ouro-message-action]")];
+      const stops = () => buttons().filter((button) => getComputedStyle(button).display !== "none" && button.tabIndex === 0).map((button) => button.getAttribute("data-ouro-message-action"));
+      await expect.poll(stops).toEqual(["like"]);
+      await act(async () => buttons()[1]!.focus());
+      await expect.poll(stops).toEqual(["reply"]);
+      style.textContent = "[data-ouro-message-action] { display: none; }";
+      await expect.poll(() => buttons().every((button) => getComputedStyle(button).display === "none")).toBe(true);
+      // The observer reports before the next paint: let it see the empty bar.
+      for (let frame = 0; frame < 3; frame++) await new Promise((resolve) => requestAnimationFrame(resolve));
+      style.textContent = "";
+      await expect.poll(stops).toEqual(["reply"]);
+    } finally {
+      style.remove();
+    }
   });
 
   it("draws an action's button again only when it changes, and a click reaches the action's latest handler", async () => {
