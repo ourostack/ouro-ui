@@ -11,7 +11,6 @@ jobs:
     name: probe ${{ matrix.shard }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
-    continue-on-error: true
     strategy:
       fail-fast: false
       matrix:
@@ -48,3 +47,8 @@ jobs:
           name: probe-${{ matrix.shard }}
           path: .tmp/probe
           if-no-files-found: warn
+      - name: Fail after the receipts are kept
+        if: always()
+        run: |
+          test "$(ls .tmp/probe/run-*.txt 2>/dev/null | wc -l)" = 5 || { echo "a receipt is missing"; exit 1; }
+          if grep -q failed .tmp/probe/summary.txt; then cat .tmp/probe/summary.txt; exit 1; fi
