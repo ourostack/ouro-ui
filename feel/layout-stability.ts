@@ -1242,7 +1242,8 @@ function snapshot(): Snapshot {
     const reversed = timing.direction === "reverse" || (timing.direction === "alternate" && iteration % 2 === 1) || (timing.direction === "alternate-reverse" && iteration % 2 === 0);
     // An effect with no progress reading is unknown: it keeps excusing the frame, as before.
     const travelled = timing.progress == null ? null : reversed ? 1 - timing.progress : timing.progress;
-    const unstarted = animation.pending && travelled === 0;
+    // Only a toggle's own first painted frame, and only for an animation that starts at once: boot and a delayed start keep their suppression.
+    const unstarted = phase === "panel-toggle" && animation.pending && travelled === 0 && timing.delay === 0;
     if (isGeometry && !unstarted) {
       animated.add(target);
       if (target.parentElement && target.parentElement !== document.body && target.parentElement !== document.documentElement) animated.add(target.parentElement);
