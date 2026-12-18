@@ -609,18 +609,28 @@ for (const engine of engines) {
               // a person's lands there, and only while that Tab lands on the same trigger and shows that trigger's tooltip.
               const focused = focusShownBy.get(target);
               if (focused !== undefined) {
-                const from = await locate(focused.from, focused.way, true);
-                let why = `${focused.from}, whose Tab gave its trigger ${focused.trigger} focus, ${from?.absent ? "is gone" : "takes focus no more"}`;
-                if (from?.focused) {
+                type Tip = { trigger: string; look: string; tip?: string } | undefined;
+                const tab = async (from: Located | undefined): Promise<Tip> => {
+                  if (!from?.focused) return undefined;
                   await page.keyboard.press("Tab");
                   await paint(page);
-                  const tip = await call<{ trigger: string; look: string; tip?: string } | undefined>(service, "focusTip");
-                  if (tip?.trigger === focused.trigger && tip.look === focused.look && tip.tip === target) return await call<Located | undefined>(service, "locate", target, focus, rest);
-                  why = tip === undefined ? `a Tab on ${focused.from} no longer gives its trigger ${focused.trigger} keyboard focus`
-                    : tip.trigger !== focused.trigger || tip.look !== focused.look ? `a Tab on ${focused.from} lands on ${tip.trigger}, not its trigger ${focused.trigger}`
-                    : tip.tip === undefined ? `its trigger ${focused.trigger} took keyboard focus, and its tooltip did not show within 1.5 s`
-                    : `its trigger ${focused.trigger} showed another tooltip, ${tip.tip}`;
+                  return await call<Tip>(service, "focusTip");
+                };
+                const same = (tip: Tip) => tip?.trigger === focused.trigger && tip.look === focused.look && tip.tip === target;
+                // On the page as it stands first; on a fresh render, opened the way the control was, when what the sweep did
+                // since has changed what that Tab finds (a field's own typing turned Send on).
+                let from = await locate(focused.from, focused.way, true);
+                let tip = await tab(from);
+                if (!same(tip)) {
+                  from = await reset(focused.from, focused.way, true, false);
+                  tip = await tab(from);
                 }
+                if (same(tip)) return await call<Located | undefined>(service, "locate", target, focus, rest);
+                const why = !from?.focused ? `${focused.from}, whose Tab gave its trigger ${focused.trigger} focus, ${from?.absent ? "is gone" : "takes focus no more"}`
+                  : tip === undefined ? `a Tab on ${focused.from} no longer gives its trigger ${focused.trigger} keyboard focus`
+                  : tip.trigger !== focused.trigger || tip.look !== focused.look ? `a Tab on ${focused.from} lands on ${tip.trigger}, not its trigger ${focused.trigger}`
+                  : tip.tip === undefined ? `its trigger ${focused.trigger} took keyboard focus, and its tooltip did not show within 1.5 s`
+                  : `its trigger ${focused.trigger} showed another tooltip, ${tip.tip}`;
                 const note = `${target}: ${why}`;
                 if (!attempt.incomplete.includes(note)) attempt.incomplete.push(note);
                 return settled(found);
