@@ -2097,12 +2097,16 @@ describe("Composer expanded motion", () => {
     expect(frame.style.getPropertyValue("--ouro-composer-gap")).not.toBe("");
     expect(frame.style.clipPath).not.toBe("");
     expect(frame.style.getPropertyValue("--ouro-composer-margin")).not.toBe("");
+    expect(frame.style.getPropertyValue("--ouro-composer-follow")).not.toBe("");
+    expect(frame.style.getPropertyValue("--ouro-composer-offset")).not.toBe("");
     expect(ringOf(root).hasAttribute("style")).toBe(true);
     await moves[0]!.playing;
     expect(frame.style.minHeight).toBe("");
     expect(frame.style.getPropertyValue("--ouro-composer-gap")).toBe("");
     expect(frame.style.clipPath).toBe("");
     expect(frame.style.getPropertyValue("--ouro-composer-margin")).toBe("");
+    expect(frame.style.getPropertyValue("--ouro-composer-follow")).toBe("");
+    expect(frame.style.getPropertyValue("--ouro-composer-offset")).toBe("");
     expect(ringOf(root).hasAttribute("style")).toBe(false);
     expect(getComputedStyle(ringOf(root)).display).toBe("none");
     await act(async () => expandButton()!.click());
@@ -2250,30 +2254,85 @@ describe("Composer expanded motion", () => {
   });
 
   it.each([
-    ["a collapse into an expand", true],
-    ["an expand into a collapse", false],
-  ] as const)("keeps the text where it was drawn when %s turns round mid-way, and moves it with the clip's edge from there", async (_, startExpanded) => {
+    ["a collapse", true],
+    ["an expand", false],
+  ] as const)("keeps the text where it was drawn each time %s turns round mid-way, twice, and moves it with the clip's edge from there", async (_, startExpanded) => {
     const { host, root, textarea } = await render(<Composer label="Reply" defaultExpanded={startExpanded} toolbar={<span>Tools</span>} defaultValue={threeLines} onSend={() => {}} />);
     const frame = frameOf(root);
     const moves: ComposerMove[] = [];
     host.addEventListener("ouro-composer-move", (event) => moves.push((event as CustomEvent<ComposerMove>).detail));
     await act(async () => expandButton()!.click());
-    holdAt(root, moveDuration(root) / 2);
-    const before = { edge: frame.getBoundingClientRect().top + clipTop(frame), text: textarea.getBoundingClientRect().top };
+    for (const turn of [1, 2]) {
+      holdAt(root, moveDuration(root) / 4);
+      const before = { edge: frame.getBoundingClientRect().top + clipTop(frame), text: textarea.getBoundingClientRect().top };
+      const release = holdFrames();
+      try {
+        await act(async () => expandButton()!.click());
+        expect(frame.getAttribute("data-ouro-moving"), `turn ${turn}`).toBe((turn === 1) === startExpanded ? "grow" : "shrink");
+        expect(Math.abs(frame.getBoundingClientRect().top + clipTop(frame) - before.edge), `turn ${turn}`).toBeLessThan(1);
+        expect(Math.abs(textarea.getBoundingClientRect().top - before.text), `turn ${turn}`).toBeLessThan(1);
+        const end = expectInStepWithEdge(root, textarea, before.text - before.edge);
+        if (turn === 2) {
+          letRun(root);
+          release();
+          await moves[2]!.playing;
+          expect(Math.abs(belowEdge(root, textarea) - end)).toBeLessThan(1);
+        }
+      } finally {
+        release();
+      }
+    }
+  });
+
+  it("keeps the text where it was when the app collapses and expands it, after a quote above the text arrives in between", async () => {
+    const quote = { author: "Ana", excerpt: "Lunch?", onRemove: () => {} };
+    const composer = (expanded: boolean, withQuote: boolean) => (
+      <Composer label="Reply" expanded={expanded} onExpandedChange={() => {}} toolbar={<span>Tools</span>} defaultValue={threeLines} quote={withQuote ? quote : undefined} onSend={() => {}} />
+    );
+    const { host, root, textarea, rerender } = await render(composer(true, false));
+    const moves: ComposerMove[] = [];
+    host.addEventListener("ouro-composer-move", (event) => moves.push((event as CustomEvent<ComposerMove>).detail));
+    for (const [expanded, withQuote] of [[false, false], [true, true]] as const) {
+      if (withQuote) {
+        // The quote lands while the box rests, which moves the text down without an expand or a collapse.
+        await rerender(composer(!expanded, true));
+        await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      }
+      const text = textarea.getBoundingClientRect().top;
+      const release = holdFrames();
+      try {
+        await rerender(composer(expanded, withQuote));
+        expect(frameOf(root).hasAttribute("data-ouro-moving")).toBe(true);
+        expect(Math.abs(textarea.getBoundingClientRect().top - text), expanded ? "expand" : "collapse").toBeLessThan(1);
+      } finally {
+        release();
+      }
+      await moves.at(-1)!.playing;
+    }
+  });
+
+  it("keeps the text where it was on a collapse pressed just after the toolbar rewraps to more rows", async () => {
+    const tools = Array.from({ length: 6 }, (_, i) => <span key={i} style={{ display: "inline-block", width: 60 }}>Tool {i}</span>);
+    const { host, root, textarea } = await render(<Composer label="Reply" defaultExpanded toolbar={<>{tools}</>} defaultValue={threeLines} onSend={() => {}} />);
+    const moves: ComposerMove[] = [];
+    host.addEventListener("ouro-composer-move", (event) => moves.push((event as CustomEvent<ComposerMove>).detail));
+    const wide = textarea.getBoundingClientRect().top;
+    let text = 0;
     const release = holdFrames();
     try {
-      await act(async () => expandButton()!.click());
-      expect(frame.getAttribute("data-ouro-moving")).toBe(startExpanded ? "grow" : "shrink");
-      expect(Math.abs(frame.getBoundingClientRect().top + clipTop(frame) - before.edge)).toBeLessThan(1);
-      expect(Math.abs(textarea.getBoundingClientRect().top - before.text)).toBeLessThan(1);
-      const end = expectInStepWithEdge(root, textarea, before.text - before.edge);
-      letRun(root);
-      release();
-      await moves[1]!.playing;
-      expect(Math.abs(belowEdge(root, textarea) - end)).toBeLessThan(1);
+      await act(async () => {
+        // The narrower box wraps the toolbar, which moves the text down with no render, in the press's own task.
+        host.style.width = "240px";
+        text = textarea.getBoundingClientRect().top;
+        expandButton()!.click();
+      });
+      expect(text).toBeGreaterThan(wide + 10);
+      expect(frameOf(root).getAttribute("data-ouro-moving")).toBe("shrink");
+      expect(Math.abs(textarea.getBoundingClientRect().top - text)).toBeLessThan(1);
     } finally {
       release();
     }
+    await moves[0]!.playing;
   });
 
   it("puts the text where it rests at once when motion is reduced, both ways, with no frame between", async () => {
