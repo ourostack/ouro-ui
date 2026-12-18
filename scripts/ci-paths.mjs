@@ -8,8 +8,16 @@
 //
 // A new file under those folders that is in neither list fails scripts/ci-relevance.test.mjs until it
 // is put in one, and that test also holds every scoped rule to what its readers actually name.
-// Main, the merge queue, dispatched runs and release branches run everything regardless.
+// Pushes to main, dispatched runs and release branches run everything regardless.
 // This file imports nothing outside Node, so a workflow can ask before `pnpm i`.
+
+// Keep full browser coverage: changing a spec test can change which component lines it exercises.
+export const hxSpecTests = {
+  pattern: /^test\/(?:hx-components|hx-overlays|keyboard-operable(?:\.more|\.rest)?)\.test\.tsx$/,
+  tiers: ["browser"],
+  components: true,
+  reason: "a standalone HX keyboard test that no story, install or site page loads",
+};
 
 /** @type {{ pattern: RegExp, tiers: string[], components: boolean, reason: string }[]} */
 export const scoped = [
@@ -98,6 +106,7 @@ export const scoped = [
     components: false,
     reason: "a test that renders no story and that no other file imports: a reduced run already runs every test file under test/, so its own change needs no wider run",
   },
+  hxSpecTests,
   { pattern: /^test\/same-screen\//, tiers: ["browser"], components: false, reason: "core's list journey screen and its reader, which only test/same-screen.test.tsx imports" },
   { pattern: /^test\/__screenshots__\//, tiers: ["heavy"], components: false, reason: "a screenshot baseline, which only the visual job reads" },
   { pattern: /^\.github\/workflows\/(?!ci\.yml$|screens\.yml$)/, tiers: [], components: false, reason: "another workflow, which runs on its own trigger" },
