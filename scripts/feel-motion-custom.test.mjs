@@ -49,6 +49,9 @@ async function attempts(page, ids, { move = false } = {}) {
   return page.evaluate(async ({ ids, move }) => {
     const frame = () => new Promise((done) => requestAnimationFrame(done));
     const results = {};
+    // A fresh page's first frames can come late on a loaded runner; a watch that first sees a transition over 100 ms after it
+    // started rightly reads it as unmeasured, so the cases start once frames come steadily.
+    for (let i = 0; i < 10; i++) await frame();
     for (const id of ids) {
       const el = document.getElementById(id);
       ouroFeel.watchMotion({ case: id });

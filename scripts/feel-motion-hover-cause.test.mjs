@@ -125,7 +125,7 @@ describe("Feel motion's hover attribution", () => {
     check.assert = (results, engine) => {
       const counts = Object.fromEntries(Object.entries(results).map(([key, result]) => [key, result.measures.motionFrequent]));
       assert.deepEqual(counts, { replayOnSwitch: 0, replayOnWrapper: 0, replayAlone: 0, hoverItself: 1, hoverHandler: 1, timerAsHover: undefined, delayedPortal: 1 }, engine);
-      assert.match(results.timerAsHover.unmeasured.motionFrequent, /a timer the page set before the hover on button#track fired as button#track > span:nth-child\(1\) began to move/, engine);
+      assert.match(results.timerAsHover.unmeasured.motionFrequent, /a timer the page set before the hover on button#track fired as span#thumb began to move/, engine);
       for (const key of ["replayOnSwitch", "replayOnWrapper", "hoverItself", "hoverHandler", "delayedPortal"]) assert.equal(results[key].unmeasured.motionFrequent, undefined, `${engine} ${key}`);
     };
     await inEngines(t, check);

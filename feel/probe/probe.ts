@@ -5,7 +5,7 @@
 import { measureChrome, prepareChromeTokens } from "./chrome/index.ts";
 import { resetLabelFrames, sampleLabelFrame } from "./chrome/label-grouping.ts";
 import type { ChromeFinding } from "./chrome/common.ts";
-import { createMotionProbe, type CustomPropertyEffect, type MotionDetail, type MotionOptions } from "./motion.ts";
+import { createMotionProbe, nextOrder, type CustomPropertyEffect, type MotionDetail, type MotionOptions } from "./motion.ts";
 
 import { inspect, type FeelInspection, type InspectionDetail, type InspectionOptions } from "./inspection.ts";
 
@@ -1004,7 +1004,7 @@ function install(): OuroFeel {
       timersWatched = true;
       window.setTimeout = ((handler: TimerHandler, timeout?: number, ...args: unknown[]) => {
         if (typeof handler !== "function") return nativeSetTimeout(handler, timeout, ...args);
-        const set = performance.now();
+        const set = nextOrder();
         return nativeSetTimeout((...given: unknown[]) => {
           motionWatch?.timerFired(set);
           handler(...given);
