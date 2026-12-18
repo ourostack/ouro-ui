@@ -2299,7 +2299,8 @@ describe("Resizable slide", () => {
     });
     expect(capture).not.toHaveBeenCalled();
     expect(screen.group.hasAttribute("data-ouro-resizing")).toBe(false);
-    expect(screen.panels.map((panel) => panel.style.flexGrow)).toEqual(["25", "25", "25", "25"]);
+    expect(screen.panels.map((panel) => panel.style.flexGrow.replace(/^var\(--ouro-split-\d+, (.*)\)$/, "$1"))).toEqual(["25", "25", "25", "25"]);
+    expect(screen.group.getAttribute("style") ?? "").not.toContain("--ouro-split-");
     expect(handle.hasAttribute("data-ouro-settling")).toBe(true);
     expect(handle.style.translate).not.toBe("");
     frames.mockRestore();
@@ -2324,7 +2325,8 @@ describe("Resizable slide", () => {
     });
     expect(capture).not.toHaveBeenCalled();
     expect(screen.group.hasAttribute("data-ouro-resizing")).toBe(false);
-    expect(screen.panels.map((panel) => panel.style.flexGrow)).toEqual(["0", "0", "100"]);
+    expect(screen.panels.map((panel) => panel.style.flexGrow.replace(/^var\(--ouro-split-\d+, (.*)\)$/, "$1"))).toEqual(["0", "0", "100"]);
+    expect(screen.group.getAttribute("style") ?? "").not.toContain("--ouro-split-");
   });
 
   it("restores the row after interrupting two simultaneous panel slides", async () => {
