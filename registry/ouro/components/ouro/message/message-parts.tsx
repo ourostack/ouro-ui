@@ -201,7 +201,7 @@ export function MessageActionBar({
     observerRef.current = new ResizeObserver(() => {
       const shown = buttons(bar).map((button) => button.getAttribute("data-ouro-message-action")!);
       const { tabStop: stop, row: at } = stopRef.current!;
-      if (shown.length > 0 && (stop === undefined || !shown.includes(stop))) setCurrent({ row: at, key: shown[0]! });
+      if (shown.length > 0 && !shown.some((key) => key === stop)) setCurrent({ row: at, key: shown[0]! });
     });
     return () => observerRef.current!.disconnect();
   }, []);
