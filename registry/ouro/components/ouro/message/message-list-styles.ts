@@ -1,4 +1,4 @@
-export { OLDER_CHUNK, canTransitionScrollBand, isFlingKick, isSteadyBandHit, isTailAppend, pickDripCount, plainTextWithoutLayout, readTop, writeTop, pastEnd };
+export { OLDER_CHUNK, canTransitionScrollBand, isFlingKick, isPurePrepend, isSteadyBandHit, isTailAppend, paceBand, pickDripCount, plainTextWithoutLayout, readTop, writeTop, pastEnd };
 
 type ListView = { windowed: boolean; keys: readonly string[]; reach: unknown };
 
@@ -18,6 +18,16 @@ function isTailAppend(last: ListView | null, next: ListView): boolean {
     next.keys.length > last.keys.length &&
     last.keys.every((key, i) => next.keys[i] === key)
   );
+}
+
+/**
+ * Whether only older messages arrived, with every prior key still in order at the end.
+ *
+ * @internal
+ */
+function isPurePrepend(before: readonly string[], after: readonly string[]): boolean {
+  const added = after.length - before.length;
+  return added > 0 && before.length > 0 && before.every((key, i) => after[added + i] === key);
 }
 
 /**
@@ -181,4 +191,73 @@ function isSteadyBandHit(
     (drawnFrom === 0 || (starts[drawnFrom]! <= viewTop - margin && starts[drawnFrom]! + extents[drawnFrom]! > viewTop - keep)) &&
     (drawnTo === lastIndex || (starts[drawnTo]! + extents[drawnTo]! >= viewBottom + margin && starts[drawnTo]! < viewBottom + keep))
   );
+}
+
+/**
+ * Draw arrivals nearest the reader first. Only a fully covered view can wait for new history inside it.
+ *
+ * @internal
+ */
+function paceBand(
+  inBand: string[],
+  from: number,
+  drawn: ReadonlySet<string | null>,
+  arriving: ReadonlySet<string>,
+  exposed: ReadonlySet<string>,
+  everOut: ReadonlySet<string>,
+  farJump: boolean,
+  byCode: boolean,
+  pinned: boolean,
+  hasReach: boolean,
+  budget: number,
+  widenSlice: boolean,
+  clientHeight: number,
+  starts: readonly number[],
+  extents: readonly number[],
+  viewTop: number,
+  viewBottom: number,
+): readonly [inBand: string[], later: string[], transitionBand: boolean, shouldDrip: boolean] {
+  let firstVisibleDrawn = -1;
+  let covered = viewTop;
+  let coversTop = false;
+  for (let at = 0; at < inBand.length; at++) {
+    const idx = from + at;
+    if (!drawn.has(inBand[at]!)) continue;
+    const start = starts[idx]!;
+    const end = start + extents[idx]!;
+    if (end <= viewTop || start >= viewBottom) continue;
+    if (firstVisibleDrawn < 0) firstVisibleDrawn = idx;
+    if (start <= viewTop) coversTop = true;
+    if (start <= covered + 1 && end > covered) covered = end;
+  }
+  const deferInView = coversTop && covered >= viewBottom && !pinned && !hasReach && !byCode;
+  const waiting: (readonly [key: string, idx: number, off: number, out: boolean])[] = [];
+  for (let at = 0; at < inBand.length; at++) {
+    const key = inBand[at]!;
+    if (!arriving.has(key) || drawn.has(key)) continue;
+    const idx = from + at;
+    const off = Math.max(viewTop - starts[idx]! - extents[idx]!, starts[idx]! - viewBottom);
+    const out = off > -1;
+    const fromScroll = exposed.has(key);
+    const wait = (everOut.has(key) && !fromScroll) || out || (deferInView && !fromScroll);
+    if (wait) waiting.push([key, idx, off, out]);
+  }
+  waiting.sort((a, b) => {
+    if (a[3] !== b[3]) return Number(a[3]) - Number(b[3]);
+    if (a[3]) return a[2] - b[2];
+    const aAfter = firstVisibleDrawn >= 0 && a[1] > firstVisibleDrawn;
+    const bAfter = firstVisibleDrawn >= 0 && b[1] > firstVisibleDrawn;
+    if (aAfter !== bAfter) return Number(bAfter) - Number(aAfter);
+    return aAfter ? a[1] - b[1] : b[1] - a[1];
+  });
+  const olderPage = waiting.length > 0 && !exposed.has(waiting[0]![0]);
+  const maxPx = olderPage ? Math.min(clientHeight, 160) : widenSlice ? Math.min(clientHeight, 320) : clientHeight;
+  const maxRows = olderPage ? 2 : budget;
+  const spent = pickDripCount(waiting, budget, maxPx, maxRows, (item) => extents[item[1]]!);
+  const later = waiting.slice(spent).map((item) => item[0]);
+  if (later.length > 0 && later.length < inBand.length) {
+    const deferred = new Set(later);
+    return [inBand.filter((key) => !deferred.has(key)), later, deferInView && !farJump && budget === 0, true];
+  }
+  return [inBand, later, false, false];
 }
