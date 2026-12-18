@@ -1,1 +1,1 @@
-- Fixed: A Feel post-settle finding now says how its comparison was opened, so a snap no run reproduces can be traced.
+- Fixed: A Feel post-settle finding now says how its comparison was opened.
