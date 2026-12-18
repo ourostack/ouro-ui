@@ -26,6 +26,7 @@ test("Feel motion measures packaged animation properties, duration and keyboard 
       const old = el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 2000, iterations: Infinity });
       ouroFeel.watchMotion({ case: "key" });
       el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      el.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
       el.animate([{ width: "40px" }, { width: "80px" }], { duration: 375 });
       await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
       const result = ouroFeel.stopMotion(true);
@@ -172,6 +173,7 @@ test("Feel motion catches animation after text-entry keys without recording type
   const page = await pageWithProbe();
   try {
     const result = await page.evaluate(async () => {
+      document.querySelector("#item").setAttribute("contenteditable", "");
       ouroFeel.watchMotion({ case: "clean" });
       document.querySelector("#item").dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true }));
       document.querySelector("#item").animate([{ transform: "translateX(0px)", opacity: 0 }, { transform: "translateX(10px)", opacity: 1 }], { duration: 200 });
@@ -624,6 +626,7 @@ test("Feel motion attributes a focus transition started by Tab to the keyboard",
       const el = document.querySelector("#item");
       ouroFeel.watchMotion({ case: "focus" });
       el.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+      el.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
       el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200 });
       await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
       return ouroFeel.stopMotion(true);
@@ -632,60 +635,133 @@ test("Feel motion attributes a focus transition started by Tab to the keyboard",
   } finally { await page.close(); }
 });
 
-test("Feel motion attributes keyboard effects to the target or its controlled element, not an unrelated animation", async () => {
+test("Feel motion attributes keyboard effects to a selection in the target's controlled element, not an unrelated animation", async () => {
   const page = await pageWithProbe();
   try {
     const result = await page.evaluate(async () => {
       const el = document.querySelector("#item");
-      el.innerHTML = '<button aria-controls="panel">Open</button><div id="panel"></div><div id="other"></div>';
+      el.innerHTML = '<button aria-controls="panel">Open</button><div id="panel"><div id="option" data-highlighted></div></div><div id="other" data-highlighted></div>';
       ouroFeel.watchMotion({ case: "keyboard-target" });
-      el.querySelector("button").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-      el.querySelector("#panel").animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200 });
+      el.querySelector("button").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+      el.querySelector("#option").animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200 });
       el.querySelector("#other").animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200 });
       await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
       return ouroFeel.stopMotion(true);
     });
     assert.equal(result.measures.motionKeyboard, 1);
-    assert.equal(result.motionDetails.find((d) => d.measure === "motionKeyboard").element, "div#panel");
-    assert.match(result.motionDetails.find((d) => d.measure === "motionKeyboard").detail, /animating opacity\)/);
+    assert.equal(result.motionDetails.find((d) => d.measure === "motionKeyboard").element, "div#option");
+    assert.match(result.motionDetails.find((d) => d.measure === "motionKeyboard").detail, /animating opacity\) on a selection the key moved/);
   } finally { await page.close(); }
 });
 
-test("Feel motion lets the pressed control acknowledge a key with a colour, its state wash or an icon's turn, and still counts focus, selection and the rest", async () => {
+test("Feel motion judges a key's motion on focus, selection and text only, and leaves out the state wash and what changes nothing", async () => {
   const page = await pageWithProbe();
   try {
     const results = await page.evaluate(async () => {
       const el = document.querySelector("#item");
-      el.innerHTML = '<button id="pressed" aria-controls="list">Open <svg id="chevron"></svg></button><button id="next">Next</button><div id="list"><div id="option"></div></div>';
-      const run = async (animate, { focus } = {}) => {
+      el.innerHTML = '<button id="pressed" aria-controls="list">Open <svg id="chevron"></svg></button><button id="next">Next</button><div id="list"><div id="option" data-highlighted></div><div id="row"></div></div><textarea id="text"></textarea><div id="sheet" role="dialog" tabindex="-1" hidden><button id="inside">Done</button></div><div id="open-list" role="listbox" tabindex="-1"></div><div id="leaving" role="listbox" tabindex="-1"></div><div id="closing" role="listbox" tabindex="-1" data-closed data-ending-style></div><button id="again">Again</button><div data-ouro="chart"><div id="points" aria-controls="series"><svg id="series"><circle id="point" data-highlighted></circle><circle id="spot" data-highlighted></circle></svg></div></div><div id="icons" aria-controls="marks"><svg id="marks"><circle id="mark" data-highlighted></circle></svg></div><div id="errors" tabindex="-1"></div><div id="popup" data-side="bottom" tabindex="-1" hidden></div>';
+      const run = async (animate, { focus, on = "#pressed", before, key = "Enter" } = {}) => {
         ouroFeel.watchMotion({ case: "acknowledge" });
-        el.querySelector("#pressed").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+        if (before) {
+          before();
+          await Promise.resolve();
+        }
+        el.querySelector(on).dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
         if (focus) el.querySelector(focus).dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
-        const animation = animate();
+        const animation = await animate();
         await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
         const result = ouroFeel.stopMotion(true);
         animation.cancel();
+        last = result.motionDetails.filter((d) => d.measure === "motionKeyboard").map((d) => d.detail);
+        serialized = JSON.stringify(result);
         return result.measures.motionKeyboard;
       };
+      let last = [];
+      let serialized = "";
       const pressed = el.querySelector("#pressed");
       return {
         wash: await run(() => pressed.animate([{ "--ouro-state": "0%" }, { "--ouro-state": "12%" }], { duration: 150 })),
         colour: await run(() => pressed.animate([{ backgroundColor: "white" }, { backgroundColor: "gray" }], { duration: 150 })),
         chevron: await run(() => el.querySelector("#chevron").animate([{ rotate: "0deg" }, { rotate: "180deg" }], { duration: 150 })),
-        // The control itself fades or turns: more than an acknowledgement.
+        // The pressed control's own crossfade (a label giving way to a spinner) and what it reveals: neither focus nor selection.
         fade: await run(() => pressed.animate([{ opacity: 1 }, { opacity: 0.5 }], { duration: 150 })),
-        turn: await run(() => pressed.animate([{ rotate: "0deg" }, { rotate: "180deg" }], { duration: 150 })),
+        reveal: await run(() => el.querySelector("#row").animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150 })),
+        // Typed text that arrives late.
+        text: await run(() => el.querySelector("#text").animate([{ opacity: 0.5 }, { opacity: 1 }], { duration: 150 }), { on: "#text", key: "ж" }),
+        // What was typed never reaches the report: only a navigation key is named.
+        textDetail: last,
+        textTyped: serialized.includes("ж"),
         // Focus moved on to another control, whose colour fades in: focus that arrives late.
         focus: await run(() => el.querySelector("#next").animate([{ backgroundColor: "white" }, { backgroundColor: "gray" }], { duration: 150 }), { focus: "#next" }),
         // A highlight moves in the list the control names: a selection that arrives late.
         selection: await run(() => el.querySelector("#option").animate([{ backgroundColor: "white" }, { backgroundColor: "gray" }], { duration: 150 })),
         // The state wash only ever shows hover, press or open, never focus or selection: on what focus moved to too.
         focusedWash: await run(() => el.querySelector("#next").animate([{ "--ouro-state": "12%" }, { "--ouro-state": "0%" }], { duration: 150 }), { focus: "#next" }),
+        // An overlay that takes focus itself: its entrance is the overlay's, judged by the duration and interruption measures.
+        overlay: await run(() => {
+          el.querySelector("#sheet").hidden = false;
+          return el.querySelector("#sheet").animate([{ transform: "translateY(100%)" }, { transform: "none" }], { duration: 500 });
+        }, { focus: "#sheet" }),
+        // A positioned popup that takes focus (a select's list), marked with the side it opens on.
+        popup: await run(() => {
+          el.querySelector("#popup").hidden = false;
+          return el.querySelector("#popup").animate([{ scale: "0.96", opacity: 0 }, { scale: "1", opacity: 1 }], { duration: 200 });
+        }, { focus: "#popup" }),
+        // A popup still playing its exit when the key opens it again: its entrance, as the key opened it.
+        reopened: await run(() => {
+          const closing = el.querySelector("#closing");
+          closing.removeAttribute("data-closed");
+          closing.removeAttribute("data-ending-style");
+          return closing.animate([{ scale: "0.96", opacity: 0.5 }, { scale: "1", opacity: 1 }], { duration: 200 });
+        }, { focus: "#closing" }),
+        // A listbox already open before the key that moves as focus enters it: focus drawn late, not an entrance.
+        openBefore: await run(() => el.querySelector("#open-list").animate([{ translate: "0 4px" }, { translate: "0 0" }], { duration: 150 }), { focus: "#open-list" }),
+        // The finding names the key and that the overlay was open before it.
+        openBeforeDetail: last,
+        // An open popup the key closes, moving as focus moves into it: only an entrance is the overlay's own motion.
+        closed: await run(() => {
+          const leaving = el.querySelector("#leaving");
+          leaving.setAttribute("data-ending-style", "");
+          return leaving.animate([{ scale: "1", opacity: 1 }, { scale: "0.96", opacity: 0 }], { duration: 200 });
+        }, { focus: "#leaving" }),
+        // Only its entrance: an outline it draws as focus reaches it is focus drawn late.
+        overlayOutline: await run(() => el.querySelector("#sheet").animate([{ outlineColor: "transparent" }, { outlineColor: "blue" }], { duration: 150 }), { focus: "#sheet" }),
+        // A control focused inside it still shows focus at once.
+        insideOverlay: await run(() => el.querySelector("#inside").animate([{ outlineColor: "transparent" }, { outlineColor: "blue" }], { duration: 150 }), { focus: "#inside" }),
+        // A focused control dims or brightens as it turns disabled or enabled: its state, not focus drawn late.
+        dims: await run(async () => {
+          const again = el.querySelector("#again");
+          again.setAttribute("aria-disabled", "true");
+          await Promise.resolve();
+          return again.animate([{ opacity: 1 }, { opacity: 0.5 }], { duration: 150 });
+        }, { focus: "#again" }),
+        // One that turned disabled before the key, then fades as focus reaches it: that fade is not this key's state change.
+        dimmedBefore: await run(() => el.querySelector("#again").animate([{ opacity: 0.5 }, { opacity: 1 }], { duration: 150 }), {
+          focus: "#again",
+          before: () => el.querySelector("#again").setAttribute("aria-disabled", "false"),
+        }),
+        // Focused content that fades in is focus drawn late.
+        fadesIn: await run(() => el.querySelector("#errors").animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150 }), { focus: "#errors" }),
+        // A chart's point grows where it is as the arrows reach it; its place and its tooltip are there at once.
+        point: await run(() => el.querySelector("#point").animate([{ scale: "1" }, { scale: "1.4" }], { duration: 150 }), { on: "#points" }),
+        // A point that moves is a selection moving late.
+        pointMoves: await run(() => el.querySelector("#spot").animate([{ translate: "0 0" }, { translate: "4px 0" }], { duration: 150 }), { on: "#points" }),
+        // A point that grows from nothing arrives late; it was not there to see.
+        // A selected marker that shrinks away is not growing where it is.
+        pointShrinks: await run(() => el.querySelector("#point").animate([{ scale: "1" }, { scale: "0" }], { duration: 150 }), { on: "#points" }),
+        pointSettles: await run(() => el.querySelector("#point").animate([{ scale: "1.4" }, { scale: "1" }], { duration: 150 }), { on: "#points" }),
+        pointAppears: await run(() => el.querySelector("#spot").animate([{ scale: "0" }, { scale: "1" }], { duration: 150 }), { on: "#points" }),
+        // An SVG selection outside a chart that grows is a selection drawn late.
+        markGrows: await run(() => el.querySelector("#mark").animate([{ scale: "1" }, { scale: "1.4" }], { duration: 150 }), { on: "#icons" }),
+        // HTML that scales in where focus moved is focus drawn late.
+        scales: await run(() => el.querySelector("#errors").animate([{ scale: "0.96" }, { scale: "1" }], { duration: 200 }), { focus: "#errors" }),
+        // A scale, translate or rotate from its identity value to none moves nothing (an open popup's transition, say).
+        identity: await run(() => el.querySelector("#open-list").animate([{ scale: "1", translate: "0px", rotate: "0deg" }, { scale: "none", translate: "none", rotate: "none" }], { duration: 200 }), { focus: "#open-list", key: "Tab" }),
         // Keyframes that change nothing move nothing.
         still: await run(() => el.querySelector("#option").animate([{ opacity: 1 }, { opacity: 1 }], { duration: 150 })),
       };
     });
-    assert.deepEqual(results, { wash: 0, colour: 0, chevron: 0, fade: 1, turn: 1, focus: 1, selection: 1, focusedWash: 0, still: 0 });
+    assert.deepEqual(results, { wash: 0, colour: 0, chevron: 0, fade: 0, reveal: 0, text: 1, textDetail: ["motion lasting 150ms (animating opacity) on the text being typed, within two frames of keyboard input"], textTyped: false, focus: 1, selection: 1, focusedWash: 0, overlay: 0, popup: 0, reopened: 0, openBefore: 1, openBeforeDetail: ["motion lasting 150ms (animating translate) on the element focus moved to, an overlay open before the key, within two frames of the Enter key"], closed: 1, overlayOutline: 1, insideOverlay: 1, dims: 0, dimmedBefore: 1, fadesIn: 1, point: 0, pointMoves: 1, pointShrinks: 1, pointSettles: 1, pointAppears: 1, markGrows: 1, scales: 1, identity: 0, still: 0 });
   } finally { await page.close(); }
 });
 
@@ -698,6 +774,7 @@ test("Feel motion lets a reduced-motion fade follow keyboard input but still cou
       const run = async (frames) => {
         ouroFeel.watchMotion({ case: "reduced-keyboard" });
         el.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+        el.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
         el.animate(frames, { duration: 150 });
         await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
         return ouroFeel.stopMotion(true);
