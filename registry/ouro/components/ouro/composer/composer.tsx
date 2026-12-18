@@ -499,7 +499,7 @@ const frameClass =
   "data-[ouro-moving]:[margin-block-start:calc(var(--ouro-composer-margin)-var(--ouro-composer-inset))] " +
   "data-[ouro-moving=grow]:motion-safe:animate-[ouro-composer-reveal_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both] " +
   "data-[ouro-moving=shrink]:motion-safe:animate-[ouro-composer-conceal_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both] " +
-  // While it moves, the content rides a translate of its own (contentShifts), and what that carries past the foot is cut there.
+  // While it moves, the content rides the clip's edge (rideClass), and what that carries past the foot is cut there.
   "motion-safe:data-[ouro-moving]:overflow-clip";
 
 // The thumb that shows the text scrolls: thin, in the muted foreground the browser's own scrollbar takes in ScrollArea,
@@ -536,6 +536,26 @@ const toolbarClass =
   "group-data-[ouro-moving=grow]/frame:motion-safe:animate-[ouro-composer-toolbar-in_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both] " +
   "group-data-[ouro-moving=grow]/frame:motion-reduce:animate-[ouro-composer-fade-in_var(--ouro-duration-fast)_var(--ouro-ease-out)] " +
   "group-data-[ouro-moving=shrink]/frame:motion-safe:animate-[ouro-composer-toolbar-in_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both_reverse]";
+
+// While the box expands or collapses, its parts ride the clip's edge: each runs the clip's own keyframes on a length of its
+// own (--ouro-composer-inset, over its own --ouro-composer-gap) and is translated by it, so every frame draws them from the
+// same main-thread timeline as the clip, a stalled one included, and nothing of them is composited apart from it. They wait
+// with the frame's while --ouro-composer-play is paused, and the frame sets their gaps and shifts (--ouro-composer-*-travel,
+// --ouro-composer-*-shift) for each move.
+const rideClass =
+  "group-data-[ouro-moving=grow]/frame:motion-safe:animate-[ouro-composer-reveal_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both_var(--ouro-composer-play,running)] " +
+  "group-data-[ouro-moving=shrink]/frame:motion-safe:animate-[ouro-composer-conceal_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both_var(--ouro-composer-play,running)]";
+// The context stays on the clip's edge: it rides the frame's own gap.
+const contextClass = `flex min-w-0 flex-col gap-1 px-3 pt-2 text-sm text-muted-foreground ${rideClass} group-data-[ouro-moving]/frame:motion-safe:[translate:0_var(--ouro-composer-inset)]`;
+// Everything under the context (the toolbar, the quote, the text's row and the attachments) goes from where it was drawn to where it rests.
+const contentClass =
+  `flex min-w-0 flex-col ${rideClass} group-data-[ouro-moving]/frame:[--ouro-composer-gap:var(--ouro-composer-travel)] ` +
+  "group-data-[ouro-moving]/frame:motion-safe:[translate:0_calc(var(--ouro-composer-shift)_+_var(--ouro-composer-inset))]";
+// The buttons, which a collapse puts beside the text and an expand under it, go there inside the text's row.
+const actionsClass =
+  "ms-auto flex shrink-0 items-center gap-[calc(4px_+_var(--spacing))] pe-(--ouro-composer-action-pad) py-(--ouro-composer-action-pad) has-[[data-ouro=model-picker]]:max-w-max has-[[data-ouro=model-picker]]:grow-[999] has-[[data-ouro=model-picker]]:basis-0 [--ouro-model-picker-align:flex-end] [--ouro-model-picker-flow:row-reverse] " +
+  `${rideClass} group-data-[ouro-moving]/frame:[--ouro-composer-gap:var(--ouro-composer-actions-travel)] ` +
+  "group-data-[ouro-moving]/frame:motion-safe:[translate:0_calc(var(--ouro-composer-actions-shift)_+_var(--ouro-composer-inset))]";
 
 // The quote: a box on the muted surface with a hairline, which fades in when it appears after the
 // composer is on screen (not with reduced motion); a quote there at mount is drawn at once.
@@ -809,29 +829,6 @@ const clipTop = (frame: HTMLElement) => parseFloat(getComputedStyle(frame).getPr
 
 // How far an element's translate moves it down now, in px: 0 with none.
 const shiftOf = (element: HTMLElement) => parseFloat(getComputedStyle(element).translate.split(" ")[1]!) || 0;
-
-/**
- * Starts the content's own easing for a move, held at its start like the clip's: the frame's children go from `body[0]` to
- * `body[1]` px down, and the buttons inside the body from `inside[0]` to `inside[1]` more, on the move's duration and curve,
- * so they keep in step with the clip's edge. A translate lays nothing out. Returns what it moves, and the easings, paused.
- */
-function contentShifts(frame: HTMLElement, buttons: HTMLElement, body: readonly [number, number], inside: readonly [number, number]): { moved: HTMLElement[]; easings: Animation[] } {
-  const shifts = new Map<HTMLElement, readonly [number, number]>();
-  for (const child of frame.children) shifts.set(child as HTMLElement, body);
-  shifts.set(buttons, inside);
-  for (const [element, [from]] of shifts) element.style.translate = `0 ${from}px`;
-  // Each starts from where it is drawn: its style takes the first place before the transition goes in.
-  for (const element of shifts.keys()) void getComputedStyle(element).translate;
-  for (const [element, [, to]] of shifts) {
-    element.style.transition = "translate var(--ouro-duration-slow) var(--ouro-ease-drawer)";
-    element.style.translate = `0 ${to}px`;
-  }
-  const moved = [...shifts.keys()];
-  // Stryker disable next-line ConditionalExpression,MethodExpression: the toolbar's own animation, the one other animation here, is held by its paused play state for the same two frames.
-  const easings = moved.flatMap((element) => element.getAnimations().filter((animation) => animation instanceof CSSTransition));
-  for (const animation of easings) animation.pause();
-  return { moved, easings };
-}
 
 /**
  * The frame's clip while it expands or collapses: its own box with its top edge `--ouro-composer-inset` down, the top
@@ -1433,8 +1430,8 @@ export function Composer(props: ComposerProps): JSX.Element {
   const ringRef = useRef<HTMLSpanElement | null>(null);
   // With the height, the top of the text's row (the body) in the frame and of the buttons in that row, which a move keeps where they were drawn.
   const height = useRef<{ expanded: boolean; px: number; top: number; actions: number } | null>(null);
-  // A running move: the body's top and the buttons' top in it, in the layout the move holds.
-  const move = useRef<{ end: (duringEffect?: boolean) => void; full: number; top: number; actions: number } | null>(null);
+  // A running move: the body's top and the buttons' top in it, in the layout the move holds, and how it takes in a part that mounts mid-way.
+  const move = useRef<{ end: (duringEffect?: boolean) => void; join: () => void; full: number; top: number; actions: number } | null>(null);
   // A collapse keeps the toolbar on screen while it fades out; the render that collapses sets this.
   const [wasExpanded, setWasExpanded] = useState(expanded);
   const [leaving, setLeaving] = useState(false);
@@ -1552,6 +1549,7 @@ export function Composer(props: ComposerProps): JSX.Element {
   }, [formatMode, rich, needsRichNow, richRequested]);
   const richOn = formatMode === "rich" && clientRender;
   const bodyRef = useRef<HTMLDivElement | null>(null);
+  const contentRef = useRef<HTMLDivElement | null>(null);
   const actionsRef = useRef<HTMLDivElement | null>(null);
   const thumbRef = useRef<HTMLSpanElement | null>(null);
   useScrollIndicator(bodyRef, thumbRef, richOn);
@@ -1724,11 +1722,15 @@ export function Composer(props: ComposerProps): JSX.Element {
   useLayoutEffect(() => {
     const frame = frameRef.current!;
     const body = bodyRef.current!;
+    const content = contentRef.current!;
     const actions = actionsRef.current!;
     const running = move.current;
-    // A render that leaves the box expanded or collapsed as it was lets the move run on.
+    // A render that leaves the box expanded or collapsed as it was lets the move run on, with whatever it mounted riding along.
     // Stryker disable next-line ConditionalExpression,OptionalChaining: a render that changes nothing during a move and one that restarts it with the same result differ only in frames a test cannot sample.
-    if (running && height.current?.expanded === expanded) return;
+    if (running && height.current?.expanded === expanded) {
+      running.join();
+      return;
+    }
     // Let the browser take the initial layout in its own frame, without forcing it in the commit.
     if (height.current === null) {
       const first = { expanded, px: Number.NaN, top: Number.NaN, actions: Number.NaN };
@@ -1760,14 +1762,14 @@ export function Composer(props: ComposerProps): JSX.Element {
     const inset = running ? clipTop(frame) : 0;
     const shown = running ? running.full - inset : frame.offsetHeight;
     // Where a move this one turns round has drawn the body and its buttons: their layout, moved by their translates now.
-    const drawn: [number, number] | null = running ? [running.top - inset + shiftOf(body), running.actions + shiftOf(actions)] : null;
+    const drawn: [number, number] | null = running ? [running.top - inset + shiftOf(content), running.actions + shiftOf(actions)] : null;
     running?.end(true);
     const toolbarElement = frame.querySelector<HTMLElement>("[data-ouro-composer-toolbar]");
     // Stryker disable next-line ConditionalExpression,LogicalOperator,StringLiteral: the hidden toolbar only changes the short height by the toolbar row, which the sampled browser tests cover but a mutant run cannot tell from the long one.
     if (toolbarElement && leaving) toolbarElement.style.display = "none";
-    const px = frame.offsetHeight;
+    let px = frame.offsetHeight;
     // Where the body and its buttons rest once the move is over, read in the same layout as the height.
-    const rest = body.offsetTop;
+    let rest = body.offsetTop;
     const restActions = actions.offsetTop;
     // Stryker disable next-line ConditionalExpression,StringLiteral: showing the toolbar again is undone by the next render's own style, so a test reads the same box.
     if (toolbarElement) toolbarElement.style.display = "";
@@ -1782,11 +1784,20 @@ export function Composer(props: ComposerProps): JSX.Element {
     const ring = ringRef.current!;
     // Stryker disable next-line ArrayDeclaration,ArrowFunction,ConditionalExpression: the elements only hold the animations' paused state for two frames, which a test cannot sample.
     const elements = [frame, ring, toolbarElement].filter((element) => element !== null);
-    const full = expanded ? px : Math.max(from, px);
-    const gap = Math.abs(px - from);
+    let full = expanded ? px : Math.max(from, px);
+    let gap = Math.abs(px - from);
     let top = rest;
     let placed = restActions;
-    let shifted: { moved: HTMLElement[]; easings: Animation[] } = { moved: [], easings: [] };
+    // What the frame holds, as tall as it is drawn in the layout the move holds: a part that comes or goes mid-way changes it.
+    const holding = () => content.offsetHeight + (frame.querySelector<HTMLElement>("[data-ouro-composer-context]")?.offsetHeight ?? 0);
+    let held = 0;
+    // Where the content starts and ends, below the frame's top; each part's length runs from its travel to 0 as the box
+    // expands, and from 0 to it as it collapses, so its translate (its shift plus that length) goes from one to the other.
+    let shifts: [number, number] = [0, 0];
+    const ride = (name: string, [start, end]: readonly [number, number]) => {
+      frame.style.setProperty(`--ouro-composer-${name}shift`, `${expanded ? end : start}px`);
+      frame.style.setProperty(`--ouro-composer-${name}travel`, `${expanded ? start - end : end - start}px`);
+    };
     if (!expanded) frame.style.minHeight = `${full}px`;
     frame.style.setProperty("--ouro-composer-gap", `${gap}px`);
     frame.style.setProperty("--ouro-composer-margin", getComputedStyle(frame).marginBlockStart);
@@ -1806,7 +1817,10 @@ export function Composer(props: ComposerProps): JSX.Element {
       const [was, had] = drawn ?? [before.top, before.actions];
       const [startInset, endInset] = expanded ? [gap, 0] : [0, gap];
       ring.style.bottom = `${(frame.offsetParent as HTMLElement).getBoundingClientRect().bottom - frame.getBoundingClientRect().bottom}px`;
-      shifted = contentShifts(frame, actions, [was - top + startInset, rest - top + endInset], [had - placed, 0]);
+      shifts = [was - top + startInset, rest - top + endInset];
+      ride("", shifts);
+      ride("actions-", [had - placed, 0]);
+      held = holding();
       ring.style.border = `${style.borderTopWidth} ${style.borderTopStyle} ${style.borderTopColor}`;
       ring.style.borderRadius = style.borderRadius;
       ring.style.setProperty("corner-shape", style.getPropertyValue("corner-shape"));
@@ -1819,6 +1833,7 @@ export function Composer(props: ComposerProps): JSX.Element {
     }
     // Stryker disable next-line StringLiteral: a paused state that is not "paused" only lets the first two frames run, which no test can sample.
     for (const element of elements) element.style.animationPlayState = "paused";
+    frame.style.setProperty("--ouro-composer-play", "paused");
     for (const element of [frame, ring]) element.setAttribute("data-ouro-moving", expanded ? "grow" : "shrink");
     let finish!: () => void;
     const playing = new Promise<void>((resolve) => (finish = resolve));
@@ -1851,24 +1866,50 @@ export function Composer(props: ComposerProps): JSX.Element {
       // The edge's colours return with the transition still off and are read once, so the fade only ever runs between rest and focus, never from the transparent the move left.
       frame.getBoundingClientRect();
       frame.style.transition = "";
-      frame.style.removeProperty("--ouro-composer-gap");
-      frame.style.removeProperty("--ouro-composer-margin");
-      for (const element of shifted.moved) {
-        element.style.translate = "";
-        element.style.transition = "";
-      }
+      for (const name of ["gap", "margin", "play", "shift", "travel", "actions-shift", "actions-travel"]) frame.style.removeProperty(`--ouro-composer-${name}`);
       // Stryker disable next-line StringLiteral: clearing the paused state or writing any other value plays the animation the same.
       for (const element of elements) element.style.animationPlayState = "";
       ring.removeAttribute("style");
       move.current = null;
       finish();
     };
-    move.current = { end, full, top, actions: placed };
+    // A part that comes or goes mid-way lands at once, as it does at rest, and the move goes on from there to the box's new
+    // height: a context starts its keyframes late, so it takes the frame's start; the ring takes the new height, and a
+    // collapse closes the clip, and moves the content, by what the box gained less.
+    const join = () => {
+      const start = frame.getAnimations().find((animation) => animation instanceof CSSAnimation)?.startTime ?? null;
+      const context = frame.querySelector("[data-ouro-composer-context]");
+      if (start !== null && context) for (const animation of context.getAnimations()) animation.startTime = start;
+      if (reduced) return;
+      const now = holding();
+      // Stryker disable next-line EqualityOperator: a change of exactly half a pixel is no change a person sees.
+      if (Math.abs(now - held) < 0.5) return;
+      px += now - held;
+      held = now;
+      // The body's top in the frame, read past the translate the content rides on, which lays nothing out.
+      const moved = content.offsetTop + body.getBoundingClientRect().top - content.getBoundingClientRect().top - top;
+      top += moved;
+      rest += moved;
+      placed = actions.offsetTop;
+      full = expanded ? px : Math.max(full, px);
+      ring.style.setProperty("--ouro-composer-full", `${full}px`);
+      if (!expanded) {
+        shifts = [shifts[0], shifts[1] + full - px - gap];
+        gap = full - px;
+        frame.style.minHeight = `${full}px`;
+        for (const element of [frame, ring]) element.style.setProperty("--ouro-composer-gap", `${gap}px`);
+        ride("", shifts);
+      }
+      height.current = { expanded, px, top: rest, actions: restActions };
+      Object.assign(state, { full, top, actions: placed });
+    };
+    const state = { end, join, full, top, actions: placed };
+    move.current = state;
     // The animations wait two frames, so the commit's own work does not eat their first ones.
     frames = requestAnimationFrame(() => {
       frames = requestAnimationFrame(() => {
         for (const element of elements) element.style.animationPlayState = "";
-        for (const animation of shifted.easings) animation.play();
+        frame.style.removeProperty("--ouro-composer-play");
         void Promise.allSettled(frame.getAnimations({ subtree: true }).map((animation) => animation.finished)).then(() => {
           // One more frame, so the browser reports the animations' ends before they are removed.
           frames = requestAnimationFrame(() => end());
@@ -1996,182 +2037,184 @@ export function Composer(props: ComposerProps): JSX.Element {
       <div ref={frameRef} data-ouro-composer-frame="" data-ouro-composer-invalid={frameInvalid} data-ouro-tooltip-boundary="" data-ouro-part="frame" className={frameClass}>
         {resizable && <ComposerEdge label={resizeLabel} read={readEdge} onResize={resizeTo} onPull={pullTo} />}
         {context && (
-          <div data-ouro-composer-context="" data-slot="composer-context" className="flex min-w-0 flex-col gap-1 px-3 pt-2 text-sm text-muted-foreground">
+          <div data-ouro-composer-context="" data-slot="composer-context" data-ouro-part="context" className={contextClass}>
             {context}
           </div>
         )}
-        {toolbar && (
-          <div data-ouro-composer-toolbar="" data-ouro-part="toolbar" className={toolbarClass}>
-            {toolbar}
-          </div>
-        )}
-        <QuoteStrip key={conversation} quote={quote}>
-          {(quote, initialQuote) => (
-          <div className="px-2 pt-2">
-            <div data-ouro-composer-quote="" className={cn(quoteBoxClass, !initialQuote && quoteFadeClass)}>
-              {quote.onActivate ? (
-                <button type="button" data-ouro-control="composer" data-ouro-part="quote" onClick={quote.onActivate} className={quoteButtonClass}>
-                  <QuoteBody quote={quote} id={id} />
-                </button>
-              ) : (
-                <div className={quoteBodyClass}>
-                  <QuoteBody quote={quote} id={id} />
-                </div>
-              )}
-              <Tooltip content={removeLabel}>
-                <Button data-ouro-control="composer" data-ouro-part="remove" variant="plain" tone="secondary" size="sm" disabled={disabled} onClick={removeQuote} className="px-1.5">
-                  <RemoveIcon />
-                  <span className="sr-only">{removeLabel}</span>
-                </Button>
-              </Tooltip>
+        <div ref={contentRef} data-ouro-composer-content="" data-ouro-part="content" className={contentClass}>
+          {toolbar && (
+            <div data-ouro-composer-toolbar="" data-ouro-part="toolbar" className={toolbarClass}>
+              {toolbar}
             </div>
-          </div>
           )}
-        </QuoteStrip>
-        {/* The text's padding is the textarea's own, out to the frame's edge, so a press anywhere around the text takes the caret where it lands. At rest the padding makes the text row as tall as the actions' (the send button, lg, and its padding), so one line sits centred beside the icons; the actions stay at the bottom as the text grows. */}
-        <div
-          ref={bodyRef}
-          data-ouro-composer-body=""
-          className={cn(
-            "relative flex min-w-0 flex-wrap items-end [--ouro-composer-action-h:calc(var(--spacing)*9)] [--ouro-composer-lh:1.5rem] [--ouro-composer-action-pad:max(var(--ouro-gap-min),var(--spacing))] [--ouro-composer-py:calc((var(--ouro-composer-action-h)+var(--ouro-composer-action-pad)*2-var(--ouro-composer-lh))/2)] [&_:is(textarea,[data-ouro-composer-editor],[data-ouro-composer-placeholder])]:[--ouro-text-area-py:var(--ouro-composer-py)] sm:[--ouro-composer-action-h:calc(var(--spacing)*8)] sm:pointer-fine:[--ouro-composer-lh:1.25rem]",
-            (actions || showSendLabel) && "[--ouro-composer-action-h:calc(var(--spacing)*11)] sm:[--ouro-composer-action-h:calc(var(--spacing)*9)]",
-            canExpand && "[--ouro-composer-action-pad:max(var(--ouro-gap-min),calc(var(--spacing)*2))]",
-          )}
-        >
-          {richOn ? (
-            <RichBox
-              Editor={rich?.Editor}
-              onNeedEditor={needRich}
-              handleRef={richRef}
-              conversation={conversation}
-              catalogue={catalogue}
-              highlights={highlights}
-              onHighlightsChange={onHighlightsChange}
-              pasteText={pasteText}
-              acceptPicture={acceptPicture}
-              onPicturesChange={onPicturesChange}
+          <QuoteStrip key={conversation} quote={quote}>
+            {(quote, initialQuote) => (
+            <div className="px-2 pt-2">
+              <div data-ouro-composer-quote="" className={cn(quoteBoxClass, !initialQuote && quoteFadeClass)}>
+                {quote.onActivate ? (
+                  <button type="button" data-ouro-control="composer" data-ouro-part="quote" onClick={quote.onActivate} className={quoteButtonClass}>
+                    <QuoteBody quote={quote} id={id} />
+                  </button>
+                ) : (
+                  <div className={quoteBodyClass}>
+                    <QuoteBody quote={quote} id={id} />
+                  </div>
+                )}
+                <Tooltip content={removeLabel}>
+                  <Button data-ouro-control="composer" data-ouro-part="remove" variant="plain" tone="secondary" size="sm" disabled={disabled} onClick={removeQuote} className="px-1.5">
+                    <RemoveIcon />
+                    <span className="sr-only">{removeLabel}</span>
+                  </Button>
+                </Tooltip>
+              </div>
+            </div>
+            )}
+          </QuoteStrip>
+          {/* The text's padding is the textarea's own, out to the frame's edge, so a press anywhere around the text takes the caret where it lands. At rest the padding makes the text row as tall as the actions' (the send button, lg, and its padding), so one line sits centred beside the icons; the actions stay at the bottom as the text grows. */}
+          <div
+            ref={bodyRef}
+            data-ouro-composer-body=""
+            className={cn(
+              "relative flex min-w-0 flex-wrap items-end [--ouro-composer-action-h:calc(var(--spacing)*9)] [--ouro-composer-lh:1.5rem] [--ouro-composer-action-pad:max(var(--ouro-gap-min),var(--spacing))] [--ouro-composer-py:calc((var(--ouro-composer-action-h)+var(--ouro-composer-action-pad)*2-var(--ouro-composer-lh))/2)] [&_:is(textarea,[data-ouro-composer-editor],[data-ouro-composer-placeholder])]:[--ouro-text-area-py:var(--ouro-composer-py)] sm:[--ouro-composer-action-h:calc(var(--spacing)*8)] sm:pointer-fine:[--ouro-composer-lh:1.25rem]",
+              (actions || showSendLabel) && "[--ouro-composer-action-h:calc(var(--spacing)*11)] sm:[--ouro-composer-action-h:calc(var(--spacing)*9)]",
+              canExpand && "[--ouro-composer-action-pad:max(var(--ouro-gap-min),calc(var(--spacing)*2))]",
+            )}
+          >
+            {richOn ? (
+              <RichBox
+                Editor={rich?.Editor}
+                onNeedEditor={needRich}
+                handleRef={richRef}
+                conversation={conversation}
+                catalogue={catalogue}
+                highlights={highlights}
+                onHighlightsChange={onHighlightsChange}
+                pasteText={pasteText}
+                acceptPicture={acceptPicture}
+                onPicturesChange={onPicturesChange}
+                label={label}
+                value={text}
+                onValueChange={change}
+                placeholder={placeholder}
+                disabled={disabled}
+                readOnly={rest.readOnly}
+                describedBy={describedBy}
+                rows={rows}
+                maxRows={maxRows}
+                onKeyDown={keyDown}
+                enterSends={!modEnter}
+                composedRef={richComposed}
+                autoFocus={rest.autoFocus === true}
+                focusFrom={plainFocus}
+                name={name}
+                controlRef={ref as Ref<HTMLDivElement> | undefined}
+                markdownOffsets={offsets === "markdown"}
+                onInput={rest.onInput as FormEventHandler<HTMLDivElement> | undefined}
+                onSelect={rest.onSelect as FormEventHandler<HTMLDivElement> | undefined}
+                onFocus={rest.onFocus as FocusEventHandler<HTMLDivElement> | undefined}
+                onBlur={rest.onBlur as FocusEventHandler<HTMLDivElement> | undefined}
+                ownAttrs={ownAttrsOf(rest)}
+                comboboxProps={{
+                  role: rest["aria-autocomplete"] ? "combobox" : rest.role,
+                  "aria-expanded": rest["aria-autocomplete"] ? !!rest["aria-controls"] : undefined,
+                  "aria-autocomplete": rest["aria-autocomplete"],
+                  "aria-controls": rest["aria-controls"],
+                  "aria-activedescendant": rest["aria-activedescendant"],
+                }}
+                data-slot="composer-rich"
+                className={cn("min-w-[min(12rem,100%)] flex-1 basis-48 ps-3 pe-[max(calc(var(--spacing)*2),var(--ouro-gap-min))]", expanded && "w-full flex-auto")}
+              />
+            ) : (
+            <TextArea
+              {...rest}
+              style={{ maxHeight: `min(calc(${maxRows}lh + var(--ouro-text-area-frame)), ${windowCap})`, ...textScroll, ...rest.style }}
+              ref={setRef}
               label={label}
+              hideLabel
+              name={name}
+              variant="plain"
+              autoGrow
+              rows={rows}
+              maxRows={maxRows}
               value={text}
               onValueChange={change}
               placeholder={placeholder}
               disabled={disabled}
-              readOnly={rest.readOnly}
-              describedBy={describedBy}
-              rows={rows}
-              maxRows={maxRows}
+              highlights={highlights}
+              onHighlightsChange={onHighlightsChange}
               onKeyDown={keyDown}
-              enterSends={!modEnter}
-              composedRef={richComposed}
-              autoFocus={rest.autoFocus === true}
-              focusFrom={plainFocus}
-              name={name}
-              controlRef={ref as Ref<HTMLDivElement> | undefined}
-              markdownOffsets={offsets === "markdown"}
-              onInput={rest.onInput as FormEventHandler<HTMLDivElement> | undefined}
-              onSelect={rest.onSelect as FormEventHandler<HTMLDivElement> | undefined}
-              onFocus={rest.onFocus as FocusEventHandler<HTMLDivElement> | undefined}
-              onBlur={rest.onBlur as FocusEventHandler<HTMLDivElement> | undefined}
-              ownAttrs={ownAttrsOf(rest)}
-              comboboxProps={{
-                role: rest["aria-autocomplete"] ? "combobox" : rest.role,
-                "aria-expanded": rest["aria-autocomplete"] ? !!rest["aria-controls"] : undefined,
-                "aria-autocomplete": rest["aria-autocomplete"],
-                "aria-controls": rest["aria-controls"],
-                "aria-activedescendant": rest["aria-activedescendant"],
-              }}
-              data-slot="composer-rich"
-              className={cn("min-w-[min(12rem,100%)] flex-1 basis-48 ps-3 pe-[max(calc(var(--spacing)*2),var(--ouro-gap-min))]", expanded && "w-full flex-auto")}
+              onPaste={paste}
+              aria-describedby={describedBy}
+              // Expanded, the text takes the whole width, and the buttons go on a row under it.
+              className={cn("min-w-[min(12rem,100%)] flex-1 basis-48 [&_textarea]:ps-3 [&_textarea]:pe-[max(calc(var(--spacing)*2),var(--ouro-gap-min))]", expanded && "w-full flex-auto")}
             />
-          ) : (
-          <TextArea
-            {...rest}
-            style={{ maxHeight: `min(calc(${maxRows}lh + var(--ouro-text-area-frame)), ${windowCap})`, ...textScroll, ...rest.style }}
-            ref={setRef}
-            label={label}
-            hideLabel
-            name={name}
-            variant="plain"
-            autoGrow
-            rows={rows}
-            maxRows={maxRows}
-            value={text}
-            onValueChange={change}
-            placeholder={placeholder}
-            disabled={disabled}
-            highlights={highlights}
-            onHighlightsChange={onHighlightsChange}
-            onKeyDown={keyDown}
-            onPaste={paste}
-            aria-describedby={describedBy}
-            // Expanded, the text takes the whole width, and the buttons go on a row under it.
-            className={cn("min-w-[min(12rem,100%)] flex-1 basis-48 [&_textarea]:ps-3 [&_textarea]:pe-[max(calc(var(--spacing)*2),var(--ouro-gap-min))]", expanded && "w-full flex-auto")}
-          />
-          )}
-          <span ref={thumbRef} aria-hidden="true" hidden data-slot="composer-scroll-thumb" className={scrollThumbClass} />
-          {/* A ModelPicker steps down as it narrows: with one, the actions ask the row for its smallest form only, so they share the text's row until even that can't fit, and take what the text leaves up to its whole forms, with its buttons at the end, beside the send button. */}
-          <div ref={actionsRef} className="ms-auto flex shrink-0 items-center gap-[calc(4px_+_var(--spacing))] pe-(--ouro-composer-action-pad) py-(--ouro-composer-action-pad) has-[[data-ouro=model-picker]]:max-w-max has-[[data-ouro=model-picker]]:grow-[999] has-[[data-ouro=model-picker]]:basis-0 [--ouro-model-picker-align:flex-end] [--ouro-model-picker-flow:row-reverse]">
-            {canExpand && (
-              <Tooltip
-                content={
-                  <span className="inline-flex items-center gap-2">
-                    {expandLabel}
-                    <Kbd keys={composerShortcuts.expand} />
-                  </span>
-                }
-              >
-                <Button
-                  data-ouro-control="composer"
-                  data-ouro-part="expand"
-                  size={actions ? "md" : "sm"}
-                  variant={expanded ? "outline" : "plain"}
-                  tone={expanded ? "primary" : "secondary"}
-                  aria-label={expandLabel}
-                  aria-pressed={expanded}
-                  aria-keyshortcuts={ariaKeyShortcuts(composerShortcuts.expand, platform)}
-                  disabled={disabled}
-                  // A press keeps focus, and the caret, in the text.
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={toggleExpanded}
-                >
-                  <ExpandIcon expanded={expanded} />
-                </Button>
-              </Tooltip>
             )}
-            {actions}
-            {(() => {
-              const askFirst = !(onStop || ready || sending) && !disabled && sendDisabledReason === undefined;
-              const icon = onStop ? <StopIcon /> : sendIcon ?? <SendIcon />;
-              const sendButton = (
-                <Button
-                  data-ouro-control="composer"
-                  data-ouro-part={onStop ? "stop" : "send"}
-                  size={actions || showSendLabel ? "md" : "sm"}
-                  {...(showSendLabel && !onStop ? {} : { variant: "plain" as const })}
-                  aria-label={onStop ? stopLabel : sendLabel}
-                  {...(onStop && stopKeys ? { "aria-keyshortcuts": stopKeys } : {})}
-                  aria-describedby={notes[0]}
-                  disabled={!(onStop || ready || sending || askFirst)}
-                  disabledReason={askFirst ? "Write a message first" : undefined}
-                  loading={onStop ? false : sending}
-                  loadingLabel={sendingLabel}
-                  onClick={onStop ?? send}
+            <span ref={thumbRef} aria-hidden="true" hidden data-slot="composer-scroll-thumb" className={scrollThumbClass} />
+            {/* A ModelPicker steps down as it narrows: with one, the actions ask the row for its smallest form only, so they share the text's row until even that can't fit, and take what the text leaves up to its whole forms, with its buttons at the end, beside the send button. */}
+            <div ref={actionsRef} data-ouro-part="actions" className={actionsClass}>
+              {canExpand && (
+                <Tooltip
+                  content={
+                    <span className="inline-flex items-center gap-2">
+                      {expandLabel}
+                      <Kbd keys={composerShortcuts.expand} />
+                    </span>
+                  }
                 >
-                  {/* One child when icon-only: Button reads a single element as square. */}
-                  {showSendLabel && !onStop ? <>{icon}{sendLabel}</> : icon}
-                </Button>
-              );
-              // One shape in every state, so Send stays the same element as the box empties and fills: a new one under a
-              // resting pointer would get a pointerenter and open its tooltip. An empty Send says why through its own
-              // tooltip, so this one has no text then; a second "Send" one over it would overlap.
-              return <Tooltip content={(showSendLabel && !onStop) || askFirst ? undefined : onStop ? stopLabel : sendLabel}>{sendButton}</Tooltip>;
-            })()}
+                  <Button
+                    data-ouro-control="composer"
+                    data-ouro-part="expand"
+                    size={actions ? "md" : "sm"}
+                    variant={expanded ? "outline" : "plain"}
+                    tone={expanded ? "primary" : "secondary"}
+                    aria-label={expandLabel}
+                    aria-pressed={expanded}
+                    aria-keyshortcuts={ariaKeyShortcuts(composerShortcuts.expand, platform)}
+                    disabled={disabled}
+                    // A press keeps focus, and the caret, in the text.
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={toggleExpanded}
+                  >
+                    <ExpandIcon expanded={expanded} />
+                  </Button>
+                </Tooltip>
+              )}
+              {actions}
+              {(() => {
+                const askFirst = !(onStop || ready || sending) && !disabled && sendDisabledReason === undefined;
+                const icon = onStop ? <StopIcon /> : sendIcon ?? <SendIcon />;
+                const sendButton = (
+                  <Button
+                    data-ouro-control="composer"
+                    data-ouro-part={onStop ? "stop" : "send"}
+                    size={actions || showSendLabel ? "md" : "sm"}
+                    {...(showSendLabel && !onStop ? {} : { variant: "plain" as const })}
+                    aria-label={onStop ? stopLabel : sendLabel}
+                    {...(onStop && stopKeys ? { "aria-keyshortcuts": stopKeys } : {})}
+                    aria-describedby={notes[0]}
+                    disabled={!(onStop || ready || sending || askFirst)}
+                    disabledReason={askFirst ? "Write a message first" : undefined}
+                    loading={onStop ? false : sending}
+                    loadingLabel={sendingLabel}
+                    onClick={onStop ?? send}
+                  >
+                    {/* One child when icon-only: Button reads a single element as square. */}
+                    {showSendLabel && !onStop ? <>{icon}{sendLabel}</> : icon}
+                  </Button>
+                );
+                // One shape in every state, so Send stays the same element as the box empties and fills: a new one under a
+                // resting pointer would get a pointerenter and open its tooltip. An empty Send says why through its own
+                // tooltip, so this one has no text then; a second "Send" one over it would overlap.
+                return <Tooltip content={(showSendLabel && !onStop) || askFirst ? undefined : onStop ? stopLabel : sendLabel}>{sendButton}</Tooltip>;
+              })()}
+            </div>
           </div>
+          {hasAttachments && (
+            <div role="group" aria-label={attachmentsLabel} data-ouro-composer-attachments="" className="flex min-w-0 flex-wrap gap-2 px-2 pt-1 pb-2">
+              {attachments}
+            </div>
+          )}
         </div>
-        {hasAttachments && (
-          <div role="group" aria-label={attachmentsLabel} data-ouro-composer-attachments="" className="flex min-w-0 flex-wrap gap-2 px-2 pt-1 pb-2">
-            {attachments}
-          </div>
-        )}
       </div>
       <span ref={ringRef} aria-hidden="true" data-ouro-composer-ring="" data-slot="composer-ring" data-ouro-part="ring" className={ringClass} />
       {(reasonDrawn || description) && (

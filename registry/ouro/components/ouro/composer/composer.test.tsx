@@ -2099,15 +2099,14 @@ describe("Composer expanded motion", () => {
     expect(frame.style.getPropertyValue("--ouro-composer-gap")).not.toBe("");
     expect(frame.style.clipPath).not.toBe("");
     expect(frame.style.getPropertyValue("--ouro-composer-margin")).not.toBe("");
-    const body = root.querySelector<HTMLElement>("[data-ouro-composer-body]")!;
-    expect(body.style.translate).not.toBe("");
+    for (const name of ["shift", "travel", "actions-shift", "actions-travel", "play"]) expect(frame.style.getPropertyValue(`--ouro-composer-${name}`), name).not.toBe("");
     expect(ringOf(root).hasAttribute("style")).toBe(true);
     await moves[0]!.playing;
     expect(frame.style.minHeight).toBe("");
-    expect(frame.style.getPropertyValue("--ouro-composer-gap")).toBe("");
     expect(frame.style.clipPath).toBe("");
-    expect(frame.style.getPropertyValue("--ouro-composer-margin")).toBe("");
-    for (const element of [...frame.children, body.lastElementChild!] as HTMLElement[]) expect([element.style.translate, element.style.transition]).toEqual(["", ""]);
+    expect(frame.getAttribute("style") ?? "").not.toContain("--ouro-composer");
+    // The parts that ride the edge take it from the frame's variables and their own classes, and carry no style of their own.
+    for (const part of ["context", "content", "actions"]) expect(root.querySelector(`[data-ouro-part="${part}"]`)?.hasAttribute("style") ?? false, part).toBe(false);
     expect(ringOf(root).hasAttribute("style")).toBe(false);
     expect(getComputedStyle(ringOf(root)).display).toBe("none");
     await act(async () => expandButton()!.click());
@@ -2126,8 +2125,9 @@ describe("Composer expanded motion", () => {
   });
 
   it("clips and fades the box in over a moment, and only fades the toolbar in with reduced motion", async () => {
-    const { root } = await render(<Composer label="Reply" defaultExpanded={false} toolbar={<span>Tools</span>} onSend={() => {}} />);
+    const { root } = await render(<Composer label="Reply" defaultExpanded={false} toolbar={<span>Tools</span>} context="Out until Monday" onSend={() => {}} />);
     const toolbar = () => root.querySelector<HTMLElement>('[data-ouro-part="toolbar"]')!;
+    const riders = () => ["context", "content", "actions"].map((part) => root.querySelector<HTMLElement>(`[data-ouro-part="${part}"]`)!);
     const fast = token("--ouro-duration-fast");
     const slow = token("--ouro-duration-slow");
     try {
@@ -2141,12 +2141,14 @@ describe("Composer expanded motion", () => {
             expectNoMotion(frameOf(root), { stem: "composer", state: "data-expanded", reduced }),
             expectNoMotion(ringOf(root), { stem: "composer", state: "data-expanded", reduced }),
             expectMotion(toolbar(), { stem: "composer", state: "data-expanded", properties: { opacity: fast }, reduced }),
+            ...riders().map((part) => expectNoMotion(part, { stem: "composer", state: "data-expanded", reduced })),
           ]);
         } else {
           await Promise.all([
             expectMotion(frameOf(root), { stem: "composer", state: "data-expanded", properties: { "--ouro-composer-inset": slow }, reduced }),
             expectMotion(ringOf(root), { stem: "composer", state: "data-expanded", properties: { "--ouro-composer-inset": slow }, reduced }),
-            expectMotion(toolbar(), { stem: "composer", state: "data-expanded", properties: { opacity: slow, transform: slow, translate: slow }, reduced }),
+            expectMotion(toolbar(), { stem: "composer", state: "data-expanded", properties: { opacity: slow, transform: slow }, reduced }),
+            ...riders().map((part) => expectMotion(part, { stem: "composer", state: "data-expanded", properties: { "--ouro-composer-inset": slow }, reduced })),
           ]);
         }
         await userEvent.click(expandButton()!);
@@ -2187,11 +2189,11 @@ describe("Composer expanded motion", () => {
       for (const callback of held.splice(0)) requestAnimationFrame(callback);
     };
   };
-  /** Holds the move's own animations (the frame's clip, the ring's, the toolbar's and the content's translates) at `ms`, off the page's clock. */
+  /** Holds the move's own animations (the frame's clip, the ring's, the toolbar's and the parts that ride the clip's edge) at `ms`, off the page's clock. */
   const holdAt = (root: HTMLElement, ms: number) => {
     for (const animation of [...frameOf(root).getAnimations({ subtree: true }), ...ringOf(root).getAnimations()]) {
-      // The frame's border colour fades on its own clock; the content's translates go with the clip.
-      if (animation instanceof CSSTransition && animation.transitionProperty !== "translate") continue;
+      // The frame's border colour fades on its own clock.
+      if (animation instanceof CSSTransition) continue;
       animation.pause();
       animation.currentTime = ms;
     }
@@ -2345,20 +2347,107 @@ describe("Composer expanded motion", () => {
     await moves[0]!.playing;
   });
 
-  it("holds the content's easing at its start for the frames the clip waits, then plays it with the clip", async () => {
-    const { root } = await render(<Composer label="Reply" defaultExpanded toolbar={<span>Tools</span>} defaultValue={threeLines} onSend={() => {}} />);
+  it("holds the parts that ride the clip's edge at their start for the frames the clip waits, then starts them with it", async () => {
+    const { root } = await render(<Composer label="Reply" defaultExpanded toolbar={<span>Tools</span>} context="Out until Monday" defaultValue={threeLines} onSend={() => {}} />);
     const frame = frameOf(root);
-    const easings = () => [...frame.children].flatMap((child) => child.getAnimations()).filter((animation) => animation instanceof CSSTransition);
+    const rides = () => ["context", "content", "actions"].flatMap((part) => root.querySelector(`[data-ouro-part="${part}"]`)!.getAnimations());
+    const clip = () => frame.getAnimations().find((animation) => animation instanceof CSSAnimation)!;
     const release = holdFrames();
     try {
       await act(async () => expandButton()!.click());
-      expect(easings().length).toBeGreaterThan(0);
-      expect(easings().map((animation) => [animation.playState, animation.currentTime])).toEqual(easings().map(() => ["paused", 0]));
+      expect(rides().length).toBe(3);
+      expect(rides().map((animation) => [animation.playState, animation.currentTime])).toEqual(rides().map(() => ["paused", 0]));
     } finally {
       release();
     }
-    await expect.poll(() => easings().map((animation) => animation.playState)).toEqual(easings().map(() => "running"));
+    await expect.poll(() => [clip().startTime, ...rides().map((animation) => animation.playState)]).toEqual([expect.any(Number), "running", "running", "running"]);
+    expect(rides().map((animation) => animation.startTime)).toEqual(rides().map(() => clip().startTime));
     await expect.poll(() => frame.hasAttribute("data-ouro-moving")).toBe(false);
+  });
+
+  it("leaves the inline styles and transitions on its parts as they were, running, through a move, two turns and its end", async () => {
+    const { host, root } = await render(<Composer label="Reply" defaultExpanded toolbar={<span>Tools</span>} context="Out until Monday" defaultValue={threeLines} onSend={() => {}} />);
+    const moves: ComposerMove[] = [];
+    host.addEventListener("ouro-composer-move", (event) => moves.push((event as CustomEvent<ComposerMove>).detail));
+    const parts = ["[data-ouro-composer-context]", "[data-ouro-composer-toolbar]", "[data-ouro-composer-body]", "[data-ouro-composer-body] > :last-child", '[data-ouro-part="content"]'].map(
+      (selector) => root.querySelector<HTMLElement>(selector),
+    ).filter((part) => part !== null);
+    expect(parts.length).toBeGreaterThanOrEqual(4);
+    for (const part of parts) {
+      part.style.transition = "opacity 4s linear";
+      part.style.setProperty("--app-mark", "1");
+      void getComputedStyle(part).opacity;
+      part.style.opacity = "0.5";
+    }
+    const styles = parts.map((part) => part.getAttribute("style"));
+    const fading = () => parts.map((part) => part.getAnimations().find((animation) => animation instanceof CSSTransition && animation.transitionProperty === "opacity")?.playState);
+    expect(fading()).toEqual(parts.map(() => "running"));
+    const release = holdFrames();
+    try {
+      await act(async () => expandButton()!.click());
+      expect(parts.map((part) => part.getAttribute("style"))).toEqual(styles);
+      expect(fading()).toEqual(parts.map(() => "running"));
+    } finally {
+      release();
+    }
+    for (const turn of [1, 2]) {
+      await expect.poll(() => clipTop(frameOf(root)), `turn ${turn}`).not.toBe(0);
+      await act(async () => expandButton()!.click());
+      expect(parts.map((part) => part.getAttribute("style")), `turn ${turn}`).toEqual(styles);
+      expect(fading(), `turn ${turn}`).toEqual(parts.map(() => "running"));
+    }
+    await moves.at(-1)!.playing;
+    expect(parts.map((part) => part.getAttribute("style"))).toEqual(styles);
+    expect(fading()).toEqual(parts.map(() => "running"));
+  });
+
+  it.each([
+    ["a collapse", true],
+    ["an expand", false],
+  ] as const)("takes in a quote, attachments and a context that arrive mid-way through %s where they rest beside the text, with the ring on the clip's edge, and ends where they rest", async (_, startExpanded) => {
+    const quote = { author: "Ana", excerpt: "Lunch?", onRemove: () => {} };
+    const composer = (arrived: boolean) => (
+      <Composer
+        label="Reply"
+        defaultExpanded={startExpanded}
+        toolbar={<span>Tools</span>}
+        defaultValue={threeLines}
+        quote={arrived ? quote : undefined}
+        attachments={arrived ? <span style={{ display: "block", height: 24 }}>File</span> : undefined}
+        context={arrived ? "Out until Monday" : undefined}
+        onSend={() => {}}
+      />
+    );
+    const { host, root, rerender, textarea } = await render(composer(false));
+    const frame = frameOf(root);
+    const moves: ComposerMove[] = [];
+    host.addEventListener("ouro-composer-move", (event) => moves.push((event as CustomEvent<ComposerMove>).detail));
+    await act(async () => expandButton()!.click());
+    await expect.poll(() => clipTop(frame) !== (startExpanded ? 0 : parseFloat(frame.style.getPropertyValue("--ouro-composer-gap")))).toBe(true);
+    await rerender(composer(true));
+    const clip = frame.getAnimations().find((animation) => animation instanceof CSSAnimation)!;
+    const context = root.querySelector<HTMLElement>("[data-ouro-composer-context]")!;
+    // The context, which starts its own keyframes as it mounts, takes the clip's start.
+    expect(context.getAnimations().map((animation) => animation.startTime)).toEqual([clip.startTime]);
+    const top = (selector: string) => root.querySelector(selector)!.getBoundingClientRect().top;
+    const place = () => ({
+      context: belowEdge(root, context),
+      quote: top("[data-ouro-composer-quote]") - textarea.getBoundingClientRect().top,
+      attachments: top("[data-ouro-composer-attachments]") - textarea.getBoundingClientRect().top,
+    });
+    const held = [0.4, 0.7].map((share) => {
+      holdAt(root, moveDuration(root) * share);
+      expect(Math.abs(ringOf(root).getBoundingClientRect().top - (frame.getBoundingClientRect().top + clipTop(frame))), `the ring at ${share}`).toBeLessThan(1);
+      return place();
+    });
+    holdAt(root, moveDuration(root) - 1);
+    const end = { ...place(), text: belowEdge(root, textarea), height: frame.getBoundingClientRect().height - clipTop(frame) };
+    letRun(root);
+    await moves[0]!.playing;
+    const rest = { ...place(), text: belowEdge(root, textarea), height: frame.getBoundingClientRect().height };
+    for (const at of [...held, end]) for (const key of ["context", "quote", "attachments"] as const) expect(Math.abs(at[key] - rest[key]), key).toBeLessThan(1);
+    expect(Math.abs(end.text - rest.text)).toBeLessThan(1);
+    expect(Math.abs(end.height - rest.height)).toBeLessThan(1);
   });
 
   it("puts the text where it rests at once when motion is reduced, both ways, with no frame between", async () => {
