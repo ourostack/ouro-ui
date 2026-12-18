@@ -57,6 +57,7 @@ jobs:
           MODE: ${{ matrix.mode }}
           TAMPER: ${{ matrix.tamper }}
           NAME: ${{ matrix.name }}
+        shell: bash
         run: |
           mkdir -p out
           case "$TAMPER" in
@@ -67,8 +68,9 @@ jobs:
           if [ "$MODE" = producer ]; then export OURO_MUTATION_DRYRUN_ONLY=1 OURO_MUTATION_DRYRUN_SHARE_WRITE="$PWD/out/share.json"; fi
           start=$(date +%s)
           set +e
-          pnpm mutation "$BASE" --shard "$SHARD/24" 2>&1 | tee out/run.log
-          code=${PIPESTATUS[0]}
+          pnpm mutation "$BASE" --shard "$SHARD/24" > out/run.log 2>&1
+          code=$?
+          cat out/run.log
           set -e
           end=$(date +%s)
           echo "$code" > out/exit-code.txt
