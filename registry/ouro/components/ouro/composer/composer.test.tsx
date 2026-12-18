@@ -2396,7 +2396,7 @@ describe("Composer expanded motion", () => {
       release();
     }
     for (const turn of [1, 2]) {
-      await expect.poll(() => clipTop(frameOf(root)), `turn ${turn}`).not.toBe(0);
+      await expect.poll(() => clipTop(frameOf(root))).not.toBe(0);
       await act(async () => expandButton()!.click());
       expect(parts.map((part) => part.getAttribute("style")), `turn ${turn}`).toEqual(styles);
       expect(fading(), `turn ${turn}`).toEqual(parts.map(() => "running"));

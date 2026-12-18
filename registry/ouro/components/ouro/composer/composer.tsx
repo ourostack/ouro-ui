@@ -860,7 +860,11 @@ function crossfadeText(frame: HTMLElement, body: HTMLElement, drawn: TextPlace, 
   layer.setAttribute("aria-hidden", "true");
   layer.inert = true;
   layer.className = rewrapClass;
-  const scrolls = ([["drawn-text", drawn, drawnTextClass], ["next-text", next, nextTextClass]] as const).map(([part, place, className]) => {
+  const sides = [
+    { "data-ouro-part": "drawn-text", place: drawn, className: drawnTextClass },
+    { "data-ouro-part": "next-text", place: next, className: nextTextClass },
+  ] as const;
+  const scrolls = sides.map(({ "data-ouro-part": part, place, className }) => {
     const copy = box.cloneNode(true) as HTMLElement;
     const text = copy.matches(textSelector) ? copy : copy.querySelector<HTMLElement>(textSelector)!;
     // The copy is no control, and names nothing the page holds once.

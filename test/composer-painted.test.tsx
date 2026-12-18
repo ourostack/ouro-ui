@@ -336,7 +336,8 @@ describe("Composer's expand and collapse, in painted frames", () => {
     expect(moving.length).toBeGreaterThan(3);
     const cut = moving.filter((frame) => {
       const height = (frame.edge - first.edge) / (last.edge - first.edge) < 0.5 ? before.height : after.height;
-      return frame.parts.text === null || frame.parts.text < frame.edge - 1 || frame.parts.text + height > frame.foot + 1;
+      const text = frame.parts.text ?? null;
+      return text === null || text < frame.edge - 1 || text + height > frame.foot + 1;
     });
     expect(cut.map((frame) => ({ edge: frame.edge, foot: frame.foot, text: frame.parts.text }))).toEqual([]);
     // Between any two frames, the words inside the text box, read from its top, change by less than a jump: a word that
