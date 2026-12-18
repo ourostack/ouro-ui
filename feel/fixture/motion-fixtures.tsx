@@ -124,39 +124,32 @@ function ReducedTransform() {
 /** The sr-only pattern Tailwind and Base UI use: a 1px box that clips what it holds. */
 const visuallyHidden = { position: "absolute", width: 1, height: 1, padding: 0, margin: -1, overflow: "hidden", clipPath: "inset(50%)", whiteSpace: "nowrap", border: 0 } as const;
 
-// The times each variant's menu has opened on the page, kept across fresh renders, as the page keeps them.
-const reopened = { plain: 0, once: 0 };
+// What each variant's items' presses used up, kept across fresh renders, as the page keeps it.
+const reopened = { plain: { late: false, once: false }, once: { late: false, once: false } };
 /**
- * A real menu whose Stays item is in it at every open; whose Late item is in it at once at the page's first open, and at
- * each later open a timer mounts it 400 ms after the menu opens, with nothing else changing meanwhile (as a lazy import
- * does); and, with `once`, whose Once item is in it only at the page's first open, as a menu whose choice a press used up
- * shows no more. An item's press closes the menu, so each key on an item comes after the way to it opens the menu again:
- * Stays and Late are back, and Once is gone for good.
+ * A real menu whose Stays item is in it at every open; whose Late item, once pressed, a timer mounts 400 ms after each later
+ * open, with nothing else changing meanwhile (as a lazy import does); and, with `once`, whose Once item is gone for good once
+ * pressed, as a choice a press used up. An item's press closes the menu, so each key on an item comes after the way to it
+ * opens the menu again: Stays and Late are back, Late only after its wait, and Once is gone.
  */
 function ReopenedMenu({ once }: { once: boolean }) {
-  const variant = once ? "once" : "plain";
+  const used = reopened[once ? "once" : "plain"];
   const [open, setOpen] = useState(false);
-  const [opening, setOpening] = useState(0);
-  const [late, setLate] = useState(false);
+  const [lateIn, setLateIn] = useState(false);
   useEffect(() => {
-    if (!open || opening === 1) return;
-    const timer = setTimeout(() => setLate(true), 400);
+    if (!open || !used.late) return;
+    const timer = setTimeout(() => setLateIn(true), 400);
     return () => clearTimeout(timer);
-  }, [open, opening]);
+  }, [open, used]);
   return (
-    <BaseUiMenu.Root modal={false} open={open}
-      onOpenChange={(next) => {
-        setOpen(next);
-        setLate(false);
-        if (next) setOpening(++reopened[variant]);
-      }}>
+    <BaseUiMenu.Root modal={false} open={open} onOpenChange={(next) => { setOpen(next); setLateIn(false); }}>
       <BaseUiMenu.Trigger data-ouro-control="menu" data-ouro-part="bar-trigger">Actions</BaseUiMenu.Trigger>
       <BaseUiMenu.Portal>
         <BaseUiMenu.Positioner side="bottom" align="start" sideOffset={4}>
           <BaseUiMenu.Popup className="feel-menu-popup">
             <BaseUiMenu.Item data-ouro-control="fixture" data-ouro-part="stays">Stays</BaseUiMenu.Item>
-            {opening === 1 || late ? <BaseUiMenu.Item data-ouro-control="fixture" data-ouro-part="late">Late</BaseUiMenu.Item> : null}
-            {once && opening === 1 ? <BaseUiMenu.Item data-ouro-control="fixture" data-ouro-part="once">Once</BaseUiMenu.Item> : null}
+            {!used.late || lateIn ? <BaseUiMenu.Item data-ouro-control="fixture" data-ouro-part="late" onClick={() => { used.late = true; }}>Late</BaseUiMenu.Item> : null}
+            {once && !used.once ? <BaseUiMenu.Item data-ouro-control="fixture" data-ouro-part="once" onClick={() => { used.once = true; }}>Once</BaseUiMenu.Item> : null}
           </BaseUiMenu.Popup>
         </BaseUiMenu.Positioner>
       </BaseUiMenu.Portal>
