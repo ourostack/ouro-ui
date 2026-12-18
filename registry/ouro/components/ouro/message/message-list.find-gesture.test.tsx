@@ -77,7 +77,7 @@ describe("MessageList find, when a reader gestures before the find layer arrives
 
       const first = cases[0]!;
       // Wait past the hold cap so the match the list opened on is showing while the find layer is still held.
-      await expect.poll(() => getComputedStyle(first.content()).visibility).toBe("visible");
+      await expect.poll(() => cases.every((item) => getComputedStyle(item.content()).visibility === "visible" && item.host.querySelector("#m12") !== null)).toBe(true);
 
       const before = cases.map((item) => {
         const scroller = item.scroller();

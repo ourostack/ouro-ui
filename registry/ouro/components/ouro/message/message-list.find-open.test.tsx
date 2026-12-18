@@ -139,6 +139,17 @@ describe("MessageList find, at the list's opening", () => {
     expect(opacities[0]).toBeLessThan(1);
   });
 
+  it("shows Jump to latest, at full opacity and in the tab order, once find alone has opened the list on its match", async () => {
+    const opened = mount();
+    flushSync(() => opened.root.render(<Chat find={{ query: "lunch", current: 0 }} />));
+    await expect.poll(() => getComputedStyle(opened.content()).visibility).toBe("visible");
+    const jump = opened.scroller().closest('[data-ouro="message-list"]')!.querySelector<HTMLElement>('[data-ouro-part="jump"]');
+    expect(jump).not.toBeNull();
+    expect(Number(getComputedStyle(jump!).opacity)).toBe(1);
+    expect(jump!.tabIndex).toBeGreaterThanOrEqual(0);
+    expect(jump!.closest("[inert], [aria-hidden=true]")).toBeNull();
+  });
+
   it("draws Jump to latest on the first commit when a short non-windowed list opens at initialAnchor away from its end", () => {
     const opened = mount();
     flushSync(() =>
