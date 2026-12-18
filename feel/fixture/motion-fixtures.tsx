@@ -128,15 +128,18 @@ function HiddenUntilFocus() {
 let focusMisses = 0;
 /**
  * A button that refuses the first two times it is focused by anything but a pointer press, then takes focus: a key's focus
- * missed once, which must not stop the sweep pressing the keys after it.
+ * missed once, which must not stop the sweep pressing the keys after it. A press's own focus comes between its pointerdown
+ * and pointerup, so no timing decides which focus is the press's, however slow the runner.
  */
 function FocusMissOnce() {
-  const pressedAt = useRef(0);
+  const pressing = useRef(false);
   return (
     <button type="button" data-ouro-control="fixture" data-ouro-part="miss"
-      onPointerDown={() => { pressedAt.current = performance.now(); }}
+      onPointerDown={() => { pressing.current = true; }}
+      onPointerUp={() => { pressing.current = false; }}
+      onPointerCancel={() => { pressing.current = false; }}
       onFocus={(event) => {
-        if (performance.now() - pressedAt.current < 500 || focusMisses >= 2) return;
+        if (pressing.current || focusMisses >= 2) return;
         focusMisses++;
         event.currentTarget.blur();
       }}>
