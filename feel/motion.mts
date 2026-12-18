@@ -1096,11 +1096,8 @@ for (const engine of engines) {
                       continue;
                     }
                     if (!located?.focused) {
-                      // A fresh render did not bring it focus for this key, and would not for the next: each later key would
-                      // cost a fresh render of its own to fail the same way, so they are said, not tried.
-                      const later = keys.indexOf(key) < keys.length - 1 ? ", so no later key was pressed" : "";
-                      attempt.incomplete.push(`${target.target}: ${located?.absent ? `gone before ${key}` : `takes focus but did not for ${key}`}${later}`);
-                      break;
+                      attempt.incomplete.push(`${target.target}: ${located?.absent ? `gone before ${key}` : `takes focus but did not for ${key}`}`);
+                      continue;
                     }
                     await page.keyboard.press(key);
                     count(key, target.target);

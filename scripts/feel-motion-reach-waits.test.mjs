@@ -27,10 +27,19 @@ test("the motion sweep waits for a tooltip a press puts under the pointer, follo
     assert.equal(items.length, 2, JSON.stringify(shut.controls));
     assert.ok(items.every(([, counts]) => counts.click >= 1 && counts.Tab === 1 && counts.Enter === 1 && counts.Space === 1), JSON.stringify(shut.controls));
     // A native button that will not keep focus is incomplete, never skipped.
-    // Once a fresh render cannot bring it focus, the later keys are said, not each tried behind a fresh render of their own.
-    const steals = attempt("StealsFocus", "exercise", motion);
-    assert.ok(steals.incomplete.some((reason) => reason.endsWith("button:0: takes focus but did not for Tab, so no later key was pressed")), run.output);
-    assert.equal(steals.incomplete.filter((reason) => /button:0: takes focus but did not for/.test(reason)).length, 1, run.output);
+    assert.ok(attempt("StealsFocus", "exercise", motion).incomplete.some((reason) => reason.endsWith("button:0: takes focus but did not for Tab")), run.output);
+  }
+});
+
+test("the motion sweep still presses the later keys of a control whose focus missed once for Tab", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["FocusMissOnce"]);
+  const exercises = ["normal", "reduced"].map((motion) => attempt("FocusMissOnce", "exercise", motion));
+  // The miss is said for Tab, in the first exercise, and only for Tab.
+  assert.ok(exercises.some((exercise) => exercise.incomplete.some((entry) => /\[fixture:miss\](?::\d+)?: takes focus but did not for Tab$/.test(entry))), run.output);
+  for (const exercise of exercises) {
+    assert.ok(!exercise.incomplete.some((entry) => /did not for (Enter|Space)|no later key/.test(entry)), run.output);
+    const [counts] = Object.entries(exercise.controls).filter(([name]) => /\[fixture:miss\]/.test(name)).map(([, value]) => value);
+    assert.ok(counts?.Enter >= 1 && counts?.Space >= 1, JSON.stringify(exercise.controls));
   }
 });
 

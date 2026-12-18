@@ -125,6 +125,26 @@ function HiddenUntilFocus() {
   );
 }
 
+let focusMisses = 0;
+/**
+ * A button that refuses the first two times it is focused by anything but a pointer press, then takes focus: a key's focus
+ * missed once, which must not stop the sweep pressing the keys after it.
+ */
+function FocusMissOnce() {
+  const pressedAt = useRef(0);
+  return (
+    <button type="button" data-ouro-control="fixture" data-ouro-part="miss"
+      onPointerDown={() => { pressedAt.current = performance.now(); }}
+      onFocus={(event) => {
+        if (performance.now() - pressedAt.current < 500 || focusMisses >= 2) return;
+        focusMisses++;
+        event.currentTarget.blur();
+      }}>
+      Miss once
+    </button>
+  );
+}
+
 /** A control in plain sight that a layer covers: no pointer reaches it, and the sweep says so. */
 function Covered() {
   return (
@@ -1967,6 +1987,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-fixture/SettleJump": () => <Settle jump />,
   "feel-reach-fixture/HiddenUntilFocus": HiddenUntilFocus,
   "feel-reach-fixture/Covered": Covered,
+  "feel-reach-fixture/FocusMissOnce": FocusMissOnce,
   "feel-reach-fixture/Dismissed": Dismissed,
   "feel-reach-fixture/Guarded": () => <Guarded covers={false} />,
   "feel-reach-fixture/GuardedCovered": () => <Guarded covers />,
