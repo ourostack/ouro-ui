@@ -3,6 +3,8 @@ name: Probe dry-run share
 # (scripts/mutation/plugins.mjs sharedDryRun), against independent baselines. Artifacts stay in this run. Every job ends green.
 on:
   workflow_dispatch:
+  push:
+    branches: [probe/dryrun-share-6784]
 permissions:
   contents: read
   packages: read
