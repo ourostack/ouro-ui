@@ -1,0 +1,3 @@
+# Changes in this release
+
+- `MessageList`: read [top-level messages](registry/ouro/components/ouro/message/message-list.top-items.test.tsx "verify:testExists(registry/ouro/components/ouro/message/message-list.top-items.test.tsx::topItems > finds the top messages of a windowed content without searching inside them)") from slots without searching inside messages, and [check added nodes for focus guards](registry/ouro/components/ouro/message/message-list.top-items.test.tsx "verify:testExists(registry/ouro/components/ouro/message/message-list.top-items.test.tsx::MessageList focus guards > removes descendant guards at mount and in an added subtree without touching an existing row or a real Tab stop)") instead of scanning the conversation again.
