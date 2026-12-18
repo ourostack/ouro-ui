@@ -1055,17 +1055,28 @@ const calls = {
     const segment = target.split(/>|⇢/).filter((part) => part.includes("@")).at(-1);
     if (segment === undefined) return null;
     const key = decodeURIComponent(segment.slice(segment.indexOf("@") + 1));
-    const rows = [...document.querySelectorAll("[data-ouro-message-list-slot], li[aria-posinset]")].filter((row) => rowIdentity(row) === key);
-    if (rows.length !== 1) return { missing: rows.length === 0 ? `no row ${key} in the page` : `${rows.length} rows are ${key}` };
-    const row = rows[0]!;
-    const drawn = (getComputedStyle(row).display === "contents" ? [...row.children] : [row])
+    const keyed = () => [...document.querySelectorAll("[data-ouro-message-list-slot], li[aria-posinset]")].filter((row) => rowIdentity(row) === key);
+    const drawnBy = (row: Element) => (getComputedStyle(row).display === "contents" ? [...row.children] : [row])
       .filter((box): box is HTMLElement | SVGElement => box instanceof HTMLElement || box instanceof SVGElement);
-    if (drawn.length === 0) return { missing: `row ${key} draws nothing` };
-    bringIntoView(drawn[0]!);
+    const unique = (rows: Element[]) => rows.length === 1 ? undefined : { missing: rows.length === 0 ? `no row ${key} in the page` : `${rows.length} rows are ${key}` };
+    const before = keyed();
+    const none = unique(before);
+    if (none) return none;
+    const first = drawnBy(before[0]!);
+    if (first.length === 0) return { missing: `row ${key} draws nothing` };
+    bringIntoView(first[0]!);
     await frame();
-    for (const box of drawn) {
+    // A windowed list can give the row's node to another key, or draw a second row with this key, as it scrolls: the row is
+    // looked for again where the scroll left it.
+    const after = keyed();
+    const gone = unique(after);
+    if (gone) return gone;
+    const row = after[0]!;
+    for (const box of drawnBy(row)) {
       const point = reachablePoint(box);
-      if (point) return point;
+      // A point on what holds the row (a list's padding beside it) is not the row.
+      const hit = point && document.elementFromPoint(point.x, point.y);
+      if (point && hit && row.contains(hit)) return point;
     }
     return { missing: `row ${key} is not reachable by pointer` };
   },
