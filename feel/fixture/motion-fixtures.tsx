@@ -515,20 +515,21 @@ function TooltipContentKeys() {
   );
 }
 
-// Kept across fresh renders, as the page keeps them.
-const lateRow = { moved: false, archive: false };
+// Kept across fresh renders, as the page keeps it.
+const lateRow = { moved: false };
 /**
  * One row of a long list (a MessageList slot, which draws no box of its own) whose Move re-keys the row's own node as row b,
- * as a windowed list gives a node another key: Move is then the same control, moved, and not visited again. From the next
- * fresh render the page draws row b anew, with a Move of its own that no step has visited, which only a look after the
- * sweep's last step finds. Pressing row b's own Move draws an Archive in row b from the next fresh render on, which the
- * sweep finds only after that visit and a fresh render, so it stays unvisited.
+ * as a windowed list gives a node another key: Move is then the same control, moved, and not visited again. Close, after
+ * the row, goes at its first press, so its keys come after a fresh render, which draws row b anew with a Move of its own
+ * that no step has visited and only a look after the sweep's last step finds. Space on that Move draws an Archive beside
+ * it, which a visit of the Move alone never reaches.
  */
 function LateRow() {
   const [moved, setMoved] = useState(lateRow.moved);
-  // Whether this render drew row b anew, rather than re-keying row a's node, and whether it draws Archive: both as at mount.
+  // Whether this render drew row b anew, rather than re-keying row a's node: as at mount.
   const [fresh] = useState(lateRow.moved);
-  const [archive] = useState(lateRow.archive);
+  const [archive, setArchive] = useState(false);
+  const [closed, setClosed] = useState(false);
   return (
     <div>
       <div data-ouro-message-list-slot={moved ? "b" : "a"} style={{ display: "contents" }}>
@@ -536,15 +537,18 @@ function LateRow() {
           <span>Row {moved ? "b" : "a"}</span>
           <button type="button" data-ouro-control="fixture" data-ouro-part="move"
             onClick={() => {
-              if (fresh) lateRow.archive = true;
               lateRow.moved = true;
               setMoved(true);
+            }}
+            onKeyDown={(event) => {
+              if (fresh && event.key === " ") setArchive(true);
             }}>
             Move
           </button>
           {archive ? <button type="button" data-ouro-control="fixture" data-ouro-part="archive">Archive</button> : null}
         </div>
       </div>
+      {closed ? null : <button type="button" data-ouro-control="fixture" data-ouro-part="close" onClick={() => setClosed(true)}>Close</button>}
     </div>
   );
 }
