@@ -63,6 +63,7 @@ jobs:
           path: |
             orders-timing.json
             orders-trace.json
+            orders-profile.json
             site/dist/assets/*.map
           if-no-files-found: ignore
           retention-days: 7

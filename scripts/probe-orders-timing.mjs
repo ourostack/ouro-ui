@@ -55,6 +55,13 @@ async function run(traced) {
   await page.evaluate(() => new Promise((done) => { let last = scrollY, still = 0; const step = () => { if (Math.abs(scrollY - last) < 0.5) { if (++still >= 3) return done(); } else { last = scrollY; still = 0; } requestAnimationFrame(step); }; requestAnimationFrame(step); }));
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+  let profileAt = null;
+  if (!traced) {
+    await cdp.send("Profiler.enable");
+    await cdp.send("Profiler.setSamplingInterval", { interval: 250 });
+    await cdp.send("Profiler.start");
+    profileAt = await page.evaluate(() => performance.now());
+  }
   if (traced) await browser.startTracing(page, { categories: ["benchmark", "cc", "viz", "devtools.timeline", "blink.user_timing", "latency", "toplevel"] });
   const orders = page.locator("[data-composition='encounter']").getByRole("button", { name: "Orders", exact: true });
   const presses = [];
@@ -64,9 +71,11 @@ async function run(traced) {
     await page.waitForTimeout(400);
     const r = await page.evaluate((n) => {
       const t0 = window.__t0[n];
+      const abs = t0;
       const rel = (v) => v - t0;
       const timing = window.__timing.filter((e) => Math.abs(e.start - t0) < 1).at(-1);
       return {
+        t0: abs,
         timing: timing && { dur: timing.dur, processingStart: rel(timing.processingStart), processingEnd: rel(timing.processingEnd) },
         menuInsertedAt: window.__menuAt[n] == null ? null : rel(window.__menuAt[n]),
         frames: [],
@@ -80,14 +89,17 @@ async function run(traced) {
     await page.waitForTimeout(200);
   }
   let trace = null;
+  let profile = null;
+  if (!traced) { const r = await cdp.send("Profiler.stop"); profile = { profileAt, ...r.profile }; }
   if (traced) trace = JSON.parse((await browser.stopTracing()).toString());
   await browser.close();
-  return { presses, trace };
+  return { presses, trace, profile };
 }
 
 const round = (p) => ({ ...p, timing: p.timing && { ...p.timing, dur: p.timing.dur, processingStart: ms(p.timing.processingStart), processingEnd: ms(p.timing.processingEnd) }, menuInsertedAt: p.menuInsertedAt == null ? null : ms(p.menuInsertedAt), raf: p.raf.map((c) => ({ ...c, reg: ms(c.reg), s: ms(c.s), d: ms(c.d) })), frames: [], loaf: p.loaf.map((e) => ({ ...e, start: ms(e.start), dur: ms(e.dur), renderStart: ms(e.renderStart), styleAndLayoutStart: ms(e.styleAndLayoutStart), first: e.first == null ? null : ms(e.first), scripts: e.scripts.map((s) => ({ ...s, s: ms(s.s), d: ms(s.d) })) })) });
 
 const plain = await run(false);
+writeFileSync("orders-profile.json", JSON.stringify({ profile: plain.profile, t0: plain.presses.map((p) => p.t0) }));
 const tr = await run(true);
 
 // Trace events inside each press's window, kept by name so the file stays small. Trace ts is microseconds on the trace clock.
