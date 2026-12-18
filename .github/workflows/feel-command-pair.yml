@@ -1,0 +1,86 @@
+name: ServerSearch on matched WebKit scheduling paths
+on:
+  push:
+    branches: [probe/feel-command-5cb78dc2]
+permissions:
+  contents: read
+  packages: read
+jobs:
+  pair:
+    runs-on: ubuntu-24.04
+    continue-on-error: true
+    timeout-minutes: 50
+    strategy:
+      max-parallel: 2
+      fail-fast: false
+      matrix:
+        first: [serial, overlap]
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    env:
+      SERIAL: ecc50eb7d7467299f668b5b05a96fb999d10c54e
+      OVERLAP: f95f6ac0e3e2255f7ccc440ea2b0ec0efb9756bf
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: ""
+      - id: setup
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = "$OVERLAP"
+          test "$(git rev-parse HEAD^^)" = "$SERIAL"
+          git diff --exit-code "$SERIAL" "$OVERLAP" -- . ':!scripts/feel-gate.mjs' ':!scripts/feel-gate.test.mjs' ':!.github/workflows/ci.yml' ':!contributing/ci.md'
+          git switch --detach "$OVERLAP"
+          mkdir -p .tmp/pair
+          grep -m1 'model name' /proc/cpuinfo > .tmp/pair/verdict.log
+          pnpm i --frozen-lockfile
+          git diff --exit-code --stat
+      - id: first
+        timeout-minutes: 22
+        continue-on-error: true
+        shell: bash
+        env:
+          ARM: ${{ matrix.first }}
+        run: &measure |
+          set -euo pipefail
+          dest=".tmp/pair/$ARM"
+          mkdir -p "$dest"
+          if test "$ARM" = serial; then git switch --detach "$SERIAL"; else git switch --detach "$OVERLAP"; fi
+          git log -1 --format='%H %T' > "$dest/source.log"
+          git ls-tree HEAD registry/ouro/components/ouro/command feel scripts/motion-actions.mjs >> "$dest/source.log"
+          export OURO_FEEL_WORK=".tmp/build-$ARM"
+          trap 'if test -d .tmp/feel/gate; then mv .tmp/feel/gate "$dest/"; fi' EXIT
+          time node scripts/feel-gate.mjs run --engine webkit --shard 10/12 --stories "" | tee "$dest/gate.log"
+      - id: second
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        timeout-minutes: 22
+        continue-on-error: true
+        shell: bash
+        env:
+          ARM: ${{ matrix.first == 'serial' && 'overlap' || 'serial' }}
+        run: *measure
+      - if: always()
+        run: |
+          mkdir -p .tmp/pair
+          echo "Setup ${{ steps.setup.outcome }}; first ${{ matrix.first }} ${{ steps.first.outcome }}; second ${{ steps.second.outcome }}" >> .tmp/pair/verdict.log
+          cat .tmp/pair/verdict.log >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: server-search-${{ matrix.first }}-first
+          path: .tmp/pair/
+          include-hidden-files: true
+          retention-days: 7
