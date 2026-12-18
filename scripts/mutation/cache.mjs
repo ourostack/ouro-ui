@@ -306,14 +306,25 @@ const undetected = ({ status }) => status === "Survived" || status === "NoCovera
  */
 const within = (location, ranges) => ranges.some(([start, end]) => location.start.line >= start && location.end.line <= end);
 
+/**
+ * A Babel `loc` (what `excludedNodes`, `owned` and the `mutate` patterns carry: 1-based lines,
+ * 0-based columns) in the base Stryker's results and reports use (`toSchemaLocation`: 1-based
+ * columns), the same base for live results and for the serialized report.
+ */
+const schemaLocation = ({ start, end }) => ({
+  start: { line: start.line, column: start.column + 1 },
+  end: { line: end.line, column: end.column + 1 },
+});
+
 export function scopeReport(report, changes, excluded = {}, excludedNodes = {}, owned = {}) {
   const files = {};
   const before = (a, b) => a.line < b.line || (a.line === b.line && a.column <= b.column);
   const ownedBy = (location, { lines, nodes }) =>
-    !within(location, lines) || nodes.some((node) => before(node.start, location.start) && before(location.end, node.end));
+    !within(location, lines) ||
+    nodes.map(schemaLocation).some((node) => before(node.start, location.start) && before(location.end, node.end));
   for (const [path, file] of Object.entries(report.files ?? {})) {
     const ranges = changes[path] ?? [];
-    const nodes = excludedNodes[path] ?? [];
+    const nodes = (excludedNodes[path] ?? []).map(schemaLocation);
     const mutants = file.mutants.filter(
       ({ location }) =>
         location &&
