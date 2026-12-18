@@ -1,0 +1,87 @@
+name: Compare actual input values when the same receipt leaves reduced motion
+on:
+  push:
+    branches: [probe/agent-value-red-5cb78dc2, probe/agent-value-green-5cb78dc2, probe/agent-value-final-5cb78dc2]
+permissions:
+  packages: read
+  contents: read
+  issues: read
+jobs:
+  value:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    continue-on-error: true
+    strategy:
+      max-parallel: 3
+      fail-fast: false
+      matrix:
+        mode: [source, timeline, combined, mutation]
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 5
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: ""
+      - id: setup
+        shell: bash
+        run: |
+          set -eo pipefail
+          if test '${{ matrix.mode }}' = combined; then git switch --detach HEAD^2; else git switch --detach HEAD^1; fi
+          git log -1 --format='%H %T %P' > revision.log
+          pnpm i --frozen-lockfile
+      - id: check
+        shell: bash
+        env:
+          MODE: ${{ matrix.mode }}
+        run: |
+          set -eo pipefail
+          file=registry/ouro/components/ouro/agent-change/agent-change.test.tsx
+          case "$MODE" in
+            before|timeline)
+              sed -i '/^      expect(committed).not.toContain("medium");/i\      await commands.saveTimeline("values-"+when+"-"+(navigator.userAgent.includes("Chrome")?"chromium":"webkit"),JSON.stringify({when,committed,current:field("Text size").value,same:row("Text size")===target,faded:target.hasAttribute("data-faded"),animations:target.getAnimations().length}));' "$file"
+              pnpm exec vitest run --project ouro-chromium --project ouro-webkit "$file" -t 'keeps the rendered setting' --reporter=verbose > test.log 2>&1
+              ;;
+            source|combined)
+              pnpm exec vitest run --project ouro-chromium --project ouro-webkit "$file" --reporter=verbose > test.log 2>&1
+              pnpm claims:check > claims.log 2>&1
+              pnpm registry --check > registry.log 2>&1
+              pnpm exec eslint "$file" registry/ouro/components/ouro/agent-change/agent-change.tsx > lint.log 2>&1
+              pnpm typecheck > types.log 2>&1
+              if test "$MODE" = combined; then
+                pnpm exec playwright test site/e2e/looks-identity.spec.ts --project site-chromium --project site-webkit -g 'AgentChange replay' --reporter=list > retakes.log 2>&1
+                SIZE_GATE=pull node scripts/size-budget.mjs site/dist > sizes.log 2>&1
+              else
+                pnpm site:build > build.log 2>&1
+                SIZE_GATE=pull node scripts/size-budget.mjs site/dist > sizes.log 2>&1
+              fi
+              ;;
+          esac
+      - id: mutation
+        if: matrix.mode == 'mutation'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: pnpm mutation HEAD^1 > test.log 2>&1
+      - if: always()
+        run: |
+          echo "Setup ${{ steps.setup.outcome }}; ${{ matrix.mode }} ${{ steps.check.outcome }}; mutation ${{ steps.mutation.outcome }}" >> revision.log
+          cat revision.log >> "$GITHUB_STEP_SUMMARY"
+          if test -f test.log; then tail -20 test.log >> "$GITHUB_STEP_SUMMARY"; fi
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: values-${{ matrix.mode }}
+          path: |
+            *.log
+            .vitest/timelines/values-*.json
+          include-hidden-files: true
+          retention-days: 2
