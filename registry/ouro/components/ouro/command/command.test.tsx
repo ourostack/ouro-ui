@@ -2300,9 +2300,17 @@ describe("Command server search", () => {
     await render(<Command title="Jump to a chat" open onOpenChange={() => {}} items={[{ label: "Noor Haddad", onSelect() {} }]} />);
     await settled();
     const list = document.querySelector<HTMLElement>("[data-ouro-command-list]")!;
-    const remove = vi.spyOn(list, "removeEventListener");
-    await act(async () => roots.splice(0).forEach((root) => root.unmount()));
-    expect(remove).toHaveBeenCalledWith("scroll", expect.any(Function));
+    const remove = vi.spyOn(EventTarget.prototype, "removeEventListener");
+    try {
+      await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+      const scrolled = remove.mock.calls.filter((call, index) => {
+        const target = remove.mock.contexts[index];
+        return call[0] === "scroll" && target instanceof Node && list.contains(target);
+      });
+      expect(scrolled).toHaveLength(1);
+    } finally {
+      remove.mockRestore();
+    }
   });
 
   it("keeps the highlighted result where it is, and highlighted, as loading ends", async () => {
