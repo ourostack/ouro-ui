@@ -49,10 +49,16 @@ const step = (widths: number[]) => Math.max(...widths.slice(1).map((width, index
 
 // The glide is paused and set to chosen points on its own timeline, so a late frame cannot skip part of it: every pair is a progress and the width the conversation had there.
 const points = Array.from({ length: 21 }, (_, index) => index / 20);
+const content = () => host!.querySelector<HTMLElement>("[data-test-conversation]")!.parentElement!;
+const gapGlides = () => content().getAnimations().filter((animation) => !(animation instanceof CSSTransition));
 const widthAt = (fractions: number[], animation = glide()) => {
   const duration = Number(animation.effect!.getTiming().duration);
   return fractions.map((fraction) => {
     animation.currentTime = fraction * duration;
+    for (const gap of gapGlides()) {
+      gap.pause();
+      gap.currentTime = fraction * duration;
+    }
     return { fraction, width: conversationWidth() };
   });
 };
@@ -129,5 +135,41 @@ describe("ThreadLayout opening", () => {
     await open(false, { "--ouro-duration-base": "5s" }, "320px");
     expect(threadBox().offsetWidth).toBe(host!.offsetWidth);
     expect(threadBox().getAnimations().filter((animation) => !(animation instanceof CSSTransition))).toHaveLength(0);
+  });
+
+  it("glides the gap beside the thread over the thread's own timing, ending on the gap the thread leaves", async () => {
+    await open(false, { "--ouro-duration-base": "5s", "--ouro-ease-out": "linear" }, "900px", true);
+    expect(gapGlides()).toHaveLength(1);
+    const [from, to] = (gapGlides()[0]!.effect as KeyframeEffect).getKeyframes();
+    expect(gapGlides()[0]!.effect!.getTiming()).toMatchObject({ duration: 5000, easing: "linear" });
+    expect(from!.paddingInlineEnd).toBe("0px");
+    expect(to!.paddingInlineEnd).toBe("20px");
+    widthAt([0]);
+    const start = content().getBoundingClientRect();
+    expect(parseFloat(getComputedStyle(content()).paddingInlineEnd)).toBe(0);
+    expect(start.right - parseFloat(getComputedStyle(content()).paddingInlineEnd)).toBeCloseTo(threadBox().getBoundingClientRect().left, 0);
+    widthAt([1]);
+    expect(parseFloat(getComputedStyle(content()).paddingInlineEnd)).toBe(20);
+    expect(content().getBoundingClientRect().right - 20).toBeCloseTo(threadBox().getBoundingClientRect().left - 20, 0);
+  });
+
+  it("holds the gap on the side the thread is on in a right-to-left page", async () => {
+    await open(false, { "--ouro-duration-base": "5s", direction: "rtl" }, "900px", true);
+    widthAt([1]);
+    const style = getComputedStyle(content());
+    expect(parseFloat(style.paddingRight)).toBe(0);
+    expect(parseFloat(style.paddingLeft)).toBe(20);
+  });
+
+  it("makes no gap glide under reduced motion, and the gap is there at once", async () => {
+    await open(true);
+    expect(gapGlides()).toHaveLength(0);
+    expect(parseFloat(getComputedStyle(content()).paddingInlineEnd)).toBe(20);
+  });
+
+  it("makes no gap glide when the thread takes the whole box, which hides the conversation", async () => {
+    await open(false, { "--ouro-duration-base": "5s" }, "320px");
+    expect(gapGlides()).toHaveLength(0);
+    expect(parseFloat(getComputedStyle(content()).paddingInlineEnd)).toBe(0);
   });
 });
