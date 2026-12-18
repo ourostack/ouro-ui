@@ -690,10 +690,10 @@ function Delayed() {
 
 describe("Switch turned by a key", () => {
   it.each([
-    ["Space", " ", "no-preference"],
-    ["Enter", "{Enter}", "no-preference"],
-    ["Space", " ", "reduce"],
-  ] as const)("lands the thumb on the frame %s turns it, with nothing moving (%s motion)", async (_name, key, reducedMotion) => {
+    ["Space", "no-preference", " "],
+    ["Enter", "no-preference", "{Enter}"],
+    ["Space", "reduce", " "],
+  ] as const)("lands the thumb on the frame %s turns it, with nothing moving (%s motion)", async (_name, reducedMotion, key) => {
     await commands.emulateMedia({ reducedMotion });
     const { track, thumb } = await render(<Switch label="Wi-Fi" />);
     await settled(thumb);
