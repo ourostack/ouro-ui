@@ -1,0 +1,80 @@
+name: Judge AgentChange CSS against its actual parent
+on:
+  push:
+    branches: [probe/5682-tooltip-judge-5cb78dc2]
+permissions:
+  contents: read
+jobs:
+  judge:
+    continue-on-error: true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 5
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - id: measure
+        run: |
+          set -eo pipefail
+          base=760ad990fb82e4d841448c1975d277550a4331cd
+          candidate=$(git rev-parse HEAD^)
+          git merge-base --is-ancestor "$base" "$candidate"
+          git diff --exit-code "$base" "$candidate" -- scripts/size-gate.mjs scripts/size-budget.mjs site/e2e/catalog.spec.ts
+          for revision in "$base" "$candidate"; do
+            git switch --detach "$revision"
+            git log -1 --format='%H %P %T' >> revision.log
+            pnpm i --frozen-lockfile > "$revision-install.log" 2>&1
+            pnpm site:build > "$revision-build.log" 2>&1
+            node --input-type=module > "$revision.json" <<'NODE'
+          import {readFileSync} from 'node:fs';
+          import {measure,pages,readCeilings,readMargin} from './scripts/size-budget.mjs';
+          import {readRaises} from './scripts/size-gate.mjs';
+          pages.push({name:'docs-demo',kind:'docs',file:'docs/demo/index.html'}, {name:'composed-surface',kind:'docsPage',file:'docs/composed-surface/index.html'}, {name:'message-list',kind:'docsPage',file:'docs/message-list/index.html'}, {name:'accessibility-evidence',kind:'docsPage',file:'docs/accessibility-evidence/index.html'});
+          const spec=readFileSync('site/e2e/catalog.spec.ts','utf8'),raises=readRaises();
+          const sizes={};
+          for (const {name,bytes,ceiling} of measure('site/dist',readCeilings(spec))) {
+            const key=name+' CSS, gzip bytes';
+            sizes[key]={bytes,ceiling,budget:readMargin(spec),raise:raises[key]??0};
+          }
+          console.log(JSON.stringify(sizes));
+          NODE
+          done
+          node --input-type=module - "$base" "$candidate" <<'NODE' | tee judge.log
+          import {readFileSync} from 'node:fs';
+          import assert from 'node:assert/strict';
+          import {readRaises,judgeSizes,gitOwnRaises} from './scripts/size-gate.mjs';
+          const [from,to]=process.argv.slice(2);
+          const [base,raw]=[from,to].map(s=>JSON.parse(readFileSync(s+'.json')));
+          const own=gitOwnRaises(from);
+          const verdict=judgeSizes(raw,{mode:'pull',base,raises:readRaises(),exact:true,own});
+          console.log(own,verdict);
+          assert.deepEqual(Object.keys(own).sort(),['docs CSS, gzip bytes','docs-demo CSS, gzip bytes']);
+          for(const k of Object.keys(own)) assert.equal(raw[k].bytes,base[k].ceiling+base[k].raise+own[k],k);
+          assert.equal(verdict.ok,true);
+          NODE
+          SIZE_GATE=pull node scripts/size-budget.mjs site/dist | tee budget.log
+      - id: checks
+        if: always()
+        run: |
+          pnpm claims:check > claims.log 2>&1
+          pnpm registry --check > registry.log 2>&1
+          pnpm run docs --check > docs.log 2>&1
+          pnpm typecheck > types.log 2>&1
+      - if: always()
+        run: |
+          echo "Judge ${{ steps.measure.outcome }}; checks ${{ steps.checks.outcome }}" > verdict.log
+          cat verdict.log revision.log judge.log >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: agent-change-judge
+          path: |
+            *.log
+            ????????????????????????????????????????.json
+          retention-days: 1
