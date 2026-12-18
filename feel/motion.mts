@@ -19,7 +19,7 @@ import type { RunResult } from "./probe/probe.ts";
 
 const measures = ["motionProperties", "motionDurations", "motionEasing", "motionKeyboard", "motionFrequent", "motionReduced", "motionGesture", "motionInterruption", "motionSettleJumps"] as const;
 type Measure = (typeof measures)[number];
-type Target = { target: string; look?: string; undrawn?: boolean; typing: boolean; arrows: boolean; gesture?: "range" | "drag"; menu: boolean; haspopup?: boolean; tooltip?: boolean; tooltipContent?: boolean; plain?: boolean; native?: boolean; tabIndex?: number; catalogue?: string; kind?: string; command?: boolean; popup?: number; moved?: string };
+type Target = { target: string; undrawn?: boolean; typing: boolean; arrows: boolean; gesture?: "range" | "drag"; menu: boolean; haspopup?: boolean; tooltip?: boolean; tooltipContent?: boolean; plain?: boolean; native?: boolean; tabIndex?: number; catalogue?: string; kind?: string; command?: boolean; popup?: number; moved?: string };
 /** Whether a press or a hover reached its control, and if not, where it went. */
 type Landing = { landed: boolean; wentTo?: string };
 /** Whether a hover reached its control, and if not, where it went and whether the control moved off the point. */
@@ -499,8 +499,6 @@ for (const engine of engines) {
           const restedOn = new Map<string, string>();
           // The controls a hover showed (a message's action bar), each with the control the pointer was on.
           const hoverShownBy = new Map<string, string>();
-          // What each control a press revealed showed and held then (`look`), so its way back skips no press that changes it.
-          const revealedLook = new Map<string, string>();
           // The ones that did not come back within the wait: they are not waited for again, so a bar that cannot be brought back costs 1.5 s once, not once per key.
           const hoverNotShownAgain = new Set<string>();
           // How many of each kind of alike control (`catalogue`) the attempt has exercised in full. Once a kind has `ALIKE`,
@@ -878,12 +876,9 @@ for (const engine of engines) {
                 const last = index === ancestors.length - 1;
                 // A last press inside the popup the control is in (another option, or the popup itself) can close that popup:
                 // once the way has opened the popup and the control is there, it is reached without that press.
-                // It is the control that press led to only while it shows and holds what it did then: a press that changes it
-                // (puts back one a press before it changed) is made.
-                const looked = revealedLook.get(target);
-                if (last && looked !== undefined && !step.type && !step.key && index > 0 && layerOf(step.target) !== undefined && layerOf(step.target) === layerOf(target)) {
+                if (last && !step.type && !step.key && index > 0 && layerOf(step.target) !== undefined && layerOf(step.target) === layerOf(target)) {
                   const already = await call<Located | undefined>(service, "locate", target, focus, rest, true);
-                  if (already && already.look === looked && (focus ? already.focused : already.reachable)) return already;
+                  if (already && (focus ? already.focused : already.reachable)) return already;
                 }
                 if (last) beforeLast = await look();
                 if (step.type) {
@@ -1180,7 +1175,6 @@ for (const engine of engines) {
                     // plain popup is left to the rest above. What the presses left open (`pressedAwayTargets`) is kept even
                     // if `restOn` closed that popup with Escape so the trigger's tooltip could show.
                     const revealed = revealedBy(shown, after, [...between, ...pressedAwayTargets.filter((item) => !plain(item)), ...hovered.filter((item) => !plain(item))]).sort((a, b) => Number(rested.has(b.target)) - Number(rested.has(a.target)));
-                    for (const item of revealed) if (item.look !== undefined && !revealedLook.has(item.target)) revealedLook.set(item.target, item.look);
                     // A control the press only moved keeps its name and is not visited again; `skipped` says where it went.
                     for (const item of after) {
                       const note = `${item.target}: moved to ${item.moved}, the same control, so not visited again`;
