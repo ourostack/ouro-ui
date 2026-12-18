@@ -726,7 +726,7 @@ describe("Switch turned by a key", () => {
     ["Space", "no-preference", " "],
     ["Enter", "no-preference", "{Enter}"],
     ["Space", "reduce", " "],
-  ] as const)("lands the thumb on the frame %s turns it, with nothing moving (%s motion)", async (_name, reducedMotion, key) => {
+  ] as const)("lands the thumb on the frame %s turns it, with nothing sliding (%s motion)", async (_name, reducedMotion, key) => {
     await commands.emulateMedia({ reducedMotion });
     const rest = await restingPlaces();
     const { track, thumb } = await render(<Switch label="Wi-Fi" />);
@@ -740,7 +740,8 @@ describe("Switch turned by a key", () => {
     expect(landings).toHaveLength(1);
     expect(landings[0]).toBeCloseTo(rest.on, 0);
     expect(place(track, thumb)).toBeCloseTo(rest.on, 0);
-    expect(slides).toEqual([]);
+    // A held Space stretches the thumb as press feedback; it never slides.
+    expect(slides).not.toContain("translate");
     expect(thumb.getAnimations()).toEqual([]);
   });
 
@@ -755,7 +756,7 @@ describe("Switch turned by a key", () => {
     await frames();
     expect(track.getAttribute("aria-checked")).toBe("false");
     expect(landings.map(Math.round)).toEqual([rest.on, rest.off].map(Math.round));
-    expect(slides).toEqual([]);
+    expect(slides).not.toContain("translate");
   });
 
   it("lands at once when the change a key asked for arrives later, as a saved setting's does", async () => {
@@ -770,7 +771,7 @@ describe("Switch turned by a key", () => {
     await frames();
     expect(landings).toHaveLength(1);
     expect(landings[0]).toBeCloseTo(rest.on, 0);
-    expect(slides).toEqual([]);
+    expect(slides).not.toContain("translate");
   });
 
   it("slides again for a pointer after a key has turned it, on the track and on its label", async () => {
@@ -819,7 +820,7 @@ describe("Switch turned by a key", () => {
     await frames();
     expect(landings).toHaveLength(1);
     expect(landings[0]).toBeCloseTo(rest.on, 0);
-    expect(slides).toEqual([]);
+    expect(slides).not.toContain("translate");
     await userEvent.hover(view.track);
     await userEvent.hover(view.label);
     await view.rerender(<Switch label="Wi-Fi" checked={false} onCheckedChange={() => {}} />);

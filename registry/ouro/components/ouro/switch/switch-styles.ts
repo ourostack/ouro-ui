@@ -44,7 +44,7 @@ const trackClass =
  *
  * @internal
  * @claim "The thumb slides 16px in the" registry/ouro/components/ouro/switch/switch.test.tsx verify:testExists(registry/ouro/components/ouro/switch/switch.test.tsx::Switch look and motion > fills the track with the primary color and moves the thumb to the end when on)
- * @claim "When Space or Enter turns it, the thumb lands at once" registry/ouro/components/ouro/switch/switch.test.tsx verify:testExists(registry/ouro/components/ouro/switch/switch.test.tsx::Switch turned by a key > lands the thumb on the frame %s turns it, with nothing moving (%s motion))
+ * @claim "When Space or Enter turns it, the thumb lands at once" registry/ouro/components/ouro/switch/switch.test.tsx verify:testExists(registry/ouro/components/ouro/switch/switch.test.tsx::Switch turned by a key > lands the thumb on the frame %s turns it, with nothing sliding (%s motion))
  * @claim "so a change the key asked for that arrives later lands too" registry/ouro/components/ouro/switch/switch.test.tsx verify:testExists(registry/ouro/components/ouro/switch/switch.test.tsx::Switch turned by a key > lands at once when the change a key asked for arrives later, as a saved setting's does)
  * @claim "until a pointer presses or a mouse moves" registry/ouro/components/ouro/switch/switch.test.tsx verify:testExists(registry/ouro/components/ouro/switch/switch.test.tsx::Switch turned by a key > slides again for a pointer after a key has turned it, on the track and on its label)
  * @claim "While the pointer is down it" registry/ouro/components/ouro/switch/switch.test.tsx verify:testExists(registry/ouro/components/ouro/switch/switch.test.tsx::Switch look and motion > widens the thumb toward its travel while the pointer is down)
