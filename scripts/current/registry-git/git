@@ -1,0 +1,24 @@
+#!/bin/sh
+# Shadcn discovers namespaces one item at a time, with a fresh ref lookup for each.
+# Reuse only its exact query and only a real, unambiguous reply for the tag we archived.
+set -eu
+tag=$OURO_CURRENT_TAG
+if [ "$#" -ne 8 ] || [ "$1" != ls-remote ] || [ "$2" != --symref ] || [ "$3" != -- ] ||
+   [ "$4" != https://github.com/ourostack/ouro-ui.git ] || [ "$5" != "refs/heads/$tag" ] ||
+   [ "$6" != "refs/tags/$tag^{}" ] || [ "$7" != "refs/tags/$tag" ] || [ "$8" != "$tag" ]; then
+  exec "$OURO_CURRENT_GIT" "$@"
+fi
+
+refs=$OURO_CURRENT_REFS
+if [ -f "$refs" ]; then
+  exec cat "$refs"
+fi
+tmp=$refs.$$
+trap 'rm -f "$tmp"' EXIT
+status=0
+"$OURO_CURRENT_GIT" "$@" > "$tmp" || status=$?
+cat "$tmp"
+if [ "$status" = 0 ] && printf '%s\trefs/tags/%s\n' "$OURO_CURRENT_SHA" "$tag" | cmp -s - "$tmp"; then
+  mv "$tmp" "$refs"
+fi
+exit "$status"
