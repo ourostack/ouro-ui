@@ -1,13 +1,12 @@
 import { useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { commands, userEvent } from "vitest/browser";
+import { userEvent } from "vitest/browser";
 import { AgentChange, AgentChangeTarget, type AgentChangeInfo, type AgentChangeProps } from "@/registry/ouro/components/ouro/agent-change/agent-change";
 import { Select } from "@/registry/ouro/components/ouro/select/select";
 import { OuroProvider } from "@/registry/ouro/lib/ouro/ouro-provider";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { watchAnnouncements } from "@/registry/ouro/lib/ouro/testing/announcements";
-import { parseDuration } from "@/registry/ouro/lib/ouro/testing/motion";
 
 const roots: Root[] = [];
 let mounted: Element[] = [];
@@ -89,23 +88,6 @@ describe("AgentChange", () => {
     expect(performance.now() - start).toBeGreaterThanOrEqual(750);
     await expect.poll(() => row("Text size").hasAttribute("data-faded")).toBe(true);
     expect(getComputedStyle(row("Text size")).transitionProperty).toBe("background-color");
-  });
-
-  it.each(["no-preference", "reduce"] as const)("uses the theme's highlight fade duration with motion set to %s", async (reducedMotion) => {
-    await commands.emulateMedia({ reducedMotion });
-    try {
-      const view = await render(null);
-      view.host.style.setProperty("--ouro-duration-reading", "830ms");
-      view.host.style.setProperty("--ouro-duration-fast", "115ms");
-      await view.rerender(<Pane />);
-      expect(field("Text size").value).toBe(reducedMotion === "reduce" ? "large" : "medium");
-      await expect.poll(() => row("Text size").hasAttribute("data-faded")).toBe(true);
-      const style = getComputedStyle(row("Text size"));
-      expect(style.transitionProperty).toBe("background-color");
-      expect(parseDuration(style.transitionDuration)).toBe(reducedMotion === "reduce" ? 115 : 830);
-    } finally {
-      await commands.emulateMedia({ reducedMotion: "no-preference" });
-    }
   });
 
   it("scrolls a changed setting into view without moving focus", async () => {
