@@ -472,6 +472,8 @@ for (const engine of engines) {
           const queued = new Set<string>();
           // Controls only a key revealed, with the steps that reveal them, left until every other path has had its turn.
           const keyedLater: { item: Target; steps: Step[] }[] = [];
+          // The popups an Escape left open in this exercise.
+          const escapeLeftOpen = new Set<string>();
           // Each control's catalogue (if any), so reset() can still match an Ouro part even when only one of its kind
           // exists on the fresh render and `place()` shortens its path with `…`.
           const catalogues = new Map<string, string>();
@@ -769,12 +771,16 @@ for (const engine of engines) {
               await paint(page);
               const rested = await call<Located | undefined>(service, "locate", target, focus, rest);
               // An open popup the control is not in covers it (a story that renders with its menu open): a person closes the
-              // popup with Escape, once, and reaches the control behind it.
-              if (rested?.reachable || !await call<boolean>(service, "coveredByPopup", target)) return rested;
+              // popup with Escape, once, and reaches the control behind it. One Escape left open is not tried again in this
+              // exercise, so a popup that ignores the key costs one wait, not one a control.
+              const layer = rested?.reachable ? null : await call<string | null>(service, "coveredByPopup", target);
+              if (!layer || escapeLeftOpen.has(layer)) return rested;
               await page.keyboard.press("Escape");
               count("Escape");
-              const closedBy = performance.now() + 1500;
-              do await paint(page); while (await call<boolean>(service, "coveredByPopup", target) && performance.now() < closedBy);
+              const closedBy = performance.now() + 1000;
+              let still: string | null;
+              do await paint(page); while ((still = await call<string | null>(service, "coveredByPopup", target)) && performance.now() < closedBy);
+              if (still) escapeLeftOpen.add(still);
               return await call<Located | undefined>(service, "locate", target, focus, rest);
             }
             async function reset(target: string, ancestors: Step[], focus: boolean, rest: boolean): Promise<Located | undefined> {
