@@ -1,0 +1,42 @@
+name: Wheel merge preflight
+on:
+  push:
+    branches: [probe/echo-75462-claims-scheduler]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 5
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: git checkout --detach HEAD^ && git update-ref refs/remotes/origin/main HEAD^2
+      - run: pnpm install --frozen-lockfile
+      - name: Verify claims and exact product diff on the new scheduler
+        shell: bash
+        run: |
+          set -eo pipefail
+          exec > >(tee "$RUNNER_TEMP/check.log") 2>&1
+          git show -s --format='%H %P %T'
+          cmp <(git diff --binary --full-index HEAD^1^ HEAD^1) <(git diff --binary --full-index HEAD^2 HEAD)
+          git diff --binary --full-index HEAD^2 HEAD | sha256sum
+          pnpm claims:check
+          echo 'Verified claims and patch identity.'
+      - if: always()
+        run: |
+          echo "Merge preflight: ${{ job.status }}" >> "$GITHUB_STEP_SUMMARY"
+          if test -f "$RUNNER_TEMP/check.log"; then tail -8 "$RUNNER_TEMP/check.log" >> "$GITHUB_STEP_SUMMARY"; fi
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: preflight
+          path: ${{ runner.temp }}/check.log
