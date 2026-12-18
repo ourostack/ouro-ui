@@ -27,8 +27,8 @@ type Hovered = Landing & { moved?: boolean; gone?: boolean };
 type Pressed = Landing & { present: boolean; under: boolean; cover?: string; hiddenBy?: string; movedTo?: { x: number; y: number }; expanded: string | null; haspopup?: boolean; selected: string | null; targets: Target[] };
 // A typing step names where the text went when the sweep found what it revealed: the field itself, or where it handed focus.
 type Step = { target: string; shifted?: { path: string; revealed: Set<string> }; selected?: string | null; key?: string; type?: string; typedInto?: string };
-/** A control's structural path without copy suffixes or sibling indices, to match a control shifted by an unplayed sibling on reset. */
-const shapeOf = (name: string) => name.replace(/~\d+$/, "").replace(/:\d+(?=(?:>|⇢|$))/g, "");
+/** A control's structural path without copy suffixes, sibling indices or rows, to match a control shifted by an unplayed sibling on reset. */
+const shapeOf = (name: string) => name.replace(/~\d+$/, "").replace(/(?::\d+|@[^>⇢]*)(?=(?:>|⇢|$))/g, "");
 type Located = Target & { x: number; y: number; axis: "x" | "y"; reachable: boolean; concealed?: boolean; focused: boolean; focusedOn?: string; blocked?: string; absent?: string; unjudged?: string };
 type Finished = RunResult & { stillMoving?: string[] };
 /**
