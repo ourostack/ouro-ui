@@ -1789,7 +1789,7 @@ const scaleCases = [
   ["unrelated discrete transform on a row beside a pending scale", popHtml, `${fakePending} document.getElementById("row").style.transform = "translateY(10px)"; await frames(3);`, true, 9],
   ["scale pending beside a discrete translate on the same box that appears at rest", popHtml, `${fakePending} pop.style.translate = "0 10px"; await frames(3);`, true, 9],
   ["scale pending beside a discrete translate on the same box that goes at rest", popHtml, `pop.style.translate = "0 10px"; await frames(2); ${fakePending} pop.style.translate = "none"; await frames(3);`, true, 9],
-  ["scale pending with a 3-component scale on the same box", popHtml, `${fakePending} pop.style.scale = "1 1 2"; await frames(3);`, true, 0],
+  ["scale pending with a 3-component scale on the same box", popHtml, `${fakePending} pop.style.scale = "1.2 1.2 2"; await frames(3);`, true, 5],
   [
     "composer-shaped: a real translateY animation on the toolbar, paused and reversed, with a 108px layout move",
     composerHtml,
