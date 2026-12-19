@@ -114,8 +114,8 @@ async function attempts(page, ids, { move = false } = {}) {
 
 /**
  * Runs #steady's 300 ms linear transition of --t-c once, from 0% to 14%, reading each frame the timeline's time, the value, and
- * the transition's start time, rate and state. `watched` puts the probe's watch on it. `upset` does to it, at its first running
- * frame, what a probe must never do: `slow` halves its rate, `pause` holds it three frames, `restart` and `rollback` seek it to
+ * the transition's start time, rate and state. `watched` puts the probe's watch on it. `upset` does to it, at the first frame it
+ * has run 100 ms of its 300, what a probe must never do, and reads it again at once, in that frame: `slow` halves its rate, `pause` holds it three frames, `restart` and `rollback` seek it to
  * its start or 100 ms back, `stretch` makes it 600 ms long with its start and rate as they were, `cancel` cancels it. `jank`
  * holds each frame that many more milliseconds and leaves the transition alone.
  */
@@ -132,6 +132,7 @@ async function steadyRun({ watched = false, upset, jank = 0 }) {
   const samples = [];
   let endAt = null;
   let upsetAt = 0;
+  let upsetFrom = null;
   for (let frames = 0; frames < 120; frames++) {
     await frame();
     // The frame's own reading first, at the time the timeline gives the frame.
@@ -144,14 +145,18 @@ async function steadyRun({ watched = false, upset, jank = 0 }) {
       break;
     }
     if (events.includes("transitioncancel")) break;
-    if (upset && running && !upsetAt) {
+    if (upset && running && !upsetAt && transition.currentTime >= 100) {
       upsetAt = samples.length;
+      upsetFrom = transition.currentTime;
       if (upset === "slow") transition.playbackRate = 0.5;
       else if (upset === "pause") transition.pause();
       else if (upset === "restart") transition.currentTime = 0;
-      else if (upset === "rollback") transition.currentTime = Math.max(0, transition.currentTime - 100);
+      else if (upset === "rollback") transition.currentTime = transition.currentTime - 100;
       else if (upset === "stretch") transition.effect.updateTiming({ duration: 600 });
       else if (upset === "cancel") transition.cancel();
+      // The same frame, read again: what the upset did is in the readings however long the next frame is.
+      const after = upset === "cancel" ? undefined : transition;
+      samples.push({ t: document.timeline.currentTime, v: Number.parseFloat(getComputedStyle(el).getPropertyValue("--t-c")), s: after?.startTime ?? null, r: after?.playbackRate ?? null, running: after?.playState === "running" && after.startTime !== null });
     }
     if (upset === "pause" && upsetAt && samples.length === upsetAt + 3) transition?.play();
     if (jank) {
@@ -166,14 +171,15 @@ async function steadyRun({ watched = false, upset, jank = 0 }) {
   while (el.getAnimations().length) await frame();
   await frame();
   await frame();
-  return { events, animations: animations.size, samples, endAt, verdicts: result?.customProperties.map(({ verdict }) => verdict) };
+  return { events, animations: animations.size, samples, endAt, upsetFrom, verdicts: result?.customProperties.map(({ verdict }) => verdict) };
 }
 
 /**
  * Which part of the contract a run of steadyRun broke, judged by the transition's own clock and never by how many frames it
- * spans: its events; one animation; every reading a number; a value that never goes back; one start time and a rate of 1 while
- * it runs; at least one running reading; each one within 0.05 of the 14 percentage points the timeline puts it at, from that
- * start over 300 ms; and its end seen no sooner than 300 ms after that start.
+ * spans: its events; one animation; every reading a number; a value that never goes back; one start time, a number, and a
+ * rate of 1 while it runs; at least one running reading; each one within 0.05 of the 14 percentage points the timeline puts it
+ * at, from that start over 300 ms; no running reading at or past its 300 ms; and its end seen, at a time that is a number, no
+ * sooner than 300 ms after its start.
  */
 function broken({ events, animations, samples, endAt }) {
   const clauses = [];
@@ -183,11 +189,13 @@ function broken({ events, animations, samples, endAt }) {
   if (animations !== 1) clauses.push("animations");
   if (samples.some(({ t, v }) => !Number.isFinite(t) || !Number.isFinite(v))) clauses.push("value");
   if (samples.some((sample, index) => index > 0 && sample.v < samples[index - 1].v - 1e-6)) clauses.push("back");
-  if (new Set(running.map(({ s }) => s)).size !== 1) clauses.push("start");
-  if (running.some(({ r }) => r !== 1)) clauses.push("rate");
   if (!running.length) clauses.push("samples");
-  else if (running.some(({ t, v }) => !(Math.abs(v - 14 * Math.min(1, Math.max(0, (t - start) / 300))) <= 0.05))) clauses.push("pace");
-  if (!(endAt - start >= 300)) clauses.push("end");
+  else {
+    if (!Number.isFinite(start) || running.some(({ s }) => s !== start)) clauses.push("start");
+    if (running.some(({ r }) => r !== 1)) clauses.push("rate");
+    if (running.some(({ t, v }) => !(Math.abs(v - 14 * Math.min(1, Math.max(0, (t - start) / 300))) <= 0.05))) clauses.push("pace");
+  }
+  if (!Number.isFinite(endAt) || !Number.isFinite(start) || !(endAt - start >= 300) || running.some(({ t }) => !(t - start < 300))) clauses.push("end");
   return clauses;
 }
 
@@ -344,6 +352,13 @@ describe("Feel motion's custom-property attribution", () => {
     assert.deepEqual(broken(run([at(1000, 0), at(1150, Number.NaN), at(1320, 14, false)], 1320)), ["value", "pace"]);
     assert.deepEqual(broken(run([at(1000, 0), at(1150, 7), at(1320, 14, false)], 1250)), ["end"]);
     assert.deepEqual(broken(run([at(1000, 0), at(1150, 7), at(1320, 14, false)], null)), ["end"]);
+    assert.deepEqual(broken(run([at(1000, 0), at(1150, 7), at(1320, 14, false)], Number.NaN)), ["end"]);
+    // Still running at its 300 ms, though the value a finished transition has there passes the pace check, and ended late.
+    assert.deepEqual(broken(run([at(1000, 0), at(1150, 7), at(1310, 14), at(5000, 14, false)], 5000)), ["end"]);
+    // A start that is no number, or none, while it runs.
+    const startless = (s) => run([{ t: 1000, v: 0, s, r: 1, running: true }, { t: 1150, v: 7, s, r: 1, running: true }, at(1320, 14, false)], 1320);
+    assert.deepEqual(broken(startless(Number.NaN)), ["start", "pace", "end"]);
+    assert.deepEqual(broken(startless(null)), ["start", "pace", "end"]);
   });
 
   test("tells a transition slowed, paused, restarted, rolled back, stretched or cancelled from one whose frames only come later, in Chromium and WebKit", async (t) => {
@@ -352,7 +367,8 @@ describe("Feel motion's custom-property attribution", () => {
       assert.deepEqual(broken(plain), [], `${engine} plain: ${JSON.stringify(plain)}`);
       for (const [upset, clause] of [["slow", "rate"], ["pause", "start"], ["restart", "start"], ["rollback", "back"], ["stretch", "pace"], ["cancel", "events"]]) {
         const run = await page.evaluate(steadyRun, { upset });
-        t.diagnostic(`${engine} ${upset}: ${JSON.stringify(broken(run))} over ${run.samples.length} frames`);
+        t.diagnostic(`${engine} ${upset} at ${run.upsetFrom} ms: ${JSON.stringify(broken(run))} over ${run.samples.length} readings`);
+        assert.ok(run.upsetFrom >= 100, `${engine} ${upset}: never ran 100 ms to be upset: ${JSON.stringify(run)}`);
         assert.ok(broken(run).includes(clause), `${engine} ${upset}: ${JSON.stringify(broken(run))} ${JSON.stringify(run)}`);
         if (upset === "stretch") assert.ok(!broken(run).includes("start") && !broken(run).includes("rate"), `${engine} stretch: ${JSON.stringify(broken(run))}`);
       }
