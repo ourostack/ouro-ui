@@ -1,0 +1,66 @@
+# Probe only, never merged (#6855): builds the release commit release.yml would make from 063c4dc53b and a candidate copy
+# whose same-repo dependency refs name a probe branch, and saves both as a git bundle. It pushes nothing and ends green.
+name: Probe 6855 generate
+on:
+  push:
+    branches: [probe/6855-gen]
+permissions:
+  contents: read
+jobs:
+  generate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    continue-on-error: true
+    env:
+      BASE: 063c4dc53bdc2025e76b01b9c578d3d34a0a82d7
+      VERSION: 1.3.1288
+      CANDIDATE: probe-6855-candidate-063c4dc
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: ""
+      - name: Release commit and candidate
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -x
+          git checkout --detach "$BASE"
+          git config user.name "Ari Mendelow"
+          git config user.email "16390116+arimendelow@users.noreply.github.com"
+          pnpm i --frozen-lockfile
+          scripts/release-commit.sh "$VERSION"
+          git add CHANGES.md
+          git commit -qam "Probe (#6855): release commit for v$VERSION, as release.yml makes it"
+          R=$(git rev-parse HEAD)
+          node -e '
+            const fs = require("fs"); const [ver, cand] = process.argv.slice(1);
+            const text = fs.readFileSync("registry.json", "utf8");
+            if (text.includes(cand)) throw new Error("candidate ref already in R");
+            const re = new RegExp(`("ourostack/ouro-ui/[\\w-]+)#v${ver.replace(/\./g, "\\.")}"`, "g");
+            let n = 0; const out = text.replace(re, (m, p) => (n++, `${p}#${cand}"`));
+            fs.writeFileSync("registry.json", out);
+            const back = out.replace(new RegExp(`("ourostack/ouro-ui/[\\w-]+)#${cand}"`, "g"), `$1#v${ver}"`);
+            console.log(`rewrote ${n} dependency refs; round trip byte-equal: ${back === text}`);
+            fs.writeFileSync(process.env.RUNNER_TEMP + "/rewrites.txt", `${n} ${back === text}\n`);
+          ' "$VERSION" "$CANDIDATE"
+          git commit -qam "Probe (#6855): point same-repo dependencies at $CANDIDATE"
+          C=$(git rev-parse HEAD)
+          echo "== R $R, C $C"
+          echo "== paths that differ between R and C:"; git diff --name-only "$R" "$C"
+          git bundle create "$RUNNER_TEMP/6855.bundle" "$BASE..HEAD"
+          mkdir -p "$RUNNER_TEMP/out" && cp "$RUNNER_TEMP/6855.bundle" "$RUNNER_TEMP/rewrites.txt" "$RUNNER_TEMP/out/"
+          echo "$R $C" > "$RUNNER_TEMP/out/commits.txt"
+      - if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: probe-6855-gen
+          path: ${{ runner.temp }}/out
