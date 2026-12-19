@@ -9,9 +9,8 @@ name: Release auto
 # (screen-reader-revert.yml). If several commits land while a release runs, the release that follows takes the
 # commit whose runs finished last, which is the newest to finish. A failed release starts nothing by
 # itself: the next push's green runs do, once the cause is fixed. It adds no gate and relaxes none.
-# A commit that only points the docs at a release (docs-pin.yml, scripts/pin-only.mjs) starts nothing while the commit
-# before it still has push CI to finish, whose end starts this; once that CI has ended, an unreleased change goes out with
-# the pin (#6855).
+# A commit that only points the docs at a release (docs-pin.yml, scripts/pin-only.mjs) starts nothing, unless it carries
+# a release that main's moving on superseded (scripts/release-handoff.mjs, #6855).
 on:
   workflow_run:
     workflows: [CI]
@@ -98,17 +97,19 @@ jobs:
           # The docs pin (docs-pin.yml) changes what nobody ships: its commit and its parent are read here, the parent fetched when the checkout lacks it.
           git cat-file -e "$sha^" 2>/dev/null || retry_fetch -q --depth=2 origin "$sha" || true
           if why=$(node scripts/pin-only.mjs "$sha^" "$sha" 2>&1); then
-            # A docs pin starts nothing while the commit before it still has its own push CI to finish: that run's end starts
-            # this, and releases the change it brought. Once that CI has ended (whatever its conclusion), its run already
-            # came here and found a release in progress, or was replaced while queued, and nothing else will release the
-            # change: it goes out with the pin, checked as any other commit (#6855).
-            before=$(git rev-parse "$sha^")
-            ended=$(gh run list --workflow ci.yml --commit "$before" --event push --json status --jq '[.[] | select(.status == "completed")] | length')
-            if [ "$ended" -eq 0 ]; then
+            # A docs pin starts nothing, unless the newest Release run stopped because main moved past its commit and handed
+            # off (its handoff job): the change it was releasing waited behind it, and the pin carries it, checked as any
+            # other commit (scripts/release-handoff.mjs, #6855). A read that fails stops here.
+            set +e
+            handoff=$(node scripts/release-handoff.mjs "$sha")
+            carries=$?
+            set -e
+            if [ "$carries" -eq 1 ]; then
               echo "::notice::$sha only points the docs at a release; nothing to release."
               exit 0
             fi
-            echo "$sha only points the docs at a release, but changes/ lists a change the newest release lacks and the CI of the commit before it ($before) has ended, so it releases with the pin."
+            [ "$carries" -eq 0 ] || { echo "::error::Could not tell whether $sha carries a superseded release: $handoff"; exit 1; }
+            echo "$sha only points the docs at a release, but carries what Release run $handoff was releasing when main moved past it, so it releases with the pin."
           else
             echo "$sha is not only a docs pin, so it releases: $why"
           fi

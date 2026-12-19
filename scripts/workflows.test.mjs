@@ -4375,8 +4375,9 @@ test("Release auto releases a commit once main's push CI has ended, naming that 
 
 /**
  * A repository whose newest release, v1.3.56, published one change; a later commit adds `fragment`, and then the commit
- * `changes` makes is main's tip. `run` runs Release auto's step there with gh standing in: `ended` lists the commits whose
- * push CI has ended, `running` counts the Release runs in progress other than AFTER, and a dispatch names main's tip.
+ * `changes` makes is main's tip. `run` runs Release auto's step there. The step's own gh calls are answered from
+ * `ended` (the commits whose push CI has ended) and `running` (Release runs in progress other than AFTER); the GitHub
+ * API that scripts/release-handoff.mjs reads is served as raw JSON from `api`, so the real selector decides.
  */
 function releaseAutoRepo(changes, fragment = "- New: a change\n") {
   const step = stepScript(workflow("release-auto.yml"), "Release the newest commit whose runs passed");
@@ -4392,15 +4393,8 @@ function releaseAutoRepo(changes, fragment = "- New: a change\n") {
   git(["remote", "add", "origin", pathToFileURL(origin).href]);
   mkdirSync(join(dir, "scripts"));
   mkdirSync(join(dir, "changes"));
-  copyFileSync(join(root, "scripts/pin-only.mjs"), join(dir, "scripts/pin-only.mjs"));
-  copyFileSync(join(root, "scripts/changes.mjs"), join(dir, "scripts/changes.mjs"));
-  // A wait (wait_for) measures how long the change has waited, with release-wait.mjs and its gh.
-  copyFileSync(join(root, "scripts/release-wait.mjs"), join(dir, "scripts/release-wait.mjs"));
-  copyFileSync(join(root, "scripts/scheduled-failure.sh"), join(dir, "scripts/scheduled-failure.sh"));
+  for (const script of ["pin-only.mjs", "changes.mjs", "release-wait.mjs", "release-handoff.mjs", "run-jobs.mjs", "scheduled-failure.sh"]) copyFileSync(join(root, "scripts", script), join(dir, "scripts", script));
   chmodSync(join(dir, "scripts/scheduled-failure.sh"), 0o755);
-  const bin = scratchDir("ouro-release-auto-bin-");
-  writeFileSync(join(bin, "gh"), "#!/usr/bin/env bash\nexit 0\n");
-  chmodSync(join(bin, "gh"), 0o755);
   const commit = (files) => {
     for (const [path, text] of Object.entries(files)) writeFileSync(join(dir, path), text);
     git(["add", "-A"]);
@@ -4423,63 +4417,125 @@ function releaseAutoRepo(changes, fragment = "- New: a change\n") {
   esac
 }
 git() { if [ "$1" = ls-remote ]; then printf '%s\\trefs/heads/main\\n' "$TIP"; else command git "$@"; fi; }`;
-  const run = ({ event = "workflow_run", ended = [before, sha], running = 0, after = "" } = {}) => {
+  /** release.yml run 900 releasing v1.3.57 from `before`, with its handoff job; `newer` adds run 901 after it. */
+  const api = ({ status = "completed", handoff = { status: "completed", conclusion: "success" }, title = `Release v1.3.57 (${before})`, published = false, compare = "ahead", newer = false, runs = true } = {}) => ({
+    ...(runs && {
+      "repos/ourostack/ouro-ui/actions/workflows/release.yml/runs?per_page=5": {
+        workflow_runs: [...(newer ? [{ id: 901, status: "completed", conclusion: "success", display_title: `Release v1.3.57 (${sha})` }] : []), { id: 900, status, conclusion: status === "completed" ? "failure" : null, display_title: title }],
+      },
+    }),
+    "repos/ourostack/ouro-ui/actions/runs/900/jobs?per_page=30&page=1": { total_count: 3, jobs: [{ name: "release", status: "completed", conclusion: "success" }, { name: "proven", status: "completed", conclusion: "failure" }, ...(handoff ? [{ name: "handoff", ...handoff }] : [])] },
+    ...(newer && { "repos/ourostack/ouro-ui/actions/runs/901/jobs?per_page=30&page=1": { total_count: 2, jobs: [{ name: "release", status: "completed", conclusion: "success" }, { name: "handoff", status: "completed", conclusion: "skipped" }] } }),
+    ...(published && { "repos/ourostack/ouro-ui/releases/tags/v1.3.57": { tag_name: "v1.3.57" } }),
+    [`repos/ourostack/ouro-ui/compare/${before}...${sha}`]: { status: compare },
+  });
+  const run = ({ event = "workflow_run", ended = [before, sha], running = 0, after = "", answers = api({ handoff: null }) } = {}) => {
+    // The GitHub API as gh serves it: each path's JSON, or a 404.
+    const bin = scratchDir("ouro-release-auto-bin-");
+    writeFileSync(join(bin, "api.json"), JSON.stringify(answers));
+    writeFileSync(join(bin, "gh"), `#!/usr/bin/env node
+const answers = JSON.parse(require("node:fs").readFileSync(${JSON.stringify(join(bin, "api.json"))}, "utf8"));
+const [command, path] = process.argv.slice(2);
+if (command !== "api") process.exit(0);
+if (!(path in answers)) { process.stderr.write("gh: Not Found (HTTP 404)\\n"); process.exit(1); }
+process.stdout.write(JSON.stringify(answers[path]));
+`);
+    chmodSync(join(bin, "gh"), 0o755);
     writeFileSync(log, "");
-    const result = spawnSync("bash", ["-e", "-o", "pipefail", "-c", `${stub}\n${step}`], {
+    const result = spawnSync("bash", ["-e", "-c", `${stub}\n${step}`], {
       cwd: dir,
       encoding: "utf8",
       env: sandboxEnv({ GITHUB_REPOSITORY: "ourostack/ouro-ui", EVENT: event, RUN_EVENT: "push", RUN_SHA: sha, TIP: sha, AFTER: after, ENDED: ended.join(" "), RUNNING: String(running), LOG: log, GITHUB_STEP_SUMMARY: join(dir, "summary.md"), GITHUB_SERVER_URL: "https://github.com", GITHUB_RUN_ID: "42" }, [bin]),
     });
-    return { status: result.status, output: result.stdout + result.stderr, calls: readFileSync(log, "utf8") };
+    const calls = readFileSync(log, "utf8");
+    return { status: result.status, output: result.stdout + result.stderr, calls, dispatched: (calls.match(/workflow run release\.yml --ref main -f version=1\.3\.57 -f sha=(\w+)/) ?? [])[1] };
   };
-  return { run, sha, before, pkg };
+  return { run, api, sha, before };
 }
 
-test("Release auto starts nothing for a commit that only points the docs at a release while the commit before it has CI to finish, and releases any other", () => {
-  const pin = releaseAutoRepo((pkg) => ({ "package.json": pkg("v1.3.56"), "README.md": "Install #v1.3.56.\n" }));
-  // The ordinary docs pin: the commit before it still has its own push CI to finish, whose end releases its change.
-  const waiting = pin.run({ ended: [pin.sha] });
-  assert.equal(waiting.status, 0, waiting.output);
-  assert.match(waiting.output, new RegExp(`::notice::${pin.sha} only points the docs at a release; nothing to release\\.`));
-  assert.doesNotMatch(waiting.calls, /workflow run release\.yml/);
-  const other = releaseAutoRepo((pkg) => ({ "package.json": pkg("v1.3.56"), "README.md": "Install #v1.3.56.\n", "app.ts": "export const x = 2;\n" }));
+const docsPin = (pkg) => ({ "package.json": pkg("v1.3.56"), "README.md": "Install #v1.3.56.\n" });
+
+test("Release auto starts nothing for a commit that only points the docs at a release, and releases any other", () => {
+  const pin = releaseAutoRepo(docsPin);
+  // An ordinary docs pin, whether the commit before it had a push run (a batch's tip gets the only one) or not, and
+  // whatever that run concluded: no Release run handed anything off, so nothing is released.
+  for (const ended of [[pin.before, pin.sha], [pin.sha]]) {
+    for (const answers of [pin.api({ handoff: null }), pin.api({ handoff: { status: "completed", conclusion: "skipped" } })]) {
+      const skipped = pin.run({ ended, answers });
+      assert.equal(skipped.status, 0, skipped.output);
+      assert.match(skipped.output, new RegExp(`::notice::${pin.sha} only points the docs at a release; nothing to release\\.`));
+      assert.equal(skipped.dispatched, undefined);
+    }
+  }
+  const other = releaseAutoRepo((pkg) => ({ ...docsPin(pkg), "app.ts": "export const x = 2;\n" }));
   const released = other.run();
   assert.equal(released.status, 0, released.output);
   assert.match(released.output, /app\.ts is not a file the docs pin changes/);
-  assert.match(released.calls, /workflow run release\.yml --ref main -f version=1\.3\.57 -f sha=/);
+  assert.equal(released.dispatched, other.sha);
   // A line the newest release's tag already held is not new, though that release's notes lack it: counting against the
   // notes alone released v1.3.160 with nothing in it but v1.3.158's changes (#1485).
   const stale = releaseAutoRepo({ "app.ts": "export const x = 3;\n" }, "- Released: an earlier change\n").run();
   assert.equal(stale.status, 0, stale.output);
   assert.match(stale.output, /::notice::changes\/ lists no change the newest release lacks, so there is nothing to release\./);
   assert.doesNotMatch(stale.calls, /workflow run release\.yml/);
-  // A docs pin with nothing new to release still starts nothing, whatever the commit before it did.
-  const pinOnly = releaseAutoRepo((pkg) => ({ "package.json": pkg("v1.3.56"), "README.md": "Install #v1.3.56.\n" }), "- Released: an earlier change\n").run();
-  assert.match(pinOnly.output, /nothing to release/);
-  assert.doesNotMatch(pinOnly.calls, /workflow run release\.yml/);
+  // A docs pin with nothing new to release starts nothing, even after a handoff.
+  const nothingNew = releaseAutoRepo(docsPin, "- Released: an earlier change\n");
+  const after = nothingNew.run({ event: "workflow_dispatch", after: "900", answers: nothingNew.api({ status: "in_progress", handoff: { status: "in_progress", conclusion: null } }) });
+  assert.match(after.output, /nothing to release/);
+  assert.equal(after.dispatched, undefined);
 });
 
-test("a change that waited behind a release is released with a docs pin that landed meanwhile, whichever ends first: the pin's CI or the release (#6855)", () => {
-  const pin = releaseAutoRepo((pkg) => ({ "package.json": pkg("v1.3.56"), "README.md": "Install #v1.3.56.\n" }));
-  const dispatched = (result) => (result.calls.match(/workflow run release\.yml --ref main -f version=1\.3\.57 -f sha=(\w+)/) ?? [])[1];
-  // The pin's CI ends while the release (run 900) is still in progress: it waits. Then the release ends and starts this
-  // again, naming main's tip: the pin carries the change the commit before it brought.
-  const duringRelease = pin.run({ running: 1 });
-  assert.match(duringRelease.output, /Release is (queued|in_progress)/);
-  assert.equal(dispatched(duringRelease), undefined);
-  const afterRelease = pin.run({ event: "workflow_dispatch", after: "900" });
-  assert.equal(afterRelease.status, 0, afterRelease.output);
-  assert.match(afterRelease.output, /the CI of the commit before it \(\w{40}\) has ended, so it releases with the pin/);
-  assert.equal(dispatched(afterRelease), pin.sha);
-  // The release ends first, before the pin's CI: this waits for that CI, and the CI's end releases the change with the pin.
-  const beforeCi = pin.run({ event: "workflow_dispatch", after: "900", ended: [pin.before] });
-  assert.match(beforeCi.output, /CI has not finished on \w{40} yet; its end starts this again/);
-  assert.equal(dispatched(beforeCi), undefined);
-  const ciEnds = pin.run();
+test("a docs pin carries a release main superseded while it ran, whichever ends first, the pin's CI or the handoff (#6855)", () => {
+  const pin = releaseAutoRepo(docsPin);
+  const running = pin.api({ status: "in_progress", handoff: { status: "in_progress", conclusion: null } });
+  const done = pin.api();
+  // The pin's CI ends while run 900 is still proving: no handoff yet, so it starts nothing. Then run 900's handoff
+  // starts this, naming it: the pin carries the change, and its own CI has ended.
+  assert.equal(pin.run({ answers: pin.api({ status: "in_progress", handoff: { status: "queued", conclusion: null } }), running: 1 }).dispatched, undefined);
+  const handedOff = pin.run({ event: "workflow_dispatch", after: "900", answers: running });
+  assert.equal(handedOff.status, 0, handedOff.output);
+  assert.match(handedOff.output, /carries what Release run 900 was releasing when main moved past it/);
+  assert.equal(handedOff.dispatched, pin.sha);
+  // The handoff comes first, before the pin's CI ends: it waits for that CI. Its end, with run 900 completed and its
+  // handoff passed, releases the change with the pin, though the commit before the pin had no push run of its own.
+  const early = pin.run({ event: "workflow_dispatch", after: "900", answers: running, ended: [] });
+  assert.match(early.output, /CI has not finished on \w{40} yet; its end starts this again/);
+  assert.equal(early.dispatched, undefined);
+  const ciEnds = pin.run({ answers: done, ended: [pin.sha] });
   assert.equal(ciEnds.status, 0, ciEnds.output);
-  assert.equal(dispatched(ciEnds), pin.sha);
-  // Nothing releases twice: once that release is running, the pin's run waits for it, as any other.
-  assert.equal(dispatched(pin.run({ running: 1 })), undefined);
+  assert.equal(ciEnds.dispatched, pin.sha);
+  // The tip's own checks still hold: a release running makes it wait, as any other commit.
+  assert.equal(pin.run({ answers: done, running: 1 }).dispatched, undefined);
+});
+
+test("a docs pin carries no handoff it cannot verify, nor a stale one, and a read that fails stops Release auto (#6855)", () => {
+  const pin = releaseAutoRepo(docsPin);
+  for (const [answers, why] of [
+    [pin.api({ handoff: { status: "completed", conclusion: "failure" } }), "a handoff job that failed"],
+    [pin.api({ handoff: { status: "completed", conclusion: "skipped" } }), "a run that handed nothing off"],
+    [pin.api({ status: "in_progress", handoff: { status: "in_progress", conclusion: null } }), "a handoff still running, read on a push's CI end"],
+    [pin.api({ status: "in_progress" }), "a run still in progress though its handoff passed, read on a push's CI end"],
+    [pin.api({ handoff: { status: "in_progress", conclusion: null } }), "a finished run whose handoff job never finished"],
+    [pin.api({ newer: true }), "a newer Release run since the handoff"],
+    [pin.api({ published: true }), "a version published since"],
+    [pin.api({ compare: "behind" }), "a tip behind the superseded commit"],
+    [pin.api({ compare: "identical" }), "a tip that is the superseded commit"],
+    [pin.api({ title: "Release v1.3.57" }), "a run that names no commit"],
+  ]) {
+    const result = pin.run({ answers });
+    assert.equal(result.status, 0, `${why}: ${result.output}`);
+    assert.match(result.output, /only points the docs at a release; nothing to release/, why);
+    assert.equal(result.dispatched, undefined, why);
+  }
+  // On a dispatch, only the run that made it counts.
+  const other = pin.run({ event: "workflow_dispatch", after: "899", answers: pin.api({ status: "in_progress", handoff: { status: "in_progress", conclusion: null } }) });
+  assert.match(other.output, /nothing to release/);
+  assert.equal(other.dispatched, undefined);
+  // GitHub cannot be read: the step fails and starts nothing.
+  const unread = pin.run({ answers: pin.api({ runs: false }) });
+  assert.notEqual(unread.status, 0);
+  assert.match(unread.output, /Could not tell whether \w{40} carries a superseded release: [^\n]*release\.yml\/runs\?per_page=5 was not found/);
+  assert.equal(unread.dispatched, undefined);
 });
 
 test("Docs pin points main's docs at the newest release through one pull request, and turns auto-merge on", () => {
