@@ -9,7 +9,9 @@ name: Release auto
 # (screen-reader-revert.yml). If several commits land while a release runs, the release that follows takes the
 # commit whose runs finished last, which is the newest to finish. A failed release starts nothing by
 # itself: the next push's green runs do, once the cause is fixed. It adds no gate and relaxes none.
-# A commit that only points the docs at a release (docs-pin.yml, scripts/pin-only.mjs) starts nothing.
+# A commit that only points the docs at a release (docs-pin.yml, scripts/pin-only.mjs) starts nothing while the commit
+# before it still has push CI to finish, whose end starts this; once that CI has ended, an unreleased change goes out with
+# the pin (#6855).
 on:
   workflow_run:
     workflows: [CI]
@@ -96,10 +98,20 @@ jobs:
           # The docs pin (docs-pin.yml) changes what nobody ships: its commit and its parent are read here, the parent fetched when the checkout lacks it.
           git cat-file -e "$sha^" 2>/dev/null || retry_fetch -q --depth=2 origin "$sha" || true
           if why=$(node scripts/pin-only.mjs "$sha^" "$sha" 2>&1); then
-            echo "::notice::$sha only points the docs at a release; nothing to release."
-            exit 0
+            # A docs pin starts nothing while the commit before it still has its own push CI to finish: that run's end starts
+            # this, and releases the change it brought. Once that CI has ended (whatever its conclusion), its run already
+            # came here and found a release in progress, or was replaced while queued, and nothing else will release the
+            # change: it goes out with the pin, checked as any other commit (#6855).
+            before=$(git rev-parse "$sha^")
+            ended=$(gh run list --workflow ci.yml --commit "$before" --event push --json status --jq '[.[] | select(.status == "completed")] | length')
+            if [ "$ended" -eq 0 ]; then
+              echo "::notice::$sha only points the docs at a release; nothing to release."
+              exit 0
+            fi
+            echo "$sha only points the docs at a release, but changes/ lists a change the newest release lacks and the CI of the commit before it ($before) has ended, so it releases with the pin."
+          else
+            echo "$sha is not only a docs pin, so it releases: $why"
           fi
-          echo "$sha is not only a docs pin, so it releases: $why"
           ci=$(gh run list --workflow ci.yml --commit "$sha" --event push --json status,conclusion --jq '[.[] | select(.status == "completed" and .conclusion != "cancelled")] | length')
           [ "$ci" -gt 0 ] || { wait_for "CI has not finished on $sha yet; its end starts this again."; exit 0; }
           # The workflow files Release pushes with the release commit must already be main's tip's: GitHub refuses a push by

@@ -4373,68 +4373,113 @@ test("Release auto releases a commit once main's push CI has ended, naming that 
   assert.match(auto, /\[ "\$RUN_EVENT" = push \]/);
 });
 
-test("Release auto starts nothing for a commit that only points the docs at a release, and releases any other", () => {
+/**
+ * A repository whose newest release, v1.3.56, published one change; a later commit adds `fragment`, and then the commit
+ * `changes` makes is main's tip. `run` runs Release auto's step there with gh standing in: `ended` lists the commits whose
+ * push CI has ended, `running` counts the Release runs in progress other than AFTER, and a dispatch names main's tip.
+ */
+function releaseAutoRepo(changes, fragment = "- New: a change\n") {
   const step = stepScript(workflow("release-auto.yml"), "Release the newest commit whose runs passed");
   const pkg = (tag) => `${JSON.stringify({ description: `Install #${tag}`, ouro: { latestRelease: tag } }, null, 2)}\n`;
-  const releaseFor = (changes, fragment = "- New: a change\n") => {
-    const dir = scratchDir("ouro-release-auto-");
-    const git = (args) => execFileSync("git", args, { cwd: dir, encoding: "utf8" }).trim();
-    git(["init", "-q"]);
-    git(["config", "user.email", "maintainer@example.com"]);
-    git(["config", "user.name", "Maintainer"]);
-    // origin's main is the released commit, so its workflow files are main's (the check fetches main).
-    const origin = join(scratchDir("ouro-release-auto-origin-"), "origin.git");
-    execFileSync("git", ["init", "-q", "--bare", origin]);
-    git(["remote", "add", "origin", pathToFileURL(origin).href]);
-    mkdirSync(join(dir, "scripts"));
-    mkdirSync(join(dir, "changes"));
-    copyFileSync(join(root, "scripts/pin-only.mjs"), join(dir, "scripts/pin-only.mjs"));
-    copyFileSync(join(root, "scripts/changes.mjs"), join(dir, "scripts/changes.mjs"));
-    const commit = (files) => {
-      for (const [path, text] of Object.entries(files)) writeFileSync(join(dir, path), text);
-      git(["add", "-A"]);
-      git(["commit", "-q", "--allow-empty", "-m", "change"]);
-      return git(["rev-parse", "HEAD"]);
-    };
-    // The newest release, v1.3.56, published one change; a later commit adds `fragment`, then the commit released.
-    commit({ "package.json": pkg("v1.3.17"), "README.md": "Install #v1.3.17.\n", "changes/released.md": "- Released: an earlier change\n" });
-    git(["tag", "v1.3.56"]);
-    commit({ "changes/fragment.md": fragment });
-    const sha = commit(changes);
-    git(["push", "-q", "origin", "HEAD:refs/heads/main"]);
-    const log = join(dir, "gh.log");
-    // Stands in for gh: the newest release v1.3.56, and no run in progress.
-    const stub = `gh() {
+  const dir = scratchDir("ouro-release-auto-");
+  const git = (args) => execFileSync("git", args, { cwd: dir, encoding: "utf8" }).trim();
+  git(["init", "-q"]);
+  git(["config", "user.email", "maintainer@example.com"]);
+  git(["config", "user.name", "Maintainer"]);
+  // origin's main is the released commit, so its workflow files are main's (the check fetches main).
+  const origin = join(scratchDir("ouro-release-auto-origin-"), "origin.git");
+  execFileSync("git", ["init", "-q", "--bare", origin]);
+  git(["remote", "add", "origin", pathToFileURL(origin).href]);
+  mkdirSync(join(dir, "scripts"));
+  mkdirSync(join(dir, "changes"));
+  copyFileSync(join(root, "scripts/pin-only.mjs"), join(dir, "scripts/pin-only.mjs"));
+  copyFileSync(join(root, "scripts/changes.mjs"), join(dir, "scripts/changes.mjs"));
+  // A wait (wait_for) measures how long the change has waited, with release-wait.mjs and its gh.
+  copyFileSync(join(root, "scripts/release-wait.mjs"), join(dir, "scripts/release-wait.mjs"));
+  copyFileSync(join(root, "scripts/scheduled-failure.sh"), join(dir, "scripts/scheduled-failure.sh"));
+  chmodSync(join(dir, "scripts/scheduled-failure.sh"), 0o755);
+  const bin = scratchDir("ouro-release-auto-bin-");
+  writeFileSync(join(bin, "gh"), "#!/usr/bin/env bash\nexit 0\n");
+  chmodSync(join(bin, "gh"), 0o755);
+  const commit = (files) => {
+    for (const [path, text] of Object.entries(files)) writeFileSync(join(dir, path), text);
+    git(["add", "-A"]);
+    git(["commit", "-q", "--allow-empty", "-m", "change"]);
+    return git(["rev-parse", "HEAD"]);
+  };
+  commit({ "package.json": pkg("v1.3.17"), "README.md": "Install #v1.3.17.\n", "changes/released.md": "- Released: an earlier change\n" });
+  git(["tag", "v1.3.56"]);
+  const before = commit({ "changes/fragment.md": fragment });
+  const sha = commit(typeof changes === "function" ? changes(pkg) : changes);
+  git(["push", "-q", "origin", "HEAD:refs/heads/main", "refs/tags/v1.3.56"]);
+  const log = join(dir, "gh.log");
+  const stub = `gh() {
   printf 'gh %s\\n' "$*" >> "$LOG"
   case "$*" in
     "release view"*) echo v1.3.56 ;;
-    "run list --workflow release.yml --status"*) echo 0 ;;
-    "run list"*) echo 1 ;;
+    "run list --workflow release.yml --status"*) echo "$RUNNING" ;;
+    "run list --workflow ci.yml --commit "*) case " $ENDED " in *" $6 "*) echo 1 ;; *) echo 0 ;; esac ;;
     "api repos/"*"/releases/latest"*) echo v1.3.56 ;;
   esac
-}`;
+}
+git() { if [ "$1" = ls-remote ]; then printf '%s\\trefs/heads/main\\n' "$TIP"; else command git "$@"; fi; }`;
+  const run = ({ event = "workflow_run", ended = [before, sha], running = 0, after = "" } = {}) => {
+    writeFileSync(log, "");
     const result = spawnSync("bash", ["-e", "-o", "pipefail", "-c", `${stub}\n${step}`], {
       cwd: dir,
       encoding: "utf8",
-      env: sandboxEnv({ GITHUB_REPOSITORY: "ourostack/ouro-ui", EVENT: "workflow_run", RUN_EVENT: "push", RUN_SHA: sha, AFTER: "", LOG: log, GITHUB_STEP_SUMMARY: join(dir, "summary.md") }),
+      env: sandboxEnv({ GITHUB_REPOSITORY: "ourostack/ouro-ui", EVENT: event, RUN_EVENT: "push", RUN_SHA: sha, TIP: sha, AFTER: after, ENDED: ended.join(" "), RUNNING: String(running), LOG: log, GITHUB_STEP_SUMMARY: join(dir, "summary.md"), GITHUB_SERVER_URL: "https://github.com", GITHUB_RUN_ID: "42" }, [bin]),
     });
-    const calls = existsSync(log) ? readFileSync(log, "utf8") : "";
-    return { status: result.status, output: result.stdout + result.stderr, calls, sha };
+    return { status: result.status, output: result.stdout + result.stderr, calls: readFileSync(log, "utf8") };
   };
-  const pin = releaseFor({ "package.json": pkg("v1.3.56"), "README.md": "Install #v1.3.56.\n" });
-  assert.equal(pin.status, 0, pin.output);
-  assert.match(pin.output, new RegExp(`::notice::${pin.sha} only points the docs at a release; nothing to release\\.`));
-  assert.doesNotMatch(pin.calls, /workflow run release\.yml/);
-  const other = releaseFor({ "package.json": pkg("v1.3.56"), "README.md": "Install #v1.3.56.\n", "app.ts": "export const x = 2;\n" });
-  assert.equal(other.status, 0, other.output);
-  assert.match(other.output, /app\.ts is not a file the docs pin changes/);
-  assert.match(other.calls, /workflow run release\.yml --ref main -f version=1\.3\.57 -f sha=/);
+  return { run, sha, before, pkg };
+}
+
+test("Release auto starts nothing for a commit that only points the docs at a release while the commit before it has CI to finish, and releases any other", () => {
+  const pin = releaseAutoRepo((pkg) => ({ "package.json": pkg("v1.3.56"), "README.md": "Install #v1.3.56.\n" }));
+  // The ordinary docs pin: the commit before it still has its own push CI to finish, whose end releases its change.
+  const waiting = pin.run({ ended: [pin.sha] });
+  assert.equal(waiting.status, 0, waiting.output);
+  assert.match(waiting.output, new RegExp(`::notice::${pin.sha} only points the docs at a release; nothing to release\\.`));
+  assert.doesNotMatch(waiting.calls, /workflow run release\.yml/);
+  const other = releaseAutoRepo((pkg) => ({ "package.json": pkg("v1.3.56"), "README.md": "Install #v1.3.56.\n", "app.ts": "export const x = 2;\n" }));
+  const released = other.run();
+  assert.equal(released.status, 0, released.output);
+  assert.match(released.output, /app\.ts is not a file the docs pin changes/);
+  assert.match(released.calls, /workflow run release\.yml --ref main -f version=1\.3\.57 -f sha=/);
   // A line the newest release's tag already held is not new, though that release's notes lack it: counting against the
   // notes alone released v1.3.160 with nothing in it but v1.3.158's changes (#1485).
-  const stale = releaseFor({ "app.ts": "export const x = 3;\n" }, "- Released: an earlier change\n");
+  const stale = releaseAutoRepo({ "app.ts": "export const x = 3;\n" }, "- Released: an earlier change\n").run();
   assert.equal(stale.status, 0, stale.output);
   assert.match(stale.output, /::notice::changes\/ lists no change the newest release lacks, so there is nothing to release\./);
   assert.doesNotMatch(stale.calls, /workflow run release\.yml/);
+  // A docs pin with nothing new to release still starts nothing, whatever the commit before it did.
+  const pinOnly = releaseAutoRepo((pkg) => ({ "package.json": pkg("v1.3.56"), "README.md": "Install #v1.3.56.\n" }), "- Released: an earlier change\n").run();
+  assert.match(pinOnly.output, /nothing to release/);
+  assert.doesNotMatch(pinOnly.calls, /workflow run release\.yml/);
+});
+
+test("a change that waited behind a release is released with a docs pin that landed meanwhile, whichever ends first: the pin's CI or the release (#6855)", () => {
+  const pin = releaseAutoRepo((pkg) => ({ "package.json": pkg("v1.3.56"), "README.md": "Install #v1.3.56.\n" }));
+  const dispatched = (result) => (result.calls.match(/workflow run release\.yml --ref main -f version=1\.3\.57 -f sha=(\w+)/) ?? [])[1];
+  // The pin's CI ends while the release (run 900) is still in progress: it waits. Then the release ends and starts this
+  // again, naming main's tip: the pin carries the change the commit before it brought.
+  const duringRelease = pin.run({ running: 1 });
+  assert.match(duringRelease.output, /Release is (queued|in_progress)/);
+  assert.equal(dispatched(duringRelease), undefined);
+  const afterRelease = pin.run({ event: "workflow_dispatch", after: "900" });
+  assert.equal(afterRelease.status, 0, afterRelease.output);
+  assert.match(afterRelease.output, /the CI of the commit before it \(\w{40}\) has ended, so it releases with the pin/);
+  assert.equal(dispatched(afterRelease), pin.sha);
+  // The release ends first, before the pin's CI: this waits for that CI, and the CI's end releases the change with the pin.
+  const beforeCi = pin.run({ event: "workflow_dispatch", after: "900", ended: [pin.before] });
+  assert.match(beforeCi.output, /CI has not finished on \w{40} yet; its end starts this again/);
+  assert.equal(dispatched(beforeCi), undefined);
+  const ciEnds = pin.run();
+  assert.equal(ciEnds.status, 0, ciEnds.output);
+  assert.equal(dispatched(ciEnds), pin.sha);
+  // Nothing releases twice: once that release is running, the pin's run waits for it, as any other.
+  assert.equal(dispatched(pin.run({ running: 1 })), undefined);
 });
 
 test("Docs pin points main's docs at the newest release through one pull request, and turns auto-merge on", () => {
