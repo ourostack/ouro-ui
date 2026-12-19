@@ -133,6 +133,8 @@ async function steadyRun({ watched = false, upset, jank = 0 }) {
   let endAt = null;
   let upsetAt = 0;
   let upsetFrom = null;
+  let upsetBefore = null;
+  let upsetAfter = null;
   for (let frames = 0; frames < 120; frames++) {
     await frame();
     // The frame's own reading first, at the time the timeline gives the frame.
@@ -148,6 +150,7 @@ async function steadyRun({ watched = false, upset, jank = 0 }) {
     if (upset && running && !upsetAt && transition.currentTime >= 100) {
       upsetAt = samples.length;
       upsetFrom = transition.currentTime;
+      upsetBefore = samples[samples.length - 1];
       if (upset === "slow") transition.playbackRate = 0.5;
       else if (upset === "pause") transition.pause();
       else if (upset === "restart") transition.currentTime = 0;
@@ -157,6 +160,7 @@ async function steadyRun({ watched = false, upset, jank = 0 }) {
       // The same frame, read again: what the upset did is in the readings however long the next frame is.
       const after = upset === "cancel" ? undefined : transition;
       samples.push({ t: document.timeline.currentTime, v: Number.parseFloat(getComputedStyle(el).getPropertyValue("--t-c")), s: after?.startTime ?? null, r: after?.playbackRate ?? null, running: after?.playState === "running" && after.startTime !== null });
+      upsetAfter = samples[samples.length - 1];
     }
     if (upset === "pause" && upsetAt && samples.length === upsetAt + 3) transition?.play();
     if (jank) {
@@ -171,7 +175,7 @@ async function steadyRun({ watched = false, upset, jank = 0 }) {
   while (el.getAnimations().length) await frame();
   await frame();
   await frame();
-  return { events, animations: animations.size, samples, endAt, upsetFrom, verdicts: result?.customProperties.map(({ verdict }) => verdict) };
+  return { events, animations: animations.size, samples, endAt, upsetFrom, upsetBefore, upsetAfter, verdicts: result?.customProperties.map(({ verdict }) => verdict) };
 }
 
 /**
@@ -195,7 +199,8 @@ function broken({ events, animations, samples, endAt }) {
     if (running.some(({ r }) => r !== 1)) clauses.push("rate");
     if (running.some(({ t, v }) => !(Math.abs(v - 14 * Math.min(1, Math.max(0, (t - start) / 300))) <= 0.05))) clauses.push("pace");
   }
-  if (!Number.isFinite(endAt) || !Number.isFinite(start) || !(endAt - start >= 300) || running.some(({ t }) => !(t - start < 300))) clauses.push("end");
+  // Times are doubles: 1191.8 - 891.8000000000001 reads just under 300, so a billionth of a millisecond is allowed, no more.
+  if (!Number.isFinite(endAt) || !Number.isFinite(start) || !(endAt - start >= 300 - 1e-6) || running.some(({ t }) => !(t - start < 300 + 1e-6))) clauses.push("end");
   return clauses;
 }
 
@@ -353,6 +358,10 @@ describe("Feel motion's custom-property attribution", () => {
     assert.deepEqual(broken(run([at(1000, 0), at(1150, 7), at(1320, 14, false)], 1250)), ["end"]);
     assert.deepEqual(broken(run([at(1000, 0), at(1150, 7), at(1320, 14, false)], null)), ["end"]);
     assert.deepEqual(broken(run([at(1000, 0), at(1150, 7), at(1320, 14, false)], Number.NaN)), ["end"]);
+    // An end exactly 300 ms on, as the timeline's doubles give it (1191.8 - 891.8000000000001 = 299.9999999999999), is on time.
+    const doubles = (s) => ({ t: s, v: 0, s, r: 1, running: true });
+    assert.deepEqual(broken(run([doubles(891.8000000000001), { ...doubles(891.8000000000001), t: 1041.8, v: 7 }, { t: 1191.8, v: 14, s: null, r: null, running: false }], 1191.8)), []);
+    assert.deepEqual(broken(run([doubles(891.8000000000001), { ...doubles(891.8000000000001), t: 1041.8, v: 7 }, { t: 1191.8, v: 14, s: null, r: null, running: false }], 1191.7)), ["end"]);
     // Still running at its 300 ms, though the value a finished transition has there passes the pace check, and ended late.
     assert.deepEqual(broken(run([at(1000, 0), at(1150, 7), at(1310, 14), at(5000, 14, false)], 5000)), ["end"]);
     // A start that is no number, or none, while it runs.
@@ -367,8 +376,11 @@ describe("Feel motion's custom-property attribution", () => {
       assert.deepEqual(broken(plain), [], `${engine} plain: ${JSON.stringify(plain)}`);
       for (const [upset, clause] of [["slow", "rate"], ["pause", "start"], ["restart", "start"], ["rollback", "back"], ["stretch", "pace"], ["cancel", "events"]]) {
         const run = await page.evaluate(steadyRun, { upset });
-        t.diagnostic(`${engine} ${upset} at ${run.upsetFrom} ms: ${JSON.stringify(broken(run))} over ${run.samples.length} readings`);
+        t.diagnostic(`${engine} ${upset} at ${run.upsetFrom} ms, ${run.upsetBefore?.v} to ${run.upsetAfter?.v}: ${JSON.stringify(broken(run))} over ${run.samples.length} readings`);
         assert.ok(run.upsetFrom >= 100, `${engine} ${upset}: never ran 100 ms to be upset: ${JSON.stringify(run)}`);
+        // A seek back is seen in the readings either side of it, in the same frame: 100 ms back is 14 × 100 / 300 points lower.
+        if (upset === "rollback") assert.ok(Math.abs(run.upsetBefore.v - run.upsetAfter.v - 14 * 100 / 300) <= 0.05, `${engine} rollback: ${JSON.stringify([run.upsetBefore, run.upsetAfter])}`);
+        if (upset === "restart") assert.ok(run.upsetAfter.v <= 0.05 && run.upsetBefore.v >= 14 * 100 / 300 - 0.05, `${engine} restart: ${JSON.stringify([run.upsetBefore, run.upsetAfter])}`);
         assert.ok(broken(run).includes(clause), `${engine} ${upset}: ${JSON.stringify(broken(run))} ${JSON.stringify(run)}`);
         if (upset === "stretch") assert.ok(!broken(run).includes("start") && !broken(run).includes("rate"), `${engine} stretch: ${JSON.stringify(broken(run))}`);
       }
