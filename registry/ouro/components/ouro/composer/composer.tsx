@@ -915,9 +915,15 @@ function crossfadeText(frame: HTMLElement, body: HTMLElement, drawn: TextPlace, 
   layer.className = rewrapClass;
   box.after(layer);
   // Lines that fit the narrower box unbroken fit both, and both boxes break them alike.
-  const unbroken = copyOf({ ...next, width: Math.min(drawn.width, next.width) });
+  const narrower = Math.min(drawn.width, next.width);
+  const unbroken = copyOf({ ...next, width: narrower });
   unbroken.text.style.whiteSpace = "pre";
   layer.append(unbroken.copy);
+  // A text box's overflow ends at its padding's edge, so a line that runs on into the end padding would read as fitting,
+  // though the box breaks it at its content's edge: the copy has no end padding, and is narrower by as much.
+  const end = parseFloat(getComputedStyle(unbroken.text).paddingInlineEnd);
+  unbroken.text.style.paddingInlineEnd = "0px";
+  unbroken.copy.style.width = `${narrower - end}px`;
   if (unbroken.text.scrollWidth <= unbroken.text.clientWidth) {
     layer.remove();
     return null;
@@ -1931,8 +1937,9 @@ export function Composer(props: ComposerProps): JSX.Element {
     // Stryker disable next-line EqualityOperator: a change of exactly half a pixel is no change a person sees.
     if (Math.abs(px - from) < 0.5 && !toolbarElement) return;
     const ring = ringRef.current!;
-    // The frame and the ring hold their animations paused for two frames, and so do the parts inside.
-    const elements = [frame, ring];
+    // The frame and the ring hold their animations paused for two frames, and so do the parts inside. With reduced motion
+    // neither runs one, and nothing is held.
+    const elements = reduced ? [] : [frame, ring];
     let full = expanded ? px : Math.max(from, px);
     let gap = Math.abs(px - from);
     // Where the content starts and ends, below the frame's top; each part's length runs from its travel to 0 as the box
