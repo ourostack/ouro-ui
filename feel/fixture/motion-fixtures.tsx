@@ -226,6 +226,38 @@ function KeyShownOpener({ two = false }: { two?: boolean }) {
 }
 
 /**
+ * One catalogue of rows two controls' Space shows: on Menus, two rows that each open a menu of two; on Plain, two rows that
+ * open nothing, in their own slots of the same list. Each control's rows go as the other takes focus. With `plainFirst`,
+ * Plain comes before Menus.
+ */
+function KeyShownMixed({ plainFirst = false }: { plainFirst?: boolean }) {
+  const [menus, setMenus] = useState(false);
+  const [plain, setPlain] = useState(false);
+  const [sub, setSub] = useState<number>();
+  const opener = (part: "menus" | "plain", show: () => void, other: () => void) => (
+    <button key={part} type="button" data-ouro-control="keymixed" data-ouro-part={part} onFocus={other} onKeyDown={(event) => { if (event.key === " ") show(); }}>{part === "menus" ? "Menus" : "Plain"}</button>
+  );
+  const openers = [
+    opener("menus", () => setMenus(true), () => setPlain(false)),
+    opener("plain", () => setPlain(true), () => { setMenus(false); setSub(undefined); }),
+  ];
+  return (
+    <div data-ouro="keymixed" style={{ display: "grid", gap: 8, justifyItems: "start", paddingBottom: 120 }}>
+      <div style={{ display: "flex", gap: 8 }}>{plainFirst ? openers.reverse() : openers}</div>
+      <div style={{ display: "flex", gap: 4 }}>
+        {[0, 1].map((slot) => menus ? <button key={slot} type="button" data-ouro-control="keymixed" data-ouro-part="row" aria-haspopup="menu" aria-expanded={sub === slot} aria-controls={`keymixed-${slot}`} onClick={() => setSub((was) => (was === slot ? undefined : slot))}>{`Menu ${slot + 1}`}</button> : <span key={slot} />)}
+        {[2, 3].map((slot) => plain ? <button key={slot} type="button" data-ouro-control="keymixed" data-ouro-part="row">{`Row ${slot - 1}`}</button> : <span key={slot} />)}
+      </div>
+      {sub === undefined ? null : (
+        <div id={`keymixed-${sub}`} role="menu" style={{ display: "flex", gap: 4 }}>
+          {["One", "Two"].map((item) => <button key={item} type="button" role="menuitem" data-ouro-control="keymixed" data-ouro-part="item" onClick={() => setSub(undefined)}>{item}</button>)}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
  * Jump, as in `KeyShownPart`, shown by two keys: first Space on Actions, which also opens Actions' menu over Jump (as a
  * message's menu opens over a list's Jump to latest), then Space on Scroll, which opens nothing. The menu's items and End
  * hide Jump again, as a scroll back to the end does, so the sweep comes back to Jump through a key; it closes no popup its
@@ -2750,6 +2782,8 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/KeyShownShared": KeyShownShared,
   "feel-reach-fixture/KeyShownOpener": () => <KeyShownOpener />,
   "feel-reach-fixture/KeyShownOpenerTwo": () => <KeyShownOpener two />,
+  "feel-reach-fixture/KeyShownMixed": () => <KeyShownMixed />,
+  "feel-reach-fixture/KeyShownMixedPlainFirst": () => <KeyShownMixed plainFirst />,
   "feel-reach-fixture/KeyShownUnderMenu": KeyShownUnderMenu,
   "feel-reach-fixture/TypedReveal": TypedReveal,
   "feel-reach-fixture/TypedElsewhere": TypedElsewhere,

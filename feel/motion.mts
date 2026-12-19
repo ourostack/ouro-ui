@@ -579,6 +579,10 @@ for (const engine of engines) {
             const keyShownCatalogues = new Map<string, Map<string, Set<string>>>();
             // The one popup opener of each such catalogue the sweep visits through the key that showed it, with that way.
             const keySampled = new Map<string, { sample: string; route: string }>();
+            // The members keys showed that open nothing, and their catalogues, across every key and control: such a catalogue
+            // gets no popup opener's sample, and such a member is never alike to one.
+            const keyOrdinary = new Set<string>();
+            const keyOrdinaryCatalogues = new Set<string>();
             let rendered = false;
             const look = async () => {
               const found = await call<Target[]>(service, "targets");
@@ -1314,7 +1318,6 @@ for (const engine of engines) {
                   // Of those, the catalogues whose every member a key showed opens a popup (a picker's Effort row), each with
                   // the first member a key showed and that key.
                   const keyOpeners = new Map<string, { item: Target; key: string }>();
-                  const keyNotOpeners = new Set<string>();
                   const typeRevealed = new Map<string, Target>();
                   let typedInto: string | undefined;
                   // Ouro's tooltip content wrapper takes no key: no key reaches it in use, and its trigger's keys are exercised.
@@ -1375,8 +1378,10 @@ for (const engine of engines) {
                         const members = keyCatalogues.get(item.catalogue) ?? new Map<string, Set<string>>();
                         members.set(item.target, (members.get(item.target) ?? new Set<string>()).add(key));
                         keyCatalogues.set(item.catalogue, members);
-                        if (!(item.menu || item.haspopup)) keyNotOpeners.add(item.catalogue);
-                        else if (!keyOpeners.has(item.catalogue)) keyOpeners.set(item.catalogue, { item, key });
+                        if (!(item.menu || item.haspopup)) {
+                          keyOrdinary.add(item.target);
+                          keyOrdinaryCatalogues.add(item.catalogue);
+                        } else if (!keyOpeners.has(item.catalogue)) keyOpeners.set(item.catalogue, { item, key });
                       }
                       if (item.target === tip?.tip && focusShownBy.get(item.target)?.trigger === tip.trigger && !seen.has(item.target) && !queued.has(item.target) && !focusShown.some((other) => other.target === item.target)) focusShown.push(item);
                       else if (!focusShownBy.has(item.target) && !focusTipsMissed.has(item.target) && !focusTipsLeft.has(item.target) && !beforeKeys.has(item.target) && !item.undrawn && !moreOfAKind(item, lookedNow) && !shapesBeforeKeys.has(shape(item.target)) && !keyRevealed.has(item.target)) keyRevealed.set(item.target, { item, key });
@@ -1426,7 +1431,7 @@ for (const engine of engines) {
                   // catalogue's sample: visited through that key on this control, after every other path has had its turn.
                   const queuedCatalogues = new Set(catalogues.values());
                   for (const [catalogue, { item, key }] of keyOpeners) {
-                    if (keyNotOpeners.has(catalogue) || keySampled.has(catalogue) || queuedCatalogues.has(catalogue)) continue;
+                    if (keyOrdinaryCatalogues.has(catalogue) || keySampled.has(catalogue) || queuedCatalogues.has(catalogue)) continue;
                     if ([...keyShownCatalogues.get(catalogue)!.keys()].some((name) => seen.has(name) || queued.has(name))) continue;
                     keySampled.set(catalogue, { sample: item.target, route: `${key} on ${target.target}` });
                     keyedLater.push({ item, steps: [...ancestors, { target: target.target, key, replay: true }], sampleOf: catalogue });
@@ -1456,12 +1461,15 @@ for (const engine of engines) {
             }
             // A control the sweep never queued showed up after its last look, or between two looks and was gone by its last
             // (an alike one any look before a fresh render found): said, so it is no silent loss.
-            const met = new Set(catalogues.values());
+            // A catalogue met only through a key's popup-opener sample makes only another popup opener of it alike.
+            const sampleNames = new Set([...keySampled.values()].map(({ sample }) => sample));
+            const met = new Set([...catalogues].filter(([name]) => !sampleNames.has(name)).map(([, catalogue]) => catalogue));
+            const metBySample = new Set([...catalogues].filter(([name]) => sampleNames.has(name)).map(([, catalogue]) => catalogue));
             const last = await look();
             const present = new Set(last.map((item) => item.target));
             for (const item of [...last, ...[...looked.values()].filter((item) => !present.has(item.target))]) {
               if (item.undrawn || seen.has(item.target) || queued.has(item.target) || focusTipsLeft.has(item.target)) continue;
-              if (item.catalogue !== undefined && met.has(item.catalogue)) (attempt.skipped ??= []).push(`${item.target}: alike to the controls of its kind the sweep visited, drawn after their look (a row a key scrolled to), so not visited`);
+              if (item.catalogue !== undefined && (met.has(item.catalogue) || (metBySample.has(item.catalogue) && (item.menu || item.haspopup)))) (attempt.skipped ??= []).push(`${item.target}: alike to the controls of its kind the sweep visited, drawn after their look (a row a key scrolled to), so not visited`);
               else if (!present.has(item.target)) attempt.incomplete.push(`${item.target}: drawn between two of the sweep's looks and gone by its last, so never visited`);
               else attempt.incomplete.push(`${item.target}: appeared after the sweep's last step and was never visited`);
             }
@@ -1469,19 +1477,20 @@ for (const engine of engines) {
             // options) is left to that catalogue's sample; when none of it was visited or queued, it is listed once, so it is no
             // silent loss. Each key and control that showed some of it is named with how many it showed.
             for (const [catalogue, shown] of keyShownCatalogues) {
-              const members = [...shown.keys()];
-              // The rest of a sampled catalogue is alike to its sample when the sample was visited, and left with it when not.
+              let members = [...shown.keys()];
+              // The other popup openers of a sampled catalogue are alike to its sample when the sample was visited, and left
+              // with it when not. A member that opens nothing is no alike of it: those no step visited are listed as below.
               const sampled = keySampled.get(catalogue);
               if (sampled !== undefined) {
                 const visited = attempt.controls?.[sampled.sample] !== undefined;
                 for (const name of members) {
-                  if (name === sampled.sample || seen.has(name) || queued.has(name)) continue;
+                  if (name === sampled.sample || seen.has(name) || queued.has(name) || keyOrdinary.has(name)) continue;
                   if (visited) (attempt.skipped ??= []).push(`${name}: alike to ${sampled.sample}, its catalogue's sample, which the sweep visited through ${sampled.route}, so not visited`);
                   else attempt.incomplete.push(`${name}: left to ${sampled.sample}, its catalogue's sample, which was not visited`);
                 }
-                continue;
-              }
-              if (members.some((name) => seen.has(name) || queued.has(name)) || met.has(catalogue)) continue;
+                members = members.filter((name) => keyOrdinary.has(name) && !seen.has(name) && !queued.has(name));
+                if (members.length === 0) continue;
+              } else if (members.some((name) => seen.has(name) || queued.has(name)) || met.has(catalogue)) continue;
               const first = members.find((name) => !attempt.incomplete.some((entry) => entry.startsWith(`${name}: `)));
               if (first === undefined) continue;
               const routes = [...new Set([...shown.values()].flatMap((ways) => [...ways]))]

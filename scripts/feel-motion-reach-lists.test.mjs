@@ -192,6 +192,33 @@ test("the motion sweep visits one popup opener a key showed through that key, an
   }
 });
 
+test("the motion sweep never takes a row that opens nothing for an alike of a popup row a key showed in its catalogue, in either order", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["KeyShownMixed", "KeyShownMixedPlainFirst"]);
+  const plainRow = /\[keymixed:row\]:[23]/;
+  for (const motion of ["normal", "reduced"]) {
+    for (const story of ["KeyShownMixed", "KeyShownMixedPlainFirst"]) {
+      const page = attempt(story, "exercise", motion);
+      const rows = Object.keys(page.controls).filter((name) => name.includes("[keymixed:row]"));
+      const said = `${story} ${motion}: ${JSON.stringify(page.controls)}\n${JSON.stringify(page.incomplete)}\n${JSON.stringify(page.skipped)}`;
+      // No row that opens nothing is visited, said alike to anything, or left unsaid.
+      assert.ok(!rows.some((name) => plainRow.test(name)), said);
+      assert.ok(!(page.skipped ?? []).some((line) => plainRow.test(line.split(": ")[0])), said);
+      assert.ok(page.incomplete.some((entry) => plainRow.test(entry) && /Space on \S*\[keymixed:plain\]|never visited|gone by its last/.test(entry)), `${said}\n${run.output}`);
+      if (story === "KeyShownMixed") {
+        // Menus first: one popup row is the sample, visited with what it opens; the other popup row is alike to it.
+        assert.equal(rows.length, 1, said);
+        assert.ok(Object.keys(page.controls).some((name) => name.startsWith(`${rows[0]}⇢`)), said);
+        assert.equal((page.skipped ?? []).filter((line) => line.includes(`: alike to ${rows[0]}, its catalogue's sample`)).length, 1, said);
+      } else {
+        // Plain first: the catalogue holds rows that open nothing, so no popup row is sampled, and none is said visited.
+        assert.deepEqual(rows, [], said);
+        assert.ok(!(page.skipped ?? []).some((line) => line.includes("its catalogue's sample")), said);
+        assert.ok(page.incomplete.some((entry) => /\[keymixed:row\]:[01]|Space on \S*\[keymixed:menus\]/.test(entry)), said);
+      }
+    }
+  }
+});
+
 test("the motion sweep goes back to what a key showed through a key that opens nothing, not one whose popup covers it", { timeout: 300_000 }, async () => {
   const { run, attempt } = await sweep(["KeyShownUnderMenu"]);
   for (const motion of ["normal", "reduced"]) {
