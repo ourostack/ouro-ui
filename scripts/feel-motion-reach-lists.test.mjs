@@ -133,6 +133,27 @@ test("the motion sweep visits a control only a key reveals, instead of leaving i
   }
 });
 
+test("the motion sweep visits a component's part only a key shows, though the part has a catalogue, as a list's Jump to latest does", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["KeyShownPart"]);
+  for (const motion of ["normal", "reduced"]) {
+    const page = attempt("KeyShownPart", "exercise", motion);
+    // Jump, which only Space on Scroll shows, is visited through that key, by pointer and by every key that reaches it.
+    const [jump] = Object.entries(page.controls).filter(([name]) => name.includes("[keyshown:jump]")).map(([, counts]) => counts);
+    assert.ok(jump?.click >= 1 && jump?.Tab >= 1 && jump?.Enter >= 1 && jump?.Space >= 1, JSON.stringify(page.controls));
+    assert.ok(!page.incomplete.some((entry) => entry.includes("[keyshown:jump]")), run.output);
+  }
+});
+
+test("the motion sweep goes back to what a key showed through a key that opens nothing, not one whose popup covers it", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["KeyShownUnderMenu"]);
+  for (const motion of ["normal", "reduced"]) {
+    const page = attempt("KeyShownUnderMenu", "exercise", motion);
+    const [jump] = Object.entries(page.controls).filter(([name]) => name.includes("[keyshown:jump]")).map(([, counts]) => counts);
+    assert.ok(jump?.click >= 1 && jump?.Tab >= 1 && jump?.Enter >= 1 && jump?.Space >= 1, JSON.stringify(page.controls));
+    assert.ok(!page.incomplete.some((entry) => entry.includes("[keyshown:jump]")), run.output);
+  }
+});
+
 test("the motion sweep waits for the tooltip a Tab's keyboard focus shows on its trigger, and visits it through that trigger, not the key", { timeout: 300_000 }, async () => {
   const stories = ["FocusTipLate", "FocusTipDisabled", "FocusTipSuppressed", "FocusTipHop", "FocusTipLeaves", "FocusTipSlow", "FocusTipStray", "FocusTipTwo", "FocusTipChanged"];
   const { run, attempt } = await sweep(stories);
