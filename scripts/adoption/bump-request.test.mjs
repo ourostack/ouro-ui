@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { scratchDir } from "../scratch.mjs";
 import { bumpRequest, readOptOut } from "./bump-request.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -60,14 +60,17 @@ test("the opt-out read tells a missing file from a failed read and from an inval
   assert.deepEqual(readOptOut("ourostack/m365crawl", () => '{"ignore":["a"]}'), { status: "ok", ignore: ["a"] });
   assert.deepEqual(readOptOut("ourostack/m365crawl", failing("gh: Not Found (HTTP 404)")), { status: "absent" });
   assert.equal(readOptOut("ourostack/m365crawl", failing("gh: Bad gateway (HTTP 502)")).status, "error");
+  assert.equal(readOptOut("ourostack/m365crawl", failing("gh: Not Found")).status, "error", "only an actual HTTP 404 is a missing file");
   assert.equal(readOptOut("ourostack/m365crawl", () => "not json").status, "error");
   assert.equal(readOptOut("ourostack/m365crawl", () => '{"ignore":"a"}').status, "error");
   assert.equal(readOptOut("ourostack/m365crawl", () => "null").status, "error");
+  assert.equal(readOptOut("ourostack/m365crawl", () => '{"ignore":["upstream-sources.lock.json",null]}').status, "error", "a list holding a non-string is invalid, so nothing is held");
 });
 
-// The workflow step end to end, with a stand-in `gh`: an open issue, so only the fourth argument of scheduled-failure.sh is posted.
-function runStep(late, surfaces, optOut) {
-  const dir = mkdtempSync(join(tmpdir(), "report-late-"));
+// The workflow step end to end with the real QUIET_HOURS=24, and a stand-in `gh` on an isolated PATH: an open issue #7 whose last
+// activity was `hoursAgo` hours ago, so only the fourth argument of scheduled-failure.sh is posted, and only once it is past due.
+function runStep(late, surfaces, optOut, hoursAgo = 30) {
+  const dir = scratchDir("report-late-");
   const log = join(dir, "gh.log");
   writeFileSync(join(dir, "ledger.json"), JSON.stringify(ledgerOf(late, surfaces)));
   writeFileSync(join(dir, "opt-out"), optOut);
@@ -78,29 +81,31 @@ echo "$*" >> "${log}"
 case "$1 $2" in
   "api -H") if [ "$(cat "${join(dir, "opt-out")}")" = 404 ]; then echo "gh: Not Found (HTTP 404)" >&2; exit 1; fi; cat "${join(dir, "opt-out")}" ;;
   "issue list") echo 7 ;;
-  "api repos//issues/7") echo 3 ;;
+  "issue view") echo $(($(date +%s) - ${hoursAgo} * 3600)) ;;
+  "api repos/o/r/issues/7") echo 3 ;;
   "issue comment") ;;
   *) echo "unexpected gh $*" >&2; exit 1 ;;
 esac
 `,
   );
   chmodSync(join(dir, "gh"), 0o755);
-  const out = execFileSync(resolve(here, "report-late.sh"), ["https://example.test/run/1", join(dir, "ledger.json")], { encoding: "utf8", env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, GH_REPO: "o/r", GH_TOKEN: "x" } });
-  let calls = [];
-  try {
-    calls = readFileSync(log, "utf8").trim().split("\n");
-  } catch {}
-  return { out, calls };
+  const env = { PATH: `${dir}:${dirname(process.execPath)}:/usr/bin:/bin`, HOME: dir, GH_REPO: "o/r", GH_TOKEN: "x", QUIET_HOURS: "24" };
+  const out = execFileSync(resolve(here, "report-late.sh"), ["https://example.test/run/1", join(dir, "ledger.json")], { encoding: "utf8", env });
+  return { out, calls: existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : [] };
 }
 
-test("the report step comments the full mixed report with the run link on the open issue, and writes nothing when only the held product is late", () => {
+test("the report step comments the full mixed report with the run link on the open issue once it is past due, and writes nothing when only the held product is late or the issue is recent", () => {
   const crawlSurface = surface(crawl, [crawlPin]);
   const webSurface = surface(web, [{ label: "x", late: 1 }]);
-  const mixed = runStep([web, crawl], [webSurface, crawlSurface], '{"ignore":["upstream-sources.lock.json"]}');
+  const held = '{"ignore":["upstream-sources.lock.json"]}';
+  const mixed = runStep([web, crawl], [webSurface, crawlSurface], held);
   const comment = mixed.calls.find((call) => call.startsWith("issue comment 7"));
   assert.match(comment, /A web app \(1 of 2 releases\)\. Bump each to the newest release in a small pull request\. Held on purpose, so not asked to bump \(the ledger still measures them\): m365crawl \(3 of 5 releases\): https:\/\/example\.test\/run\/1$/);
   assert.doesNotMatch(comment, /Failed again/);
-  const only = runStep([crawl], [crawlSurface], '{"ignore":["upstream-sources.lock.json"]}');
+  const recent = runStep([web, crawl], [webSurface, crawlSurface], held, 1);
+  assert.match(recent.out, /within 24 hours; no comment/);
+  assert.deepEqual(recent.calls.filter((call) => call.startsWith("issue comment")), []);
+  const only = runStep([crawl], [crawlSurface], held);
   assert.match(only.out, /Only products held on purpose/);
   assert.deepEqual(only.calls.filter((call) => call.startsWith("issue")), [], "no issue is listed, commented on or opened");
   const removed = runStep([crawl], [crawlSurface], '{"ignore":[]}');

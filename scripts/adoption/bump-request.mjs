@@ -27,11 +27,11 @@ export function readOptOut(repo, run = (args) => execFileSync("gh", args, { enco
     raw = run(["api", "-H", "Accept: application/vnd.github.raw", `repos/${repo}/contents/${OPT_OUT_FILE}`]);
   } catch (error) {
     const text = `${error.stderr ?? ""}${error.message ?? ""}`;
-    return /HTTP 404|Not Found/i.test(text) ? { status: "absent" } : { status: "error", message: text.trim().split("\n")[0] };
+    return /\(HTTP 404\)|HTTP 404\b/.test(text) ? { status: "absent" } : { status: "error", message: text.trim().split("\n")[0] };
   }
   try {
     const ignore = JSON.parse(raw)?.ignore;
-    if (!Array.isArray(ignore)) return { status: "error", message: `${OPT_OUT_FILE} has no ignore list` };
+    if (!Array.isArray(ignore) || !ignore.every((path) => typeof path === "string")) return { status: "error", message: `${OPT_OUT_FILE} needs an ignore list of string paths` };
     return { status: "ok", ignore };
   } catch {
     return { status: "error", message: `${OPT_OUT_FILE} is not valid JSON` };
