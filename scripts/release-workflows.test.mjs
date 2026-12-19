@@ -96,6 +96,8 @@ function fixture({ mainWorkflowsMoved = false } = {}) {
   git(work, "checkout", "-q", "--detach", released);
   write(work, "scripts/release-commit.sh", '#!/usr/bin/env bash\nprintf "released %s\\n" "$1" > CHANGES.md\nif [ -n "${TOUCH_WORKFLOW:-}" ]; then printf "touched\\n" > .github/workflows/ci.yml; fi\nif [ -n "${MOVER:-}" ]; then git -C "$MOVER" push -q origin main; fi\n');
   chmodSync(join(work, "scripts/release-commit.sh"), 0o755);
+  copyFileSync(join(root, "scripts/push-new-ref.sh"), join(work, "scripts/push-new-ref.sh"));
+  chmodSync(join(work, "scripts/push-new-ref.sh"), 0o755);
   git(dir, "clone", "-q", pathToFileURL(origin).href, mover);
   return { dir, origin, work, mover, released };
 }
@@ -194,6 +196,22 @@ test("a release branch pushes the released commit with workflows that equal main
   assert.equal(git(f.origin, "rev-parse", `${branch}:.github/workflows`), git(f.origin, "rev-parse", "main:.github/workflows"));
   assert.equal(git(f.origin, "show", `${branch}:app.txt`), "released content");
   assert.equal(git(f.origin, "show", `${branch}:CHANGES.md`), "released 9.9.9");
+});
+
+test("a release branch is this run's own, made with git's word for it, and one already there stops the run untouched", () => {
+  const f = fixture();
+  const pushed = runPush(f);
+  assert.equal(pushed.status, 0, pushed.stdout + pushed.stderr);
+  const sha = git(f.origin, "rev-parse", "refs/heads/release/v9.9.9");
+  assert.equal(pushed.output(), `owned=true\nrelease_sha=${sha}\n`);
+  // A branch of that name already there, on any commit, is someone else's: nothing is pushed over it, and nothing is owned.
+  const g = fixture();
+  git(g.work, "push", "-q", "origin", `${g.released}:refs/heads/release/v9.9.9`);
+  const refused = runPush(g);
+  assert.equal(refused.status, 1);
+  assert.match(refused.stdout, /refs\/heads\/release\/v9\.9\.9 was not created at \w{40}: origin already has it/);
+  assert.equal(git(g.origin, "rev-parse", "refs/heads/release/v9.9.9"), g.released);
+  assert.equal(refused.output(), "");
 });
 
 test("a release commit that changes a workflow file pushes nothing", () => {

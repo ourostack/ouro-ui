@@ -23,7 +23,9 @@ function stepRun(job, name) {
   const start = block.indexOf(`name: ${name}\n`);
   assert.notEqual(start, -1, `${job} has no ${name} step`);
   const step = block.slice(start).split("\n      - ")[0];
-  const lines = step.split(/^ {8}run: (?:&[\w-]+ )?\|\n/m)[1].split("\n");
+  const alias = step.match(/^ {8}run: \*([\w-]+)$/m)?.[1];
+  const text = alias ? release.slice(release.indexOf(`run: &${alias} |\n`) - 8) : step;
+  const lines = text.split(/^ {8}run: (?:&[\w-]+ )?\|\n/m)[1].split("\n");
   const end = lines.findIndex((line) => line !== "" && !line.startsWith(" ".repeat(10)));
   return lines.slice(0, end === -1 ? undefined : end).map((line) => line.slice(10)).join("\n");
 }
@@ -85,7 +87,8 @@ function fixture() {
   git(work, "tag", "v1.0.0");
   const pin = git(work, "rev-parse", "HEAD");
   mkdirSync(join(work, "scripts"), { recursive: true });
-  for (const script of ["release-candidate.mjs", "release-proof.mjs"]) copyFileSync(join(root, "scripts", script), join(work, "scripts", script));
+  for (const script of ["release-candidate.mjs", "release-proof.mjs", "push-new-ref.sh"]) copyFileSync(join(root, "scripts", script), join(work, "scripts", script));
+  chmodSync(join(work, "scripts/push-new-ref.sh"), 0o755);
   write(work, ".github/release-pin-incompatibility.json", `${JSON.stringify({ issue: 6855, pin: "v1.0.0", sha: pin, baseUi: "1.10.0", errors: [ERROR] }, null, 2)}\n`);
   git(work, "rm", "-q", "--cached", "registry.json");
   git(work, "add", "-A");
@@ -100,7 +103,7 @@ function fixture() {
 }
 
 /** Runs "Push the release candidate" in run 42, attempt 1. */
-const pushCandidate = (f) => run(f, stepRun("release", "Push the release candidate"), { VERSION: "9.9.9", TAG: "v9.9.9", GITHUB_RUN_ID: "42", GITHUB_RUN_ATTEMPT: "1" });
+const pushCandidate = (f, env = {}) => run(f, stepRun("release", "Push the release candidate"), { VERSION: "9.9.9", TAG: "v9.9.9", GITHUB_RUN_ID: "42", GITHUB_RUN_ATTEMPT: "1", ...env });
 const CANDIDATE = "release-candidate-v9.9.9-42-1";
 
 test("the release job pushes the candidate as a new branch named for its run, one commit on the release commit, and tags nothing", () => {
@@ -112,16 +115,24 @@ test("the release job pushes the candidate as a new branch named for its run, on
   assert.equal(git(f.work, "rev-parse", `${candidate}^`), f.release);
   assert.ok(git(f.work, "show", `${candidate}:registry.json`).includes(`"ourostack/ouro-ui/lib-cn#${CANDIDATE}"`));
   assert.equal(named(f, "refs/tags/v9.9.9"), "");
-  assert.equal(release.match(/^ {2}release:\n[\s\S]*?^ {2}prove:\n/m)[0].includes("--force-with-lease=\"refs/heads/$candidate:\""), true, "the push is creation only");
+  assert.equal(release.match(/^ {2}release:\n[\s\S]*?^ {2}prove:\n/m)[0].includes('scripts/push-new-ref.sh "$candidate_sha" "refs/heads/$candidate"'), true, "the push is creation only, with git's word for it");
 });
 
-test("the release job never moves a candidate branch someone else already holds", () => {
+test("the release job never moves a candidate branch someone else already holds, nor claims one already on its own commit", () => {
   const f = fixture();
   git(f.work, "push", "-q", "origin", `${f.main}:refs/heads/${CANDIDATE}`);
   const pushed = pushCandidate(f);
   assert.notEqual(pushed.status, 0, pushed.stdout);
   assert.equal(named(f, `refs/heads/${CANDIDATE}`), f.main);
   assert.equal(pushed.output, "");
+  // The same name already on the very commit this run makes: git calls that up to date, and it is still not this run's.
+  const g = fixture();
+  const at = { GIT_AUTHOR_DATE: "2026-12-19T12:00:00Z", GIT_COMMITTER_DATE: "2026-12-19T12:00:00Z" };
+  assert.equal(pushCandidate(g, at).status, 0);
+  const again = pushCandidate(g, at);
+  assert.notEqual(again.status, 0, again.stdout);
+  assert.match(again.stdout, /already names \w{40} on origin, so this run did not create it/);
+  assert.equal(again.output, "");
 });
 
 /** Evidence as install-test.sh leaves it for an arm at `sha`, read from that commit's registry.json, with `change`. */
@@ -218,6 +229,8 @@ test("the proven job clears nothing when the proof did not finish, its evidence 
     assert.notEqual(refused.status, 0, String(problem));
     assert.match(refused.stdout + refused.stderr, problem);
     assert.doesNotMatch(refused.env, /PROVEN=true|CANDIDATE_PASSED/);
+    // Only main's moved workflows hand the release on to a newer commit (the handoff job); every other refusal does not.
+    assert.equal(refused.output, String(problem).includes("main's workflows moved past") ? "superseded=true\n" : "", String(problem));
   }
 });
 
@@ -352,7 +365,7 @@ test("after a failed or cancelled proof, the proven job deletes the release bran
     git(f.work, "push", "-q", "--force", "origin", ":refs/heads/release/v9.9.9");
     if (refs.branch) git(f.work, "push", "-q", "--force", "origin", `${refs.branch}:refs/heads/release/v9.9.9`);
     if (refs.tag) git(f.work, "push", "-q", "--force", "origin", `${refs.tag}:refs/tags/v9.9.9`);
-    return run(f, cleanUp, { TAG: "v9.9.9", BRANCH: "release/v9.9.9", RELEASE_SHA: f.release }, [gh]);
+    return run(f, cleanUp, { TAG: "v9.9.9", BRANCH: "release/v9.9.9", RELEASE_SHA: f.release, BRANCH_OWNED: refs.owned ?? "true", TAG_PUSHED: refs.pushed ?? "true" }, [gh]);
   };
   const f = fixture();
   const own = at(f, { branch: f.release, tag: f.release });
@@ -378,22 +391,100 @@ test("after a failed or cancelled proof, the proven job deletes the release bran
   assert.notEqual(unknown.status, 0);
   assert.match(unknown.stdout, /Could not check the release for v9\.9\.9: HTTP 502/);
   assert.equal(named(h, "refs/tags/v9.9.9"), h.release);
+
+  // A failure before this run made them: a branch and a tag on the release commit that this run did not create stay.
+  const k = fixture();
+  const before = at(k, { branch: k.release, tag: k.release, owned: "", pushed: "" });
+  assert.equal(before.status, 0, before.stdout + before.stderr);
+  assert.equal(named(k, "refs/heads/release/v9.9.9"), k.release);
+  assert.equal(named(k, "refs/tags/v9.9.9"), k.release);
+  assert.doesNotMatch(before.stdout, /deleted/);
 });
 
-test("the tag step deletes the release branch after a proof only while it names the release commit, and as before otherwise", () => {
-  const lines = stepRun("release", "Tag and publish the release").split("\n");
-  const start = lines.findIndex((line) => line.includes('if [ -n "${RELEASE_SHA:-}" ]'));
-  assert.notEqual(start, -1, "the tag step tells the proven job's delete from the release job's");
-  const block = lines.slice(start, lines.indexOf("fi", start) + 1).join("\n");
-  assert.ok(block.includes('git push origin --delete "$BRANCH"'), "the release job deletes its branch as it always did");
+test("both jobs clean up with the same script, each with its own record of what it made", () => {
+  for (const [job, name, owned, pushed] of [
+    ["release", "Clean up after a failure", "${{ steps.push.outputs.owned }}", "${{ steps.tag.outputs.pushed }}"],
+    ["proven", "Clean up after a failed proof", "${{ needs.release.outputs.branch_owned }}", "${{ steps.tag.outputs.pushed }}"],
+  ]) {
+    const block = release.split(new RegExp(`^ {2}${job}:\\n`, "m"))[1].split(/^ {2}[\w-]+:\n/m)[0];
+    const step = block.slice(block.indexOf(`name: ${name}\n`)).split("\n      - ")[0];
+    assert.ok(step.includes(`BRANCH_OWNED: ${owned}\n`) && step.includes(`TAG_PUSHED: ${pushed}\n`), job);
+  }
+  assert.equal(stepRun("release", "Clean up after a failure").trimEnd(), stepRun("proven", "Clean up after a failed proof").trimEnd());
+});
+
+test("publication ends with the release: the branch goes in a step of its own, only while it names the release commit", () => {
+  const tag = stepRun("release", "Tag and publish the release");
+  assert.match(tag, /gh release create "\$TAG" --verify-tag --title "\$TAG" --notes-file "\$RUNNER_TEMP\/notes\.md"$/, "the tag step's last command creates the release");
+  assert.doesNotMatch(tag, /refs\/heads\/\$BRANCH|--delete/);
+  const remove = stepRun("release", "Delete the release branch");
+  assert.equal(stepRun("proven", "Delete the release branch"), remove);
   const f = fixture();
-  const remove = (env) => run(f, block, { BRANCH: "release/v9.9.9", ...env });
   git(f.work, "push", "-q", "--force", "origin", `${f.main}:refs/heads/release/v9.9.9`);
-  assert.notEqual(remove({ RELEASE_SHA: f.release }).status, 0);
+  assert.notEqual(run(f, remove, { BRANCH: "release/v9.9.9", RELEASE_SHA: f.release }).status, 0);
   assert.equal(named(f, "refs/heads/release/v9.9.9"), f.main, "a branch that moved is left");
   git(f.work, "push", "-q", "--force", "origin", `${f.release}:refs/heads/release/v9.9.9`);
-  assert.equal(remove({ RELEASE_SHA: f.release }).status, 0);
+  assert.equal(run(f, remove, { BRANCH: "release/v9.9.9", RELEASE_SHA: f.release }).status, 0);
   assert.equal(named(f, "refs/heads/release/v9.9.9"), "");
+  // A failed delete fails the job, but publication stands: the jobs that follow read the tag step, and finish reports it.
+  assert.match(release, /^ {6}published: \$\{\{ steps\.tag\.outcome == 'success' \}\}$/m);
+  const out = (result, outputs) => ({ result, outputs });
+  const failedAfter = { release: out("failure", { new: "true", published: "true", proving: "false" }), prove: out("skipped"), proven: out("skipped") };
+  for (const id of ["pages", "docs-pin", "attest"]) assert.equal(starts(id, failedAfter), true, id);
+});
+
+test("finish tells a release whose cleanup did not finish from one whose Pages did not follow", () => {
+  const f = fixture();
+  const report = stepRun("finish", "Report a release main and Pages did not follow");
+  const bin = scratchDir("ouro-release-finish-gh-");
+  writeFileSync(join(bin, "gh"), `#!/usr/bin/env bash\nprintf '%s\\n' "$*" >> "${join(bin, "calls.log")}"\n`);
+  chmodSync(join(bin, "gh"), 0o755);
+  const finish = (env) => {
+    writeFileSync(join(bin, "calls.log"), "");
+    const result = run(f, report, { TAG: "v9.9.9", GITHUB_SERVER_URL: "https://github.com", GITHUB_REPOSITORY: "ourostack/ouro-ui", GITHUB_RUN_ID: "7", RESULTS: "r", ...env }, [bin]);
+    return { ...result, calls: readFileSync(join(bin, "calls.log"), "utf8") };
+  };
+  const cleanup = finish({ PUBLISHED: "true", PAGES: "success" });
+  assert.notEqual(cleanup.status, 0);
+  assert.match(cleanup.calls, /issue create --title Release v9\.9\.9: published, but its cleanup did not finish/);
+  for (const env of [{ PUBLISHED: "true", PAGES: "failure" }, { PUBLISHED: "false", PAGES: "skipped" }]) {
+    const pages = finish(env);
+    assert.match(pages.calls, /issue create --title Release v9\.9\.9: main or Pages did not follow/, JSON.stringify(env));
+  }
+});
+
+test("the handoff starts Release auto only after a verified newer commit superseded this one and cleanup finished", () => {
+  const out = (result, outputs) => ({ result, outputs });
+  const proving = (proven) => ({ release: out("success", { new: "true", proving: "true", main_sha: "m" }), prove: out("success"), proven });
+  assert.equal(starts("handoff", { release: out("success", { new: "false", superseded: "true" }), prove: out("skipped"), proven: out("skipped") }), true, "superseded before the push");
+  assert.equal(starts("handoff", proving(out("failure", { superseded: "true", cleaned: "true" }))), true, "superseded while the proof ran");
+  assert.equal(starts("handoff", proving(out("failure", { superseded: "true", cleaned: "false" }))), false, "a cleanup that failed");
+  assert.equal(starts("handoff", proving(out("failure", { superseded: "", cleaned: "true" }))), false, "an ordinary failure");
+  assert.equal(starts("handoff", proving(out("success", { published: "true", cleaned: "false" }))), false, "a release");
+  assert.equal(starts("handoff", proving(out("cancelled", { superseded: "true", cleaned: "true" })), true), false, "a cancellation");
+  assert.equal(starts("handoff", { release: out("failure", { new: "true", superseded: "true" }), prove: out("skipped"), proven: out("skipped") }), false, "a release job that failed");
+  const block = release.split(/^ {2}handoff:\n/m)[1].split(/^ {2}[\w-]+:\n/m)[0];
+  assert.match(block, /^ {4}permissions:\n {6}actions: write # [^\n]+\n {6}contents: read # [^\n]+\n {4}timeout/m);
+  assert.doesNotMatch(release.split(/^ {2}prove:\n/m)[1].split(/^ {2}pages:\n/m)[0], /actions: write|workflow run/, "prove and proven start no workflow");
+  // The step checks main's workflows itself before it starts anything.
+  const start = stepRun("handoff", "Start Release auto, once main's workflows have moved past the commit");
+  const bin = scratchDir("ouro-release-handoff-gh-");
+  writeFileSync(join(bin, "gh"), `#!/usr/bin/env bash\nprintf '%s\\n' "$*" >> "${join(bin, "calls.log")}"\n`);
+  chmodSync(join(bin, "gh"), 0o755);
+  const f = fixture();
+  const handoff = () => {
+    writeFileSync(join(bin, "calls.log"), "");
+    const result = run(f, start, { MAIN_SHA: f.main, GITHUB_RUN_ID: "7" }, [bin]);
+    return { ...result, calls: readFileSync(join(bin, "calls.log"), "utf8") };
+  };
+  const same = handoff();
+  assert.notEqual(same.status, 0);
+  assert.match(same.stdout, /main's workflows have not moved past/);
+  assert.equal(same.calls, "");
+  onMain(f, (mover) => write(mover, ".github/workflows/ci.yml", "ci: moved\n"));
+  const moved = handoff();
+  assert.equal(moved.status, 0, moved.stdout + moved.stderr);
+  assert.equal(moved.calls, "workflow run release-auto.yml --ref main -f after=7\n");
 });
 
 /** The proven job's steps in order, each with its `if:` (an alias's from its anchor) and name. */
@@ -419,7 +510,7 @@ function provenRuns(prove, { cancelled = false, fails = [], env: forged = {} } =
     const status = condition && /\b(always|cancelled|success|failure)\(\)/.test(condition);
     const context = {
       env: new Proxy(env, { get: (o, k) => o[k] ?? "" }),
-      needs: { prove: { result: prove } },
+      needs: { prove: { result: prove }, release: { outputs: { branch_owned: "true" } } },
       steps: new Proxy({}, { get: (o, k) => ({ outcome: outcomes[k] ?? "", outputs: new Proxy({}, { get: () => "" }) }) }),
       always: () => true,
       cancelled: () => cancelled,
@@ -462,10 +553,10 @@ test("the proven job tags only after a finished proof its own check passed, and 
 });
 
 test("each release job's step conditions name only that job's own steps", () => {
-  for (const id of ["release", "prove", "proven", "pages", "finish", "docs-pin", "attest"]) {
+  for (const id of ["release", "prove", "proven", "pages", "finish", "handoff", "docs-pin", "attest"]) {
     const block = release.split(new RegExp(`^ {2}${id}:\\n`, "m"))[1].split(/^ {2}[\w-]+:\n/m)[0];
     const ids = new Set([...block.matchAll(/^ {8}id: (\S+)$|^ {6}- id: (\S+)$/gm)].map((match) => match[1] ?? match[2]));
-    const named = [...block.matchAll(/^ {6,8}(?:- )?if: (.+)$|^ {6}[\w-]+: \$\{\{ (.+) \}\}$/gm)].flatMap((match) => [...(match[1] ?? match[2]).matchAll(/\bsteps\.([\w-]+)\./g)].map((step) => step[1]));
+    const named = [...block.matchAll(/^ {6,8}(?:- )?if: (.+)$|\$\{\{(.+?)\}\}/gm)].flatMap((match) => [...(match[1] ?? match[2]).matchAll(/\bsteps\.([\w-]+)\./g)].map((step) => step[1]));
     for (const step of named) assert.ok(ids.has(step), `${id} refers to steps.${step}, which it does not have`);
   }
 });

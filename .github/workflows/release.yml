@@ -53,6 +53,8 @@ jobs:
     timeout-minutes: 30
     outputs:
       new: ${{ steps.push.outputs.superseded == 'true' && 'false' || steps.check.outputs.new }}
+      # main's workflows moved past the commit before anything was pushed: the handoff job starts Release auto again.
+      superseded: ${{ steps.push.outputs.superseded }}
       producers: ${{ steps.check.outputs.producers }}
       # Whether this job published the release; after a failed install-github the proven job does instead (#6855).
       published: ${{ steps.tag.outcome == 'success' }}
@@ -60,7 +62,9 @@ jobs:
       main_sha: ${{ steps.check.outputs.main_sha }}
       pin: ${{ steps.check.outputs.pin }}
       pin_sha: ${{ steps.check.outputs.pin_sha }}
-      release_sha: ${{ steps.candidate.outputs.release_sha }}
+      # Whether this run pushed the release branch itself (creation only), and the release commit it pushed (#6855).
+      branch_owned: ${{ steps.push.outputs.owned }}
+      release_sha: ${{ steps.push.outputs.release_sha }}
       candidate: ${{ steps.candidate.outputs.candidate }}
       candidate_sha: ${{ steps.candidate.outputs.candidate_sha }}
     env:
@@ -86,15 +90,14 @@ jobs:
               echo "new=false" >> "$GITHUB_OUTPUT"
               exit 0
             fi
-            # Only a missing release means the tag is orphaned, and only Release (one run at a time)
-            # tags, so an orphan is a release that never finished: delete it and release again. Any
-            # other error (a rate limit, an API outage) must never lead to deleting a published tag.
+            # A tag with no release is not this run's: nothing shows which run or person made it, so this run neither
+            # deletes nor reuses it, and stops (#6855). Any other error (a rate limit, an API outage) stops it too.
             if ! grep -q 'release not found' <<<"$out"; then
               echo "::error::Could not check the release for $TAG: $out"
               exit 1
             fi
-            echo "::warning::Tag $TAG exists but has no GitHub release, so it is deleted and $TAG released again."
-            git push origin ":refs/tags/$TAG"
+            echo "::error::Tag $TAG exists with no GitHub release. This run did not make it, so it is left and $TAG is not released. Check what made it, then delete it with git push origin :refs/tags/$TAG and release again."
+            exit 1
           fi
           # The commit to release: the one Release auto named, or main's head. It must be main's own,
           # an earlier commit of it when merges came after.
@@ -272,7 +275,11 @@ jobs:
             echo "::error::The workflow files of $MAIN_SHA and the release commit do not match main's: $names. GitHub refuses a push by this token that adds or changes workflow content no branch holds (ourostack/ouro-ui#1951). Release auto releases a newer commit of main once its runs end; nothing was pushed."
             exit 1
           fi
-          git push --force origin "$BRANCH"
+          # Created by this run, with git's word for it: a release branch already there, even on this commit, is not this
+          # run's, so it is left and this run stops (#6855).
+          release_sha=$(git rev-parse HEAD)
+          scripts/push-new-ref.sh "$release_sha" "refs/heads/$BRANCH"
+          { echo "owned=true"; echo "release_sha=$release_sha"; } >> "$GITHUB_OUTPUT"
       - if: steps.check.outputs.new == 'true' && steps.push.outputs.superseded != 'true'
         name: Build and check the @ouro namespace for the release commit
         run: |
@@ -295,8 +302,8 @@ jobs:
           (cd "$RUNNER_TEMP/candidate" && node scripts/release-candidate.mjs make "$VERSION" "$candidate" && git commit -qam "Release candidate $TAG")
           candidate_sha=$(git -C "$RUNNER_TEMP/candidate" rev-parse HEAD)
           node scripts/release-candidate.mjs verify "$release_sha" "$candidate_sha" "$VERSION" "$candidate"
-          # Creation only: a branch of that name already there is someone else's, and the push fails.
-          git push --force-with-lease="refs/heads/$candidate:" origin "$candidate_sha:refs/heads/$candidate"
+          # Created by this run, with git's word for it: a branch of that name already there is someone else's.
+          scripts/push-new-ref.sh "$candidate_sha" "refs/heads/$candidate"
           { echo "release_sha=$release_sha"; echo "candidate=$candidate"; echo "candidate_sha=$candidate_sha"; } >> "$GITHUB_OUTPUT"
       - if: steps.candidate.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -363,30 +370,58 @@ jobs:
             echo "::error::The release notes are $size bytes, over GitHub's 125,000-character limit, so $TAG is not tagged. Shorten what release.yml prints into them."
             exit 1
           fi
-          git tag "$TAG"
-          git push origin "$TAG"
+          # Created by this run, with git's word for it: a tag of that name already there, even on this commit, is not
+          # this run's (#6855).
+          scripts/push-new-ref.sh HEAD "refs/tags/$TAG"
+          echo "pushed=true" >> "$GITHUB_OUTPUT"
           gh release create "$TAG" --verify-tag --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
-          # In the proven job, only while the branch still names the release commit it checked (#6855).
-          if [ -n "${RELEASE_SHA:-}" ]; then
-            git push --force-with-lease="refs/heads/$BRANCH:$RELEASE_SHA" origin ":refs/heads/$BRANCH"
-          else
-            git push origin --delete "$BRANCH"
-          fi
+      # Publication is done once the release exists. The branch goes in a step of its own, only while it still names the
+      # release commit this run pushed: a failure there fails the job, visibly, but the release stays published, and
+      # Pages, docs-pin and attest still follow it (#6855).
+      - if: steps.tag.outcome == 'success' && steps.push.outputs.owned == 'true'
+        id: drop-branch
+        name: Delete the release branch
+        env:
+          RELEASE_SHA: ${{ steps.push.outputs.release_sha }}
+        run: &delete-release-branch |
+          git push --force-with-lease="refs/heads/$BRANCH:$RELEASE_SHA" origin ":refs/heads/$BRANCH"
       # Also when the job is cancelled, a timeout included.
       - if: (failure() || cancelled()) && steps.check.outputs.new == 'true'
         name: Clean up after a failure
-        run: |
-          git push origin --delete "$BRANCH" || true
-          # This run pushed the tag (new=true): when its release was not created, the tag goes too,
-          # so the next run starts clean.
-          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null && ! out=$(gh release view "$TAG" --json tagName 2>&1); then
-            if grep -q 'release not found' <<<"$out"; then
-              echo "::warning::Tag $TAG was pushed but the release was not created, so the tag is deleted."
-              git push origin ":refs/tags/$TAG"
-            else
-              echo "::error::Could not check the release for $TAG: $out"
+        env:
+          BRANCH_OWNED: ${{ steps.push.outputs.owned }}
+          RELEASE_SHA: ${{ steps.push.outputs.release_sha }}
+          TAG_PUSHED: ${{ steps.tag.outputs.pushed }}
+        run: &clean-up |
+          # Only the refs this run made (BRANCH_OWNED, TAG_PUSHED), each deleted under a lease on the release commit it
+          # pushed: a branch or tag that moved, or that another run or a person made (on this commit too), is left where
+          # it is, and the step fails. A tag whose release exists stays (#6855).
+          status=0
+          if [ "${BRANCH_OWNED:-}" = true ]; then
+            branch=$(git ls-remote origin "refs/heads/$BRANCH" | awk '{ print $1 }')
+            if [ "$branch" = "$RELEASE_SHA" ]; then
+              git push --force-with-lease="refs/heads/$BRANCH:$RELEASE_SHA" origin ":refs/heads/$BRANCH" || { echo "::error::$BRANCH moved while it was deleted, so it is left."; status=1; }
+            elif [ -n "$branch" ]; then
+              echo "::error::$BRANCH names $branch, not the release commit $RELEASE_SHA, so it is left."
+              status=1
             fi
           fi
+          if [ "${TAG_PUSHED:-}" = true ]; then
+            tag=$(git ls-remote origin "refs/tags/$TAG" | awk '{ print $1 }')
+            if [ -n "$tag" ] && [ "$tag" != "$RELEASE_SHA" ]; then
+              echo "::error::$TAG names $tag, not the release commit $RELEASE_SHA, so it is left."
+              status=1
+            elif [ -n "$tag" ] && ! out=$(gh release view "$TAG" --json tagName 2>&1); then
+              if grep -q 'release not found' <<<"$out"; then
+                echo "::warning::Tag $TAG was pushed but the release was not created, so the tag is deleted."
+                git push --force-with-lease="refs/tags/$TAG:$RELEASE_SHA" origin ":refs/tags/$TAG" || { echo "::error::$TAG moved while it was deleted, so it is left."; status=1; }
+              else
+                echo "::error::Could not check the release for $TAG: $out"
+                status=1
+              fi
+            fi
+          fi
+          exit "$status"
   prove:
     # After a recorded incompatibility of the pinned release (#6855): installs the pinned release and the release
     # candidate from GitHub, as install-github does, in a job with no token that can write and no saved credentials,
@@ -448,6 +483,10 @@ jobs:
     timeout-minutes: 30
     outputs:
       published: ${{ steps.tag.outcome == 'success' }}
+      # The proof stopped only because main's workflows moved past the commit, and this job's cleanup finished: the
+      # handoff job starts Release auto again (#6855).
+      superseded: ${{ steps.proof.outputs.superseded }}
+      cleaned: ${{ steps.drop-candidate.outcome == 'success' && steps.cleanup.outcome == 'success' }}
     env:
       GH_TOKEN: ${{ github.token }}
       VERSION: ${{ inputs.version }}
@@ -496,7 +535,11 @@ jobs:
           [ "$(git ls-remote origin "refs/heads/$CANDIDATE" | awk '{ print $1 }')" = "$CANDIDATE_SHA" ] || { echo "::error::$CANDIDATE no longer names $CANDIDATE_SHA, so $TAG is not published."; exit 1; }
           git fetch --quiet --no-tags --depth=1 origin main
           moved=$(git diff --name-only "$MAIN_SHA" FETCH_HEAD -- .github/workflows)
-          [ -z "$moved" ] || { echo "::error::main's workflows moved past $MAIN_SHA ($moved), so $TAG is not published; Release auto releases a newer commit."; exit 1; }
+          if [ -n "$moved" ]; then
+            echo "superseded=true" >> "$GITHUB_OUTPUT"
+            echo "::error::main's workflows moved past $MAIN_SHA ($moved), so $TAG is not published; once this job has cleaned up, the handoff job starts Release auto for a newer commit."
+            exit 1
+          fi
           # Main still pins the release that failed, and still records the same incompatibility: a newer release, or a
           # record changed or removed, takes the exception away.
           latest=$(git show FETCH_HEAD:package.json | node -e 'let s = ""; process.stdin.on("data", (d) => (s += d)).on("end", () => console.log(JSON.parse(s).ouro?.latestRelease ?? ""))')
@@ -512,41 +555,24 @@ jobs:
         if: ${{ success() && !cancelled() && needs.prove.result == 'success' && steps.proof.outcome == 'success' && env.PROVEN == 'true' }}
         name: Tag and publish the release
         run: *tag-and-publish
+      - if: steps.tag.outcome == 'success' && needs.release.outputs.branch_owned == 'true'
+        id: drop-branch
+        name: Delete the release branch
+        run: *delete-release-branch
       - if: always() && env.CANDIDATE != ''
+        id: drop-candidate
         name: Delete the release candidate
         run: |
           # Only the branch this run made, still at the candidate: a branch that moved or was replaced is left, and fails the job.
           git push --force-with-lease="refs/heads/$CANDIDATE:$CANDIDATE_SHA" origin ":refs/heads/$CANDIDATE"
       # Also when the job is cancelled, a timeout included.
       - if: failure() || cancelled()
+        id: cleanup
         name: Clean up after a failed proof
-        run: |
-          # Only refs that still name the release commit this run checked, each deleted under a lease on it: a branch or
-          # tag that moved or someone else made is left where it is, and fails the job.
-          status=0
-          branch=$(git ls-remote origin "refs/heads/$BRANCH" | awk '{ print $1 }')
-          if [ "$branch" = "$RELEASE_SHA" ]; then
-            git push --force-with-lease="refs/heads/$BRANCH:$RELEASE_SHA" origin ":refs/heads/$BRANCH" || { echo "::error::$BRANCH moved while it was deleted, so it is left."; status=1; }
-          elif [ -n "$branch" ]; then
-            echo "::error::$BRANCH names $branch, not the release commit $RELEASE_SHA, so it is left."
-            status=1
-          fi
-          tag=$(git ls-remote origin "refs/tags/$TAG" | awk '{ print $1 }')
-          if [ -n "$tag" ]; then
-            if [ "$tag" != "$RELEASE_SHA" ]; then
-              echo "::error::$TAG names $tag, not the release commit $RELEASE_SHA, so it is left."
-              status=1
-            elif ! out=$(gh release view "$TAG" --json tagName 2>&1); then
-              if grep -q 'release not found' <<<"$out"; then
-                echo "::warning::Tag $TAG was pushed but the release was not created, so the tag is deleted."
-                git push --force-with-lease="refs/tags/$TAG:$RELEASE_SHA" origin ":refs/tags/$TAG" || { echo "::error::$TAG moved while it was deleted, so it is left."; status=1; }
-              else
-                echo "::error::Could not check the release for $TAG: $out"
-                status=1
-              fi
-            fi
-          fi
-          exit "$status"
+        env:
+          BRANCH_OWNED: ${{ needs.release.outputs.branch_owned }}
+          TAG_PUSHED: ${{ steps.tag.outputs.pushed }}
+        run: *clean-up
   pages:
     # Deploys Pages as soon as the tag is out and checks the @ouro namespace it serves, Pages' build
     # names GitHub's newest release, this one, whatever main says. Then it checks the published site's
@@ -675,6 +701,8 @@ jobs:
       GH_REPO: ${{ github.repository }}
       TAG: v${{ inputs.version }}
       RESULTS: "release: ${{ needs.release.result }}, proven: ${{ needs.proven.result }}, pages: ${{ needs.pages.result }}"
+      PUBLISHED: ${{ needs.release.outputs.published == 'true' || needs.proven.outputs.published == 'true' }}
+      PAGES: ${{ needs.pages.result }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -690,10 +718,56 @@ jobs:
         run: |
           gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" >/dev/null 2>&1 || { echo "No $TAG tag was pushed; nothing is published."; exit 0; }
           url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-          body="$TAG is tagged, but Pages did not follow ($RESULTS): $url. Finish it by hand: deploy Pages (contributing/releases.md, \"Pages and releases\")."
-          gh issue create --title "Release $TAG: main or Pages did not follow" --body "$body" || echo "::warning::Could not open the issue."
+          if [ "$PUBLISHED" = true ] && [ "$PAGES" = success ]; then
+            # Published, and Pages followed: what failed came after publication, the release branch's or the candidate's
+            # deletion (#6855).
+            title="Release $TAG: published, but its cleanup did not finish"
+            body="$TAG is released and Pages followed it, but this run's cleanup did not finish ($RESULTS): $url. Delete what it left, the release branch or the release candidate, once it is checked."
+          else
+            title="Release $TAG: main or Pages did not follow"
+            body="$TAG is tagged, but Pages did not follow ($RESULTS): $url. Finish it by hand: deploy Pages (contributing/releases.md, \"Pages and releases\")."
+          fi
+          gh issue create --title "$title" --body "$body" || echo "::warning::Could not open the issue."
           echo "::error::$body"
           exit 1
+  handoff:
+    # When main's workflows moved past the commit this run releases, before the release branch was pushed or while the
+    # proof ran, Release auto may have found this run in progress and waited for it, and nothing else would start it again
+    # (#6855). Once cleanup has finished, this job checks that main's workflows did move, and starts Release auto. Nothing
+    # else starts it here: not a cancellation, an ordinary failure, or a cleanup that failed.
+    needs: [release, proven]
+    if: ${{ !cancelled() && ((needs.release.result == 'success' && needs.release.outputs.superseded == 'true') || (needs.proven.outputs.superseded == 'true' && needs.proven.outputs.cleaned == 'true')) }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write # start Release auto
+      contents: read # read main's workflows
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      MAIN_SHA: ${{ needs.release.outputs.main_sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: main
+          sparse-checkout: |
+            scripts/release-api.mjs
+            scripts/release-gh/gh
+          sparse-checkout-cone-mode: false
+      - name: Guard gh calls against Actions API rate limits (#5189)
+        run: echo "$GITHUB_WORKSPACE/scripts/release-gh" >> "$GITHUB_PATH"
+      - name: Start Release auto, once main's workflows have moved past the commit
+        run: |
+          [[ "$MAIN_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::No commit to compare main's workflows with ('$MAIN_SHA'), so Release auto is not started."; exit 1; }
+          git fetch --quiet --no-tags --depth=1 origin "$MAIN_SHA"
+          was=$(git rev-parse "$MAIN_SHA:.github/workflows")
+          git fetch --quiet --no-tags --depth=1 origin main
+          now=$(git rev-parse "FETCH_HEAD:.github/workflows")
+          [ "$was" != "$now" ] || { echo "::error::main's workflows have not moved past $MAIN_SHA, so Release auto is not started."; exit 1; }
+          # The run id says this run no longer counts as a release in progress.
+          gh workflow run release-auto.yml --ref main -f after="$GITHUB_RUN_ID"
+          echo "main's workflows moved past $MAIN_SHA, so Release auto was started for a newer commit." >> "$GITHUB_STEP_SUMMARY"
   docs-pin:
     # Starts docs-pin.yml, which points main's docs at this release through a pull request. Only the
     # release's own result gates it, and nothing waits for it: a failure there changes no release.

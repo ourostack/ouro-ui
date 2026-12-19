@@ -1525,6 +1525,10 @@ function publishRelease(changes, rehearsal = rehearsalNote) {
   writeFileSync(join(fixture, "CHANGES.md"), changes);
   const calls = join(fixture, "calls.log");
   const published = join(fixture, "published.md");
+  // The creation-only push (scripts/push-new-ref.sh, with its own tests) as a stand-in that logs.
+  mkdirSync(join(fixture, "scripts"));
+  writeFileSync(join(fixture, "scripts/push-new-ref.sh"), `#!/usr/bin/env bash\nprintf 'push-new-ref %s\\n' "$*" >> "${calls}"\n`);
+  chmodSync(join(fixture, "scripts/push-new-ref.sh"), 0o755);
   const stubs = `
 git() { printf 'git %s\\n' "$*" >> "${calls}"; }
 gh() {
@@ -1535,7 +1539,7 @@ gh() {
   const result = spawnSync("bash", ["-e", "-o", "pipefail", "-c", stubs + releaseStep("Tag and publish the release")], {
     cwd: fixture,
     encoding: "utf8",
-    env: sandboxEnv({ TAG: "v9.9.9", BRANCH: "release/v9.9.9", GITHUB_REPOSITORY: "ourostack/ouro-ui", RUNNER_TEMP: temp }),
+    env: sandboxEnv({ TAG: "v9.9.9", BRANCH: "release/v9.9.9", GITHUB_REPOSITORY: "ourostack/ouro-ui", RUNNER_TEMP: temp, GITHUB_OUTPUT: join(temp, "output.txt") }),
   });
   return { ...result, temp, calls: existsSync(calls) ? readFileSync(calls, "utf8") : "", notes: existsSync(published) ? readFileSync(published, "utf8") : undefined };
 }
@@ -1561,7 +1565,8 @@ test("Release's notes list the items by name and stay well under GitHub's 125,00
   const { items } = JSON.parse(readFileSync(join(root, "registry.json"), "utf8"));
   assert.equal(notes.split("\n").at(-2), items.map(({ name }) => `\`${name}\``).join(", "));
   assert.ok(!notes.includes(items[0].description), "an item's description is in the notes");
-  assert.deepEqual(calls.trim().split("\n"), ["git tag v9.9.9", "git push origin v9.9.9", `gh release create v9.9.9 --verify-tag --title v9.9.9 --notes-file ${join(temp, "notes.md")}`, "git push origin --delete release/v9.9.9"]);
+  assert.deepEqual(calls.trim().split("\n"), ["push-new-ref HEAD refs/tags/v9.9.9", `gh release create v9.9.9 --verify-tag --title v9.9.9 --notes-file ${join(temp, "notes.md")}`]);
+  assert.equal(readFileSync(join(temp, "output.txt"), "utf8"), "pushed=true\n", "the tag step records that this run pushed the tag, and deletes no branch: that is a step of its own");
 });
 
 test("Release tags nothing when its notes would be over GitHub's limit", () => {
@@ -3604,7 +3609,7 @@ test("a release gives each job its own permissions, and none may write commit st
   const release = workflow("release.yml");
   assert.match(release, /^permissions: \{\}$/m);
   const jobs = releaseJobs();
-  assert.deepEqual(Object.keys(jobs), ["release", "prove", "proven", "pages", "finish", "docs-pin", "attest"]);
+  assert.deepEqual(Object.keys(jobs), ["release", "prove", "proven", "pages", "finish", "handoff", "docs-pin", "attest"]);
   const permissions = permissionsOf;
   // It reads main's CI runs and the pull request merged as the commit, whose run may prove its tree (scripts/ci-proof.mjs).
   assert.deepEqual(permissions(jobs.release), {
@@ -3618,6 +3623,8 @@ test("a release gives each job its own permissions, and none may write commit st
   assert.deepEqual(permissions(jobs.proven), { contents: "write" });
   assert.deepEqual(permissions(jobs.pages), { actions: "write", contents: "read" });
   assert.deepEqual(permissions(jobs.finish), { contents: "read", issues: "write" });
+  // Only the handoff starts Release auto after a newer commit superseded this one (#6855): prove and proven start nothing.
+  assert.deepEqual(permissions(jobs.handoff), { actions: "write", contents: "read" });
   assert.deepEqual(permissions(jobs["docs-pin"]), { actions: "write" });
   // It attaches the tag's registry.json to the release and signs an attestation for it.
   assert.deepEqual(permissions(jobs.attest), { contents: "write", "id-token": "write", attestations: "write" });
