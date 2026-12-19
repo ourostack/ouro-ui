@@ -47,7 +47,7 @@ export function StatusRow({
       {Icon === undefined ? (
         // The dot sits centred in an icon's box, so its title shares an icon's left edge and line.
         <span aria-hidden="true" data-slot={`${slot}-icon`} className={cn("flex items-center justify-center", marker)}>
-          <span data-ouro-dot="" className="size-ouro-1_5 rounded-full bg-current forced-colors:bg-[CanvasText]" />
+          <span data-slot={`${slot}-dot`} data-ouro-dot="" className="size-ouro-1_5 rounded-full bg-current forced-colors:bg-[CanvasText]" />
         </span>
       ) : (
         Icon && <Icon aria-hidden="true" data-slot={`${slot}-icon`} className={marker} />
@@ -60,7 +60,7 @@ export function StatusRow({
           so a row of buttons in it wraps or scrolls inside the surface. */}
       <div data-slot={`${slot}-body`} className={cn("flex min-w-0 flex-1 [overflow-wrap:anywhere]", action === undefined ? "flex-col gap-1" : description === undefined ? "flex-row flex-wrap items-center gap-x-3 gap-y-[18px] pb-1.5" : "flex-row flex-wrap items-center gap-x-4 gap-y-3")}>
         <div data-slot={`${slot}-text`} className={band ? "flex min-w-0 flex-[1_1_14rem] flex-wrap items-baseline gap-x-1.5 gap-y-1" : "contents"}>
-          <div data-slot={`${slot}-title`} data-ouro-text="" className={cn("max-w-full font-medium", !band && "shrink-0", text, accent)}>
+          <div data-slot={`${slot}-title`} data-ouro-text="" className={cn("max-w-full font-medium", text, accent)}>
             {title}
           </div>
           {description !== undefined && (

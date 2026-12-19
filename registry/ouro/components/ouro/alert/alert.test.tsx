@@ -121,7 +121,25 @@ describe("Alert", () => {
       const [alert, probe] = [pair.querySelector<HTMLElement>('[data-ouro="alert"]')!, getComputedStyle(pair.querySelector("[data-probe]")!)];
       expect(getComputedStyle(alert).backgroundColor).toBe(probe.backgroundColor);
       expect(getComputedStyle(alert.querySelector("[data-slot='alert-title']")!).color).toBe(probe.color);
+      // The alarm tones draw their icon; the information tones a dot in the icon's place.
+      expect(alert.querySelector("svg[data-slot='alert-icon']") !== null).toBe(/destructive|success|warning/.test(alert.dataset.tone!));
     }
+  });
+
+  it("sets the text on a 24px line, and quiets a band's description beside its title", async () => {
+    const { host } = await render(
+      <>
+        <Alert title="Stacked" description="Under the title." />
+        <Alert title="Band" description="Beside the title." action={<Button size="sm">Act</Button>} />
+        <div data-probe="" className="text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]" />
+      </>,
+    );
+    const [stacked, band] = [...host.querySelectorAll<HTMLElement>('[data-ouro="alert"]')];
+    const muted = getComputedStyle(host.querySelector("[data-probe]")!).color;
+    for (const part of host.querySelectorAll("[data-slot='alert-title'], [data-slot='alert-description']")) expect(getComputedStyle(part).lineHeight).toBe("24px");
+    expect(getComputedStyle(band!.querySelector("[data-slot='alert-description']")!).color).toBe(muted);
+    expect(getComputedStyle(stacked!.querySelector("[data-slot='alert-description']")!).color).toBe(getComputedStyle(stacked!).color);
+    expect(getComputedStyle(stacked!).color).not.toBe(muted);
   });
 
   it("starts every tone's title at one left edge, a dot's as an icon's", async () => {
