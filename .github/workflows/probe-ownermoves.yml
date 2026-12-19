@@ -35,5 +35,5 @@ jobs:
           set +e
           node --test --test-name-pattern "a press before moved the menu" scripts/feel-motion-reach-lists.test.mjs > out.txt 2>&1
           echo "== test exit $?"
-          grep -E "^ℹ (tests|pass|fail|duration)|^✖|AssertionError|OWNERMOVES|OwnerMoves[A-Za-z]+ (normal|reduced)" out.txt | cut -c1-6000 | head -40
+          grep -E "^ℹ (tests|pass|fail|duration)|^✖|AssertionError|OWNERMOVES|OwnerMoves[A-Za-z]+ (normal|reduced)" out.txt | head -40
           exit 0

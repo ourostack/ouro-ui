@@ -156,8 +156,14 @@ function KeyShownPart() {
  */
 function OwnerMoves({ above }: { above: boolean }) {
   const [line, setLine] = useState(true);
+  const [leaving, setLeaving] = useState(false);
   const [locked, setLocked] = useState(false);
-  const receipt = line ? <div><button type="button" data-ouro-control="ownerpane" data-ouro-part="dismiss" onClick={() => setLine(false)}>Dismiss</button></div> : null;
+  // Dismiss folds the line away as an Agent Change receipt folds: inert at once, gone from the page 200 ms later.
+  const dismiss = () => {
+    setLeaving(true);
+    setTimeout(() => setLine(false), 200);
+  };
+  const receipt = line ? <div inert={leaving}><button type="button" data-ouro-control="ownerpane" data-ouro-part="dismiss" onClick={dismiss}>Dismiss</button></div> : null;
   return (
     <div data-ouro="ownerpane" style={{ display: "grid", gap: 8, paddingBottom: 160 }}>
       {above ? receipt : null}
