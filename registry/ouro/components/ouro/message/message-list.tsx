@@ -10,6 +10,7 @@ import { OLDER_CHUNK, SLOT, canTransitionScrollBand, isFlingKick, isPurePrepend,
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { announce as speak } from "@/registry/ouro/lib/ouro/announce";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
+import { findInMessages, locateMatch, messageText } from "@/registry/ouro/lib/ouro/find-messages";
 import { hasLazyType } from "@/registry/ouro/lib/ouro/server-element";
 import { halveShown } from "@/registry/ouro/lib/ouro/halve";
 import { createRowLayer, RowLayerContext, type RowLayer } from "@/registry/ouro/lib/ouro/row-hover";
@@ -1635,6 +1636,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
   const labelFor = useRef(newMessageLabel);
   const keyFor = useRef(onMessageKeyDown);
   const anchorFor = useRef(initialAnchor);
+  const findKeyOnly = useRef(false);
   const pagesFor = useRef(pageKeys);
   useLayoutEffect(() => {
     labelFor.current = newMessageLabel;
@@ -1674,6 +1676,25 @@ export function MessageList(props: MessageListProps): JSX.Element {
   if (!windowed && top !== edge.first) setEdge({ first: top, drawn: all.findIndex((child) => keyOf(child) === edge.drawn) > OLDER_CHUNK ? edge.drawn : top });
   const shown = windowed ? all : all.slice(Math.max(0, all.findIndex((child) => keyOf(child) === edge.drawn)));
   const keys = useMemo(() => all.map((child, index) => String(keyOf(child) ?? index)), [all]);
+  // A find opened before its code is here still opens at its match: the message the find's current match lies in is where the
+  // list opens, so the first thing drawn when the hold ends is that message, not the newest. The find's own scroll then only
+  // brings the match itself into view. Read once, as the list opens, and the same on the server and in a client that has the
+  // code already, so the first range does not depend on whether the code is here. Only a message with an id of its own is named,
+  // and one without an id of its own is found by its slot, when the slot holds that message alone.
+  const [opening] = useState(() => {
+    if (find === undefined || initialAnchor !== undefined) return undefined;
+    const spec = { query: find.query, fold: find.fold, locale: find.locale };
+    const target = locateMatch(findInMessages(all.map((child, index) => ({ key: keys[index]!, text: messageText(child) })), spec), find.current ?? 0);
+    const index = target == null ? -1 : keys.indexOf(target.key);
+    if (target == null || index < 0) return undefined;
+    const id = (all[index] as { props?: { id?: unknown } } | null)?.props?.id;
+    return { index, key: target.key, id: typeof id === "string" && id !== "" ? id : undefined };
+  });
+  const findOpening = useRef(opening);
+  useLayoutEffect(() => {
+    findKeyOnly.current = initialAnchor === undefined && findOpening.current !== undefined && findOpening.current.id === undefined;
+    anchorFor.current = initialAnchor ?? findOpening.current?.id ?? findOpening.current?.key;
+  });
   // How many messages each child drawn holds: a child that starts the conversation holds none. Read here, before the
   // keyboard's own effect, so a Message's position and the list's size are already right in its first render, from the
   // counts the last sync found; the keyboard's marks below write nothing more for a row these did not change.
@@ -1833,7 +1854,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       const from = Math.min(indexes.get(String(edge.drawn))!, drawnBefore < 0 ? /* istanbul ignore next @preserve -- the edge's key was drawn, so drawnBefore is never negative */ Infinity : drawnBefore);
       range = [from, Math.min(last, from + windowAbove)];
     } else {
-      const anchorIdx = initialAnchor === undefined ? -1 : childNamed(all, keys, initialAnchor);
+      const anchorIdx = initialAnchor !== undefined ? childNamed(all, keys, initialAnchor) : (findOpening.current === undefined ? -1 : (indexes.get(findOpening.current.key) ?? -1));
       range = firstRange(keys.length, sizeOf, anchorIdx, firstView);
     }
     const kept: (number | undefined)[] = [last, indexes.get(focusKey!), reach === null ? undefined : indexes.get(reach.key)];
@@ -2496,6 +2517,12 @@ export function MessageList(props: MessageListProps): JSX.Element {
         const slot = [...content.querySelectorAll(`:scope > [${SLOT}]`)].find((node) => keyIs(node.getAttribute(SLOT)!, name));
         return slot && topItems(slot)[0];
       };
+      // A find's message with no id of its own: its slot names it only when the slot holds nothing else, and no other row's id wins.
+      if (findKeyOnly.current) {
+        const slot = [...content.querySelectorAll(`:scope > [${SLOT}]`)].find((node) => node.getAttribute(SLOT) === id);
+        const only = slot && topItems(slot);
+        return only?.length === 1 ? only[0] : undefined;
+      }
       return topItems(content).find((item) => item.id === id) ?? keyed(id);
     };
     // Scrolls the message to the middle of the view, or its top to the top when it is taller. Whether that asked for the end or

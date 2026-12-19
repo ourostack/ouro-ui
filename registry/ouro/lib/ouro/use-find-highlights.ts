@@ -93,10 +93,14 @@ function useFindHighlights(options: {
     const view = scroller.current!;
     const match = drawn.current!.getBoundingClientRect();
     const edge = view.getBoundingClientRect();
-    const move = Math.min(0, match.top - edge.top - MARGIN) || Math.max(0, match.bottom - edge.bottom + MARGIN);
+    const wanted = Math.min(0, match.top - edge.top - MARGIN) || Math.max(0, match.bottom - edge.bottom + MARGIN);
+    // A match under a pixel off its line is where the last scroll put it: the list's held place rounds by fractions of a pixel, and chasing them moves the window again.
+    const move = Math.abs(wanted) < 1 ? 0 : wanted;
     if (move === 0) {
       landedAt.current = view.scrollTop;
       owed.current = false;
+      // A list that opened at its match is already where the scroll would have put it, and still needs the jump pill's room.
+      if (view.scrollHeight - view.clientHeight - view.scrollTop > 2) reserveJumpRoom(true);
       settled.current();
       return;
     }
