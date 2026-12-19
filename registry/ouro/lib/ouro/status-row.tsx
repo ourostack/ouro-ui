@@ -4,7 +4,7 @@ import type { ComponentType, JSX, ReactNode, SVGProps } from "react";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import type { ToneName } from "@/registry/ouro/lib/ouro/tones";
 
-/** A tone's text color on its own tint: the tone mixed 20% toward the foreground, so it holds 4.5:1. */
+/** A tone's text color on its own tint, the tone mixed toward the foreground as `variant="soft"` mixes it. */
 const accents: Record<ToneName, string> = {
   primary: "text-[color-mix(in_oklab,var(--primary)_80%,var(--foreground))]",
   secondary: "text-foreground",
@@ -14,7 +14,7 @@ const accents: Record<ToneName, string> = {
 };
 
 /**
- * The row every status surface shares (Alert, UpdateSurface's prominent band): a marker, a title, an optional quiet
+ * The row Alert and UpdateSurface's prominent band share: a marker, a title, an optional quiet
  * detail and trailing actions, on one line where they fit and stacked where they don't. The marker is `icon`, or a
  * small tone dot when `icon` is undefined, or nothing when it is `null`. Render it inside the surface's own flex row, before any dismiss button.
  * @internal
@@ -30,7 +30,7 @@ export function StatusRow({
   description,
   action,
 }: {
-  /** The surface's name, which prefixes each part's `data-slot`: `alert` gives `alert-title`. */
+  /** The surface's name, the prefix of its parts' `data-slot`: `alert` gives `alert-title`. */
   slot: string;
   tone: ToneName;
   icon?: ComponentType<SVGProps<SVGSVGElement>> | null | undefined;
@@ -42,15 +42,16 @@ export function StatusRow({
   // A band (title, description and an action) sets its text on one line when it fits, and keeps its action level with it.
   const band = description !== undefined && action !== undefined;
   const text = "text-base/6 sm:pointer-fine:text-sm/5";
+  const marker = cn("mt-0.5 size-ouro-5 shrink-0", band && "sm:mt-0", accent);
   return (
     <>
       {Icon === undefined ? (
-        // The dot sits in a box as wide as an icon and one line tall, so its title shares an icon's left edge and is level with the dot.
-        <span aria-hidden="true" data-slot={`${slot}-icon`} className={cn("flex h-6 w-ouro-5 shrink-0 items-center justify-center sm:pointer-fine:h-5", accent)}>
+        // The dot sits centred in an icon's box, so its title shares an icon's left edge and line.
+        <span aria-hidden="true" data-slot={`${slot}-icon`} className={cn("flex items-center justify-center", marker)}>
           <span data-ouro-dot="" className="size-ouro-1_5 rounded-full bg-current forced-colors:bg-[CanvasText]" />
         </span>
       ) : (
-        Icon && <Icon aria-hidden="true" data-slot={`${slot}-icon`} className={cn("mt-0.5 size-ouro-5 shrink-0", band && "sm:mt-0", accent)} />
+        Icon && <Icon aria-hidden="true" data-slot={`${slot}-icon`} className={marker} />
       )}
       {/* A long word (an address in an error) wraps anywhere, so it stays inside the surface, however narrow. */}
       {/* With no description, the title and the action share a line where they fit: the title keeps its whole line

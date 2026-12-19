@@ -55,9 +55,10 @@ export interface AlertOwnProps {
   dismissLabel?: string | undefined;
   /**
    * The icon at the start, as a component: `icon={WifiOffIcon}`. Destructive, success and warning have their own
-   * by default, and primary and secondary a small tone dot; `null` shows none.
-   * @claim "Each tone has its own by" registry/ouro/components/ouro/alert/alert.test.tsx verify:testExists(registry/ouro/components/ouro/alert/alert.test.tsx::Alert > takes an icon component, or none)
-   * @claim "Each tone has its own by" registry/ouro/components/ouro/alert/alert.test.tsx verify:testExists(registry/ouro/components/ouro/alert/alert.test.tsx::Alert > gives every tone a distinct look)
+   * by default, and primary and secondary a small tone dot. Pass `null` to show none.
+   * @claim "Destructive, success and warning have" registry/ouro/components/ouro/alert/alert.test.tsx verify:testExists(registry/ouro/components/ouro/alert/alert.test.tsx::Alert > gives every tone a distinct look)
+   * @claim "primary and secondary a small tone dot" registry/ouro/components/ouro/alert/alert.test.tsx verify:testExists(registry/ouro/components/ouro/alert/alert.test.tsx::Alert > renders the title and description in a status region by default)
+   * @claim "Pass `null` to show none" registry/ouro/components/ouro/alert/alert.test.tsx verify:testExists(registry/ouro/components/ouro/alert/alert.test.tsx::Alert > takes an icon component, or none)
    */
   icon?: AlertIcon | null | undefined;
   /** Layout only: margins, width, grid placement (`mt-4`). Appearance classes warn in development; use `tone`. */
@@ -125,7 +126,7 @@ function ErrorIcon(props: SVGProps<SVGSVGElement>): JSX.Element {
   );
 }
 
-/** Each tone's icon. The information tones, primary and secondary, have none: they show a small tone dot, so a note stays calm. */
+/** The tone icons. Primary and secondary, the information tones, show a small tone dot instead, so a note stays calm. */
 const icons: Partial<Record<ToneName, AlertIcon>> = {
   destructive: ErrorIcon,
   success: SuccessIcon,
