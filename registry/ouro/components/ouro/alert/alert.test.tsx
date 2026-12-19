@@ -99,6 +99,24 @@ describe("Alert", () => {
     expect(new Set(looks).size).toBe(tones.length);
   });
 
+  it("tints each tone with its own theme colour", async () => {
+    const tints = { primary: "bg-primary/10", secondary: "bg-foreground/[0.04]", destructive: "bg-destructive/10", success: "bg-success/10", warning: "bg-warning/10" } as const;
+    const { host } = await render(
+      <>
+        {Object.entries(tints).map(([tone, tint]) => (
+          <div key={tone}>
+            <Alert tone={tone as keyof typeof tints} title={tone} />
+            <div data-probe="" className={tint} />
+          </div>
+        ))}
+      </>,
+    );
+    for (const pair of host.children) {
+      const [alert, probe] = [pair.querySelector('[data-ouro="alert"]')!, pair.querySelector("[data-probe]")!];
+      expect(getComputedStyle(alert).backgroundColor).toBe(getComputedStyle(probe).backgroundColor);
+    }
+  });
+
   it("starts every tone's title at one left edge, a dot's as an icon's", async () => {
     const tones = ["primary", "secondary", "destructive", "success", "warning"] as const;
     const { host } = await render(<>{tones.map((tone) => <Alert key={tone} tone={tone} title={tone} />)}</>);
