@@ -3406,6 +3406,42 @@ describe("Resizable holdFirst", () => {
     await screen.unmount();
   });
 
+  it("keeps the held pixel anchor when maxSize shrinks below the prior anchor size and clamps same-frame resizes to the new maxSize", async () => {
+    const view = (maxSize: number) => (
+      <Resizable holdFirst>
+        <ResizablePanel label="Files" defaultSize={30} minSize={15} maxSize={maxSize}>
+          Files
+        </ResizablePanel>
+        <ResizablePanel label="Editor">Editor</ResizablePanel>
+      </Resizable>
+    );
+    const screen = await render(view(100), { width: 900 });
+    await settle();
+    const first = widths(screen.panels)[0]!;
+    // Narrow to 300px while maxSize=100: panel stays 270px (90%), recording anchor { size: 90, px: 270 }.
+    screen.host.style.width = "300px";
+    await settle();
+    expect(widths(screen.panels)[0]).toBeCloseTo(first, -1);
+    // Shrink maxSize to 60 and resize right after the commit: useLayoutEffect syncs held.current.panels before ResizeObserver fires.
+    await screen.rerender(view(60));
+    screen.host.style.width = "320px";
+    await settle();
+    expect(widths(screen.panels)[0]).toBeCloseTo(320 * 0.6, -1);
+    // Widening back to 900px restores the original 270px anchor rather than re-anchoring to 60% of 300px.
+    screen.host.style.width = "900px";
+    await settle();
+    expect(widths(screen.panels)[0]).toBeCloseTo(first, 0);
+    // Narrow past maxSize=60 again, then raise maxSize to 80 before widening back: anchor must still match Math.min(60, 80).
+    screen.host.style.width = "400px";
+    await settle();
+    expect(widths(screen.panels)[0]).toBeCloseTo(240, -1);
+    await screen.rerender(view(80));
+    screen.host.style.width = "900px";
+    await settle();
+    expect(widths(screen.panels)[0]).toBeCloseTo(first, 0);
+    await screen.unmount();
+  });
+
   it("scales the panels with the group when there are three", async () => {
     const screen = await render(
       <Resizable holdFirst>

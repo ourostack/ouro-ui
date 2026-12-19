@@ -305,7 +305,7 @@ export function ResizableGroupFrame({
           const first = hold.panels[0]!;
           // The first panel's px is kept apart from its clamped size: scaling the size itself loses the width once a narrow
           // window clamps it, and the panel came back smaller than it left. A size set by anyone else re-anchors it.
-          const px = hold.anchor && hold.anchor.size === hold.sizes[0] ? hold.anchor.px : (hold.sizes[0]! * was) / 100;
+          const px = hold.anchor && Math.min(hold.anchor.size, first.maxSize) === hold.sizes[0] ? hold.anchor.px : (hold.sizes[0]! * was) / 100;
           const size = Math.min(first.maxSize, (px * 100) / next);
           hold.anchor = { size, px };
           // Read again before the next render, so two reports in one frame do not scale from a stale size.
