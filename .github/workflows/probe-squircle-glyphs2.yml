@@ -1,8 +1,8 @@
 # Probe only, never merged (#6857): runs one in-page test file against main's squircle-paint and then the candidate's, and ends green, with the results in the summary and an artifact.
-name: Probe squircle glyphs
+name: Probe squircle glyphs two
 on:
   push:
-    branches: [probe/squircle-glyphs-6857]
+    branches: [probe/squircle-glyphs2-6857]
 permissions:
   contents: read
   packages: read
@@ -33,15 +33,14 @@ jobs:
       - name: Red, with main's squircle-paint
         continue-on-error: true
         run: |
-          git show HEAD~1:registry/ouro/check/squircle-paint.ts > /tmp/red.ts
-          git show HEAD:registry/ouro/check/squircle-paint.ts > /tmp/candidate.ts
-          cp /tmp/red.ts registry/ouro/check/squircle-paint.ts
-          pnpm exec vitest run --project ouro-chromium test/check-corners-in-page.test.ts > red.log 2>&1 || true
+          cp registry/ouro/check/squircle-paint.ts /tmp/candidate.ts
+          cp registry/ouro/check/squircle-paint.red.ts registry/ouro/check/squircle-paint.ts
+          pnpm exec vitest run --project ouro-chromium --reporter=default --reporter=json --outputFile.json=red.json test/check-corners-in-page.test.ts > red.log 2>&1 || true
       - name: Candidate
         continue-on-error: true
         run: |
           cp /tmp/candidate.ts registry/ouro/check/squircle-paint.ts
-          pnpm exec vitest run --project ouro-chromium test/check-corners-in-page.test.ts > candidate.log 2>&1 || true
+          pnpm exec vitest run --project ouro-chromium --reporter=default --reporter=json --outputFile.json=candidate.json test/check-corners-in-page.test.ts > candidate.log 2>&1 || true
       - name: Verdict
         if: always()
         run: |
@@ -56,4 +55,6 @@ jobs:
           path: |
             red.log
             candidate.log
+            red.json
+            candidate.json
           retention-days: 7

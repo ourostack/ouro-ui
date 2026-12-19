@@ -380,7 +380,10 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
           const detached = px < box.left - clip.width / a.width / 2 || px >= box.right + clip.width / a.width / 2 ||
             py < box.top - clip.height / a.height / 2 || py >= box.bottom + clip.height / a.height / 2;
           // Glyphs of an in-flow atomic inline descendant can hang beyond the inline box: they are the descendant's, not the surface's corner.
-          if (noGlyphs && (py < rect.top || py >= rect.bottom) && difference(a.data, noGlyphs.data, index) >= 2 && difference(noGlyphs.data, c.data, index) < 2 && textBoxes.some((box) => px >= box.left && px < box.right && py >= box.top && py < box.bottom)) continue;
+          if (noGlyphs && (py < rect.top || py >= rect.bottom) && difference(a.data, noGlyphs.data, index) >= 2 && difference(noGlyphs.data, c.data, index) < 2 && textBoxes.some((box) =>
+            px + clip.width / a.width / 2 > box.left && px - clip.width / a.width / 2 < box.right &&
+            py + clip.height / a.height / 2 > box.top && py - clip.height / a.height / 2 < box.bottom,
+          )) continue;
           if (detached && noLines && difference(a.data, noLines.data, index) >= 2 && difference(noLines.data, c.data, index) < 2) continue;
           // A separate rounded badge or detached indicator is not paint from the surface.
           if (noBadges && difference(a.data, noBadges.data, index) >= 2 && badges.some((badge) => {

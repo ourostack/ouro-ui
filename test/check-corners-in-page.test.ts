@@ -687,7 +687,8 @@ it.each([
   if (!CSS.supports("corner-shape", "squircle")) return;
   const { root, code, fragments, long } = renderWrapped(theme, shape);
   expect(fragments.length).toBe(wrapShapes[shape].fragments);
-  expect(long.getBoundingClientRect().top).toBeLessThan(Math.min(...fragments.map((rect) => rect.top)));
+  const token = long.getBoundingClientRect();
+  expect(fragments.some((rect) => token.top < rect.top && rect.top < token.bottom && token.left < rect.right && rect.left < token.right)).toBe(true);
   const before = root.innerHTML;
   const sheets = [...document.adoptedStyleSheets];
   expect(await findSquirclePaint()).toEqual([]);
@@ -703,17 +704,24 @@ it.each([
   const { code, fragments, long } = renderWrapped(theme, shape);
   const first = fragments[0]!;
   const token = long.getBoundingClientRect();
-  expect(first.left).toBeGreaterThanOrEqual(token.left - 1);
-  expect(first.top).toBeLessThan(token.bottom);
-  code.insertAdjacentHTML("beforeend", `<i style="position:fixed;left:${first.left}px;top:${first.top}px;width:6px;height:6px;background:#f00"></i>`);
-  const bounds = code.getBoundingClientRect();
+  const left = Math.max(first.left, token.left);
+  const top = first.top - 4;
+  expect(token.top).toBeLessThan(top);
+  expect(token.left).toBeLessThanOrEqual(left);
+  expect(left + 6).toBeGreaterThan(token.left);
+  expect(left).toBeLessThan(first.left + 10);
+  code.insertAdjacentHTML("beforeend", `<i style="position:fixed;left:${left}px;top:${top}px;width:6px;height:6px;background:#f00"></i>`);
+  const painted = code.querySelector("i")!.getBoundingClientRect();
+  expect(painted.left).toBeGreaterThanOrEqual(token.left);
+  expect(painted.top).toBeGreaterThanOrEqual(token.top);
+  expect(painted.top).toBeLessThan(first.top);
   const issues = await findSquirclePaint();
   expect(issues.map((issue) => issue.element)).toEqual(["code.code-long"]);
   const [, issueX, issueY] = /\((-?\d+), (-?\d+)\)/.exec(issues[0]!.detail)!.map(Number) as [number, number, number];
-  expect(issueX).toBeGreaterThanOrEqual(Math.round(first.left - bounds.left) - 1);
-  expect(issueX).toBeLessThanOrEqual(Math.round(first.left - bounds.left) + 7);
-  expect(issueY).toBeGreaterThanOrEqual(Math.round(first.top - bounds.top) - 1);
-  expect(issueY).toBeLessThanOrEqual(Math.round(first.top - bounds.top) + 7);
+  expect(issueX).toBeGreaterThanOrEqual(Math.round(painted.left - first.left) - 1);
+  expect(issueX).toBeLessThanOrEqual(Math.round(painted.right - first.left) + 1);
+  expect(issueY).toBeGreaterThanOrEqual(Math.round(painted.top - first.top) - 1);
+  expect(issueY).toBeLessThanOrEqual(Math.round(painted.bottom - first.top) + 1);
 }, paintTimeout);
 
 it("still finds a transformed child's glyphs that stick out of wrapped code", async () => {
