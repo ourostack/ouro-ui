@@ -113,11 +113,11 @@ async function attempts(page, ids, { move = false } = {}) {
 }
 
 /**
- * Runs #steady's 300 ms linear transition of --t-c once, from 0% to 14%, and samples it each frame against its own clock:
- * the document timeline from the start time it first had. `watched` puts the probe's watch on it. `upset` does to it, on the
- * fifth frame, what a probe must never do: `slow` halves its rate, `pause` holds it three frames, `restart` and `rollback`
- * seek it to its start or 100 ms back, `cancel` cancels it. `jank` holds each frame that many more milliseconds and leaves
- * the transition alone.
+ * Runs #steady's 300 ms linear transition of --t-c once, from 0% to 14%, reading each frame the timeline's time, the value, and
+ * the transition's start time, rate and state. `watched` puts the probe's watch on it. `upset` does to it, at its first running
+ * frame, what a probe must never do: `slow` halves its rate, `pause` holds it three frames, `restart` and `rollback` seek it to
+ * its start or 100 ms back, `stretch` makes it 600 ms long with its start and rate as they were, `cancel` cancels it. `jank`
+ * holds each frame that many more milliseconds and leaves the transition alone.
  */
 async function steadyRun({ watched = false, upset, jank = 0 }) {
   const el = document.getElementById("steady");
@@ -129,68 +129,65 @@ async function steadyRun({ watched = false, upset, jank = 0 }) {
   if (watched) ouroFeel.watchMotion({ case: "steady" });
   el.classList.toggle("on");
   const animations = new Set();
-  const starts = new Set();
-  const rates = new Set();
-  let frames = 0;
-  let back = 0;
-  let last = -1;
-  let samples = 0;
-  let drift = 0;
-  let first;
-  while (frames < 120) {
+  const samples = [];
+  let endAt = null;
+  let upsetAt = 0;
+  for (let frames = 0; frames < 120; frames++) {
     await frame();
-    frames++;
     // The frame's own reading first, at the time the timeline gives the frame.
     const transition = el.getAnimations()[0];
     for (const animation of el.getAnimations()) animations.add(animation);
-    const value = Number.parseFloat(getComputedStyle(el).getPropertyValue("--t-c"));
-    if (value < last - 1e-6) back++;
-    last = value;
-    if (transition && transition.playState === "running" && transition.startTime !== null) {
-      starts.add(transition.startTime);
-      rates.add(transition.playbackRate);
-      first ??= transition.startTime;
-      const progress = Math.min(1, Math.max(0, (document.timeline.currentTime - first) / 300));
-      drift = Math.max(drift, Math.abs(value - 14 * progress));
-      samples++;
+    const running = transition?.playState === "running" && transition.startTime !== null;
+    samples.push({ t: document.timeline.currentTime, v: Number.parseFloat(getComputedStyle(el).getPropertyValue("--t-c")), s: transition?.startTime ?? null, r: transition?.playbackRate ?? null, running });
+    if (events.includes("transitionend") && !el.getAnimations().length) {
+      endAt = document.timeline.currentTime;
+      break;
     }
-    if (transition && frames === 5) {
+    if (events.includes("transitioncancel")) break;
+    if (upset && running && !upsetAt) {
+      upsetAt = samples.length;
       if (upset === "slow") transition.playbackRate = 0.5;
       else if (upset === "pause") transition.pause();
       else if (upset === "restart") transition.currentTime = 0;
       else if (upset === "rollback") transition.currentTime = Math.max(0, transition.currentTime - 100);
+      else if (upset === "stretch") transition.effect.updateTiming({ duration: 600 });
       else if (upset === "cancel") transition.cancel();
     }
-    if (transition && upset === "pause" && frames === 8) transition.play();
+    if (upset === "pause" && upsetAt && samples.length === upsetAt + 3) transition?.play();
     if (jank) {
       const until = performance.now() + jank;
       while (performance.now() < until) { /* busy */ }
     }
-    if (events.includes("transitionend") && !el.getAnimations().length) break;
   }
   const result = watched ? ouroFeel.stopMotion(true) : undefined;
   for (const type of types) el.removeEventListener(type, listen);
   // Back to the start, and every event of the way back dispatched, before the next run listens.
-  el.classList.toggle("on");
+  el.classList.remove("on");
   while (el.getAnimations().length) await frame();
   await frame();
   await frame();
-  return { events, animations: animations.size, frames, back, starts: starts.size, rates: [...rates], samples, drift: Math.round(drift * 1000) / 1000, verdicts: result?.customProperties.map(({ verdict }) => verdict) };
+  return { events, animations: animations.size, samples, endAt, verdicts: result?.customProperties.map(({ verdict }) => verdict) };
 }
 
 /**
- * Which part of the contract a run of steadyRun broke: its events, one animation, a value that never goes back, one start
- * time, a rate of 1, and, at every frame it ran, the value its own clock puts it at, within 0.05 of 14 percentage points.
+ * Which part of the contract a run of steadyRun broke, judged by the transition's own clock and never by how many frames it
+ * spans: its events; one animation; every reading a number; a value that never goes back; one start time and a rate of 1 while
+ * it runs; at least one running reading; each one within 0.05 of the 14 percentage points the timeline puts it at, from that
+ * start over 300 ms; and its end seen no sooner than 300 ms after that start.
  */
-function broken(run) {
+function broken({ events, animations, samples, endAt }) {
   const clauses = [];
-  if (JSON.stringify(run.events) !== JSON.stringify(["transitionrun", "transitionstart", "transitionend"])) clauses.push("events");
-  if (run.animations !== 1) clauses.push("animations");
-  if (run.back !== 0) clauses.push("back");
-  if (run.starts !== 1) clauses.push("start");
-  if (run.rates.some((rate) => rate !== 1)) clauses.push("rate");
-  if (run.samples < 5) clauses.push("samples");
-  if (run.drift > 0.05) clauses.push("pace");
+  const running = samples.filter((sample) => sample.running);
+  const start = running[0]?.s;
+  if (JSON.stringify(events) !== JSON.stringify(["transitionrun", "transitionstart", "transitionend"])) clauses.push("events");
+  if (animations !== 1) clauses.push("animations");
+  if (samples.some(({ t, v }) => !Number.isFinite(t) || !Number.isFinite(v))) clauses.push("value");
+  if (samples.some((sample, index) => index > 0 && sample.v < samples[index - 1].v - 1e-6)) clauses.push("back");
+  if (new Set(running.map(({ s }) => s)).size !== 1) clauses.push("start");
+  if (running.some(({ r }) => r !== 1)) clauses.push("rate");
+  if (!running.length) clauses.push("samples");
+  else if (running.some(({ t, v }) => !(Math.abs(v - 14 * Math.min(1, Math.max(0, (t - start) / 300))) <= 0.05))) clauses.push("pace");
+  if (!(endAt - start >= 300)) clauses.push("end");
   return clauses;
 }
 
@@ -328,27 +325,41 @@ describe("Feel motion's custom-property attribution", () => {
       // restart, slow or roll it back, which the transition's own clock shows whatever the runner's frames do.
       const unwatched = await page.evaluate(steadyRun, {});
       const watched = await page.evaluate(steadyRun, { watched: true });
-      t.diagnostic(`${engine}: ${JSON.stringify({ unwatched, watched })}`);
+      const summary = (run) => ({ events: run.events, animations: run.animations, frames: run.samples.length, broken: broken(run) });
+      t.diagnostic(`${engine}: ${JSON.stringify({ unwatched: summary(unwatched), watched: { ...summary(watched), verdicts: watched.verdicts } })}`);
       assert.deepEqual(broken(unwatched), [], `${engine} unwatched: ${JSON.stringify(unwatched)}`);
       assert.deepEqual(broken(watched), [], `${engine} watched: ${JSON.stringify(watched)}`);
       assert.deepEqual(watched.verdicts, ["allowed"], engine);
     });
   });
 
-  test("tells a transition slowed, paused, restarted, rolled back or cancelled from one whose frames only come later, in Chromium and WebKit", async (t) => {
+  test("judges a transition's run by its clock alone: sparse readings on pace pass, and a value off pace with its start and rate unchanged, a reading that is no number, or an end before its time fail", () => {
+    const run = (samples, endAt = 320) => ({ events: ["transitionrun", "transitionstart", "transitionend"], animations: 1, samples, endAt });
+    const at = (t, v, running = true) => ({ t, v, s: 1000, r: 1, running });
+    // Three readings, 140 ms apart and more, each where the timeline puts it.
+    assert.deepEqual(broken(run([at(1000, 0), at(1140, 14 * 140 / 300), at(1290, 14 * 290 / 300), at(1320, 14, false)], 1320)), []);
+    assert.deepEqual(broken(run([at(1000, 0), at(1150, 6), at(1320, 14, false)], 1320)), ["pace"]);
+    assert.deepEqual(broken(run([at(1000, 0), at(1150, 7.04), at(1320, 14, false)], 1320)), []);
+    assert.deepEqual(broken(run([at(1000, 0), at(1150, 7.06), at(1320, 14, false)], 1320)), ["pace"]);
+    assert.deepEqual(broken(run([at(1000, 0), at(1150, Number.NaN), at(1320, 14, false)], 1320)), ["value", "pace"]);
+    assert.deepEqual(broken(run([at(1000, 0), at(1150, 7), at(1320, 14, false)], 1250)), ["end"]);
+    assert.deepEqual(broken(run([at(1000, 0), at(1150, 7), at(1320, 14, false)], null)), ["end"]);
+  });
+
+  test("tells a transition slowed, paused, restarted, rolled back, stretched or cancelled from one whose frames only come later, in Chromium and WebKit", async (t) => {
     await inEngines(t, async (page, log, engine) => {
       const plain = await page.evaluate(steadyRun, {});
       assert.deepEqual(broken(plain), [], `${engine} plain: ${JSON.stringify(plain)}`);
-      for (const [upset, clause] of [["slow", "rate"], ["pause", "start"], ["restart", "start"], ["rollback", "back"], ["cancel", "events"]]) {
+      for (const [upset, clause] of [["slow", "rate"], ["pause", "start"], ["restart", "start"], ["rollback", "back"], ["stretch", "pace"], ["cancel", "events"]]) {
         const run = await page.evaluate(steadyRun, { upset });
-        t.diagnostic(`${engine} ${upset}: ${JSON.stringify(run)}`);
+        t.diagnostic(`${engine} ${upset}: ${JSON.stringify(broken(run))} over ${run.samples.length} frames`);
         assert.ok(broken(run).includes(clause), `${engine} ${upset}: ${JSON.stringify(broken(run))} ${JSON.stringify(run)}`);
+        if (upset === "stretch") assert.ok(!broken(run).includes("start") && !broken(run).includes("rate"), `${engine} stretch: ${JSON.stringify(broken(run))}`);
       }
-      // Frames held 25 ms longer leave the transition's own time alone, though they change how many frames it spans.
+      // Frames held 25 ms longer leave the transition's own time alone, however many frames it then spans.
       const late = await page.evaluate(steadyRun, { jank: 25 });
-      t.diagnostic(`${engine} jank: ${JSON.stringify(late)}`);
+      t.diagnostic(`${engine}: ${plain.samples.length} frames plain, ${late.samples.length} held 25 ms longer`);
       assert.deepEqual(broken(late), [], `${engine} jank: ${JSON.stringify(late)}`);
-      assert.ok(Math.abs(late.frames - plain.frames) > 2, `${engine}: ${plain.frames} and ${late.frames} frames`);
     });
   });
 
