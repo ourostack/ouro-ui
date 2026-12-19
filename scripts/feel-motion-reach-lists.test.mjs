@@ -144,6 +144,18 @@ test("the motion sweep visits a component's part only a key shows, though the pa
   }
 });
 
+test("the motion sweep lists as incomplete a catalogue only a key shows, which it does not visit, and credits none of it", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["KeyShownCatalogue"]);
+  for (const motion of ["normal", "reduced"]) {
+    const page = attempt("KeyShownCatalogue", "exercise", motion);
+    // Space on Scroll shows 14 options, gone again once focus leaves Scroll: none is counted, and one entry says why.
+    assert.deepEqual(Object.keys(page.controls).filter((name) => name.includes("[keycat:option]")), [], JSON.stringify(page.controls));
+    const listed = page.incomplete.filter((entry) => entry.includes("[keycat:option]"));
+    assert.equal(listed.length, 1, `${JSON.stringify(page.incomplete)}\n${run.output}`);
+    assert.match(listed[0], /: one of 14 alike controls Space on \S*\[keycat:scroll\]\S* showed, a catalogue only a key shows, so none of them was visited$/);
+  }
+});
+
 test("the motion sweep goes back to what a key showed through a key that opens nothing, not one whose popup covers it", { timeout: 300_000 }, async () => {
   const { run, attempt } = await sweep(["KeyShownUnderMenu"]);
   for (const motion of ["normal", "reduced"]) {
