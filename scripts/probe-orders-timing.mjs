@@ -62,7 +62,7 @@ async function run(traced) {
     await cdp.send("Profiler.start");
     profileAt = await page.evaluate(() => performance.now());
   }
-  if (traced) await browser.startTracing(page, { categories: ["benchmark", "cc", "viz", "devtools.timeline", "blink.user_timing", "latency", "toplevel"] });
+  if (traced) await browser.startTracing(page, { categories: ["benchmark", "cc", "viz", "devtools.timeline", "blink.user_timing", "latency", "toplevel", "disabled-by-default-v8.cpu_profiler"] });
   const orders = page.locator("[data-composition='encounter']").getByRole("button", { name: "Orders", exact: true });
   const presses = [];
   for (let i = 1; i <= PRESSES; i++) {
@@ -91,9 +91,10 @@ async function run(traced) {
   let trace = null;
   let profile = null;
   if (!traced) { const r = await cdp.send("Profiler.stop"); profile = { profileAt, ...r.profile }; }
+  const pageClock = traced ? await page.evaluate(() => ({ t0: window.__t0, menuAt: window.__menuAt })) : null;
   if (traced) trace = JSON.parse((await browser.stopTracing()).toString());
   await browser.close();
-  return { presses, trace, profile };
+  return { presses, trace, profile, pageClock };
 }
 
 const round = (p) => ({ ...p, timing: p.timing && { ...p.timing, dur: p.timing.dur, processingStart: ms(p.timing.processingStart), processingEnd: ms(p.timing.processingEnd) }, menuInsertedAt: p.menuInsertedAt == null ? null : ms(p.menuInsertedAt), raf: p.raf.map((c) => ({ ...c, reg: ms(c.reg), s: ms(c.s), d: ms(c.d) })), frames: [], loaf: p.loaf.map((e) => ({ ...e, start: ms(e.start), dur: ms(e.dur), renderStart: ms(e.renderStart), styleAndLayoutStart: ms(e.styleAndLayoutStart), first: e.first == null ? null : ms(e.first), scripts: e.scripts.map((s) => ({ ...s, s: ms(s.s), d: ms(s.d) })) })) });
@@ -121,6 +122,9 @@ for (let i = 1; i <= PRESSES; i++) {
   perPress.push({ press: i, menuInsertedAtMs: menuTs[i] == null ? null : ms((menuTs[i] - lo) / 1000), events: inWin.map((e) => ({ ...e, ts: ms((e.ts - lo) / 1000), dur: e.dur == null ? undefined : ms(e.dur / 1000) })) });
 }
 
+const cpuKeep = new Set([...keep, "Profile", "ProfileChunk", "TracingStartedInBrowser"]);
+const cpuEvents = events.filter((e) => cpuKeep.has(e.name) || /^(click|menu-inserted)-\d+$/.test(e.name)).filter((e) => e.name !== "RunTask" || e.dur >= 1000);
+writeFileSync("orders-trace-cpu.json", JSON.stringify({ pageClock: tr.pageClock, events: cpuEvents }));
 const out = { plain: plain.presses.map(round), traced: tr.presses.map(round), traceNameCounts: nameCounts, tracePerPress: perPress, markCounts: { clicks: Object.keys(clickTs).length, menus: Object.keys(menuTs).length } };
 writeFileSync("orders-timing.json", JSON.stringify(out));
 writeFileSync("orders-trace.json", JSON.stringify(perPress));

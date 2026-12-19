@@ -59,11 +59,12 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: orders-raf-${{ matrix.copy }}
+          name: orders-cpu-${{ matrix.copy }}
           path: |
             orders-timing.json
             orders-trace.json
             orders-profile.json
+            orders-trace-cpu.json
             site/dist/assets/*.map
           if-no-files-found: ignore
           retention-days: 7
