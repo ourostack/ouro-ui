@@ -1260,7 +1260,11 @@ for (const engine of engines) {
                     if ((target.haspopup || state.haspopup) && expandedBefore !== "true" && state.expanded === "true" && revealed.filter((item) => !rested.has(item.target)).length === 0) {
                       attempt.incomplete.push(`${target.target}: opened its popup, which showed no control`);
                     }
-                    const moved = hovered.find((item) => item.target === target.target)?.moved;
+                    // Where the trigger was when what it revealed was named: as its hovers left it, or, when it moved only after
+                    // them (a notice above it gone as it was pressed), as a look after its presses found it.
+                    const moved = [hovered, between, pressedAwayTargets, after]
+                      .flatMap((looked) => looked.filter((item) => item.target === target.target && item.moved !== undefined).map((item) => item.moved!))
+                      .find((path) => revealed.some((item) => item.target.startsWith(`${path}⇢`)));
                     const opener: Step = { target: target.target };
                     if (moved) opener.shifted = { path: moved, revealed: new Set(revealed.map((item) => item.target).filter((name) => name.startsWith(`${moved}⇢`))) };
                     if (state.selected === null) {
