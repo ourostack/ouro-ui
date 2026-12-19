@@ -545,7 +545,14 @@ if [ "$variant" = upgrade ]; then
   # brings button and sheet), the v0.1.0 test setup, and a test and Vitest project of its own.
   # <base> is the layout's folder (src or app).
   v010_app() {
-    add_retrying_raw_fetch "${shadcn[2]}" "ourostack/ouro-ui/dialog#v0.1.0"
+    local upgrade_git started=$SECONDS
+    upgrade_git=$(command -v git)
+    echo "Starting $1/ v0.1.0 add"
+    if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then echo "### $1/ v0.1.0 add" >> "$GITHUB_STEP_SUMMARY"; fi
+    # Bound only the public ref lookup. A nonzero exit still selects shadcn's own fallback.
+    PATH="$root/scripts/upgrade-git:$PATH" OURO_UPGRADE_GIT="$upgrade_git" \
+      add_retrying_raw_fetch "${shadcn[2]}" "ourostack/ouro-ui/dialog#v0.1.0"
+    echo "Finished $1/ v0.1.0 add in $((SECONDS - started))s"
     cp -R "$root/test/install-fixture-tests/." .
     cp -R "$root/test/install-fixture-upgrade/." .
     if [ "$1" = app ]; then to_app_layout; fi
