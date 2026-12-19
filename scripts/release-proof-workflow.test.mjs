@@ -42,7 +42,8 @@ const run = (f, script, env, bins = []) => {
   const genv = join(f.dir, "env.txt");
   writeFileSync(output, "");
   writeFileSync(genv, "");
-  const result = spawnSync("bash", ["-e", "-o", "pipefail", "-c", script], {
+  // As GitHub runs a step with no shell named: bash -e, without pipefail.
+  const result = spawnSync("bash", ["--noprofile", "--norc", "-e", "-c", script], {
     cwd: f.work,
     encoding: "utf8",
     env: sandboxEnv({ ...identity, RUNNER_TEMP: scratchDir("ouro-release-proof-temp-"), GITHUB_OUTPUT: output, GITHUB_ENV: genv, GITHUB_STEP_SUMMARY: join(f.dir, "summary.md"), ...env }, bins),
@@ -248,15 +249,51 @@ test("the proven job deletes the candidate only while it still names the candida
   assert.equal(named(f, `refs/heads/${CANDIDATE}`), f.main);
 });
 
-/** The check step's lines that judge main's install-github, run with that job's conclusion in a checkout of `f`'s main. */
-function judge(f, conclusion) {
+/** main's install-github log as GitHub serves it, for the pin v1.0.0: its type check failed with `errors`, or it stopped earlier. */
+const mainLog = ({ errors = [ERROR], setup = false } = {}) =>
+  [
+    '##[group]Run scripts/install-test.sh github "$RUNNER_TEMP/app"',
+    "##[endgroup]",
+    ...(setup ? [] : ["##[group]Every component in v1.0.0 from GitHub at that tag", "##[endgroup]", "##[group]Type check, build and v1.0.0's runtime checks", ...errors.map((line) => `##[error]${line}`)]),
+    "##[error]Process completed with exit code 1.",
+    "Post job cleanup.",
+  ]
+    .map((line) => `2026-12-19T17:54:29.8293955Z ${line}`)
+    .join("\n");
+
+/** A gh that answers the check step's reads of main's run 7 from `answers`, as GitHub would after its --jq. */
+function mainRunGh(f, answers = {}) {
+  const bin = scratchDir("ouro-release-main-gh-");
+  const a = { own: "7", conclusion: "failure", run: `${f.main}\tmain\tpush\t1`, install: '99\tfailure\tRun scripts/install-test.sh github "$RUNNER_TEMP/app"', log: mainLog(), ...answers };
+  for (const [name, text] of Object.entries(a)) writeFileSync(join(bin, name), text);
+  writeFileSync(
+    join(bin, "gh"),
+    `#!/usr/bin/env bash
+printf '%s\\n' "$*" >> "${join(bin, "calls")}"
+case "$*" in
+  "run list --workflow ci.yml"*) cat "${join(bin, "own")}" ;;
+  "run list"*) ;;
+  *"/actions/runs/7/jobs?"*) printf 'install-github\\t%s\\n' "$(cat "${join(bin, "conclusion")}")" ;;
+  *"/actions/runs/7/attempts/"*) cat "${join(bin, "install")}" ;;
+  *"/actions/runs/7 "*) [ "${a.run}" != fail ] && printf '%s\\n' "$(cat "${join(bin, "run")}")" ;;
+  *"/actions/jobs/99/logs"*) cat "${join(bin, "log")}" ;;
+  *) exit 64 ;;
+esac
+`,
+  );
+  chmodSync(join(bin, "gh"), 0o755);
+  return bin;
+}
+
+/** The check step's lines that judge main's own run and its install-github, from `answers`, in a checkout of `f`'s main. */
+function judge(f, conclusion, answers = {}) {
   const runText = stepRun("release", "Check the version, the tag and main's CI");
-  const start = runText.indexOf("  github=$(awk");
-  const end = runText.indexOf("\n  fi\n", start);
+  const start = runText.indexOf("own=$(gh run list");
+  const end = runText.indexOf("\nfi\n", start);
   assert.ok(start !== -1 && end > start, "the check step judges install-github");
   write(f.work, "scripts/latest-release.mjs", 'console.log("v1.0.0");\n');
-  const body = runText.slice(start, end + "\n  fi".length).split("\n").map((line) => line.slice(2)).join("\n");
-  return run(f, `git checkout -q ${f.main} -- .github scripts/release-proof.mjs\njobs=$(printf 'install-github\\t%s\\n' "$CONCLUSION")\n${body}\necho judged`, { CONCLUSION: conclusion, TAG: "v9.9.9", own: "7", sha: f.main });
+  const body = runText.slice(start, end + "\nfi".length);
+  return run(f, `git checkout -q ${f.main} -- .github scripts/release-proof.mjs\n${body}\necho judged`, { TAG: "v9.9.9", sha: f.main, GITHUB_REPOSITORY: "ourostack/ouro-ui" }, [mainRunGh(f, { conclusion, ...answers })]);
 }
 
 test("a failed install-github sends the release on to prove itself only for the recorded pin and commit, and anything but success otherwise stops it", () => {
@@ -286,6 +323,35 @@ test("a failed install-github sends the release on to prove itself only for the 
     assert.match(stopped.stdout, /install-github is 'failure'/);
     assert.equal(stopped.env, "");
   }
+});
+
+test("main's own run on this commit must exist, and its failure must be the recorded one: in its install, at the pin's type check, with exactly those errors", () => {
+  const f = fixture();
+  const none = judge(f, "success", { own: "" });
+  assert.notEqual(none.status, 0);
+  assert.match(none.stdout, /main has no CI run of its own on \w{40}/);
+  const cases = [
+    [{ run: "fail" }, /the run could not be read/],
+    [{ run: `${"a".repeat(40)}\tmain\tpush\t1` }, /the run is not main's own on this commit/],
+    [{ run: `${f.main}\tfeature\tpush\t1` }, /the run is not main's own on this commit/],
+    [{ run: `${f.main}\tmain\tpull_request\t1` }, /the run is not main's own on this commit/],
+    [{ install: "" }, /attempt 1 does not have exactly one install-github job/],
+    [{ install: '99\tfailure\tRun scripts/install-test.sh github "$RUNNER_TEMP/app"\n98\tfailure\tRun scripts/install-test.sh github "$RUNNER_TEMP/app"' }, /does not have exactly one install-github job/],
+    [{ install: "99\tfailure\tRun actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" }, /with the failed steps 'Run actions\/checkout[^']*', not in its install alone/],
+    [{ install: '99\tfailure\tRun pnpm/action-setup@73e4|Run scripts/install-test.sh github "$RUNNER_TEMP/app"' }, /not in its install alone/],
+    [{ log: mainLog({ setup: true }) }, /its log does not show it: release-proof: main's install-github never added v1\.0\.0's components/],
+    [{ log: mainLog({ errors: ["src/x.tsx(1,1): error TS2304: Cannot find name 'y'."] }) }, /its log does not show it: [^\n]*showed the type errors/],
+  ];
+  for (const [answers, problem] of cases) {
+    const stopped = judge(f, "failure", answers);
+    assert.notEqual(stopped.status, 0, JSON.stringify(answers));
+    assert.match(stopped.stdout, problem, JSON.stringify(answers));
+    assert.match(stopped.stdout, /so it is not the incompatibility \.github\/release-pin-incompatibility\.json records/);
+    assert.equal(stopped.env + stopped.output, "", JSON.stringify(answers));
+  }
+  // The attempt it reads is the run's own, not the first.
+  const second = judge(f, "failure", { run: `${f.main}\tmain\tworkflow_dispatch\t2` });
+  assert.match(second.stdout, /judged/, second.stdout + second.stderr);
 });
 
 test("the tag step tags after a recorded incompatibility only the release commit the proven job cleared", () => {
@@ -392,6 +458,24 @@ test("after a failed or cancelled proof, the proven job deletes the release bran
   assert.match(unknown.stdout, /Could not check the release for v9\.9\.9: HTTP 502/);
   assert.equal(named(h, "refs/tags/v9.9.9"), h.release);
 
+  // Neither ref there, read for certain: nothing to do, and the cleanup passes.
+  const m = fixture();
+  git(m.work, "push", "-q", "origin", ":refs/heads/release/v9.9.9");
+  const gone = run(m, cleanUp, { TAG: "v9.9.9", BRANCH: "release/v9.9.9", RELEASE_SHA: m.release, BRANCH_OWNED: "true", TAG_PUSHED: "true" }, [fakeGh("release not found", 1)]);
+  assert.equal(gone.status, 0, gone.stdout + gone.stderr);
+  // origin cannot be read: under the workflow's shell that is never taken for no ref. The cleanup fails, deleting nothing,
+  // so the handoff (which waits for a cleanup that finished) does not start.
+  const n = fixture();
+  git(n.work, "push", "-q", "--force", "origin", `${n.release}:refs/tags/v9.9.9`);
+  git(n.work, "remote", "set-url", "origin", pathToFileURL(join(n.dir, "missing.git")).href);
+  const unread = run(n, cleanUp, { TAG: "v9.9.9", BRANCH: "release/v9.9.9", RELEASE_SHA: n.release, BRANCH_OWNED: "true", TAG_PUSHED: "true" }, [fakeGh("release not found", 1)]);
+  assert.notEqual(unread.status, 0);
+  assert.match(unread.stdout, /Could not read release\/v9\.9\.9, so it is left/);
+  assert.match(unread.stdout, /Could not read v9\.9\.9, so it is left/);
+  assert.equal(named(n, "refs/heads/release/v9.9.9"), n.release);
+  assert.equal(named(n, "refs/tags/v9.9.9"), n.release);
+  assert.match(release, /^ {6}cleaned: \$\{\{ steps\.drop-candidate\.outcome == 'success' && steps\.cleanup\.outcome == 'success' \}\}$/m);
+
   // A failure before this run made them: a branch and a tag on the release commit that this run did not create stay.
   const k = fixture();
   const before = at(k, { branch: k.release, tag: k.release, owned: "", pushed: "" });
@@ -433,24 +517,41 @@ test("publication ends with the release: the branch goes in a step of its own, o
   for (const id of ["pages", "docs-pin", "attest"]) assert.equal(starts(id, failedAfter), true, id);
 });
 
-test("finish tells a release whose cleanup did not finish from one whose Pages did not follow", () => {
+test("finish reports only what this run did: Pages for its own release, its cleanup, or a tag it created and did not release", () => {
   const f = fixture();
   const report = stepRun("finish", "Report a release main and Pages did not follow");
-  const bin = scratchDir("ouro-release-finish-gh-");
-  writeFileSync(join(bin, "gh"), `#!/usr/bin/env bash\nprintf '%s\\n' "$*" >> "${join(bin, "calls.log")}"\n`);
-  chmodSync(join(bin, "gh"), 0o755);
-  const finish = (env) => {
+  const finish = (env, tag = { out: "{}", status: 0 }) => {
+    const bin = scratchDir("ouro-release-finish-gh-");
+    writeFileSync(join(bin, "gh"), `#!/usr/bin/env bash\nprintf '%s\\n' "$*" >> "${join(bin, "calls.log")}"\ncase "$*" in "api repos/"*"/git/ref/tags/"*) printf '%s' '${tag.out}'; exit ${tag.status} ;; esac\n`);
+    chmodSync(join(bin, "gh"), 0o755);
     writeFileSync(join(bin, "calls.log"), "");
-    const result = run(f, report, { TAG: "v9.9.9", GITHUB_SERVER_URL: "https://github.com", GITHUB_REPOSITORY: "ourostack/ouro-ui", GITHUB_RUN_ID: "7", RESULTS: "r", ...env }, [bin]);
+    const result = run(f, report, { TAG: "v9.9.9", GITHUB_SERVER_URL: "https://github.com", GITHUB_REPOSITORY: "ourostack/ouro-ui", GITHUB_RUN_ID: "7", RESULTS: "r", PUBLISHED: "false", TAG_PUSHED: "false", PAGES: "skipped", ...env }, [bin]);
     return { ...result, calls: readFileSync(join(bin, "calls.log"), "utf8") };
   };
-  const cleanup = finish({ PUBLISHED: "true", PAGES: "success" });
-  assert.notEqual(cleanup.status, 0);
-  assert.match(cleanup.calls, /issue create --title Release v9\.9\.9: published, but its cleanup did not finish/);
-  for (const env of [{ PUBLISHED: "true", PAGES: "failure" }, { PUBLISHED: "false", PAGES: "skipped" }]) {
-    const pages = finish(env);
-    assert.match(pages.calls, /issue create --title Release v9\.9\.9: main or Pages did not follow/, JSON.stringify(env));
+  const issue = (result, title) => {
+    assert.notEqual(result.status, 0, title);
+    assert.match(result.calls, new RegExp(`issue create --title Release v9\\.9\\.9: ${title}`));
+  };
+  issue(finish({ PUBLISHED: "true", PAGES: "success" }), "published, but its cleanup did not finish");
+  issue(finish({ PUBLISHED: "true", PAGES: "failure" }), "main or Pages did not follow");
+  issue(finish({ TAG_PUSHED: "true" }), "tagged by this run, but not released");
+  issue(finish({ TAG_PUSHED: "true" }, { out: "HTTP 502: Bad Gateway", status: 1 }), "tagged by this run, and its state cannot be read");
+  const deleted = finish({ TAG_PUSHED: "true" }, { out: "gh: Not Found (HTTP 404)", status: 1 });
+  assert.equal(deleted.status, 0, deleted.stdout);
+  assert.doesNotMatch(deleted.calls, /issue create/);
+  // A tag already there before this run (an orphan the check refused, or one its own creation collided with) is not this
+  // run's: whether or not a tag exists, finish says nothing about Pages and opens no issue.
+  for (const tag of [{ out: "{}", status: 0 }, { out: "HTTP 502", status: 1 }]) {
+    const theirs = finish({}, tag);
+    assert.equal(theirs.status, 0, theirs.stdout);
+    assert.equal(theirs.calls, "", "it does not even read the tag");
+    assert.match(theirs.stdout, /This run published nothing and created no tag/);
   }
+  // Both paths reach finish: the orphan stops the check before `new` is set, and the collision fails the tag step.
+  const out = (result, outputs) => ({ result, outputs });
+  assert.equal(starts("finish", { release: out("failure", { new: "" }), prove: out("skipped"), proven: out("skipped"), pages: out("skipped") }), true, "an orphan tag");
+  assert.equal(starts("finish", { release: out("failure", { new: "true", published: "false", tag_pushed: "" }), prove: out("skipped"), proven: out("skipped"), pages: out("skipped") }), true, "a colliding tag");
+  assert.match(release, /^ {6}TAG_PUSHED: \$\{\{ needs\.release\.outputs\.tag_pushed == 'true' \|\| needs\.proven\.outputs\.tag_pushed == 'true' \}\}$/m);
 });
 
 test("the handoff starts Release auto only after a verified newer commit superseded this one and cleanup finished", () => {
@@ -564,13 +665,13 @@ test("each release job's step conditions name only that job's own steps", () => 
 test("the release job's proof says install-github failed on the recorded pin, not that main's runs passed it", () => {
   const f = fixture();
   const runText = stepRun("release", "Check the version, the tag and main's CI");
-  const start = runText.indexOf("  github=$(awk");
+  const start = runText.indexOf("own=$(gh run list");
   const end = runText.indexOf('} > "$RUNNER_TEMP/proof.md"', start);
   assert.ok(start !== -1 && end > start, "the check step judges install-github and writes the proof");
   write(f.work, "scripts/latest-release.mjs", 'console.log("v1.0.0");\n');
   const temp = scratchDir("ouro-release-proof-md-");
-  const script = `git checkout -q ${f.main} -- .github scripts/release-proof.mjs\njobs=$(printf 'install-github\\tfailure\\n')\nruns=" 11 12"\nif true; then\n${runText.slice(start, end)}} > "$RUNNER_TEMP/proof.md"`;
-  const result = run(f, script, { TAG: "v9.9.9", own: "7", sha: f.main, RUNNER_TEMP: temp, GITHUB_SERVER_URL: "https://github.com", GITHUB_REPOSITORY: "ourostack/ouro-ui" }, [fakeGh("")]);
+  const script = `git checkout -q ${f.main} -- .github scripts/release-proof.mjs\nruns=" 11 12"\n${runText.slice(start, end)}} > "$RUNNER_TEMP/proof.md"`;
+  const result = run(f, script, { TAG: "v9.9.9", sha: f.main, RUNNER_TEMP: temp, GITHUB_SERVER_URL: "https://github.com", GITHUB_REPOSITORY: "ourostack/ouro-ui" }, [mainRunGh(f)]);
   assert.equal(result.status, 0, result.stdout + result.stderr);
   const proof = readFileSync(join(temp, "proof.md"), "utf8");
   assert.match(proof, /install-github failed on `v1\.0\.0` in main's own run https:\/\/github\.com\/ourostack\/ouro-ui\/actions\/runs\/7, an incompatibility/);

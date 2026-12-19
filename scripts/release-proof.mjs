@@ -9,6 +9,9 @@
 //   node scripts/release-proof.mjs incident <file> <pin> <pin-sha>      the record applies to this pin, or exit 1
 //   node scripts/release-proof.mjs check <evidence> <file> <pin> <pin-sha> <candidate-ref> <candidate-sha>
 //                                                                        both installs show what the record needs, or exit 1
+//   node scripts/release-proof.mjs diagnostic <log> <file> <pin>         main's failed install-github, read from its job's
+//                                                                        log, failed at the pin's type check exactly as
+//                                                                        recorded, or exit 1
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -126,6 +129,39 @@ export function proofProblems({ incident, pin, pinSha, candidateSha, readPin, re
   return problems;
 }
 
+/** A job log's line without the timestamp GitHub puts before it. */
+const unstamped = (line) => line.replace(/\r$/, "").replace(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z ?/, "");
+
+/**
+ * What is wrong with main's failed install-github, read from its job's log: install-test.sh's step ran once, added the
+ * pin's components, reached the pin's type check, and the step ended there with TypeScript's diagnostics (exit 1 or 2),
+ * showing exactly the recorded type errors. A failure anywhere else (the runner's setup, a dependency, the add, the build
+ * or the runtime checks) or with other errors is not the recorded incompatibility. GitHub writes each error on a line of
+ * its own after `##[error]`, and post-job cleanup after the step's end.
+ */
+export function diagnosticProblems(log, incident, pin) {
+  const lines = log.split("\n").map(unstamped);
+  const at = (text) => lines.flatMap((line, index) => (line === text ? [index] : []));
+  const step = at('##[group]Run scripts/install-test.sh github "$RUNNER_TEMP/app"');
+  const added = at(`##[group]Every component in ${pin} from GitHub at that tag`);
+  const checks = at(`##[group]Type check, build and ${pin}'s runtime checks`);
+  if (step.length !== 1) return [`main's install-github log shows its install step ${step.length} times, not once`];
+  if (added.length !== 1 || added[0] < step[0]) return [`main's install-github never added ${pin}'s components`];
+  if (checks.length !== 1 || checks[0] < added[0]) return [`main's install-github never reached ${pin}'s type check`];
+  const groups = lines.slice(added[0] + 1, checks[0]).filter((line) => line.startsWith("##[group]"));
+  if (groups.length > 0) return [`main's install-github ran ${groups.join(", ")} between ${pin}'s add and its type check`];
+  const end = lines.findIndex((line, index) => index > checks[0] && /^##\[error\]Process completed with exit code \d+\.$/.test(line));
+  if (end === -1) return [`main's install-github log never says how its install step ended`];
+  const problems = [];
+  const exit = Number(/(\d+)\.$/.exec(lines[end])[1]);
+  if (exit !== 1 && exit !== 2) problems.push(`main's install step ended ${exit}, not with TypeScript's diagnostics (1 or 2)`);
+  const during = lines.slice(checks[0] + 1, end);
+  if (during.some((line) => line.startsWith("##[group]"))) problems.push(`main's install-github went past ${pin}'s type check`);
+  const seen = typeErrors(during.map((line) => line.replace(/^##\[error\]/, "")).join("\n"));
+  if (JSON.stringify([...seen].sort()) !== JSON.stringify([...incident.errors].sort())) problems.push(`main's install-github showed the type errors ${JSON.stringify(seen)}, not exactly ${JSON.stringify(incident.errors)}`);
+  return problems;
+}
+
 const reader = (dir) => (name) => (existsSync(join(dir, name)) ? readFileSync(join(dir, name), "utf8") : undefined);
 const registryAt = (sha) => JSON.parse(execFileSync("git", ["show", `${sha}:registry.json`], { encoding: "utf8", maxBuffer: MAX_BUFFER }));
 
@@ -152,7 +188,13 @@ function main([command, ...args]) {
     for (const problem of problems) process.stderr.write(`release-proof: ${problem}\n`);
     return problems.length === 0 ? 0 : 1;
   }
-  process.stderr.write("usage: release-proof.mjs incident <file> <pin> <pin-sha> | check <evidence> <file> <pin> <pin-sha> <candidate-ref> <candidate-sha>\n");
+  if (command === "diagnostic" && args.length === 3) {
+    const [log, file, pin] = args;
+    const problems = diagnosticProblems(readFileSync(log, "utf8"), JSON.parse(readFileSync(file, "utf8")), pin);
+    for (const problem of problems) process.stderr.write(`release-proof: ${problem}\n`);
+    return problems.length === 0 ? 0 : 1;
+  }
+  process.stderr.write("usage: release-proof.mjs incident <file> <pin> <pin-sha> | check <evidence> <file> <pin> <pin-sha> <candidate-ref> <candidate-sha> | diagnostic <log> <file> <pin>\n");
   return 2;
 }
 

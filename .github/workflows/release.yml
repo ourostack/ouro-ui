@@ -64,6 +64,8 @@ jobs:
       pin_sha: ${{ steps.check.outputs.pin_sha }}
       # Whether this run pushed the release branch itself (creation only), and the release commit it pushed (#6855).
       branch_owned: ${{ steps.push.outputs.owned }}
+      # Whether this job created the tag itself (scripts/push-new-ref.sh): finish reports only a tag this run made.
+      tag_pushed: ${{ steps.tag.outputs.pushed }}
       release_sha: ${{ steps.push.outputs.release_sha }}
       candidate: ${{ steps.candidate.outputs.candidate }}
       candidate_sha: ${{ steps.candidate.outputs.candidate_sha }}
@@ -83,7 +85,9 @@ jobs:
         name: Check the version, the tag and main's CI
         run: |
           [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::version must be x.y.z, without the v"; exit 1; }
-          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null; then
+          # A tag that cannot be read stops the run here, rather than read as no tag.
+          existing=$(git ls-remote --tags origin "refs/tags/$TAG") || { echo "::error::Could not read whether $TAG exists, so $TAG is not released."; exit 1; }
+          if [ -n "$existing" ]; then
             if out=$(gh release view "$TAG" --json tagName 2>&1); then
               echo "::notice::$TAG is already released. Nothing to do."
               # The finish job reads this: a rerun for a released version pushed no tag of its own.
@@ -148,8 +152,10 @@ jobs:
           fi
           # install-github, the install a user runs today (`shadcn add` at the newest release tag), runs only in main's
           # own CI run (a push, or a dispatch on main), and the rules cannot require it: the queue's
-          # run skips it. So when main has its own run on this commit, the newest must have passed it.
+          # run skips it. So main must have its own run on this commit, and the newest must have passed it (#6855). Release
+          # auto starts a release only once that run has finished, so only a dispatch by hand can find none.
           own=$(gh run list --workflow ci.yml --commit "$sha" --json databaseId,event,headBranch --jq '[.[] | select(.headBranch == "main" and (.event == "push" or .event == "workflow_dispatch"))][0].databaseId // empty')
+          [ -n "$own" ] || { echo "::error::main has no CI run of its own on $sha (a push, or a dispatch on main), so install-github, the install a user runs today, has not run on it: no release."; exit 1; }
           if [ -n "$own" ]; then
             jobs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$own/jobs?per_page=30" --paginate --jq '.jobs[] | [.name, .conclusion] | @tsv') || { echo "::error::Could not read the jobs of run $own."; exit 1; }
             github=$(awk -F '\t' '$1 == "install-github" { print $2; exit }' <<<"$jobs")
@@ -161,6 +167,24 @@ jobs:
               pin_sha=$(git ls-remote origin "refs/tags/$pinned^{}" "refs/tags/$pinned" | awk -v peeled="refs/tags/$pinned^{}" '$2 == peeled { p = $1 } { a = $1 } END { print (p != "" ? p : a) }')
               node scripts/release-proof.mjs incident .github/release-pin-incompatibility.json "$pinned" "$pin_sha" ||
                 { echo "::error::install-github is 'failure' in main's own CI run $own ($sha), not success: the install a user runs today must pass before a release."; exit 1; }
+              # And it must be that failure itself: the run is main's own on this commit, and in the attempt its jobs were
+              # read from, install-github's only failed step is the install, whose log shows the pin's type check failing
+              # with exactly the recorded errors. A failure of the runner's setup, or anywhere else, is not it, whatever a
+              # later install shows.
+              not_it() { echo "::error::install-github failed in main's own CI run $own ($sha), but $1, so it is not the incompatibility .github/release-pin-incompatibility.json records: the install a user runs today must pass before a release."; exit 1; }
+              run_info=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$own" --jq '[.head_sha, .head_branch, .event, (.run_attempt | tostring)] | @tsv') || not_it "the run could not be read"
+              IFS=$'\t' read -r run_sha run_branch run_event attempt <<<"$run_info"
+              [ "$run_sha" = "$sha" ] && [ "$run_branch" = main ] && [[ "$run_event" =~ ^(push|workflow_dispatch)$ ]] && [[ "$attempt" =~ ^[1-9][0-9]*$ ]] ||
+                not_it "the run is not main's own on this commit ($run_sha, $run_branch, $run_event, attempt $attempt)"
+              install=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$own/attempts/$attempt/jobs?per_page=100" --paginate --jq '.jobs[] | select(.name == "install-github") | [(.id | tostring), .conclusion, ([.steps[] | select(.conclusion == "failure") | .name] | join("|"))] | @tsv') ||
+                not_it "the jobs of its attempt $attempt could not be read"
+              [ "$(grep -c . <<<"$install")" = 1 ] || not_it "attempt $attempt does not have exactly one install-github job"
+              IFS=$'\t' read -r install_job install_conclusion install_failed <<<"$install"
+              [ "$install_conclusion" = failure ] && [ "$install_failed" = 'Run scripts/install-test.sh github "$RUNNER_TEMP/app"' ] ||
+                not_it "in attempt $attempt it ended '$install_conclusion' with the failed steps '$install_failed', not in its install alone"
+              gh api "repos/$GITHUB_REPOSITORY/actions/jobs/$install_job/logs" > "$RUNNER_TEMP/install-github.log" || not_it "its log could not be read"
+              problems=$(node scripts/release-proof.mjs diagnostic "$RUNNER_TEMP/install-github.log" .github/release-pin-incompatibility.json "$pinned" 2>&1) ||
+                not_it "its log does not show it: $(tr '\n' ' ' <<<"$problems")"
               PINNED_RED=$pinned PINNED_RUN=$own
               echo "::warning title=install-github failed::install-github failed on $pinned in main's own CI run $own ($sha), an incompatibility .github/release-pin-incompatibility.json records. $TAG is published only if $pinned shows exactly that again and $TAG passes the install from GitHub, in an isolated job."
               { echo "PINNED_RED=$PINNED_RED"; echo "PINNED_RUN=$PINNED_RUN"; } >> "$GITHUB_ENV"
@@ -396,10 +420,19 @@ jobs:
           # Only the refs this run made (BRANCH_OWNED, TAG_PUSHED), each deleted under a lease on the release commit it
           # pushed: a branch or tag that moved, or that another run or a person made (on this commit too), is left where
           # it is, and the step fails. A tag whose release exists stays (#6855).
+          # GitHub runs this with bash -e and no pipefail, so each read is its own command: a read that fails is never
+          # taken for a ref that is not there.
           status=0
           if [ "${BRANCH_OWNED:-}" = true ]; then
-            branch=$(git ls-remote origin "refs/heads/$BRANCH" | awk '{ print $1 }')
-            if [ "$branch" = "$RELEASE_SHA" ]; then
+            if ! heads=$(git ls-remote origin "refs/heads/$BRANCH"); then
+              echo "::error::Could not read $BRANCH, so it is left."
+              status=1
+              heads=unread
+            fi
+            branch=$(awk '{ print $1 }' <<<"$heads")
+            if [ "$heads" = unread ]; then
+              :
+            elif [ "$branch" = "$RELEASE_SHA" ]; then
               git push --force-with-lease="refs/heads/$BRANCH:$RELEASE_SHA" origin ":refs/heads/$BRANCH" || { echo "::error::$BRANCH moved while it was deleted, so it is left."; status=1; }
             elif [ -n "$branch" ]; then
               echo "::error::$BRANCH names $branch, not the release commit $RELEASE_SHA, so it is left."
@@ -407,8 +440,15 @@ jobs:
             fi
           fi
           if [ "${TAG_PUSHED:-}" = true ]; then
-            tag=$(git ls-remote origin "refs/tags/$TAG" | awk '{ print $1 }')
-            if [ -n "$tag" ] && [ "$tag" != "$RELEASE_SHA" ]; then
+            if ! tags=$(git ls-remote origin "refs/tags/$TAG"); then
+              echo "::error::Could not read $TAG, so it is left."
+              status=1
+              tags=unread
+            fi
+            tag=$(awk '{ print $1 }' <<<"$tags")
+            if [ "$tags" = unread ]; then
+              :
+            elif [ -n "$tag" ] && [ "$tag" != "$RELEASE_SHA" ]; then
               echo "::error::$TAG names $tag, not the release commit $RELEASE_SHA, so it is left."
               status=1
             elif [ -n "$tag" ] && ! out=$(gh release view "$TAG" --json tagName 2>&1); then
@@ -487,6 +527,7 @@ jobs:
       # handoff job starts Release auto again (#6855).
       superseded: ${{ steps.proof.outputs.superseded }}
       cleaned: ${{ steps.drop-candidate.outcome == 'success' && steps.cleanup.outcome == 'success' }}
+      tag_pushed: ${{ steps.tag.outputs.pushed }}
     env:
       GH_TOKEN: ${{ github.token }}
       VERSION: ${{ inputs.version }}
@@ -702,6 +743,7 @@ jobs:
       TAG: v${{ inputs.version }}
       RESULTS: "release: ${{ needs.release.result }}, proven: ${{ needs.proven.result }}, pages: ${{ needs.pages.result }}"
       PUBLISHED: ${{ needs.release.outputs.published == 'true' || needs.proven.outputs.published == 'true' }}
+      TAG_PUSHED: ${{ needs.release.outputs.tag_pushed == 'true' || needs.proven.outputs.tag_pushed == 'true' }}
       PAGES: ${{ needs.pages.result }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -716,16 +758,32 @@ jobs:
         run: echo "$GITHUB_WORKSPACE/scripts/release-gh" >> "$GITHUB_PATH"
       - name: Report a release main and Pages did not follow
         run: |
-          gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" >/dev/null 2>&1 || { echo "No $TAG tag was pushed; nothing is published."; exit 0; }
+          # Only what this run did itself counts (#6855): its release (PUBLISHED, the tag step's success), or a tag it created
+          # (TAG_PUSHED). A tag that was already there, an orphan or a collision, is not this run's to report on.
           url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           if [ "$PUBLISHED" = true ] && [ "$PAGES" = success ]; then
             # Published, and Pages followed: what failed came after publication, the release branch's or the candidate's
-            # deletion (#6855).
+            # deletion.
             title="Release $TAG: published, but its cleanup did not finish"
             body="$TAG is released and Pages followed it, but this run's cleanup did not finish ($RESULTS): $url. Delete what it left, the release branch or the release candidate, once it is checked."
-          else
+          elif [ "$PUBLISHED" = true ]; then
             title="Release $TAG: main or Pages did not follow"
             body="$TAG is tagged, but Pages did not follow ($RESULTS): $url. Finish it by hand: deploy Pages (contributing/releases.md, \"Pages and releases\")."
+          elif [ "$TAG_PUSHED" = true ]; then
+            # This run created the tag, but no release: its cleanup deletes such a tag, so one still there is reported.
+            if out=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" 2>&1); then
+              title="Release $TAG: tagged by this run, but not released"
+              body="This run created $TAG but not its release, and the tag is still there ($RESULTS): $url. Check the run, then create the release or delete the tag with git push origin :refs/tags/$TAG."
+            elif grep -q "Not Found" <<<"$out"; then
+              echo "This run created $TAG but not its release, and its cleanup deleted the tag; nothing is published."
+              exit 0
+            else
+              title="Release $TAG: tagged by this run, and its state cannot be read"
+              body="This run created $TAG but not its release, and whether the tag is still there could not be read ($out; $RESULTS): $url. Check the tag and the release."
+            fi
+          else
+            echo "This run published nothing and created no tag ($RESULTS); nothing is published."
+            exit 0
           fi
           gh issue create --title "$title" --body "$body" || echo "::warning::Could not open the issue."
           echo "::error::$body"

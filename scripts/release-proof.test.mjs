@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { expectedReads, incidentProblems, proofProblems, typeErrors } from "./release-proof.mjs";
+import { diagnosticProblems, expectedReads, incidentProblems, proofProblems, typeErrors } from "./release-proof.mjs";
 
 const PIN = "a".repeat(40);
 const CANDIDATE = "c".repeat(40);
@@ -91,4 +91,52 @@ test("a proof fails on either arm when its ref moved, it read another commit, a 
   // A read that failed once and then answered is the read the install used.
   assert.deepEqual(proof({ candidate: { fetches: `error ${button}\n${reads(CANDIDATE)}\n` } }), []);
   assert.match(proof({ pin: { "base-ui": "1.9.0\n" } }).join("\n"), /v1\.0\.0: the app had @base-ui\/react 1\.9\.0/);
+});
+
+/** main's install-github log as GitHub serves it (job 155881978220): a timestamp on each line, the error after ##[error]. */
+const mainLog = ({ errors = [ERROR], exit = 1, pin = "v1.3.1191", stop } = {}) => {
+  const at = (n) => `2026-12-19T17:5${n}:28.4632897Z `;
+  const lines = [
+    "##[group]Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+    "##[endgroup]",
+    '##[group]Run scripts/install-test.sh github "$RUNNER_TEMP/app"',
+    'scripts/install-test.sh github "$RUNNER_TEMP/app"',
+    "##[endgroup]",
+    `##[group]${pin}'s dependencies, from its lockfile`,
+    "##[endgroup]",
+    ...(stop === "dependencies" ? [] : [`##[group]Fixture app, as ${pin} has it`, "##[endgroup]", `##[group]Every component in ${pin} from GitHub at that tag`]),
+    ...(stop === "dependencies" || stop === "add" ? [] : ["✔ Created 583 files.", "##[endgroup]", ...(stop === "between" ? ["##[group]Something else", "##[endgroup]"] : []), `##[group]Type check, build and ${pin}'s runtime checks`]),
+    ...(stop === "dependencies" || stop === "add" ? [] : errors.map((line) => `##[error]${line}`)),
+    ...(stop === "dependencies" || stop === "add" ? [] : ["  Type 'null' is not assignable to type 'string | undefined'."]),
+    ...(stop === "build" ? ["##[group]Later checks"] : []),
+    ...(stop === "unended" ? [] : [`##[error]Process completed with exit code ${exit}.`]),
+    "Post job cleanup.",
+    "[command]/usr/bin/git version",
+    "Cleaning up orphan processes",
+  ];
+  return lines.map((line, index) => `${at(index % 10)}${line}`).join("\n");
+};
+
+test("main's failed install-github counts only when its log shows the pin's type check failing with exactly the recorded errors", () => {
+  const record = { ...incident, pin: "v1.3.1191" };
+  assert.deepEqual(diagnosticProblems(mainLog(), record, "v1.3.1191"), []);
+  assert.deepEqual(diagnosticProblems(mainLog({ exit: 2 }), record, "v1.3.1191"), [], "tsc -b exits 2 when it emits nothing");
+  const cases = [
+    [{ stop: "dependencies", exit: 1 }, /never added v1\.3\.1191's components/],
+    [{ stop: "add" }, /never reached v1\.3\.1191's type check/],
+    [{ stop: "between" }, /ran ##\[group\]Something else between v1\.3\.1191's add and its type check/],
+    [{ stop: "build" }, /went past v1\.3\.1191's type check/],
+    [{ stop: "unended" }, /never says how its install step ended/],
+    [{ exit: 3 }, /ended 3, not with TypeScript's diagnostics/],
+    [{ errors: [] }, /showed the type errors \[\], not exactly/],
+    [{ errors: [ERROR, "src/x.tsx(1,1): error TS2304: Cannot find name 'y'."] }, /showed the type errors/],
+    [{ errors: ["src/x.tsx(1,1): error TS2304: Cannot find name 'y'."] }, /showed the type errors/],
+    [{ pin: "v1.3.1190" }, /never added v1\.3\.1191's components/],
+  ];
+  for (const [change, problem] of cases) {
+    const problems = diagnosticProblems(mainLog(change), record, "v1.3.1191");
+    assert.ok(problems.some((line) => problem.test(line)), `${JSON.stringify(change)}: ${problems.join("; ")}`);
+  }
+  // A log with no install step at all, as when the runner's setup failed before it.
+  assert.match(diagnosticProblems("2026-12-19T17:50:28.4632897Z ##[group]Run actions/checkout@x\n2026-12-19T17:50:28.4632897Z ##[error]Process completed with exit code 1.", record, "v1.3.1191")[0], /shows its install step 0 times/);
 });
