@@ -586,7 +586,7 @@ jobs:
           # changed or removed, takes the exception away: main has moved on, and the handoff job starts Release auto once
           # this job has cleaned up. A read that fails stops here and hands nothing off.
           pkg=$(git show FETCH_HEAD:package.json) || { echo "::error::Could not read main's package.json, so $TAG is not published."; exit 1; }
-          latest=$(node -e 'console.log(JSON.parse(require("node:fs").readFileSync(0, "utf8")).ouro?.latestRelease ?? "")' <<<"$pkg") || { echo "::error::Could not read main's ouro.latestRelease, so $TAG is not published."; exit 1; }
+          latest=$(node -e 'let s = ""; process.stdin.on("data", (d) => (s += d)).on("end", () => console.log(JSON.parse(s).ouro?.latestRelease ?? ""))' <<<"$pkg") || { echo "::error::Could not read main's ouro.latestRelease, so $TAG is not published."; exit 1; }
           if [ "$latest" != "$PINNED_RED" ]; then
             echo "superseded=true" >> "$GITHUB_OUTPUT"
             echo "::error::main pins ${latest:-no release} now, not $PINNED_RED, so $TAG is not published; once this job has cleaned up, the handoff job starts Release auto."
