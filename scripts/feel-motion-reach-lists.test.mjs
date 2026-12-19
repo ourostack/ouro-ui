@@ -152,7 +152,7 @@ test("the motion sweep lists as incomplete a catalogue only a key shows, which i
     assert.deepEqual(Object.keys(page.controls).filter((name) => name.includes("[keycat:option]")), [], JSON.stringify(page.controls));
     const listed = page.incomplete.filter((entry) => entry.includes("[keycat:option]"));
     assert.equal(listed.length, 1, `${JSON.stringify(page.incomplete)}\n${run.output}`);
-    assert.match(listed[0], /: one of 14 alike controls Space on \S*\[keycat:scroll\]\S* showed, a catalogue only a key shows, so none of them was visited$/);
+    assert.match(listed[0], /: Space on \S*\[keycat:scroll\]\S* showed it and 13 more of its catalogue, which the sweep leaves to that catalogue's sample, and none was visited$/);
   }
 });
 
