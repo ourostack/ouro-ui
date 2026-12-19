@@ -282,21 +282,29 @@ test("a delta adds each item depending only on the items it adds again, so shadc
 
 test("the install test adds a full shadcn nova add in two parts and every other add in four, runs each part through shadcn, and fails when one part fails", () => {
   const script = readFileSync(new URL("./install-test.sh", import.meta.url), "utf8");
-  const fns = script.slice(script.indexOf("add_part_count() {"), script.indexOf("add_test_items || exit 1"));
+  const fns = script.slice(script.indexOf("add_part_count() {"), script.indexOf("\nadd_test_items\n"));
   const items = Array.from({ length: 12 }, (_, index) => `item-${index}`);
   const registry = scratchDir("add-parts-");
   mkdirSync(join(registry, "r"));
   mkdirSync(join(registry, "serial-npm"));
   for (const item of items) writeFileSync(join(registry, "r", `${item}.json`), JSON.stringify({ files: [{}, {}] }));
   const splitter = fileURLToPath(new URL(".", import.meta.url)).replace(/scripts\/$/, "");
-  const run = (variant, preset, deltaMode, count, failing = "") => {
+  const brokenRoot = scratchDir("add-broken-root-");
+  mkdirSync(join(brokenRoot, "scripts"));
+  writeFileSync(join(brokenRoot, "scripts", "split-items.mjs"), "process.exit(1);\n");
+  const emptyRoot = scratchDir("add-empty-root-");
+  mkdirSync(join(emptyRoot, "scripts"));
+  writeFileSync(join(emptyRoot, "scripts", "split-items.mjs"), "process.stdin.resume();\n");
+  const run = (variant, preset, deltaMode, count, failing = "", fixture = "") => {
     const list = items.slice(0, count);
-    const body = `${fns}
-root="${splitter}" registry="${registry}" variant=${variant} preset=${preset} delta_mode=${deltaMode}
+    const body = `set -euo pipefail
+${fns}
+root="${fixture === "split" ? brokenRoot : fixture === "empty" ? emptyRoot : splitter}" registry="${registry}" variant=${variant} preset=${preset} delta_mode=${deltaMode}
 test_items=(${list.join(" ")})
-shadcn() { echo "$*" | tr ' ' '\\n' | grep '^item-' | sort | tr '\\n' ' '; echo; case " $* " in *" ${failing || "none"} "*) return 3;; esac; }
+shadcn() { ${fixture === "log" ? `rm -f "$registry/add-0.log";` : ""} echo "$*" | tr ' ' '\\n' | grep '^item-' | sort | tr '\\n' ' '; echo; case " $* " in *" ${failing || "none"} "*) return 3;; esac; }
 shadcn=(shadcn)
-add_test_items`;
+add_test_items
+echo reached-after`;
     const result = spawnSync("bash", ["-c", body], { encoding: "utf8" });
     const seen = [...result.stdout.matchAll(/item-\d+/g)].map((match) => match[0]);
     return { status: result.status, seen, out: result.stdout };
@@ -315,4 +323,16 @@ add_test_items`;
   assert.notEqual(failed.status, 0);
   assert.match(failed.out, /adding the ouro-tests items failed/);
   assert.equal(partsOf(failed), 2);
+  const brokenSplit = run("shadcn", "nova", "full", 12, "", "split");
+  assert.notEqual(brokenSplit.status, 0);
+  assert.match(brokenSplit.out, /splitting the ouro-tests items for part 0 failed/);
+  assert.deepEqual(brokenSplit.seen, []);
+  assert.doesNotMatch(brokenSplit.out, /reached-after/);
+  const emptySplit = run("shadcn", "nova", "full", 12, "", "empty");
+  assert.notEqual(emptySplit.status, 0);
+  assert.deepEqual(emptySplit.seen, []);
+  const lostLog = run("shadcn", "nova", "full", 12, "", "log");
+  assert.notEqual(lostLog.status, 0);
+  assert.doesNotMatch(lostLog.out, /reached-after/);
+  assert.doesNotMatch(failed.out, /reached-after/);
 });

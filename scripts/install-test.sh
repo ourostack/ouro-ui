@@ -822,25 +822,33 @@ add_part_count() {
   [ "${#test_items[@]}" -ge "$parts" ] || parts=${#test_items[@]}
   echo "$parts"
 }
-# Adds test_items in add_part_count parts at once; fails when any part fails, after printing every part's log.
+# Adds test_items in add_part_count parts at once. Fails when a part cannot be split, comes out empty, fails, or has an unreadable log,
+# after starting and reaping every part it could and printing every log it could read.
 add_test_items() {
-  local add_parts part add_failed=0 part_items
+  local add_parts part add_failed=0 split_out
   local add_pids=()
   add_parts=$(add_part_count)
   for part in $(seq 0 $((add_parts - 1))); do
-    mapfile -t part_items < <(printf '%s\n' "${test_items[@]}" | node "$root/scripts/split-items.mjs" "$registry/r" "$add_parts" "$part")
+    if ! split_out=$(printf '%s\n' "${test_items[@]}" | node "$root/scripts/split-items.mjs" "$registry/r" "$add_parts" "$part") || [ -z "$split_out" ]; then
+      echo "splitting the ouro-tests items for part $part failed"
+      add_failed=1
+      add_pids+=("")
+      continue
+    fi
+    local part_items=()
+    mapfile -t part_items <<< "$split_out"
     # Always --overwrite: parts that share the ax items skip a file another part wrote, and a part that skips one leaves the imports of
     # its tests unmapped (~/components/ax/* instead of ~/lib/ouro/ax/*; #4762).
     PATH="$registry/serial-npm:$PATH" "${shadcn[@]}" add --yes --overwrite "${part_items[@]}" > "$registry/add-$part.log" 2>&1 &
     add_pids+=($!)
   done
   for part in $(seq 0 $((add_parts - 1))); do
-    wait "${add_pids[$part]}" || add_failed=1
-    cat "$registry/add-$part.log"
+    [ -z "${add_pids[$part]}" ] || wait "${add_pids[$part]}" || add_failed=1
+    [ -z "${add_pids[$part]}" ] || cat "$registry/add-$part.log" || add_failed=1
   done
   [ "$add_failed" -eq 0 ] || { echo "adding the ouro-tests items failed"; return 1; }
 }
-add_test_items || exit 1
+add_test_items
 [ -z "${OURO_DELTA:-}" ] || node "$root/scripts/install-delta.mjs" write "$registry/r" "$app/.ouro-added.json"
 cmp src/index.css "$registry/index.before.css" || { echo "ouro-tests changed src/index.css"; diff "$registry/index.before.css" src/index.css || true; exit 1; }
 # The pinned tools keep their versions; ouro-tests may add only tools the app lacked.
