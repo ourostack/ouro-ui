@@ -655,6 +655,102 @@ it("leaves a wrapped link beside wrapped code alone, but finds paint in a code c
   expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("code");
 }, paintTimeout);
 
+const wrapShapes = {
+  mid: { fragments: 5, html: (t: (v: string) => string, k: (v: string) => string) =>
+    `Run <code class="code-long">${k("curl")} ${k("-s")} ${t("https://example.test/path/to/the/very/long/endpoint.json")} ${k("|")} ${k("jq")} ${t("items/with/another/long/segment/here/please.json")} ${k("done")}</code> ok.` },
+  start: { fragments: 2, html: (t: (v: string) => string, k: (v: string) => string) =>
+    `Please run the following <code class="code-long">${t("src/components/ouro/some-long-directory/another-long-name/file.tsx")} ${k("then")} ${t("other/long/path/segment/number/two/file.json")}</code> now.` },
+  solo: { fragments: 1, html: (t: (v: string) => string) =>
+    `<code class="code-long">${t("src/components/ouro/some-long-directory/another-long-name/file-with-long-name.tsx")}</code> next.` },
+} as const;
+
+function renderWrapped(theme: "light" | "dark", shape: keyof typeof wrapShapes) {
+  const dark = theme === "dark";
+  const root = render(`<style>
+    blockquote { margin:0; width:368px; font:16px/1.85 sans-serif; padding:0; background:${dark ? "#1f1f1f" : "#fff"}; color:${dark ? "#eee" : "#222"}; }
+    code { font:0.875rem monospace; background:${dark ? "#3a3528" : "#e6dfcc"}; padding:0.15em 0.4em; border-radius:4.806px; corner-shape:squircle;
+      --sq-tl:8.74px; --sq-tr:8.74px; --sq-br:8.74px; --sq-bl:8.74px; overflow-wrap:normal; word-break:normal; }
+    .tok { white-space:nowrap; } .tok-long { display:inline-block; max-width:100%; white-space:normal; overflow-wrap:anywhere; word-break:normal; }
+  </style><blockquote>${wrapShapes[shape].html(
+    (v) => `<span class="tok tok-long">${v.replace(/\//g, "/<wbr>")}</span>`,
+    (v) => `<span class="tok">${v}</span>`,
+  )}</blockquote>`);
+  const code = root.querySelector<HTMLElement>("code")!;
+  const fragments = [...code.getClientRects()];
+  const long = root.querySelector<HTMLElement>(".tok-long")!;
+  return { root, code, fragments, long };
+}
+
+it.each([
+  ["light", "mid"], ["dark", "mid"], ["light", "start"], ["dark", "start"], ["light", "solo"], ["dark", "solo"],
+] as const)("leaves glyphs of a wrapped inline-block that overhang wrapped code alone: %s, %s", async (theme, shape) => {
+  if (!CSS.supports("corner-shape", "squircle")) return;
+  const { root, code, fragments, long } = renderWrapped(theme, shape);
+  expect(fragments.length).toBe(wrapShapes[shape].fragments);
+  expect(long.getBoundingClientRect().top).toBeLessThan(Math.min(...fragments.map((rect) => rect.top)));
+  const before = root.innerHTML;
+  const sheets = [...document.adoptedStyleSheets];
+  expect(await findSquirclePaint()).toEqual([]);
+  expect(root.innerHTML).toBe(before);
+  expect(document.adoptedStyleSheets).toEqual(sheets);
+  expect(code.hasAttribute("data-ouro-paint-glyphs")).toBe(false);
+}, paintTimeout);
+
+it.each([
+  ["light", "start"], ["dark", "start"], ["light", "solo"], ["dark", "solo"],
+] as const)("still finds a painted layer over the corner inside the overhanging token's box: %s, %s", async (theme, shape) => {
+  if (!CSS.supports("corner-shape", "squircle")) return;
+  const { code, fragments, long } = renderWrapped(theme, shape);
+  const first = fragments[0]!;
+  const token = long.getBoundingClientRect();
+  expect(first.left).toBeGreaterThanOrEqual(token.left - 1);
+  expect(first.top).toBeLessThan(token.bottom);
+  code.insertAdjacentHTML("beforeend", `<i style="position:fixed;left:${first.left}px;top:${first.top}px;width:6px;height:6px;background:#f00"></i>`);
+  const bounds = code.getBoundingClientRect();
+  const issues = await findSquirclePaint();
+  expect(issues.map((issue) => issue.element)).toEqual(["code.code-long"]);
+  const [, issueX, issueY] = /\((-?\d+), (-?\d+)\)/.exec(issues[0]!.detail)!.map(Number) as [number, number, number];
+  expect(issueX).toBeGreaterThanOrEqual(Math.round(first.left - bounds.left) - 1);
+  expect(issueX).toBeLessThanOrEqual(Math.round(first.left - bounds.left) + 7);
+  expect(issueY).toBeGreaterThanOrEqual(Math.round(first.top - bounds.top) - 1);
+  expect(issueY).toBeLessThanOrEqual(Math.round(first.top - bounds.top) + 7);
+}, paintTimeout);
+
+it("still finds a transformed child's glyphs that stick out of wrapped code", async () => {
+  if (!CSS.supports("corner-shape", "squircle")) return;
+  const { code, long } = renderWrapped("light", "solo");
+  long.style.transform = "translate(-6px, 3px)";
+  expect((await findSquirclePaint()).map((issue) => issue.element)).toEqual(["code.code-long"]);
+  expect(code.querySelector("[data-ouro-paint-glyphs]")).toBeNull();
+}, paintTimeout);
+
+it("puts back an attribute and the adopted sheets when the glyph capture throws", async () => {
+  if (!CSS.supports("corner-shape", "squircle")) return;
+  const { root, long } = renderWrapped("light", "start");
+  long.setAttribute("data-ouro-paint-glyphs", "existing");
+  const own = new CSSStyleSheet();
+  document.adoptedStyleSheets = [own];
+  const before = root.innerHTML;
+  const capture = state.__ouroPaintCapture!;
+  let thrown = 0;
+  state.__ouroPaintCapture = (clip) => {
+    if (root.querySelector('[data-ouro-paint-glyphs^="g"]')) {
+      thrown++;
+      throw new Error("capture failed");
+    }
+    return capture(clip);
+  };
+  try {
+    await findSquirclePaint().catch(() => undefined);
+    expect(thrown).toBeGreaterThan(0);
+    expect(long.getAttribute("data-ouro-paint-glyphs")).toBe("existing");
+    expect(root.innerHTML).toBe(before);
+    expect(document.adoptedStyleSheets).toEqual([own]);
+  } finally {
+    document.adoptedStyleSheets = [];
+  }
+}, paintTimeout);
+
 function renderDivider() {
   const root = render(`<style>
     .divider-surface { position:absolute; left:5px; top:29.25px; width:300px; height:200px; }
