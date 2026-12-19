@@ -198,6 +198,19 @@ it("keeps a scrolled-up reader's place while the keyboard opens and closes and m
   const { scroller, rerender } = await render(<PhoneChat items={items} height={800} />);
   // A quick swipe, stamped 300ms long: its fling starts only once that time has passed, after the swipe's own scroll has come to a stop.
   await swipe(scroller, 260, 300);
+  // Let the fling carry the list past the drag, then stop any remaining momentum
+  // with a fresh, motionless touch in the padding before taking the reader's place.
+  await expect.poll(() => distanceFromBottom(scroller)).toBeGreaterThan(260);
+  const { left, top, height } = scroller.getBoundingClientRect();
+  try {
+    await commands.touchStep({ type: "touchStart", x: left + 4, y: top + height / 2 });
+  } finally {
+    await commands.touchStep({ type: "touchEnd" });
+  }
+  await settle(scroller);
+  expect(scroller.scrollTop).toBeGreaterThan(0);
+  expect(distanceFromBottom(scroller)).toBeGreaterThan(0);
+  await expect.element(jumpButton()).toBeVisible();
   const reader = place(scroller);
   await rerender(<PhoneChat items={items} height={800 - KEYBOARD} />);
   await settle(scroller);
