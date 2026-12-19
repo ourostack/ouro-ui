@@ -724,7 +724,7 @@ test("only the jobs that push, release.yml's release job, docs-pin.yml's pin job
       const step = lines.slice(index + 1, index + 4).join("\n");
       const persists = !/^\s+persist-credentials: false$/m.test(step);
       const job = lines.slice(0, index).findLast((above) => /^ {2}[\w-]+:$/.test(above))?.trim().slice(0, -1);
-      const pushes = (file === "release.yml" && job === "release") || ((file === "docs-pin.yml" || file === "core-pin.yml" || file === "kit-pin.yml") && job === "pin") || (file === "sync-brand.yml" && job === "sync");
+      const pushes = (file === "release.yml" && (job === "release" || job === "proven")) || ((file === "docs-pin.yml" || file === "core-pin.yml" || file === "kit-pin.yml") && job === "pin") || (file === "sync-brand.yml" && job === "sync");
       if (persists !== pushes) problems.push(`${file}:${index + 1}`);
     });
   }
@@ -799,7 +799,8 @@ function runGithubInstall(npxBody, env = {}) {
     writeFileSync(join(bin, name), `#!/usr/bin/env bash\n${body}\n`);
     chmodSync(join(bin, name), 0o755);
   };
-  stub("git", `case "$*" in *" archive "*) a="$BIN/tree.tar"; tar -C "${tree}" -cf "$a" . && cat "$a" ;; *"rev-parse HEAD"*) echo abc123 ;; *) exit 0 ;; esac`);
+  // archive writes the stand-in tree to the file -o names, as git does, or else to stdout.
+  stub("git", `case "$*" in *" archive "*) a="$BIN/tree.tar"; tar -C "${tree}" -cf "$a" . || exit 1; o=; prev=; for x in "$@"; do [ "$prev" = -o ] && o=$x; prev=$x; done; if [ -n "$o" ]; then cp "$a" "$o"; else cat "$a"; fi ;; *"rev-parse HEAD"*) echo abc123 ;; *) exit 0 ;; esac`);
   stub("npm", `echo "npm $*" >> "${calls}"`);
   stub("pnpm", `echo "pnpm $* in $(basename "$PWD")" >> "${calls}"`);
   stub("npx", npxBody);
@@ -1489,7 +1490,7 @@ test("Release deploys Pages itself and fails when the published llms.txt or READ
   const deploy = release.indexOf('gh workflow run pages.yml --ref "$TAG"');
   const check = release.indexOf('node scripts/published-release.mjs "$TAG" --wait');
   assert.ok(deploy > release.indexOf('git tag "$TAG"'), "Pages is deployed once the tag is out, in a job of its own");
-  assert.match(release, /^ {2}pages:\n(?: {4}#.*\n)* {4}needs: release$/m, "which does not wait for the pull request that prepares main");
+  assert.match(release, /^ {2}pages:\n(?: {4}#.*\n)* {4}needs: \[release, proven\]$/m, "which does not wait for the pull request that prepares main");
   assert.ok(check > deploy, "and the published page is checked once Pages has deployed");
 });
 
@@ -1525,6 +1526,10 @@ function publishRelease(changes, rehearsal = rehearsalNote) {
   writeFileSync(join(fixture, "CHANGES.md"), changes);
   const calls = join(fixture, "calls.log");
   const published = join(fixture, "published.md");
+  // The creation-only push (scripts/push-new-ref.sh, with its own tests) as a stand-in that logs.
+  mkdirSync(join(fixture, "scripts"));
+  writeFileSync(join(fixture, "scripts/push-new-ref.sh"), `#!/usr/bin/env bash\nprintf 'push-new-ref %s\\n' "$*" >> "${calls}"\n`);
+  chmodSync(join(fixture, "scripts/push-new-ref.sh"), 0o755);
   const stubs = `
 git() { printf 'git %s\\n' "$*" >> "${calls}"; }
 gh() {
@@ -1535,7 +1540,7 @@ gh() {
   const result = spawnSync("bash", ["-e", "-o", "pipefail", "-c", stubs + releaseStep("Tag and publish the release")], {
     cwd: fixture,
     encoding: "utf8",
-    env: sandboxEnv({ TAG: "v9.9.9", BRANCH: "release/v9.9.9", GITHUB_REPOSITORY: "ourostack/ouro-ui", RUNNER_TEMP: temp }),
+    env: sandboxEnv({ TAG: "v9.9.9", BRANCH: "release/v9.9.9", GITHUB_REPOSITORY: "ourostack/ouro-ui", RUNNER_TEMP: temp, GITHUB_OUTPUT: join(temp, "output.txt") }),
   });
   return { ...result, temp, calls: existsSync(calls) ? readFileSync(calls, "utf8") : "", notes: existsSync(published) ? readFileSync(published, "utf8") : undefined };
 }
@@ -1561,7 +1566,8 @@ test("Release's notes list the items by name and stay well under GitHub's 125,00
   const { items } = JSON.parse(readFileSync(join(root, "registry.json"), "utf8"));
   assert.equal(notes.split("\n").at(-2), items.map(({ name }) => `\`${name}\``).join(", "));
   assert.ok(!notes.includes(items[0].description), "an item's description is in the notes");
-  assert.deepEqual(calls.trim().split("\n"), ["git tag v9.9.9", "git push origin v9.9.9", `gh release create v9.9.9 --verify-tag --title v9.9.9 --notes-file ${join(temp, "notes.md")}`, "git push origin --delete release/v9.9.9"]);
+  assert.deepEqual(calls.trim().split("\n"), ["push-new-ref HEAD refs/tags/v9.9.9", `gh release create v9.9.9 --verify-tag --title v9.9.9 --notes-file ${join(temp, "notes.md")}`]);
+  assert.equal(readFileSync(join(temp, "output.txt"), "utf8"), "pushed=true\n", "the tag step records that this run pushed the tag, and deletes no branch: that is a step of its own");
 });
 
 test("Release tags nothing when its notes would be over GitHub's limit", () => {
@@ -1681,9 +1687,10 @@ const releaseStep = (name) => {
   const rest = release.slice(start);
   const next = rest.search(/\n {6}- /);
   const step = next === -1 ? rest : rest.slice(0, next);
-  const inline = step.match(/^ {8}run: (?!\|$)(.+)$/m);
+  // A block run may carry a YAML anchor (`run: &name |`) that another job's step reuses.
+  const inline = step.match(/^ {8}run: (?!(?:&[\w-]+ )?\|$)(.+)$/m);
   if (inline) return inline[1];
-  const lines = step.split("        run: |\n")[1].split("\n");
+  const lines = step.split(/^ {8}run: (?:&[\w-]+ )?\|\n/m)[1].split("\n");
   const end = lines.findIndex((line) => line !== "" && !line.startsWith(" ".repeat(10)));
   return lines.slice(0, end === -1 ? undefined : end).map((line) => line.slice(10)).join("\n");
 };
@@ -3603,7 +3610,7 @@ test("a release gives each job its own permissions, and none may write commit st
   const release = workflow("release.yml");
   assert.match(release, /^permissions: \{\}$/m);
   const jobs = releaseJobs();
-  assert.deepEqual(Object.keys(jobs), ["release", "pages", "finish", "docs-pin", "attest"]);
+  assert.deepEqual(Object.keys(jobs), ["release", "prove", "proven", "pages", "finish", "handoff", "docs-pin", "attest"]);
   const permissions = permissionsOf;
   // It reads main's CI runs and the pull request merged as the commit, whose run may prove its tree (scripts/ci-proof.mjs).
   assert.deepEqual(permissions(jobs.release), {
@@ -3612,8 +3619,13 @@ test("a release gives each job its own permissions, and none may write commit st
     issues: "write",
     "pull-requests": "read",
   });
+  // After a recorded incompatibility (#6855), prove installs from GitHub with read access alone, and proven publishes.
+  assert.deepEqual(permissions(jobs.prove), { contents: "read" });
+  assert.deepEqual(permissions(jobs.proven), { contents: "write" });
   assert.deepEqual(permissions(jobs.pages), { actions: "write", contents: "read" });
   assert.deepEqual(permissions(jobs.finish), { contents: "read", issues: "write" });
+  // Only the handoff starts Release auto after a newer commit superseded this one (#6855): prove and proven start nothing.
+  assert.deepEqual(permissions(jobs.handoff), { actions: "write", contents: "read" });
   assert.deepEqual(permissions(jobs["docs-pin"]), { actions: "write" });
   // It attaches the tag's registry.json to the release and signs an attestation for it.
   assert.deepEqual(permissions(jobs.attest), { contents: "write", "id-token": "write", attestations: "write" });
@@ -4361,68 +4373,201 @@ test("Release auto releases a commit once main's push CI has ended, naming that 
   assert.match(auto, /\[ "\$RUN_EVENT" = push \]/);
 });
 
-test("Release auto starts nothing for a commit that only points the docs at a release, and releases any other", () => {
+/**
+ * A repository whose newest release, v1.3.56, published one change; a later commit adds `fragment`, and then the commit
+ * `changes` makes is main's tip. `run` runs Release auto's step there. The step's own gh calls are answered from
+ * `ended` (the commits whose push CI has ended) and `running` (the ids of Release runs in progress, filtered by the
+ * step's own jq); the GitHub API that scripts/release-handoff.mjs reads is served as raw JSON from `api`, so the real
+ * selector decides. An answer that is a list is served one entry per read, its last entry from then on.
+ */
+function releaseAutoRepo(changes, fragment = "- New: a change\n") {
   const step = stepScript(workflow("release-auto.yml"), "Release the newest commit whose runs passed");
   const pkg = (tag) => `${JSON.stringify({ description: `Install #${tag}`, ouro: { latestRelease: tag } }, null, 2)}\n`;
-  const releaseFor = (changes, fragment = "- New: a change\n") => {
-    const dir = scratchDir("ouro-release-auto-");
-    const git = (args) => execFileSync("git", args, { cwd: dir, encoding: "utf8" }).trim();
-    git(["init", "-q"]);
-    git(["config", "user.email", "maintainer@example.com"]);
-    git(["config", "user.name", "Maintainer"]);
-    // origin's main is the released commit, so its workflow files are main's (the check fetches main).
-    const origin = join(scratchDir("ouro-release-auto-origin-"), "origin.git");
-    execFileSync("git", ["init", "-q", "--bare", origin]);
-    git(["remote", "add", "origin", pathToFileURL(origin).href]);
-    mkdirSync(join(dir, "scripts"));
-    mkdirSync(join(dir, "changes"));
-    copyFileSync(join(root, "scripts/pin-only.mjs"), join(dir, "scripts/pin-only.mjs"));
-    copyFileSync(join(root, "scripts/changes.mjs"), join(dir, "scripts/changes.mjs"));
-    const commit = (files) => {
-      for (const [path, text] of Object.entries(files)) writeFileSync(join(dir, path), text);
-      git(["add", "-A"]);
-      git(["commit", "-q", "--allow-empty", "-m", "change"]);
-      return git(["rev-parse", "HEAD"]);
-    };
-    // The newest release, v1.3.56, published one change; a later commit adds `fragment`, then the commit released.
-    commit({ "package.json": pkg("v1.3.17"), "README.md": "Install #v1.3.17.\n", "changes/released.md": "- Released: an earlier change\n" });
-    git(["tag", "v1.3.56"]);
-    commit({ "changes/fragment.md": fragment });
-    const sha = commit(changes);
-    git(["push", "-q", "origin", "HEAD:refs/heads/main"]);
-    const log = join(dir, "gh.log");
-    // Stands in for gh: the newest release v1.3.56, and no run in progress.
-    const stub = `gh() {
+  const dir = scratchDir("ouro-release-auto-");
+  const git = (args) => execFileSync("git", args, { cwd: dir, encoding: "utf8" }).trim();
+  git(["init", "-q"]);
+  git(["config", "user.email", "maintainer@example.com"]);
+  git(["config", "user.name", "Maintainer"]);
+  // origin's main is the released commit, so its workflow files are main's (the check fetches main).
+  const origin = join(scratchDir("ouro-release-auto-origin-"), "origin.git");
+  execFileSync("git", ["init", "-q", "--bare", origin]);
+  git(["remote", "add", "origin", pathToFileURL(origin).href]);
+  mkdirSync(join(dir, "scripts"));
+  mkdirSync(join(dir, "changes"));
+  for (const script of ["pin-only.mjs", "changes.mjs", "release-wait.mjs", "release-handoff.mjs", "run-jobs.mjs", "scheduled-failure.sh"]) copyFileSync(join(root, "scripts", script), join(dir, "scripts", script));
+  chmodSync(join(dir, "scripts/scheduled-failure.sh"), 0o755);
+  const commit = (files) => {
+    for (const [path, text] of Object.entries(files)) writeFileSync(join(dir, path), text);
+    git(["add", "-A"]);
+    git(["commit", "-q", "--allow-empty", "-m", "change"]);
+    return git(["rev-parse", "HEAD"]);
+  };
+  commit({ "package.json": pkg("v1.3.17"), "README.md": "Install #v1.3.17.\n", "changes/released.md": "- Released: an earlier change\n" });
+  git(["tag", "v1.3.56"]);
+  const before = commit({ "changes/fragment.md": fragment });
+  const sha = commit(typeof changes === "function" ? changes(pkg) : changes);
+  git(["push", "-q", "origin", "HEAD:refs/heads/main", "refs/tags/v1.3.56"]);
+  const log = join(dir, "gh.log");
+  const stub = `gh() {
   printf 'gh %s\\n' "$*" >> "$LOG"
   case "$*" in
     "release view"*) echo v1.3.56 ;;
-    "run list --workflow release.yml --status"*) echo 0 ;;
-    "run list"*) echo 1 ;;
+    "run list --workflow release.yml --status in_progress"*) q=; prev=; for x in "$@"; do [ "$prev" = --jq ] && q=$x; prev=$x; done; printf '%s' "$RUNNING" | jq -r "$q" ;;
+    "run list --workflow release.yml --status"*) q=; prev=; for x in "$@"; do [ "$prev" = --jq ] && q=$x; prev=$x; done; printf '[]' | jq -r "$q" ;;
+    "run list --workflow ci.yml --commit "*) case " $ENDED " in *" $6 "*) echo 1 ;; *) echo 0 ;; esac ;;
     "api repos/"*"/releases/latest"*) echo v1.3.56 ;;
   esac
-}`;
-    const result = spawnSync("bash", ["-e", "-o", "pipefail", "-c", `${stub}\n${step}`], {
+}
+git() { if [ "$1" = ls-remote ]; then printf '%s\\trefs/heads/main\\n' "$TIP"; else command git "$@"; fi; }`;
+  /** release.yml run 900 releasing v1.3.57 from `before`, with its handoff job; `newer` adds run 901 after it. */
+  const api = ({ status = "completed", handoff = { status: "completed", conclusion: "success" }, title = `Release v1.3.57 (${before})`, published = false, compare = "ahead", newer = false, runs = true } = {}) => ({
+    ...(runs && {
+      "repos/ourostack/ouro-ui/actions/workflows/release.yml/runs?per_page=5": {
+        workflow_runs: [...(newer ? [{ id: 901, status: "completed", conclusion: "success", display_title: `Release v1.3.57 (${sha})` }] : []), { id: 900, status, conclusion: status === "completed" ? "failure" : null, display_title: title }],
+      },
+    }),
+    "repos/ourostack/ouro-ui/actions/runs/900/jobs?per_page=30&page=1": (Array.isArray(handoff) ? handoff : [handoff]).map((one) => ({ total_count: 3, jobs: [{ name: "release", status: "completed", conclusion: "success" }, { name: "proven", status: "completed", conclusion: "failure" }, ...(one ? [{ name: "handoff", ...one }] : [])] })),
+    ...(newer && { "repos/ourostack/ouro-ui/actions/runs/901/jobs?per_page=30&page=1": { total_count: 2, jobs: [{ name: "release", status: "completed", conclusion: "success" }, { name: "handoff", status: "completed", conclusion: "skipped" }] } }),
+    ...(published && { "repos/ourostack/ouro-ui/releases/tags/v1.3.57": { tag_name: "v1.3.57" } }),
+    [`repos/ourostack/ouro-ui/compare/${before}...${sha}`]: { status: compare },
+  });
+  const run = ({ event = "workflow_run", ended = [before, sha], running = [], after = "", answers = api({ handoff: null }) } = {}) => {
+    // The GitHub API as gh serves it: each path's JSON, or a 404.
+    const bin = scratchDir("ouro-release-auto-bin-");
+    writeFileSync(join(bin, "api.json"), JSON.stringify(answers));
+    writeFileSync(join(bin, "gh"), `#!/usr/bin/env node
+const fs = require("node:fs");
+const answers = JSON.parse(fs.readFileSync(${JSON.stringify(join(bin, "api.json"))}, "utf8"));
+const [command, path] = process.argv.slice(2);
+if (command !== "api") process.exit(0);
+if (!(path in answers)) { process.stderr.write("gh: Not Found (HTTP 404)\\n"); process.exit(1); }
+const reads = ${JSON.stringify(join(bin, "reads.json"))};
+const count = fs.existsSync(reads) ? JSON.parse(fs.readFileSync(reads, "utf8")) : {};
+count[path] = (count[path] ?? 0) + 1;
+fs.writeFileSync(reads, JSON.stringify(count));
+const answer = answers[path];
+process.stdout.write(JSON.stringify(Array.isArray(answer) ? answer[Math.min(count[path], answer.length) - 1] : answer));
+`);
+    chmodSync(join(bin, "gh"), 0o755);
+    writeFileSync(log, "");
+    const result = spawnSync("bash", ["-e", "-c", `${stub}\n${step}`], {
       cwd: dir,
       encoding: "utf8",
-      env: sandboxEnv({ GITHUB_REPOSITORY: "ourostack/ouro-ui", EVENT: "workflow_run", RUN_EVENT: "push", RUN_SHA: sha, AFTER: "", LOG: log, GITHUB_STEP_SUMMARY: join(dir, "summary.md") }),
+      env: sandboxEnv({ GITHUB_REPOSITORY: "ourostack/ouro-ui", EVENT: event, RUN_EVENT: "push", RUN_SHA: sha, TIP: sha, AFTER: after, ENDED: ended.join(" "), RUNNING: JSON.stringify(running.map((id) => ({ databaseId: id }))), HANDOFF_POLLS: "3", HANDOFF_INTERVAL: "0", LOG: log, GITHUB_STEP_SUMMARY: join(dir, "summary.md"), GITHUB_SERVER_URL: "https://github.com", GITHUB_RUN_ID: "42" }, [bin]),
     });
-    const calls = existsSync(log) ? readFileSync(log, "utf8") : "";
-    return { status: result.status, output: result.stdout + result.stderr, calls, sha };
+    const calls = readFileSync(log, "utf8");
+    return { status: result.status, output: result.stdout + result.stderr, calls, dispatched: (calls.match(/workflow run release\.yml --ref main -f version=1\.3\.57 -f sha=(\w+)/) ?? [])[1] };
   };
-  const pin = releaseFor({ "package.json": pkg("v1.3.56"), "README.md": "Install #v1.3.56.\n" });
-  assert.equal(pin.status, 0, pin.output);
-  assert.match(pin.output, new RegExp(`::notice::${pin.sha} only points the docs at a release; nothing to release\\.`));
-  assert.doesNotMatch(pin.calls, /workflow run release\.yml/);
-  const other = releaseFor({ "package.json": pkg("v1.3.56"), "README.md": "Install #v1.3.56.\n", "app.ts": "export const x = 2;\n" });
-  assert.equal(other.status, 0, other.output);
-  assert.match(other.output, /app\.ts is not a file the docs pin changes/);
-  assert.match(other.calls, /workflow run release\.yml --ref main -f version=1\.3\.57 -f sha=/);
+  return { run, api, sha, before };
+}
+
+const docsPin = (pkg) => ({ "package.json": pkg("v1.3.56"), "README.md": "Install #v1.3.56.\n" });
+
+test("Release auto starts nothing for a commit that only points the docs at a release, and releases any other", () => {
+  const pin = releaseAutoRepo(docsPin);
+  // An ordinary docs pin, whether the commit before it had a push run (a batch's tip gets the only one) or not, and
+  // whatever that run concluded: no Release run handed anything off, so nothing is released.
+  for (const ended of [[pin.before, pin.sha], [pin.sha]]) {
+    for (const answers of [pin.api({ handoff: null }), pin.api({ handoff: { status: "completed", conclusion: "skipped" } })]) {
+      const skipped = pin.run({ ended, answers });
+      assert.equal(skipped.status, 0, skipped.output);
+      assert.match(skipped.output, new RegExp(`::notice::${pin.sha} only points the docs at a release; nothing to release\\.`));
+      assert.equal(skipped.dispatched, undefined);
+    }
+  }
+  const other = releaseAutoRepo((pkg) => ({ ...docsPin(pkg), "app.ts": "export const x = 2;\n" }));
+  const released = other.run();
+  assert.equal(released.status, 0, released.output);
+  assert.match(released.output, /app\.ts is not a file the docs pin changes/);
+  assert.equal(released.dispatched, other.sha);
   // A line the newest release's tag already held is not new, though that release's notes lack it: counting against the
   // notes alone released v1.3.160 with nothing in it but v1.3.158's changes (#1485).
-  const stale = releaseFor({ "app.ts": "export const x = 3;\n" }, "- Released: an earlier change\n");
+  const stale = releaseAutoRepo({ "app.ts": "export const x = 3;\n" }, "- Released: an earlier change\n").run();
   assert.equal(stale.status, 0, stale.output);
   assert.match(stale.output, /::notice::changes\/ lists no change the newest release lacks, so there is nothing to release\./);
   assert.doesNotMatch(stale.calls, /workflow run release\.yml/);
+  // A docs pin with nothing new to release starts nothing, even after a handoff.
+  const nothingNew = releaseAutoRepo(docsPin, "- Released: an earlier change\n");
+  const after = nothingNew.run({ event: "workflow_dispatch", after: "900", answers: nothingNew.api({ status: "in_progress", handoff: { status: "in_progress", conclusion: null } }) });
+  assert.match(after.output, /nothing to release/);
+  assert.equal(after.dispatched, undefined);
+});
+
+test("a docs pin carries a release main superseded while it ran, whichever ends first, the pin's CI or the handoff (#6855)", () => {
+  const pin = releaseAutoRepo(docsPin);
+  const running = pin.api({ status: "in_progress", handoff: { status: "in_progress", conclusion: null } });
+  const done = pin.api();
+  // The pin's CI ends while run 900 is still proving: its handoff has not started, so it starts nothing. Then run 900's
+  // handoff starts this, naming it: the pin carries the change, and its own CI has ended.
+  const midProof = pin.run({ answers: pin.api({ status: "in_progress", handoff: { status: "queued", conclusion: null } }), running: [900] });
+  assert.equal(midProof.status, 0, midProof.output);
+  assert.match(midProof.output, /nothing to release/);
+  assert.equal(midProof.dispatched, undefined);
+  const handedOff = pin.run({ event: "workflow_dispatch", after: "900", answers: running, running: [900] });
+  assert.equal(handedOff.status, 0, handedOff.output);
+  assert.match(handedOff.output, /carries what Release run 900 was releasing when main moved past it/);
+  assert.equal(handedOff.dispatched, pin.sha);
+  // The handoff comes first, before the pin's CI ends: it waits for that CI. Its end, with run 900 completed and its
+  // handoff passed, releases the change with the pin, though the commit before the pin had no push run of its own.
+  const early = pin.run({ event: "workflow_dispatch", after: "900", answers: running, ended: [] });
+  assert.match(early.output, /CI has not finished on \w{40} yet; its end starts this again/);
+  assert.equal(early.dispatched, undefined);
+  const ciEnds = pin.run({ answers: done, ended: [pin.sha] });
+  assert.equal(ciEnds.status, 0, ciEnds.output);
+  assert.equal(ciEnds.dispatched, pin.sha);
+  // The pin's CI ends after the handoff passed, while run 900 still finishes its other jobs: that run, and only it, is
+  // no release in progress. Another Release run in progress still makes it wait, as for any other commit.
+  const finishing = pin.api({ status: "in_progress" });
+  const whileFinishing = pin.run({ answers: finishing, ended: [pin.sha], running: [900] });
+  assert.equal(whileFinishing.status, 0, whileFinishing.output);
+  assert.equal(whileFinishing.dispatched, pin.sha);
+  const blocked = pin.run({ answers: finishing, ended: [pin.sha], running: [900, 905] });
+  assert.match(blocked.output, /Release is in_progress; the release that follows starts this again/);
+  assert.equal(blocked.dispatched, undefined);
+  // The pin's CI ends while the handoff job is still running (it may already have dispatched): it is read again until it
+  // ends, and carried only once it has passed.
+  const ending = pin.run({ answers: pin.api({ status: "in_progress", handoff: [{ status: "in_progress", conclusion: null }, { status: "completed", conclusion: "success" }] }), ended: [pin.sha], running: [900] });
+  assert.equal(ending.status, 0, ending.output);
+  assert.equal(ending.dispatched, pin.sha);
+  const failing = pin.run({ answers: pin.api({ status: "in_progress", handoff: [{ status: "in_progress", conclusion: null }, { status: "completed", conclusion: "failure" }] }), ended: [pin.sha], running: [900] });
+  assert.match(failing.output, /nothing to release/);
+  assert.equal(failing.dispatched, undefined);
+  const stuck = pin.run({ answers: pin.api({ status: "in_progress", handoff: { status: "in_progress", conclusion: null } }), ended: [pin.sha], running: [900] });
+  assert.notEqual(stuck.status, 0);
+  assert.match(stuck.output, /handoff job has not ended after 3 reads 0s apart, so it cannot be told whether it handed off/);
+  assert.equal(stuck.dispatched, undefined);
+  // Without the handoff carried, the same run 900 in progress still counts: an ordinary commit waits for it.
+  const other = releaseAutoRepo((pkg) => ({ ...docsPin(pkg), "app.ts": "export const x = 2;\n" }));
+  assert.match(other.run({ running: [900] }).output, /Release is in_progress/);
+});
+
+test("a docs pin carries no handoff it cannot verify, nor a stale one, and a read that fails stops Release auto (#6855)", () => {
+  const pin = releaseAutoRepo(docsPin);
+  for (const [answers, why] of [
+    [pin.api({ handoff: { status: "completed", conclusion: "failure" } }), "a handoff job that failed"],
+    [pin.api({ handoff: { status: "completed", conclusion: "skipped" } }), "a run that handed nothing off"],
+    [pin.api({ status: "in_progress", handoff: { status: "queued", conclusion: null } }), "a handoff that has not started, read on a push's CI end"],
+    [pin.api({ status: "in_progress", handoff: { status: "waiting", conclusion: null } }), "a handoff waiting to start"],
+    [pin.api({ newer: true }), "a newer Release run since the handoff"],
+    [pin.api({ published: true }), "a version published since"],
+    [pin.api({ compare: "behind" }), "a tip behind the superseded commit"],
+    [pin.api({ compare: "identical" }), "a tip that is the superseded commit"],
+    [pin.api({ title: "Release v1.3.57" }), "a run that names no commit"],
+  ]) {
+    const result = pin.run({ answers });
+    assert.equal(result.status, 0, `${why}: ${result.output}`);
+    assert.match(result.output, /only points the docs at a release; nothing to release/, why);
+    assert.equal(result.dispatched, undefined, why);
+  }
+  // On a dispatch, only the run that made it counts.
+  const other = pin.run({ event: "workflow_dispatch", after: "899", answers: pin.api({ status: "in_progress", handoff: { status: "in_progress", conclusion: null } }) });
+  assert.match(other.output, /nothing to release/);
+  assert.equal(other.dispatched, undefined);
+  // GitHub cannot be read: the step fails and starts nothing.
+  const unread = pin.run({ answers: pin.api({ runs: false }) });
+  assert.notEqual(unread.status, 0);
+  assert.match(unread.output, /Could not tell whether \w{40} carries a superseded release: [^\n]*release\.yml\/runs\?per_page=5 was not found/);
+  assert.equal(unread.dispatched, undefined);
 });
 
 test("Docs pin points main's docs at the newest release through one pull request, and turns auto-merge on", () => {
@@ -4690,12 +4835,65 @@ test("Docs pin changes nothing for a tag that is not the newest release, and say
   assert.equal(newer.output.result, "stale");
   assert.match(newer.calls, /CALL node scripts\/docs-pin-release-check\.mjs v1\.3\.56/, "still checks the tag is published before comparing it with the newest release");
   assert.doesNotMatch(newer.calls, /CALL node scripts\/latest-release\.mjs set|CALL pnpm/);
-  const latest = `gh() { case "$*" in "api repos/"*"/releases/latest"*) echo v1.3.56 ;; esac; }\n`;
+  const latest = `gh() { case "$*" in "api repos/"*"/releases/latest"*) echo v1.3.56 ;; "api graphql"*) echo '{"data":{"repository":{"pullRequests":{"totalCount":0,"nodes":[]}}}}' ;; esac; }\n`;
   const current = runStep(`${latest}git() { :; }\n${script}`, env);
   assert.equal(current.output.result, "current");
-  const changed = runStep(`${latest}git() { echo " M README.md"; }\n${script}`, env);
+  const changed = runStep(`${latest}git() { [ "$1" = ls-remote ] || echo " M README.md"; }\n${script}`, env);
   assert.equal(changed.output.result, "changed");
   assert.match(changed.calls, /CALL node scripts\/latest-release\.mjs set/);
+});
+
+test("Docs pin holds a pin it cannot verify as the maintainer's, on a push or a dispatch, and stops when it cannot read who owns it (#6855)", () => {
+  const text = workflow("docs-pin.yml");
+  const pin = text.split("\n  pin:\n")[1];
+  const script = stepScript(pin, "Point the docs at the release");
+  const dir = scratchDir("ouro-docs-pin-hold-");
+  const node = (n) => ({ number: n.number ?? 6661, author: n.author === null ? null : { login: n.author ?? "arimendelow" }, headRepository: { nameWithOwner: n.repo ?? "ourostack/ouro-ui" }, headRefName: n.head ?? "docs/point-at-release", baseRefName: "main", isInMergeQueue: n.queued ?? false });
+  const list = (...nodes) => JSON.stringify({ data: { repository: { pullRequests: { totalCount: nodes.length, nodes: nodes.map(node) } } } });
+  const answers = (graphql, status = 0, heads = "", headsStatus = 0) => `gh() { printf 'GH %s\\n' "$*" >&2; case "$*" in "api repos/"*"/releases/latest"*) echo v1.3.56 ;; "api graphql"*) printf '%s\\n' '${graphql}'; return ${status} ;; esac; }\ngit() { case "$1" in ls-remote) printf 'GIT %s\\n' "$*" >&2; printf '${heads}'; return ${headsStatus} ;; push) printf 'GIT %s\\n' "$*" >&2 ;; *) echo " M README.md" ;; esac; }\n`;
+  const run = (graphql, status, heads, headsStatus) => runStep(answers(graphql, status, heads, headsStatus) + script, { TAG: "v1.3.56", BRANCH: "docs/point-at-release", GITHUB_REPOSITORY: "ourostack/ouro-ui", GITHUB_STEP_SUMMARY: join(dir, "summary.md") });
+  // Verified empty (no pull request and no branch) and verified maintainer: the run goes on as before.
+  const empty = run(list());
+  assert.match(empty.calls, /GIT ls-remote origin refs\/heads\/docs\/point-at-release/, "an empty list is checked against the branch itself");
+  for (const graphql of [list(), list({ number: 7 })]) {
+    const went = run(graphql);
+    assert.equal(went.status, 0, went.calls);
+    assert.equal(went.output.result, "changed", graphql);
+    assert.match(went.calls, /CALL node scripts\/latest-release\.mjs set v1\.3\.56/);
+  }
+  // A bot's pin, a queued one, one from another repository, one with no author, or more than one: held, and nothing set.
+  for (const graphql of [list({ author: "ouro-current" }), list({ queued: true }), list({ repo: "someone/ouro-ui" }), list({ author: null }), list({ number: 7 }, { number: 8 })]) {
+    const held = run(graphql);
+    assert.equal(held.status, 0, held.calls);
+    assert.equal(held.output.result, "held", graphql);
+    assert.doesNotMatch(held.calls, /CALL node scripts\/latest-release\.mjs set|CALL pnpm|GH pr /, graphql);
+  }
+  assert.match(readFileSync(join(dir, "summary.md"), "utf8"), /held #6661 on docs\/point-at-release/);
+  // No pull request, but the branch is there: an orphan, held untouched.
+  const orphan = run(list(), 0, "abc\\trefs/heads/docs/point-at-release\\n");
+  assert.equal(orphan.status, 0, orphan.calls);
+  assert.equal(orphan.output.result, "held");
+  assert.doesNotMatch(orphan.calls, /CALL node scripts\/latest-release\.mjs set|CALL pnpm|GIT push|GH pr /);
+  assert.match(readFileSync(join(dir, "summary.md"), "utf8"), /held the branch, which has no open pull request, on docs\/point-at-release/);
+  // Whether the branch is there cannot be read: the step fails, changing nothing.
+  const unread = run(list(), 0, "", 128);
+  assert.notEqual(unread.status, 0);
+  assert.match(unread.stdout + unread.calls, /Could not read whether docs\/point-at-release exists/);
+  assert.equal(unread.output.result, undefined);
+  // An answer it cannot read: the step fails, and changes nothing.
+  for (const [graphql, status] of [["", 1], ['{"errors":[{"message":"Something went wrong"}]}', 0], ['{"data":{"repository":null}}', 0], ['{"data":{"repository":{"pullRequests":{"totalCount":1,"nodes":[]}}}}', 0], ["not json", 0]]) {
+    const stopped = run(graphql, status);
+    assert.notEqual(stopped.status, 0, graphql);
+    assert.match(stopped.stdout + stopped.calls, /Could not read who owns the pull requests on docs\/point-at-release/, graphql);
+    assert.equal(stopped.output.result, undefined, graphql);
+    assert.doesNotMatch(stopped.calls, /CALL node scripts\/latest-release\.mjs set|CALL pnpm/, graphql);
+  }
+  // Both triggers reach the step, and a held result reaches no later step: each later step waits for 'changed' or 'current'.
+  assert.match(text, /\n {2}push:\n {4}branches: \[main\]\n {2}workflow_dispatch:\n/);
+  assert.match(pin, /^ {4}if: \$\{\{ !cancelled\(\) && \(github\.event_name == 'workflow_dispatch' \|\| needs\.stale\.outputs\.stale == 'true' \|\| needs\.stale\.outputs\.refresh == 'true'\) \}\}$/m);
+  const later = pin.split(/^ {6}- id: pin\n/m)[1].split(/^ {6}- /m).slice(1);
+  assert.ok(later.length >= 6, "the steps after the pin");
+  for (const step of later) assert.match(step, /^(?:if: | {8}if: )steps\.pin\.outputs\.result == '(changed|current)'/m, step.split("\n")[0]);
 });
 
 test("Docs pin leaves an open pull request alone when it holds the same docs and merges cleanly, retrying failed checks on dispatch only", () => {
@@ -4938,8 +5136,8 @@ test("Docs pin's pin job runs when dispatched, when main's docs name another tag
 
 test("Release starts Docs pin once it has tagged, and no job waits for it", () => {
   const jobs = releaseJobs();
-  assert.match(jobs["docs-pin"], /^ {4}needs: release$/m);
-  assert.match(jobs["docs-pin"], /if: \$\{\{ needs\.release\.result == 'success' && needs\.release\.outputs\.new != 'false' \}\}/);
+  assert.match(jobs["docs-pin"], /^ {4}needs: \[release, proven\]$/m);
+  assert.match(jobs["docs-pin"], /if: \$\{\{ !cancelled\(\) && \(needs\.release\.outputs\.published == 'true' \|\| needs\.proven\.outputs\.published == 'true'\) \}\}/);
   assert.match(jobs["docs-pin"], /gh workflow run docs-pin\.yml --ref main -f tag="\$TAG"/);
   assert.ok(jobs["docs-pin"].indexOf("gh workflow run released.yml --ref main -f tag=\"$TAG\"") < jobs["docs-pin"].indexOf("gh workflow run docs-pin.yml"), "Released, the signal that a release is out, starts first");
   const released = workflow("released.yml");

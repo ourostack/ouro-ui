@@ -10,6 +10,9 @@ name: Docs pin
 # one, #2344), and when the pull request is open, so it is regenerated on the main it merges into and its CI reruns, with
 # auto-merge waiting for it. A refresh uses the tag in the pull request's package.json, since main's still names the release
 # the pull request replaces. A pin that changes nothing closes the pull request, as on dispatch.
+# Before it changes or closes anything, it holds a pin it cannot verify as the maintainer's: a bot's, a queued one, one from
+# another repository, more than one, or the branch with no pull request, and stops when it cannot read who owns the branch
+# or its pull requests (#6855).
 # The branch is pushed, and the pull request opened, as the Ouro Current GitHub App when it is
 # installed on this repository (a token from OURO_CURRENT_APP_ID and OURO_CURRENT_PRIVATE_KEY), or
 # else with the DOCS_PIN_TOKEN secret. A push with either starts CI at once, with no approval
@@ -148,6 +151,15 @@ jobs:
         name: Point the docs at the release
         env:
           GH_TOKEN: ${{ github.token }}
+          PINS_QUERY: |
+            query($o:String!, $r:String!, $branch:String!) {
+              repository(owner:$o, name:$r) {
+                pullRequests(headRefName:$branch, baseRefName:"main", states:OPEN, first:2) {
+                  totalCount
+                  nodes { number author { login } headRepository { nameWithOwner } headRefName baseRefName isInMergeQueue }
+                }
+              }
+            }
         run: |
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::tag must be a release tag such as v1.3.56, not '$TAG'."; exit 1; }
           # Tells a release that genuinely does not exist apart from a GitHub API hiccup, retrying the second kind
@@ -158,6 +170,32 @@ jobs:
           if [ "$TAG" != "$latest" ]; then
             echo "::notice::$TAG is not the newest release ($latest), so the docs stay as they are."
             echo "result=stale" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # Before this run changes or closes anything, it reads who owns the open pull requests on $BRANCH into main
+          # (#6855, #6661). Only none, or one the maintainer opened from this repository's branch and not in the merge
+          # queue, lets it go on. Any other pin (a bot's, a queued one, more than one) is held: this run pushes, edits,
+          # closes, deletes and arms nothing. An answer it cannot read stops it.
+          unread() { echo "::error::Could not read who owns the pull requests on $BRANCH, so the docs pin changes nothing."; exit 1; }
+          pins=$(gh api graphql -f query="$PINS_QUERY" -f o="${GITHUB_REPOSITORY%/*}" -f r="${GITHUB_REPOSITORY#*/}" -f branch="$BRANCH") || unread
+          owner=$(jq -er --arg repo "$GITHUB_REPOSITORY" --arg branch "$BRANCH" '
+              if .errors then error("GitHub answered with errors") else .data.repository.pullRequests end |
+              if (.totalCount | type) != "number" or (.nodes | type) != "array" or (.nodes | length) != ([.totalCount, 2] | min) then error("no whole pull request list")
+              elif .totalCount == 0 and .nodes == [] then "empty"
+              elif .totalCount == 1 and (.nodes | length) == 1 and (.nodes[0] |
+                .author.login == "arimendelow" and .headRepository.nameWithOwner == $repo and .headRefName == $branch and
+                .baseRefName == "main" and .isInMergeQueue == false) then "maintainer"
+              else "#" + ([.nodes[].number | tostring] | join(", #")) end' <<<"$pins") || unread
+          # No pull request is not yet no branch: a branch left with none (merged pins delete theirs) is no one's to
+          # push over or delete, so it is held too.
+          if [ "$owner" = empty ]; then
+            heads=$(git ls-remote origin "refs/heads/$BRANCH") || { echo "::error::Could not read whether $BRANCH exists, so the docs pin changes nothing."; exit 1; }
+            [ -z "$heads" ] || owner="the branch, which has no open pull request,"
+          fi
+          if [ "$owner" != empty ] && [ "$owner" != maintainer ]; then
+            echo "::notice::Holding $owner on $BRANCH: it is not one unqueued pull request the maintainer opened from this repository, so this run pushes, edits, closes, deletes and arms nothing."
+            echo "Docs pin for $TAG held $owner on $BRANCH, which is not one unqueued pull request the maintainer opened from this repository; nothing was changed." >> "$GITHUB_STEP_SUMMARY"
+            echo "result=held" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           node scripts/latest-release.mjs set "$TAG"

@@ -40,6 +40,42 @@ function urlOf(input) {
 }
 
 /**
+ * Wraps `fetchImpl` so every file read from this repository on raw.githubusercontent.com comes from the commit `sha`
+ * (a release candidate under test, #6855): a read at any other ref or commit throws, naming both, before any request.
+ * Every other request passes through.
+ */
+export function withPinnedCommit(fetchImpl, sha) {
+  if (!/^[0-9a-f]{40}$/.test(sha ?? "")) throw new Error(`withPinnedCommit needs a full commit SHA, not "${sha}".`);
+  return function pinnedFetch(input, init) {
+    const url = urlOf(input);
+    if (url?.hostname === RAW_HOST && url.pathname.startsWith("/ourostack/ouro-ui/")) {
+      const at = decodeURIComponent(url.pathname.split("/")[3] ?? "");
+      if (at !== sha) throw new Error(`raw fetch of ${url.pathname} reads ${at}, not the commit under test ${sha}`);
+    }
+    return fetchImpl(input, init);
+  };
+}
+
+/**
+ * Wraps `fetchImpl` so each read from raw.githubusercontent.com is written to `write` as "<status> <url>" once it has
+ * its final answer (retries included), or "error <url>" when it throws: the record a release's proof checks (#6855).
+ */
+export function withFetchLog(fetchImpl, write) {
+  return async function loggedFetch(input, init) {
+    const url = urlOf(input);
+    if (url?.hostname !== RAW_HOST) return fetchImpl(input, init);
+    try {
+      const response = await fetchImpl(input, init);
+      write(`${response.status} ${url.href}\n`);
+      return response;
+    } catch (error) {
+      write(`error ${url.href}\n`);
+      throw error;
+    }
+  };
+}
+
+/**
  * Wraps `fetchImpl` for shadcn's ref lookup. When `git ls-remote` fails, shadcn resolves `owner/repo#ref` through
  * GitHub's API and reads the branch lookup (commits/heads/<ref>) first, reading the tag only after a 404. GitHub
  * answers 422, not 404, for a tag looked up as a branch, so that lookup failed for every tag whatever GitHub's
