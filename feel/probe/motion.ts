@@ -623,7 +623,8 @@ export function createMotionProbe(options: MotionOptions) {
    * The values the changed properties would have, by their place in `checks`, had only the custom properties in `reset` stayed
    * where they were a frame before: the probe sets them back with an animation of its own, which outranks the page's and is
    * cancelled before the frame is drawn. It reads back every custom property of the element while it holds them, and again once
-   * it lets go, so a value it did not set exactly, or one that did not come back, says why instead.
+   * it lets go, so a value it did not set exactly, or one that did not come back, says why instead. The reason names the property
+   * and the stage only, never a value: a custom property can hold the page's own text.
    */
   const counterfactual = (watch: CustomWatch, reset: Map<string, string>, current: string[], checks: { target: CustomTarget; index: number }[]): string[] | string => {
     let test: Animation | undefined;
@@ -634,7 +635,7 @@ export function createMotionProbe(options: MotionOptions) {
       test = watch.source.animate([frame, frame], { duration: 1e9, fill: "both" });
       const held = customValues(watch);
       const off = watch.properties.findIndex((property, index) => held[index] !== (reset.get(property) ?? current[index]));
-      values = off >= 0 ? `the probe set ${names} back a frame to test what ${reset.size > 1 ? "they drive" : "it drives"}, but read ${watch.properties[off]} as ${held[off] || "nothing"}, not ${reset.get(watch.properties[off]!) ?? current[off]}` :
+      values = off >= 0 ? `the probe set ${names} back a frame to test what ${reset.size > 1 ? "they drive" : "it drives"}, but ${watch.properties[off]} did not take the value it set` :
         checks.map(({ target, index }) => (target.style ??= getComputedStyle(target.element, target.pseudo)).getPropertyValue(readable()[index]!));
     } catch {
       values = `the probe could not set ${names} back a frame to test what ${reset.size > 1 ? "they drive" : "it drives"}`;
@@ -644,7 +645,7 @@ export function createMotionProbe(options: MotionOptions) {
     if (typeof values === "string") return values;
     const back = customValues(watch);
     const lost = watch.properties.findIndex((_, index) => back[index] !== current[index]);
-    return lost >= 0 ? `${watch.properties[lost]} read ${back[lost] || "nothing"}, not ${current[lost]}, after the probe's test let go of it` : values;
+    return lost >= 0 ? `${watch.properties[lost]} did not come back to its value after the probe's test let go of it` : values;
   };
   const recordCustom = (effect: Omit<CustomPropertyEffect, "count">) => {
     const key = JSON.stringify(effect);

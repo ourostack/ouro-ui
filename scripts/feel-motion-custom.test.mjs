@@ -38,8 +38,8 @@ const fixture = `<style>
 #keyto:focus-visible { --t-c: 14%; translate: 6px; }
 .load { display: inline-block; width: 8px; height: 8px; transition: --t-c 400ms linear; }
 .load.on { --t-c: 14%; }
-#steady { width: 40px; height: 40px; background-image: linear-gradient(color-mix(in srgb, currentColor var(--t-c), transparent) 0 0); transition: --t-c 300ms linear; }
-#steady.on { --t-c: 14%; }
+#steady, #leak { width: 40px; height: 40px; background-image: linear-gradient(color-mix(in srgb, currentColor var(--t-c), transparent) 0 0); transition: --t-c 300ms linear; }
+#steady.on, #leak.on { --t-c: 14%; }
 #budget { width: 40px; height: 40px; background-image: linear-gradient(color-mix(in srgb, currentColor var(--t-c), transparent) 0 0); transition: --t-c 300ms linear; }
 #budget.on { --t-c: 14%; }
 #late { display: inline-block; height: 40px; transition: --t-y 600ms linear; }
@@ -55,7 +55,7 @@ const fixture = `<style>
 .host > i { display: block; width: 10px; height: 4px; }
 .host > i.driven { width: calc(var(--t-y) * 1px); }
 </style>
-<div class="t" id="width"></div><div class="t" id="padding"><span>I</span></div><div class="t" id="colour"></div><div class="t" id="beside"></div><div class="t" id="idle"></div><div class="t" id="gone"></div><div class="t" id="crowd">${"<i></i>".repeat(100)}</div><div id="mover" style="width: 20px; height: 20px"></div><div id="steady"></div><div id="budget"></div><div id="late"><span>I</span></div><div class="host" id="pgrow"><span></span></div><div class="host" id="ptint"><span></span></div><div class="host" id="sdriven"><i></i></div><div class="host" id="splain"><i></i></div><div id="parking"></div><div id="fade" class="lit"></div><div id="pair"></div><div id="overlap"></div><div id="gap"></div><div id="slowhover"></div><button id="keyfrom" tabindex="0">A</button><button id="keyto" tabindex="0">B</button><div>${"<i class=\"load\"></i>".repeat(30)}</div>`;
+<div class="t" id="width"></div><div class="t" id="padding"><span>I</span></div><div class="t" id="colour"></div><div class="t" id="beside"></div><div class="t" id="idle"></div><div class="t" id="gone"></div><div class="t" id="crowd">${"<i></i>".repeat(100)}</div><div id="mover" style="width: 20px; height: 20px"></div><div id="steady"></div><div id="leak"></div><div id="budget"></div><div id="late"><span>I</span></div><div class="host" id="pgrow"><span></span></div><div class="host" id="ptint"><span></span></div><div class="host" id="sdriven"><i></i></div><div class="host" id="splain"><i></i></div><div id="parking"></div><div id="fade" class="lit"></div><div id="pair"></div><div id="overlap"></div><div id="gap"></div><div id="slowhover"></div><button id="keyfrom" tabindex="0">A</button><button id="keyto" tabindex="0">B</button><div>${"<i class=\"load\"></i>".repeat(30)}</div>`;
 
 /** Starts each case's transition under a fresh watch, waits it out, and returns what the watch reports. */
 async function attempts(page, ids, { move = false } = {}) {
@@ -340,6 +340,75 @@ describe("Feel motion's custom-property attribution", () => {
       assert.equal(colour.measures.motionReduced, 1, engine);
       assert.match(detail(colour, "motionReduced", "div#mover"), /translate/, engine);
       assert.equal(colour.measures.motionProperties, 0, engine);
+    });
+  });
+
+  test("names the property and the stage, never a value it read, when the probe's test of a custom property fails to set it or to let it go, in Chromium and WebKit", async (t) => {
+    await inEngines(t, async (page, log, engine) => {
+      // The page's custom property reads as its own text (a sentinel) while the probe holds it back, or on the first read after
+      // the probe lets go: the reason says which, and no report the probe returns carries the text.
+      const sentinel = "page-text-sentinel-6809";
+      const run = (stage) => page.evaluate(async ({ stage, sentinel }) => {
+        const frame = () => new Promise((done) => requestAnimationFrame(done));
+        const el = document.getElementById("leak");
+        const style = window.getComputedStyle;
+        const animate = el.animate;
+        let holding = false;
+        let released = false;
+        let served = 0;
+        el.animate = function (...args) {
+          const test = animate.apply(this, args);
+          if (args[1]?.duration !== 1e9) return test;
+          holding = true;
+          const cancel = test.cancel.bind(test);
+          test.cancel = () => { cancel(); holding = false; released = true; };
+          return test;
+        };
+        window.getComputedStyle = function (element, pseudo) {
+          const real = style.call(window, element, pseudo);
+          if (element !== el || pseudo) return real;
+          return new Proxy(real, {
+            get(target, key) {
+              if (key === "getPropertyValue") {
+                return (property) => {
+                  if (property === "--t-c" && ((stage === "set" && holding) || (stage === "restore" && released))) {
+                    released = false;
+                    served++;
+                    return sentinel;
+                  }
+                  return target.getPropertyValue(property);
+                };
+              }
+              const value = Reflect.get(target, key);
+              return typeof value === "function" ? value.bind(target) : value;
+            },
+          });
+        };
+        try {
+          for (let i = 0; i < 10; i++) await frame();
+          ouroFeel.watchMotion({ case: `leak-${stage}` });
+          el.classList.add("on");
+          const end = performance.now() + 500;
+          while (performance.now() < end) await frame();
+          return { served, result: ouroFeel.stopMotion(true) };
+        } finally {
+          window.getComputedStyle = style;
+          delete el.animate;
+          el.classList.remove("on");
+          for (let i = 0; i < 30; i++) await frame();
+        }
+      }, { stage, sentinel });
+      for (const [stage, reason] of [
+        ["set", /^animated custom properties \(--t-c\) on div#leak: the probe set --t-c back a frame to test what it drives, but --t-c did not take the value it set$/],
+        ["restore", /^animated custom properties \(--t-c\) on div#leak: --t-c did not come back to its value after the probe's test let go of it$/],
+      ]) {
+        const { served, result } = await run(stage);
+        log(stage, result);
+        assert.ok(served > 0, `${engine} ${stage}: the page never read as its sentinel`);
+        assert.match(result.unmeasured.motionProperties ?? "", reason, `${engine} ${stage}`);
+        assert.deepEqual(result.customProperties.filter(({ element }) => element === "div#leak").map(({ verdict }) => verdict), ["unmeasured"], `${engine} ${stage}`);
+        assert.ok(!JSON.stringify(result).includes(sentinel), `${engine} ${stage}: the report carries the page's text`);
+      }
     });
   });
 
