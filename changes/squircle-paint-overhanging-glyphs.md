@@ -1,0 +1,1 @@
+- Fixed: the squircle paint check no longer reports glyphs of an inline-block child that hang above or below wrapped inline code as paint outside its corner; a painted layer there is still reported.

@@ -304,9 +304,9 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
     if (failed) throw failed.reason;
     return done.map((result) => (result as PromiseFulfilledResult<unknown>).value) as { -readonly [K in keyof T]: Awaited<T[K]> };
   };
-  const differences = async (actual: string, masked: string, hidden: string, solo: string | null, withoutBadges: string | null, badges: DOMRect[], clippedBadgeBackground: ((x: number, y: number) => boolean) | undefined, withoutStrokes: string | null, strokePads: { x: number; y: number }[], clip: PaintClip, rect: DOMRect, width: number, height: number, corners: Corner[], native: boolean, clipped: boolean, clippedContents: boolean, ownBorderImage: boolean, otherFragments: DOMRect[], fragmented: boolean, attributable: (x: number, y: number) => boolean, restored: string | null, withoutEffects: string | null, withoutNativePaint: string | null, roundedEffects: boolean[], clippedEffects: boolean[], withoutLines: string | null, region: PaintClip = clip) => {
-    const [a, b, c, own, noBadges, noStrokes, stable, noEffects, noNativePaint, noLines] = await together([pixels(actual), pixels(masked), pixels(hidden), solo ? pixels(solo) : null, withoutBadges ? pixels(withoutBadges) : null, withoutStrokes ? pixels(withoutStrokes) : null, restored ? pixels(restored) : null, withoutEffects ? pixels(withoutEffects) : null, withoutNativePaint ? pixels(withoutNativePaint) : null, withoutLines ? pixels(withoutLines) : null]);
-    if (a.width !== b.width || a.height !== b.height || a.width !== c.width || a.height !== c.height || (own && (a.width !== own.width || a.height !== own.height)) || (noBadges && (a.width !== noBadges.width || a.height !== noBadges.height)) || (noStrokes && (a.width !== noStrokes.width || a.height !== noStrokes.height)) || (stable && (a.width !== stable.width || a.height !== stable.height)) || (noEffects && (a.width !== noEffects.width || a.height !== noEffects.height)) || (noNativePaint && (a.width !== noNativePaint.width || a.height !== noNativePaint.height)) || (noLines && (a.width !== noLines.width || a.height !== noLines.height))) {
+  const differences = async (actual: string, masked: string, hidden: string, solo: string | null, withoutBadges: string | null, badges: DOMRect[], clippedBadgeBackground: ((x: number, y: number) => boolean) | undefined, withoutStrokes: string | null, strokePads: { x: number; y: number }[], clip: PaintClip, rect: DOMRect, width: number, height: number, corners: Corner[], native: boolean, clipped: boolean, clippedContents: boolean, ownBorderImage: boolean, otherFragments: DOMRect[], fragmented: boolean, attributable: (x: number, y: number) => boolean, restored: string | null, withoutEffects: string | null, withoutNativePaint: string | null, roundedEffects: boolean[], clippedEffects: boolean[], withoutLines: string | null, region: PaintClip = clip, withoutGlyphs: string | null = null, textBoxes: DOMRect[] = []) => {
+    const [a, b, c, own, noBadges, noStrokes, stable, noEffects, noNativePaint, noLines, noGlyphs] = await together([pixels(actual), pixels(masked), pixels(hidden), solo ? pixels(solo) : null, withoutBadges ? pixels(withoutBadges) : null, withoutStrokes ? pixels(withoutStrokes) : null, restored ? pixels(restored) : null, withoutEffects ? pixels(withoutEffects) : null, withoutNativePaint ? pixels(withoutNativePaint) : null, withoutLines ? pixels(withoutLines) : null, withoutGlyphs ? pixels(withoutGlyphs) : null]);
+    if (a.width !== b.width || a.height !== b.height || a.width !== c.width || a.height !== c.height || (own && (a.width !== own.width || a.height !== own.height)) || (noBadges && (a.width !== noBadges.width || a.height !== noBadges.height)) || (noStrokes && (a.width !== noStrokes.width || a.height !== noStrokes.height)) || (stable && (a.width !== stable.width || a.height !== stable.height)) || (noEffects && (a.width !== noEffects.width || a.height !== noEffects.height)) || (noNativePaint && (a.width !== noNativePaint.width || a.height !== noNativePaint.height)) || (noLines && (a.width !== noLines.width || a.height !== noLines.height)) || (noGlyphs && (a.width !== noGlyphs.width || a.height !== noGlyphs.height))) {
       throw new Error("squircle-paint screenshots changed size during measurement");
     }
     if (![1, window.devicePixelRatio].some((scale) =>
@@ -379,6 +379,11 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
           if (clippedContents && !outsideCorner) continue;
           const detached = px < box.left - clip.width / a.width / 2 || px >= box.right + clip.width / a.width / 2 ||
             py < box.top - clip.height / a.height / 2 || py >= box.bottom + clip.height / a.height / 2;
+          // Glyphs of an in-flow atomic inline descendant can hang beyond the inline box: they are the descendant's, not the surface's corner.
+          if (noGlyphs && (py < rect.top || py >= rect.bottom) && difference(a.data, noGlyphs.data, index) >= 2 && difference(noGlyphs.data, c.data, index) < 2 && textBoxes.some((box) =>
+            px + clip.width / a.width / 2 > box.left && px - clip.width / a.width / 2 < box.right &&
+            py + clip.height / a.height / 2 > box.top && py - clip.height / a.height / 2 < box.bottom,
+          )) continue;
           if (detached && noLines && difference(a.data, noLines.data, index) >= 2 && difference(noLines.data, c.data, index) < 2) continue;
           // A separate rounded badge or detached indicator is not paint from the surface.
           if (noBadges && difference(a.data, noBadges.data, index) >= 2 && badges.some((badge) => {
@@ -1289,12 +1294,14 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
             };
             let clippedEffects: boolean[] = [];
             let withoutLines: string | null = null;
+            let withoutGlyphs: string | null = null;
+            const textBoxes: DOMRect[] = [];
             let clippedBadgeBackground: ((x: number, y: number) => boolean) | undefined;
             const compare = async (withoutBadges: string | null, badges: DOMRect[], withoutStrokes: string | null, restored: string | null = null, withoutEffects: string | null = null, roundedEffects: boolean[] = [], withoutNativePaint: string | null = null, current = actual) => {
               try {
                 for (const fragment of fragments) {
                   const otherFragments = fragments.filter((other) => other !== fragment).map((other) => other.rect);
-                  const result = await differences(current, masked ?? solo!, hidden ?? masked ?? solo!, solo, withoutBadges, badges, clippedBadgeBackground, withoutStrokes, strokes, clip, fragment.rect, fragment.width, fragment.height, fragment.corners, initial.native, clipped, clippedContents, ownBorderImage, otherFragments, fragmented, attributable, restored, withoutEffects, withoutNativePaint, roundedEffects, clippedEffects, withoutLines);
+                  const result = await differences(current, masked ?? solo!, hidden ?? masked ?? solo!, solo, withoutBadges, badges, clippedBadgeBackground, withoutStrokes, strokes, clip, fragment.rect, fragment.width, fragment.height, fragment.corners, initial.native, clipped, clippedContents, ownBorderImage, otherFragments, fragmented, attributable, restored, withoutEffects, withoutNativePaint, roundedEffects, clippedEffects, withoutLines, clip, withoutGlyphs, textBoxes);
                   if (result) return { ...result, x: Math.round(result.x + fragment.rect.left - r.left), y: Math.round(result.y + fragment.rect.top - r.top) };
                 }
                 return null;
@@ -1424,6 +1431,39 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
                     else source.setAttribute(attribute, value);
                   }
                 }
+                differs = await compare(null, [], null);
+              }
+            }
+            if (differs && style.display === "inline") {
+              const pieces = sources.filter((source) => {
+                if (source === el) return false;
+                const computed = getComputedStyle(source);
+                const inFlow = (node: Element, pseudo?: string) => {
+                  const nodeStyle = getComputedStyle(node, pseudo);
+                  return nodeStyle.position === "static" && nodeStyle.float === "none" &&
+                    ["transform", "translate", "rotate", "scale"].every((property) => ["", "none"].includes(nodeStyle.getPropertyValue(property)));
+                };
+                return computed.display.startsWith("inline-") && source.parentElement === el &&
+                  [source, ...source.querySelectorAll("*")].every((node) => inFlow(node)) && inFlow(source, "before") && inFlow(source, "after");
+              });
+              if (pieces.length) {
+                const attribute = "data-ouro-paint-glyphs";
+                const marker = `g${nextRef()}`;
+                const saved = new Map(pieces.map((piece) => [piece, piece.getAttribute(attribute)]));
+                const sheet = new CSSStyleSheet();
+                sheet.replaceSync(`[${attribute}="${marker}"] { -webkit-text-fill-color: transparent !important; }`);
+                try {
+                  for (const piece of pieces) piece.setAttribute(attribute, marker);
+                  document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+                  withoutGlyphs = await captureFrame();
+                } finally {
+                  document.adoptedStyleSheets = document.adoptedStyleSheets.filter((current) => current !== sheet);
+                  for (const [piece, value] of saved) {
+                    if (value === null) piece.removeAttribute(attribute);
+                    else piece.setAttribute(attribute, value);
+                  }
+                }
+                textBoxes.push(...pieces.map((piece) => piece.getBoundingClientRect()));
                 differs = await compare(null, [], null);
               }
             }
