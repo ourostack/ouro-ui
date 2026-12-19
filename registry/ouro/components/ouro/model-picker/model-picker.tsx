@@ -584,10 +584,9 @@ function ModelItems({ searchRef, moreLabel, sheet, backLabel, models, value, onV
   const later = (model: ModelPickerModel) => !query && model.more === true && model.value !== value;
   const rest = groupRows(models, "", later);
   const radios = (groups: Groups) => (
-    // `value` is null while no model is chosen, which keeps the group controlled with nothing checked; @base-ui/react 1.10
-    // types the group by its value, so the handler takes that type too, and passes on only a radio item's value.
-    // Stryker disable next-line ConditionalExpression,EqualityOperator: Base UI calls onValueChange with a radio item's value only, never null.
-    <BaseMenu.RadioGroup value={value} onValueChange={(next: string | null) => { if (next !== null) onValueChange(next); }}>
+    // `value` is null while no model is chosen, which keeps the group controlled with nothing checked. Base UI types the
+    // group by its value, so the handler takes that type too; Base UI calls it with a radio item's value only, a string.
+    <BaseMenu.RadioGroup value={value} onValueChange={(next: string | null) => onValueChange(next as string)}>
       {groups.map((group) =>
         group.label === undefined ? (
           group.rows.map(row)
