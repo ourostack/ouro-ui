@@ -108,7 +108,7 @@ describe("UpdateSurface states", () => {
     );
     const [plain, warned] = [...host.querySelectorAll<HTMLElement>('[data-ouro="update-surface"]')];
     const line = plain!.querySelector("[data-ouro-update-line]")!.getBoundingClientRect();
-    const detail = plain!.querySelector<HTMLElement>("[data-ouro-update-detail]")!;
+    const detail = plain!.querySelector<HTMLElement>("[data-slot='update-surface-detail']")!;
     expect(names(plain!)).toEqual([]);
     expect(detail.getBoundingClientRect().top).toBeGreaterThanOrEqual(line.bottom);
     expect(plain!.querySelector("[data-slot='update-surface-icon']")!.getBoundingClientRect().top - plain!.getBoundingClientRect().top).toBeCloseTo(parseFloat(getComputedStyle(plain!).paddingTop) + 1 + 2, 0);

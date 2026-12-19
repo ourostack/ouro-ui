@@ -353,7 +353,7 @@ export function UpdateSurface(props: UpdateSurfaceProps): JSX.Element {
           slot="update-surface"
           tone={info.tone}
           title={<span data-ouro-update-line="">{line}</span>}
-          description={text ? <span data-ouro-update-detail="" className={cn(warning !== undefined && warn)}>{text}</span> : undefined}
+          description={text ? <span data-slot="update-surface-detail" data-ouro-update-detail="" className={cn(warning !== undefined && warn)}>{text}</span> : undefined}
           action={buttons.length > 0 ? buttons : undefined}
         />
       ) : (
