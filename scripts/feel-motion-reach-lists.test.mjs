@@ -168,6 +168,30 @@ test("the motion sweep lists a catalogue two controls' keys show in parts once, 
   }
 });
 
+test("the motion sweep visits one popup opener a key showed through that key, and what it opens, and credits none of its alike rows", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["KeyShownOpener", "KeyShownOpenerTwo"]);
+  for (const motion of ["normal", "reduced"]) {
+    for (const story of ["KeyShownOpener", "KeyShownOpenerTwo"]) {
+      const page = attempt(story, "exercise", motion);
+      const rows = Object.entries(page.controls).filter(([name]) => name.endsWith("[keyopener:row]") || /\[keyopener:row\]:\d+$/.test(name));
+      // Space on B showed Effort (and Speed): the first row is visited through that key, by pointer and by every key.
+      assert.equal(rows.length, 1, `${story} ${motion}: ${JSON.stringify(page.controls)}`);
+      const [row, counts] = rows[0];
+      assert.ok(counts.click >= 1 && counts.Tab >= 1 && counts.Enter >= 1 && counts.Space >= 1, `${story} ${motion}: ${JSON.stringify(counts)}`);
+      // What the row opens is visited as the row's, and nothing under another row is credited.
+      const levels = Object.entries(page.controls).filter(([name]) => name.includes("[keyopener:level]"));
+      assert.ok(levels.length >= 1 && levels.every(([name]) => name.startsWith(`${row}⇢`)), `${story} ${motion}: ${JSON.stringify(Object.keys(page.controls))}`);
+      assert.ok(levels.every(([, level]) => level.click >= 1 && level.Enter >= 1 && level.Space >= 1), `${story} ${motion}: ${JSON.stringify(levels)}`);
+      assert.ok(!page.incomplete.some((entry) => entry.includes("[keyopener:")), `${story} ${motion}: ${JSON.stringify(page.incomplete)}\n${run.output}`);
+      if (story === "KeyShownOpenerTwo") {
+        // Speed, alike to Effort, is left to it and said so, and nothing it opens is visited.
+        const alike = (page.skipped ?? []).filter((line) => line.includes(`: alike to ${row}, its catalogue's sample, which the sweep visited through Space on `));
+        assert.equal(alike.length, 1, `${motion}: ${JSON.stringify(page.skipped)}`);
+      }
+    }
+  }
+});
+
 test("the motion sweep goes back to what a key showed through a key that opens nothing, not one whose popup covers it", { timeout: 300_000 }, async () => {
   const { run, attempt } = await sweep(["KeyShownUnderMenu"]);
   for (const motion of ["normal", "reduced"]) {

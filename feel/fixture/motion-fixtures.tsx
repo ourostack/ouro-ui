@@ -188,6 +188,44 @@ function KeyShownShared() {
 }
 
 /**
+ * A picker whose popup a key changes, as a model picker's does: Model opens a menu of A and B, and a press on either chooses
+ * it and closes the menu. Space on B chooses B and keeps the menu open, which then shows, in place of the choices, what B
+ * brings: an Effort row with `two`, Effort and Speed, each opening its own menu of three, whose press chooses and closes
+ * everything. A fresh render chooses A again.
+ */
+function KeyShownOpener({ two = false }: { two?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [chosen, setChosen] = useState("a");
+  const [sub, setSub] = useState<string>();
+  const rows = two ? ["Effort", "Speed"] : ["Effort"];
+  return (
+    <div data-ouro="keyopener" style={{ display: "grid", gap: 8, justifyItems: "start", paddingBottom: 200 }}>
+      <button type="button" data-ouro-control="keyopener" data-ouro-part="trigger" aria-haspopup="menu" aria-expanded={open} aria-controls="keyopener-menu" onClick={() => { setOpen((was) => !was); setSub(undefined); }}>Model</button>
+      {open ? (
+        <div id="keyopener-menu" role="menu" style={{ display: "grid", gap: 4 }}>
+          {chosen === "b" ? rows.map((row) => (
+            <div key={row} style={{ display: "grid", gap: 4 }}>
+              <button type="button" role="menuitem" data-ouro-control="keyopener" data-ouro-part="row" aria-haspopup="menu" aria-expanded={sub === row} aria-controls={`keyopener-${row}`} onClick={() => setSub((was) => (was === row ? undefined : row))}>{row}</button>
+              {sub === row ? (
+                <div id={`keyopener-${row}`} role="menu" style={{ display: "flex", gap: 4 }}>
+                  {["Low", "Medium", "High"].map((level) => <button key={level} type="button" role="menuitem" data-ouro-control="keyopener" data-ouro-part="level" onClick={() => { setSub(undefined); setOpen(false); }}>{level}</button>)}
+                </div>
+              ) : null}
+            </div>
+          )) : ["a", "b"].map((choice) => (
+            <button key={choice} type="button" role="menuitem" data-ouro-control="keyopener" data-ouro-part="choice"
+              onClick={() => { setChosen(choice); setOpen(false); }}
+              onKeyDown={(event) => { if (event.key === " " && choice === "b") { event.preventDefault(); setChosen("b"); } }}>
+              {choice.toUpperCase()}
+            </button>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/**
  * Jump, as in `KeyShownPart`, shown by two keys: first Space on Actions, which also opens Actions' menu over Jump (as a
  * message's menu opens over a list's Jump to latest), then Space on Scroll, which opens nothing. The menu's items and End
  * hide Jump again, as a scroll back to the end does, so the sweep comes back to Jump through a key; it closes no popup its
@@ -2710,6 +2748,8 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/KeyShownPart": KeyShownPart,
   "feel-reach-fixture/KeyShownCatalogue": KeyShownCatalogue,
   "feel-reach-fixture/KeyShownShared": KeyShownShared,
+  "feel-reach-fixture/KeyShownOpener": () => <KeyShownOpener />,
+  "feel-reach-fixture/KeyShownOpenerTwo": () => <KeyShownOpener two />,
   "feel-reach-fixture/KeyShownUnderMenu": KeyShownUnderMenu,
   "feel-reach-fixture/TypedReveal": TypedReveal,
   "feel-reach-fixture/TypedElsewhere": TypedElsewhere,
