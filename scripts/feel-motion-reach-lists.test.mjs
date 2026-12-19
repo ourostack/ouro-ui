@@ -144,6 +144,30 @@ test("the motion sweep visits a component's part only a key shows, though the pa
   }
 });
 
+test("the motion sweep lists as incomplete a catalogue only a key shows, which it does not visit, and credits none of it", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["KeyShownCatalogue"]);
+  for (const motion of ["normal", "reduced"]) {
+    const page = attempt("KeyShownCatalogue", "exercise", motion);
+    // Space on Scroll shows 14 options, gone again once focus leaves Scroll: none is counted, and one entry says why.
+    assert.deepEqual(Object.keys(page.controls).filter((name) => name.includes("[keycat:option]")), [], JSON.stringify(page.controls));
+    const listed = page.incomplete.filter((entry) => entry.includes("[keycat:option]"));
+    assert.equal(listed.length, 1, `${JSON.stringify(page.incomplete)}\n${run.output}`);
+    assert.match(listed[0], /: Space on \S*\[keycat:scroll\]\S* showed it and 13 more of its catalogue, which the sweep leaves to that catalogue's sample, and none was visited$/);
+  }
+});
+
+test("the motion sweep lists a catalogue two controls' keys show in parts once, naming how many each key showed, and credits none of it", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["KeyShownShared"]);
+  for (const motion of ["normal", "reduced"]) {
+    const page = attempt("KeyShownShared", "exercise", motion);
+    assert.deepEqual(Object.keys(page.controls).filter((name) => name.includes("[keyshared:option]")), [], JSON.stringify(page.controls));
+    const listed = page.incomplete.filter((entry) => entry.includes("[keyshared:option]"));
+    assert.equal(listed.length, 1, `${JSON.stringify(page.incomplete)}\n${run.output}`);
+    // Enter on First showed slots 5 to 12, the first met; Space on First 1 to 8; Space on Second 9 to 14.
+    assert.match(listed[0], /^\S*\[keyshared:option\]\S*: Enter on \S*\[keyshared:first\]\S* showed it and 7 more of its catalogue, Space on \S*\[keyshared:first\]\S* showed 8 of its catalogue and Space on \S*\[keyshared:second\]\S* showed 6 of its catalogue, 14 in all, which the sweep leaves to that catalogue's sample, and none was visited$/);
+  }
+});
+
 test("the motion sweep goes back to what a key showed through a key that opens nothing, not one whose popup covers it", { timeout: 300_000 }, async () => {
   const { run, attempt } = await sweep(["KeyShownUnderMenu"]);
   for (const motion of ["normal", "reduced"]) {

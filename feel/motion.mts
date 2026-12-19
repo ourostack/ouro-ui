@@ -572,6 +572,9 @@ for (const engine of engines) {
             // Every alike control any look found before the first fresh render, whose names are its own until then: one the
             // sweep never queued (a row drawn between two of its looks, gone by its last) is said at the end, not lost.
             const looked = new Map<string, Target>();
+            // The catalogues keys showed, each member with every key and control it was pressed on that showed it, for the last
+            // look to account for once per catalogue, whichever keys and controls showed which of it.
+            const keyShownCatalogues = new Map<string, Map<string, Set<string>>>();
             let rendered = false;
             const look = async () => {
               const found = await call<Target[]>(service, "targets");
@@ -1291,6 +1294,9 @@ for (const engine of engines) {
                     now.some((other) => other !== item && other.catalogue === item.catalogue));
                   const keyRevealed = new Map<string, { item: Target; key: string }>();
                   const focusShown: Target[] = [];
+                  // A catalogue a key shows that the page showed none of before the keys is left to its sample like any
+                  // other, but nothing queues it: the exercise lists it as incomplete unless one of it is visited.
+                  const keyCatalogues = new Map<string, Map<string, Set<string>>>();
                   const typeRevealed = new Map<string, Target>();
                   let typedInto: string | undefined;
                   // Ouro's tooltip content wrapper takes no key: no key reaches it in use, and its trigger's keys are exercised.
@@ -1347,6 +1353,11 @@ for (const engine of engines) {
                     }
                     const lookedNow = await look();
                     for (const item of lookedNow) {
+                      if (item.catalogue !== undefined && !item.undrawn && !beforeKeys.has(item.target) && !kindsBeforeKeys.has(item.catalogue) && moreOfAKind(item, lookedNow)) {
+                        const members = keyCatalogues.get(item.catalogue) ?? new Map<string, Set<string>>();
+                        members.set(item.target, (members.get(item.target) ?? new Set<string>()).add(key));
+                        keyCatalogues.set(item.catalogue, members);
+                      }
                       if (item.target === tip?.tip && focusShownBy.get(item.target)?.trigger === tip.trigger && !seen.has(item.target) && !queued.has(item.target) && !focusShown.some((other) => other.target === item.target)) focusShown.push(item);
                       else if (!focusShownBy.has(item.target) && !focusTipsMissed.has(item.target) && !focusTipsLeft.has(item.target) && !beforeKeys.has(item.target) && !item.undrawn && !moreOfAKind(item, lookedNow) && !shapesBeforeKeys.has(shape(item.target)) && !keyRevealed.has(item.target)) keyRevealed.set(item.target, { item, key });
                     }
@@ -1386,6 +1397,11 @@ for (const engine of engines) {
                     else keyedLater.push(later);
                   }
                   for (const item of typeRevealed.values()) keyedLater.push({ item, steps: [...ancestors, { target: target.target, type: "a", ...(typedInto && typedInto !== target.target ? { typedInto } : {}) }] });
+                  for (const [catalogue, members] of keyCatalogues) {
+                    const shown = keyShownCatalogues.get(catalogue) ?? new Map<string, Set<string>>();
+                    for (const [name, keys] of members) for (const key of keys) shown.set(name, (shown.get(name) ?? new Set<string>()).add(`${key} on ${target.target}`));
+                    keyShownCatalogues.set(catalogue, shown);
+                  }
                 } catch (error) {
                   if (controller.signal.aborted) throw error;
                   attempt.incomplete.push(`${target.target}: ${String(error)}`);
@@ -1414,6 +1430,21 @@ for (const engine of engines) {
               if (item.catalogue !== undefined && met.has(item.catalogue)) (attempt.skipped ??= []).push(`${item.target}: alike to the controls of its kind the sweep visited, drawn after their look (a row a key scrolled to), so not visited`);
               else if (!present.has(item.target)) attempt.incomplete.push(`${item.target}: drawn between two of the sweep's looks and gone by its last, so never visited`);
               else attempt.incomplete.push(`${item.target}: appeared after the sweep's last step and was never visited`);
+            }
+            // What a key showed of a catalogue the page showed none of before the keys (a picker's Effort row, or a submenu's
+            // options) is left to that catalogue's sample; when none of it was visited or queued, it is listed once, so it is no
+            // silent loss. Each key and control that showed some of it is named with how many it showed.
+            for (const [catalogue, shown] of keyShownCatalogues) {
+              const members = [...shown.keys()];
+              if (members.some((name) => seen.has(name) || queued.has(name)) || met.has(catalogue)) continue;
+              const first = members.find((name) => !attempt.incomplete.some((entry) => entry.startsWith(`${name}: `)));
+              if (first === undefined) continue;
+              const routes = [...new Set([...shown.values()].flatMap((ways) => [...ways]))]
+                .map((route) => ({ route, count: members.filter((name) => shown.get(name)!.has(route)).length, own: shown.get(first)!.has(route) }))
+                .sort((a, b) => Number(b.own) - Number(a.own));
+              const said = routes.map(({ route, count, own }, index) => `${route} showed ${own && index === 0 ? (count === 1 ? "it" : `it and ${count - 1} more of its catalogue`) : `${count} of its catalogue`}`);
+              const all = said.length === 1 ? said[0] : `${said.slice(0, -1).join(", ")} and ${said.at(-1)}, ${members.length} in all`;
+              attempt.incomplete.push(`${first}: ${all}, which the sweep leaves to that catalogue's sample, and none was visited`);
             }
             await settle(page, service, story);
             attempt.result = await call<Finished>(service, "finish");
