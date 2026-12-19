@@ -85,7 +85,7 @@
 #                               shipped tests in <app-dir>, a tree OURO_SKIP_CHECKS left; for the shadcn
 #                               variant, also adds the Node-only tools and checks them (see shadcn below).
 #   OURO_AX_SHARD               <index>/<count>, with OURO_CHECK_ONLY on the shadcn variant: this job runs
-#                               only its share of the Ouro AX tests (node --test --test-shard); the job
+#                               only its share of the Ouro AX tests (by file, and by title for X-ray); the job
 #                               whose index is 1 runs every other check too, so each runs once.
 #   OURO_REUSE_APP              skips all of that and runs the shipped tests in <app-dir>, which
 #                               must be the tree a prepare run left, restored at the same path.
@@ -768,7 +768,7 @@ if [ -z "${OURO_REUSE_APP:-}" ] && [ -z "${OURO_CHECK_ONLY:-}" ]; then
 echo "::group::The testing setup and ouro-tests"
 cp -R "$root/test/install-fixture-tests/." "$app/"
 # The CLI writes the ~640 files one at a time in one process, about three minutes on a runner, so the
-# items ouro-tests lists are added by four processes at once; the checks below judge the whole result,
+# items ouro-tests lists are added by two or four processes at once (add_part_count); the checks below judge the whole result,
 # package.json's tools included.
 mapfile -t test_items < <(node -e 'for (const item of require(process.argv[1]).registryDependencies) console.log(item)' "$registry/r/ouro-tests.json")
 # Each add installs its devDependencies with npm, and npm installs running at once in one app race on
@@ -814,22 +814,41 @@ OURO_SERIAL_NPM_HELD=1 "\$real_npm" "\$@" || status=\$?
 exit "\$status"
 EOF
 chmod +x "$registry/serial-npm/npm"
-add_parts=4
-[ "${#test_items[@]}" -ge "$add_parts" ] || add_parts=${#test_items[@]}
-add_pids=()
-for part in $(seq 0 $((add_parts - 1))); do
-  mapfile -t part_items < <(printf '%s\n' "${test_items[@]}" | node "$root/scripts/split-items.mjs" "$registry/r" "$add_parts" "$part")
-  # Always --overwrite: parts that share the ax items skip a file another part wrote, and a part that skips one leaves the imports of
-  # its tests unmapped (~/components/ax/* instead of ~/lib/ouro/ax/*; #4762).
-  PATH="$registry/serial-npm:$PATH" "${shadcn[@]}" add --yes --overwrite "${part_items[@]}" > "$registry/add-$part.log" 2>&1 &
-  add_pids+=($!)
-done
-add_failed=0
-for part in $(seq 0 $((add_parts - 1))); do
-  wait "${add_pids[$part]}" || add_failed=1
-  cat "$registry/add-$part.log"
-done
-[ "$add_failed" -eq 0 ] || { echo "adding the ouro-tests items failed"; exit 1; }
+# A full add of the shadcn variant with the nova preset runs in two processes; every other add runs in four. A hosted 4-core
+# comparison of the full nova add measured two parts faster than four, with the same files. A part holds at least one item.
+add_part_count() {
+  local parts=4
+  [ "$variant" != shadcn ] || [ "$preset" != nova ] || [ "$delta_mode" != full ] || parts=2
+  [ "${#test_items[@]}" -ge "$parts" ] || parts=${#test_items[@]}
+  echo "$parts"
+}
+# Adds test_items in add_part_count parts at once. Fails when a part cannot be split, comes out empty, fails, or has an unreadable log,
+# after starting and reaping every part it could and printing every log it could read.
+add_test_items() {
+  local add_parts part add_failed=0 split_out
+  local add_pids=()
+  add_parts=$(add_part_count)
+  for part in $(seq 0 $((add_parts - 1))); do
+    if ! split_out=$(printf '%s\n' "${test_items[@]}" | node "$root/scripts/split-items.mjs" "$registry/r" "$add_parts" "$part") || [ -z "$split_out" ]; then
+      echo "splitting the ouro-tests items for part $part failed"
+      add_failed=1
+      add_pids+=("")
+      continue
+    fi
+    local part_items=()
+    mapfile -t part_items <<< "$split_out"
+    # Always --overwrite: parts that share the ax items skip a file another part wrote, and a part that skips one leaves the imports of
+    # its tests unmapped (~/components/ax/* instead of ~/lib/ouro/ax/*; #4762).
+    PATH="$registry/serial-npm:$PATH" "${shadcn[@]}" add --yes --overwrite "${part_items[@]}" > "$registry/add-$part.log" 2>&1 &
+    add_pids+=($!)
+  done
+  for part in $(seq 0 $((add_parts - 1))); do
+    [ -z "${add_pids[$part]}" ] || wait "${add_pids[$part]}" || add_failed=1
+    [ -z "${add_pids[$part]}" ] || cat "$registry/add-$part.log" || add_failed=1
+  done
+  [ "$add_failed" -eq 0 ] || { echo "adding the ouro-tests items failed"; return 1; }
+}
+add_test_items
 [ -z "${OURO_DELTA:-}" ] || node "$root/scripts/install-delta.mjs" write "$registry/r" "$app/.ouro-added.json"
 cmp src/index.css "$registry/index.before.css" || { echo "ouro-tests changed src/index.css"; diff "$registry/index.before.css" src/index.css || true; exit 1; }
 # The pinned tools keep their versions; ouro-tests may add only tools the app lacked.
@@ -875,7 +894,24 @@ if [ "$ax_first" = 1 ]; then
 node "$root/scripts/install-check.mjs" --node-tools "$app"
 npx tsc -b
 fi
-node --test --test-shard="$ax_shard" scripts/ouro/ax/*.test.mts
+if [ "$ax_shard" = 1/2 ] || [ "$ax_shard" = 2/2 ]; then
+  # Node shards whole files. X-ray alone takes most of the time, so share it by title instead.
+  xray=scripts/ouro/ax/xray.test.mts
+  ax_files=()
+  for file in scripts/ouro/ax/*.test.mts; do
+    if [ "$file" != "$xray" ]; then ax_files+=("$file"); fi
+  done
+  node --test --test-shard="$ax_shard" "${ax_files[@]}"
+  # The first job also checks the app. Its share of X-ray is the shorter one; new cases default to the other.
+  calls="^(the calling components' twins conform:|a call tool that breaks the component claims |a listening read's follow, fields and cursor:)"
+  if [ "$ax_first" = 1 ]; then
+    node --test --test-name-pattern="$calls" "$xray"
+  else
+    node --test --test-skip-pattern="$calls" "$xray"
+  fi
+else
+  node --test --test-shard="$ax_shard" scripts/ouro/ax/*.test.mts
+fi
 if [ "$ax_first" = 1 ]; then
 node scripts/ouro/check/check.ts --help
 # Ouro Feel's probe arrives as the registry built it, a plain script the CLI leaves unchanged.

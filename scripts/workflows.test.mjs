@@ -2976,6 +2976,53 @@ test("an install shard ends within 30 minutes, about twice its 90th percentile",
   assert.match(shard, /\n {4}timeout-minutes: 30\n/);
 });
 
+test("the installed Nova checks split X-ray by time and run the unsplit AX inventory exactly once", () => {
+  const install = readFileSync(join(root, "scripts/install-test.sh"), "utf8");
+  const check = install.slice(install.indexOf('ax_shard="${OURO_AX_SHARD'), install.indexOf('[ -z "${OURO_CHECK_ONLY:-}" ] || { echo "Checked'));
+  const app = scratchDir("ouro-nova-");
+  const dir = join(app, "scripts/ouro/ax");
+  mkdirSync(dir, { recursive: true });
+  const titles = [...readFileSync(join(root, "registry/ouro/ax/xray.test.mts"), "utf8").matchAll(/^test\(("(?:\\.|[^"\\])*"),/gm)].map((match) => JSON.parse(match[1]));
+  const cases = {
+    "xray.test.mts": [...titles, "another future case", "same title", "same title"],
+    "a.test.mts": ["same title", "a listening read's follow, fields and cursor: in another file"],
+    "z.test.mts": ["another future case"],
+    "new.test.mts": ["new file"],
+  };
+  for (const [file, names] of Object.entries(cases)) {
+    writeFileSync(join(dir, file), `import { test } from "node:test";
+import { appendFileSync } from "node:fs";
+for (const name of ${JSON.stringify(names)}) test(name, t => appendFileSync(process.env.RAN, JSON.stringify([${JSON.stringify(file)}, t.fullName]) + "\\n"));\n`);
+  }
+  const run = (shard) => {
+    const ran = join(app, shard.replace("/", "-"));
+    const env = sandboxEnv({ OURO_CHECK_ONLY: "1", OURO_AX_SHARD: shard, OURO_PRESET: "nova", RAN: ran });
+    delete env.NODE_TEST_CONTEXT;
+    const stubs = `
+root=repo; registry=registry; app=app; variant=shadcn; shadcn=(shadcn)
+unset OURO_REUSE_APP OURO_SKIP_CHECKS
+node() { if [ "$1" = --test ]; then command node "$@"; else echo "other:node $*"; fi; }
+npx() { echo "other:npx $*"; }
+npm() { :; }
+shadcn() { :; }
+shadcn_add() { :; }
+cmp() { echo "other:cmp $*"; }`;
+    const result = spawnSync("bash", ["-euo", "pipefail", "-c", `${stubs}\n${check}`], { cwd: app, env, encoding: "utf8" });
+    assert.equal(result.status, 0, result.stderr + result.stdout);
+    return { tests: readFileSync(ran, "utf8").trim().split("\n").sort(), other: result.stdout.split("\n").filter((line) => line.startsWith("other:")).sort() };
+  };
+  const all = run("1/1");
+  const first = run("1/2");
+  const second = run("2/2");
+  assert.deepEqual(all.tests, Object.entries(cases).flatMap(([file, names]) => names.map((name) => JSON.stringify([file, name]))).sort());
+  assert.deepEqual([...first.tests, ...second.tests].sort(), all.tests);
+  assert.deepEqual(first.other, all.other);
+  assert.deepEqual(second.other, all.other.filter((line) => line.startsWith("other:node repo/scripts/registry.mts ")));
+  const moved = titles.filter((name) => /^(the calling components|a call tool that breaks|a listening read's follow)/.test(name));
+  assert.equal(moved.length, 3);
+  assert.deepEqual(first.tests.filter((key) => JSON.parse(key)[0] === "xray.test.mts"), moved.map((name) => JSON.stringify(["xray.test.mts", name])).sort());
+});
+
 test("install-test.sh splits and narrows only the shipped tests, from OURO_SHARD and OURO_COMPONENTS", async () => {
   const install = readFileSync(join(root, "scripts/install-test.sh"), "utf8");
   const tail = install.slice(install.indexOf("# The shipped tests to run:"));
