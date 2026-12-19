@@ -50,7 +50,9 @@ jobs:
               const found = [];
               const walk = (v) => { if (v && typeof v === "object") { if (v.pair && v.measure) found.push(v); for (const w of Object.values(v)) walk(w); } };
               walk(JSON.parse(fs.readFileSync(p, "utf8")));
-              if (found.length === 0) lines.push("No finding inside a queue dock carried paired evidence: the shift did not recur in this capture, or the report holds none.");
+              if (found.length === 0) lines.push("NO SIGNAL: no finding inside a queue dock carried paired evidence. The shift did not recur in this capture, or the report holds none. This is not a clean result.");
+              if (found.length > 0 && found.every((f) => f.pair.classification.verdict === "unknown")) lines.push("NO SIGNAL: every pair is unknown, so the evidence could not tell layout from a transform.");
+              if (found.some((f) => !/queue-dock\]?$/.test(f.element))) lines.push("Note: a finding on a descendant is classified from the dock itself (the same rigid move, but the dock is what was measured).");
               for (const f of found) lines.push(`${f.measure} ${f.element} frame ${f.frame}: ${f.pair.classification.verdict} (${f.pair.classification.reason}); dy ${f.pair.classification.dy}, translation dy ${f.pair.classification.translationDy}, layout dy ${f.pair.classification.layoutDy}`);
             }
             const text = lines.join("\n");

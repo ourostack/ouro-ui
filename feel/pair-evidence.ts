@@ -29,6 +29,9 @@ export interface PairSample {
   atMs: number;
   self: PairNode;
   offsetY: number;
+  /** Every scroll offset that can move the element's rect without moving its layout: each ancestor's, the window's and the visual viewport's. */
+  scroll: number[];
+  /** Every ancestor up to the root, nearest first. */
   chain: PairNode[];
   previous: PairNode | null;
   next: PairNode | null;
@@ -57,7 +60,6 @@ export interface PairEvidence {
 
 export const PAIR_SELECTOR = '[data-ouro="queue-dock"]';
 const EPS = 0.01;
-const CHAIN = 4;
 const BETWEEN_CAP = 16;
 
 const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
@@ -115,17 +117,22 @@ function nodeOf(element: Element): PairNode {
   };
 }
 
-/** Reads the element, up to four ancestors and its two neighbours now, without setting anything. */
+/** Reads the element, every ancestor and its two neighbours now, without setting anything. */
 export function samplePair(element: Element, frame: number, atMs: number): PairSample {
   let offsetY = 0;
   for (let node: Element | null = element; node instanceof HTMLElement; node = node.offsetParent) offsetY += node.offsetTop;
   const chain: PairNode[] = [];
-  for (let node = element.parentElement; node && chain.length < CHAIN; node = node.parentElement) chain.push(nodeOf(node));
+  const scroll: number[] = [window.scrollX, window.scrollY, window.visualViewport?.offsetLeft ?? 0, window.visualViewport?.offsetTop ?? 0];
+  for (let node = element.parentElement; node; node = node.parentElement) {
+    chain.push(nodeOf(node));
+    scroll.push(node.scrollLeft, node.scrollTop);
+  }
   return {
     frame,
     atMs: Math.round(atMs),
     self: nodeOf(element),
     offsetY,
+    scroll,
     chain,
     previous: element.previousElementSibling ? nodeOf(element.previousElementSibling) : null,
     next: element.nextElementSibling ? nodeOf(element.nextElementSibling) : null,
@@ -142,6 +149,7 @@ export function classifyPair(before: PairSample | null, after: PairSample | null
   if (!before || !after) return unknown("a sample is missing");
   const nodes = (sample: PairSample) => [sample.self, ...sample.chain];
   if (before.chain.length !== after.chain.length || before.chain.length === 0) return unknown("the ancestor chains differ or are empty");
+  if (before.scroll.length !== after.scroll.length || before.scroll.some((offset, i) => Math.abs(offset - after.scroll[i]!) >= EPS)) return unknown("a scroll offset changed");
   for (const node of [...nodes(before), ...nodes(after)]) {
     if (node.animations.length > 0) return unknown("an animation is listed on the element or an ancestor");
     if (node.ty === null || node.tx === null) return unknown("a transform is not a single translation");

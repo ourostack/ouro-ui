@@ -14,12 +14,13 @@ const node = (y, ty = 0, animations = []) => ({
   tx: 0,
   animations,
 });
-const sample = (frame, { y, ty = 0, animations = [], ancestorY = 10, ancestorTy = 0, neighbourY = 200 }) => ({
+const sample = (frame, { y, ty = 0, animations = [], ancestorY = 10, ancestorTy = 0, deepTy = 0, neighbourY = 200 }) => ({
   frame,
   atMs: frame * 16,
   self: node(y, ty, animations),
   offsetY: y,
-  chain: [node(ancestorY, ancestorTy), node(0), node(0), node(0)],
+  scroll: [0, 0, 0, 0, 0, 0],
+  chain: [node(ancestorY, ancestorTy), node(0), node(0), node(0), node(0, deepTy)],
   previous: node(neighbourY - 60),
   next: node(neighbourY),
 });
@@ -48,6 +49,14 @@ test("pair classifier: anything ambiguous stays unknown", () => {
   scaled.self.ty = null;
   assert.equal(classifyPair(still, scaled).verdict, "unknown");
   assert.equal(classifyPair(sample(1, { y: 128, ty: 5 }), sample(2, { y: 123, ty: 0, ancestorY: 5 })).verdict, "unknown");
+});
+
+test("pair classifier: a scroll-only move and a transform on a distant ancestor stay unknown", () => {
+  const still = sample(1, { y: 128 });
+  const scrolled = sample(2, { y: 123 });
+  scrolled.scroll[1] = 5;
+  assert.equal(classifyPair(still, scrolled).verdict, "unknown");
+  assert.equal(classifyPair(still, sample(2, { y: 123, deepTy: -5 })).verdict, "unknown");
 });
 
 test("pair classifier: translationOf reads matrix, matrix3d and translate, and refuses the rest", () => {
