@@ -556,6 +556,7 @@ for (const engine of engines) {
           const commandMenus = new Map<string, Set<string>>();
           // For each such kind, the `ALIKE` others the attempt presses once (`spread`); the rest are not pressed.
           const goneChosen = new Map<string, Set<string>>();
+          const trace = (line: string) => void ((attempt as unknown as { trace?: string[] }).trace ??= []).push(line);
           const count = (name: string, target?: string) => {
             attempt.actions[name] = (attempt.actions[name] ?? 0) + 1;
             if (target === undefined) return;
@@ -944,6 +945,7 @@ for (const engine of engines) {
               const playError = await call<string | undefined>(service, "reset", story, !!prepared.drew);
               await call(service, "markStoryPopups");
               count("reset");
+              trace(`reset for ${target} via ${ancestors.map((step) => step.target + (step.shifted ? ` [shifted ${step.shifted.path}]` : "")).join(" / ") || "-"}`);
               // A control a hover showed (a list's one action bar, which follows the pointer into another item and keeps
               // its name as it goes) is named where the fresh render leaves it, as the exercise's first step named it, before
               // the way is opened.
@@ -1009,6 +1011,7 @@ for (const engine of engines) {
                 const openers = beforeLast.filter((item) => item.target === step.target && !item.undrawn);
                 if (openers.length !== 1) throw new Error("The popup opener was not uniquely identifiable on reset.");
                 const current = openers[0]!.moved ?? step.target;
+                trace(`replay ${target} opener=${step.target} path=${path} current=${current}`);
                 if (current !== path) {
                   const fresh = current + target.slice(path.length);
                   await call(service, "appears", fresh);
@@ -1026,6 +1029,7 @@ for (const engine of engines) {
                   }
                   if (!matches.has(target)) throw new Error(`The same opener did not reveal ${fresh} on reset.`);
                   for (const [original, name] of matches) await call(service, "alias", original, name);
+                  trace(`alias ${[...matches].map(([original, name]) => `${original} -> ${name}`).join("; ")}`);
                 }
               }
               let found = await call<Located | undefined>(service, "locate", target, focus, rest, opened);
@@ -1068,6 +1072,7 @@ for (const engine of engines) {
             }
             async function visit(targets: Target[], ancestors: Step[]): Promise<void> {
               for (const item of targets) {
+                if (!queued.has(item.target)) trace(`queue ${item.target} via ${ancestors.map((step) => step.target).join(" / ") || "-"}`);
                 queued.add(item.target);
                 if (item.catalogue !== undefined) catalogues.set(item.target, item.catalogue);
                 if (item.kind !== undefined) kinds.set(item.target, item.kind);
@@ -1266,6 +1271,11 @@ for (const engine of engines) {
                       .flatMap((looked) => looked.filter((item) => item.target === target.target && item.moved !== undefined).map((item) => item.moved!))
                       .find((path) => revealed.some((item) => item.target.startsWith(`${path}⇢`)));
                     const opener: Step = { target: target.target };
+                    {
+                      const hoveredMove = hovered.find((item) => item.target === target.target)?.moved;
+                      const later = [...new Set([between, pressedAwayTargets, after].flatMap((looked) => looked.filter((item) => item.target === target.target && item.moved !== undefined).map((item) => item.moved!)))];
+                      if (hoveredMove !== undefined || later.length > 0) trace(`shift ${target.target} hovered=${hoveredMove ?? "-"} later=${later.join(" | ") || "-"} used=${moved ?? "-"} revealed=${revealed.length} underUsed=${moved ? revealed.filter((item) => item.target.startsWith(`${moved}⇢`)).length : 0} underLater=${later.map((path) => revealed.filter((item) => item.target.startsWith(`${path}⇢`)).length).join(",") || "-"}`);
+                    }
                     if (moved) opener.shifted = { path: moved, revealed: new Set(revealed.map((item) => item.target).filter((name) => name.startsWith(`${moved}⇢`))) };
                     if (state.selected === null) {
                       await visit(revealed, [...ancestors, opener]);
