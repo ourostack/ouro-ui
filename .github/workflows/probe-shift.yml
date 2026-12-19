@@ -2,7 +2,7 @@
 name: Probe shifted opener
 on:
   push:
-    branches: [probe/shift-green, probe/shift-red]
+    branches: [probe/owner-green, probe/owner-red]
 permissions:
   contents: read
   packages: read
