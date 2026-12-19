@@ -78,13 +78,12 @@ jobs:
           echo "Dispatched Pages on main, so /adoption/ opens on this hour's ledger."
       - name: Report products more than a day behind
         # One issue, "Products are more than a day behind Ouro UI", opened or commented on at most daily, while any counted
-        # product has lacked an Ouro UI release for more than a day (summary.late). The issue drain opens the bump pull requests.
+        # product has lacked an Ouro UI release for more than a day (summary.late), except m365crawl while it is held on purpose
+        # (scripts/adoption/bump-request.mjs). The issue drain opens the bump pull requests.
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           QUIET_HOURS: 24
         run: |
           set -euo pipefail
-          late=$(node -e 'const l=require(process.argv[1]);console.log((l.summary.late??[]).map((p)=>`${p.name} (${p.late} of ${p.behind} releases)`).join(", "))' "$RUNNER_TEMP/ledger.json")
-          if [ -z "$late" ]; then echo "No counted product is more than a day behind."; exit 0; fi
-          scripts/scheduled-failure.sh "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" "Products are more than a day behind Ouro UI" "These products have lacked an Ouro UI release for more than a day: $late. Bump each to the newest release in a small pull request"
+          scripts/adoption/report-late.sh "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" "$RUNNER_TEMP/ledger.json"
