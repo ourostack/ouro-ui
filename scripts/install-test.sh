@@ -85,7 +85,7 @@
 #                               shipped tests in <app-dir>, a tree OURO_SKIP_CHECKS left; for the shadcn
 #                               variant, also adds the Node-only tools and checks them (see shadcn below).
 #   OURO_AX_SHARD               <index>/<count>, with OURO_CHECK_ONLY on the shadcn variant: this job runs
-#                               only its share of the Ouro AX tests (node --test --test-shard); the job
+#                               only its share of the Ouro AX tests (by file, and by title for X-ray); the job
 #                               whose index is 1 runs every other check too, so each runs once.
 #   OURO_REUSE_APP              skips all of that and runs the shipped tests in <app-dir>, which
 #                               must be the tree a prepare run left, restored at the same path.
@@ -875,7 +875,24 @@ if [ "$ax_first" = 1 ]; then
 node "$root/scripts/install-check.mjs" --node-tools "$app"
 npx tsc -b
 fi
-node --test --test-shard="$ax_shard" scripts/ouro/ax/*.test.mts
+if [ "$ax_shard" = 1/2 ] || [ "$ax_shard" = 2/2 ]; then
+  # Node shards whole files. X-ray alone takes most of the time, so share it by title instead.
+  xray=scripts/ouro/ax/xray.test.mts
+  ax_files=()
+  for file in scripts/ouro/ax/*.test.mts; do
+    if [ "$file" != "$xray" ]; then ax_files+=("$file"); fi
+  done
+  node --test --test-shard="$ax_shard" "${ax_files[@]}"
+  # The first job also checks the app. Its share of X-ray is the shorter one; new cases default to the other.
+  calls="^(the calling components' twins conform:|a call tool that breaks the component claims |a listening read's follow, fields and cursor:)"
+  if [ "$ax_first" = 1 ]; then
+    node --test --test-name-pattern="$calls" "$xray"
+  else
+    node --test --test-skip-pattern="$calls" "$xray"
+  fi
+else
+  node --test --test-shard="$ax_shard" scripts/ouro/ax/*.test.mts
+fi
 if [ "$ax_first" = 1 ]; then
 node scripts/ouro/check/check.ts --help
 # Ouro Feel's probe arrives as the registry built it, a plain script the CLI leaves unchanged.
