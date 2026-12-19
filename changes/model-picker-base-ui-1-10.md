@@ -1,0 +1,1 @@
+- Fixed: `ModelPicker` type-checks in an app that installed `@base-ui/react` 1.10, which types a menu's radio group by its value; while no model is chosen the list stays controlled with nothing checked, as before.
