@@ -62,6 +62,7 @@ describe("UpdateSurface states", () => {
       expect(bare!.querySelector("[data-ouro-update-line]")!.textContent).toBe(row.without);
       if (row.wash === null) expect(surface!.className).not.toContain("color-mix(in_oklab,var(--");
       else expect(surface!.className).toContain(`var(${row.wash})_8%`);
+      expect(bare!.className).not.toContain("color-mix(in_oklab,var(--");
       expect(names(surface!)).toEqual(state === "installed" ? row.buttons : row.buttons.filter((name) => !/^(Go back|View release)/.test(name)));
       expect(stateInfo[state].label).toBe(row.label);
       expect(stateInfo[state].tone).toBe(row.tone);
@@ -85,6 +86,11 @@ describe("UpdateSurface states", () => {
       expect(Math.abs(button.top + button.height / 2 - (line.top + line.height / 2))).toBeLessThanOrEqual(1);
       expect(root.querySelector("[data-slot='update-surface-icon'] [data-ouro-dot]")).not.toBeNull();
       for (const slot of ["facts", "checked", "whats-new", "actions"]) expect(root.querySelector(`[data-slot='update-surface-${slot}']`)).toBeNull();
+      // Its dot is level with the button in the band, and stays on the first line with no detail beside it.
+      const dot = () => root.querySelector("[data-slot='update-surface-icon']")!.getBoundingClientRect();
+      expect(Math.abs(dot().top + dot().height / 2 - (button.top + button.height / 2))).toBeLessThanOrEqual(1);
+      await view.rerender(<UpdateSurface {...props} message={undefined} presentation="prominent" />);
+      expect(dot().top - root.getBoundingClientRect().top).toBeCloseTo(parseFloat(getComputedStyle(root).paddingTop) + 1 + 2, 0);
       await view.rerender(<UpdateSurface {...props} presentation="inline" />);
       expect(names(root)).toEqual(["Download update", "Go back to 1.2", "View release notes"]);
       for (const slot of ["facts", "checked", "whats-new", "actions"]) expect(root.querySelector(`[data-slot='update-surface-${slot}']`)).not.toBeNull();

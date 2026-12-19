@@ -346,7 +346,7 @@ export function UpdateSurface(props: UpdateSurfaceProps): JSX.Element {
       data-state={state}
       data-presentation={presentation}
       // Stryker disable next-line ConditionalExpression: the wash tint is a decorative class, asserted by the prominent story baseline
-      className={cn(root[presentation], band && info.wash, band && text && buttons.length > 0 && "sm:items-center", className)}
+      className={cn(root[presentation], band && [info.wash, text && buttons.length > 0 && "sm:items-center"], className)}
     >
       {band ? (
         <StatusRow
