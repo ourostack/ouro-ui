@@ -4,10 +4,9 @@ import type { ComponentType, JSX, ReactNode, SVGProps } from "react";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import type { ToneName } from "@/registry/ouro/lib/ouro/tones";
 
-/** A tone's text color on its own tint, the tone mixed toward the foreground as `variant="soft"` mixes it. */
-const accents: Record<ToneName, string> = {
+/** A tone's text color on its own tint, the tone mixed toward the foreground as `variant="soft"` mixes it. Secondary keeps the surface's own text color. */
+const accents: Partial<Record<ToneName, string>> = {
   primary: "text-[color-mix(in_oklab,var(--primary)_80%,var(--foreground))]",
-  secondary: "text-foreground",
   destructive: "text-[color-mix(in_oklab,var(--destructive)_80%,var(--foreground))]",
   success: "text-[color-mix(in_oklab,var(--success)_80%,var(--foreground))]",
   warning: "text-[color-mix(in_oklab,var(--warning)_80%,var(--foreground))]",

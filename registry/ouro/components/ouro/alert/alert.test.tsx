@@ -99,21 +99,28 @@ describe("Alert", () => {
     expect(new Set(looks).size).toBe(tones.length);
   });
 
-  it("tints each tone with its own theme colour", async () => {
-    const tints = { primary: "bg-primary/10", secondary: "bg-foreground/[0.04]", destructive: "bg-destructive/10", success: "bg-success/10", warning: "bg-warning/10" } as const;
+  it("tints each tone with its own theme colour, and colours its title with the tone", async () => {
+    const looks = {
+      primary: ["bg-primary/10", "text-[color-mix(in_oklab,var(--primary)_80%,var(--foreground))]"],
+      secondary: ["bg-foreground/[0.04]", "text-foreground"],
+      destructive: ["bg-destructive/10", "text-[color-mix(in_oklab,var(--destructive)_80%,var(--foreground))]"],
+      success: ["bg-success/10", "text-[color-mix(in_oklab,var(--success)_80%,var(--foreground))]"],
+      warning: ["bg-warning/10", "text-[color-mix(in_oklab,var(--warning)_80%,var(--foreground))]"],
+    } as const;
     const { host } = await render(
       <>
-        {Object.entries(tints).map(([tone, tint]) => (
-          <div key={tone}>
-            <Alert tone={tone as keyof typeof tints} title={tone} />
-            <div data-probe="" className={tint} />
+        {Object.entries(looks).map(([tone, [tint, accent]]) => (
+          <div key={tone} className="text-muted-foreground">
+            <Alert tone={tone as keyof typeof looks} title={tone} />
+            <div data-probe="" className={`${tint} ${accent}`} />
           </div>
         ))}
       </>,
     );
     for (const pair of host.children) {
-      const [alert, probe] = [pair.querySelector('[data-ouro="alert"]')!, pair.querySelector("[data-probe]")!];
-      expect(getComputedStyle(alert).backgroundColor).toBe(getComputedStyle(probe).backgroundColor);
+      const [alert, probe] = [pair.querySelector<HTMLElement>('[data-ouro="alert"]')!, getComputedStyle(pair.querySelector("[data-probe]")!)];
+      expect(getComputedStyle(alert).backgroundColor).toBe(probe.backgroundColor);
+      expect(getComputedStyle(alert.querySelector("[data-slot='alert-title']")!).color).toBe(probe.color);
     }
   });
 
