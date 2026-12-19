@@ -14,7 +14,7 @@ import { buildAll, work } from "./engines.mts";
 import { serveWithProbe, type ProbeService } from "./service.mts";
 import { motionWorkers } from "./motion-workers.mts";
 import { layoutAllowances } from "./layout-allowed.mts";
-import { notApplicable, sweptModes, type MotionMode } from "./motion-modes.mts";
+import { componentModesUnproven, modesUnproven, notApplicable, sweptModes, type MotionMode } from "./motion-modes.mts";
 import type { RunResult } from "./probe/probe.ts";
 
 const measures = ["motionProperties", "motionDurations", "motionEasing", "motionKeyboard", "motionFrequent", "motionReduced", "motionGesture", "motionInterruption", "motionSettleJumps"] as const;
@@ -231,17 +231,28 @@ function report() {
     (a.result!.unmeasured?.[m] || typeof a.result!.measures[m as Measure] !== "number")) as Measure[];
   const blind = attempts.filter((a) => blindOf(a).length > 0);
   const errored = attempts.filter((a) => a.error);
-  const proof = new Map<string, { engine: string; component: string; stories: number; unproven: number }>();
+  // A story with no measured gated attempt is unproven; one measured in some motion preference it was gated in but not in
+  // another is partial, and names that preference. A component is proven only while each preference its stories were gated
+  // in is measured by one of them: normal results never stand for reduced motion, or the other way round.
+  const proof = new Map<string, { engine: string; component: string; stories: number; unproven: number; partial: { story: string; missing: MotionMode[] }[]; missing: MotionMode[] }>();
+  const triesOf = new Map<string, Attempt[][]>();
   for (const { engine, story } of selected) {
     const component = story.split("/")[0]!;
-    const entry = proof.get(`${engine}\0${component}`) ?? { engine, component, stories: 0, unproven: 0 };
-    proof.set(`${engine}\0${component}`, entry);
+    const key = `${engine}\0${component}`;
+    const entry = proof.get(key) ?? { engine, component, stories: 0, unproven: 0, partial: [], missing: [] };
+    proof.set(key, entry);
     entry.stories++;
     const tries = attempts.filter((a) => a.engine === engine && a.story === story && gate.some((m) => !unknown.includes(m) && !notApplicable(a, m as Measure)));
+    triesOf.set(key, [...triesOf.get(key) ?? [], tries]);
     if (tries.every((a) => a.error || !a.result)) entry.unproven++;
+    else {
+      const missing = modesUnproven(tries);
+      if (missing.length > 0) entry.partial.push({ story, missing });
+    }
   }
-  const unproven = [...proof.values()].filter((entry) => entry.unproven > 0);
-  const noneProven = unproven.filter((entry) => entry.unproven === entry.stories);
+  for (const [key, entry] of proof) entry.missing = componentModesUnproven(triesOf.get(key)!);
+  const unproven = [...proof.values()].filter((entry) => entry.unproven > 0 || entry.partial.length > 0);
+  const noneProven = unproven.filter((entry) => entry.unproven === entry.stories || entry.missing.length > 0);
   const gatePass = available.length === engines.length && selected.length > 0 && unknown.length === 0 && gated.length === 0 && blind.length === 0 && noneProven.length === 0;
   const prefixOf = (a: Attempt) => `${a.engine} ${a.story} ${a.motion} ${a.interaction}${a.target ? ` on \`${a.target}\`` : ""}`;
   const gateMd = [
@@ -258,7 +269,10 @@ function report() {
     ...(selected.length === 0 ? ["- No story was selected."] : []),
     ...gated.flatMap((a) => gatedOf(a).map((m) => `- ${prefixOf(a)}: ${m} = ${a.result!.measures[m]}; ${JSON.stringify(a.result!.motionDetails?.filter((d) => d.measure === m) ?? [])}`)),
     ...blind.flatMap((a) => blindOf(a).map((m) => `- ${prefixOf(a)}: ${m} unmeasured: ${a.result!.unmeasured?.[m] ?? "probe returned no value"}.`)),
-    ...noneProven.map((entry) => `- ${entry.engine} ${entry.component}: none of its ${entry.stories} stories is proven, so the gate proves nothing for it.`),
+    ...noneProven.map((entry) => entry.unproven === entry.stories
+      ? `- ${entry.engine} ${entry.component}: none of its ${entry.stories} stories is proven, so the gate proves nothing for it.`
+      : `- ${entry.engine} ${entry.component}: none of its ${entry.stories} stories is proven with ${entry.missing.join(" or ")} motion, so the gate proves nothing for it there.`),
+    ...unproven.flatMap((entry) => entry.partial.map(({ story, missing }) => `- ${entry.engine} ${story}: not proven with ${missing.join(" or ")} motion, its pass there unmeasured.`)),
     ...errored.map((a) => `- ${prefixOf(a)}: not proven, the attempt errored: ${a.error}`),
     ...(unproven.length > 0 ? ["", "| Engine | Component | Stories | Not proven |", "| --- | --- | ---: | ---: |", ...unproven.map((entry) => `| ${entry.engine} | ${entry.component} | ${entry.stories} | ${entry.unproven} |`)] : []),
   ].join("\n");
@@ -304,9 +318,13 @@ const probe = internal || (values["reuse-build"] && existsSync(built) && existsS
 if (!internal) {
   const workerProcesses = motionWorkers();
   type ChildReply = { stories?: string[]; version?: string; attempts?: Attempt[] };
-  async function isolated(engine: string, story?: string): Promise<{ reply?: ChildReply; error?: string }> {
+  // With exactly two workers and both motion modes, a story's normal and reduced passes run side by side, one worker each,
+  // under one deadline from their launch, startup included; each pass keeps what it measured, and a pass the deadline cuts
+  // off is unmeasured on its own. Any other worker count or a single mode runs each story whole in one worker.
+  const splitModes = workers === 2 && modes.length === 2 && modes.includes("normal") && modes.includes("reduced");
+  async function isolated(engine: string, story?: string, only?: MotionMode, deadline?: number): Promise<{ reply?: ChildReply; error?: string }> {
     const args = ["--engine", engine, "--story-timeout", values["story-timeout"], "--width", values.width, "--height", values.height,
-      story === undefined ? "--internal-discover" : "--internal-story", "--modes", modes.join(",")];
+      story === undefined ? "--internal-discover" : "--internal-story", "--modes", only ?? modes.join(",")];
     if (values.fixtures) args.push("--fixtures");
     if (story !== undefined) args.push("--story", story);
     const child = fork(new URL(import.meta.url), args, { detached: process.platform !== "win32", stdio: ["ignore", "ignore", "pipe", "ipc"] });
@@ -329,7 +347,7 @@ if (!internal) {
           if (process.env.FEEL_VERBOSE) console.error(`${engine}: terminated worker group ${child.pid}`);
         }
         finish({ error: `${story === undefined ? "worker startup or discovery" : "story"} timed out after ${values["story-timeout"]} seconds` });
-      }, storyTimeout);
+      }, deadline === undefined ? storyTimeout : Math.max(0, deadline - Date.now()));
       child.once("error", (error) => finish({ error: String(error) }));
       child.once("exit", (code) => finish(reply ? { reply } : { error: `worker exited ${code}: ${output}` }));
     });
@@ -352,18 +370,34 @@ if (!internal) {
     selected.push(...names.map((story) => ({ engine, story })));
     report();
     let next = 0, completed = 0;
-    await Promise.all(Array.from({ length: Math.min(workers, names.length) }, async () => {
-      while (next < names.length) {
-        const story = names[next++]!;
-        const result = await isolated(engine, story);
-        if (result.reply?.attempts?.length) attempts.push(...result.reply.attempts);
-        else attempts.push({ engine, story, motion: "normal", interaction: "exercise", actions: {}, incomplete: [],
-          error: `${result.error ?? "worker returned no attempts"}; all its measures are unmeasured` });
-        completed++;
-        if (completed % 25 === 0) report();
-        if (process.env.FEEL_VERBOSE || completed % 25 === 0) console.log(`${engine}: ${completed}/${names.length} stories`);
+    const done = () => {
+      completed++;
+      if (completed % 25 === 0) report();
+      if (process.env.FEEL_VERBOSE || completed % 25 === 0) console.log(`${engine}: ${completed}/${names.length} stories`);
+    };
+    if (splitModes) {
+      for (const story of names) {
+        const deadline = Date.now() + storyTimeout;
+        const results = await Promise.all(modes.map((mode) => isolated(engine, story, mode, deadline)));
+        for (const [index, result] of results.entries()) {
+          if (result.reply?.attempts?.length) attempts.push(...result.reply.attempts);
+          else attempts.push({ engine, story, motion: modes[index]!, interaction: "exercise", actions: {}, incomplete: [],
+            error: `${result.error ?? "worker returned no attempts"}; all its ${modes[index]} motion measures are unmeasured` });
+        }
+        done();
       }
-    }));
+    } else {
+      await Promise.all(Array.from({ length: Math.min(workers, names.length) }, async () => {
+        while (next < names.length) {
+          const story = names[next++]!;
+          const result = await isolated(engine, story);
+          if (result.reply?.attempts?.length) attempts.push(...result.reply.attempts);
+          else attempts.push({ engine, story, motion: "normal", interaction: "exercise", actions: {}, incomplete: [],
+            error: `${result.error ?? "worker returned no attempts"}; all its measures are unmeasured` });
+          done();
+        }
+      }));
+    }
   }
   const { pass, md } = report();
   console.log(md);
@@ -499,6 +533,15 @@ for (const engine of engines) {
           const restedOn = new Map<string, string>();
           // The controls a hover showed (a message's action bar), each with the control the pointer was on.
           const hoverShownBy = new Map<string, string>();
+          // The tooltips keyboard focus showed on their trigger (Send's "Write a message first", as a Tab lands there), each with
+          // that trigger and what it says, and the control whose Tab gave it focus, with that control's way: the way back
+          // presses that Tab again and holds to the same trigger.
+          const focusShownBy = new Map<string, { trigger: string; look: string; from: string; way: Step[] }>();
+          // The tooltips a held-off trigger showed that were not taken, none credited to the key that moved focus there: one
+          // still arriving at the deadline is a miss, in `incomplete`; one focus left as it came is gone as it would be for a
+          // person, in `skipped`, and the last look does not list it again.
+          const focusTipsMissed = new Set<string>();
+          const focusTipsLeft = new Set<string>();
           // The ones that did not come back within the wait: they are not waited for again, so a bar that cannot be brought back costs 1.5 s once, not once per key.
           const hoverNotShownAgain = new Set<string>();
           // How many of each kind of alike control (`catalogue`) the attempt has exercised in full. Once a kind has `ALIKE`,
@@ -580,6 +623,51 @@ for (const engine of engines) {
              */
             async function locate(target: string, ancestors: Step[], focus: boolean, rest = !focus): Promise<Located | undefined> {
               const reached = (found: Located | undefined) => !!found && (focus ? found.focused : found.reachable);
+              // A tooltip keyboard focus showed on a held-off trigger is its trigger's: it is taken as it shows only while that
+              // trigger, the same one, holds keyboard focus and shows it, and is shown again by the Tab that gave that trigger
+              // focus, on the page as it stands or else on a fresh render with the way opened again. Otherwise the exercise is
+              // incomplete, saying why, and no other tooltip in its place answers for it.
+              const focused = focusShownBy.get(target);
+              if (focused !== undefined) {
+                type Tip = { trigger: string; look: string; tip?: string; why?: string } | undefined;
+                // Taken only while it is still its trigger's once located, after the waits locating it takes.
+                const still = async () => await call<boolean>(service, "tipStill", focused.trigger, focused.look, target);
+                const taken = async (): Promise<Located | undefined> => {
+                  const located = await call<Located | undefined>(service, "locate", target, focus, rest);
+                  return await still() ? located : undefined;
+                };
+                if (await still()) {
+                  const located = await taken();
+                  if (located) return located;
+                }
+                const tab = async (from: Located | undefined): Promise<Tip> => {
+                  if (!from?.focused) return undefined;
+                  await page.keyboard.press("Tab");
+                  await paint(page);
+                  return await call<Tip>(service, "focusTip");
+                };
+                const same = (tip: Tip) => tip?.trigger === focused.trigger && tip.look === focused.look && tip.tip === target;
+                let from = await locate(focused.from, focused.way, true);
+                let tip = await tab(from);
+                if (!same(tip)) {
+                  from = await reset(focused.from, focused.way, true, false);
+                  tip = await tab(from);
+                }
+                const located = same(tip) && await still() ? await taken() : undefined;
+                if (located) return located;
+                const why = !from?.focused ? `${focused.from}, whose Tab gave its trigger ${focused.trigger} focus, ${from?.absent ? "is gone" : "takes focus no more"}`
+                  : tip === undefined ? `a Tab on ${focused.from} no longer gives its trigger ${focused.trigger} keyboard focus`
+                  : tip.trigger !== focused.trigger ? `a Tab on ${focused.from} lands on ${tip.trigger}, not its trigger ${focused.trigger}`
+                  : tip.look !== focused.look ? `its trigger ${focused.trigger} says something else now`
+                  : tip.why !== undefined ? `its trigger ${focused.trigger} took keyboard focus, and ${tip.why}`
+                  : tip.tip !== target ? `its trigger ${focused.trigger} showed another tooltip, ${tip.tip}`
+                  : `its trigger ${focused.trigger} no longer showed it once it was found`;
+                const note = `${target}: ${why}`;
+                if (!attempt.incomplete.includes(note)) attempt.incomplete.push(note);
+                // Nothing a press or a hover could act on, since another trigger's tooltip may show in its place: the reason is
+                // already in `incomplete`.
+                return undefined;
+              }
               let found = await call<Located | undefined>(service, "locate", target, focus, rest);
               let stuck = false;
               // A control the pointer reaches that takes no focus, or one only the keyboard reaches, is where it should be.
@@ -1198,6 +1286,7 @@ for (const engine of engines) {
                     (item.kind !== undefined && kindsBeforeKeys.has(item.kind)) || item.menu || item.haspopup ||
                     now.some((other) => other !== item && other.catalogue === item.catalogue));
                   const keyRevealed = new Map<string, { item: Target; key: string }>();
+                  const focusShown: Target[] = [];
                   const typeRevealed = new Map<string, Target>();
                   let typedInto: string | undefined;
                   // Ouro's tooltip content wrapper takes no key: no key reaches it in use, and its trigger's keys are exercised.
@@ -1239,8 +1328,24 @@ for (const engine of engines) {
                     await page.keyboard.press(key);
                     count(key, target.target);
                     await paint(page);
+                    // A Tab that lands keyboard focus on a tooltip's trigger shows that trigger's tooltip, which may come a
+                    // moment later (a page's first tooltip loads its popup first): it is waited for, up to 1.5 s while focus
+                    // stays there, and is the trigger's, not this key's.
+                    const tip = key === "Tab" ? await call<{ trigger: string; look: string; tip?: string; why?: string; seen?: string; missed?: boolean } | undefined>(service, "focusTip") : undefined;
+                    if (tip?.tip !== undefined && !focusShownBy.has(tip.tip) && !seen.has(tip.tip) && !queued.has(tip.tip)) {
+                      focusShownBy.set(tip.tip, { trigger: tip.trigger, look: tip.look, from: target.target, way: ancestors });
+                      focusTipsLeft.delete(tip.tip);
+                    } else if (tip?.why !== undefined) {
+                      if (tip.seen !== undefined && !focusShownBy.has(tip.seen)) (tip.missed ? focusTipsMissed : focusTipsLeft).add(tip.seen);
+                      const note = `${tip.trigger}: took keyboard focus from a Tab on ${target.target}, and ${tip.why}`;
+                      const list = tip.missed ? attempt.incomplete : (attempt.skipped ??= []);
+                      if (!list.includes(note)) list.push(note);
+                    }
                     const lookedNow = await look();
-                    for (const item of lookedNow) if (!beforeKeys.has(item.target) && !item.undrawn && !moreOfAKind(item, lookedNow) && !shapesBeforeKeys.has(shape(item.target)) && !keyRevealed.has(item.target)) keyRevealed.set(item.target, { item, key });
+                    for (const item of lookedNow) {
+                      if (item.target === tip?.tip && focusShownBy.get(item.target)?.trigger === tip.trigger && !seen.has(item.target) && !queued.has(item.target) && !focusShown.some((other) => other.target === item.target)) focusShown.push(item);
+                      else if (!focusShownBy.has(item.target) && !focusTipsMissed.has(item.target) && !focusTipsLeft.has(item.target) && !beforeKeys.has(item.target) && !item.undrawn && !moreOfAKind(item, lookedNow) && !shapesBeforeKeys.has(shape(item.target)) && !keyRevealed.has(item.target)) keyRevealed.set(item.target, { item, key });
+                    }
                   }
                   if (target.typing) {
                     const located = await locate(target.target, ancestors, true);
@@ -1252,7 +1357,7 @@ for (const engine of engines) {
                       // A control the text revealed is visited through typing on this field, as one a key revealed is.
                       // A control is new to this field's text unless the sweep already visited its kind (a row of a list).
                       const metTyped = new Set(catalogues.values());
-                      for (const item of await look()) if (!beforeKeys.has(item.target) && !item.undrawn && !(item.catalogue !== undefined && metTyped.has(item.catalogue)) && !shapesBeforeKeys.has(shape(item.target)) && !keyRevealed.has(item.target)) typeRevealed.set(item.target, item);
+                      for (const item of await look()) if (!focusTipsMissed.has(item.target) && !focusTipsLeft.has(item.target) && !beforeKeys.has(item.target) && !item.undrawn && !(item.catalogue !== undefined && metTyped.has(item.catalogue)) && !shapesBeforeKeys.has(shape(item.target)) && !keyRevealed.has(item.target)) typeRevealed.set(item.target, item);
                     } else attempt.incomplete.push(`${target.target}: takes focus but did not for typing`);
                   }
                   // Rows the control's keys drew after its presses' look into a list they also moved (a find field's Enter
@@ -1266,6 +1371,8 @@ for (const engine of engines) {
                   if (moved.length > 0) await visit(moved, [...ancestors, { target: target.target }]);
                   // A control the keys alone revealed (a viewer Enter opens) is visited through that key on this control, as one
                   // a press revealed is, instead of being left for the last look to name as never visited.
+                  // A tooltip keyboard focus showed on its trigger is visited now, while this control's page is open.
+                  if (focusShown.length > 0) await visit(focusShown, ancestors);
                   for (const entry of keyRevealed.values()) {
                     const later = { item: entry.item, steps: [...ancestors, { target: target.target, key: entry.key }], opens: !!(target.menu || target.haspopup) };
                     // A key on a control that opens a popup can leave that popup over what it showed; a key on one that opens
@@ -1299,7 +1406,7 @@ for (const engine of engines) {
             const last = await look();
             const present = new Set(last.map((item) => item.target));
             for (const item of [...last, ...[...looked.values()].filter((item) => !present.has(item.target))]) {
-              if (item.undrawn || seen.has(item.target) || queued.has(item.target)) continue;
+              if (item.undrawn || seen.has(item.target) || queued.has(item.target) || focusTipsLeft.has(item.target)) continue;
               if (item.catalogue !== undefined && met.has(item.catalogue)) (attempt.skipped ??= []).push(`${item.target}: alike to the controls of its kind the sweep visited, drawn after their look (a row a key scrolled to), so not visited`);
               else if (!present.has(item.target)) attempt.incomplete.push(`${item.target}: drawn between two of the sweep's looks and gone by its last, so never visited`);
               else attempt.incomplete.push(`${item.target}: appeared after the sweep's last step and was never visited`);

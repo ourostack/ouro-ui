@@ -56,7 +56,7 @@ const actionsClass = "flex flex-wrap items-center gap-1 @max-sm:-ms-3 @max-sm:sm
 const targetClass =
   "relative -mx-2 -my-1 min-w-0 rounded-[0.25rem] " +
   "[corner-shape:var(--ouro-control-corner-shape,var(--ouro-corner-shape))] px-2 py-1 " +
-  "data-[faded]:bg-transparent! data-[faded]:[transition:background-color_1800ms_var(--ouro-ease-out)]";
+  "data-[faded]:bg-transparent!";
 
 /** @internal */
 const highlightClass =

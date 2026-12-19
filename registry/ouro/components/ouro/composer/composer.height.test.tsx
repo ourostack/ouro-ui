@@ -117,6 +117,35 @@ describe("Composer height", () => {
     }
   });
 
+  it("keeps an easing that ends between two frames finished, rather than cancelled, as a late last frame under load reads it", async () => {
+    const { frame, textarea } = await render(<Composer label="Reply" defaultValue="First line" onSend={() => {}} />);
+    const base = parseDuration(getComputedStyle(document.documentElement).getPropertyValue("--ouro-duration-base"));
+    textarea.focus();
+    textarea.setSelectionRange(textarea.value.length, textarea.value.length);
+    // Watched from the moment the frame takes the state, before the easing below is held.
+    const checked = new Promise<void>((resolve, reject) => {
+      const watch = new MutationObserver(() => {
+        if (!frame.hasAttribute("data-growing")) return;
+        watch.disconnect();
+        expectMotion(frame, { stem: "composer", state: "data-growing", properties: { height: base }, reduced: false }).then(resolve, reject);
+      });
+      watch.observe(frame, { attributes: true, attributeFilter: ["data-growing"] });
+    });
+    const caught = nextEasing(frame);
+    await userEvent.keyboard("{Shift>}{Enter}{/Shift}");
+    const easing = await caught;
+    // The last frame read before the end comes at 80% of the easing, and the next one only after it has ended, as on a loaded runner.
+    easing.currentTime = Number(easing.effect!.getComputedTiming().duration) * 0.8;
+    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    easing.finish();
+    await checked;
+    await expect.poll(() => frame.hasAttribute("data-growing")).toBe(false);
+    // Read once its styles have gone: the browser let it go as finished.
+    expect(easing.playState).toBe("finished");
+    expect(frame.style.height).toBe("");
+    expect(frame.style.overflow).toBe("");
+  });
+
   it.each([false, true])("grows one way from the old height to the new one over several frames as a line comes, and shrinks the same way as a send clears it (quoting: %s)", async (quoting) => {
     const quote = quoting ? { author: "Ana", excerpt: "Thanks", onRemove: () => {} } : undefined;
     const { frame, textarea } = await render(<Composer label="Reply" quote={quote} onSend={() => {}} />);

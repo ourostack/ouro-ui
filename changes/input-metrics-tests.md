@@ -1,0 +1,1 @@
+- Fix: [Input centering tests](registry/ouro/components/ouro/field/field.test.tsx "verify:testExists(registry/ouro/components/ouro/field/field.test.tsx::Field under a press > sets font-metric centering padding on single-line inputs via FieldControl)") use fresh font measurements even when the app sets a font directly on inputs.

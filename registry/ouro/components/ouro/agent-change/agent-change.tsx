@@ -332,20 +332,26 @@ export function AgentChangeTarget<T>(props: AgentChangeTargetProps<T>): JSX.Elem
   const element = useRef<HTMLDivElement>(null);
   const changed = key !== null && (names === undefined ? !isEqual(before, after) : names.includes(name));
   const [shown, setShown] = useState<string | null>(null);
-  if (key === null && shown !== null) setShown(null);
+  // Once reduced motion has shown the result, restoring motion must not replay the same receipt.
+  if (shown !== key && (key === null || (changed && reduced))) setShown(key);
   const replayed = !changed || reduced || shown === key;
   const highlighted = changed && replayed;
 
   useEffect(() => register?.(id, { element: element.current!, changed }), [register, id, changed]);
 
-  // The wash is drawn first, then fades: reading the style settles the first one, so setting data-faded is a transition.
+  // Keep data-faded through a motion preference change, or the style read paints the wash a second time.
   useEffect(() => {
-    if (!highlighted) return;
     const row = element.current!;
+    if (!highlighted) {
+      row.removeAttribute("data-faded");
+      row.style.transition = "";
+      return;
+    }
     void getComputedStyle(row).backgroundColor;
+    const duration = reduced ? "var(--ouro-duration-fast)" : "var(--ouro-duration-reading)";
+    row.style.transition = `background-color ${duration} var(--ouro-ease-out)`;
     row.setAttribute("data-faded", "");
-    return () => row.removeAttribute("data-faded");
-  }, [highlighted]);
+  }, [highlighted, reduced]);
 
   useEffect(() => {
     if (changed && !replayed) {
@@ -366,7 +372,7 @@ export function AgentChangeTarget<T>(props: AgentChangeTargetProps<T>): JSX.Elem
   }, [changed, key, reduced]);
 
   useEffect(() => {
-    if (!changed || reduced) return;
+    if (replayed) return;
     const row = element.current!;
     let frame: number | undefined;
     let hold: ReturnType<typeof setTimeout> | undefined;
@@ -394,7 +400,7 @@ export function AgentChangeTarget<T>(props: AgentChangeTargetProps<T>): JSX.Elem
       if (frame !== undefined) cancelAnimationFrame(frame);
       clearTimeout(hold);
     };
-  }, [changed, key, reduced]);
+  }, [key, replayed]);
 
   // The setting changing again after the receipt began makes the receipt stale.
   // Stryker disable next-line ObjectLiteral: overwritten in the mount effect before any later render reads previous.changed.

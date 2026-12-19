@@ -53,6 +53,7 @@ import {
   commandSheetSearchClass,
   fairShare,
   guardInputScrollMetrics,
+  editsOnlyText,
   guardUnscrolledListMetrics,
   matchesQuery,
   queryMatch,
@@ -591,6 +592,16 @@ export function Command(props: CommandProps): JSX.Element {
     };
   }, [searching, loadingDelay]);
   const loading = searching && (loadingDelay <= 0 || late);
+  // The list keeps its busy mark and held height for a moment after results land, so keys typed in a run that each search again
+  // do not set and clear them on every key: the style and attribute writes that cost the page a style pass per key.
+  const [trailing, setTrailing] = useState(false);
+  if (searching && !trailing) setTrailing(true);
+  useEffect(() => {
+    if (searching || !trailing) return;
+    const timer = setTimeout(() => setTrailing(false), LIST_RELEASE_MS);
+    return () => clearTimeout(timer);
+  }, [searching, trailing]);
+  const listBusy = searching || trailing;
 
   checkOpenMode("Command", "command palette", trigger !== undefined, open, onOpenChange);
   if (items === undefined) {
@@ -850,6 +861,8 @@ export function Command(props: CommandProps): JSX.Element {
   // one, or, when it has gone, on the row now at its position rather than the first command.
   // Stryker disable next-line ObjectLiteral,StringLiteral: before any highlight, every start moves it to the first command, where autoHighlight puts it anyway.
   const held = useRef<{ value: string; query: string; index: number }>({ value: "", query: "", index: 0 });
+  // The element that scrolls the results: set while the list is mounted, which it is whenever the search input can change.
+  const listNodeRef = useRef<HTMLElement | null>(null);
 
   const run = (item: CommandItem) => {
     keepFocus.current = item.restoreFocus === false || (item.navigates === true && item.restoreFocus !== true);
@@ -941,6 +954,8 @@ export function Command(props: CommandProps): JSX.Element {
       items={ranked}
       inline
       open
+      // Every row is given its flat index (`offset + itemIndex`), so Base UI need not sort them by DOM order or walk the list's ancestors for a scroll container on each key.
+      virtualized
       // undefined (not false) when recents show: Base UI's own default is false, so this is the same behavior,
       // but it leaves no boolean literal for a mutation test to flip, since false and true render the same DOM
       // while the query is "" (Base UI only auto-highlights once there is a query to match).
@@ -956,6 +971,8 @@ export function Command(props: CommandProps): JSX.Element {
         held.current = { value: item ? valueOf(item) : "", query, index: item ? index : 0 };
       }}
       onValueChange={(next: string) => {
+        // A new search starts at the top. The offset is set, never read: a read would measure layout on every key, and a scroll event arrives a frame late.
+        listNodeRef.current!.scrollTop = 0;
         suppressListMetrics.current = true;
         queueMicrotask(() => {
           suppressListMetrics.current = false;
@@ -989,7 +1006,14 @@ export function Command(props: CommandProps): JSX.Element {
           className={inSheet ? commandSheetSearchClass : commandSearchClass}
         >
           <SearchIcon />
-          <Autocomplete.Input ref={setSearchInputRef} aria-label={searchLabel} placeholder={placeholder} data-ouro-control="command" data-ouro-part="input" className={commandInputClass} style={{ caretColor: "var(--primary)" }} />
+          <Autocomplete.Input ref={setSearchInputRef} aria-label={searchLabel} placeholder={placeholder} data-ouro-control="command" data-ouro-part="input" className={commandInputClass}
+            style={{ caretColor: "var(--primary)" }}
+            onKeyDown={(event) => {
+              // A letter, Backspace or Delete only edits the text, and onChange carries it; Base UI's key handlers would read layout before finding that out.
+              // A chord, or a key pressed while an input method composes, still goes to Base UI.
+              if (editsOnlyText({ key: event.key, ctrlKey: event.ctrlKey, metaKey: event.metaKey, altKey: event.altKey, isComposing: event.nativeEvent.isComposing })) event.preventBaseUIHandler();
+            }}
+          />
           {loading && <SearchingLabel label={loadingLabel} />}
 
           <span data-ouro-command-status="" role="status" aria-live="polite" className="sr-only">
@@ -1053,7 +1077,7 @@ export function Command(props: CommandProps): JSX.Element {
         )}
         <div
           data-ouro-command-list=""
-          aria-busy={searching || undefined}
+          aria-busy={listBusy || undefined}
           onPointerMove={(event) => {
             // Stryker disable next-line ConditionalExpression,LogicalOperator: focusing the search while it already has focus changes nothing, and the touch case is the next test.
             if (chipActive && event.pointerType !== "touch") searchInputRef.current!.focus();
@@ -1072,7 +1096,8 @@ export function Command(props: CommandProps): JSX.Element {
           <CommandList
             className={inSheet ? "outline-none" : commandListboxClass}
             snap={!inSheet}
-            holding={searching}
+            holding={listBusy}
+            listNodeRef={listNodeRef}
             suppressMetricsRef={suppressListMetrics}
           >
             {(group: Group, index: number, offset: number) => (
@@ -1458,19 +1483,48 @@ function CommandEmpty({ hidden, children }: { hidden: boolean; children: ReactNo
   return <Autocomplete.Empty className={none ? `${commandEmptyRoomClass} flex-1` : commandEmptyRoomClass}>{hidden ? null : children}</Autocomplete.Empty>;
 }
 
+/** How long the list keeps its busy mark and held height after results land, in milliseconds: longer than the gap between fast keys. */
+const LIST_RELEASE_MS = 300;
+
 /**
  * The list of results, hidden while nothing matches: an empty listbox says nothing, and the
  * empty state beside it says why.
  */
-function CommandList({ children, className, holding, snap, suppressMetricsRef }: { children: (group: Group, index: number, offset: number) => ReactNode; className: string; holding: boolean; snap: boolean; suppressMetricsRef: { readonly current: boolean } }): JSX.Element {
+function CommandList({
+  children,
+  className,
+  holding,
+  snap,
+  listNodeRef,
+  suppressMetricsRef,
+}: {
+  children: (group: Group, index: number, offset: number) => ReactNode;
+  className: string;
+  holding: boolean;
+  snap: boolean;
+  listNodeRef: { current: HTMLElement | null };
+  suppressMetricsRef: { readonly current: boolean };
+}): JSX.Element {
   const filtered = Autocomplete.useFilteredItems() as readonly Group[];
   const empty = filtered.length === 0;
   const list = useRef<HTMLDivElement>(null);
   const observer = useRef<ResizeObserver | null>(null);
   const settled = useRef(0);
   const selfCut = useRef<SelfCutState | null>(null);
-  // Stryker disable next-line ArrayDeclaration: the ref object is stable, so its dependency list never changes either way.
-  useLayoutEffect(() => guardUnscrolledListMetrics(list.current!, suppressMetricsRef), [suppressMetricsRef]);
+  useLayoutEffect(
+    () => {
+      const node = list.current!;
+      // The list scrolls itself in the dialog; in the phone sheet the sheet's body scrolls it.
+      listNodeRef.current = node.closest<HTMLElement>("[data-ouro-sheet-content]") ?? node;
+      const stopMetrics = guardUnscrolledListMetrics(node, suppressMetricsRef);
+      return () => {
+        stopMetrics();
+        listNodeRef.current = null;
+      };
+    },
+    // Stryker disable next-line ArrayDeclaration: equivalent; both dependencies are refs from the Command root (useRef at its list-node and suppress-metrics declarations), the same objects for its life, so any constant list runs this effect once.
+    [listNodeRef, suppressMetricsRef],
+  );
   // The list ends on a whole row, never through one or on a heading without its first row: its height is cut to the last bottom edge that fits. It is
   // measured in a ResizeObserver's callback, once the browser has laid the list out, so a key that changes the rows reads
   // no layout of its own: the room is the box around the list less what else that box holds, never the list's own height

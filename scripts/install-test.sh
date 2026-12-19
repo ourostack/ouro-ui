@@ -356,7 +356,11 @@ if [ "$variant" = current ]; then
   [ "${#released[@]}" -gt 0 ] || { echo "$from's registry.json lists no component"; exit 1; }
   addresses=("ourostack/ouro-ui/ouro-base#$from")
   for item in "${released[@]}"; do addresses+=("ourostack/ouro-ui/$item#$from"); done
-  add_retrying_raw_fetch "$tag_shadcn" "${addresses[@]}"
+  # Scope reuse of the tag lookup and its registry.json to this add. Every source file still comes from GitHub.
+  current_git=$(command -v git)
+  current_sha=$(git -C "$root" rev-parse "refs/tags/$from^{commit}")
+  PATH="$root/scripts/current/registry-git:$PATH" OURO_CURRENT_GIT="$current_git" OURO_CURRENT_REFS="$registry/current-refs" \
+    OURO_CURRENT_TAG="$from" OURO_CURRENT_SHA="$current_sha" add_retrying_raw_fetch "$tag_shadcn" "${addresses[@]}"
   # The install record a product keeps, as Ouro Current reads it: every file the CLI wrote, at $from.
   node "$root/scripts/current/local-update.mjs" "$app" --record "$from"
   css=$(node -e 'console.log(require("./components.json").tailwind.css)')
