@@ -82,11 +82,23 @@ export function withTagFallback(fetchImpl, { delays = RETRY_DELAYS_MS, timeoutMs
  * return at once. After the last try, the last error is thrown and the last response is returned, so the
  * caller reports the failure it always did.
  */
-export function withRetry(fetchImpl, { hosts = [RAW_HOST], delays = RETRY_DELAYS_MS, timeoutMs = FETCH_TIMEOUT_MS, log = () => {}, sleep = sleepFor } = {}) {
+export function withRetry(fetchImpl, { hosts = [RAW_HOST], delays = RETRY_DELAYS_MS, timeoutMs = FETCH_TIMEOUT_MS, log = () => {}, sleep = sleepFor, currentSha } = {}) {
   const tries = delays.length + 1;
+  const registry = /^[0-9a-f]{40}$/.test(currentSha) ? `https://${RAW_HOST}/ourostack/ouro-ui/${currentSha}/registry.json` : null;
+  let cached;
   return async function retryingFetch(input, init) {
     const url = urlOf(input);
     if (!url || !hosts.includes(url.hostname)) return fetchImpl(input, init);
+    // Only Current's anonymous shadcn GET of the immutable registry, never a ref, a source file or a partial request.
+    const reuse =
+      input === registry &&
+      !init?.signal &&
+      (init?.method ?? "GET") === "GET" &&
+      init?.headers instanceof globalThis.Headers &&
+      init.headers.get("user-agent") === "shadcn" &&
+      init.headers.get("accept-encoding") === "identity" &&
+      [...init.headers].length === 2;
+    if (reuse && cached) return new Response(cached.body, cached.options);
     for (let attempt = 1; ; attempt++) {
       let reason;
       try {
@@ -99,7 +111,9 @@ export function withRetry(fetchImpl, { hosts = [RAW_HOST], delays = RETRY_DELAYS
           return response;
         } else {
           const body = await response.arrayBuffer();
-          return new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers });
+          const options = { status: response.status, statusText: response.statusText, headers: response.headers };
+          if (reuse && response.status === 200) cached = { body, options };
+          return new Response(body, options);
         }
       } catch (error) {
         if (attempt === tries || init?.signal?.aborted) throw error;
