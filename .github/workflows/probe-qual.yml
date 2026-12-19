@@ -1,0 +1,50 @@
+# Probe only, never merged: sweeps Feel's key-catalogue and shifted-opener fixtures in both engines at 90 s, and ends green with the reports as artifacts.
+name: Probe 6842 qualification
+on:
+  push:
+    branches: [probe/qual-6842, probe/qual-parent]
+permissions:
+  contents: read
+  packages: read
+jobs:
+  probe:
+    name: fixtures (${{ matrix.engine }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: ""
+      - run: pnpm i --frozen-lockfile
+      - name: Sweep the fixtures
+        continue-on-error: true
+        shell: bash
+        run: |
+          mkdir -p .tmp/feel/work
+          OURO_FEEL_WORK=$PWD/.tmp/feel/work node feel/motion.mts --engine ${{ matrix.engine }} --fixtures --workers 2 --story-timeout 90 \
+            --story feel-reach-fixture/KeyShownCatalogue --story feel-reach-fixture/KeyShownShared \
+            --story feel-reach-fixture/ShiftedOpener --story feel-reach-fixture/LateOpener --story feel-reach-fixture/OtherOpener \
+            --story feel-reach-fixture/PressShiftedOpener --story feel-reach-fixture/PressOtherOpener \
+            --out .tmp/feel/motion || true
+      - if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: qual-${{ matrix.engine }}
+          path: .tmp/feel/motion

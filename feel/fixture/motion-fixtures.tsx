@@ -150,6 +150,44 @@ function KeyShownPart() {
 }
 
 /**
+ * A catalogue only a key shows: Space on Scroll shows 14 alike options, which go as focus leaves Scroll, as a picker's
+ * submenu closes. Gone, whose press takes it away, makes the sweep render afresh before it reaches Scroll, and After takes
+ * focus from Scroll, so the options are gone by the sweep's last look.
+ */
+function KeyShownCatalogue() {
+  const [shown, setShown] = useState(false);
+  const [gone, setGone] = useState(false);
+  return (
+    <div data-ouro="keycat" style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+      {gone ? null : <button type="button" data-ouro-control="keycat" data-ouro-part="gone" onClick={() => setGone(true)}>Gone</button>}
+      <button type="button" data-ouro-control="keycat" data-ouro-part="scroll" onKeyDown={(event) => { if (event.key === " ") setShown(true); }} onBlur={() => setShown(false)}>Scroll</button>
+      {shown ? Array.from({ length: 14 }, (_, index) => <button key={index} type="button" tabIndex={-1} data-ouro-control="keycat" data-ouro-part="option">{`Option ${index + 1}`}</button>) : null}
+      <button type="button" data-ouro-control="keycat" data-ouro-part="after">After</button>
+    </div>
+  );
+}
+
+/**
+ * One catalogue two controls' keys show, in parts: Enter on First shows options 5 to 12, Space on First 1 to 8, and Space on
+ * Second 9 to 14, each in its own slot, and every option goes as focus leaves the control that showed it. Gone makes the
+ * sweep render afresh before it reaches First, and After takes focus from Second.
+ */
+function KeyShownShared() {
+  const [shown, setShown] = useState<number[]>([]);
+  const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, index) => from + index);
+  const [gone, setGone] = useState(false);
+  return (
+    <div data-ouro="keyshared" style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+      {gone ? null : <button type="button" data-ouro-control="keyshared" data-ouro-part="gone" onClick={() => setGone(true)}>Gone</button>}
+      <button type="button" data-ouro-control="keyshared" data-ouro-part="first" onKeyDown={(event) => { if (event.key === "Enter") setShown(range(5, 12)); if (event.key === " ") setShown(range(1, 8)); }} onBlur={() => setShown([])}>First</button>
+      <button type="button" data-ouro-control="keyshared" data-ouro-part="second" onKeyDown={(event) => { if (event.key === " ") setShown(range(9, 14)); }} onBlur={() => setShown([])}>Second</button>
+      {range(1, 14).map((slot) => shown.includes(slot) ? <button key={slot} type="button" tabIndex={-1} data-ouro-control="keyshared" data-ouro-part="option">{`Option ${slot}`}</button> : <span key={slot} />)}
+      <button type="button" data-ouro-control="keyshared" data-ouro-part="after">After</button>
+    </div>
+  );
+}
+
+/**
  * Jump, as in `KeyShownPart`, shown by two keys: first Space on Actions, which also opens Actions' menu over Jump (as a
  * message's menu opens over a list's Jump to latest), then Space on Scroll, which opens nothing. The menu's items and End
  * hide Jump again, as a scroll back to the end does, so the sweep comes back to Jump through a key; it closes no popup its
@@ -2670,6 +2708,8 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-fixture/SettleJump": () => <Settle jump />,
   "feel-reach-fixture/HiddenUntilFocus": HiddenUntilFocus,
   "feel-reach-fixture/KeyShownPart": KeyShownPart,
+  "feel-reach-fixture/KeyShownCatalogue": KeyShownCatalogue,
+  "feel-reach-fixture/KeyShownShared": KeyShownShared,
   "feel-reach-fixture/KeyShownUnderMenu": KeyShownUnderMenu,
   "feel-reach-fixture/TypedReveal": TypedReveal,
   "feel-reach-fixture/TypedElsewhere": TypedElsewhere,
