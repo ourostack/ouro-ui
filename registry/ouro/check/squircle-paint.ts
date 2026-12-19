@@ -441,7 +441,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
           }
           if (outsideCorner && !attributable(px, py)) continue;
           if (delta >= 64 || (x > startX && row[x - startX - 1]) || previous[x - startX]) {
-            (window as unknown as { __diag?: unknown[] }).__diag?.push({ corner: cornerIndex, px, py, fragment: [rect.left, rect.top, rect.width, rect.height], box: [box.left, box.top, box.right, box.bottom], fragmented, native, own: !!own, delta, behind, reference: fragmented && !(native && ownReference) ? "hidden" : ownReference ? "solo" : outsideCorner ? "hidden" : "masked", outsideX, outsideY, outsideCorner, attributable: attributable(px, py), srcMatch: sourceRects.map((r, i) => px >= r.left - 0.5 && px < r.right + 0.5 && py >= r.top - 0.5 && py < r.bottom + 0.5 ? `${i}:${sources[i]?.tagName}.${(sources[i] as Element | undefined)?.className}[${[r.left, r.top, r.width, r.height].map((n) => n.toFixed(1))}]` : null).filter(Boolean), pixel: [x, y], a: Array.from(a.data.slice(index, index + 4)), b: Array.from(b.data.slice(index, index + 4)), c: Array.from(c.data.slice(index, index + 4)), own4: own ? Array.from(own.data.slice(index, index + 4)) : null });
+            (window as unknown as { __diag?: unknown[] }).__diag?.push({ corner: cornerIndex, px, py, fragment: [rect.left, rect.top, rect.width, rect.height], box: [box.left, box.top, box.right, box.bottom], fragmented, native, own: !!own, delta, behind, reference: fragmented && !(native && ownReference) ? "hidden" : ownReference ? "solo" : outsideCorner ? "hidden" : "masked", outsideX, outsideY, outsideCorner, attributable: attributable(px, py), srcMatch: ((window as unknown as { __src?: { r: number[]; n: string }[] }).__src ?? []).filter((q) => px >= q.r[0]! - 0.5 && px < q.r[0]! + q.r[2]! + 0.5 && py >= q.r[1]! - 0.5 && py < q.r[1]! + q.r[3]! + 0.5).map((q) => `${q.n}[${q.r.map((n) => n.toFixed(1))}]`), pixel: [x, y], a: Array.from(a.data.slice(index, index + 4)), b: Array.from(b.data.slice(index, index + 4)), c: Array.from(c.data.slice(index, index + 4)), own4: own ? Array.from(own.data.slice(index, index + 4)) : null });
             return { corner: cornerIndex, x: Math.round(px - rect.left), y: Math.round(py - rect.top) };
           }
           row[x - startX] = 1;
@@ -1057,6 +1057,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
           let blockedHit = false;
           let stopHit: (() => void) | undefined;
           const attributable = (px: number, py: number) => {
+            (window as unknown as { __src?: unknown }).__src = sources.map((q, i) => ({ n: `${q.tagName}.${(q as Element).className}`, r: [sourceRects[i]!.left, sourceRects[i]!.top, sourceRects[i]!.width, sourceRects[i]!.height] }));
             if (sourceRects.some((rect) => {
               return px >= rect.left - 0.5 && px < rect.right + 0.5 && py >= rect.top - 0.5 && py < rect.bottom + 0.5;
             })) return true;
