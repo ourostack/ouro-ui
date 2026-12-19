@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -70,12 +70,12 @@ test("a candidate registry that differs anywhere but its same-repo dependencies,
 });
 
 /** A repository with a release commit and a candidate on it, made by the script's `make`, plus anything `change` adds. */
-function repo(change) {
+function repo(change, extraItems) {
   const dir = scratchDir("ouro-release-candidate-");
   const env = sandboxEnv({ GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.com", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.com" });
   const git = (...args) => execFileSync("git", args, { cwd: dir, encoding: "utf8", env }).trim();
   git("init", "-q");
-  writeFileSync(join(dir, "registry.json"), released());
+  writeFileSync(join(dir, "registry.json"), released(extraItems ? { items: extraItems } : {}));
   writeFileSync(join(dir, "app.txt"), "app\n");
   git("add", "-A");
   git("commit", "-q", "-m", "Release v9.9.9");
@@ -99,4 +99,12 @@ test("verify passes one commit on the release commit that changes registry.json 
   const skipped = repo();
   skipped.git("commit", "-q", "--allow-empty", "-m", "one more");
   assert.match(skipped.verify().stderr, /is not one commit on/);
+});
+
+test("verify reads a registry.json over a megabyte, as a release's is", () => {
+  const big = Array.from({ length: 2500 }, (_, index) => ({ name: `big-${index}`, type: "registry:lib", description: "x".repeat(400) }));
+  const large = repo(undefined, big);
+  assert.ok(statSync(join(large.dir, "registry.json")).size > 1024 * 1024);
+  const result = large.verify();
+  assert.equal(result.status, 0, result.stderr);
 });

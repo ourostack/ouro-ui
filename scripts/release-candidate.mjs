@@ -84,7 +84,9 @@ export function registryProblems(releaseText, candidateText, version, branch) {
   return problems;
 }
 
-const git = (...args) => execFileSync("git", args, { encoding: "utf8" }).trim();
+// A release's registry.json is over a megabyte (1,261,663 bytes at v1.3.1288), past execFileSync's default 1 MiB.
+const MAX_BUFFER = 64 * 1024 * 1024;
+const git = (...args) => execFileSync("git", args, { encoding: "utf8", maxBuffer: MAX_BUFFER }).trim();
 
 /** What is wrong with the candidate commit: it must be one commit on the release commit, changing registry.json alone. */
 export function commitProblems(release, candidate, version, branch) {
@@ -93,7 +95,7 @@ export function commitProblems(release, candidate, version, branch) {
   if (parents.length !== 1 || parents[0] !== git("rev-parse", `${release}^{commit}`)) problems.push(`${candidate} is not one commit on ${release} (its parents: ${parents.join(" ") || "none"})`);
   const paths = git("diff", "--name-only", release, candidate).split("\n").filter(Boolean);
   if (paths.length !== 1 || paths[0] !== "registry.json") problems.push(`the candidate changes ${paths.length === 0 ? "nothing" : paths.join(", ")}, not registry.json alone`);
-  const show = (commit) => execFileSync("git", ["show", `${commit}:registry.json`], { encoding: "utf8" });
+  const show = (commit) => execFileSync("git", ["show", `${commit}:registry.json`], { encoding: "utf8", maxBuffer: MAX_BUFFER });
   return [...problems, ...registryProblems(show(release), show(candidate), version, branch)];
 }
 
