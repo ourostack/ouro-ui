@@ -1,0 +1,56 @@
+# Probe only, never merged: runs the shifted-opener reach tests in Chromium and the same fixtures in WebKit, and ends green, with its verdict in the log.
+name: Probe shifted opener
+on:
+  push:
+    branches: [probe/shift-green, probe/shift-red]
+permissions:
+  contents: read
+  packages: read
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    continue-on-error: true
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: ""
+      - run: pnpm i --frozen-lockfile
+      - name: Chromium reach tests
+        continue-on-error: true
+        run: |
+          set +e
+          node --test --test-name-pattern "shifted popup opener|moved between its hovers and its press" scripts/feel-motion-reach-waits.test.mjs > out.txt 2>&1
+          echo "== test exit $?"
+          grep -E "^ℹ (tests|pass|fail|duration)|^✖|AssertionError" out.txt | cut -c1-1500 | head -20
+          exit 0
+      - name: WebKit fixtures
+        continue-on-error: true
+        run: |
+          set +e
+          mkdir -p /tmp/fw /tmp/wk
+          OURO_FEEL_WORK=/tmp/fw node feel/motion.mts --engine webkit --fixtures --reuse-build --workers 3 --story feel-reach-fixture/ShiftedOpener --story feel-reach-fixture/LateOpener --story feel-reach-fixture/OtherOpener --story feel-reach-fixture/PressShiftedOpener --story feel-reach-fixture/PressOtherOpener --out /tmp/wk > wk.txt 2>&1
+          echo "== webkit exit $?"
+          tail -5 wk.txt
+          node -e '
+            const r = require("/tmp/wk/motion-report.json");
+            for (const a of r.attempts.filter((a) => a.interaction === "exercise")) {
+              console.log(`${a.engine} ${a.story} ${a.motion} reset=${a.actions.reset ?? 0} actions=${Object.values(a.actions).reduce((x, y) => x + y, 0)}`);
+              for (const [name, counts] of Object.entries(a.controls ?? {})) if (name.includes("⇢")) console.log(`   ${name} ${JSON.stringify(counts)}`);
+              for (const line of a.incomplete) console.log(`   INC ${line}`);
+              console.log(`   UNM ${JSON.stringify(a.result?.unmeasured ?? {})}`);
+            }'
+          exit 0
