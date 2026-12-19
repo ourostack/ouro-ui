@@ -11,7 +11,8 @@ name: Docs pin
 # auto-merge waiting for it. A refresh uses the tag in the pull request's package.json, since main's still names the release
 # the pull request replaces. A pin that changes nothing closes the pull request, as on dispatch.
 # Before it changes or closes anything, it holds a pin it cannot verify as the maintainer's: a bot's, a queued one, one from
-# another repository or more than one, and stops when it cannot read who owns the branch's pull requests (#6855).
+# another repository, more than one, or the branch with no pull request, and stops when it cannot read who owns the branch
+# or its pull requests (#6855).
 # The branch is pushed, and the pull request opened, as the Ouro Current GitHub App when it is
 # installed on this repository (a token from OURO_CURRENT_APP_ID and OURO_CURRENT_PRIVATE_KEY), or
 # else with the DOCS_PIN_TOKEN secret. A push with either starts CI at once, with no approval
@@ -185,6 +186,12 @@ jobs:
                 .baseRefName == "main" and .isInMergeQueue == false) then "maintainer"
               else "#" + ([.nodes[].number | tostring] | join(", #")) end' <<<"$pins") ||
             { echo "::error::Could not read who owns the pull requests on $BRANCH, so the docs pin changes nothing."; exit 1; }
+          # No pull request is not yet no branch: a branch left with none (merged pins delete theirs) is no one's to
+          # push over or delete, so it is held too.
+          if [ "$owner" = empty ]; then
+            heads=$(git ls-remote origin "refs/heads/$BRANCH") || { echo "::error::Could not read whether $BRANCH exists, so the docs pin changes nothing."; exit 1; }
+            [ -z "$heads" ] || owner="the branch, which has no open pull request,"
+          fi
           if [ "$owner" != empty ] && [ "$owner" != maintainer ]; then
             echo "::notice::Holding $owner on $BRANCH: it is not one unqueued pull request the maintainer opened from this repository, so this run pushes, edits, closes, deletes and arms nothing."
             echo "Docs pin for $TAG held $owner on $BRANCH, which is not one unqueued pull request the maintainer opened from this repository; nothing was changed." >> "$GITHUB_STEP_SUMMARY"

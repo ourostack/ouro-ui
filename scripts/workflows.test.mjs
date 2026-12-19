@@ -4704,7 +4704,7 @@ test("Docs pin changes nothing for a tag that is not the newest release, and say
   const latest = `gh() { case "$*" in "api repos/"*"/releases/latest"*) echo v1.3.56 ;; "api graphql"*) echo '{"data":{"repository":{"pullRequests":{"totalCount":0,"nodes":[]}}}}' ;; esac; }\n`;
   const current = runStep(`${latest}git() { :; }\n${script}`, env);
   assert.equal(current.output.result, "current");
-  const changed = runStep(`${latest}git() { echo " M README.md"; }\n${script}`, env);
+  const changed = runStep(`${latest}git() { [ "$1" = ls-remote ] || echo " M README.md"; }\n${script}`, env);
   assert.equal(changed.output.result, "changed");
   assert.match(changed.calls, /CALL node scripts\/latest-release\.mjs set/);
 });
@@ -4716,9 +4716,11 @@ test("Docs pin holds a pin it cannot verify as the maintainer's, on a push or a 
   const dir = scratchDir("ouro-docs-pin-hold-");
   const node = (n) => ({ number: n.number ?? 6661, author: n.author === null ? null : { login: n.author ?? "arimendelow" }, headRepository: { nameWithOwner: n.repo ?? "ourostack/ouro-ui" }, headRefName: n.head ?? "docs/point-at-release", baseRefName: "main", isInMergeQueue: n.queued ?? false });
   const list = (...nodes) => JSON.stringify({ data: { repository: { pullRequests: { totalCount: nodes.length, nodes: nodes.map(node) } } } });
-  const answers = (graphql, status = 0) => `gh() { printf 'GH %s\\n' "$*" >&2; case "$*" in "api repos/"*"/releases/latest"*) echo v1.3.56 ;; "api graphql"*) printf '%s\\n' '${graphql}'; return ${status} ;; esac; }\ngit() { echo " M README.md"; }\n`;
-  const run = (graphql, status) => runStep(answers(graphql, status) + script, { TAG: "v1.3.56", BRANCH: "docs/point-at-release", GITHUB_REPOSITORY: "ourostack/ouro-ui", GITHUB_STEP_SUMMARY: join(dir, "summary.md") });
-  // Verified empty and verified maintainer: the run goes on as before.
+  const answers = (graphql, status = 0, heads = "", headsStatus = 0) => `gh() { printf 'GH %s\\n' "$*" >&2; case "$*" in "api repos/"*"/releases/latest"*) echo v1.3.56 ;; "api graphql"*) printf '%s\\n' '${graphql}'; return ${status} ;; esac; }\ngit() { case "$1" in ls-remote) printf 'GIT %s\\n' "$*" >&2; printf '${heads}'; return ${headsStatus} ;; push) printf 'GIT %s\\n' "$*" >&2 ;; *) echo " M README.md" ;; esac; }\n`;
+  const run = (graphql, status, heads, headsStatus) => runStep(answers(graphql, status, heads, headsStatus) + script, { TAG: "v1.3.56", BRANCH: "docs/point-at-release", GITHUB_REPOSITORY: "ourostack/ouro-ui", GITHUB_STEP_SUMMARY: join(dir, "summary.md") });
+  // Verified empty (no pull request and no branch) and verified maintainer: the run goes on as before.
+  const empty = run(list());
+  assert.match(empty.calls, /GIT ls-remote origin refs\/heads\/docs\/point-at-release/, "an empty list is checked against the branch itself");
   for (const graphql of [list(), list({ number: 7 })]) {
     const went = run(graphql);
     assert.equal(went.status, 0, went.calls);
@@ -4733,6 +4735,17 @@ test("Docs pin holds a pin it cannot verify as the maintainer's, on a push or a 
     assert.doesNotMatch(held.calls, /CALL node scripts\/latest-release\.mjs set|CALL pnpm|GH pr /, graphql);
   }
   assert.match(readFileSync(join(dir, "summary.md"), "utf8"), /held #6661 on docs\/point-at-release/);
+  // No pull request, but the branch is there: an orphan, held untouched.
+  const orphan = run(list(), 0, "abc\\trefs/heads/docs/point-at-release\\n");
+  assert.equal(orphan.status, 0, orphan.calls);
+  assert.equal(orphan.output.result, "held");
+  assert.doesNotMatch(orphan.calls, /CALL node scripts\/latest-release\.mjs set|CALL pnpm|GIT push|GH pr /);
+  assert.match(readFileSync(join(dir, "summary.md"), "utf8"), /held the branch, which has no open pull request, on docs\/point-at-release/);
+  // Whether the branch is there cannot be read: the step fails, changing nothing.
+  const unread = run(list(), 0, "", 128);
+  assert.notEqual(unread.status, 0);
+  assert.match(unread.stdout + unread.calls, /Could not read whether docs\/point-at-release exists/);
+  assert.equal(unread.output.result, undefined);
   // An answer it cannot read: the step fails, and changes nothing.
   for (const [graphql, status] of [["", 1], ['{"errors":[{"message":"Something went wrong"}]}', 0], ['{"data":{"repository":null}}', 0], ['{"data":{"repository":{"pullRequests":{"totalCount":1,"nodes":[]}}}}', 0], ["not json", 0]]) {
     const stopped = run(graphql, status);
