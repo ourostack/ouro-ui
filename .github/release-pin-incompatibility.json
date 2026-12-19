@@ -1,9 +1,0 @@
-{
-  "issue": 6855,
-  "pin": "v1.3.1191",
-  "sha": "e7686b1a4b5dfccd92dfa54fc2ed5cb58b6f71e8",
-  "baseUi": "1.10.0",
-  "errors": [
-    "src/components/ouro/model-picker/model-picker.tsx(556,26): error TS2322: Type 'string | null' is not assignable to type 'string | undefined'."
-  ]
-}

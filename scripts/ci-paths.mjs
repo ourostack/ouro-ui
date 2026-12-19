@@ -43,7 +43,6 @@ export const scoped = [
     components: false,
     reason: "Ouro check's Node coverage runner, merger and artifact downloader, which check-node and check-node-merge run",
   },
-  { pattern: /^\.github\/release-pin-incompatibility\.json$/, tiers: [], components: false, reason: "the recorded pin incompatibility (#6855), which only release.yml's release and proven jobs and their Node script tests read" },
   { pattern: /^\.github\/main-red-signatures\.json$/, tiers: [], components: false, reason: "the filed main-red coverage entries, which only the report-signatures job and its Node script test read" },
   {
     pattern: /^scripts\/current\/stylesheet\.mjs$/,
