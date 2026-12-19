@@ -409,7 +409,7 @@ describe("Composer's expand and collapse, in painted frames", () => {
     Object.assign((view.host.firstElementChild as HTMLElement).style, { top: "0px", left: "0px" });
     const ring = view.host.querySelector<HTMLElement>("[data-ouro-composer-ring]")!;
     const own = () => [...view.frame().getAnimations({ subtree: true }), ...ring.getAnimations()].filter((animation) => animation instanceof CSSAnimation && animation.animationName.startsWith("ouro-composer-"));
-    let held = 0;
+    let held: number;
     let painted: PaintedFrames;
     await commands.paintedStart();
     try {

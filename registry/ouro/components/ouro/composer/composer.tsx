@@ -864,10 +864,10 @@ function textPlace(body: HTMLElement): TextPlace {
 let ruler: CanvasRenderingContext2D | null | undefined;
 
 /**
- * Whether every line of a plain box's text fits `width` (its offset width) unbroken, read off a canvas in the text's own
- * font, so no copy of the box has to be laid out to find it: true only when the widest line is clear of the edge by a fiftieth
- * of the width. Anything a canvas would measure otherwise than the box draws it (a tab, letter or word spacing, a text transform,
- * the rich editor) is left to the copy: null.
+ * Whether a plain box's widest line fits `width` (its offset width) unbroken, read off a canvas in the text's own font, so a
+ * copy of the box need not be laid out to find it: true when that line is clear of the edge by a fiftieth of the width.
+ * What a canvas would measure otherwise than the box draws it (a tab, letter or word spacing, a text transform, the rich
+ * editor) is left to the copy: null.
  */
 function fitsUnbroken(text: HTMLElement, width: number): boolean | null {
   // Stryker disable next-line ConditionalExpression,LogicalOperator,StringLiteral: only sends the question to the copy, which answers it the same.
