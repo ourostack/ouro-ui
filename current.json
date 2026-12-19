@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-19T18:28:12.538Z",
+  "generatedAt": "2026-12-19T18:55:11.121Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -47,28 +47,25 @@
     },
     {
       "repo": "ourostack/apple-distribution-kit",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "tools/ouro-actions/dist-manifest.json",
           "follows": "core",
-          "current": "v1.15.3",
+          "current": "v1.15.4",
           "latest": "v1.15.4",
-          "behind": true
+          "behind": false
         },
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit aafe82a",
-          "label": "the 15 Dec build",
+          "current": "commit bf4be42",
+          "label": "the 19 Dec build",
           "latest": "v1.3.1287",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 902,
-        "url": "https://github.com/ourostack/apple-distribution-kit/pull/902"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/desk",
