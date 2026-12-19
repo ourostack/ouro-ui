@@ -237,7 +237,7 @@ export function baselineAndEngines(reports, components, previous = {}) {
 /**
  * The drops in one sweep's report against `stories`: each control of a baseline story the report selected whose count of
  * an action fell, unless the attempt's skipped or incomplete entries cover that action on the control, or the story's
- * attempt errored. A control whose count fell while the attempt made at least the baseline's whole count of that action
+ * attempt in that motion preference errored (any attempt, when every one errored and the story was never measured). A control whose count fell while the attempt made at least the baseline's whole count of that action
  * across its controls is no drop: a toast that came a moment later took another's name, and the work is all there. A
  * skipped or incomplete entry excuses a drop only for the actions it covers (one naming no specific action covers them
  * all), and only when another attempt of the story's same interaction in the same engine counted that action fully, up to
@@ -256,7 +256,10 @@ export function dropsAgainst(stories, report, overrides = {}) {
       // A sweep that ran only some motion preferences (a gate, motion-modes.mts) owes nothing in the others.
       if (report.modes && !report.modes.includes(motion)) continue;
       const tries = (report.attempts ?? []).filter((attempt) => attempt.engine === engine && attempt.story === story);
-      if (tries.some((attempt) => attempt.error)) continue;
+      // A story whose every attempt errored was never measured. Otherwise an errored attempt excuses only its own motion
+      // preference: a reduced pass a deadline cut off leaves the normal pass's drops to count.
+      if (tries.length > 0 && tries.every((attempt) => attempt.error)) continue;
+      if (tries.some((attempt) => attempt.error && attempt.motion === motion)) continue;
       const attempt = tries.find((item) => item.motion === motion && item.interaction === interaction);
       const counted = new Map(Object.entries(attempt?.controls ?? {}).map(([name, counts]) => [controlKey(name), { name, counts }]));
       const skipped = markedActions(attempt?.skipped, controlKey);

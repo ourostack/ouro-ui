@@ -14,7 +14,7 @@ import { buildAll, work } from "./engines.mts";
 import { serveWithProbe, type ProbeService } from "./service.mts";
 import { motionWorkers } from "./motion-workers.mts";
 import { layoutAllowances } from "./layout-allowed.mts";
-import { notApplicable, sweptModes, type MotionMode } from "./motion-modes.mts";
+import { componentModesUnproven, modesUnproven, notApplicable, sweptModes, type MotionMode } from "./motion-modes.mts";
 import type { RunResult } from "./probe/probe.ts";
 
 const measures = ["motionProperties", "motionDurations", "motionEasing", "motionKeyboard", "motionFrequent", "motionReduced", "motionGesture", "motionInterruption", "motionSettleJumps"] as const;
@@ -231,17 +231,21 @@ function report() {
     (a.result!.unmeasured?.[m] || typeof a.result!.measures[m as Measure] !== "number")) as Measure[];
   const blind = attempts.filter((a) => blindOf(a).length > 0);
   const errored = attempts.filter((a) => a.error);
-  const proof = new Map<string, { engine: string; component: string; stories: number; unproven: number }>();
+  const proof = new Map<string, { engine: string; component: string; stories: number; unproven: number; tries: Attempt[][]; modes: MotionMode[] }>();
   for (const { engine, story } of selected) {
     const component = story.split("/")[0]!;
-    const entry = proof.get(`${engine}\0${component}`) ?? { engine, component, stories: 0, unproven: 0 };
+    const entry = proof.get(`${engine}\0${component}`) ?? { engine, component, stories: 0, unproven: 0, tries: [], modes: [] };
     proof.set(`${engine}\0${component}`, entry);
     entry.stories++;
     const tries = attempts.filter((a) => a.engine === engine && a.story === story && gate.some((m) => !unknown.includes(m) && !notApplicable(a, m as Measure)));
-    if (tries.every((a) => a.error || !a.result)) entry.unproven++;
+    entry.tries.push(tries);
+    // A story is proven only in each motion preference it was gated in: its normal pass never stands for a reduced pass a
+    // deadline cut off.
+    if (tries.every((a) => a.error || !a.result) || modesUnproven(tries).length > 0) entry.unproven++;
   }
+  for (const entry of proof.values()) entry.modes = componentModesUnproven(entry.tries);
   const unproven = [...proof.values()].filter((entry) => entry.unproven > 0);
-  const noneProven = unproven.filter((entry) => entry.unproven === entry.stories);
+  const noneProven = unproven.filter((entry) => entry.unproven === entry.stories || entry.modes.length > 0);
   const gatePass = available.length === engines.length && selected.length > 0 && unknown.length === 0 && gated.length === 0 && blind.length === 0 && noneProven.length === 0;
   const prefixOf = (a: Attempt) => `${a.engine} ${a.story} ${a.motion} ${a.interaction}${a.target ? ` on \`${a.target}\`` : ""}`;
   const gateMd = [
@@ -258,7 +262,9 @@ function report() {
     ...(selected.length === 0 ? ["- No story was selected."] : []),
     ...gated.flatMap((a) => gatedOf(a).map((m) => `- ${prefixOf(a)}: ${m} = ${a.result!.measures[m]}; ${JSON.stringify(a.result!.motionDetails?.filter((d) => d.measure === m) ?? [])}`)),
     ...blind.flatMap((a) => blindOf(a).map((m) => `- ${prefixOf(a)}: ${m} unmeasured: ${a.result!.unmeasured?.[m] ?? "probe returned no value"}.`)),
-    ...noneProven.map((entry) => `- ${entry.engine} ${entry.component}: none of its ${entry.stories} stories is proven, so the gate proves nothing for it.`),
+    ...noneProven.map((entry) => entry.unproven === entry.stories
+      ? `- ${entry.engine} ${entry.component}: none of its ${entry.stories} stories is proven, so the gate proves nothing for it.`
+      : `- ${entry.engine} ${entry.component}: none of its ${entry.stories} stories is proven with ${entry.modes.join(" or ")} motion, so the gate proves nothing for it there.`),
     ...errored.map((a) => `- ${prefixOf(a)}: not proven, the attempt errored: ${a.error}`),
     ...(unproven.length > 0 ? ["", "| Engine | Component | Stories | Not proven |", "| --- | --- | ---: | ---: |", ...unproven.map((entry) => `| ${entry.engine} | ${entry.component} | ${entry.stories} | ${entry.unproven} |`)] : []),
   ].join("\n");
