@@ -3303,3 +3303,11 @@ describe("findHardCornerIssues: corners that belong to an edge", () => {
     expect(hardFound().map(([, element]) => element)).toEqual(['button "No reason"']);
   });
 });
+
+it.each([["light", "start"], ["dark", "start"], ["dark", "solo"], ["dark", "mid"]] as const)("diagnostic glyph overhang %s %s", async (theme, shape) => {
+  if (!CSS.supports("corner-shape", "squircle")) return;
+  const { code, fragments, long } = renderWrapped(theme, shape);
+  const issues = await findSquirclePaint();
+  const rects = (el: Element) => [...el.getClientRects()].map((r) => [r.left, r.top, r.right, r.bottom]);
+  throw new Error("DIAG " + JSON.stringify({ theme, shape, issues, code: rects(code), long: rects(long), log: (globalThis as any).__d9 ?? null, dpr: devicePixelRatio, lh: getComputedStyle(long).lineHeight }));
+}, paintTimeout);

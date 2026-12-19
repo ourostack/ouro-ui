@@ -379,6 +379,11 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
           if (clippedContents && !outsideCorner) continue;
           const detached = px < box.left - clip.width / a.width / 2 || px >= box.right + clip.width / a.width / 2 ||
             py < box.top - clip.height / a.height / 2 || py >= box.bottom + clip.height / a.height / 2;
+          if (py < rect.top || py >= rect.bottom) {
+            const log = ((globalThis as any).__d9 ??= []) as unknown[];
+            const px4 = (data: Uint8ClampedArray) => [data[index], data[index + 1], data[index + 2], data[index + 3]];
+            if (log.length < 40) log.push({ x, y, px, py, cornerIndex, rect: [rect.left, rect.top, rect.right, rect.bottom], box, clipPx: [clip.width / a.width, clip.height / a.height], hasNoGlyphs: !!noGlyphs, textBoxes: textBoxes.map((t) => [t.left, t.top, t.right, t.bottom]), inText: textBoxes.some((t) => px >= t.left && px < t.right && py >= t.top && py < t.bottom), dA: noGlyphs ? difference(a.data, noGlyphs.data, index) : null, dB: noGlyphs ? difference(noGlyphs.data, c.data, index) : null, dAC: difference(a.data, c.data, index), a: px4(a.data), ng: noGlyphs ? px4(noGlyphs.data) : null, c: px4(c.data) });
+          }
           // Glyphs of an in-flow atomic inline descendant can hang beyond the inline box: they are the descendant's, not the surface's corner.
           if (noGlyphs && (py < rect.top || py >= rect.bottom) && difference(a.data, noGlyphs.data, index) >= 2 && difference(noGlyphs.data, c.data, index) < 2 && textBoxes.some((box) => px >= box.left && px < box.right && py >= box.top && py < box.bottom)) continue;
           if (detached && noLines && difference(a.data, noLines.data, index) >= 2 && difference(noLines.data, c.data, index) < 2) continue;
