@@ -1,0 +1,48 @@
+# Probe only, never merged (#6855): runs main's install-github harness (063c4dc53b, with probe logging) on the pinned tag
+# v1.3.1191 and on the candidate branch, and ends green with each state in the log and an artifact.
+name: Probe 6855 install
+on:
+  push:
+    branches: [probe/6855-run]
+permissions:
+  contents: read
+jobs:
+  install:
+    name: install-github (${{ matrix.ref }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: [v1.3.1191, probe-6855-candidate-063c4dc]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: ""
+      - name: Install from GitHub at the ref
+        continue-on-error: true
+        shell: bash
+        env:
+          OURO_PROBE_REF: ${{ matrix.ref }}
+          PROBE_FETCH_LOG: ${{ runner.temp }}/fetches.txt
+        run: |
+          set +e
+          scripts/install-test.sh github "$RUNNER_TEMP/app" > "$RUNNER_TEMP/install.log" 2>&1
+          echo "== install-test exit $?"
+          grep -a "^PROBE\|error TS\|##\[error\]" "$RUNNER_TEMP/install.log" | head -60
+          { echo "### $OURO_PROBE_REF"; grep -a "^PROBE\|error TS" "$RUNNER_TEMP/install.log" | head -60 | sed 's/^/    /'; } >> "$GITHUB_STEP_SUMMARY"
+          exit 0
+      - if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: probe-6855-${{ matrix.ref }}
+          path: |
+            ${{ runner.temp }}/install.log
+            ${{ runner.temp }}/fetches.txt

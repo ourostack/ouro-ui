@@ -295,11 +295,15 @@ if [ "$variant" = github ]; then
   # The released components, checked by the release's own harness: its fixture app, shadcn pin and
   # install check, from the tag's tree. Main's harness can move on in ways an older release does not
   # satisfy, and release.yml needs this job to pass on main before the next release can fix that.
-  tag=$(node "$root/scripts/latest-release.mjs")
-  git -C "$root" rev-parse -q --verify "refs/tags/$tag^{commit}" >/dev/null || git -C "$root" fetch --quiet --depth=1 origin "refs/tags/$tag:refs/tags/$tag"
+  # Probe (#6855): OURO_PROBE_REF names a tag or a branch; the commit it names is recorded before and after.
+  tag=${OURO_PROBE_REF:-$(node "$root/scripts/latest-release.mjs")}
+  if git -C "$root" ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null; then kind=tags; else kind=heads; fi
+  git -C "$root" fetch --quiet --depth=1 origin "refs/$kind/$tag:refs/probe/$tag"
+  sha_before=$(git -C "$root" ls-remote origin "refs/$kind/$tag" | awk '{print $1}')
+  echo "PROBE ref $tag ($kind) names $sha_before; harness commit $(git -C "$root" rev-parse "refs/probe/$tag^{commit}")"
   harness="$registry/tag"
   mkdir -p "$harness"
-  git -C "$root" archive "$tag" | tar -x -C "$harness"
+  git -C "$root" archive "refs/probe/$tag" | tar -x -C "$harness"
   # The tag's scripts run on the tag's own dependencies (postcss, typescript), from its lockfile.
   echo "::group::$tag's dependencies, from its lockfile"
   (cd "$harness" && pnpm install --frozen-lockfile --ignore-scripts)
@@ -317,20 +321,32 @@ if [ "$variant" = github ]; then
   [ "${#released[@]}" -gt 0 ] || { echo "$tag's registry.json lists no component"; exit 1; }
   addresses=("ourostack/ouro-ui/ouro-base#$tag")
   for item in "${released[@]}"; do addresses+=("ourostack/ouro-ui/$item#$tag"); done
-  add_retrying_raw_fetch "$tag_shadcn" "${addresses[@]}"
+  NODE_OPTIONS="--import=$root/scripts/probe-fetch-log.mjs" add_retrying_raw_fetch "$tag_shadcn" "${addresses[@]}" && echo "PROBE state add pass" || echo "PROBE state add fail"
   echo "::endgroup::"
+  echo "PROBE items requested ${#released[@]} (+ ouro-base)"
+  missing=0
+  for item in "${released[@]}"; do
+    file=$(node -e 'const i = require(process.argv[1]).items.find((x) => x.name === process.argv[2]); console.log(i.files[0].path)' "$harness/registry.json" "$item")
+    [ -e "src/${file#registry/ouro/}" ] || { missing=$((missing + 1)); echo "PROBE item not installed: $item ($file)"; }
+  done
+  echo "PROBE items missing $missing"
+  echo "PROBE app @base-ui/react $(node -p 'require("@base-ui/react/package.json").version')"
+  grep -h -oE '"@base-ui/react": "[^"]*"' package.json | sed 's/^/PROBE app package.json /'
   echo "::group::Type check, build and $tag's runtime checks"
-  npx tsc -b
-  npx vite build
+  npx tsc -b && echo "PROBE state tsc pass" || echo "PROBE state tsc fail"
+  npx vite build && echo "PROBE state build pass" || echo "PROBE state build fail"
   # The tag's runtime_only, as its install-test.sh defines it, with its own Vitest pin: its install
   # check, no test file added, and nothing for `vitest run` to find. root is the tag's tree from here.
   unset -f runtime_only
   # shellcheck source=/dev/null # the tag's definitions, read from its own script
   source <(sed -n -e '/^vitest=(/p' -e '/^runtime_only() {$/,/^}$/p' "$harness/scripts/install-test.sh")
   declare -F runtime_only >/dev/null || { echo "$tag's scripts/install-test.sh defines no runtime_only"; exit 1; }
+  probe_root=$root
   root=$harness
-  runtime_only shadcn
+  ( runtime_only shadcn ) && echo "PROBE state runtime pass" || echo "PROBE state runtime fail"
   echo "::endgroup::"
+  echo "PROBE ref $tag names $(git -C "$probe_root" ls-remote origin "refs/$kind/$tag" | awk '{print $1}') after (before: $sha_before)"
+  sort -u "$PROBE_FETCH_LOG" | awk '{print $2}' | sed -E 's#^https://raw.githubusercontent.com/ourostack/ouro-ui/([^/]+)/.*#raw \1#; s#^https://api.github.com/.*#&#' | sort | uniq -c | sed 's/^/PROBE fetched /'
   exit 0
 fi
 
