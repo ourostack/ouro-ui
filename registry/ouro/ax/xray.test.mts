@@ -411,12 +411,13 @@ test("a report written before coverage existed still renders, with coverage work
   const parts = { target: { commit: null }, safety: { ok: false, checks: [] }, inventory: { given: true, surfaces: ["cli"] as "cli"[] }, effects: [] };
   const rows = (verdict: "pass" | "skip", n: number) => Array.from({ length: n }, (_, i) => ({ claim: "cli.help-parses", surface: `${verdict}${i}`, verdict, note: "" }));
   const current = summarize([...rows("pass", 4), ...rows("skip", 1)], parts);
-  const { coverage: _coverage, ...oldSummary } = current.summary;
-  const old: Report = { ...current, summary: oldSummary };
+  const oldSummary = { ...current.summary };
+  delete oldSummary.coverage;
+  const old: Report = { ...current, checker: { version: "1.8.0" }, summary: oldSummary };
   assert.equal("coverage" in old.summary, false);
   for (const render of [renderText, renderMarkdown, renderHtml]) {
     assert.ok(render(old).includes("Partial coverage. Checks: 4 of 5 ran (80%); 4 passed, 0 failed, 1 skipped."));
-    assert.equal(render(old), render(current), "the same words as the report that carries coverage");
+    assert.equal(render(old).replace("ax-xray 1.8.0", `ax-xray ${XRAY_VERSION}`), render(current), "the same words as the report that carries coverage, but for the checker's version");
   }
   assert.equal(JSON.stringify(old.summary.checks), JSON.stringify(current.summary.checks), "the old fields are the same fields");
 });
