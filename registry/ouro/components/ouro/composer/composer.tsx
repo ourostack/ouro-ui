@@ -2249,7 +2249,7 @@ export function Composer(props: ComposerProps): JSX.Element {
             </div>
             )}
           </QuoteStrip>
-          {/* While the box expands, the text box is a layer of its own: WebKit then moves it as it is, rather than paint its text again in every frame the content carries it and the buttons pass over it. A collapse, with less text to carry, needs none. */}
+          {/* While the box expands, the text box is a layer of its own: WebKit then moves it as it is, rather than paint its text again in every frame the content carries it and the buttons pass over it. A collapse keeps its frames without one. */}
           {/* The text's padding is the textarea's own, out to the frame's edge, so a press anywhere around the text takes the caret where it lands. At rest the padding makes the text row as tall as the actions' (the send button, lg, and its padding), so one line sits centred beside the icons; the actions stay at the bottom as the text grows. */}
           <div
             ref={bodyRef}
