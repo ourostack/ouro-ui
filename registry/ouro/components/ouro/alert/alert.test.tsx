@@ -137,6 +137,13 @@ describe("Alert", () => {
     const [stacked, band] = [...host.querySelectorAll<HTMLElement>('[data-ouro="alert"]')];
     const muted = getComputedStyle(host.querySelector("[data-probe]")!).color;
     for (const part of host.querySelectorAll("[data-slot='alert-title'], [data-slot='alert-description']")) expect(getComputedStyle(part).lineHeight).toBe("24px");
+    // A wide screen with a mouse sets it smaller, on a 20px line.
+    await page.viewport(1280, 800);
+    try {
+      await expect.poll(() => getComputedStyle(band!.querySelector("[data-slot='alert-title']")!).lineHeight).toBe("20px");
+    } finally {
+      await page.viewport(414, 896);
+    }
     expect(getComputedStyle(band!.querySelector("[data-slot='alert-description']")!).color).toBe(muted);
     expect(getComputedStyle(stacked!.querySelector("[data-slot='alert-description']")!).color).toBe(getComputedStyle(stacked!).color);
     expect(getComputedStyle(stacked!).color).not.toBe(muted);
