@@ -368,6 +368,59 @@ test("the reports: Markdown and HTML list every claim and surface", async () => 
   assert.equal(spawnFails.claims.find((c) => c.id === "cli.help-parses")!.holds, false);
 });
 
+test("coverage says how many checks ran, derived once from the checks, and the score stays the share of those that passed", () => {
+  const parts = { target: { commit: null }, safety: { ok: false, checks: [] }, inventory: { given: true, surfaces: ["cli", "mcp"] as ("cli" | "mcp")[] }, effects: [] };
+  const rows = (verdict: "pass" | "fail" | "skip", claim: string, n: number) => Array.from({ length: n }, (_, i) => ({ claim, surface: `${claim}-${verdict}${i}`, verdict, note: "" }));
+  const everyRender = (r: Report) => [renderText(r), renderMarkdown(r), renderHtml(r)];
+  // Spoonjoy's run: 142 passes in all, 5 of them on mcp.bad-call-teaches, which also skipped 24.
+  const mixed = summarize([...rows("pass", "cli.help-parses", 137), ...rows("pass", "mcp.bad-call-teaches", 5), ...rows("skip", "mcp.bad-call-teaches", 24)], parts);
+  assert.equal(mixed.summary.score, 100);
+  assert.deepEqual(mixed.summary.coverage, { ran: 142, skipped: 24, total: 166, percent: 85.5 });
+  assert.equal(mixed.conformant, true, "a skipped advisory claim leaves conformance alone");
+  for (const out of everyRender(mixed)) assert.ok(out.includes("Partial coverage. Checks: 142 of 166 ran (85.5%); 142 passed, 0 failed, 24 skipped."));
+  assert.match(renderText(mixed), /mcp\.bad-call-teaches \[should\] .*\(5 of 5, 24 skipped\)/);
+  assert.match(renderHtml(mixed), /mcp\.bad-call-teaches<\/code> \[should\] [^<]*\(5 of 5, 24 skipped\)/);
+  const failing = summarize([...rows("pass", "cli.help-parses", 3), ...rows("fail", "cli.help-parses", 1), ...rows("skip", "mcp.bad-call-teaches", 2)], parts);
+  assert.deepEqual(failing.summary.coverage, { ran: 4, skipped: 2, total: 6, percent: 66.7 });
+  assert.equal(failing.summary.score, 75);
+  for (const out of everyRender(failing)) assert.ok(out.includes("Partial coverage. Checks: 4 of 6 ran (66.7%); 3 passed, 1 failed, 2 skipped."));
+  const mustSkip = summarize([...rows("pass", "cli.help-parses", 1), ...rows("skip", "cli.wait-on-refs", 1)], parts);
+  assert.equal(mustSkip.conformant, false, "a skipped must claim still stops conformance");
+  const almost = summarize([...rows("pass", "cli.help-parses", 1999), ...rows("skip", "mcp.bad-call-teaches", 1)], parts);
+  assert.equal(almost.summary.coverage?.percent, 100, "rounds to 100");
+  assert.match(renderText(almost), /Partial coverage\./, "the label follows the counts, not the rounded percent");
+  const allSkipped = summarize(rows("skip", "mcp.bad-call-teaches", 24), parts);
+  assert.equal(allSkipped.summary.score, null);
+  assert.deepEqual(allSkipped.summary.coverage, { ran: 0, skipped: 24, total: 24, percent: 0 });
+  for (const out of everyRender(allSkipped)) {
+    assert.ok(out.includes("Partial coverage. Checks: 0 of 24 ran (0%); 0 passed, 0 failed, 24 skipped. No score."));
+    assert.doesNotMatch(out, /\(0 of 0[,)]/, "a claim that never ran does not read as 0 of 0");
+  }
+  assert.match(renderText(allSkipped), /mcp\.bad-call-teaches \[should\] .*\(none ran, 24 skipped\)/);
+  const none = summarize([], parts);
+  assert.deepEqual(none.summary.coverage, { ran: 0, skipped: 0, total: 0, percent: null });
+  for (const out of everyRender(none)) assert.ok(out.includes("Checks: none ran, so coverage is unknown."));
+  const full = summarize(rows("pass", "cli.help-parses", 3), parts);
+  for (const out of everyRender(full)) {
+    assert.ok(out.includes("Checks: 3 of 3 ran (100%); 3 passed, 0 failed, 0 skipped."));
+    assert.doesNotMatch(out, /Partial/);
+  }
+});
+
+test("a report written before coverage existed still renders, with coverage worked out from its checks", () => {
+  const parts = { target: { commit: null }, safety: { ok: false, checks: [] }, inventory: { given: true, surfaces: ["cli"] as "cli"[] }, effects: [] };
+  const rows = (verdict: "pass" | "skip", n: number) => Array.from({ length: n }, (_, i) => ({ claim: "cli.help-parses", surface: `${verdict}${i}`, verdict, note: "" }));
+  const current = summarize([...rows("pass", 4), ...rows("skip", 1)], parts);
+  const { coverage: _coverage, ...oldSummary } = current.summary;
+  const old: Report = { ...current, summary: oldSummary };
+  assert.equal("coverage" in old.summary, false);
+  for (const render of [renderText, renderMarkdown, renderHtml]) {
+    assert.ok(render(old).includes("Partial coverage. Checks: 4 of 5 ran (80%); 4 passed, 0 failed, 1 skipped."));
+    assert.equal(render(old), render(current), "the same words as the report that carries coverage");
+  }
+  assert.equal(JSON.stringify(old.summary.checks), JSON.stringify(current.summary.checks), "the old fields are the same fields");
+});
+
 test("a tool that never answers is ended at the timeout, and its help does not parse", async () => {
   const hung = await xray(base({ cli: "node -e setInterval(()=>{},1000)", timeoutMs: 300 }));
   assert.equal(hung.claims.find((c) => c.id === "cli.help-parses")!.holds, false);

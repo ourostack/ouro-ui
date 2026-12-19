@@ -61,6 +61,14 @@ Compares what the X-ray covered with the inventory: missing, unknown and listed 
 function compareInventory(expected: readonly string[], covered: readonly string[]): InventoryCompare
 ```
 
+### `Coverage`
+
+How many checks ran, worked out from `summary.checks` alone, so a report written before this field existed reads the same: `ran` is the passes and failures, `skipped` the skips, and `percent` is `ran` of `total` as a share to one decimal (0 when every check was skipped, null when there were none). `score` is the share of the checks that ran which passed, so skipped checks leave it unchanged: read it beside `coverage`.
+
+```ts
+interface Coverage { ran: number; skipped: number; total: number; percent: number | null }
+```
+
 ### `harvest`
 
 Collects sample refs from a JSON answer: the first `ref` (else `id`) of each array, keyed by its name, singular.
@@ -166,7 +174,7 @@ interface Report {
   inventory: { given: boolean; surfaces: ClaimSurface[] };
   effects: { surface: string; note: string }[];
   conformant: boolean;
-  summary: { claims: number; holding: number; must: number; mustHolding: number; mustSkipped: number; checks: { pass: number; fail: number; skip: number }; score: number | null };
+  summary: { claims: number; holding: number; must: number; mustHolding: number; mustSkipped: number; checks: { pass: number; fail: number; skip: number }; score: number | null; coverage?: Coverage };
   claims: ClaimSummary[];
   results: CheckResult[];
 }
@@ -254,7 +262,7 @@ node xray.ts --cli "<command>" [--http <url> --routes <manifest.json>] [--mcp "<
 In-turn tools are the tools a harness gives a model inside a turn. `--tools` runs a command that serves them over stdio, one JSON-RPC message a line: `tools/list` answers `{ tools: [{ type: "function", function: { name, description, parameters }, ax: { effect, when, errors: [{ code, means, fix }], confirm? } }], errors? }`, where the top-level `errors` are the cards of the dispatcher's shared codes, and `tools/call` (`{ name, arguments }`) answers the call's typed outcome, `{ state, text, code? }`: `state` is an ax-outcome state, `text` is what the model reads, and `code` is the error card's code when it was not done.
 
 ```ts
-const XRAY_VERSION: "1.8.0"
+const XRAY_VERSION: "1.9.0"
 ```
 
 ### `XrayOptions`
