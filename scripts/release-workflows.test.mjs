@@ -381,3 +381,133 @@ exec "${realGit}" "$@"
   assert.equal(fail.status, 1, fail.stdout + fail.stderr);
   assert.equal(readFileSync(g2.countFile, "utf8").trim(), "3");
 });
+
+/**
+ * A release checkout for "Prove this release installs from GitHub" (#6855): origin has the pinned release's tag v1.0.0,
+ * and the work folder is on the release commit of v9.9.9, whose registry.json pins its same-repo dependencies to
+ * #v9.9.9. A stand-in install-test.sh reads what origin's ref names, fails unless that is OURO_GITHUB_SHA, logs each
+ * install, and passes or fails each ref at the stage PINNED or CANDIDATE gives ("passed", or the stage it fails at).
+ */
+function candidateFixture() {
+  const { dir, origin, work } = repos();
+  write(work, "app.txt", "v1.0.0\n");
+  git(work, "add", "-A");
+  git(work, "commit", "-q", "-m", "v1.0.0");
+  git(work, "tag", "v1.0.0");
+  const registry = { name: "ouro", version: "9.9.9", items: [{ name: "button", type: "registry:ui", registryDependencies: ["ourostack/ouro-ui/lib-cn#v9.9.9"] }, { name: "lib-cn", type: "registry:lib" }] };
+  write(work, "registry.json", `${JSON.stringify(registry, null, 2)}\n`);
+  mkdirSync(join(work, "scripts"), { recursive: true });
+  copyFileSync(join(root, "scripts/release-candidate.mjs"), join(work, "scripts/release-candidate.mjs"));
+  write(work, "scripts/install-test.sh", `#!/usr/bin/env bash
+set -euo pipefail
+echo fetch > "$OURO_INSTALL_STAGE"
+named=$(git ls-remote origin "refs/tags/$OURO_GITHUB_REF" "refs/heads/$OURO_GITHUB_REF" | awk '{ print $1 }' | head -n 1)
+echo "$OURO_GITHUB_REF $OURO_GITHUB_SHA $named" >> "${join(dir, "installs.log")}"
+[ "$named" = "$OURO_GITHUB_SHA" ] || exit 1
+case $OURO_GITHUB_REF in v1.0.0) result=$PINNED ;; *) result=$CANDIDATE; git show "$OURO_GITHUB_SHA:registry.json" > "${join(dir, "candidate.json")}" ;; esac
+echo "$result" > "$OURO_INSTALL_STAGE"
+[ "$result" = passed ]
+`);
+  chmodSync(join(work, "scripts/install-test.sh"), 0o755);
+  git(work, "add", "-A");
+  git(work, "commit", "-q", "-m", "Release v9.9.9");
+  git(work, "push", "-q", "origin", "HEAD:refs/heads/release/v9.9.9", "refs/tags/v1.0.0");
+  return { dir, origin, work, release: git(work, "rev-parse", "HEAD") };
+}
+
+/** Runs release.yml's proof step in the release checkout, after a failed install-github on v1.0.0 in main's run 7. */
+function runProof(f, extra = {}) {
+  const summary = join(f.dir, "summary.md");
+  const env = join(f.dir, "env.txt");
+  writeFileSync(env, "");
+  const result = spawnSync("bash", ["-e", "-o", "pipefail", "-c", stepRun("release.yml", "Prove this release installs from GitHub")], {
+    cwd: f.work,
+    encoding: "utf8",
+    env: sandboxEnv({ VERSION: "9.9.9", TAG: "v9.9.9", PINNED_RED: "v1.0.0", PINNED_RUN: "7", RUNNER_TEMP: scratchDir("ouro-release-proof-"), GITHUB_ENV: env, GITHUB_STEP_SUMMARY: summary, GITHUB_SERVER_URL: "https://github.com", GITHUB_REPOSITORY: "ourostack/ouro-ui", GIT_AUTHOR_NAME: "Test", GIT_AUTHOR_EMAIL: "test@example.com", GIT_COMMITTER_NAME: "Test", GIT_COMMITTER_EMAIL: "test@example.com", ...extra }),
+  });
+  const installs = existsSync(join(f.dir, "installs.log")) ? readFileSync(join(f.dir, "installs.log"), "utf8").trim().split("\n") : [];
+  const candidateLeft = spawnSync("git", ["-c", "safe.bareRepository=all", "-C", f.origin, "rev-parse", "--verify", "-q", "refs/heads/release-candidate-v9.9.9"], { encoding: "utf8" }).status === 0;
+  return { ...result, installs, candidateLeft, env: () => readFileSync(env, "utf8"), summary: () => (existsSync(summary) ? readFileSync(summary, "utf8") : "") };
+}
+
+test("after a failed install-github, a release is cleared for its tag only once the pinned release fails again at its code and the release passes the install from GitHub as its candidate", () => {
+  const f = candidateFixture();
+  const proof = runProof(f, { PINNED: "tsc", CANDIDATE: "passed" });
+  assert.equal(proof.status, 0, proof.stdout + proof.stderr);
+  // The pinned tag, then the candidate, each read at the commit origin's ref names.
+  assert.equal(proof.installs.length, 2, proof.installs.join("\n"));
+  assert.match(proof.installs[0], new RegExp(`^v1\\.0\\.0 (\\w{40}) \\1$`));
+  const [, candidateRef, candidateSha, named] = /^(\S+) (\w{40}) (\w{40})$/.exec(proof.installs[1]);
+  assert.equal(candidateRef, "release-candidate-v9.9.9");
+  assert.equal(named, candidateSha);
+  assert.equal(git(f.work, "rev-parse", `${candidateSha}^`), f.release);
+  assert.equal(readFileSync(join(f.dir, "candidate.json"), "utf8").includes('"ourostack/ouro-ui/lib-cn#release-candidate-v9.9.9"'), true);
+  assert.equal(proof.candidateLeft, false, "the candidate branch is deleted");
+  assert.match(proof.env(), new RegExp(`^CANDIDATE_PASSED=${f.release}$`, "m"));
+  assert.match(proof.summary(), /failed again here at its tsc stage/);
+});
+
+test("the proof step refuses when the pinned release now passes, fails before its code is checked, or the candidate fails, and clears no tag", () => {
+  for (const [pinned, candidate, message, tried] of [
+    ["passed", "passed", /v1\.0\.0 installs from GitHub now, though main's run 7 failed it/, 1],
+    ["add", "passed", /v1\.0\.0 failed the install at 'add', not at its type check, build or runtime checks/, 1],
+    ["fetch", "passed", /failed the install at 'fetch'/, 1],
+    ["runtime", "tsc", /v9\.9\.9 failed the install from GitHub at its candidate \w{40}, at its 'tsc' stage/, 2],
+    ["build", "add", /at its 'add' stage/, 2],
+  ]) {
+    const f = candidateFixture();
+    const proof = runProof(f, { PINNED: pinned, CANDIDATE: candidate });
+    assert.notEqual(proof.status, 0, `${pinned}/${candidate}: ${proof.stdout}`);
+    assert.match(proof.stdout + proof.stderr, message);
+    assert.equal(proof.installs.length, tried, proof.installs.join("\n"));
+    assert.doesNotMatch(proof.env(), /CANDIDATE_PASSED/);
+    // A candidate branch that was pushed is named for the cleanup step, which deletes it.
+    if (tried === 2) assert.match(proof.env(), /^CANDIDATE_BRANCH=release-candidate-v9\.9\.9$/m);
+  }
+});
+
+/** The check step's lines that judge main's install-github, run with that job's conclusion. */
+function judgeInstallGithub(conclusion) {
+  const run = stepRun("release.yml", "Check the version, the tag and main's CI");
+  const start = run.indexOf("  github=$(awk");
+  const end = run.indexOf("\n  fi\n", start);
+  assert.ok(start !== -1 && end > start, "the check step judges install-github");
+  const dir = scratchDir("ouro-release-judge-");
+  const env = join(dir, "env.txt");
+  writeFileSync(env, "");
+  write(dir, "scripts/latest-release.mjs", 'console.log("v1.0.0");\n');
+  const body = run.slice(start, end + "\n  fi".length).split("\n").map((line) => line.slice(2)).join("\n");
+  const result = spawnSync("bash", ["-e", "-o", "pipefail", "-c", `jobs=$(printf 'install-github\\t%s\\n' "$CONCLUSION")\n${body}\necho judged`], { cwd: dir, encoding: "utf8", env: sandboxEnv({ CONCLUSION: conclusion, GITHUB_ENV: env, TAG: "v9.9.9", own: "7", sha: "abc" }) });
+  return { ...result, env: readFileSync(env, "utf8") };
+}
+
+test("a failed install-github sends the release on to the proof step, and any other conclusion but success stops it", () => {
+  const passed = judgeInstallGithub("success");
+  assert.match(passed.stdout, /judged/);
+  assert.equal(passed.env, "");
+  const failed = judgeInstallGithub("failure");
+  assert.match(failed.stdout, /judged/);
+  assert.match(failed.env, /^PINNED_RED=v1\.0\.0$/m);
+  assert.match(failed.env, /^PINNED_RUN=7$/m);
+  for (const conclusion of ["cancelled", "skipped", "timed_out", ""]) {
+    const stopped = judgeInstallGithub(conclusion);
+    assert.notEqual(stopped.status, 0, conclusion);
+    assert.match(stopped.stdout, /not success: the install a user runs today must pass before a release/, conclusion);
+    assert.doesNotMatch(stopped.env, /PINNED_RED/, conclusion);
+  }
+});
+
+test("the tag step tags after a failed install-github only the commit the proof step cleared", () => {
+  const run = stepRun("release.yml", "Tag and publish the release");
+  const guard = run.split("\n").find((line) => line.includes("CANDIDATE_PASSED"));
+  assert.ok(guard, "the tag step checks CANDIDATE_PASSED");
+  const f = candidateFixture();
+  const tags = (extra) => spawnSync("bash", ["-e", "-c", `${guard}\necho tags`], { cwd: f.work, encoding: "utf8", env: sandboxEnv({ TAG: "v9.9.9", ...extra }) });
+  assert.match(tags({}).stdout, /tags/);
+  assert.match(tags({ PINNED_RED: "v1.0.0", CANDIDATE_PASSED: f.release }).stdout, /tags/);
+  for (const passed of ["", "0".repeat(40)]) {
+    const refused = tags({ PINNED_RED: "v1.0.0", CANDIDATE_PASSED: passed });
+    assert.notEqual(refused.status, 0);
+    assert.match(refused.stdout, /install-github failed on v1\.0\.0 and v9\.9\.9 did not pass the install from GitHub/);
+  }
+});

@@ -141,7 +141,19 @@ jobs:
           if [ -n "$own" ]; then
             jobs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$own/jobs?per_page=30" --paginate --jq '.jobs[] | [.name, .conclusion] | @tsv') || { echo "::error::Could not read the jobs of run $own."; exit 1; }
             github=$(awk -F '\t' '$1 == "install-github" { print $2; exit }' <<<"$jobs")
-            [ "$github" = success ] || { echo "::error::install-github is '${github:-not in the run}' in main's own CI run $own ($sha), not success: the install a user runs today must pass before a release."; exit 1; }
+            if [ "$github" = failure ]; then
+              # The release a user installs today failed for a new app (#6855: a dependency it allows changed). Only a
+              # release can fix that, so this one goes on only if "Prove this release installs from GitHub" shows that
+              # release failing again at its own code, and this release passing the same install from GitHub, before
+              # the tag. Any other result (cancelled, skipped, missing) still stops it here.
+              pinned=$(node scripts/latest-release.mjs)
+              echo "::warning title=install-github failed::install-github failed on $pinned in main's own CI run $own ($sha). $TAG is tagged only if $pinned fails the install again at its own code and $TAG passes it from GitHub first."
+              echo "PINNED_RED=$pinned" >> "$GITHUB_ENV"
+              echo "PINNED_RUN=$own" >> "$GITHUB_ENV"
+            elif [ "$github" != success ]; then
+              echo "::error::install-github is '${github:-not in the run}' in main's own CI run $own ($sha), not success: the install a user runs today must pass before a release."
+              exit 1
+            fi
           fi
           # The screen-reader lane on this commit (screen-reader.yml, every push to main) runs after the tag, not before it; its run is named here.
           lane=$(gh run list --workflow screen-reader.yml --commit "$sha" --event push --json databaseId --jq '.[0].databaseId // empty')
@@ -253,12 +265,54 @@ jobs:
           # byte, every item and no other (scripts/public-registry.mjs), before the tag.
           scripts/namespace.sh "$RUNNER_TEMP/ns" "$TAG"
           node scripts/public-registry.mjs verify-build "$RUNNER_TEMP/ns" HEAD
+      - if: steps.check.outputs.new == 'true' && steps.push.outputs.superseded != 'true' && env.PINNED_RED != ''
+        name: Prove this release installs from GitHub
+        run: |
+          # main's own run failed install-github on $PINNED_RED, the release a user installs today (#6855). The tag goes
+          # out only when that release still fails the install at its own code, and this release passes the whole install
+          # from GitHub first: every component, the fixture app with the dependencies its ranges allow today, type check,
+          # build and runtime checks (scripts/install-test.sh github).
+          tag_sha=$(git ls-remote origin "refs/tags/$PINNED_RED^{}" "refs/tags/$PINNED_RED" | awk -v peeled="refs/tags/$PINNED_RED^{}" '$2 == peeled { p = $1 } { a = $1 } END { print (p != "" ? p : a) }')
+          [[ "$tag_sha" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Could not read the commit $PINNED_RED names, so $TAG is not tagged."; exit 1; }
+          stage=$(mktemp)
+          if OURO_GITHUB_REF="$PINNED_RED" OURO_GITHUB_SHA="$tag_sha" OURO_INSTALL_STAGE="$stage" scripts/install-test.sh github "$RUNNER_TEMP/pinned"; then
+            echo "::error::$PINNED_RED installs from GitHub now, though main's run $PINNED_RUN failed it: run main's CI again rather than release past it, so $TAG is not tagged."
+            exit 1
+          fi
+          pinned_stage=$(cat "$stage")
+          case $pinned_stage in
+            tsc | build | runtime) echo "$PINNED_RED fails the install from GitHub again, at its $pinned_stage stage." ;;
+            *) echo "::error::$PINNED_RED failed the install at '$pinned_stage', not at its type check, build or runtime checks, so the failure is not shown to be its code's and $TAG is not tagged."; exit 1 ;;
+          esac
+          # This release as a candidate branch: the release commit with each same-repo dependency pointing at that branch
+          # rather than at $TAG, which does not exist yet, and nothing else changed (scripts/release-candidate.mjs).
+          release_sha=$(git rev-parse HEAD)
+          candidate="release-candidate-v$VERSION"
+          git worktree add -q --detach "$RUNNER_TEMP/candidate" "$release_sha"
+          (cd "$RUNNER_TEMP/candidate" && node scripts/release-candidate.mjs make "$VERSION" "$candidate" && git commit -qam "Release candidate $TAG")
+          candidate_sha=$(git -C "$RUNNER_TEMP/candidate" rev-parse HEAD)
+          node scripts/release-candidate.mjs verify "$release_sha" "$candidate_sha" "$VERSION" "$candidate"
+          echo "CANDIDATE_BRANCH=$candidate" >> "$GITHUB_ENV"
+          git push origin "$candidate_sha:refs/heads/$candidate"
+          stage=$(mktemp)
+          OURO_GITHUB_REF="$candidate" OURO_GITHUB_SHA="$candidate_sha" OURO_INSTALL_STAGE="$stage" scripts/install-test.sh github "$RUNNER_TEMP/candidate-app" ||
+            { echo "::error::$TAG failed the install from GitHub at its candidate $candidate_sha, at its '$(cat "$stage")' stage, so it is not tagged."; exit 1; }
+          [ "$(cat "$stage")" = passed ] || { echo "::error::The install of $TAG's candidate ended at '$(cat "$stage")', not passed, so $TAG is not tagged."; exit 1; }
+          [ "$(git rev-parse HEAD)" = "$release_sha" ] || { echo "::error::The release branch moved from $release_sha during the install, so $TAG is not tagged."; exit 1; }
+          git push origin --delete "$candidate"
+          echo "CANDIDATE_PASSED=$release_sha" >> "$GITHUB_ENV"
+          {
+            echo "### Installed from GitHub before the tag"
+            echo "install-github failed on \`$PINNED_RED\` in main's run $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$PINNED_RUN, and failed again here at its $pinned_stage stage. \`$TAG\` (\`$release_sha\`) passed the whole install from GitHub as candidate \`$candidate_sha\`, which differs from it only in where registry.json's same-repo dependencies point."
+          } | tee -a "$RUNNER_TEMP/proof.md" >> "$GITHUB_STEP_SUMMARY"
       - if: steps.check.outputs.new == 'true' && steps.push.outputs.superseded != 'true'
         name: Tag and publish the release
         run: |
           # The main runs this release rests on, written by "Check the version, the tag and main's CI":
           # without them nothing is tagged.
           [ -s "$RUNNER_TEMP/proof.md" ] || { echo "::error::$RUNNER_TEMP/proof.md, the main runs this release rests on, is missing, so $TAG is not tagged."; exit 1; }
+          # After a failed install-github, only the release commit that passed the install from GitHub is tagged.
+          [ -z "${PINNED_RED:-}" ] || [ "${CANDIDATE_PASSED:-}" = "$(git rev-parse HEAD)" ] || { echo "::error::install-github failed on $PINNED_RED and $TAG did not pass the install from GitHub, so it is not tagged."; exit 1; }
           # The notes are assembled and measured before the tag exists: GitHub refuses a release
           # body over 125,000 characters, and a tag pushed without its release blocks a rerun.
           {
@@ -317,6 +371,7 @@ jobs:
         name: Clean up after a failure
         run: |
           git push origin --delete "$BRANCH" || true
+          if [ -n "${CANDIDATE_BRANCH:-}" ]; then git push origin --delete "$CANDIDATE_BRANCH" || true; fi
           # This run pushed the tag (new=true): when its release was not created, the tag goes too,
           # so the next run starts clean.
           if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null && ! out=$(gh release view "$TAG" --json tagName 2>&1); then

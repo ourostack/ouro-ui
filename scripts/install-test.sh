@@ -31,7 +31,11 @@
 #         component in the newest release (package.json ouro.latestRelease), each item and
 #         dependency from GitHub at that tag, into the tag's own fixture app with the tag's
 #         shadcn pin, then type check, build and the tag's own runtime checks, on the tag's own
-#         dependencies (CI runs it on push to main).
+#         dependencies (CI runs it on push to main). With OURO_GITHUB_REF and OURO_GITHUB_SHA it installs
+#         that ref instead, a tag or a release candidate's branch (release.yml, #6855): the ref must name
+#         exactly that commit before and after, every file read must come from it, and every component must
+#         land. OURO_INSTALL_STAGE names a file that holds the stage reached (fetch, add, tsc, build,
+#         runtime, passed), so a failure says where it stopped.
 # current: an app on the newest release (package.json ouro.latestRelease, or OURO_CURRENT_FROM): the tag's fixture
 #         app with ouro-base and every component from GitHub at that tag, and the install record a product keeps.
 #         Ouro Current then updates it to this commit as it updates a product (scripts/current/local-update.mjs runs
@@ -295,11 +299,32 @@ if [ "$variant" = github ]; then
   # The released components, checked by the release's own harness: its fixture app, shadcn pin and
   # install check, from the tag's tree. Main's harness can move on in ways an older release does not
   # satisfy, and release.yml needs this job to pass on main before the next release can fix that.
+  stage() { if [ -n "${OURO_INSTALL_STAGE:-}" ]; then echo "$1" > "$OURO_INSTALL_STAGE"; fi; }
+  stage fetch
+  if [ -n "${OURO_GITHUB_REF:-}" ]; then
+    # A named ref, checked to name OURO_GITHUB_SHA: a tag (peeled) or a branch, never both, never another commit.
+    tag=$OURO_GITHUB_REF want=${OURO_GITHUB_SHA:-}
+    [[ "$want" =~ ^[0-9a-f]{40}$ ]] || { echo "OURO_GITHUB_REF $tag needs OURO_GITHUB_SHA, the full commit it must name (got '$want')."; exit 1; }
+    names() {
+      local lines
+      lines=$(git -C "$root" ls-remote origin "refs/tags/$tag" "refs/tags/$tag^{}" "refs/heads/$tag") || return 1
+      if grep -q "refs/tags/$tag" <<<"$lines" && grep -q "refs/heads/$tag" <<<"$lines"; then echo "ambiguous"; return 0; fi
+      awk -v peeled="refs/tags/$tag^{}" '$2 == peeled { p = $1 } { a = $1 } END { print (p != "" ? p : a) }' <<<"$lines"
+    }
+    named=$(names) || { echo "Could not read what $tag names."; exit 1; }
+    [ "$named" = "$want" ] || { echo "$tag names '${named:-nothing}', not $want: nothing is installed."; exit 1; }
+    git -C "$root" fetch --quiet --depth=1 origin "$want"
+    export OURO_EXPECT_SHA=$want
+    harness="$registry/tag"
+    mkdir -p "$harness"
+    git -C "$root" archive "$want" | tar -x -C "$harness"
+  else
   tag=$(node "$root/scripts/latest-release.mjs")
   git -C "$root" rev-parse -q --verify "refs/tags/$tag^{commit}" >/dev/null || git -C "$root" fetch --quiet --depth=1 origin "refs/tags/$tag:refs/tags/$tag"
   harness="$registry/tag"
   mkdir -p "$harness"
   git -C "$root" archive "$tag" | tar -x -C "$harness"
+  fi
   # The tag's scripts run on the tag's own dependencies (postcss, typescript), from its lockfile.
   echo "::group::$tag's dependencies, from its lockfile"
   (cd "$harness" && pnpm install --frozen-lockfile --ignore-scripts)
@@ -317,10 +342,21 @@ if [ "$variant" = github ]; then
   [ "${#released[@]}" -gt 0 ] || { echo "$tag's registry.json lists no component"; exit 1; }
   addresses=("ourostack/ouro-ui/ouro-base#$tag")
   for item in "${released[@]}"; do addresses+=("ourostack/ouro-ui/$item#$tag"); done
+  stage add
   add_retrying_raw_fetch "$tag_shadcn" "${addresses[@]}"
+  if [ -n "${OURO_GITHUB_REF:-}" ]; then
+    # Every component landed: each item's first file, where the app's components alias puts it.
+    for item in "${released[@]}"; do
+      file=$(node -e 'const item = require(process.argv[1]).items.find((entry) => entry.name === process.argv[2]); console.log(item.files[0].path.replace(/^registry\/ouro\//, "src/"))' "$harness/registry.json" "$item")
+      [ -f "$file" ] || { echo "$item did not land: $file is missing after the add from $tag."; exit 1; }
+    done
+    echo "All ${#released[@]} components of $tag landed, with @base-ui/react $(node -p 'require("@base-ui/react/package.json").version')."
+  fi
   echo "::endgroup::"
   echo "::group::Type check, build and $tag's runtime checks"
+  stage tsc
   npx tsc -b
+  stage build
   npx vite build
   # The tag's runtime_only, as its install-test.sh defines it, with its own Vitest pin: its install
   # check, no test file added, and nothing for `vitest run` to find. root is the tag's tree from here.
@@ -328,9 +364,17 @@ if [ "$variant" = github ]; then
   # shellcheck source=/dev/null # the tag's definitions, read from its own script
   source <(sed -n -e '/^vitest=(/p' -e '/^runtime_only() {$/,/^}$/p' "$harness/scripts/install-test.sh")
   declare -F runtime_only >/dev/null || { echo "$tag's scripts/install-test.sh defines no runtime_only"; exit 1; }
+  checkout=$root
   root=$harness
+  stage runtime
   runtime_only shadcn
   echo "::endgroup::"
+  if [ -n "${OURO_GITHUB_REF:-}" ]; then
+    root=$checkout
+    named=$(names) || { echo "Could not read what $tag names after the install."; exit 1; }
+    [ "$named" = "$want" ] || { echo "$tag moved to '${named:-nothing}' during the install of $want."; exit 1; }
+  fi
+  stage passed
   exit 0
 fi
 

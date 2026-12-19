@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { test } from "node:test";
 import { fileURLToPath, URL } from "node:url";
-import { withRetry, withTagFallback } from "./raw-fetch-retry.mjs";
+import { withPinnedCommit, withRetry, withTagFallback } from "./raw-fetch-retry.mjs";
 import { scratchDir } from "./scratch.mjs";
 import { sandboxEnv } from "./sandbox.mjs";
 
@@ -429,4 +429,21 @@ test("shadcn_add reruns an add whose npm install hit a registry flake, once logg
   const real = run("npm error code E404 no such version");
   assert.notEqual(real.status, 0);
   assert.equal(real.attempts, 1);
+});
+
+test("a pinned fetch reads this repository at the commit under test only, and lets every other request through", async () => {
+  const sha = "32dee0e6ba86461859640b7860a38fd2959821d0";
+  const seen = [];
+  const pinned = withPinnedCommit(async (input) => {
+    seen.push(String(input));
+    return ok();
+  }, sha);
+  assert.equal((await pinned(`https://raw.githubusercontent.com/ourostack/ouro-ui/${sha}/registry.json`)).status, 200);
+  assert.equal((await pinned("https://api.github.com/repos/ourostack/ouro-ui/commits/heads/release-candidate-v9.9.9")).status, 200);
+  assert.equal((await pinned("https://raw.githubusercontent.com/other/repo/main/registry.json")).status, 200);
+  for (const at of ["e7686b1a4b5dfccd92dfa54fc2ed5cb58b6f71e8", "v1.3.1191", "release-candidate-v9.9.9"]) {
+    assert.throws(() => pinned(`https://raw.githubusercontent.com/ourostack/ouro-ui/${at}/registry/ouro/components/ouro/button/button.tsx`), new RegExp(`reads ${at}, not the commit under test ${sha}`));
+  }
+  assert.equal(seen.length, 3);
+  assert.throws(() => withPinnedCommit(ok, "main"), /needs a full commit SHA/);
 });
