@@ -744,6 +744,7 @@ jobs:
       RESULTS: "release: ${{ needs.release.result }}, proven: ${{ needs.proven.result }}, pages: ${{ needs.pages.result }}"
       PUBLISHED: ${{ needs.release.outputs.published == 'true' || needs.proven.outputs.published == 'true' }}
       TAG_PUSHED: ${{ needs.release.outputs.tag_pushed == 'true' || needs.proven.outputs.tag_pushed == 'true' }}
+      RELEASE_SHA: ${{ needs.release.outputs.release_sha }}
       PAGES: ${{ needs.pages.result }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -770,16 +771,29 @@ jobs:
             title="Release $TAG: main or Pages did not follow"
             body="$TAG is tagged, but Pages did not follow ($RESULTS): $url. Finish it by hand: deploy Pages (contributing/releases.md, \"Pages and releases\")."
           elif [ "$TAG_PUSHED" = true ]; then
-            # This run created the tag, but no release: its cleanup deletes such a tag, so one still there is reported.
-            if out=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" 2>&1); then
-              title="Release $TAG: tagged by this run, but not released"
-              body="This run created $TAG but not its release, and the tag is still there ($RESULTS): $url. Check the run, then create the release or delete the tag with git push origin :refs/tags/$TAG."
-            elif grep -q "Not Found" <<<"$out"; then
+            # This run created the tag but did not see its release created. What GitHub holds now decides the advice: the
+            # release may exist after all (its answer lost), and the tag may have moved. Only a state read for certain gets
+            # a command; anything else gets a check by hand.
+            if tag_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha 2>&1); then tag=found
+            elif grep -q "Not Found" <<<"$tag_sha"; then tag=gone
+            else tag=unread
+            fi
+            if out=$(gh release view "$TAG" --json tagName 2>&1); then release=found
+            elif grep -q "release not found" <<<"$out"; then release=gone
+            else release=unread
+            fi
+            if [ "$tag/$release" = gone/gone ]; then
               echo "This run created $TAG but not its release, and its cleanup deleted the tag; nothing is published."
               exit 0
+            elif [ "$tag/$release" = found/found ] && [ "$tag_sha" = "$RELEASE_SHA" ]; then
+              title="Release $TAG: released, but this run did not see it, so Pages did not follow"
+              body="$TAG is released on this run's commit $RELEASE_SHA, though this run did not see the release created ($RESULTS): $url. Finish it by hand: deploy Pages (contributing/releases.md, \"Pages and releases\")."
+            elif [ "$tag/$release" = found/gone ] && [ "$tag_sha" = "$RELEASE_SHA" ]; then
+              title="Release $TAG: tagged by this run, but not released"
+              body="This run created $TAG on its commit $RELEASE_SHA but not its release, and the tag is still there ($RESULTS): $url. Check the run, then create the release or delete the tag with git push origin :refs/tags/$TAG."
             else
-              title="Release $TAG: tagged by this run, and its state cannot be read"
-              body="This run created $TAG but not its release, and whether the tag is still there could not be read ($out; $RESULTS): $url. Check the tag and the release."
+              title="Release $TAG: check its tag and release by hand"
+              body="This run created $TAG on $RELEASE_SHA but did not see its release created, and GitHub now shows the tag $tag (${tag_sha:0:40}) and the release $release ($RESULTS): $url. Check what made each before you create, delete or move anything."
             fi
           else
             echo "This run published nothing and created no tag ($RESULTS); nothing is published."

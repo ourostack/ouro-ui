@@ -63,9 +63,9 @@ const registryAt = (version) => ({
   name: "ouro",
   ...(version ? { version } : {}),
   items: [
-    { name: "ouro-base", type: "registry:item", files: [{ path: "registry/ouro/theme/ouro-base.css" }] },
-    { name: "button", type: "registry:ui", files: [{ path: "registry/ouro/components/ouro/button/button.tsx" }], registryDependencies: [`ourostack/ouro-ui/lib-cn${version ? `#v${version}` : ""}`] },
-    { name: "lib-cn", type: "registry:lib", files: [{ path: "registry/ouro/lib/ouro/cn.ts" }] },
+    { name: "ouro-base", type: "registry:item", css: {} },
+    { name: "button", type: "registry:ui", files: [{ path: "registry/ouro/components/ouro/button/button.tsx", target: "@components/ouro/button/button.tsx" }], registryDependencies: [`ourostack/ouro-ui/lib-cn${version ? `#v${version}` : ""}`] },
+    { name: "lib-cn", type: "registry:lib", files: [{ path: "registry/ouro/lib/ouro/cn.ts", target: "@lib/ouro/cn.ts" }] },
   ],
 });
 
@@ -145,6 +145,8 @@ function evidence(dir, f, sha, outcome, change = {}) {
     items: `${items.join("\n")}\n`,
     fetches: `${[...expectedReads(registry, items, sha)].map((url) => `200 ${url}`).join("\n")}\n`,
     "base-ui": "1.10.0\n",
+    installed: "1200 src/components/ouro/button/button.tsx\n300 src/lib/ouro/cn.ts\n",
+    "components.json": JSON.stringify({ aliases: { components: "@/components", lib: "@/lib" } }),
     ...outcome,
     ...change,
   };
@@ -517,32 +519,48 @@ test("publication ends with the release: the branch goes in a step of its own, o
   for (const id of ["pages", "docs-pin", "attest"]) assert.equal(starts(id, failedAfter), true, id);
 });
 
-test("finish reports only what this run did: Pages for its own release, its cleanup, or a tag it created and did not release", () => {
+test("finish reports only what this run did, and gives a command only for a state it read for certain", () => {
   const f = fixture();
   const report = stepRun("finish", "Report a release main and Pages did not follow");
-  const finish = (env, tag = { out: "{}", status: 0 }) => {
+  const R = "c".repeat(40);
+  /** `tag` answers the tag's lookup (its commit, or a failure), `release` the release's (found, or a failure). */
+  const finish = (env, { tag = { out: R, status: 0 }, release = { out: "release not found", status: 1 } } = {}) => {
     const bin = scratchDir("ouro-release-finish-gh-");
-    writeFileSync(join(bin, "gh"), `#!/usr/bin/env bash\nprintf '%s\\n' "$*" >> "${join(bin, "calls.log")}"\ncase "$*" in "api repos/"*"/git/ref/tags/"*) printf '%s' '${tag.out}'; exit ${tag.status} ;; esac\n`);
+    writeFileSync(
+      join(bin, "gh"),
+      `#!/usr/bin/env bash\nprintf '%s\\n' "$*" >> "${join(bin, "calls.log")}"\ncase "$*" in\n  "api repos/"*"/git/ref/tags/"*) printf '%s' '${tag.out}'; exit ${tag.status} ;;\n  "release view"*) printf '%s' '${release.out}'; exit ${release.status} ;;\nesac\n`,
+    );
     chmodSync(join(bin, "gh"), 0o755);
     writeFileSync(join(bin, "calls.log"), "");
-    const result = run(f, report, { TAG: "v9.9.9", GITHUB_SERVER_URL: "https://github.com", GITHUB_REPOSITORY: "ourostack/ouro-ui", GITHUB_RUN_ID: "7", RESULTS: "r", PUBLISHED: "false", TAG_PUSHED: "false", PAGES: "skipped", ...env }, [bin]);
+    const result = run(f, report, { TAG: "v9.9.9", GITHUB_SERVER_URL: "https://github.com", GITHUB_REPOSITORY: "ourostack/ouro-ui", GITHUB_RUN_ID: "7", RESULTS: "r", PUBLISHED: "false", TAG_PUSHED: "false", PAGES: "skipped", RELEASE_SHA: R, ...env }, [bin]);
     return { ...result, calls: readFileSync(join(bin, "calls.log"), "utf8") };
   };
-  const issue = (result, title) => {
+  const issue = (result, title, { command } = {}) => {
     assert.notEqual(result.status, 0, title);
-    assert.match(result.calls, new RegExp(`issue create --title Release v9\\.9\\.9: ${title}`));
+    const created = result.calls.split("\n").find((line) => line.startsWith("issue create"));
+    assert.ok(created?.includes(`--title Release v9.9.9: ${title}`), `${title}: ${result.calls}`);
+    if (command !== undefined) assert.equal(/git push origin :refs\/tags|create the release|deploy Pages/.test(created), command, title);
   };
   issue(finish({ PUBLISHED: "true", PAGES: "success" }), "published, but its cleanup did not finish");
-  issue(finish({ PUBLISHED: "true", PAGES: "failure" }), "main or Pages did not follow");
-  issue(finish({ TAG_PUSHED: "true" }), "tagged by this run, but not released");
-  issue(finish({ TAG_PUSHED: "true" }, { out: "HTTP 502: Bad Gateway", status: 1 }), "tagged by this run, and its state cannot be read");
-  const deleted = finish({ TAG_PUSHED: "true" }, { out: "gh: Not Found (HTTP 404)", status: 1 });
+  issue(finish({ PUBLISHED: "true", PAGES: "failure" }), "main or Pages did not follow", { command: true });
+  // This run created the tag and did not see its release created: what GitHub holds now decides.
+  const pushed = { TAG_PUSHED: "true" };
+  issue(finish(pushed), "tagged by this run, but not released", { command: true });
+  issue(finish(pushed, { release: { out: '{"tagName":"v9.9.9"}', status: 0 } }), "released, but this run did not see it, so Pages did not follow", { command: true });
+  const deleted = finish(pushed, { tag: { out: "gh: Not Found (HTTP 404)", status: 1 } });
   assert.equal(deleted.status, 0, deleted.stdout);
   assert.doesNotMatch(deleted.calls, /issue create/);
+  for (const [answers, why] of [
+    [{ tag: { out: "d".repeat(40), status: 0 } }, "the tag moved"],
+    [{ tag: { out: "d".repeat(40), status: 0 }, release: { out: '{"tagName":"v9.9.9"}', status: 0 } }, "a release on a moved tag"],
+    [{ tag: { out: "HTTP 502: Bad Gateway", status: 1 } }, "the tag cannot be read"],
+    [{ release: { out: "HTTP 502", status: 1 } }, "the release cannot be read"],
+    [{ tag: { out: "gh: Not Found (HTTP 404)", status: 1 }, release: { out: '{"tagName":"v9.9.9"}', status: 0 } }, "a release with no tag"],
+  ]) issue(finish(pushed, answers), "check its tag and release by hand", { command: false, why });
   // A tag already there before this run (an orphan the check refused, or one its own creation collided with) is not this
-  // run's: whether or not a tag exists, finish says nothing about Pages and opens no issue.
-  for (const tag of [{ out: "{}", status: 0 }, { out: "HTTP 502", status: 1 }]) {
-    const theirs = finish({}, tag);
+  // run's: finish reads nothing, says nothing about Pages and opens no issue.
+  for (const answers of [{}, { tag: { out: "HTTP 502", status: 1 } }]) {
+    const theirs = finish({}, answers);
     assert.equal(theirs.status, 0, theirs.stdout);
     assert.equal(theirs.calls, "", "it does not even read the tag");
     assert.match(theirs.stdout, /This run published nothing and created no tag/);

@@ -8,16 +8,21 @@ const ERROR = "src/components/ouro/model-picker/model-picker.tsx(556,26): error 
 const incident = { issue: 6855, pin: "v1.0.0", sha: PIN, baseUi: "1.10.0", errors: [ERROR] };
 const registry = {
   items: [
-    { name: "ouro-base", type: "registry:item", files: [{ path: "registry/ouro/theme/ouro-base.css" }] },
-    { name: "button", type: "registry:ui", files: [{ path: "registry/ouro/components/ouro/button/button.tsx" }], registryDependencies: ["ourostack/ouro-ui/lib-cn#x", "https://example.com/other.json"] },
-    { name: "lib-cn", type: "registry:lib", files: [{ path: "registry/ouro/lib/ouro/cn.ts" }] },
+    // As a release's: ouro-base only adds CSS, and every file names the target shadcn writes it to.
+    { name: "ouro-base", type: "registry:item", css: {} },
+    { name: "button", type: "registry:ui", files: [{ path: "registry/ouro/components/ouro/button/button.tsx", target: "@components/ouro/button/button.tsx" }], registryDependencies: ["ourostack/ouro-ui/lib-cn#x", "https://example.com/other.json"] },
+    { name: "lib-cn", type: "registry:lib", files: [{ path: "registry/ouro/lib/ouro/cn.ts", target: "@lib/ouro/cn.ts" }] },
   ],
 };
 const reads = (sha) => [...expectedReads(registry, ["ouro-base", "button"], sha)].map((url) => `200 ${url}`).join("\n");
 
+/** The app's files after the add, as install-test.sh lists them, and its components.json. */
+const INSTALLED = "1200 src/components/ouro/button/button.tsx\n300 src/lib/ouro/cn.ts\n80 src/App.tsx\n";
+const COMPONENTS = JSON.stringify({ aliases: { components: "@/components", utils: "@/lib/utils", lib: "@/lib" } });
+
 /** One arm's evidence as install-test.sh leaves it, with `change` applied. */
 function arm(sha, { exit, stage, tsc, build, runtime }, change = {}) {
-  const files = { refs: `before ${sha}\nafter ${sha}\n`, items: "ouro-base\nbutton\n", fetches: `${reads(sha)}\n`, "base-ui": "1.10.0\n", exit: `${exit}\n`, outer: `${exit}\n`, stage: `${stage}\n`, add: "added\n", tsc, build, runtime, ...change };
+  const files = { refs: `before ${sha}\nafter ${sha}\n`, items: "ouro-base\nbutton\n", fetches: `${reads(sha)}\n`, "base-ui": "1.10.0\n", installed: INSTALLED, "components.json": COMPONENTS, exit: `${exit}\n`, outer: `${exit}\n`, stage: `${stage}\n`, add: "added\n", tsc, build, runtime, ...change };
   return (name) => files[name];
 }
 const pinArm = (change) => arm(PIN, { exit: 2, stage: "tsc", tsc: `${ERROR}\n` }, change);
@@ -139,4 +144,21 @@ test("main's failed install-github counts only when its log shows the pin's type
   }
   // A log with no install step at all, as when the runner's setup failed before it.
   assert.match(diagnosticProblems("2026-12-19T17:50:28.4632897Z ##[group]Run actions/checkout@x\n2026-12-19T17:50:28.4632897Z ##[error]Process completed with exit code 1.", record, "v1.3.1191")[0], /shows its install step 0 times/);
+});
+
+test("a proof fails on either arm when a file the registry installs is not in the app, though every download succeeded", () => {
+  for (const [arm, label] of [["candidate", "the candidate"], ["pin", "v1.0.0"]]) {
+    const cases = [
+      [{ installed: "300 src/lib/ouro/cn.ts\n80 src/App.tsx\n" }, `${label}: button's registry/ouro/components/ouro/button/button.tsx is not installed at src/components/ouro/button/button.tsx`],
+      [{ installed: "1200 src/components/ouro/button/button.tsx\n0 src/lib/ouro/cn.ts\n" }, `${label}: lib-cn's registry/ouro/lib/ouro/cn.ts is not installed at src/lib/ouro/cn.ts`],
+      [{ installed: undefined }, `${label}: no list of the app's files after the add was recorded`],
+      [{ "components.json": undefined }, `${label}: the app's components.json was not recorded`],
+      [{ "components.json": JSON.stringify({ aliases: { components: "~/components", lib: "@/lib" } }) }, `${label}: button's registry/ouro/components/ouro/button/button.tsx has a target, "@components/ouro/button/button.tsx", this app cannot place`],
+    ];
+    for (const [change, problem] of cases) assert.ok(proof({ [arm]: change }).includes(problem), `${arm} ${JSON.stringify(change)}: ${proof({ [arm]: change }).join("; ")}`);
+  }
+  // The control: the same downloads, every one 200, and the component's file never written.
+  const missing = proof({ candidate: { installed: "300 src/lib/ouro/cn.ts\n" } });
+  assert.ok(!missing.some((problem) => /was never read|ended \d/.test(problem)), "every download succeeded");
+  assert.ok(missing.some((problem) => /not installed at src\/components\/ouro\/button\/button\.tsx/.test(problem)));
 });

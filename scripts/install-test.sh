@@ -303,7 +303,7 @@ if [ "$variant" = github ]; then
     # A named ref, a tag (peeled) or a branch and never both, which must name OURO_GITHUB_SHA before the install and
     # after it, however it ends. Everything the run shows goes into OURO_INSTALL_EVIDENCE for release.yml's proof to
     # read (#6855): the stage reached, how it ended, what the ref named before and after, each raw read, the items,
-    # the app's @base-ui/react and each check's output.
+    # the app's @base-ui/react, its files and components.json after the add, and each check's output.
     tag=$OURO_GITHUB_REF want=${OURO_GITHUB_SHA:-} evidence=${OURO_INSTALL_EVIDENCE:-}
     [[ "$want" =~ ^[0-9a-f]{40}$ ]] || { echo "OURO_GITHUB_REF $tag needs OURO_GITHUB_SHA, the full commit it must name (got '$want')."; exit 1; }
     [ -n "$evidence" ] || { echo "OURO_GITHUB_REF $tag needs OURO_INSTALL_EVIDENCE, the folder for what the install shows."; exit 1; }
@@ -330,7 +330,10 @@ if [ "$variant" = github ]; then
     : > "$OURO_FETCH_LOG"
     harness="$registry/tag"
     mkdir -p "$harness"
-    git -C "$root" archive "$want" | tar -x -C "$harness"
+    # Through a file, not a pipe: tar may stop at the archive's end marker while git still writes its padding, and under
+    # pipefail git's SIGPIPE would end the install (status 141).
+    git -C "$root" archive -o "$registry/tag.tar" "$want"
+    tar -x -f "$registry/tag.tar" -C "$harness"
   else
     tag=$(node "$root/scripts/latest-release.mjs")
     git -C "$root" rev-parse -q --verify "refs/tags/$tag^{commit}" >/dev/null || git -C "$root" fetch --quiet --depth=1 origin "refs/tags/$tag:refs/tags/$tag"
@@ -366,6 +369,21 @@ if [ "$variant" = github ]; then
   if [ -n "$evidence" ]; then printf '%s\n' ouro-base "${released[@]}" > "$evidence/items"; fi
   stage add add_retrying_raw_fetch "$tag_shadcn" "${addresses[@]}"
   if [ -n "$evidence" ]; then node -p 'require("@base-ui/react/package.json").version' > "$evidence/base-ui"; fi
+  if [ -n "$evidence" ]; then
+    # What the add wrote, each file's bytes and path, and the aliases it wrote them under: the proof checks that every
+    # file the registry installs is there, which the downloads alone do not show.
+    node -e '
+      const fs = require("node:fs");
+      const list = (dir) =>
+        fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+          const path = dir === "." ? entry.name : `${dir}/${entry.name}`;
+          if (entry.isDirectory()) return ["node_modules", ".git"].includes(entry.name) ? [] : list(path);
+          return entry.isFile() ? [`${fs.statSync(path).size} ${path}`] : [];
+        });
+      console.log(list(".").sort().join("\n"));
+    ' > "$evidence/installed"
+    cp components.json "$evidence/components.json"
+  fi
   echo "::endgroup::"
   echo "::group::Type check, build and $tag's runtime checks"
   stage tsc npx tsc -b

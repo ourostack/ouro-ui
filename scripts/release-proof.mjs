@@ -63,19 +63,56 @@ export function outcome(read) {
  * same-repo registryDependency they pull in, as raw.githubusercontent.com URLs, and registry.json itself.
  */
 export function expectedReads(registry, items, sha) {
+  const base = `https://raw.githubusercontent.com/${REPO}/${sha}/`;
+  return new Set([`${base}registry.json`, ...installedItems(registry, items).flatMap((item) => (item.files ?? []).map((file) => `${base}${file.path}`))]);
+}
+
+/** `items` and every same-repo registryDependency they pull in, as registry entries. */
+function installedItems(registry, items) {
   const byName = new Map(registry.items.map((item) => [item.name, item]));
-  const seen = new Set();
+  const seen = new Map();
   const queue = [...items];
   while (queue.length > 0) {
     const name = queue.shift();
     if (seen.has(name)) continue;
     const item = byName.get(name);
     if (!item) throw new Error(`registry.json has no item ${name}`);
-    seen.add(name);
+    seen.set(name, item);
     for (const dep of item.registryDependencies ?? []) if (dep.startsWith(`${REPO}/`)) queue.push(dep.slice(REPO.length + 1).replace(/#.*$/, ""));
   }
-  const base = `https://raw.githubusercontent.com/${REPO}/${sha}/`;
-  return new Set([`${base}registry.json`, ...[...seen].flatMap((name) => (byName.get(name).files ?? []).map((file) => `${base}${file.path}`))]);
+  return [...seen.values()];
+}
+
+/**
+ * What is missing from the app after the add: every file of `items` and of the same-repo dependencies they pull in, at
+ * the target registry.json gives it (`@components/…` and `@lib/…` under the app's components.json aliases, `~/…` at the
+ * app's root), must be there and hold something. Downloads alone do not show this: a component can be read and not
+ * written. `installed` lists the app's files after the add as "<bytes> <path>"; `components` is the app's components.json.
+ */
+export function targetProblems(label, installed, components, registry, items) {
+  if (installed === undefined) return [`${label}: no list of the app's files after the add was recorded`];
+  let aliases;
+  try {
+    aliases = JSON.parse(components ?? "").aliases ?? {};
+  } catch {
+    return [`${label}: the app's components.json was not recorded`];
+  }
+  const sizes = new Map(installed.split("\n").filter(Boolean).map((line) => [line.slice(line.indexOf(" ") + 1), Number(line.slice(0, line.indexOf(" ")))]));
+  const under = (alias) => (typeof alias === "string" && alias.startsWith("@/") ? `src/${alias.slice(2)}` : undefined);
+  const problems = [];
+  for (const item of installedItems(registry, items)) {
+    for (const file of item.files ?? []) {
+      const [, scope, rest] = /^(@components|@lib|~)\/(.+)$/.exec(file.target ?? "") ?? [];
+      const dir = scope === "~" ? "" : under(scope === "@components" ? aliases.components : aliases.lib);
+      if (!rest || dir === undefined) {
+        problems.push(`${label}: ${item.name}'s ${file.path} has a target, ${JSON.stringify(file.target)}, this app cannot place`);
+        continue;
+      }
+      const path = dir ? `${dir}/${rest}` : rest;
+      if (!(sizes.get(path) > 0)) problems.push(`${label}: ${item.name}'s ${file.path} is not installed at ${path}`);
+    }
+  }
+  return problems;
 }
 
 /** What is wrong with one arm's evidence: the ref, every raw read, every expected read, the items and @base-ui/react. */
@@ -100,6 +137,7 @@ export function armProblems(label, read, registry, sha, baseUi) {
   for (const url of expectedReads(registry, ["ouro-base", ...items], sha)) if (final.get(url) !== "200") problems.push(`${label}: ${url} was never read`);
   const version = (read("base-ui") ?? "").trim();
   if (version !== baseUi) problems.push(`${label}: the app had @base-ui/react ${version || "unknown"}, not ${baseUi}`);
+  problems.push(...targetProblems(label, read("installed"), read("components.json"), registry, ["ouro-base", ...items]));
   return problems;
 }
 

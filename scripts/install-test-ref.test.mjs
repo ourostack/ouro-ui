@@ -35,9 +35,9 @@ function proveStep() {
 const registryAt = (ref) => ({
   name: "ouro",
   items: [
-    { name: "ouro-base", type: "registry:item", files: [{ path: "registry/ouro/theme/ouro-base.css" }] },
-    { name: "button", type: "registry:ui", files: [{ path: "registry/ouro/components/ouro/button/button.tsx" }], registryDependencies: [`ourostack/ouro-ui/lib-cn#${ref}`] },
-    { name: "lib-cn", type: "registry:lib", files: [{ path: "registry/ouro/lib/ouro/cn.ts" }] },
+    { name: "ouro-base", type: "registry:item", css: {} },
+    { name: "button", type: "registry:ui", files: [{ path: "registry/ouro/components/ouro/button/button.tsx", target: "@components/ouro/button/button.tsx" }], registryDependencies: [`ourostack/ouro-ui/lib-cn#${ref}`] },
+    { name: "lib-cn", type: "registry:lib", files: [{ path: "registry/ouro/lib/ouro/cn.ts", target: "@lib/ouro/cn.ts" }] },
   ],
 });
 
@@ -82,11 +82,23 @@ function fixture() {
     bin,
     "reads.mjs",
     `import { execFileSync } from "node:child_process";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 import { expectedReads } from ${JSON.stringify(pathToFileURL(join(root, "scripts/release-proof.mjs")).href)};
 const sha = process.env.OURO_EXPECT_SHA;
 const registry = JSON.parse(execFileSync("git", [\`--git-dir=\${process.env.STUB_ORIGIN}\`, "show", \`\${sha}:registry.json\`], { encoding: "utf8" }));
 const items = process.argv.slice(2).map((address) => address.replace(/^ourostack\\/ouro-ui\\//, "").replace(/#.*$/, ""));
-for (const url of expectedReads(registry, items, sha)) console.log(\`200 \${url}\`);
+const skip = new Set((process.env.STUB_SKIP ?? "").split(" ").filter(Boolean));
+const targets = new Map(registry.items.flatMap((item) => (item.files ?? []).map((file) => [file.path, skip.has(item.name) ? undefined : file.target])));
+for (const url of expectedReads(registry, items, sha)) {
+  console.log(\`200 \${url}\`);
+  // shadcn writes each file it read to its target, under the app's aliases; STUB_SKIP's items it reads but never writes.
+  const target = targets.get(url.split(\`/\${sha}/\`)[1])?.replace(/^@components\\//, "src/components/").replace(/^@lib\\//, "src/lib/").replace(/^~\\//, "");
+  if (target) {
+    mkdirSync(dirname(target), { recursive: true });
+    writeFileSync(target, "export {};\\n");
+  }
+}
 `,
   );
   write(
@@ -97,6 +109,9 @@ set -euo pipefail
 [ "$1" = --yes ] && shift
 case "$1" in
   shadcn@*)
+    if [ "$2" = init ]; then
+      echo '{ "aliases": { "components": "@/components", "utils": "@/lib/utils", "lib": "@/lib" } }' > components.json
+    fi
     if [ "$2" = add ]; then
       shift 3
       echo "added $*"
@@ -147,7 +162,8 @@ function installArm(f, name, ref, sha, extra = {}) {
 test("the prove step's two installs leave evidence the proof accepts: the pin fails its type check as recorded, the candidate passes every stage", () => {
   const f = fixture();
   const temp = scratchDir("ouro-install-ref-temp-");
-  const result = spawnSync("bash", ["-e", "-o", "pipefail", "-c", proveStep()], {
+  // As GitHub runs a step with no shell named: bash -e, without pipefail.
+  const result = spawnSync("bash", ["--noprofile", "--norc", "-e", "-c", proveStep()], {
     cwd: f.checkout,
     encoding: "utf8",
     env: env(f, { RUNNER_TEMP: temp, PIN: "v1.0.0", PIN_SHA: f.pin, CANDIDATE, CANDIDATE_SHA: f.candidate }),
@@ -187,6 +203,26 @@ test("an install whose ref moves during the add records the commit it names afte
     candidateRegistry: registryAt(CANDIDATE),
   });
   assert.ok(problems.includes(`the candidate: its ref named ${f.pin} after the install, not ${f.candidate}`), problems.join("\n"));
+});
+
+test("an install whose add reads a component but never writes it leaves evidence the proof refuses, though every download succeeded", () => {
+  const f = fixture();
+  const skipped = installArm(f, "candidate", CANDIDATE, f.candidate, { STUB_SKIP: "button" });
+  assert.equal(skipped.status, 0, skipped.stdout + skipped.stderr);
+  assert.ok(skipped.read("fetches").trim().split("\n").every((line) => line.startsWith("200 ")));
+  assert.doesNotMatch(skipped.read("installed"), /src\/components\/ouro\/button\/button\.tsx/);
+  assert.match(skipped.read("installed"), /^\d+ src\/lib\/ouro\/cn\.ts$/m);
+  const problems = proofProblems({
+    incident: incident(f),
+    pin: "v1.0.0",
+    pinSha: f.pin,
+    candidateSha: f.candidate,
+    readPin: () => undefined,
+    readCandidate: skipped.read,
+    pinRegistry: registryAt("v1.0.0"),
+    candidateRegistry: registryAt(CANDIDATE),
+  });
+  assert.ok(problems.includes("the candidate: button's registry/ouro/components/ouro/button/button.tsx is not installed at src/components/ouro/button/button.tsx"), problems.join("\n"));
 });
 
 test("an install whose ref names another commit, or both a tag and a branch, installs nothing and records why it ended", () => {
