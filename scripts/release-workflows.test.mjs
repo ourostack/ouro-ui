@@ -223,7 +223,7 @@ test("a superseded release leaves its output new false, and pages, attest and th
   // The jobs that follow the tag run only once a job has published it: the release job's tag step, which a superseded
   // release skips, or the proven job's after a recorded incompatibility (#6855; scripts/release-proof-workflow.test.mjs).
   assert.match(text, /^ {6}published: \$\{\{ steps\.tag\.outcome == 'success' \}\}$/m);
-  assert.match(text, /- &tag-and-publish\n {8}id: tag\n {8}if: steps\.check\.outputs\.new == 'true' && steps\.push\.outputs\.superseded != 'true' && env\.PINNED_RED == '' \|\| env\.PROVEN == 'true'\n/);
+  assert.match(text, /- &tag-and-publish\n {8}id: tag\n {8}if: steps\.check\.outputs\.new == 'true' && steps\.push\.outputs\.superseded != 'true' && env\.PINNED_RED == '' \|\| env\.PROVEN == 'true' && env\.PROVE_RESULT == 'success'\n/);
   for (const name of ["pages", "docs-pin", "attest"]) assert.match(job(name), /if: \$\{\{ !cancelled\(\) && \(needs\.release\.outputs\.published == 'true' \|\| needs\.proven\.outputs\.published == 'true'\) \}\}/, `${name} runs for a release that published no tag`);
   assert.match(job("finish"), /needs: \[release, proven, pages\]/, "finish reports a release whose pages did not follow");
 });

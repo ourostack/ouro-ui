@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -35,7 +35,7 @@ const write = (dir, path, text) => {
   writeFileSync(join(dir, path), text);
 };
 const named = (f, ref) => spawnSync("git", ["-c", "safe.bareRepository=all", "-C", f.origin, "rev-parse", "--verify", "-q", ref], { encoding: "utf8" }).stdout.trim();
-const run = (f, script, env) => {
+const run = (f, script, env, bins = []) => {
   const output = join(f.dir, "output.txt");
   const genv = join(f.dir, "env.txt");
   writeFileSync(output, "");
@@ -43,9 +43,16 @@ const run = (f, script, env) => {
   const result = spawnSync("bash", ["-e", "-o", "pipefail", "-c", script], {
     cwd: f.work,
     encoding: "utf8",
-    env: sandboxEnv({ ...identity, RUNNER_TEMP: scratchDir("ouro-release-proof-temp-"), GITHUB_OUTPUT: output, GITHUB_ENV: genv, GITHUB_STEP_SUMMARY: join(f.dir, "summary.md"), ...env }),
+    env: sandboxEnv({ ...identity, RUNNER_TEMP: scratchDir("ouro-release-proof-temp-"), GITHUB_OUTPUT: output, GITHUB_ENV: genv, GITHUB_STEP_SUMMARY: join(f.dir, "summary.md"), ...env }, bins),
   });
   return { ...result, output: readFileSync(output, "utf8"), env: readFileSync(genv, "utf8") };
+};
+/** A folder holding a `gh` that prints `out` and exits with `status`, whatever it is asked. */
+const fakeGh = (out, status = 0) => {
+  const bin = scratchDir("ouro-release-proof-gh-");
+  writeFileSync(join(bin, "gh"), `#!/usr/bin/env bash\nprintf '%s' ${JSON.stringify(out)} >&2\nexit ${status}\n`);
+  chmodSync(join(bin, "gh"), 0o755);
+  return bin;
 };
 
 const ERROR = "src/components/ouro/button/button.tsx(1,1): error TS2322: Type 'string | null' is not assignable to type 'string | undefined'.";
@@ -72,6 +79,7 @@ function fixture() {
   git(work, "remote", "add", "origin", pathToFileURL(origin).href);
   write(work, ".github/workflows/ci.yml", "ci: main\n");
   write(work, "registry.json", `${JSON.stringify(registryAt("1.0.0"), null, 2)}\n`);
+  write(work, "package.json", `${JSON.stringify({ name: "ouro-ui", ouro: { latestRelease: "v1.0.0" } }, null, 2)}\n`);
   git(work, "add", "-A");
   git(work, "commit", "-q", "-m", "v1.0.0");
   git(work, "tag", "v1.0.0");
@@ -132,6 +140,16 @@ function evidence(dir, f, sha, outcome, change = {}) {
   for (const [name, text] of Object.entries(files)) if (text !== undefined) writeFileSync(join(dir, name), text);
 }
 
+/** Pushes a commit to origin's main that `change` makes in a fresh clone. */
+function onMain(f, change) {
+  const mover = join(f.dir, "mover");
+  git(f.dir, "clone", "-q", pathToFileURL(f.origin).href, mover);
+  change(mover);
+  git(mover, "add", "-A");
+  git(mover, "commit", "-qm", "main moves on");
+  git(mover, "push", "-q", "origin", "main");
+}
+
 /** A pushed candidate, its evidence and the proven job's environment; `change` edits the evidence or the environment. */
 function proven({ pin = {}, candidate = {}, env = {}, after } = {}) {
   const f = fixture();
@@ -139,8 +157,8 @@ function proven({ pin = {}, candidate = {}, env = {}, after } = {}) {
   const candidateSha = named(f, `refs/heads/${CANDIDATE}`);
   const temp = scratchDir("ouro-release-proven-temp-");
   writeFileSync(join(temp, "proof.md"), "proof\n");
-  evidence(join(temp, "evidence/pin"), f, f.pin, { exit: "2\n", stage: "tsc\n", tsc: `${ERROR}\n` }, pin);
-  evidence(join(temp, "evidence/candidate"), f, candidateSha, { exit: "0\n", stage: "passed\n", tsc: "", runtime: "install check: shadcn app passes (runtime)\nNo test files found\n" }, candidate);
+  evidence(join(temp, "evidence/pin"), f, f.pin, { exit: "2\n", outer: "2\n", stage: "tsc\n", add: "added\n", tsc: `${ERROR}\n` }, pin);
+  evidence(join(temp, "evidence/candidate"), f, candidateSha, { exit: "0\n", outer: "0\n", stage: "passed\n", add: "added\n", tsc: "", build: "built\n", runtime: "install check: shadcn app passes (runtime)\nNo test files found\n" }, candidate);
   after?.(f, candidateSha);
   const result = run(f, stepRun("proven", "Check the proof"), {
     RUNNER_TEMP: temp,
@@ -166,13 +184,14 @@ test("the proven job clears its own release commit for the tag once the evidence
   assert.match(readFileSync(join(ok.temp, "proof.md"), "utf8"), /`v1\.0\.0` showed the recorded incompatibility again, and `v9\.9\.9` \(`\w{40}`\) passed the whole install from GitHub as candidate/);
 });
 
-test("the proven job clears nothing when the proof did not finish, its evidence is short of the record, or GitHub moved", () => {
+test("the proven job clears nothing when the proof did not finish, its evidence is short of the record, or GitHub moved: the branches, the pin, main's workflows, pin or record", () => {
   const cases = [
     [{ env: { PROVE_RESULT: "failure" } }, /did not run to the end \(failure\)/],
     [{ env: { PROVE_RESULT: "cancelled" } }, /did not run to the end \(cancelled\)/],
-    [{ pin: { exit: "0\n" } }, /its install passed/],
+    [{ pin: { exit: "0\n", outer: "0\n" } }, /its install passed/],
+    [{ candidate: { outer: "124\n" } }, /the candidate: the install was stopped from outside/],
     [{ pin: { tsc: `${ERROR}\nsrc/x.tsx(2,2): error TS2304: Cannot find name 'y'.\n` } }, /its type errors were/],
-    [{ candidate: { runtime: "" } }, /runtime checks did not say they passed/],
+    [{ candidate: { runtime: "" } }, /runtime checks never said/],
     [{ candidate: { "base-ui": "1.9.0\n" } }, /@base-ui\/react 1\.9\.0, not 1\.10\.0/],
     [{ after: (f) => git(f.work, "push", "-q", "--force", "origin", `${f.main}:refs/heads/release/v9.9.9`) }, /release\/v9\.9\.9 no longer names/],
     [{ after: (f) => git(f.work, "push", "-q", "--force", "origin", `${f.release}:refs/heads/${CANDIDATE}`) }, new RegExp(`${CANDIDATE} no longer names`)],
@@ -188,6 +207,11 @@ test("the proven job clears nothing when the proof did not finish, its evidence 
       },
       /main's workflows moved past/,
     ],
+    [{ after: (f) => git(f.work, "push", "-q", "--force", "origin", `${f.main}:refs/tags/v1.0.0`) }, /v1\.0\.0 names \w{40} now, not \w{40}, the commit whose install failed/],
+    [{ after: (f) => git(f.work, "push", "-q", "origin", ":refs/tags/v1.0.0") }, /v1\.0\.0 names nothing now/],
+    [{ after: (f) => onMain(f, (mover) => write(mover, "package.json", `${JSON.stringify({ ouro: { latestRelease: "v1.0.1" } })}\n`)) }, /main pins v1\.0\.1 now, not v1\.0\.0/],
+    [{ after: (f) => onMain(f, (mover) => write(mover, ".github/release-pin-incompatibility.json", `${JSON.stringify({ issue: 6855, pin: "v1.0.0", sha: f.pin, baseUi: "1.10.0", errors: [ERROR, ERROR] })}\n`)) }, /main's \.github\/release-pin-incompatibility\.json is not the record/],
+    [{ after: (f) => onMain(f, (mover) => git(mover, "rm", "-q", ".github/release-pin-incompatibility.json")) }, /main's \.github\/release-pin-incompatibility\.json is not the record/],
   ];
   for (const [change, problem] of cases) {
     const refused = proven(change);
@@ -315,8 +339,131 @@ test("the prove job installs with no token that can write and no saved credentia
   assert.doesNotMatch(prove, /GH_TOKEN|secrets\.|github\.token|: write/);
   assert.match(prove, /persist-credentials: false/);
   assert.match(prove, /^ {4}timeout-minutes: 25$/m);
-  assert.equal((prove.match(/timeout 600 scripts\/install-test\.sh github/g) ?? []).length, 2);
+  assert.equal((prove.match(/timeout 600 scripts\/install-test\.sh github/g) ?? []).length, 1);
+  assert.match(prove, /arm pin "\$PIN" "\$PIN_SHA"\n\s+arm candidate "\$CANDIDATE" "\$CANDIDATE_SHA"/);
   assert.match(block("proven"), /^ {4}permissions:\n {6}contents: write # [^\n]+\n {4}timeout/m);
   assert.match(block("release"), /^ {4}timeout-minutes: 30$/m);
   assert.ok(existsSync(join(root, ".github/release-pin-incompatibility.json")));
+});
+
+test("after a failed or cancelled proof, the proven job deletes the release branch and an unreleased tag only while they name the release commit, and fails leaving anything else", () => {
+  const cleanUp = stepRun("proven", "Clean up after a failed proof");
+  const at = (f, refs, gh = fakeGh("release not found", 1)) => {
+    git(f.work, "push", "-q", "--force", "origin", ":refs/heads/release/v9.9.9");
+    if (refs.branch) git(f.work, "push", "-q", "--force", "origin", `${refs.branch}:refs/heads/release/v9.9.9`);
+    if (refs.tag) git(f.work, "push", "-q", "--force", "origin", `${refs.tag}:refs/tags/v9.9.9`);
+    return run(f, cleanUp, { TAG: "v9.9.9", BRANCH: "release/v9.9.9", RELEASE_SHA: f.release }, [gh]);
+  };
+  const f = fixture();
+  const own = at(f, { branch: f.release, tag: f.release });
+  assert.equal(own.status, 0, own.stdout + own.stderr);
+  assert.equal(named(f, "refs/heads/release/v9.9.9"), "");
+  assert.equal(named(f, "refs/tags/v9.9.9"), "");
+  assert.match(own.stdout, /Tag v9\.9\.9 was pushed but the release was not created, so the tag is deleted/);
+
+  const g = fixture();
+  const moved = at(g, { branch: g.main, tag: g.main });
+  assert.notEqual(moved.status, 0);
+  assert.match(moved.stdout, new RegExp(`release/v9\\.9\\.9 names ${g.main}, not the release commit ${g.release}, so it is left`));
+  assert.match(moved.stdout, new RegExp(`v9\\.9\\.9 names ${g.main}, not the release commit`));
+  assert.equal(named(g, "refs/heads/release/v9.9.9"), g.main);
+  assert.equal(named(g, "refs/tags/v9.9.9"), g.main);
+
+  const h = fixture();
+  const released = at(h, { tag: h.release }, fakeGh('{"tagName":"v9.9.9"}'));
+  assert.equal(released.status, 0, released.stdout + released.stderr);
+  assert.equal(named(h, "refs/tags/v9.9.9"), h.release, "a published release keeps its tag");
+
+  const unknown = at(h, { tag: h.release }, fakeGh("HTTP 502", 1));
+  assert.notEqual(unknown.status, 0);
+  assert.match(unknown.stdout, /Could not check the release for v9\.9\.9: HTTP 502/);
+  assert.equal(named(h, "refs/tags/v9.9.9"), h.release);
+});
+
+test("the tag step deletes the release branch after a proof only while it names the release commit, and as before otherwise", () => {
+  const tagStep = release.split(/^ {6}- &tag-and-publish\n/m)[1].split("\n      - ")[0];
+  const lines = tagStep.split("\n").map((line) => line.slice(10));
+  const start = lines.findIndex((line) => line.includes('if [ -n "${RELEASE_SHA:-}" ]'));
+  assert.notEqual(start, -1, "the tag step tells the proven job's delete from the release job's");
+  const block = lines.slice(start, lines.indexOf("fi", start) + 1).join("\n");
+  assert.ok(block.includes('git push origin --delete "$BRANCH"'), "the release job deletes its branch as it always did");
+  const f = fixture();
+  const remove = (env) => run(f, block, { BRANCH: "release/v9.9.9", ...env });
+  git(f.work, "push", "-q", "--force", "origin", `${f.main}:refs/heads/release/v9.9.9`);
+  assert.notEqual(remove({ RELEASE_SHA: f.release }).status, 0);
+  assert.equal(named(f, "refs/heads/release/v9.9.9"), f.main, "a branch that moved is left");
+  git(f.work, "push", "-q", "--force", "origin", `${f.release}:refs/heads/release/v9.9.9`);
+  assert.equal(remove({ RELEASE_SHA: f.release }).status, 0);
+  assert.equal(named(f, "refs/heads/release/v9.9.9"), "");
+});
+
+/** The proven job's steps in order, each with its `if:` (an alias's from its anchor) and name. */
+const provenSteps = release
+  .split(/^ {2}proven:\n/m)[1]
+  .split(/^ {2}[\w-]+:\n/m)[0]
+  .split("\n    steps:\n")[1]
+  .split(/^ {6}- /m)
+  .filter(Boolean)
+  .map((step) => {
+    const alias = step.match(/^\*([\w-]+)/)?.[1];
+    const text = alias ? release.split(new RegExp(`^ {6}- &${alias}\\n`, "m"))[1].split("\n      - ")[0] : step;
+    return { name: text.match(/^(?: {8})?name: (.+)$/m)?.[1] ?? text.match(/^(?: {8})?uses: (\S+)/m)?.[1], condition: text.match(/^(?: {8})?if: (.+)$/m)?.[1]?.replace(/^\$\{\{ (.*) \}\}$/, "$1") };
+  });
+
+/** Which proven steps GitHub runs when the prove job ended `prove` and the steps named in `fails` fail. */
+function provenRuns(prove, { cancelled = false, fails = [] } = {}) {
+  const env = { PROVEN: "pending", PROVE_RESULT: prove, PINNED_RED: "v1.0.0", CANDIDATE };
+  let failed = false;
+  const ran = [];
+  for (const { name, condition } of provenSteps) {
+    const status = condition && /\b(always|cancelled|success|failure)\(\)/.test(condition);
+    const context = {
+      env: new Proxy(env, { get: (o, k) => o[k] ?? "" }),
+      needs: { prove: { result: prove } },
+      steps: new Proxy({}, { get: () => ({ outputs: new Proxy({}, { get: () => "" }) }) }),
+      always: () => true,
+      cancelled: () => cancelled,
+      failure: () => failed,
+      success: () => !failed && !cancelled,
+    };
+    const runs = (status || (!failed && !cancelled)) && (!condition || Boolean(runInNewContext(condition.replace(/([!=])=/g, "$1=="), context)));
+    if (!runs) continue;
+    ran.push(name);
+    if (fails.includes(name)) failed = true;
+    else if (name === "Check the proof") env.PROVEN = "true";
+  }
+  return ran;
+}
+
+test("the proven job tags only after a finished proof its own check passed, and cleans up after anything else, a cancellation included", () => {
+  const ok = provenRuns("success");
+  assert.ok(ok.includes("Check the proof") && ok.includes("Tag and publish the release") && ok.includes("Delete the release candidate"), ok.join(", "));
+  assert.ok(!ok.includes("Clean up after a failed proof"));
+  const refused = provenRuns("success", { fails: ["Check the proof"] });
+  assert.ok(!refused.includes("Tag and publish the release"));
+  assert.ok(refused.includes("Clean up after a failed proof") && refused.includes("Delete the release candidate"));
+  const failed = provenRuns("failure", { fails: ["Check the proof"] });
+  assert.ok(failed.includes("Check the proof"), "a failed proof still fails the job");
+  assert.ok(!failed.some((name) => /download-artifact/.test(name)), "no evidence of a failed proof is read");
+  assert.ok(!failed.includes("Tag and publish the release"));
+  assert.ok(failed.includes("Clean up after a failed proof"));
+  const cancelled = provenRuns("cancelled", { cancelled: true });
+  assert.deepEqual(cancelled, ["Delete the release candidate", "Clean up after a failed proof"]);
+});
+
+test("the release job's proof says install-github failed on the recorded pin, not that main's runs passed it", () => {
+  const f = fixture();
+  const runText = stepRun("release", "Check the version, the tag and main's CI");
+  const start = runText.indexOf("  github=$(awk");
+  const end = runText.indexOf('} > "$RUNNER_TEMP/proof.md"', start);
+  assert.ok(start !== -1 && end > start, "the check step judges install-github and writes the proof");
+  write(f.work, "scripts/latest-release.mjs", 'console.log("v1.0.0");\n');
+  const temp = scratchDir("ouro-release-proof-md-");
+  const script = `git checkout -q ${f.main} -- .github scripts/release-proof.mjs\njobs=$(printf 'install-github\\tfailure\\n')\nruns=" 11 12"\nif true; then\n${runText.slice(start, end)}} > "$RUNNER_TEMP/proof.md"`;
+  const result = run(f, script, { TAG: "v9.9.9", own: "7", sha: f.main, RUNNER_TEMP: temp, GITHUB_SERVER_URL: "https://github.com", GITHUB_REPOSITORY: "ourostack/ouro-ui" }, [fakeGh("")]);
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  const proof = readFileSync(join(temp, "proof.md"), "utf8");
+  assert.match(proof, /install-github failed on `v1\.0\.0` in main's own run https:\/\/github\.com\/ourostack\/ouro-ui\/actions\/runs\/7, an incompatibility/);
+  assert.doesNotMatch(proof, /nothing ran twice/);
+  assert.match(proof, /- CI run: https:\/\/github\.com\/ourostack\/ouro-ui\/actions\/runs\/11\n- CI run: [^\n]+\/12\n$/);
 });

@@ -150,15 +150,17 @@ jobs:
           if [ -n "$own" ]; then
             jobs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$own/jobs?per_page=30" --paginate --jq '.jobs[] | [.name, .conclusion] | @tsv') || { echo "::error::Could not read the jobs of run $own."; exit 1; }
             github=$(awk -F '\t' '$1 == "install-github" { print $2; exit }' <<<"$jobs")
-            pinned=$(node scripts/latest-release.mjs)
-            pin_sha=$(git ls-remote origin "refs/tags/$pinned^{}" "refs/tags/$pinned" | awk -v peeled="refs/tags/$pinned^{}" '$2 == peeled { p = $1 } { a = $1 } END { print (p != "" ? p : a) }')
-            # A failed install-github stops the release unless the failure is an incompatibility of the pinned release
-            # recorded in .github/release-pin-incompatibility.json for that pin and the commit its tag names (#6855): only a
-            # release can fix that, so this one goes on to prove itself, in the prove and proven jobs, before any tag.
-            if [ "$github" = failure ] && node scripts/release-proof.mjs incident .github/release-pin-incompatibility.json "$pinned" "$pin_sha"; then
+            if [ "$github" = failure ]; then
+              # A failed install-github stops the release unless the failure is an incompatibility of the pinned release
+              # recorded in .github/release-pin-incompatibility.json for that pin and the commit its tag names (#6855): only
+              # a release can fix that, so this one goes on to prove itself, in the prove and proven jobs, before any tag.
+              pinned=$(node scripts/latest-release.mjs)
+              pin_sha=$(git ls-remote origin "refs/tags/$pinned^{}" "refs/tags/$pinned" | awk -v peeled="refs/tags/$pinned^{}" '$2 == peeled { p = $1 } { a = $1 } END { print (p != "" ? p : a) }')
+              node scripts/release-proof.mjs incident .github/release-pin-incompatibility.json "$pinned" "$pin_sha" ||
+                { echo "::error::install-github is 'failure' in main's own CI run $own ($sha), not success: the install a user runs today must pass before a release."; exit 1; }
+              PINNED_RED=$pinned PINNED_RUN=$own
               echo "::warning title=install-github failed::install-github failed on $pinned in main's own CI run $own ($sha), an incompatibility .github/release-pin-incompatibility.json records. $TAG is published only if $pinned shows exactly that again and $TAG passes the install from GitHub, in an isolated job."
-              echo "PINNED_RED=$pinned" >> "$GITHUB_ENV"
-              echo "PINNED_RUN=$own" >> "$GITHUB_ENV"
+              { echo "PINNED_RED=$PINNED_RED"; echo "PINNED_RUN=$PINNED_RUN"; } >> "$GITHUB_ENV"
               { echo "pin=$pinned"; echo "pin_sha=$pin_sha"; } >> "$GITHUB_OUTPUT"
             elif [ "$github" != success ]; then
               echo "::error::install-github is '${github:-not in the run}' in main's own CI run $own ($sha), not success: the install a user runs today must pass before a release."
@@ -304,7 +306,7 @@ jobs:
           if-no-files-found: error
       - &tag-and-publish
         id: tag
-        if: steps.check.outputs.new == 'true' && steps.push.outputs.superseded != 'true' && env.PINNED_RED == '' || env.PROVEN == 'true'
+        if: steps.check.outputs.new == 'true' && steps.push.outputs.superseded != 'true' && env.PINNED_RED == '' || env.PROVEN == 'true' && env.PROVE_RESULT == 'success'
         name: Tag and publish the release
         run: |
           # The main runs this release rests on, written by "Check the version, the tag and main's CI":
@@ -364,10 +366,14 @@ jobs:
           git tag "$TAG"
           git push origin "$TAG"
           gh release create "$TAG" --verify-tag --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
-          git push origin --delete "$BRANCH"
+          # In the proven job, only while the branch still names the release commit it checked (#6855).
+          if [ -n "${RELEASE_SHA:-}" ]; then
+            git push --force-with-lease="refs/heads/$BRANCH:$RELEASE_SHA" origin ":refs/heads/$BRANCH"
+          else
+            git push origin --delete "$BRANCH"
+          fi
       # Also when the job is cancelled, a timeout included.
-      - &clean-up
-        if: (failure() || cancelled()) && (steps.check.outputs.new == 'true' || env.PROVEN != '')
+      - if: (failure() || cancelled()) && steps.check.outputs.new == 'true'
         name: Clean up after a failure
         run: |
           git push origin --delete "$BRANCH" || true
@@ -414,9 +420,16 @@ jobs:
           CANDIDATE: ${{ needs.release.outputs.candidate }}
           CANDIDATE_SHA: ${{ needs.release.outputs.candidate_sha }}
         run: |
-          # Each install's outcome is the evidence, not this step's: the proven job judges it with its own code.
-          OURO_GITHUB_REF="$PIN" OURO_GITHUB_SHA="$PIN_SHA" OURO_INSTALL_EVIDENCE="$RUNNER_TEMP/evidence/pin" timeout 600 scripts/install-test.sh github "$RUNNER_TEMP/pin-app" || true
-          OURO_GITHUB_REF="$CANDIDATE" OURO_GITHUB_SHA="$CANDIDATE_SHA" OURO_INSTALL_EVIDENCE="$RUNNER_TEMP/evidence/candidate" timeout 600 scripts/install-test.sh github "$RUNNER_TEMP/candidate-app" || true
+          # Each install's outcome is the evidence, not this step's: the proven job judges it with its own code. Beside what
+          # install-test.sh records itself, `outer` is how the whole command ended, from outside its 10-minute limit.
+          arm() {
+            local name=$1 ref=$2 sha=$3 status=0
+            OURO_GITHUB_REF="$ref" OURO_GITHUB_SHA="$sha" OURO_INSTALL_EVIDENCE="$RUNNER_TEMP/evidence/$name" timeout 600 scripts/install-test.sh github "$RUNNER_TEMP/$name-app" || status=$?
+            mkdir -p "$RUNNER_TEMP/evidence/$name"
+            echo "$status" > "$RUNNER_TEMP/evidence/$name/outer"
+          }
+          arm pin "$PIN" "$PIN_SHA"
+          arm candidate "$CANDIDATE" "$CANDIDATE_SHA"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-install-evidence
@@ -469,6 +482,9 @@ jobs:
         run: |
           [ "$PROVE_RESULT" = success ] || { echo "::error::The install from GitHub did not run to the end ($PROVE_RESULT), so $TAG is not published."; exit 1; }
           [ "$(git rev-parse HEAD)" = "$RELEASE_SHA" ] || { echo "::error::This checkout is not the release commit $RELEASE_SHA."; exit 1; }
+          # The pin as GitHub names it now, peeled when its tag is annotated, is still the commit that failed.
+          live_pin=$(git ls-remote origin "refs/tags/$PINNED_RED" "refs/tags/$PINNED_RED^{}" | awk -v peeled="refs/tags/$PINNED_RED^{}" '$2 == peeled { p = $1 } { a = $1 } END { print (p != "" ? p : a) }')
+          [ "$live_pin" = "$PIN_SHA" ] || { echo "::error::$PINNED_RED names ${live_pin:-nothing} now, not $PIN_SHA, the commit whose install failed, so $TAG is not published."; exit 1; }
           git fetch --quiet origin "$CANDIDATE_SHA" "refs/tags/$PINNED_RED:refs/tags/$PINNED_RED"
           # The data, what each install showed, judged by this checkout's code against these commits.
           node scripts/release-candidate.mjs verify "$RELEASE_SHA" "$CANDIDATE_SHA" "$VERSION" "$CANDIDATE"
@@ -480,6 +496,11 @@ jobs:
           git fetch --quiet --no-tags --depth=1 origin main
           moved=$(git diff --name-only "$MAIN_SHA" FETCH_HEAD -- .github/workflows)
           [ -z "$moved" ] || { echo "::error::main's workflows moved past $MAIN_SHA ($moved), so $TAG is not published; Release auto releases a newer commit."; exit 1; }
+          # Main still pins the release that failed, and still records the same incompatibility: a newer release, or a
+          # record changed or removed, takes the exception away.
+          latest=$(git show FETCH_HEAD:package.json | node -e 'let s = ""; process.stdin.on("data", (d) => (s += d)).on("end", () => console.log(JSON.parse(s).ouro?.latestRelease ?? ""))')
+          [ "$latest" = "$PINNED_RED" ] || { echo "::error::main pins ${latest:-no release} now, not $PINNED_RED, so $TAG is not published; Release auto releases a newer commit."; exit 1; }
+          git show FETCH_HEAD:.github/release-pin-incompatibility.json 2>/dev/null | cmp -s - .github/release-pin-incompatibility.json || { echo "::error::main's .github/release-pin-incompatibility.json is not the record this release was checked against, so $TAG is not published."; exit 1; }
           {
             echo
             echo "\`$PINNED_RED\` showed the recorded incompatibility again, and \`$TAG\` (\`$RELEASE_SHA\`) passed the whole install from GitHub as candidate \`$CANDIDATE_SHA\`, which differs from it only in where registry.json's same-repo dependencies point, in a job with no credentials that can write."
@@ -491,7 +512,36 @@ jobs:
         run: |
           # Only the branch this run made, still at the candidate: a branch that moved or was replaced is left, and fails the job.
           git push --force-with-lease="refs/heads/$CANDIDATE:$CANDIDATE_SHA" origin ":refs/heads/$CANDIDATE"
-      - *clean-up
+      # Also when the job is cancelled, a timeout included.
+      - if: failure() || cancelled()
+        name: Clean up after a failed proof
+        run: |
+          # Only refs that still name the release commit this run checked, each deleted under a lease on it: a branch or
+          # tag that moved or someone else made is left where it is, and fails the job.
+          status=0
+          branch=$(git ls-remote origin "refs/heads/$BRANCH" | awk '{ print $1 }')
+          if [ "$branch" = "$RELEASE_SHA" ]; then
+            git push --force-with-lease="refs/heads/$BRANCH:$RELEASE_SHA" origin ":refs/heads/$BRANCH" || { echo "::error::$BRANCH moved while it was deleted, so it is left."; status=1; }
+          elif [ -n "$branch" ]; then
+            echo "::error::$BRANCH names $branch, not the release commit $RELEASE_SHA, so it is left."
+            status=1
+          fi
+          tag=$(git ls-remote origin "refs/tags/$TAG" | awk '{ print $1 }')
+          if [ -n "$tag" ]; then
+            if [ "$tag" != "$RELEASE_SHA" ]; then
+              echo "::error::$TAG names $tag, not the release commit $RELEASE_SHA, so it is left."
+              status=1
+            elif ! out=$(gh release view "$TAG" --json tagName 2>&1); then
+              if grep -q 'release not found' <<<"$out"; then
+                echo "::warning::Tag $TAG was pushed but the release was not created, so the tag is deleted."
+                git push --force-with-lease="refs/tags/$TAG:$RELEASE_SHA" origin ":refs/tags/$TAG" || { echo "::error::$TAG moved while it was deleted, so it is left."; status=1; }
+              else
+                echo "::error::Could not check the release for $TAG: $out"
+                status=1
+              fi
+            fi
+          fi
+          exit "$status"
   pages:
     # Deploys Pages as soon as the tag is out and checks the @ouro namespace it serves, Pages' build
     # names GitHub's newest release, this one, whatever main says. Then it checks the published site's

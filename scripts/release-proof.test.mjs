@@ -16,12 +16,12 @@ const registry = {
 const reads = (sha) => [...expectedReads(registry, ["ouro-base", "button"], sha)].map((url) => `200 ${url}`).join("\n");
 
 /** One arm's evidence as install-test.sh leaves it, with `change` applied. */
-function arm(sha, { exit, stage, tsc, runtime }, change = {}) {
-  const files = { refs: `before ${sha}\nafter ${sha}\n`, items: "ouro-base\nbutton\n", fetches: `${reads(sha)}\n`, "base-ui": "1.10.0\n", exit: `${exit}\n`, stage: `${stage}\n`, tsc, runtime, ...change };
+function arm(sha, { exit, stage, tsc, build, runtime }, change = {}) {
+  const files = { refs: `before ${sha}\nafter ${sha}\n`, items: "ouro-base\nbutton\n", fetches: `${reads(sha)}\n`, "base-ui": "1.10.0\n", exit: `${exit}\n`, outer: `${exit}\n`, stage: `${stage}\n`, add: "added\n", tsc, build, runtime, ...change };
   return (name) => files[name];
 }
-const pinArm = (change) => arm(PIN, { exit: 2, stage: "tsc", tsc: `${ERROR}\n`, runtime: undefined }, change);
-const candidateArm = (change) => arm(CANDIDATE, { exit: 0, stage: "passed", tsc: "", runtime: "install check: shadcn app passes (runtime)\nNo test files found\n" }, change);
+const pinArm = (change) => arm(PIN, { exit: 2, stage: "tsc", tsc: `${ERROR}\n` }, change);
+const candidateArm = (change) => arm(CANDIDATE, { exit: 0, stage: "passed", tsc: "", build: "built\n", runtime: "install check: shadcn app passes (runtime)\nNo test files found\n" }, change);
 const proof = ({ pin = {}, candidate = {}, record = incident } = {}) =>
   proofProblems({ incident: record, pin: "v1.0.0", pinSha: PIN, candidateSha: CANDIDATE, readPin: pinArm(pin), readCandidate: candidateArm(candidate), pinRegistry: registry, candidateRegistry: registry });
 
@@ -40,11 +40,20 @@ test("a proof passes when the pin fails with exactly the recorded errors and the
   assert.deepEqual(typeErrors(`x\n  ${ERROR}\n${ERROR}\n`), [ERROR]);
 });
 
-test("a proof fails when the pin fails otherwise: it passes, stops elsewhere, or shows other, more or fewer type errors", () => {
+test("a proof fails when the pin fails otherwise: it passes, stops elsewhere or from outside, leaves no status or output, or shows other, more or fewer type errors", () => {
   const cases = [
-    [{ exit: "0\n" }, /its install passed/],
-    [{ stage: "build\n" }, /stopped at 'build', not its type check/],
-    [{ stage: "add\n" }, /stopped at 'add'/],
+    [{ exit: "0\n", outer: "0\n" }, /its install passed/],
+    [{ stage: "build\n" }, /ended 2 at 'build', not with TypeScript's diagnostics at its type check/],
+    [{ stage: "add\n" }, /at 'add'/],
+    [{ exit: "127\n", outer: "127\n" }, /ended 127 at 'tsc'/],
+    [{ exit: undefined }, /no exit status was recorded \(exit missing, outer 2\)/],
+    [{ exit: "two\n" }, /no exit status was recorded/],
+    [{ outer: "124\n" }, /stopped from outside \(status 124\)/],
+    [{ exit: undefined, outer: "143\n" }, /no exit status was recorded/],
+    [{ outer: "1\n" }, /recorded exit 2, but the command ended 1/],
+    [{ add: undefined }, /its add left no output/],
+    [{ tsc: undefined }, /its type check left no output/],
+    [{ tsc: `${ERROR}\nerror TS6053: File 'x.ts' not found.\n` }, /its type errors were/],
     [{ tsc: `${ERROR}\nsrc/x.tsx(1,1): error TS2304: Cannot find name 'y'.\n` }, /its type errors were/],
     [{ tsc: "src/x.tsx(1,1): error TS2304: Cannot find name 'y'.\n" }, /its type errors were/],
     [{ tsc: "sh: tsc: command not found\n" }, /its type errors were \[\]/],
@@ -52,11 +61,16 @@ test("a proof fails when the pin fails otherwise: it passes, stops elsewhere, or
   for (const [pin, problem] of cases) assert.match(proof({ pin }).join("\n"), problem, JSON.stringify(pin));
 });
 
-test("a proof fails when the candidate fails, shows a type error or never says its runtime checks passed", () => {
+test("a proof fails when the candidate fails, is stopped, shows a type error, misses a stage's output or either runtime line", () => {
   const cases = [
-    [{ exit: "1\n", stage: "runtime\n" }, /the candidate: it ended 1 at 'runtime', not passed/],
+    [{ exit: "1\n", outer: "1\n", stage: "runtime\n" }, /the candidate: it ended 1 at 'runtime', not passed/],
+    [{ outer: "137\n" }, /the candidate: the install was stopped from outside \(status 137\)/],
     [{ tsc: `${ERROR}\n` }, /the candidate: its type check showed errors/],
-    [{ runtime: "No test files found\n" }, /runtime checks did not say they passed/],
+    [{ tsc: "error TS5083: Cannot read file 'tsconfig.json'.\n" }, /the candidate: its type check showed errors/],
+    [{ runtime: "No test files found\n" }, /never said "install check: shadcn app passes \(runtime\)"/],
+    [{ runtime: "install check: shadcn app passes (runtime)\n" }, /never said "No test files found"/],
+    [{ build: undefined }, /the candidate: its build left no output/],
+    [{ tsc: undefined }, /the candidate: its tsc left no output/],
   ];
   for (const [candidate, problem] of cases) assert.match(proof({ candidate }).join("\n"), problem, JSON.stringify(candidate));
 });

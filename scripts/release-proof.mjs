@@ -25,14 +25,35 @@ export function incidentProblems(incident, pin, pinSha) {
   if (incident?.pin !== pin) problems.push(`the record is for ${incident?.pin}, not the pin ${pin}`);
   if (!SHA.test(incident?.sha ?? "") || incident.sha !== pinSha) problems.push(`the record's commit ${incident?.sha} is not ${pin}'s ${pinSha}`);
   if (!/^\d+\.\d+\.\d+$/.test(incident?.baseUi ?? "")) problems.push("the record names no exact @base-ui/react version");
-  if (!Array.isArray(incident?.errors) || incident.errors.length === 0 || incident.errors.some((line) => typeof line !== "string" || !/ error TS\d+: /.test(line))) {
+  if (!Array.isArray(incident?.errors) || incident.errors.length === 0 || incident.errors.some((line) => typeof line !== "string" || !TS_ERROR.test(line))) {
     problems.push("the record lists no type errors, or a line that is no type error");
   }
   return problems;
 }
 
+/** A TypeScript diagnostic, wherever it starts on its line: `file(1,2): error TS2322: …` or a bare `error TS6053: …`. */
+const TS_ERROR = /(?:^|\s)error TS\d+:/;
+
 /** The type errors a tsc output shows, each line once. */
-export const typeErrors = (output) => [...new Set(output.split("\n").map((line) => line.trim()).filter((line) => / error TS\d+: /.test(line)))];
+export const typeErrors = (output) => [...new Set(output.split("\n").map((line) => line.trim()).filter((line) => TS_ERROR.test(line)))];
+
+/**
+ * How an install ended: the exit status install-test.sh recorded for itself, and the status the prove job saw for the
+ * whole command (`outer`, from outside any timeout), which must agree. A missing or unreadable status, a timeout (124)
+ * or a signal (128 and over) is no outcome.
+ */
+export function outcome(read) {
+  const status = (name) => {
+    const text = (read(name) ?? "").trim();
+    return /^\d+$/.test(text) ? Number(text) : undefined;
+  };
+  const exit = status("exit");
+  const outer = status("outer");
+  if (exit === undefined || outer === undefined) return { problem: `no exit status was recorded (exit ${read("exit")?.trim() ?? "missing"}, outer ${read("outer")?.trim() ?? "missing"})` };
+  if (outer === 124 || outer >= 128) return { problem: `the install was stopped from outside (status ${outer})` };
+  if (exit !== outer) return { problem: `the install recorded exit ${exit}, but the command ended ${outer}` };
+  return { exit, stage: (read("stage") ?? "").trim() };
+}
 
 /**
  * The files an install of `items` reads from the repository at `sha`: every file of those items and of every
@@ -83,15 +104,25 @@ export function armProblems(label, read, registry, sha, baseUi) {
 export function proofProblems({ incident, pin, pinSha, candidateSha, readPin, readCandidate, pinRegistry, candidateRegistry }) {
   const problems = [...incidentProblems(incident, pin, pinSha)];
   problems.push(...armProblems(pin, readPin, pinRegistry, pinSha, incident.baseUi));
-  if ((readPin("exit") ?? "").trim() === "0") problems.push(`${pin}: its install passed, so the recorded incompatibility is not shown`);
-  if ((readPin("stage") ?? "").trim() !== "tsc") problems.push(`${pin}: it stopped at '${(readPin("stage") ?? "").trim()}', not its type check`);
-  const seen = typeErrors(readPin("tsc") ?? "");
+  // The pin: its add finished, and its type check, and nothing else, failed with TypeScript's exit for diagnostics (1 or 2).
+  const pinEnd = outcome(readPin);
+  if (pinEnd.problem) problems.push(`${pin}: ${pinEnd.problem}`);
+  else if (pinEnd.exit === 0) problems.push(`${pin}: its install passed, so the recorded incompatibility is not shown`);
+  else if (pinEnd.stage !== "tsc" || (pinEnd.exit !== 1 && pinEnd.exit !== 2)) problems.push(`${pin}: it ended ${pinEnd.exit} at '${pinEnd.stage}', not with TypeScript's diagnostics at its type check`);
+  if (readPin("add") === undefined) problems.push(`${pin}: its add left no output`);
+  const tsc = readPin("tsc");
+  if (tsc === undefined) problems.push(`${pin}: its type check left no output`);
+  const seen = typeErrors(tsc ?? "");
   const recorded = [...incident.errors].sort();
   if (JSON.stringify([...seen].sort()) !== JSON.stringify(recorded)) problems.push(`${pin}: its type errors were ${JSON.stringify(seen)}, not exactly ${JSON.stringify(incident.errors)}`);
+  // The candidate: every stage ran, left its output and passed.
   problems.push(...armProblems("the candidate", readCandidate, candidateRegistry, candidateSha, incident.baseUi));
-  if ((readCandidate("exit") ?? "").trim() !== "0" || (readCandidate("stage") ?? "").trim() !== "passed") problems.push(`the candidate: it ended ${(readCandidate("exit") ?? "?").trim()} at '${(readCandidate("stage") ?? "").trim()}', not passed`);
+  const candidateEnd = outcome(readCandidate);
+  if (candidateEnd.problem) problems.push(`the candidate: ${candidateEnd.problem}`);
+  else if (candidateEnd.exit !== 0 || candidateEnd.stage !== "passed") problems.push(`the candidate: it ended ${candidateEnd.exit} at '${candidateEnd.stage}', not passed`);
+  for (const stage of ["add", "tsc", "build", "runtime"]) if (readCandidate(stage) === undefined) problems.push(`the candidate: its ${stage} left no output`);
   if (typeErrors(readCandidate("tsc") ?? "").length > 0) problems.push("the candidate: its type check showed errors");
-  if (!(readCandidate("runtime") ?? "").includes("install check: shadcn app passes (runtime)")) problems.push("the candidate: its runtime checks did not say they passed");
+  for (const line of ["install check: shadcn app passes (runtime)", "No test files found"]) if (!(readCandidate("runtime") ?? "").includes(line)) problems.push(`the candidate: its runtime checks never said "${line}"`);
   return problems;
 }
 
