@@ -1,0 +1,77 @@
+#!/usr/bin/env python3
+"""Bound the upgrade fixture's live lookup before shadcn's 15 s parent-only timeout."""
+import os
+import signal
+import subprocess
+import sys
+import time
+
+git = os.environ.pop("OURO_UPGRADE_GIT")
+# Git itself may be a launcher that finds its next executable on PATH.
+here = os.path.dirname(os.path.realpath(__file__))
+os.environ["PATH"] = os.pathsep.join(p for p in os.get_exec_path() if os.path.realpath(p) != here)
+args = sys.argv[1:]
+if args != [
+    "ls-remote", "--symref", "--", "https://github.com/ourostack/ouro-ui.git",
+    "refs/heads/v0.1.0", "refs/tags/v0.1.0^{}", "refs/tags/v0.1.0", "v0.1.0",
+]:
+    signal.signal(signal.SIGPIPE, signal.SIG_DFL)
+    os.execv(git, [git, *args])
+
+
+def record(event):
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary:
+        with open(summary, "a") as out:
+            print(f"- {time.strftime('%H:%M:%S', time.gmtime())} UTC: v0.1.0 Git lookup {os.getpid()} {event}", file=out)
+
+
+owner = os.getppid()
+finished = False
+cancelled = None
+
+
+def notify(signum, frame):
+    global finished, cancelled
+    if signum == signal.SIGCHLD:
+        finished = True
+    else:
+        cancelled = signum
+
+
+for sig in (signal.SIGCHLD, signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+    signal.signal(sig, notify)
+
+record("started")
+start = time.monotonic()
+child = subprocess.Popen([git, *args], start_new_session=True)
+try:
+    while not finished and not cancelled and time.monotonic() - start < 12:
+        if os.getppid() != owner:
+            cancelled = signal.SIGTERM
+            break
+        time.sleep(0.02)
+    timed_out = not finished and not cancelled
+finally:
+    # Even a Git that already exited can leave a helper holding execa's pipes.
+    # Don't reap the session leader until after the kill: its PID can't be reused.
+    try:
+        os.killpg(child.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass  # No surviving members.
+    except PermissionError:
+        # Darwin reports EPERM for a group containing only the unreaped leader.
+        if sys.platform != "darwin" or not finished:
+            raise
+    finally:
+        status = child.wait()
+
+if cancelled:
+    status = 128 + cancelled
+elif timed_out:
+    status = 124
+elif status < 0:
+    status = 128 - status
+reason = "cancelled" if cancelled else "timeout" if timed_out else f"exit {status}"
+record(f"{reason} in {round((time.monotonic() - start) * 1000)} ms")
+sys.exit(status)

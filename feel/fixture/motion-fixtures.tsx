@@ -135,6 +135,50 @@ function ReducedTransform() {
 /** The sr-only pattern Tailwind and Base UI use: a 1px box that clips what it holds. */
 const visuallyHidden = { position: "absolute", width: 1, height: 1, padding: 0, margin: -1, overflow: "hidden", clipPath: "inset(50%)", whiteSpace: "nowrap", border: 0 } as const;
 
+/**
+ * A part of a component that only a key shows, as a list's Jump to latest shows once a key scrolls it: Space on Scroll shows
+ * Jump, a part of the same component, and a press of Jump hides it again. No other Jump is on the page before the key.
+ */
+function KeyShownPart() {
+  const [shown, setShown] = useState(false);
+  return (
+    <div data-ouro="keyshown" style={{ display: "flex", gap: 8 }}>
+      <button type="button" data-ouro-control="keyshown" data-ouro-part="scroll" onKeyDown={(event) => { if (event.key === " ") setShown(true); }}>Scroll</button>
+      {shown ? <button type="button" data-ouro-control="keyshown" data-ouro-part="jump" onClick={() => setShown(false)}>Jump</button> : null}
+    </div>
+  );
+}
+
+/**
+ * Jump, as in `KeyShownPart`, shown by two keys: first Space on Actions, which also opens Actions' menu over Jump (as a
+ * message's menu opens over a list's Jump to latest), then Space on Scroll, which opens nothing. The menu's items and End
+ * hide Jump again, as a scroll back to the end does, so the sweep comes back to Jump through a key; it closes no popup its
+ * own presses opened, so it reaches Jump through Scroll's key.
+ */
+function KeyShownUnderMenu() {
+  const [shown, setShown] = useState(false);
+  return (
+    <div data-ouro="keyshown" style={{ position: "relative", display: "flex", gap: 8, paddingBottom: 96 }}>
+      <BaseUiMenu.Root modal={false}>
+        <BaseUiMenu.Trigger data-ouro-control="keyshown" data-ouro-part="trigger" onKeyDown={(event) => { if (event.key === " ") setShown(true); }}>Actions</BaseUiMenu.Trigger>
+        <BaseUiMenu.Portal>
+          <BaseUiMenu.Positioner side="bottom" align="start" sideOffset={4}>
+            <BaseUiMenu.Popup className="feel-menu-popup" style={{ minWidth: 200 }}>
+              <BaseUiMenu.Item onClick={() => setShown(false)}>Rename</BaseUiMenu.Item>
+              <BaseUiMenu.Item onClick={() => setShown(false)}>Archive</BaseUiMenu.Item>
+              <BaseUiMenu.Item onClick={() => setShown(false)}>Delete</BaseUiMenu.Item>
+            </BaseUiMenu.Popup>
+          </BaseUiMenu.Positioner>
+        </BaseUiMenu.Portal>
+      </BaseUiMenu.Root>
+      {/* Its press hides Jump, as a press on a row brings a list back to its end, so its own Space shows Jump afresh. */}
+      <button type="button" data-ouro-control="keyshown" data-ouro-part="scroll" onPointerDown={() => setShown(false)} onKeyDown={(event) => { if (event.key === " ") setShown(true); }}>Scroll</button>
+      <button type="button" data-ouro-control="keyshown" data-ouro-part="end" onClick={() => setShown(false)}>End</button>
+      {shown ? <button type="button" data-ouro-control="keyshown" data-ouro-part="jump" onClick={() => setShown(false)} style={{ position: "absolute", left: 0, top: 40 }}>Jump</button> : null}
+    </div>
+  );
+}
+
 /** A skip link, hidden until it takes focus, before a control a pointer reaches. */
 function HiddenUntilFocus() {
   const [focused, setFocused] = useState(false);
@@ -2615,6 +2659,8 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-fixture/SettleSpring": () => <Settle jump={false} />,
   "feel-fixture/SettleJump": () => <Settle jump />,
   "feel-reach-fixture/HiddenUntilFocus": HiddenUntilFocus,
+  "feel-reach-fixture/KeyShownPart": KeyShownPart,
+  "feel-reach-fixture/KeyShownUnderMenu": KeyShownUnderMenu,
   "feel-reach-fixture/TypedReveal": TypedReveal,
   "feel-reach-fixture/TypedElsewhere": TypedElsewhere,
   "feel-reach-fixture/Covered": Covered,

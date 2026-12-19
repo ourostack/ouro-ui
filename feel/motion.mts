@@ -522,7 +522,7 @@ for (const engine of engines) {
           // revealed by that press.
           const queued = new Set<string>();
           // Controls only a key revealed, with the steps that reveal them, left until every other path has had its turn.
-          const keyedLater: { item: Target; steps: Step[] }[] = [];
+          const keyedLater: { item: Target; steps: Step[]; opens?: boolean }[] = [];
           // The popups an Escape left open in this exercise.
           const escapeLeftOpen = new Set<string>();
           // Each control's catalogue (if any), so reset() can still match an Ouro part even when only one of its kind
@@ -1278,6 +1278,13 @@ for (const engine of engines) {
                   const beforeKeys = new Set(lookedBeforeKeys.map((item) => item.target));
                   const shape = (target: string) => target.replace(/:\d+/g, ":#");
                   const shapesBeforeKeys = new Set(lookedBeforeKeys.map((item) => shape(item.target)));
+                  // A control of a catalogue a key shows is the catalogue's sample's to visit, with one exception: a part the
+                  // page shows alone and that opens nothing, of which the page showed none before the keys, is the key's (a
+                  // list's Jump to latest, which a key that scrolls shows).
+                  const kindsBeforeKeys = new Set(lookedBeforeKeys.flatMap((item) => [item.catalogue, item.kind].filter((name) => name !== undefined)));
+                  const moreOfAKind = (item: Target, now: Target[]) => item.catalogue !== undefined && (kindsBeforeKeys.has(item.catalogue) ||
+                    (item.kind !== undefined && kindsBeforeKeys.has(item.kind)) || item.menu || item.haspopup ||
+                    now.some((other) => other !== item && other.catalogue === item.catalogue));
                   const keyRevealed = new Map<string, { item: Target; key: string }>();
                   const focusShown: Target[] = [];
                   const typeRevealed = new Map<string, Target>();
@@ -1334,9 +1341,10 @@ for (const engine of engines) {
                       const list = tip.missed ? attempt.incomplete : (attempt.skipped ??= []);
                       if (!list.includes(note)) list.push(note);
                     }
-                    for (const item of await look()) {
+                    const lookedNow = await look();
+                    for (const item of lookedNow) {
                       if (item.target === tip?.tip && focusShownBy.get(item.target)?.trigger === tip.trigger && !seen.has(item.target) && !queued.has(item.target) && !focusShown.some((other) => other.target === item.target)) focusShown.push(item);
-                      else if (!focusShownBy.has(item.target) && !focusTipsMissed.has(item.target) && !focusTipsLeft.has(item.target) && !beforeKeys.has(item.target) && !item.undrawn && !item.catalogue && !shapesBeforeKeys.has(shape(item.target)) && !keyRevealed.has(item.target)) keyRevealed.set(item.target, { item, key });
+                      else if (!focusShownBy.has(item.target) && !focusTipsMissed.has(item.target) && !focusTipsLeft.has(item.target) && !beforeKeys.has(item.target) && !item.undrawn && !moreOfAKind(item, lookedNow) && !shapesBeforeKeys.has(shape(item.target)) && !keyRevealed.has(item.target)) keyRevealed.set(item.target, { item, key });
                     }
                   }
                   if (target.typing) {
@@ -1365,7 +1373,14 @@ for (const engine of engines) {
                   // a press revealed is, instead of being left for the last look to name as never visited.
                   // A tooltip keyboard focus showed on its trigger is visited now, while this control's page is open.
                   if (focusShown.length > 0) await visit(focusShown, ancestors);
-                  for (const entry of keyRevealed.values()) keyedLater.push({ item: entry.item, steps: [...ancestors, { target: target.target, key: entry.key }] });
+                  for (const entry of keyRevealed.values()) {
+                    const later = { item: entry.item, steps: [...ancestors, { target: target.target, key: entry.key }], opens: !!(target.menu || target.haspopup) };
+                    // A key on a control that opens a popup can leave that popup over what it showed; a key on one that opens
+                    // nothing showing the same control is the way back to it instead.
+                    const earlier = keyedLater.findIndex((other) => other.item.target === entry.item.target && other.opens);
+                    if (earlier >= 0 && !later.opens) keyedLater[earlier] = later;
+                    else keyedLater.push(later);
+                  }
                   for (const item of typeRevealed.values()) keyedLater.push({ item, steps: [...ancestors, { target: target.target, type: "a", ...(typedInto && typedInto !== target.target ? { typedInto } : {}) }] });
                 } catch (error) {
                   if (controller.signal.aborted) throw error;

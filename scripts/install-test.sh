@@ -85,7 +85,7 @@
 #                               shipped tests in <app-dir>, a tree OURO_SKIP_CHECKS left; for the shadcn
 #                               variant, also adds the Node-only tools and checks them (see shadcn below).
 #   OURO_AX_SHARD               <index>/<count>, with OURO_CHECK_ONLY on the shadcn variant: this job runs
-#                               only its share of the Ouro AX tests (node --test --test-shard); the job
+#                               only its share of the Ouro AX tests (by file, and by title for X-ray); the job
 #                               whose index is 1 runs every other check too, so each runs once.
 #   OURO_REUSE_APP              skips all of that and runs the shipped tests in <app-dir>, which
 #                               must be the tree a prepare run left, restored at the same path.
@@ -545,7 +545,14 @@ if [ "$variant" = upgrade ]; then
   # brings button and sheet), the v0.1.0 test setup, and a test and Vitest project of its own.
   # <base> is the layout's folder (src or app).
   v010_app() {
-    add_retrying_raw_fetch "${shadcn[2]}" "ourostack/ouro-ui/dialog#v0.1.0"
+    local upgrade_git started=$SECONDS
+    upgrade_git=$(command -v git)
+    echo "Starting $1/ v0.1.0 add"
+    if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then echo "### $1/ v0.1.0 add" >> "$GITHUB_STEP_SUMMARY"; fi
+    # Bound only the public ref lookup. A nonzero exit still selects shadcn's own fallback.
+    PATH="$root/scripts/upgrade-git:$PATH" OURO_UPGRADE_GIT="$upgrade_git" \
+      add_retrying_raw_fetch "${shadcn[2]}" "ourostack/ouro-ui/dialog#v0.1.0"
+    echo "Finished $1/ v0.1.0 add in $((SECONDS - started))s"
     cp -R "$root/test/install-fixture-tests/." .
     cp -R "$root/test/install-fixture-upgrade/." .
     if [ "$1" = app ]; then to_app_layout; fi
@@ -868,7 +875,24 @@ if [ "$ax_first" = 1 ]; then
 node "$root/scripts/install-check.mjs" --node-tools "$app"
 npx tsc -b
 fi
-node --test --test-shard="$ax_shard" scripts/ouro/ax/*.test.mts
+if [ "$ax_shard" = 1/2 ] || [ "$ax_shard" = 2/2 ]; then
+  # Node shards whole files. X-ray alone takes most of the time, so share it by title instead.
+  xray=scripts/ouro/ax/xray.test.mts
+  ax_files=()
+  for file in scripts/ouro/ax/*.test.mts; do
+    if [ "$file" != "$xray" ]; then ax_files+=("$file"); fi
+  done
+  node --test --test-shard="$ax_shard" "${ax_files[@]}"
+  # The first job also checks the app. Its share of X-ray is the shorter one; new cases default to the other.
+  calls="^(the calling components' twins conform:|a call tool that breaks the component claims |a listening read's follow, fields and cursor:)"
+  if [ "$ax_first" = 1 ]; then
+    node --test --test-name-pattern="$calls" "$xray"
+  else
+    node --test --test-skip-pattern="$calls" "$xray"
+  fi
+else
+  node --test --test-shard="$ax_shard" scripts/ouro/ax/*.test.mts
+fi
 if [ "$ax_first" = 1 ]; then
 node scripts/ouro/check/check.ts --help
 # Ouro Feel's probe arrives as the registry built it, a plain script the CLI leaves unchanged.
