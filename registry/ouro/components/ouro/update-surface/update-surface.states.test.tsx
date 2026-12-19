@@ -99,6 +99,31 @@ describe("UpdateSurface states", () => {
     }
   });
 
+  it("stacks a prominent surface's detail under its line when it has no button, at a phone's text size, warning in the warning colour", async () => {
+    const { host } = await render(
+      <>
+        <UpdateSurface {...base} state="updateAvailable" presentation="prominent" message="Ready when you are." />
+        <UpdateSurface {...base} state="updateAvailable" presentation="prominent" warning="Low on space." />
+      </>,
+    );
+    const [plain, warned] = [...host.querySelectorAll<HTMLElement>('[data-ouro="update-surface"]')];
+    const line = plain!.querySelector("[data-ouro-update-line]")!.getBoundingClientRect();
+    const detail = plain!.querySelector<HTMLElement>("[data-ouro-update-detail]")!;
+    expect(names(plain!)).toEqual([]);
+    expect(detail.getBoundingClientRect().top).toBeGreaterThanOrEqual(line.bottom);
+    expect(plain!.querySelector("[data-slot='update-surface-icon']")!.getBoundingClientRect().top - plain!.getBoundingClientRect().top).toBeCloseTo(parseFloat(getComputedStyle(plain!).paddingTop) + 1 + 2, 0);
+    expect(getComputedStyle(plain!.querySelector("[data-slot='update-surface-title']")!).fontSize).toBe("16px");
+    expect(detail.className).not.toContain("var(--warning)");
+    expect(warned!.querySelector("[data-ouro-update-detail]")!.className).toContain("var(--warning)");
+    // On a wide screen, too, the dot stays on the first line rather than centring on the stack.
+    await page.viewport(1280, 800);
+    try {
+      await expect.poll(() => plain!.querySelector("[data-slot='update-surface-icon']")!.getBoundingClientRect().top - plain!.getBoundingClientRect().top).toBeCloseTo(parseFloat(getComputedStyle(plain!).paddingTop) + 1 + 2, 0);
+    } finally {
+      await page.viewport(414, 896);
+    }
+  });
+
   it("says what an install without a version says", async () => {
     const { host } = await render(<UpdateSurface {...base} state="installed" />);
     expect(host.querySelector("[data-ouro-update-line]")!.textContent).toBe("Updated on this launch.");
