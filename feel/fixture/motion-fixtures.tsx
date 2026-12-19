@@ -2579,8 +2579,13 @@ function ShiftingChips() {
   );
 }
 
-/** A notice disappears before the first open. On replay it is back, so the same trigger has a different sibling index. */
-function ShiftedOpener({ replay }: { replay?: "other" | "late" }) {
+/**
+ * A notice disappears before the first open. On replay it is back, so the same trigger has a different sibling index. With
+ * `onPress`, it goes as the first trigger is pressed after its two hovers, as an Agent Change receipt's fold may end between
+ * a trigger's hovers and its press, rather than on the second hover; a press on the way back, with no hovers before it,
+ * leaves it.
+ */
+function ShiftedOpener({ replay, onPress = false }: { replay?: "other" | "late"; onPress?: boolean }) {
   const hovers = useRef(0);
   const [notice, setNotice] = useState(true);
   const [open, setOpen] = useState<number>();
@@ -2603,8 +2608,13 @@ function ShiftedOpener({ replay }: { replay?: "other" | "late" }) {
       {notice && <span style={{ position: "absolute", top: 4 }}>Updated</span>}
       {[0, 1].map((index) => (
         <button key={index} type="button" aria-controls={`options-${index}`} aria-expanded={open === index}
-          onPointerEnter={() => { if (index === 0 && ++hovers.current === 2) setNotice(false); }}
-          onClick={() => { if (!used) setOpen(replay === "other" && notice ? 1 : index); }}>
+          onPointerEnter={() => { if (index === 0 && ++hovers.current === 2 && !onPress) setNotice(false); }}
+          onClick={() => {
+            if (used) return;
+            const shifts = onPress && index === 0 && notice && hovers.current >= 2;
+            if (shifts) setNotice(false);
+            setOpen(replay === "other" && notice && !shifts ? 1 : index);
+          }}>
           Choose {index}
         </button>
       ))}
@@ -2786,6 +2796,8 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/ShiftedOpener": ShiftedOpener,
   "feel-reach-fixture/LateOpener": () => <ShiftedOpener replay="late" />,
   "feel-reach-fixture/OtherOpener": () => <ShiftedOpener replay="other" />,
+  "feel-reach-fixture/PressShiftedOpener": () => <ShiftedOpener onPress />,
+  "feel-reach-fixture/PressOtherOpener": () => <ShiftedOpener replay="other" onPress />,
   "feel-reach-fixture/ClosesOnSecondPress": ClosesOnSecondPress,
   "feel-reach-fixture/PlayFailsAfterward": withPlay(Dismissed, async ({ canvasElement }) => {
     // Dismissing marks the page, and the play function fails on every render after that: on the sweep's fresh render.
