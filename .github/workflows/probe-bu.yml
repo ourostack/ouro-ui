@@ -1,0 +1,40 @@
+# Probe only, never merged: type-checks the registry against @base-ui/react 1.10.0's types, and ends green with its verdict in the log.
+name: Probe Base UI 1.10 types
+on:
+  push:
+    branches: [probe/bu110-cast]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: ""
+      - run: pnpm i --frozen-lockfile
+      - name: Type-check with each Base UI version
+        continue-on-error: true
+        shell: bash
+        run: |
+          set +e
+          dir=$(cd node_modules/@base-ui/react && pwd -P)
+          echo "== installed $(node -p "require('$dir/package.json').version") at $dir"
+          node_modules/.bin/tsc -p . --noEmit > tsc-19.txt 2>&1
+          echo "== 1.9.0 errors: $(grep -c 'error TS' tsc-19.txt)"
+          grep 'error TS' tsc-19.txt | head -10
+          mkdir -p /tmp/bu && npm pack @base-ui/react@1.10.0 --pack-destination /tmp/bu --silent && tar xzf /tmp/bu/base-ui-react-1.10.0.tgz -C /tmp/bu
+          cp -R /tmp/bu/package/. "$dir"/
+          echo "== swapped to $(node -p "require('$dir/package.json').version")"
+          grep -n "value?:" "$dir/menu/radio-group/MenuRadioGroup.d.ts"
+          node_modules/.bin/tsc -p . --noEmit > tsc-110.txt 2>&1
+          echo "== 1.10.0 errors: $(grep -c 'error TS' tsc-110.txt)"
+          grep 'error TS' tsc-110.txt | head -20
+          exit 0
