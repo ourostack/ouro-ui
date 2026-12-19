@@ -53,7 +53,7 @@ describe("Alert", () => {
     const marker = alert.querySelector<HTMLElement>("[data-slot='alert-icon']")!;
     expect(marker.getAttribute("aria-hidden")).toBe("true");
     expect(alert.querySelector("svg")).toBeNull();
-    const dot = marker.querySelector("[data-ouro-dot]")!.getBoundingClientRect();
+    const dot = marker.querySelector("[data-slot='alert-dot']")!.getBoundingClientRect();
     const titleBox = alert.querySelector("[data-slot='alert-title']")!.getBoundingClientRect();
     expect(dot.width).toBeCloseTo(6, 0);
     expect(Math.abs(dot.top + dot.height / 2 - (titleBox.top + titleBox.height / 2))).toBeLessThanOrEqual(0.5);
