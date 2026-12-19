@@ -1,4 +1,4 @@
-import { moves, type Box } from "./transition-check.ts";
+import { delta, moves, type Box } from "./transition-check.ts";
 import { OVERLAP_PX, OVERLAY_LAYER, SKELETON, controlsCollide, edgeEscapes, isOverlapControl, siblings, textCollides, textOverSkeleton, type EdgeEscape, type Placed } from "./overlaps.ts";
 
 type LayoutPhase = "boot" | "panel-toggle" | "split";
@@ -61,7 +61,7 @@ interface Snapshot {
   /** Elements mid-transform animation or still carrying data-starting-style: their box moves by design, and a rect may read the old scale until the animation ends. */
   transforming: Set<Element>;
   /** Elements a transform animation (not a data-starting-style marker) is playing on or about to start on. */
-  transformers: Set<Element>;
+  transformers: Map<Element, Set<string>>;
   /** Finite animations that touch more than colours: a colour fade alone never ends a post-settle watch. */
   layoutFiniteAnimated: Set<Element>;
   /** Targets of running or pending border-width animations or transitions. */
@@ -1079,19 +1079,25 @@ function snapshot(phase: LayoutPhase): Snapshot {
       transformer ??= node;
     }
     if (count === 0) return box;
-    if (count > 1 || !transformer || !transformers.has(transformer)) return null;
+    const played = transformer && transformers.get(transformer);
+    if (count > 1 || !transformer || !played) return null;
     const style = styleOf(transformer);
-    if (style.rotate !== "none" || style.translate.includes("%")) return null;
+    // Only the properties the animation plays are undone; a discrete one beside it (a separate translate) is a mixture this cannot attribute.
+    const set = { transform: style.transform !== "none", translate: style.translate !== "none", scale: style.scale !== "none", rotate: style.rotate !== "none" };
+    if (Object.entries(set).some(([property, on]) => on && !played.has(property))) return null;
+    if (set.rotate || style.translate.includes("%")) return null;
     const matrix = new DOMMatrix();
-    if (style.translate !== "none") {
-      const [tx = 0, ty = 0] = style.translate.split(" ").map(parseFloat);
-      matrix.translateSelf(tx, ty);
+    if (set.translate) {
+      const parts = style.translate.split(" ").map(parseFloat);
+      if (parts.length > 2 || parts.some((part) => !Number.isFinite(part))) return null;
+      matrix.translateSelf(parts[0], parts[1] ?? 0);
     }
-    if (style.scale !== "none") {
-      const [sx = 1, sy = sx] = style.scale.split(" ").map(parseFloat);
-      matrix.scaleSelf(sx, sy);
+    if (set.scale) {
+      const parts = style.scale.split(" ").map(parseFloat);
+      if (parts.length > 2 || parts.some((part) => !Number.isFinite(part))) return null;
+      matrix.scaleSelf(parts[0], parts[1] ?? parts[0]);
     }
-    if (style.transform !== "none") matrix.multiplySelf(new DOMMatrix(style.transform));
+    if (set.transform) matrix.multiplySelf(new DOMMatrix(style.transform));
     const [ox = NaN, oy = NaN] = style.transformOrigin.split(" ").map(parseFloat);
     if (!matrix.is2D || Math.abs(matrix.b) > 1e-6 || Math.abs(matrix.c) > 1e-6 || !(matrix.a > 1e-6) || !(matrix.d > 1e-6) || !Number.isFinite(ox) || !Number.isFinite(oy)) return null;
     const outer = rectOf(transformer);
@@ -1186,7 +1192,7 @@ function snapshot(phase: LayoutPhase): Snapshot {
   const moving = new Set<Element>();
   const finiteAnimated = new Set<Element>();
   const transforming = new Set<Element>(document.querySelectorAll("[data-starting-style]"));
-  const transformers = new Set<Element>();
+  const transformers = new Map<Element, Set<string>>();
   const layoutFiniteAnimated = new Set<Element>();
   const borderAnimated = new Set<Element>();
   const borderColorAnimated = new Set<Element>();
@@ -1262,7 +1268,9 @@ function snapshot(phase: LayoutPhase): Snapshot {
     finiteAnimated.add(target);
     if (properties.some((property) => /^(?:transform|translate|scale|rotate)$/.test(property))) {
       transforming.add(target);
-      transformers.add(target);
+      const played = transformers.get(target) ?? new Set<string>();
+      for (const property of properties) if (/^(?:transform|translate|scale|rotate)$/.test(property)) played.add(property);
+      transformers.set(target, played);
     }
     const animatedProperties = properties.filter((property) => !/^(?:offset|computedOffset|easing|composite)$/.test(property));
     // Registered custom-property @keyframes (such as Composer's --ouro-composer-inset) return only metadata keys from
@@ -1712,7 +1720,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
         };
         const layoutOf = (snapshot: Snapshot) => (snapshot.layouts.has(element) ? snapshot.layouts.get(element) : snapshot.boxes.get(element));
         const [layoutBefore, layoutAfter] = [layoutOf(was), layoutOf(is)];
-        if ((drawn(was) || drawn(is)) && layoutBefore && layoutAfter && moves(new Map([[element, layoutBefore]]), new Map([[element, layoutAfter]]), 0, 0, () => "").length === 0) continue;
+        if ((drawn(was) || drawn(is)) && layoutBefore && layoutAfter && !delta(layoutBefore, layoutAfter)) continue;
       }
       const beforeBox = before.get(element)!;
       const afterBox = after.get(element)!;

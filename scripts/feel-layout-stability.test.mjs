@@ -1787,6 +1787,9 @@ const scaleCases = [
   ["scale pending, then rest, layout moved 0.75px", popHtml, `${fakePending} pop.style.paddingTop = "0.75px"; await frames(3);`, true, 0.5],
   ["marker only: data-starting-style on the box, then a 30px move", popHtml, `pop.setAttribute("data-starting-style", ""); await frames(3); pop.removeAttribute("data-starting-style"); pop.style.paddingTop = "30px"; await frames(3);`, true, 29],
   ["unrelated discrete transform on a row beside a pending scale", popHtml, `${fakePending} document.getElementById("row").style.transform = "translateY(10px)"; await frames(3);`, true, 9],
+  ["scale pending beside a discrete translate on the same box that appears at rest", popHtml, `${fakePending} pop.style.translate = "0 10px"; await frames(3);`, true, 9],
+  ["scale pending beside a discrete translate on the same box that goes at rest", popHtml, `pop.style.translate = "0 10px"; await frames(2); ${fakePending} pop.style.translate = "none"; await frames(3);`, true, 9],
+  ["scale pending with a 3-component scale on the same box", popHtml, `${fakePending} pop.style.scale = "1 1 1"; await frames(3);`, true, 0],
   [
     "composer-shaped: a real translateY animation on the toolbar, paused and reversed, with a 108px layout move",
     composerHtml,
