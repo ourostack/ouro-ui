@@ -23,7 +23,7 @@ function stepRun(job, name) {
   const start = block.indexOf(`name: ${name}\n`);
   assert.notEqual(start, -1, `${job} has no ${name} step`);
   const step = block.slice(start).split("\n      - ")[0];
-  const lines = step.split("        run: |\n")[1].split("\n");
+  const lines = step.split(/^ {8}run: (?:&[\w-]+ )?\|\n/m)[1].split("\n");
   const end = lines.findIndex((line) => line !== "" && !line.startsWith(" ".repeat(10)));
   return lines.slice(0, end === -1 ? undefined : end).map((line) => line.slice(10)).join("\n");
 }
@@ -381,8 +381,7 @@ test("after a failed or cancelled proof, the proven job deletes the release bran
 });
 
 test("the tag step deletes the release branch after a proof only while it names the release commit, and as before otherwise", () => {
-  const tagStep = release.split(/^ {6}- &tag-and-publish\n/m)[1].split("\n      - ")[0];
-  const lines = tagStep.split("\n").map((line) => line.slice(10));
+  const lines = stepRun("release", "Tag and publish the release").split("\n");
   const start = lines.findIndex((line) => line.includes('if [ -n "${RELEASE_SHA:-}" ]'));
   assert.notEqual(start, -1, "the tag step tells the proven job's delete from the release job's");
   const block = lines.slice(start, lines.indexOf("fi", start) + 1).join("\n");
@@ -404,31 +403,36 @@ const provenSteps = release
   .split("\n    steps:\n")[1]
   .split(/^ {6}- /m)
   .filter(Boolean)
-  .map((step) => {
-    const alias = step.match(/^\*([\w-]+)/)?.[1];
-    const text = alias ? release.split(new RegExp(`^ {6}- &${alias}\\n`, "m"))[1].split("\n      - ")[0] : step;
-    return { name: text.match(/^(?: {8})?name: (.+)$/m)?.[1] ?? text.match(/^(?: {8})?uses: (\S+)/m)?.[1], condition: text.match(/^(?: {8})?if: (.+)$/m)?.[1]?.replace(/^\$\{\{ (.*) \}\}$/, "$1") };
-  });
+  .map((text) => ({
+    id: text.match(/^(?: {8})?id: (\S+)$/m)?.[1],
+    name: text.match(/^(?: {8})?name: (.+)$/m)?.[1] ?? text.match(/^(?: {8})?uses: (\S+)/m)?.[1],
+    condition: text.match(/^(?: {8})?if: (.+)$/m)?.[1]?.replace(/^\$\{\{ (.*) \}\}$/, "$1"),
+  }));
 
-/** Which proven steps GitHub runs when the prove job ended `prove` and the steps named in `fails` fail. */
-function provenRuns(prove, { cancelled = false, fails = [] } = {}) {
-  const env = { PROVEN: "pending", PROVE_RESULT: prove, PINNED_RED: "v1.0.0", CANDIDATE };
+/** Which proven steps GitHub runs when the prove job ended `prove` and the steps named in `fails` fail; `env` forges state. */
+function provenRuns(prove, { cancelled = false, fails = [], env: forged = {} } = {}) {
+  const env = { PROVEN: "pending", PROVE_RESULT: prove, PINNED_RED: "v1.0.0", CANDIDATE, ...forged };
   let failed = false;
   const ran = [];
-  for (const { name, condition } of provenSteps) {
+  const outcomes = {};
+  for (const { id, name, condition } of provenSteps) {
     const status = condition && /\b(always|cancelled|success|failure)\(\)/.test(condition);
     const context = {
       env: new Proxy(env, { get: (o, k) => o[k] ?? "" }),
       needs: { prove: { result: prove } },
-      steps: new Proxy({}, { get: () => ({ outputs: new Proxy({}, { get: () => "" }) }) }),
+      steps: new Proxy({}, { get: (o, k) => ({ outcome: outcomes[k] ?? "", outputs: new Proxy({}, { get: () => "" }) }) }),
       always: () => true,
       cancelled: () => cancelled,
       failure: () => failed,
       success: () => !failed && !cancelled,
     };
     const runs = (status || (!failed && !cancelled)) && (!condition || Boolean(runInNewContext(condition.replace(/([!=])=/g, "$1=="), context)));
-    if (!runs) continue;
+    if (!runs) {
+      if (id) outcomes[id] = "skipped";
+      continue;
+    }
     ran.push(name);
+    if (id) outcomes[id] = fails.includes(name) ? "failure" : "success";
     if (fails.includes(name)) failed = true;
     else if (name === "Check the proof") env.PROVEN = "true";
   }
@@ -449,6 +453,21 @@ test("the proven job tags only after a finished proof its own check passed, and 
   assert.ok(failed.includes("Clean up after a failed proof"));
   const cancelled = provenRuns("cancelled", { cancelled: true });
   assert.deepEqual(cancelled, ["Delete the release candidate", "Clean up after a failed proof"]);
+  // Forged state is not enough: the tag still needs the producer's success, this job's accepted proof, and no cancellation.
+  assert.ok(!provenRuns("failure", { env: { PROVEN: "true" } }).includes("Tag and publish the release"));
+  assert.ok(!provenRuns("success", { env: { PROVEN: "true" }, fails: ["Check the proof"] }).includes("Tag and publish the release"));
+  const tag = provenSteps.find((step) => step.id === "tag").condition;
+  for (const part of ["success()", "!cancelled()", "needs.prove.result == 'success'", "steps.proof.outcome == 'success'", "env.PROVEN == 'true'"]) assert.ok(tag.includes(part), `the proven job's tag condition requires ${part}`);
+  assert.doesNotMatch(tag, /\|\|/, "no alternative path to the tag");
+});
+
+test("each release job's step conditions name only that job's own steps", () => {
+  for (const id of ["release", "prove", "proven", "pages", "finish", "docs-pin", "attest"]) {
+    const block = release.split(new RegExp(`^ {2}${id}:\\n`, "m"))[1].split(/^ {2}[\w-]+:\n/m)[0];
+    const ids = new Set([...block.matchAll(/^ {8}id: (\S+)$|^ {6}- id: (\S+)$/gm)].map((match) => match[1] ?? match[2]));
+    const named = [...block.matchAll(/^ {6,8}(?:- )?if: (.+)$|^ {6}[\w-]+: \$\{\{ (.+) \}\}$/gm)].flatMap((match) => [...(match[1] ?? match[2]).matchAll(/\bsteps\.([\w-]+)\./g)].map((step) => step[1]));
+    for (const step of named) assert.ok(ids.has(step), `${id} refers to steps.${step}, which it does not have`);
+  }
 });
 
 test("the release job's proof says install-github failed on the recorded pin, not that main's runs passed it", () => {

@@ -1681,9 +1681,10 @@ const releaseStep = (name) => {
   const rest = release.slice(start);
   const next = rest.search(/\n {6}- /);
   const step = next === -1 ? rest : rest.slice(0, next);
-  const inline = step.match(/^ {8}run: (?!\|$)(.+)$/m);
+  // A block run may carry a YAML anchor (`run: &name |`) that another job's step reuses.
+  const inline = step.match(/^ {8}run: (?!(?:&[\w-]+ )?\|$)(.+)$/m);
   if (inline) return inline[1];
-  const lines = step.split("        run: |\n")[1].split("\n");
+  const lines = step.split(/^ {8}run: (?:&[\w-]+ )?\|\n/m)[1].split("\n");
   const end = lines.findIndex((line) => line !== "" && !line.startsWith(" ".repeat(10)));
   return lines.slice(0, end === -1 ? undefined : end).map((line) => line.slice(10)).join("\n");
 };

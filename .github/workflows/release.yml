@@ -304,11 +304,11 @@ jobs:
           name: release-proof-md
           path: ${{ runner.temp }}/proof.md
           if-no-files-found: error
-      - &tag-and-publish
-        id: tag
-        if: steps.check.outputs.new == 'true' && steps.push.outputs.superseded != 'true' && env.PINNED_RED == '' || env.PROVEN == 'true' && env.PROVE_RESULT == 'success'
+      # The proven job runs the same script under its own conditions (#6855); each job's `if:` names only its own steps.
+      - id: tag
+        if: ${{ success() && steps.check.outputs.new == 'true' && steps.push.outputs.superseded != 'true' && env.PINNED_RED == '' }}
         name: Tag and publish the release
-        run: |
+        run: &tag-and-publish |
           # The main runs this release rests on, written by "Check the version, the tag and main's CI":
           # without them nothing is tagged.
           [ -s "$RUNNER_TEMP/proof.md" ] || { echo "::error::$RUNNER_TEMP/proof.md, the main runs this release rests on, is missing, so $TAG is not tagged."; exit 1; }
@@ -478,7 +478,8 @@ jobs:
         with:
           name: release-proof-md
           path: ${{ runner.temp }}
-      - name: Check the proof
+      - id: proof
+        name: Check the proof
         run: |
           [ "$PROVE_RESULT" = success ] || { echo "::error::The install from GitHub did not run to the end ($PROVE_RESULT), so $TAG is not published."; exit 1; }
           [ "$(git rev-parse HEAD)" = "$RELEASE_SHA" ] || { echo "::error::This checkout is not the release commit $RELEASE_SHA."; exit 1; }
@@ -506,7 +507,11 @@ jobs:
             echo "\`$PINNED_RED\` showed the recorded incompatibility again, and \`$TAG\` (\`$RELEASE_SHA\`) passed the whole install from GitHub as candidate \`$CANDIDATE_SHA\`, which differs from it only in where registry.json's same-repo dependencies point, in a job with no credentials that can write."
           } | tee -a "$RUNNER_TEMP/proof.md" >> "$GITHUB_STEP_SUMMARY"
           { echo "CANDIDATE_PASSED=$RELEASE_SHA"; echo "PROVEN=true"; } >> "$GITHUB_ENV"
-      - *tag-and-publish
+      # Only after the prove job succeeded, this job's own check accepted its evidence, and nothing was cancelled.
+      - id: tag
+        if: ${{ success() && !cancelled() && needs.prove.result == 'success' && steps.proof.outcome == 'success' && env.PROVEN == 'true' }}
+        name: Tag and publish the release
+        run: *tag-and-publish
       - if: always() && env.CANDIDATE != ''
         name: Delete the release candidate
         run: |
