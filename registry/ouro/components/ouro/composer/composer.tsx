@@ -921,9 +921,9 @@ function crossfadeText(frame: HTMLElement, body: HTMLElement, drawn: TextPlace, 
   layer.append(unbroken.copy);
   // A text box's overflow ends at its padding's edge, so a line that runs on into the end padding would read as fitting,
   // though the box breaks it at its content's edge: the copy has no end padding, and is narrower by as much.
-  const end = parseFloat(getComputedStyle(unbroken.text).paddingInlineEnd);
+  const endPadding = parseFloat(getComputedStyle(unbroken.text).paddingInlineEnd);
   unbroken.text.style.paddingInlineEnd = "0px";
-  unbroken.copy.style.width = `${narrower - end}px`;
+  unbroken.copy.style.width = `${narrower - endPadding}px`;
   if (unbroken.text.scrollWidth <= unbroken.text.clientWidth) {
     layer.remove();
     return null;
