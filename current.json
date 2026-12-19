@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-19T04:57:44.402Z",
+  "generatedAt": "2026-12-19T05:27:34.031Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -428,14 +428,14 @@
     },
     {
       "repo": "spoonjoy/spoonjoy-v2",
-      "state": "skipped",
+      "state": "current",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.1285",
+          "current": "v1.3.1287",
           "latest": "v1.3.1287",
-          "behind": true
+          "behind": false
         },
         {
           "file": "vendor/ouro-ui-core/pin.json",
