@@ -115,7 +115,7 @@ async function attempts(page, ids, { move = false } = {}) {
 /**
  * Runs #steady's 300 ms linear transition of --t-c once, from 0% to 14%, reading each frame the timeline's time, the value, and
  * the transition's start time, rate and state. `watched` puts the probe's watch on it. `upset` does to it, at the first frame it
- * has run 100 ms of its 300, what a probe must never do, and reads it again at once, in that frame: `slow` halves its rate, `pause` holds it three frames, `restart` and `rollback` seek it to
+ * has run 100 ms of its 300, what a probe must never do, and reads it again at once, in that frame: `slow` halves its rate, `pause` holds it until two more frames have come, `restart` and `rollback` seek it to
  * its start or 100 ms back, `stretch` makes it 600 ms long with its start and rate as they were, `cancel` cancels it. `jank`
  * holds each frame that many more milliseconds and leaves the transition alone.
  */
@@ -199,7 +199,7 @@ function broken({ events, animations, samples, endAt }) {
     if (running.some(({ r }) => r !== 1)) clauses.push("rate");
     if (running.some(({ t, v }) => !(Math.abs(v - 14 * Math.min(1, Math.max(0, (t - start) / 300))) <= 0.05))) clauses.push("pace");
   }
-  // Times are doubles: 1191.8 - 891.8000000000001 reads just under 300, so a billionth of a millisecond is allowed, no more.
+  // Times are doubles: 1191.8 - 891.8000000000001 reads just under 300, so a nanosecond (1e-6 ms) is allowed, no more.
   if (!Number.isFinite(endAt) || !Number.isFinite(start) || !(endAt - start >= 300 - 1e-6) || running.some(({ t }) => !(t - start < 300 + 1e-6))) clauses.push("end");
   return clauses;
 }
