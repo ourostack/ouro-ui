@@ -356,7 +356,11 @@ if [ "$variant" = current ]; then
   [ "${#released[@]}" -gt 0 ] || { echo "$from's registry.json lists no component"; exit 1; }
   addresses=("ourostack/ouro-ui/ouro-base#$from")
   for item in "${released[@]}"; do addresses+=("ourostack/ouro-ui/$item#$from"); done
-  add_retrying_raw_fetch "$tag_shadcn" "${addresses[@]}"
+  # Scope reuse of the tag lookup and its registry.json to this add. Every source file still comes from GitHub.
+  current_git=$(command -v git)
+  current_sha=$(git -C "$root" rev-parse "refs/tags/$from^{commit}")
+  PATH="$root/scripts/current/registry-git:$PATH" OURO_CURRENT_GIT="$current_git" OURO_CURRENT_REFS="$registry/current-refs" \
+    OURO_CURRENT_TAG="$from" OURO_CURRENT_SHA="$current_sha" add_retrying_raw_fetch "$tag_shadcn" "${addresses[@]}"
   # The install record a product keeps, as Ouro Current reads it: every file the CLI wrote, at $from.
   node "$root/scripts/current/local-update.mjs" "$app" --record "$from"
   css=$(node -e 'console.log(require("./components.json").tailwind.css)')
@@ -541,7 +545,14 @@ if [ "$variant" = upgrade ]; then
   # brings button and sheet), the v0.1.0 test setup, and a test and Vitest project of its own.
   # <base> is the layout's folder (src or app).
   v010_app() {
-    add_retrying_raw_fetch "${shadcn[2]}" "ourostack/ouro-ui/dialog#v0.1.0"
+    local upgrade_git started=$SECONDS
+    upgrade_git=$(command -v git)
+    echo "Starting $1/ v0.1.0 add"
+    if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then echo "### $1/ v0.1.0 add" >> "$GITHUB_STEP_SUMMARY"; fi
+    # Bound only the public ref lookup. A nonzero exit still selects shadcn's own fallback.
+    PATH="$root/scripts/upgrade-git:$PATH" OURO_UPGRADE_GIT="$upgrade_git" \
+      add_retrying_raw_fetch "${shadcn[2]}" "ourostack/ouro-ui/dialog#v0.1.0"
+    echo "Finished $1/ v0.1.0 add in $((SECONDS - started))s"
     cp -R "$root/test/install-fixture-tests/." .
     cp -R "$root/test/install-fixture-upgrade/." .
     if [ "$1" = app ]; then to_app_layout; fi

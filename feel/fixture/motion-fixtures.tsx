@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ComponentType } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { Menu as BaseUiMenu } from "@base-ui/react/menu";
 import { createPortal, flushSync } from "react-dom";
 import { spring, type SpringHandle } from "@/registry/ouro/lib/ouro/spring";
@@ -11,6 +11,17 @@ function StalledFrame() {
     return () => { window.requestAnimationFrame = original; };
   }, []);
   return <p>Frame never arrives</p>;
+}
+
+/** Frames stop in one motion preference only, so that pass never ends and the other one does. */
+function Stalled({ reduced }: { reduced: boolean }) {
+  useLayoutEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches !== reduced) return;
+    const original = window.requestAnimationFrame;
+    window.requestAnimationFrame = () => 0;
+    return () => { window.requestAnimationFrame = original; };
+  }, [reduced]);
+  return <button type="button" data-ouro-control="fixture">{reduced ? "Stalls with reduced motion" : "Stalls with motion on"}</button>;
 }
 
 function StalledRender() {
@@ -123,6 +134,50 @@ function ReducedTransform() {
 
 /** The sr-only pattern Tailwind and Base UI use: a 1px box that clips what it holds. */
 const visuallyHidden = { position: "absolute", width: 1, height: 1, padding: 0, margin: -1, overflow: "hidden", clipPath: "inset(50%)", whiteSpace: "nowrap", border: 0 } as const;
+
+/**
+ * A part of a component that only a key shows, as a list's Jump to latest shows once a key scrolls it: Space on Scroll shows
+ * Jump, a part of the same component, and a press of Jump hides it again. No other Jump is on the page before the key.
+ */
+function KeyShownPart() {
+  const [shown, setShown] = useState(false);
+  return (
+    <div data-ouro="keyshown" style={{ display: "flex", gap: 8 }}>
+      <button type="button" data-ouro-control="keyshown" data-ouro-part="scroll" onKeyDown={(event) => { if (event.key === " ") setShown(true); }}>Scroll</button>
+      {shown ? <button type="button" data-ouro-control="keyshown" data-ouro-part="jump" onClick={() => setShown(false)}>Jump</button> : null}
+    </div>
+  );
+}
+
+/**
+ * Jump, as in `KeyShownPart`, shown by two keys: first Space on Actions, which also opens Actions' menu over Jump (as a
+ * message's menu opens over a list's Jump to latest), then Space on Scroll, which opens nothing. The menu's items and End
+ * hide Jump again, as a scroll back to the end does, so the sweep comes back to Jump through a key; it closes no popup its
+ * own presses opened, so it reaches Jump through Scroll's key.
+ */
+function KeyShownUnderMenu() {
+  const [shown, setShown] = useState(false);
+  return (
+    <div data-ouro="keyshown" style={{ position: "relative", display: "flex", gap: 8, paddingBottom: 96 }}>
+      <BaseUiMenu.Root modal={false}>
+        <BaseUiMenu.Trigger data-ouro-control="keyshown" data-ouro-part="trigger" onKeyDown={(event) => { if (event.key === " ") setShown(true); }}>Actions</BaseUiMenu.Trigger>
+        <BaseUiMenu.Portal>
+          <BaseUiMenu.Positioner side="bottom" align="start" sideOffset={4}>
+            <BaseUiMenu.Popup className="feel-menu-popup" style={{ minWidth: 200 }}>
+              <BaseUiMenu.Item onClick={() => setShown(false)}>Rename</BaseUiMenu.Item>
+              <BaseUiMenu.Item onClick={() => setShown(false)}>Archive</BaseUiMenu.Item>
+              <BaseUiMenu.Item onClick={() => setShown(false)}>Delete</BaseUiMenu.Item>
+            </BaseUiMenu.Popup>
+          </BaseUiMenu.Positioner>
+        </BaseUiMenu.Portal>
+      </BaseUiMenu.Root>
+      {/* Its press hides Jump, as a press on a row brings a list back to its end, so its own Space shows Jump afresh. */}
+      <button type="button" data-ouro-control="keyshown" data-ouro-part="scroll" onPointerDown={() => setShown(false)} onKeyDown={(event) => { if (event.key === " ") setShown(true); }}>Scroll</button>
+      <button type="button" data-ouro-control="keyshown" data-ouro-part="end" onClick={() => setShown(false)}>End</button>
+      {shown ? <button type="button" data-ouro-control="keyshown" data-ouro-part="jump" onClick={() => setShown(false)} style={{ position: "absolute", left: 0, top: 40 }}>Jump</button> : null}
+    </div>
+  );
+}
 
 /** A skip link, hidden until it takes focus, before a control a pointer reaches. */
 function HiddenUntilFocus() {
@@ -2230,6 +2285,101 @@ function OwnedPanels() {
 }
 
 /**
+ * A stand-in for Tooltip's trigger on a control disabled with a reason, as Send is with nothing to send, that shows its
+ * tooltip a few frames after keyboard focus, as a page's first tooltip does while its popup's code loads, and hides it as
+ * focus leaves. `menu` gives it an open menu, which keeps the tooltip shut, as Tooltip does; `hop` hands focus straight on
+ * to the next button; `leave` fades the tooltip in and hands focus on to the next button once it shows; `slow` fades it in
+ * for longer than the sweep waits; `stray` adds a second element that says it is an open tooltip trigger, so the tooltip
+ * has no one owner and is named by its place, not for this trigger.
+ */
+function LateTip({ label, menu = false, hop = false, leave = false, slow = false, stray = false }: { label: string; menu?: boolean; hop?: boolean; leave?: boolean; slow?: boolean; stray?: boolean }) {
+  const [shown, setShown] = useState(false);
+  const frames = useRef(0);
+  const trigger = useRef<HTMLButtonElement>(null);
+  return (
+    <>
+      <button
+        ref={trigger}
+        type="button"
+        aria-disabled="true"
+        data-base-ui-tooltip-trigger=""
+        {...(shown ? { "data-popup-open": "" } : {})}
+        {...(menu ? { "aria-haspopup": "menu" as const, "aria-expanded": true } : {})}
+        onFocus={(event) => {
+          const element = event.currentTarget;
+          if (hop) (element.nextElementSibling as HTMLElement | null)?.focus();
+          if (!element.matches(":focus-visible") || menu) return;
+          let left = 6;
+          const step = () => {
+            if (document.activeElement !== element) return;
+            if (--left > 0) frames.current = requestAnimationFrame(step);
+            else setShown(true);
+          };
+          frames.current = requestAnimationFrame(step);
+        }}
+        onBlur={() => {
+          cancelAnimationFrame(frames.current);
+          setShown(false);
+        }}
+      >
+        {label}
+      </button>
+      {(hop || leave) && <button type="button">Landing</button>}
+      {stray && <span data-base-ui-tooltip-trigger="" data-popup-open="">Stray</span>}
+      {menu && <div role="menu"><button type="button" role="menuitem">Item</button></div>}
+      {shown && createPortal(
+        <div style={{ position: "fixed", left: 48, top: 160 }}>
+          <div
+            data-ouro="tooltip"
+            data-slot="tooltip-content"
+            tabIndex={-1}
+            style={{ padding: 8, background: "var(--popover)" }}
+            ref={(tip) => {
+              if (tip && slow) tip.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 4000 });
+              if (!tip || !leave) return;
+              tip.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300 });
+              requestAnimationFrame(() => requestAnimationFrame(() => (trigger.current?.nextElementSibling as HTMLElement | null)?.focus()));
+            }}
+          >
+            {`${label} tip`}
+          </div>
+        </div>,
+        document.body,
+      )}
+    </>
+  );
+}
+
+// How many times FocusTipChanged has mounted, so each fresh render's trigger says something else.
+let changedMounts = 0;
+/**
+ * A held-off trigger after First that says something else on each fresh render, and a button First's Enter puts between
+ * them, so the Tab that showed its tooltip lands elsewhere on the page as it stands: its tooltip is reached again only on a
+ * fresh render, where the trigger is another, and the exercise says so rather than visiting that one in its place.
+ */
+function FocusTipChanged() {
+  const [mount] = useState(() => ++changedMounts);
+  const [between, setBetween] = useState(false);
+  return (
+    <div style={{ display: "flex", gap: 16, padding: 48 }}>
+      <button type="button" onKeyDown={(event) => event.key === "Enter" && setBetween(true)}>First</button>
+      {between && <button type="button">Between</button>}
+      <Tooltip content="Write a message first"><button type="button" aria-disabled="true" aria-label={`Send, take ${mount}`}>Send</button></Tooltip>
+    </div>
+  );
+}
+
+/** A button before a tooltip's trigger, whose Tab lands on it: the trigger's tooltip is the trigger's, not this key's. */
+function FocusTip({ children }: { children: ReactNode }) {
+  return (
+    <div style={{ display: "flex", gap: 16, padding: 48 }}>
+      <button type="button">First</button>
+      {children}
+    </div>
+  );
+}
+
+/**
  * Two stacked triggers whose popups are portalled over the row below, as stacked ModelPickers' effort lists sit over the
  * picker underneath them (#6449). Pressing the first popup's list once leaves it open and pressing it a second time closes
  * it, leaving the second trigger directly under the pointer: without stopping after the second press removes its control,
@@ -2495,6 +2645,9 @@ function LeavesPage() {
 export const fixtures: Record<string, ComponentType> = {
   "feel-timeout-fixture/StalledFrame": StalledFrame,
   "feel-timeout-fixture/StalledRender": StalledRender,
+  "feel-timeout-fixture/StalledReduced": () => <Stalled reduced />,
+  "feel-timeout-fixture/StalledNormal": () => <Stalled reduced={false} />,
+  "feel-timeout-fixture/Calm": () => <p>Nothing stalls</p>,
   "feel-fixture/Width": () => <Motion property="width" />,
   "feel-fixture/Opacity": () => <Motion property="opacity" />,
   "feel-fixture/CustomProperty": CustomProperty,
@@ -2506,6 +2659,8 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-fixture/SettleSpring": () => <Settle jump={false} />,
   "feel-fixture/SettleJump": () => <Settle jump />,
   "feel-reach-fixture/HiddenUntilFocus": HiddenUntilFocus,
+  "feel-reach-fixture/KeyShownPart": KeyShownPart,
+  "feel-reach-fixture/KeyShownUnderMenu": KeyShownUnderMenu,
   "feel-reach-fixture/TypedReveal": TypedReveal,
   "feel-reach-fixture/TypedElsewhere": TypedElsewhere,
   "feel-reach-fixture/Covered": Covered,
@@ -2571,6 +2726,21 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/CoveredOnce": CoveredOnce,
   "feel-reach-fixture/ScrollerWithViewer": ScrollerWithViewer,
   "feel-reach-fixture/KeyOpensViewer": KeyOpensViewer,
+  "feel-reach-fixture/FocusTipLate": () => <FocusTip><LateTip label="Second" /></FocusTip>,
+  "feel-reach-fixture/FocusTipDisabled": () => <FocusTip><Tooltip content="Write a message first"><button type="button" aria-disabled="true">Send</button></Tooltip></FocusTip>,
+  "feel-reach-fixture/FocusTipSuppressed": () => <FocusTip><LateTip label="More" menu /></FocusTip>,
+  "feel-reach-fixture/FocusTipHop": () => <FocusTip><LateTip label="Hop" hop /></FocusTip>,
+  "feel-reach-fixture/FocusTipLeaves": () => <FocusTip><LateTip label="Leaves" leave /></FocusTip>,
+  "feel-reach-fixture/FocusTipSlow": () => <FocusTip><LateTip label="Slow" slow /></FocusTip>,
+  "feel-reach-fixture/FocusTipStray": () => <FocusTip><LateTip label="Stray" stray /></FocusTip>,
+  "feel-reach-fixture/FocusTipTwo": () => (
+    <FocusTip>
+      <Tooltip content="Write a message first"><button type="button" aria-disabled="true">Send</button></Tooltip>
+      <button type="button">Second</button>
+      <Tooltip content="Nothing to attach yet"><button type="button" aria-disabled="true">Attach</button></Tooltip>
+    </FocusTip>
+  ),
+  "feel-reach-fixture/FocusTipChanged": FocusTipChanged,
   "feel-reach-fixture/GrowsAbove": GrowsAbove,
   "feel-reach-fixture/GrowsIn": GrowsIn,
   "feel-reach-fixture/StealsFocus": StealsFocus,

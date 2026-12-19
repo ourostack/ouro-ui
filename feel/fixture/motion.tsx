@@ -3,9 +3,11 @@ import type { ComponentType } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import "../../app.css";
+import { lastInput } from "@/registry/ouro/lib/ouro/last-input";
 import { OuroProvider } from "@/registry/ouro/lib/ouro/ouro-provider";
 import type { RunResult } from "../probe/probe";
 import { fixtures } from "./motion-fixtures";
+import { holdableSetInterval } from "./timers";
 
 setProjectAnnotations([]);
 const modules = import.meta.glob<Parameters<typeof composeStories>[0]>("../../registry/**/*.stories.tsx", { eager: true });
@@ -36,11 +38,11 @@ const frame = () => new Promise<number>((done) => requestAnimationFrame(done));
 // A story that declares `ouroCheck.holdIntervals` moves on an interval for as long as it shows (RouteProgress's trickle).
 // Its intervals run while the sweep interacts, and are held once it waits for the story to rest, as Ouro check holds them.
 let holding = false;
-const setIntervalNative = window.setInterval.bind(window);
-window.setInterval = ((handler: TimerHandler, timeout?: number, ...args: unknown[]) =>
-  setIntervalNative(() => {
-    if (!holding && typeof handler === "function") handler(...args);
-  }, timeout)) as typeof window.setInterval;
+// The story's own timers, so a change a story timed itself that lands as the sweep hovers is not put down to the hover; the
+// sweep's own waits keep the timer taken before.
+const setTimeoutNative = window.setTimeout.bind(window);
+window.ouroFeel?.watchTimers();
+window.setInterval = holdableSetInterval(window.setInterval.bind(window), () => holding) as typeof window.setInterval;
 const selector = "[data-ouro-control], button, a[href], summary, input:not([type=hidden]), select, textarea, [contenteditable=true], [tabindex], [role=button], [role=link], [role=checkbox], [role=radio], [role=switch], [role=tab], [role=menuitem], [role=menuitemcheckbox], [role=menuitemradio], [role=option], [role=slider], [role=spinbutton], [role=combobox], [role=separator], [role=treeitem], [role=scrollbar], [role=textbox], [role=searchbox], [data-feel-drag]";
 
 /** The body's children that hold a control a person can operate now, read once per task. */
@@ -148,16 +150,28 @@ function ownersById(): Map<string, Element> {
 }
 
 /**
+ * Whether an element is held off with a reason: `aria-disabled`, in the page, with a box, drawn and in no popup on its way
+ * out, as a composer's Send is with nothing to send. It takes keyboard focus and shows its tooltip, but the sweep does not
+ * exercise it.
+ */
+function heldOff(element: Element): boolean {
+  if (element.getAttribute("aria-disabled") !== "true" || !element.isConnected) return false;
+  const rect = element.getBoundingClientRect();
+  const style = getComputedStyle(element);
+  return rect.width > 0 && rect.height > 0 && !element.closest("[inert], [aria-hidden=true], [data-ending-style]") && style.visibility !== "hidden" && style.display !== "none" && element.checkVisibility();
+}
+
+/**
  * The control that owns a panel: one whose `aria-controls` names the panel, or the control the panel's
  * `aria-labelledby` names (its trigger). A menu, a tab's panel or a navigation menu's popup is drawn in a spot another
  * trigger's panel may use too, so the controls in it are named by its owner rather than by that spot.
  */
 function ownerOf(node: Element): Element | undefined {
-  // A tooltip in the body is its open trigger's: tooltips different triggers draw in the same spot are told apart.
+  // A tooltip in the body is its open trigger's, one held off with a reason too: tooltips different triggers draw in the same spot are told apart.
   if (node.parentElement === document.body && node.querySelector('[data-ouro="tooltip"]')) {
     const open = [...document.querySelectorAll("[data-base-ui-tooltip-trigger][data-popup-open]")].filter((trigger) => !node.contains(trigger));
     const [only] = open;
-    if (open.length === 1 && only && only.matches(selector) && operable(only)) return only;
+    if (open.length === 1 && only && only.matches(selector) && (operable(only) || heldOff(only))) return only;
   }
   const byControls = node.id ? ownersById().get(node.id) : undefined;
   if (byControls && !node.contains(byControls)) return byControls;
@@ -692,7 +706,7 @@ async function render(name: string): Promise<string | undefined> {
   try {
     // A play function that never finishes is reported, rather than holding the story to its timeout.
     const deadline = story.playDeadlineMs ?? PLAY_DEADLINE_MS;
-    const late = new Promise<"late">((resolve) => setTimeout(() => resolve("late"), deadline));
+    const late = new Promise<"late">((resolve) => setTimeoutNative(() => resolve("late"), deadline));
     if (await Promise.race([story.play({ canvasElement: host }), late]) === "late") return `the play function did not finish in ${deadline / 1000} s`;
   } catch (error) {
     return String(error);
@@ -705,7 +719,7 @@ async function render(name: string): Promise<string | undefined> {
 async function settleRunning(): Promise<boolean> {
   const moving = document.getAnimations().filter((animation) => animation.effect?.getComputedTiming().iterations !== Infinity && animation.playState === "running");
   if (moving.length === 0) return false;
-  await Promise.race([Promise.all(moving.map((animation) => animation.finished.catch(() => {}))), new Promise((done) => setTimeout(done, 1500))]);
+  await Promise.race([Promise.all(moving.map((animation) => animation.finished.catch(() => {}))), new Promise((done) => setTimeoutNative(done, 1500))]);
   return true;
 }
 
@@ -963,8 +977,78 @@ function storyPopupOver(element: Element): Element | null {
   return layer && !layer.contains(element) && storyPopups.has(layer) ? layer : null;
 }
 
+/** A short hash of a string, to tell one control from another under the same name. */
+function hashOf(text: string): string {
+  let hash = 0x811c9dc5;
+  for (const char of text) hash = Math.imul(hash ^ char.charCodeAt(0), 0x01000193);
+  return (hash >>> 0).toString(36);
+}
+/** What a tooltip's trigger says, but not whether its tooltip is open, so the same trigger is known again shut. */
+const triggerLook = (element: Element) => hashOf(`${element.textContent?.trim() ?? ""}\0${element.getAttribute("aria-label") ?? ""}\0${element.getAttribute("aria-disabled") ?? ""}`);
+/**
+ * The element keyboard focus is on, when it is a tooltip's trigger that is held off with a reason (`aria-disabled`, as Send
+ * is with nothing to send, which the sweep does not exercise) and focus shows its tooltip: focus the page draws as keyboard
+ * focus (`:focus-visible`), with its own menu or popover shut and the last input not a touch, as Tooltip opens on focus.
+ * A trigger the sweep exercises shows its tooltip to the sweep's resting pointer instead.
+ */
+function tipFocused(): HTMLElement | undefined {
+  const element = document.activeElement;
+  if (!(element instanceof HTMLElement) || !element.hasAttribute("data-base-ui-tooltip-trigger") || !heldOff(element) || !element.matches(":focus-visible")) return undefined;
+  const haspopup = element.getAttribute("aria-haspopup");
+  if (element.getAttribute("aria-expanded") === "true" && haspopup !== null && haspopup !== "false") return undefined;
+  return lastInput() === "touch" ? undefined : element;
+}
+const openTips = () => [...document.querySelectorAll('div[data-ouro="tooltip"][data-slot="tooltip-content"]')].filter((tip) => operable(tip));
+/** The open tooltip of `trigger` while keyboard focus holds it: the one tooltip showing, while the trigger says it is open. */
+const liveTip = (trigger: HTMLElement) => {
+  const tips = document.activeElement === trigger && trigger.hasAttribute("data-popup-open") ? openTips() : [];
+  return tips.length === 1 ? tips[0] : undefined;
+};
+/**
+ * Waits, until one deadline `REST_MS` away and only while focus stays on it, for the tooltip the focused trigger opens and
+ * for its arrival to end: a page's first tooltip loads its popup's code before it can show (Tooltip's lazy popup). The
+ * tooltip is the trigger's while the trigger says it is open, it is the one tooltip showing, and its name says it is that
+ * trigger's; otherwise why not.
+ */
+async function tipShown(trigger: HTMLElement): Promise<{ tip: Element } | { why: string; seen?: Element; missed: boolean }> {
+  const deadline = performance.now() + REST_MS;
+  let tip = liveTip(trigger);
+  while (!tip && document.activeElement === trigger && performance.now() < deadline) {
+    await frame();
+    tip = liveTip(trigger);
+  }
+  const arriving = (element: Element) => element.getAnimations({ subtree: true }).some((animation) => animation.playState === "running");
+  while (tip && arriving(tip) && performance.now() < deadline) {
+    await frame();
+    tip = liveTip(trigger);
+  }
+  if (tip && liveTip(trigger) === tip && tip.isConnected && !arriving(tip)) {
+    return describe(tip).startsWith(`${describe(trigger)}⇢`) ? { tip } : { why: `its tooltip ${describe(tip)} is not named for it`, seen: tip, missed: true };
+  }
+  // Focus the story moves on as the tooltip comes takes the tooltip with it, as it would a person's; a tooltip that keeps
+  // focus and is not settled by the deadline is one the sweep missed.
+  if (document.activeElement !== trigger) return { why: "focus left it before its tooltip settled", ...(tip ? { seen: tip } : {}), missed: false };
+  return tip ? { why: `its tooltip ${describe(tip)} was still arriving after ${REST_MS / 1000} s`, seen: tip, missed: true } : { why: `its tooltip did not show within ${REST_MS / 1000} s`, missed: true };
+}
+
 const calls = {
   info: () => ({ stories: [...stories.keys()] }),
+  /**
+   * The tooltip a Tab's keyboard focus showed on the held-off trigger it landed on, with that trigger, or why it shows none;
+   * nothing when focus landed on no such trigger.
+   */
+  async focusTip(): Promise<{ trigger: string; look: string; tip?: string; why?: string; seen?: string; missed?: boolean } | undefined> {
+    const trigger = tipFocused();
+    if (!trigger) return undefined;
+    const shown = await tipShown(trigger);
+    return { trigger: describe(trigger), look: triggerLook(trigger), ...("tip" in shown ? { tip: describe(shown.tip) } : { why: shown.why, missed: shown.missed, ...(shown.seen ? { seen: describe(shown.seen) } : {}) }) };
+  },
+  /** Whether `tip` shows now as `trigger`'s, the same one (`look`), with keyboard focus on it. */
+  tipStill(trigger: string, look: string, tip: string): boolean {
+    const element = tipFocused();
+    const shown = element && liveTip(element);
+    return !!element && !!shown && describe(element) === trigger && triggerLook(element) === look && describe(shown) === tip;
+  },
   async prepare(name: string) {
     const playError = await mount(name);
     const feel = window.ouroFeel;
