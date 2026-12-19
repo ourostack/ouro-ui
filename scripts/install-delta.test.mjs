@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { URL } from "node:url";
+import { fileURLToPath, URL } from "node:url";
 import test from "node:test";
 import { appPath, closure, manifestOf, plan, pruneItems, readItems, refreshableBase, refreshBaseStylesheet, refreshRefusal, removeStale } from "./install-delta.mjs";
 import { scratchDir } from "./scratch.mjs";
@@ -277,4 +278,29 @@ test("a delta adds each item depending only on the items it adds again, so shadc
   const built = JSON.parse(readFileSync(join(dir, "dialog-tests.json"), "utf8"));
   assert.deepEqual({ ...read("dialog-tests"), registryDependencies: built.registryDependencies }, built);
   assert.equal(readItems(out)["dialog-tests"].hash, readItems(dir)["dialog-tests"].hash);
+});
+
+test("the install test adds a full shadcn add in two parts and anything else in four, never more parts than items, and assigns every item once", () => {
+  const script = readFileSync(new URL("./install-test.sh", import.meta.url), "utf8");
+  const fn = script.slice(script.indexOf("add_part_count() {"), script.indexOf("add_parts=$(add_part_count)"));
+  const items = Array.from({ length: 244 }, (_, index) => `item-${index}`);
+  const dir = scratchDir("add-parts-");
+  for (const item of items) writeFileSync(join(dir, `${item}.json`), JSON.stringify({ files: [{}, {}] }));
+  const parts = (variant, deltaMode, count) => {
+    const list = items.slice(0, count);
+    const out = execFileSync("bash", ["-c", `${fn}\nvariant=${variant} delta_mode=${deltaMode}\ntest_items=(${list.join(" ")})\nadd_part_count`], { encoding: "utf8" });
+    return Number(out.trim());
+  };
+  assert.equal(parts("shadcn", "full", 244), 2);
+  assert.equal(parts("shadcn", "incremental", 244), 4);
+  assert.equal(parts("shadcn", "incremental", 3), 3);
+  assert.equal(parts("shadcn", "full", 1), 1);
+  assert.equal(parts("ouro", "full", 244), 4);
+  assert.equal(parts("shadcn", "full", 0), 0);
+  const assigned = [];
+  for (let part = 0; part < 2; part += 1) {
+    const out = execFileSync("node", [fileURLToPath(new URL("./split-items.mjs", import.meta.url)), dir, "2", String(part)], { encoding: "utf8", input: items.join("\n") });
+    assigned.push(...out.split("\n").filter(Boolean));
+  }
+  assert.deepEqual(assigned.sort(), [...items].sort());
 });

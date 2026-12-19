@@ -768,7 +768,7 @@ if [ -z "${OURO_REUSE_APP:-}" ] && [ -z "${OURO_CHECK_ONLY:-}" ]; then
 echo "::group::The testing setup and ouro-tests"
 cp -R "$root/test/install-fixture-tests/." "$app/"
 # The CLI writes the ~640 files one at a time in one process, about three minutes on a runner, so the
-# items ouro-tests lists are added by four processes at once; the checks below judge the whole result,
+# items ouro-tests lists are added by two or four processes at once (add_part_count); the checks below judge the whole result,
 # package.json's tools included.
 mapfile -t test_items < <(node -e 'for (const item of require(process.argv[1]).registryDependencies) console.log(item)' "$registry/r/ouro-tests.json")
 # Each add installs its devDependencies with npm, and npm installs running at once in one app race on
@@ -814,8 +814,16 @@ OURO_SERIAL_NPM_HELD=1 "\$real_npm" "\$@" || status=\$?
 exit "\$status"
 EOF
 chmod +x "$registry/serial-npm/npm"
-add_parts=4
-[ "${#test_items[@]}" -ge "$add_parts" ] || add_parts=${#test_items[@]}
+# A full add of the shadcn variant runs in two processes: on a 4-core runner two finished the 244 items in about 297 s and four in
+# about 386 s, with the same files, because each part also reads the files of the items it shares with the others. An incremental
+# add, which has few items, and every other variant keep four. A part holds at least one item.
+add_part_count() {
+  local parts=4
+  [ "$variant" != shadcn ] || [ "$delta_mode" != full ] || parts=2
+  [ "${#test_items[@]}" -ge "$parts" ] || parts=${#test_items[@]}
+  echo "$parts"
+}
+add_parts=$(add_part_count)
 add_pids=()
 for part in $(seq 0 $((add_parts - 1))); do
   mapfile -t part_items < <(printf '%s\n' "${test_items[@]}" | node "$root/scripts/split-items.mjs" "$registry/r" "$add_parts" "$part")
