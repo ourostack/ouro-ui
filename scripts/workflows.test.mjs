@@ -2098,7 +2098,13 @@ const matrixValues = (block, key) =>
 
 /** Every name a job's checks report: its name with each combination of its matrix, less the excluded ones. */
 function checkNames(block, id) {
-  const name = block.match(/^ {4}name: (.+)$/m)?.[1] ?? id;
+  let name = block.match(/^ {4}name: (.+)$/m)?.[1] ?? id;
+  // Actions appends the matrix tuple to a static name, even for a single combination (run 50513215327).
+  const matrix = block.match(/^ {6}matrix:\n((?: {8}.*\n)+)/m)?.[1];
+  if (matrix && !name.includes("${{")) {
+    const fields = [...matrix.matchAll(/^ {8}(\w+): /gm)].map(([, key]) => `\${{ matrix.${key} }}`);
+    name += ` (${fields.join(", ")})`;
+  }
   const keys = [...name.matchAll(/\$\{\{ matrix\.(\w+) \}\}/g)].map((match) => match[1]);
   let combinations = [{}];
   for (const key of keys) combinations = combinations.flatMap((combination) => (matrixValues(block, key) ?? []).map((value) => ({ ...combination, [key]: value })));
@@ -2821,14 +2827,28 @@ test("every job that gathers the run's artifacts by prefix reads them through th
   assert.match(jobs["ci-budget"].match(/sparse-checkout: \|\n(?: {12}.*\n)+/)[0], /scripts\/download-newest-artifacts\.mjs/, "ci-budget's sparse checkout holds the helper");
 });
 
+test("the budget rejects the extra matrix suffix Actions gave a static install prep name", async () => {
+  const { criticalPath, jobGraph } = await import("./ci-budget.mjs");
+  const graph = jobGraph(readFileSync(join(dir, "ci.yml"), "utf8"));
+  const prep = ciJobs()["install-prep"].replace(/^ {4}name: .+$/m, "    name: install prep (shadcn, nova)");
+  const [name] = checkNames(prep, "install-prep");
+  assert.equal(name, "install prep (shadcn, nova) (shadcn, nova)");
+  assert.deepEqual(criticalPath([{ name, conclusion: "success" }], graph).unmatched, [name]);
+});
+
 test("each install check waits only for its own prepared app, and the gate waits for all checks and shards", async () => {
-  const { jobGraph } = await import("./ci-budget.mjs");
+  const { criticalPath, jobGraph } = await import("./ci-budget.mjs");
   const graph = jobGraph(readFileSync(join(dir, "ci.yml"), "utf8"));
   const jobs = ciJobs();
+  const skipped = graph.filter(({ id }) => installPreps.includes(id) || installChecks.includes(id)).map(({ template }) => ({ name: template, conclusion: "skipped" }));
+  const path = criticalPath(skipped, graph);
+  assert.deepEqual(path.unmatched, []);
+  assert.equal(path.seconds, 0);
   const owner = (name, app) => {
     const matches = graph.filter((job) => job.pattern.test(name));
     assert.equal(matches.length, 1, name);
     const [job] = matches;
+    assert.ok(checkNames(jobs[job.id], job.id).includes(name), `${job.id} must report ${name}`);
     // A skipped matrix reports its unexpanded name. It must still identify just one job.
     assert.deepEqual(graph.filter((candidate) => candidate.template === job.template).map((candidate) => candidate.id), [job.id]);
     const [variant, preset] = app.split(", ");

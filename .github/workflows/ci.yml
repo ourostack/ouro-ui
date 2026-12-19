@@ -3775,7 +3775,8 @@ jobs:
       matrix:
         variant: [shadcn]
         preset: [nova]
-    name: install prep (shadcn, nova)
+    # Actions appends the matrix values to a static name. Keep the three templates distinct for skipped jobs too.
+    name: install prep (${{ matrix.variant }}, ${{ matrix.preset }})
     env: &install-env
       OURO_PRESET: ${{ matrix.preset }}
       OURO_APP: /tmp/ouro-app
@@ -3983,7 +3984,7 @@ jobs:
       matrix:
         variant: [shadcn]
         preset: [vega]
-    name: install prep (shadcn, vega)
+    name: install prep (${{ matrix.variant }}, vega)
     env: *install-env
     steps: *install-prep-steps
   install-prep-ouro:
@@ -3997,7 +3998,7 @@ jobs:
       matrix:
         variant: [ouro]
         preset: [nova]
-    name: install prep (ouro, nova)
+    name: install prep (ouro, ${{ matrix.preset }})
     env: *install-env
     steps: *install-prep-steps
   install-shard:
