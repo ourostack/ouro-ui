@@ -150,6 +150,35 @@ function KeyShownPart() {
 }
 
 /**
+ * A menu whose items lock its trigger until the story renders afresh, so the sweep reaches its items again only through a
+ * fresh render. With `above`, a line its own Dismiss takes away sits above the trigger, as an Agent Change receipt sits
+ * above its settings; without it the line sits below, where taking it away moves nothing.
+ */
+function OwnerMoves({ above }: { above: boolean }) {
+  const [line, setLine] = useState(true);
+  const [locked, setLocked] = useState(false);
+  const receipt = line ? <div><button type="button" data-ouro-control="ownermoves" data-ouro-part="dismiss" onClick={() => setLine(false)}>Dismiss</button></div> : null;
+  return (
+    <div data-ouro="ownermoves" style={{ display: "grid", gap: 8, paddingBottom: 160 }}>
+      {above ? receipt : null}
+      <div>
+        <BaseUiMenu.Root modal={false}>
+          <BaseUiMenu.Trigger data-ouro-control="ownermoves" data-ouro-part="trigger" disabled={locked}>Size</BaseUiMenu.Trigger>
+          <BaseUiMenu.Portal>
+            <BaseUiMenu.Positioner side="bottom" align="start" sideOffset={4}>
+              <BaseUiMenu.Popup className="feel-menu-popup" style={{ minWidth: 200 }}>
+                {["Small", "Medium", "Large"].map((size) => <BaseUiMenu.Item key={size} data-ouro-control="ownermoves" data-ouro-part="item" onClick={() => setLocked(true)}>{size}</BaseUiMenu.Item>)}
+              </BaseUiMenu.Popup>
+            </BaseUiMenu.Positioner>
+          </BaseUiMenu.Portal>
+        </BaseUiMenu.Root>
+      </div>
+      {above ? null : receipt}
+    </div>
+  );
+}
+
+/**
  * Jump, as in `KeyShownPart`, shown by two keys: first Space on Actions, which also opens Actions' menu over Jump (as a
  * message's menu opens over a list's Jump to latest), then Space on Scroll, which opens nothing. The menu's items and End
  * hide Jump again, as a scroll back to the end does, so the sweep comes back to Jump through a key; it closes no popup its
@@ -2661,6 +2690,8 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/HiddenUntilFocus": HiddenUntilFocus,
   "feel-reach-fixture/KeyShownPart": KeyShownPart,
   "feel-reach-fixture/KeyShownUnderMenu": KeyShownUnderMenu,
+  "feel-reach-fixture/OwnerMovesAbove": () => <OwnerMoves above />,
+  "feel-reach-fixture/OwnerMovesBelow": () => <OwnerMoves above={false} />,
   "feel-reach-fixture/TypedReveal": TypedReveal,
   "feel-reach-fixture/TypedElsewhere": TypedElsewhere,
   "feel-reach-fixture/Covered": Covered,

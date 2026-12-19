@@ -424,3 +424,23 @@ test("the motion sweep visits every control of a story's first look after its pr
   const latest = Object.entries(attempt.controls).find(([name]) => name.includes("[fixture:latest]"));
   assert.ok(latest && latest[1].hover >= 1 && latest[1].click >= 1, `${JSON.stringify(attempt.incomplete)}\n${output}`);
 });
+
+test("the motion sweep reaches a menu's items after a fresh render when a press before moved the menu's trigger", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["OwnerMovesAbove", "OwnerMovesBelow"]);
+  for (const story of ["OwnerMovesAbove", "OwnerMovesBelow"]) {
+    for (const motion of ["normal", "reduced"]) {
+      const page = attempt(story, "exercise", motion);
+      const items = Object.entries(page.controls).filter(([name]) => name.includes("[ownermoves:item]"));
+      console.log(`OWNERMOVES ${story} ${motion} ${JSON.stringify({ actions: page.actions, items, controls: Object.keys(page.controls), incomplete: page.incomplete, skipped: page.skipped })}`);
+    }
+  }
+  for (const story of ["OwnerMovesAbove", "OwnerMovesBelow"]) {
+    for (const motion of ["normal", "reduced"]) {
+      const page = attempt(story, "exercise", motion);
+      const items = Object.entries(page.controls).filter(([name]) => name.includes("[ownermoves:item]"));
+      assert.equal(items.length, 3, `${story} ${motion}: ${JSON.stringify(page.controls)}`);
+      assert.ok(items.every(([, counts]) => counts.click >= 1 && counts.Enter >= 1 && counts.Space >= 1), `${story} ${motion}: ${JSON.stringify(items)}`);
+      assert.ok(!page.incomplete.some((entry) => entry.includes("[ownermoves:item]")), `${story} ${motion}: ${JSON.stringify(page.incomplete)}`);
+    }
+  }
+});
