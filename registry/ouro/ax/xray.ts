@@ -1905,7 +1905,7 @@ const checksLine = (r: Report) => {
   if (!c.skipped) return `Checks: ${c.ran} of ${c.total} ran (${c.percent}%); ${tally}.`;
   return `Partial coverage. Checks: ${c.ran} of ${c.total} ran (${c.percent}%); ${tally}.${c.ran ? "" : " No score."}`;
 };
-const claimCount = (c: ClaimSummary) => (c.pass + c.fail ? `${c.pass} of ${c.pass + c.fail}${c.skip ? `, ${c.skip} skipped` : ""}` : c.skip ? `none ran, ${c.skip} skipped` : "none ran");
+const claimCount = (c: ClaimSummary) => (c.pass + c.fail ? `${c.pass} of ${c.pass + c.fail}${c.skip ? `, ${c.skip} skipped` : ""}` : `none ran, ${c.skip} skipped`);
 const safetyLine = (r: Report) => `Calls to what other people see: ${r.safety.ok ? "allowed, the target is a proven mock" : "not made"} (${r.safety.checks.map((c) => `${c.name}: ${c.ok ? "yes" : "no"}`).join(", ")}).`;
 const effectsLine = (r: Report) => (r.effects.length ? `Effects the X-ray caused: ${r.effects.map((e) => `${e.surface}: ${e.note}`).join("; ")}.` : "Effects the X-ray caused: none recorded.");
 
