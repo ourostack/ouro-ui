@@ -298,7 +298,7 @@ describe("ReactionBar", () => {
 
   it("wraps each reaction count in a cap-height-trimmed span so numerals center vertically", async () => {
     const { host } = await render(<ReactionBar reactions={reactions} onReact={() => {}} />);
-    const counts = host.querySelectorAll('[data-slot="reaction-count"]');
+    const counts = host.querySelectorAll('[data-slot="reaction-bar-count"]');
     expect(counts.length).toBe(reactions.length);
     for (const count of counts) {
       expect(count.className).toContain("[text-box:trim-both_cap_alphabetic]");
