@@ -1,0 +1,46 @@
+name: Probe 6833 translation
+# One diagnostic batch for #6833: fixtures only, in Chromium and WebKit. It compares the unchanged layout sampler's verdicts with a computed-translation observation off and on, and checks the observation against known signed geometry. It changes no rule, threshold or gate; every step ends green and the evidence is in the step summary and the artifact. It runs on a push to its own branch and is never retried.
+on:
+  push:
+    branches: [probe/queuedock-6833-translation]
+permissions:
+  contents: read
+  packages: read
+concurrency:
+  group: probe-6833-translation
+  cancel-in-progress: false
+jobs:
+  probe:
+    name: Probe 6833 translation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    continue-on-error: true
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: ""
+      - run: pnpm i --frozen-lockfile
+      - name: Translation witness fixtures, both engines
+        continue-on-error: true
+        timeout-minutes: 10
+        run: node scripts/probe-6833-translation.mjs
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: probe-6833-translation
+          path: .tmp/probe6833t
+          include-hidden-files: true
+          if-no-files-found: warn
