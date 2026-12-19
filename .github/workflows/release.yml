@@ -182,7 +182,8 @@ jobs:
               IFS=$'\t' read -r install_job install_conclusion install_failed <<<"$install"
               [ "$install_conclusion" = failure ] && [ "$install_failed" = 'Run scripts/install-test.sh github "$RUNNER_TEMP/app"' ] ||
                 not_it "in attempt $attempt it ended '$install_conclusion' with the failed steps '$install_failed', not in its install alone"
-              gh api "repos/$GITHUB_REPOSITORY/actions/jobs/$install_job/logs" > "$RUNNER_TEMP/install-github.log" || not_it "its log could not be read"
+              # A job log holds terminal escape sequences, which gh writes to a file only when asked (run 50541139486).
+              gh api "repos/$GITHUB_REPOSITORY/actions/jobs/$install_job/logs" --allow-escape-sequences > "$RUNNER_TEMP/install-github.log" || not_it "its log could not be read"
               problems=$(node scripts/release-proof.mjs diagnostic "$RUNNER_TEMP/install-github.log" .github/release-pin-incompatibility.json "$pinned" 2>&1) ||
                 not_it "its log does not show it: $(tr '\n' ' ' <<<"$problems")"
               PINNED_RED=$pinned PINNED_RUN=$own
@@ -852,7 +853,10 @@ jobs:
           git fetch --quiet --no-tags --depth=1 origin "$MAIN_SHA"
           git fetch --quiet --no-tags --depth=1 origin main
           main=$(git rev-parse FETCH_HEAD)
-          git cat-file -e "$MAIN_SHA^{commit}" && git cat-file -e "$main^{commit}" || { echo "::error::Could not read $MAIN_SHA and main, so Release auto is not started."; exit 1; }
+          if ! { git cat-file -e "$MAIN_SHA^{commit}" && git cat-file -e "$main^{commit}"; }; then
+            echo "::error::Could not read $MAIN_SHA and main, so Release auto is not started."
+            exit 1
+          fi
           moved=
           [ "$(git rev-parse "$MAIN_SHA:.github/workflows")" = "$(git rev-parse "$main:.github/workflows")" ] || moved="its workflows"
           if [ -n "${PIN:-}" ]; then

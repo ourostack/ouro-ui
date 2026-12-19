@@ -176,16 +176,16 @@ jobs:
           # (#6855, #6661). Only none, or one the maintainer opened from this repository's branch and not in the merge
           # queue, lets it go on. Any other pin (a bot's, a queued one, more than one) is held: this run pushes, edits,
           # closes, deletes and arms nothing. An answer it cannot read stops it.
-          pins=$(gh api graphql -f query="$PINS_QUERY" -f o="${GITHUB_REPOSITORY%/*}" -f r="${GITHUB_REPOSITORY#*/}" -f branch="$BRANCH") &&
-            owner=$(jq -er --arg repo "$GITHUB_REPOSITORY" --arg branch "$BRANCH" '
+          unread() { echo "::error::Could not read who owns the pull requests on $BRANCH, so the docs pin changes nothing."; exit 1; }
+          pins=$(gh api graphql -f query="$PINS_QUERY" -f o="${GITHUB_REPOSITORY%/*}" -f r="${GITHUB_REPOSITORY#*/}" -f branch="$BRANCH") || unread
+          owner=$(jq -er --arg repo "$GITHUB_REPOSITORY" --arg branch "$BRANCH" '
               if .errors then error("GitHub answered with errors") else .data.repository.pullRequests end |
               if (.totalCount | type) != "number" or (.nodes | type) != "array" or (.nodes | length) != ([.totalCount, 2] | min) then error("no whole pull request list")
               elif .totalCount == 0 and .nodes == [] then "empty"
               elif .totalCount == 1 and (.nodes | length) == 1 and (.nodes[0] |
                 .author.login == "arimendelow" and .headRepository.nameWithOwner == $repo and .headRefName == $branch and
                 .baseRefName == "main" and .isInMergeQueue == false) then "maintainer"
-              else "#" + ([.nodes[].number | tostring] | join(", #")) end' <<<"$pins") ||
-            { echo "::error::Could not read who owns the pull requests on $BRANCH, so the docs pin changes nothing."; exit 1; }
+              else "#" + ([.nodes[].number | tostring] | join(", #")) end' <<<"$pins") || unread
           # No pull request is not yet no branch: a branch left with none (merged pins delete theirs) is no one's to
           # push over or delete, so it is held too.
           if [ "$owner" = empty ]; then

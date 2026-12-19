@@ -283,7 +283,9 @@ case "$*" in
   *"/actions/runs/7/jobs?"*) printf 'install-github\\t%s\\n' "$(cat "${join(bin, "conclusion")}")" ;;
   *"/actions/runs/7/attempts/"*) cat "${join(bin, "install")}" ;;
   *"/actions/runs/7 "*) [ "${a.run}" != fail ] && printf '%s\\n' "$(cat "${join(bin, "run")}")" ;;
-  *"/actions/jobs/99/logs"*) cat "${join(bin, "log")}" ;;
+  # As gh does, a job log, which holds terminal escape sequences, is written to a file only when asked to.
+  *"/actions/jobs/99/logs --allow-escape-sequences"*) cat "${join(bin, "log")}" ;;
+  *"/actions/jobs/99/logs"*) echo "the response contains terminal escape sequences; pass --allow-escape-sequences to output it anyway" >&2; exit 1 ;;
   *) exit 64 ;;
 esac
 `,
