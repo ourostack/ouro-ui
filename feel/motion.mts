@@ -14,7 +14,7 @@ import { buildAll, work } from "./engines.mts";
 import { serveWithProbe, type ProbeService } from "./service.mts";
 import { motionWorkers } from "./motion-workers.mts";
 import { layoutAllowances } from "./layout-allowed.mts";
-import { notApplicable, sweptModes, type MotionMode } from "./motion-modes.mts";
+import { componentModesUnproven, modesUnproven, notApplicable, sweptModes, type MotionMode } from "./motion-modes.mts";
 import type { RunResult } from "./probe/probe.ts";
 
 const measures = ["motionProperties", "motionDurations", "motionEasing", "motionKeyboard", "motionFrequent", "motionReduced", "motionGesture", "motionInterruption", "motionSettleJumps"] as const;
@@ -231,17 +231,28 @@ function report() {
     (a.result!.unmeasured?.[m] || typeof a.result!.measures[m as Measure] !== "number")) as Measure[];
   const blind = attempts.filter((a) => blindOf(a).length > 0);
   const errored = attempts.filter((a) => a.error);
-  const proof = new Map<string, { engine: string; component: string; stories: number; unproven: number }>();
+  // A story with no measured gated attempt is unproven; one measured in some motion preference it was gated in but not in
+  // another is partial, and names that preference. A component is proven only while each preference its stories were gated
+  // in is measured by one of them: normal results never stand for reduced motion, or the other way round.
+  const proof = new Map<string, { engine: string; component: string; stories: number; unproven: number; partial: { story: string; missing: MotionMode[] }[]; missing: MotionMode[] }>();
+  const triesOf = new Map<string, Attempt[][]>();
   for (const { engine, story } of selected) {
     const component = story.split("/")[0]!;
-    const entry = proof.get(`${engine}\0${component}`) ?? { engine, component, stories: 0, unproven: 0 };
-    proof.set(`${engine}\0${component}`, entry);
+    const key = `${engine}\0${component}`;
+    const entry = proof.get(key) ?? { engine, component, stories: 0, unproven: 0, partial: [], missing: [] };
+    proof.set(key, entry);
     entry.stories++;
     const tries = attempts.filter((a) => a.engine === engine && a.story === story && gate.some((m) => !unknown.includes(m) && !notApplicable(a, m as Measure)));
+    triesOf.set(key, [...triesOf.get(key) ?? [], tries]);
     if (tries.every((a) => a.error || !a.result)) entry.unproven++;
+    else {
+      const missing = modesUnproven(tries);
+      if (missing.length > 0) entry.partial.push({ story, missing });
+    }
   }
-  const unproven = [...proof.values()].filter((entry) => entry.unproven > 0);
-  const noneProven = unproven.filter((entry) => entry.unproven === entry.stories);
+  for (const [key, entry] of proof) entry.missing = componentModesUnproven(triesOf.get(key)!);
+  const unproven = [...proof.values()].filter((entry) => entry.unproven > 0 || entry.partial.length > 0);
+  const noneProven = unproven.filter((entry) => entry.unproven === entry.stories || entry.missing.length > 0);
   const gatePass = available.length === engines.length && selected.length > 0 && unknown.length === 0 && gated.length === 0 && blind.length === 0 && noneProven.length === 0;
   const prefixOf = (a: Attempt) => `${a.engine} ${a.story} ${a.motion} ${a.interaction}${a.target ? ` on \`${a.target}\`` : ""}`;
   const gateMd = [
@@ -258,7 +269,10 @@ function report() {
     ...(selected.length === 0 ? ["- No story was selected."] : []),
     ...gated.flatMap((a) => gatedOf(a).map((m) => `- ${prefixOf(a)}: ${m} = ${a.result!.measures[m]}; ${JSON.stringify(a.result!.motionDetails?.filter((d) => d.measure === m) ?? [])}`)),
     ...blind.flatMap((a) => blindOf(a).map((m) => `- ${prefixOf(a)}: ${m} unmeasured: ${a.result!.unmeasured?.[m] ?? "probe returned no value"}.`)),
-    ...noneProven.map((entry) => `- ${entry.engine} ${entry.component}: none of its ${entry.stories} stories is proven, so the gate proves nothing for it.`),
+    ...noneProven.map((entry) => entry.unproven === entry.stories
+      ? `- ${entry.engine} ${entry.component}: none of its ${entry.stories} stories is proven, so the gate proves nothing for it.`
+      : `- ${entry.engine} ${entry.component}: none of its ${entry.stories} stories is proven with ${entry.missing.join(" or ")} motion, so the gate proves nothing for it there.`),
+    ...unproven.flatMap((entry) => entry.partial.map(({ story, missing }) => `- ${entry.engine} ${story}: not proven with ${missing.join(" or ")} motion, its pass there unmeasured.`)),
     ...errored.map((a) => `- ${prefixOf(a)}: not proven, the attempt errored: ${a.error}`),
     ...(unproven.length > 0 ? ["", "| Engine | Component | Stories | Not proven |", "| --- | --- | ---: | ---: |", ...unproven.map((entry) => `| ${entry.engine} | ${entry.component} | ${entry.stories} | ${entry.unproven} |`)] : []),
   ].join("\n");
@@ -304,9 +318,13 @@ const probe = internal || (values["reuse-build"] && existsSync(built) && existsS
 if (!internal) {
   const workerProcesses = motionWorkers();
   type ChildReply = { stories?: string[]; version?: string; attempts?: Attempt[] };
-  async function isolated(engine: string, story?: string): Promise<{ reply?: ChildReply; error?: string }> {
+  // With exactly two workers and both motion modes, a story's normal and reduced passes run side by side, one worker each,
+  // under one deadline from their launch, startup included; each pass keeps what it measured, and a pass the deadline cuts
+  // off is unmeasured on its own. Any other worker count or a single mode runs each story whole in one worker.
+  const splitModes = workers === 2 && modes.length === 2 && modes.includes("normal") && modes.includes("reduced");
+  async function isolated(engine: string, story?: string, only?: MotionMode, deadline?: number): Promise<{ reply?: ChildReply; error?: string }> {
     const args = ["--engine", engine, "--story-timeout", values["story-timeout"], "--width", values.width, "--height", values.height,
-      story === undefined ? "--internal-discover" : "--internal-story", "--modes", modes.join(",")];
+      story === undefined ? "--internal-discover" : "--internal-story", "--modes", only ?? modes.join(",")];
     if (values.fixtures) args.push("--fixtures");
     if (story !== undefined) args.push("--story", story);
     const child = fork(new URL(import.meta.url), args, { detached: process.platform !== "win32", stdio: ["ignore", "ignore", "pipe", "ipc"] });
@@ -329,7 +347,7 @@ if (!internal) {
           if (process.env.FEEL_VERBOSE) console.error(`${engine}: terminated worker group ${child.pid}`);
         }
         finish({ error: `${story === undefined ? "worker startup or discovery" : "story"} timed out after ${values["story-timeout"]} seconds` });
-      }, storyTimeout);
+      }, deadline === undefined ? storyTimeout : Math.max(0, deadline - Date.now()));
       child.once("error", (error) => finish({ error: String(error) }));
       child.once("exit", (code) => finish(reply ? { reply } : { error: `worker exited ${code}: ${output}` }));
     });
@@ -352,18 +370,34 @@ if (!internal) {
     selected.push(...names.map((story) => ({ engine, story })));
     report();
     let next = 0, completed = 0;
-    await Promise.all(Array.from({ length: Math.min(workers, names.length) }, async () => {
-      while (next < names.length) {
-        const story = names[next++]!;
-        const result = await isolated(engine, story);
-        if (result.reply?.attempts?.length) attempts.push(...result.reply.attempts);
-        else attempts.push({ engine, story, motion: "normal", interaction: "exercise", actions: {}, incomplete: [],
-          error: `${result.error ?? "worker returned no attempts"}; all its measures are unmeasured` });
-        completed++;
-        if (completed % 25 === 0) report();
-        if (process.env.FEEL_VERBOSE || completed % 25 === 0) console.log(`${engine}: ${completed}/${names.length} stories`);
+    const done = () => {
+      completed++;
+      if (completed % 25 === 0) report();
+      if (process.env.FEEL_VERBOSE || completed % 25 === 0) console.log(`${engine}: ${completed}/${names.length} stories`);
+    };
+    if (splitModes) {
+      for (const story of names) {
+        const deadline = Date.now() + storyTimeout;
+        const results = await Promise.all(modes.map((mode) => isolated(engine, story, mode, deadline)));
+        for (const [index, result] of results.entries()) {
+          if (result.reply?.attempts?.length) attempts.push(...result.reply.attempts);
+          else attempts.push({ engine, story, motion: modes[index]!, interaction: "exercise", actions: {}, incomplete: [],
+            error: `${result.error ?? "worker returned no attempts"}; all its ${modes[index]} motion measures are unmeasured` });
+        }
+        done();
       }
-    }));
+    } else {
+      await Promise.all(Array.from({ length: Math.min(workers, names.length) }, async () => {
+        while (next < names.length) {
+          const story = names[next++]!;
+          const result = await isolated(engine, story);
+          if (result.reply?.attempts?.length) attempts.push(...result.reply.attempts);
+          else attempts.push({ engine, story, motion: "normal", interaction: "exercise", actions: {}, incomplete: [],
+            error: `${result.error ?? "worker returned no attempts"}; all its measures are unmeasured` });
+          done();
+        }
+      }));
+    }
   }
   const { pass, md } = report();
   console.log(md);
