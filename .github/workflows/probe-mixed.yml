@@ -1,0 +1,57 @@
+# Probe only, never merged: runs the key-route reach tests in Chromium and the same fixtures in WebKit, and ends green with the reports as artifacts.
+name: Probe key mixed
+on:
+  push:
+    branches: [probe/mixed-green, probe/mixed-red]
+permissions:
+  contents: read
+  packages: read
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    continue-on-error: true
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: ""
+      - run: pnpm i --frozen-lockfile
+      - name: Chromium reach tests
+        continue-on-error: true
+        run: |
+          set +e
+          node --test --test-name-pattern "popup opener a key showed|opens nothing for an alike|catalogue only a key shows|keys show in parts|part only a key shows|goes back to what a key showed" scripts/feel-motion-reach-lists.test.mjs > lists.txt 2>&1
+          echo "== lists exit $?"
+          node --test --test-name-pattern "shifted popup opener|moved between its hovers and its press" scripts/feel-motion-reach-waits.test.mjs > waits.txt 2>&1
+          echo "== waits exit $?"
+          grep -hE "^ℹ (tests|pass|fail)|^✖|AssertionError" lists.txt waits.txt | cut -c1-2500 | head -30
+          exit 0
+      - name: WebKit fixtures
+        continue-on-error: true
+        shell: bash
+        run: |
+          mkdir -p .tmp/feel/work
+          OURO_FEEL_WORK=$PWD/.tmp/feel/work node feel/motion.mts --engine webkit --fixtures --workers 2 --story-timeout 90 \
+            --story feel-reach-fixture/KeyShownOpener --story feel-reach-fixture/KeyShownOpenerTwo --story feel-reach-fixture/KeyShownMixed --story feel-reach-fixture/KeyShownMixedPlainFirst \
+            --story feel-reach-fixture/KeyShownCatalogue --story feel-reach-fixture/KeyShownShared \
+            --story feel-reach-fixture/KeyShownPart --story feel-reach-fixture/KeyShownUnderMenu \
+            --story feel-reach-fixture/OtherOpener --story feel-reach-fixture/PressOtherOpener \
+            --out .tmp/feel/motion > wk.txt 2>&1 || true
+          tail -3 wk.txt
+      - if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mixed-webkit
+          path: .tmp/feel/motion
