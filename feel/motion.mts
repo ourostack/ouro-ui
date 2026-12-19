@@ -558,6 +558,7 @@ for (const engine of engines) {
           const goneChosen = new Map<string, Set<string>>();
           const count = (name: string, target?: string) => {
             attempt.actions[name] = (attempt.actions[name] ?? 0) + 1;
+            ((attempt as unknown as { trace: string[] }).trace ??= []).push(`${name} ${target ?? ""}`);
             if (target === undefined) return;
             const on = ((attempt.controls ??= {})[target] ??= {});
             on[name] = (on[name] ?? 0) + 1;
@@ -943,6 +944,7 @@ for (const engine of engines) {
               // look saw it, before any control is named.
               const playError = await call<string | undefined>(service, "reset", story, !!prepared.drew);
               await call(service, "markStoryPopups");
+              ((attempt as unknown as { trace: string[] }).trace ??= []).push(`reset-for ${target} via ${ancestors.map((step) => step.target).join(" / ")}`);
               count("reset");
               // A control a hover showed (a list's one action bar, which follows the pointer into another item and keeps
               // its name as it goes) is named where the fresh render leaves it, as the exercise's first step named it, before

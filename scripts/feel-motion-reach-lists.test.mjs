@@ -431,7 +431,7 @@ test("the motion sweep reaches a menu's items after a fresh render when a press 
     for (const motion of ["normal", "reduced"]) {
       const page = attempt(story, "exercise", motion);
       const items = Object.entries(page.controls).filter(([name]) => name.includes("[ownermoves:item]"));
-      console.log(`OWNERMOVES ${story} ${motion} ${JSON.stringify({ actions: page.actions, items, controls: Object.keys(page.controls), incomplete: page.incomplete, skipped: page.skipped })}`);
+      console.log(`OWNERMOVES ${story} ${motion} ${JSON.stringify({ actions: page.actions, items, controls: Object.keys(page.controls), incomplete: page.incomplete, skipped: page.skipped, trace: page.trace })}`);
     }
   }
   for (const story of ["OwnerMovesAbove", "OwnerMovesBelow"]) {
