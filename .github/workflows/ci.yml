@@ -3977,8 +3977,10 @@ jobs:
           compression-level: 0
           retention-days: 1
   install-prep-vega:
+    # Only one Vega job prepares the app. On ordinary pull requests and merge groups
+    # only the checks use it, so the Nova shards need not wait for it.
     needs: [plan, yield]
-    if: ${{ !cancelled() && needs.plan.outputs.installs != 'skip' }}
+    if: ${{ !cancelled() && needs.plan.outputs.installs != 'skip' && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && !startsWith(github.head_ref, 'release/') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     container: *install-container
@@ -3988,6 +3990,20 @@ jobs:
         variant: [shadcn]
         preset: [vega]
     name: install prep (${{ matrix.variant }}, vega)
+    env: *install-env
+    steps: *install-prep-steps
+  install-prep-vega-full:
+    needs: [plan, yield]
+    if: ${{ !cancelled() && needs.plan.outputs.installs != 'skip' && !((github.event_name == 'pull_request' || github.event_name == 'merge_group') && !startsWith(github.head_ref, 'release/')) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    container: *install-container
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [shadcn]
+        preset: [vega]
+    name: install prep for shards (${{ matrix.variant }}, vega)
     env: *install-env
     steps: *install-prep-steps
   install-prep-ouro:
@@ -4013,7 +4029,7 @@ jobs:
     # each runs its share of them (OURO_SHARD); on a reduced pull request, the selected components'
     # shipped tests, and none when it selected none (OURO_COMPONENTS). Each shard that passes
     # leaves a marker, which its variant's install check counts.
-    needs: [plan, install-prep, install-prep-vega, install-prep-ouro]
+    needs: [plan, install-prep, install-prep-vega-full, install-prep-ouro]
     if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.plan.outputs.installs != 'skip' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -4278,7 +4294,7 @@ jobs:
           OURO_AX_SHARD: ${{ matrix.variant == 'shadcn' && matrix.preset == 'nova' && format('{0}/2', matrix.ax) || '' }}
         run: scripts/install-test.sh "$VARIANT" "$OURO_APP" "$REF"
   install-checks-vega:
-    needs: [plan, install-prep-vega]
+    needs: [plan, install-prep-vega, install-prep-vega-full]
     if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.plan.outputs.installs != 'skip' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
