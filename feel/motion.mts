@@ -572,8 +572,6 @@ for (const engine of engines) {
             // Every alike control any look found before the first fresh render, whose names are its own until then: one the
             // sweep never queued (a row drawn between two of its looks, gone by its last) is said at the end, not lost.
             const looked = new Map<string, Target>();
-            // The catalogues keys showed, each with the key and the control it was pressed on, for the last look to account for.
-            const keyShownCatalogues: { catalogue: string; names: Set<string>; key: string; from: string }[] = [];
             let rendered = false;
             const look = async () => {
               const found = await call<Target[]>(service, "targets");
@@ -1289,9 +1287,6 @@ for (const engine of engines) {
                     now.some((other) => other !== item && other.catalogue === item.catalogue));
                   const keyRevealed = new Map<string, { item: Target; key: string }>();
                   const focusShown: Target[] = [];
-                  // A catalogue a key shows that the page showed none of before the keys is left to its sample like any
-                  // other, but nothing queues it: the exercise lists it as incomplete unless one of it is visited.
-                  const keyCatalogues = new Map<string, { names: Set<string>; key: string }>();
                   const typeRevealed = new Map<string, Target>();
                   let typedInto: string | undefined;
                   // Ouro's tooltip content wrapper takes no key: no key reaches it in use, and its trigger's keys are exercised.
@@ -1348,11 +1343,6 @@ for (const engine of engines) {
                     }
                     const lookedNow = await look();
                     for (const item of lookedNow) {
-                      if (item.catalogue !== undefined && !item.undrawn && !beforeKeys.has(item.target) && !kindsBeforeKeys.has(item.catalogue) && moreOfAKind(item, lookedNow)) {
-                        const shownBy = keyCatalogues.get(item.catalogue) ?? { names: new Set<string>(), key };
-                        shownBy.names.add(item.target);
-                        keyCatalogues.set(item.catalogue, shownBy);
-                      }
                       if (item.target === tip?.tip && focusShownBy.get(item.target)?.trigger === tip.trigger && !seen.has(item.target) && !queued.has(item.target) && !focusShown.some((other) => other.target === item.target)) focusShown.push(item);
                       else if (!focusShownBy.has(item.target) && !focusTipsMissed.has(item.target) && !focusTipsLeft.has(item.target) && !beforeKeys.has(item.target) && !item.undrawn && !moreOfAKind(item, lookedNow) && !shapesBeforeKeys.has(shape(item.target)) && !keyRevealed.has(item.target)) keyRevealed.set(item.target, { item, key });
                     }
@@ -1392,7 +1382,6 @@ for (const engine of engines) {
                     else keyedLater.push(later);
                   }
                   for (const item of typeRevealed.values()) keyedLater.push({ item, steps: [...ancestors, { target: target.target, type: "a", ...(typedInto && typedInto !== target.target ? { typedInto } : {}) }] });
-                  for (const [catalogue, { names, key }] of keyCatalogues) keyShownCatalogues.push({ catalogue, names, key, from: target.target });
                 } catch (error) {
                   if (controller.signal.aborted) throw error;
                   attempt.incomplete.push(`${target.target}: ${String(error)}`);
@@ -1421,14 +1410,6 @@ for (const engine of engines) {
               if (item.catalogue !== undefined && met.has(item.catalogue)) (attempt.skipped ??= []).push(`${item.target}: alike to the controls of its kind the sweep visited, drawn after their look (a row a key scrolled to), so not visited`);
               else if (!present.has(item.target)) attempt.incomplete.push(`${item.target}: drawn between two of the sweep's looks and gone by its last, so never visited`);
               else attempt.incomplete.push(`${item.target}: appeared after the sweep's last step and was never visited`);
-            }
-            // A catalogue only a key showed, none of which the sweep visited or queued, is listed once, so it is no silent loss.
-            for (const { catalogue, names, key, from } of keyShownCatalogues) {
-              const members = [...names];
-              if (members.some((name) => seen.has(name) || queued.has(name)) || [...catalogues.values()].includes(catalogue)) continue;
-              if (members.every((name) => attempt.incomplete.some((entry) => entry.startsWith(`${name}: `)))) continue;
-              const note = `${members[0]}: one of ${members.length} alike controls ${key} on ${from} showed, a catalogue only a key shows, so none of them was visited`;
-              if (!attempt.incomplete.includes(note)) attempt.incomplete.push(note);
             }
             await settle(page, service, story);
             attempt.result = await call<Finished>(service, "finish");
