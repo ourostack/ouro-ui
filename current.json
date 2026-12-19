@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-19T17:56:24.059Z",
+  "generatedAt": "2026-12-19T18:28:12.538Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -33,20 +33,17 @@
   "repos": [
     {
       "repo": "arimendelow/mendelow.me",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.1160",
+          "current": "v1.3.1287",
           "latest": "v1.3.1287",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 667,
-        "url": "https://github.com/arimendelow/mendelow.me/pull/667"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/apple-distribution-kit",
@@ -142,28 +139,25 @@
     },
     {
       "repo": "ourostack/friends",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "tools/ouro-actions/dist-manifest.json",
           "follows": "core",
-          "current": "v1.15.3",
+          "current": "v1.15.4",
           "latest": "v1.15.4",
-          "behind": true
+          "behind": false
         },
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit aafe82a",
-          "label": "the 15 Dec build",
+          "current": "commit bf4be42",
+          "label": "the 19 Dec build",
           "latest": "v1.3.1287",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 923,
-        "url": "https://github.com/ourostack/friends/pull/923"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/gatefold",
