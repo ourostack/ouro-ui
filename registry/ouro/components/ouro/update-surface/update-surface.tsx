@@ -11,9 +11,11 @@ import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { devWarn } from "@/registry/ouro/lib/ouro/dev";
 import { updatePlacementMessages, updatePlacementProblem } from "@/registry/ouro/lib/ouro/update-placement";
 import { useMergedRef } from "@/registry/ouro/lib/ouro/refs";
+import { StatusRow } from "@/registry/ouro/lib/ouro/status-row";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 
 const quiet = "text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]";
+const warn = "text-[color-mix(in_oklab,var(--warning)_75%,var(--foreground))]";
 
 const placementFix = "give the update its own compact window (a desktop shell), a compact popover from UpdateChit (web) or an About or settings row; after restart call announceUpdated({ appName, version })";
 
@@ -82,7 +84,8 @@ export interface UpdateSurfaceProps {
   /** An earlier version the person can go back to; with `onGoBack` it adds the button. */
   back?: { version: string } | undefined;
   /**
-   * `inline` is an About or settings row; `prominent` is a non-modal banner; `window` fills a compact
+   * `inline` is an About or settings row; `prominent` is a non-modal banner of one line (the state, its detail and
+   * the one action to take), leaving the facts, What's New, Go Back and release notes to the others; `window` fills a compact
    * utility window whose height fits the content, for a shell that opens updates in a window of its own.
    * `installed` renders inline even when prominent is requested; use `announceUpdated` after restart.
    * @default "inline"
@@ -275,6 +278,7 @@ export function UpdateSurface(props: UpdateSurfaceProps): JSX.Element {
     (element.querySelector<HTMLElement>("button:not([disabled])") ?? element).focus({ preventScroll: true });
   }, [state]);
 
+  const band = presentation === "prominent";
   const checking = state === "checking";
   const installing = state === "installing";
   const buttons = [
@@ -301,18 +305,18 @@ export function UpdateSurface(props: UpdateSurfaceProps): JSX.Element {
         {word.relaunch}
       </Button>
     ),
-    onGoBack && back && !installing && (
+    onGoBack && back && !installing && !band && (
       <Button key="back" data-ouro-control="update-surface" data-ouro-part="go-back" data-ax-action="go-back" size="sm" variant="outline" onClick={onGoBack}>
         {`${word.goBack} to ${back.version}`}
       </Button>
     ),
-    onOpenRelease && (
+    onOpenRelease && !band && (
       <Button key="release" data-ouro-control="update-surface" data-ouro-part="release-notes" size="sm" variant="outline" onClick={onOpenRelease}>
         {word.releaseNotes}
       </Button>
     ),
   ].filter(Boolean);
-  const facts = [
+  const facts = band ? [] : [
     current !== undefined && ["Current", current],
     version !== undefined && state !== "current" && state !== "notChecked" && ["Latest", version],
     channel !== undefined && ["Channel", channel],
@@ -342,23 +346,36 @@ export function UpdateSurface(props: UpdateSurfaceProps): JSX.Element {
       data-state={state}
       data-presentation={presentation}
       // Stryker disable next-line ConditionalExpression: the wash tint is a decorative class, asserted by the prominent story baseline
-      className={cn(root[presentation], presentation === "prominent" && info.wash, className)}
+      className={cn(root[presentation], band && info.wash, band && text && buttons.length > 0 && "sm:items-center", className)}
     >
-      <div data-slot="update-surface-header" className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <Badge tone={info.tone} variant="soft" dot>
-          {info.label}
-        </Badge>
-        <p data-slot="update-surface-line" data-ouro-update-line="" className="m-0 min-w-0 flex-1 font-medium">
-          {line}
-        </p>
-      </div>
-      {text && (
-        <p data-slot="update-surface-detail" data-ouro-update-detail="" className={cn("m-0", warning !== undefined ? "text-[color-mix(in_oklab,var(--warning)_75%,var(--foreground))]" : quiet)}>
-          {text}
-        </p>
+      {band ? (
+        <StatusRow
+          slot="update-surface"
+          tone={info.tone}
+          title={<span data-ouro-update-line="">{line}</span>}
+          description={text ? <span data-ouro-update-detail="" className={cn(warning !== undefined && warn)}>{text}</span> : undefined}
+          action={buttons.length > 0 ? buttons : undefined}
+        />
+      ) : (
+        <>
+          <div data-slot="update-surface-header" className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <Badge tone={info.tone} variant="soft" dot>
+              {info.label}
+            </Badge>
+            <p data-slot="update-surface-line" data-ouro-update-line="" className="m-0 min-w-0 flex-1 font-medium">
+              {line}
+            </p>
+          </div>
+          {text && (
+            <p data-slot="update-surface-detail" data-ouro-update-detail="" className={cn("m-0", warning !== undefined ? warn : quiet)}>
+              {text}
+            </p>
+          )}
+        </>
       )}
       {info.progress && (
         <Progress
+          className="basis-full"
           label={checking ? "Checking for updates" : "Installing update"}
           hideLabel
           value={installing && progress !== undefined ? Math.min(Math.max(progress, 0), 1) * 100 : null}
@@ -375,14 +392,14 @@ export function UpdateSurface(props: UpdateSurfaceProps): JSX.Element {
           ))}
         </dl>
       )}
-      {checkedAt && <p data-slot="update-surface-checked" className={cn("m-0 text-xs", quiet)}>{checkedAt}</p>}
-      {whatsNew && (state === "updateAvailable" || state === "readyToRelaunch" || state === "installed") && (
+      {checkedAt && !band && <p data-slot="update-surface-checked" className={cn("m-0 text-xs", quiet)}>{checkedAt}</p>}
+      {whatsNew && !band && (state === "updateAvailable" || state === "readyToRelaunch" || state === "installed") && (
         <div data-slot="update-surface-whats-new" data-ouro-whats-new="" className="grid gap-1 border-t border-border pt-3">
           <p data-slot="update-surface-whats-new-title" className="m-0 font-medium">{whatsNew.version ? `What's new in ${whatsNew.version}` : "What's new"}</p>
           <p data-slot="update-surface-whats-new-text" className={cn("m-0 whitespace-pre-line", quiet)}>{whatsNew.text}</p>
         </div>
       )}
-      {buttons.length > 0 && <div data-slot="update-surface-actions" className="flex flex-wrap items-center gap-2">{buttons}</div>}
+      {buttons.length > 0 && !band && <div data-slot="update-surface-actions" className="flex flex-wrap items-center gap-2">{buttons}</div>}
     </section>
   );
 }
