@@ -16,9 +16,19 @@ test("the motion sweep keeps the page when a form stops its submit at the form, 
     assert.ok(controls.every((counts) => counts.click === 3 && counts.Enter === 1), JSON.stringify(exercise.controls));
   }
   // A page left by script ends the story at its first press, naming the address, rather than at the story's time limit.
+  // With two workers each motion pass runs in its own worker, so each pass says where its page went, and is unmeasured.
   const left = of("LeavesPage");
-  assert.equal(left.length, 1, JSON.stringify(left));
-  assert.match(left[0].error, /^the page left for GET http:\/\/[^ ]+\/motion\.html\?left during the normal exercise/, JSON.stringify(left));
+  assert.deepEqual(left.map((a) => a.motion).sort(), ["normal", "reduced"], JSON.stringify(left));
+  for (const attempt of left) {
+    assert.match(attempt.error, new RegExp(`^the page left for GET http://[^ ]+/motion\\.html\\?left during the ${attempt.motion} exercise, a navigation nothing cancelled; all its measures are unmeasured$`), JSON.stringify(left));
+    assert.equal(attempt.interaction, "exercise");
+    assert.equal(attempt.result, undefined);
+  }
+  // In one worker the story is whole: the first pass leaves, and the story ends there.
+  const whole = await sweep(["LeavesPage"]);
+  const alone = whole.report.attempts.filter((a) => a.story === "feel-reach-fixture/LeavesPage");
+  assert.equal(alone.length, 1, JSON.stringify(alone));
+  assert.match(alone[0].error, /^the page left for GET http:\/\/[^ ]+\/motion\.html\?left during the normal exercise/, JSON.stringify(alone));
 });
 
 test("the motion sweep presses three more of a catalogue whose choices each close their popup once, the next, the middle and the last", { timeout: 300_000 }, async () => {

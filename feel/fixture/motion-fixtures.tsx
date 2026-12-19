@@ -13,15 +13,15 @@ function StalledFrame() {
   return <p>Frame never arrives</p>;
 }
 
-/** Frames stop only with reduced motion on, so a story's normal pass ends and its reduced pass never does. */
-function StalledReduced() {
+/** Frames stop in one motion preference only, so that pass never ends and the other one does. */
+function Stalled({ reduced }: { reduced: boolean }) {
   useLayoutEffect(() => {
-    if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches !== reduced) return;
     const original = window.requestAnimationFrame;
     window.requestAnimationFrame = () => 0;
     return () => { window.requestAnimationFrame = original; };
-  }, []);
-  return <button type="button" data-ouro-control="fixture">Stalls with reduced motion</button>;
+  }, [reduced]);
+  return <button type="button" data-ouro-control="fixture">{reduced ? "Stalls with reduced motion" : "Stalls with motion on"}</button>;
 }
 
 function StalledRender() {
@@ -2601,7 +2601,9 @@ function LeavesPage() {
 export const fixtures: Record<string, ComponentType> = {
   "feel-timeout-fixture/StalledFrame": StalledFrame,
   "feel-timeout-fixture/StalledRender": StalledRender,
-  "feel-timeout-fixture/StalledReduced": StalledReduced,
+  "feel-timeout-fixture/StalledReduced": () => <Stalled reduced />,
+  "feel-timeout-fixture/StalledNormal": () => <Stalled reduced={false} />,
+  "feel-timeout-fixture/Calm": () => <p>Nothing stalls</p>,
   "feel-fixture/Width": () => <Motion property="width" />,
   "feel-fixture/Opacity": () => <Motion property="opacity" />,
   "feel-fixture/CustomProperty": CustomProperty,
