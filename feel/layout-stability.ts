@@ -1,4 +1,5 @@
 import { delta, moves, type Box } from "./transition-check.ts";
+import { pairRecorder, type PairEvidence } from "./pair-evidence.ts";
 import { OVERLAP_PX, OVERLAY_LAYER, SKELETON, controlsCollide, edgeEscapes, isOverlapControl, siblings, textCollides, textOverSkeleton, type EdgeEscape, type Placed } from "./overlaps.ts";
 
 type LayoutPhase = "boot" | "panel-toggle" | "split";
@@ -17,6 +18,48 @@ interface LayoutDetail {
   physicalPosition?: number;
   /** For a cut focus ring: each clip around it, nearest first, with its box, overflow and transform. */
   clippers?: string[];
+  /** For a post-settle snap: how its comparison was opened, in structural terms only (opaque ids, tags, no text or attributes). */
+  trace?: SettleTrace;
+  /** For a finding inside a queue dock: its rect, translation, animations and neighbours on the comparison frames, read in the same steps, and what they show. */
+  pair?: PairEvidence;
+}
+
+/** What opened a post-settle comparison, kept so a snap that no run reproduces can be told apart by its route. */
+interface SettleOpen {
+  opener: Element;
+  sampledFinish: boolean;
+  event: boolean;
+  motion: boolean;
+  openedFrame: number;
+  openedAtMs: number;
+}
+
+/** Snapshot memberships of one element. Both lists include memberships inherited from an ancestor, marked with ^, read from the live tree at the comparison. */
+interface SettleMembership {
+  opener: string[];
+  member: string[];
+}
+
+interface SettleTrace {
+  route: "immediate" | "watch";
+  opener: { id: number; tag: string };
+  sibling: boolean;
+  sampledFinish: boolean;
+  event: boolean;
+  motion: boolean;
+  openedFrame: number;
+  openedAtMs: number;
+  baselineFrame: number;
+  rebases: number;
+  /** The gaps at the comparison itself, not at opening: the last sample gap and the one before it. */
+  dtMs: number;
+  prevDtMs: number;
+  /** The existing two-gap rule, judged at the comparison. */
+  stalled: boolean;
+  /** On the immediate route: the two gates its comparison passed. */
+  gates?: { inTransform: boolean; alreadyStable: boolean };
+  baseline: SettleMembership;
+  found: SettleMembership;
 }
 
 interface LayoutResult {
@@ -1603,9 +1646,10 @@ function createWatch(hooks: Hooks): LayoutWatch {
   const onPress = () => { pressSinceSample = true; };
   for (const event of pressEvents) window.addEventListener(event, onPress, true);
   let frame = 0;
+  const pairs = pairRecorder();
   const transientTrack = new Map<Element, { status: "visible" | "gone"; beforeBox: Box; goneReason?: string; goneAtEnd?: boolean; goneAnimations?: Animation[] }>();
   const motionTrack = new Map<Element, { movingFrames: number; stableFrames: number }>();
-  const postSettleWatches = new Map<Element, { untilMs: number; baselineBox: Box; baselineBorders: BorderWidths; baselineSnapshot: Snapshot }>();
+  const postSettleWatches = new Map<Element, { untilMs: number; baselineBox: Box; baselineBorders: BorderWidths; baselineSnapshot: Snapshot; open: SettleOpen; baselineFrame: number; rebases: number }>();
   const endedTransitions = new Set<Element>();
   const onTransitionEnd = (event: Event) => {
     if (event.target instanceof Element) endedTransitions.add(event.target);
@@ -1617,6 +1661,8 @@ function createWatch(hooks: Hooks): LayoutWatch {
 
   function record(finding: Finding, element: Element): void {
     if (!elementIds.has(element)) elementIds.set(element, elementIds.size);
+    const pair = pairs.evidence(element, finding.trace?.baselineFrame ?? finding.frame - 1, finding.frame);
+    if (pair) finding = { ...finding, pair };
     const key = `${finding.measure}\u0000${elementIds.get(element)}${finding.measure === "restingOffPixelElements" ? `\u0000${finding.measurement}` : ""}`;
     const old = findings.get(key);
     if (old === undefined || finding.valuePx > old.valuePx) findings.set(key, finding);
@@ -2246,7 +2292,51 @@ function createWatch(hooks: Hooks): LayoutWatch {
       return false;
     };
 
-    const watchGroup = (target: Element, baseline: Snapshot, windowEndMs: number) => {
+    const openSettle = (opener: Element, flags: { sampledFinish: boolean; event: boolean; motion: boolean }): SettleOpen => ({
+      opener,
+      ...flags,
+      openedFrame: frame,
+      openedAtMs: Math.round(atMs),
+    });
+
+    const membershipsOf = (element: Element, snapshot: Snapshot, inherited: boolean): string[] => {
+      const sets: [string, Set<Element>][] = [
+        ["animated", snapshot.animated], ["finite", snapshot.finiteAnimated], ["transforming", snapshot.transforming],
+        ["layout", snapshot.layoutFiniteAnimated], ["border", snapshot.borderAnimated], ["hidden", snapshot.hidden],
+      ];
+      const names: string[] = [];
+      for (const [name, set] of sets) {
+        if (set.has(element)) names.push(name);
+        else if (inherited && hasAnimatedAncestor(element, set)) names.push(`${name}^`);
+      }
+      return names;
+    };
+
+    const traceOf = (open: SettleOpen, member: Element, route: SettleTrace["route"], baseline: Snapshot, baselineFrame: number, rebases: number, gates?: { inTransform: boolean; alreadyStable: boolean }): SettleTrace => {
+      if (!elementIds.has(open.opener)) elementIds.set(open.opener, elementIds.size);
+      const dtMs = atMs - previousAtMs;
+      const prevDtMs = previousAtMs - prevPrevAtMs;
+      return {
+        route,
+        opener: { id: elementIds.get(open.opener)!, tag: open.opener.tagName.toLowerCase() },
+        sibling: member !== open.opener,
+        sampledFinish: open.sampledFinish,
+        event: open.event,
+        motion: open.motion,
+        openedFrame: open.openedFrame,
+        openedAtMs: open.openedAtMs,
+        baselineFrame,
+        rebases,
+        dtMs: Math.round(dtMs),
+        prevDtMs: Math.round(prevDtMs),
+        stalled: dtMs > STALLED_SAMPLE_GAP_MS || prevDtMs > STALLED_SAMPLE_GAP_MS,
+        ...(gates ? { gates } : {}),
+        baseline: { opener: membershipsOf(open.opener, baseline, true), member: membershipsOf(member, baseline, true) },
+        found: { opener: membershipsOf(open.opener, after, true), member: membershipsOf(member, after, true) },
+      };
+    };
+
+    const watchGroup = (target: Element, baseline: Snapshot, windowEndMs: number, open: SettleOpen) => {
       const members = target.parentElement ? [target, ...target.parentElement.children] : [target];
       for (const member of new Set(members)) {
         const baseBox = baseline.visibleBoxes.get(member);
@@ -2254,12 +2344,12 @@ function createWatch(hooks: Hooks): LayoutWatch {
         if (!baseBox || !baseBorders) continue;
         const existing = postSettleWatches.get(member);
         if (!existing || windowEndMs > existing.untilMs) {
-          postSettleWatches.set(member, { untilMs: windowEndMs, baselineBox: baseBox, baselineBorders: baseBorders, baselineSnapshot: baseline });
+          postSettleWatches.set(member, { untilMs: windowEndMs, baselineBox: baseBox, baselineBorders: baseBorders, baselineSnapshot: baseline, open, baselineFrame: frame, rebases: 0 });
         }
       }
     };
 
-    const checkBorderSnap = (element: Element, baseSnapshot: Snapshot, baseBorders: BorderWidths, nowBorders: BorderWidths, baseBox: Box, nowBox: Box) => {
+    const checkBorderSnap = (element: Element, baseSnapshot: Snapshot, baseBorders: BorderWidths, nowBorders: BorderWidths, baseBox: Box, nowBox: Box, trace: () => SettleTrace) => {
       if (baseSnapshot.borderAnimated.has(element) || after.borderAnimated.has(element)) return;
       if (after.borderColorAnimated.has(element)) baseSnapshot.borderColorAnimated.add(element);
       const colorFaded = baseSnapshot.borderColorAnimated.has(element);
@@ -2282,6 +2372,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
           valuePx: worst,
           before: baseBox,
           after: nowBox,
+          trace: trace(),
         }, element);
       }
     };
@@ -2311,6 +2402,8 @@ function createWatch(hooks: Hooks): LayoutWatch {
         watch.baselineBox = nowBox;
         watch.baselineBorders = nowBorders;
         watch.baselineSnapshot = after;
+        watch.baselineFrame = frame;
+        watch.rebases += 1;
         continue;
       }
       observed.postSettle += 1;
@@ -2326,13 +2419,15 @@ function createWatch(hooks: Hooks): LayoutWatch {
           valuePx: shiftPx,
           before: watch.baselineBox,
           after: nowBox,
+          trace: traceOf(watch.open, element, "watch", watch.baselineSnapshot, watch.baselineFrame, watch.rebases),
         }, element);
       }
-      checkBorderSnap(element, watch.baselineSnapshot, watch.baselineBorders, nowBorders, watch.baselineBox, nowBox);
+      checkBorderSnap(element, watch.baselineSnapshot, watch.baselineBorders, nowBorders, watch.baselineBox, nowBox, () => traceOf(watch.open, element, "watch", watch.baselineSnapshot, watch.baselineFrame, watch.rebases));
     }
 
     // 2. Detect finite CSS / Web Animations that just reported finished (by polling or transitionend/animationend).
-    const finishedTargets = new Set<Element>(endedTransitions);
+    const fromEvents = new Set<Element>(endedTransitions);
+    const finishedTargets = new Set<Element>(fromEvents);
     endedTransitions.clear();
     for (const target of before.finiteAnimated) {
       if (!hasAnimatedAncestor(target, after.finiteAnimated)) finishedTargets.add(target);
@@ -2344,6 +2439,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
       const inTransform = hasAnimatedAncestor(target, before.transforming) || Boolean(prevPrev && hasAnimatedAncestor(target, prevPrev.transforming));
       const stalled = atMs - previousAtMs > STALLED_SAMPLE_GAP_MS || previousAtMs - prevPrevAtMs > STALLED_SAMPLE_GAP_MS;
       const alreadyStable = !inTransform && !stalled && Boolean(prevBox && prevPrevBox && boxDelta(prevPrevBox, prevBox) < BOX_THRESHOLD_PX);
+      const open = openSettle(target, { sampledFinish: before.finiteAnimated.has(target), event: fromEvents.has(target), motion: false });
       const members = target.parentElement ? [target, ...target.parentElement.children] : [target];
       for (const member of new Set(members)) {
         const wasBox = before.visibleBoxes.get(member);
@@ -2365,15 +2461,16 @@ function createWatch(hooks: Hooks): LayoutWatch {
                 valuePx: shiftPx,
                 before: wasBox,
                 after: nowBox,
+                trace: traceOf(open, member, "immediate", before, frame - 1, 0, { inTransform, alreadyStable }),
               }, member);
             }
           }
           if (before.finiteAnimated.has(target)) {
-            checkBorderSnap(member, before, wasBorders, nowBorders, wasBox, nowBox);
+            checkBorderSnap(member, before, wasBorders, nowBorders, wasBox, nowBox, () => traceOf(open, member, "immediate", before, frame - 1, 0, { inTransform, alreadyStable }));
           }
         }
       }
-      watchGroup(target, after, atMs + POST_SETTLE_WINDOW_MS);
+      watchGroup(target, after, atMs + POST_SETTLE_WINDOW_MS, open);
     }
 
     // 3. Detect JS / rAF height or transform transitions that stabilize for 2 consecutive frames.
@@ -2398,7 +2495,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
       } else if (state.movingFrames >= 2) {
         state.stableFrames += 1;
         if (state.stableFrames >= 2) {
-          watchGroup(element, after, atMs + POST_SETTLE_WINDOW_MS);
+          watchGroup(element, after, atMs + POST_SETTLE_WINDOW_MS, openSettle(element, { sampledFinish: false, event: false, motion: true }));
           motionTrack.delete(element);
         } else {
           motionTrack.set(element, state);
@@ -2460,6 +2557,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
 
   function update(sample: Snapshot, atMs: number): void {
     frame += 1;
+    pairs.sample(frame, atMs);
     phaseFrames[phase] += 1;
     if ((phase === "panel-toggle" ? sample.moving : sample.animated).size > 0) suppressedFrames[phase] += 1;
     if (previous && !inputSinceSample && !scrolled(previous, sample) && previous.animated.size === 0 && sample.animated.size === 0) {

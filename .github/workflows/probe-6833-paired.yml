@@ -1,0 +1,66 @@
+name: Probe 6833 paired
+# One diagnostic batch for #6833: WebKit's Feel gate share 7 of 12, run as CI runs it, with the comparison-path trace and a paired layout and translation reading of the dock in the sampler. Read-only: it changes no rule, threshold or gate, and the verdict is in the step summary and the artifact. It runs on a push to its own branch and is never retried.
+on:
+  push:
+    branches: [probe/queuedock-6833-paired]
+permissions:
+  contents: read
+  packages: read
+concurrency:
+  group: probe-6833-paired
+  cancel-in-progress: false
+jobs:
+  probe:
+    name: Probe 6833 paired
+    runs-on: ubuntu-24.04
+    continue-on-error: true
+    timeout-minutes: 40
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: ""
+      - run: pnpm i --frozen-lockfile
+      - name: Feel gate, WebKit 7/12
+        continue-on-error: true
+        timeout-minutes: 30
+        run: node scripts/feel-gate.mjs run --engine webkit --shard 7/12 --stories ""
+      - name: Summarise the dock's paired evidence
+        if: always()
+        continue-on-error: true
+        run: |
+          node -e '
+            const fs = require("fs");
+            const p = ".tmp/feel/gate/stability-report.json";
+            const lines = [];
+            if (!fs.existsSync(p)) lines.push("No stability report was written, so there is no evidence either way.");
+            else {
+              const found = [];
+              const walk = (v) => { if (v && typeof v === "object") { if (v.pair && v.measure) found.push(v); for (const w of Object.values(v)) walk(w); } };
+              walk(JSON.parse(fs.readFileSync(p, "utf8")));
+              if (found.length === 0) lines.push("No finding inside a queue dock carried paired evidence: the shift did not recur in this capture, or the report holds none.");
+              for (const f of found) lines.push(`${f.measure} ${f.element} frame ${f.frame}: ${f.pair.classification.verdict} (${f.pair.classification.reason}); dy ${f.pair.classification.dy}, translation dy ${f.pair.classification.translationDy}, layout dy ${f.pair.classification.layoutDy}`);
+            }
+            const text = lines.join("\n");
+            console.log(text);
+            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, "## Queue dock paired evidence\n\n" + text + "\n");
+          '
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: probe-6833-paired
+          path: .tmp/feel/gate
+          include-hidden-files: true
+          if-no-files-found: warn

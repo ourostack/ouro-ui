@@ -1,0 +1,1 @@
+- Fixed: A Feel post-settle finding now says how its comparison was opened, and a finding inside a queue dock carries its rect, translation and animations on both comparison frames.
