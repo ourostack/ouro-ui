@@ -63,7 +63,7 @@ function compareInventory(expected: readonly string[], covered: readonly string[
 
 ### `Coverage`
 
-How many checks ran, worked out from `summary.checks` alone, so a report written before this field existed reads the same: `ran` is the passes and failures, `skipped` the skips, and `percent` is `ran` of `total` as a share to one decimal (0 when every check was skipped, null when there were none). `score` is the share of the checks that ran which passed, so skipped checks leave it unchanged: read it beside `coverage`.
+How many checks ran, worked out from `summary.checks` alone, so a report written before this field existed reads the same: `ran` is the passes and failures, `skipped` the skips, and `percent` is the share of `total` that ran, to one decimal, and null for an empty run, which tells it apart from a run that skipped its checks. `score` is the share of the checks that ran which passed, so skipped checks leave it unchanged: read it beside `coverage`.
 
 ```ts
 interface Coverage { ran: number; skipped: number; total: number; percent: number | null }
