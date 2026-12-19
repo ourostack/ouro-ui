@@ -4694,12 +4694,52 @@ test("Docs pin changes nothing for a tag that is not the newest release, and say
   assert.equal(newer.output.result, "stale");
   assert.match(newer.calls, /CALL node scripts\/docs-pin-release-check\.mjs v1\.3\.56/, "still checks the tag is published before comparing it with the newest release");
   assert.doesNotMatch(newer.calls, /CALL node scripts\/latest-release\.mjs set|CALL pnpm/);
-  const latest = `gh() { case "$*" in "api repos/"*"/releases/latest"*) echo v1.3.56 ;; esac; }\n`;
+  const latest = `gh() { case "$*" in "api repos/"*"/releases/latest"*) echo v1.3.56 ;; "api graphql"*) echo '{"data":{"repository":{"pullRequests":{"totalCount":0,"nodes":[]}}}}' ;; esac; }\n`;
   const current = runStep(`${latest}git() { :; }\n${script}`, env);
   assert.equal(current.output.result, "current");
   const changed = runStep(`${latest}git() { echo " M README.md"; }\n${script}`, env);
   assert.equal(changed.output.result, "changed");
   assert.match(changed.calls, /CALL node scripts\/latest-release\.mjs set/);
+});
+
+test("Docs pin holds a pin it cannot verify as the maintainer's, on a push or a dispatch, and stops when it cannot read who owns it (#6855)", () => {
+  const text = workflow("docs-pin.yml");
+  const pin = text.split("\n  pin:\n")[1];
+  const script = stepScript(pin, "Point the docs at the release");
+  const dir = scratchDir("ouro-docs-pin-hold-");
+  const node = (n) => ({ number: n.number ?? 6661, author: n.author === null ? null : { login: n.author ?? "arimendelow" }, headRepository: { nameWithOwner: n.repo ?? "ourostack/ouro-ui" }, headRefName: n.head ?? "docs/point-at-release", baseRefName: "main", isInMergeQueue: n.queued ?? false });
+  const list = (...nodes) => JSON.stringify({ data: { repository: { pullRequests: { totalCount: nodes.length, nodes: nodes.map(node) } } } });
+  const answers = (graphql, status = 0) => `gh() { printf 'GH %s\\n' "$*" >&2; case "$*" in "api repos/"*"/releases/latest"*) echo v1.3.56 ;; "api graphql"*) printf '%s\\n' '${graphql}'; return ${status} ;; esac; }\ngit() { echo " M README.md"; }\n`;
+  const run = (graphql, status) => runStep(answers(graphql, status) + script, { TAG: "v1.3.56", BRANCH: "docs/point-at-release", GITHUB_REPOSITORY: "ourostack/ouro-ui", GITHUB_STEP_SUMMARY: join(dir, "summary.md") });
+  // Verified empty and verified maintainer: the run goes on as before.
+  for (const graphql of [list(), list({ number: 7 })]) {
+    const went = run(graphql);
+    assert.equal(went.status, 0, went.calls);
+    assert.equal(went.output.result, "changed", graphql);
+    assert.match(went.calls, /CALL node scripts\/latest-release\.mjs set v1\.3\.56/);
+  }
+  // A bot's pin, a queued one, one from another repository, one with no author, or more than one: held, and nothing set.
+  for (const graphql of [list({ author: "ouro-current" }), list({ queued: true }), list({ repo: "someone/ouro-ui" }), list({ author: null }), list({ number: 7 }, { number: 8 })]) {
+    const held = run(graphql);
+    assert.equal(held.status, 0, held.calls);
+    assert.equal(held.output.result, "held", graphql);
+    assert.doesNotMatch(held.calls, /CALL node scripts\/latest-release\.mjs set|CALL pnpm|GH pr /, graphql);
+  }
+  assert.match(readFileSync(join(dir, "summary.md"), "utf8"), /held #6661 on docs\/point-at-release/);
+  // An answer it cannot read: the step fails, and changes nothing.
+  for (const [graphql, status] of [["", 1], ['{"errors":[{"message":"Something went wrong"}]}', 0], ['{"data":{"repository":null}}', 0], ['{"data":{"repository":{"pullRequests":{"totalCount":1,"nodes":[]}}}}', 0], ["not json", 0]]) {
+    const stopped = run(graphql, status);
+    assert.notEqual(stopped.status, 0, graphql);
+    assert.match(stopped.stdout + stopped.calls, /Could not read who owns the pull requests on docs\/point-at-release/, graphql);
+    assert.equal(stopped.output.result, undefined, graphql);
+    assert.doesNotMatch(stopped.calls, /CALL node scripts\/latest-release\.mjs set|CALL pnpm/, graphql);
+  }
+  // Both triggers reach the step, and a held result reaches no later step: each later step waits for 'changed' or 'current'.
+  assert.match(text, /\n {2}push:\n {4}branches: \[main\]\n {2}workflow_dispatch:\n/);
+  assert.match(pin, /^ {4}if: \$\{\{ !cancelled\(\) && \(github\.event_name == 'workflow_dispatch' \|\| needs\.stale\.outputs\.stale == 'true' \|\| needs\.stale\.outputs\.refresh == 'true'\) \}\}$/m);
+  const later = pin.split(/^ {6}- id: pin\n/m)[1].split(/^ {6}- /m).slice(1);
+  assert.ok(later.length >= 6, "the steps after the pin");
+  for (const step of later) assert.match(step, /^(?:if: | {8}if: )steps\.pin\.outputs\.result == '(changed|current)'/m, step.split("\n")[0]);
 });
 
 test("Docs pin leaves an open pull request alone when it holds the same docs and merges cleanly, retrying failed checks on dispatch only", () => {
