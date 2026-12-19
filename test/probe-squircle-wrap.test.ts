@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, expect, it } from "vitest";
-import { commands } from "vitest/browser";
+import { commands, server } from "vitest/browser";
 import { findSquirclePaint, type PaintClip } from "@/registry/ouro/check/squircle-paint";
 
 const state = window as unknown as { __ouroPaintCapture?: (clip: PaintClip) => Promise<string> };
@@ -21,6 +21,7 @@ const tk = (t: string) => `<span class="tok">${t}</span>`;
 const variants: Record<string, string> = {
   inlineBlockMid: `<blockquote>Run <code class="code-long">${tk("curl")} ${tk("-s")} ${tl("https://example.test/path/to/the/very/long/endpoint.json")} ${tk("|")} ${tk("jq")} ${tl("items/with/another/long/segment/here/please.json")} ${tk("done")}</code> ok.</blockquote>`,
   inlineBlockStart: `<blockquote>Please run the following <code class="code-long">${tl("src/components/ouro/some-long-directory/another-long-name/file.tsx")} ${tk("then")} ${tl("other/long/path/segment/number/two/file.json")}</code> now.</blockquote>`,
+  leakSolo: `<blockquote><code class="code-long" style="position:relative">${tl("src/components/ouro/some-long-directory/another-long-name/file-with-long-name.tsx")}<i style="position:absolute;left:0;top:0;width:6px;height:6px;background:#f00"></i></code> next.</blockquote>`,
   inlineBlockSolo: `<blockquote><code class="code-long">${tl("src/components/ouro/some-long-directory/another-long-name/file-with-long-name.tsx")}</code> next.</blockquote>`,
 };
 
@@ -33,7 +34,10 @@ for (const [name, html] of Object.entries(variants)) {
     const code = host.querySelector("code")!;
     const o = code.getBoundingClientRect();
     const rects = [...code.getClientRects()].map((r) => `${(r.left - o.left).toFixed(1)},${(r.top - o.top).toFixed(1)} ${r.width.toFixed(1)}x${r.height.toFixed(1)}`);
+    const diag: unknown[] = [];
+    (window as unknown as { __diag?: unknown[] }).__diag = diag;
     const issues = await findSquirclePaint();
-    expect.soft(`PROBE ${name} rects=${rects.length} [${rects.join(" | ")}] box=${o.width.toFixed(1)}x${o.height.toFixed(1)} issues=${JSON.stringify(issues.map((i) => i.detail))}`).toBe("");
+    const kids = [...code.querySelectorAll("*")].map((k) => { const r = k.getBoundingClientRect(); return `${k.tagName}.${k.className} ${(r.left - o.left).toFixed(1)},${(r.top - o.top).toFixed(1)} ${r.width.toFixed(1)}x${r.height.toFixed(1)} abs`; });
+    await server.commands.writeFile(`probe-diag-${name}.json`, JSON.stringify({ name, origin: [o.left, o.top], rects, kids, box: [o.width, o.height], issues: issues.map((i) => i.detail), diag: diag.slice(0, 6), count: diag.length }, null, 1));
   }, 30_000);
 }
