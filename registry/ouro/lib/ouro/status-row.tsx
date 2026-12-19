@@ -45,8 +45,8 @@ export function StatusRow({
   return (
     <>
       {Icon === undefined ? (
-        // The dot sits in a box one line tall, so it is level with the title's first line.
-        <span aria-hidden="true" data-slot={`${slot}-icon`} className={cn("flex h-6 shrink-0 items-center sm:pointer-fine:h-5", accent)}>
+        // The dot sits in a box as wide as an icon and one line tall, so its title shares an icon's left edge and is level with the dot.
+        <span aria-hidden="true" data-slot={`${slot}-icon`} className={cn("flex h-6 w-ouro-5 shrink-0 items-center justify-center sm:pointer-fine:h-5", accent)}>
           <span data-ouro-dot="" className="size-ouro-1_5 rounded-full bg-current forced-colors:bg-[CanvasText]" />
         </span>
       ) : (

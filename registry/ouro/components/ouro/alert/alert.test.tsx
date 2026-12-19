@@ -99,6 +99,13 @@ describe("Alert", () => {
     expect(new Set(looks).size).toBe(tones.length);
   });
 
+  it("starts every tone's title at one left edge, a dot's as an icon's", async () => {
+    const tones = ["primary", "secondary", "destructive", "success", "warning"] as const;
+    const { host } = await render(<>{tones.map((tone) => <Alert key={tone} tone={tone} title={tone} />)}</>);
+    const edges = [...host.querySelectorAll("[data-slot='alert-title']")].map((title) => Math.round(title.getBoundingClientRect().left));
+    expect(new Set(edges).size).toBe(1);
+  });
+
   it("uses a surface instead of a border, and keeps an edge in forced colours", async () => {
     const tones = ["primary", "secondary", "destructive", "success", "warning"] as const;
     const { host } = await render(<>{tones.map((tone) => <Alert key={tone} tone={tone} title={tone} />)}</>);
