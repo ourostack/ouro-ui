@@ -2414,8 +2414,10 @@ describe("Composer expanded motion", () => {
       void getComputedStyle(part).backgroundColor;
       part.style.backgroundColor = "rgb(1, 2, 3)";
     }
-    // An app's own animation inside the box, which never ends: the move ends on its own animations alone.
-    root.querySelector<HTMLElement>("[data-ouro-composer-body]")!.style.animation = "ouro-pulse 60s linear infinite";
+    // An app's own animations inside the box, which never end: the move ends on its own animations alone. The one set on the
+    // content takes the place of the content's own, and the move neither holds nor restarts it.
+    for (const selector of ["[data-ouro-composer-body]", '[data-ouro-part="content"]']) root.querySelector<HTMLElement>(selector)!.style.animation = "ouro-pulse 60s linear infinite";
+    const pulses = () => root.querySelector('[data-ouro-part="content"]')!.getAnimations().filter((animation) => animation instanceof CSSAnimation && animation.animationName === "ouro-pulse").map((animation) => animation.playState);
     const styles = parts.map((part) => part.getAttribute("style"));
     const fading = () => parts.map((part) => part.getAnimations().find((animation) => animation instanceof CSSTransition && animation.transitionProperty === "background-color")?.playState);
     expect(fading()).toEqual(parts.map(() => "running"));
@@ -2424,6 +2426,7 @@ describe("Composer expanded motion", () => {
       await act(async () => expandButton()!.click());
       expect(parts.map((part) => part.getAttribute("style"))).toEqual(styles);
       expect(fading()).toEqual(parts.map(() => "running"));
+      expect(pulses()).toEqual(["running"]);
     } finally {
       release();
     }
@@ -2471,7 +2474,10 @@ describe("Composer expanded motion", () => {
     await expect.poll(() => clipTop(frame) !== (startExpanded ? 0 : parseFloat(frame.style.getPropertyValue("--ouro-composer-gap")))).toBe(true);
     const easing = curve(frame);
     expect(easing).toHaveLength(1);
+    const pinned = frame.style.minHeight;
     await rerender(composer(true));
+    // A collapse holds the height it started from, which what arrived does not reach.
+    expect(frame.style.minHeight).toBe(pinned);
     const clip = frame.getAnimations().find((animation) => animation instanceof CSSAnimation)!;
     const context = root.querySelector<HTMLElement>("[data-ouro-composer-context]")!;
     // The context, which starts its own keyframes as it mounts, takes the clip's start.
@@ -2674,21 +2680,67 @@ describe("Composer expanded motion", () => {
     const between = await render(<Composer label="Reply" defaultExpanded defaultValue={line} onSend={() => {}} />, 640);
     await act(async () => expandButton()!.click());
     expect(frameOf(between.root).hasAttribute("data-ouro-composer-rewrap")).toBe(true);
+    // So does that line under a short one, and a short line whose leading spaces take it past the narrow box.
+    let indented = "word";
+    while (measure.measureText(`${indented} word`).width < narrow * 0.8) indented = `${indented} word`;
+    while (measure.measureText(indented).width < narrow + 4) indented = ` ${indented}`;
+    expect(measure.measureText(indented).width).toBeLessThan(wide - 4);
+    for (const value of [`Hi\n${line}`, indented]) {
+      await act(async () => roots.splice(0).forEach((each) => each.unmount()));
+      const next = await render(<Composer label="Reply" defaultExpanded defaultValue={value} onSend={() => {}} />, 640);
+      await act(async () => expandButton()!.click());
+      expect(frameOf(next.root).hasAttribute("data-ouro-composer-rewrap"), value).toBe(true);
+    }
+    // A line just past the narrow box's text, inside its padding and border, breaks there too.
+    const inset = async (expanded: boolean, value: string) => {
+      await act(async () => roots.splice(0).forEach((each) => each.unmount()));
+      const each = await render(<Composer label="Reply" defaultExpanded={expanded} defaultValue={value} onSend={() => {}} />, 640);
+      Object.assign(each.textarea.style, { paddingInline: "16px", borderInline: "16px solid transparent" });
+      return each;
+    };
+    const room = await inset(false, "").then(({ textarea }) => textarea.clientWidth - 32);
+    let edge = "word";
+    while (measure.measureText(`${edge} word`).width < room - 40) edge = `${edge} word`;
+    while (measure.measureText(edge).width < room + 3) edge = `${edge}x`;
+    // The padding and border on each side, counted the wrong way, would leave the line room: 16px a side, less the fit's margin.
+    expect(measure.measureText(edge).width).toBeLessThan((room + 32) * 0.98);
+    const near = await inset(true, edge);
+    await act(async () => expandButton()!.click());
+    expect(frameOf(near.root).hasAttribute("data-ouro-composer-rewrap")).toBe(true);
     await act(async () => roots.splice(0).forEach((each) => each.unmount()));
-    for (const value of ["", threeLines]) {
+    // A tab is drawn to its own stop, which a canvas does not measure, so those lines are found to fit by a copy.
+    for (const value of ["", threeLines, "One\tTwo\nThree"]) {
       await act(async () => roots.splice(0).forEach((each) => each.unmount()));
       const other = await render(<Composer label="Reply" defaultExpanded defaultValue={value} onSend={() => {}} />, 640);
       // Lines that plainly fit the narrower box are found to fit without a copy of the box laid out.
       const clones = vi.spyOn(Node.prototype, "cloneNode");
       try {
         await act(async () => expandButton()!.click());
-        expect(clones.mock.contexts.filter((node) => other.root.contains(node as Node)), value).toEqual([]);
+        expect(clones.mock.contexts.filter((node) => other.root.contains(node as Node)).length, value).toBe(value.includes("\t") ? 1 : 0);
       } finally {
         clones.mockRestore();
       }
       expect(frameOf(other.root).hasAttribute("data-ouro-moving"), value).toBe(true);
       expect(other.root.querySelector("[data-ouro-composer-body] > [inert]"), value).toBeNull();
       expect(frameOf(other.root).hasAttribute("data-ouro-composer-rewrap"), value).toBe(false);
+    }
+  });
+
+  it("keeps the ring's foot on the frame's foot when the box sits at the foot of a taller composer, with its description under it, both ways", async () => {
+    const { root } = await render(
+      <Composer label="Reply" className="h-[480px] justify-end" defaultExpanded toolbar={<span>Tools</span>} defaultValue={threeLines} description="Ctrl+Enter to send" onSend={() => {}} />,
+    );
+    const frame = frameOf(root);
+    for (const direction of ["collapse", "expand"]) {
+      const release = holdFrames();
+      try {
+        await act(async () => expandButton()!.click());
+        expect(frame.hasAttribute("data-ouro-moving"), direction).toBe(true);
+        expect(Math.abs(ringOf(root).getBoundingClientRect().bottom - frame.getBoundingClientRect().bottom), direction).toBeLessThan(1);
+      } finally {
+        release();
+      }
+      await expect.poll(() => frame.hasAttribute("data-ouro-moving")).toBe(false);
     }
   });
 
@@ -2704,6 +2756,8 @@ describe("Composer expanded motion", () => {
         try {
           await act(async () => expandButton()!.click());
           expect(getComputedStyle(frame).clipPath, direction).toBe("none");
+          // No ring draws the edge, so nothing places one.
+          expect(ringOf(root).getAttribute("style"), direction).toBeNull();
           expect(Math.abs(frame.getBoundingClientRect().top - edge)).toBeLessThan(1);
           first = belowEdge(root, textarea);
         } finally {
@@ -3107,9 +3161,12 @@ describe("Composer development messages", () => {
         defaultValue="Hi there"
         quote={{ author: "Ana Lind", excerpt: "Lunch?", avatar: <Avatar name="Ana Lind" alt="" size="xs" />, onRemove: () => {}, onActivate: () => {} }}
         className="mt-2"
+        toolbar={<span>Tools</span>}
+        defaultExpanded={false}
         onSend={() => {}}
       />,
     );
+    expect(document.querySelector('[data-ouro-part="expand"]')).not.toBeNull();
     expect(warn).not.toHaveBeenCalled();
   });
 });

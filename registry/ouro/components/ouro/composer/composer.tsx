@@ -1993,7 +1993,6 @@ export function Composer(props: ComposerProps): JSX.Element {
     // it holds as it lets go. A part that mounts while they wait is held as it joins.
     const riding = () => [frame.querySelector("[data-ouro-composer-toolbar]"), frame.querySelector("[data-ouro-composer-context]"), content, actions].flatMap(own);
     for (const animation of riding()) animation.pause();
-    let waiting = true;
     let finish!: () => void;
     const playing = new Promise<void>((resolve) => (finish = resolve));
     let frames = 0;
@@ -2043,11 +2042,9 @@ export function Composer(props: ComposerProps): JSX.Element {
       if (ended) return;
       const start = frame.getAnimations().find((animation) => animation instanceof CSSAnimation)?.startTime ?? null;
       const context = frame.querySelector("[data-ouro-composer-context]");
-      // A context that mounts mid-way takes the clip's start, or waits with the parts while they wait.
-      for (const animation of own(context)) {
-        if (waiting) animation.pause();
-        else animation.startTime = start;
-      }
+      // A context that mounts mid-way takes the clip's start; while the clip waits, unstarted, the context waits with it, and
+      // the parts' release starts it with them.
+      for (const animation of own(context)) animation.startTime = start;
       // Stryker disable next-line ConditionalExpression: with reduced motion nothing rides the clip, so what follows aims nothing, and the next move measures the box afresh.
       if (reduced) return;
       const tall = holding();
@@ -2086,7 +2083,6 @@ export function Composer(props: ComposerProps): JSX.Element {
     frames = requestAnimationFrame(() => {
       frames = requestAnimationFrame(() => {
         for (const element of elements) element.style.animationPlayState = "";
-        waiting = false;
         const parts = riding();
         for (const animation of parts) animation.play();
         void Promise.allSettled([...elements.flatMap(own), ...parts].map((animation) => animation.finished)).then(() => {
@@ -2341,7 +2337,8 @@ export function Composer(props: ComposerProps): JSX.Element {
                   <Button
                     data-ouro-control="composer"
                     data-ouro-part="expand"
-                    size={actions ? "md" : "sm"}
+                    // Beside the app's actions it takes Button's own size, as theirs do.
+                    size={actions ? undefined : "sm"}
                     variant={expanded ? "outline" : "plain"}
                     tone={expanded ? "primary" : "secondary"}
                     aria-label={expandLabel}
