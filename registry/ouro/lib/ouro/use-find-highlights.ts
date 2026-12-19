@@ -93,7 +93,9 @@ function useFindHighlights(options: {
     const view = scroller.current!;
     const match = drawn.current!.getBoundingClientRect();
     const edge = view.getBoundingClientRect();
-    const move = Math.min(0, match.top - edge.top - MARGIN) || Math.max(0, match.bottom - edge.bottom + MARGIN);
+    const wanted = Math.min(0, match.top - edge.top - MARGIN) || Math.max(0, match.bottom - edge.bottom + MARGIN);
+    // A match under a pixel off its line is where the last scroll put it: the list's held place rounds by fractions of a pixel, and chasing them moves the window again.
+    const move = Math.abs(wanted) < 1 ? 0 : wanted;
     if (move === 0) {
       landedAt.current = view.scrollTop;
       owed.current = false;
