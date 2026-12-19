@@ -6,6 +6,7 @@ import { test } from "node:test";
 import { fileURLToPath, URL } from "node:url";
 import { withRetry, withTagFallback } from "./raw-fetch-retry.mjs";
 import { scratchDir } from "./scratch.mjs";
+import { sandboxEnv } from "./sandbox.mjs";
 
 const { AbortController, AbortSignal, clearTimeout, DOMException, ReadableStream, Response, setTimeout, TextEncoder } = globalThis;
 
@@ -218,6 +219,100 @@ test("the preload wraps the global fetch in a process that imports it", () => {
   const result = spawnSync(process.execPath, ["--import", preload, "-e", "console.log(globalThis.fetch.name)"], { encoding: "utf8" });
   assert.equal(result.status, 0, result.stderr);
   assert.equal(result.stdout.trim(), "retryingFetch");
+});
+
+test("the released Current add reuses only a complete anonymous registry at its exact commit", async () => {
+  const currentSha = "a".repeat(40);
+  const url = `https://raw.githubusercontent.com/ourostack/ouro-ui/${currentSha}/registry.json`;
+  const init = { headers: new globalThis.Headers({ "Accept-Encoding": "identity", "User-Agent": "shadcn" }) };
+  let reads = 0;
+  const fetch = withRetry(
+    async () => {
+      reads++;
+      if (reads === 1) return notFound();
+      if (reads === 2) return bodyDropped();
+      return new Response(`registry ${reads}`, { headers: { "content-type": "application/json" } });
+    },
+    { currentSha, delays: [] },
+  );
+  assert.equal((await fetch(url, init)).status, 404);
+  await assert.rejects(fetch(url, init), /terminated/);
+  const first = await fetch(url, init);
+  assert.equal(await first.text(), "registry 3");
+  const second = await fetch(url, init);
+  assert.equal(await second.text(), "registry 3");
+  assert.equal(second.headers.get("content-type"), "application/json");
+  assert.equal(reads, 3);
+  for (const other of [RAW, url.replace(currentSha, "b".repeat(40)), url.replace("registry.json", "registry/button.tsx"), `${url}?ref=main`]) {
+    assert.notEqual(await (await fetch(other, init)).text(), "registry 3");
+  }
+  for (const opts of [{ method: "POST" }, { headers: { Authorization: "test" } }, { headers: { Range: "bytes=0-1" } }, { signal: new AbortController().signal }]) {
+    assert.notEqual(await (await fetch(url, { ...init, ...opts })).text(), "registry 3");
+  }
+  const otherAdd = withRetry(async () => new Response(`fresh ${++reads}`));
+  assert.notEqual(await (await otherAdd(url, init)).text(), await (await otherAdd(url, init)).text());
+});
+
+test("Current shares the real Git reply only for shadcn's exact released tag lookup within the add", () => {
+  const dir = scratchDir("current-ref-");
+  const tag = "v1.2.3";
+  const sha = "a".repeat(40);
+  const answer = `${sha}\trefs/tags/${tag}\n`;
+  const args = ["ls-remote", "--symref", "--", "https://github.com/ourostack/ouro-ui.git", `refs/heads/${tag}`, `refs/tags/${tag}^{}`, `refs/tags/${tag}`, tag];
+  const wrapper = fileURLToPath(new URL("./current/registry-git/git", import.meta.url));
+  const real = `${dir}/git`;
+  writeFileSync(real, '#!/bin/sh\necho "$*" >> "$CALLS"\nprintf "%s" "$REPLY"\nexit "$STATUS"\n', { mode: 0o755 });
+  const env = sandboxEnv({ OURO_CURRENT_GIT: real, OURO_CURRENT_TAG: tag, OURO_CURRENT_SHA: sha, OURO_CURRENT_REFS: `${dir}/refs`, CALLS: `${dir}/calls` });
+  const git = (argv, reply, status = 0) => {
+    const result = spawnSync(wrapper, argv, { encoding: "utf8", env: { ...env, REPLY: reply, STATUS: String(status) } });
+    assert.equal(result.status, status, String(result.error ?? result.stderr));
+    return result.stdout;
+  };
+  assert.equal(git(args, answer, 128), answer);
+  assert.equal(git(args, ""), "");
+  assert.equal(git(args, answer.replace(sha, "b".repeat(40))), answer.replace(sha, "b".repeat(40)));
+  const ambiguous = `${sha}\trefs/heads/${tag}\n${answer}`;
+  assert.equal(git(args, ambiguous), ambiguous);
+  assert.equal(git(args, answer), answer);
+  assert.equal(git(args, "another call"), answer);
+  for (const changed of [args.with(3, "https://github.com/other/repo.git"), args.with(4, "refs/heads/main"), args.slice(0, -1), ["rev-parse", "HEAD"]]) {
+    assert.equal(git(changed, "passed through\n"), "passed through\n");
+  }
+  assert.equal(readFileSync(env.CALLS, "utf8").split("\n").filter((call) => call === args.join(" ")).length, 5);
+});
+
+test("after a dropped source the next Current add resolves the release live again", () => {
+  const dir = scratchDir("current-add-");
+  const root = fileURLToPath(new URL("../", import.meta.url));
+  const script = readFileSync(`${root}scripts/install-test.sh`, "utf8");
+  const retry = script.slice(script.indexOf("raw_fetch_dropped() {"), script.indexOf('\nif [ "$variant" = github ]; then'));
+  const add = script.slice(script.indexOf("  current_git="), script.indexOf("  # The install record a product keeps"));
+  const sha = "b".repeat(40);
+  writeFileSync(`${dir}/git`, `#!/bin/sh
+case "$1" in
+  -C) echo ${sha} ;;
+  ls-remote) echo lookup >> "$CALLS"; printf '${sha}\\trefs/tags/v1.2.3\\n' ;;
+  *) exit 97 ;;
+esac\n`, { mode: 0o755 });
+  writeFileSync(`${dir}/npx`, `#!/bin/bash
+set -eu
+for i in 1 2; do
+  git ls-remote --symref -- https://github.com/ourostack/ouro-ui.git refs/heads/v1.2.3 'refs/tags/v1.2.3^{}' refs/tags/v1.2.3 v1.2.3
+done
+if [ ! -f "$CALLS.once" ]; then
+  touch "$CALLS.once"
+  echo 'RegistrySourceFileError: could not fetch from raw.githubusercontent.com'
+  exit 1
+fi\n`, { mode: 0o755 });
+  const result = spawnSync("bash", ["-c", `set -euo pipefail
+sleep() { :; }
+variant=current; from=v1.2.3; tag_shadcn=shadcn@4.21.1; addresses=("ourostack/ouro-ui/ouro-base#$from")
+${retry}
+${add}
+test "$(command -v git)" = "$registry/git"`], { encoding: "utf8", env: sandboxEnv({ root, registry: dir, CALLS: `${dir}/calls` }, [dir]) });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /retrying the same add/);
+  assert.equal(readFileSync(`${dir}/calls`, "utf8"), "lookup\nlookup\n");
 });
 
 test("every shadcn add from GitHub in the install test goes through add_retrying_raw_fetch", () => {
