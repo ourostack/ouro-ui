@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, URL } from "node:url";
@@ -280,27 +280,39 @@ test("a delta adds each item depending only on the items it adds again, so shadc
   assert.equal(readItems(out)["dialog-tests"].hash, readItems(dir)["dialog-tests"].hash);
 });
 
-test("the install test adds a full shadcn add in two parts and anything else in four, never more parts than items, and assigns every item once", () => {
+test("the install test adds a full shadcn nova add in two parts and every other add in four, runs each part through shadcn, and fails when one part fails", () => {
   const script = readFileSync(new URL("./install-test.sh", import.meta.url), "utf8");
-  const fn = script.slice(script.indexOf("add_part_count() {"), script.indexOf("add_parts=$(add_part_count)"));
-  const items = Array.from({ length: 244 }, (_, index) => `item-${index}`);
-  const dir = scratchDir("add-parts-");
-  for (const item of items) writeFileSync(join(dir, `${item}.json`), JSON.stringify({ files: [{}, {}] }));
-  const parts = (variant, deltaMode, count) => {
+  const fns = script.slice(script.indexOf("add_part_count() {"), script.indexOf("add_test_items || exit 1"));
+  const items = Array.from({ length: 12 }, (_, index) => `item-${index}`);
+  const registry = scratchDir("add-parts-");
+  mkdirSync(join(registry, "r"));
+  mkdirSync(join(registry, "serial-npm"));
+  for (const item of items) writeFileSync(join(registry, "r", `${item}.json`), JSON.stringify({ files: [{}, {}] }));
+  const splitter = fileURLToPath(new URL(".", import.meta.url)).replace(/scripts\/$/, "");
+  const run = (variant, preset, deltaMode, count, failing = "") => {
     const list = items.slice(0, count);
-    const out = execFileSync("bash", ["-c", `${fn}\nvariant=${variant} delta_mode=${deltaMode}\ntest_items=(${list.join(" ")})\nadd_part_count`], { encoding: "utf8" });
-    return Number(out.trim());
+    const body = `${fns}
+root="${splitter}" registry="${registry}" variant=${variant} preset=${preset} delta_mode=${deltaMode}
+test_items=(${list.join(" ")})
+shadcn() { echo "$*" | tr ' ' '\\n' | grep '^item-' | sort | tr '\\n' ' '; echo; case " $* " in *" ${failing || "none"} "*) return 3;; esac; }
+shadcn=(shadcn)
+add_test_items`;
+    const result = spawnSync("bash", ["-c", body], { encoding: "utf8" });
+    const seen = [...result.stdout.matchAll(/item-\d+/g)].map((match) => match[0]);
+    return { status: result.status, seen, out: result.stdout };
   };
-  assert.equal(parts("shadcn", "full", 244), 2);
-  assert.equal(parts("shadcn", "incremental", 244), 4);
-  assert.equal(parts("shadcn", "incremental", 3), 3);
-  assert.equal(parts("shadcn", "full", 1), 1);
-  assert.equal(parts("ouro", "full", 244), 4);
-  assert.equal(parts("shadcn", "full", 0), 0);
-  const assigned = [];
-  for (let part = 0; part < 2; part += 1) {
-    const out = execFileSync("node", [fileURLToPath(new URL("./split-items.mjs", import.meta.url)), dir, "2", String(part)], { encoding: "utf8", input: items.join("\n") });
-    assigned.push(...out.split("\n").filter(Boolean));
+  const partsOf = (result) => result.out.split("\n").filter((line) => /^item-/.test(line.trim())).length;
+  const full = run("shadcn", "nova", "full", 12);
+  assert.equal(full.status, 0);
+  assert.equal(partsOf(full), 2);
+  assert.deepEqual([...full.seen].sort(), [...items].sort());
+  for (const [variant, preset, mode, count, expected] of [["shadcn", "nova", "incremental", 12, 4], ["shadcn", "vega", "full", 12, 4], ["ouro", "nova", "full", 12, 4], ["shadcn", "nova", "full", 1, 1]]) {
+    const result = run(variant, preset, mode, count);
+    assert.equal(partsOf(result), expected, `${variant} ${preset} ${mode} ${count}`);
+    assert.deepEqual([...result.seen].sort(), items.slice(0, count).sort());
   }
-  assert.deepEqual(assigned.sort(), [...items].sort());
+  const failed = run("shadcn", "nova", "full", 12, "item-0");
+  assert.notEqual(failed.status, 0);
+  assert.match(failed.out, /adding the ouro-tests items failed/);
+  assert.equal(partsOf(failed), 2);
 });

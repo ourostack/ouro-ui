@@ -814,30 +814,33 @@ OURO_SERIAL_NPM_HELD=1 "\$real_npm" "\$@" || status=\$?
 exit "\$status"
 EOF
 chmod +x "$registry/serial-npm/npm"
-# A full add of the shadcn variant runs in two processes: on a 4-core runner two finished the 244 items in about 297 s and four in
-# about 386 s, with the same files, because each part also reads the files of the items it shares with the others. An incremental
-# add, which has few items, and every other variant keep four. A part holds at least one item.
+# A full add of the shadcn variant with the nova preset runs in two processes; every other add runs in four. A hosted 4-core
+# comparison of the full nova add measured two parts faster than four, with the same files. A part holds at least one item.
 add_part_count() {
   local parts=4
-  [ "$variant" != shadcn ] || [ "$delta_mode" != full ] || parts=2
+  [ "$variant" != shadcn ] || [ "$preset" != nova ] || [ "$delta_mode" != full ] || parts=2
   [ "${#test_items[@]}" -ge "$parts" ] || parts=${#test_items[@]}
   echo "$parts"
 }
-add_parts=$(add_part_count)
-add_pids=()
-for part in $(seq 0 $((add_parts - 1))); do
-  mapfile -t part_items < <(printf '%s\n' "${test_items[@]}" | node "$root/scripts/split-items.mjs" "$registry/r" "$add_parts" "$part")
-  # Always --overwrite: parts that share the ax items skip a file another part wrote, and a part that skips one leaves the imports of
-  # its tests unmapped (~/components/ax/* instead of ~/lib/ouro/ax/*; #4762).
-  PATH="$registry/serial-npm:$PATH" "${shadcn[@]}" add --yes --overwrite "${part_items[@]}" > "$registry/add-$part.log" 2>&1 &
-  add_pids+=($!)
-done
-add_failed=0
-for part in $(seq 0 $((add_parts - 1))); do
-  wait "${add_pids[$part]}" || add_failed=1
-  cat "$registry/add-$part.log"
-done
-[ "$add_failed" -eq 0 ] || { echo "adding the ouro-tests items failed"; exit 1; }
+# Adds test_items in add_part_count parts at once; fails when any part fails, after printing every part's log.
+add_test_items() {
+  local add_parts part add_failed=0 part_items
+  local add_pids=()
+  add_parts=$(add_part_count)
+  for part in $(seq 0 $((add_parts - 1))); do
+    mapfile -t part_items < <(printf '%s\n' "${test_items[@]}" | node "$root/scripts/split-items.mjs" "$registry/r" "$add_parts" "$part")
+    # Always --overwrite: parts that share the ax items skip a file another part wrote, and a part that skips one leaves the imports of
+    # its tests unmapped (~/components/ax/* instead of ~/lib/ouro/ax/*; #4762).
+    PATH="$registry/serial-npm:$PATH" "${shadcn[@]}" add --yes --overwrite "${part_items[@]}" > "$registry/add-$part.log" 2>&1 &
+    add_pids+=($!)
+  done
+  for part in $(seq 0 $((add_parts - 1))); do
+    wait "${add_pids[$part]}" || add_failed=1
+    cat "$registry/add-$part.log"
+  done
+  [ "$add_failed" -eq 0 ] || { echo "adding the ouro-tests items failed"; return 1; }
+}
+add_test_items || exit 1
 [ -z "${OURO_DELTA:-}" ] || node "$root/scripts/install-delta.mjs" write "$registry/r" "$app/.ouro-added.json"
 cmp src/index.css "$registry/index.before.css" || { echo "ouro-tests changed src/index.css"; diff "$registry/index.before.css" src/index.css || true; exit 1; }
 # The pinned tools keep their versions; ouro-tests may add only tools the app lacked.
