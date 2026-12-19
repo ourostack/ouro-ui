@@ -4376,8 +4376,9 @@ test("Release auto releases a commit once main's push CI has ended, naming that 
 /**
  * A repository whose newest release, v1.3.56, published one change; a later commit adds `fragment`, and then the commit
  * `changes` makes is main's tip. `run` runs Release auto's step there. The step's own gh calls are answered from
- * `ended` (the commits whose push CI has ended) and `running` (Release runs in progress other than AFTER); the GitHub
- * API that scripts/release-handoff.mjs reads is served as raw JSON from `api`, so the real selector decides.
+ * `ended` (the commits whose push CI has ended) and `running` (the ids of Release runs in progress, filtered by the
+ * step's own jq); the GitHub API that scripts/release-handoff.mjs reads is served as raw JSON from `api`, so the real
+ * selector decides. An answer that is a list is served one entry per read, its last entry from then on.
  */
 function releaseAutoRepo(changes, fragment = "- New: a change\n") {
   const step = stepScript(workflow("release-auto.yml"), "Release the newest commit whose runs passed");
@@ -4411,7 +4412,8 @@ function releaseAutoRepo(changes, fragment = "- New: a change\n") {
   printf 'gh %s\\n' "$*" >> "$LOG"
   case "$*" in
     "release view"*) echo v1.3.56 ;;
-    "run list --workflow release.yml --status"*) echo "$RUNNING" ;;
+    "run list --workflow release.yml --status in_progress"*) q=; prev=; for x in "$@"; do [ "$prev" = --jq ] && q=$x; prev=$x; done; printf '%s' "$RUNNING" | jq -r "$q" ;;
+    "run list --workflow release.yml --status"*) q=; prev=; for x in "$@"; do [ "$prev" = --jq ] && q=$x; prev=$x; done; printf '[]' | jq -r "$q" ;;
     "run list --workflow ci.yml --commit "*) case " $ENDED " in *" $6 "*) echo 1 ;; *) echo 0 ;; esac ;;
     "api repos/"*"/releases/latest"*) echo v1.3.56 ;;
   esac
@@ -4424,28 +4426,34 @@ git() { if [ "$1" = ls-remote ]; then printf '%s\\trefs/heads/main\\n' "$TIP"; e
         workflow_runs: [...(newer ? [{ id: 901, status: "completed", conclusion: "success", display_title: `Release v1.3.57 (${sha})` }] : []), { id: 900, status, conclusion: status === "completed" ? "failure" : null, display_title: title }],
       },
     }),
-    "repos/ourostack/ouro-ui/actions/runs/900/jobs?per_page=30&page=1": { total_count: 3, jobs: [{ name: "release", status: "completed", conclusion: "success" }, { name: "proven", status: "completed", conclusion: "failure" }, ...(handoff ? [{ name: "handoff", ...handoff }] : [])] },
+    "repos/ourostack/ouro-ui/actions/runs/900/jobs?per_page=30&page=1": (Array.isArray(handoff) ? handoff : [handoff]).map((one) => ({ total_count: 3, jobs: [{ name: "release", status: "completed", conclusion: "success" }, { name: "proven", status: "completed", conclusion: "failure" }, ...(one ? [{ name: "handoff", ...one }] : [])] })),
     ...(newer && { "repos/ourostack/ouro-ui/actions/runs/901/jobs?per_page=30&page=1": { total_count: 2, jobs: [{ name: "release", status: "completed", conclusion: "success" }, { name: "handoff", status: "completed", conclusion: "skipped" }] } }),
     ...(published && { "repos/ourostack/ouro-ui/releases/tags/v1.3.57": { tag_name: "v1.3.57" } }),
     [`repos/ourostack/ouro-ui/compare/${before}...${sha}`]: { status: compare },
   });
-  const run = ({ event = "workflow_run", ended = [before, sha], running = 0, after = "", answers = api({ handoff: null }) } = {}) => {
+  const run = ({ event = "workflow_run", ended = [before, sha], running = [], after = "", answers = api({ handoff: null }) } = {}) => {
     // The GitHub API as gh serves it: each path's JSON, or a 404.
     const bin = scratchDir("ouro-release-auto-bin-");
     writeFileSync(join(bin, "api.json"), JSON.stringify(answers));
     writeFileSync(join(bin, "gh"), `#!/usr/bin/env node
-const answers = JSON.parse(require("node:fs").readFileSync(${JSON.stringify(join(bin, "api.json"))}, "utf8"));
+const fs = require("node:fs");
+const answers = JSON.parse(fs.readFileSync(${JSON.stringify(join(bin, "api.json"))}, "utf8"));
 const [command, path] = process.argv.slice(2);
 if (command !== "api") process.exit(0);
 if (!(path in answers)) { process.stderr.write("gh: Not Found (HTTP 404)\\n"); process.exit(1); }
-process.stdout.write(JSON.stringify(answers[path]));
+const reads = ${JSON.stringify(join(bin, "reads.json"))};
+const count = fs.existsSync(reads) ? JSON.parse(fs.readFileSync(reads, "utf8")) : {};
+count[path] = (count[path] ?? 0) + 1;
+fs.writeFileSync(reads, JSON.stringify(count));
+const answer = answers[path];
+process.stdout.write(JSON.stringify(Array.isArray(answer) ? answer[Math.min(count[path], answer.length) - 1] : answer));
 `);
     chmodSync(join(bin, "gh"), 0o755);
     writeFileSync(log, "");
     const result = spawnSync("bash", ["-e", "-c", `${stub}\n${step}`], {
       cwd: dir,
       encoding: "utf8",
-      env: sandboxEnv({ GITHUB_REPOSITORY: "ourostack/ouro-ui", EVENT: event, RUN_EVENT: "push", RUN_SHA: sha, TIP: sha, AFTER: after, ENDED: ended.join(" "), RUNNING: String(running), LOG: log, GITHUB_STEP_SUMMARY: join(dir, "summary.md"), GITHUB_SERVER_URL: "https://github.com", GITHUB_RUN_ID: "42" }, [bin]),
+      env: sandboxEnv({ GITHUB_REPOSITORY: "ourostack/ouro-ui", EVENT: event, RUN_EVENT: "push", RUN_SHA: sha, TIP: sha, AFTER: after, ENDED: ended.join(" "), RUNNING: JSON.stringify(running.map((id) => ({ databaseId: id }))), HANDOFF_POLLS: "3", HANDOFF_INTERVAL: "0", LOG: log, GITHUB_STEP_SUMMARY: join(dir, "summary.md"), GITHUB_SERVER_URL: "https://github.com", GITHUB_RUN_ID: "42" }, [bin]),
     });
     const calls = readFileSync(log, "utf8");
     return { status: result.status, output: result.stdout + result.stderr, calls, dispatched: (calls.match(/workflow run release\.yml --ref main -f version=1\.3\.57 -f sha=(\w+)/) ?? [])[1] };
@@ -4489,10 +4497,13 @@ test("a docs pin carries a release main superseded while it ran, whichever ends 
   const pin = releaseAutoRepo(docsPin);
   const running = pin.api({ status: "in_progress", handoff: { status: "in_progress", conclusion: null } });
   const done = pin.api();
-  // The pin's CI ends while run 900 is still proving: no handoff yet, so it starts nothing. Then run 900's handoff
-  // starts this, naming it: the pin carries the change, and its own CI has ended.
-  assert.equal(pin.run({ answers: pin.api({ status: "in_progress", handoff: { status: "queued", conclusion: null } }), running: 1 }).dispatched, undefined);
-  const handedOff = pin.run({ event: "workflow_dispatch", after: "900", answers: running });
+  // The pin's CI ends while run 900 is still proving: its handoff has not started, so it starts nothing. Then run 900's
+  // handoff starts this, naming it: the pin carries the change, and its own CI has ended.
+  const midProof = pin.run({ answers: pin.api({ status: "in_progress", handoff: { status: "queued", conclusion: null } }), running: [900] });
+  assert.equal(midProof.status, 0, midProof.output);
+  assert.match(midProof.output, /nothing to release/);
+  assert.equal(midProof.dispatched, undefined);
+  const handedOff = pin.run({ event: "workflow_dispatch", after: "900", answers: running, running: [900] });
   assert.equal(handedOff.status, 0, handedOff.output);
   assert.match(handedOff.output, /carries what Release run 900 was releasing when main moved past it/);
   assert.equal(handedOff.dispatched, pin.sha);
@@ -4504,8 +4515,30 @@ test("a docs pin carries a release main superseded while it ran, whichever ends 
   const ciEnds = pin.run({ answers: done, ended: [pin.sha] });
   assert.equal(ciEnds.status, 0, ciEnds.output);
   assert.equal(ciEnds.dispatched, pin.sha);
-  // The tip's own checks still hold: a release running makes it wait, as any other commit.
-  assert.equal(pin.run({ answers: done, running: 1 }).dispatched, undefined);
+  // The pin's CI ends after the handoff passed, while run 900 still finishes its other jobs: that run, and only it, is
+  // no release in progress. Another Release run in progress still makes it wait, as for any other commit.
+  const finishing = pin.api({ status: "in_progress" });
+  const whileFinishing = pin.run({ answers: finishing, ended: [pin.sha], running: [900] });
+  assert.equal(whileFinishing.status, 0, whileFinishing.output);
+  assert.equal(whileFinishing.dispatched, pin.sha);
+  const blocked = pin.run({ answers: finishing, ended: [pin.sha], running: [900, 905] });
+  assert.match(blocked.output, /Release is in_progress; the release that follows starts this again/);
+  assert.equal(blocked.dispatched, undefined);
+  // The pin's CI ends while the handoff job is still running (it may already have dispatched): it is read again until it
+  // ends, and carried only once it has passed.
+  const ending = pin.run({ answers: pin.api({ status: "in_progress", handoff: [{ status: "in_progress", conclusion: null }, { status: "completed", conclusion: "success" }] }), ended: [pin.sha], running: [900] });
+  assert.equal(ending.status, 0, ending.output);
+  assert.equal(ending.dispatched, pin.sha);
+  const failing = pin.run({ answers: pin.api({ status: "in_progress", handoff: [{ status: "in_progress", conclusion: null }, { status: "completed", conclusion: "failure" }] }), ended: [pin.sha], running: [900] });
+  assert.match(failing.output, /nothing to release/);
+  assert.equal(failing.dispatched, undefined);
+  const stuck = pin.run({ answers: pin.api({ status: "in_progress", handoff: { status: "in_progress", conclusion: null } }), ended: [pin.sha], running: [900] });
+  assert.notEqual(stuck.status, 0);
+  assert.match(stuck.output, /handoff job has not ended after 3 reads 0s apart, so it cannot be told whether it handed off/);
+  assert.equal(stuck.dispatched, undefined);
+  // Without the handoff carried, the same run 900 in progress still counts: an ordinary commit waits for it.
+  const other = releaseAutoRepo((pkg) => ({ ...docsPin(pkg), "app.ts": "export const x = 2;\n" }));
+  assert.match(other.run({ running: [900] }).output, /Release is in_progress/);
 });
 
 test("a docs pin carries no handoff it cannot verify, nor a stale one, and a read that fails stops Release auto (#6855)", () => {
@@ -4513,9 +4546,8 @@ test("a docs pin carries no handoff it cannot verify, nor a stale one, and a rea
   for (const [answers, why] of [
     [pin.api({ handoff: { status: "completed", conclusion: "failure" } }), "a handoff job that failed"],
     [pin.api({ handoff: { status: "completed", conclusion: "skipped" } }), "a run that handed nothing off"],
-    [pin.api({ status: "in_progress", handoff: { status: "in_progress", conclusion: null } }), "a handoff still running, read on a push's CI end"],
-    [pin.api({ status: "in_progress" }), "a run still in progress though its handoff passed, read on a push's CI end"],
-    [pin.api({ handoff: { status: "in_progress", conclusion: null } }), "a finished run whose handoff job never finished"],
+    [pin.api({ status: "in_progress", handoff: { status: "queued", conclusion: null } }), "a handoff that has not started, read on a push's CI end"],
+    [pin.api({ status: "in_progress", handoff: { status: "waiting", conclusion: null } }), "a handoff waiting to start"],
     [pin.api({ newer: true }), "a newer Release run since the handoff"],
     [pin.api({ published: true }), "a version published since"],
     [pin.api({ compare: "behind" }), "a tip behind the superseded commit"],

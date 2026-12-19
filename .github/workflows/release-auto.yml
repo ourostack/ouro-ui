@@ -110,6 +110,10 @@ jobs:
             fi
             [ "$carries" -eq 0 ] || { echo "::error::Could not tell whether $sha carries a superseded release: $handoff"; exit 1; }
             echo "$sha only points the docs at a release, but carries what Release run $handoff was releasing when main moved past it, so it releases with the pin."
+            # That run, and only it, no longer counts as a release in progress: its handoff has passed, and it may still be
+            # finishing its other jobs.
+            [[ "$handoff" =~ ^[0-9]+$ ]] || { echo "::error::scripts/release-handoff.mjs named no run: $handoff"; exit 1; }
+            carried=$handoff
           else
             echo "$sha is not only a docs pin, so it releases: $why"
           fi
@@ -124,7 +128,7 @@ jobs:
             exit 0
           fi
           for status in queued in_progress; do
-            running=$(gh run list --workflow release.yml --status "$status" --json databaseId --jq "[.[] | select(.databaseId != ${AFTER:-0})] | length")
+            running=$(gh run list --workflow release.yml --status "$status" --json databaseId --jq "[.[] | select(.databaseId != ${AFTER:-0} and .databaseId != ${carried:-0})] | length")
             [ "$running" -eq 0 ] || { wait_for "Release is $status; the release that follows starts this again."; exit 0; }
           done
           latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
