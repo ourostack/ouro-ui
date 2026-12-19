@@ -2146,6 +2146,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
   // Follows the list's end after keepWhole rounds a non-windowed list: set by the effect below.
   const followEndRef = useRef<() => void>(undefined);
   const clearWheelRef = useRef<() => void>(undefined);
+  const holdPlace = useRef<() => void>(undefined);
   // Stops the list following its end and holds it where it is: set by the effect below.
   const stayRef = useRef<() => void>(undefined);
   // The message open() centred on, while its height above was still an estimate. Re-centred once (by hold(), below).
@@ -2804,6 +2805,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       else rest();
     };
     const onWheel = (event: WheelEvent) => {
+      holdPlace.current!();
       // A new wheel turn supersedes any prior scroll's pending scrollend grace timer and scroll state; a scroll that follows sets wheelScrolling again via wheelStarts, while a wheel turn at an edge with no scroll never leaves wheelScrolling stuck true.
       clearTimeout(ended);
       ended = 0;
@@ -4475,7 +4477,30 @@ export function MessageList(props: MessageListProps): JSX.Element {
       }
     };
 
+    // A wheel can keep scrolling after its last input. Place once after the last scroll,
+    // or before Tab chooses its destination. Focus handoff and new guards never wait.
+    let wheelTimer: ReturnType<typeof setTimeout> | undefined;
+    let pendingPlace = false;
+    const flushPlace = () => {
+      clearTimeout(wheelTimer);
+      wheelTimer = undefined;
+      if (pendingPlace) {
+        pendingPlace = false;
+        place(tops);
+      }
+    };
+    const hold = () => {
+      clearTimeout(wheelTimer);
+      wheelTimer = setTimeout(flushPlace, WHEEL_GAP);
+    };
+    holdPlace.current = hold;
+    const scrolled = () => {
+      if (wheelTimer === undefined) return place(tops);
+      pendingPlace = true;
+      hold();
+    };
     const focusIn = (event: FocusEvent) => {
+      flushPlace();
       flushSize();
       const target = event.target as HTMLElement;
       if (tabbing !== null && current !== null && !scroller.contains(event.relatedTarget as Node | null)) {
@@ -4637,12 +4662,11 @@ export function MessageList(props: MessageListProps): JSX.Element {
     };
     const tabKey = (event: globalThis.KeyboardEvent) => {
       if (event.key !== "Tab") return;
+      flushPlace();
       tabbing = event.shiftKey;
       tabTop = readTop(scroller);
       setTimeout(() => (tabbing = null));
     };
-    // The messages, found again only when messages come or go (`sync`), not on every scroll.
-    const scrolled = () => place(tops);
 
     // O(1) tail-slot marking for unfocused pinned single tail-appends, deferring aria-setsize rewrites on earlier rows until Frame 2 or focus/keydown.
     // Stryker disable next-line BooleanLiteral: always set true right before layout commit and reset in the observer/microtask.
@@ -4710,7 +4734,11 @@ export function MessageList(props: MessageListProps): JSX.Element {
     doc.addEventListener("keydown", tabKey, true);
     doc.addEventListener("focusin", elsewhere);
     // Stryker disable next-line all: once the list is gone, nothing reads what these listeners would change; removing them frees memory only.
-    return () => (cancelAnimationFrame(placing), observer.disconnect(), scroller.removeEventListener("focusin", focusIn), scroller.removeEventListener("focusout", focusOut), scroller.removeEventListener("scroll", scrolled), doc.removeEventListener("keydown", tabKey, true), doc.removeEventListener("focusin", elsewhere));
+    const disconnect = () => (cancelAnimationFrame(placing), observer.disconnect(), scroller.removeEventListener("focusin", focusIn), scroller.removeEventListener("focusout", focusOut), scroller.removeEventListener("scroll", scrolled), doc.removeEventListener("keydown", tabKey, true), doc.removeEventListener("focusin", elsewhere));
+    return () => {
+      clearTimeout(wheelTimer);
+      disconnect();
+    };
   },
   // Stryker disable next-line ArrayDeclaration: both callbacks never change, so any constant list runs this effect once, as this one does.
   [setJumpRoom, setShowJump]);
