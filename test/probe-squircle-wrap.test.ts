@@ -13,13 +13,15 @@ const css = `
   blockquote { margin:0; width:368px; font:16px/1.85 sans-serif; padding:0; }
   code { font:0.875rem monospace; background:#e6dfcc; padding:0.15em 0.4em; border-radius:4.806px; corner-shape:squircle;
     --sq-tl:8.74px; --sq-tr:8.74px; --sq-br:8.74px; --sq-bl:8.74px; overflow-wrap:normal; word-break:normal; }
-  .tok { white-space:nowrap; }
+  .tok { white-space:nowrap; } .tok-long { display:inline-block; max-width:100%; white-space:normal; overflow-wrap:anywhere; word-break:normal; }
 `;
 const long = "curl -s https://example.test/path/to/the/very/long/endpoint.json | jq .items | xargs -n1 echo then another/long/path/segment/here";
+const tl = (t: string) => `<span class="tok tok-long">${t.replace(/\//g, "/<wbr>")}</span>`;
+const tk = (t: string) => `<span class="tok">${t}</span>`;
 const variants: Record<string, string> = {
-  wrapped: `<blockquote>Run <code>${long.replace(/\//g, "/<wbr>")}</code> to see it.</blockquote>`,
-  sliver: `<blockquote>Run the thing now please <code><wbr>${"abcdefghij/".repeat(8).replace(/\//g, "/<wbr>")}tail words follow</code> ok.</blockquote>`,
-  spans: `<blockquote>Run <code>${long.split(" ").map((w) => `<span class="tok">${w}</span>`).join(" ")}</code> ok.</blockquote>`,
+  inlineBlockMid: `<blockquote>Run <code class="code-long">${tk("curl")} ${tk("-s")} ${tl("https://example.test/path/to/the/very/long/endpoint.json")} ${tk("|")} ${tk("jq")} ${tl("items/with/another/long/segment/here/please.json")} ${tk("done")}</code> ok.</blockquote>`,
+  inlineBlockStart: `<blockquote>Please run the following <code class="code-long">${tl("src/components/ouro/some-long-directory/another-long-name/file.tsx")} ${tk("then")} ${tl("other/long/path/segment/number/two/file.json")}</code> now.</blockquote>`,
+  inlineBlockSolo: `<blockquote><code class="code-long">${tl("src/components/ouro/some-long-directory/another-long-name/file-with-long-name.tsx")}</code> next.</blockquote>`,
 };
 
 for (const [name, html] of Object.entries(variants)) {
@@ -29,8 +31,9 @@ for (const [name, html] of Object.entries(variants)) {
     host.innerHTML = `<style>${css}</style>${html}`;
     document.body.append(host);
     const code = host.querySelector("code")!;
-    const rects = [...code.getClientRects()].map((r) => `${r.left.toFixed(1)},${r.top.toFixed(1)} ${r.width.toFixed(1)}x${r.height.toFixed(1)}`);
+    const o = code.getBoundingClientRect();
+    const rects = [...code.getClientRects()].map((r) => `${(r.left - o.left).toFixed(1)},${(r.top - o.top).toFixed(1)} ${r.width.toFixed(1)}x${r.height.toFixed(1)}`);
     const issues = await findSquirclePaint();
-    expect.soft(`PROBE ${name} rects=${rects.length} [${rects.join(" | ")}] issues=${JSON.stringify(issues.map((i) => i.detail))}`).toBe("");
+    expect.soft(`PROBE ${name} rects=${rects.length} [${rects.join(" | ")}] box=${o.width.toFixed(1)}x${o.height.toFixed(1)} issues=${JSON.stringify(issues.map((i) => i.detail))}`).toBe("");
   }, 30_000);
 }
