@@ -1,0 +1,322 @@
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { runInNewContext } from "node:vm";
+import { expectedReads } from "./release-proof.mjs";
+import { sandboxEnv } from "./sandbox.mjs";
+import { scratchDir } from "./scratch.mjs";
+
+// release.yml after main's install-github failed on an incompatibility .github/release-pin-incompatibility.json records
+// (#6855): the release job pushes a candidate and tags nothing, the prove job installs from GitHub with no credentials
+// that can write, and the proven job publishes once its own code has checked the evidence. Each step runs here as
+// written, against a local bare repository as origin, with no network.
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const release = readFileSync(join(root, ".github/workflows/release.yml"), "utf8");
+
+/** A step's run block, as GitHub reads it, found by name within the job. */
+function stepRun(job, name) {
+  const block = release.split(new RegExp(`^ {2}${job}:\\n`, "m"))[1].split(/^ {2}[\w-]+:\n/m)[0];
+  const start = block.indexOf(`name: ${name}\n`);
+  assert.notEqual(start, -1, `${job} has no ${name} step`);
+  const step = block.slice(start).split("\n      - ")[0];
+  const lines = step.split("        run: |\n")[1].split("\n");
+  const end = lines.findIndex((line) => line !== "" && !line.startsWith(" ".repeat(10)));
+  return lines.slice(0, end === -1 ? undefined : end).map((line) => line.slice(10)).join("\n");
+}
+
+const identity = { GIT_AUTHOR_NAME: "Test", GIT_AUTHOR_EMAIL: "test@example.com", GIT_COMMITTER_NAME: "Test", GIT_COMMITTER_EMAIL: "test@example.com" };
+const git = (cwd, ...args) => execFileSync("git", ["-c", "safe.bareRepository=all", ...args], { cwd, encoding: "utf8", env: sandboxEnv(identity) }).trim();
+const write = (dir, path, text) => {
+  mkdirSync(dirname(join(dir, path)), { recursive: true });
+  writeFileSync(join(dir, path), text);
+};
+const named = (f, ref) => spawnSync("git", ["-c", "safe.bareRepository=all", "-C", f.origin, "rev-parse", "--verify", "-q", ref], { encoding: "utf8" }).stdout.trim();
+const run = (f, script, env) => {
+  const output = join(f.dir, "output.txt");
+  const genv = join(f.dir, "env.txt");
+  writeFileSync(output, "");
+  writeFileSync(genv, "");
+  const result = spawnSync("bash", ["-e", "-o", "pipefail", "-c", script], {
+    cwd: f.work,
+    encoding: "utf8",
+    env: sandboxEnv({ ...identity, RUNNER_TEMP: scratchDir("ouro-release-proof-temp-"), GITHUB_OUTPUT: output, GITHUB_ENV: genv, GITHUB_STEP_SUMMARY: join(f.dir, "summary.md"), ...env }),
+  });
+  return { ...result, output: readFileSync(output, "utf8"), env: readFileSync(genv, "utf8") };
+};
+
+const ERROR = "src/components/ouro/button/button.tsx(1,1): error TS2322: Type 'string | null' is not assignable to type 'string | undefined'.";
+const registryAt = (version) => ({
+  name: "ouro",
+  ...(version ? { version } : {}),
+  items: [
+    { name: "ouro-base", type: "registry:item", files: [{ path: "registry/ouro/theme/ouro-base.css" }] },
+    { name: "button", type: "registry:ui", files: [{ path: "registry/ouro/components/ouro/button/button.tsx" }], registryDependencies: [`ourostack/ouro-ui/lib-cn${version ? `#v${version}` : ""}`] },
+    { name: "lib-cn", type: "registry:lib", files: [{ path: "registry/ouro/lib/ouro/cn.ts" }] },
+  ],
+});
+
+/**
+ * origin's main is M, with this checkout's scripts and an incident record for v1.0.0 (the pin, an earlier commit);
+ * release/v9.9.9 is the release commit R on M, its registry.json released at 9.9.9. The work folder is on R.
+ */
+function fixture() {
+  const dir = scratchDir("ouro-release-proof-");
+  const origin = join(dir, "origin.git");
+  const work = join(dir, "work");
+  git(dir, "init", "-q", "--bare", "-b", "main", origin);
+  git(dir, "init", "-q", "-b", "main", work);
+  git(work, "remote", "add", "origin", pathToFileURL(origin).href);
+  write(work, ".github/workflows/ci.yml", "ci: main\n");
+  write(work, "registry.json", `${JSON.stringify(registryAt("1.0.0"), null, 2)}\n`);
+  git(work, "add", "-A");
+  git(work, "commit", "-q", "-m", "v1.0.0");
+  git(work, "tag", "v1.0.0");
+  const pin = git(work, "rev-parse", "HEAD");
+  mkdirSync(join(work, "scripts"), { recursive: true });
+  for (const script of ["release-candidate.mjs", "release-proof.mjs"]) copyFileSync(join(root, "scripts", script), join(work, "scripts", script));
+  write(work, ".github/release-pin-incompatibility.json", `${JSON.stringify({ issue: 6855, pin: "v1.0.0", sha: pin, baseUi: "1.10.0", errors: [ERROR] }, null, 2)}\n`);
+  git(work, "rm", "-q", "--cached", "registry.json");
+  git(work, "add", "-A");
+  git(work, "commit", "-q", "-m", "main");
+  const main = git(work, "rev-parse", "HEAD");
+  write(work, "registry.json", `${JSON.stringify(registryAt("9.9.9"), null, 2)}\n`);
+  git(work, "add", "-A");
+  git(work, "commit", "-q", "-m", "Release v9.9.9");
+  const releaseSha = git(work, "rev-parse", "HEAD");
+  git(work, "push", "-q", "origin", `${main}:refs/heads/main`, "refs/tags/v1.0.0", `${releaseSha}:refs/heads/release/v9.9.9`);
+  return { dir, origin, work, pin, main, release: releaseSha };
+}
+
+/** Runs "Push the release candidate" in run 42, attempt 1. */
+const pushCandidate = (f) => run(f, stepRun("release", "Push the release candidate"), { VERSION: "9.9.9", TAG: "v9.9.9", GITHUB_RUN_ID: "42", GITHUB_RUN_ATTEMPT: "1" });
+const CANDIDATE = "release-candidate-v9.9.9-42-1";
+
+test("the release job pushes the candidate as a new branch named for its run, one commit on the release commit, and tags nothing", () => {
+  const f = fixture();
+  const pushed = pushCandidate(f);
+  assert.equal(pushed.status, 0, pushed.stdout + pushed.stderr);
+  const candidate = named(f, `refs/heads/${CANDIDATE}`);
+  assert.match(pushed.output, new RegExp(`^release_sha=${f.release}\ncandidate=${CANDIDATE}\ncandidate_sha=${candidate}\n$`));
+  assert.equal(git(f.work, "rev-parse", `${candidate}^`), f.release);
+  assert.ok(git(f.work, "show", `${candidate}:registry.json`).includes(`"ourostack/ouro-ui/lib-cn#${CANDIDATE}"`));
+  assert.equal(named(f, "refs/tags/v9.9.9"), "");
+  assert.equal(release.match(/^ {2}release:\n[\s\S]*?^ {2}prove:\n/m)[0].includes("--force-with-lease=\"refs/heads/$candidate:\""), true, "the push is creation only");
+});
+
+test("the release job never moves a candidate branch someone else already holds", () => {
+  const f = fixture();
+  git(f.work, "push", "-q", "origin", `${f.main}:refs/heads/${CANDIDATE}`);
+  const pushed = pushCandidate(f);
+  assert.notEqual(pushed.status, 0, pushed.stdout);
+  assert.equal(named(f, `refs/heads/${CANDIDATE}`), f.main);
+  assert.equal(pushed.output, "");
+});
+
+/** Evidence as install-test.sh leaves it for an arm at `sha`, read from that commit's registry.json, with `change`. */
+function evidence(dir, f, sha, outcome, change = {}) {
+  const registry = JSON.parse(git(f.work, "show", `${sha}:registry.json`));
+  const items = ["ouro-base", ...registry.items.filter((item) => item.type === "registry:ui").map((item) => item.name)];
+  const files = {
+    refs: `before ${sha}\nafter ${sha}\n`,
+    items: `${items.join("\n")}\n`,
+    fetches: `${[...expectedReads(registry, items, sha)].map((url) => `200 ${url}`).join("\n")}\n`,
+    "base-ui": "1.10.0\n",
+    ...outcome,
+    ...change,
+  };
+  mkdirSync(dir, { recursive: true });
+  for (const [name, text] of Object.entries(files)) if (text !== undefined) writeFileSync(join(dir, name), text);
+}
+
+/** A pushed candidate, its evidence and the proven job's environment; `change` edits the evidence or the environment. */
+function proven({ pin = {}, candidate = {}, env = {}, after } = {}) {
+  const f = fixture();
+  assert.equal(pushCandidate(f).status, 0);
+  const candidateSha = named(f, `refs/heads/${CANDIDATE}`);
+  const temp = scratchDir("ouro-release-proven-temp-");
+  writeFileSync(join(temp, "proof.md"), "proof\n");
+  evidence(join(temp, "evidence/pin"), f, f.pin, { exit: "2\n", stage: "tsc\n", tsc: `${ERROR}\n` }, pin);
+  evidence(join(temp, "evidence/candidate"), f, candidateSha, { exit: "0\n", stage: "passed\n", tsc: "", runtime: "install check: shadcn app passes (runtime)\nNo test files found\n" }, candidate);
+  after?.(f, candidateSha);
+  const result = run(f, stepRun("proven", "Check the proof"), {
+    RUNNER_TEMP: temp,
+    VERSION: "9.9.9",
+    TAG: "v9.9.9",
+    BRANCH: "release/v9.9.9",
+    MAIN_SHA: f.main,
+    PINNED_RED: "v1.0.0",
+    PIN_SHA: f.pin,
+    RELEASE_SHA: f.release,
+    CANDIDATE,
+    CANDIDATE_SHA: candidateSha,
+    PROVE_RESULT: "success",
+    ...env,
+  });
+  return { ...result, f, candidateSha, temp };
+}
+
+test("the proven job clears its own release commit for the tag once the evidence, both commits and what GitHub holds all agree", () => {
+  const ok = proven();
+  assert.equal(ok.status, 0, ok.stdout + ok.stderr);
+  assert.equal(ok.env, `CANDIDATE_PASSED=${ok.f.release}\nPROVEN=true\n`);
+  assert.match(readFileSync(join(ok.temp, "proof.md"), "utf8"), /`v1\.0\.0` showed the recorded incompatibility again, and `v9\.9\.9` \(`\w{40}`\) passed the whole install from GitHub as candidate/);
+});
+
+test("the proven job clears nothing when the proof did not finish, its evidence is short of the record, or GitHub moved", () => {
+  const cases = [
+    [{ env: { PROVE_RESULT: "failure" } }, /did not run to the end \(failure\)/],
+    [{ env: { PROVE_RESULT: "cancelled" } }, /did not run to the end \(cancelled\)/],
+    [{ pin: { exit: "0\n" } }, /its install passed/],
+    [{ pin: { tsc: `${ERROR}\nsrc/x.tsx(2,2): error TS2304: Cannot find name 'y'.\n` } }, /its type errors were/],
+    [{ candidate: { runtime: "" } }, /runtime checks did not say they passed/],
+    [{ candidate: { "base-ui": "1.9.0\n" } }, /@base-ui\/react 1\.9\.0, not 1\.10\.0/],
+    [{ after: (f) => git(f.work, "push", "-q", "--force", "origin", `${f.main}:refs/heads/release/v9.9.9`) }, /release\/v9\.9\.9 no longer names/],
+    [{ after: (f) => git(f.work, "push", "-q", "--force", "origin", `${f.release}:refs/heads/${CANDIDATE}`) }, new RegExp(`${CANDIDATE} no longer names`)],
+    [
+      {
+        after: (f) => {
+          const mover = join(f.dir, "mover");
+          git(f.dir, "clone", "-q", pathToFileURL(f.origin).href, mover);
+          write(mover, ".github/workflows/ci.yml", "ci: moved\n");
+          git(mover, "commit", "-qam", "main moves its workflows");
+          git(mover, "push", "-q", "origin", "main");
+        },
+      },
+      /main's workflows moved past/,
+    ],
+  ];
+  for (const [change, problem] of cases) {
+    const refused = proven(change);
+    assert.notEqual(refused.status, 0, String(problem));
+    assert.match(refused.stdout + refused.stderr, problem);
+    assert.doesNotMatch(refused.env, /PROVEN=true|CANDIDATE_PASSED/);
+  }
+});
+
+test("the proven job deletes the candidate only while it still names the candidate, and fails rather than delete a replacement", () => {
+  const f = fixture();
+  assert.equal(pushCandidate(f).status, 0);
+  const candidateSha = named(f, `refs/heads/${CANDIDATE}`);
+  const remove = (sha) => run(f, stepRun("proven", "Delete the release candidate"), { CANDIDATE, CANDIDATE_SHA: sha });
+  assert.notEqual(remove(f.main).status, 0, "a lease on another commit deletes nothing");
+  assert.equal(named(f, `refs/heads/${CANDIDATE}`), candidateSha);
+  assert.equal(remove(candidateSha).status, 0);
+  assert.equal(named(f, `refs/heads/${CANDIDATE}`), "");
+  git(f.work, "push", "-q", "origin", `${f.main}:refs/heads/${CANDIDATE}`);
+  assert.notEqual(remove(candidateSha).status, 0, "a branch someone made again under the name is left, and the job fails");
+  assert.equal(named(f, `refs/heads/${CANDIDATE}`), f.main);
+});
+
+/** The check step's lines that judge main's install-github, run with that job's conclusion in a checkout of `f`'s main. */
+function judge(f, conclusion) {
+  const runText = stepRun("release", "Check the version, the tag and main's CI");
+  const start = runText.indexOf("  github=$(awk");
+  const end = runText.indexOf("\n  fi\n", start);
+  assert.ok(start !== -1 && end > start, "the check step judges install-github");
+  write(f.work, "scripts/latest-release.mjs", 'console.log("v1.0.0");\n');
+  const body = runText.slice(start, end + "\n  fi".length).split("\n").map((line) => line.slice(2)).join("\n");
+  return run(f, `git checkout -q ${f.main} -- .github scripts/release-proof.mjs\njobs=$(printf 'install-github\\t%s\\n' "$CONCLUSION")\n${body}\necho judged`, { CONCLUSION: conclusion, TAG: "v9.9.9", own: "7", sha: f.main });
+}
+
+test("a failed install-github sends the release on to prove itself only for the recorded pin and commit, and anything but success otherwise stops it", () => {
+  const f = fixture();
+  const passed = judge(f, "success");
+  assert.match(passed.stdout, /judged/);
+  assert.equal(passed.env + passed.output, "");
+  const failed = judge(f, "failure");
+  assert.match(failed.stdout, /judged/, failed.stderr);
+  assert.equal(failed.env, "PINNED_RED=v1.0.0\nPINNED_RUN=7\n");
+  assert.equal(failed.output, `pin=v1.0.0\npin_sha=${f.pin}\n`);
+  for (const conclusion of ["cancelled", "skipped", "timed_out", ""]) {
+    const stopped = judge(f, conclusion);
+    assert.notEqual(stopped.status, 0, conclusion);
+    assert.match(stopped.stdout, /not success: the install a user runs today must pass before a release/, conclusion);
+    assert.equal(stopped.env, "", conclusion);
+  }
+  // Without the record, or with one for another commit, a failure stops the release as it always did.
+  for (const record of [null, JSON.stringify({ issue: 6855, pin: "v1.0.0", sha: f.main, baseUi: "1.10.0", errors: [ERROR] })]) {
+    const g = fixture();
+    if (record === null) git(g.work, "rm", "-q", ".github/release-pin-incompatibility.json");
+    else write(g.work, ".github/release-pin-incompatibility.json", record);
+    git(g.work, "commit", "-qam", "record");
+    g.main = git(g.work, "rev-parse", "HEAD");
+    const stopped = judge(g, "failure");
+    assert.notEqual(stopped.status, 0, String(record));
+    assert.match(stopped.stdout, /install-github is 'failure'/);
+    assert.equal(stopped.env, "");
+  }
+});
+
+test("the tag step tags after a recorded incompatibility only the release commit the proven job cleared", () => {
+  const block = release.split(/^ {2}release:\n/m)[1];
+  const guard = block.split("\n").find((line) => line.includes("CANDIDATE_PASSED"));
+  assert.ok(guard, "the tag step checks CANDIDATE_PASSED");
+  const f = fixture();
+  const tags = (env) => run(f, `${guard.trim()}\necho tags`, { TAG: "v9.9.9", ...env });
+  assert.match(tags({}).stdout, /tags/);
+  assert.match(tags({ PINNED_RED: "v1.0.0", CANDIDATE_PASSED: f.release }).stdout, /tags/);
+  for (const passed of ["", f.main]) {
+    const refused = tags({ PINNED_RED: "v1.0.0", CANDIDATE_PASSED: passed });
+    assert.notEqual(refused.status, 0);
+    assert.match(refused.stdout, /install-github failed on v1\.0\.0 and v9\.9\.9 did not pass the install from GitHub/);
+  }
+});
+
+/** Each job's `if:` and needs, and whether GitHub would start it given each need's result and outputs. */
+const jobs = Object.fromEntries(
+  [...release.matchAll(/^ {2}([\w-]+):\n([\s\S]*?)(?=^ {2}[\w-]+:\n|(?![\s\S]))/gm)]
+    .filter(([, , block]) => /^ {4}runs-on:/m.test(block))
+    .map(([, id, block]) => [id, { condition: block.match(/^ {4}if: \$\{\{ (.+) \}\}$/m)?.[1], needs: (block.match(/^ {4}needs: (.+)$/m)?.[1] ?? "").replace(/[[\]]/g, "").split(",").map((need) => need.trim()).filter(Boolean) }]),
+);
+function starts(id, needs, cancelled = false) {
+  const { condition, needs: names } = jobs[id];
+  const status = condition && /\b(always|cancelled|success|failure)\(\)/.test(condition);
+  if (!status && (cancelled || names.some((name) => needs[name].result !== "success"))) return false;
+  if (!condition) return true;
+  const context = { needs: Object.fromEntries(Object.entries(needs).map(([name, need]) => [name, { result: need.result, outputs: new Proxy(need.outputs ?? {}, { get: (o, k) => o[k] ?? "" }) }])), always: () => true, cancelled: () => cancelled };
+  return Boolean(runInNewContext(condition.replace(/([!=])=/g, "$1=="), context));
+}
+
+test("pages, docs-pin, attest and finish wait for the release to be published by whichever job publishes it, and stay out of the way otherwise", () => {
+  const out = (result, outputs) => ({ result, outputs });
+  const normal = { release: out("success", { new: "true", published: "true", proving: "false" }), prove: out("skipped"), proven: out("skipped") };
+  const scenarios = {
+    "normal success, proof skipped": [normal, { prove: false, proven: false, pages: true, "docs-pin": true, attest: true }],
+    "recovery published": [{ release: out("success", { new: "true", published: "false", proving: "true" }), prove: out("success"), proven: out("success", { published: "true" }) }, { prove: true, proven: true, pages: true, "docs-pin": true, attest: true }],
+    "proof failed": [{ release: out("success", { new: "true", published: "false", proving: "true" }), prove: out("failure"), proven: out("failure", { published: "false" }) }, { prove: true, proven: true, pages: false, "docs-pin": false, attest: false }],
+    superseded: [{ release: out("success", { new: "false", published: "false", proving: "false" }), prove: out("skipped"), proven: out("skipped") }, { prove: false, proven: false, pages: false, "docs-pin": false, attest: false }],
+    "already released": [{ release: out("success", { new: "false", published: "false", proving: "false" }), prove: out("skipped"), proven: out("skipped") }, { prove: false, proven: false, pages: false, "docs-pin": false, attest: false }],
+    "release failed before its tag": [{ release: out("failure", { new: "true", published: "false", proving: "false" }), prove: out("skipped"), proven: out("skipped") }, { prove: false, proven: false, pages: false, "docs-pin": false, attest: false }],
+  };
+  for (const [name, [needs, expected]] of Object.entries(scenarios)) {
+    for (const [id, want] of Object.entries(expected)) assert.equal(starts(id, needs), want, `${name}: ${id}`);
+  }
+  // A cancelled run still cleans up the candidate, and publishes nothing more.
+  const proving = { release: out("success", { new: "true", published: "false", proving: "true" }), prove: out("cancelled"), proven: out("cancelled", { published: "false" }) };
+  assert.equal(starts("proven", proving, true), true);
+  for (const id of ["pages", "docs-pin", "attest"]) assert.equal(starts(id, proving, true), false, id);
+  // finish reports a tag whose Pages did not follow, on either path, and a proof that failed after the release job.
+  const finish = (needs) => starts("finish", { ...needs, pages: needs.pages ?? out("skipped") });
+  assert.equal(finish({ ...normal, pages: out("success") }), false);
+  assert.equal(finish({ ...normal, pages: out("failure") }), true);
+  assert.equal(finish({ release: out("success", { new: "true", proving: "true" }), prove: out("success"), proven: out("success", { published: "true" }), pages: out("success") }), false);
+  assert.equal(finish({ release: out("success", { new: "true", proving: "true" }), prove: out("failure"), proven: out("failure") }), true);
+  assert.equal(finish({ release: out("success", { new: "false", proving: "false" }), prove: out("skipped"), proven: out("skipped") }), false);
+});
+
+test("the prove job installs with no token that can write and no saved credentials, and the proven job alone may push", () => {
+  const block = (id) => release.split(new RegExp(`^ {2}${id}:\\n`, "m"))[1].split(/^ {2}[\w-]+:\n/m)[0];
+  const prove = block("prove");
+  assert.match(prove, /^ {4}permissions:\n {6}contents: read # [^\n]+\n {4}#/m);
+  assert.doesNotMatch(prove, /GH_TOKEN|secrets\.|github\.token|: write/);
+  assert.match(prove, /persist-credentials: false/);
+  assert.match(prove, /^ {4}timeout-minutes: 25$/m);
+  assert.equal((prove.match(/timeout 600 scripts\/install-test\.sh github/g) ?? []).length, 2);
+  assert.match(block("proven"), /^ {4}permissions:\n {6}contents: write # [^\n]+\n {4}timeout/m);
+  assert.match(block("release"), /^ {4}timeout-minutes: 30$/m);
+  assert.ok(existsSync(join(root, ".github/release-pin-incompatibility.json")));
+});

@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { test } from "node:test";
 import { fileURLToPath, URL } from "node:url";
-import { withPinnedCommit, withRetry, withTagFallback } from "./raw-fetch-retry.mjs";
+import { withFetchLog, withPinnedCommit, withRetry, withTagFallback } from "./raw-fetch-retry.mjs";
 import { scratchDir } from "./scratch.mjs";
 import { sandboxEnv } from "./sandbox.mjs";
 
@@ -446,4 +446,19 @@ test("a pinned fetch reads this repository at the commit under test only, and le
   }
   assert.equal(seen.length, 3);
   assert.throws(() => withPinnedCommit(ok, "main"), /needs a full commit SHA/);
+});
+
+test("a logged fetch records each raw read's final status, or that it threw, and nothing else", async () => {
+  const lines = [];
+  let fail = false;
+  const logged = withFetchLog(async (input) => {
+    if (fail) throw new Error("reset");
+    return String(input).includes("missing") ? notFound() : ok();
+  }, (line) => lines.push(line));
+  await logged(RAW);
+  await logged("https://raw.githubusercontent.com/ourostack/ouro-ui/v1/missing.json");
+  await logged("https://api.github.com/repos/ourostack/ouro-ui/commits/heads/x");
+  fail = true;
+  await assert.rejects(logged(RAW), /reset/);
+  assert.deepEqual(lines, [`200 ${RAW}\n`, "404 https://raw.githubusercontent.com/ourostack/ouro-ui/v1/missing.json\n", `error ${RAW}\n`]);
 });

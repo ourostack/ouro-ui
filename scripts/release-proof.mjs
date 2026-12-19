@@ -1,0 +1,135 @@
+// The proof a release needs after main's install-github failed (#6855), judged by trusted code from what an isolated
+// job's installs left behind (scripts/install-test.sh github with OURO_GITHUB_REF and OURO_INSTALL_EVIDENCE).
+//
+// A release goes on past a failed install-github only for an incompatibility recorded in
+// .github/release-pin-incompatibility.json: the issue, the pinned release and the commit its tag names, the
+// @base-ui/react an app gets today, and the exact type errors the pinned release shows. Delete the file once the
+// fixed release is main's pin, and a failed install-github stops every release again.
+//
+//   node scripts/release-proof.mjs incident <file> <pin> <pin-sha>      the record applies to this pin, or exit 1
+//   node scripts/release-proof.mjs check <evidence> <file> <pin> <pin-sha> <candidate-ref> <candidate-sha>
+//                                                                        both installs show what the record needs, or exit 1
+import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+
+const REPO = "ourostack/ouro-ui";
+const SHA = /^[0-9a-f]{40}$/;
+const MAX_BUFFER = 64 * 1024 * 1024;
+
+/** What is wrong with an incident record for this pin and the commit its tag names; none when it applies. */
+export function incidentProblems(incident, pin, pinSha) {
+  const problems = [];
+  if (!Number.isInteger(incident?.issue) || incident.issue <= 0) problems.push("the record names no issue");
+  if (incident?.pin !== pin) problems.push(`the record is for ${incident?.pin}, not the pin ${pin}`);
+  if (!SHA.test(incident?.sha ?? "") || incident.sha !== pinSha) problems.push(`the record's commit ${incident?.sha} is not ${pin}'s ${pinSha}`);
+  if (!/^\d+\.\d+\.\d+$/.test(incident?.baseUi ?? "")) problems.push("the record names no exact @base-ui/react version");
+  if (!Array.isArray(incident?.errors) || incident.errors.length === 0 || incident.errors.some((line) => typeof line !== "string" || !/ error TS\d+: /.test(line))) {
+    problems.push("the record lists no type errors, or a line that is no type error");
+  }
+  return problems;
+}
+
+/** The type errors a tsc output shows, each line once. */
+export const typeErrors = (output) => [...new Set(output.split("\n").map((line) => line.trim()).filter((line) => / error TS\d+: /.test(line)))];
+
+/**
+ * The files an install of `items` reads from the repository at `sha`: every file of those items and of every
+ * same-repo registryDependency they pull in, as raw.githubusercontent.com URLs, and registry.json itself.
+ */
+export function expectedReads(registry, items, sha) {
+  const byName = new Map(registry.items.map((item) => [item.name, item]));
+  const seen = new Set();
+  const queue = [...items];
+  while (queue.length > 0) {
+    const name = queue.shift();
+    if (seen.has(name)) continue;
+    const item = byName.get(name);
+    if (!item) throw new Error(`registry.json has no item ${name}`);
+    seen.add(name);
+    for (const dep of item.registryDependencies ?? []) if (dep.startsWith(`${REPO}/`)) queue.push(dep.slice(REPO.length + 1).replace(/#.*$/, ""));
+  }
+  const base = `https://raw.githubusercontent.com/${REPO}/${sha}/`;
+  return new Set([`${base}registry.json`, ...[...seen].flatMap((name) => (byName.get(name).files ?? []).map((file) => `${base}${file.path}`))]);
+}
+
+/** What is wrong with one arm's evidence: the ref, every raw read, every expected read, the items and @base-ui/react. */
+export function armProblems(label, read, registry, sha, baseUi) {
+  const problems = [];
+  const refs = read("refs");
+  if (refs === undefined) return [`${label}: no record of what its ref named`];
+  const named = Object.fromEntries(refs.trim().split("\n").map((line) => line.split(" ")));
+  if (named.before !== sha) problems.push(`${label}: its ref named ${named.before} before the install, not ${sha}`);
+  if (named.after !== sha) problems.push(`${label}: its ref named ${named.after} after the install, not ${sha}`);
+  const items = registry.items.filter((item) => item.type === "registry:ui").map((item) => item.name);
+  const listed = (read("items") ?? "").trim().split("\n");
+  if (listed.join("\n") !== ["ouro-base", ...items].join("\n")) problems.push(`${label}: it added ${listed.length} items, not ouro-base and the ${items.length} components its registry lists`);
+  const lines = (read("fetches") ?? "").trim().split("\n").filter(Boolean).map((line) => line.split(" "));
+  if (lines.length === 0) problems.push(`${label}: no raw read was recorded`);
+  const final = new Map();
+  for (const [status, url] of lines) {
+    if (url.startsWith(`https://raw.githubusercontent.com/${REPO}/`) && !url.startsWith(`https://raw.githubusercontent.com/${REPO}/${sha}/`)) problems.push(`${label}: read ${url}, not at ${sha}`);
+    final.set(url, status);
+  }
+  for (const [url, status] of final) if (status !== "200") problems.push(`${label}: ${url} ended ${status}`);
+  for (const url of expectedReads(registry, ["ouro-base", ...items], sha)) if (final.get(url) !== "200") problems.push(`${label}: ${url} was never read`);
+  const version = (read("base-ui") ?? "").trim();
+  if (version !== baseUi) problems.push(`${label}: the app had @base-ui/react ${version || "unknown"}, not ${baseUi}`);
+  return problems;
+}
+
+/** What is wrong with the proof: the pinned release fails exactly as recorded, and the candidate passes cleanly. */
+export function proofProblems({ incident, pin, pinSha, candidateSha, readPin, readCandidate, pinRegistry, candidateRegistry }) {
+  const problems = [...incidentProblems(incident, pin, pinSha)];
+  problems.push(...armProblems(pin, readPin, pinRegistry, pinSha, incident.baseUi));
+  if ((readPin("exit") ?? "").trim() === "0") problems.push(`${pin}: its install passed, so the recorded incompatibility is not shown`);
+  if ((readPin("stage") ?? "").trim() !== "tsc") problems.push(`${pin}: it stopped at '${(readPin("stage") ?? "").trim()}', not its type check`);
+  const seen = typeErrors(readPin("tsc") ?? "");
+  const recorded = [...incident.errors].sort();
+  if (JSON.stringify([...seen].sort()) !== JSON.stringify(recorded)) problems.push(`${pin}: its type errors were ${JSON.stringify(seen)}, not exactly ${JSON.stringify(incident.errors)}`);
+  problems.push(...armProblems("the candidate", readCandidate, candidateRegistry, candidateSha, incident.baseUi));
+  if ((readCandidate("exit") ?? "").trim() !== "0" || (readCandidate("stage") ?? "").trim() !== "passed") problems.push(`the candidate: it ended ${(readCandidate("exit") ?? "?").trim()} at '${(readCandidate("stage") ?? "").trim()}', not passed`);
+  if (typeErrors(readCandidate("tsc") ?? "").length > 0) problems.push("the candidate: its type check showed errors");
+  if (!(readCandidate("runtime") ?? "").includes("install check: shadcn app passes (runtime)")) problems.push("the candidate: its runtime checks did not say they passed");
+  return problems;
+}
+
+const reader = (dir) => (name) => (existsSync(join(dir, name)) ? readFileSync(join(dir, name), "utf8") : undefined);
+const registryAt = (sha) => JSON.parse(execFileSync("git", ["show", `${sha}:registry.json`], { encoding: "utf8", maxBuffer: MAX_BUFFER }));
+
+function main([command, ...args]) {
+  if (command === "incident" && args.length === 3) {
+    const [file, pin, pinSha] = args;
+    const problems = existsSync(file) ? incidentProblems(JSON.parse(readFileSync(file, "utf8")), pin, pinSha) : [`${file} records no incompatibility`];
+    for (const problem of problems) process.stderr.write(`release-proof: ${problem}\n`);
+    return problems.length === 0 ? 0 : 1;
+  }
+  if (command === "check" && args.length === 6) {
+    const [evidence, file, pin, pinSha, candidateRef, candidateSha] = args;
+    if (!SHA.test(candidateSha) || !candidateRef) throw new Error("check needs the candidate's branch and full commit");
+    const problems = proofProblems({
+      incident: JSON.parse(readFileSync(file, "utf8")),
+      pin,
+      pinSha,
+      candidateSha,
+      readPin: reader(join(evidence, "pin")),
+      readCandidate: reader(join(evidence, "candidate")),
+      pinRegistry: registryAt(pinSha),
+      candidateRegistry: registryAt(candidateSha),
+    });
+    for (const problem of problems) process.stderr.write(`release-proof: ${problem}\n`);
+    return problems.length === 0 ? 0 : 1;
+  }
+  process.stderr.write("usage: release-proof.mjs incident <file> <pin> <pin-sha> | check <evidence> <file> <pin> <pin-sha> <candidate-ref> <candidate-sha>\n");
+  return 2;
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+  try {
+    process.exitCode = main(process.argv.slice(2));
+  } catch (error) {
+    process.stderr.write(`release-proof: ${error.message}\n`);
+    process.exitCode = 1;
+  }
+}

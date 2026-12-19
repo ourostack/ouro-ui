@@ -57,6 +57,25 @@ export function withPinnedCommit(fetchImpl, sha) {
 }
 
 /**
+ * Wraps `fetchImpl` so each read from raw.githubusercontent.com is written to `write` as "<status> <url>" once it has
+ * its final answer (retries included), or "error <url>" when it throws: the record a release's proof checks (#6855).
+ */
+export function withFetchLog(fetchImpl, write) {
+  return async function loggedFetch(input, init) {
+    const url = urlOf(input);
+    if (url?.hostname !== RAW_HOST) return fetchImpl(input, init);
+    try {
+      const response = await fetchImpl(input, init);
+      write(`${response.status} ${url.href}\n`);
+      return response;
+    } catch (error) {
+      write(`error ${url.href}\n`);
+      throw error;
+    }
+  };
+}
+
+/**
  * Wraps `fetchImpl` for shadcn's ref lookup. When `git ls-remote` fails, shadcn resolves `owner/repo#ref` through
  * GitHub's API and reads the branch lookup (commits/heads/<ref>) first, reading the tag only after a 404. GitHub
  * answers 422, not 404, for a tag looked up as a branch, so that lookup failed for every tag whatever GitHub's

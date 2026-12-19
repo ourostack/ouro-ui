@@ -724,7 +724,7 @@ test("only the jobs that push, release.yml's release job, docs-pin.yml's pin job
       const step = lines.slice(index + 1, index + 4).join("\n");
       const persists = !/^\s+persist-credentials: false$/m.test(step);
       const job = lines.slice(0, index).findLast((above) => /^ {2}[\w-]+:$/.test(above))?.trim().slice(0, -1);
-      const pushes = (file === "release.yml" && job === "release") || ((file === "docs-pin.yml" || file === "core-pin.yml" || file === "kit-pin.yml") && job === "pin") || (file === "sync-brand.yml" && job === "sync");
+      const pushes = (file === "release.yml" && (job === "release" || job === "proven")) || ((file === "docs-pin.yml" || file === "core-pin.yml" || file === "kit-pin.yml") && job === "pin") || (file === "sync-brand.yml" && job === "sync");
       if (persists !== pushes) problems.push(`${file}:${index + 1}`);
     });
   }
@@ -1489,7 +1489,7 @@ test("Release deploys Pages itself and fails when the published llms.txt or READ
   const deploy = release.indexOf('gh workflow run pages.yml --ref "$TAG"');
   const check = release.indexOf('node scripts/published-release.mjs "$TAG" --wait');
   assert.ok(deploy > release.indexOf('git tag "$TAG"'), "Pages is deployed once the tag is out, in a job of its own");
-  assert.match(release, /^ {2}pages:\n(?: {4}#.*\n)* {4}needs: release$/m, "which does not wait for the pull request that prepares main");
+  assert.match(release, /^ {2}pages:\n(?: {4}#.*\n)* {4}needs: \[release, proven\]$/m, "which does not wait for the pull request that prepares main");
   assert.ok(check > deploy, "and the published page is checked once Pages has deployed");
 });
 
@@ -3603,7 +3603,7 @@ test("a release gives each job its own permissions, and none may write commit st
   const release = workflow("release.yml");
   assert.match(release, /^permissions: \{\}$/m);
   const jobs = releaseJobs();
-  assert.deepEqual(Object.keys(jobs), ["release", "pages", "finish", "docs-pin", "attest"]);
+  assert.deepEqual(Object.keys(jobs), ["release", "prove", "proven", "pages", "finish", "docs-pin", "attest"]);
   const permissions = permissionsOf;
   // It reads main's CI runs and the pull request merged as the commit, whose run may prove its tree (scripts/ci-proof.mjs).
   assert.deepEqual(permissions(jobs.release), {
@@ -3612,6 +3612,9 @@ test("a release gives each job its own permissions, and none may write commit st
     issues: "write",
     "pull-requests": "read",
   });
+  // After a recorded incompatibility (#6855), prove installs from GitHub with read access alone, and proven publishes.
+  assert.deepEqual(permissions(jobs.prove), { contents: "read" });
+  assert.deepEqual(permissions(jobs.proven), { contents: "write" });
   assert.deepEqual(permissions(jobs.pages), { actions: "write", contents: "read" });
   assert.deepEqual(permissions(jobs.finish), { contents: "read", issues: "write" });
   assert.deepEqual(permissions(jobs["docs-pin"]), { actions: "write" });
@@ -4938,8 +4941,8 @@ test("Docs pin's pin job runs when dispatched, when main's docs name another tag
 
 test("Release starts Docs pin once it has tagged, and no job waits for it", () => {
   const jobs = releaseJobs();
-  assert.match(jobs["docs-pin"], /^ {4}needs: release$/m);
-  assert.match(jobs["docs-pin"], /if: \$\{\{ needs\.release\.result == 'success' && needs\.release\.outputs\.new != 'false' \}\}/);
+  assert.match(jobs["docs-pin"], /^ {4}needs: \[release, proven\]$/m);
+  assert.match(jobs["docs-pin"], /if: \$\{\{ !cancelled\(\) && \(needs\.release\.outputs\.published == 'true' \|\| needs\.proven\.outputs\.published == 'true'\) \}\}/);
   assert.match(jobs["docs-pin"], /gh workflow run docs-pin\.yml --ref main -f tag="\$TAG"/);
   assert.ok(jobs["docs-pin"].indexOf("gh workflow run released.yml --ref main -f tag=\"$TAG\"") < jobs["docs-pin"].indexOf("gh workflow run docs-pin.yml"), "Released, the signal that a release is out, starts first");
   const released = workflow("released.yml");

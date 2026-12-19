@@ -54,6 +54,15 @@ jobs:
     outputs:
       new: ${{ steps.push.outputs.superseded == 'true' && 'false' || steps.check.outputs.new }}
       producers: ${{ steps.check.outputs.producers }}
+      # Whether this job published the release; after a failed install-github the proven job does instead (#6855).
+      published: ${{ steps.tag.outcome == 'success' }}
+      proving: ${{ steps.candidate.outcome == 'success' }}
+      main_sha: ${{ steps.check.outputs.main_sha }}
+      pin: ${{ steps.check.outputs.pin }}
+      pin_sha: ${{ steps.check.outputs.pin_sha }}
+      release_sha: ${{ steps.candidate.outputs.release_sha }}
+      candidate: ${{ steps.candidate.outputs.candidate }}
+      candidate_sha: ${{ steps.candidate.outputs.candidate_sha }}
     env:
       GH_TOKEN: ${{ github.token }}
       VERSION: ${{ inputs.version }}
@@ -141,15 +150,16 @@ jobs:
           if [ -n "$own" ]; then
             jobs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$own/jobs?per_page=30" --paginate --jq '.jobs[] | [.name, .conclusion] | @tsv') || { echo "::error::Could not read the jobs of run $own."; exit 1; }
             github=$(awk -F '\t' '$1 == "install-github" { print $2; exit }' <<<"$jobs")
-            if [ "$github" = failure ]; then
-              # The release a user installs today failed for a new app (#6855: a dependency it allows changed). Only a
-              # release can fix that, so this one goes on only if "Prove this release installs from GitHub" shows that
-              # release failing again at its own code, and this release passing the same install from GitHub, before
-              # the tag. Any other result (cancelled, skipped, missing) still stops it here.
-              pinned=$(node scripts/latest-release.mjs)
-              echo "::warning title=install-github failed::install-github failed on $pinned in main's own CI run $own ($sha). $TAG is tagged only if $pinned fails the install again at its own code and $TAG passes it from GitHub first."
+            pinned=$(node scripts/latest-release.mjs)
+            pin_sha=$(git ls-remote origin "refs/tags/$pinned^{}" "refs/tags/$pinned" | awk -v peeled="refs/tags/$pinned^{}" '$2 == peeled { p = $1 } { a = $1 } END { print (p != "" ? p : a) }')
+            # A failed install-github stops the release unless the failure is an incompatibility of the pinned release
+            # recorded in .github/release-pin-incompatibility.json for that pin and the commit its tag names (#6855): only a
+            # release can fix that, so this one goes on to prove itself, in the prove and proven jobs, before any tag.
+            if [ "$github" = failure ] && node scripts/release-proof.mjs incident .github/release-pin-incompatibility.json "$pinned" "$pin_sha"; then
+              echo "::warning title=install-github failed::install-github failed on $pinned in main's own CI run $own ($sha), an incompatibility .github/release-pin-incompatibility.json records. $TAG is published only if $pinned shows exactly that again and $TAG passes the install from GitHub, in an isolated job."
               echo "PINNED_RED=$pinned" >> "$GITHUB_ENV"
               echo "PINNED_RUN=$own" >> "$GITHUB_ENV"
+              { echo "pin=$pinned"; echo "pin_sha=$pin_sha"; } >> "$GITHUB_OUTPUT"
             elif [ "$github" != success ]; then
               echo "::error::install-github is '${github:-not in the run}' in main's own CI run $own ($sha), not success: the install a user runs today must pass before a release."
               exit 1
@@ -158,13 +168,17 @@ jobs:
           # The screen-reader lane on this commit (screen-reader.yml, every push to main) runs after the tag, not before it; its run is named here.
           lane=$(gh run list --workflow screen-reader.yml --commit "$sha" --event push --json databaseId --jq '.[0].databaseId // empty')
           {
-            echo "Tagged from main's commit \`$sha\`, which main's own runs passed, so nothing ran twice:"
+            if [ -n "${PINNED_RED:-}" ]; then
+              echo "Tagged from main's commit \`$sha\`. install-github failed on \`$PINNED_RED\` in main's own run $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$PINNED_RUN, an incompatibility .github/release-pin-incompatibility.json records; the checks main's rules require passed in these runs:"
+            else
+              echo "Tagged from main's commit \`$sha\`, which main's own runs passed, so nothing ran twice:"
+            fi
             for id in $runs; do echo "- CI run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$id"; done
             if [ -n "$lane" ]; then echo "- Screen-reader lane (VoiceOver and NVDA), after the tag: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$lane"; fi
           } > "$RUNNER_TEMP/proof.md"
           cat "$RUNNER_TEMP/proof.md" >> "$GITHUB_STEP_SUMMARY"
           echo "MAIN_SHA=$sha" >> "$GITHUB_ENV"
-          echo "new=true" >> "$GITHUB_OUTPUT"
+          { echo "main_sha=$sha"; echo "new=true"; } >> "$GITHUB_OUTPUT"
       - if: steps.check.outputs.new == 'true'
         id: pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -266,52 +280,37 @@ jobs:
           scripts/namespace.sh "$RUNNER_TEMP/ns" "$TAG"
           node scripts/public-registry.mjs verify-build "$RUNNER_TEMP/ns" HEAD
       - if: steps.check.outputs.new == 'true' && steps.push.outputs.superseded != 'true' && env.PINNED_RED != ''
-        name: Prove this release installs from GitHub
+        id: candidate
+        name: Push the release candidate
         run: |
-          # main's own run failed install-github on $PINNED_RED, the release a user installs today (#6855). The tag goes
-          # out only when that release still fails the install at its own code, and this release passes the whole install
-          # from GitHub first: every component, the fixture app with the dependencies its ranges allow today, type check,
-          # build and runtime checks (scripts/install-test.sh github).
-          tag_sha=$(git ls-remote origin "refs/tags/$PINNED_RED^{}" "refs/tags/$PINNED_RED" | awk -v peeled="refs/tags/$PINNED_RED^{}" '$2 == peeled { p = $1 } { a = $1 } END { print (p != "" ? p : a) }')
-          [[ "$tag_sha" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Could not read the commit $PINNED_RED names, so $TAG is not tagged."; exit 1; }
-          stage=$(mktemp)
-          if OURO_GITHUB_REF="$PINNED_RED" OURO_GITHUB_SHA="$tag_sha" OURO_INSTALL_STAGE="$stage" scripts/install-test.sh github "$RUNNER_TEMP/pinned"; then
-            echo "::error::$PINNED_RED installs from GitHub now, though main's run $PINNED_RUN failed it: run main's CI again rather than release past it, so $TAG is not tagged."
-            exit 1
-          fi
-          pinned_stage=$(cat "$stage")
-          case $pinned_stage in
-            tsc | build | runtime) echo "$PINNED_RED fails the install from GitHub again, at its $pinned_stage stage." ;;
-            *) echo "::error::$PINNED_RED failed the install at '$pinned_stage', not at its type check, build or runtime checks, so the failure is not shown to be its code's and $TAG is not tagged."; exit 1 ;;
-          esac
-          # This release as a candidate branch: the release commit with each same-repo dependency pointing at that branch
-          # rather than at $TAG, which does not exist yet, and nothing else changed (scripts/release-candidate.mjs).
+          # After a recorded incompatibility of the pinned release (#6855), nothing is tagged here. This release goes out
+          # as a candidate branch: the release commit with each same-repo dependency pointing at the branch rather than at
+          # $TAG, which does not exist yet, and nothing else changed (scripts/release-candidate.mjs). The prove job installs
+          # it from GitHub without this job's credentials, and the proven job publishes $TAG once that has passed.
           release_sha=$(git rev-parse HEAD)
-          candidate="release-candidate-v$VERSION"
+          candidate="release-candidate-v$VERSION-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           git worktree add -q --detach "$RUNNER_TEMP/candidate" "$release_sha"
           (cd "$RUNNER_TEMP/candidate" && node scripts/release-candidate.mjs make "$VERSION" "$candidate" && git commit -qam "Release candidate $TAG")
           candidate_sha=$(git -C "$RUNNER_TEMP/candidate" rev-parse HEAD)
           node scripts/release-candidate.mjs verify "$release_sha" "$candidate_sha" "$VERSION" "$candidate"
-          echo "CANDIDATE_BRANCH=$candidate" >> "$GITHUB_ENV"
-          git push origin "$candidate_sha:refs/heads/$candidate"
-          stage=$(mktemp)
-          OURO_GITHUB_REF="$candidate" OURO_GITHUB_SHA="$candidate_sha" OURO_INSTALL_STAGE="$stage" scripts/install-test.sh github "$RUNNER_TEMP/candidate-app" ||
-            { echo "::error::$TAG failed the install from GitHub at its candidate $candidate_sha, at its '$(cat "$stage")' stage, so it is not tagged."; exit 1; }
-          [ "$(cat "$stage")" = passed ] || { echo "::error::The install of $TAG's candidate ended at '$(cat "$stage")', not passed, so $TAG is not tagged."; exit 1; }
-          [ "$(git rev-parse HEAD)" = "$release_sha" ] || { echo "::error::The release branch moved from $release_sha during the install, so $TAG is not tagged."; exit 1; }
-          git push origin --delete "$candidate"
-          echo "CANDIDATE_PASSED=$release_sha" >> "$GITHUB_ENV"
-          {
-            echo "### Installed from GitHub before the tag"
-            echo "install-github failed on \`$PINNED_RED\` in main's run $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$PINNED_RUN, and failed again here at its $pinned_stage stage. \`$TAG\` (\`$release_sha\`) passed the whole install from GitHub as candidate \`$candidate_sha\`, which differs from it only in where registry.json's same-repo dependencies point."
-          } | tee -a "$RUNNER_TEMP/proof.md" >> "$GITHUB_STEP_SUMMARY"
-      - if: steps.check.outputs.new == 'true' && steps.push.outputs.superseded != 'true'
+          # Creation only: a branch of that name already there is someone else's, and the push fails.
+          git push --force-with-lease="refs/heads/$candidate:" origin "$candidate_sha:refs/heads/$candidate"
+          { echo "release_sha=$release_sha"; echo "candidate=$candidate"; echo "candidate_sha=$candidate_sha"; } >> "$GITHUB_OUTPUT"
+      - if: steps.candidate.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-proof-md
+          path: ${{ runner.temp }}/proof.md
+          if-no-files-found: error
+      - &tag-and-publish
+        id: tag
+        if: steps.check.outputs.new == 'true' && steps.push.outputs.superseded != 'true' && env.PINNED_RED == '' || env.PROVEN == 'true'
         name: Tag and publish the release
         run: |
           # The main runs this release rests on, written by "Check the version, the tag and main's CI":
           # without them nothing is tagged.
           [ -s "$RUNNER_TEMP/proof.md" ] || { echo "::error::$RUNNER_TEMP/proof.md, the main runs this release rests on, is missing, so $TAG is not tagged."; exit 1; }
-          # After a failed install-github, only the release commit that passed the install from GitHub is tagged.
+          # After a recorded incompatibility, only the release commit the proven job checked is tagged (#6855).
           [ -z "${PINNED_RED:-}" ] || [ "${CANDIDATE_PASSED:-}" = "$(git rev-parse HEAD)" ] || { echo "::error::install-github failed on $PINNED_RED and $TAG did not pass the install from GitHub, so it is not tagged."; exit 1; }
           # The notes are assembled and measured before the tag exists: GitHub refuses a release
           # body over 125,000 characters, and a tag pushed without its release blocks a rerun.
@@ -367,11 +366,11 @@ jobs:
           gh release create "$TAG" --verify-tag --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
           git push origin --delete "$BRANCH"
       # Also when the job is cancelled, a timeout included.
-      - if: (failure() || cancelled()) && steps.check.outputs.new == 'true'
+      - &clean-up
+        if: (failure() || cancelled()) && (steps.check.outputs.new == 'true' || env.PROVEN != '')
         name: Clean up after a failure
         run: |
           git push origin --delete "$BRANCH" || true
-          if [ -n "${CANDIDATE_BRANCH:-}" ]; then git push origin --delete "$CANDIDATE_BRANCH" || true; fi
           # This run pushed the tag (new=true): when its release was not created, the tag goes too,
           # so the next run starts clean.
           if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null && ! out=$(gh release view "$TAG" --json tagName 2>&1); then
@@ -382,13 +381,125 @@ jobs:
               echo "::error::Could not check the release for $TAG: $out"
             fi
           fi
+  prove:
+    # After a recorded incompatibility of the pinned release (#6855): installs the pinned release and the release
+    # candidate from GitHub, as install-github does, in a job with no token that can write and no saved credentials,
+    # since a fresh app's dependencies run here. It keeps what each install shows for the proven job to judge.
+    needs: release
+    if: ${{ needs.release.outputs.proving == 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read # check out the released commit
+    # Two installs of up to 10 minutes each, as install-github's own job allows one, and setting up.
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.release.outputs.main_sha }}
+          persist-credentials: false
+      - name: Guard gh calls against Actions API rate limits (#5189)
+        run: echo "$GITHUB_WORKSPACE/scripts/release-gh" >> "$GITHUB_PATH"
+      - id: pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        continue-on-error: true
+      - *pnpm-stalled
+      - *pnpm-retry
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Install the pinned release and the candidate from GitHub
+        env:
+          PIN: ${{ needs.release.outputs.pin }}
+          PIN_SHA: ${{ needs.release.outputs.pin_sha }}
+          CANDIDATE: ${{ needs.release.outputs.candidate }}
+          CANDIDATE_SHA: ${{ needs.release.outputs.candidate_sha }}
+        run: |
+          # Each install's outcome is the evidence, not this step's: the proven job judges it with its own code.
+          OURO_GITHUB_REF="$PIN" OURO_GITHUB_SHA="$PIN_SHA" OURO_INSTALL_EVIDENCE="$RUNNER_TEMP/evidence/pin" timeout 600 scripts/install-test.sh github "$RUNNER_TEMP/pin-app" || true
+          OURO_GITHUB_REF="$CANDIDATE" OURO_GITHUB_SHA="$CANDIDATE_SHA" OURO_INSTALL_EVIDENCE="$RUNNER_TEMP/evidence/candidate" timeout 600 scripts/install-test.sh github "$RUNNER_TEMP/candidate-app" || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-install-evidence
+          path: ${{ runner.temp }}/evidence
+          if-no-files-found: error
+  proven:
+    # Publishes the release the prove job installed (#6855), once this job's own code has checked what those installs
+    # showed, the release and candidate commits, what their branches name and main's workflows; then deletes the
+    # candidate branch, only if it still names the candidate. It also runs when the proof failed or was cancelled, to
+    # clean up.
+    needs: [release, prove]
+    if: ${{ always() && needs.release.outputs.proving == 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # push the tag, create the release, delete the branches
+    timeout-minutes: 30
+    outputs:
+      published: ${{ steps.tag.outcome == 'success' }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ inputs.version }}
+      TAG: v${{ inputs.version }}
+      BRANCH: release/v${{ inputs.version }}
+      MAIN_SHA: ${{ needs.release.outputs.main_sha }}
+      PINNED_RED: ${{ needs.release.outputs.pin }}
+      PIN_SHA: ${{ needs.release.outputs.pin_sha }}
+      RELEASE_SHA: ${{ needs.release.outputs.release_sha }}
+      CANDIDATE: ${{ needs.release.outputs.candidate }}
+      CANDIDATE_SHA: ${{ needs.release.outputs.candidate_sha }}
+      PROVE_RESULT: ${{ needs.prove.result }}
+      PROVEN: pending
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.release.outputs.release_sha }}
+          fetch-depth: 0
+      - name: Guard gh calls against Actions API rate limits (#5189)
+        run: echo "$GITHUB_WORKSPACE/scripts/release-gh" >> "$GITHUB_PATH"
+      - if: needs.prove.result == 'success'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-install-evidence
+          path: ${{ runner.temp }}/evidence
+      - if: needs.prove.result == 'success'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-proof-md
+          path: ${{ runner.temp }}
+      - name: Check the proof
+        run: |
+          [ "$PROVE_RESULT" = success ] || { echo "::error::The install from GitHub did not run to the end ($PROVE_RESULT), so $TAG is not published."; exit 1; }
+          [ "$(git rev-parse HEAD)" = "$RELEASE_SHA" ] || { echo "::error::This checkout is not the release commit $RELEASE_SHA."; exit 1; }
+          git fetch --quiet origin "$CANDIDATE_SHA" "refs/tags/$PINNED_RED:refs/tags/$PINNED_RED"
+          # The data, what each install showed, judged by this checkout's code against these commits.
+          node scripts/release-candidate.mjs verify "$RELEASE_SHA" "$CANDIDATE_SHA" "$VERSION" "$CANDIDATE"
+          node scripts/release-proof.mjs check "$RUNNER_TEMP/evidence" .github/release-pin-incompatibility.json "$PINNED_RED" "$PIN_SHA" "$CANDIDATE" "$CANDIDATE_SHA"
+          # What GitHub holds now: the release branch and the candidate as they were installed, and main's workflows
+          # still the release commit's (GitHub refuses a push of workflow content no branch holds, #1951).
+          [ "$(git ls-remote origin "refs/heads/$BRANCH" | awk '{ print $1 }')" = "$RELEASE_SHA" ] || { echo "::error::$BRANCH no longer names $RELEASE_SHA, so $TAG is not published."; exit 1; }
+          [ "$(git ls-remote origin "refs/heads/$CANDIDATE" | awk '{ print $1 }')" = "$CANDIDATE_SHA" ] || { echo "::error::$CANDIDATE no longer names $CANDIDATE_SHA, so $TAG is not published."; exit 1; }
+          git fetch --quiet --no-tags --depth=1 origin main
+          moved=$(git diff --name-only "$MAIN_SHA" FETCH_HEAD -- .github/workflows)
+          [ -z "$moved" ] || { echo "::error::main's workflows moved past $MAIN_SHA ($moved), so $TAG is not published; Release auto releases a newer commit."; exit 1; }
+          {
+            echo
+            echo "\`$PINNED_RED\` showed the recorded incompatibility again, and \`$TAG\` (\`$RELEASE_SHA\`) passed the whole install from GitHub as candidate \`$CANDIDATE_SHA\`, which differs from it only in where registry.json's same-repo dependencies point, in a job with no credentials that can write."
+          } | tee -a "$RUNNER_TEMP/proof.md" >> "$GITHUB_STEP_SUMMARY"
+          { echo "CANDIDATE_PASSED=$RELEASE_SHA"; echo "PROVEN=true"; } >> "$GITHUB_ENV"
+      - *tag-and-publish
+      - if: always() && env.CANDIDATE != ''
+        name: Delete the release candidate
+        run: |
+          # Only the branch this run made, still at the candidate: a branch that moved or was replaced is left, and fails the job.
+          git push --force-with-lease="refs/heads/$CANDIDATE:$CANDIDATE_SHA" origin ":refs/heads/$CANDIDATE"
+      - *clean-up
   pages:
     # Deploys Pages as soon as the tag is out and checks the @ouro namespace it serves, Pages' build
     # names GitHub's newest release, this one, whatever main says. Then it checks the published site's
     # llms.txt and starts the next release: steps of this job, not jobs of their own, so neither waits
     # minutes for a runner to run seconds of shell, and this job's scopes already cover both.
-    needs: release
-    if: ${{ needs.release.outputs.new != 'false' }}
+    # It waits for the tag either job publishes: release's, or proven's after a recorded incompatibility (#6855).
+    needs: [release, proven]
+    if: ${{ !cancelled() && (needs.release.outputs.published == 'true' || needs.proven.outputs.published == 'true') }}
     runs-on: ubuntu-latest
     permissions:
       actions: write # deploy Pages
@@ -497,8 +608,8 @@ jobs:
     # A release whose tag is out but whose main or Pages did not follow (a failed or cancelled job,
     # a timeout included, after the tag): an issue says so, and the run fails. Nothing to do when
     # no tag was pushed (the release job cleans up after itself) or the tag was already released.
-    needs: [release, pages]
-    if: ${{ always() && needs.release.outputs.new != 'false' && (needs.release.result != 'success' || needs.pages.result != 'success') }}
+    needs: [release, proven, pages]
+    if: ${{ always() && needs.release.outputs.new != 'false' && (needs.release.result != 'success' || (needs.release.outputs.proving == 'true' && needs.proven.result != 'success') || needs.pages.result != 'success') }}
     runs-on: ubuntu-latest
     permissions:
       contents: read # see whether the tag was pushed
@@ -508,7 +619,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       TAG: v${{ inputs.version }}
-      RESULTS: "release: ${{ needs.release.result }}, pages: ${{ needs.pages.result }}"
+      RESULTS: "release: ${{ needs.release.result }}, proven: ${{ needs.proven.result }}, pages: ${{ needs.pages.result }}"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -531,8 +642,8 @@ jobs:
   docs-pin:
     # Starts docs-pin.yml, which points main's docs at this release through a pull request. Only the
     # release's own result gates it, and nothing waits for it: a failure there changes no release.
-    needs: release
-    if: ${{ needs.release.result == 'success' && needs.release.outputs.new != 'false' }}
+    needs: [release, proven]
+    if: ${{ !cancelled() && (needs.release.outputs.published == 'true' || needs.proven.outputs.published == 'true') }}
     runs-on: ubuntu-latest
     permissions:
       actions: write # start Released, Docs pin and Ouro Current
@@ -567,8 +678,8 @@ jobs:
   attest:
     # Attaches the tag's registry.json to the release and attests it, so the file an install reads has
     # a signed subject that says which workflow and commit built it. A failure here changes no release.
-    needs: release
-    if: ${{ needs.release.result == 'success' && needs.release.outputs.new != 'false' }}
+    needs: [release, proven]
+    if: ${{ !cancelled() && (needs.release.outputs.published == 'true' || needs.proven.outputs.published == 'true') }}
     runs-on: ubuntu-latest
     permissions:
       contents: write # attach the file to the release
