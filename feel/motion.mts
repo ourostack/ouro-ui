@@ -1422,12 +1422,14 @@ for (const engine of engines) {
               else if (!present.has(item.target)) attempt.incomplete.push(`${item.target}: drawn between two of the sweep's looks and gone by its last, so never visited`);
               else attempt.incomplete.push(`${item.target}: appeared after the sweep's last step and was never visited`);
             }
-            // A catalogue only a key showed, none of which the sweep visited or queued, is listed once, so it is no silent loss.
+            // What a key showed of a catalogue the page showed none of before the keys (a picker's Effort row, or a submenu's
+            // options) is left to that catalogue's sample; when none of it was visited or queued, it is listed once, so it is no
+            // silent loss.
             for (const { catalogue, names, key, from } of keyShownCatalogues) {
               const members = [...names];
               if (members.some((name) => seen.has(name) || queued.has(name)) || [...catalogues.values()].includes(catalogue)) continue;
               if (members.every((name) => attempt.incomplete.some((entry) => entry.startsWith(`${name}: `)))) continue;
-              const note = `${members[0]}: one of ${members.length} alike controls ${key} on ${from} showed, a catalogue only a key shows, so none of them was visited`;
+              const note = `${members[0]}: ${key} on ${from} showed ${members.length === 1 ? "it" : `it and ${members.length - 1} more of its catalogue`}, which the sweep leaves to that catalogue's sample, and none was visited`;
               if (!attempt.incomplete.includes(note)) attempt.incomplete.push(note);
             }
             await settle(page, service, story);
