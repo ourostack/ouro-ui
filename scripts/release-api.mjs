@@ -1,7 +1,8 @@
 // Release's gh wrapper (#5189): distinguishes a GitHub API rate-limit 403 from "release not found"
 // (which `gh release view` and `gh release upload` print on a 403) and waits for the rate-limit
 // reset rather than failing a release job or letting cleanup delete a published tag. Any genuine
-// non-rate-limit error (real 404, 422, 500) returns at once with no blind retry.
+// non-rate-limit error (real 404, 422, 500) returns at once with no blind retry. The direct
+// Release auto dispatch is single-shot even on a rate limit.
 //
 //   node scripts/release-api.mjs <gh args>...   what scripts/release-gh/gh runs, first on the PATH
 import { Buffer } from "node:buffer";
@@ -98,6 +99,11 @@ export async function withReleaseApi({
 
     const combined = `${stdout.toString("utf8")}\n${stderr.toString("utf8")}`;
     const explicit = isRateLimitText(combined);
+    // This POST can have reached GitHub even when the response mentions a rate limit. Keep the evidence, never replay it.
+    if (args[0] === "api" && args.some((arg) => arg.endsWith("/actions/workflows/release-auto.yml/dispatches"))) {
+      if (explicit) log("::error title=Release API rate limit::Check Release auto before recovery. The dispatch was not retried.");
+      return { status: result.status, stdout, stderr };
+    }
     const ambiguous = !explicit && isAmbiguousReleaseNotFound(args, combined);
     if (!explicit && !ambiguous) return { status: result.status, stdout, stderr };
 

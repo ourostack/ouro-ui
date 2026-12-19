@@ -1497,7 +1497,7 @@ test("the pages job checks what is published and then starts the next release, a
   const pages = releaseJobs().pages;
   const live = pages.indexOf('node scripts/public-registry.mjs verify-live "$TAG" --wait 900');
   const published = pages.indexOf('node scripts/published-release.mjs "$TAG" --wait 900');
-  const next = pages.indexOf('gh workflow run release-auto.yml --ref main -f after="$GITHUB_RUN_ID"');
+  const next = pages.indexOf("actions/workflows/release-auto.yml/dispatches");
   assert.ok(live > 0 && published > live && next > published, "the namespace, then the published page, then the next release, each only once the step before it passed");
   // The published-page check reads no token; only the step that starts the next release is given one.
   const step = (name) => pages.split(new RegExp(`^ {6}- name: ${name}\\n`, "m"))[1]?.split(/^ {6}- /m)[0] ?? "";
@@ -1687,6 +1687,69 @@ const releaseStep = (name) => {
   const end = lines.findIndex((line) => line !== "" && !line.startsWith(" ".repeat(10)));
   return lines.slice(0, end === -1 ? undefined : end).map((line) => line.slice(10)).join("\n");
 };
+
+test("Release dispatches the follow-up by filename without a workflow lookup and never replays an uncertain write", () => {
+  const dir = scratchDir("ouro-release-follow-up-");
+  const log = join(dir, "calls");
+  writeFileSync(join(dir, "gh"), `#!/bin/sh
+echo "$*" >> "$LOG"
+case "$*" in
+  "workflow run release-auto.yml"*|"api repos/o/r/actions/workflows/release-auto.yml")
+    echo "HTTP 503: No server is currently available (https://api.github.com/repos/o/r/actions/workflows/release-auto.yml)" >&2
+    exit 1 ;;
+  "api -X POST repos/o/r/actions/workflows/release-auto.yml/dispatches "*)
+    if [ -n "$ERROR" ]; then echo "$ERROR" >&2; exit 1; fi
+    printf '%s' "$RECEIPT" ;;
+  *) echo "unexpected gh call: $*" >&2; exit 99 ;;
+esac
+`, { mode: 0o755 });
+  const run = (error, receipt = "https://github.com/o/r/actions/runs/42") => {
+    writeFileSync(log, "");
+    const result = spawnSync("bash", ["-e", "-o", "pipefail", "-c", releaseStep("Start the next release")], {
+      encoding: "utf8",
+      env: sandboxEnv({ LOG: log, ERROR: error, RECEIPT: receipt, GITHUB_REPOSITORY: "o/r", GITHUB_RUN_ID: "123", GITHUB_SERVER_URL: "https://github.com", OURO_RELEASE_API_MAX_WAIT_SECONDS: "1" }, [join(root, "scripts/release-gh"), dir]),
+    });
+    assert.equal(readFileSync(log, "utf8"), "api -X POST repos/o/r/actions/workflows/release-auto.yml/dispatches -H X-GitHub-Api-Version: 2026-03-10 -f ref=main -f inputs[after]=123 --jq .html_url\n", result.stderr);
+    return result;
+  };
+  const ok = run("");
+  assert.equal(ok.status, 0, ok.stderr);
+  assert.match(ok.stdout, /https:\/\/github\.com\/o\/r\/actions\/runs\/42/);
+  for (const error of ["HTTP 503: unavailable", "unexpected EOF after POST", "HTTP 422: invalid ref", "HTTP 503: secondary rate limit", "API rate limit exceeded (HTTP 403)"]) {
+    const result = run(error);
+    assert.equal(result.status, 1);
+    assert.ok(result.stderr.includes(error), result.stderr);
+    if (error.includes("rate limit")) assert.match(result.stderr, /Release API rate limit.*dispatch was not retried/);
+  }
+  for (const receipt of ["", "null", "https://github.com/o/other/actions/runs/42"]) {
+    const result = run("", receipt);
+    assert.equal(result.status, 1);
+    assert.match(result.stdout, /unconfirmed/i);
+  }
+});
+
+test("Release reports an unconfirmed follow-up separately from a failed publication", () => {
+  const { pages, finish } = releaseJobs();
+  assert.match(pages, /name: Check what is published\n +id: published/);
+  assert.match(pages, /published: \$\{\{ steps\.published\.outcome \}\}/);
+  assert.match(finish, /PUBLISHED: \$\{\{ needs\.pages\.outputs\.published \}\}/);
+  for (const published of ["success", "failure", ""]) {
+    const script = `gh() { if [ "$1" = issue ]; then printf '%s\\n' "$*"; fi; }\n${releaseStep("Report a release failure")}`;
+    const result = spawnSync("bash", ["-e", "-o", "pipefail", "-c", script], {
+      encoding: "utf8",
+      env: sandboxEnv({ PUBLISHED: published, TAG: "v9.9.9", GITHUB_RUN_ID: "123", GITHUB_REPOSITORY: "o/r", GITHUB_SERVER_URL: "https://github.com" }),
+    });
+    assert.equal(result.status, 1, result.stderr);
+    assert.match(result.stdout, /^issue create .*v9\.9\.9.*https:\/\/github\.com\/o\/r\/actions\/runs\/123/m);
+    if (published === "success") {
+      assert.match(result.stdout, /Release auto.*unconfirmed.*after=123/i);
+      assert.doesNotMatch(result.stdout, /Pages did not follow|by hand: deploy Pages/);
+    } else {
+      assert.match(result.stdout, /main or Pages did not follow/);
+      assert.doesNotMatch(result.stdout, /Release auto/);
+    }
+  }
+});
 
 test("public proof dependencies are installed without the publishing token, and an install failure stops the job", () => {
   const publish = workflow("release.yml").split("\n  pages:\n")[1].split("\n  finish:\n")[0];
