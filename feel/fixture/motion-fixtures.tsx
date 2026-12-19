@@ -157,21 +157,23 @@ function KeyShownPart() {
 function OwnerMoves({ above }: { above: boolean }) {
   const [line, setLine] = useState(true);
   const [locked, setLocked] = useState(false);
-  const receipt = line ? <div><button type="button" data-ouro-control="ownermoves" data-ouro-part="dismiss" onClick={() => setLine(false)}>Dismiss</button></div> : null;
+  const receipt = line ? <div><button type="button" data-ouro-control="ownerpane" data-ouro-part="dismiss" onClick={() => setLine(false)}>Dismiss</button></div> : null;
   return (
-    <div data-ouro="ownermoves" style={{ display: "grid", gap: 8, paddingBottom: 160 }}>
+    <div data-ouro="ownerpane" style={{ display: "grid", gap: 8, paddingBottom: 160 }}>
       {above ? receipt : null}
       <div>
-        <BaseUiMenu.Root modal={false}>
-          <BaseUiMenu.Trigger data-ouro-control="ownermoves" data-ouro-part="trigger" disabled={locked}>Size</BaseUiMenu.Trigger>
-          <BaseUiMenu.Portal>
-            <BaseUiMenu.Positioner side="bottom" align="start" sideOffset={4}>
-              <BaseUiMenu.Popup className="feel-menu-popup" style={{ minWidth: 200 }}>
-                {["Small", "Medium", "Large"].map((size) => <BaseUiMenu.Item key={size} data-ouro-control="ownermoves" data-ouro-part="item" onClick={() => setLocked(true)}>{size}</BaseUiMenu.Item>)}
-              </BaseUiMenu.Popup>
-            </BaseUiMenu.Positioner>
-          </BaseUiMenu.Portal>
-        </BaseUiMenu.Root>
+        <div data-ouro="ownermoves">
+          <BaseUiMenu.Root modal={false}>
+            <BaseUiMenu.Trigger data-ouro-control="ownermoves" data-ouro-part="trigger" disabled={locked}>Size</BaseUiMenu.Trigger>
+            <BaseUiMenu.Portal>
+              <BaseUiMenu.Positioner side="bottom" align="start" sideOffset={4}>
+                <BaseUiMenu.Popup className="feel-menu-popup" style={{ minWidth: 200 }}>
+                  {["Small", "Medium", "Large"].map((size) => <BaseUiMenu.Item key={size} data-ouro-control="ownermoves" data-ouro-part="item" onClick={() => setLocked(true)}>{size}</BaseUiMenu.Item>)}
+                </BaseUiMenu.Popup>
+              </BaseUiMenu.Positioner>
+            </BaseUiMenu.Portal>
+          </BaseUiMenu.Root>
+        </div>
       </div>
       {above ? null : receipt}
     </div>
