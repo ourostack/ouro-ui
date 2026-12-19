@@ -11,18 +11,21 @@ const registry = {
     // As a release's: ouro-base only adds CSS, and every file names the target shadcn writes it to.
     { name: "ouro-base", type: "registry:item", css: {} },
     { name: "button", type: "registry:ui", files: [{ path: "registry/ouro/components/ouro/button/button.tsx", target: "@components/ouro/button/button.tsx" }], registryDependencies: ["ourostack/ouro-ui/lib-cn#x", "https://example.com/other.json"] },
-    { name: "lib-cn", type: "registry:lib", files: [{ path: "registry/ouro/lib/ouro/cn.ts", target: "@lib/ouro/cn.ts" }] },
+    // A registry `~/` target is the app's root, whatever the app's own `~` alias means.
+    { name: "lib-cn", type: "registry:lib", files: [{ path: "registry/ouro/lib/ouro/cn.ts", target: "@lib/ouro/cn.ts" }, { path: "registry/ouro/lib/ouro/cn.md", target: "~/docs/ouro/cn.md" }] },
   ],
 };
 const reads = (sha) => [...expectedReads(registry, ["ouro-base", "button"], sha)].map((url) => `200 ${url}`).join("\n");
 
 /** The app's files after the add, as install-test.sh lists them, and its components.json. */
-const INSTALLED = "1200 src/components/ouro/button/button.tsx\n300 src/lib/ouro/cn.ts\n80 src/App.tsx\n";
-const COMPONENTS = JSON.stringify({ aliases: { components: "@/components", utils: "@/lib/utils", lib: "@/lib" } });
+// As the fixture app has them: shadcn writes components.json's aliases with its tsconfig's `~/*`, which maps to ./src/*.
+const INSTALLED = "1200 src/components/ouro/button/button.tsx\n300 src/lib/ouro/cn.ts\n40 docs/ouro/cn.md\n80 src/App.tsx\n";
+const COMPONENTS = JSON.stringify({ aliases: { components: "~/components", utils: "~/lib/utils", lib: "~/lib" } });
+const PATHS = JSON.stringify({ "~/*": ["./src/*"] });
 
 /** One arm's evidence as install-test.sh leaves it, with `change` applied. */
 function arm(sha, { exit, stage, tsc, build, runtime }, change = {}) {
-  const files = { refs: `before ${sha}\nafter ${sha}\n`, items: "ouro-base\nbutton\n", fetches: `${reads(sha)}\n`, "base-ui": "1.10.0\n", installed: INSTALLED, "components.json": COMPONENTS, exit: `${exit}\n`, outer: `${exit}\n`, stage: `${stage}\n`, add: "added\n", tsc, build, runtime, ...change };
+  const files = { refs: `before ${sha}\nafter ${sha}\n`, items: "ouro-base\nbutton\n", fetches: `${reads(sha)}\n`, "base-ui": "1.10.0\n", installed: INSTALLED, "components.json": COMPONENTS, paths: PATHS, exit: `${exit}\n`, outer: `${exit}\n`, stage: `${stage}\n`, add: "added\n", tsc, build, runtime, ...change };
   return (name) => files[name];
 }
 const pinArm = (change) => arm(PIN, { exit: 2, stage: "tsc", tsc: `${ERROR}\n` }, change);
@@ -149,16 +152,21 @@ test("main's failed install-github counts only when its log shows the pin's type
 test("a proof fails on either arm when a file the registry installs is not in the app, though every download succeeded", () => {
   for (const [arm, label] of [["candidate", "the candidate"], ["pin", "v1.0.0"]]) {
     const cases = [
-      [{ installed: "300 src/lib/ouro/cn.ts\n80 src/App.tsx\n" }, `${label}: button's registry/ouro/components/ouro/button/button.tsx is not installed at src/components/ouro/button/button.tsx`],
-      [{ installed: "1200 src/components/ouro/button/button.tsx\n0 src/lib/ouro/cn.ts\n" }, `${label}: lib-cn's registry/ouro/lib/ouro/cn.ts is not installed at src/lib/ouro/cn.ts`],
+      [{ installed: "300 src/lib/ouro/cn.ts\n40 docs/ouro/cn.md\n" }, `${label}: button's registry/ouro/components/ouro/button/button.tsx is not installed at src/components/ouro/button/button.tsx`],
+      [{ installed: "1200 src/components/ouro/button/button.tsx\n0 src/lib/ouro/cn.ts\n40 docs/ouro/cn.md\n" }, `${label}: lib-cn's registry/ouro/lib/ouro/cn.ts is not installed at src/lib/ouro/cn.ts`],
+      [{ installed: "1200 src/components/ouro/button/button.tsx\n300 src/lib/ouro/cn.ts\n40 src/docs/ouro/cn.md\n" }, `${label}: lib-cn's registry/ouro/lib/ouro/cn.md is not installed at docs/ouro/cn.md`],
       [{ installed: undefined }, `${label}: no list of the app's files after the add was recorded`],
       [{ "components.json": undefined }, `${label}: the app's components.json was not recorded`],
-      [{ "components.json": JSON.stringify({ aliases: { components: "~/components", lib: "@/lib" } }) }, `${label}: button's registry/ouro/components/ouro/button/button.tsx has a target, "@components/ouro/button/button.tsx", this app cannot place`],
+      [{ paths: undefined }, `${label}: the app's tsconfig paths were not recorded`],
+      [{ paths: "unreadable\n" }, `${label}: the app's tsconfig paths were not recorded`],
+      // An alias no tsconfig path maps: @/components in an app that maps only ~/*.
+      [{ "components.json": JSON.stringify({ aliases: { components: "@/components", lib: "~/lib" } }) }, `${label}: button's registry/ouro/components/ouro/button/button.tsx has a target, "@components/ouro/button/button.tsx", this app cannot place`],
+      [{ "components.json": JSON.stringify({ aliases: { components: "~/components", lib: "@/lib" } }) }, `${label}: lib-cn's registry/ouro/lib/ouro/cn.ts has a target, "@lib/ouro/cn.ts", this app cannot place`],
     ];
     for (const [change, problem] of cases) assert.ok(proof({ [arm]: change }).includes(problem), `${arm} ${JSON.stringify(change)}: ${proof({ [arm]: change }).join("; ")}`);
   }
   // The control: the same downloads, every one 200, and the component's file never written.
-  const missing = proof({ candidate: { installed: "300 src/lib/ouro/cn.ts\n" } });
+  const missing = proof({ candidate: { installed: "300 src/lib/ouro/cn.ts\n40 docs/ouro/cn.md\n" } });
   assert.ok(!missing.some((problem) => /was never read|ended \d/.test(problem)), "every download succeeded");
   assert.ok(missing.some((problem) => /not installed at src\/components\/ouro\/button\/button\.tsx/.test(problem)));
 });

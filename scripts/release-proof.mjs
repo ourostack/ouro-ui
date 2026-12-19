@@ -84,12 +84,30 @@ function installedItems(registry, items) {
 }
 
 /**
- * What is missing from the app after the add: every file of `items` and of the same-repo dependencies they pull in, at
- * the target registry.json gives it (`@components/…` and `@lib/…` under the app's components.json aliases, `~/…` at the
- * app's root), must be there and hold something. Downloads alone do not show this: a component can be read and not
- * written. `installed` lists the app's files after the add as "<bytes> <path>"; `components` is the app's components.json.
+ * The app folder an alias of components.json names, through the app's tsconfig paths (`~/*` to `./src/*` makes
+ * `~/components` `src/components`), or undefined when no path maps it.
  */
-export function targetProblems(label, installed, components, registry, items) {
+function aliasDir(alias, paths) {
+  if (typeof alias !== "string") return undefined;
+  for (const [pattern, targets] of Object.entries(paths)) {
+    const to = Array.isArray(targets) ? targets[0] : undefined;
+    if (typeof to !== "string") continue;
+    const star = pattern.endsWith("/*") && to.endsWith("/*");
+    const from = star ? pattern.slice(0, -1) : pattern;
+    if (star ? alias.startsWith(from) : alias === pattern) return `${to.replace(/^\.\//, "").replace(/\*$/, "")}${star ? alias.slice(from.length) : ""}`.replace(/\/$/, "");
+  }
+  return undefined;
+}
+
+/**
+ * What is missing from the app after the add: every file of `items` and of the same-repo dependencies they pull in, at
+ * the target registry.json gives it, must be there and hold something. `@components/…` and `@lib/…` go under the app's
+ * components.json aliases, resolved through its tsconfig paths; a registry `~/…` target is the app's root, whatever the
+ * app's own `~` alias means. Downloads alone do not show this: a component can be read and not written. `installed`
+ * lists the app's files after the add as "<bytes> <path>", `components` is its components.json and `paths` its tsconfig
+ * paths, as JSON.
+ */
+export function targetProblems(label, installed, components, paths, registry, items) {
   if (installed === undefined) return [`${label}: no list of the app's files after the add was recorded`];
   let aliases;
   try {
@@ -97,13 +115,19 @@ export function targetProblems(label, installed, components, registry, items) {
   } catch {
     return [`${label}: the app's components.json was not recorded`];
   }
+  let mapped;
+  try {
+    mapped = JSON.parse(paths ?? "");
+    if (!mapped || typeof mapped !== "object" || Array.isArray(mapped)) throw new Error("not an object");
+  } catch {
+    return [`${label}: the app's tsconfig paths were not recorded`];
+  }
   const sizes = new Map(installed.split("\n").filter(Boolean).map((line) => [line.slice(line.indexOf(" ") + 1), Number(line.slice(0, line.indexOf(" ")))]));
-  const under = (alias) => (typeof alias === "string" && alias.startsWith("@/") ? `src/${alias.slice(2)}` : undefined);
   const problems = [];
   for (const item of installedItems(registry, items)) {
     for (const file of item.files ?? []) {
       const [, scope, rest] = /^(@components|@lib|~)\/(.+)$/.exec(file.target ?? "") ?? [];
-      const dir = scope === "~" ? "" : under(scope === "@components" ? aliases.components : aliases.lib);
+      const dir = scope === "~" ? "" : aliasDir(scope === "@components" ? aliases.components : aliases.lib, mapped);
       if (!rest || dir === undefined) {
         problems.push(`${label}: ${item.name}'s ${file.path} has a target, ${JSON.stringify(file.target)}, this app cannot place`);
         continue;
@@ -137,7 +161,7 @@ export function armProblems(label, read, registry, sha, baseUi) {
   for (const url of expectedReads(registry, ["ouro-base", ...items], sha)) if (final.get(url) !== "200") problems.push(`${label}: ${url} was never read`);
   const version = (read("base-ui") ?? "").trim();
   if (version !== baseUi) problems.push(`${label}: the app had @base-ui/react ${version || "unknown"}, not ${baseUi}`);
-  problems.push(...targetProblems(label, read("installed"), read("components.json"), registry, ["ouro-base", ...items]));
+  problems.push(...targetProblems(label, read("installed"), read("components.json"), read("paths"), registry, ["ouro-base", ...items]));
   return problems;
 }
 

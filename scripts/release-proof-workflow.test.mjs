@@ -146,7 +146,8 @@ function evidence(dir, f, sha, outcome, change = {}) {
     fetches: `${[...expectedReads(registry, items, sha)].map((url) => `200 ${url}`).join("\n")}\n`,
     "base-ui": "1.10.0\n",
     installed: "1200 src/components/ouro/button/button.tsx\n300 src/lib/ouro/cn.ts\n",
-    "components.json": JSON.stringify({ aliases: { components: "@/components", lib: "@/lib" } }),
+    "components.json": JSON.stringify({ aliases: { components: "~/components", lib: "~/lib" } }),
+    paths: JSON.stringify({ "~/*": ["./src/*"] }),
     ...outcome,
     ...change,
   };
@@ -194,6 +195,9 @@ function proven({ pin = {}, candidate = {}, env = {}, after } = {}) {
 test("the proven job clears its own release commit for the tag once the evidence, both commits and what GitHub holds all agree", () => {
   const ok = proven();
   assert.equal(ok.status, 0, ok.stdout + ok.stderr);
+  // Another edit to main's package.json, its pin unchanged, is no newer main.
+  const edited = proven({ after: (f) => onMain(f, (mover) => write(mover, "package.json", `${JSON.stringify({ name: "ouro-ui", description: "moved", ouro: { latestRelease: "v1.0.0" } }, null, 2)}\n`)) });
+  assert.equal(edited.status, 0, edited.stdout + edited.stderr);
   assert.equal(ok.env, `CANDIDATE_PASSED=${ok.f.release}\nPROVEN=true\n`);
   assert.match(readFileSync(join(ok.temp, "proof.md"), "utf8"), /`v1\.0\.0` showed the recorded incompatibility again, and `v9\.9\.9` \(`\w{40}`\) passed the whole install from GitHub as candidate/);
 });
@@ -232,8 +236,9 @@ test("the proven job clears nothing when the proof did not finish, its evidence 
     assert.notEqual(refused.status, 0, String(problem));
     assert.match(refused.stdout + refused.stderr, problem);
     assert.doesNotMatch(refused.env, /PROVEN=true|CANDIDATE_PASSED/);
-    // Only main's moved workflows hand the release on to a newer commit (the handoff job); every other refusal does not.
-    assert.equal(refused.output, String(problem).includes("main's workflows moved past") ? "superseded=true\n" : "", String(problem));
+    // Only a newer main hands the release on (the handoff job): its workflows, its pin or its record moved. Every other
+    // refusal does not.
+    assert.equal(refused.output, /main's workflows moved past|main pins|not the record/.test(String(problem)) ? "superseded=true\n" : "", String(problem));
   }
 });
 
@@ -586,24 +591,55 @@ test("the handoff starts Release auto only after a verified newer commit superse
   assert.match(block, /^ {4}permissions:\n {6}actions: write # [^\n]+\n {6}contents: read # [^\n]+\n {4}timeout/m);
   assert.doesNotMatch(release.split(/^ {2}prove:\n/m)[1].split(/^ {2}pages:\n/m)[0], /actions: write|workflow run/, "prove and proven start no workflow");
   // The step checks main's workflows itself before it starts anything.
-  const start = stepRun("handoff", "Start Release auto, once main's workflows have moved past the commit");
+  const start = stepRun("handoff", "Start Release auto, once main has moved past the commit");
   const bin = scratchDir("ouro-release-handoff-gh-");
   writeFileSync(join(bin, "gh"), `#!/usr/bin/env bash\nprintf '%s\\n' "$*" >> "${join(bin, "calls.log")}"\n`);
   chmodSync(join(bin, "gh"), 0o755);
   const f = fixture();
-  const handoff = () => {
+  const handoff = (g, env = {}) => {
     writeFileSync(join(bin, "calls.log"), "");
-    const result = run(f, start, { MAIN_SHA: f.main, GITHUB_RUN_ID: "7" }, [bin]);
+    const result = run(g, start, { MAIN_SHA: g.main, GITHUB_RUN_ID: "7", PIN: "v1.0.0", ...env }, [bin]);
     return { ...result, calls: readFileSync(join(bin, "calls.log"), "utf8") };
   };
-  const same = handoff();
-  assert.notEqual(same.status, 0);
-  assert.match(same.stdout, /main's workflows have not moved past/);
-  assert.equal(same.calls, "");
-  onMain(f, (mover) => write(mover, ".github/workflows/ci.yml", "ci: moved\n"));
-  const moved = handoff();
-  assert.equal(moved.status, 0, moved.stdout + moved.stderr);
-  assert.equal(moved.calls, "workflow run release-auto.yml --ref main -f after=7\n");
+  const stays = (g, env, why) => {
+    const result = handoff(g, env);
+    assert.notEqual(result.status, 0, why);
+    assert.match(result.stdout, /main has not moved past/, why);
+    assert.equal(result.calls, "", why);
+  };
+  const starts_ = (g, env, moved) => {
+    const result = handoff(g, env);
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.equal(result.calls, "workflow run release-auto.yml --ref main -f after=7\n");
+    assert.match(readFileSync(join(g.dir, "summary.md"), "utf8"), new RegExp(moved));
+  };
+  stays(f, {}, "main as it was");
+  // Another edit to package.json, its pin unchanged, is not a newer main.
+  onMain(f, (mover) => write(mover, "package.json", `${JSON.stringify({ name: "ouro-ui", description: "moved", ouro: { latestRelease: "v1.0.0" } }, null, 2)}\n`));
+  stays(f, {}, "a package.json edit");
+  const pin = fixture();
+  onMain(pin, (mover) => write(mover, "package.json", `${JSON.stringify({ ouro: { latestRelease: "v1.0.1" } })}\n`));
+  starts_(pin, {}, "its pin \\(v1\\.0\\.0 to v1\\.0\\.1\\)");
+  // Without a recorded incompatibility, only main's workflows count.
+  const pinOnly = fixture();
+  onMain(pinOnly, (mover) => write(mover, "package.json", `${JSON.stringify({ ouro: { latestRelease: "v1.0.1" } })}\n`));
+  stays(pinOnly, { PIN: "" }, "a pin move with no recorded incompatibility");
+  const record = fixture();
+  onMain(record, (mover) => write(mover, ".github/release-pin-incompatibility.json", "{}\n"));
+  starts_(record, {}, "its incompatibility record");
+  const removed = fixture();
+  onMain(removed, (mover) => git(mover, "rm", "-q", ".github/release-pin-incompatibility.json"));
+  starts_(removed, {}, "its incompatibility record");
+  const workflows = fixture();
+  onMain(workflows, (mover) => write(mover, ".github/workflows/ci.yml", "ci: moved\n"));
+  starts_(workflows, { PIN: "" }, "its workflows");
+  // A read that fails starts nothing.
+  const unread = fixture();
+  onMain(unread, (mover) => write(mover, ".github/workflows/ci.yml", "ci: moved\n"));
+  git(unread.work, "remote", "set-url", "origin", pathToFileURL(join(unread.dir, "missing.git")).href);
+  const failed = handoff(unread);
+  assert.notEqual(failed.status, 0);
+  assert.equal(failed.calls, "");
 });
 
 /** The proven job's steps in order, each with its `if:` (an alias's from its anchor) and name. */

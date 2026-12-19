@@ -60,6 +60,7 @@ function fixture() {
     write(maker, "scripts/install-test.sh", readFileSync(join(root, "scripts/install-test.sh"), "utf8"), 0o755);
     write(maker, "scripts/install-check.mjs", 'console.log("install check: shadcn app passes (runtime)");\n');
     write(maker, "test/install-fixture/package.json", '{ "name": "fixture" }\n');
+    write(maker, "test/install-fixture/tsconfig.json", '{ "compilerOptions": { "paths": { "~/*": ["./src/*"] } } }\n');
     write(maker, "test/install-fixture/tsc-result", tsc);
     write(maker, "test/install-fixture/tsc-exit", `${exit}\n`);
     write(maker, "registry.json", `${JSON.stringify(registryAt(ref), null, 2)}\n`);
@@ -110,7 +111,7 @@ set -euo pipefail
 case "$1" in
   shadcn@*)
     if [ "$2" = init ]; then
-      echo '{ "aliases": { "components": "@/components", "utils": "@/lib/utils", "lib": "@/lib" } }' > components.json
+      echo '{ "aliases": { "components": "~/components", "utils": "~/lib/utils", "lib": "~/lib" } }' > components.json
     fi
     if [ "$2" = add ]; then
       shift 3

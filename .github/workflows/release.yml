@@ -176,7 +176,7 @@ jobs:
               IFS=$'\t' read -r run_sha run_branch run_event attempt <<<"$run_info"
               [ "$run_sha" = "$sha" ] && [ "$run_branch" = main ] && [[ "$run_event" =~ ^(push|workflow_dispatch)$ ]] && [[ "$attempt" =~ ^[1-9][0-9]*$ ]] ||
                 not_it "the run is not main's own on this commit ($run_sha, $run_branch, $run_event, attempt $attempt)"
-              install=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$own/attempts/$attempt/jobs?per_page=100" --paginate --jq '.jobs[] | select(.name == "install-github") | [(.id | tostring), .conclusion, ([.steps[] | select(.conclusion == "failure") | .name] | join("|"))] | @tsv') ||
+              install=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$own/attempts/$attempt/jobs?per_page=30" --paginate --jq '.jobs[] | select(.name == "install-github") | [(.id | tostring), .conclusion, ([.steps[] | select(.conclusion == "failure") | .name] | join("|"))] | @tsv') ||
                 not_it "the jobs of its attempt $attempt could not be read"
               [ "$(grep -c . <<<"$install")" = 1 ] || not_it "attempt $attempt does not have exactly one install-github job"
               IFS=$'\t' read -r install_job install_conclusion install_failed <<<"$install"
@@ -581,11 +581,23 @@ jobs:
             echo "::error::main's workflows moved past $MAIN_SHA ($moved), so $TAG is not published; once this job has cleaned up, the handoff job starts Release auto for a newer commit."
             exit 1
           fi
-          # Main still pins the release that failed, and still records the same incompatibility: a newer release, or a
-          # record changed or removed, takes the exception away.
-          latest=$(git show FETCH_HEAD:package.json | node -e 'let s = ""; process.stdin.on("data", (d) => (s += d)).on("end", () => console.log(JSON.parse(s).ouro?.latestRelease ?? ""))')
-          [ "$latest" = "$PINNED_RED" ] || { echo "::error::main pins ${latest:-no release} now, not $PINNED_RED, so $TAG is not published; Release auto releases a newer commit."; exit 1; }
-          git show FETCH_HEAD:.github/release-pin-incompatibility.json 2>/dev/null | cmp -s - .github/release-pin-incompatibility.json || { echo "::error::main's .github/release-pin-incompatibility.json is not the record this release was checked against, so $TAG is not published."; exit 1; }
+          # Main still pins the release that failed, and still records the same incompatibility. A newer pin, or a record
+          # changed or removed, takes the exception away: main has moved on, and the handoff job starts Release auto once
+          # this job has cleaned up. A read that fails stops here and hands nothing off.
+          pkg=$(git show FETCH_HEAD:package.json) || { echo "::error::Could not read main's package.json, so $TAG is not published."; exit 1; }
+          latest=$(node -e 'console.log(JSON.parse(require("node:fs").readFileSync(0, "utf8")).ouro?.latestRelease ?? "")' <<<"$pkg") || { echo "::error::Could not read main's ouro.latestRelease, so $TAG is not published."; exit 1; }
+          if [ "$latest" != "$PINNED_RED" ]; then
+            echo "superseded=true" >> "$GITHUB_OUTPUT"
+            echo "::error::main pins ${latest:-no release} now, not $PINNED_RED, so $TAG is not published; once this job has cleaned up, the handoff job starts Release auto."
+            exit 1
+          fi
+          mine=$(git rev-parse --verify -q "HEAD:.github/release-pin-incompatibility.json") || { echo "::error::The release commit has no .github/release-pin-incompatibility.json, so $TAG is not published."; exit 1; }
+          theirs=$(git rev-parse --verify -q "FETCH_HEAD:.github/release-pin-incompatibility.json") || theirs=removed
+          if [ "$theirs" != "$mine" ]; then
+            echo "superseded=true" >> "$GITHUB_OUTPUT"
+            echo "::error::main's .github/release-pin-incompatibility.json is not the record this release was checked against (it is ${theirs}), so $TAG is not published; once this job has cleaned up, the handoff job starts Release auto."
+            exit 1
+          fi
           {
             echo
             echo "\`$PINNED_RED\` showed the recorded incompatibility again, and \`$TAG\` (\`$RELEASE_SHA\`) passed the whole install from GitHub as candidate \`$CANDIDATE_SHA\`, which differs from it only in where registry.json's same-repo dependencies point, in a job with no credentials that can write."
@@ -818,6 +830,8 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       MAIN_SHA: ${{ needs.release.outputs.main_sha }}
+      # The pin whose recorded incompatibility the proof rested on; empty for a release without one.
+      PIN: ${{ needs.release.outputs.pin }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -829,17 +843,30 @@ jobs:
           sparse-checkout-cone-mode: false
       - name: Guard gh calls against Actions API rate limits (#5189)
         run: echo "$GITHUB_WORKSPACE/scripts/release-gh" >> "$GITHUB_PATH"
-      - name: Start Release auto, once main's workflows have moved past the commit
+      - name: Start Release auto, once main has moved past the commit
         run: |
-          [[ "$MAIN_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::No commit to compare main's workflows with ('$MAIN_SHA'), so Release auto is not started."; exit 1; }
+          # main moved past the commit this run releases: its workflows, or, after a recorded incompatibility, the value of
+          # its pin (ouro.latestRelease, not any other edit to package.json) or its incompatibility record. Each is read
+          # from both commits, and a read that fails stops here without starting anything.
+          [[ "$MAIN_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::No commit to compare main with ('$MAIN_SHA'), so Release auto is not started."; exit 1; }
           git fetch --quiet --no-tags --depth=1 origin "$MAIN_SHA"
-          was=$(git rev-parse "$MAIN_SHA:.github/workflows")
           git fetch --quiet --no-tags --depth=1 origin main
-          now=$(git rev-parse "FETCH_HEAD:.github/workflows")
-          [ "$was" != "$now" ] || { echo "::error::main's workflows have not moved past $MAIN_SHA, so Release auto is not started."; exit 1; }
+          main=$(git rev-parse FETCH_HEAD)
+          git cat-file -e "$MAIN_SHA^{commit}" && git cat-file -e "$main^{commit}" || { echo "::error::Could not read $MAIN_SHA and main, so Release auto is not started."; exit 1; }
+          moved=
+          [ "$(git rev-parse "$MAIN_SHA:.github/workflows")" = "$(git rev-parse "$main:.github/workflows")" ] || moved="its workflows"
+          if [ -n "${PIN:-}" ]; then
+            pkg=$(git show "$main:package.json") || { echo "::error::Could not read main's package.json, so Release auto is not started."; exit 1; }
+            latest=$(jq -r '.ouro.latestRelease // ""' <<<"$pkg") || { echo "::error::Could not read main's ouro.latestRelease, so Release auto is not started."; exit 1; }
+            [ "$latest" = "$PIN" ] || moved="${moved:+$moved, }its pin ($PIN to ${latest:-none})"
+            was=$(git rev-parse --verify -q "$MAIN_SHA:.github/release-pin-incompatibility.json") || was=none
+            now=$(git rev-parse --verify -q "$main:.github/release-pin-incompatibility.json") || now=none
+            [ "$was" = "$now" ] || moved="${moved:+$moved, }its incompatibility record"
+          fi
+          [ -n "$moved" ] || { echo "::error::main has not moved past $MAIN_SHA, so Release auto is not started."; exit 1; }
           # The run id says this run no longer counts as a release in progress.
           gh workflow run release-auto.yml --ref main -f after="$GITHUB_RUN_ID"
-          echo "main's workflows moved past $MAIN_SHA, so Release auto was started for a newer commit." >> "$GITHUB_STEP_SUMMARY"
+          echo "main moved past $MAIN_SHA ($moved), so Release auto was started for a newer commit." >> "$GITHUB_STEP_SUMMARY"
   docs-pin:
     # Starts docs-pin.yml, which points main's docs at this release through a pull request. Only the
     # release's own result gates it, and nothing waits for it: a failure there changes no release.

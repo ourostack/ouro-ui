@@ -331,7 +331,7 @@ if [ "$variant" = github ]; then
     harness="$registry/tag"
     mkdir -p "$harness"
     # Through a file, not a pipe: tar may stop at the archive's end marker while git still writes its padding, and under
-    # pipefail git's SIGPIPE would end the install (status 141).
+    # pipefail git's SIGPIPE ended the install (status 141).
     git -C "$root" archive -o "$registry/tag.tar" "$want"
     tar -x -f "$registry/tag.tar" -C "$harness"
   else
@@ -339,7 +339,9 @@ if [ "$variant" = github ]; then
     git -C "$root" rev-parse -q --verify "refs/tags/$tag^{commit}" >/dev/null || git -C "$root" fetch --quiet --depth=1 origin "refs/tags/$tag:refs/tags/$tag"
     harness="$registry/tag"
     mkdir -p "$harness"
-    git -C "$root" archive "$tag" | tar -x -C "$harness"
+    # Through a file, as in ref mode: tar may stop at the archive's end marker while git still writes its padding.
+    git -C "$root" archive -o "$registry/tag.tar" "$tag"
+    tar -x -f "$registry/tag.tar" -C "$harness"
   fi
   # A stage's command, its output kept in the evidence folder when there is one.
   stage() {
@@ -383,6 +385,13 @@ if [ "$variant" = github ]; then
       console.log(list(".").sort().join("\n"));
     ' > "$evidence/installed"
     cp components.json "$evidence/components.json"
+    # The paths its aliases resolve through (`~/*` to `./src/*` in the fixture app), from its tsconfig files.
+    node -e '
+      const fs = require("node:fs");
+      const paths = {};
+      for (const file of ["tsconfig.json", "tsconfig.app.json"]) if (fs.existsSync(file)) Object.assign(paths, JSON.parse(fs.readFileSync(file, "utf8")).compilerOptions?.paths ?? {});
+      console.log(JSON.stringify(paths));
+    ' > "$evidence/paths" || echo unreadable > "$evidence/paths"
   fi
   echo "::endgroup::"
   echo "::group::Type check, build and $tag's runtime checks"
