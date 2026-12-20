@@ -346,6 +346,7 @@ const LABELS: Record<string, string> = {
   "dropped-frames": "dropped frames",
   "leaked-value": "leaked value",
   "odd-timestamp": "odd timestamp",
+  "machine-id": "machine id",
   "unknown-value": "unknown value",
   "console-error": "console error",
   "failed-request": "failed request",
@@ -432,6 +433,7 @@ const HINTS: Record<string, string> = {
   "leaked-value": "show a person's words for the value, or nothing, never what the program holds for itself",
   "accessible-name": "give every control and meaningful picture a one-line spoken name with letters or numbers, no machine id, and the words the control shows in their order",
   "odd-timestamp": "check the time was set before formatting it, and format it for a person: a date, a time or an age",
+  "machine-id": "show a name, a title, a time or plain words instead of the id; an id belongs in code, a log or behind a developer's copy button",
   "unknown-value": "show what the person can do or expect when the value is missing, or leave the label out, rather than the word unknown",
   "console-error": "fix what threw or warned; a warning a library prints is fixed by using it as it asks",
   "failed-request": "point the request at an address that answers, or don't make it",
@@ -794,8 +796,8 @@ export const watchFreeze = <T,>(work: Promise<T>, ticks: () => number, limit: nu
     work.then(resolve, reject).finally(() => clearInterval(timer));
   });
 // One page's whole check, at one size and theme. A page that never finishes fails here, named, rather than holding the job to its own timeout.
-// Twice the slowest page in the profile probe (run 47751745753, probe/design-profile): 140 s of step time on one page, so 280 s. Lower it as the squircle rule gets faster.
-const PAGE_DEADLINE_MS = 280_000;
+// Twice the slowest page with the paint scan in slices (run 48019545280, probe/paint-slices): about 87 s for one size and theme of /docs/message/, so 175 s.
+const PAGE_DEADLINE_MS = 175_000;
 /** Where the painted-corner scans last said they were, by page, size, theme and slice, for a page deadline to report. */
 const paintMarks = new Map<string, string>();
 /** The count of marks set per slice, which the host compares between polls. */

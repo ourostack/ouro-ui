@@ -173,18 +173,19 @@ test("`check` fails on a fragment line that is not a top-level change, naming th
   assert.deepEqual(fragmentProblems(fragments({ "ok.md": "- Fine.\n" })), []);
 });
 
-test("release.yml deletes an orphan tag itself, and only when GitHub says its release was not found", () => {
+test("release.yml deletes no tag it did not make: an orphan stops the release, and its cleanup deletes only its own tag whose release was not found", () => {
   const check = step("Check the version, the tag and main's CI");
   const cleanup = step("Clean up after a failure");
   for (const body of [check.body, cleanup.body]) {
     assert.match(body, /out=\$\(gh release view "\$TAG" --json tagName 2>&1\)/);
     assert.match(body, /echo "::error::Could not check the release for \$TAG: \$out"/);
-    assert.match(body, /git push origin ":refs\/tags\/\$TAG"/);
-    assert.doesNotMatch(body, /::error::Tag \$TAG/);
   }
-  // Any other gh error stops the check before the delete.
-  assert.match(check.body, /if ! grep -q 'release not found' <<<"\$out"; then\n\s*echo "::error::Could not check the release for \$TAG: \$out"\n\s*exit 1\n\s*fi\n\s*echo "::warning::[^\n]*"\n\s*git push origin ":refs\/tags\/\$TAG"/);
-  assert.match(cleanup.body, /if grep -q 'release not found' <<<"\$out"; then\n\s*echo "::warning::[^\n]*"\n\s*git push origin ":refs\/tags\/\$TAG"\n\s*else/);
+  // Any other gh error stops the check, and so does an orphan: nothing shows which run or person made it (#6855).
+  assert.match(check.body, /if ! grep -q 'release not found' <<<"\$out"; then\n\s*echo "::error::Could not check the release for \$TAG: \$out"\n\s*exit 1\n\s*fi\n\s*echo "::error::Tag \$TAG exists with no GitHub release\.[^\n]*"\n\s*exit 1\n/);
+  assert.doesNotMatch(check.body, /^\s*git push[^\n]*refs\/tags/m, "the check deletes no tag");
+  // The cleanup deletes the tag only when this run pushed it, it still names the release commit, and its release is not found.
+  assert.match(cleanup.body, /if \[ "\$\{TAG_PUSHED:-\}" = true \]; then/);
+  assert.match(cleanup.body, /if grep -q 'release not found' <<<"\$out"; then\n\s*echo "::warning::[^\n]*"\n\s*git push --force-with-lease="refs\/tags\/\$TAG:\$RELEASE_SHA" origin ":refs\/tags\/\$TAG"[^\n]*\n\s*else/);
 });
 
 test("`lint` fails a fragment with a footnote line, naming the file and line, and passes one change line", () => {

@@ -29,7 +29,7 @@ export default function ModelPickerDemo(): JSX.Element {
         {
           label: "Premium",
           models: [
-            { value: "claude-sonnet-5", name: "Claude Sonnet 5", shortName: "Sonnet 5", provider: "Anthropic", description: "Best for coding agents", badge: "1x", efforts: ["medium", "high"], defaultEffort: "medium" },
+            { value: "claude-sonnet-5", name: "Claude Sonnet 5", shortName: "Sonnet 5", provider: "Anthropic", description: "Best for coding agents", badge: "1x", efforts: ["medium", "high"], defaultEffort: "medium", contextWindows: ["200K", "1M"] },
             { value: "grok-4", name: "Grok 4", provider: "xAI", badge: "1x" },
             { value: "mai-code-2", name: "MAI Code 2", provider: "Microsoft", badge: "1x" },
             { value: "claude-opus-5", name: "Claude Opus 5", shortName: "Opus 5", provider: "Anthropic", badge: "Preview", disabledReason: "Needs a Pro plan" },

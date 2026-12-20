@@ -63,7 +63,7 @@ export const Playground: Story = {};
 
 /** Two panels side by side with a handle between. */
 export const SideBySide: Story = {
-  parameters: { screenshot: { name: "resizable" } },
+  parameters: { screenshot: { name: "resizable", forcedColors: true } },
 };
 
 /** Three stacked panels. */
@@ -176,7 +176,7 @@ export const MinPx: Story = {
 function HideableSidebar() {
   const [hidden, setHidden] = useState(false);
   return (
-    <Frame>
+    <Frame height={300}>
       <Button style={{ margin: 16 }} onClick={() => setHidden(!hidden)}>
         {hidden ? "Show sidebar" : "Hide sidebar"}
       </Button>

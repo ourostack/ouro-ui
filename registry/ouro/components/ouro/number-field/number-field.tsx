@@ -9,6 +9,8 @@ import { FieldOwnerContext, useField, useFormErrors, type ReadonlyErrorMessages 
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import { useMediaQuery } from "@/registry/ouro/lib/ouro/use-media-query";
 import { controlRef } from "@/registry/ouro/lib/ouro/control-ref";
+import { centerInput } from "@/registry/ouro/lib/ouro/input-center";
+import { useMergedRef } from "@/registry/ouro/lib/ouro/refs";
 import { TouchTarget } from "@/registry/ouro/lib/ouro/touch-target";
 import { groupClass, inputClass, scrubClass, stepperClass } from "@/registry/ouro/components/ouro/number-field/number-field-styles";
 
@@ -358,7 +360,7 @@ function NumberFieldGroup({
         <span className="sr-only">{decrementLabel}</span>
       </BaseNumberField.Decrement>
       <BaseNumberField.Input
-        ref={inputRef}
+        ref={useMergedRef(inputRef, centerInput)}
         data-ouro-control="number-field"
         data-ouro-part="input"
         inputMode={inputMode}

@@ -30,14 +30,14 @@ const interactions = ["exercise", "frequent"];
 /**
  * The actions a skipped or incomplete entry's reason covers. A reason naming one action ("gone before Tab",
  * "not reachable for repeated hover: ...") covers only that action; one naming a group ("takes no focus, so no key
- * reaches it", "its press 1 went to ...") covers those actions; one naming no specific action covers them all.
+ * reaches it", "takes no key: a tooltip's content, ...", "its press 1 went to ...") covers those actions; one naming no specific action covers them all.
  */
 export function actionsFor(reason) {
   const single = /^(?:gone before|takes focus but did not for) ([A-Za-z]+)\b/.exec(reason);
   if (single && actions.includes(single[1])) return [single[1]];
   const unjudged = /^unjudged for ([A-Za-z]+)\b/.exec(reason);
   if (unjudged && keyActions.includes(unjudged[1])) return keyActions.slice(keyActions.indexOf(unjudged[1]));
-  if (/^takes no focus\b/.test(reason)) return keyActions;
+  if (/^takes no (?:focus|key)\b/.test(reason)) return keyActions;
   if (/^(?:not reachable for repeated hover\b|its (?:resting )?hover\b)|\b(?:no pointer hovers it|not hovered(?: again)?)$/.test(reason)) return ["hover"];
   if (/^its press \d+\b|\bnot pressed again$/.test(reason)) return ["click", "reversal"];
   if (/^(?:menu trigger not reachable\b|its menu press \d+\b)/.test(reason)) return ["menu"];
@@ -237,7 +237,7 @@ export function baselineAndEngines(reports, components, previous = {}) {
 /**
  * The drops in one sweep's report against `stories`: each control of a baseline story the report selected whose count of
  * an action fell, unless the attempt's skipped or incomplete entries cover that action on the control, or the story's
- * attempt errored. A control whose count fell while the attempt made at least the baseline's whole count of that action
+ * attempt in that motion preference errored (any attempt, when every one errored and the story was never measured). A control whose count fell while the attempt made at least the baseline's whole count of that action
  * across its controls is no drop: a toast that came a moment later took another's name, and the work is all there. A
  * skipped or incomplete entry excuses a drop only for the actions it covers (one naming no specific action covers them
  * all), and only when another attempt of the story's same interaction in the same engine counted that action fully, up to
@@ -256,7 +256,10 @@ export function dropsAgainst(stories, report, overrides = {}) {
       // A sweep that ran only some motion preferences (a gate, motion-modes.mts) owes nothing in the others.
       if (report.modes && !report.modes.includes(motion)) continue;
       const tries = (report.attempts ?? []).filter((attempt) => attempt.engine === engine && attempt.story === story);
-      if (tries.some((attempt) => attempt.error)) continue;
+      // A story whose every attempt errored was never measured. Otherwise an errored attempt excuses only its own motion
+      // preference: a reduced pass a deadline cut off leaves the normal pass's drops to count.
+      if (tries.length > 0 && tries.every((attempt) => attempt.error)) continue;
+      if (tries.some((attempt) => attempt.error && attempt.motion === motion)) continue;
       const attempt = tries.find((item) => item.motion === motion && item.interaction === interaction);
       const counted = new Map(Object.entries(attempt?.controls ?? {}).map(([name, counts]) => [controlKey(name), { name, counts }]));
       const skipped = markedActions(attempt?.skipped, controlKey);

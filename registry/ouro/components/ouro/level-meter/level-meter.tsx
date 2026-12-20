@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useEffect, useId, useRef, useState, type JSX, type Ref } from "react";
+import { memo, useEffect, useId, useRef, useState, type CSSProperties, type JSX, type Ref } from "react";
 import {
   bandFor,
   bandValues,
@@ -179,6 +179,9 @@ interface BarProps {
   className: string;
 }
 
+// An audio meter's quick rise, as a named token Ouro Feel reads; set inline, so no stylesheet carries a rule for it.
+const meterDuration = { "--ouro-duration-meter": "50ms" } as CSSProperties;
+
 // Memoised: a new count of lit bars re-renders only the bars that light or go out.
 const Bar = memo(function Bar({ lit, className }: BarProps): JSX.Element {
   return <span data-slot="level-meter-segment" data-ouro-part="segment" data-highlighted={lit ? "" : undefined} className={className} />;
@@ -225,7 +228,7 @@ const Bar = memo(function Bar({ lit, className }: BarProps): JSX.Element {
  * @claim "Every bar is the row's full height:" registry/ouro/components/ouro/level-meter/level-meter.test.tsx verify:testExists(registry/ouro/components/ouro/level-meter/level-meter.test.tsx::LevelMeter > lights whole bars from the start edge in either direction, every bar the full height of the row)
  * @claim "Every bar is the row's full height:" registry/ouro/components/ouro/level-meter/level-meter.test.tsx verify:testExists(registry/ouro/components/ouro/level-meter/level-meter.test.tsx::LevelMeter > lights its bars in the tone's colour, success by default, and draws unlit bars as a quiet filled track)
  * @claim "With more contrast unlit bars are outlined," registry/ouro/components/ouro/level-meter/level-meter.test.tsx verify:testExists(registry/ouro/components/ouro/level-meter/level-meter.test.tsx::LevelMeter > outlines unlit bars in the muted foreground with more contrast)
- * @claim "Nothing moves or scales; a bar's colours" registry/ouro/components/ouro/level-meter/level-meter.test.tsx verify:testExists(registry/ouro/components/ouro/level-meter/level-meter.test.tsx::LevelMeter motion > cross-fades a bar as it lights in a third of --ouro-duration-fast, the same with reduced motion, and nothing moves or scales)
+ * @claim "Nothing moves or scales; a bar's colours" registry/ouro/components/ouro/level-meter/level-meter.test.tsx verify:testExists(registry/ouro/components/ouro/level-meter/level-meter.test.tsx::LevelMeter motion > cross-fades a bar as it lights over --ouro-duration-meter, the same with reduced motion, and nothing moves or scales)
  * @claim "With `muted` the lit bars dim to" registry/ouro/components/ouro/level-meter/level-meter.test.tsx verify:testExists(registry/ouro/components/ouro/level-meter/level-meter.test.tsx::LevelMeter > dims its lit bars while muted, still showing the level, and reads Muted with a value of 0)
  * @claim "and under forced colours each bar keeps" registry/ouro/components/ouro/level-meter/level-meter.test.tsx verify:testExists(registry/ouro/components/ouro/level-meter/level-meter.test.tsx::LevelMeter > keeps an edge on every bar under forced colours, and fills a lit bar with Highlight)
  * @claim "It is a `meter` named by its" registry/ouro/components/ouro/level-meter/level-meter.test.tsx verify:testExists(registry/ouro/components/ouro/level-meter/level-meter.test.tsx::LevelMeter > is a meter named by its label, from 0 to 100, its value the middle of its word's band)
@@ -312,7 +315,7 @@ export function LevelMeter(props: LevelMeterProps): JSX.Element {
       <span data-slot="level-meter-label" id={labelId} data-ouro-level-meter-label="" className={hideLabel ? "sr-only" : "text-sm font-medium text-foreground"}>
         {label}
       </span>
-      <span data-slot="level-meter-bars" className={cn("flex items-end", rowSizes[size])}>
+      <span data-slot="level-meter-bars" className={cn("flex items-end", rowSizes[size])} style={meterDuration}>
         {Array.from({ length: count }, (_, index) => (
           <Bar key={index} lit={index < lit} className={barClassName} />
         ))}
