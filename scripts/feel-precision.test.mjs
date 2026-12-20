@@ -612,6 +612,40 @@ test("a scroll moves content without being a panel-toggle jump, while a real ref
   }
 });
 
+test("a clip-path reveal excuses only what lies wholly in the region it cuts away, and not for long when it is held", async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
+    const run = async (change, state = "running", settle = 2) => {
+      await page.setContent(`<style>body { margin:0 } @keyframes reveal { from { clip-path: inset(100px 0 0 0) } to { clip-path: inset(99px 0 0 0) } } #before { height:20px; background:#ddd } #frame { position:relative; width:300px; height:300px; background:#eee; animation: reveal 100s linear both ${state} } #hid, #vis { position:absolute; left:0; width:50px; background:#ccc } #hid { top:0; height:40px } #vis { top:150px; height:40px }</style><div id="before"></div><div id="frame"><div id="hid"></div><div id="vis"></div></div>`);
+      await page.addScriptTag({ content: feelProbeScript(root) });
+      return page.evaluate(async ({ change, settle }) => {
+        const step = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const watch = window.ouroFeel.layoutStability();
+        await watch.ready();
+        watch.phase("panel-toggle");
+        for (let i = 0; i < settle; i += 1) await step();
+        const [id, prop, value] = change;
+        document.getElementById(id).style[prop] = value;
+        await step();
+        await step();
+        return watch.stop();
+      }, { change, settle });
+    };
+    const named = async (change, state, settle) => (await run(change, state, settle)).details.filter((d) => d.measure === "panelToggleGeometryJumps").map((d) => d.element.split(">").pop());
+    const hide = ["hid", "height", "60px"];
+    const show = ["vis", "top", "170px"];
+    const outside = ["before", "height", "60px"];
+    assert.deepEqual(await named(hide), [], "a change wholly in the cut-away band is hidden");
+    assert.ok((await named(show)).length > 0, "a change in the visible part of a partial clip is a jump");
+    assert.ok((await named(outside)).length > 0, "a box outside the clipped element that shifts is a jump");
+    assert.ok((await named(hide, "paused", 12)).length > 0, "a clip held in place indefinitely excuses nothing");
+    await page.close();
+  } finally {
+    await browser.close();
+  }
+});
+
 // A field like Composer's: the frame draws the ring for the text inside it (an outline from the keyboard, or after a press
 // the field cue, its border in the ring colour), and its expand clip runs from the top. #ring is the layer that can draw
 // the frame's edge along the clip, outside it.
@@ -1236,6 +1270,7 @@ test("settle jumps: a settle a new press cuts short is not judged, and one still
       });
       assert.equal(stopped.measures.motionSettleJumps, undefined, engine.name());
       assert.match(stopped.unmeasured.motionSettleJumps, /still moving when the watch stopped/, engine.name());
+      assert.match(stopped.unmeasured.motionSettleJumps, /watch stopped \(html > body:nth-child\(\d+\) > [^,]*, \d+\.\d+px over \d+ steps?\)$/, `${engine.name()} keeps the stopped settle's element and distance`);
       await page.close();
     } finally {
       await browser.close();
@@ -1261,6 +1296,23 @@ test("settle jumps: an element that carries data-ouro-settling is watched with n
         } else {
           item.setAttribute("data-ouro-settling", "");
           await new Promise((done) => requestAnimationFrame(done));
+          // A long frame just before the jump: the step's own read is short, but the gap before it is long.
+          if (mode === "preceding") {
+            await new Promise((done) => requestAnimationFrame(() => { for (const end = performance.now() + 120; performance.now() < end;); done(); }));
+          }
+          if (mode === "merged") {
+            // Two reads of at least 40ms each, both scrolling, so the probe merges them into one step of two reads.
+            document.body.style.height = "3000px";
+            for (const [to, top] of [[20, 10], [40, 20]]) {
+              await new Promise((done) => requestAnimationFrame(() => {
+                for (const end = performance.now() + 40; performance.now() < end;);
+                item.style.transform = `translateX(${to}px)`;
+                window.scrollTo(0, top);
+                done();
+              }));
+            }
+            item.removeAttribute("data-ouro-settling");
+          }
           await new Promise((done) => requestAnimationFrame(() => {
             // A long frame: the jump lands in a frame that could have held most of a real spring.
             if (mode === "long") for (const end = performance.now() + 120; performance.now() < end;);
@@ -1278,9 +1330,18 @@ test("settle jumps: an element that carries data-ouro-settling is watched with n
       const jumped = await run("jump");
       assert.equal(jumped.measures.motionSettleJumps, 1, engine.name());
       assert.match(jumped.motionDetails.find((d) => d.measure === "motionSettleJumps").detail, /^settled 40\.0px with 40\.0px \(100%\) in one \d+ms frame, over 1 moving step$/, engine.name());
+      const preceding = await run("preceding");
+      assert.equal(preceding.measures.motionSettleJumps, undefined, engine.name());
+      assert.match(preceding.unmeasured.motionSettleJumps, /step 1 of 1(, onto the release)?: 40\.0px of 40\.0px, read over \d+ms across 1 read, within a window of up to \d+ms: the gap before its reads or its reads combined\)$/, `${engine.name()} a long frame before the step widens its window, not its own read`);
+      const merged = await run("merged");
+      assert.equal(merged.measures.motionSettleJumps, undefined, engine.name());
+      const [, readMs, reads, windowMs] = merged.unmeasured.motionSettleJumps.match(/read over (\d+)ms across (\d+) reads, within a window of up to (\d+)ms/);
+      assert.equal(reads, "2", `${engine.name()} the two scrolling reads are one step`);
+      assert.ok(Number(windowMs) >= Number(readMs), `${engine.name()} the window covers the combined reads`);
       const long = await run("long");
       assert.equal(long.measures.motionSettleJumps, undefined, engine.name());
-      assert.match(long.unmeasured.motionSettleJumps, /in a \d+ms frame, which could hold most of a real spring/, engine.name());
+      assert.match(long.unmeasured.motionSettleJumps, /within a window of up to \d+ms, which could hold most of a real spring/, engine.name());
+      assert.match(long.unmeasured.motionSettleJumps, /real spring \(html > body:nth-child\(\d+\) > [^,]*, step 1 of 1(, onto the release)?: 40\.0px of 40\.0px, read over \d+ms across 1 read, within a window of up to \d+ms: the gap before its reads or its reads combined\)$/, `${engine.name()} keeps the settling element's place, step, distance and read timing, with no id`);
       await page.close();
     } finally {
       await browser.close();

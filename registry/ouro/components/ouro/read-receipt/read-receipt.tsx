@@ -95,12 +95,13 @@ export function ReadReceipt(props: ReadReceiptProps): JSX.Element | null {
     wasSeen.current = seen;
     if (seen && !before) return announce(words);
   }, [seen, words]);
-  if (readers.length === 0) return <span {...rest} data-ouro="read-receipt" data-slot="read-receipt-hold" aria-hidden="true" className={cn("block h-ouro-4", className)} />;
+  if (readers.length === 0) return <span data-slot="read-receipt-hold" {...rest} data-ouro="read-receipt" aria-hidden="true" className={cn("block h-ouro-4", className)} />;
   const more = readers.length - 3;
   return (
-    <span {...rest} data-ouro="read-receipt" className={cn("inline-flex items-center gap-1 text-[0.625rem] leading-none text-muted-foreground [[data-ouro=message-list]_&]:text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]", className)}>
+    <span data-slot="read-receipt" {...rest} data-ouro="read-receipt" className={cn("inline-flex items-center gap-1 text-[0.625rem] leading-none text-muted-foreground [[data-ouro=message-list]_&]:text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]", className)}>
       <span
         aria-hidden="true"
+        data-slot="read-receipt-avatars"
         // 16px faces, smaller than Avatar's smallest size: a receipt is a hint, not a face to read.
         className="flex items-center *:size-ouro-4 *:text-[0.5rem] *:shadow-[0_0_0_1.5px_var(--ouro-avatar-ring,var(--background))] *:not-first:-ms-ouro-1"
       >
@@ -109,11 +110,11 @@ export function ReadReceipt(props: ReadReceiptProps): JSX.Element | null {
         ))}
       </span>
       {more > 0 && (
-        <span aria-hidden="true" data-ouro-read-receipt-more="" className="tabular-nums">
+        <span aria-hidden="true" data-slot="read-receipt-more" data-ouro-read-receipt-more="" className="tabular-nums">
           +{more}
         </span>
       )}
-      <span className="sr-only">{label(readers.map((reader) => reader.name))}</span>
+      <span data-slot="read-receipt-label" className="sr-only">{label(readers.map((reader) => reader.name))}</span>
     </span>
   );
 }

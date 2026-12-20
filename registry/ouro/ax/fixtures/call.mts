@@ -169,7 +169,22 @@ const cli = defineCli({
 });
 
 const argv = process.argv.slice(2);
-if (argv[0] === "state") process.stdout.write(`${JSON.stringify(state)}\n`);
+if (argv[0] === "state") {
+  // $CALL_STATE_MODE breaks the state command itself: `fail` (exit 1 with the state), `fail-empty` (exit 1, nothing),
+  // `hang` (never answers), `empty` (exit 0, `{}`), `fail-after-N` (fails from the N+1th call), `fail-at-N` (fails only the Nth call),
+  // `drift` (every answer differs), `text` (exit 0, plain text), `fail-second` (only `state b`).
+  const mode = process.env["CALL_STATE_MODE"] ?? "";
+  const counter = `${file}.calls`;
+  const calls = (existsSync(counter) ? Number(readFileSync(counter, "utf8")) : 0) + 1;
+  if (/^(fail-after-|fail-at-|drift)/.test(mode)) writeFileSync(counter, String(calls));
+  const shown = mode === "empty" ? "{}" : mode === "text" ? "state: unchanged" : mode === "drift" ? JSON.stringify({ calls }) : JSON.stringify(state);
+  if (mode === "hang") setInterval(() => {}, 1000);
+  else {
+    if (mode === "fail-empty") process.exitCode = 1;
+    else process.stdout.write(`${shown}\n`);
+    if (mode === "fail" || (mode === "fail-second" && argv[1] === "b") || (mode.startsWith("fail-after-") && calls > Number(mode.slice(11))) || (mode.startsWith("fail-at-") && calls === Number(mode.slice(8)))) process.exitCode = 1;
+  }
+}
 else {
   quietPipes(process);
   const stderr = { write: (text: string) => process.stderr.write(faults.has("reason") ? text.replace(theirs.reason, "it is not yours") : text) };

@@ -1,5 +1,5 @@
 // CI's Feel gate (.github/workflows/ci.yml, the feel-gate job, part of the ci check): Ouro Feel's layout-stability sweep
-// (feel/stability.mts) over the stories, failing only on findings for the measures in `gatedMeasures`, then its motion
+// (feel/stability.mts) over the stories, failing only on findings for the measures in `gatedMeasures`, and its motion
 // sweep (feel/motion.mts) over the stories of the components `gatedMotion` names for each motion measure.
 //
 //   node scripts/feel-gate.mjs plan <base> <head>   the plan job, on a pull request into main: writes `run`, `stories`,
@@ -12,8 +12,8 @@
 // `rendered`); a change to anything shared, the gate's own files included, or a diff that cannot be read sweeps every
 // story, and so do the merge queue and main. `plan --full` loads nothing outside Node, so a plan that installed nothing (a
 // push whose tree already passed) can still ask it.
-import { spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, readFileSync, readdirSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { appendFileSync, existsSync, readFileSync, readdirSync, renameSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -28,25 +28,23 @@ const componentsDir = "registry/ouro/components/ouro";
  * textControlCollisions, controlOverlaps and containerEdgeEscapes joined once #6114, #6117, #6125 and #6132 cleared their
  * last findings, which left main's sweep at 0 for each in both engines (run 49153976610).
  * textNudges joined once #6215 cleared its last findings.
+ * splitContainerMotion and splitContentMotion joined once #6426 cleared the composer resize edge, which left main's sweep at 0 for both in both engines (run 49868324318).
  * textOverSkeleton joined as it landed, reading 0 in both engines on main's sweep (run 49177615173).
  */
-export const gatedMeasures = ["focusRingDrops", "restingOffPixelElements", "capsuleOverflows", "radiusSnaps", "scrollAffordanceMissing", "pinnedControlDrift", "subpixelShifts", "postSettleSnaps", "textControlCollisions", "controlOverlaps", "containerEdgeEscapes", "textOverSkeleton", "fadeMaskedJumps", "textNudges", "unframedScrollClips"];
+export const gatedMeasures = ["focusRingDrops", "restingOffPixelElements", "capsuleOverflows", "radiusSnaps", "scrollAffordanceMissing", "pinnedControlDrift", "subpixelShifts", "postSettleSnaps", "textControlCollisions", "controlOverlaps", "containerEdgeEscapes", "textOverSkeleton", "fadeMaskedJumps", "textNudges", "unframedScrollClips", "splitContainerMotion", "splitContentMotion"];
 
 /**
- * The motion measures the gate fails on, each with the components whose stories it gates: those whose stories read 0 for
- * the measure in both engines on a full motion sweep, with a story measured. It is a ratchet: a component joins once it
- * reads 0, and none leaves. motionSettleJumps covers every story file: MessageList joined once #5667 brought it to 0, and
- * ConversationFind once #6115 did.
+ * Every component with a story file, which both motion measures below gate: each read 0 for it in both engines on a full
+ * motion sweep (Feel motion run 50100990676 on main b24eacec).
  */
-export const gatedMotion = {
-  motionSettleJumps: [
-    "a2ui-surface", "accordion", "agent-handoff", "agent-presence", "alert", "app-window", "aspect-ratio",
+const everyMotionComponent = [
+    "a2ui-surface", "accordion", "agent-change", "agent-handoff", "agent-presence", "alert", "app-window", "aspect-ratio",
     "attachment", "attention-card", "auth-layout", "autocomplete", "avatar", "badge", "breadcrumb", "build-chip", "button",
     "button-group", "calendar", "card", "carousel", "celebrate", "chart", "chat-header", "checkbox", "checkbox-group",
     "checklist", "choice-card", "code-block", "collapsible", "color-field", "color-scheme-toggle", "combobox", "command",
     "composed-surface", "composer", "confirm-dialog", "context-meter", "conversation-find", "conversation-list", "copy-button", "cover", "date-picker",
     "description-list", "dialog", "edit-sheet", "emoji", "emoji-picker", "empty", "family-bar", "family-footer", "field", "fieldset",
-    "file-field", "form", "freshness", "heading", "hero", "hover-card", "image-cropper", "image-field", "inspector", "install-prompt", "item", "item-group", "kbd",
+    "file-field", "fluid-surface", "form", "freshness", "heading", "hero", "hover-card", "image-cropper", "image-field", "inspector", "install-prompt", "item", "item-group", "kbd",
     "level-meter", "lightbox", "link", "live-captions", "local-date", "markdown", "media-tile", "menu", "message",
     "message-list", "message-list-row", "model-picker", "moment", "native-select", "navbar", "navigation-menu", "navigation-rail", "number-field",
     "otp-field", "ouro-mcp-app", "page-header", "page-shell", "pagination", "pane-header", "permission-prompt",
@@ -56,8 +54,19 @@ export const gatedMotion = {
     "skip-link", "slider", "snap-pip", "spinner", "stack", "stacked-layout", "subagent-thread", "swipe-actions", "switch", "sync-status", "tab-bar",
     "table", "tabs", "text", "text-area", "text-field", "theme-picker", "thinking-block", "thread-layout",
     "thread-rail", "thread-summary", "time-grid", "timer", "timer-tray", "toaster", "todo-list", "toggle", "toggle-group",
-    "tool-call", "tool-call-group", "toolbar", "tooltip", "typing-indicator", "unread-dot", "update-surface"
-  ],
+    "tool-call", "tool-call-group", "toolbar", "tooltip", "tree-row", "typing-indicator", "unread-dot", "update-surface"
+  ];
+
+/**
+ * The motion measures the gate fails on, each with the components whose stories it gates: those whose stories read 0 for
+ * the measure in both engines on a full motion sweep, with a story measured. It is a ratchet: a component joins once it
+ * reads 0, and none leaves. motionSettleJumps covers every story file: MessageList joined once #5667 brought it to 0, and
+ * ConversationFind once #6115 did. motionReduced (spatial motion under reduced motion, MC-03) covers every story file too:
+ * a reduced-motion attempt of every story read 0 for it on that sweep.
+ */
+export const gatedMotion = {
+  motionSettleJumps: everyMotionComponent,
+  motionReduced: everyMotionComponent,
 };
 
 /**
@@ -73,13 +82,13 @@ export const gatedMotion = {
  */
 export const gatedStability = {
   bootGeometryJumps: [
-    "a2ui-surface", "accordion", "agent-handoff", "agent-presence", "alert", "app-window", "aspect-ratio",
+    "a2ui-surface", "accordion", "agent-change", "agent-handoff", "agent-presence", "alert", "app-window", "aspect-ratio",
     "attachment", "attention-card", "auth-layout", "autocomplete", "avatar", "badge", "breadcrumb", "build-chip",
     "button", "button-group", "calendar", "card", "carousel", "celebrate", "chart", "chat-header", "checkbox",
     "checkbox-group", "checklist", "choice-card", "code-block", "collapsible", "color-field", "color-scheme-toggle",
     "combobox", "command", "composed-surface", "composer", "confirm-dialog", "context-meter", "conversation-find", "conversation-list", "copy-button",
     "cover", "date-picker", "description-list", "dialog", "edit-sheet", "emoji", "emoji-picker", "empty",
-    "family-bar", "family-footer", "field", "fieldset", "file-field", "form", "freshness", "heading", "hero",
+    "family-bar", "family-footer", "field", "fieldset", "file-field", "fluid-surface", "form", "freshness", "heading", "hero",
     "hover-card", "image-cropper", "image-field", "inspector", "install-prompt", "item", "item-group", "kbd",
     "level-meter", "lightbox", "link", "live-captions", "local-date", "markdown", "media-tile", "menu", "message", "message-list", "message-list-row",
     "model-picker", "moment", "native-select", "navbar", "navigation-menu", "navigation-rail", "number-field",
@@ -91,16 +100,16 @@ export const gatedStability = {
     "subagent-thread", "swipe-actions", "switch", "sync-status", "tab-bar", "table", "tabs", "text", "text-area",
     "text-field", "theme-picker", "thinking-block", "thread-layout", "thread-rail", "thread-summary", "time-grid",
     "timer", "timer-tray", "toaster", "todo-list", "toggle", "toggle-group", "tool-call", "tool-call-group",
-    "toolbar", "tooltip", "typing-indicator", "unread-dot", "update-surface"
+    "toolbar", "tooltip", "tree-row", "typing-indicator", "unread-dot", "update-surface"
   ],
   bootScrollJumps: [
-    "a2ui-surface", "accordion", "agent-handoff", "agent-presence", "alert", "app-window", "aspect-ratio", "attachment",
+    "a2ui-surface", "accordion", "agent-change", "agent-handoff", "agent-presence", "alert", "app-window", "aspect-ratio", "attachment",
     "attention-card", "auth-layout", "autocomplete", "avatar", "badge", "breadcrumb", "build-chip", "button",
     "button-group", "calendar", "card", "carousel", "celebrate", "chart", "chat-header", "checkbox", "checkbox-group",
     "checklist", "choice-card", "code-block", "collapsible", "color-field", "color-scheme-toggle", "combobox", "command",
     "composed-surface", "composer", "confirm-dialog", "context-meter", "conversation-find", "conversation-list", "copy-button",
     "cover", "date-picker", "description-list", "dialog", "edit-sheet", "emoji", "emoji-picker", "empty", "family-bar",
-    "family-footer", "field", "fieldset", "file-field", "form", "freshness", "heading", "hero", "hover-card",
+    "family-footer", "field", "fieldset", "file-field", "fluid-surface", "form", "freshness", "heading", "hero", "hover-card",
     "image-cropper", "image-field", "inspector", "install-prompt", "item", "item-group", "kbd", "level-meter", "lightbox",
     "link", "live-captions", "local-date", "markdown", "media-tile", "menu", "message", "message-list", "message-list-row",
     "model-picker", "moment", "native-select", "navbar", "navigation-menu", "navigation-rail", "number-field", "otp-field",
@@ -111,7 +120,7 @@ export const gatedStability = {
     "snap-pip", "spinner", "stack", "stacked-layout", "subagent-thread", "swipe-actions", "switch", "sync-status",
     "tab-bar", "table", "tabs", "text", "text-area", "text-field", "theme-picker", "thinking-block", "thread-layout",
     "thread-rail", "thread-summary", "time-grid", "timer", "timer-tray", "toaster", "todo-list", "toggle", "toggle-group",
-    "tool-call", "tool-call-group", "toolbar", "tooltip", "typing-indicator", "unread-dot", "update-surface",
+    "tool-call", "tool-call-group", "toolbar", "tooltip", "tree-row", "typing-indicator", "unread-dot", "update-surface",
   ],
 };
 
@@ -119,9 +128,7 @@ export const gatedStability = {
 export const engines = ["chromium", "webkit"];
 
 /**
- * Stories one job sweeps for layout stability in one engine; a full sweep is `fullShards` jobs per engine over about 740
- * stories (with `stabilityWorkers = 3`, each shard takes ~105 s for stability and ~445–470 s for motion, staying off the
- * run's critical path while freeing 12 Playwright runners per full run).
+ * Stories one job sweeps for layout stability in one engine; a full sweep is `fullShards` jobs per engine.
  */
 export const storiesPerShard = 65;
 export const fullShards = 12;
@@ -131,7 +138,7 @@ export const fullShards = 12;
  * scripts/test-impact.mjs maps it to (it leaves feel/ to Feel's own workflows).
  */
 export const sharedPaths = [
-  [/^registry\/ouro\/lib\//, "a shared helper every component imports"],
+  [/^registry\/ouro\/lib\/(?!ouro\/[^/]+\.tsx?$)/, "the test kit or a shared helper"],
   [/^registry\/ouro\/theme\//, "the theme every story reads"],
   [/^feel\//, "Ouro Feel, which measures the stories"],
   [/^scripts\/(feel-gate|test-impact|ci-paths|motion-actions)(\.test)?\.mjs$/, "the gate's own selection"],
@@ -175,15 +182,31 @@ export function shardsForPlan(count, components, seconds) {
  * no story can render differently. `reasons` says why.
  */
 export async function feelGatePlan(changedFiles, root = repoRoot) {
+  const { hxSpecTests } = await import("./ci-paths.mjs");
+  const noStoryPaths = [
+    [/^claims\.config\.json$/, "the claims configuration, which no story reads"],
+    [/^registry\/ouro\/lib\/ouro\/claims-check\.mjs$/, "the Node claims checker CLI, which no story reads"],
+    [hxSpecTests.pattern, hxSpecTests.reason],
+  ];
   const full = (reasons) => ({ run: true, full: true, stories: [], shards: fullShards, reasons });
-  const shared = changedFiles.flatMap((path) => sharedPaths.filter(([pattern]) => pattern.test(path)).map(([, why]) => `${path}: ${why}, so every story is swept`));
-  if (shared.length > 0) return full(shared);
+  const skippedReasons = [];
+  const relevant = [];
+  for (const path of changedFiles) {
+    const skipped = noStoryPaths.find(([pattern]) => pattern.test(path));
+    if (skipped) skippedReasons.push(`${path}: ${skipped[1]}`);
+    else relevant.push(path);
+  }
+  if (changedFiles.length > 0 && relevant.length === 0) {
+    return { run: false, full: false, stories: [], shards: 0, reasons: [...skippedReasons, "no component's stories can render differently"] };
+  }
+  const shared = relevant.flatMap((path) => sharedPaths.filter(([pattern]) => pattern.test(path)).map(([, why]) => `${path}: ${why}, so every story is swept`));
+  if (shared.length > 0) return full([...skippedReasons, ...shared]);
   const { storyFolders, testImpact } = await import("./test-impact.mjs");
-  const impact = testImpact(changedFiles, root);
-  if (impact.full) return full(impact.reasons);
+  const impact = testImpact(relevant, root);
+  if (impact.full) return full([...skippedReasons, ...impact.reasons]);
   const folders = storyFolders(impact.rendered, root).split(",").filter(Boolean);
   const files = folders.flatMap((folder) => storyFiles(root, folder).map((stem) => ({ folder, stem })));
-  if (files.length === 0) return { run: false, full: false, stories: [], shards: 0, reasons: [...impact.reasons, "no component's stories can render differently"] };
+  if (files.length === 0) return { run: false, full: false, stories: [], shards: 0, reasons: [...skippedReasons, ...impact.reasons, "no component's stories can render differently"] };
   const count = files.reduce((sum, { folder, stem }) => sum + storyCount(root, folder, stem), 0);
   const seconds = JSON.parse(readFileSync(join(root, "feel/motion-actions.json"), "utf8")).seconds ?? {};
   const { shards, motion, perJob } = shardsForPlan(count, files.map(({ stem }) => stem), seconds);
@@ -192,7 +215,7 @@ export async function feelGatePlan(changedFiles, root = repoRoot) {
     full: false,
     stories: files.map(({ stem }) => stem),
     shards,
-    reasons: [...impact.reasons, `${count} stories in ${files.length} story files, and ${Math.round(motion)} s of motion sweep at ${Math.round(perJob)} s a job`],
+    reasons: [...skippedReasons, ...impact.reasons, `${count} stories in ${files.length} story files, and ${Math.round(motion)} s of motion sweep at ${Math.round(perJob)} s a job`],
   };
 }
 
@@ -223,6 +246,7 @@ export function sweepArgs({ engine, shard, stories, out }) {
  */
 export const motionNotCovered = {
   motionSettleJumps: {},
+  motionReduced: {},
 };
 
 /** The story files a measure gated per story file does not cover yet, each with the issue that will bring it in. */
@@ -267,28 +291,78 @@ export function motionShare(components, count, index, seconds) {
  * is empty. A sweep runs both motion preferences: the reduced-motion attempt of a story is what excuses a normal-motion
  * attempt a moving control left incomplete.
  */
-export function motionSweepArgs({ engine, shard, stories, out }, seconds = JSON.parse(readFileSync(join(repoRoot, "feel/motion-actions.json"), "utf8")).seconds ?? {}) {
+export function motionSweepArgs({ engine, shard, stories, out }, seconds = JSON.parse(readFileSync(join(repoRoot, "feel/motion-actions.json"), "utf8")).seconds ?? {}, gated = gatedMotion) {
   sweepArgs({ engine, shard, stories, out });
   const [index, count] = shard.split("/").map(Number);
-  return Object.entries(gatedMotion).flatMap(([measure, components]) => {
+  // Measures that gate the same components share one sweep, which runs both preferences for any of them.
+  const groups = new Map();
+  for (const [measure, components] of Object.entries(gated)) {
+    const key = components.join(",");
+    groups.set(key, { components, measures: [...(groups.get(key)?.measures ?? []), measure] });
+  }
+  return [...groups.values()].flatMap(({ components, measures }) => {
     const planned = stories.length > 0 ? stories.filter((stem) => components.includes(stem)) : components;
     const selection = motionShare(planned, count, index, seconds);
     if (selection.length === 0) return [];
-    return [["feel/motion.mts", "--engine", engine, "--shard", "1/1", ...selection.flatMap((stem) => ["--story", stem]), "--gate", measure, "--modes", "normal,reduced", "--out", `${out}/${measure}`]];
+    return [["feel/motion.mts", "--engine", engine, "--shard", "1/1", ...selection.flatMap((stem) => ["--story", stem]), ...measures.flatMap((measure) => ["--gate", measure]), "--modes", "normal,reduced", "--out", `${out}/${measures.join("+")}`]];
   });
 }
 
 function changedBetween(base, head, root) {
-  const diff = spawnSync("git", ["diff", "--name-only", base, head], { cwd: root, encoding: "utf8" });
+  const diff = spawnSync("git", ["diff", "--no-renames", "--name-only", base, head], { cwd: root, encoding: "utf8" });
   if (diff.status !== 0) throw new Error(`git diff ${base} ${head} failed: ${diff.stderr}`);
   return diff.stdout.split("\n").filter(Boolean);
 }
 
-/**
- * Parallel isolated contexts `feel/stability.mts` uses per Feel gate shard: stability spends most of its time
- * waiting on quiet animation frames, so three contexts scale nearly linearly on a 4-vCPU runner with a core to spare.
- */
+/** Browser slots per gate job. Only lend two to motion when one stability worker should finish first. */
 export const stabilityWorkers = 3;
+const motionWorkers = 2;
+
+function overlapSweeps(job, sweeps, seconds, folders) {
+  if (sweeps.length !== 1) return false;
+  const files = job.stories.length ? job.stories : Object.keys(folders);
+  const counts = files.map((stem) => folders[stem] && storyCount(repoRoot, folders[stem], stem));
+  if (counts.some((count) => !count)) return false;
+  const perShard = Math.ceil(counts.reduce((sum, count) => sum + count, 0) / Number(job.shard.split("/")[1]));
+  const [args] = sweeps;
+  const motion = args.reduce((sum, stem, i) => (args[i - 1] === "--story" ? sum + (seconds[stem] ?? 0) : sum), 0);
+  // The paired runs 50338188903 and 50344659308 measured 3.7–5.6 s per story with one stability worker.
+  // Round up and count only measured motion work. This estimate changes scheduling, never selection or a deadline.
+  return motion / motionWorkers >= perShard * 6;
+}
+
+function runSweep(args, workers) {
+  return new Promise((done) => {
+    const child = spawn(process.execPath, [...args, "--reuse-build", "--workers", String(workers)], {
+      cwd: repoRoot,
+      stdio: "inherit",
+      env: { ...process.env, GITHUB_STEP_SUMMARY: "" },
+    });
+    child.once("error", (error) => {
+      console.error(error);
+      done(1);
+    });
+    child.once("close", (code) => done(code ?? 1));
+  });
+}
+
+// Publish each sweep on exit: the other sweep could run until the step deadline.
+function publishReport(path, from = path) {
+  try {
+    for (const ext of [".json", ".md"]) {
+      if (from !== path && existsSync(from + ext)) renameSync(from + ext, path + ext);
+    }
+    const summary = readFileSync(`${path}.md`, "utf8");
+    if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
+    return JSON.parse(readFileSync(`${path}.json`, "utf8"));
+  } catch (error) {
+    console.error(`Could not publish ${path}.json and ${path}.md:`, error);
+    return null;
+  }
+}
+
+/** Whether the commits are a docs pin (scripts/pin-only.mjs): only the release tag the docs name moved. */
+const isDocsPin = (base, head, root) => spawnSync(process.execPath, [join(root, "scripts", "pin-only.mjs"), base, head], { cwd: root, stdio: "ignore" }).status === 0;
 
 /* istanbul ignore next @preserve -- the command line, which the workflow runs */
 async function main(args) {
@@ -296,7 +370,9 @@ async function main(args) {
   if (args[0] === "plan") {
     const plan = args[1] === "--full"
       ? { run: true, full: true, stories: [], shards: fullShards, reasons: ["every story is swept outside a pull request into main"] }
-      : await feelGatePlan(changedBetween(args[1], args[2], repoRoot));
+      : isDocsPin(args[1], args[2], repoRoot)
+        ? { run: false, full: false, stories: [], shards: 0, reasons: ["only the release tag the docs name moved (scripts/pin-only.mjs), which no story reads"] }
+        : await feelGatePlan(changedBetween(args[1], args[2], repoRoot));
     console.log(plan.run ? `Feel gate (${[...gatedMeasures, ...Object.keys(gatedStability), ...Object.keys(gatedMotion)].join(", ")}): ${plan.full ? "every story" : plan.stories.join(", ")}, ${plan.shards} jobs per engine.` : "Feel gate: no story can render differently, so it does not run.");
     for (const reason of plan.reasons) console.log(`  ${reason}`);
     output(outputsFor(plan));
@@ -306,22 +382,43 @@ async function main(args) {
     const option = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
     const stories = (option("--stories") ?? "").split(",").filter(Boolean);
     const job = { engine: option("--engine"), shard: option("--shard"), stories };
-    const sweep = spawnSync(process.execPath, [...sweepArgs({ ...job, out: ".tmp/feel/gate" }), "--workers", String(stabilityWorkers)], { cwd: repoRoot, stdio: "inherit" });
-    // Every sweep runs, so a stability finding does not hide a motion one.
-    const sweeps = motionSweepArgs({ ...job, out: ".tmp/feel/gate/motion" });
-    // The stability sweep just built the probe and the pages, so each motion sweep takes that build, and two story workers share the runner's cores.
-    const motion = sweeps.map((args) => spawnSync(process.execPath, [...args, "--reuse-build", "--workers", "2"], { cwd: repoRoot, stdio: "inherit" }).status ?? 1);
-    // The sweep never measures less than the baseline on a gated component (scripts/motion-actions.mjs).
     const { baselinePath, describeDrops, foldersOf, guard, sources } = await import("./motion-actions.mjs");
-    const reports = sweeps.map((args) => join(repoRoot, args[args.indexOf("--out") + 1], "motion-report.json")).filter((report) => existsSync(report));
-    const { drops, stale } = guard(JSON.parse(readFileSync(baselinePath, "utf8")), reports.map((report) => JSON.parse(readFileSync(report, "utf8"))), sources(), foldersOf());
+    const baseline = JSON.parse(readFileSync(baselinePath, "utf8"));
+    const folders = foldersOf();
+    const out = join(repoRoot, ".tmp/feel/gate");
+    const sweeps = motionSweepArgs({ ...job, out: join(out, "motion") }, baseline.seconds ?? {});
+    const overlap = overlapSweeps(job, sweeps, baseline.seconds ?? {}, folders);
+    // Stability clears its output directory at startup. Keep motion out of it, then restore the artifact paths.
+    const stable = join(out, "stability");
+    const stabilityArgs = sweepArgs({ ...job, out: stable });
+    rmSync(out, { recursive: true, force: true });
+    const { buildAll } = await import("../feel/engines.mts");
+    await buildAll();
+    const slots = overlap ? stabilityWorkers - motionWorkers : stabilityWorkers;
+    console.log(`Feel gate: ${slots} stability worker(s), ${sweeps.length} motion sweep(s) ${overlap ? "alongside stability" : "after stability"}.`);
+    const stability = runSweep(stabilityArgs, slots).then((status) => {
+      const layout = publishReport(join(out, "stability-report"), join(stable, "stability-report"));
+      if (layout && !layout.completed) console.error("Incomplete Feel stability report.");
+      return status === 0 && layout?.completed && layout.pass;
+    });
+    if (!overlap) await stability;
+    // Even after a finding, finish both sweeps. Distinct groups of motion measures share the same two slots.
+    const motion = [];
+    let motionPassed = true;
+    for (const sweep of sweeps) {
+      const status = await runSweep(sweep, motionWorkers);
+      const report = publishReport(join(sweep[sweep.indexOf("--out") + 1], "motion-report"));
+      if (report) motion.push(report);
+      if (status !== 0 || !report?.pass) motionPassed = false;
+    }
+    const { drops, stale } = guard(baseline, motion, sources(), folders);
     const dropped = drops.length === 0 ? "" : ["### The motion sweep measured less than its baseline", "", ...describeDrops(drops), "",
       "Each needs a skipped or incomplete entry naming the control, or the baseline lowered with a reason: `node scripts/motion-actions.mjs update <sweep reports> --reason \"<why>\"`.", ""].join("\n");
     const stalely = stale.length === 0 ? "" : `### The motion actions baseline was measured on other sources for\n\n${stale.map((item) => `- ${item}`).join("\n")}\n\nThey are still compared: a drop fails until \`node scripts/motion-actions.mjs update <sweep reports> --reason "<why>"\` records the new counts, from this run's \`feel-gate-*\` artifacts.\n`;
     if (dropped) console.log(dropped);
     if (stalely) console.log(stalely);
     if (process.env["GITHUB_STEP_SUMMARY"]) appendFileSync(process.env["GITHUB_STEP_SUMMARY"], `${notCoveredSummary()}\n${dropped}${stalely}`);
-    return [sweep.status ?? 1, ...motion, drops.length > 0 ? 1 : 0].some((status) => status !== 0) ? 1 : 0;
+    return (await stability) && motionPassed && drops.length === 0 ? 0 : 1;
   }
   console.error("Usage: node scripts/feel-gate.mjs plan <base> <head> | plan --full | run --engine <engine> --shard <index>/<count> [--stories <stems>]");
   return 2;

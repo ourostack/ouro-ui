@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
-export { effortsOf, flattenModels, isModelGroup, matchesModel, markOf, fitClasses, triggerClass, chevronClass, popupWidthClass, listWidthClass, optionClass, optionNameClass, optionNoteClass, markClass, markedTextClass, searchClass, searchInputClass, emptyClass, footerClass };
-export type { ModelPickerModel, ModelPickerGroup, ModelPickerModels, ModelPickerEffort };
+export { effortsOf, contextWindowsOf, flattenModels, isModelGroup, matchesModel, markOf, fitClasses, triggerClass, chevronClass, popupWidthClass, listWidthClass, menuWidthClass, rowClass, rowValueClass, effortClass, optionClass, optionNameClass, optionNoteClass, markClass, ownMarkClass, markedTextClass, badgeClass, separatorClass, choiceClass, surfaceClass, searchClass, searchInputClass, emptyClass, footerClass };
+export type { ModelPickerModel, ModelPickerGroup, ModelPickerModels, ModelPickerEffort, ModelPickerContextWindow };
 
 // Types, helpers and class strings for ModelPicker, apart from the component so its file exports only
 // components and types (React Fast Refresh). Class strings are literal so the app's Tailwind finds them.
@@ -12,11 +12,14 @@ interface ModelPickerEffort {
   value: string;
   /** What the picker shows: `"High"`. */
   name: string;
-  /**
-   * One word the button shows when it is too narrow for `name`: `"X-high"` for `"Extra high"`.
-   * @default the first word of `name`
-   */
-  shortName?: string | undefined;
+}
+
+/** A context window a model offers: the `value` the app keeps and the `name` the picker shows, such as `"1M"`. */
+interface ModelPickerContextWindow {
+  /** What `onContextWindowChange` receives: `"long"`. */
+  value: string;
+  /** What the picker shows: `"1M"`. */
+  name: string;
 }
 
 /** One model in the list. */
@@ -29,8 +32,8 @@ interface ModelPickerModel {
    * What the button shows when it is too narrow for `name`: `"Sonnet"` for `"Claude Sonnet 5"`. The list
    * shows `name`, and screen readers hear `name` at every width. Without it the button shows `name` at
    * every width, so give one to a long name.
-   * @claim "The list shows `name`, and screen readers hear `name` at every width" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > lists every model by its whole name, whatever its short one) verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > keeps every word of %s whole from 180 to 600 px, reading the same at every width)
-   * @claim "Without it the button shows `name` at every width" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > shows a short form only where it differs, and uses an effort's own one word or its name's first)
+   * @claim "The list shows `name`, and screen readers hear `name` at every width" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > lists every model by its whole name, whatever its short one) 
+   * @claim "Without it the button shows `name` at every width" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > shows a short form only where it differs)
    */
   shortName?: string | undefined;
   /** Not a field: the short form is `shortName`. */
@@ -44,9 +47,9 @@ interface ModelPickerModel {
    */
   provider?: string | undefined;
   /**
-   * The app's own small mark for the row, such as a logo `<svg>`, drawn in the same round mark
-   * instead of the provider's letter. It is hidden from screen readers, so name the
-   * provider with `provider` too.
+   * The app's own small mark for the model, such as a logo `<svg>`, drawn bare at the mark's place
+   * instead of the provider's letter in its circle, on the model's row and before its name on the button. It is
+   * hidden from screen readers, so name the provider with `provider` too.
    */
   mark?: ReactNode;
   /** A short line under the name, on what the model is good for: `"Fast for everyday tasks"`. */
@@ -60,14 +63,26 @@ interface ModelPickerModel {
   disabledReason?: string | undefined;
   /**
    * The reasoning efforts the model offers, as the runtime names them: `["low", "medium", "high"]`.
-   * While it is chosen, a second button beside it shows the effort and changes it. ModelPicker
-   * shows `low`, `medium`, `high`, `xhigh` and `max` as Low, Medium, High, Extra high and Max, and
+   * While it is chosen, the button shows the effort after the name, and the menu's Effort row changes it. ModelPicker
+   * shows `low`, `medium`, `high`, `xhigh` and `max` as Low, Medium, High, Extra High and Max, and
    * any other value with its first letter capitalized; give `{ value, name }` for a name of your
    * own, such as a translation.
    */
   efforts?: ReadonlyArray<string | ModelPickerEffort> | undefined;
   /** The effort the model runs at until the person picks one: one of `efforts`. @default the first of `efforts` */
   defaultEffort?: string | undefined;
+  /**
+   * The context windows the model offers, in the order to show: `[{ value: "standard", name: "200K" }, { value: "long", name: "1M" }]`,
+   * or names alone, `["200K", "1M"]`. While it is chosen, the menu's Context window row shows the window and changes it.
+   */
+  contextWindows?: ReadonlyArray<string | ModelPickerContextWindow> | undefined;
+  /** The context window the model runs with until the person picks one: one of `contextWindows`. @default the first of `contextWindows` */
+  defaultContextWindow?: string | undefined;
+  /**
+   * Lists the model under the More models row at the end of the list instead of in the list itself: for the models
+   * people seldom pick. A search finds it either way, and the chosen model stays in the list.
+   */
+  more?: boolean | undefined;
 }
 
 /** Models under a heading, such as a provider or a tier: `{ label: "Premium", models: [...] }`. */
@@ -90,23 +105,29 @@ function isModelGroup(entry: ModelPickerModel | ModelPickerGroup): entry is Mode
   return "models" in entry;
 }
 
-/** The names ModelPicker gives the efforts runtimes name, and the one word for a narrow button where it is not the name. */
-const effortWords: Readonly<Record<string, string>> = { low: "Low", medium: "Medium", high: "High", xhigh: "Extra high", max: "Max" };
-const effortShortWords: Readonly<Record<string, string>> = { xhigh: "X-high" };
+/** The names ModelPicker gives the efforts runtimes name. */
+const effortWords: Readonly<Record<string, string>> = { low: "Low", medium: "Medium", high: "High", xhigh: "Extra High", max: "Max" };
 
 /**
- * A model's efforts as `{ value, name, shortName }`: a plain value takes its words, or its own value with the first
- * letter capitalized; a short name is the effort's own, else its name's first word.
+ * A model's efforts as `{ value, name }`: a plain value takes its words, or its own value with the first letter
+ * capitalized.
  *
  * @internal
  */
-function effortsOf(model: ModelPickerModel | undefined): Array<Required<ModelPickerEffort> & { shortName: string }> {
+function effortsOf(model: ModelPickerModel | undefined): ModelPickerEffort[] {
   return (model?.efforts ?? []).map((effort) => {
-    if (typeof effort !== "string") return { ...effort, shortName: effort.shortName ?? effort.name.split(" ")[0]! };
-    const own = effort.charAt(0).toUpperCase() + effort.slice(1);
-    const name = effortWords[effort] ?? own;
-    return { value: effort, name, shortName: effortShortWords[effort] ?? name };
+    if (typeof effort !== "string") return effort;
+    return { value: effort, name: effortWords[effort] ?? effort.charAt(0).toUpperCase() + effort.slice(1) };
   });
+}
+
+/**
+ * A model's context windows as `{ value, name }`: a plain name is its own value.
+ *
+ * @internal
+ */
+function contextWindowsOf(model: ModelPickerModel | undefined): ModelPickerContextWindow[] {
+  return (model?.contextWindows ?? []).map((window) => (typeof window === "string" ? { value: window, name: window } : window));
 }
 
 /**
@@ -148,50 +169,48 @@ function markOf(provider: string): string {
 }
 
 /**
- * The button: a quiet, borderless control as tall as a medium Button, a Composer's other actions, with a state
- * layer on hover and press, pressed while its list is open, and the 44px touch target on phones. It reuses
- * Button's class strings, so a page with Buttons already has their rules. Its height is one unprefixed
- * class that reads a variable, so an app's `h-*` replaces it.
+ * The button: soft filled, and rounded on the sm step. It is
+ * 28px tall with small text for a fine pointer from `sm`, the name in the foreground and the effort muted after it,
+ * with a state layer on hover and press, and the 44px touch target on phones. It reuses Button's class strings, so a
+ * page with Buttons already has their rules. Its height is one unprefixed class that reads a variable, so an app's
+ * `h-*` replaces it.
  *
  * @internal
- * @claim "as tall as a medium Button, a Composer's other actions" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker > sits in a Composer's actions row at the height of its other actions)
  * @claim "the 44px touch target on phones" registry/ouro/components/ouro/model-picker/model-picker.touch.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.touch.test.tsx::gives its button a 44px target to a finger, and is 44px tall in a Composer)
  */
 const triggerClass =
-  "press relative isolate m-0 box-border inline-flex shrink-0 items-center gap-1 h-[max(var(--ouro-button-h),var(--ouro-size-6))] px-2 py-0 " +
-  "[--ouro-button-h:calc(var(--spacing)*11)] sm:[--ouro-button-h:calc(var(--spacing)*9)] " +
-  "rounded-ouro-control border border-solid [--ouro-bd:transparent] [--ouro-bg:transparent] bg-(--ouro-bg) state-layer " +
-  "text-start text-sm leading-5 font-medium font-[inherit] whitespace-nowrap text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))] " +
+  "press relative isolate m-0 box-border inline-flex shrink-0 items-center gap-1.5 h-[max(var(--ouro-button-h),var(--ouro-size-6))] px-2 py-0 " +
+  "[--ouro-button-h:calc(var(--spacing)*11)] sm:pointer-fine:[--ouro-button-h:calc(var(--spacing)*7)] " +
+  "rounded-ouro-sm border border-solid [--ouro-bd:transparent] [--ouro-bg:color-mix(in_oklab,var(--muted)_70%,transparent)] bg-(--ouro-bg) state-layer " +
+  "text-start text-sm sm:pointer-fine:text-xs leading-5 font-normal font-[inherit] whitespace-nowrap text-foreground " +
   "cursor-pointer select-none touch-manipulation [-webkit-tap-highlight-color:transparent] " +
   "outline-ring outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid " +
   // Stryker disable next-line StringLiteral: a class string in a class position, which no test reads
   "not-data-disabled:not-active:pointer-fine:hover:[--ouro-state:var(--ouro-state-hover,8%)] not-data-disabled:active:[--ouro-state:var(--ouro-state-pressed,14%)] not-data-disabled:pointer-fine:hover:state-wash not-data-disabled:active:state-wash " +
-  "aria-expanded:[--ouro-state:var(--ouro-state-pressed,14%)] aria-expanded:state-wash " +
   "motion-safe:not-data-disabled:active:scale-(--ouro-press-scale) " +
   "data-disabled:cursor-not-allowed data-disabled:opacity-50";
 
 /**
- * The picker and the forms its buttons step down through: with an effort button, the whole name and effort, then the
- * model's short name, then the effort's one word, then its meter; without one, the whole name, then the short name.
- * Each step shows when the step before it doesn't fit, judged against the buttons' own widths, so no width is fixed and
+ * The picker and the forms its button steps down through: the whole name and the effort, then the whole name alone,
+ * then the model's short name, the mark kept throughout, and last, for a model with its own mark, the mark alone.
+ * Each step shows when the step before it doesn't fit, judged against the button's own width, so no width is fixed and
  * no script measures anything.
  *
- * Each step is a row of the picker's width that holds an invisible copy of that step's buttons and a room before it.
+ * Each step is a row of the picker's width that holds an invisible copy of that step's button and a room before it.
  * While the copy fits, the room gets a thousandth of the row's spare width, under 4px; once it doesn't, the row breaks
  * before the copy and the room gets the whole row. The room is a CSS container, and container queries on its width
  * choose the forms. A room that has the row holds the next step's row, so each step is judged at the picker's full
  * width; a room under 4px means its step fits, and so do the smaller ones inside it.
  *
  * The picker asks a parent that sizes to its content for the width of its whole forms, and can be squeezed to its
- * smallest form, from an invisible copy of that form. Squeezed below it, the effort button goes under the model button.
+ * smallest form, from an invisible copy of that form. Squeezed below it, the button keeps that form.
  *
  * @internal
- * @claim "Each step is a row of the picker's width that holds an invisible copy" registry/ouro/components/ouro/model-picker/model-picker-styles.ts verify:fileLine(registry/ouro/components/ouro/model-picker/model-picker-styles.ts, /copy: "invisible flex h-0 min-w-0 grow-\[999\]/) verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > steps down through its forms as it narrows, and shows each at the widths it fits)
- * @claim "While the copy fits, the room gets a thousandth of the row's spare width, under 4px" registry/ouro/components/ouro/model-picker/model-picker-styles.ts verify:fileLine(registry/ouro/components/ouro/model-picker/model-picker-styles.ts, /copy: "invisible flex h-0 min-w-0 grow-\[999\]/) verify:fileLine(registry/ouro/components/ouro/model-picker/model-picker-styles.ts, /full: "@min-\[4px\]\/fit1:sr-only"/) verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > steps down through its forms as it narrows, and shows each at the widths it fits)
- * @claim "A room that has the row holds the next step's row" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > steps down through its forms as it narrows, and shows each at the widths it fits)
- * @claim "Each step shows when the step before it doesn't fit, judged against the buttons' own widths" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > steps down through its forms as it narrows, and shows each at the widths it fits)
+ * @claim "Each step is a row of the picker's width that holds an invisible copy" registry/ouro/components/ouro/model-picker/model-picker-styles.ts verify:fileLine(registry/ouro/components/ouro/model-picker/model-picker-styles.ts, /copy: "invisible flex h-0 min-w-0 grow-\[999\]/) verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > steps down through its forms as it narrows: the name and effort, the name, then the short name)
+ * @claim "While the copy fits, the room gets a thousandth of the row's spare width, under 4px" registry/ouro/components/ouro/model-picker/model-picker-styles.ts verify:fileLine(registry/ouro/components/ouro/model-picker/model-picker-styles.ts, /copy: "invisible flex h-0 min-w-0 grow-\[999\]/) verify:fileLine(registry/ouro/components/ouro/model-picker/model-picker-styles.ts, /effort: "@min-\[4px\]\/fit0:sr-only"/) verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > steps down through its forms as it narrows: the name and effort, the name, then the short name)
+ * @claim "A room that has the row holds the next step's row" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > steps down through its forms as it narrows: the name and effort, the name, then the short name)
+ * @claim "Each step shows when the step before it doesn't fit, judged against the button's own width" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > steps down through its forms as it narrows: the name and effort, the name, then the short name)
  * @claim "The picker asks a parent that sizes to its content for the width of its whole forms" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > asks a parent that sizes to its content for its smallest form at least, and its whole forms at most)
- * @claim "Squeezed below it, the effort button goes under the model button" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker fitting > keeps every word of %s whole from 180 to 600 px, reading the same at every width)
  */
 const fitClasses = {
   root: "flex min-w-0 flex-1 flex-col",
@@ -199,27 +218,24 @@ const fitClasses = {
   // reverse it, so the buttons sit at the end, beside the send button.
   row: "flex min-w-0 flex-1 flex-wrap",
   room: ["@container/fit0 flex min-w-0 basis-0 grow", "@container/fit1 flex min-w-0 basis-0 grow", "@container/fit2 flex min-w-0 basis-0 grow"],
-  // A copy may break anywhere, so it asks a parent for no more than the least copy does at its least.
+  // A copy may break anywhere, between its mark and words too, so it asks a parent for no more than the least copy does.
   copy: "invisible flex h-0 min-w-0 grow-[999] flex-wrap gap-0.5 overflow-hidden wrap-anywhere",
-  // The buttons, at the start of the room or at its end; with no step left that fits, the effort button wraps under.
-  buttons: "flex min-w-0 flex-1 items-center gap-0.5 @min-[4px]/fit2:flex-wrap",
+  // The button, at the start of the room or at its end. Its rooms choose its width, so it asks a parent for none: the
+  // picker's least is its least form's, whichever form it shows.
+  buttons: "flex min-w-0 flex-1 items-center contain-inline-size",
   // The least width a parent that sizes the picker to its content reads; in a narrower slot it is clipped, unseen.
   least: "invisible flex h-0 gap-0.5 overflow-hidden whitespace-nowrap",
-  copyButton: "inline-flex items-center gap-1 border border-solid border-transparent px-2 text-sm leading-5 font-medium",
-  copyIcon: "size-ouro-4 shrink-0",
-  name: { full: "@min-[4px]/fit0:sr-only", short: "hidden @min-[4px]/fit0:block" },
-  effort: {
-    full: "@min-[4px]/fit1:sr-only",
-    word: "hidden @min-[4px]/fit1:@max-[4px]/fit2:block",
-    meter: "hidden size-ouro-4 shrink-0 @min-[4px]/fit2:block",
-  },
+  copyButton: "inline-flex flex-wrap items-center gap-1.5 border border-solid border-transparent px-2 text-sm sm:pointer-fine:text-xs leading-5 font-normal",
+  name: { full: "@min-[4px]/fit1:sr-only", short: "hidden @min-[4px]/fit1:block" },
+  effort: "@min-[4px]/fit0:sr-only",
+  markOnly: "@min-[4px]/fit2:sr-only",
   short: "after:content-[attr(data-short)]",
   forms: "flex min-w-0 items-center whitespace-nowrap",
 } as const;
 
 
 /**
- * The chevron after the name, in the muted foreground.
+ * The chevron at the end of a row that opens a menu, in the muted foreground.
  *
  * @internal
  */
@@ -229,8 +245,80 @@ const chevronClass = "size-ouro-4 shrink-0 text-muted-foreground";
 // 22rem or the room there is; a sheet takes no width of its own and spans the screen.
 const popupWidthClass = "w-max max-w-[min(22rem,var(--available-width))]";
 
-// The model list keeps one width as a search filters its rows, so it never jumps: 22rem, or the room there is.
-const listWidthClass = "w-[22rem] max-w-(--available-width)";
+// The model list keeps one width as a search filters its rows, so it never jumps: 18rem, or the room there is.
+const listWidthClass = "w-72 max-w-(--available-width)";
+
+// The first menu, of what the picker chooses, is as wide as its widest row, from 15rem up to 20rem or the room there is.
+const menuWidthClass = "w-max min-w-60 max-w-[min(20rem,var(--available-width))]";
+
+/**
+ * A row of the first menu: what it chooses, its choice now at the end, muted, and a chevron to the menu it opens, which
+ * stays highlighted while that menu is open. Its highlight rounds inside the menu's corner, `rounded-ouro-inner`.
+ *
+ * @internal
+ */
+const rowClass =
+  "relative box-border flex min-h-ouro-11 cursor-default items-center gap-2 rounded-ouro-inner px-2 py-1 " +
+  "text-base leading-5 outline-none select-none pointer-fine:min-h-[max(calc(var(--spacing)*7),1.25rem)] sm:pointer-fine:text-sm " +
+  "[-webkit-tap-highlight-color:transparent] data-highlighted:bg-accent data-highlighted:text-accent-foreground data-popup-open:bg-accent " +
+  "forced-colors:data-highlighted:bg-[Highlight] forced-colors:data-highlighted:text-[HighlightText] forced-colors:data-popup-open:bg-[Highlight] " +
+  "not-data-disabled:active:bg-accent data-disabled:opacity-50";
+
+/**
+ * A row to choose, with its check mark in the first column: a model, an effort or a context window. Rounded as the
+ * first menu's rows are.
+ *
+ * @internal
+ */
+const choiceClass =
+  "relative box-border grid min-h-ouro-11 cursor-default grid-cols-[1rem_1fr] items-center gap-2 rounded-ouro-inner px-2 py-1 " +
+  "text-base leading-5 outline-none select-none pointer-fine:min-h-[max(calc(var(--spacing)*7),1.25rem)] sm:pointer-fine:text-sm scroll-my-1 " +
+  "[-webkit-tap-highlight-color:transparent] data-highlighted:bg-accent data-highlighted:text-accent-foreground data-popup-open:bg-accent " +
+  "forced-colors:data-highlighted:bg-[Highlight] forced-colors:data-highlighted:text-[HighlightText] " +
+  "not-data-disabled:active:bg-accent data-disabled:opacity-50 [&_svg]:size-ouro-4";
+
+/**
+ * The picker's menus: a white surface with corners on the md step, a hairline ring and a soft shadow. Its rows round
+ * inside it. It opens instantly and closes with a quick scale and fade toward
+ * its button or row; reduced motion keeps only the fade.
+ *
+ * @internal
+ */
+const surfaceClass =
+  "box-border flex max-h-(--available-height) flex-col overflow-hidden p-1 outline-none " +
+  "[--ouro-fr:var(--radius-ouro-md)] [--ouro-fi:calc(var(--spacing)*1)] rounded-ouro-md " +
+  "bg-popover text-popover-foreground [--ouro-scroller-surface:var(--popover)] ring-1 ring-border/60 shadow-(--shadow-lg) forced-colors:border forced-colors:border-solid " +
+  "origin-(--transform-origin) [transition:transform_var(--ouro-duration-fast)_var(--ouro-ease-out),opacity_var(--ouro-duration-fast)_var(--ouro-ease-out)] " +
+  "data-ending-style:[transform:scale(0.96)] data-ending-style:opacity-0 " +
+  "motion-reduce:[transition:opacity_var(--ouro-duration-fast)_var(--ouro-ease-out)] motion-reduce:data-ending-style:[transform:none] data-instant:[transition:none]";
+
+/**
+ * A row's choice now, after its label: muted, and cut short with an ellipsis only when the menu is at its widest.
+ *
+ * @internal
+ */
+const rowValueClass = "ms-auto min-w-0 truncate text-muted-foreground";
+
+/**
+ * The effort on the button, after the model's name: muted and in the regular weight, so the name leads.
+ *
+ * @internal
+ */
+const effortClass = "font-normal text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]";
+
+/**
+ * A hairline between the list and its More models row.
+ *
+ * @internal
+ */
+const separatorClass = "mx-2 my-1 h-px shrink-0 border-0 bg-border/40";
+
+/**
+ * A model's badge after its name, such as a discount: small, muted words on the muted surface, so the name leads.
+ *
+ * @internal
+ */
+const badgeClass = "inline-flex h-4 shrink-0 items-center rounded-ouro-sm bg-muted px-1 text-xs leading-none whitespace-nowrap text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]";
 
 /**
  * A model's row: Select's option, with the name (and the badge at its end) over its line, beside the check
@@ -246,7 +334,7 @@ const optionClass = "items-start pointer-fine:min-h-ouro-8";
  *
  * @internal
  */
-const optionNameClass = "min-w-0 flex-1 truncate font-medium";
+const optionNameClass = "min-w-0 truncate";
 
 /**
  * A row's second line: its description, or the reason it can't be chosen. Muted text on the
@@ -270,23 +358,29 @@ const markedTextClass = "grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-
  * foreground mixed 20% toward the foreground, or the app's own small image.
  *
  * @internal
- * @claim "A model's mark: a 20px circle" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker marks > draws the mark as a small circle from the theme, or the app's own image in it)
+ * @claim "A model's mark: a 20px circle" registry/ouro/components/ouro/model-picker/model-picker.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.test.tsx::ModelPicker marks > draws the mark as a small circle from the theme, or the app's own image in it, bare in the button)
  */
 const markClass =
   "inline-flex size-ouro-5 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted " +
   "text-[10px] leading-none font-semibold text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]";
 
 /**
- * The search box at the top of the model list: Field's control look, 44px tall with a 16px font on
- * phones and 36px from `sm` with a fine pointer, outlined while its input has keyboard focus.
+ * The app's own mark, at the letter's place, drawn bare.
+ *
+ * @internal
+ */
+const ownMarkClass = "inline-flex size-ouro-3_5 shrink-0 items-center justify-center [&>svg]:size-full";
+
+/**
+ * The search at the top of the model list: no box, only a hairline under it across the menu, 44px tall with a 16px
+ * font on phones and 36px from `sm` with a fine pointer. Focus stays in it while the arrow keys move through the models.
  *
  * @internal
  * @claim "44px tall with a 16px font on" registry/ouro/components/ouro/model-picker/model-picker.touch.test.tsx verify:testExists(registry/ouro/components/ouro/model-picker/model-picker.touch.test.tsx::puts the search at the top of the sheet, 44px tall with 16px text, and leaves the keyboard down until it is tapped)
  */
 const searchClass =
-  "m-0 mb-1 box-border flex shrink-0 items-center gap-2 h-ouro-11 sm:pointer-fine:h-9 px-2.5 " +
-  "rounded-ouro-control-md border border-solid border-input bg-transparent dark:bg-input/30 text-base sm:pointer-fine:text-sm text-foreground cursor-text " +
-  "outline-ring outline-offset-1 has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-solid";
+  "-mx-1 -mt-1 mb-1 in-data-[ouro-presentation=sheet]:mx-0 in-data-[ouro-presentation=sheet]:mt-0 box-border flex shrink-0 items-center h-ouro-11 sm:pointer-fine:h-9 px-3 " +
+  "border-0 border-b border-solid border-border/70 bg-transparent text-base sm:pointer-fine:text-sm text-foreground cursor-text";
 
 /**
  * The search input inside its box.
@@ -294,7 +388,7 @@ const searchClass =
  * @internal
  */
 const searchInputClass =
-  "m-0 box-border h-full min-w-0 flex-1 border-0 bg-transparent p-0 text-[length:inherit] text-inherit font-[inherit] outline-none placeholder:text-muted-foreground";
+  "ouro-input m-0 box-border h-full min-w-0 flex-1 border-0 bg-transparent px-0 text-[length:inherit] text-inherit font-[inherit] outline-none placeholder:text-muted-foreground";
 
 /**
  * The line shown when the search matches nothing.

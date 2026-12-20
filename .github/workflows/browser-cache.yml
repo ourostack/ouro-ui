@@ -21,6 +21,9 @@ permissions:
 jobs:
   browsers:
     runs-on: ${{ matrix.runner }}
+    permissions:
+      actions: write
+      contents: read
     strategy:
       fail-fast: false
       matrix:
@@ -34,11 +37,26 @@ jobs:
         with:
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: pnpm
       - run: pnpm i --frozen-lockfile
-      - uses: ./.github/actions/playwright-browsers
+      - id: browsers
+        uses: ./.github/actions/playwright-browsers
         with:
           browsers: ${{ matrix.browsers }}
+      - name: Replace a broken system-package cache
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEBS_KEY: ${{ steps.browsers.outputs.debs-key }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ ! -f "$HOME/.cache/ouro-browser-debs.broken" ]; then
+            exit 0
+          fi
+          echo "::warning title=Broken browser-debs cache::Cached $DEBS_KEY failed dpkg -i --auto-deconfigure; deleting it so a clean runner rebuilds it."
+          gh api -X DELETE "repos/${GITHUB_REPOSITORY}/actions/caches?key=${DEBS_KEY}&ref=refs/heads/main" || true
+          if [ "$EVENT" != "workflow_dispatch" ]; then
+            gh workflow run browser-cache.yml --ref main || true
+          fi
