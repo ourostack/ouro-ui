@@ -214,6 +214,33 @@ test("settleMotion waits out a mover that starts between two takes, so both agre
   expect(instability(afterA, afterB, where), "once the mover has run its course, two more takes agree").toBeNull();
 });
 
+test("the AgentChange replay finishes before the Switch inventory and both dark Undo takes (#6634)", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("ouro-site-theme", JSON.stringify({ preset: "pearl", mode: "dark" })));
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/docs/agent-change/");
+  await settled(page);
+  await quiet(page);
+  await loaded(page);
+  const { looks } = await page.evaluate(describe, { selector: LOOK_SELECTOR });
+  const demo = page.locator('[data-site-demo="agent-change"]');
+  const track = demo.getByRole("switch");
+  const undo = demo.getByRole("button", { name: "Undo" });
+  const trackIndex = Number(await track.getAttribute("data-sweep-look"));
+  const undoIndex = Number(await undo.getAttribute("data-sweep-look"));
+  expect(looks.find((look) => look.index === trackIndex)?.key).toContain("aria-checked=true");
+  await undo.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+  await undo.hover();
+  await settleMotion(() => motionTick(page));
+  const first = await picture(page, undoIndex);
+  await settleMotion(() => motionTick(page));
+  const second = await picture(page, undoIndex);
+  expect(first).not.toBeNull();
+  expect(second).not.toBeNull();
+  expect(instability(first, second, { signature: "button|undo", page: "/docs/agent-change/", state: "hover" })).toBeNull();
+  expect(await track.getAttribute("aria-checked")).toBe("true");
+  expect(await undo.evaluate((el) => el.matches(":hover"))).toBe(true);
+});
+
 // The home page's stage judges the screen once on its own clock (a beat and then real frames, not an Animation or
 // Transition settled and motionTick already wait for), and commits with a plain state update: left unwaited, the
 // verdict could land between an unrelated control's two takes (ourostack/ouro-ui#2989). Forcing every frame to hold
