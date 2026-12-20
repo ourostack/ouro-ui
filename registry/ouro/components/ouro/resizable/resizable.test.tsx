@@ -763,7 +763,7 @@ describe("Resizable handle (window splitter)", () => {
     await screen.rerender(<Editor handleLabel="Resize {panel}" />);
     expect(getComputedStyle(handle).backgroundColor).toBe(resting);
     await userEvent.hover(screen.panels[0]!);
-    expect(handle.classList.contains("transition-none")).toBe(false);
+    await expect.poll(() => handle.classList.contains("transition-none")).toBe(false);
     expect(handle.classList.contains("pointer-fine:hover:bg-ring")).toBe(true);
     await userEvent.hover(handle);
     expect(handle.classList.contains("pointer-fine:hover:bg-ring")).toBe(true);
