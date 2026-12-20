@@ -96,5 +96,5 @@ const pickerClass =
  * @internal
  */
 const textClass =
-  "m-0 box-border block h-full min-w-0 flex-1 self-stretch border-0 bg-transparent p-0 tabular-nums " +
+  "ouro-input m-0 box-border block h-full min-w-0 flex-1 self-stretch border-0 bg-transparent px-0 tabular-nums " +
   "text-[length:inherit] text-inherit font-[inherit] outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed";

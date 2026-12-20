@@ -228,7 +228,7 @@ function listenOn<T>(root: HTMLElement, layer: RowLayer<T>, { live, menuRef, api
     else if (via === "focus") hide();
   };
   const focusOut = (event: FocusEvent) => {
-    if (via === "focus" && !root.contains(event.relatedTarget as Node | null)) hide();
+    if (via === "focus" && !root.contains(event.relatedTarget as Node | null)) show(null, null, false);
   };
   const key = (event: KeyboardEvent) => {
     const target = event.target as Element;
@@ -239,9 +239,12 @@ function listenOn<T>(root: HTMLElement, layer: RowLayer<T>, { live, menuRef, api
       return;
     }
     // A key on a focused row whose layer is hidden (after Escape, or focus that came before the layer could show)
-    // shows it, before the list's own handler, so the right arrow finds it.
+    // shows it, before the list's own handler, so the right arrow finds it. A modifier key, or a shortcut (a key held
+    // with Meta, Control or Alt, or one the app took), shows nothing, so a shortcut that opens a dialog does not mount
+    // the layer only to take it down.
     const keyed = rowOf(target);
-    if (!held && keyed === target && keyed !== row && event.key !== "Escape") show(keyed, "focus");
+    const shortcut = event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || ["Meta", "Control", "Alt", "Shift"].includes(event.key);
+    if (!held && keyed === target && keyed !== row && event.key !== "Escape" && !shortcut) show(keyed, "focus");
     if (!((event.key === "F10" && event.shiftKey) || event.key === "ContextMenu") || event.defaultPrevented || menuRef.current === undefined) return;
     if (keyed !== null && target.closest(editable) === null) open(event, keyed, null);
   };
@@ -251,12 +254,25 @@ function listenOn<T>(root: HTMLElement, layer: RowLayer<T>, { live, menuRef, api
     event.preventDefault();
     hide();
   };
+  // The row holding the selected text, if any.
+  const selectedRow = (): HTMLElement | null => {
+    const selection = doc.getSelection()!;
+    if (selection.isCollapsed) return null;
+    const node = selection.getRangeAt(0).commonAncestorContainer;
+    return rowOf(node instanceof Element ? node : node.parentElement);
+  };
+  // The row holding a selection when a mouse button went down (null: none; undefined: no press, as for the context-menu key).
+  let pressedIn: HTMLElement | null | undefined;
+  const press = (event: MouseEvent) => {
+    pressedIn = event.button === 2 || (event.button === 0 && event.ctrlKey) ? selectedRow() : undefined;
+  };
   const contextMenu = (event: MouseEvent) => {
+    const pressed = pressedIn;
+    pressedIn = undefined;
     const clicked = rowOf(event.target);
     if (clicked === null || menuRef.current === undefined || (event.target as Element).closest(ownMenu) !== null) return;
-    const selection = doc.getSelection();
-    // Stryker disable next-line ConditionalExpression,EqualityOperator: `doc.getSelection()` is never null in a live document (only before dom-shim-less SSR, which this file's own document guard above already rules out), and a real Selection that is not collapsed always has at least one range (isCollapsed is true whenever rangeCount is 0), so `> 0` and `>= 0` agree on every reachable selection; no test can make a null or rangeless-uncollapsed selection to tell these apart.
-    if (selection !== null && !selection.isCollapsed && selection.rangeCount > 0 && clicked.contains(selection.getRangeAt(0).commonAncestorContainer)) return;
+    // WebKit selects the word under a right-click before this event, so what counts is the selection at the press.
+    if ((pressed === undefined ? selectedRow() : pressed) === clicked) return;
     // The context-menu key, where the browser sends this event for it, opens it at the row, as Shift+F10 does.
     open(event, clicked, lastInput() === "keyboard" ? null : { x: event.clientX, y: event.clientY });
   };
@@ -308,6 +324,7 @@ function listenOn<T>(root: HTMLElement, layer: RowLayer<T>, { live, menuRef, api
   root.addEventListener("focusin", focusIn);
   root.addEventListener("focusout", focusOut);
   root.addEventListener("keydown", key);
+  root.addEventListener("mousedown", press, true);
   root.addEventListener("contextmenu", contextMenu);
   // Scrolling does not bubble; the capture phase sees the list's own and any scroller's in it.
   // Stryker disable next-line BooleanLiteral: passive only tells the browser this listener never cancels the scroll, which changes nothing this handler does or a dispatched (never cancelable) test scroll can observe.
@@ -325,6 +342,8 @@ function listenOn<T>(root: HTMLElement, layer: RowLayer<T>, { live, menuRef, api
     root.removeEventListener("focusin", focusIn);
     root.removeEventListener("focusout", focusOut);
     root.removeEventListener("keydown", key);
+    // Stryker disable next-line StringLiteral,BooleanLiteral,CallExpression: a press listener left on a removed list only sets a local the unmounted handlers never read again, so no test can see it remain.
+    root.removeEventListener("mousedown", press, true);
     root.removeEventListener("contextmenu", contextMenu);
     root.removeEventListener("scroll", scrolled, { capture: true });
     doc.removeEventListener("pointerover", overOutside);

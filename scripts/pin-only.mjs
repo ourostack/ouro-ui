@@ -73,14 +73,19 @@ function contentAt(rev, path) {
   }
 }
 
+/** Both versions of every changed file, including both sides of a rename. */
+export function pinDiff(base, head) {
+  const paths = git(["diff", "--no-renames", "--name-only", "-z", base, head]).split("\0").filter(Boolean);
+  return paths.map((path) => ({ path, before: contentAt(base, path), after: contentAt(head, path) }));
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [base, head] = process.argv.slice(2);
   if (!base || !head) {
     console.error("usage: node scripts/pin-only.mjs <base> <head>");
     process.exit(2);
   }
-  const paths = git(["diff", "--no-renames", "--name-only", "-z", base, head]).split("\0").filter(Boolean);
-  const files = paths.map((path) => ({ path, before: contentAt(base, path), after: contentAt(head, path) }));
+  const files = pinDiff(base, head);
   const problems = files.length === 0 ? ["the commit changes no file"] : pinProblems(files);
   for (const problem of problems) console.error(`not a docs pin: ${problem}`);
   process.exit(problems.length === 0 ? 0 : 1);

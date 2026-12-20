@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { URL } from "node:url";
+import { fileURLToPath, URL } from "node:url";
 import test from "node:test";
 import { appPath, closure, manifestOf, plan, pruneItems, readItems, refreshableBase, refreshBaseStylesheet, refreshRefusal, removeStale } from "./install-delta.mjs";
 import { scratchDir } from "./scratch.mjs";
@@ -277,4 +278,61 @@ test("a delta adds each item depending only on the items it adds again, so shadc
   const built = JSON.parse(readFileSync(join(dir, "dialog-tests.json"), "utf8"));
   assert.deepEqual({ ...read("dialog-tests"), registryDependencies: built.registryDependencies }, built);
   assert.equal(readItems(out)["dialog-tests"].hash, readItems(dir)["dialog-tests"].hash);
+});
+
+test("the install test adds a full shadcn nova add in two parts and every other add in four, runs each part through shadcn, and fails when one part fails", () => {
+  const script = readFileSync(new URL("./install-test.sh", import.meta.url), "utf8");
+  const fns = script.slice(script.indexOf("add_part_count() {"), script.indexOf("\nadd_test_items\n"));
+  const items = Array.from({ length: 12 }, (_, index) => `item-${index}`);
+  const registry = scratchDir("add-parts-");
+  mkdirSync(join(registry, "r"));
+  mkdirSync(join(registry, "serial-npm"));
+  for (const item of items) writeFileSync(join(registry, "r", `${item}.json`), JSON.stringify({ files: [{}, {}] }));
+  const splitter = fileURLToPath(new URL(".", import.meta.url)).replace(/scripts\/$/, "");
+  const brokenRoot = scratchDir("add-broken-root-");
+  mkdirSync(join(brokenRoot, "scripts"));
+  writeFileSync(join(brokenRoot, "scripts", "split-items.mjs"), "process.exit(1);\n");
+  const emptyRoot = scratchDir("add-empty-root-");
+  mkdirSync(join(emptyRoot, "scripts"));
+  writeFileSync(join(emptyRoot, "scripts", "split-items.mjs"), "process.stdin.resume();\n");
+  const run = (variant, preset, deltaMode, count, failing = "", fixture = "") => {
+    const list = items.slice(0, count);
+    const body = `set -euo pipefail
+${fns}
+root="${fixture === "split" ? brokenRoot : fixture === "empty" ? emptyRoot : splitter}" registry="${registry}" variant=${variant} preset=${preset} delta_mode=${deltaMode}
+test_items=(${list.join(" ")})
+shadcn() { ${fixture === "log" ? `rm -f "$registry/add-0.log";` : ""} echo "$*" | tr ' ' '\\n' | grep '^item-' | sort | tr '\\n' ' '; echo; case " $* " in *" ${failing || "none"} "*) return 3;; esac; }
+shadcn=(shadcn)
+add_test_items
+echo reached-after`;
+    const result = spawnSync("bash", ["-c", body], { encoding: "utf8" });
+    const seen = [...result.stdout.matchAll(/item-\d+/g)].map((match) => match[0]);
+    return { status: result.status, seen, out: result.stdout };
+  };
+  const partsOf = (result) => result.out.split("\n").filter((line) => /^item-/.test(line.trim())).length;
+  const full = run("shadcn", "nova", "full", 12);
+  assert.equal(full.status, 0);
+  assert.equal(partsOf(full), 2);
+  assert.deepEqual([...full.seen].sort(), [...items].sort());
+  for (const [variant, preset, mode, count, expected] of [["shadcn", "nova", "incremental", 12, 4], ["shadcn", "vega", "full", 12, 4], ["ouro", "nova", "full", 12, 4], ["shadcn", "nova", "full", 1, 1]]) {
+    const result = run(variant, preset, mode, count);
+    assert.equal(partsOf(result), expected, `${variant} ${preset} ${mode} ${count}`);
+    assert.deepEqual([...result.seen].sort(), items.slice(0, count).sort());
+  }
+  const failed = run("shadcn", "nova", "full", 12, "item-0");
+  assert.notEqual(failed.status, 0);
+  assert.match(failed.out, /adding the ouro-tests items failed/);
+  assert.equal(partsOf(failed), 2);
+  const brokenSplit = run("shadcn", "nova", "full", 12, "", "split");
+  assert.notEqual(brokenSplit.status, 0);
+  assert.match(brokenSplit.out, /splitting the ouro-tests items for part 0 failed/);
+  assert.deepEqual(brokenSplit.seen, []);
+  assert.doesNotMatch(brokenSplit.out, /reached-after/);
+  const emptySplit = run("shadcn", "nova", "full", 12, "", "empty");
+  assert.notEqual(emptySplit.status, 0);
+  assert.deepEqual(emptySplit.seen, []);
+  const lostLog = run("shadcn", "nova", "full", 12, "", "log");
+  assert.notEqual(lostLog.status, 0);
+  assert.doesNotMatch(lostLog.out, /reached-after/);
+  assert.doesNotMatch(failed.out, /reached-after/);
 });

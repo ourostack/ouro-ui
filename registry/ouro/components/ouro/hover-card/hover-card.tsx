@@ -251,7 +251,8 @@ export function HoverCard(props: HoverCardProps): JSX.Element {
                 className={cn(
                   floatingSurfaceClass,
                   floatingMotionClass,
-                  "w-ouro-72 max-w-(--available-width) p-4 text-sm leading-5",
+                  // Opens over the fast duration, as a tooltip does: people rest on links again and again.
+                  "w-ouro-72 max-w-(--available-width) p-4 text-sm leading-5 [--ouro-floating-duration:var(--ouro-duration-fast)]",
                   className,
                 )}
               >
