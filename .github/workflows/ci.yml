@@ -3755,10 +3755,8 @@ jobs:
           path: .tmp/lhci/
           if-no-files-found: ignore
   install-prep:
-    # Builds each variant's app once (scripts/install-test.sh with OURO_PREPARE_ONLY): the install,
-    # type check, build and every later add. Its shards restore that tree at the same path, in the
-    # same image as the same user, and run their share of the shipped tests against it, instead of
-    # each repeating the setup.
+    # A need on a matrix waits for its slowest app. Give each app its own job id so its checks can
+    # start as soon as it is ready. Share the actual steps, including the cache and artifact keys.
     needs: [plan, yield]
     # It runs on a push to main whose tree already passed as well, because only main saves the prepared app and
     # the merge queue's runs restore it: without that save the newest app stays the one before the last change to
@@ -3767,7 +3765,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     # In Playwright's image (see the note above jobs:).
-    container:
+    container: &install-container
       image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
       credentials:
         username: ${{ github.actor }}
@@ -3778,16 +3776,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [shadcn, ouro]
-        preset: [nova, vega]
-        exclude:
-          - variant: ouro
-            preset: vega
+        variant: [shadcn]
+        preset: [nova]
+    # Actions appends the matrix values to a static name. Keep the three templates distinct for skipped jobs too.
     name: install prep (${{ matrix.variant }}, ${{ matrix.preset }})
-    env:
+    env: &install-env
       OURO_PRESET: ${{ matrix.preset }}
       OURO_APP: /tmp/ouro-app
-    steps:
+    steps: &install-prep-steps
       # Its ouro variant reads the commit's registry.json by its sha, which a tarball lacks, so it has no last resort: its last try may fail as before (#1765).
       - id: checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -3980,6 +3976,34 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 1
+  install-prep-vega:
+    needs: [plan, yield]
+    if: ${{ !cancelled() && needs.plan.outputs.installs != 'skip' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    container: *install-container
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [shadcn]
+        preset: [vega]
+    name: install prep (${{ matrix.variant }}, vega)
+    env: *install-env
+    steps: *install-prep-steps
+  install-prep-ouro:
+    needs: [plan, yield]
+    if: ${{ !cancelled() && needs.plan.outputs.installs != 'skip' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    container: *install-container
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [ouro]
+        preset: [nova]
+    name: install prep (ouro, ${{ matrix.preset }})
+    env: *install-env
+    steps: *install-prep-steps
   install-shard:
     # Installs every item into a fresh Vite app with the pinned shadcn CLI and runs the app's type
     # check, build, the shipped Vitest tests and the shipped Playwright specs
@@ -3989,7 +4013,7 @@ jobs:
     # each runs its share of them (OURO_SHARD); on a reduced pull request, the selected components'
     # shipped tests, and none when it selected none (OURO_COMPONENTS). Each shard that passes
     # leaves a marker, which its variant's install check counts.
-    needs: [plan, install-prep]
+    needs: [plan, install-prep, install-prep-vega, install-prep-ouro]
     if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.plan.outputs.installs != 'skip' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -4158,43 +4182,22 @@ jobs:
           include-hidden-files: true
           if-no-files-found: ignore
   install-checks:
-    # The type check, the build and the install check of the prepared app with the shipped tests
-    # (OURO_CHECK_ONLY), run beside the shards instead of before them: the shards start as soon as
-    # the app is prepared, and this job's result is part of every variant's install check.
+    # Each check needs just its own app. Keep !cancelled() so a missing artifact still takes
+    # the in-place preparation path. Only shadcn/nova splits the Node-only Ouro AX tests.
     needs: [plan, install-prep]
     if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.plan.outputs.installs != 'skip' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    # In Playwright's image (see the note above jobs:).
-    container:
-      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
-      credentials:
-        username: ${{ github.actor }}
-        password: ${{ github.token }}
-      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
-      env:
-        OURO_SYSTEM_PACKAGES: image
+    container: *install-container
     strategy:
       fail-fast: false
       matrix:
-        variant: [shadcn, ouro]
-        preset: [nova, vega]
-        # The shadcn/nova variant's Node-only Ouro AX tests take about five minutes alone, and one of
-        # their files holds most of that, so two jobs run half each; ouro and shadcn/vega run once
-        # (Node-only AX tests do not read the CSS preset and already run in shadcn/nova).
+        variant: [shadcn]
+        preset: [nova]
         ax: [1, 2]
-        exclude:
-          - variant: ouro
-            preset: vega
-          - variant: ouro
-            ax: 2
-          - preset: vega
-            ax: 2
-    name: install checks (${{ matrix.variant }}, ${{ matrix.preset }}, ${{ matrix.ax }})
-    env:
-      OURO_PRESET: ${{ matrix.preset }}
-      OURO_APP: /tmp/ouro-app
-    steps:
+    name: install checks (shadcn, nova, ${{ matrix.ax }})
+    env: *install-env
+    steps: &install-check-steps
       # Its ouro variant reads the commit's registry.json by its sha, which a tarball lacks, so it has no last resort: its last try may fail as before (#1765).
       - id: checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -4274,12 +4277,42 @@ jobs:
           OURO_PREPARE_ONLY: ${{ steps.app2.outcome == 'failure' && '1' || '' }}
           OURO_AX_SHARD: ${{ matrix.variant == 'shadcn' && matrix.preset == 'nova' && format('{0}/2', matrix.ax) || '' }}
         run: scripts/install-test.sh "$VARIANT" "$OURO_APP" "$REF"
+  install-checks-vega:
+    needs: [plan, install-prep-vega]
+    if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.plan.outputs.installs != 'skip' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    container: *install-container
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [shadcn]
+        preset: [vega]
+        ax: [1]
+    name: install checks (shadcn, vega, ${{ matrix.ax }})
+    env: *install-env
+    steps: *install-check-steps
+  install-checks-ouro:
+    needs: [plan, install-prep-ouro]
+    if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.plan.outputs.installs != 'skip' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    container: *install-container
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [ouro]
+        preset: [nova]
+        ax: [1]
+    name: install checks (ouro, nova, ${{ matrix.ax }})
+    env: *install-env
+    steps: *install-check-steps
   install-gate:
     # A variant's install check: passes when each of its shards passed, as their markers show,
     # and every install shard of this attempt passed: a marker can be an earlier attempt's, after
     # "Re-run all jobs" (artifacts outlive an attempt), so the markers alone could pass a shard
     # that has just failed.
-    needs: [plan, install-shard, install-checks]
+    needs: [plan, install-shard, install-checks, install-checks-vega, install-checks-ouro]
     if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -4339,7 +4372,9 @@ jobs:
           VARIANT: ${{ matrix.variant }}
           PRESET: ${{ matrix.preset }}
           SHARDS: ${{ needs.install-shard.result }}
-          CHECKS: ${{ needs.install-checks.result }}
+          NOVA_CHECKS: ${{ needs.install-checks.result }}
+          VEGA_CHECKS: ${{ needs.install-checks-vega.result }}
+          OURO_CHECKS: ${{ needs.install-checks-ouro.result }}
           INSTALLS: ${{ needs.plan.outputs.installs }}
           RUN_SHARDS: ${{ matrix.preset != 'vega' || !((github.event_name == 'pull_request' || github.event_name == 'merge_group') && !startsWith(github.head_ref, 'release/')) }}
           SHARD_COUNT: ${{ needs.plan.outputs.full != 'false' && 10 || needs.plan.outputs.install_shard_count || 10 }}
@@ -4349,8 +4384,8 @@ jobs:
             exit 0
           fi
           failed=0
-          if [ "$CHECKS" != success ]; then
-            echo "::error::the type check, build or install check of the prepared app did not pass ($CHECKS): see the install checks job."
+          if [ "$NOVA_CHECKS" != success ] || [ "$VEGA_CHECKS" != success ] || [ "$OURO_CHECKS" != success ]; then
+            echo "::error::Prepared app checks did not pass (shadcn/nova: $NOVA_CHECKS, shadcn/vega: $VEGA_CHECKS, ouro/nova: $OURO_CHECKS). See the install checks jobs."
             failed=1
           fi
           if [ "$RUN_SHARDS" = false ]; then
@@ -4402,7 +4437,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           SHARDS: ${{ needs.install-shard.result }}
-          CHECKS: ${{ needs.install-checks.result }}
+          NOVA_CHECKS: ${{ needs.install-checks.result }}
+          VEGA_CHECKS: ${{ needs.install-checks-vega.result }}
+          OURO_CHECKS: ${{ needs.install-checks-ouro.result }}
           RUN_SHARDS: ${{ matrix.preset != 'vega' || !((github.event_name == 'pull_request' || github.event_name == 'merge_group') && !startsWith(github.head_ref, 'release/')) }}
         # judgeOwnRun treats a listed id with no failing instance of its own as a problem, not as
         # nothing to explain (ourostack/ouro-ui#3827's own "ci" job accepts the same for its own
@@ -4410,7 +4447,9 @@ jobs:
         run: |
           ids=()
           if [ "$RUN_SHARDS" != false ] && [ "$SHARDS" != success ]; then ids+=(install-shard); fi
-          if [ "$CHECKS" != success ]; then ids+=(install-checks); fi
+          if [ "$NOVA_CHECKS" != success ]; then ids+=(install-checks); fi
+          if [ "$VEGA_CHECKS" != success ]; then ids+=(install-checks-vega); fi
+          if [ "$OURO_CHECKS" != success ]; then ids+=(install-checks-ouro); fi
           node scripts/quarantine.mjs judge "$GITHUB_RUN_ID" "${ids[@]}"
       - name: Every shard passed, or was forgiven as quarantined
         if: always()

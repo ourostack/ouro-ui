@@ -11,7 +11,7 @@ import { assemble, releasedAt } from "./changes.mjs";
 import { relevance } from "./ci-relevance.mjs";
 import { manifestOf, readItems } from "./install-delta.mjs";
 import { KITS } from "./kit-pin.mjs";
-import { entryProblems, expiredWarning, failedPull, failedTests, hungTests, isExpired, judgeOwnRun, names, readJobLog, quarantineFile, record, retryPlan, staleWarning, stepBlock } from "./quarantine.mjs";
+import { entryProblems, expandInstallAliases, expiredWarning, failedPull, failedTests, hungTests, isExpired, judgeOwnRun, names, readJobLog, quarantineFile, record, retryPlan, staleWarning, stepBlock } from "./quarantine.mjs";
 import { scratchDir } from "./scratch.mjs";
 import { GH_REFUSED, sandboxEnv } from "./sandbox.mjs";
 import { scriptTestFiles } from "./script-tests.mjs";
@@ -23,6 +23,8 @@ import { treeFiles } from "./tree.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const dir = join(root, ".github/workflows");
+const installPreps = ["install-prep", "install-prep-ouro", "install-prep-vega"];
+const installChecks = ["install-checks", "install-checks-ouro", "install-checks-vega"];
 /**
  * ci.yml's checkouts as each would read without its stall guard (#1765): a first try with a one-minute limit and a
  * packet trace, the step that clears a stalled one, a second try, the step that clears that one, and a last try. They
@@ -88,7 +90,7 @@ const foldTarball = (text) => text.replace(/^ {6}- &checkout-tarball\n[\s\S]*?(?
 const unguarded = (text) => foldPnpm(foldNode(expandNodeAliases(foldTarball(text)))).replace(checkoutGuard, (_, condition, uses, withBlock, continues) => `      - ${`${condition}${continues}        uses: ${uses}\n`.slice(8)}${withBlock}`);
 const rawWorkflows = readdirSync(dir)
   .filter((file) => file.endsWith(".yml"))
-  .map((file) => ({ file, text: readFileSync(join(dir, file), "utf8") }));
+  .map((file) => ({ file, text: expandInstallAliases(readFileSync(join(dir, file), "utf8")) }));
 const workflows = rawWorkflows.map(({ file, text }) => ({ file, text: unguarded(text) }));
 // The repository's own composite actions, which the workflows use from their checkout.
 const actionsDir = join(root, ".github/actions");
@@ -174,10 +176,10 @@ test("a checkout that stalls three times is followed by the commit's tarball, in
     "e2e-shard",
     "fresh-main",
     "install",
-    "install-checks",
+    ...installChecks,
     "install-current",
     "install-github",
-    "install-prep",
+    ...installPreps,
     "latency-shard",
     "lighthouse",
     "mutation-plan",
@@ -580,7 +582,7 @@ test("CI's browser jobs run in the pinned Playwright image without a browser ins
   const tag = `v${devDependencies.playwright}-noble`;
   const jobs = ciJobs();
   const inImage = Object.entries(jobs).filter(([, job]) => /^ {4}container:/m.test(job)).map(([id]) => id);
-  assert.deepEqual(inImage.sort(), ["browser", "browser-fallback", "check-node", "check-node-merge", "conformance-shard", "design", "e2e-shard", "feel-gate", "install-checks", "install-current", "install-latest", "install-prep", "install-shard", "latency-shard", "mutation-shard", "quarantined-files", "scripts-browser", "subsets", "sweep-shard", "theme-install", "themes-shard", "visual"]);
+  assert.deepEqual(inImage.sort(), ["browser", "browser-fallback", "check-node", "check-node-merge", "conformance-shard", "design", "e2e-shard", "feel-gate", ...installChecks, "install-current", "install-latest", ...installPreps, "install-shard", "latency-shard", "mutation-shard", "quarantined-files", "scripts-browser", "subsets", "sweep-shard", "theme-install", "themes-shard", "visual"]);
   for (const id of inImage) {
     // The browsers and their system packages are in the image: nothing is installed from Ubuntu's mirror.
     // Its digest's tag names the version package.json pins; the runner's zstd lets actions/cache there
@@ -1881,7 +1883,7 @@ test("the release runs the public-registry tests with the script tests", () => {
 test("every ci.yml job that runs npm or npx resolves packages as published a day ago, as install-test.sh does", () => {
   const runsNpm = (job) => job.split("\n").some((line) => !/^\s*#/.test(line) && !/\becho\b/.test(line) && /(?:^|[\s;&|(])(?:npx|npm) /.test(line));
   const jobs = Object.entries(ciJobs()).filter(([, job]) => runsNpm(job));
-  assert.deepEqual(jobs.map(([id]) => id).sort(), ["install-prep", "lighthouse", "registry"]);
+  assert.deepEqual(jobs.map(([id]) => id).sort(), [...installPreps, "lighthouse", "registry"]);
   for (const [id, job] of jobs) assert.match(job, /^ {6}- [&*]npm-day-old$/m, id);
   assert.match(workflow("ci.yml"), /^ {10}echo "npm_config_before=\$\(date -u -d '1 day ago' \+%Y-%m-%dT%H:%M:%SZ\)" >> "\$GITHUB_ENV"\n {10}echo "OURO_NPM_BEFORE_FILE=\$RUNNER_TEMP\/npm-before" >> "\$GITHUB_ENV"\n {10}echo "\$GITHUB_WORKSPACE\/scripts\/npm-cutoff" >> "\$GITHUB_PATH"$/m);
   assert.match(readFileSync(join(root, "scripts/install-test.sh"), "utf8"), /^export npm_config_before="\$\{npm_config_before:-\$\(date -u -d '1 day ago' /m);
@@ -2079,7 +2081,7 @@ test("a push to main whose tree already passed runs only install-github", () => 
   // the coverage job. Nothing else reads it.
   const condition = (block) => block.match(/^ {4}if: (.+)$/m)?.[1];
   const skipping = Object.keys(jobs).filter((id) => [untested, queuedInstalls, browserRuns, quarantinedFilesRuns, mutationRuns, heavyRuns, designRuns, feelGateRuns, laneRuns, checkNodeRuns, themesRuns].includes(condition(jobs[id])));
-  assert.deepEqual(skipping.sort(), Object.keys(jobs).filter((id) => !["plan", "install-github", "install-latest", "install-prep", "browser-fallback", "fail-fast", "fresh-main", "tree-proof", "yield"].includes(id)).sort());
+  assert.deepEqual(skipping.sort(), Object.keys(jobs).filter((id) => !["plan", "install-github", "install-latest", ...installPreps, "browser-fallback", "fail-fast", "fresh-main", "tree-proof", "yield"].includes(id)).sort());
   assert.match(jobs["browser-fallback"], /^ {4}needs: \[plan, coverage\]$/m);
   assert.doesNotMatch(jobs["install-github"], /tested/);
   for (const id of skipping) assert.match(jobs[id], /^ {4}needs: \[plan[\],]/m, `${id} needs the plan`);
@@ -2152,7 +2154,13 @@ const matrixValues = (block, key) =>
 
 /** Every name a job's checks report: its name with each combination of its matrix, less the excluded ones. */
 function checkNames(block, id) {
-  const name = block.match(/^ {4}name: (.+)$/m)?.[1] ?? id;
+  let name = block.match(/^ {4}name: (.+)$/m)?.[1] ?? id;
+  // Actions appends the matrix tuple to a static name, even for a single combination (run 50513215327).
+  const matrix = block.match(/^ {6}matrix:\n((?: {8}.*\n)+)/m)?.[1];
+  if (matrix && !name.includes("${{")) {
+    const fields = [...matrix.matchAll(/^ {8}(\w+): /gm)].map(([, key]) => `\${{ matrix.${key} }}`);
+    name += ` (${fields.join(", ")})`;
+  }
   const keys = [...name.matchAll(/\$\{\{ matrix\.(\w+) \}\}/g)].map((match) => match[1]);
   let combinations = [{}];
   for (const key of keys) combinations = combinations.flatMap((combination) => (matrixValues(block, key) ?? []).map((value) => ({ ...combination, [key]: value })));
@@ -2217,7 +2225,7 @@ test("every required check is still a job that reports, under the name the rules
     const condition = block.match(/^ {4}if: (.+)$/m)?.[1];
     // browser-fallback is no required check: it runs only when the coverage job asks, and the ci check fails when it then did not pass.
     // browser is no required check either: the ci check holds it, and passes its skip only when the plan asked for it.
-    if (!["fail-fast", "install-github", "install-latest", "plan", "yield", "browser-fallback", "fresh-main", "tree-proof"].includes(id)) assert.ok(!condition || condition === (id === "install-prep" ? preppedInstalls : id === "install-shard" || id === "install-checks" || id === "install-upgrade" || id === "install-current" ? queuedInstalls : id === "browser" || id === "subsets" ? browserRuns : id === "quarantined-files" ? quarantinedFilesRuns : id === "design" || id === "site-build" ? designRuns : id === "check-node" || id === "check-node-merge" ? checkNodeRuns : id === "themes-shard" ? themesRuns : id === "feel-gate" ? feelGateRuns : id === "mutation-shard" ? mutationRuns : id === "sr-yield" || id === "screen-reader" ? laneRuns : [...heavyJobs.filter((job) => job !== "themes"), "latency-shard", "e2e-shard", "sweep-shard"].includes(id) ? heavyRuns : untested), `${id} has if: ${condition}`);
+    if (!["fail-fast", "install-github", "install-latest", "plan", "yield", "browser-fallback", "fresh-main", "tree-proof"].includes(id)) assert.ok(!condition || condition === (installPreps.includes(id) ? preppedInstalls : id === "install-shard" || installChecks.includes(id) || id === "install-upgrade" || id === "install-current" ? queuedInstalls : id === "browser" || id === "subsets" ? browserRuns : id === "quarantined-files" ? quarantinedFilesRuns : id === "design" || id === "site-build" ? designRuns : id === "check-node" || id === "check-node-merge" ? checkNodeRuns : id === "themes-shard" ? themesRuns : id === "feel-gate" ? feelGateRuns : id === "mutation-shard" ? mutationRuns : id === "sr-yield" || id === "screen-reader" ? laneRuns : [...heavyJobs.filter((job) => job !== "themes"), "latency-shard", "e2e-shard", "sweep-shard"].includes(id) ? heavyRuns : untested), `${id} has if: ${condition}`);
   }
   // The heavy tier: every check its jobs report is required. On a pull request that leaves them to
   // the merge queue, a job without a matrix reports skipped under its own name, which a required
@@ -2394,7 +2402,7 @@ test("a pull request's fan-out waits on the yield job, so a merge group starved 
   const jobs = ciJobs();
   assert.match(jobs.yield, /^ {4}if: \$\{\{ github\.event_name == 'pull_request' \}\}$/m);
   // The runs measured on 2026-12-06: a full run's ~250 jobs, nearly all in these.
-  for (const id of ["browser", "subsets", "quarantined-files", "site-build", "e2e-shard", "sweep-shard", "latency-shard", "themes-shard", "conformance-shard", "install-prep"]) {
+  for (const id of ["browser", "subsets", "quarantined-files", "site-build", "e2e-shard", "sweep-shard", "latency-shard", "themes-shard", "conformance-shard", ...installPreps]) {
     assert.match(jobs[id], /^ {4}needs: \[plan, yield\]$/m, `${id} waits on the yield job`);
     assert.match(jobs[id], /^ {4}if: \$\{\{ !cancelled\(\) && /m, `${id} runs when the yield job is skipped`);
   }
@@ -2851,7 +2859,8 @@ test("the install jobs' artifact downloads try once for a minute and then twice 
   assert.ok(gateStep("id: passed\\n {8}if: .*", 1, " {8}continue-on-error: true\\n"), "install-gate: the first download is bounded to a minute, through the newest-copy helper");
   assert.ok(gateStep("id: passed2\\n {8}if: steps\\.passed\\.outcome == 'failure'", 3, " {8}continue-on-error: true\\n"), "install-gate: a failed first download is tried again, bounded");
   assert.ok(gateStep("if: steps\\.passed2\\.outcome == 'failure'", 3, ""), "install-gate: a failed second download is tried a third time, without continue-on-error");
-  for (const [job, id] of [["install-shard", "app"], ["install-checks", "app"]]) {
+  for (const job of ["install-shard", ...installChecks]) {
+    const id = "app";
     const block = jobs[job];
     const first = block.match(new RegExp(`^ {6}- id: ${id}\\n(?: {8}if: .*\\n)? {8}uses: actions/download-artifact@[0-9a-f]{40} # v[\\d.]+\\n {8}timeout-minutes: 1\\n {8}continue-on-error: true\\n {8}with:\\n((?: {10}.*\\n)+)`, "m"));
     assert.ok(first, `${job}: the first download has id ${id}, a one-minute limit and continue-on-error`);
@@ -2872,6 +2881,48 @@ test("every job that gathers the run's artifacts by prefix reads them through th
     assert.match(jobs[job], /^ {4}permissions:\n(?: {6}.*\n)*? {6}actions: read/m, `${job} may read the run's artifacts`);
   }
   assert.match(jobs["ci-budget"].match(/sparse-checkout: \|\n(?: {12}.*\n)+/)[0], /scripts\/download-newest-artifacts\.mjs/, "ci-budget's sparse checkout holds the helper");
+});
+
+test("the budget rejects the extra matrix suffix Actions gave a static install prep name", async () => {
+  const { criticalPath, jobGraph } = await import("./ci-budget.mjs");
+  const graph = jobGraph(readFileSync(join(dir, "ci.yml"), "utf8"));
+  const prep = ciJobs()["install-prep"].replace(/^ {4}name: .+$/m, "    name: install prep (shadcn, nova)");
+  const [name] = checkNames(prep, "install-prep");
+  assert.equal(name, "install prep (shadcn, nova) (shadcn, nova)");
+  assert.deepEqual(criticalPath([{ name, conclusion: "success" }], graph).unmatched, [name]);
+});
+
+test("each install check waits only for its own prepared app, and the gate waits for all checks and shards", async () => {
+  const { criticalPath, jobGraph } = await import("./ci-budget.mjs");
+  const graph = jobGraph(readFileSync(join(dir, "ci.yml"), "utf8"));
+  const jobs = ciJobs();
+  const skipped = graph.filter(({ id }) => installPreps.includes(id) || installChecks.includes(id)).map(({ template }) => ({ name: template, conclusion: "skipped" }));
+  const path = criticalPath(skipped, graph);
+  assert.deepEqual(path.unmatched, []);
+  assert.equal(path.seconds, 0);
+  const owner = (name, app) => {
+    const matches = graph.filter((job) => job.pattern.test(name));
+    assert.equal(matches.length, 1, name);
+    const [job] = matches;
+    assert.ok(checkNames(jobs[job.id], job.id).includes(name), `${job.id} must report ${name}`);
+    // A skipped matrix reports its unexpanded name. It must still identify just one job.
+    assert.deepEqual(graph.filter((candidate) => candidate.template === job.template).map((candidate) => candidate.id), [job.id]);
+    const [variant, preset] = app.split(", ");
+    assert.deepEqual(matrixValues(jobs[job.id], "variant"), [variant]);
+    assert.deepEqual(matrixValues(jobs[job.id], "preset"), [preset]);
+    assert.ok(jobs[job.id].includes("name: install-app-${{ matrix.variant }}-${{ matrix.preset }}"), `${name} uses the matching artifact`);
+    return job;
+  };
+  for (const app of ["shadcn, nova", "shadcn, vega", "ouro, nova"]) {
+    const producer = owner(`install prep (${app})`, app);
+    assert.deepEqual(producer.needs, ["plan", "yield"]);
+    for (const ax of app === "shadcn, nova" ? [1, 2] : [1]) {
+      const check = owner(`install checks (${app}, ${ax})`, app);
+      assert.deepEqual(check.needs, ["plan", producer.id], `${app} AX ${ax}`);
+    }
+  }
+  assert.deepEqual(graph.find((job) => job.id === "install-shard").needs.sort(), ["plan", ...installPreps].sort());
+  assert.deepEqual(graph.find((job) => job.id === "install-gate").needs.sort(), ["plan", "install-shard", ...installChecks].sort());
 });
 
 test("an install shard runs its share of the shipped tests by measured time, or a reduced run's, and its variant's check counts every shard's marker", () => {
@@ -2901,7 +2952,6 @@ test("an install shard runs its share of the shipped tests by measured time, or 
   assert.match(scriptWithShow({ FULL: "false", COMPONENTS: "dialog,sheet", VARIANT: "ouro", REF: "abc" }).stdout, /^components=\[dialog,sheet\] ouro /m);
   // The variant's check: its marker for every shard.
   const gate = jobs["install-gate"];
-  assert.match(gate, /^ {4}needs: \[plan, install-shard, install-checks\]$/m);
   assert.match(gate, /^ {10}SHARD_COUNT: \${{ needs\.plan\.outputs\.full != 'false' && 10 \|\| needs\.plan\.outputs\.install_shard_count \|\| 10 }}$/m);
   assert.deepEqual(checkNames(gate, "install-gate"), ["install (shadcn, nova)", "install (shadcn, vega)", "install (ouro, nova)"]);
   assert.match(gate, /download-newest\.mjs" --flat "install-passed-\$VARIANT-\$PRESET-" "\$RUNNER_TEMP\/passed"/);
@@ -2910,7 +2960,7 @@ test("an install shard runs its share of the shipped tests by measured time, or 
   const markers = scratchDir("ouro-install-gate-");
   mkdirSync(join(markers, "passed"));
   for (let shard = 1; shard < count; shard++) writeFileSync(join(markers, `passed/install-passed-shadcn-vega-${shard}`), "");
-  const passed = { RUNNER_TEMP: markers, VARIANT: "shadcn", PRESET: "vega", SHARD_COUNT: String(count), SHARDS: "success", CHECKS: "success", RUN_SHARDS: "true" };
+  const passed = { RUNNER_TEMP: markers, VARIANT: "shadcn", PRESET: "vega", SHARD_COUNT: String(count), SHARDS: "success", NOVA_CHECKS: "success", VEGA_CHECKS: "success", OURO_CHECKS: "success", RUN_SHARDS: "true" };
   assert.match(gate, /^ {10}SHARDS: \$\{\{ needs\.install-shard\.result \}\}$/m);
   const missing = runStep(counting, passed);
   assert.equal(missing.status, 1);
@@ -2918,12 +2968,12 @@ test("an install shard runs its share of the shipped tests by measured time, or 
   writeFileSync(join(markers, `passed/install-passed-shadcn-vega-${count}`), "");
   assert.equal(runStep(counting, passed).status, 0);
   // On pull requests and merge_group (outside release/*), vega gates install-prep and install-checks without waiting on skipped vega shards.
-  const vegaChecksOnly = runStep(counting, { RUNNER_TEMP: markers, VARIANT: "shadcn", PRESET: "vega", SHARD_COUNT: String(count), SHARDS: "failure", CHECKS: "success", RUN_SHARDS: "false" });
+  const vegaChecksOnly = runStep(counting, { ...passed, SHARDS: "failure", RUN_SHARDS: "false" });
   assert.equal(vegaChecksOnly.status, 0);
   assert.match(vegaChecksOnly.stdout, /::notice::install \(shadcn, vega\) verified install-prep and install-checks/);
-  const vegaChecksFailed = runStep(counting, { RUNNER_TEMP: markers, VARIANT: "shadcn", PRESET: "vega", SHARD_COUNT: String(count), SHARDS: "success", CHECKS: "failure", RUN_SHARDS: "false" });
+  const vegaChecksFailed = runStep(counting, { ...passed, VEGA_CHECKS: "failure", RUN_SHARDS: "false" });
   assert.equal(vegaChecksFailed.status, 1);
-  assert.match(vegaChecksFailed.stdout, /^::error::the type check, build or install check of the prepared app did not pass \(failure\)/m);
+  assert.match(vegaChecksFailed.stdout, /^::error::.*shadcn\/vega: failure/m);
   // Every marker, but from an earlier attempt: this attempt's failed shard still fails the check.
   const rerun = runStep(counting, { ...passed, SHARDS: "failure" });
   assert.equal(rerun.status, 1);
@@ -2948,20 +2998,28 @@ test("an install shard runs its share of the shipped tests by measured time, or 
   // Only the id whose own result is not success is named: judgeOwnRun treats a listed id with no
   // failing instance of its own as a problem, not as nothing to explain.
   assert.match(judging, /if \[ "\$RUN_SHARDS" != false \] && \[ "\$SHARDS" != success \]; then ids\+=\(install-shard\); fi/);
-  assert.match(judging, /if \[ "\$CHECKS" != success \]; then ids\+=\(install-checks\); fi/);
   assert.match(judging, /node scripts\/quarantine\.mjs judge "\$GITHUB_RUN_ID" "\$\{ids\[@\]\}"$/m);
-  assert.match(runStep(judging, { SHARDS: "failure", CHECKS: "success", RUN_SHARDS: "true", GITHUB_RUN_ID: "5" }).calls, /CALL node scripts\/quarantine\.mjs judge 5 install-shard\n/);
-  assert.match(runStep(judging, { SHARDS: "failure", CHECKS: "failure", RUN_SHARDS: "true", GITHUB_RUN_ID: "5" }).calls, /CALL node scripts\/quarantine\.mjs judge 5 install-shard install-checks\n/);
-  assert.match(runStep(judging, { SHARDS: "failure", CHECKS: "failure", RUN_SHARDS: "false", GITHUB_RUN_ID: "5" }).calls, /CALL node scripts\/quarantine\.mjs judge 5 install-checks\n/);
-  assert.match(runStep(judging, { SHARDS: "success", CHECKS: "failure", RUN_SHARDS: "true", GITHUB_RUN_ID: "5" }).calls, /CALL node scripts\/quarantine\.mjs judge 5 install-checks\n/);
+  const judge = (env) => runStep(judging, { ...passed, GITHUB_RUN_ID: "5", ...env }).calls;
+  assert.match(judge({ SHARDS: "failure" }), /CALL node scripts\/quarantine\.mjs judge 5 install-shard\n/);
+  assert.match(judge({ SHARDS: "failure", NOVA_CHECKS: "failure" }), /CALL node scripts\/quarantine\.mjs judge 5 install-shard install-checks\n/);
+  assert.match(judge({ SHARDS: "failure", VEGA_CHECKS: "failure", OURO_CHECKS: "failure", RUN_SHARDS: "false" }), /CALL node scripts\/quarantine\.mjs judge 5 install-checks-vega install-checks-ouro\n/);
+  for (const [key, id] of [["NOVA_CHECKS", "install-checks"], ["VEGA_CHECKS", "install-checks-vega"], ["OURO_CHECKS", "install-checks-ouro"]]) {
+    for (const step of ["Every shard passed", "Quarantined failures alone are forgiven; anything else still fails"]) {
+      assert.ok(stepBlock(gate, step).includes(`${key}: \${{ needs.${id}.result }}`), `${step} reads ${id}`);
+    }
+    for (const result of ["failure", "skipped", "cancelled"]) {
+      assert.equal(runStep(counting, { ...passed, [key]: result }).status, 1);
+      assert.equal(judge({ [key]: result }), `CALL node scripts/quarantine.mjs judge 5 ${id}\n`);
+    }
+  }
   // shadcn/vega runs install-prep + single install-checks on PRs and merge_group (skipping duplicate Node-only AX shard 2 and 10 duplicate Vitest/Playwright shards),
   // while keeping full vega shards on release/*, main pushes, workflow_dispatch and scheduled-install.yml.
   assert.match(block, /preset: \$\{\{ fromJSON\(\(github\.event_name == 'pull_request' \|\| github\.event_name == 'merge_group'\) && !startsWith\(github\.head_ref, 'release\/'\) && '\["nova"\]' \|\| '\["nova","vega"\]'\) \}\}/);
-  assert.deepEqual(checkNames(jobs["install-checks"], "install-checks"), [
+  assert.deepEqual(installChecks.flatMap((id) => checkNames(jobs[id], id)).sort(), [
+    "install checks (ouro, nova, 1)",
     "install checks (shadcn, nova, 1)",
     "install checks (shadcn, nova, 2)",
     "install checks (shadcn, vega, 1)",
-    "install checks (ouro, nova, 1)",
   ]);
   assert.match(workflow("scheduled-install.yml"), /preset: vega/);
   assert.match(workflow("scheduled-install.yml"), /OURO_PRESET: \$\{\{ matrix\.preset \|\| 'nova' \}\}/);
@@ -2972,7 +3030,7 @@ test("an install shard runs its share of the shipped tests by measured time, or 
 });
 
 test("install-gate's judge forgives its own failing install-shard job when the quarantine already explains its test, the registry/ouro path mapped back from the installed app's src/ copy, matching the ci job's judge (ourostack/ouro-ui#3827)", () => {
-  const ciYml = workflow("ci.yml");
+  const ciYml = readFileSync(join(dir, "ci.yml"), "utf8");
   const job = (id, name, conclusion, extra = {}) => ({ id, name, conclusion, url: `https://github.com/o/r/actions/runs/5/job/${id}`, failedSteps: ["Install test"], log: calendarLog, ...extra });
   // The installed app's src/ copy maps back to the registry/ouro/ path in the quarantine.
   const shard = job(3, "install (shadcn, nova, 2/10)", "failure");
@@ -3002,6 +3060,12 @@ test("install-gate's judge forgives its own failing install-shard job when the q
   const both = judgeOwnRun({ run: runWith([shard, checks]), ids: ["install-shard", "install-checks"], entries: [calendarEntry] });
   assert.equal(both.explained, true, both.problems.join("; "));
   assert.equal(both.retried.length, 2);
+  for (const [id, name] of [["install-checks-vega", "shadcn, vega"], ["install-checks-ouro", "ouro, nova"]]) {
+    const check = { ...checks, name: `install checks (${name}, 1)` };
+    const result = judgeOwnRun({ run: runWith([check]), ids: [id], entries: [calendarEntry] });
+    assert.equal(result.explained, true, result.problems.join("; "));
+    assert.equal(judgeOwnRun({ run: runWith([{ ...check, failedSteps: ["Restore the prepared app"] }]), ids: [id], entries: [calendarEntry] }).explained, false);
+  }
 
   // A real, unquarantined failure beside the quarantined one still fails the judge, so
   // install-gate still reports red: no silent forgiveness of anything new.
@@ -5547,10 +5611,11 @@ test("when every download of the prepared app fails, the install shard builds th
   assert.match(shard, /OURO_REUSE_APP: \$\{\{ steps\.app2\.outcome != 'failure' && '1' \|\| '' \}\}/);
   assert.match(shard, /timeout-minutes: \$\{\{ steps\.app2\.outcome == 'failure' && 20 \|\| 12 \}\}/);
   assert.match(readFileSync(join(root, ".github/workflows/ci.yml"), "utf8"), /workflow_dispatch:\n {4}inputs:\n {6}fail_prepared_app_download:\n {8}description: .*\n {8}type: boolean\n {8}default: false/);
-  for (const job of ["install-shard", "install-checks"]) assert.equal(jobs[job].split("inputs.fail_prepared_app_download && '-forced-missing'").length - 1, 2, `${job}: both tries ask for a missing artifact when the dispatch input forces a failure`);
-  const checks = jobs["install-checks"];
-  assert.match(checks, /OURO_CHECK_ONLY: \$\{\{ steps\.app2\.outcome != 'failure' && '1' \|\| '' \}\}/);
-  assert.match(checks, /OURO_PREPARE_ONLY: \$\{\{ steps\.app2\.outcome == 'failure' && '1' \|\| '' \}\}/);
+  for (const job of ["install-shard", ...installChecks]) assert.equal(jobs[job].split("inputs.fail_prepared_app_download && '-forced-missing'").length - 1, 2, `${job}: both tries ask for a missing artifact when the dispatch input forces a failure`);
+  for (const job of installChecks) {
+    assert.match(jobs[job], /OURO_CHECK_ONLY: \$\{\{ steps\.app2\.outcome != 'failure' && '1' \|\| '' \}\}/);
+    assert.match(jobs[job], /OURO_PREPARE_ONLY: \$\{\{ steps\.app2\.outcome == 'failure' && '1' \|\| '' \}\}/);
+  }
 });
 
 test("Ouro check's Node tests skip at the job when the plan says nothing reaches them, and the ci check passes that skip only then", () => {
