@@ -180,6 +180,20 @@ describe("Composer rich editor keystrokes", () => {
     expect(await caretIn(text)).toBeGreaterThan(0);
   });
 
+  it("runs the Markdown shortcuts' own update after a character that can start one, and not after a plain letter", async () => {
+    const { editor } = await render(markdown({ defaultValue: "" }));
+    editor.focus();
+    await act(async () => {});
+    const update = vi.spyOn(proto, "update");
+    await userEvent.keyboard("a");
+    const plain = update.mock.calls.length;
+    update.mockClear();
+    await userEvent.keyboard("*");
+    const marker = update.mock.calls.length;
+    expect(plain).toBe(0);
+    expect(marker).toBeGreaterThan(0);
+  });
+
   it("strips zero-width characters from plain words", async () => {
     const { editor } = await render(markdown({ defaultValue: "one\u200btwo" }));
     expect(editor.value).toBe("onetwo");

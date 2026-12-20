@@ -4,6 +4,7 @@ import { Autocomplete } from "@base-ui/react/autocomplete";
 import { cloneElement, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, startTransition, type JSX, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactElement, type ReactNode, type Ref } from "react";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
+import { centerInput } from "@/registry/ouro/lib/ouro/input-center";
 import { floatingHint } from "@/registry/ouro/lib/ouro/floating";
 import { lastInput } from "@/registry/ouro/lib/ouro/last-input";
 import { holdPageAtPress } from "@/registry/ouro/lib/ouro/page-scroll-hold";
@@ -33,6 +34,7 @@ import {
 } from "@/registry/ouro/components/ouro/dialog/dialog-parts";
 import {
   bindCommandSearchFocus,
+  canSkipOverflowFit,
   commandCloseClass,
   commandEmptyClass,
   commandEmptyRoomClass,
@@ -51,10 +53,13 @@ import {
   commandSheetSearchClass,
   fairShare,
   guardInputScrollMetrics,
+  editsOnlyText,
   guardUnscrolledListMetrics,
   matchesQuery,
   queryMatch,
   queryRanges,
+  shouldSkipSelfCutFit,
+  type SelfCutState,
   type TextRange,
 } from "@/registry/ouro/components/ouro/command/command-styles";
 
@@ -587,6 +592,16 @@ export function Command(props: CommandProps): JSX.Element {
     };
   }, [searching, loadingDelay]);
   const loading = searching && (loadingDelay <= 0 || late);
+  // The list keeps its busy mark and held height for a moment after results land, so keys typed in a run that each search again
+  // do not set and clear them on every key: the style and attribute writes that cost the page a style pass per key.
+  const [trailing, setTrailing] = useState(false);
+  if (searching && !trailing) setTrailing(true);
+  useEffect(() => {
+    if (searching || !trailing) return;
+    const timer = setTimeout(() => setTrailing(false), LIST_RELEASE_MS);
+    return () => clearTimeout(timer);
+  }, [searching, trailing]);
+  const listBusy = searching || trailing;
 
   checkOpenMode("Command", "command palette", trigger !== undefined, open, onOpenChange);
   if (items === undefined) {
@@ -683,6 +698,7 @@ export function Command(props: CommandProps): JSX.Element {
   const setSearchInputRef = useCallback(
     (el: HTMLInputElement | null) => {
       searchInputRef.current = el;
+      centerInput(el);
       return guardInputScrollMetrics(el!, suppressInputMetrics);
     },
     // Stryker disable next-line ArrayDeclaration: the callback reads only refs and module functions, so re-creating it each render binds the same way.
@@ -825,9 +841,13 @@ export function Command(props: CommandProps): JSX.Element {
   }, [isOpenNow, sheet]);
   // Kept mounted and closed, the palette's hundred or so components mount in a transition, so React slices that render
   // instead of drawing it in one task as the page loads. Opening it first mounts it in that task, as when it is not kept.
-  const [kept, setKept] = useState(false);
+  // One that mounts open, or opens before that transition commits, stays mounted in its own sync state so closing plays its exit.
+  const [deferred, setDeferred] = useState(false);
+  const [opened, setOpened] = useState(isOpenNow);
+  if (isOpenNow && !opened) setOpened(true);
   // Stryker disable next-line ArrayDeclaration: a list that changes never would still run this once.
-  useEffect(() => startTransition(() => setKept(true)), []);
+  useEffect(() => startTransition(() => setDeferred(true)), []);
+  const kept = deferred || opened;
   const emptyOnceClosed = (next: boolean) => {
     if (next || !keepMounted) return;
     // Stryker disable next-line ConditionalExpression,OptionalChaining: clearing a width that is already empty writes nothing new.
@@ -841,6 +861,8 @@ export function Command(props: CommandProps): JSX.Element {
   // one, or, when it has gone, on the row now at its position rather than the first command.
   // Stryker disable next-line ObjectLiteral,StringLiteral: before any highlight, every start moves it to the first command, where autoHighlight puts it anyway.
   const held = useRef<{ value: string; query: string; index: number }>({ value: "", query: "", index: 0 });
+  // The element that scrolls the results: set while the list is mounted, which it is whenever the search input can change.
+  const listNodeRef = useRef<HTMLElement | null>(null);
 
   const run = (item: CommandItem) => {
     keepFocus.current = item.restoreFocus === false || (item.navigates === true && item.restoreFocus !== true);
@@ -932,6 +954,8 @@ export function Command(props: CommandProps): JSX.Element {
       items={ranked}
       inline
       open
+      // Every row is given its flat index (`offset + itemIndex`), so Base UI need not sort them by DOM order or walk the list's ancestors for a scroll container on each key.
+      virtualized
       // undefined (not false) when recents show: Base UI's own default is false, so this is the same behavior,
       // but it leaves no boolean literal for a mutation test to flip, since false and true render the same DOM
       // while the query is "" (Base UI only auto-highlights once there is a query to match).
@@ -947,6 +971,8 @@ export function Command(props: CommandProps): JSX.Element {
         held.current = { value: item ? valueOf(item) : "", query, index: item ? index : 0 };
       }}
       onValueChange={(next: string) => {
+        // A new search starts at the top. The offset is set, never read: a read would measure layout on every key, and a scroll event arrives a frame late.
+        listNodeRef.current!.scrollTop = 0;
         suppressListMetrics.current = true;
         queueMicrotask(() => {
           suppressListMetrics.current = false;
@@ -980,7 +1006,14 @@ export function Command(props: CommandProps): JSX.Element {
           className={inSheet ? commandSheetSearchClass : commandSearchClass}
         >
           <SearchIcon />
-          <Autocomplete.Input ref={setSearchInputRef} aria-label={searchLabel} placeholder={placeholder} data-ouro-control="command" data-ouro-part="input" className={commandInputClass} />
+          <Autocomplete.Input ref={setSearchInputRef} aria-label={searchLabel} placeholder={placeholder} data-ouro-control="command" data-ouro-part="input" className={commandInputClass}
+            style={{ caretColor: "var(--primary)" }}
+            onKeyDown={(event) => {
+              // A letter, Backspace or Delete only edits the text, and onChange carries it; Base UI's key handlers would read layout before finding that out.
+              // A chord, or a key pressed while an input method composes, still goes to Base UI.
+              if (editsOnlyText({ key: event.key, ctrlKey: event.ctrlKey, metaKey: event.metaKey, altKey: event.altKey, isComposing: event.nativeEvent.isComposing })) event.preventBaseUIHandler();
+            }}
+          />
           {loading && <SearchingLabel label={loadingLabel} />}
 
           <span data-ouro-command-status="" role="status" aria-live="polite" className="sr-only">
@@ -1044,7 +1077,7 @@ export function Command(props: CommandProps): JSX.Element {
         )}
         <div
           data-ouro-command-list=""
-          aria-busy={searching || undefined}
+          aria-busy={listBusy || undefined}
           onPointerMove={(event) => {
             // Stryker disable next-line ConditionalExpression,LogicalOperator: focusing the search while it already has focus changes nothing, and the touch case is the next test.
             if (chipActive && event.pointerType !== "touch") searchInputRef.current!.focus();
@@ -1063,7 +1096,8 @@ export function Command(props: CommandProps): JSX.Element {
           <CommandList
             className={inSheet ? "outline-none" : commandListboxClass}
             snap={!inSheet}
-            holding={searching}
+            holding={listBusy}
+            listNodeRef={listNodeRef}
             suppressMetricsRef={suppressListMetrics}
           >
             {(group: Group, index: number, offset: number) => (
@@ -1334,13 +1368,69 @@ function KeepHighlight({
 function ResultCount({ query, loading, label }: { query: string; loading: boolean; label: (count: number) => string }): JSX.Element {
   const filtered = Autocomplete.useFilteredItems() as readonly Group[];
   // Rows shown whatever the search is are no results of it.
-  const count = filtered.reduce((sum, group) => sum + group.items.filter((item) => item.alwaysShown !== true).length, 0);
+  let count = 0;
+  for (let i = 0; i < filtered.length; i++) {
+    const items = filtered[i]!.items;
+    for (let j = 0; j < items.length; j++) if (items[j]!.alwaysShown !== true) count++;
+  }
   const [said, setSaid] = useState("");
+  // Stryker disable next-line ObjectLiteral: the layout effect below replaces this before any timer reads it.
+  const latest = useRef({ count, label });
+  useLayoutEffect(() => {
+    latest.current = { count, label };
+  });
+  // One timer for the whole run of changes: a change moves the due time, and a timer that wakes early arms itself again once for what is
+  // left. The left time is read from the performance clock when `Date.now()` has not moved since the timer was armed, as a fixed clock does not.
+  // Stryker disable next-line ObjectLiteral: the search starts empty, so the effect's first run resets `timer` to null before anything reads it.
+  const debounce = useRef<{ timer: ReturnType<typeof setTimeout> | null; dueAt: number; armedAt: number; bumped: boolean; bumpedPerf: number }>({
+    timer: null,
+    dueAt: 0,
+    armedAt: 0,
+    // Stryker disable next-line BooleanLiteral: the effect sets `bumped` before it arms the timer, so this starting value is never read.
+    bumped: false,
+    bumpedPerf: 0,
+  });
   useEffect(() => {
-    if (loading || query === "") return undefined;
-    const timer = setTimeout(() => setSaid(count > 0 ? label(count) : ""), 400);
-    return () => clearTimeout(timer);
+    const state = debounce.current;
+    if (loading || query === "") {
+      // Stryker disable next-line ConditionalExpression: clearing a null timer is a no-op.
+      if (state.timer !== null) clearTimeout(state.timer);
+      state.timer = null;
+      return;
+    }
+    state.dueAt = Date.now() + 400;
+    state.bumped = true;
+    state.bumpedPerf = performance.now();
+    if (state.timer !== null) return;
+    const arm = (delay: number) => {
+      state.armedAt = Date.now();
+      state.timer = setTimeout(fire, delay);
+    };
+    const fire = () => {
+      if (state.bumped) {
+        const now = Date.now();
+        const left = now > state.armedAt ? state.dueAt - now : Math.max(0, 400 - (performance.now() - state.bumpedPerf));
+        if (left > 0) {
+          state.bumped = false;
+          arm(left);
+          return;
+        }
+      }
+      state.timer = null;
+      // Stryker disable next-line BooleanLiteral: the next change sets `bumped` before it arms the timer, so what is left here is never read.
+      state.bumped = false;
+      const { count: latestCount, label: latestLabel } = latest.current;
+      setSaid(latestCount > 0 ? latestLabel(latestCount) : "");
+    };
+    arm(400);
   }, [loading, query, count, label]);
+  useEffect(() => () => {
+    // Stryker disable next-line ConditionalExpression: clearing a null timer is a no-op.
+    if (debounce.current.timer !== null) clearTimeout(debounce.current.timer);
+    debounce.current.timer = null;
+  },
+  // Stryker disable next-line ArrayDeclaration: a constant dependency runs the cleanup on unmount only, as an empty list does.
+  []);
   return (
     <span data-ouro-command-results="" role="status" aria-live="polite" className="sr-only">
       {said}
@@ -1368,8 +1458,17 @@ function SearchingLabel({ label }: { label: string }): JSX.Element | null {
  * @claim "The empty state among rows" registry/ouro/components/ouro/command/command.test.tsx verify:testExists(registry/ouro/components/ouro/command/command.test.tsx::Command rows shown whatever the search > shows a row marked alwaysShown whatever the search, after the matches, and the empty state above it, said politely once, when only such rows match)
  */
 function NoMatchNote({ query, children }: { query: string; children: ReactNode }): JSX.Element {
-  const rows = (Autocomplete.useFilteredItems() as readonly Group[]).flatMap((group) => group.items);
-  const only = query !== "" && rows.length > 0 && rows.every((item) => item.alwaysShown === true);
+  const groups = Autocomplete.useFilteredItems() as readonly Group[];
+  let any = false;
+  let others = false;
+  for (let i = 0; i < groups.length && !others; i++) {
+    const items = groups[i]!.items;
+    for (let j = 0; j < items.length && !others; j++) {
+      any = true;
+      others = items[j]!.alwaysShown !== true;
+    }
+  }
+  const only = query !== "" && any && !others;
   return (
     // Shown (zero height while empty) rather than display: none, so the region is in the accessibility tree before its note comes.
     <div data-ouro-command-no-match="" role="status" aria-live="polite" aria-atomic="true">
@@ -1384,18 +1483,48 @@ function CommandEmpty({ hidden, children }: { hidden: boolean; children: ReactNo
   return <Autocomplete.Empty className={none ? `${commandEmptyRoomClass} flex-1` : commandEmptyRoomClass}>{hidden ? null : children}</Autocomplete.Empty>;
 }
 
+/** How long the list keeps its busy mark and held height after results land, in milliseconds: longer than the gap between fast keys. */
+const LIST_RELEASE_MS = 300;
+
 /**
  * The list of results, hidden while nothing matches: an empty listbox says nothing, and the
  * empty state beside it says why.
  */
-function CommandList({ children, className, holding, snap, suppressMetricsRef }: { children: (group: Group, index: number, offset: number) => ReactNode; className: string; holding: boolean; snap: boolean; suppressMetricsRef: { readonly current: boolean } }): JSX.Element {
+function CommandList({
+  children,
+  className,
+  holding,
+  snap,
+  listNodeRef,
+  suppressMetricsRef,
+}: {
+  children: (group: Group, index: number, offset: number) => ReactNode;
+  className: string;
+  holding: boolean;
+  snap: boolean;
+  listNodeRef: { current: HTMLElement | null };
+  suppressMetricsRef: { readonly current: boolean };
+}): JSX.Element {
   const filtered = Autocomplete.useFilteredItems() as readonly Group[];
   const empty = filtered.length === 0;
   const list = useRef<HTMLDivElement>(null);
   const observer = useRef<ResizeObserver | null>(null);
   const settled = useRef(0);
-  // Stryker disable next-line ArrayDeclaration: the ref object is stable, so its dependency list never changes either way.
-  useLayoutEffect(() => guardUnscrolledListMetrics(list.current!, suppressMetricsRef), [suppressMetricsRef]);
+  const selfCut = useRef<SelfCutState | null>(null);
+  useLayoutEffect(
+    () => {
+      const node = list.current!;
+      // The list scrolls itself in the dialog; in the phone sheet the sheet's body scrolls it.
+      listNodeRef.current = node.closest<HTMLElement>("[data-ouro-sheet-content]") ?? node;
+      const stopMetrics = guardUnscrolledListMetrics(node, suppressMetricsRef);
+      return () => {
+        stopMetrics();
+        listNodeRef.current = null;
+      };
+    },
+    // Stryker disable next-line ArrayDeclaration: equivalent; both dependencies are refs from the Command root (useRef at its list-node and suppress-metrics declarations), the same objects for its life, so any constant list runs this effect once.
+    [listNodeRef, suppressMetricsRef],
+  );
   // The list ends on a whole row, never through one or on a heading without its first row: its height is cut to the last bottom edge that fits. It is
   // measured in a ResizeObserver's callback, once the browser has laid the list out, so a key that changes the rows reads
   // no layout of its own: the room is the box around the list less what else that box holds, never the list's own height
@@ -1406,9 +1535,18 @@ function CommandList({ children, className, holding, snap, suppressMetricsRef }:
       // Stryker disable next-line all: pixel geometry or a guard around it; command.rows.test.tsx checks the cut flush with the last whole edge, and its growing back.
       if (!snap || !node) return;
       const box = node.parentElement!;
-      const fit = () => {
+      const fit = (entries?: readonly ResizeObserverEntry[]) => {
+        const boxEntry = entries?.find((entry) => entry.target === box);
+        const boxWidth = boxEntry?.borderBoxSize[0]!.inlineSize;
+        const boxContentH = boxEntry?.contentBoxSize[0]!.blockSize;
+        // Writing the cut to an auto-height box resizes the box, and the observer reports that at once: with nothing else changed, that report fits the same room again.
+        if (shouldSkipSelfCutFit(boxEntry !== undefined, selfCut.current, node.style.maxHeight, innerHeight, boxWidth)) {
+          selfCut.current = null;
+          return;
+        }
+        selfCut.current = null;
         // Stryker disable next-line ConditionalExpression,LogicalOperator,BlockStatement: a hidden or collapsed list only resets the height seeded for the next transition; command.rows.test.tsx checks the cut it draws once shown.
-        if (node.hidden || box.clientHeight === 0) {
+        if (node.hidden || (boxContentH ?? box.clientHeight) === 0) {
           settled.current = 0;
           return;
         }
@@ -1423,9 +1561,25 @@ function CommandList({ children, className, holding, snap, suppressMetricsRef }:
         // Stryker disable next-line all: pixel geometry; command.rows.test.tsx checks an auto-height box keeps its room, under either box sizing.
         const tallest = boxStyle.boxSizing === "border-box" ? max - parseFloat(boxStyle.borderTopWidth) - parseFloat(boxStyle.borderBottomWidth) : max + padding;
         // Stryker disable next-line all: pixel geometry; command.rows.test.tsx checks an auto-height box keeps its room.
-        let room = (Number.isFinite(max) ? Math.max(box.clientHeight, tallest) : box.clientHeight) - padding;
+        const boxClientH = boxContentH === undefined ? box.clientHeight : boxContentH + padding;
+        let room = (Number.isFinite(max) ? Math.max(boxClientH, tallest) : boxClientH) - padding;
+        let hasSibling = false;
         // Stryker disable next-line all: pixel geometry or a guard around it; command.rows.test.tsx checks the cut flush with the last whole edge, and its growing back.
-        for (const other of box.children) if (other !== node) room -= (other as HTMLElement).offsetHeight;
+        for (const other of box.children) {
+          if (other === node) continue;
+          room -= (other as HTMLElement).offsetHeight;
+          if (other.childNodes.length > 0) hasSibling = true;
+        }
+        const resolvedBoxWidth = boxWidth ?? box.clientWidth;
+        // A list that fits whole with room to spare needs no cut, and reading its height would lay the page out again.
+        if (!node.style.maxHeight) {
+          const nodeStyle = getComputedStyle(node);
+          const nodeMax = nodeStyle.maxHeight.endsWith("px") ? parseFloat(nodeStyle.maxHeight) : Infinity;
+          if (canSkipOverflowFit(boxContentH, "", room, nodeMax, hasSibling)) {
+            settled.current = Math.round(boxContentH!);
+            return;
+          }
+        }
         const nodeHeight = node.offsetHeight;
         const scrollHeight = node.scrollHeight;
         let best = 0;
@@ -1452,25 +1606,48 @@ function CommandList({ children, className, holding, snap, suppressMetricsRef }:
         const cut = cutPx > 0 ? `${cutPx}px` : "";
         const prevCut = node.style.maxHeight;
         // Stryker disable next-line ConditionalExpression: the write is the same either way; skipping it only spares the observer a report.
-        if (prevCut !== cut) node.style.maxHeight = cut;
+        if (prevCut !== cut) {
+          node.style.maxHeight = cut;
+          selfCut.current = { cut, winH: innerHeight, boxWidth: resolvedBoxWidth };
+        }
         // Avoid forcing a synchronous read-after-write layout after changing maxHeight: compute settled height from pre-write geometry.
         // Stryker disable next-line ConditionalExpression,MethodExpression: this only seeds the height held through the next transition; command.rows.test.tsx checks the cut itself.
         settled.current = cutPx > 0 ? Math.min(scrollHeight, cutPx) : prevCut ? scrollHeight : nodeHeight;
       };
-      const watch = new ResizeObserver(fit);
+      // A window resize is fitted once the page has laid out, in a one-shot observer on the box, rather than inside the listener where the reads lay the page out early. The watch observer's own delivery in that frame fits already, so it cancels the one-shot.
+      let afterLayout: ResizeObserver | undefined;
+      const watch = new ResizeObserver((entries) => {
+        afterLayout?.disconnect();
+        afterLayout = undefined;
+        fit(entries);
+      });
       observer.current = watch;
       // Stryker disable next-line all: listener wiring and the cleanup that undoes it; command.rows.test.tsx checks the cut follows the window.
       watch.observe(box);
+      const onResize = () => {
+        selfCut.current = null;
+        if (typeof ResizeObserver === "undefined") return fit();
+        if (afterLayout) return;
+        const once: ResizeObserver = new ResizeObserver((entries) => {
+          // Stryker disable next-line CallExpression: the box's next resize also reaches the watch observer, whose fit is the same one, so an observer left connected repeats it without a visible change.
+          once.disconnect();
+          afterLayout = undefined;
+          fit(entries);
+        });
+        afterLayout = once;
+        once.observe(box);
+      };
       // The palette's own size is held by this list's cut, so a taller window has to be heard on its own.
       // Stryker disable next-line all: listener wiring and the cleanup that undoes it; command.rows.test.tsx checks the cut follows the window.
-      window.addEventListener("resize", fit);
+      window.addEventListener("resize", onResize);
       // Stryker disable next-line all: listener wiring and the cleanup that undoes it; command.rows.test.tsx checks the cut follows the window.
       return () => {
         observer.current = null;
         // Stryker disable next-line CallExpression: the box leaves the page with the palette and never resizes again, so an observer left connected calls nothing; disconnecting lets it go sooner.
         watch.disconnect();
+        afterLayout?.disconnect();
         // Stryker disable next-line all: listener wiring and the cleanup that undoes it; command.rows.test.tsx checks the cut follows the window.
-        window.removeEventListener("resize", fit);
+        window.removeEventListener("resize", onResize);
       };
     },
     // Stryker disable next-line ArrayDeclaration: snap is fixed for a list's life (the dialog and the phone sheet each mount their own list), so [snap] and [] run the same.
@@ -1502,6 +1679,7 @@ function CommandList({ children, className, holding, snap, suppressMetricsRef }:
     const last = fitted.current;
     fitted.current = { shown, loading };
     if (last && last.loading === loading && last.shown.length === shown.length && last.shown.every((item, at) => item === shown[at])) return;
+    selfCut.current = null;
     const node = list.current!;
     // Stryker disable next-line ConditionalExpression,BooleanLiteral: an empty list with no cut to clear has nothing to fit, so watching it anyway changes no layout.
     if (empty && !node.style.maxHeight) return;

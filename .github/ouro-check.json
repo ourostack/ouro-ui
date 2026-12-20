@@ -36,9 +36,6 @@
     "/docs/avatar/": {
       "corners-nest": "A rule new on this site (#4077): this page's corner reports without failing while the component's corner is fixed."
     },
-    "/docs/build-chip/": {
-      "accessible-name": "BuildChip's trigger shows the running branch and short commit hash (a1b2c3d) until #5444 decides how BuildChip keeps machine ids out of its accessible name."
-    },
     "/docs/combobox/": {
       "corners-nest": "A rule new on this site (#4077): this page's corner reports without failing while the component's corner is fixed."
     },

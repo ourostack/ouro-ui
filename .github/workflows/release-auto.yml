@@ -9,7 +9,8 @@ name: Release auto
 # (screen-reader-revert.yml). If several commits land while a release runs, the release that follows takes the
 # commit whose runs finished last, which is the newest to finish. A failed release starts nothing by
 # itself: the next push's green runs do, once the cause is fixed. It adds no gate and relaxes none.
-# A commit that only points the docs at a release (docs-pin.yml, scripts/pin-only.mjs) starts nothing.
+# A commit that only points the docs at a release (docs-pin.yml, scripts/pin-only.mjs) starts nothing, unless it carries
+# a release that main's moving on superseded (scripts/release-handoff.mjs, #6855).
 on:
   workflow_run:
     workflows: [CI]
@@ -96,10 +97,26 @@ jobs:
           # The docs pin (docs-pin.yml) changes what nobody ships: its commit and its parent are read here, the parent fetched when the checkout lacks it.
           git cat-file -e "$sha^" 2>/dev/null || retry_fetch -q --depth=2 origin "$sha" || true
           if why=$(node scripts/pin-only.mjs "$sha^" "$sha" 2>&1); then
-            echo "::notice::$sha only points the docs at a release; nothing to release."
-            exit 0
+            # A docs pin starts nothing, unless the newest Release run stopped because main moved past its commit and handed
+            # off (its handoff job): the change it was releasing waited behind it, and the pin carries it, checked as any
+            # other commit (scripts/release-handoff.mjs, #6855). A read that fails stops here.
+            set +e
+            handoff=$(node scripts/release-handoff.mjs "$sha")
+            carries=$?
+            set -e
+            if [ "$carries" -eq 1 ]; then
+              echo "::notice::$sha only points the docs at a release; nothing to release."
+              exit 0
+            fi
+            [ "$carries" -eq 0 ] || { echo "::error::Could not tell whether $sha carries a superseded release: $handoff"; exit 1; }
+            echo "$sha only points the docs at a release, but carries what Release run $handoff was releasing when main moved past it, so it releases with the pin."
+            # That run, and only it, no longer counts as a release in progress: its handoff has passed, and it may still be
+            # finishing its other jobs.
+            [[ "$handoff" =~ ^[0-9]+$ ]] || { echo "::error::scripts/release-handoff.mjs named no run: $handoff"; exit 1; }
+            carried=$handoff
+          else
+            echo "$sha is not only a docs pin, so it releases: $why"
           fi
-          echo "$sha is not only a docs pin, so it releases: $why"
           ci=$(gh run list --workflow ci.yml --commit "$sha" --event push --json status,conclusion --jq '[.[] | select(.status == "completed" and .conclusion != "cancelled")] | length')
           [ "$ci" -gt 0 ] || { wait_for "CI has not finished on $sha yet; its end starts this again."; exit 0; }
           # The workflow files Release pushes with the release commit must already be main's tip's: GitHub refuses a push by
@@ -111,7 +128,7 @@ jobs:
             exit 0
           fi
           for status in queued in_progress; do
-            running=$(gh run list --workflow release.yml --status "$status" --json databaseId --jq "[.[] | select(.databaseId != ${AFTER:-0})] | length")
+            running=$(gh run list --workflow release.yml --status "$status" --json databaseId --jq "[.[] | select(.databaseId != ${AFTER:-0} and .databaseId != ${carried:-0})] | length")
             [ "$running" -eq 0 ] || { wait_for "Release is $status; the release that follows starts this again."; exit 0; }
           done
           latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
