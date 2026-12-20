@@ -561,7 +561,7 @@ export function Command(props: CommandProps): JSX.Element {
     showTitle,
     items,
     searchLabel: givenSearchLabel,
-    searchDivider = "always",
+    searchDivider,
     placeholder = givenSearchLabel === undefined ? "Type a command or search…" : `${givenSearchLabel}…`,
     emptyLabel = "No results",
     empty,
