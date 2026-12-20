@@ -253,8 +253,8 @@
   },
   "ourostack/ouroboros": {
     "components/ouro/": {
-      "commit": "cb5ef640947dd0ab408a780dfcdaba89ae7b3a79",
-      "at": "2026-12-20T17:23:46.233Z",
+      "commit": "8fb9161b7a861e7e488e17c1b1cb0a5481f913c7",
+      "at": "2026-12-20T18:23:28.522Z",
       "total": 4,
       "paths": [
         "deploy/eval/u/build/kit-config.mjs",
@@ -263,43 +263,25 @@
         "deploy/eval/u/results/ouro-rewrite.json"
       ]
     },
-    "defineCommand": {
-      "commit": "cb5ef640947dd0ab408a780dfcdaba89ae7b3a79",
-      "at": "2026-12-20T17:28:36.252Z",
-      "total": 12,
+    "\"ouro-ui-core\"": {
+      "commit": "8fb9161b7a861e7e488e17c1b1cb0a5481f913c7",
+      "at": "2026-12-20T18:23:35.072Z",
+      "total": 14,
       "paths": [
-        "src/ouro-ax/ax-command.ts",
-        "src/eval/interviews/guest/ax/ax-command.ts",
-        "src/ouro-ax/xray.kit.mts",
-        "src/ouro-ax/flows.kit.mts",
-        "src/ouro-ax/example-cli.ts",
-        "src/ouro-ax/feedback-command.ts",
-        "src/ouro-ax/lint.ts",
-        "src/eval/interviews/guest/arms.ts",
-        "src/ouro-ax/flows.ts",
-        "src/ouro-ax/xray.ts",
+        "docs/bundle-declared-tools.md",
+        "src/repertoire/mcp-declared-tools.ts",
+        "engine/crates/ouro-cli/src/ax.rs",
         "docs/audits/2026-12-07-owned-dependencies-audit.md",
-        "tools/ouro-actions/ouro-actions.mts"
-      ]
-    },
-    "bindAx": {
-      "commit": "cb5ef640947dd0ab408a780dfcdaba89ae7b3a79",
-      "at": "2026-12-20T17:28:53.757Z",
-      "total": 5,
-      "paths": [
-        "src/ouro-ax/component.ts",
-        "actions/generated/web.ts",
-        "actions/generated/mailbox/web.ts",
-        "src/ouro-ax/xray.ts",
-        "tools/ouro-actions/ouro-actions.mts"
-      ]
-    },
-    "ax-mcp": {
-      "commit": "cb5ef640947dd0ab408a780dfcdaba89ae7b3a79",
-      "at": "2026-12-20T17:29:17.667Z",
-      "total": 1,
-      "paths": [
-        "src/ouro-ax/ax-claims.ts"
+        "engine/actions/package.json",
+        "docs/rfc/0001-ouroboros-v2-rust-engine.md",
+        "engine/crates/ouro-cli/src/lib.rs",
+        "engine/crates/ouro-daemon/src/composed_ui.rs",
+        "tools/ouro-actions/ouro-actions.mts",
+        "tools/ouro-actions/actions.claims.json",
+        "deploy/eval/u/results/ouro-rewrite.json",
+        "src/__tests__/repertoire/fixtures/declared-tools/SOURCE.md",
+        "engine/crates/ouro-cli/tests/ax_conformance.rs",
+        "engine/actions/package-lock.json"
       ]
     }
   },
@@ -882,25 +864,23 @@
       ]
     }
   },
-  "ourostack/housesitter": {
+  "ourostack/flow-review": {
     "defineCommand": {
-      "commit": "573b320dd527f7ae966c69de73244711e4514b14",
-      "at": "2026-12-20T16:35:10.880Z",
-      "total": 13,
+      "commit": "8f1aad00ce17940f3beb4a57db0a8a026fbb873c",
+      "at": "2026-12-20T18:30:33.627Z",
+      "total": 11,
       "paths": [
         "lib/ouro-ui/registry/ouro/ax/ax-command.ts",
-        "ax/walkers/cli.mts",
         "lib/ouro-ui/registry/ouro/ax/xray.kit.mts",
         "lib/ouro-ui/registry/ouro/ax/flows.kit.mts",
+        "lib/cli.mjs",
         "lib/ouro-ui/registry/ouro/ax/example-cli.ts",
-        "src/cli-table.mjs",
         "lib/ouro-ui/registry/ouro/ax/feedback-command.ts",
         "lib/ouro-ui/registry/ouro/ax/lint.ts",
+        "actions/flow-review.actions.mts",
         "lib/ouro-ui/registry/ouro/ax/flows.ts",
         "tools/ouro-actions/ouro-actions.mts",
-        "lib/ouro-ui/registry/ouro/ax/xray.ts",
-        "test/ax/fixtures/cli/table.mjs",
-        "test/ax/cli.node-test.mts"
+        "lib/ouro-ui/registry/ouro/ax/xray.ts"
       ]
     }
   },
