@@ -1,0 +1,3 @@
+ceiling-raise: composed-surface CSS, gzip bytes +12 A Link's keyboard focus draws its underline in the ring's colour on its first frame, with one `focus-visible:duration-0` rule, as core's MC-02 asks of focus; the page had 1 byte under its ceiling, and CI measured 44,559 over a ceiling of 44,547.[^link]
+
+[^link]: registry/ouro/components/ouro/link/link.test.tsx verify:testExists(registry/ouro/components/ouro/link/link.test.tsx::Link > marks keyboard focus in running text with a thick underline in the ring's colour at once, not an outline drawn over the next character) verify:fileLine(registry/ouro/components/ouro/link/link.tsx, /focus-visible:duration-0/)

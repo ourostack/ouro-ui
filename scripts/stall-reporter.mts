@@ -30,7 +30,7 @@
 // the reporter tighten its fail (and warn) threshold so the fail path, including the page diagnostic and a safety
 // margin for the exit to land, always finishes before the step's own deadline, however late a stall begins.
 import { relative, sep } from "node:path";
-import type { Reporter, ReportedHookContext, TestCase, TestModule, TestSpecification, TestSuite, Vitest } from "vitest/node";
+import type { Reporter, ReportedHookContext, SerializedError, TestCase, TestModule, TestSpecification, TestSuite, Vitest } from "vitest/node";
 
 /** Where a file is: loading its module, loaded and waiting for its tests to start, or running them. */
 export type Phase = "collecting" | "waiting" | "running";
@@ -77,6 +77,15 @@ const elapsed = (ms: number) => {
 
 /** A file as the stall names it: its project, when it has one, then its path. */
 const label = (project: string, file: string) => (project ? `${project} ${file}` : file);
+const oneLine = (text: string, limit: number) => text.slice(0, limit).replace(/[\p{Cc}\p{Zl}\p{Zp}]|::|##\[/gu, " ");
+
+// Vitest's timeout suffix can include typed text. Never echo arbitrary messages, assertion values or stacks.
+function failureReason(error: SerializedError | undefined): string {
+  if (!error) return "no error reported";
+  const timeout = /^(?:Test|Hook) timed out in \d{1,10}ms\b/.exec(error.message);
+  if (timeout) return timeout[0];
+  return ["AssertionError", "TimeoutError", "TypeError", "RangeError", "ReferenceError", "SyntaxError"].find((name) => name === error.name) ?? "other error";
+}
 
 /** A hold on Node's event loop at least this long is named; shorter ones are scheduling noise. */
 const HOLD_MS = 50;
@@ -667,6 +676,7 @@ export class StallReporter implements Reporter {
   #root = process.cwd();
   #vitest: Vitest | undefined;
   #lastFinish = Date.now();
+  #lastSnapshot = Infinity;
   #runStartedAt = Date.now();
   #warned = false;
   #pagesWarned = false;
@@ -700,6 +710,7 @@ export class StallReporter implements Reporter {
   onTestRunStart(specifications: ReadonlyArray<TestSpecification>): void {
     this.#lastFinish = Date.now();
     this.#runStartedAt = this.#lastFinish;
+    this.#lastSnapshot = process.env.GITHUB_JOB === "subsets" ? this.#lastFinish : Infinity;
     this.#pagesWarned = false;
     this.#modules.clear();
     this.#cases.clear();
@@ -756,6 +767,14 @@ export class StallReporter implements Reporter {
     this.#cases.delete(testCase.id);
     this.#lastFinish = Date.now();
     this.#warned = false;
+    // A job deadline can cut off Vitest's end-of-run failure details (#6888).
+    const result = testCase.result();
+    if (result.state !== "failed") return;
+    const file = label(testCase.module.project.name, this.#file(testCase.module.moduleId));
+    const where = oneLine(`${file} > ${testCase.fullName}`, 400);
+    const duration = testCase.diagnostic()?.duration;
+    const timing = duration === undefined ? "" : ` after ${Math.round(duration)} ms`;
+    process.stderr.write(`[ouro-ui] Vitest: ${where} failed${timing}: ${failureReason(result.errors[0])}\n`);
   }
 
   onTestRunEnd(): void {
@@ -853,7 +872,16 @@ export class StallReporter implements Reporter {
     this.#watchCases(now);
     const pending: PendingRun = { notStarted: [...this.#pending.values()], finished: this.#finished, total: this.#total };
     const options = effectiveStallOptions(this.#options, now - this.#runStartedAt, this.#budgetMs, this.#diagnosticMs);
-    const report = stallReport(this.#inFlight(), this.#lastFinish, now, options, pending);
+    const inFlight = this.#inFlight();
+    const report = stallReport(inFlight, this.#lastFinish, now, options, pending);
+    // Short cases can keep the stall clock clear right up to an outer cancellation (#6888).
+    if (report.level === "ok" && inFlight.length && this.#lastFinish > this.#lastSnapshot && now - this.#lastSnapshot >= 30_000) {
+      this.#lastSnapshot = now;
+      const oldest = inFlight.sort((a, b) => a.startedAt - b.startedAt).slice(0, 3);
+      const list = oldest.map((entry) => oneLine(describeInFlight(entry, now), 280));
+      if (inFlight.length > oldest.length) list.push(`${inFlight.length - oldest.length} more`);
+      process.stderr.write(`[ouro-ui] Vitest subset snapshot: ${this.#finished} of ${this.#total} files finished, ${this.#pending.size} not started. In flight: ${list.join("; ")}.\n`);
+    }
     if (report.level === "warn" && !this.#warned) {
       this.#warned = true;
       process.stderr.write(`${report.text}\n`);

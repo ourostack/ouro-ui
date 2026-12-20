@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { EVENT_TIMING_STEP, LATENCY, awaitQuiet, expectPressesWithinBudget, forgetSteadySlowRunner, hostBusy, hostTicks, loaded, manyRemeasured, expectWithinBudget, measure, morePresses, p95Bound, pastCap, runnerFactor, slowRunnerMessage, takeThrottle, resetThrottleRetakes, throttleApplied, THROTTLE_RETAKES, splitPaint, splitPress, steadySlow, summarise, describeFrame, thinMargin } from "./latency";
+import { EVENT_TIMING_STEP, LATENCY, SWITCH_CHROMIUM_BUDGET, awaitQuiet, expectPressesWithinBudget, forgetSteadySlowRunner, hostBusy, hostTicks, loaded, manyRemeasured, expectWithinBudget, measure, morePresses, p95Bound, pastCap, runnerFactor, slowRunnerMessage, switchChromiumBudget, takeThrottle, resetThrottleRetakes, throttleApplied, THROTTLE_RETAKES, splitPaint, splitPress, steadySlow, summarise, describeFrame, thinMargin } from "./latency";
 
 // The latency budget's rules (site/e2e/latency.ts), on made-up samples and on a page whose button is slow on purpose:
 // a control is pressed more only when all its presses together could be within budget, every press is judged, and a
@@ -64,6 +64,16 @@ test("a runner the probe measures slower stretches the bounds by its factor, at 
   // The median's ceiling stretches too: twice the baseline, times the factor.
   expect(summarise(at(80, 20), 32, 1.25).within).toBe(true);
   expect(summarise(at(88, 20), 32, 1.25).within).toBe(false);
+});
+
+test("the stage switch's Chromium budget stays at 50 ms on a quiet runner, scales with runnerFactor, and caps at maxFactor (#5159)", () => {
+  expect(SWITCH_CHROMIUM_BUDGET).toBe(50);
+  expect(switchChromiumBudget(1)).toBe(50);
+  expect(switchChromiumBudget(0.5)).toBe(50);
+  expect(switchChromiumBudget(1.08)).toBe(54);
+  expect(switchChromiumBudget(1.38)).toBe(69);
+  expect(switchChromiumBudget(LATENCY.maxFactor)).toBe(75);
+  expect(switchChromiumBudget(3)).toBe(75);
 });
 
 test("a quiet runner's p95 within 10% of its bound is a thin margin; over the bound, or on a slower runner, it is not", () => {
@@ -373,4 +383,20 @@ test("a throttle that never applies fails as a harness error naming the throttle
   } finally {
     resetThrottleRetakes();
   }
+});
+
+test("a one-off timing over its ceiling fails as too slow to judge only on a runner the probe read past the cap, and its ceiling never moves", async () => {
+  // Imported here, not beside the other rules, so this test stays apart from the import line other changes edit.
+  const { oneOffSlowRunner } = await import("./latency");
+  // Past the cap: 120 ms is 2.3× quiet (52 ms).
+  const message = oneOffSlowRunner("menu on /docs/button/, first open", 352, 320, [120, 120, 112]);
+  expect(message!.startsWith("infrastructure: runner too slow to judge")).toBe(true);
+  expect(message).toContain("menu on /docs/button/, first open misses its bounds at 1.5×");
+  expect(message).toContain("(352 ms against 320 ms)");
+  // Within the cap (78 ms), the same miss is the control's own, and fails as before.
+  expect(oneOffSlowRunner("first open", 352, 320, [72, 76, 70])).toBeUndefined();
+  // Within its ceiling, whatever the runner, nothing to explain.
+  expect(oneOffSlowRunner("first open", 320, 320, [120, 120, 112])).toBeUndefined();
+  // No probe read: no verdict either way.
+  expect(oneOffSlowRunner("first open", 352, 320, [])).toBeUndefined();
 });

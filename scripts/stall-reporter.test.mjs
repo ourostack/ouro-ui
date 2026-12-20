@@ -237,6 +237,104 @@ const caseOf = (file, name, timeout, projectTimeout = 15_000) => ({
   fullName: name,
   module: { moduleId: `/repo/${file}`, project: { name: "ouro-chromium (chromium)", config: { testTimeout: projectTimeout } } },
   options: { timeout },
+  result: () => ({ state: "passed" }),
+});
+
+test("StallReporter leaves bounded subset evidence before an interruption while short cases keep finishing", (t) => {
+  t.mock.timers.enable({ apis: ["Date", "setInterval"] });
+  const lines = [];
+  t.mock.method(process.stderr, "write", (line) => { lines.push(line); return true; });
+  const reporter = new StallReporter({
+    pages: () => assert.fail("progress must not inspect pages"),
+    exit: () => assert.fail("progress must not decide the run"),
+  });
+  reporter.onInit({ config: { root: "/repo" } });
+  const previous = process.env.GITHUB_JOB;
+  t.after(() => {
+    if (previous === undefined) delete process.env.GITHUB_JOB;
+    else process.env.GITHUB_JOB = previous;
+  });
+  for (const job of ["browser", "subsets"]) {
+    process.env.GITHUB_JOB = job;
+    reporter.onTestRunStart([specOf("slow.test.ts"), specOf("busy.test.ts"), specOf("pending.test.ts")]);
+    reporter.onTestModuleQueued(moduleOf("slow.test.ts"));
+    for (let i = 0; i < 30; i++) t.mock.timers.tick(1_000);
+    assert.deepEqual(lines, [], "no progress snapshot before a case finishes");
+    reporter.onTestModuleStart(moduleOf("busy.test.ts"));
+    const finish = caseOf("busy.test.ts", "quick", 15_000);
+    for (let i = 0; i < 10; i++) reporter.onTestCaseReady(caseOf("busy.test.ts", `case ${i}\n::error::##[error]${"x".repeat(500)}`, 300_000));
+    for (let i = 0; i < 60; i++) {
+      reporter.onTestCaseReady(finish);
+      reporter.onTestCaseResult(finish);
+      t.mock.timers.tick(1_000);
+    }
+    if (job === "browser") {
+      assert.deepEqual(lines, []);
+      reporter.onTestRunEnd();
+    }
+  }
+  // The interrupted subset never sends onTestRunEnd.
+  assert.equal(lines.length, 2);
+  for (const line of lines) {
+    assert.match(line, /slow\.test\.ts.*loading its module/);
+    assert.match(line, /busy\.test\.ts > case 0/);
+    assert.match(line, /8 more/);
+    assert.match(line, /1 not started/);
+    assert.doesNotMatch(line.slice(0, -1), /quick|::|##\[|\p{Cc}/u);
+    assert.ok(line.length <= 1024);
+  }
+});
+
+test("StallReporter records the reported failure before the run ends, without guessing from duration", (t) => {
+  const reporter = new StallReporter();
+  reporter.onInit({ config: { root: "/repo" } });
+  const lines = [];
+  t.mock.method(process.stderr, "write", (line) => { lines.push(line); return true; });
+  const finish = (state, errors) => {
+    const item = {
+      ...caseOf("axe.test.ts", "audit > restores scroll"),
+      result: () => ({ state, errors }),
+      diagnostic: () => ({ duration: 16_727 }),
+    };
+    reporter.onTestCaseReady(item);
+    reporter.onTestCaseResult(item);
+  };
+  const timeout = { name: "Error", message: "Test timed out in 15000ms while waiting for type \"private input\".\nMore details" };
+  finish("passed", [timeout]);
+  finish("skipped");
+  assert.deepEqual(lines, []);
+  finish("failed", [timeout]);
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /ouro-chromium \(chromium\) axe\.test\.ts > audit > restores scroll/);
+  assert.match(lines[0], /16727 ms/);
+  assert.match(lines[0], /Test timed out in 15000ms/);
+  assert.doesNotMatch(lines[0], /private input|More details/);
+  finish("failed", [{ name: "AssertionError", message: "expected private value to be 300", stack: "private stack", diff: "private diff" }]);
+  assert.equal(lines.length, 2);
+  assert.match(lines[1], /AssertionError/);
+  assert.doesNotMatch(lines[1], /timed out|private/);
+});
+
+test("StallReporter bounds failure evidence to one safe line even without a usable error", (t) => {
+  const reporter = new StallReporter();
+  reporter.onInit({ config: { root: "/repo" } });
+  const lines = [];
+  t.mock.method(process.stderr, "write", (line) => { lines.push(line); return true; });
+  for (const errors of [[], [{ name: "private name", message: "private message" }]]) {
+    reporter.onTestCaseResult({
+      ...caseOf("case.test.ts", `case\r\n::error::\x1b[31m##[error]${"x".repeat(2000)}`),
+      result: () => ({ state: "failed", errors }),
+      diagnostic: () => undefined,
+    });
+  }
+  assert.equal(lines.length, 2);
+  assert.match(lines[0], /no error reported/);
+  assert.match(lines[1], /other error/);
+  for (const line of lines) {
+    assert.ok(line.length <= 512);
+    assert.match(line, /^\[ouro-ui\] Vitest: .*case\.test\.ts.*\n$/);
+    assert.doesNotMatch(line.slice(0, -1), /private|::error::|##\[|\p{Cc}/u);
+  }
 });
 
 test("StallReporter names a test that has run for half its timeout once, and the hold on Node's event loop while it ran", async () => {
