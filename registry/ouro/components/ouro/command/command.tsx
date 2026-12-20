@@ -998,7 +998,6 @@ export function Command(props: CommandProps): JSX.Element {
         <div
           ref={setSearchRef}
           data-ouro-command-search=""
-          data-divider={searchDivider}
           onKeyDownCapture={(event) => {
             enterChips(event);
             // The input measures its overflow on every key but End; the flag lasts until the key's handlers have run.
@@ -1011,7 +1010,7 @@ export function Command(props: CommandProps): JSX.Element {
           onKeyUp={() => {
             suppressInputMetrics.current = false;
           }}
-          className={inSheet ? commandSheetSearchClass : commandSearchClass}
+          className={cn(inSheet ? commandSheetSearchClass : commandSearchClass, searchDivider === "focus" && "border-transparent")}
         >
           <SearchIcon />
           <Autocomplete.Input ref={setSearchInputRef} aria-label={searchLabel} placeholder={placeholder} data-ouro-control="command" data-ouro-part="input" className={commandInputClass}
