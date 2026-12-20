@@ -21,7 +21,11 @@ export const pages = [
   { name: "home", kind: "voyage", check: "page-css", file: "index.html" },
   { name: "nautilus", kind: "voyage", check: "page-css", file: "nautilus/index.html" },
   { name: "docs", kind: "docs", check: "page-css", file: "docs/index.html" },
+  { name: "docs-demo", kind: "docs", check: "shell-css", file: "docs/demo/index.html" },
   { name: "badge", kind: "docsPage", check: "shell-css", file: "docs/badge/index.html" },
+  { name: "message-list", kind: "docsPage", check: "shell-css", file: "docs/message-list/index.html" },
+  { name: "composed-surface", kind: "docsPage", check: "shell-css", file: "docs/composed-surface/index.html" },
+  { name: "accessibility-evidence", kind: "docsPage", check: "shell-css", file: "docs/accessibility-evidence/index.html" },
   { name: "docs-shell", kind: "docsShell", check: "shell-css", file: "docs/badge/index.html", sheet: /(^|\/)docs-shell-/ },
 ];
 
@@ -57,9 +61,13 @@ export function inlineStyles(html) {
 
 /** Each page's CSS in gzip bytes, with the ceiling it must stay within and whether it does. */
 export function measure(dist, ceilings) {
-  return pages.map(({ name, kind, file, sheet }) => {
+  return pages.map(({ name, kind, file, sheet, check }) => {
     const html = readFileSync(resolve(dist, file), "utf8");
-    const sheets = [...new Set(linkedStyles(html))].filter((path) => !sheet || sheet.test(path));
+    // The closure check counts unique requests. The catalog's shell check counts each link in the head.
+    const links = check === "shell-css" ? linkedStyles(html.slice(0, html.indexOf("</head>"))) : [...new Set(linkedStyles(html))];
+    if (!links.length) throw new Error(`${file}: no stylesheet found for ${name}`);
+    if (sheet && !sheet.test(links[0])) throw new Error(`${file}: first stylesheet must be the docs-shell sheet`);
+    const sheets = sheet ? [links[0]] : links;
     const sheetBytes = sheets.reduce((sum, path) => sum + gzipSync(readFileSync(resolve(dist, path))).byteLength, 0);
     const inline = sheet ? "" : inlineStyles(html);
     const bytes = sheetBytes + (inline ? gzipSync(inline).byteLength : 0);

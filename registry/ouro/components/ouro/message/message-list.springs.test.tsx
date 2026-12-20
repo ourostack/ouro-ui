@@ -1000,11 +1000,15 @@ describe("MessageList springs", () => {
     const bottom = edge.getBoundingClientRect().bottom - view.top + scroller.scrollTop;
     await scrollInCode(scroller, bottom - scroller.clientHeight + 2 - 60);
     const frames = holdFrames();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    onTestFinished(() => void vi.useRealTimers());
     wheel(scroller, 60, view.top);
     frames.step(16);
     // Drawn, it trails past the edge; laid out, it is wholly in view, so it is the newest message wholly in view.
     expect(edge.getBoundingClientRect().bottom).toBeGreaterThan(view.bottom);
     scroller.dispatchEvent(new Event("scroll"));
+    expect(edge.getAttribute("tabindex")).toBe("-1");
+    vi.advanceTimersByTime(320);
     expect(edge.getAttribute("tabindex")).toBe("0");
   });
 

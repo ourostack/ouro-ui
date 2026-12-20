@@ -74,6 +74,25 @@ test("a run in which a story timed out lowers none of its counts; when every run
   assert.deepEqual(baselineFrom(never, ["menu"], committed), committed);
 });
 
+test("a motion pass a deadline cut off excuses only its own drops: the other pass's drops still fail, and a story never measured excuses all", () => {
+  const full = counts({ hover: 2, click: 3, reversal: 1, Enter: 1 });
+  const both = (normal, reduced) => report([
+    attempt("chromium", { trigger: normal }, { motion: "normal" }),
+    attempt("chromium", { trigger: reduced }, { motion: "reduced" }),
+  ]);
+  const stories = baselineFrom([both(full, full)], ["menu"]);
+  const cut = (motion) => attempt("chromium", {}, { motion, error: `story timed out after 90 seconds; all its ${motion} motion measures are unmeasured` });
+  const fewer = counts({ hover: 2, click: 1, Enter: 1 });
+  // The normal pass came back below its baseline while the reduced pass timed out: the normal drop still fails.
+  const normalDrops = dropsAgainst(stories, report([attempt("chromium", { trigger: fewer }, { motion: "normal" }), cut("reduced")]));
+  assert.ok(normalDrops.length > 0 && normalDrops.every((drop) => drop.motion === "normal"), JSON.stringify(normalDrops));
+  // And the other way round.
+  const reducedDrops = dropsAgainst(stories, report([cut("normal"), attempt("chromium", { trigger: fewer }, { motion: "reduced" })]));
+  assert.ok(reducedDrops.length > 0 && reducedDrops.every((drop) => drop.motion === "reduced"), JSON.stringify(reducedDrops));
+  // A story never measured, one error for the whole story as a single worker records it, excuses every pass.
+  assert.deepEqual(dropsAgainst(stories, report([attempt("chromium", {}, { error: "story timed out after 90 seconds; all its measures are unmeasured" })])), []);
+});
+
 test("a sweep that makes fewer hovers, presses, reversals or keys on a gated control fails, unless an entry names the control or the attempt errored", () => {
   const stories = baselineFrom([report([attempt("chromium", { trigger: counts({ hover: 2, click: 3, reversal: 1, Enter: 1 }), item: counts({ hover: 2, click: 1 }) })])], ["menu"]);
   // Clean: the same work, or more.
@@ -381,6 +400,10 @@ test("a skipped or incomplete entry in dropsAgainst excuses only the actions it 
   const stories = baselineFrom([report([attempt("chromium", { bar: full }), attempt("chromium", { bar: full }, { motion: "reduced" })])], ["menu"]);
   const otherFull = attempt("chromium", { bar: full }, { motion: "reduced" });
   const dropped = (normalAttempt) => dropsAgainst(stories, report([normalAttempt, otherFull])).map(({ action, named }) => [action, !!named]);
+  // A Tab focus miss in one motion mode excuses Tab there, while Enter and Space, counted fully in the other mode, stay
+  // drops of their own: one mode's success never hides keys the other did not press.
+  assert.deepEqual(dropped(attempt("chromium", { bar: counts({ hover: 2, click: 3, reversal: 1 }) }, { incomplete: ["bar: takes focus but did not for Tab"] })).map(([action]) => action),
+    ["Enter", "Space"]);
   // "gone before Tab" excuses Tab (counted fully in reduced), but does NOT excuse a silent hover drop.
   assert.deepEqual(dropped(attempt("chromium", { bar: counts({ click: 3, reversal: 1, Enter: 1, Space: 1 }) }, { incomplete: ["bar: gone before Tab"] })),
     [["hover", false]]);
@@ -397,7 +420,12 @@ test("a skipped or incomplete entry in dropsAgainst excuses only the actions it 
   assert.deepEqual(dropped(attempt("chromium", { bar: counts({}) }, { incomplete: ["bar: unexpected failure"] })), []);
   // Action mapping covers typing, no-focus keys, menu triggers, visually hidden pointer-only skips, and generic entries.
   assert.deepEqual(actionsFor("takes focus but did not for typing"), ["typing"]);
+  // A key the sweep could not focus the control for excuses that key alone, never the keys after it, which it still tries.
+  assert.deepEqual(actionsFor("takes focus but did not for Tab"), ["Tab"]);
+  assert.deepEqual(actionsFor("gone before Enter"), ["Enter"]);
+  assert.deepEqual(actionsFor("takes focus but did not for Tab, so no later key was pressed"), ["Tab"]);
   assert.deepEqual(actionsFor("takes no focus, so no key reaches it"), ["Tab", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Enter", "Space"]);
+  assert.deepEqual(actionsFor("takes no key: a tooltip's content, which no key reaches"), ["Tab", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Enter", "Space"]);
   assert.deepEqual(actionsFor("menu trigger not reachable for repeated open and close: absent"), ["menu"]);
   assert.deepEqual(actionsFor("its menu press 2 went to div, not to it, so it is not counted"), ["menu"]);
   assert.deepEqual(actionsFor("visually hidden, so only the keyboard reaches it"), ["hover", "click", "reversal"]);

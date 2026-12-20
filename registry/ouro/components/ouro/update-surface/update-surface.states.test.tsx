@@ -1,6 +1,7 @@
 import { createRoot, type Root } from "react-dom/client";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { page } from "vitest/browser";
 import { Badge } from "@/registry/ouro/components/ouro/badge/badge";
 import { UpdateSurface } from "@/registry/ouro/components/ouro/update-surface/update-surface";
 import { allowedUpdateActions, describeUpdate, readUpdateProjection, stateInfo, updateStates, updateSurfaceAx, type UpdateState } from "@/registry/ouro/components/ouro/update-surface/update-surface-styles";
@@ -52,7 +53,8 @@ describe("UpdateSurface states", () => {
         </>,
       );
       const [surface, bare] = host.querySelectorAll<HTMLElement>('[data-ouro="update-surface"]');
-      const badge = surface!.querySelector("[data-ouro='badge']")!;
+      // The inline surface labels the state with a badge; the prominent one is a single line with a tone dot.
+      const badge = bare!.querySelector("[data-ouro='badge']")!;
       const reference = host.querySelector("[data-ouro='badge']:not([data-ouro='update-surface'] *)") ?? host.children[1]!;
       expect(badge.textContent).toBe(row.label);
       expect(badge.className).toBe((reference as HTMLElement).className);
@@ -60,9 +62,65 @@ describe("UpdateSurface states", () => {
       expect(bare!.querySelector("[data-ouro-update-line]")!.textContent).toBe(row.without);
       if (row.wash === null) expect(surface!.className).not.toContain("color-mix(in_oklab,var(--");
       else expect(surface!.className).toContain(`var(${row.wash})_8%`);
-      expect(names(surface!)).toEqual(row.buttons);
+      expect(bare!.className).not.toContain("color-mix(in_oklab,var(--");
+      expect(names(surface!)).toEqual(state === "installed" ? row.buttons : row.buttons.filter((name) => !/^(Go back|View release)/.test(name)));
       expect(stateInfo[state].label).toBe(row.label);
       expect(stateInfo[state].tone).toBe(row.tone);
+    }
+  });
+
+  it("keeps a prominent surface to one line, and leaves the facts, What's New and the other buttons to inline", async () => {
+    const props = { ...base, state: "updateAvailable" as const, version: "1.4", current: "1.3", channel: "Stable", checkedAt: "Checked today", whatsNew: { text: "Faster" }, message: "Ready when you are.", back: { version: "1.2" }, onGoBack: () => {}, onDownload: () => {}, onOpenRelease: () => {} };
+    await page.viewport(1280, 800);
+    try {
+      const view = await render(<UpdateSurface {...props} presentation="prominent" />);
+      const root = view.host.querySelector<HTMLElement>('[data-ouro="update-surface"]')!;
+      expect(names(root)).toEqual(["Download update"]);
+      const line = root.querySelector("[data-ouro-update-line]")!.getBoundingClientRect();
+      const detail = root.querySelector("[data-ouro-update-detail]")!;
+      const button = root.querySelector("button")!.getBoundingClientRect();
+      expect(detail.textContent).toBe("Ready when you are.");
+      // The line, its detail and the button share one row, the button level with the text.
+      expect(Math.abs(detail.getBoundingClientRect().top - line.top)).toBeLessThanOrEqual(1);
+      expect(button.left).toBeGreaterThanOrEqual(detail.getBoundingClientRect().right);
+      expect(Math.abs(button.top + button.height / 2 - (line.top + line.height / 2))).toBeLessThanOrEqual(1);
+      expect(root.querySelector("[data-slot='update-surface-icon'] [data-ouro-dot]")).not.toBeNull();
+      for (const slot of ["facts", "checked", "whats-new", "actions"]) expect(root.querySelector(`[data-slot='update-surface-${slot}']`)).toBeNull();
+      // Its dot is level with the button in the band, and stays on the first line with no detail beside it.
+      const dot = () => root.querySelector("[data-slot='update-surface-icon']")!.getBoundingClientRect();
+      expect(Math.abs(dot().top + dot().height / 2 - (button.top + button.height / 2))).toBeLessThanOrEqual(1);
+      await view.rerender(<UpdateSurface {...props} message={undefined} presentation="prominent" />);
+      expect(dot().top - root.getBoundingClientRect().top).toBeCloseTo(parseFloat(getComputedStyle(root).paddingTop) + 1 + 2, 0);
+      await view.rerender(<UpdateSurface {...props} presentation="inline" />);
+      expect(names(root)).toEqual(["Download update", "Go back to 1.2", "View release notes"]);
+      for (const slot of ["facts", "checked", "whats-new", "actions"]) expect(root.querySelector(`[data-slot='update-surface-${slot}']`)).not.toBeNull();
+    } finally {
+      await page.viewport(414, 896);
+    }
+  });
+
+  it("stacks a prominent surface's detail under its line when it has no button, at a phone's text size, warning in the warning colour", async () => {
+    const { host } = await render(
+      <>
+        <UpdateSurface {...base} state="updateAvailable" presentation="prominent" message="Ready when you are." />
+        <UpdateSurface {...base} state="updateAvailable" presentation="prominent" warning="Low on space." />
+      </>,
+    );
+    const [plain, warned] = [...host.querySelectorAll<HTMLElement>('[data-ouro="update-surface"]')];
+    const line = plain!.querySelector("[data-ouro-update-line]")!.getBoundingClientRect();
+    const detail = plain!.querySelector<HTMLElement>("[data-slot='update-surface-detail']")!;
+    expect(names(plain!)).toEqual([]);
+    expect(detail.getBoundingClientRect().top).toBeGreaterThanOrEqual(line.bottom);
+    expect(plain!.querySelector("[data-slot='update-surface-icon']")!.getBoundingClientRect().top - plain!.getBoundingClientRect().top).toBeCloseTo(parseFloat(getComputedStyle(plain!).paddingTop) + 1 + 2, 0);
+    expect(getComputedStyle(plain!.querySelector("[data-slot='update-surface-title']")!).fontSize).toBe("16px");
+    expect(detail.className).not.toContain("var(--warning)");
+    expect(warned!.querySelector("[data-ouro-update-detail]")!.className).toContain("var(--warning)");
+    // On a wide screen, too, the dot stays on the first line rather than centring on the stack.
+    await page.viewport(1280, 800);
+    try {
+      await expect.poll(() => plain!.querySelector("[data-slot='update-surface-icon']")!.getBoundingClientRect().top - plain!.getBoundingClientRect().top).toBeCloseTo(parseFloat(getComputedStyle(plain!).paddingTop) + 1 + 2, 0);
+    } finally {
+      await page.viewport(414, 896);
     }
   });
 
