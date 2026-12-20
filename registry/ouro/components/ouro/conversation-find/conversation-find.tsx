@@ -180,7 +180,7 @@ export function ConversationFind({
   };
 
   return (
-    <div {...rest} ref={ref} role="search" aria-label={label} data-ouro="conversation-find" onKeyDown={onKeyDown} className={cn("box-border flex min-w-0 items-center gap-1 ouro-arrive", className)}>
+    <div data-slot="conversation-find" {...rest} ref={ref} role="search" aria-label={label} data-ouro="conversation-find" onKeyDown={onKeyDown} className={cn("box-border flex min-w-0 items-center gap-1 ouro-arrive", className)}>
       <TextField
         label={label}
         hideLabel
