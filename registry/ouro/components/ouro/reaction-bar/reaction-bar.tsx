@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, type HTMLAttributes, type JSX, type MouseEvent, type ReactNode, type Ref, type SVGProps } from "react";
+import { useEffect, useId, useMemo, useState, type CSSProperties, type HTMLAttributes, type JSX, type MouseEvent, type ReactNode, type Ref, type SVGProps } from "react";
 import { Badge } from "@/registry/ouro/components/ouro/badge/badge";
 import { Emoji, type EmojiCatalogue } from "@/registry/ouro/components/ouro/emoji/emoji";
 import { catalogueIndex } from "@/registry/ouro/components/ouro/emoji/emoji-styles";
@@ -246,6 +246,25 @@ export function ReactionBar(props: ReactionBarProps): JSX.Element | null {
       : /* istanbul ignore next @preserve -- production only */ undefined,
   );
 
+  // A count that appears after the first paint grows in; the ones drawn with the bar do not.
+  const [lastCounts, setLastCounts] = useState<ReadonlyMap<string, number>>(() => new Map());
+  const remembered = useMemo(() => {
+    const next = new Map(lastCounts);
+    for (const reaction of shown) next.set(reaction.key, reaction.count);
+    return next;
+  }, [lastCounts, shown]);
+  if ([...remembered].some(([key, count]) => lastCounts.get(key) !== count)) setLastCounts(remembered);
+  // Set once the first render has committed, so only a reaction added later eases in.
+  const [growsIn, setGrowsIn] = useState(false);
+  useEffect(
+    () => {
+      const frame = requestAnimationFrame(() => setGrowsIn(true));
+      return () => cancelAnimationFrame(frame);
+    },
+    // Stryker disable next-line ArrayDeclaration: a constant dependency list still runs this effect once on mount.
+    [],
+  );
+
   const reasonId = `${id}-reason`;
   const reasoned = disabledReason ? disabledReason : undefined;
   const offered = onReact ? quickOptions.filter((option) => !shown.some((reaction) => reaction.key === option.key)) : [];
@@ -267,7 +286,22 @@ export function ReactionBar(props: ReactionBarProps): JSX.Element | null {
         // The emoji, then its name and count for screen readers, as siblings rather than fragments, so each draws no component of its own.
         const emoji = <span aria-hidden="true">{reaction.emoji}</span>;
         const name = <span className="sr-only">{counted ? `${reaction.label}, ` : reaction.label}</span>;
-        const count = counted && <span data-slot="reaction-count" className="[text-box:trim-both_cap_alphabetic]">{reaction.count}</span>;
+        // The count's width eases open from nothing and closed again when it goes (its gap is its own padding, pulled back by the margin), so the reactions after it glide instead of jumping.
+        const shownCount = remembered.get(reaction.key);
+        const count = shownCount !== undefined && (
+          <span
+            data-slot="reaction-bar-count"
+            aria-hidden={!counted || undefined}
+            style={{ "--ouro-count-digits": counted ? String(shownCount).length : 0 } as CSSProperties}
+            className={cn(
+              "-ms-1 overflow-x-clip ps-1 tabular-nums [text-box:trim-both_cap_alphabetic] transition-[max-width] duration-(--ouro-duration-fast) ease-(--ouro-ease-out) motion-reduce:transition-none",
+              "max-w-[calc(var(--ouro-count-digits)*1ch+var(--spacing))]",
+              growsIn && "starting:max-w-1",
+            )}
+          >
+            {shownCount}
+          </span>
+        );
         // Every pressable reaction has a tooltip, its name or who reacted, so a reaction keeps its button as one comes.
         return onReact ? (
           <Tooltip key={reaction.key} content={reasoned ?? reaction.tooltip ?? reaction.label}>
