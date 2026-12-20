@@ -147,6 +147,7 @@ test("failed discovery in either engine position fails the motion gate and keeps
     assert.equal(run.status, 1, run.stderr + run.stdout);
     assert.equal(report.pass, false);
     assert.match(run.stdout, /webkit: story discovery failed/);
+    assert.doesNotMatch(run.stdout, /Only findings for/);
     assert.deepEqual(report.available, engines.map((engine) => ({ engine, stories: engine === "webkit" ? 0 : 1 })));
     assert.deepEqual(report.selected, [{ engine: "chromium", story: "button/Example" }]);
     assert.deepEqual(report.attempts.map((a) => [a.engine, !!a.result]), Array(4).fill(["chromium", true]));
@@ -176,6 +177,8 @@ test("a failed allowance handoff fails the sweep but keeps the other pass and si
     ` });
     assert.equal(run.status, 1, run.stderr + run.stdout);
     assert.equal(report.pass, false);
+    assert.match(run.stdout, /layout allowance handoff failed/);
+    assert.doesNotMatch(run.stdout, /Only findings for/);
     assert.deepEqual(report.attempts.slice(0, 3).map((a) => [a.motion, !!a.result]), [["normal", true], ["normal", true], ["reduced", false]]);
     assert.match(report.attempts[2].error, reason);
     assert.equal(report.attempts.filter((a) => a.story === "button/Other" && a.result).length, 4);

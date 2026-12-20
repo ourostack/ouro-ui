@@ -2,7 +2,7 @@
 // Examples: node feel/motion.mts --engine chromium
 //           node feel/motion.mts --engine chromium --story dialog --out .feel-motion-dialog
 //           node feel/motion.mts --engine chromium --shard 2/4
-// With --gate <measure> (repeatable), the run fails only on findings for those measures: CI's Feel gate (scripts/feel-gate.mjs).
+// --gate <measure> (repeatable) selects the measures CI's Feel gate judges. Discovery and allowance delivery must succeed.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fork } from "node:child_process";
 import { on } from "node:events";
@@ -223,9 +223,8 @@ function report() {
     selected.length > 0 && storySets.every((stories) => stories === storySets[0]) &&
     exercises.length === selected.length * 2 && incomplete.length === 0 &&
     measures.every((measure) => totals[measure].findings === 0 && unmeasuredStories[measure] === 0);
-  // With --gate, only findings for the gated measures fail the run, and so does a gated name that is no motion measure. A
-  // story whose gated attempts all errored is not proven: listed, not failed, because the sweep's own harness can err on a
-  // story with no finding to show. A component none of whose stories is proven fails, since the gate would prove nothing.
+  // After discovery and allowance delivery, the gate rejects unknown measures and judges findings for the named measures.
+  // A story error leaves it unproven, but a sibling can still prove the component in that motion preference.
   const unknown = gate.filter((m) => !(measures as readonly string[]).includes(m));
   const gatedOf = (a: Attempt) => gate.filter((m) => !unknown.includes(m) && !notApplicable(a, m as Measure) && (a.result?.measures[m as Measure] ?? 0) > 0) as Measure[];
   const gated = attempts.filter((a) => gatedOf(a).length > 0);
@@ -258,10 +257,13 @@ function report() {
   const noneProven = unproven.filter((entry) => entry.unproven === entry.stories || entry.missing.length > 0);
   // Failed discovery still records a zero-story row. Only a successful discovery supplies the engine's version.
   const gatePass = !handoffFailed && versions.length === engines.length && available.length === engines.length && selected.length > 0 && unknown.length === 0 && gated.length === 0 && blind.length === 0 && noneProven.length === 0;
+  const explanation = gatePass
+    ? `Only findings for ${gate.join(", ")}, or an attempt that could not measure one, fail this run; its other findings are in the JSON report.`
+    : "See the failures below. The JSON report includes the results the sweep collected.";
   const prefixOf = (a: Attempt) => `${a.engine} ${a.story} ${a.motion} ${a.interaction}${a.target ? ` on \`${a.target}\`` : ""}`;
   const gateMd = [
     `## Ouro Feel motion gate (${gate.join(", ")}): ${gatePass ? "pass" : "fail"}`, "",
-    `${versions.join(", ")}: ${selected.length} engine/story pairs selected, ${attempts.length} attempts, ${gated.length} with gated findings, ${blind.length} that could not measure a gated measure, ${errored.length} errored. Only findings for ${gate.join(", ")}, or an attempt that could not measure one, fail this run; its other findings are in the JSON report.`,
+    `${versions.join(", ")}: ${selected.length} engine/story pairs selected, ${attempts.length} attempts, ${gated.length} with gated findings, ${blind.length} that could not measure a gated measure, ${errored.length} errored. ${explanation}`,
     // Attempts that saw the measure, could not see it, or are not judged by it (motionReduced with motion on), its findings,
     // and the stories that left any part of it unproven (an incomplete or unsettled attempt), each counted apart.
     "", "| Measure | Observed | Unmeasured | Not applicable | Findings | Stories not proven |", "| --- | ---: | ---: | ---: | ---: | ---: |",
