@@ -5,18 +5,22 @@ import { UpdateSurface, type UpdateSurfaceProps } from "@/registry/ouro/componen
 
 export default function UpdateSurfaceDemo(): JSX.Element {
   const [state, setState] = useState<UpdateSurfaceProps["state"]>("updateAvailable");
+  // Its own box, as tall as the update: the components index draws this demo in a frame of fixed height, which the
+  // update's placement check would otherwise take for a container much taller than itself.
   return (
-    <UpdateSurface
-      state={state}
-      appName="Tandem"
-      current="1.3.0"
-      version="1.4.0"
-      presentation={state === "installed" ? "inline" : "prominent"}
-      whatsNew={{ version: "1.4.0", text: "Faster startup." }}
-      onCheck={() => setState("current")}
-      onDownload={() => setState("readyToRelaunch")}
-      onRelaunch={() => setState("installed")}
-      className="max-w-md"
-    />
+    <div>
+      <UpdateSurface
+        state={state}
+        appName="Tandem"
+        current="1.3.0"
+        version="1.4.0"
+        presentation={state === "installed" ? "inline" : "prominent"}
+        whatsNew={{ version: "1.4.0", text: "Faster startup." }}
+        onCheck={() => setState("current")}
+        onDownload={() => setState("readyToRelaunch")}
+        onRelaunch={() => setState("installed")}
+        className="max-w-md"
+      />
+    </div>
   );
 }
