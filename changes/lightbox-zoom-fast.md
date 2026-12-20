@@ -1,0 +1,1 @@
+- Lightbox: a thumbnail's or a mosaic tile's picture grows on hover over `--ouro-duration-fast`, as a grid people hover again and again should, instead of `--ouro-duration-slow`.
