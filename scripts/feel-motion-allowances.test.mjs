@@ -60,7 +60,8 @@ const gates = ["--gate", "motionReduced", "--gate", "motionSettleJumps"];
 const mapsOf = (dir) => readFileSync(join(dir, "maps"), "utf8").trim().split("\n").map((line) => JSON.parse(line));
 function sweep(args, options) {
   const dir = fixture(options);
-  const run = spawnSync(process.execPath, ["feel/motion.mts", "--engine", "webkit", "--reuse-build", ...gates, ...args], {
+  const engines = (options?.engines ?? ["webkit"]).flatMap((engine) => ["--engine", engine]);
+  const run = spawnSync(process.execPath, ["feel/motion.mts", ...engines, "--reuse-build", ...gates, ...args], {
     cwd: dir, encoding: "utf8", timeout: 15_000, env: { ...process.env, GITHUB_STEP_SUMMARY: "" },
   });
   assert.ifError(run.error);
@@ -107,20 +108,48 @@ test("motion discovery fails before starting stories on missing or invalid layou
   }
 });
 
-test("a missing or malformed discovery map leaves the engine unmeasured without starting stories", () => {
-  for (const allowed of [undefined, { button: [false] }]) {
-    const { run, report } = sweep([], { fault: `
-      if (process.argv.includes("--internal-discover")) {
-        const send = process.send.bind(process);
-        process.send = (message) => send({ ...message, allowed: ${JSON.stringify(allowed)} });
-      }
-    ` });
-    assert.match(run.stderr, /no valid layout allowances/);
+function webkitDiscovery(reply) {
+  return `
+    if (process.argv.includes("--internal-discover") && process.argv.includes("webkit")) {
+      const send = process.send.bind(process);
+      process.send = (message) => ${reply};
+    }
+  `;
+}
+
+test("the motion gate accepts both engines and does not mistake a valid empty shard for failed discovery", () => {
+  const engines = ["webkit", "chromium"];
+  const both = sweep([], { engines });
+  assert.equal(both.run.status, 0, both.run.stderr + both.run.stdout);
+  assert.equal(both.report.pass, true);
+  assert.deepEqual(both.report.attempts.map((a) => a.engine), engines.flatMap((engine) => Array(4).fill(engine)));
+  assert.equal(readFileSync(join(both.dir, "reads"), "utf8"), "read\nread\n");
+  const shard = sweep(["--shard", "2/2"], {
+    engines, stories: ["button/Example", "button/Other"], fault: webkitDiscovery("send({ ...message, stories: ['button/Example'] })"),
+  });
+  assert.equal(shard.run.status, 0, shard.run.stderr + shard.run.stdout);
+  assert.equal(shard.report.pass, true);
+  assert.deepEqual(shard.report.selected, [{ engine: "chromium", story: "button/Other" }]);
+});
+
+test("failed discovery in either engine position fails the motion gate and keeps the other engine's evidence", () => {
+  for (const [index, [reply, reason]] of [
+    ["true", /worker exited/],
+    ["send({ ...message, allowed: undefined })", /no valid layout allowances/],
+    ["send({ ...message, allowed: { button: [false] } })", /no valid layout allowances/],
+    ["send({ ...message, stories: [null] })", /no valid story list/],
+    ["send({ ...message, version: null })", /no valid version/],
+    ["process.channel.ref()", /discovery timed out after 3 seconds/],
+  ].entries()) {
+    const engines = index % 2 ? ["chromium", "webkit"] : ["webkit", "chromium"];
+    const { run, report } = sweep(["--story-timeout", "3"], { engines, fault: webkitDiscovery(reply) });
+    assert.match(run.stderr, reason);
     assert.equal(run.status, 1, run.stderr + run.stdout);
     assert.equal(report.pass, false);
-    assert.deepEqual(report.available, [{ engine: "webkit", stories: 0 }]);
-    assert.deepEqual(report.selected, []);
-    assert.deepEqual(report.attempts, []);
+    assert.match(run.stdout, /webkit: story discovery failed/);
+    assert.deepEqual(report.available, engines.map((engine) => ({ engine, stories: engine === "webkit" ? 0 : 1 })));
+    assert.deepEqual(report.selected, [{ engine: "chromium", story: "button/Example" }]);
+    assert.deepEqual(report.attempts.map((a) => [a.engine, !!a.result]), Array(4).fill(["chromium", true]));
   }
 });
 

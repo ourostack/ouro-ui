@@ -256,7 +256,8 @@ function report() {
   for (const [key, entry] of proof) entry.missing = componentModesUnproven(triesOf.get(key)!);
   const unproven = [...proof.values()].filter((entry) => entry.unproven > 0 || entry.partial.length > 0);
   const noneProven = unproven.filter((entry) => entry.unproven === entry.stories || entry.missing.length > 0);
-  const gatePass = !handoffFailed && available.length === engines.length && selected.length > 0 && unknown.length === 0 && gated.length === 0 && blind.length === 0 && noneProven.length === 0;
+  // Failed discovery still records a zero-story row. Only a successful discovery supplies the engine's version.
+  const gatePass = !handoffFailed && versions.length === engines.length && available.length === engines.length && selected.length > 0 && unknown.length === 0 && gated.length === 0 && blind.length === 0 && noneProven.length === 0;
   const prefixOf = (a: Attempt) => `${a.engine} ${a.story} ${a.motion} ${a.interaction}${a.target ? ` on \`${a.target}\`` : ""}`;
   const gateMd = [
     `## Ouro Feel motion gate (${gate.join(", ")}): ${gatePass ? "pass" : "fail"}`, "",
@@ -269,6 +270,7 @@ function report() {
       return `| ${m} | ${total.observed} | ${total.unmeasured} | ${total.notApplicable} | ${total.findings} | ${unmeasuredStories[m as Measure]} |`;
     }), "",
     ...unknown.map((m) => `- ${m} is not a motion measure.`),
+    ...available.filter(({ engine }) => !versions.some((v) => v.startsWith(`${engine} `))).map(({ engine }) => `- ${engine}: story discovery failed.`),
     ...(selected.length === 0 ? ["- No story was selected."] : []),
     ...gated.flatMap((a) => gatedOf(a).map((m) => `- ${prefixOf(a)}: ${m} = ${a.result!.measures[m]}; ${JSON.stringify(a.result!.motionDetails?.filter((d) => d.measure === m) ?? [])}`)),
     ...blind.flatMap((a) => blindOf(a).map((m) => `- ${prefixOf(a)}: ${m} unmeasured: ${a.result!.unmeasured?.[m] ?? "probe returned no value"}.`)),
@@ -340,7 +342,7 @@ const built = join(work, "probe/ouro-feel-probe.js");
 const probe = internal || (values["reuse-build"] && existsSync(built) && existsSync(join(work, "page"))) ? built : await buildAll();
 if (!internal) {
   const workerProcesses = motionWorkers();
-  type ChildReply = { stories?: string[]; version?: string; allowed?: unknown; attempts?: Attempt[]; receivedAllowances?: boolean };
+  type ChildReply = { stories?: unknown; version?: unknown; allowed?: unknown; attempts?: Attempt[]; receivedAllowances?: boolean };
   // With exactly two workers and both motion modes, a story's normal and reduced passes run side by side, one worker each,
   // under one deadline from their launch, startup included; each pass keeps what it measured, and a pass the deadline cuts
   // off is unmeasured on its own. Any other worker count or a single mode runs each story whole in one worker.
@@ -390,21 +392,26 @@ if (!internal) {
   }
   for (const engine of engines) {
     const discovery = await isolated(engine);
-    if (!discovery.reply?.stories) {
+    const { stories, version, allowed } = discovery.reply ?? {};
+    const failed = (reason: string) => {
       available.push({ engine, stories: 0 });
-      console.error(`${engine}: ${discovery.error ?? "worker returned no story list"}`);
+      console.error(`${engine}: ${reason}`);
       report();
+    };
+    if (!isStringList(stories) || stories.some((s) => !s.trim())) {
+      failed(discovery.error ?? "discovery returned no valid story list");
       continue;
     }
-    const { allowed } = discovery.reply;
+    if (typeof version !== "string" || !version.trimEnd().startsWith(`${engine} `)) {
+      failed("discovery returned no valid version");
+      continue;
+    }
     if (!isAllowanceMap(allowed)) {
-      available.push({ engine, stories: 0 });
-      console.error(`${engine}: discovery returned no valid layout allowances`);
-      report();
+      failed("discovery returned no valid layout allowances");
       continue;
     }
-    if (discovery.reply.version) versions.push(discovery.reply.version);
-    const matching = discovery.reply.stories.filter((s) => values.fixtures
+    versions.push(version);
+    const matching = stories.filter((s) => values.fixtures
       ? s.startsWith("feel-fixture/") || (fixture(s) && !!values.story?.length)
       : !fixture(s))
       .filter((s) => !values.story?.length || values.story.some((part) => s === part || s.split("/")[0] === part));
