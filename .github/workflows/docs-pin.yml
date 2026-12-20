@@ -42,7 +42,7 @@ jobs:
       pull-requests: read # list the pin pull request
     env:
       GH_REPO: ${{ github.repository }}
-      BRANCH: docs/point-at-release
+      BRANCH: docs/maintainer-pin
     outputs:
       stale: ${{ steps.check.outputs.stale }}
       refresh: ${{ steps.refresh.outputs.refresh }}
@@ -107,7 +107,7 @@ jobs:
     env:
       GH_REPO: ${{ github.repository }}
       TAG: ${{ inputs.tag || needs.stale.outputs.tag }}
-      BRANCH: docs/point-at-release
+      BRANCH: docs/maintainer-pin
     steps:
       # Fails when the app is not installed here; the job then goes on with DOCS_PIN_TOKEN or its own token.
       - id: app
