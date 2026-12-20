@@ -88,6 +88,8 @@ export interface LayoutStabilityDetail {
   valuePx: number;
   before?: { x: number; y: number; width: number; height: number };
   after?: { x: number; y: number; width: number; height: number };
+  /** A boot jump's parent, preceding sibling, scroll and transforms, from the two samples it was judged between. */
+  context?: import("../move-context.ts").MoveContext;
   devicePixelRatio?: number;
   physicalPosition?: number;
 }
