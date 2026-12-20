@@ -20,7 +20,8 @@ function fixture({ input = "sample", fault = "", stories = ["button/Example"] } 
   copyFileSync("scripts/chromium-launch.mjs", join(dir, "scripts/chromium-launch.mjs"));
   writeFileSync(join(dir, "probe/ouro-feel-probe.js"), "");
   writeFileSync(join(dir, "feel/engines.mts"), `
-    export const work = process.cwd();
+    export const work = process.env.OURO_FEEL_WORK;
+    if (work !== ${JSON.stringify(dir)}) throw new Error("OURO_FEEL_WORK must be the fixture's own directory");
     export function buildAll() { throw new Error("unexpected build"); }
     ${fault}
   `);
@@ -62,7 +63,7 @@ function sweep(args, options) {
   const dir = fixture(options);
   const engines = (options?.engines ?? ["webkit"]).flatMap((engine) => ["--engine", engine]);
   const run = spawnSync(process.execPath, ["feel/motion.mts", ...engines, "--reuse-build", ...gates, ...args], {
-    cwd: dir, encoding: "utf8", timeout: 15_000, env: { ...process.env, GITHUB_STEP_SUMMARY: "" },
+    cwd: dir, encoding: "utf8", timeout: 15_000, env: { ...process.env, OURO_FEEL_WORK: dir, GITHUB_STEP_SUMMARY: "" },
   });
   assert.ifError(run.error);
   const report = args.includes("--internal-story") ? undefined : JSON.parse(readFileSync(join(dir, "motion/motion-report.json"), "utf8"));
@@ -88,7 +89,7 @@ test("motion discovery validates the registry once and gives each isolated pass 
 test("a fork receives its allowances once even when it opens two pages", async () => {
   const dir = fixture({ stories: ["button/Example", "button/Other"] });
   const child = fork(join(dir, "feel/motion.mts"), ["--internal-story", "--internal-allowances", "--workers", "2", "--engine", "webkit", ...gates], {
-    cwd: dir, timeout: 10_000, stdio: ["ignore", "ignore", "inherit", "ipc"],
+    cwd: dir, timeout: 10_000, stdio: ["ignore", "ignore", "inherit", "ipc"], env: { ...process.env, OURO_FEEL_WORK: dir },
   });
   const allowed = { button: ["height"] };
   child.send(allowed);
