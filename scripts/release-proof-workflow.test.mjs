@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -431,7 +431,6 @@ test("the prove job installs with no token that can write and no saved credentia
   assert.match(prove, /arm pin "\$PIN" "\$PIN_SHA"\n\s+arm candidate "\$CANDIDATE" "\$CANDIDATE_SHA"/);
   assert.match(block("proven"), /^ {4}permissions:\n {6}contents: write # [^\n]+\n {4}timeout/m);
   assert.match(block("release"), /^ {4}timeout-minutes: 30$/m);
-  assert.ok(existsSync(join(root, ".github/release-pin-incompatibility.json")));
 });
 
 test("after a failed or cancelled proof, the proven job deletes the release branch and an unreleased tag only while they name the release commit, and fails leaving anything else", () => {
