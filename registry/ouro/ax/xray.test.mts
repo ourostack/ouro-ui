@@ -1026,14 +1026,16 @@ test("evidence controls: stable and valid empty JSON state pass, several state c
 });
 
 test("a single failed read before a refusal, then recovery, skips only that observation", async () => {
-  const r = await stateCall("fail-once-mid", "fail-at-4", ["state"]);
-  const skipped = r.results.filter((x) => stateClaims.includes(x.claim) && x.verdict === "skip");
-  assert.equal(skipped.length, 1);
-  assert.match(skipped[0]!.note, /^the state could not be read around the call: a --state command exited 1$/);
-  assert.equal(r.results.some((x) => stateClaims.includes(x.claim) && x.verdict === "fail"), false);
-  assert.equal(r.conformant, false);
-  assert.deepEqual([skipped[0]!.claim, skipped[0]!.surface], ["cli.refusals-change-nothing", "mute"]);
-  assert.deepEqual(r.effects.map((e) => e.surface.split(" ").slice(0, 3).join(" ")), ["call follow m1"]);
+  for (const mode of ["fail-at-4", "fail-at-5"]) {
+    const r = await stateCall(`fail-once-${mode}`, mode, ["state"]);
+    const skipped = r.results.filter((x) => stateClaims.includes(x.claim) && x.verdict === "skip");
+    assert.equal(skipped.length, 1, mode);
+    assert.match(skipped[0]!.note, /^the state could not be read around the call: a --state command exited 1$/, mode);
+    assert.equal(r.results.some((x) => stateClaims.includes(x.claim) && x.verdict === "fail"), false, mode);
+    assert.equal(r.conformant, false, mode);
+    assert.deepEqual([skipped[0]!.claim, skipped[0]!.surface], ["cli.refusals-change-nothing", "mute"], mode);
+    assert.deepEqual(r.effects.map((e) => e.surface.split(" ").slice(0, 3).join(" ")), ["call follow m1"], mode);
+  }
 });
 
 test("an actual state change is still a failure and an effect", async () => {
