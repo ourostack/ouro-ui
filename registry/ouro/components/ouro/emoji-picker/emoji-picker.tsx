@@ -757,6 +757,7 @@ const glyphOf = (item: EmojiPickerEmoji, tone: EmojiSkinTone, render: GlyphRende
 const Cell = memo(function Cell({ item, tone, render, index, active, quick, priority }: { item: EmojiPickerEmoji; tone: EmojiSkinTone; render: GlyphRender | undefined; index: number; active: boolean; quick: boolean; priority: GlyphPriority }) {
   return (
     <button
+      data-slot="emoji-picker-cell"
       type="button"
       tabIndex={active ? 0 : -1}
       aria-label={item.name}
@@ -870,6 +871,7 @@ function ToneChoice({ tone, setTone, labels, glyph, buttonRef, onDone }: { tone:
   useEffect(() => group.current!.querySelector<HTMLElement>('[aria-checked="true"]')!.focus(), []);
   return (
     <div
+      data-slot="emoji-picker-tone-choice"
       className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-1 pointer-coarse:max-[359px]:-mx-5"
       // Safari does not focus a pressed button; keep focus in the group until its click lands.
       onMouseDown={(event) => event.preventDefault()}
@@ -886,6 +888,7 @@ function ToneChoice({ tone, setTone, labels, glyph, buttonRef, onDone }: { tone:
       }}
     >
       <div
+        data-slot="emoji-picker-tone-group"
         ref={group}
         role="radiogroup"
         aria-label={labels.skinToneLabel}
@@ -902,6 +905,7 @@ function ToneChoice({ tone, setTone, labels, glyph, buttonRef, onDone }: { tone:
       >
         {emojiSkinTones.map((option) => (
           <button
+            data-slot="emoji-picker-tone-option"
             key={option}
             type="button"
             role="radio"
@@ -918,13 +922,13 @@ function ToneChoice({ tone, setTone, labels, glyph, buttonRef, onDone }: { tone:
           >
             <span
               aria-hidden="true"
-              data-slot="emoji-tone-ring"
+              data-slot="emoji-picker-tone-ring"
               className={cn("box-border flex size-ouro-9 items-center justify-center rounded-full border-2 border-solid border-transparent", option === tone && "border-primary forced-colors:border-[Highlight]")}
             >
-              <span data-slot="emoji-tone-glyph" className="flex size-ouro-7 items-center justify-center rounded-full dark:bg-muted-foreground">{glyph(option)}</span>
+              <span data-slot="emoji-picker-tone-glyph" className="flex size-ouro-7 items-center justify-center rounded-full dark:bg-muted-foreground">{glyph(option)}</span>
             </span>
             {option === tone && (
-              <svg aria-hidden="true" data-slot="emoji-tone-selected" viewBox="0 0 12 12" className="absolute end-2 bottom-2 size-ouro-3 text-primary forced-colors:text-[Highlight]">
+              <svg aria-hidden="true" data-slot="emoji-picker-tone-selected" viewBox="0 0 12 12" className="absolute end-2 bottom-2 size-ouro-3 text-primary forced-colors:text-[Highlight]">
                 <path d="m3 6 2 2 4-4" fill="none" stroke="var(--popover)" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
                 <path d="m3 6 2 2 4-4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
@@ -974,16 +978,16 @@ function Grids({ id, sections, rows, tone, render, active, sectionRefs, saving, 
         sectionRefs.current[index] = element;
       }}
     >
-      <div id={`${id}-s${index}`} className={headingClass} ref={(element) => { headingRefs.current[index] = element; }}>
+      <div data-slot="emoji-picker-heading" id={`${id}-s${index}`} className={headingClass} ref={(element) => { headingRefs.current[index] = element; }}>
         {section.label}
       </div>
-      <div role="grid" aria-labelledby={`${id}-s${index}`} className="grid">
+      <div data-slot="emoji-picker-grid" role="grid" aria-labelledby={`${id}-s${index}`} className="grid">
         {rows
           .filter((row) => row.section === index)
           .map((row) => (
-            <div role="row" key={row.start} className={gridClass}>
+            <div data-slot="emoji-picker-row" role="row" key={row.start} className={gridClass}>
               {section.items.slice(row.start - section.start, row.start - section.start + row.length).map((item, offset) => (
-                <div role="gridcell" key={offset} className="flex justify-center">
+                <div data-slot="emoji-picker-gridcell" role="gridcell" key={offset} className="flex justify-center">
                   <Cell item={item} tone={tone} render={render} index={row.start + offset} active={row.start + offset === active} quick={false} priority={row.start + offset < FIRST_CELLS ? "high" : saving ? "saved" : "low"} />
                 </div>
               ))}
@@ -1101,6 +1105,7 @@ function QuickRow({ quick, tone, render, label, onChoose }: { quick: readonly Em
   const [quickActive, setQuickActive] = useState(0);
   return (
     <div
+      data-slot="emoji-picker-quick"
       role="toolbar"
       aria-label={label}
       className={quickClass}
@@ -1125,6 +1130,7 @@ function CategoryBar({ sections, label, active, inView, setActive, onJump }: { s
   const [focused, setFocused] = useState(false);
   return (
     <div
+      data-slot="emoji-picker-categories"
       role="toolbar"
       aria-label={label}
       className={barClass}
@@ -1137,6 +1143,7 @@ function CategoryBar({ sections, label, active, inView, setActive, onJump }: { s
     >
       {sections.map((section, index) => (
         <button
+          data-slot="emoji-picker-category"
           key={index}
           type="button"
           aria-label={section.label}
@@ -1147,7 +1154,7 @@ function CategoryBar({ sections, label, active, inView, setActive, onJump }: { s
           className={barButtonClass}
           onClick={() => onJump(index)}
         >
-          <span aria-hidden="true" className="flex items-center justify-center">
+          <span data-slot="emoji-picker-category-icon" aria-hidden="true" className="flex items-center justify-center">
             {section.icon}
           </span>
         </button>
@@ -1326,7 +1333,13 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
   // Stryker disable next-line StringLiteral: the measuring cell is only ever invisible, so its class is not asserted
   const measureClass = cn(cellClass, "absolute invisible");
   return (
-    <div data-ouro="emoji-picker" data-ouro-tooltip-boundary="overlay" className={cn(panelClass, asSheet ? "w-full pt-ouro-7" : "w-[22rem] max-w-full", className)} style={{ maxHeight: asSheet ? panelMaxHeight : undefined, "--ouro-emoji-columns": layoutColumns, "--ouro-emoji-content-width": contentWidth === undefined ? "100%" : `${contentWidth}px`, "--ouro-emoji-heading-height": headingHeights ? `${headingHeights.maximum}px` : "calc(6 * var(--spacing))" } as CSSProperties}>
+    <div
+      data-slot="emoji-picker"
+      data-ouro="emoji-picker"
+      data-ouro-tooltip-boundary="overlay"
+      className={cn(panelClass, asSheet ? "w-full pt-ouro-7" : "w-[22rem] max-w-full", className)}
+      style={{ maxHeight: asSheet ? panelMaxHeight : undefined, "--ouro-emoji-columns": layoutColumns, "--ouro-emoji-content-width": contentWidth === undefined ? "100%" : `${contentWidth}px`, "--ouro-emoji-heading-height": headingHeights ? `${headingHeights.maximum}px` : "calc(6 * var(--spacing))" } as CSSProperties}
+    >
       <div data-slot="emoji-picker-header" className="flex min-w-0 shrink-0 items-center gap-(--ouro-gap-min)">
         <TextField
           ref={searchRef}
@@ -1357,6 +1370,7 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
       </div>
       {quick?.length ? <QuickRow quick={quick} tone={tone} render={render} label={labels.quickLabel} onChoose={onChoose} /> : null}
       <div
+        data-slot="emoji-picker-body"
         className={cn(
           bodyClass,
           "[--ouro-emoji-row:var(--ouro-size-10)]",
@@ -1375,13 +1389,14 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
       >
         {barShown &&
           (searching ? (
-            <div aria-hidden="true" inert className={cn(barClass, "invisible")}>
-              <span className={barButtonClass} />
+            <div data-slot="emoji-picker-categories-spacer" aria-hidden="true" inert className={cn(barClass, "invisible")}>
+              <span data-slot="emoji-picker-category-spacer" className={barButtonClass} />
             </div>
           ) : (
             <CategoryBar sections={sections} label={labels.categoriesLabel} active={categoryActive} inView={inView} setActive={setCategoryActive} onJump={jumpTo} />
           ))}
         <div
+          data-slot="emoji-picker-scroller"
           ref={scrollerRef}
           className={cn(scrollerClass, searching && barShown && "absolute inset-0")}
           onScroll={onScroll}
@@ -1406,7 +1421,7 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
           {measuring ? (
             <span ref={measureRef} aria-hidden="true" data-slot="emoji-picker-measure" className={measureClass} />
           ) : total === 0 ? (
-            <p className="m-0 px-1 py-6 text-sm leading-5 text-muted-foreground">{searching ? labels.noResultsLabel : null}</p>
+            <p data-slot="emoji-picker-empty" className="m-0 px-1 py-6 text-sm leading-5 text-muted-foreground">{searching ? labels.noResultsLabel : null}</p>
           ) : (
             <Grids id={id} sections={sections} rows={rows} tone={tone} render={render} active={active} sectionRefs={sectionRefs} saving={saving} onMeasureHeadings={searching ? undefined : onMeasureHeadings} />
           )}

@@ -1069,11 +1069,11 @@ describe("Popover motion", () => {
     element.removeAttribute("data-ending-style");
   });
 
-  it("drops the scale under reduced motion and keeps the fade", async () => {
+  it("drops the scale under reduced motion and keeps the fade, over the fast duration", async () => {
     await commands.emulateMedia({ reducedMotion: "reduce" });
     const element = await openUncontrolled();
     expect(transitionOf(element, "transform")).toBeUndefined();
-    expect(transitionOf(element, "opacity")!.duration).not.toBe("0s");
+    expect(transitionOf(element, "opacity")!.duration).toBe(`${parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--ouro-duration-fast")) / 1000}s`);
     element.style.transition = "none";
     element.setAttribute("data-ending-style", "");
     expect(getComputedStyle(element).transform).toBe("none");
