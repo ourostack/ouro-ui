@@ -45,7 +45,7 @@ describe("Command on a phone", () => {
     nodes.push(host);
     root = createRoot(host);
     const items = [{ label: "Recipes", items: [{ label: "Recipe 1", onSelect: () => {} }] }];
-    await act(() => root!.render(<Command title="Command palette" trigger={<Button>Search</Button>} {...props} items={items} loading loadingLabel="Loading" />));
+    await act(() => root!.render(<Command title="Command palette" trigger={<Button>Search</Button>} items={items} loading loadingLabel="Loading" />));
     await commands.tap('[data-ouro="button"]');
     await expect
       .poll(() => {
