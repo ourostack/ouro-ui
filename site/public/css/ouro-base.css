@@ -310,7 +310,7 @@
   .ouro-fade-scroll:not([data-before], [data-more], [data-ouro-measured]) {
     animation: ouro-fade-s linear both, ouro-fade-e linear both;
     animation-timeline: scroll(self inline);
-    animation-range: 0 3rem, calc(100% - 3rem) 100%;
+    animation-range: 1px 1.01px, calc(100% - 1.01px) calc(100% - 1px);
     /* fade-ok: fades scrolling links, not a picture;
     gradient-ok: shows which edges are cut off. */ mask-image: linear-gradient(to right, transparent, #000 var(--ouro-fade-s), #000 calc(100% - var(--ouro-fade-e)), transparent);
   }
