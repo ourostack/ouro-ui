@@ -587,8 +587,8 @@
 
 /* The scroll-driven fade of a row that no script has measured, as when it renders without script: the browser
    draws each end's fade at once, 3rem wide, past the same 1px the script measures, as the measured row does.
-   Both ends step at the end of a short range; the end's keyframes name only where it starts, since it ends at the
-   property's initial 0px. */
+   Each end steps once, at the end of its range: the start's past 1.01px of scroll, the end's one pixel short of the
+   far end. The end's keyframes name only where it starts, since it ends at the property's initial 0px. */
 @property --ouro-fade-s {
   syntax: "<length>";
   inherits: false;
