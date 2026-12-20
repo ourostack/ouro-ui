@@ -135,6 +135,8 @@ test("the registry is named ouro and lists every item", () => {
     "ouro-check",
     "ouro-images",
     "ouro-feel-probe",
+    "ouro-feel-judge",
+    "ouro-feel-limits",
     ...readdirSync(join(root, "registry/ouro/patterns")).sort(),
     ...axRuntime,
     ...axRuntime.filter((name) => name !== "ax-example").map((name) => `${name}-tests`),
@@ -1018,6 +1020,21 @@ test("ouro-feel-probe ships one plain script with the chrome measures, built fro
     assert.equal(result.motion.case, "shipped-motion");
     assert.equal(result.motion.measures.motionProperties, 0);
     assert.equal(result.leaked, false, "the probe's names stay out of the page's");
+    const moved = await browser.newPage({ viewport: { width: 800, height: 600 } });
+    await moved.setContent('<div id="box" style="height:20px"></div><div id="after" style="height:30px;background:#ccc"></div>');
+    await moved.addScriptTag({ content: shipped });
+    const boot = await moved.evaluate(async () => {
+      const watch = globalThis.ouroFeel.layoutStability();
+      await watch.ready();
+      globalThis.document.getElementById("box").style.height = "50px";
+      for (let i = 0; i < 6; i++) await new Promise((resolve) => globalThis.requestAnimationFrame(resolve));
+      return { result: watch.stop(), leaked: ["keepWinner", "moveContext", "comparisonBuilder", "CONTEXT_PER_RUN"].filter((name) => name in globalThis) };
+    });
+    const jump = boot.result.details.find((detail) => detail.measure === "bootGeometryJumps" && detail.element.includes("#after"));
+    assert.ok(jump, "the shipped script reports the moved element");
+    assert.equal(jump.context.relation, "current-dom");
+    assert.ok(boot.result.details.filter((detail) => detail.context).length <= 8, "the context stays bounded");
+    assert.deepEqual(boot.leaked, [], "the context helpers stay out of the page's names");
   } finally {
     await browser.close();
   }

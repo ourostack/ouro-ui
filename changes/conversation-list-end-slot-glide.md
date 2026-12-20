@@ -1,0 +1,1 @@
+- Fixed: A conversation row's status, mark and unread count now open and close their width, so the title beside them eases instead of snapping.

@@ -117,6 +117,35 @@ describe("Composer height", () => {
     }
   });
 
+  it("keeps an easing that ends between two frames finished, rather than cancelled, as a late last frame under load reads it", async () => {
+    const { frame, textarea } = await render(<Composer label="Reply" defaultValue="First line" onSend={() => {}} />);
+    const base = parseDuration(getComputedStyle(document.documentElement).getPropertyValue("--ouro-duration-base"));
+    textarea.focus();
+    textarea.setSelectionRange(textarea.value.length, textarea.value.length);
+    // Watched from the moment the frame takes the state, before the easing below is held.
+    const checked = new Promise<void>((resolve, reject) => {
+      const watch = new MutationObserver(() => {
+        if (!frame.hasAttribute("data-growing")) return;
+        watch.disconnect();
+        expectMotion(frame, { stem: "composer", state: "data-growing", properties: { height: base }, reduced: false }).then(resolve, reject);
+      });
+      watch.observe(frame, { attributes: true, attributeFilter: ["data-growing"] });
+    });
+    const caught = nextEasing(frame);
+    await userEvent.keyboard("{Shift>}{Enter}{/Shift}");
+    const easing = await caught;
+    // The last frame read before the end comes at 80% of the easing, and the next one only after it has ended, as on a loaded runner.
+    easing.currentTime = Number(easing.effect!.getComputedTiming().duration) * 0.8;
+    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    easing.finish();
+    await checked;
+    await expect.poll(() => frame.hasAttribute("data-growing")).toBe(false);
+    // Read once its styles have gone: the browser let it go as finished.
+    expect(easing.playState).toBe("finished");
+    expect(frame.style.height).toBe("");
+    expect(frame.style.overflow).toBe("");
+  });
+
   it.each([false, true])("grows one way from the old height to the new one over several frames as a line comes, and shrinks the same way as a send clears it (quoting: %s)", async (quoting) => {
     const quote = quoting ? { author: "Ana", excerpt: "Thanks", onRemove: () => {} } : undefined;
     const { frame, textarea } = await render(<Composer label="Reply" quote={quote} onSend={() => {}} />);
@@ -275,6 +304,49 @@ describe("Composer height", () => {
     await act(async () => {});
     // WebKit's textarea, which the browser cannot size by its content, reads its ancestors' scroll offsets as it measures (test/mount-reads.test.tsx says why).
     expect(reads.reads.filter(({ target, name }) => target === frame && name !== "scrollTop").map(({ name }) => name)).toEqual([]);
+  });
+
+  it("starts height easing in the text commit before ResizeObserver delivery and reports no ResizeObserver loop error when body is observed", async () => {
+    const errors: string[] = [];
+    const record = (event: ErrorEvent) => void errors.push(String(event.message || event.error));
+    const bodyObserver = new ResizeObserver(() => {});
+    bodyObserver.observe(document.body);
+    window.addEventListener("error", record);
+    const host = document.createElement("div");
+    host.style.cssText = "width:480px;padding:24px";
+    document.body.append(host);
+    hosts.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    try {
+      await act(async () => root.render(<Composer label="Reply" value="One" onValueChange={() => {}} onSend={() => {}} />));
+      await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      const frame = host.querySelector<HTMLElement>("[data-ouro-composer-frame]")!;
+      // Growing the controlled text commits and starts easing synchronously before any ResizeObserver fires.
+      flushSync(() => root.render(<Composer label="Reply" value={"One\nTwo"} onValueChange={() => {}} onSend={() => {}} />));
+      expect(frame.getAttribute("data-growing")).toBe("grow");
+      await expect.poll(() => frame.hasAttribute("data-growing")).toBe(false);
+      await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      // A width change in the same tick as a text change takes the new height at once without easing.
+      host.style.width = "160px";
+      flushSync(() => root.render(<Composer label="Reply" value={"One\nTwo\nThree\nFour"} onValueChange={() => {}} onSend={() => {}} />));
+      expect(frame.hasAttribute("data-growing")).toBe(false);
+      // A follow-up growth in the same tick, before ResizeObserver delivers, uses the recorded size and eases as a grow.
+      flushSync(() => root.render(<Composer label="Reply" value={"One\nTwo\nThree\nFour\nFive"} onValueChange={() => {}} onSend={() => {}} />));
+      expect(frame.getAttribute("data-growing")).toBe("grow");
+      await expect.poll(() => frame.hasAttribute("data-growing")).toBe(false);
+      await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      // A text change while the box is mid-expand/collapse (data-ouro-moving) also skips easing.
+      frame.setAttribute("data-ouro-moving", "grow");
+      flushSync(() => root.render(<Composer label="Reply" value="One" onValueChange={() => {}} onSend={() => {}} />));
+      expect(frame.hasAttribute("data-growing")).toBe(false);
+      frame.removeAttribute("data-ouro-moving");
+      await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    } finally {
+      window.removeEventListener("error", record);
+      bodyObserver.disconnect();
+    }
+    expect(errors).toEqual([]);
   });
 
   it("stops growing at a share of the window, under maxRows, then scrolls", async () => {

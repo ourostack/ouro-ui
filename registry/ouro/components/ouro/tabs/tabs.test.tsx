@@ -263,6 +263,19 @@ describe("Tabs", () => {
       expect(host.querySelector<HTMLElement>('[role="tablist"]')!.scrollLeft).toBe(0);
     });
 
+    it("places the row once, and leaves it where the user put it when the row is later resized", async () => {
+      const { host } = await render(<Tabs label="Many" items={many} defaultValue="tab-6" />);
+      host.style.maxWidth = "";
+      host.style.width = "320px";
+      const list = host.querySelector<HTMLElement>('[role="tablist"]')!;
+      await expect.poll(() => list.scrollLeft).toBeGreaterThan(0);
+      list.scrollLeft = 0;
+      host.style.width = "321px";
+      await frames();
+      await frames();
+      expect(list.scrollLeft).toBe(0);
+    });
+
     it("leaves alone a selected tab that is gone by then", async () => {
       const errors: unknown[] = [];
       const onError = (event: ErrorEvent) => errors.push(event.error);
@@ -1035,20 +1048,53 @@ describe("Tabs as links", () => {
     const { host, rerender } = await render(narrow(<Tabs label="Sections" items={many} currentPath="/s/9" />));
     const list = host.querySelector<HTMLElement>("ul")!;
     expect(list.scrollWidth).toBeGreaterThan(list.clientWidth);
-    expect(list.scrollLeft).toBeGreaterThan(0);
+    await expect.poll(() => list.scrollLeft).toBeGreaterThan(0);
     expect(inView(host)).toBe(true);
     // Back to the first link, which sits before the row's scrolled edge.
     await rerender(narrow(<Tabs label="Sections" items={many} currentPath="/s/0" />));
-    expect(list.scrollLeft).toBe(0);
+    await expect.poll(() => list.scrollLeft).toBe(0);
     expect(inView(host)).toBe(true);
     // A link already in view leaves the row where it is.
     await rerender(narrow(<Tabs label="Sections" items={many} currentPath="/s/1" />));
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     expect(list.scrollLeft).toBe(0);
     const rtl = await render(<div dir="rtl">{narrow(<Tabs label="Sections" items={many} currentPath="/s/9" />)}</div>);
-    expect(rtl.host.querySelector("ul")!.scrollLeft).toBeLessThan(0);
+    await expect.poll(() => rtl.host.querySelector("ul")!.scrollLeft).toBeLessThan(0);
     expect(inView(rtl.host)).toBe(true);
     const none = await render(narrow(<Tabs label="Sections" items={many} currentPath="/elsewhere" />));
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     expect(none.host.querySelector("ul")!.scrollLeft).toBe(0);
+  });
+
+  it("places a row of links once, and stops watching the row when the links go", async () => {
+    const many = Array.from({ length: 10 }, (_, index) => ({ value: `s${index}`, label: `Section ${index + 1}`, href: `/s/${index}` }));
+    const { host } = await render(<div style={{ width: 320 }}><Tabs label="Sections" items={many} currentPath="/s/9" /></div>);
+    const list = host.querySelector<HTMLElement>("ul")!;
+    await expect.poll(() => list.scrollLeft).toBeGreaterThan(0);
+    list.scrollLeft = 0;
+    (host.firstElementChild as HTMLElement).style.width = "321px";
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    expect(list.scrollLeft).toBe(0);
+  });
+
+  it("disconnects its row watcher when the links unmount before the row is laid out", async () => {
+    const disconnect = vi.fn();
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect = disconnect;
+      },
+    );
+    try {
+      const { rerender } = await render(<Tabs label="Sections" items={pages} currentPath="/recipes" />);
+      expect(disconnect).not.toHaveBeenCalled();
+      await rerender(null);
+      expect(disconnect).toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("keeps each link's edge under forced colours, and fills the current one with Highlight", async () => {

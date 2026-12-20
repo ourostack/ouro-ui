@@ -20,14 +20,14 @@ afterEach(async () => {
 const popup = () => document.querySelector<HTMLElement>("[data-ouro-presentation]");
 const input = () => page.getByRole("combobox", { name: "Search commands" }).element() as HTMLInputElement;
 
-async function openFromTap() {
+async function openFromTap(props: { searchDivider?: "always" | "focus" } = {}) {
   const host = document.createElement("div");
   document.body.append(host);
   nodes.push(host);
   root = createRoot(host);
   const run = () => {};
   const items = Array.from({ length: 30 }, (_, index) => ({ label: `Recipe ${index + 1}`, onSelect: run }));
-  await act(() => root!.render(<Command title="Command palette" trigger={<Button>Search</Button>} items={[{ label: "Recipes", items }]} />));
+  await act(() => root!.render(<Command title="Command palette" trigger={<Button>Search</Button>} {...props} items={[{ label: "Recipes", items }]} />));
   await commands.tap('[data-ouro="button"]');
   await expect
     .poll(() => {
@@ -104,6 +104,38 @@ describe("Command on a phone", () => {
     const listbox = element.querySelector<HTMLElement>('[role="listbox"]')!;
     expect(getComputedStyle(listbox).overflowY).toBe("visible");
     expect(getComputedStyle(listbox).paddingTop).toBe("0px");
+  });
+  it('draws the sheet search line at rest by default, and with "focus" only while the input has keyboard focus', async () => {
+    const line = (element: Element) => getComputedStyle(element.querySelector("[data-ouro-command-search]")!).borderBottomColor;
+    const clear = "rgba(0, 0, 0, 0)";
+    const rest = await openFromTap();
+    await expect.poll(() => document.activeElement).toBe(rest);
+    expect(line(rest)).not.toBe(clear);
+    await act(() => root?.unmount());
+    nodes.splice(0).forEach((node) => node.remove());
+    const sheet = await openFromTap({ searchDivider: "focus" });
+    await expect.poll(() => document.activeElement).toBe(sheet);
+    expect(line(sheet)).toBe(clear);
+    await act(async () => input().focus({ focusVisible: true } as FocusOptions));
+    expect(line(sheet)).not.toBe(clear);
+    await act(async () => sheet.focus());
+    expect(line(sheet)).toBe(clear);
+  });
+
+  it("takes the sheet's scrolled body back to the top at once when the search changes", async () => {
+    const element = await openFromTap();
+    const content = element.querySelector<HTMLElement>("[data-ouro-sheet-content]")!;
+    let before = 0;
+    await act(async () => {
+      content.scrollTop = 600;
+      before = content.scrollTop;
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+      set.call(input(), "Recipe");
+      input().dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(before).toBeGreaterThan(0);
+    expect(content.scrollTop).toBe(0);
+    await expect.poll(() => content.scrollHeight > content.clientHeight).toBe(true);
   });
 });
 

@@ -16,10 +16,17 @@ import { fileURLToPath } from "node:url";
 export const MAX_STEPS = 6;
 const HOUR_MS = 60 * 60 * 1000;
 const unpublished = /No matching version found for (\S+) with a date before /;
+// When a family publishes a peer across the cutoff (e.g. @storybook/react-vite before storybook, #5220),
+// npm reports ERESOLVE with `Found: <pkg>@undefined` and `peer <pkg>@"<range>"`.
+const missingPeer = /Found:\s+(\S+)@undefined[\s\S]*?Could not resolve dependency:\s*(?:npm (?:error|ERR!)\s+)?peer\s+(\S+)@"([^"]+)"/;
 
 /** The package a resolution could not find at the cutoff, when that is why it failed: `<name>@<version>`. */
 export function tooNew(output) {
-  return unpublished.exec(output)?.[1];
+  const direct = unpublished.exec(output)?.[1];
+  if (direct) return direct;
+  const peer = missingPeer.exec(output);
+  if (peer && peer[1] === peer[2]) return `${peer[2]}@${peer[3]}`;
+  return undefined;
 }
 
 /** The cutoff an hour before `before`, as npm writes a date. */
