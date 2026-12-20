@@ -5,7 +5,7 @@
 // With --gate <measure> (repeatable), the run fails only on findings for those measures: CI's Feel gate (scripts/feel-gate.mjs).
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fork } from "node:child_process";
-import { once } from "node:events";
+import { on } from "node:events";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -153,6 +153,7 @@ const attempts: Attempt[] = [];
 const versions: string[] = [];
 const selected: { engine: string; story: string }[] = [];
 const available: { engine: string; stories: number }[] = [];
+let handoffFailed = false;
 function report() {
   const totals = Object.fromEntries(measures.map((measure) => {
     const applicable = attempts.filter((a) => !notApplicable(a, measure));
@@ -255,7 +256,7 @@ function report() {
   for (const [key, entry] of proof) entry.missing = componentModesUnproven(triesOf.get(key)!);
   const unproven = [...proof.values()].filter((entry) => entry.unproven > 0 || entry.partial.length > 0);
   const noneProven = unproven.filter((entry) => entry.unproven === entry.stories || entry.missing.length > 0);
-  const gatePass = available.length === engines.length && selected.length > 0 && unknown.length === 0 && gated.length === 0 && blind.length === 0 && noneProven.length === 0;
+  const gatePass = !handoffFailed && available.length === engines.length && selected.length > 0 && unknown.length === 0 && gated.length === 0 && blind.length === 0 && noneProven.length === 0;
   const prefixOf = (a: Attempt) => `${a.engine} ${a.story} ${a.motion} ${a.interaction}${a.target ? ` on \`${a.target}\`` : ""}`;
   const gateMd = [
     `## Ouro Feel motion gate (${gate.join(", ")}): ${gatePass ? "pass" : "fail"}`, "",
@@ -314,9 +315,23 @@ function report() {
 }
 
 type Allowances = ReturnType<typeof layoutAllowances>;
+function isStringList(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((entry) => typeof entry === "string");
+}
 function isAllowanceMap(value: unknown): value is Allowances {
-  return value !== null && typeof value === "object" && !Array.isArray(value) &&
-    Object.values(value).every((properties) => Array.isArray(properties) && properties.every((property) => typeof property === "string"));
+  return value !== null && typeof value === "object" && !Array.isArray(value) && Object.values(value).every(isStringList);
+}
+
+// A story fork gets one snapshot before it opens any pages. A broken channel must not trigger a fresh scan.
+async function receiveAllowances(): Promise<Allowances> {
+  if (process.connected) {
+    for await (const [allowed] of on(process, "message", { close: ["disconnect"], signal: AbortSignal.timeout(Math.ceil(storyTimeout)) })) {
+      if (!isAllowanceMap(allowed)) throw new Error("Invalid motion worker layout allowances.");
+      process.send?.({ receivedAllowances: true });
+      return allowed;
+    }
+  }
+  throw new Error("Missing motion worker layout allowances.");
 }
 
 const internal = values["internal-discover"] || values["internal-story"];
@@ -325,7 +340,7 @@ const built = join(work, "probe/ouro-feel-probe.js");
 const probe = internal || (values["reuse-build"] && existsSync(built) && existsSync(join(work, "page"))) ? built : await buildAll();
 if (!internal) {
   const workerProcesses = motionWorkers();
-  type ChildReply = { stories?: string[]; version?: string; allowed?: Allowances; attempts?: Attempt[] };
+  type ChildReply = { stories?: string[]; version?: string; allowed?: unknown; attempts?: Attempt[]; receivedAllowances?: boolean };
   // With exactly two workers and both motion modes, a story's normal and reduced passes run side by side, one worker each,
   // under one deadline from their launch, startup included; each pass keeps what it measured, and a pass the deadline cuts
   // off is unmeasured on its own. Any other worker count or a single mode runs each story whole in one worker.
@@ -338,16 +353,24 @@ if (!internal) {
     const child = fork(new URL(import.meta.url), args, { detached: process.platform !== "win32", stdio: ["ignore", "ignore", "pipe", "ipc"] });
     workerProcesses.track(child);
     let reply: ChildReply | undefined;
+    let received = false;
     let output = "";
     child.stderr?.on("data", (chunk: Buffer) => { output = (output + chunk.toString()).slice(-4000); });
-    child.on("message", (message: ChildReply) => { reply = message; });
+    child.on("message", (message: ChildReply) => {
+      if (message?.receivedAllowances === true) received = true;
+      else reply = message;
+    });
     return await new Promise((done) => {
       let finished = false;
       const finish = (result: { reply?: ChildReply; error?: string }) => {
         if (finished) return;
         finished = true;
         clearTimeout(timer);
-        done(result);
+        // A sibling may prove a story's component, but cannot prove that this worker got its settings.
+        if (pass && !received) {
+          handoffFailed = true;
+          done({ error: `layout allowance handoff failed: ${result.error ?? "no receipt from worker"}` });
+        } else done(result);
       };
       const timer = setTimeout(() => {
         if (child.pid) {
@@ -358,7 +381,11 @@ if (!internal) {
       }, deadline === undefined ? storyTimeout : Math.max(0, deadline - Date.now()));
       child.once("error", (error) => finish({ error: String(error) }));
       child.once("exit", (code) => finish(reply ? { reply } : { error: `worker exited ${code}: ${output}` }));
-      if (pass) child.send(pass.allowed);
+      if (pass) child.send(pass.allowed, (error) => {
+        if (!error || finished) return;
+        workerProcesses.terminate(child);
+        finish({ error: `could not send layout allowances: ${error.message}` });
+      });
     });
   }
   for (const engine of engines) {
@@ -421,6 +448,7 @@ if (!internal) {
   process.exitCode = pass ? 0 : 1;
   workerProcesses.close();
 } else {
+const supplied = values["internal-story"] && values["internal-allowances"] ? await receiveAllowances() : undefined;
 const paint = (page: Page) => page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => done())));
 const settle = async (page: Page, service: ProbeService, story: string) => {
   await page.waitForTimeout(600);
@@ -440,11 +468,7 @@ for (const engine of engines) {
       let timer: ReturnType<typeof setTimeout>;
       const startup = (async () => {
         page = await browser.newPage({ viewport: { width: Number(values.width), height: Number(values.height) } });
-        // Discovery validates the registry once. Only its own story forks receive that snapshot over IPC.
-        const allowed: unknown = values["internal-story"] && values["internal-allowances"]
-          ? (await once(process, "message"))[0]
-          : layoutAllowances(join(dirname(fileURLToPath(import.meta.url)), ".."));
-        if (!isAllowanceMap(allowed)) throw new Error("Invalid motion worker layout allowances.");
+        const allowed = supplied ?? layoutAllowances(join(dirname(fileURLToPath(import.meta.url)), ".."));
         await page.addInitScript((allowed) => { window.ouroFeelLayoutAllowed = allowed; }, allowed);
         if (expired) {
           await page.close();
