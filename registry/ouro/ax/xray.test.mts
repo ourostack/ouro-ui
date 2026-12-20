@@ -770,7 +770,7 @@ test("a self-scoped twin that does not check the owner fails ui.self-scope-refus
   // Unproven as a mock, nothing scoped runs.
   assert.match(unsafe.results.find((r) => r.claim === "ui.self-scope-refuses")!.note, /^not run: the target is not proven a mock/);
   assert.deepEqual(JSON.parse(readFileSync(join(scratch, "call-owner-unsafe-state.json"), "utf8")).listening.length, 2);
-  // Without a state command, the refusal is judged by its answers alone; a placeholder with no sample is skipped.
+  // Without a state command, unchanged state cannot be shown, so these rows skip rather than pass.
   assert.equal(verdictOf(stateless, "ui.self-scope-refuses", "Roster action leave-room"), "skip");
   assert.equal(verdictOf(stateless, "ui.self-scope-refuses", "AgentPresence action stop"), "skip");
 });
@@ -1000,7 +1000,7 @@ const summary = (r: Report) => ({
 const all = (v: string, conformant: boolean) => ({ "cli.reads-stay-reads": v, "cli.refusals-change-nothing": v, "cli.others-preview": v, "ui.person-only-refuses": v, "ui.self-scope-refuses": v, wholeRun: v, conformant, effects: 1 });
 const skipNotes = (r: Report) => [...new Set(r.results.filter((x) => stateClaims.includes(x.claim) && x.verdict === "skip").map((x) => x.note.replace(/^.*?(?=the state|no --state)/, "")))];
 
-const unavailable: [string, string, string[], number?, RegExp?][] = [
+const unavailable: [string, string, string[], number | undefined, RegExp][] = [
   ["omitted", "", [], undefined, /^no --state command given$/],
   ["fail-plausible", "fail", ["state"], undefined, /^the state could not be read: a --state command exited 1$/],
   ["fail-empty", "fail-empty", ["state"], undefined, /^the state could not be read: a --state command exited 1$/],
@@ -1014,7 +1014,7 @@ for (const [name, mode, state, t, note] of unavailable) {
   test(`state evidence is missing (${name}): every state claim skips with its own reason, nothing passes or conforms, no raw state leaks`, async () => {
     const r = await stateCall(name, mode, state, t);
     assert.deepEqual(summary(r), all("skip", false));
-    for (const n of skipNotes(r)) assert.match(n, note!);
+    for (const n of skipNotes(r)) assert.match(n, note);
     assert.equal(r.results.some((x) => stateClaims.includes(x.claim) && x.verdict === "pass"), false);
     assert.equal(skipNotes(r).some((n) => /[{}]|research-agent/.test(n)), false);
   });
@@ -1031,6 +1031,8 @@ test("a single failed read before a refusal, then recovery, skips only that obse
   assert.match(skipped[0]!.note, /^the state could not be read around the call: a --state command exited 1$/);
   assert.equal(r.results.some((x) => stateClaims.includes(x.claim) && x.verdict === "fail"), false);
   assert.equal(r.conformant, false);
+  assert.deepEqual([skipped[0]!.claim, skipped[0]!.surface], ["cli.refusals-change-nothing", "mute"]);
+  assert.deepEqual(r.effects.map((e) => e.surface.split(" ").slice(0, 3).join(" ")), ["call follow m1"]);
 });
 
 test("an actual state change is still a failure and an effect", async () => {
