@@ -549,10 +549,10 @@ function SuggestionListInner({ open, emptyLabel, boundary, listId, label, query,
   useLayoutEffect(() => setDrawn(true), []);
   return (
     <BasePopover.Root open={open && drawn}>
-      <BasePopover.Portal {...portal} data-ouro="autocomplete-portal" className={floatingPortalClass}>
+      <BasePopover.Portal data-slot="autocomplete-portal" {...portal} data-ouro="autocomplete-portal" className={floatingPortalClass}>
         <PortalScope>
           <BasePopover.Positioner anchor={anchor} positionMethod={floatingPositionMethod} side={boundary ? "top" : "bottom"} align="start" sideOffset={4} collisionPadding={8} {...(boundary ? { collisionBoundary: boundary } : {})} data-ouro="autocomplete-positioner">
-            <BasePopover.Popup initialFocus={false} finalFocus={false} role="listbox" id={listId} aria-label={label} data-ouro="autocomplete" className={popupClass}>
+            <BasePopover.Popup data-slot="autocomplete" initialFocus={false} finalFocus={false} role="listbox" id={listId} aria-label={label} data-ouro="autocomplete" className={popupClass}>
               {emptyLabel !== undefined && (
                 <div role="option" aria-disabled="true" aria-selected="false" data-slot="autocomplete-empty" className={cn(optionClass, "text-muted-foreground")}>
                   {emptyLabel}
@@ -563,6 +563,7 @@ function SuggestionListInner({ open, emptyLabel, boundary, listId, label, query,
                   key={item.value}
                   id={`${listId}-${index}`}
                   role="option"
+                  data-slot="autocomplete-option"
                   aria-selected={index === current}
                   data-highlighted={index === current ? "" : undefined}
                   data-ouro-control="autocomplete"
@@ -591,23 +592,23 @@ function OptionContent({ item, query, active }: { item: AutocompleteItem; query:
   return (
     <>
       {item.emoji ? (
-        <span aria-hidden="true" className="inline-flex size-ouro-6 shrink-0 items-center justify-center text-lg leading-none">
+        <span aria-hidden="true" data-slot="autocomplete-emoji" className="inline-flex size-ouro-6 shrink-0 items-center justify-center text-lg leading-none">
           <Emoji item={item.emoji} skinTone={item.skinTone} play={active} />
         </span>
       ) : item.avatar ? (
         <Avatar name={item.label} alt="" size="xs" src={item.avatar.src} initials={item.avatar.initials} className="shrink-0" />
       ) : item.glyph !== undefined ? (
-        <span aria-hidden="true" className="inline-flex size-ouro-6 shrink-0 items-center justify-center text-lg leading-none">
+        <span aria-hidden="true" data-slot="autocomplete-glyph" className="inline-flex size-ouro-6 shrink-0 items-center justify-center text-lg leading-none">
           {item.glyph}
         </span>
       ) : null}
-      <span className="min-w-0 flex-auto truncate">
+      <span data-slot="autocomplete-label" className="min-w-0 flex-auto truncate">
         {at < 0 ? (
           item.label
         ) : (
           <>
             {item.label.slice(0, at)}
-            <span data-ouro-autocomplete-match="" className="font-semibold">
+            <span data-slot="autocomplete-match" data-ouro-autocomplete-match="" className="font-semibold">
               {item.label.slice(at, at + query.length)}
             </span>
             {item.label.slice(at + query.length)}
@@ -615,7 +616,7 @@ function OptionContent({ item, query, active }: { item: AutocompleteItem; query:
         )}
       </span>
       {item.description && (
-        <span className="ms-2 min-w-0 shrink-[20] truncate text-end text-sm text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))] sm:pointer-fine:text-xs">{item.description}</span>
+        <span data-slot="autocomplete-description" className="ms-2 min-w-0 shrink-[20] truncate text-end text-sm text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))] sm:pointer-fine:text-xs">{item.description}</span>
       )}
     </>
   );

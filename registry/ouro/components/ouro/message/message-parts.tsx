@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FocusEvent, type JSX, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type RefObject, type SVGProps } from "react";
+import { memo, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FocusEvent, type JSX, type KeyboardEvent, type MouseEvent, type ReactNode, type PointerEvent as ReactPointerEvent, type RefObject, type SVGProps } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Kbd } from "@/registry/ouro/components/ouro/kbd/kbd";
@@ -28,8 +28,9 @@ const barClass =
   "pointer-coarse:group-data-ouro-message-active/message:pointer-events-auto pointer-coarse:data-menu-open:pointer-events-auto";
 
 
-/** The bar's buttons that can take focus, in order. */
-const buttons = (bar: HTMLElement) => [...bar.querySelectorAll<HTMLElement>("[data-ouro-message-action]:not(:disabled)")];
+/** The bar's buttons that can take focus, in order: those an app's styles hide with `display: none` leave the order. */
+const buttons = (bar: HTMLElement) =>
+  [...bar.querySelectorAll<HTMLElement>("[data-ouro-message-action]:not(:disabled)")].filter((button) => getComputedStyle(button).display !== "none");
 
 // The menu button's key in the bar's roving focus, apart from the actions' keys by its leading space.
 // Stryker disable next-line StringLiteral: any key no action uses works the same.
@@ -108,6 +109,67 @@ function MessageMenuItems({ M, reactions, entries, label }: { M: MenuModule; rea
 }
 
 /**
+ * One action button of the bar. It is drawn again only when what it shows changes, not each time the bar is
+ * ([test](registry/ouro/components/ouro/message/message.test.tsx "verify:testExists(registry/ouro/components/ouro/message/message.test.tsx::Message actions > draws an action's button again only when it changes, and a click reaches the action's latest handler)")):
+ * a click goes through `handlers`, which holds the committed handlers
+ * ([test](registry/ouro/components/ouro/message/message.test.tsx "verify:testExists(registry/ouro/components/ouro/message/message.test.tsx::Message actions > a click reaches the displayed action while an update suspends, and the new handler once it commits)")).
+ */
+const ActionButton = memo(function ActionButton({
+  actionKey,
+  label,
+  shortcut,
+  icon,
+  disabled,
+  tabStop,
+  platform,
+  handlers,
+}: {
+  actionKey: string;
+  label: string;
+  shortcut: readonly string[] | undefined;
+  icon: ReactNode;
+  disabled: boolean | undefined;
+  tabStop: boolean;
+  platform: ReturnType<typeof usePlatform>;
+  handlers: RefObject<Map<string, (event: MouseEvent<HTMLButtonElement>) => void>>;
+}): JSX.Element {
+  const click = (event: MouseEvent<HTMLButtonElement>) => handlers.current.get(actionKey)!(event);
+  return (
+    <Tooltip
+      content={
+        shortcut === undefined ? (
+          label
+        ) : (
+          <span className="inline-flex items-center gap-1.5">
+            {label}
+            <Kbd keys={shortcut} aria-hidden="true" />
+          </span>
+        )
+      }
+    >
+      <Button
+        data-ouro-control="message"
+        data-ouro-part="action"
+        data-ouro-message-action={actionKey}
+        tone="secondary"
+        variant="plain"
+        size="sm"
+        aria-label={label}
+        aria-keyshortcuts={shortcut === undefined ? undefined : ariaKeyShortcuts(shortcut, platform)}
+        disabled={disabled}
+        tabIndex={tabStop ? 0 : -1}
+        onClick={click}
+        className="w-(--ouro-button-h) px-0"
+      >
+        <span aria-hidden="true" className="inline-flex size-ouro-4 items-center justify-center text-base leading-none [&>svg]:size-ouro-4">
+          {icon}
+        </span>
+      </Button>
+    </Tooltip>
+  );
+});
+
+/**
  * The action bar of `Message`: a toolbar of icon buttons with tooltips, and the menu button
  * last. One Tab stop: the arrow keys, Home and End move between its buttons. Message loads this
  * file only for a message with actions or a menu.
@@ -171,6 +233,12 @@ export function MessageActionBar({
   useEffect(() => {
     if (hasMenu) void loadMenu();
   });
+  // The handlers of the displayed actions, replaced on commit, so a render that suspends or is abandoned never
+  // leaves a visible button calling a handler that did not commit, and a removed action leaves nothing behind.
+  const handlers = useRef(new Map<string, (event: MouseEvent<HTMLButtonElement>) => void>());
+  useLayoutEffect(() => {
+    handlers.current = new Map(actions.map((action) => [action.key, action.onClick]));
+  });
   const keys = actions.filter((action) => !action.disabled).map((action) => action.key);
   if (hasMenu) keys.push(MENU_KEY);
   const [current, setCurrent] = useState<{ row: Element | undefined; key: string } | undefined>(undefined);
@@ -186,6 +254,26 @@ export function MessageActionBar({
     event.preventDefault();
     list[next]!.focus();
   };
+  // One observer at a time, on the bar and each of its buttons: a button's size drops to nothing when an app
+  // hides it and returns when it is shown, so the Tab stop moves to the first shown button if its own is hidden.
+  // A new observer after the buttons, the menu's trigger, the row or the stop change reports once, with no layout read in a render.
+  const barRef = useRef<HTMLDivElement>(null);
+  const stopRef = useRef<{ tabStop: string | undefined; row: Element | undefined }>(undefined);
+  useLayoutEffect(() => {
+    stopRef.current = { tabStop, row };
+  });
+  const watched = JSON.stringify(keys);
+  useEffect(() => {
+    const bar = barRef.current!;
+    const observer = new ResizeObserver(() => {
+      const shown = buttons(bar).map((button) => button.getAttribute("data-ouro-message-action")!);
+      const { tabStop: stop, row: at } = stopRef.current!;
+      if (shown.length > 0 && !shown.some((key) => key === stop)) setCurrent({ row: at, key: shown[0]! });
+    });
+    observer.observe(bar);
+    for (const button of bar.querySelectorAll("[data-ouro-message-action]:not(:disabled)")) observer.observe(button);
+    return () => observer.disconnect();
+  }, [watched, M, row, tabStop]);
   const focus = (event: FocusEvent<HTMLDivElement>) => {
     const key = (event.target as HTMLElement).getAttribute("data-ouro-message-action");
     // Stryker disable next-line ConditionalExpression: only the bar's buttons take focus, and a key of null falls back to the first button anyway.
@@ -195,6 +283,7 @@ export function MessageActionBar({
   const more = <MoreIcon aria-hidden="true" className="size-ouro-4" />;
   const bar = (
     <div
+      ref={barRef}
       role="toolbar"
       aria-label={label}
       data-ouro-message-actions=""
@@ -212,45 +301,19 @@ export function MessageActionBar({
       // Stryker disable next-line ConditionalExpression: a bar over the corner is placed by one inset, so these margins would move it nowhere.
       style={beside === undefined ? undefined : { marginInline: start ? "auto 0.25rem" : "0.25rem auto" }}
     >
-      {actions.map((action) => {
-        const button = (
-          <Button
-            data-ouro-control="message"
-            data-ouro-part="action"
-            data-ouro-message-action={action.key}
-            tone="secondary"
-            variant="plain"
-            size="sm"
-            aria-label={action.label}
-            aria-keyshortcuts={action.shortcut === undefined ? undefined : ariaKeyShortcuts(action.shortcut as readonly string[], platform)}
-            disabled={action.disabled}
-            tabIndex={action.key === tabStop ? 0 : -1}
-            onClick={action.onClick}
-            className={iconButton}
-          >
-            <span aria-hidden="true" className="inline-flex size-ouro-4 items-center justify-center text-base leading-none [&>svg]:size-ouro-4">
-              {action.icon}
-            </span>
-          </Button>
-        );
-        return (
-          <Tooltip
-            key={action.key}
-            content={
-              action.shortcut === undefined ? (
-                action.label
-              ) : (
-                <span className="inline-flex items-center gap-1.5">
-                  {action.label}
-                  <Kbd keys={action.shortcut as readonly string[]} aria-hidden="true" />
-                </span>
-              )
-            }
-          >
-            {button}
-          </Tooltip>
-        );
-      })}
+      {actions.map((action) => (
+        <ActionButton
+          key={action.key}
+          actionKey={action.key}
+          label={action.label}
+          shortcut={action.shortcut as readonly string[] | undefined}
+          icon={action.icon}
+          disabled={action.disabled}
+          tabStop={action.key === tabStop}
+          platform={platform}
+          handlers={handlers}
+        />
+      ))}
       {hasMenu &&
         (M && !layered ? (
           <M.Menu
@@ -327,8 +390,8 @@ const entered = new WeakSet<Element>();
 const barOf = (host: HTMLElement) => host.querySelector("[data-ouro-message-actions]");
 const layerClass =
   "z-10 flex items-center gap-1 rounded-ouro-lg bg-popover p-0.5 text-popover-foreground ring-1 ring-border/60 shadow-(--shadow-lg) forced-colors:border forced-colors:border-solid " +
-  // Fades in as it first shows (the layer marks it data-starting-style for its first frame) and out as the pointer leaves, which the layer waits for before it unmounts the bar. Opacity alone moves, so reduced motion keeps it.
-  "transition-opacity duration-(--ouro-duration-fast) ease-(--ouro-ease-out) data-starting-style:opacity-0 data-ending-style:pointer-events-none data-ending-style:opacity-0";
+  // Fades in as it first shows (the layer marks it data-entering for its first frame, an attribute of its own: the starting style is gone before the transition begins) and out as the pointer leaves, which the layer waits for before it unmounts the bar. Opacity alone moves, so reduced motion keeps it.
+  "transition-opacity duration-(--ouro-duration-fast) ease-(--ouro-ease-out) data-entering:opacity-0 data-ending-style:pointer-events-none data-ending-style:opacity-0";
 
 /**
  * A MessageList's shared action bar and menu: the bar on the message the pointer is over (or that
@@ -411,11 +474,11 @@ export function MessageBarLayer({ scroller, layer }: { scroller: RefObject<HTMLE
       const bar = barOf(host)!;
       if (!entered.has(bar)) {
         entered.add(bar);
-        // Styled transparent once, then cleared, so the opacity runs as a transition.
+        // Styled transparent for one painted frame, then cleared, so the opacity runs as a transition without
+        // the commit forcing the browser to style the page early to read it.
         // Stryker disable next-line StringLiteral: the stylesheet reads the attribute's presence, never its value.
-        bar.setAttribute("data-starting-style", "");
-        void getComputedStyle(bar).opacity;
-        bar.removeAttribute("data-starting-style");
+        bar.setAttribute("data-entering", "");
+        requestAnimationFrame(() => requestAnimationFrame(() => bar.removeAttribute("data-entering")));
       }
     }
     contain(contained, active !== null && active.data.beside !== undefined ? active.row : null);
@@ -426,7 +489,8 @@ export function MessageBarLayer({ scroller, layer }: { scroller: RefObject<HTMLE
     const bar = barOf(host!);
     // Stryker disable next-line OptionalChaining,ArrayDeclaration: the bar is in the host while it ends (it was shown), and an element always answers getAnimations, so the fallback list is never read.
     /* istanbul ignore next @preserve -- same invariant: the bar is in the host while it ends, so the optional chain and the fallback list are never read */
-    const running = bar?.getAnimations() ?? [];
+    // A bar behind a modal (aria-hidden or inert) has no fade to wait for, and asking would force a style recalculation as the modal opens.
+    const running = host!.closest('[aria-hidden="true"], [inert]') === null ? (bar?.getAnimations() ?? []) : [];
     void Promise.allSettled(running.map((animation) => animation.finished)).then(() => {
       if (!current) return;
       // The next showing fades in again: the bar stays in the host while it ends, so bar is never null here.

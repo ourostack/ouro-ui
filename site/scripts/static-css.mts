@@ -72,7 +72,7 @@ export function plainClasses(css: string): { classes: string[]; rest: string } {
 
 /** The top-level at-rules of ouro-base.css, by name, and the rest of the file without them. */
 export function splitBase(css: string): { inline: string; utilities: string[]; properties: string[]; keyframes: string[]; supports: string[]; fontFaces: string[]; classes: string[]; blocks: Block[] } {
-  const { classes, rest: unlayered } = plainClasses(css.replace(/\/\*[\s\S]*?\*\//g, ""));
+  const { classes, rest: unlayered } = plainClasses(css.replace(/\/\*(?!\s*fade-ok:)[\s\S]*?\*\//g, ""));
   const parsed = postcss.parse(unlayered);
   const utilities: string[] = [];
   parsed.walkAtRules("utility", (utility) => {

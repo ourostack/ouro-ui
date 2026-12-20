@@ -44,7 +44,14 @@ jobs:
       matrix:
         ref: [main, "${{ needs.refs.outputs.tag }}"]
         variant: [shadcn, ouro, namespace, next]
-    name: install (${{ matrix.ref }}, ${{ matrix.variant }})
+        include:
+          - ref: main
+            variant: shadcn
+            preset: vega
+          - ref: "${{ needs.refs.outputs.tag }}"
+            variant: shadcn
+            preset: vega
+    name: install (${{ matrix.ref }}, ${{ matrix.variant }}${{ matrix.preset && format(', {0}', matrix.preset) || '' }})
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -62,13 +69,15 @@ jobs:
       - if: steps.has.outputs.variant == 'true'
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - if: steps.has.outputs.variant == 'true'
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: pnpm
       - if: steps.has.outputs.variant == 'true'
         run: pnpm i --frozen-lockfile
       - if: steps.has.outputs.variant == 'true'
+        env:
+          OURO_PRESET: ${{ matrix.preset || 'nova' }}
         run: scripts/install-test.sh ${{ matrix.variant }} "$RUNNER_TEMP/app" "$(git rev-parse HEAD)"
   install-latest:
     # shadcn@latest, unpinned: ci.yml no longer runs it on main, so an upstream CLI change shows here.
@@ -79,7 +88,7 @@ jobs:
           ref: main
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: pnpm

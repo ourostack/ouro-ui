@@ -5,6 +5,7 @@ import { OTPField } from "@base-ui/react/otp-field";
 import { Fragment, useLayoutEffect, useRef, type JSX, type ReactNode, type Ref } from "react";
 import { Field } from "@/registry/ouro/components/ouro/field/field";
 import { contractWarnings } from "@/registry/ouro/components/ouro/field/field-styles";
+import { centerInput } from "@/registry/ouro/lib/ouro/input-center";
 import { useMergedRef } from "@/registry/ouro/lib/ouro/refs";
 import { FieldOwnerContext, useField, type ReadonlyErrorMessages } from "@/registry/ouro/lib/ouro/use-field";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
@@ -185,6 +186,7 @@ function Slots({ length, groupSize, slotLabel, onValueChange, onValueComplete, r
         <Fragment key={index}>
           {index > 0 && index % groups === 0 && <OTPField.Separator data-slot="otp-field-separator" data-ouro-otp-separator="" className={separatorClass} />}
           <OTPField.Input
+            ref={centerInput}
             data-slot="otp-field-slot"
             data-ouro-otp-slot=""
             data-ouro-control="otp-field"
