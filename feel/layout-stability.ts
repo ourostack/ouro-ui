@@ -1,4 +1,5 @@
-import { moves, type Box } from "./transition-check.ts";
+import { CONTEXT_PER_COMPARISON, CONTEXT_PER_RUN, comparisonBuilder, keepWinner, moveContext, type Links, type MoveContext } from "./move-context.ts";
+import { delta, moves, type Box } from "./transition-check.ts";
 import { OVERLAP_PX, OVERLAY_LAYER, SKELETON, controlsCollide, edgeEscapes, isOverlapControl, siblings, textCollides, textOverSkeleton, type EdgeEscape, type Placed } from "./overlaps.ts";
 
 type LayoutPhase = "boot" | "panel-toggle" | "split";
@@ -13,6 +14,8 @@ interface LayoutDetail {
   valuePx: number;
   before?: Box;
   after?: Box;
+  /** For a boot jump: the neighbours, scroll and transforms the two samples held, so identical child motion under a moving or still parent can be told apart. */
+  context?: MoveContext;
   devicePixelRatio?: number;
   physicalPosition?: number;
   /** For a cut focus ring: each clip around it, nearest first, with its box, overflow and transform. */
@@ -39,6 +42,8 @@ interface Hooks {
 
 interface Snapshot {
   boxes: Map<Element, Box>;
+  /** In a panel-toggle sample with a transform animation running, each boxed element's box with that transform undone, or null where it cannot be (a rotation, nested transforms, percentages). */
+  layouts: Map<Element, Box | null>;
   /** Each boxed element's visible rectangle after ancestor overflow and clip-path clips. */
   visibleBoxes: Map<Element, Box>;
   /** Each boxed element's text, so a box that grew because words arrived at its end can be told from one that moved. */
@@ -51,10 +56,15 @@ interface Snapshot {
   splitContent: Map<Element, Box>;
   capsules: Map<Element, { box: Box; overflowX: number; overflowY: number }>;
   animated: Set<Element>;
+  /** The part of animated that is not just a toggle's pending first frame: the only set a panel-toggle jump comparison is suppressed by. */
+  moving: Set<Element>;
+  hidden: Set<Element>;
   /** Targets of any running or pending finite animation or transition (geometry, clip, custom property, etc.). */
   finiteAnimated: Set<Element>;
   /** Elements mid-transform animation or still carrying data-starting-style: their box moves by design, and a rect may read the old scale until the animation ends. */
   transforming: Set<Element>;
+  /** Elements a transform animation (not a data-starting-style marker) is playing on or about to start on. */
+  transformers: Map<Element, Set<string>>;
   /** Finite animations that touch more than colours: a colour fade alone never ends a post-settle watch. */
   layoutFiniteAnimated: Set<Element>;
   /** Targets of running or pending border-width animations or transitions. */
@@ -112,6 +122,8 @@ interface ControlSample {
 
 interface TextLineSample {
   parent: Element;
+  textNode: Text;
+  lineIndex: number;
   box: Box;
   /** The parent's rectangle as read in the walk. */
   raw: Box;
@@ -218,10 +230,12 @@ function staleFinishedTransition(animation: Animation): boolean {
 const TRANSIENT_VISIBLE_HEIGHT_PX = 2;
 const TRANSIENT_VISIBLE_OPACITY = 0.1;
 const TRANSIENT_GONE_HEIGHT_PX = 1;
-const TRANSIENT_END_FRAME_MS = 2;
+const TRANSIENT_END_FRAME_MS = 6;
 const TRANSIENT_GONE_OPACITY = 0.05;
 const TEXT_CONTROL_OVERLAP_PX = OVERLAP_PX;
 const POST_SETTLE_WINDOW_MS = 150;
+// A gap this long between samples means the page stalled, so a transition that ended in it was never seen running.
+const STALLED_SAMPLE_GAP_MS = 100;
 const POST_SETTLE_SHIFT_PX = 1;
 const POST_SETTLE_BORDER_PX = 0.5;
 const SCROLL_CLIP_OVERFLOW_PX = 2;
@@ -376,6 +390,42 @@ function visibleEdges(element: Element, style: CSSStyleDeclaration, box: Box): M
 function hasInk(element: Element, style: CSSStyleDeclaration, edges: Map<string, number>): boolean {
   if (edges.size > 0 || alpha(style.backgroundColor) > 0 || style.backgroundImage !== "none") return true;
   return element.matches("img, svg, canvas, video, picture, input, textarea, select, progress, meter");
+}
+
+const pausedClipFrames = new WeakMap<Animation, number>();
+const PAUSED_CLIP_FRAMES = 4;
+
+function within(box: Box, band: Box): boolean {
+  return box.x >= band.x - 0.5 && box.y >= band.y - 0.5 && box.x + box.width <= band.x + band.width + 0.5 && box.y + box.height <= band.y + band.height + 0.5;
+}
+
+// The regions an inset() clip cuts away from its target at this frame. Other shapes, or a clip held paused past its start, cut away nothing we may excuse.
+function clipCuts(): { target: Element; bands: Box[] }[] {
+  const result: { target: Element; bands: Box[] }[] = [];
+  for (const animation of document.getAnimations()) {
+    if (!(animation.effect instanceof KeyframeEffect) || (animation.playState !== "running" && animation.playState !== "paused")) continue;
+    const target = animation.effect.target;
+    if (!(target instanceof Element)) continue;
+    const clip = getComputedStyle(target).clipPath;
+    const match = /^inset\(([^)]*?)(?:\s+round\b[^)]*)?\)$/.exec(clip);
+    if (!match) continue;
+    if (animation.playState === "paused") {
+      const frames = (pausedClipFrames.get(animation) ?? 0) + 1;
+      pausedClipFrames.set(animation, frames);
+      if (frames > PAUSED_CLIP_FRAMES) continue;
+    }
+    const parts = match[1]!.trim().split(/\s+/).map((part) => (/^-?[\d.]+px$/.test(part) ? parseFloat(part) : Number.NaN));
+    if (parts.length < 1 || parts.length > 4 || parts.some(Number.isNaN)) continue;
+    const [top, right = top, bottom = top, left = right] = parts as [number, number?, number?, number?];
+    const { x, y, width, height } = target.getBoundingClientRect();
+    const bands: Box[] = [];
+    if (top! > 0) bands.push({ x, y, width, height: top! });
+    if (bottom! > 0) bands.push({ x, y: y + height - bottom!, width, height: bottom! });
+    if (left! > 0) bands.push({ x, y, width: left!, height });
+    if (right! > 0) bands.push({ x: x + width - right!, y, width: right!, height });
+    result.push({ target, bands });
+  }
+  return result;
 }
 
 /** Whether the element paints a surface whose corners show: a fill, a border or a shadow. */
@@ -994,8 +1044,9 @@ function hasScrollBoundary(
   }
   return false;
 }
-function snapshot(): Snapshot {
+function snapshot(phase: LayoutPhase): Snapshot {
   const boxes = new Map<Element, Box>();
+  const layouts = new Map<Element, Box | null>();
   const visibleBoxes = new Map<Element, Box>();
   const texts = new Map<Element, string>();
   const edges = new Map<Element, Map<string, number>>();
@@ -1018,6 +1069,49 @@ function snapshot(): Snapshot {
       rects.set(element, box);
     }
     return box;
+  };
+  // The box an element would have with the one transform animation above it undone, read at sample time so a fraction is
+  // kept: a scale-in's first and last steps change only how a box is drawn, where a layout box that moved still shows.
+  const layoutBox = (element: Element, box: Box): Box | null => {
+    let transformer: Element | null = null;
+    let count = 0;
+    for (let node: Element | null = element; node; node = node.parentElement) {
+      const style = styleOf(node);
+      if (style.transform === "none" && style.translate === "none" && style.scale === "none" && style.rotate === "none") continue;
+      count += 1;
+      transformer ??= node;
+    }
+    if (count === 0) return box;
+    const played = transformer && transformers.get(transformer);
+    if (count > 1 || !transformer || !played) return null;
+    const style = styleOf(transformer);
+    // Only the properties the animation plays are undone; a discrete one beside it (a separate translate) is a mixture this cannot attribute.
+    const set = { transform: style.transform !== "none", translate: style.translate !== "none", scale: style.scale !== "none", rotate: style.rotate !== "none" };
+    if (Object.entries(set).some(([property, on]) => on && !played.has(property))) return null;
+    if (set.rotate || style.translate.includes("%")) return null;
+    const matrix = new DOMMatrix();
+    if (set.translate) {
+      const parts = style.translate.split(" ").map(parseFloat);
+      if (parts.length > 2 || parts.some((part) => !Number.isFinite(part))) return null;
+      matrix.translateSelf(parts[0], parts[1] ?? 0);
+    }
+    if (set.scale) {
+      const parts = style.scale.split(" ").map(parseFloat);
+      if (parts.length > 2 || parts.some((part) => !Number.isFinite(part))) return null;
+      matrix.scaleSelf(parts[0], parts[1] ?? parts[0]);
+    }
+    if (set.transform) matrix.multiplySelf(new DOMMatrix(style.transform));
+    const [ox = NaN, oy = NaN] = style.transformOrigin.split(" ").map(parseFloat);
+    if (!matrix.is2D || Math.abs(matrix.b) > 1e-6 || Math.abs(matrix.c) > 1e-6 || !(matrix.a > 1e-6) || !(matrix.d > 1e-6) || !Number.isFinite(ox) || !Number.isFinite(oy)) return null;
+    const outer = rectOf(transformer);
+    const originX = outer.x + matrix.a * ox - matrix.e;
+    const originY = outer.y + matrix.d * oy - matrix.f;
+    return {
+      x: (box.x - originX - matrix.e) / matrix.a + originX,
+      y: (box.y - originY - matrix.f) / matrix.d + originY,
+      width: box.width / matrix.a,
+      height: box.height / matrix.d,
+    };
   };
   const contexts = new Map<Element, { transparent: boolean; transformed: boolean; opacity: number; displayHidden: boolean; fixed: Element | null }>();
   function context(element: Element, suppliedStyle?: CSSStyleDeclaration): { transparent: boolean; transformed: boolean; opacity: number; displayHidden: boolean; fixed: Element | null } {
@@ -1098,8 +1192,10 @@ function snapshot(): Snapshot {
   const splitContent = new Map<Element, Box>();
   const capsules = new Map<Element, { box: Box; overflowX: number; overflowY: number }>();
   const animated = new Set<Element>();
+  const moving = new Set<Element>();
   const finiteAnimated = new Set<Element>();
   const transforming = new Set<Element>(document.querySelectorAll("[data-starting-style]"));
+  const transformers = new Map<Element, Set<string>>();
   const layoutFiniteAnimated = new Set<Element>();
   const borderAnimated = new Set<Element>();
   const borderColorAnimated = new Set<Element>();
@@ -1132,6 +1228,8 @@ function snapshot(): Snapshot {
     return found;
   };
   const continuous = new Set<Element>();
+  const hidden = new Set<Element>();
+  const cuts = clipCuts();
   const continuousGeometry = new Set<Element>();
   const hiddenClips = new Set<Element>();
   const resizableComposers = new Set<Element>();
@@ -1171,7 +1269,12 @@ function snapshot(): Snapshot {
       continue;
     }
     finiteAnimated.add(target);
-    if (properties.some((property) => /^(?:transform|translate|scale|rotate)$/.test(property))) transforming.add(target);
+    if (properties.some((property) => /^(?:transform|translate|scale|rotate)$/.test(property))) {
+      transforming.add(target);
+      const played = transformers.get(target) ?? new Set<string>();
+      for (const property of properties) if (/^(?:transform|translate|scale|rotate)$/.test(property)) played.add(property);
+      transformers.set(target, played);
+    }
     const animatedProperties = properties.filter((property) => !/^(?:offset|computedOffset|easing|composite)$/.test(property));
     // Registered custom-property @keyframes (such as Composer's --ouro-composer-inset) return only metadata keys from
     // getKeyframes() in WebKit and Chromium; treat them as layout-affecting while keeping colour fades (--ouro-state included) out.
@@ -1190,11 +1293,26 @@ function snapshot(): Snapshot {
     }
     // --ouro-state is the registered property a control's border colour is mixed from, so its fade is a border-colour fade.
     if (properties.some((property) => /^border(?:Top|Right|Bottom|Left)?Color$|^--ouro-state$/.test(property))) borderColorAnimated.add(target);
+    // An animation still pending, with its effect at its first keyframe, has not moved anything yet: a box that jumps in that
+    // frame was not moved by it (WebKit paints a collapse's first frame with its animations pending, and a reversed one
+    // starts at progress 1, which is its first keyframe). One with travel already (a reversal part-way, a negative delay,
+    // whose currentTime is 0) excuses the frame.
+    const timing = effect.getComputedTiming();
+    const iteration = timing.currentIteration ?? 0;
+    const reversed = timing.direction === "reverse" || (timing.direction === "alternate" && iteration % 2 === 1) || (timing.direction === "alternate-reverse" && iteration % 2 === 0);
+    // An effect with no progress reading is unknown: it keeps excusing the frame, as before.
+    const travelled = timing.progress == null ? null : reversed ? 1 - timing.progress : timing.progress;
+    // Only a toggle's own first painted frame, and only for an animation that starts at once: boot and a delayed start keep their suppression.
+    const unstarted = phase === "panel-toggle" && animation.pending && travelled === 0 && timing.delay === 0;
     if (isGeometry) {
-      animated.add(target);
-      if (target.parentElement && target.parentElement !== document.body && target.parentElement !== document.documentElement) animated.add(target.parentElement);
+      const mark = (element: Element) => {
+        animated.add(element);
+        if (!unstarted) moving.add(element);
+      };
+      mark(target);
+      if (target.parentElement && target.parentElement !== document.body && target.parentElement !== document.documentElement) mark(target.parentElement);
       const componentRoot = target.closest("[data-ouro]");
-      if (componentRoot) animated.add(componentRoot);
+      if (componentRoot) mark(componentRoot);
     }
   }
   const pinnedMemo = new Map<Element, boolean>();
@@ -1245,6 +1363,8 @@ function snapshot(): Snapshot {
       continue;
     }
     boxes.set(element, box);
+    if (phase === "panel-toggle" && transformers.size > 0) layouts.set(element, layoutBox(element, box));
+    if (cuts.some((cut) => cut.target !== element && cut.target.contains(element) && cut.bands.some((band) => within(box, band)))) hidden.add(element);
     texts.set(element, element.textContent ?? "");
     const clips = clipsCached(element);
     const clipped = shown(box, clips);
@@ -1311,7 +1431,9 @@ function snapshot(): Snapshot {
         for (const textNode of textNodes) {
           const range = document.createRange();
           range.selectNodeContents(textNode);
-          for (const line of range.getClientRects()) {
+          const lineRects = range.getClientRects();
+          for (let lineIndex = 0; lineIndex < lineRects.length; lineIndex += 1) {
+            const line = lineRects[lineIndex]!;
             if (line.width <= TEXT_CONTROL_OVERLAP_PX || line.height <= TEXT_CONTROL_OVERLAP_PX) continue;
             const raw: Box = { x: line.x, y: line.y, width: line.width, height: line.height };
             if (ownerScroller) {
@@ -1326,7 +1448,7 @@ function snapshot(): Snapshot {
               const vis = shown(raw, textClips);
               const visInView = vis ? intersect(vis, viewport) : null;
               if (visInView && visInView.width > TEXT_CONTROL_OVERLAP_PX && visInView.height > TEXT_CONTROL_OVERLAP_PX) {
-                textLines.push({ parent: element, raw: box, box: visInView, overlay, fixed: ownContext.fixed });
+                textLines.push({ parent: element, textNode, lineIndex, raw: box, box: visInView, overlay, fixed: ownContext.fixed });
               }
             }
           }
@@ -1416,8 +1538,8 @@ function snapshot(): Snapshot {
     escapes = edgeEscapes([...controls, ...lines], new Set(lines));
   }
   return {
-    boxes, visibleBoxes, texts, edges, shifts, inked, splitContainers, splitContent, capsules,
-    animated, finiteAnimated, transforming, layoutFiniteAnimated, borderAnimated, borderColorAnimated, scroll, focus: focusSample(), scrollers,
+    boxes, layouts, visibleBoxes, texts, edges, shifts, inked, splitContainers, splitContent, capsules,
+    animated, moving, hidden, finiteAnimated, transforming, transformers, layoutFiniteAnimated, borderAnimated, borderColorAnimated, scroll, focus: focusSample(), scrollers,
     worded, pinned, corners, opacityFades, backgroundFades, rounding, sliding, viewportWidth: document.documentElement.clientWidth,
     visibility, controls, textLines, borders, scrollClips, escapes, skeletons,
   };
@@ -1432,8 +1554,8 @@ function scrolled(before: Snapshot, after: Snapshot): boolean {
   return false;
 }
 
-function comparable(before: Map<Element, Box> | undefined, after: Map<Element, Box>, previous: Snapshot | undefined, sample: Snapshot): number {
-  if (!before || !previous || previous.animated.size > 0 || sample.animated.size > 0) return 0;
+function comparable(before: Map<Element, Box> | undefined, after: Map<Element, Box>, previous: Snapshot | undefined, sample: Snapshot, suppressing: (snapshot: Snapshot) => Set<Element> = (snapshot) => snapshot.animated): number {
+  if (!before || !previous || suppressing(previous).size > 0 || suppressing(sample).size > 0) return 0;
   return [...after.keys()].filter((element) => before.has(element)).length;
 }
 
@@ -1455,6 +1577,8 @@ function createWatch(hooks: Hooks): LayoutWatch {
   seenPhases.add(phase);
   let previous: Snapshot | undefined;
   let prevPrev: Snapshot | undefined;
+  let previousAtMs = 0;
+  let prevPrevAtMs = 0;
   let active = true;
   let inputSinceSample = false;
   let discreteInputSinceSample = false;
@@ -1482,7 +1606,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
   const onPress = () => { pressSinceSample = true; };
   for (const event of pressEvents) window.addEventListener(event, onPress, true);
   let frame = 0;
-  const transientTrack = new Map<Element, { status: "visible" | "gone"; beforeBox: Box; goneReason?: string; goneAtEnd?: boolean }>();
+  const transientTrack = new Map<Element, { status: "visible" | "gone"; beforeBox: Box; goneReason?: string; goneAtEnd?: boolean; goneAnimations?: Animation[] }>();
   const motionTrack = new Map<Element, { movingFrames: number; stableFrames: number }>();
   const postSettleWatches = new Map<Element, { untilMs: number; baselineBox: Box; baselineBorders: BorderWidths; baselineSnapshot: Snapshot }>();
   const endedTransitions = new Set<Element>();
@@ -1494,11 +1618,22 @@ function createWatch(hooks: Hooks): LayoutWatch {
   let readyResolve!: () => void;
   const ready = new Promise<void>((resolve) => (readyResolve = resolve));
 
-  function record(finding: Finding, element: Element): void {
+  const contextIds = new Map<Element, string>();
+  const contexted = { kept: 0 };
+  const contextLinks: Links<Element> = {
+    parent: (node) => node.parentElement,
+    previous: (node) => node.previousElementSibling,
+    id: (node) => {
+      if (!contextIds.has(node)) contextIds.set(node, `e${contextIds.size + 1}`);
+      return contextIds.get(node)!;
+    },
+  };
+
+  /** `context` is built only for a finding that wins its element's slot and fits the run's bound, so it stays with its winning frame. */
+  function record(finding: Finding, element: Element, context?: () => MoveContext | undefined): void {
     if (!elementIds.has(element)) elementIds.set(element, elementIds.size);
     const key = `${finding.measure}\u0000${elementIds.get(element)}${finding.measure === "restingOffPixelElements" ? `\u0000${finding.measurement}` : ""}`;
-    const old = findings.get(key);
-    if (old === undefined || finding.valuePx > old.valuePx) findings.set(key, finding);
+    keepWinner(findings, key, finding, context, contexted, CONTEXT_PER_RUN);
     if (!foundElements.has(finding.measure)) foundElements.set(finding.measure, new Set());
     foundElements.get(finding.measure)!.add(element);
   }
@@ -1512,8 +1647,12 @@ function createWatch(hooks: Hooks): LayoutWatch {
     nowAnimated: Set<Element>,
     texts?: { before: Map<Element, string>; after: Map<Element, string> },
     seenOnly = false,
+    hidden?: [Set<Element>, Set<Element>],
+    transformed?: [Snapshot, Snapshot],
+    diagnostic?: [Snapshot, Snapshot],
   ): void {
     if (wasAnimated.size > 0 || nowAnimated.size > 0) return;
+    const contextsHere = { made: 0 };
     // A box outside the viewport both before and after moved where no one can see it, as a windowed list's spacer above the
     // view does when its estimate is measured and the scroll pays for it in the same frame.
     const seen = (box: Box) => box.x <= innerWidth && box.x + box.width >= 0 && box.y <= innerHeight && box.y + box.height >= 0;
@@ -1586,12 +1725,26 @@ function createWatch(hooks: Hooks): LayoutWatch {
     for (const move of moves(before, after, frame, Math.round(atMs), describe)) {
       const element = named.get(move.element);
       if (!element) continue;
+      if (hidden && hidden[0].has(element) && hidden[1].has(element)) continue;
+      // A box a transform animation scales or moves, whose own layout box held within the threshold between the samples, only
+      // drew differently: the first or last step of a scale-in is a visual change, where a displaced layout box still counts.
+      if (transformed) {
+        const [was, is] = transformed;
+        const drawn = (snapshot: Snapshot) => {
+          for (let node: Element | null = element; node; node = node.parentElement) if (snapshot.transformers.has(node)) return true;
+          return false;
+        };
+        const layoutOf = (snapshot: Snapshot) => (snapshot.layouts.has(element) ? snapshot.layouts.get(element) : snapshot.boxes.get(element));
+        const [layoutBefore, layoutAfter] = [layoutOf(was), layoutOf(is)];
+        if ((drawn(was) || drawn(is)) && layoutBefore && layoutAfter && !delta(layoutBefore, layoutAfter)) continue;
+      }
       const beforeBox = before.get(element)!;
       const afterBox = after.get(element)!;
       if (intendedReflow(element, move.dy, move.dx, move.dw, move.dh, beforeBox, afterBox)) continue;
       if ((phase !== "panel-toggle" && arrived(element, beforeBox, afterBox)) || (seenOnly && (!seen(beforeBox) && !seen(afterBox) || endUnseen(element, beforeBox, afterBox)))) continue;
       const valuePx = Math.max(Math.abs(move.dx), Math.abs(move.dy), Math.abs(move.dw), Math.abs(move.dh));
-      record({ measure, phase, element: move.element, measurement: "bounding-box", frame, atMs: Math.round(atMs), valuePx, before: beforeBox, after: afterBox }, element);
+      const context = diagnostic ? comparisonBuilder(() => moveContext(element, diagnostic[0], diagnostic[1], contextLinks), contextsHere, CONTEXT_PER_COMPARISON) : undefined;
+      record({ measure, phase, element: move.element, measurement: "bounding-box", frame, atMs: Math.round(atMs), valuePx, before: beforeBox, after: afterBox }, element, context);
     }
   }
 
@@ -1787,6 +1940,20 @@ function createWatch(hooks: Hooks): LayoutWatch {
    * Elements that were clearly visible (height > 2px, opacity > 0.1, not clipped away), vanish mid-transition
    * (height <= 1px, opacity < 0.05, hidden or completely clipped by an ancestor), and reappear without a second discrete user action.
    */
+  let finishedLastSample = new WeakSet<Animation>();
+  const isRunning = (a: Animation) => a.playState === "running" && Number(a.effect?.getComputedTiming().duration) > 0;
+  const animationsAround = (element: Element): Animation[] => {
+    const found: Animation[] = [];
+    for (let node: Element | null = element; node; node = node.parentElement) found.push(...node.getAnimations().filter(isRunning));
+    return found;
+  };
+  // WebKit also reads a transition's first value on its last frame, so an element read mid-fade as gone looks back for that frame: only the very animation that was running when it vanished, now ending, is excused; a new or reversed one is not.
+  const finishesGoneAnimation = (element: Element, goneAnimations: Animation[] | undefined): boolean =>
+    Boolean(goneAnimations?.some((a) => {
+      if (a.playState === "finished") return !finishedLastSample.has(a);
+      const duration = Number(a.effect?.getComputedTiming().duration);
+      return a.playState === "running" && Number(a.currentTime) >= duration - TRANSIENT_END_FRAME_MS && animationsAround(element).includes(a);
+    }));
   function recordTransientDisappearances(before: Snapshot | undefined, after: Snapshot, atMs: number): void {
     const goneReasonOf = (state: ElementVisibility | undefined): string | undefined => {
       if (!state) return undefined;
@@ -1807,7 +1974,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
     for (const [element, state] of after.visibility) {
       if (!isClearlyVisible(state)) continue;
       const entry = transientTrack.get(element);
-      if (entry?.status === "gone" && !entry.goneAtEnd) {
+      if (entry?.status === "gone" && !entry.goneAtEnd && !finishesGoneAnimation(element, entry.goneAnimations)) {
         reappeared.push({ element, beforeBox: entry.beforeBox, afterBox: state.visible, reason: entry.goneReason ?? "vanished-hidden" });
       }
       transientTrack.set(element, { status: "visible", beforeBox: state.visible });
@@ -1834,15 +2001,19 @@ function createWatch(hooks: Hooks): LayoutWatch {
       if (reason) {
         entry.status = "gone";
         entry.goneReason = reason;
-        // WebKit reads a transition's first value for the frame it ends on; the element is not gone, its clock is at the end.
+        entry.goneAnimations = animationsAround(element);
+        // WebKit reads a transition's first value for the frame it ends on (an animation already finished, or finishing on this very sample, counts); the element is not gone, its clock is at the end.
         for (let node: Element | null = element; node && !entry.goneAtEnd; node = node.parentElement) {
           entry.goneAtEnd = node.getAnimations().some((a) => {
             const duration = Number(a.effect?.getComputedTiming().duration);
+            if (a.playState === "finished") return !finishedLastSample.has(a);
             return a.playState === "running" && duration > 0 && Number(a.currentTime) >= duration - TRANSIENT_END_FRAME_MS;
           });
         }
       }
     }
+    // An animation that finished on an earlier sample is not on its final frame: only one that finishes now is exempt above.
+    finishedLastSample = new WeakSet(document.getAnimations().filter((a) => a.playState === "finished"));
     if (reappeared.length > 0) {
       const reappearedSet = new Set(reappeared.map((item) => item.element));
       for (const item of reappeared) {
@@ -1876,12 +2047,10 @@ function createWatch(hooks: Hooks): LayoutWatch {
    * and elements marked data-ouro-allow="overlap").
    */
   function recordOverlaps(sample: Snapshot, atMs: number): void {
-    // A browser reads a running transform at the moment of each rectangle read, so two boxes sampled under one differ
-    // by the time between their reads. Such a pair is read again back to back, and judged where both stand together; a pair whose boxes keep moving between reads is not judged.
-    const sharesTransform = (a: Element, b: Element): boolean => {
-      for (let node: Element | null = a; node; node = node.parentElement) if (sample.transforming.has(node) && node.contains(b)) return true;
-      return false;
-    };
+    // A browser reads a running or finishing transform at the moment of each rectangle read, so two boxes (or a text
+    // node's range and its parent) sampled during the DOM walk can differ by the time between their reads. Any apparent
+    // overlap is re-read back to back and judged where both stand together; a pair whose boxes keep moving between reads
+    // is not judged.
     const rectOf = (element: Element): Box => {
       const { x, y, width, height } = element.getBoundingClientRect();
       return { x, y, width, height };
@@ -1891,27 +2060,69 @@ function createWatch(hooks: Hooks): LayoutWatch {
       Math.abs(first.y - second.y) > 0.5 ||
       Math.abs(first.width - second.width) > 0.5 ||
       Math.abs(first.height - second.height) > 0.5;
+    const move = (box: Box, from: Box, to: Box): Box => {
+      const sx = from.width > 0 ? to.width / from.width : 1;
+      const sy = from.height > 0 ? to.height / from.height : 1;
+      return {
+        x: to.x + (box.x - from.x) * sx,
+        y: to.y + (box.y - from.y) * sy,
+        width: box.width * sx,
+        height: box.height * sy,
+      };
+    };
+    const viewport: Box = { x: 0, y: 0, width: innerWidth, height: innerHeight };
+    const freshTextBox = (line: TextLineSample): Box | null => {
+      if (!line.textNode.isConnected) return null;
+      const range = document.createRange();
+      range.selectNodeContents(line.textNode);
+      const rect = range.getClientRects()[line.lineIndex];
+      if (!rect || rect.width <= TEXT_CONTROL_OVERLAP_PX || rect.height <= TEXT_CONTROL_OVERLAP_PX) return null;
+      const raw: Box = { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
+      const parentBox = rectOf(line.parent);
+      const style = getComputedStyle(line.parent);
+      const ownPaint = /paint|strict|content/.test(style.contain);
+      const ownClipX = ownPaint || style.overflowX !== "visible";
+      const ownClipY = ownPaint || style.overflowY !== "visible";
+      const clips = clipsOf(line.parent);
+      if (ownClipX || ownClipY) {
+        clips.push({
+          x: ownClipX ? parentBox.x + (parseFloat(style.borderLeftWidth) || 0) : -Infinity,
+          y: ownClipY ? parentBox.y + (parseFloat(style.borderTopWidth) || 0) : -Infinity,
+          width: ownClipX ? Math.max(0, parentBox.width - (parseFloat(style.borderLeftWidth) || 0) - (parseFloat(style.borderRightWidth) || 0)) : Infinity,
+          height: ownClipY ? Math.max(0, parentBox.height - (parseFloat(style.borderTopWidth) || 0) - (parseFloat(style.borderBottomWidth) || 0)) : Infinity,
+        });
+      }
+      const vis = shown(raw, clips);
+      const visInView = vis ? intersect(vis, viewport) : null;
+      return visInView && visInView.width > TEXT_CONTROL_OVERLAP_PX && visInView.height > TEXT_CONTROL_OVERLAP_PX ? visInView : null;
+    };
+    const togetherText = (line: TextLineSample, control: ControlSample): [Box, Box] | null => {
+      let first = freshTextBox(line);
+      let second = rectOf(control.element);
+      let again = freshTextBox(line);
+      let againB = rectOf(control.element);
+      if (!first || !again) return null;
+      if (drifted(first, again) || drifted(second, againB)) {
+        first = freshTextBox(line);
+        second = rectOf(control.element);
+        again = freshTextBox(line);
+        againB = rectOf(control.element);
+        if (!first || !again || drifted(first, again) || drifted(second, againB)) return null;
+      }
+      return [first, move(control.box, control.raw, second)];
+    };
     const together = (a: Element, boxA: Box, rawA: Box, b: Element, boxB: Box, rawB: Box): [Box, Box] | null => {
-      if (!sharesTransform(a, b)) return [boxA, boxB];
       let first = rectOf(a);
       let second = rectOf(b);
       let again = rectOf(a);
-      if (drifted(first, again)) {
+      let againB = rectOf(b);
+      if (drifted(first, again) || drifted(second, againB)) {
         first = rectOf(a);
         second = rectOf(b);
         again = rectOf(a);
-        if (drifted(first, again)) return null;
+        againB = rectOf(b);
+        if (drifted(first, again) || drifted(second, againB)) return null;
       }
-      const move = (box: Box, from: Box, to: Box): Box => {
-        const sx = from.width > 0 ? to.width / from.width : 1;
-        const sy = from.height > 0 ? to.height / from.height : 1;
-        return {
-          x: to.x + (box.x - from.x) * sx,
-          y: to.y + (box.y - from.y) * sy,
-          width: box.width * sx,
-          height: box.height * sy,
-        };
-      };
       return [move(boxA, rawA, first), move(boxB, rawB, second)];
     };
     if (sample.skeletons.length > 0) {
@@ -1939,7 +2150,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
         observed.textControl += 1;
         let overlap = textCollides(text, control);
         if (overlap) {
-          const pair = together(line.parent, line.box, line.raw, control.element, control.box, control.raw);
+          const pair = togetherText(line, control);
           if (!pair) continue;
           const [lineBox, controlBox] = pair;
           overlap = textCollides({ ...text, box: lineBox }, { ...control, box: controlBox });
@@ -2148,7 +2359,8 @@ function createWatch(hooks: Hooks): LayoutWatch {
       const prevBox = before.visibleBoxes.get(target);
       const prevPrevBox = prevPrev?.visibleBoxes.get(target);
       const inTransform = hasAnimatedAncestor(target, before.transforming) || Boolean(prevPrev && hasAnimatedAncestor(target, prevPrev.transforming));
-      const alreadyStable = !inTransform && Boolean(prevBox && prevPrevBox && boxDelta(prevPrevBox, prevBox) < BOX_THRESHOLD_PX);
+      const stalled = atMs - previousAtMs > STALLED_SAMPLE_GAP_MS || previousAtMs - prevPrevAtMs > STALLED_SAMPLE_GAP_MS;
+      const alreadyStable = !inTransform && !stalled && Boolean(prevBox && prevPrevBox && boxDelta(prevPrevBox, prevBox) < BOX_THRESHOLD_PX);
       const members = target.parentElement ? [target, ...target.parentElement.children] : [target];
       for (const member of new Set(members)) {
         const wasBox = before.visibleBoxes.get(member);
@@ -2266,7 +2478,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
   function update(sample: Snapshot, atMs: number): void {
     frame += 1;
     phaseFrames[phase] += 1;
-    if (sample.animated.size > 0) suppressedFrames[phase] += 1;
+    if ((phase === "panel-toggle" ? sample.moving : sample.animated).size > 0) suppressedFrames[phase] += 1;
     if (previous && !inputSinceSample && !scrolled(previous, sample) && previous.animated.size === 0 && sample.animated.size === 0) {
       for (const [element, after] of sample.boxes) {
         const before = previous.boxes.get(element);
@@ -2338,11 +2550,11 @@ function createWatch(hooks: Hooks): LayoutWatch {
     if (phase === "boot") {
       observed.boot += comparable(previous?.boxes, sample.boxes, previous, sample);
       const painting = document.readyState !== "complete" || document.fonts?.status === "loading";
-      if (bootJudged && previous && !painting && !scrolled(previous, sample)) recordMoves(previous.boxes, sample.boxes, "bootGeometryJumps", atMs, previous.animated, sample.animated, { before: previous.texts, after: sample.texts }, true);
+      if (bootJudged && previous && !painting && !scrolled(previous, sample)) recordMoves(previous.boxes, sample.boxes, "bootGeometryJumps", atMs, previous.animated, sample.animated, { before: previous.texts, after: sample.texts }, true, undefined, undefined, [previous, sample]);
       if (bootJudged && previous && !prompted) recordScrollJumps(previous, sample, atMs);
     } else if (phase === "panel-toggle") {
-      observed.panel += comparable(previous?.boxes, sample.boxes, previous, sample);
-      if (previous && !scrolled(previous, sample)) recordMoves(previous.boxes, sample.boxes, "panelToggleGeometryJumps", atMs, previous.animated, sample.animated, { before: previous.texts, after: sample.texts });
+      observed.panel += comparable(previous?.boxes, sample.boxes, previous, sample, (snapshot) => snapshot.moving);
+      if (previous && !scrolled(previous, sample)) recordMoves(previous.boxes, sample.boxes, "panelToggleGeometryJumps", atMs, previous.moving, sample.moving, { before: previous.texts, after: sample.texts }, false, [previous.hidden, sample.hidden], [previous, sample]);
     } else {
       observed.container += comparable(previous?.splitContainers, sample.splitContainers, previous, sample);
       observed.content += comparable(previous?.splitContent, sample.splitContent, previous, sample);
@@ -2363,6 +2575,8 @@ function createWatch(hooks: Hooks): LayoutWatch {
     discreteInputSinceSample = false;
     prevPrev = previous;
     previous = sample;
+    prevPrevAtMs = previousAtMs;
+    previousAtMs = atMs;
   }
 
   function everyFrameSuppressed(name: LayoutPhase): boolean {
@@ -2375,12 +2589,12 @@ function createWatch(hooks: Hooks): LayoutWatch {
       readyResolve();
       return;
     }
-    update(hooks.quietly(snapshot), performance.now() - started);
+    update(hooks.quietly(() => snapshot(phase)), performance.now() - started);
     readyResolve();
     while (active) {
       await hooks.painted();
       if (!active) break;
-      const current = hooks.quietly(snapshot);
+      const current = hooks.quietly(() => snapshot(phase));
       update(current, performance.now() - started);
     }
   }
@@ -2399,7 +2613,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
       endedTransitions.clear();
       if (previous !== undefined) {
         prevPrev = undefined;
-        previous = hooks.quietly(snapshot);
+        previous = hooks.quietly(() => snapshot(phase));
         for (const [element, state] of previous.visibility) {
           if (isClearlyVisible(state)) transientTrack.set(element, { status: "visible", beforeBox: state.visible });
         }

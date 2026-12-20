@@ -37,28 +37,25 @@ jobs:
             && node "$RUNNER_TEMP/yield.mjs" || echo "::warning::the yield step could not run; the sweep proceeds"
   site-build:
     # Build site/dist once for every shard instead of running pnpm site:build in each of the 80 shards.
+    # Runs on ubuntu-latest (no browser needed) and omits site/dist/brand (restored from site/public/brand in each shard).
     needs: [yield]
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:
       artifact: ${{ steps.tree.outputs.name }}
-    container:
-      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
-      credentials:
-        username: ${{ github.actor }}
-        password: ${{ github.token }}
-      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: ""
       - run: pnpm i --frozen-lockfile
       - run: pnpm site:build
+      - name: Omit git-tracked brand art from artifact (restored from site/public/brand in each shard)
+        run: rm -rf site/dist/brand
       - id: tree
         run: echo "name=site-dist-$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -87,7 +84,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: ""
@@ -96,6 +93,8 @@ jobs:
         with:
           name: ${{ needs.site-build.outputs.artifact }}
           path: site/dist
+      - name: Restore git-tracked brand art into site/dist
+        run: cp -al site/public/brand site/dist/brand
       - uses: ./.github/actions/check
         continue-on-error: true
         with:
@@ -120,7 +119,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: ""

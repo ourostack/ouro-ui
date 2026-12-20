@@ -854,6 +854,13 @@ describe("Avatar shapes and icons", () => {
     expect(picture.querySelector("img")!.getBoundingClientRect().width).toBe(picture.getBoundingClientRect().width);
   });
 
+  it("draws a neutral agent shape, never a sparkle, for an agent with no icon or picture", async () => {
+    const { avatar } = await render(<Avatar name="Halden Agent" shape="agent" />);
+    const paths = [...avatar.querySelectorAll("[data-ouro-avatar-glyph] path")].map((p) => p.getAttribute("d") ?? "");
+    expect(paths.length).toBeGreaterThan(0);
+    expect(paths.some((d) => d.includes("M12 2l2.4 6.6"))).toBe(false);
+  });
+
   it("shows no presence on a square, and names the fix", async () => {
     const { avatar } = await render(<Avatar name="Design reviews" shape="square" presence="available" presenceLabel="Available" />);
     expect(avatar.querySelector("[data-ouro-avatar-presence]")).toBeNull();
@@ -1097,6 +1104,24 @@ describe("Avatar presence", () => {
     // rather than left to blur; busy never has a mark.
     expect(glyphDrawn("away").every(Boolean)).toBe(true);
     expect(glyphDrawn("busy").some(Boolean)).toBe(false);
+  });
+
+  it("draws the offline cross and the out of office arrow at every size, so a small ring never reads as an empty checkbox", async () => {
+    const { host } = await render(
+      <>
+        {sizes.map((size) => (
+          <Avatar key={`offline-${size}`} name="Ana Lind" size={size} presence="offline" presenceLabel="Offline" />
+        ))}
+        {sizes.map((size) => (
+          <Avatar key={`out-${size}`} name="Ben Ito" size={size} presence="out-of-office" presenceLabel="Out of office" />
+        ))}
+      </>,
+    );
+    const avatars = [...host.querySelectorAll<HTMLElement>('[data-ouro="avatar"]')];
+    expect(avatars).toHaveLength(sizes.length * 2);
+    for (const avatar of avatars) {
+      expect(avatar.querySelectorAll("[data-ouro-avatar-presence] path:not([data-ouro-presence-shape])")).toHaveLength(1);
+    }
   });
 
   it("bites the dot out of the avatar's surface, so a non-plain background shows through the gap", async () => {

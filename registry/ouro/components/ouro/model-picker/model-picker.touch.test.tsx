@@ -36,7 +36,7 @@ const eight: ModelPickerModels = [...models, ...["Auto", "GPT-6", "Claude Opus 5
 
 function Kept({ list = models }: { list?: ModelPickerModels }) {
   const [model, setModel] = useState("mini");
-  return <ModelPicker label="Model" models={list} value={model} onValueChange={setModel} />;
+  return <ModelPicker label="Model" models={list} value={model} onValueChange={(next) => setModel(next)} />;
 }
 
 it("gives its button a 44px target to a finger, and is 44px tall in a Composer", async () => {
@@ -65,12 +65,12 @@ it("opens as a bottom sheet headed by its label, with 44px rows, and a tap choos
   // A sheet takes no width of its own: the screen's.
   expect(getComputedStyle(sheet()!).maxWidth).toBe("none");
   expect(document.querySelector('[data-slot="model-picker-backdrop"]')).not.toBeNull();
-  const row = page.getByRole("option", { name: /^Claude Sonnet 5/ }).element();
-  expect(row.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+  const row = page.getByRole("menuitemradio", { name: /^Claude Sonnet 5/ }).element();
+  expect(row.getBoundingClientRect().height).toBeGreaterThan(43.99);
   await expect.poll(() => sheet()!.hasAttribute("data-starting-style")).toBe(false);
   await commands.tap('[data-ouro-part="option"] >> nth=1');
   await expect.poll(() => document.querySelector('[data-ouro="model-picker-popup"][data-open]')).toBeNull();
-  await expect.element(page.getByRole("combobox", { name: "Model" })).toHaveTextContent("Claude Sonnet 5");
+  await expect.element(page.getByRole("button", { name: /^Model, Claude Sonnet 5/ })).toBeVisible();
 });
 
 it("has no search row in the sheet of a list of seven models", async () => {
@@ -78,7 +78,7 @@ it("has no search row in the sheet of a list of seven models", async () => {
   await commands.tap('[data-ouro-part="trigger"]');
   const sheet = () => document.querySelector<HTMLElement>('[data-ouro="model-picker-popup"][data-open][data-ouro-presentation="sheet"]');
   await expect.poll(() => sheet()).not.toBeNull();
-  expect(page.getByRole("option").elements()).toHaveLength(7);
+  expect(page.getByRole("menuitemradio").elements()).toHaveLength(7);
   expect(sheet()!.querySelector('[data-slot="model-picker-search"]')).toBeNull();
 });
 
@@ -90,8 +90,7 @@ it("puts the search at the top of the sheet, 44px tall with 16px text, and leave
   await expect.poll(() => sheet()).not.toBeNull();
   await settled(sheet);
   // The sheet takes focus, not the search, so the keyboard does not cover the list.
-  await expect.poll(() => sheet()!.contains(document.activeElement)).toBe(true);
-  expect(document.activeElement).not.toBe(search());
+  await expect.poll(() => document.activeElement).toBe(sheet());
   const box = search().closest('[data-slot="model-picker-search"]')!.getBoundingClientRect();
   expect(box.height).toBeGreaterThanOrEqual(44);
   expect(getComputedStyle(search()).fontSize).toBe("16px");
@@ -99,31 +98,40 @@ it("puts the search at the top of the sheet, 44px tall with 16px text, and leave
   expect(document.querySelector('[data-slot="model-picker-backdrop"]')).not.toBeNull();
   // Under the sheet's heading, over the rows.
   expect(box.top).toBeGreaterThanOrEqual(sheet()!.querySelector('[data-slot="model-picker-title"]')!.getBoundingClientRect().bottom);
-  expect(box.bottom).toBeLessThanOrEqual(page.getByRole("option").elements()[0]!.getBoundingClientRect().top);
+  expect(box.bottom).toBeLessThanOrEqual(page.getByRole("menuitemradio").elements()[0]!.getBoundingClientRect().top);
   await commands.tap('[data-ouro-part="search"]');
   await expect.poll(() => document.activeElement).toBe(search());
   await userEvent.keyboard("sonnet");
-  await expect.poll(() => page.getByRole("option").elements().length).toBe(1);
+  await expect.poll(() => page.getByRole("menuitemradio").elements().length).toBe(1);
   await commands.tap('[data-ouro-part="option"]');
   await expect.poll(() => document.querySelector('[data-ouro="model-picker-popup"][data-open]')).toBeNull();
-  await expect.element(page.getByRole("combobox", { name: "Model" })).toHaveTextContent("Claude Sonnet 5");
+  await expect.element(page.getByRole("button", { name: /^Model, Claude Sonnet 5/ })).toBeVisible();
 });
 
-it("opens the effort list as a bottom sheet too, headed by its label, with no search", async () => {
+it("opens the effort list as a bottom sheet from its row, headed by its label, with a Back row and no search", async () => {
   const efforts: ModelPickerModels = [{ value: "sonnet", name: "Claude Sonnet 5", efforts: ["low", "high"] }];
   await render(<ModelPicker label="Model" models={efforts} defaultValue="sonnet" />);
+  await commands.tap('[data-ouro-part="trigger"]');
+  await expect.poll(() => document.querySelector('[data-ouro-part="effort"]')).not.toBeNull();
   await commands.tap('[data-ouro-part="effort"]');
-  const sheet = () => document.querySelector<HTMLElement>('[data-ouro="model-picker-popup"][data-open][data-ouro-presentation="sheet"]');
-  await expect.poll(() => sheet()).not.toBeNull();
+  const sheet = () => [...document.querySelectorAll<HTMLElement>('[data-ouro="model-picker-popup"][data-open][data-ouro-presentation="sheet"]')].at(-1) ?? null;
+  await expect.poll(() => sheet()?.querySelector('[data-ouro-part="effort-option"]')).not.toBeNull();
   await expect.poll(() => Math.round(sheet()!.getBoundingClientRect().bottom)).toBe(innerHeight);
-  expect(sheet()!.querySelector('[data-slot="model-picker-title"]')!.textContent).toBe("Reasoning effort");
+  expect(sheet()!.querySelector('[data-slot="model-picker-title"]')!.textContent).toBe("Effort");
   expect(getComputedStyle(sheet()!).maxWidth).toBe("none");
-  expect(document.querySelector('[data-slot="model-picker-backdrop"]')).not.toBeNull();
   expect(sheet()!.querySelector('[data-ouro-part="search"]')).toBeNull();
+  const back = sheet()!.querySelector<HTMLElement>('[data-ouro-part="back"]')!;
+  expect(back.getBoundingClientRect().height).toBeGreaterThan(43.99);
+  expect(back.textContent).toBe("Back");
   await expect.poll(() => sheet()!.hasAttribute("data-starting-style")).toBe(false);
+  await commands.tap('[data-ouro-part="back"]');
+  await expect.poll(() => sheet()!.querySelector('[data-ouro-part="effort-option"]')).toBeNull();
+  await commands.tap('[data-ouro-part="effort"]');
+  await expect.poll(() => sheet()?.querySelector('[data-ouro-part="effort-option"]')).not.toBeNull();
+  await settled(sheet);
   await commands.tap('[data-ouro-part="effort-option"] >> nth=1');
   await expect.poll(() => document.querySelector('[data-ouro="model-picker-popup"][data-open]')).toBeNull();
-  await expect.element(page.getByRole("combobox", { name: "Reasoning effort" })).toHaveTextContent("High");
+  await expect.element(page.getByRole("button", { name: "Model, Claude Sonnet 5, High" })).toBeVisible();
 });
 
 it("draws the footer at the foot of the sheet, under the rows and inside the screen, in the short list and the one with a search", async () => {

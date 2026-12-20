@@ -5,7 +5,7 @@ import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { CssPanel } from "@/registry/ouro/lib/ouro/css-panel";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
-import { iconClass, ownLook, rootClass, triggerClass } from "@/registry/ouro/components/ouro/collapsible/collapsible-styles";
+import { compactTriggerClass, iconClass, ownLook, rootClass, triggerClass } from "@/registry/ouro/components/ouro/collapsible/collapsible-styles";
 
 /** Props for {@link Collapsible}. */
 export interface CollapsibleProps {
@@ -26,6 +26,8 @@ export interface CollapsibleProps {
    * @claim "Stretches the title button across the row" registry/ouro/components/ouro/collapsible/collapsible.test.tsx verify:testExists(registry/ouro/components/ouro/collapsible/collapsible.test.tsx::Collapsible > stretches the title button across the row with fill, so every row's trailing edge lines up)
    */
   fill?: boolean | undefined;
+  /** A quiet row for a title that wraps over several lines: smaller muted text, a button that fits its title, and an opened panel flush with its content. Off: the full-size button. */
+  compact?: boolean | undefined;
   /** Layout only: margins, width, grid placement (`mt-4`). Appearance classes warn in development. */
   className?: string | undefined;
   ref?: Ref<HTMLDivElement> | undefined;
@@ -70,6 +72,7 @@ export function Collapsible(props: CollapsibleProps): JSX.Element {
     onOpenChange,
     disabled,
     fill,
+    compact,
     className,
     ref,
     // Guard props (hint types), dropped here so they never reach the DOM.
@@ -111,7 +114,7 @@ export function Collapsible(props: CollapsibleProps): JSX.Element {
         id={panelId}
         open={expanded}
         onFound={() => change(true)}
-        contentClassName="pt-1 pb-2"
+        contentClassName={compact ? "p-0" : "pt-1 pb-2"}
         data-ouro-collapsible-panel=""
         before={(shown) => (
       <button
@@ -127,7 +130,7 @@ export function Collapsible(props: CollapsibleProps): JSX.Element {
         data-panel-open={expanded ? "" : undefined}
         data-ouro-control="collapsible"
         data-ouro-part="trigger"
-        className={cn(triggerClass, fill && "w-full")}
+        className={cn(compact ? compactTriggerClass : triggerClass, fill && "w-full")}
         onClick={() => change(!expanded)}
       >
         {title}
