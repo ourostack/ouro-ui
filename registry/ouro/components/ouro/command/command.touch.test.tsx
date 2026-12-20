@@ -109,18 +109,17 @@ describe("Command on a phone", () => {
     const line = (element: Element) => getComputedStyle(element.querySelector("[data-ouro-command-search]")!).borderBottomColor;
     const clear = "rgba(0, 0, 0, 0)";
     const rest = await openFromTap();
-    await expect.poll(() => document.activeElement).toBe(input());
-    (document.activeElement as HTMLElement).blur();
+    await expect.poll(() => document.activeElement).toBe(rest);
     expect(line(rest)).not.toBe(clear);
     await act(() => root?.unmount());
     nodes.splice(0).forEach((node) => node.remove());
     const sheet = await openFromTap({ searchDivider: "focus" });
-    await expect.poll(() => document.activeElement).toBe(input());
-    await userEvent.keyboard("{Tab}");
-    expect(document.activeElement).not.toBe(input());
+    await expect.poll(() => document.activeElement).toBe(sheet);
     expect(line(sheet)).toBe(clear);
     await act(async () => input().focus({ focusVisible: true } as FocusOptions));
     expect(line(sheet)).not.toBe(clear);
+    await act(async () => sheet.focus());
+    expect(line(sheet)).toBe(clear);
   });
 
   it("takes the sheet's scrolled body back to the top at once when the search changes", async () => {
