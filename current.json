@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-20T10:55:56.102Z",
+  "generatedAt": "2026-12-20T11:29:50.417Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -32,6 +32,30 @@
   "privateRepos": 33,
   "repos": [
     {
+      "repo": "arimendelow/Ari-Mendelow-iOS-practice",
+      "state": "failed",
+      "pins": [],
+      "pr": null
+    },
+    {
+      "repo": "arimendelow/basic-calculator",
+      "state": "failed",
+      "pins": [],
+      "pr": null
+    },
+    {
+      "repo": "arimendelow/excel-diff",
+      "state": "failed",
+      "pins": [],
+      "pr": null
+    },
+    {
+      "repo": "arimendelow/general-java-practice",
+      "state": "failed",
+      "pins": [],
+      "pr": null
+    },
+    {
       "repo": "arimendelow/mendelow.me",
       "state": "current",
       "pins": [
@@ -43,6 +67,48 @@
           "behind": false
         }
       ],
+      "pr": null
+    },
+    {
+      "repo": "arimendelow/pokedex",
+      "state": "failed",
+      "pins": [],
+      "pr": null
+    },
+    {
+      "repo": "arimendelow/python_games",
+      "state": "failed",
+      "pins": [],
+      "pr": null
+    },
+    {
+      "repo": "arimendelow/string-matching",
+      "state": "failed",
+      "pins": [],
+      "pr": null
+    },
+    {
+      "repo": "arimendelow/sudoku-solver",
+      "state": "failed",
+      "pins": [],
+      "pr": null
+    },
+    {
+      "repo": "arimendelow/tictactoe",
+      "state": "failed",
+      "pins": [],
+      "pr": null
+    },
+    {
+      "repo": "arimendelow/useful-C-funcs",
+      "state": "failed",
+      "pins": [],
+      "pr": null
+    },
+    {
+      "repo": "ourostack/adoption-evidence",
+      "state": "failed",
+      "pins": [],
       "pr": null
     },
     {
@@ -113,25 +179,8 @@
     },
     {
       "repo": "ourostack/flow-review",
-      "state": "current",
-      "pins": [
-        {
-          "file": "upstream-sources.lock.json",
-          "follows": "web",
-          "current": "commit f34a377",
-          "label": "the 20 Dec build",
-          "latest": "v1.3.1294",
-          "behind": false
-        },
-        {
-          "file": "upstream-sources.lock.json",
-          "follows": "core",
-          "current": "commit c570a2e",
-          "label": "the 18 Dec build",
-          "latest": "v1.15.4",
-          "behind": false
-        }
-      ],
+      "state": "failed",
+      "pins": [],
       "pr": null
     },
     {
@@ -186,88 +235,38 @@
     },
     {
       "repo": "ourostack/hackamore",
-      "state": "current",
-      "pins": [
-        {
-          "file": "tools/ouro-actions/dist-manifest.json",
-          "follows": "core",
-          "current": "v1.15.4",
-          "latest": "v1.15.4",
-          "behind": false
-        },
-        {
-          "file": "upstream-sources.lock.json",
-          "follows": "web",
-          "current": "commit f34a377",
-          "label": "the 20 Dec build",
-          "latest": "v1.3.1294",
-          "behind": false
-        }
-      ],
+      "state": "failed",
+      "pins": [],
       "pr": null
     },
     {
       "repo": "ourostack/housesitter",
-      "state": "current",
-      "pins": [
-        {
-          "file": "tools/ouro-actions/dist-manifest.json",
-          "follows": "core",
-          "current": "v1.15.4",
-          "latest": "v1.15.4",
-          "behind": false
-        },
-        {
-          "file": "upstream-sources.lock.json",
-          "follows": "web",
-          "current": "commit f34a377",
-          "label": "the 20 Dec build",
-          "latest": "v1.3.1294",
-          "behind": false
-        }
-      ],
+      "state": "failed",
+      "pins": [],
+      "pr": null
+    },
+    {
+      "repo": "ourostack/hyperellipse",
+      "state": "failed",
+      "pins": [],
+      "pr": null
+    },
+    {
+      "repo": "ourostack/my-agent",
+      "state": "failed",
+      "pins": [],
       "pr": null
     },
     {
       "repo": "ourostack/ouro-current-fixture-android",
-      "state": "current",
-      "pins": [
-        {
-          "file": "app/build.gradle.kts",
-          "follows": "android",
-          "current": "0.12.1",
-          "latest": "v0.12.1",
-          "behind": false
-        },
-        {
-          "file": "gradle/libs.versions.toml",
-          "follows": "android",
-          "current": "0.12.1",
-          "latest": "v0.12.1",
-          "behind": false
-        }
-      ],
+      "state": "failed",
+      "pins": [],
       "pr": null
     },
     {
       "repo": "ourostack/ouro-current-fixture-windows",
-      "state": "current",
-      "pins": [
-        {
-          "file": "src/FixtureApp/FixtureApp.csproj",
-          "follows": "windows",
-          "current": "0.12.1",
-          "latest": "v0.12.1",
-          "behind": false
-        },
-        {
-          "file": "src/FixtureApp/FixtureApp.csproj",
-          "follows": "windows",
-          "current": "0.12.1",
-          "latest": "v0.12.1",
-          "behind": false
-        }
-      ],
+      "state": "failed",
+      "pins": [],
       "pr": null
     },
     {
@@ -375,25 +374,21 @@
       }
     },
     {
+      "repo": "ourostack/playwright",
+      "state": "failed",
+      "pins": [],
+      "pr": null
+    },
+    {
+      "repo": "ourostack/playwright-focus-proof",
+      "state": "failed",
+      "pins": [],
+      "pr": null
+    },
+    {
       "repo": "ourostack/shepherd",
-      "state": "current",
-      "pins": [
-        {
-          "file": "tools/ouro-actions/dist-manifest.json",
-          "follows": "core",
-          "current": "v1.15.4",
-          "latest": "v1.15.4",
-          "behind": false
-        },
-        {
-          "file": "upstream-sources.lock.json",
-          "follows": "web",
-          "current": "commit f34a377",
-          "label": "the 20 Dec build",
-          "latest": "v1.3.1294",
-          "behind": false
-        }
-      ],
+      "state": "failed",
+      "pins": [],
       "pr": null
     },
     {
