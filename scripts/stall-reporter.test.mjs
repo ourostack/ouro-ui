@@ -240,6 +240,51 @@ const caseOf = (file, name, timeout, projectTimeout = 15_000) => ({
   result: () => ({ state: "passed" }),
 });
 
+test("StallReporter leaves bounded subset evidence before an interruption while short cases keep finishing", (t) => {
+  t.mock.timers.enable({ apis: ["Date", "setInterval"] });
+  const lines = [];
+  t.mock.method(process.stderr, "write", (line) => { lines.push(line); return true; });
+  const reporter = new StallReporter({
+    pages: () => assert.fail("progress must not inspect pages"),
+    exit: () => assert.fail("progress must not decide the run"),
+  });
+  reporter.onInit({ config: { root: "/repo" } });
+  const previous = process.env.GITHUB_JOB;
+  t.after(() => {
+    if (previous === undefined) delete process.env.GITHUB_JOB;
+    else process.env.GITHUB_JOB = previous;
+  });
+  for (const job of ["browser", "subsets"]) {
+    process.env.GITHUB_JOB = job;
+    reporter.onTestRunStart([specOf("slow.test.ts"), specOf("busy.test.ts"), specOf("pending.test.ts")]);
+    reporter.onTestModuleQueued(moduleOf("slow.test.ts"));
+    for (let i = 0; i < 30; i++) t.mock.timers.tick(1_000);
+    assert.deepEqual(lines, [], "no progress snapshot before a case finishes");
+    reporter.onTestModuleStart(moduleOf("busy.test.ts"));
+    const finish = caseOf("busy.test.ts", "quick", 15_000);
+    for (let i = 0; i < 10; i++) reporter.onTestCaseReady(caseOf("busy.test.ts", `case ${i}\n::error::##[error]${"x".repeat(500)}`, 300_000));
+    for (let i = 0; i < 60; i++) {
+      reporter.onTestCaseReady(finish);
+      reporter.onTestCaseResult(finish);
+      t.mock.timers.tick(1_000);
+    }
+    if (job === "browser") {
+      assert.deepEqual(lines, []);
+      reporter.onTestRunEnd();
+    }
+  }
+  // The interrupted subset never sends onTestRunEnd.
+  assert.equal(lines.length, 2);
+  for (const line of lines) {
+    assert.match(line, /slow\.test\.ts.*loading its module/);
+    assert.match(line, /busy\.test\.ts > case 0/);
+    assert.match(line, /8 more/);
+    assert.match(line, /1 not started/);
+    assert.doesNotMatch(line.slice(0, -1), /quick|::|##\[|\p{Cc}/u);
+    assert.ok(line.length <= 1024);
+  }
+});
+
 test("StallReporter records the reported failure before the run ends, without guessing from duration", (t) => {
   const reporter = new StallReporter();
   reporter.onInit({ config: { root: "/repo" } });
