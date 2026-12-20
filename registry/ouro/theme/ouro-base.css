@@ -613,9 +613,9 @@
 
 @supports (animation-timeline: scroll()) {
   .ouro-fade-scroll:not([data-before], [data-more], [data-ouro-measured]) {
-    animation: ouro-fade-s linear both, ouro-fade-e linear both;
+    animation: ouro-fade-s steps(1, jump-start) both, ouro-fade-e steps(1, jump-end) both;
     animation-timeline: scroll(self inline);
-    animation-range: 1px 1.01px, calc(100% - 1.01px) calc(100% - 1px);
+    animation-range: 1.01px 2px, calc(100% - 2px) calc(100% - 1px);
     /* fade-ok: fades scrolling links, not a picture; gradient-ok: shows which edges are cut off. */
     mask-image: linear-gradient(to right, transparent, #000 var(--ouro-fade-s), #000 calc(100% - var(--ouro-fade-e)), transparent);
   }
