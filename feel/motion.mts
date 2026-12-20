@@ -2,9 +2,10 @@
 // Examples: node feel/motion.mts --engine chromium
 //           node feel/motion.mts --engine chromium --story dialog --out .feel-motion-dialog
 //           node feel/motion.mts --engine chromium --shard 2/4
-// With --gate <measure> (repeatable), the run fails only on findings for those measures: CI's Feel gate (scripts/feel-gate.mjs).
+// --gate <measure> (repeatable) selects the measures CI's Feel gate judges. Discovery and allowance delivery must succeed.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fork } from "node:child_process";
+import { on } from "node:events";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -121,6 +122,7 @@ const { values } = parseArgs({
     modes: { type: "string" },
     "internal-discover": { type: "boolean", default: false },
     "internal-story": { type: "boolean", default: false },
+    "internal-allowances": { type: "boolean", default: false },
   },
 });
 const engines = values.engine ?? ["webkit", "chromium"];
@@ -151,6 +153,7 @@ const attempts: Attempt[] = [];
 const versions: string[] = [];
 const selected: { engine: string; story: string }[] = [];
 const available: { engine: string; stories: number }[] = [];
+let handoffFailed = false;
 function report() {
   const totals = Object.fromEntries(measures.map((measure) => {
     const applicable = attempts.filter((a) => !notApplicable(a, measure));
@@ -220,9 +223,8 @@ function report() {
     selected.length > 0 && storySets.every((stories) => stories === storySets[0]) &&
     exercises.length === selected.length * 2 && incomplete.length === 0 &&
     measures.every((measure) => totals[measure].findings === 0 && unmeasuredStories[measure] === 0);
-  // With --gate, only findings for the gated measures fail the run, and so does a gated name that is no motion measure. A
-  // story whose gated attempts all errored is not proven: listed, not failed, because the sweep's own harness can err on a
-  // story with no finding to show. A component none of whose stories is proven fails, since the gate would prove nothing.
+  // After discovery and allowance delivery, the gate rejects unknown measures and judges findings for the named measures.
+  // A story error leaves it unproven, but a sibling can still prove the component in that motion preference.
   const unknown = gate.filter((m) => !(measures as readonly string[]).includes(m));
   const gatedOf = (a: Attempt) => gate.filter((m) => !unknown.includes(m) && !notApplicable(a, m as Measure) && (a.result?.measures[m as Measure] ?? 0) > 0) as Measure[];
   const gated = attempts.filter((a) => gatedOf(a).length > 0);
@@ -253,11 +255,15 @@ function report() {
   for (const [key, entry] of proof) entry.missing = componentModesUnproven(triesOf.get(key)!);
   const unproven = [...proof.values()].filter((entry) => entry.unproven > 0 || entry.partial.length > 0);
   const noneProven = unproven.filter((entry) => entry.unproven === entry.stories || entry.missing.length > 0);
-  const gatePass = available.length === engines.length && selected.length > 0 && unknown.length === 0 && gated.length === 0 && blind.length === 0 && noneProven.length === 0;
+  // Failed discovery still records a zero-story row. Only a successful discovery supplies the engine's version.
+  const gatePass = !handoffFailed && versions.length === engines.length && available.length === engines.length && selected.length > 0 && unknown.length === 0 && gated.length === 0 && blind.length === 0 && noneProven.length === 0;
+  const explanation = gatePass
+    ? `Only findings for ${gate.join(", ")}, or an attempt that could not measure one, fail this run; its other findings are in the JSON report.`
+    : "See the failures below. The JSON report includes the results the sweep collected.";
   const prefixOf = (a: Attempt) => `${a.engine} ${a.story} ${a.motion} ${a.interaction}${a.target ? ` on \`${a.target}\`` : ""}`;
   const gateMd = [
     `## Ouro Feel motion gate (${gate.join(", ")}): ${gatePass ? "pass" : "fail"}`, "",
-    `${versions.join(", ")}: ${selected.length} engine/story pairs selected, ${attempts.length} attempts, ${gated.length} with gated findings, ${blind.length} that could not measure a gated measure, ${errored.length} errored. Only findings for ${gate.join(", ")}, or an attempt that could not measure one, fail this run; its other findings are in the JSON report.`,
+    `${versions.join(", ")}: ${selected.length} engine/story pairs selected, ${attempts.length} attempts, ${gated.length} with gated findings, ${blind.length} that could not measure a gated measure, ${errored.length} errored. ${explanation}`,
     // Attempts that saw the measure, could not see it, or are not judged by it (motionReduced with motion on), its findings,
     // and the stories that left any part of it unproven (an incomplete or unsettled attempt), each counted apart.
     "", "| Measure | Observed | Unmeasured | Not applicable | Findings | Stories not proven |", "| --- | ---: | ---: | ---: | ---: | ---: |",
@@ -266,6 +272,7 @@ function report() {
       return `| ${m} | ${total.observed} | ${total.unmeasured} | ${total.notApplicable} | ${total.findings} | ${unmeasuredStories[m as Measure]} |`;
     }), "",
     ...unknown.map((m) => `- ${m} is not a motion measure.`),
+    ...available.filter(({ engine }) => !versions.some((v) => v.startsWith(`${engine} `))).map(({ engine }) => `- ${engine}: story discovery failed.`),
     ...(selected.length === 0 ? ["- No story was selected."] : []),
     ...gated.flatMap((a) => gatedOf(a).map((m) => `- ${prefixOf(a)}: ${m} = ${a.result!.measures[m]}; ${JSON.stringify(a.result!.motionDetails?.filter((d) => d.measure === m) ?? [])}`)),
     ...blind.flatMap((a) => blindOf(a).map((m) => `- ${prefixOf(a)}: ${m} unmeasured: ${a.result!.unmeasured?.[m] ?? "probe returned no value"}.`)),
@@ -311,57 +318,102 @@ function report() {
   return gate.length > 0 ? { pass: gatePass, md: gateMd } : { pass, md };
 }
 
+type Allowances = ReturnType<typeof layoutAllowances>;
+function isStringList(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((entry) => typeof entry === "string");
+}
+function isAllowanceMap(value: unknown): value is Allowances {
+  return value !== null && typeof value === "object" && !Array.isArray(value) && Object.values(value).every(isStringList);
+}
+
+// A story fork gets one snapshot before it opens any pages. A broken channel must not trigger a fresh scan.
+async function receiveAllowances(): Promise<Allowances> {
+  if (process.connected) {
+    for await (const [allowed] of on(process, "message", { close: ["disconnect"], signal: AbortSignal.timeout(Math.ceil(storyTimeout)) })) {
+      if (!isAllowanceMap(allowed)) throw new Error("Invalid motion worker layout allowances.");
+      process.send?.({ receivedAllowances: true });
+      return allowed;
+    }
+  }
+  throw new Error("Missing motion worker layout allowances.");
+}
+
 const internal = values["internal-discover"] || values["internal-story"];
 const built = join(work, "probe/ouro-feel-probe.js");
 // --reuse-build takes the build a sweep before this one left (the gate's stability sweep), and builds when there is none.
 const probe = internal || (values["reuse-build"] && existsSync(built) && existsSync(join(work, "page"))) ? built : await buildAll();
 if (!internal) {
   const workerProcesses = motionWorkers();
-  type ChildReply = { stories?: string[]; version?: string; attempts?: Attempt[] };
+  type ChildReply = { stories?: unknown; version?: unknown; allowed?: unknown; attempts?: Attempt[]; receivedAllowances?: boolean };
   // With exactly two workers and both motion modes, a story's normal and reduced passes run side by side, one worker each,
   // under one deadline from their launch, startup included; each pass keeps what it measured, and a pass the deadline cuts
   // off is unmeasured on its own. Any other worker count or a single mode runs each story whole in one worker.
   const splitModes = workers === 2 && modes.length === 2 && modes.includes("normal") && modes.includes("reduced");
-  async function isolated(engine: string, story?: string, only?: MotionMode, deadline?: number): Promise<{ reply?: ChildReply; error?: string }> {
+  async function isolated(engine: string, pass?: { story: string; allowed: Allowances }, only?: MotionMode, deadline?: number): Promise<{ reply?: ChildReply; error?: string }> {
     const args = ["--engine", engine, "--story-timeout", values["story-timeout"], "--width", values.width, "--height", values.height,
-      story === undefined ? "--internal-discover" : "--internal-story", "--modes", only ?? modes.join(",")];
+      pass ? "--internal-story" : "--internal-discover", "--modes", only ?? modes.join(",")];
     if (values.fixtures) args.push("--fixtures");
-    if (story !== undefined) args.push("--story", story);
+    if (pass) args.push("--story", pass.story, "--internal-allowances");
     const child = fork(new URL(import.meta.url), args, { detached: process.platform !== "win32", stdio: ["ignore", "ignore", "pipe", "ipc"] });
     workerProcesses.track(child);
     let reply: ChildReply | undefined;
+    let received = false;
     let output = "";
     child.stderr?.on("data", (chunk: Buffer) => { output = (output + chunk.toString()).slice(-4000); });
-    child.on("message", (message: ChildReply) => { reply = message; });
+    child.on("message", (message: ChildReply) => {
+      if (message?.receivedAllowances === true) received = true;
+      else reply = message;
+    });
     return await new Promise((done) => {
       let finished = false;
       const finish = (result: { reply?: ChildReply; error?: string }) => {
         if (finished) return;
         finished = true;
         clearTimeout(timer);
-        done(result);
+        // A sibling may prove a story's component, but cannot prove that this worker got its settings.
+        if (pass && !received) {
+          handoffFailed = true;
+          done({ error: `layout allowance handoff failed: ${result.error ?? "no receipt from worker"}` });
+        } else done(result);
       };
       const timer = setTimeout(() => {
         if (child.pid) {
           workerProcesses.terminate(child);
           if (process.env.FEEL_VERBOSE) console.error(`${engine}: terminated worker group ${child.pid}`);
         }
-        finish({ error: `${story === undefined ? "worker startup or discovery" : "story"} timed out after ${values["story-timeout"]} seconds` });
+        finish({ error: `${pass ? "story" : "worker startup or discovery"} timed out after ${values["story-timeout"]} seconds` });
       }, deadline === undefined ? storyTimeout : Math.max(0, deadline - Date.now()));
       child.once("error", (error) => finish({ error: String(error) }));
       child.once("exit", (code) => finish(reply ? { reply } : { error: `worker exited ${code}: ${output}` }));
+      if (pass) child.send(pass.allowed, (error) => {
+        if (!error || finished) return;
+        workerProcesses.terminate(child);
+        finish({ error: `could not send layout allowances: ${error.message}` });
+      });
     });
   }
   for (const engine of engines) {
     const discovery = await isolated(engine);
-    if (!discovery.reply?.stories) {
+    const { stories, version, allowed } = discovery.reply ?? {};
+    const failed = (reason: string) => {
       available.push({ engine, stories: 0 });
-      console.error(`${engine}: ${discovery.error ?? "worker returned no story list"}`);
+      console.error(`${engine}: ${reason}`);
       report();
+    };
+    if (!isStringList(stories) || stories.some((s) => !s.trim())) {
+      failed(discovery.error ?? "discovery returned no valid story list");
       continue;
     }
-    if (discovery.reply.version) versions.push(discovery.reply.version);
-    const matching = discovery.reply.stories.filter((s) => values.fixtures
+    if (typeof version !== "string" || !version.trimEnd().startsWith(`${engine} `)) {
+      failed("discovery returned no valid version");
+      continue;
+    }
+    if (!isAllowanceMap(allowed)) {
+      failed("discovery returned no valid layout allowances");
+      continue;
+    }
+    versions.push(version);
+    const matching = stories.filter((s) => values.fixtures
       ? s.startsWith("feel-fixture/") || (fixture(s) && !!values.story?.length)
       : !fixture(s))
       .filter((s) => !values.story?.length || values.story.some((part) => s === part || s.split("/")[0] === part));
@@ -378,7 +430,7 @@ if (!internal) {
     if (splitModes) {
       for (const story of names) {
         const deadline = Date.now() + storyTimeout;
-        const results = await Promise.all(modes.map((mode) => isolated(engine, story, mode, deadline)));
+        const results = await Promise.all(modes.map((mode) => isolated(engine, { story, allowed }, mode, deadline)));
         for (const [index, result] of results.entries()) {
           if (result.reply?.attempts?.length) attempts.push(...result.reply.attempts);
           else attempts.push({ engine, story, motion: modes[index]!, interaction: "exercise", actions: {}, incomplete: [],
@@ -390,7 +442,7 @@ if (!internal) {
       await Promise.all(Array.from({ length: Math.min(workers, names.length) }, async () => {
         while (next < names.length) {
           const story = names[next++]!;
-          const result = await isolated(engine, story);
+          const result = await isolated(engine, { story, allowed });
           if (result.reply?.attempts?.length) attempts.push(...result.reply.attempts);
           else attempts.push({ engine, story, motion: "normal", interaction: "exercise", actions: {}, incomplete: [],
             error: `${result.error ?? "worker returned no attempts"}; all its measures are unmeasured` });
@@ -405,6 +457,7 @@ if (!internal) {
   process.exitCode = pass ? 0 : 1;
   workerProcesses.close();
 } else {
+const supplied = values["internal-story"] && values["internal-allowances"] ? await receiveAllowances() : undefined;
 const paint = (page: Page) => page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => done())));
 const settle = async (page: Page, service: ProbeService, story: string) => {
   await page.waitForTimeout(600);
@@ -424,13 +477,14 @@ for (const engine of engines) {
       let timer: ReturnType<typeof setTimeout>;
       const startup = (async () => {
         page = await browser.newPage({ viewport: { width: Number(values.width), height: Number(values.height) } });
-        await page.addInitScript((allowed) => { window.ouroFeelLayoutAllowed = allowed; }, layoutAllowances(join(dirname(fileURLToPath(import.meta.url)), "..")));
+        const allowed = supplied ?? layoutAllowances(join(dirname(fileURLToPath(import.meta.url)), ".."));
+        await page.addInitScript((allowed) => { window.ouroFeelLayoutAllowed = allowed; }, allowed);
         if (expired) {
           await page.close();
           throw new Error("worker startup timed out");
         }
         await Promise.all([service.hello(), page.goto(`${service.url}motion.html`)]);
-        return { service, page };
+        return { service, page, allowed };
       })();
       try {
         return await Promise.race([startup, new Promise<never>((_, reject) => {
@@ -458,7 +512,7 @@ for (const engine of engines) {
         clearTimeout(timer!);
       }
       if (values["internal-discover"]) {
-        process.send?.({ stories, version: `${engine} ${browser.version()}` });
+        process.send?.({ stories, version: `${engine} ${browser.version()}`, allowed: first.allowed });
         continue;
       }
     } catch (error) {
