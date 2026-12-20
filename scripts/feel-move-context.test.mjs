@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { feelProbeScript } from "./registry.mts";
 import * as ctx from "../feel/move-context.ts";
 const { CONTEXT_ENTRIES, moveContext } = ctx;
 
@@ -103,4 +104,11 @@ test("keepWinner keeps the first finding when the new value is NaN, as a strict 
   const slots = new Map([["k", { valuePx: 1 }]]);
   ctx.keepWinner(slots, "k", { valuePx: NaN }, undefined, { kept: 0 }, 8);
   assert.equal(slots.get("k").valuePx, 1);
+});
+
+test("the shipped probe script defines the move context helper once and inlines no import", () => {
+  const script = feelProbeScript(process.cwd());
+  assert.equal((script.match(/function keepWinner\(/g) ?? []).length, 1);
+  assert.equal((script.match(/function moveContext\(/g) ?? []).length, 1);
+  assert.doesNotMatch(script, /move-context/);
 });
