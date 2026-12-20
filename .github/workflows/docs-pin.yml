@@ -319,31 +319,46 @@ jobs:
           if [ -n "$HEAD_SHA" ]; then
             git fetch -q --depth=1 origin "$BRANCH"
             [ "$(git rev-parse FETCH_HEAD)" = "$HEAD_SHA" ] || { echo "::error::$BRANCH moved before the push."; exit 1; }
-            if node scripts/branch-holds-pin.mjs docs "$TAG"; then
-              echo "::notice::$BRANCH already pins $TAG or newer, so it is not pushed over."
+            pinned=$(git show FETCH_HEAD:package.json | jq -er '.ouro.latestRelease | select(test("^v[0-9]+[.][0-9]+[.][0-9]+$"))')
+            if [ "$pinned" = "$TAG" ]; then
+              echo "::notice::$BRANCH already pins $TAG. Reusing its head."
               echo "sha=$HEAD_SHA" >> "$GITHUB_OUTPUT"
+              exit 0
+            elif node scripts/branch-holds-pin.mjs docs "$TAG"; then
+              echo "::notice::$BRANCH pins $pinned, newer than $TAG. Leaving its pull request alone."
               exit 0
             fi
           fi
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           bash scripts/push-pin-branch.sh "$BRANCH" "$HEAD_SHA"
-      - if: steps.pin.outputs.result == 'changed' && steps.opener.outputs.ready == 'true' && steps.same.outputs.same != 'true' && steps.queued.outputs.queued == 'false' && steps.push.outputs.queued != 'true'
+      - if: steps.pin.outputs.result == 'changed' && steps.opener.outputs.ready == 'true' && steps.same.outputs.same != 'true' && steps.queued.outputs.queued == 'false' && steps.push.outputs.queued != 'true' && steps.push.outputs.sha != ''
         id: pr
         name: Open or update the pull request, and turn auto-merge on
         env:
           GH_TOKEN: ${{ secrets.DOCS_PIN_TOKEN }}
           SHA: ${{ steps.push.outputs.sha }}
           EXPECTED: ${{ steps.queued.outputs.number }}
+          PINS_QUERY: *pin-query
         run: |
-          # A replacement can appear after the branch check, including during a retry.
-          check_opener() {
-            local pin opener head
-            pin=$(gh pr view "$number" --json author,headRefOid,isCrossRepository,baseRefName,state --jq 'select(.state == "OPEN" and .isCrossRepository == false and .baseRefName == "main") | [.author.login, .headRefOid] | @tsv')
-            read -r opener head <<< "$pin"
-            if ! [[ "$opener" = arimendelow && -n "$SHA" && "$head" = "$SHA" && ( -z "$EXPECTED" || "$number" = "$EXPECTED" ) ]]; then
+          # Queue entry need not move the head. Read both immediately before each write, including retries.
+          check_pin() {
+            local result queued
+            result=$(gh api graphql -f query="$PINS_QUERY" -f o="${GITHUB_REPOSITORY%/*}" -f r="${GITHUB_REPOSITORY#*/}" -f branch="$BRANCH")
+            if ! queued=$(jq -er --arg repo "$GITHUB_REPOSITORY" --arg branch "$BRANCH" --arg sha "$SHA" --arg number "$number" '
+              select(.errors == null) | .data.repository.pullRequests |
+              select(.totalCount == 1 and (.nodes | length) == 1) | .nodes[0] |
+              select((.number | tostring) == $number and .author.login == "arimendelow" and
+                .headRepository.nameWithOwner == $repo and .headRefName == $branch and .baseRefName == "main" and
+                .headRefOid == $sha and (.isInMergeQueue | type) == "boolean") |
+              .isInMergeQueue | tostring' <<< "$result") || [[ -n "$EXPECTED" && "$number" != "$EXPECTED" ]]; then
               echo "::error::Could not verify #$number as the maintainer's pin at $SHA. Do not enqueue it."
               exit 1
             fi
+            if [ "$queued" = true ]; then
+              echo "::notice::#$number is in the merge queue. Leaving it alone."
+              exit 0
+            fi
+            EXPECTED=$number
           }
           title="Point the docs at a release"
           body=$(printf '%s\n\n%s\n' "Release opened this pull request after it tagged $TAG, to point the docs at that tag with \`node scripts/latest-release.mjs set $TAG\` and \`pnpm run docs\`.[^latest]" "[^latest]: package.json verify:equals(package.json#ouro.latestRelease)=$TAG")
@@ -353,13 +368,13 @@ jobs:
           for try in 1 2 3 4 5; do
             if number=$(gh pr list --head "$BRANCH" --base main --state open --json number --jq '.[0].number // empty'); then
               if [ -n "$number" ]; then
-                check_opener
+                check_pin
                 gh pr edit "$number" --title "$title" --body "$body" && break
               elif [ -n "$EXPECTED" ]; then
                 echo "::error::Could not find the verified pin #$EXPECTED. Leaving the branch alone."
                 exit 1
               elif gh pr create --base main --head "$BRANCH" --title "$title" --body "$body" && number=$(gh pr view "$BRANCH" --json number --jq .number) && [ -n "$number" ]; then
-                check_opener
+                check_pin
                 break
               fi
             fi
@@ -374,6 +389,7 @@ jobs:
           # opened, and sometimes turns it on all the same: each try checks whether it is on, or merged, before another.
           on=""
           for try in 1 2 3 4 5; do
+            check_pin
             if gh pr merge "$number" --auto --squash --subject "$subject" --body "$message" --match-head-commit "$SHA"; then on=1; break; fi
             state=$(gh pr view "$number" --json state,autoMergeRequest --jq 'if .state == "MERGED" or .autoMergeRequest != null then "on" else "off" end') || state=""
             if [ "$state" = on ]; then on=1; break; fi
@@ -382,7 +398,7 @@ jobs:
           [ -n "$on" ] || { echo "::error::Could not turn auto-merge on for #$number after 5 tries."; exit 1; }
           echo "Auto-merge is on for #$number: it merges once the checks main's ruleset requires pass." >> "$GITHUB_STEP_SUMMARY"
           echo "number=$number" >> "$GITHUB_OUTPUT"
-      - if: steps.pin.outputs.result == 'changed' && steps.opener.outputs.ready == 'true' && steps.same.outputs.same != 'true' && steps.queued.outputs.queued == 'false' && steps.push.outputs.queued != 'true'
+      - if: steps.pin.outputs.result == 'changed' && steps.opener.outputs.ready == 'true' && steps.same.outputs.same != 'true' && steps.queued.outputs.queued == 'false' && steps.push.outputs.queued != 'true' && steps.push.outputs.sha != '' && steps.pr.outputs.number != ''
         name: Start the pull request's CI, and fail when it has not started
         env:
           GH_TOKEN: ${{ github.token }}
