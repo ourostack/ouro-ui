@@ -5,6 +5,7 @@
 // With --gate <measure> (repeatable), the run fails only on findings for those measures: CI's Feel gate (scripts/feel-gate.mjs).
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fork } from "node:child_process";
+import { once } from "node:events";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -121,6 +122,7 @@ const { values } = parseArgs({
     modes: { type: "string" },
     "internal-discover": { type: "boolean", default: false },
     "internal-story": { type: "boolean", default: false },
+    "internal-allowances": { type: "boolean", default: false },
   },
 });
 const engines = values.engine ?? ["webkit", "chromium"];
@@ -311,22 +313,28 @@ function report() {
   return gate.length > 0 ? { pass: gatePass, md: gateMd } : { pass, md };
 }
 
+type Allowances = ReturnType<typeof layoutAllowances>;
+function isAllowanceMap(value: unknown): value is Allowances {
+  return value !== null && typeof value === "object" && !Array.isArray(value) &&
+    Object.values(value).every((properties) => Array.isArray(properties) && properties.every((property) => typeof property === "string"));
+}
+
 const internal = values["internal-discover"] || values["internal-story"];
 const built = join(work, "probe/ouro-feel-probe.js");
 // --reuse-build takes the build a sweep before this one left (the gate's stability sweep), and builds when there is none.
 const probe = internal || (values["reuse-build"] && existsSync(built) && existsSync(join(work, "page"))) ? built : await buildAll();
 if (!internal) {
   const workerProcesses = motionWorkers();
-  type ChildReply = { stories?: string[]; version?: string; attempts?: Attempt[] };
+  type ChildReply = { stories?: string[]; version?: string; allowed?: Allowances; attempts?: Attempt[] };
   // With exactly two workers and both motion modes, a story's normal and reduced passes run side by side, one worker each,
   // under one deadline from their launch, startup included; each pass keeps what it measured, and a pass the deadline cuts
   // off is unmeasured on its own. Any other worker count or a single mode runs each story whole in one worker.
   const splitModes = workers === 2 && modes.length === 2 && modes.includes("normal") && modes.includes("reduced");
-  async function isolated(engine: string, story?: string, only?: MotionMode, deadline?: number): Promise<{ reply?: ChildReply; error?: string }> {
+  async function isolated(engine: string, pass?: { story: string; allowed: Allowances }, only?: MotionMode, deadline?: number): Promise<{ reply?: ChildReply; error?: string }> {
     const args = ["--engine", engine, "--story-timeout", values["story-timeout"], "--width", values.width, "--height", values.height,
-      story === undefined ? "--internal-discover" : "--internal-story", "--modes", only ?? modes.join(",")];
+      pass ? "--internal-story" : "--internal-discover", "--modes", only ?? modes.join(",")];
     if (values.fixtures) args.push("--fixtures");
-    if (story !== undefined) args.push("--story", story);
+    if (pass) args.push("--story", pass.story, "--internal-allowances");
     const child = fork(new URL(import.meta.url), args, { detached: process.platform !== "win32", stdio: ["ignore", "ignore", "pipe", "ipc"] });
     workerProcesses.track(child);
     let reply: ChildReply | undefined;
@@ -346,10 +354,11 @@ if (!internal) {
           workerProcesses.terminate(child);
           if (process.env.FEEL_VERBOSE) console.error(`${engine}: terminated worker group ${child.pid}`);
         }
-        finish({ error: `${story === undefined ? "worker startup or discovery" : "story"} timed out after ${values["story-timeout"]} seconds` });
+        finish({ error: `${pass ? "story" : "worker startup or discovery"} timed out after ${values["story-timeout"]} seconds` });
       }, deadline === undefined ? storyTimeout : Math.max(0, deadline - Date.now()));
       child.once("error", (error) => finish({ error: String(error) }));
       child.once("exit", (code) => finish(reply ? { reply } : { error: `worker exited ${code}: ${output}` }));
+      if (pass) child.send(pass.allowed);
     });
   }
   for (const engine of engines) {
@@ -357,6 +366,13 @@ if (!internal) {
     if (!discovery.reply?.stories) {
       available.push({ engine, stories: 0 });
       console.error(`${engine}: ${discovery.error ?? "worker returned no story list"}`);
+      report();
+      continue;
+    }
+    const { allowed } = discovery.reply;
+    if (!isAllowanceMap(allowed)) {
+      available.push({ engine, stories: 0 });
+      console.error(`${engine}: discovery returned no valid layout allowances`);
       report();
       continue;
     }
@@ -378,7 +394,7 @@ if (!internal) {
     if (splitModes) {
       for (const story of names) {
         const deadline = Date.now() + storyTimeout;
-        const results = await Promise.all(modes.map((mode) => isolated(engine, story, mode, deadline)));
+        const results = await Promise.all(modes.map((mode) => isolated(engine, { story, allowed }, mode, deadline)));
         for (const [index, result] of results.entries()) {
           if (result.reply?.attempts?.length) attempts.push(...result.reply.attempts);
           else attempts.push({ engine, story, motion: modes[index]!, interaction: "exercise", actions: {}, incomplete: [],
@@ -390,7 +406,7 @@ if (!internal) {
       await Promise.all(Array.from({ length: Math.min(workers, names.length) }, async () => {
         while (next < names.length) {
           const story = names[next++]!;
-          const result = await isolated(engine, story);
+          const result = await isolated(engine, { story, allowed });
           if (result.reply?.attempts?.length) attempts.push(...result.reply.attempts);
           else attempts.push({ engine, story, motion: "normal", interaction: "exercise", actions: {}, incomplete: [],
             error: `${result.error ?? "worker returned no attempts"}; all its measures are unmeasured` });
@@ -424,13 +440,18 @@ for (const engine of engines) {
       let timer: ReturnType<typeof setTimeout>;
       const startup = (async () => {
         page = await browser.newPage({ viewport: { width: Number(values.width), height: Number(values.height) } });
-        await page.addInitScript((allowed) => { window.ouroFeelLayoutAllowed = allowed; }, layoutAllowances(join(dirname(fileURLToPath(import.meta.url)), "..")));
+        // Discovery validates the registry once. Only its own story forks receive that snapshot over IPC.
+        const allowed: unknown = values["internal-story"] && values["internal-allowances"]
+          ? (await once(process, "message"))[0]
+          : layoutAllowances(join(dirname(fileURLToPath(import.meta.url)), ".."));
+        if (!isAllowanceMap(allowed)) throw new Error("Invalid motion worker layout allowances.");
+        await page.addInitScript((allowed) => { window.ouroFeelLayoutAllowed = allowed; }, allowed);
         if (expired) {
           await page.close();
           throw new Error("worker startup timed out");
         }
         await Promise.all([service.hello(), page.goto(`${service.url}motion.html`)]);
-        return { service, page };
+        return { service, page, allowed };
       })();
       try {
         return await Promise.race([startup, new Promise<never>((_, reject) => {
@@ -458,7 +479,7 @@ for (const engine of engines) {
         clearTimeout(timer!);
       }
       if (values["internal-discover"]) {
-        process.send?.({ stories, version: `${engine} ${browser.version()}` });
+        process.send?.({ stories, version: `${engine} ${browser.version()}`, allowed: first.allowed });
         continue;
       }
     } catch (error) {
