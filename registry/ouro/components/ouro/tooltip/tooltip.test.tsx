@@ -276,6 +276,31 @@ describe("Tooltip", () => {
     await expect.poll(() => tooltip()).toBeNull();
   });
 
+  it("lets Escape go on to the focused control when a hovered tooltip closes", async () => {
+    const seen: string[] = [];
+    const onKeyDown = (event: KeyboardEvent) => event.key === "Escape" && seen.push(event.key);
+    // The window is past where Base UI listens, so it hears Escape only when the tooltip lets it through.
+    window.addEventListener("keydown", onKeyDown);
+    try {
+      await render(
+        <div>
+          <input aria-label="Notes" />
+          <Tooltip content="Add to cookbook">
+            <Button>Save</Button>
+          </Tooltip>
+        </div>,
+      );
+      await userEvent.hover(trigger());
+      await shown();
+      document.querySelector<HTMLInputElement>("input")!.focus();
+      await userEvent.keyboard("{Escape}");
+      await expect.poll(() => tooltip()).toBeNull();
+      expect(seen).toEqual(["Escape"]);
+    } finally {
+      window.removeEventListener("keydown", onKeyDown);
+    }
+  });
+
   it("takes the first Escape itself, so what holds the trigger sees only the next", async () => {
     const onKeyDown = vi.fn();
     await render(
@@ -553,12 +578,13 @@ describe("Tooltip", () => {
     }
   });
 
-  it("fades without scaling under reduced motion", async () => {
+  it("fades without scaling under reduced motion, over the fast duration as it does with motion", async () => {
     await commands.emulateMedia({ reducedMotion: "reduce" });
     await renderTooltip();
     await userEvent.hover(trigger());
     const element = await shown();
     expect(getComputedStyle(element).transitionProperty).toBe("opacity");
+    expect(getComputedStyle(element).transitionDuration).toBe(`${parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--ouro-duration-fast")) / 1000}s`);
   });
 
   it("closes on a click, and stays closed while its trigger's menu is open", async () => {
@@ -855,8 +881,78 @@ describe("Tooltip delay group", () => {
     expect(watched()).toEqual({ most: 1, left: ["delay"] });
   });
 
+  it.each(["light", "dark"] as const)("closes one still fading out as a neighbour opens, so no two are painted at once, in %s", async (scheme) => {
+    document.documentElement.classList.toggle("dark", scheme === "dark");
+    // The frame count below runs until the test ends, a failed assertion too, so no loop outlives it.
+    let watching = true;
+    try {
+      // The first outside the group, so it opens after the delay and fades out whatever closed before; the second inside it,
+      // so it opens at once while the first fades.
+      await render(
+        <>
+          <Tooltip content="First">
+            <Button>One</Button>
+          </Tooltip>
+          <OuroProvider>
+            <Tooltip content="Second">
+              <Button>Two</Button>
+            </Tooltip>
+          </OuroProvider>
+        </>,
+      );
+      const [one, two] = [...document.querySelectorAll<HTMLElement>('[data-ouro="button"]')];
+      await userEvent.hover(one!);
+      expect((await shown()).getAttribute("data-instant")).toBeNull();
+      // A long fade, so a loaded runner still reaches the second while the first is plainly visible; a tooltip that goes at once
+      // runs no transition whatever the token says.
+      document.documentElement.style.setProperty("--ouro-duration-fast", "10s");
+      // Off the first, past its close delay, onto a gap, until it starts to fade out: watched as the attribute is set, since
+      // a poll can miss a fade that starts and ends between two of its reads.
+      const fading = new Promise<void>((resolve) => {
+        const observer = new MutationObserver(() => {
+          if (!tooltip()?.hasAttribute("data-ending-style")) return;
+          observer.disconnect();
+          resolve();
+        });
+        observer.observe(document.body, { subtree: true, attributeFilter: ["data-ending-style"] });
+      });
+      await userEvent.unhover(one!);
+      await fading;
+      // Every frame from here, how many tooltips are painted: a fading one counts while it can still be seen.
+      let most = 0;
+      const count = () => {
+        const painted = [...document.querySelectorAll<HTMLElement>('[data-ouro="tooltip"]')].filter((element) => Number(getComputedStyle(element).opacity) > 0.05);
+        most = Math.max(most, painted.length);
+        if (watching) requestAnimationFrame(count);
+      };
+      count();
+      // How visible the first is as the pointer reaches the second, before the page answers it: still fading, not faded.
+      let firstAsReached: number | undefined;
+      const reached = (event: PointerEvent) => {
+        if (firstAsReached !== undefined || !(event.target instanceof Node) || !two!.contains(event.target)) return;
+        const first = [...document.querySelectorAll<HTMLElement>('[data-ouro="tooltip"]')].find((element) => element.textContent === "First");
+        firstAsReached = first ? Number(getComputedStyle(first).opacity) : 0;
+      };
+      window.addEventListener("pointerover", reached, true);
+      try {
+        await userEvent.hover(two!);
+      } finally {
+        window.removeEventListener("pointerover", reached, true);
+      }
+      expect(firstAsReached).toBeGreaterThan(0.05);
+      await expect.poll(() => [...document.querySelectorAll('[data-ouro="tooltip"]')].map((element) => element.textContent)).toEqual(["Second"]);
+      await expect.poll(() => Number(getComputedStyle(tooltip()!).opacity)).toBeGreaterThan(0.05);
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      expect(most).toBe(1);
+    } finally {
+      watching = false;
+      document.documentElement.classList.remove("dark");
+      document.documentElement.style.removeProperty("--ouro-duration-fast");
+    }
+  });
+
   // Keyboard focus moves onto the first trigger, which the second follows, while the pointer rests on the second.
-  async function focusFirstWhileHoveringSecond(showingFirst: boolean) {
+  async function focusFirstWhileHoveringSecond(second: "showing" | "closed" | "never") {
     await render(
       <>
         <Tooltip content="First">
@@ -870,13 +966,17 @@ describe("Tooltip delay group", () => {
     const [, two] = [...document.querySelectorAll<HTMLElement>('[data-ouro="button"]')];
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     try {
-      await userEvent.hover(two!);
-      await act(async () => vi.advanceTimersByTime(1000));
-      if (!showingFirst) {
-        await userEvent.unhover(two!);
+      if (second !== "never") {
+        await userEvent.hover(two!);
         await act(async () => vi.advanceTimersByTime(1000));
       }
-      // Back onto the second, which asks to open again after the delay.
+      if (second === "closed") {
+        await userEvent.unhover(two!);
+        await act(async () => vi.advanceTimersByTime(1000));
+        // Closed means its exit has finished too: one still fading out is closed at once with what it asked for.
+        await expect.poll(() => tooltip()).toBeNull();
+      }
+      // Onto the second, which asks to open after the delay.
       await userEvent.unhover(two!);
       await userEvent.hover(two!);
       await pressTab();
@@ -887,12 +987,17 @@ describe("Tooltip delay group", () => {
   }
 
   it("keeps closed one a neighbour closed, though it asked to open again", async () => {
-    await focusFirstWhileHoveringSecond(true);
+    await focusFirstWhileHoveringSecond("showing");
     await expect.poll(() => [...document.querySelectorAll('[data-ouro="tooltip"]')].map((element) => element.textContent)).toEqual(["First"]);
   });
 
   it("leaves alone one closed already, which opens once its own delay runs out", async () => {
-    await focusFirstWhileHoveringSecond(false);
+    await focusFirstWhileHoveringSecond("closed");
+    await expect.poll(() => [...document.querySelectorAll('[data-ouro="tooltip"]')].map((element) => element.textContent)).toEqual(["Second"]);
+  });
+
+  it("leaves alone one that has never shown, which opens once its own delay runs out", async () => {
+    await focusFirstWhileHoveringSecond("never");
     await expect.poll(() => [...document.querySelectorAll('[data-ouro="tooltip"]')].map((element) => element.textContent)).toEqual(["Second"]);
   });
 });

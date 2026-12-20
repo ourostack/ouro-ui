@@ -218,6 +218,7 @@ export function Head({ page, title, hint, current, end }: { page?: NavPage; titl
  * long before a person can open one: a page nobody ever points at the header on never pays for them. */
 let navPanels: typeof import("./nav-panels") | undefined;
 export const loadNavPanels = () => import("./nav-panels").then((module) => (navPanels = module));
+export const navPanelsLoaded = () => navPanels !== undefined;
 const LazyPlatformsPanel = lazy(() => loadNavPanels().then((module) => ({ default: module.PlatformsPanel })));
 const LazyPartsPanel = lazy(() => loadNavPanels().then((module) => ({ default: module.PartsPanel })));
 const LazyProofPanel = lazy(() => loadNavPanels().then((module) => ({ default: module.ProofPanel })));
@@ -260,6 +261,7 @@ export function ProofPanel({ current, compact = false }: { current: string; comp
  * own module loads as soon as the page is live (loadDocsPanel), long before a person can open it. */
 let docsPanel: typeof import("./docs-panel") | undefined;
 export const loadDocsPanel = () => import("./docs-panel").then((module) => (docsPanel = module));
+export const docsPanelLoaded = () => docsPanel !== undefined;
 const LazyDocsPanel = lazy(() => loadDocsPanel().then((module) => ({ default: module.DocsPanel })));
 
 /** Docs: the components by group and the guides (docs-panel.tsx), under the panel's head while they load. */

@@ -1,4 +1,4 @@
-export { caretRect, filterItems, findMatch, matchAt };
+export { caretRect, filterItems, findMatch, hasAutocompleteTrigger, matchAt };
 export type { AutocompleteMatch };
 
 // The caret arithmetic and DOM edits Autocomplete uses, apart from the component so its file
@@ -46,6 +46,17 @@ function findMatch(
     }
   }
   return null;
+}
+
+/**
+ * Whether `text` holds any trigger's character. Text without one has no match, so plain typing
+ * skips the search for a match and the caret read it needs, and Autocomplete mounts no list for it.
+ *
+ * @internal
+ * @claim "Text without one has no match" registry/ouro/components/ouro/autocomplete/autocomplete.test.tsx verify:testExists(registry/ouro/components/ouro/autocomplete/autocomplete.test.tsx::Autocomplete plain typing > reads no caret and mounts no list while the text holds no trigger character)
+ */
+function hasAutocompleteTrigger(text: string, triggers: ReadonlyArray<{ char: string }>): boolean {
+  return triggers.some((trigger) => text.includes(trigger.char));
 }
 
 /**

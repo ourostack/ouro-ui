@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
@@ -144,7 +144,9 @@ describe("Button disabledReason", () => {
     let setReason: (reason: string | undefined) => void = () => {};
     function Demo() {
       const [reason, set] = useState<string | undefined>(undefined);
-      setReason = set;
+      useEffect(() => {
+        setReason = set;
+      }, [set]);
       return <Button disabledReason={reason}>Add</Button>;
     }
     await render(<Demo />);

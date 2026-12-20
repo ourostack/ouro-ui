@@ -33,13 +33,16 @@ test("mainState passes over runs still in progress, cancelled or skipped, and wi
 test("exempt lets a fix through a red main: a red-main-fix label on any pull request, or this repository's docs pin or revert", () => {
   assert.equal(exempt(pr({ labels: [{ name: "red-main-fix" }] })), true);
   assert.equal(exempt(pr({ labels: ["red-main-fix"], head: { ref: "f", repo: { full_name: "fork/r" } } })), true);
-  assert.equal(exempt(pr({ head: { ref: "docs/point-at-release", sha: "s", repo: same } })), true);
+  assert.equal(exempt(pr({ head: { ref: "docs/maintainer-pin", sha: "s", repo: same } })), true);
   assert.equal(exempt(pr({ title: 'Revert "Add a thing"' })), true);
 });
 
 test("exempt holds a normal pull request, and a fork's docs branch or revert title, to a red main", () => {
   assert.equal(exempt(pr()), false);
-  assert.equal(exempt(pr({ head: { ref: "docs/point-at-release", sha: "s", repo: { full_name: "fork/r" } } })), false);
+  assert.equal(exempt(pr({ head: { ref: "docs/point-at-release", sha: "s", repo: same } })), false);
+  for (const ref of ["docs/maintainer-pin", "docs/point-at-release"]) {
+    assert.equal(exempt(pr({ head: { ref, sha: "s", repo: { full_name: "fork/r" } } })), false);
+  }
   assert.equal(exempt(pr({ title: 'Revert "x"', head: { ref: "f", sha: "s", repo: null } })), false);
 });
 

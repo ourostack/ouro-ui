@@ -1,11 +1,21 @@
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { page } from "vitest/browser";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { VoyageHeader } from "./header";
-import { NavLink } from "./site-nav";
+import { docsPanelLoaded, NavLink, navPanelsLoaded } from "./site-nav";
 
 const roots: Root[] = [];
 let hosts: Element[] = [];
+
+// The header loads its panels when a pointer reaches it (onPointerOver), and the test browser's mouse can rest where the
+// header mounts, so the browser sends it a pointerover as it appears (#6663). These cases are about the load on the frame
+// after mount, so the header takes no pointer events.
+function pointerlessHost(): HTMLDivElement {
+  const host = document.createElement("div");
+  host.style.pointerEvents = "none";
+  return host;
+}
 
 afterEach(async () => {
   vi.unstubAllGlobals();
@@ -47,21 +57,51 @@ describe("NavLink", () => {
     expect(last.reduce((sum, rect) => sum + rect.width, 0)).toBeGreaterThan(70);
   });
 
+  it("skips eager post-mount nav panel preloading on narrow viewports where the desktop NavigationMenu is hidden (#6648)", async () => {
+    const { innerWidth, innerHeight } = window;
+    await page.viewport(390, 844);
+    try {
+      vi.stubGlobal("requestIdleCallback", () => 0);
+      const host = pointerlessHost();
+      document.body.append(host);
+      hosts.push(host);
+      const root = createRoot(host);
+      roots.push(root);
+      expect(navPanelsLoaded()).toBe(false);
+      expect(docsPanelLoaded()).toBe(false);
+      await act(async () => root.render(<VoyageHeader path="/" gutters="voyage" />));
+      await new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+      expect(navPanelsLoaded()).toBe(false);
+      expect(docsPanelLoaded()).toBe(false);
+    } finally {
+      await page.viewport(innerWidth, innerHeight);
+    }
+  });
+
   it("preloads the header's nav panels on the frame after mount without waiting for requestIdleCallback (#5428)", async () => {
-    const idle = vi.fn(() => 0);
-    vi.stubGlobal("requestIdleCallback", idle);
-    const host = document.createElement("div");
-    document.body.append(host);
-    hosts.push(host);
-    const root = createRoot(host);
-    roots.push(root);
-    await act(async () => root.render(<VoyageHeader path="/docs/host-proxy/" gutters="docs" />));
-    expect(idle).not.toHaveBeenCalledWith(expect.any(Function), { timeout: 1000 });
-    // Wait two frames so the post-mount requestAnimationFrame preload kicks off and resolves.
-    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-    const trigger = [...host.querySelectorAll("button")].find((button) => button.textContent?.trim() === "Platforms")!;
-    await act(async () => trigger.click());
-    await expect.poll(() => document.querySelector('[data-ouro="navigation-menu-popup"]')).not.toBeNull();
+    const { innerWidth, innerHeight } = window;
+    await page.viewport(1280, 800);
+    try {
+      const idle = vi.fn(() => 0);
+      vi.stubGlobal("requestIdleCallback", idle);
+      const host = pointerlessHost();
+      document.body.append(host);
+      hosts.push(host);
+      const root = createRoot(host);
+      roots.push(root);
+      expect(navPanelsLoaded()).toBe(false);
+      expect(docsPanelLoaded()).toBe(false);
+      await act(async () => root.render(<VoyageHeader path="/docs/host-proxy/" gutters="docs" />));
+      expect(idle).not.toHaveBeenCalledWith(expect.any(Function), { timeout: 1000 });
+      // Wait for the post-mount requestAnimationFrame preload itself to resolve instead of assuming two frames suffice under load.
+      await expect.poll(navPanelsLoaded).toBe(true);
+      await expect.poll(docsPanelLoaded).toBe(true);
+      const trigger = [...host.querySelectorAll("button")].find((button) => button.textContent?.trim() === "Platforms")!;
+      await act(async () => trigger.click());
+      await expect.poll(() => document.querySelector('[data-ouro="navigation-menu-popup"]')).not.toBeNull();
+    } finally {
+      await page.viewport(innerWidth, innerHeight);
+    }
     expect(document.querySelector("[data-nav-pending]")).toBeNull();
     expect(document.querySelector('[data-ouro="navigation-menu-popup"]')?.textContent).toContain("Apple");
   });

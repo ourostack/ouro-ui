@@ -1,13 +1,19 @@
 import { type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
+import { page } from "vitest/browser";
 import { Alert } from "@/registry/ouro/components/ouro/alert/alert";
 import { Badge } from "@/registry/ouro/components/ouro/badge/badge";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Card } from "@/registry/ouro/components/ouro/card/card";
+import { Chart } from "@/registry/ouro/components/ouro/chart/chart";
 import { Checkbox } from "@/registry/ouro/components/ouro/checkbox/checkbox";
 import { Dialog } from "@/registry/ouro/components/ouro/dialog/dialog";
+import { Lightbox } from "@/registry/ouro/components/ouro/lightbox/lightbox";
+import { Menu, MenuItem } from "@/registry/ouro/components/ouro/menu/menu";
+import { Sidebar } from "@/registry/ouro/components/ouro/sidebar/sidebar";
 import { TextField } from "@/registry/ouro/components/ouro/text-field/text-field";
+import { TimeGrid } from "@/registry/ouro/components/ouro/time-grid/time-grid";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 
 // Part names (docs/guides/part-names.md): an app that styles with plain CSS, or ports shadcn/ui code,
@@ -112,5 +118,56 @@ describe("part names", () => {
     expect(title.textContent).toBe("Braising");
     expect(getComputedStyle(title).color).toBe("rgb(4, 5, 6)");
     expect(getComputedStyle(title).letterSpacing).toBe("3px");
+  });
+
+  it("name the roots and parts of Chart, Lightbox, Menu, Sidebar and TimeGrid", async () => {
+    await page.viewport(1280, 800);
+    const host = await render(
+      <div>
+        <Chart
+          title="Meals"
+          type="bar"
+          categoryKey="day"
+          data={[{ day: "Mon", meals: 3 }]}
+          config={{ meals: { label: "Meals" } }}
+        />
+        <Lightbox
+          label="Photos"
+          images={[{ src: "data:image/gif;base64,R0lGODlhAQABAAAAACw=", alt: "Photo" }]}
+        />
+        <Menu trigger={<Button>Actions</Button>} open onOpenChange={() => {}}>
+          <MenuItem onClick={() => {}}>Edit</MenuItem>
+        </Menu>
+        <Sidebar
+          label="Workspace"
+          sections={[{ label: "Main", items: [{ label: "Home", href: "#home" }] }]}
+        />
+        <TimeGrid
+          label="Week"
+          date="2026-12-16"
+          events={[{ id: "e1", title: "Standup", start: "2026-12-16T09:00:00Z", end: "2026-12-16T09:30:00Z" }]}
+          timeZone="UTC"
+        />
+      </div>,
+    );
+    await expect.poll(() => document.querySelector('[data-slot="menu-content"]')).not.toBeNull();
+    for (const selector of [
+      '[data-slot="chart"]',
+      '[data-slot="chart-title"]',
+      '[data-slot="chart-plot"]',
+      '[data-slot="lightbox"]',
+      '[data-slot="lightbox-grid"]',
+      '[data-slot="lightbox-thumbnail"]',
+      '[data-slot="sidebar"]',
+      '[data-slot="sidebar-group"]',
+      '[data-slot="sidebar-menu-button"]',
+      '[data-slot="time-grid"]',
+      '[data-slot="time-grid-header"]',
+      '[data-slot="time-grid-body"]',
+      '[data-slot="time-grid-event"]',
+    ]) {
+      expect(host.querySelector(selector), selector).not.toBeNull();
+    }
+    expect(document.querySelector('[data-slot="menu-content"] [data-slot="menu-item"]'), "menu-content menu-item").not.toBeNull();
   });
 });

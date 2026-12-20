@@ -171,5 +171,9 @@
   {
     "rule": "accessible-name",
     "summary": "A visible control or meaningful picture whose accessible name is empty, breaks the line, holds no letter or number, holds a machine id, or leaves out the words the control shows (core's name.well-formed rule)."
+  },
+  {
+    "rule": "machine-id",
+    "summary": "A GUID, a hex id (a commit hash, a record id) or a base64-like token shown to a person, with no exemption for monospace or a label; show a name, a title, a time or plain words."
   }
 ]

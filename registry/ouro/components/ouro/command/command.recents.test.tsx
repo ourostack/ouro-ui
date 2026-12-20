@@ -261,8 +261,57 @@ describe("Command recents", () => {
     await userEvent.keyboard("{ArrowDown}{Enter}");
     expect(onSelect).toHaveBeenCalledOnce();
     await userEvent.type(input(), "b");
-    expect(chips()).toHaveLength(0);
+    expect(document.querySelector<HTMLElement>("[data-ouro-command-recents]")!.hidden).toBe(true);
     await expect.poll(highlighted).not.toBeNull();
+  });
+
+  it("keeps the recents row mounted while something is typed, hidden and out of the tab order, and shows the same row again once the search is cleared", async () => {
+    await render(<Command title="Go to" open onOpenChange={() => {}} recents={[{ label: "Pie", onSelect: () => {} }, { label: "Soup", onSelect: () => {} }]} items={[{ label: "Bread", onSelect: () => {} }]} />);
+    const row = document.querySelector<HTMLElement>("[data-ouro-command-recents]")!;
+    expect(row.hidden).toBe(false);
+    expect(chips().map((chip) => chip.tabIndex)).toEqual([0, -1]);
+    await userEvent.type(input(), "b");
+    await expect.poll(() => row.hidden).toBe(true);
+    expect(getComputedStyle(row).display).toBe("none");
+    expect(chips().map((chip) => chip.tabIndex)).toEqual([-1, -1]);
+    expect(document.querySelector("[data-chips-active]")).toBeNull();
+    await userEvent.clear(input());
+    await expect.poll(() => row.hidden).toBe(false);
+    expect(getComputedStyle(row).display).not.toBe("none");
+    expect(document.querySelector("[data-ouro-command-recents]")).toBe(row);
+    expect(chips().map((chip) => chip.tabIndex)).toEqual([0, -1]);
+    await expect.poll(() => chips().every((chip) => chip.style.maxWidth === "" || chip.style.maxWidth.endsWith("px"))).toBe(true);
+  });
+
+  it("shares no width out while the row is hidden, and shares it once the row shows again", async () => {
+    const long = (word: string) => `${word} of the day with a very long name `.repeat(4);
+    const show = (labels: string[]) =>
+      act(async () =>
+        roots[roots.length - 1]!.render(
+          <Command title="Go to" open onOpenChange={() => {}} recents={labels.map((label) => ({ label, onSelect: () => {} }))} items={[{ label: "Bread", onSelect: () => {} }]} />,
+        ),
+      );
+    await render(<Command title="Go to" open onOpenChange={() => {}} recents={[{ label: "Pie", onSelect: () => {} }]} items={[{ label: "Bread", onSelect: () => {} }]} />);
+    await userEvent.type(input(), "b");
+    await expect.poll(() => document.querySelector<HTMLElement>("[data-ouro-command-recents]")!.hidden).toBe(true);
+    const row = document.querySelector<HTMLElement>("[data-ouro-command-recents]")!;
+    const styled = vi.spyOn(window, "getComputedStyle");
+    await show([long("Soup"), long("Stew")]);
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    expect(styled.mock.calls.filter(([target]) => target === row)).toEqual([]);
+    styled.mockRestore();
+    expect(chips().map((chip) => chip.style.maxWidth)).toEqual(["", ""]);
+    await userEvent.clear(input());
+    await expect.poll(() => chips().every((chip) => chip.style.maxWidth.endsWith("px"))).toBe(true);
+  });
+
+  it("keeps the empty state mounted but silent under the recents, and says it again once the recents hide", async () => {
+    await render(<Command title="Go to" open onOpenChange={() => {}} recents={[{ label: "Pie", onSelect: () => {} }]} items={[]} />);
+    expect(document.querySelector("[data-ouro-command-empty]")).toBeNull();
+    await userEvent.type(input(), "zz");
+    await expect.poll(() => document.querySelector("[data-ouro-command-empty]")).not.toBeNull();
+    await userEvent.clear(input());
+    await expect.poll(() => document.querySelector("[data-ouro-command-empty]")).toBeNull();
   });
 
   it("says nothing of an empty list while the recents show with nothing typed, and says it once something typed matches nothing", async () => {
@@ -464,9 +513,9 @@ describe("Command recents row reports", () => {
     expect(rowReports(observed)).toBe(0);
     await show(["Pie", "Soup"]);
     await userEvent.keyboard("p");
-    await expect.poll(() => document.querySelector("[data-ouro-command-recents]")).toBeNull();
+    await expect.poll(() => document.querySelector<HTMLElement>("[data-ouro-command-recents]")!.hidden).toBe(true);
     await show(["Pie", "Soup", "Stew"]);
-    expect(document.querySelector("[data-ouro-command-recents]")).toBeNull();
+    expect(document.querySelector<HTMLElement>("[data-ouro-command-recents]")!.hidden).toBe(true);
   });
 
   it("the search focus without scrolling in the commit that opens a palette kept mounted", async () => {

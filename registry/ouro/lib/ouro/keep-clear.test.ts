@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
 import { keepClear } from "@/registry/ouro/lib/ouro/keep-clear";
 
@@ -190,6 +190,36 @@ describe("keepClear", () => {
     await page.viewport(390, 844);
     // At 390px the column runs from 6px to 366px, over the control.
     await expect.poll(() => above(join)).toBe(8);
+  });
+
+  it("measures a resize after the page has laid out, not inside the listener", async () => {
+    control();
+    start();
+    const read = vi.spyOn(element, "getBoundingClientRect");
+    dispatchEvent(new Event("resize"));
+    dispatchEvent(new Event("resize"));
+    expect(read).not.toHaveBeenCalled();
+    await expect.poll(() => read.mock.calls.length).toBeGreaterThan(0);
+  });
+
+  it("coalesces resizes before the page has laid out into one observer", () => {
+    control();
+    start();
+    const observe = vi.spyOn(ResizeObserver.prototype, "observe");
+    dispatchEvent(new Event("resize"));
+    dispatchEvent(new Event("resize"));
+    expect(observe.mock.calls.filter(([target]) => target === document.documentElement)).toHaveLength(1);
+    observe.mockRestore();
+  });
+
+  it("measures a resize inside the listener where there is no ResizeObserver", () => {
+    control();
+    vi.stubGlobal("ResizeObserver", undefined);
+    start();
+    const read = vi.spyOn(element, "getBoundingClientRect");
+    dispatchEvent(new Event("resize"));
+    expect(read).toHaveBeenCalled();
+    vi.unstubAllGlobals();
   });
 
   it("lets go of the page and the window when released", async () => {

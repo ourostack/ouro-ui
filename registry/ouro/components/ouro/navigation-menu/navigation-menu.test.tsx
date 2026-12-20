@@ -179,6 +179,8 @@ describe("NavigationMenu", () => {
     await expect.element(browse).toHaveAttribute("data-router");
     await expect.element(page.getByText("Everything you have saved.")).toBeVisible();
     expect(page.getByRole("link").elements().map((link) => link.textContent)).toContain("Import");
+    expect(page.getByRole("link", { name: "Import" }).element().querySelector('[data-slot="navigation-menu-panel-description"]')).toBeNull();
+    expect(popup()!.querySelector('[data-slot="navigation-menu-links"]')!.className).not.toContain("sm:grid-cols-2");
     await expect.poll(() => popup()!.getBoundingClientRect().width).toBeGreaterThan(200);
     await expect.poll(() => popup()!.getBoundingClientRect().height).toBeGreaterThan(100);
     await settled();
@@ -332,18 +334,59 @@ describe("NavigationMenu", () => {
     trigger.element().focus();
     await userEvent.keyboard("{Enter}");
     await expect.poll(() => popup()).not.toBeNull();
-    expect(popup()!.hasAttribute("data-ouro-instant")).toBe(true);
+    expect(popup()!.getAttribute("data-ouro-instant")).toBe("");
+    expect(trigger.element().querySelector('[data-slot="navigation-menu-icon"]')!.getAttribute("data-ouro-instant")).toBe("");
     await settled();
+    const element = popup()!;
+    const content = element.querySelector<HTMLElement>("[data-ouro-instant]")!;
+    // Even while Base UI's starting/ending style attributes are present, an instant keyboard open draws
+    // at full scale, translate and opacity instead of snapping from scale(0.96) / opacity(0) (#6395).
+    for (const attr of ["data-starting-style", "data-ending-style"] as const) {
+      element.setAttribute(attr, "");
+      content.setAttribute(attr, "");
+      content.setAttribute("data-activation-direction", "left");
+      expect(getComputedStyle(element).scale, attr).toBe("none");
+      expect(getComputedStyle(element).opacity, attr).toBe("1");
+      expect(getComputedStyle(content).opacity, attr).toBe("1");
+      expect(getComputedStyle(content).translate, attr).toBe("none");
+      content.setAttribute("data-activation-direction", "right");
+      expect(getComputedStyle(content).translate, attr).toBe("none");
+      element.removeAttribute(attr);
+      content.removeAttribute(attr);
+      content.removeAttribute("data-activation-direction");
+    }
     expect(getComputedStyle(popup()!).transitionProperty).toBe("none");
     expect(getComputedStyle(trigger.element().querySelector("svg")!.parentElement!).transitionProperty).toBe("none");
     expect(popup()!.getAnimations({ subtree: true }).length).toBe(0);
     await userEvent.keyboard("{Escape}");
     await expect.poll(() => popup()).toBeNull();
-    // A pointer animates it again.
+    // A pointer animates it again, keeping the starting and ending styles that animate open and close.
     await userEvent.click(trigger);
     await expect.poll(() => popup()).not.toBeNull();
     expect(popup()!.hasAttribute("data-ouro-instant")).toBe(false);
     await expect.poll(() => getComputedStyle(popup()!).transitionProperty).toBe("opacity, scale, width, height");
+    await settled();
+    const pointerPopup = popup()!;
+    const pointerContent = pointerPopup.querySelector<HTMLElement>("[data-open]")!;
+    pointerPopup.style.transition = "none";
+    pointerContent.style.transition = "none";
+    try {
+      for (const attr of ["data-starting-style", "data-ending-style"] as const) {
+        pointerPopup.setAttribute(attr, "");
+        pointerContent.setAttribute(attr, "");
+        pointerContent.setAttribute("data-activation-direction", "left");
+        expect(getComputedStyle(pointerPopup).scale, attr).toBe("0.96");
+        expect(getComputedStyle(pointerPopup).opacity, attr).toBe("0");
+        expect(getComputedStyle(pointerContent).opacity, attr).toBe("0");
+        expect(getComputedStyle(pointerContent).translate, attr).not.toBe("none");
+        pointerPopup.removeAttribute(attr);
+        pointerContent.removeAttribute(attr);
+        pointerContent.removeAttribute("data-activation-direction");
+      }
+    } finally {
+      pointerPopup.style.transition = "";
+      pointerContent.style.transition = "";
+    }
   });
 
   it("fades without moving under reduced motion", async () => {

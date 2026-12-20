@@ -1,7 +1,7 @@
 "use client";
 
 import { flushSync } from "react-dom";
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type FocusEvent as ReactFocusEvent, type JSX, type KeyboardEvent, type MouseEvent, type ReactNode, type Ref, type RefObject, type SVGProps } from "react";
+import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type FocusEvent as ReactFocusEvent, type JSX, type KeyboardEvent, type MouseEvent, type ReactNode, type Ref, type RefObject, type SVGProps } from "react";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Kbd } from "@/registry/ouro/components/ouro/kbd/kbd";
 import { Menu, type MenuEntry } from "@/registry/ouro/components/ouro/menu/menu";
@@ -365,11 +365,10 @@ export function Toolbar(props: ToolbarProps): JSX.Element {
   const [menuOpen, setMenuOpen] = useState(false);
   const { rootRef, setRef, probe, shown } = useOverflow(ref, items, size, menuOpen, menu !== undefined && menu.length > 0);
   const { hidden, faded } = useAutoHide(rootRef, delay, autoHideArea, hiddenProp, onHiddenChange);
-  const { visible, overflow } = splitEntries(items, shown);
+  const { visible, overflow } = useMemo(() => splitEntries(items, shown), [items, shown]);
   const alwaysMore = menu !== undefined && menu.length > 0;
   const withMore = probe || overflow.length > 0 || alwaysMore;
   const stop = useTabStop(visible, withMore);
-  const context: ControlContext = { size, keepFocus, disabled, toggles, stop: stop.key, platform };
   const more = moreButton(moreLabel, size, disabled, stop.key === MORE);
 
   return (
@@ -394,6 +393,39 @@ export function Toolbar(props: ToolbarProps): JSX.Element {
       )}
     >
       <TooltipsHidden value={hidden}>
+      <VisibleEntries visible={visible} size={size} keepFocus={keepFocus} disabled={disabled} toggles={toggles} stopKey={stop.key} platform={platform} />
+      {withMore && (disabled ? more : <Menu items={[...overflow.map((entry) => asMenuEntry(entry, toggles)), ...(overflow.length > 0 && alwaysMore ? [{ type: "separator" as const }] : []), ...(menu ?? [])]} align="end" trigger={more} onOpenChange={setMenuOpen} />)}
+      </TooltipsHidden>
+      {end !== undefined && end !== null && (
+        <div data-ouro-toolbar-end="" data-slot="toolbar-end" className="flex shrink-0 items-center">
+          {end}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** The row's entries, drawn again only when an entry, a toggle, the tab stop or something the controls share changes, so a change to the menu alone leaves them be. */
+const VisibleEntries = memo(function VisibleEntries({
+  visible,
+  size,
+  keepFocus,
+  disabled,
+  toggles,
+  stopKey,
+  platform,
+}: {
+  visible: readonly ToolbarEntry[];
+  size: ToolbarSize;
+  keepFocus: boolean | undefined;
+  disabled: boolean | undefined;
+  toggles: Toggles;
+  stopKey: string | undefined;
+  platform: Platform;
+}): JSX.Element {
+  const context: ControlContext = { size, keepFocus, disabled, toggles, stop: stopKey, platform };
+  return (
+    <>
       {visible.map((entry, index) => {
         if (entry.type === "separator") return <div key={index} role="separator" aria-orientation="vertical" data-ouro-toolbar-entry={index} className={separatorClass} />;
         if (entry.type === "group") {
@@ -405,16 +437,9 @@ export function Toolbar(props: ToolbarProps): JSX.Element {
         }
         return control(entry, context, index, index);
       })}
-      {withMore && (disabled ? more : <Menu items={[...overflow.map((entry) => asMenuEntry(entry, toggles)), ...(overflow.length > 0 && alwaysMore ? [{ type: "separator" as const }] : []), ...(menu ?? [])]} align="end" trigger={more} onOpenChange={setMenuOpen} />)}
-      </TooltipsHidden>
-      {end !== undefined && end !== null && (
-        <div data-ouro-toolbar-end="" data-slot="toolbar-end" className="flex shrink-0 items-center">
-          {end}
-        </div>
-      )}
-    </div>
+    </>
   );
-}
+});
 
 /** Throws on a shared label, and warns in development about a class, a size or a prop that does nothing. */
 function useToolbarChecks(props: ToolbarProps, sizeProp: string, size: ToolbarSize, delay: number | undefined): void {
@@ -502,13 +527,16 @@ interface Toggles {
 
 function useToggles(): Toggles {
   const [own, setOwn] = useState<Readonly<Record<string, boolean>>>({});
-  return {
-    pressedOf: (entry) => entry.pressed ?? own[entry.label] ?? entry.defaultPressed ?? false,
-    press: (entry, next) => {
-      setOwn((state) => ({ ...state, [entry.label]: next }));
-      entry.onPressedChange?.(next);
-    },
-  };
+  return useMemo(
+    () => ({
+      pressedOf: (entry) => entry.pressed ?? own[entry.label] ?? entry.defaultPressed ?? false,
+      press: (entry, next) => {
+        setOwn((state) => ({ ...state, [entry.label]: next }));
+        entry.onPressedChange?.(next);
+      },
+    }),
+    [own],
+  );
 }
 
 /** An entry's width with its margins, which a separator's `mx-1` adds to the row: leaving them out lets a row that does not fit draw past its edge. */
@@ -517,9 +545,14 @@ function outerWidth(element: HTMLElement): number {
   return element.getBoundingClientRect().width + parseFloat(style.marginInlineStart) + parseFloat(style.marginInlineEnd);
 }
 
+/** Whether the root sits in a `display: none` subtree, where its boxes are empty and the observer reports it anyway. */
+function undisplayed(root: HTMLElement): boolean {
+  // Stryker disable next-line ConditionalExpression: equivalent; a box-less element always has a zero client width, so the second test cannot differ from the first.
+  return root.getClientRects().length === 0 && root.clientWidth === 0;
+}
+
 /** The width in the root for entries and More: what is left after the padding and the trailing slot. */
-function roomFor(root: HTMLElement): number {
-  const style = getComputedStyle(root);
+function roomFor(root: HTMLElement, style: CSSStyleDeclaration = getComputedStyle(root)): number {
   const end = root.querySelector<HTMLElement>(":scope > [data-ouro-toolbar-end]");
   // The trailing slot keeps its width and the gap before it; the entries and More share what is left.
   const taken = end ? end.getBoundingClientRect().width + parseFloat(style.columnGap) : 0;
@@ -534,7 +567,7 @@ function countFits(root: HTMLElement, widths: readonly number[], moreWidth: numb
   const style = getComputedStyle(root);
   // The root's own classes set its gap, so the computed value is always a length.
   const gap = parseFloat(style.columnGap);
-  const fits = fitCount(widths, moreWidth, gap, roomFor(root), alwaysMore);
+  const fits = fitCount(widths, moreWidth, gap, roomFor(root, style), alwaysMore);
   const entry = root.querySelector(":scope > [data-ouro-toolbar-entry]:focus-within");
   if (entry && Number(entry.getAttribute("data-ouro-toolbar-entry")) >= fits) refocus.current = true;
   return fits;
@@ -559,7 +592,7 @@ function labelWidths(root: HTMLElement, labels: readonly string[]): string {
 function rowFits(root: HTMLElement, widths: readonly number[], alwaysMore: boolean): boolean {
   if (alwaysMore) return false;
   const style = getComputedStyle(root);
-  return fitCount(widths, 0, parseFloat(style.columnGap), roomFor(root)) === widths.length;
+  return fitCount(widths, 0, parseFloat(style.columnGap), roomFor(root, style)) === widths.length;
 }
 
 /**
@@ -583,6 +616,7 @@ function useOverflow(ref: Ref<HTMLDivElement> | undefined, items: readonly Toolb
   const setRef = useMergedRef(ref, rootRef);
   const widths = useRef<readonly number[] | null>(null);
   const moreWidth = useRef(0);
+  const lastRoom = useRef<number | null>(null);
   const inputs = widthInputs(items);
   // Counts the times the entries' text changed under them (a font loading, a zoom), which measures them again.
   const [epoch, setEpoch] = useState(0);
@@ -642,6 +676,7 @@ function useOverflow(ref: Ref<HTMLDivElement> | undefined, items: readonly Toolb
     // Whether every entry fits; when not, More is drawn next to read its width.
     const plan = (): boolean => {
       pending.current = false;
+      lastRoom.current = roomFor(root);
       known.current = labelWidths(root, labels.current);
       widths.current = [...root.querySelectorAll<HTMLElement>(":scope > [data-ouro-toolbar-entry]")].map(outerWidth);
       return rowFits(root, widths.current, alwaysMoreRef.current);
@@ -661,15 +696,32 @@ function useOverflow(ref: Ref<HTMLDivElement> | undefined, items: readonly Toolb
     }
     // Stryker disable next-line BooleanLiteral: equivalent; only a measure clears pending, and it also sets measured, so pending is still true here.
     pending.current = true;
-    const measure = new ResizeObserver(() => {
+    let frame = 0;
+    const fit = () => {
       measure.disconnect();
       measured.current = true;
       const fits = plan();
-      flushSync(() => (fits ? settle(widths.current!.length) : toProbe()));
+      return () => flushSync(() => (fits ? settle(widths.current!.length) : toProbe()));
+    };
+    // A row that is drawn is measured and fitted in the first frame's callbacks, which run before that frame lays the page
+    // out and paints, so a row too narrow never shows its overflow. A commit there runs no observer's delivery: flushSync
+    // inside one flushes the page's pending passive effects mid-delivery, and one that observes body raises "ResizeObserver
+    // loop completed with undelivered notifications" in WebKit (ourostack/ouro-ui#6500).
+    frame = requestAnimationFrame(() => {
+      if (!undisplayed(root)) fit()();
+    });
+    // A row in a hidden subtree is measured once it is drawn, and fitted in the frame after the observer's delivery.
+    const measure = new ResizeObserver(() => {
+      if (undisplayed(root)) return;
+      const apply = fit();
+      frame = requestAnimationFrame(apply);
     });
     measure.observe(root);
     // Stryker disable next-line ArrowFunction: equivalent; an observer left on reports once, and a newer one made after it reports after it in the same delivery and sets the row it measures, while React drops a state set after unmount.
-    return () => measure.disconnect();
+    return () => {
+      cancelAnimationFrame(frame);
+      measure.disconnect();
+    };
   }, [inputs, size, epoch, probe, measuring]);
 
   // A shown entry that is wider or narrower than measured means its text changed without the root resizing.
@@ -677,7 +729,7 @@ function useOverflow(ref: Ref<HTMLDivElement> | undefined, items: readonly Toolb
     const root = rootRef.current!;
     const stale = new ResizeObserver(() => {
       // The measure about to run reads every entry anew.
-      if (pending.current) return;
+      if (pending.current || undisplayed(root)) return;
       const measured = widths.current!;
       const changed = [...root.querySelectorAll<HTMLElement>(":scope > [data-ouro-toolbar-entry]")].some(
         (element) => !(Math.abs(outerWidth(element) - measured[Number(element.getAttribute("data-ouro-toolbar-entry"))]!) <= 0.5),
@@ -714,8 +766,12 @@ function useOverflow(ref: Ref<HTMLDivElement> | undefined, items: readonly Toolb
     // An entry that left the row has no size to report; observed on, it would report 0 by 0 from outside the page, a
     // shallower depth than the row's own, and the browser would raise a "ResizeObserver loop" error.
     for (const element of watched.current) if (!now.has(element)) entries.current!.unobserve(element);
-    for (const element of now) entries.current!.observe(element);
     watched.current = now;
+    // WebKit raises a "ResizeObserver loop" error when a target is registered while a delivery is running.
+    const frame = requestAnimationFrame(() => {
+      for (const element of now) entries.current!.observe(element);
+    });
+    return () => cancelAnimationFrame(frame);
   });
 
   const shown = measuring ? items.length : layout.shown;
@@ -760,25 +816,30 @@ function useOverflow(ref: Ref<HTMLDivElement> | undefined, items: readonly Toolb
     refit();
   }, [menuOpen]);
 
-  // Made in the mounting commit, as the first measure's is: made in a passive effect, it could start during the
-  // frame's first resize delivery (the measure's flushSync runs pending passive effects), after the row's depth was
-  // delivered, and the browser would report a "ResizeObserver loop" error.
+  // Made in the mounting commit, as the first measure's is, so no ResizeObserver starts during another's delivery.
   useLayoutEffect(
     () => {
       const root = rootRef.current!;
+      let frame = 0;
       const observer = new ResizeObserver(() => {
-        // Until the first measure has read the entries there is nothing to fit; it fits them itself.
-        if (pending.current) return;
+        // Until the first measure has read the entries there is nothing to fit; it fits them itself. A hidden row keeps its fit.
+        if (pending.current || undisplayed(root)) return;
         if (menuOpenRef.current) {
           resizeHeld.current = true;
           return;
         }
-        // Too narrow: draw More to read its width and fit the row to it, before the frame paints.
-        flushSync(refit);
+        // A change in height alone leaves the fit as it was.
+        const room = roomFor(root);
+        if (lastRoom.current === room) return;
+        lastRoom.current = room;
+        // Too narrow: draw More to read its width and fit the row to it in the next frame, outside ResizeObserver delivery.
+        frame = requestAnimationFrame(() => flushSync(refit));
       });
       observer.observe(root);
-      // Stryker disable next-line ArrowFunction: React ignores a state set after unmount, so disconnecting only tidies.
-      return () => observer.disconnect();
+      return () => {
+        cancelAnimationFrame(frame);
+        observer.disconnect();
+      };
     },
     // The observer reads refs only, so the one set up once stays current.
     // Stryker disable next-line ArrayDeclaration: any list that never changes runs it once, as this one does.

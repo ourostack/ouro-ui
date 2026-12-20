@@ -930,6 +930,14 @@ describe("Porthole", () => {
     }
   });
 
+  it("at rest and fresh, follows a hover over the fast duration, as a control people hover again and again should", async () => {
+    const view = await render(base(fixed()));
+    const seconds = `${parseDuration(getComputedStyle(document.documentElement).getPropertyValue("--ouro-duration-fast")) / 1000}s`;
+    const durations = (part: string) => [...new Set(getComputedStyle(view.host.querySelector(`[data-porthole-part="${part}"]`)!).transitionDuration.split(", "))];
+    expect(durations("pill")).toEqual([seconds]);
+    expect(durations("words")).toEqual([seconds]);
+  });
+
   it("at rest and fresh, shows the light alone and the words on hover or focus, in the same room, and keeps them with quiet={false}", async () => {
     const quietView = await render(base(fixed()));
     const shownView = await render(base(fixed(), { quiet: false }));

@@ -3,6 +3,7 @@ import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { choiceList, Swatch } from "../voyage/presets";
 import { rovingRow } from "@/registry/ouro/lib/ouro/roving-row";
 import { originOf, useSiteTheme } from "../voyage/theme-store";
+import "./demo-looks.css";
 
 // The looks under a component page's live demo, loaded once the page answers (phone-demo.tsx): press one and the whole
 // page repaints from that dot, the demo with it, so a reader sees the component in each look in a press.

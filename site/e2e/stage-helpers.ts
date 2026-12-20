@@ -9,8 +9,17 @@ export async function open(page: Page): Promise<void> {
 
 export const scene = (page: Page) => page.locator(".stage-scene");
 
-/** The page opens in Ouro's meadow, the porthole below it; the stage judges the screen only once it is on it, so bring it up. */
-export const bringUp = (page: Page) => page.evaluate(() => document.querySelector("[data-stage]")!.scrollIntoView({ block: "center", behavior: "instant" }));
+/** The page opens in Ouro's meadow, the porthole below it; the stage hydrates and judges the screen only once it nears view, so bring it up. */
+export async function bringUp(page: Page): Promise<void> {
+  await page.evaluate(() => document.querySelector("[data-stage]")!.scrollIntoView({ block: "center", behavior: "instant" }));
+  await expect(page.locator("#stage[data-stage-hydrated]")).toBeAttached({ timeout: 15_000 });
+}
+
+/** Opens the home page and waits for the stage island to come into view and hydrate. */
+export async function openStage(page: Page): Promise<void> {
+  await open(page);
+  await bringUp(page);
+}
 
 /**
  * The fish swimming at Half, from a page the stage has judged: a screen too slow to swim them (CI's WebKit, drawing without
@@ -117,5 +126,6 @@ export async function recordAnimations(page: Page): Promise<(selector: string) =
 }
 
 export async function fillTanks(page: Page): Promise<void> {
+  await bringUp(page);
   for (const { name } of TANKS) await tank(page, name).click();
 }

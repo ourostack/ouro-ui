@@ -39,7 +39,7 @@ const VideoIcon = icon(<path d="M3 7h11a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H3zM16 10l5
 const VideoOffIcon = icon(<path d="M3 7h11a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H3zM16 10l5-3v10l-5-3M3 3l18 18" />);
 const ShareIcon = icon(<path d="M4 5h16v11H4zM8 20h8M12 16v4M9.5 10.5 12 8l2.5 2.5M12 8v5" />);
 const SmileIcon = icon(<path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM8 14s1.5 2 4 2 4-2 4-2M9 9h.01M15 9h.01" />);
-const HandIcon = icon(<path d="M8 12V5a1.5 1.5 0 0 1 3 0v6M11 11V3.5a1.5 1.5 0 0 1 3 0V11M14 11V5a1.5 1.5 0 0 1 3 0v8c0 4-2 7-6 7-3 0-4.5-1.5-6-4l-1.5-3a1.5 1.5 0 0 1 2.5-1.5L8 14" />);
+const HandIcon = icon(<path d="M10 12V5a1.5 1.5 0 0 1 3 0v6M13 11V3.5a1.5 1.5 0 0 1 3 0V11M16 11V5a1.5 1.5 0 0 1 3 0v8c0 4-2 7-6 7-3 0-5-2-6-4l-2-3a1.5 1.5 0 0 1 3-1L10 14" />);
 const CaptionsIcon = icon(<path d="M3 6h18v12H3zM8 11h3M8 14h2M14 11h2M13 14h3" />);
 
 interface Person {
@@ -52,8 +52,8 @@ interface Person {
 }
 
 const ME = "Priya Okafor";
-// The self view's height plus its margins: the band under the tiles has to be this tall to hold it.
-const SELF_ROOM = 124;
+// The self view's height plus its margins, in root rem so it scales at 4K: the band under the tiles has to be this tall to hold it.
+const SELF_ROOM_REM = 8;
 
 const everyone: Person[] = [
   { name: "Mara Quill", hue: 200 },
@@ -113,9 +113,9 @@ function useFakeLevel(active: boolean): number {
 }
 
 // On a wide screen the grid is as wide as its area's height allows, so 16:9 tiles fit without a scrollbar of their own.
-function gridFit(tiles: number, sharing: boolean, room: number): CSSProperties {
+function gridFit(tiles: number, sharing: boolean, roomRem: number): CSSProperties {
   // Without a share the tiles take the whole height, leaving the room the self view needs while it is showing.
-  if (!sharing) return { "--call-grid-height": `calc(100cqh - ${room}px)` } as CSSProperties;
+  if (!sharing) return { "--call-grid-height": `calc(100cqh - ${roomRem}rem)` } as CSSProperties;
   const faces = tiles - (sharing ? 1 : 0);
   const columns = tiles <= 1 ? 1 : tiles <= 4 ? 2 : 3;
   const rows = Math.ceil(faces / columns);
@@ -203,7 +203,10 @@ function CallDemo(): JSX.Element {
     const grid = gridRef.current;
     const bottom = bottomRef.current;
     if (!grid || !bottom) return;
-    const measure = () => setBandRoom(bottom.getBoundingClientRect().top - grid.getBoundingClientRect().bottom >= SELF_ROOM);
+    const measure = () => {
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+      setBandRoom(bottom.getBoundingClientRect().top - grid.getBoundingClientRect().bottom >= SELF_ROOM_REM * rem);
+    };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(grid);
@@ -391,7 +394,7 @@ function CallDemo(): JSX.Element {
           ) : null}
           <div
             ref={gridRef}
-            style={gridFit(tiles, sharing, selfHidden ? 0 : SELF_ROOM)}
+            style={gridFit(tiles, sharing, selfHidden ? 0 : SELF_ROOM_REM)}
             className={
               "grid gap-2 " +
               (sharing ? "md:mx-auto md:w-(--call-grid-width) " : "h-(--call-grid-height) auto-rows-fr ") +

@@ -1,0 +1,1 @@
+- TimeGrid: an event with keyboard focus draws its ring and colours at once, so the ring is back in the ring's colour on the frame its popover closes, instead of fading over `--ouro-duration-fast`.

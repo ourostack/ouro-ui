@@ -531,7 +531,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
     return (horizontal && (y + h < bounds.top - 1 || y > bounds.bottom + 1)) ||
       (vertical && (x + w < bounds.left - 1 || x > bounds.right + 1));
   };
-  const hasPaint = (element: Element, corner?: number, bounds?: DOMRect) => {
+  const hasPaint = (element: Element, corner?: number, bounds?: DOMRect, pseudos = true) => {
     if (element.matches("img, video, canvas, svg")) return true;
     const paintedStyle = (style: CSSStyleDeclaration) => {
       if (style.backgroundImage !== "none" || style.borderImageSource !== "none" || alpha(style.backgroundColor) > 0 || style.boxShadow !== "none" ||
@@ -544,7 +544,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
       );
     };
     if (paintedStyle(getComputedStyle(element))) return true;
-    return ["::before", "::after"].some((pseudo) => {
+    return pseudos && ["::before", "::after"].some((pseudo) => {
       const style = getComputedStyle(element, pseudo);
       return style.content !== "none" && style.content !== "normal" && paintedStyle(style) &&
         (!bounds || !detachedDivider(element, style, bounds));
@@ -604,10 +604,54 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
   if (options.count) return [{ ref: "", rule: "squircle-paint", element: "count", detail: String(painted.length) }];
   const [part, parts] = options.slice ?? [0, 1];
   const mine = painted.filter((_, index) => index % parts === part);
+  // In a native squircle that paints nothing itself, a descendant that is a native squircle of its own and nests with it,
+  // on its box or outside it with each corner's radius grown by its distance out (ThemePicker's tile and the chosen look's
+  // ring), is judged as its own surface. While the wrapper is judged, that descendant's own fill, border and shadow are
+  // cleared, so its curve is not measured against the wrapper's; what is inside it still is. A surface with paint of its
+  // own keeps judging what its descendants paint over it.
+  const nestedSurfaces = (el: HTMLElement, bounds: DOMRect, initial: NonNullable<ReturnType<typeof geometry>>) => {
+    if (!initial.native || hasPaint(el, undefined, undefined, false)) return [];
+    return [...el.querySelectorAll<HTMLElement>("*")].filter((other) => {
+      if (!(other instanceof HTMLElement) || !visible(other)) return false;
+      const own = geometry(other);
+      if (!own?.native) return false;
+      const rect = other.getBoundingClientRect();
+      const out = { left: bounds.left - rect.left, top: bounds.top - rect.top, right: rect.right - bounds.right, bottom: rect.bottom - bounds.bottom };
+      if (Object.values(out).some((distance) => distance < -0.5)) return false;
+      const scaleX = bounds.width / initial.width;
+      const scaleY = bounds.height / initial.height;
+      const otherScaleX = rect.width / own.width;
+      const otherScaleY = rect.height / own.height;
+      return initial.corners.every((corner, index) => {
+        const nested = own.corners[index]!;
+        if (corner.squircle !== nested.squircle) return false;
+        if (!corner.squircle) return true;
+        const outX = index === 0 || index === 3 ? out.left : out.right;
+        const outY = index < 2 ? out.top : out.bottom;
+        return Math.abs(nested.x * otherScaleX - (corner.x * scaleX + outX)) <= 0.5 &&
+          Math.abs(nested.y * otherScaleY - (corner.y * scaleY + outY)) <= 0.5;
+      });
+    });
+  };
+  const ownSurface = "data-ouro-paint-own";
+  const ownSurfaceSheet = new CSSStyleSheet();
+  ownSurfaceSheet.replaceSync(`[${ownSurface}] { background: none !important; border-color: transparent !important; box-shadow: none !important; outline-color: transparent !important; }`);
+  const hideNested = (nested: HTMLElement[]) => {
+    if (!nested.length) return () => {};
+    for (const other of nested) other.setAttribute(ownSurface, "");
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, ownSurfaceSheet];
+    return () => {
+      document.adoptedStyleSheets = document.adoptedStyleSheets.filter((sheet) => sheet !== ownSurfaceSheet);
+      for (const other of nested) other.removeAttribute(ownSurface);
+    };
+  };
   const prepareSurface = (el: HTMLElement) => {
     const initial = geometry(el)!;
     const bounds = el.getBoundingClientRect();
-    const style = getComputedStyle(el);
+    const nested = nestedSurfaces(el, bounds, initial);
+    const showNested = hideNested(nested);
+    try {
+      const style = getComputedStyle(el);
     const transform = style.transform;
     const ownEffects = style.boxShadow !== "none" || style.outlineStyle !== "none";
     const ownBorderImage = style.borderImageSource !== "none";
@@ -736,7 +780,10 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
         y: width / 2 * (nonScaling ? 1 : Math.hypot(matrix.b, matrix.d)) + 1,
       }];
     }));
-    return { el, initial, style, ownEffects, ownBorderImage, scaleX, scaleY, siblings, outlines, surfaceLayers, clipped, clippedContents, strokes };
+      return { el, initial, nested, style, ownEffects, ownBorderImage, scaleX, scaleY, siblings, outlines, surfaceLayers, clipped, clippedContents, strokes };
+    } finally {
+      showNested();
+    }
   };
   type Prepared = NonNullable<ReturnType<typeof prepareSurface>>;
   type Box = { left: number; top: number; right: number; bottom: number };
@@ -763,7 +810,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
     !["", "none"].includes(computed.textShadow) ||
     computed.borderImageOutset.split(/\s+/).some((value) => parseFloat(value) > 0);
   const batchCandidate = (index: number, prep: Prepared) => {
-    if (prep.siblings.length > 0 || prep.outlines.length > 0 || prep.ownEffects || prep.ownBorderImage) return null;
+    if (prep.nested.length > 0 || prep.siblings.length > 0 || prep.outlines.length > 0 || prep.ownEffects || prep.ownBorderImage) return null;
     const rect = prep.el.getBoundingClientRect();
     if (!fullyVisible(prep.el, rect)) return null;
     if (prep.style.display === "inline" && [...prep.el.getClientRects()].filter((part) => part.width >= 2 && part.height >= 2).length > 1) return null;
@@ -907,7 +954,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
           }
         }
       }
-      const { initial, style, ownEffects, ownBorderImage, scaleX, scaleY, siblings, outlines, surfaceLayers, clipped, clippedContents, strokes } = single;
+      const { initial, nested, style, ownEffects, ownBorderImage, scaleX, scaleY, siblings, outlines, surfaceLayers, clipped, clippedContents, strokes } = single;
       const layers = [el, ...siblings, ...outlines].map((layer) => ({
         el: layer,
         originalStyle: layer.getAttribute("style"),
@@ -935,8 +982,10 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
           other.setAttribute("style", siblingStyle);
         }
       };
+      let showNested: (() => void) | undefined;
       let found: { corner: number; x: number; y: number } | null = null;
       try {
+        showNested = hideNested(nested);
         for (const layer of layers) layer.el.style.setProperty("transition", "none", "important");
         const blocks: ScrollLogicalPosition[] = el.getBoundingClientRect().height > innerHeight ? ["start", "end"] : ["nearest"];
         const inlines: ScrollLogicalPosition[] = el.getBoundingClientRect().width > innerWidth ? ["start", "end"] : ["nearest"];
@@ -1645,6 +1694,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
         restore(layer.el, "transition", layer.saved.get("transition")!);
       }
       for (const layer of layers) restoreStyle(layer.el, layer.originalStyle, layer.normalizedStyle);
+      showNested?.();
       decoded.clear();
     }
       done[position] = 1;

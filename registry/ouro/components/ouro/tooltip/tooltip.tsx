@@ -89,7 +89,7 @@ function popupOpen(expanded: unknown, haspopup: unknown): boolean {
  * icon button's purpose or a control's shortcut. It never opens on touch, and screen
  * readers don't read it, so it only repeats or adds to what the page already says.
  * Inside `OuroProvider`, tooltips share one delay: once one shows, its neighbours open
- * instantly. One shows at a time: a tooltip that opens closes any other at once, with no exit. A press on the trigger
+ * instantly. One shows at a time: a tooltip that opens closes any other at once, with no exit, one still fading out too. A press on the trigger
  * closes it, and it stays closed while the trigger's menu or popover is open.
  *
  * Use `Popover` instead for anything the user needs or can act on (it opens on tap and
@@ -124,6 +124,7 @@ function popupOpen(expanded: unknown, haspopup: unknown): boolean {
  * @claim "It never opens on touch, and" registry/ouro/components/ouro/tooltip/tooltip.test.tsx verify:testExists(registry/ouro/components/ouro/tooltip/tooltip.test.tsx::Tooltip > opens on mouse hover after a touch elsewhere, as on a laptop with a touchscreen)
  * @claim "One shows at a time: a" registry/ouro/components/ouro/tooltip/tooltip.test.tsx verify:testExists(registry/ouro/components/ouro/tooltip/tooltip.test.tsx::Tooltip delay group > closes the one showing as the pointer moves onto a neighbour, so only one shows at a time)
  * @claim "One shows at a time: a" registry/ouro/components/ouro/tooltip/tooltip.test.tsx verify:testExists(registry/ouro/components/ouro/tooltip/tooltip.test.tsx::Tooltip delay group > closes one shown by keyboard focus as the pointer opens a neighbour's)
+ * @claim "One shows at a time: a" registry/ouro/components/ouro/tooltip/tooltip.test.tsx verify:testExists(registry/ouro/components/ouro/tooltip/tooltip.test.tsx::Tooltip delay group > closes one still fading out as a neighbour opens, so no two are painted at once, in %s)
  * @claim "A press on the trigger closes it" registry/ouro/components/ouro/tooltip/tooltip.test.tsx verify:testExists(registry/ouro/components/ouro/tooltip/tooltip.test.tsx::Tooltip > closes on Enter when the press opens something and focus stays on the trigger)
  * @claim "it stays closed while the trigger's menu or popover is open" registry/ouro/components/ouro/tooltip/tooltip.test.tsx verify:testExists(registry/ouro/components/ouro/tooltip/tooltip.test.tsx::Tooltip > closes on a click, and stays closed while its trigger's menu is open)
  * @claim "it stays closed while the trigger's menu or popover is open" registry/ouro/components/ouro/tooltip/tooltip.test.tsx verify:testExists(registry/ouro/components/ouro/tooltip/tooltip.test.tsx::Tooltip > closes on a click, and stays closed while its trigger's popover is open)
@@ -200,6 +201,13 @@ export function Tooltip(props: TooltipProps): JSX.Element {
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   // How it last opened, set with `open` and kept while it closes.
   const [via, setVia] = useState<"delay" | "focus" | "now">();
+  // Closes it at once, with no exit (an instant tooltip runs no transition), for one opening elsewhere. It is in the page's
+  // closers from the moment it opens until its exit has finished, so one still fading out goes too.
+  const [closeNow] = useState(() => () => {
+    clearTimeout(timer.current);
+    setVia("delay");
+    setOpen(false);
+  });
   // Opened by keyboard focus, or at once beside one already shown.
   const instant = via === "now" ? undefined : via;
   const hasContent = content != null && content !== "";
@@ -211,7 +219,8 @@ export function Tooltip(props: TooltipProps): JSX.Element {
     if (lastInput() !== "touch" && !popupOpen(element?.getAttribute("aria-expanded"), element?.getAttribute("aria-haspopup"))) {
       // Any other one showing goes in the same commit, with no exit; this one, if it shows already, stays open, as its own
       // close and the open below land together.
-      for (const closeNow of shown.closers) closeNow();
+      for (const other of shown.closers) other();
+      shown.closers.add(closeNow);
       setVia(how);
       setOpen(how);
     }
@@ -227,21 +236,21 @@ export function Tooltip(props: TooltipProps): JSX.Element {
   useEffect(() => {
     if (!open) return;
     shown.count += 1;
-    const closeNow = () => {
-      clearTimeout(timer.current);
-      setVia("delay");
-      setOpen(false);
-    };
-    shown.closers.add(closeNow);
     return () => {
       shown.count -= 1;
       shown.closedAt = performance.now();
-      shown.closers.delete(closeNow);
     };
   }, [open]);
-  // A pending open must not fire after its trigger has unmounted.
-  // Stryker disable next-line ArrayDeclaration: equivalent; any constant dependency list runs this cleanup once, at unmount.
-  useEffect(() => () => clearTimeout(timer.current), []);
+  // A pending open must not fire after its trigger has unmounted, nor a closer stay behind it.
+  useEffect(
+    () => () => {
+      clearTimeout(timer.current);
+      // Stryker disable next-line CallExpression: equivalent in behaviour; a closer left behind for an unmounted tooltip only sets state React ignores, so it shows in no test, only as a leak.
+      shown.closers.delete(closeNow);
+    },
+    // Stryker disable next-line ArrayDeclaration: equivalent; closeNow never changes, so any dependency list runs this cleanup once, at unmount.
+    [closeNow],
+  );
 
   // Closed as the container it is in hides, such as a toolbar that fades out. A layout effect, so
   // the close is asked in the same commit that hides the container, not a frame later.
@@ -279,7 +288,7 @@ export function Tooltip(props: TooltipProps): JSX.Element {
       ...(hasContent ? { "data-base-ui-tooltip-trigger": "" } : {}),
       onPointerEnter: (event: { pointerType: string; timeStamp: number }) => {
         if (event.pointerType === "touch") return;
-        setArmed(true);
+        if (hasContent) setArmed(true);
         // Inside OuroProvider a neighbour opens at once while one shows, or a moment after it went.
         if (grouped && (shown.count > 0 || event.timeStamp - shown.closedAt < GROUP_TIMEOUT)) show("delay");
         else after(OPEN_DELAY, () => show("now"));
@@ -287,7 +296,7 @@ export function Tooltip(props: TooltipProps): JSX.Element {
       onPointerLeave: () => after(CLOSE_DELAY, () => setOpen(false)),
       onFocus: (event: { currentTarget: Element }) => {
         if (!event.currentTarget.matches(":focus-visible")) return;
-        setArmed(true);
+        if (hasContent) setArmed(true);
         clearTimeout(timer.current);
         show("focus");
       },
@@ -321,6 +330,7 @@ export function Tooltip(props: TooltipProps): JSX.Element {
           instant={instant}
           onEnter={() => clearTimeout(timer.current)}
           onLeave={() => after(CLOSE_DELAY, () => setOpen(false))}
+          onClosed={() => shown.closers.delete(closeNow)}
         >
           {content}
         </TooltipPopup>

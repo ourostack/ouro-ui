@@ -1,0 +1,1 @@
+- Fixed: ThreadLayout widens an opening thread over the conversation's narrowing instead of in one frame, so the conversation's content no longer jumps. Reduced motion still opens it at once.

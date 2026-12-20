@@ -9,11 +9,15 @@ import { rotate } from "@/registry/ouro/lib/ouro/testing/rotate";
 
 // Runs in the `touch` project: Chromium as a 390x844 phone with a coarse pointer.
 
+const DURATION_VARS = ["--ouro-duration-sheet", "--ouro-duration-column"] as const;
+const setDuration = (value: string) => DURATION_VARS.forEach((name) => document.documentElement.style.setProperty(name, value));
+const clearDuration = () => DURATION_VARS.forEach((name) => document.documentElement.style.removeProperty(name));
+
 let root: Root | undefined;
 const nodes: Element[] = [];
 afterEach(async () => {
   await commands.touchStep({ type: "touchEnd" });
-  document.documentElement.style.removeProperty("--ouro-duration-sheet");
+  clearDuration();
   await act(async () => root?.unmount());
   for (const node of nodes.splice(0)) node.remove();
   await rotate(390, 844);
@@ -74,10 +78,10 @@ async function openSheet(props: OpenProps = {}, body: ReactNode = <p style={{ ma
   document.body.append(host);
   nodes.push(host);
   root = createRoot(host);
-  document.documentElement.style.setProperty("--ouro-duration-sheet", QUICK);
+  setDuration(QUICK);
   await act(async () => root!.render(<OpenSheet props={props} body={body} />));
   await settled();
-  document.documentElement.style.removeProperty("--ouro-duration-sheet");
+  clearDuration();
   return popup()!;
 }
 
@@ -140,7 +144,7 @@ async function restFinger(distance: number) {
  * Returns where the sheet stands.
  */
 async function releaseAndFreeze(sheet: HTMLElement, dx: number, dy: number, from = grip(sheet)) {
-  document.documentElement.style.setProperty("--ouro-duration-sheet", "20s");
+  setDuration("20s");
   const pauseAtStart = (event: Event) => {
     if (event.target !== sheet) return;
     for (const animation of sheet.getAnimations()) animation.pause();
@@ -178,7 +182,7 @@ describe("Sheet on a phone", () => {
       await expect.poll(() => Math.abs(translation(sheet).y - (frozen + 20))).toBeLessThan(1);
       await restFinger(40);
     } finally {
-      document.documentElement.style.setProperty("--ouro-duration-sheet", QUICK);
+      setDuration(QUICK);
       await commands.touchStep({ type: "touchEnd" });
     }
     // Let go, it comes to rest where it belongs.
@@ -187,7 +191,7 @@ describe("Sheet on a phone", () => {
   });
 
   it("does not jump when a finger comes down on it while it is still opening", async () => {
-    document.documentElement.style.setProperty("--ouro-duration-sheet", "20s");
+    setDuration("20s");
     const host = document.createElement("div");
     document.body.append(host);
     nodes.push(host);
@@ -215,7 +219,7 @@ describe("Sheet on a phone", () => {
       await commands.touchStep({ type: "touchMove", x, y: y + 20 });
       expect(translation(sheet).y).toBeGreaterThanOrEqual(frozen - 1);
     } finally {
-      document.documentElement.style.removeProperty("--ouro-duration-sheet");
+      clearDuration();
       await commands.touchStep({ type: "touchEnd" });
     }
   });
@@ -235,7 +239,7 @@ describe("Sheet on a phone", () => {
       await expect.poll(() => Math.abs(translation(sheet).y - (frozen + 20))).toBeLessThan(1);
       await restFinger(40);
     } finally {
-      document.documentElement.style.setProperty("--ouro-duration-sheet", QUICK);
+      setDuration(QUICK);
       await commands.touchStep({ type: "touchEnd" });
     }
     await settled();
@@ -245,6 +249,8 @@ describe("Sheet on a phone", () => {
   it("stays under the finger when a side sheet is caught on its way back to rest", async () => {
     const sheet = await openSheet({ side: "right" });
     const frozen = (await releaseAndFreeze(sheet, 110, 0)).x;
+    // Side sheets read --ouro-duration-column, so releaseAndFreeze must slow it too (not just --ouro-duration-sheet, #5429).
+    expect(sheet.getAnimations()[0]?.effect?.getTiming().duration).toBe(20_000);
     expect(frozen).toBeGreaterThan(40);
     const [x, y] = grip(sheet);
     try {
@@ -255,7 +261,7 @@ describe("Sheet on a phone", () => {
       await expect.poll(() => Math.abs(translation(sheet).x - (frozen + 20))).toBeLessThan(1);
       await restFinger(40);
     } finally {
-      document.documentElement.style.setProperty("--ouro-duration-sheet", QUICK);
+      setDuration(QUICK);
       await commands.touchStep({ type: "touchEnd" });
     }
     await settled();
@@ -284,7 +290,7 @@ describe("Sheet on a phone", () => {
       await expect.poll(() => Math.abs(translation(sheet).y - (frozen + 30))).toBeLessThan(1);
       await restFinger(30);
     } finally {
-      document.documentElement.style.setProperty("--ouro-duration-sheet", QUICK);
+      setDuration(QUICK);
       await commands.touchStep({ type: "touchEnd" });
     }
     await settled();

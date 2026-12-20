@@ -17,12 +17,15 @@ const demoModules = Object.fromEntries(
 
 /** Client-renders a page and waits for real docs demo content, not its loading shell. */
 export async function renderPage(path: string): Promise<HTMLElement> {
-  const [Page] = await Promise.all([loadPage(path), loadPageStyles(path)]);
+  const kind = pageStyleKind(path);
+  const [Page] = await Promise.all([loadPage(path), importPageStyles(kind)]);
   const name = /^\/docs\/([^/]+)\/$/.exec(path)?.[1];
   // A page's demo loads its module first, outside the wait below: the first time a run asks for it, Vite transforms
   // and instruments its whole module graph, which on a loaded runner took longer than a poll's 10 s (#1280). Loaded
   // here, that time counts against the test's own timeout, and the poll waits only for the demo to render.
   if (name) await demoModules[name]?.();
+  await cleanupPage();
+  selectPageStyle(kind);
   const host = await renderFixture(<App path={path} Page={Page} />);
   // The header is an island on the docs pages: the server's HTML has it, but a client render shows
   // it once its chunk loads, and it pushes the page down then. Wait for it, so nothing moves mid-test.
@@ -53,9 +56,40 @@ const islandChunks: Record<string, () => Promise<unknown>[]> = {
   "/nautilus/": () => [import("../src/voyage/chapters/chapter-one"), import("../src/voyage/chapters/chapter-two"), import("../src/voyage/chapters/chapter-three")],
 };
 
+type PageStyleKind = "docs" | "voyage" | "base";
+
+/** The three Tailwind builds Vitest can load into <head>: only the active page's own build stays enabled. */
+const pageStyleMatchers: Record<PageStyleKind, RegExp> = {
+  docs: /\/site\/src\/docs\/full\.css(?:$|\?)/,
+  voyage: /\/site\/src\/voyage\/voyage-tailwind\.css(?:$|\?)/,
+  base: /\/site\/src\/styles\.css(?:$|\?)/,
+};
+
+let activePageStyle: PageStyleKind = "base";
+
+const pageStyleKind = (path: string): "docs" | "voyage" => (path.startsWith("/docs/") ? "docs" : "voyage");
+
+/**
+ * Enables only the active page's Tailwind stylesheet, matching the built site (site/scripts/prerender.mts).
+ * Leaving both voyage-tailwind.css and docs/full.css enabled lets a later-imported sheet's base utilities
+ * (such as grid-cols-[minmax(0,1fr)]) override an earlier sheet's responsive variants (lg:grid-cols-12),
+ * breaking /nautilus/'s 12-column desktop layout after any /docs/* test runs in the same file.
+ */
+function selectPageStyle(active: PageStyleKind): void {
+  activePageStyle = active;
+  for (const style of document.querySelectorAll<HTMLStyleElement>("style[data-vite-dev-id]")) {
+    const id = style.getAttribute("data-vite-dev-id") ?? "";
+    for (const [kind, pattern] of Object.entries(pageStyleMatchers)) {
+      if (pattern.test(id) && style.sheet) style.sheet.disabled = kind !== active;
+    }
+  }
+}
+
 /** The sheet the built site links for a page, loaded up front: a page's first render then waits on no stylesheet transform, and a docs page is styled, as unstyled it scanned ten times slower at 1280 px. A docs page takes the whole docs build, which has every demo's classes, as the voyage's sheet leaves the docs demos out. */
-function loadPageStyles(path: string): Promise<unknown> {
-  return path.startsWith("/docs/") ? import("../src/docs/full.css") : import("../src/voyage/voyage-tailwind.css");
+async function importPageStyles(kind: "docs" | "voyage"): Promise<void> {
+  await (kind === "docs" ? import("../src/docs/full.css") : import("../src/voyage/voyage-tailwind.css"));
+  // Vite appends a freshly imported <style> enabled; re-apply the current selection so preloading never leaks across pages.
+  selectPageStyle(activePageStyle);
 }
 
 /**
@@ -67,7 +101,7 @@ function loadPageStyles(path: string): Promise<unknown> {
  * @claim "most of that test's 6–13 s in CI" https://github.com/ourostack/ouro-ui/issues/545 verify:fileLine(site/test/render.tsx, /export async function loadPageCode/)
  */
 export async function loadPageCode(path: string): Promise<void> {
-  await Promise.all([loadPage(path), loadPageStyles(path), ...(islandChunks[path]?.() ?? [])]);
+  await Promise.all([loadPage(path), importPageStyles(pageStyleKind(path)), ...(islandChunks[path]?.() ?? [])]);
 }
 
 /** A client-rendered fixture; caught-error callbacks belong only to explicit negative cases. */
@@ -88,6 +122,7 @@ export async function cleanupPage(): Promise<void> {
   mounted = undefined;
   await act(() => root.unmount());
   host.remove();
+  selectPageStyle("base");
 }
 
 export async function rerenderFixture(node: ReactNode): Promise<void> {

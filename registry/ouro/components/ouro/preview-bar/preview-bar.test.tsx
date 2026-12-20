@@ -354,6 +354,7 @@ describe("PreviewBar", () => {
     });
 
     it("stops listening for the pointer's release when the bar goes away mid-press, and when a second press starts", async () => {
+      clock();
       const signals: AbortSignal[] = [];
       const add = window.addEventListener.bind(window);
       vi.spyOn(window, "addEventListener").mockImplementation(((type: string, listener: EventListener, options?: AddEventListenerOptions) => {
@@ -419,6 +420,7 @@ describe("PreviewBar", () => {
 
   describe("edges", () => {
     it("treats typing in a text control as no Compare key, and a custom element named like one as no typing", async () => {
+      clock();
       const { part } = await render(<PreviewBar {...props()} />);
       for (const name of ["x-input", "input-x"]) {
         const el = document.createElement(name);
@@ -448,6 +450,7 @@ describe("PreviewBar", () => {
     });
 
     it("lets go of the document's keys when it goes away, and follows a new Compare key", async () => {
+      clock();
       const remove = vi.spyOn(document, "removeEventListener");
       const p = props();
       const { part, rerender } = await render(<PreviewBar {...p} />);

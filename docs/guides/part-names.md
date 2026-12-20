@@ -4,7 +4,7 @@ Ouro HX names the parts of its most-styled components with a `data-slot` attribu
 
 ## The named components
 
-Every styled element of these components carries a name: Alert, Badge, Button, Card, Checkbox, Dialog, Field (its label, control and description), Popover, Select, Separator, Sheet, Switch, Tabs, TextField and Tooltip.[^named] Their names are a contract: a release that renames one says so in [UPGRADING.md](../../UPGRADING.md).
+Every styled element of these components carries a name: Alert, Badge, Button, Card, Chart, Checkbox, Dialog, Field (its label, control and description), Lightbox, Menu, Popover, Select, Separator, Sheet, Sidebar, Switch, Tabs, TextField, TimeGrid and Tooltip.[^named] Their names are a contract: a release that renames one says so in [UPGRADING.md](../../UPGRADING.md).
 
 The other components are not named yet. `scripts/part-names-baseline.json` counts each one's styled elements with no name, and that count may only shrink.[^ratchet] A component joins the named list when its count reaches zero.[^ratchet]
 

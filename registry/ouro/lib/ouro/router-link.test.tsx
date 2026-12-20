@@ -34,7 +34,7 @@ function renderedBy(element: Element): unknown[] {
 
 describe("RouterLink", () => {
   it("draws an internal href as a plain anchor with no default link component between, inside a provider or without one", async () => {
-    for (const node of [<RouterLink href="/inbox">Inbox</RouterLink>, <OuroProvider><RouterLink href="/inbox">Inbox</RouterLink></OuroProvider>]) {
+    for (const node of [<RouterLink key="bare" href="/inbox">Inbox</RouterLink>, <OuroProvider key="provider"><RouterLink href="/inbox">Inbox</RouterLink></OuroProvider>]) {
       const anchor = await render(node);
       expect(anchor.getAttribute("href")).toBe("/inbox");
       expect(renderedBy(anchor)).toContain(RouterLink);

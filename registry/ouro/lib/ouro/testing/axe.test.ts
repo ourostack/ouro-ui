@@ -1,7 +1,7 @@
 import axe from "axe-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
-import { audit, axeExclude, describeFindings, measureTextContrast } from "@/registry/ouro/lib/ouro/testing/axe";
+import { audit, axeExclude, describeFindings, keptPassMiss, measureTextContrast } from "@/registry/ouro/lib/ouro/testing/axe";
 
 // The gate fails closed: these pages are each wrong in a way axe alone reports at a low impact or
 // cannot decide, and the gate must fail every one of them, and pass the same page done right.
@@ -551,7 +551,7 @@ describe("audit", () => {
   });
 
   it("ends its Tab walk when focus has been all the way around, not after a press for every focusable element", async () => {
-    behindModal(Array.from({ length: 30 }, (_, i) => `<button type="button">Item ${i}</button>`).join(""));
+    behindModal(`<button type="button">Save</button>${Array.from({ length: 30 }, (_, i) => `<button type="button" tabindex="-1">Item ${i}</button>`).join("")}`);
     let landed = 0;
     const count = () => landed++;
     document.addEventListener("focusin", count);
@@ -560,8 +560,8 @@ describe("audit", () => {
     } finally {
       document.removeEventListener("focusin", count);
     }
-    expect(landed).toBeGreaterThan(30);
-    expect(landed).toBeLessThan(40);
+    expect(landed).toBeGreaterThanOrEqual(2);
+    expect(landed).toBeLessThan(10);
   });
 
   it("puts back a field's caret and selected text, which Tab into a field selects whole, and the page's selection", async () => {
@@ -905,7 +905,44 @@ describe("audit", () => {
       mountPage(hiddenInList(""));
       expect(await keepingScan()).toEqual([]);
       document.querySelector<HTMLElement>("#below")!.style.backgroundColor = "#eee";
-      expect(await shotsDuring(async () => expect(await keepingScan()).toEqual([]))).toBe(0);
+      const kept = document.querySelector("#kept")!;
+      expect(await shotsDuring(async () => expect(await keepingScan()).toEqual([])), keptPassMiss(kept)).toBe(0);
+      expect(keptPassMiss(kept)).toBeUndefined();
+    });
+
+    it("holds when a web font is still loading as the first scan starts, waiting for it before snapshotting", async () => {
+      mountPage(`<p id="kept" style="${onGradient}">Measured once</p>`);
+      const fakeFace = { status: "loading" };
+      const realFonts = document.fonts;
+      const faces = [...realFonts, fakeFace];
+      const proxyFonts = {
+        get ready() {
+          return new Promise<FontFaceSet>((resolve) =>
+            requestAnimationFrame(() => {
+              fakeFace.status = "loaded";
+              resolve(realFonts);
+            }),
+          );
+        },
+        [Symbol.iterator]: () => faces[Symbol.iterator](),
+      };
+      const fontsSpy = vi.spyOn(document, "fonts", "get").mockReturnValue(proxyFonts as unknown as FontFaceSet);
+      // If audit did not await document.fonts.ready before snapshotting, the pending font finishes loading during the
+      // screenshot so keepPasses sees the loaded-font count change and drops the kept pass.
+      const take = page.screenshot.bind(page);
+      const shotSpy = vi.spyOn(page, "screenshot").mockImplementation((options) => {
+        fakeFace.status = "loaded";
+        return take(options);
+      });
+      try {
+        expect(await keepingScan()).toEqual([]);
+        shotSpy.mockRestore();
+        const kept = document.querySelector("#kept")!;
+        expect(await shotsDuring(async () => expect(await keepingScan()).toEqual([])), keptPassMiss(kept)).toBe(0);
+      } finally {
+        shotSpy.mockRestore();
+        fontsSpy.mockRestore();
+      }
     });
 
     it("is measured again once what changes lies behind the text in the list that hides them both, as scrolling the list to the text shows them together", async () => {

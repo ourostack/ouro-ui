@@ -89,6 +89,18 @@ afterEach(async () => {
 });
 
 describe("Chart", () => {
+  it("draws the plot and what follows it on whole device pixels at a width whose 16:9 height is fractional", async () => {
+    const { chart } = await render(<Chart title="Cooked" data={rows} categoryKey="month" config={config} />, 601);
+    const plot = chart.querySelector<HTMLElement>("[data-ouro-chart-plot]")!;
+    const next = plot.nextElementSibling!;
+    const whole = (value: number) => Math.abs(value * devicePixelRatio - Math.round(value * devicePixelRatio));
+    const box = plot.getBoundingClientRect();
+    expect(whole(box.top)).toBeLessThan(0.01);
+    expect(whole(box.height)).toBeLessThan(0.01);
+    expect(box.height).toBeLessThan((601 * 9) / 16);
+    expect(whole(next.getBoundingClientRect().top)).toBeLessThan(0.01);
+  });
+
   it("keeps its tooltip 8rem wide at least at a compact --spacing", async () => {
     const { chart } = await render(<Chart title="Spend" data={rows} categoryKey="month" config={config} />);
     await drawn(chart);
@@ -436,16 +448,19 @@ describe("Chart", () => {
     }
   });
 
-  it("server HTML holds the legend of the series in config in its slot, before recharts draws its own", () => {
+  it("server HTML holds the legend of the series in config in its slot, and no tooltip, before recharts draws its own", () => {
     const html = renderToString(
       <Chart title="Cooking" data={rows} categoryKey="month" config={config}>
         <LineChart>
           <Line dataKey="cooked" />
           <Line dataKey="saved" />
           <ChartLegend />
+          <ChartTooltip />
         </LineChart>
       </Chart>,
     );
+    // The tooltip waits for recharts, which loads in the browser.
+    expect(html).not.toContain("data-ouro-chart-tooltip");
     expect(html).toContain("data-ouro-chart-legend-slot");
     expect(html).not.toContain("recharts-legend-wrapper");
     expect(html).toMatch(/data-ouro-chart-legend-slot="".*data-ouro-chart-legend="".*Recipes cooked.*Recipes saved/);
@@ -482,6 +497,7 @@ describe("Chart", () => {
     const { chart } = await render(<Chart title="Cooked" data={rows} categoryKey="month" config={{ cooked: { label: "Cooked" } }} />);
     await drawn(chart);
     expect(chart.querySelector("[data-ouro-chart-legend]")).toBeNull();
+    expect(chart.querySelector('[data-slot="chart-description"]')).toBeNull();
   });
 
   it("draws lines with a different point shape per series", async () => {
@@ -751,6 +767,33 @@ describe("Chart", () => {
     await expect.poll(() => chart.querySelector("[data-ouro-chart-legend]")?.textContent).toBe("Recipes cooked");
     await userEvent.hover(plot);
     await expect.poll(() => chart.querySelector("[data-ouro-chart-tooltip]")?.textContent).toMatch(/^(January|February|March)Recipes cooked/);
+  });
+
+  it("glides a recharts chart's tooltip from point to point over the fast duration on Ouro's ease-out, and not at all once motion is reduced", async () => {
+    const root = getComputedStyle(document.documentElement);
+    try {
+      const { chart } = await render(
+        <Chart title="Cooking trend" data={rows} categoryKey="month" config={config}>
+          <LineChart>
+            <XAxis dataKey="month" />
+            <Line dataKey="cooked" stroke="var(--color-cooked)" />
+            <ChartTooltip />
+          </LineChart>
+        </Chart>,
+      );
+      await drawn(chart);
+      await userEvent.hover(chart.querySelector(".recharts-surface")!);
+      await expect.poll(() => chart.querySelector("[data-ouro-chart-tooltip]")).not.toBeNull();
+      const wrapper = () => getComputedStyle(chart.querySelector(".recharts-tooltip-wrapper")!);
+      expect(wrapper().transitionProperty).toBe("transform");
+      expect(parseDuration(wrapper().transitionDuration)).toBe(parseDuration(root.getPropertyValue("--ouro-duration-fast")));
+      expect(wrapper().transitionTimingFunction).toBe(root.getPropertyValue("--ouro-ease-out").trim());
+      // The setting changes while the chart is on screen.
+      await commands.emulateMedia({ reducedMotion: "reduce" });
+      await expect.poll(() => wrapper().transitionDuration).toBe("0s");
+    } finally {
+      await commands.emulateMedia({ reducedMotion: "no-preference" });
+    }
   });
 
   it("leaves series that are not in config out of the tooltip and the legend", async () => {

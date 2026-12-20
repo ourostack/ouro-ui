@@ -474,6 +474,64 @@ test("a panel's wrappers and followers reflow with it without being panel-toggle
   }
 });
 
+async function railToggle() {
+  const browser = await launchBrowser(chromium);
+  try {
+    const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
+    await page.setContent(`<style>body { margin:0 } #row { display:flex; width:800px; height:200px } #main { flex:1; padding-right:20px; background:#eee } #inner { height:40px; background:#ccc } #open { width:80px; height:30px; margin-left:auto; background:#999 } #rail { display:none; width:300px; background:#ccc } </style><div id="row"><div id="main"><div id="inner"></div><div id="open"></div></div><div id="rail"></div></div>`);
+    await page.addScriptTag({ content: feelProbeScript(root) });
+    const result = await page.evaluate(async () => {
+      const step = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const watch = window.ouroFeel.layoutStability();
+      await watch.ready();
+      watch.phase("panel-toggle", document.getElementById("rail"));
+      await step();
+      document.getElementById("rail").style.display = "block";
+      await step();
+      await step();
+      return watch.stop();
+    });
+    await page.close();
+    return result.details.filter((d) => d.measure === "panelToggleGeometryJumps").map((d) => d.element);
+  } finally {
+    await browser.close();
+  }
+}
+
+test("what sits beside a side panel gives up its width when the panel opens without that being a panel-toggle jump", async () => {
+  const jumps = await railToggle();
+  assert.deepEqual(jumps, []);
+});
+
+test("a side panel's neighbour that moves further than the room it gave up, or down, is still a panel-toggle jump", async () => {
+  const browser = await launchBrowser(chromium);
+  try {
+    const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
+    await page.setContent(`<style>body { margin:0 } #row { display:flex; width:800px; height:200px } #main { flex:1; background:#eee } #down { height:40px; background:#ccc } #rail { display:none; width:300px; background:#ccc } #far { position:absolute; top:400px; left:100px; width:50px; height:20px; background:#ccc }</style><div id="row"><div id="main"><div id="down"></div></div><div id="rail"></div></div><div id="far"></div>`);
+    await page.addScriptTag({ content: feelProbeScript(root) });
+    const result = await page.evaluate(async () => {
+      const step = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const watch = window.ouroFeel.layoutStability();
+      await watch.ready();
+      watch.phase("panel-toggle", document.getElementById("rail"));
+      await step();
+      document.getElementById("rail").style.display = "block";
+      document.getElementById("down").style.marginTop = "30px";
+      document.getElementById("far").style.left = "160px";
+      await step();
+      await step();
+      return watch.stop();
+    });
+    const jumps = result.details.filter((d) => d.measure === "panelToggleGeometryJumps").map((d) => d.element);
+    assert.ok(jumps.some((e) => e.includes("#down")), "a neighbour that also drops vertically is still a jump");
+    assert.ok(jumps.some((e) => e.includes("#far")), "an element outside the row that moves is still a jump");
+    assert.ok(!jumps.some((e) => e.includes("#main") && !e.includes("#down")), "the column narrowing for the panel is not");
+    await page.close();
+  } finally {
+    await browser.close();
+  }
+});
+
 test("a panel that leaves the layout moves what follows it without that being a panel-toggle jump", async () => {
   const browser = await launchBrowser(chromium);
   try {
@@ -548,6 +606,40 @@ test("a scroll moves content without being a panel-toggle jump, while a real ref
     const jumps = result.details.filter((d) => d.measure === "panelToggleGeometryJumps").map((d) => d.element);
     assert.ok(!jumps.some((e) => e.includes("#tall")), "scrolled content is not a jump");
     assert.ok(jumps.some((e) => e.includes("#other")), "a reflow still is");
+    await page.close();
+  } finally {
+    await browser.close();
+  }
+});
+
+test("a clip-path reveal excuses only what lies wholly in the region it cuts away, and not for long when it is held", async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
+    const run = async (change, state = "running", settle = 2) => {
+      await page.setContent(`<style>body { margin:0 } @keyframes reveal { from { clip-path: inset(100px 0 0 0) } to { clip-path: inset(99px 0 0 0) } } #before { height:20px; background:#ddd } #frame { position:relative; width:300px; height:300px; background:#eee; animation: reveal 100s linear both ${state} } #hid, #vis { position:absolute; left:0; width:50px; background:#ccc } #hid { top:0; height:40px } #vis { top:150px; height:40px }</style><div id="before"></div><div id="frame"><div id="hid"></div><div id="vis"></div></div>`);
+      await page.addScriptTag({ content: feelProbeScript(root) });
+      return page.evaluate(async ({ change, settle }) => {
+        const step = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const watch = window.ouroFeel.layoutStability();
+        await watch.ready();
+        watch.phase("panel-toggle");
+        for (let i = 0; i < settle; i += 1) await step();
+        const [id, prop, value] = change;
+        document.getElementById(id).style[prop] = value;
+        await step();
+        await step();
+        return watch.stop();
+      }, { change, settle });
+    };
+    const named = async (change, state, settle) => (await run(change, state, settle)).details.filter((d) => d.measure === "panelToggleGeometryJumps").map((d) => d.element.split(">").pop());
+    const hide = ["hid", "height", "60px"];
+    const show = ["vis", "top", "170px"];
+    const outside = ["before", "height", "60px"];
+    assert.deepEqual(await named(hide), [], "a change wholly in the cut-away band is hidden");
+    assert.ok((await named(show)).length > 0, "a change in the visible part of a partial clip is a jump");
+    assert.ok((await named(outside)).length > 0, "a box outside the clipped element that shifts is a jump");
+    assert.ok((await named(hide, "paused", 12)).length > 0, "a clip held in place indefinitely excuses nothing");
     await page.close();
   } finally {
     await browser.close();
@@ -1091,7 +1183,7 @@ test("settle jumps: a snap back in two frames and a 100 ms linear ease back are 
       assert.match(snapped.motionDetails.find((d) => d.measure === "motionSettleJumps").detail, /with 15\.0px \(50%\) in one|jumped 15\.0px on the release/, engine.name());
       const eased = await dragAndRelease(page, "linear");
       assert.equal(eased.measures.motionSettleJumps, 1, `${engine.name()} linear: ${JSON.stringify(eased.motionDetails)}`);
-      assert.match(eased.motionDetails.find((d) => d.measure === "motionSettleJumps").detail, /settled 30\.0px, 95% of it in \d+ms, under the 11\dms a settle as quick as Ouro's stiffest spring takes/, engine.name());
+      assert.match(eased.motionDetails.find((d) => d.measure === "motionSettleJumps").detail, /settled 30\.0px, 95% of it in \d+ms, under the 11\dms a settle as quick as Ouro's stiffest spring takes \(steps, as px\/ms\/px scrolled: (\d+\.\d\/\d+\/0\.0(, )?)+\)$/, engine.name());
       const sprung = await dragAndRelease(page, "spring");
       assert.equal(sprung.measures.motionSettleJumps, 0, `${engine.name()} spring: ${JSON.stringify(sprung.motionDetails)}`);
       await page.close();
@@ -1178,6 +1270,7 @@ test("settle jumps: a settle a new press cuts short is not judged, and one still
       });
       assert.equal(stopped.measures.motionSettleJumps, undefined, engine.name());
       assert.match(stopped.unmeasured.motionSettleJumps, /still moving when the watch stopped/, engine.name());
+      assert.match(stopped.unmeasured.motionSettleJumps, /watch stopped \(html > body:nth-child\(\d+\) > [^,]*, \d+\.\d+px over \d+ steps?\)$/, `${engine.name()} keeps the stopped settle's element and distance`);
       await page.close();
     } finally {
       await browser.close();
@@ -1203,6 +1296,23 @@ test("settle jumps: an element that carries data-ouro-settling is watched with n
         } else {
           item.setAttribute("data-ouro-settling", "");
           await new Promise((done) => requestAnimationFrame(done));
+          // A long frame just before the jump: the step's own read is short, but the gap before it is long.
+          if (mode === "preceding") {
+            await new Promise((done) => requestAnimationFrame(() => { for (const end = performance.now() + 120; performance.now() < end;); done(); }));
+          }
+          if (mode === "merged") {
+            // Two reads of at least 40ms each, both scrolling, so the probe merges them into one step of two reads.
+            document.body.style.height = "3000px";
+            for (const [to, top] of [[20, 10], [40, 20]]) {
+              await new Promise((done) => requestAnimationFrame(() => {
+                for (const end = performance.now() + 40; performance.now() < end;);
+                item.style.transform = `translateX(${to}px)`;
+                window.scrollTo(0, top);
+                done();
+              }));
+            }
+            item.removeAttribute("data-ouro-settling");
+          }
           await new Promise((done) => requestAnimationFrame(() => {
             // A long frame: the jump lands in a frame that could have held most of a real spring.
             if (mode === "long") for (const end = performance.now() + 120; performance.now() < end;);
@@ -1220,9 +1330,18 @@ test("settle jumps: an element that carries data-ouro-settling is watched with n
       const jumped = await run("jump");
       assert.equal(jumped.measures.motionSettleJumps, 1, engine.name());
       assert.match(jumped.motionDetails.find((d) => d.measure === "motionSettleJumps").detail, /^settled 40\.0px with 40\.0px \(100%\) in one \d+ms frame, over 1 moving step$/, engine.name());
+      const preceding = await run("preceding");
+      assert.equal(preceding.measures.motionSettleJumps, undefined, engine.name());
+      assert.match(preceding.unmeasured.motionSettleJumps, /step 1 of 1(, onto the release)?: 40\.0px of 40\.0px, read over \d+ms across 1 read, within a window of up to \d+ms: the gap before its reads or its reads combined\)$/, `${engine.name()} a long frame before the step widens its window, not its own read`);
+      const merged = await run("merged");
+      assert.equal(merged.measures.motionSettleJumps, undefined, engine.name());
+      const [, readMs, reads, windowMs] = merged.unmeasured.motionSettleJumps.match(/read over (\d+)ms across (\d+) reads, within a window of up to (\d+)ms/);
+      assert.equal(reads, "2", `${engine.name()} the two scrolling reads are one step`);
+      assert.ok(Number(windowMs) >= Number(readMs), `${engine.name()} the window covers the combined reads`);
       const long = await run("long");
       assert.equal(long.measures.motionSettleJumps, undefined, engine.name());
-      assert.match(long.unmeasured.motionSettleJumps, /in a \d+ms frame, which could hold most of a real spring/, engine.name());
+      assert.match(long.unmeasured.motionSettleJumps, /within a window of up to \d+ms, which could hold most of a real spring/, engine.name());
+      assert.match(long.unmeasured.motionSettleJumps, /real spring \(html > body:nth-child\(\d+\) > [^,]*, step 1 of 1(, onto the release)?: 40\.0px of 40\.0px, read over \d+ms across 1 read, within a window of up to \d+ms: the gap before its reads or its reads combined\)$/, `${engine.name()} keeps the settling element's place, step, distance and read timing, with no id`);
       await page.close();
     } finally {
       await browser.close();
@@ -1533,6 +1652,69 @@ test("settle jumps: an even-length scroll run whose row trails a frame later is 
       const jumped = await run("even-jump");
       assert.equal(jumped.measures.motionSettleJumps, 1, `${engine.name()} even-jump: ${JSON.stringify(jumped.motionDetails)}`);
       assert.match(jumped.motionDetails.find((d) => d.measure === "motionSettleJumps").detail, /^settled 40\.0px with 40\.0px \(100%\) in two frames, \d+ms, over 1 moving step$/, `${engine.name()} even-jump`);
+      await page.close();
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
+test("settle jumps: a mid-spring row cut short by keyboard focus or scrolling out of sight is not judged as a hurried settle, while a real hurried settle is, in Chromium and WebKit", async () => {
+  for (const engine of [chromium, webkit]) {
+    const browser = await launchBrowser(engine);
+    try {
+      const page = await settlePageIn(browser);
+      const run = async (mode) => {
+        await page.evaluate(async (mode) => {
+          const frame = () => new Promise((done) => requestAnimationFrame(done));
+          const inFrame = (change) => new Promise((done) => requestAnimationFrame(() => {
+            change();
+            done();
+          }));
+          document.getElementById("scroller")?.remove();
+          const scroller = document.body.appendChild(document.createElement("div"));
+          scroller.id = "scroller";
+          scroller.style.cssText = "position: absolute; left: 300px; top: 200px; width: 200px; height: 200px; overflow: auto;";
+          const row = scroller.appendChild(document.createElement("div"));
+          row.id = "row";
+          row.tabIndex = 0;
+          row.style.cssText = "height: 40px; margin-top: 20px; margin-bottom: 1600px; transform: translateY(12px);";
+          if (mode === "keyed-cut") {
+            document.addEventListener("keydown", (event) => {
+              event.preventDefault();
+              row.focus();
+              row.style.transform = "";
+              row.removeAttribute("data-ouro-settling");
+            }, { once: true });
+          }
+          await frame();
+          ouroFeel.watchMotion({ case: mode });
+          await frame();
+          row.setAttribute("data-ouro-settling", "");
+          // Six smooth 1.0 px spring frames (~80 ms, >= 4 px moved) before the spring finishes.
+          for (const at of [11.0, 10.0, 9.0, 8.0, 7.0, 6.0]) await inFrame(() => { row.style.transform = `translateY(${at}px)`; });
+          if (mode === "hidden-cut") {
+            await inFrame(() => { scroller.scrollTop = 600; });
+            await inFrame(() => {
+              row.style.transform = "";
+              row.removeAttribute("data-ouro-settling");
+            });
+          } else if (mode === "hurried-control") {
+            await inFrame(() => { row.removeAttribute("data-ouro-settling"); });
+          }
+        }, mode);
+        if (mode === "keyed-cut") await page.keyboard.press("ArrowDown");
+        await frames(page, 8);
+        return page.evaluate(() => ouroFeel.stopMotion(true));
+      };
+      for (const mode of ["keyed-cut", "hidden-cut"]) {
+        const clean = await run(mode);
+        assert.equal(clean.measures.motionSettleJumps, 0, `${engine.name()} ${mode}: ${JSON.stringify(clean.motionDetails)}`);
+        assert.equal(clean.unmeasured.motionSettleJumps, undefined, `${engine.name()} ${mode}`);
+      }
+      const hurried = await run("hurried-control");
+      assert.equal(hurried.measures.motionSettleJumps, 1, `${engine.name()} hurried-control: ${JSON.stringify(hurried.motionDetails)}`);
+      assert.match(hurried.motionDetails.find((d) => d.measure === "motionSettleJumps").detail, /under the 11\dms a settle as quick as Ouro's stiffest spring takes/, `${engine.name()} hurried-control`);
       await page.close();
     } finally {
       await browser.close();

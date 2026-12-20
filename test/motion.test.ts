@@ -11,10 +11,14 @@ import { expectGestureSettle, expectMotion, expectNoMotion, expectTransition, mo
 // (`takeMotionRecords`), so fixtures never reach the evidence.
 
 let mounted: HTMLElement[] = [];
+let reducedEmulated = false;
 afterEach(async () => {
   for (const element of mounted) element.remove();
   mounted = [];
-  await commands.emulateMedia({ reducedMotion: "no-preference" });
+  if (reducedEmulated) {
+    reducedEmulated = false;
+    await commands.emulateMedia({ reducedMotion: "no-preference" });
+  }
 });
 
 /**
@@ -378,6 +382,7 @@ describe("expectMotion", () => {
     const tick = part("tick", "opacity 400ms linear");
     tick.style.opacity = "1";
     await expect(expectMotion(tick, { stem: "checkbox", state: "data-checked", properties: ["opacity"], reduced: true })).rejects.toThrow(/reduced: true, but the page does not prefer reduced motion/);
+    reducedEmulated = true;
     await commands.emulateMedia({ reducedMotion: "reduce" });
     const second = part("tick", "opacity 80ms linear");
     second.style.opacity = "1";
@@ -509,18 +514,27 @@ describe("the motion matrix", () => {
   }, 60_000);
 
   // pnpm controls:matrix reads each component.json "motion"; the Node reader checks a part's
-  // marker in the source, and this checks it in the rendered stories.
-  it.each(motionRows.filter((row) => row.part !== null))("$stem renders its animated part $part", async ({ stem, part }) => {
+  // marker in the source, and this checks it in the rendered stories. One case per (stem, part)
+  // rather than per state row, stopping at the first story that renders the part.
+  const animatedParts = [
+    ...new Map(
+      motionRows
+        .filter((row): row is typeof row & { part: string } => row.part !== null)
+        .map((row) => [`${row.stem}\0${row.part}`, { stem: row.stem, part: row.part }]),
+    ).values(),
+  ];
+  it.each(animatedParts)("$stem renders its animated part $part", async ({ stem, part }) => {
     const own = stories.filter((entry) => entry.id.startsWith(`${pascal(stem)}/`));
     expect(own.length).toBeGreaterThan(0);
-    // Some story renders it (Checklist's Empty story renders no row).
-    const found: string[] = [];
-    for (const { id, Story } of own) {
+    // Some story renders it (Checklist's Empty story renders no row); stop once one does.
+    let found = false;
+    for (const { Story } of own) {
       const host = await renderStory(Story);
-      await settle();
-      if (host.ownerDocument.querySelector(`[data-ouro-part="${part}"]`)) found.push(id);
+      if (!host.ownerDocument.querySelector(`[data-ouro-part="${part}"]`)) await settle();
+      if (host.ownerDocument.querySelector(`[data-ouro-part="${part}"]`)) found = true;
       await cleanupStories();
+      if (found) break;
     }
-    expect(found, `no ${stem} story renders data-ouro-part="${part}"`).not.toEqual([]);
+    expect(found, `no ${stem} story renders data-ouro-part="${part}"`).toBe(true);
   });
 });

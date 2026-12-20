@@ -230,6 +230,7 @@ describe("Lightbox fit", () => {
       if (fit) {
         // Named for screen readers, not drawn: the picture is the viewer.
         expect(title.closest("[data-ouro-lightbox-header] > div")!.getBoundingClientRect().width).toBeLessThanOrEqual(1);
+        expect(getComputedStyle(title).fontWeight).toBe("400");
         // One glass group holds them all, each button plain inside it.
         const group = dialog.querySelector<HTMLElement>('[data-ouro-lightbox-header] [data-ouro="button-group"]')!;
         const glass = getComputedStyle(group);
@@ -512,6 +513,19 @@ describe("Lightbox fit", () => {
       await expect.poll(() => onCorner(dialog)).toEqual({ right: true, top: true });
     } finally {
       document.documentElement.dir = "";
+    }
+  });
+
+  it("keeps the controls on the picture where CSS has no supports method", async () => {
+    const supports = Object.getOwnPropertyDescriptor(CSS, "supports")!;
+    Object.defineProperty(CSS, "supports", { value: undefined, configurable: true });
+    try {
+      const host = await render(true);
+      await userEvent.click(thumbnail(host));
+      await settled();
+      expect(popup()!.querySelector<HTMLElement>("[data-ouro-lightbox-header]")!.style.top).not.toBe("");
+    } finally {
+      Object.defineProperty(CSS, "supports", supports);
     }
   });
 

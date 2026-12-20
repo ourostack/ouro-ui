@@ -575,8 +575,8 @@ const mutedInk = {
 // Markdown reply in it, sits as far from the bubble's top or bottom edge as from its sides, where text keeps a shorter inset. A
 // status mark is the bubble's last element when it has one, so the bottom rule never meets it.
 const framedEdgeClass =
-  "has-[>:is([data-ouro=code-block],[data-ouro=table],[data-ouro=lightbox],[data-ouro=card]):first-child,>[data-ouro=markdown]:first-child>:is([data-ouro=code-block],[data-ouro=table]):first-child]:pt-3 " +
-  "has-[>:is([data-ouro=code-block],[data-ouro=table],[data-ouro=lightbox],[data-ouro=card]):last-child,>[data-ouro=markdown]:last-child>:is([data-ouro=code-block],[data-ouro=table]):last-child]:pb-3";
+  "[&>:is([data-ouro=code-block],[data-ouro=table],[data-ouro=lightbox],[data-ouro=card]):first-child]:mt-1 [&>[data-ouro=markdown]:first-child>:is([data-ouro=code-block],[data-ouro=table]):first-child]:mt-1 " +
+  "[&>:is([data-ouro=code-block],[data-ouro=table],[data-ouro=lightbox],[data-ouro=card]):last-child]:mb-1 [&>[data-ouro=markdown]:last-child>:is([data-ouro=code-block],[data-ouro=table]):last-child]:mb-1";
 
 // A bubble that holds code or a table takes the whole measure, so a short line of text never squeezes the block. The bubble,
 // the box around it and the message's body widen together.
@@ -1096,8 +1096,8 @@ export function Message(props: MessageProps): JSX.Element {
   // In chat the user's own name is not shown (the side says whose it is), only the time.
   const nameShown = !continued && !end;
   const header = (
-    <span data-ouro-message-header="" className={continued ? "sr-only" : cn("flex max-w-full min-w-0 items-baseline gap-2", people ? "text-sm" : "px-0.5 text-xs", post && "order-1")}>
-      <span id={nameId} data-ouro-message-author="" className={nameShown ? "truncate font-semibold text-foreground" : "sr-only"}>
+    <span data-ouro-message-header="" className={continued ? "sr-only" : cn("flex max-w-full min-w-0 items-baseline", nameTag ? "flex-wrap gap-x-2 gap-y-0.5" : "gap-2", people ? "text-sm" : "px-0.5 text-xs", post && "order-1")}>
+      <span id={nameId} data-ouro-message-author="" className={nameShown ? "min-w-0 truncate font-semibold text-foreground" : "sr-only"}>
         {authorName(name, nameContent, nameLoading ? nameLoadingLabel : undefined)}
       </span>
       {nameTag && (

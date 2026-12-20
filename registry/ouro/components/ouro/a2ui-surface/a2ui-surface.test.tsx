@@ -111,7 +111,7 @@ describe("A2UISurface", () => {
     expect(onAction).toHaveBeenCalledTimes(1);
     const { action } = onAction.mock.calls[0]![0] as { action: Record<string, unknown> };
     expect(action).toMatchObject({ name: "add_recipe_to_shopping_list", surfaceId: "card", sourceComponentId: "shop", context: { recipe: "rcp_1", servings: 4 } });
-    expect(action.metadata).toEqual({ extensions: { bot_ouroboros_action: { consent: "write", by: "person" } } });
+    expect(action.metadata).toEqual({ extensions: { bot_ouroboros_action: { consent: "write", by: "person", origin: "pointer" } } });
     expect(Number.isNaN(Date.parse(action.timestamp as string))).toBe(false);
     await expect.poll(() => shop.getAttribute("aria-busy")).toBe("true");
     await act(async () => finish());
@@ -146,7 +146,7 @@ describe("A2UISurface", () => {
     await userEvent.click(host.querySelector<HTMLButtonElement>('button[data-action="share_recipe"]')!);
     await userEvent.click(page.getByRole("alertdialog").getByRole("button", { name: "Share recipe" }));
     expect(onAction).toHaveBeenCalledTimes(1);
-    expect(onAction.mock.calls[0]![0]).toMatchObject({ action: { name: "share_recipe", context: { recipe: "rcp_1", with: "sam@example.com" }, metadata: { extensions: { bot_ouroboros_action: { consent: "consequential", by: "person", confirmed: true } } } } });
+    expect(onAction.mock.calls[0]![0]).toMatchObject({ action: { name: "share_recipe", context: { recipe: "rcp_1", with: "sam@example.com" }, metadata: { extensions: { bot_ouroboros_action: { consent: "consequential", by: "person", confirmed: true, origin: "pointer" } } } } });
   });
 
   it("shows a confirm row's name, with its id small beside it, and a row with no name shows its value alone", async () => {
@@ -396,7 +396,7 @@ describe("A2UISurface", () => {
     await expect.element(dialog).toBeVisible();
     expect(dialog.element().textContent).toContain("kim@example.com");
     await userEvent.click(dialog.getByRole("button", { name: "Share recipe" }));
-    expect((onAction.mock.calls[1]![0] as A2UIActionMessage).action).toMatchObject({ name: "share_recipe", context: { recipe: "rcp_1", with: "kim@example.com" }, metadata: { extensions: { bot_ouroboros_action: { consent: "consequential", by: "person", confirmed: true } } } });
+    expect((onAction.mock.calls[1]![0] as A2UIActionMessage).action).toMatchObject({ name: "share_recipe", context: { recipe: "rcp_1", with: "kim@example.com" }, metadata: { extensions: { bot_ouroboros_action: { consent: "consequential", by: "person", confirmed: true, origin: "pointer" } } } });
   });
 
   it("keeps what the person entered across a new label function and new messages, until a message changes that field's value", async () => {
