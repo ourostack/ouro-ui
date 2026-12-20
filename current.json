@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-20T03:56:00.240Z",
+  "generatedAt": "2026-12-20T04:28:02.126Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -330,7 +330,7 @@
     },
     {
       "repo": "ourostack/ouroboros",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "engine/apps/windows/OuroCompanion.WinUI/OuroCompanion.WinUI.csproj",
@@ -349,16 +349,13 @@
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit 69e6c88",
+          "current": "commit 8ef8850",
           "label": "the 20 Dec build",
           "latest": "v1.3.1293",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 2724,
-        "url": "https://github.com/ourostack/ouroboros/pull/2724"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/ouroboros-website",
@@ -422,12 +419,12 @@
     },
     {
       "repo": "spoonjoy/spoonjoy-v2",
-      "state": "skipped",
+      "state": "pr",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.1289",
+          "current": "v1.3.1290",
           "latest": "v1.3.1293",
           "behind": true
         },
@@ -439,7 +436,10 @@
           "behind": false
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 1151,
+        "url": "https://github.com/spoonjoy/spoonjoy-v2/pull/1151"
+      }
     }
   ]
 }
