@@ -30,7 +30,7 @@
 // the reporter tighten its fail (and warn) threshold so the fail path, including the page diagnostic and a safety
 // margin for the exit to land, always finishes before the step's own deadline, however late a stall begins.
 import { relative, sep } from "node:path";
-import type { Reporter, ReportedHookContext, TestCase, TestModule, TestSpecification, TestSuite, Vitest } from "vitest/node";
+import type { Reporter, ReportedHookContext, SerializedError, TestCase, TestModule, TestSpecification, TestSuite, Vitest } from "vitest/node";
 
 /** Where a file is: loading its module, loaded and waiting for its tests to start, or running them. */
 export type Phase = "collecting" | "waiting" | "running";
@@ -77,6 +77,14 @@ const elapsed = (ms: number) => {
 
 /** A file as the stall names it: its project, when it has one, then its path. */
 const label = (project: string, file: string) => (project ? `${project} ${file}` : file);
+
+// Vitest's timeout suffix can include typed text. Never echo arbitrary messages, assertion values or stacks.
+function failureReason(error: SerializedError | undefined): string {
+  if (!error) return "no error reported";
+  const timeout = /^(?:Test|Hook) timed out in \d{1,10}ms\b/.exec(error.message);
+  if (timeout) return timeout[0];
+  return ["AssertionError", "TimeoutError", "TypeError", "RangeError", "ReferenceError", "SyntaxError"].find((name) => name === error.name) ?? "other error";
+}
 
 /** A hold on Node's event loop at least this long is named; shorter ones are scheduling noise. */
 const HOLD_MS = 50;
@@ -756,6 +764,14 @@ export class StallReporter implements Reporter {
     this.#cases.delete(testCase.id);
     this.#lastFinish = Date.now();
     this.#warned = false;
+    // A job deadline can cut off Vitest's end-of-run failure details (#6888).
+    const result = testCase.result();
+    if (result.state !== "failed") return;
+    const file = label(testCase.module.project.name, this.#file(testCase.module.moduleId));
+    const where = `${file} > ${testCase.fullName}`.slice(0, 400).replace(/[\p{Cc}\p{Zl}\p{Zp}]|::|##\[/gu, " ");
+    const duration = testCase.diagnostic()?.duration;
+    const timing = duration === undefined ? "" : ` after ${Math.round(duration)} ms`;
+    process.stderr.write(`[ouro-ui] Vitest: ${where} failed${timing}: ${failureReason(result.errors[0])}\n`);
   }
 
   onTestRunEnd(): void {
