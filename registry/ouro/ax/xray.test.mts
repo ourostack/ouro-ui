@@ -1006,6 +1006,7 @@ const unavailable: [string, string, string[], number | undefined, RegExp][] = [
   ["fail-empty", "fail-empty", ["state"], undefined, /^the state could not be read: a --state command exited 1$/],
   ["timeout", "hang", ["state"], 1500, /^the state could not be read: a --state command timed out$/],
   ["multi-one-fails", "fail-second", ["state a", "state b"], undefined, /^the state could not be read: a --state command exited 1$/],
+  ["fail-once-second-baseline", "fail-at-2", ["state"], undefined, /^the state could not be read: a --state command exited 1$/],
   ["fail-once-baseline", "fail-at-1", ["state"], undefined, /^the state could not be read: a --state command exited 1$/],
   ["unstable", "drift", ["state"], undefined, /^the state commands answer differently with nothing run between them$/],
   ["fail-after-baseline", "fail-after-2", ["state"], undefined, /^the state could not be read around the call: a --state command exited 1$/],
@@ -1021,7 +1022,7 @@ for (const [name, mode, state, t, note] of unavailable) {
 }
 
 test("evidence controls: stable and valid empty JSON state pass, several state commands pass, and the follow stays the only effect", async () => {
-  for (const [name, mode, state] of [["stable", "", ["state"]], ["empty-json", "empty", ["state"]], ["multi-good", "", ["state a", "state b"]]] as const) assert.deepEqual(summary(await stateCall(name, mode, [...state])), all("pass", true), name);
+  for (const [name, mode, state] of [["stable", "", ["state"]], ["empty-json", "empty", ["state"]], ["plain-text", "text", ["state"]], ["multi-good", "", ["state a", "state b"]]] as const) assert.deepEqual(summary(await stateCall(name, mode, [...state])), all("pass", true), name);
 });
 
 test("a single failed read before a refusal, then recovery, skips only that observation", async () => {

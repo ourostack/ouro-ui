@@ -676,7 +676,7 @@ async function checkCli(ctx: Context) {
     for (const s of opts.state) {
       const r = await run([...base, ...splitCommand(s)], env, opts.timeoutMs);
       if (r.timedOut || r.code !== 0) {
-        why ||= `a --state command ${r.timedOut ? "timed out" : `exited ${r.code}`}`;
+        why = `a --state command ${r.timedOut ? "timed out" : `exited ${r.code}`}`;
         continue;
       }
       const j = parseJson(r.stdout);
@@ -691,13 +691,13 @@ async function checkCli(ctx: Context) {
   if (opts.state.length) {
     const a = await snapshot();
     const b = await snapshot();
-    if (!a.state || !b.state) stateNote = `the state could not be read: ${a.why || b.why}`;
+    if (!a.state || !b.state) stateNote = `the state could not be read: ${(a.state ? b : a).why}`;
     else if (JSON.stringify(a.state) === JSON.stringify(b.state)) stateBefore = b.state;
     else stateNote = "the state commands answer differently with nothing run between them";
   }
   const runStart = stateBefore;
   // Why a state observation is missing, for a note that carries no raw state or stderr.
-  const gap = (...snaps: (Snap | null)[]) => (stateBefore ? `the state could not be read around the call: ${snaps.map((x) => x?.why).find(Boolean) ?? "no snapshot was taken"}` : stateNote);
+  const gap = (...snaps: (Snap | null)[]) => (stateBefore ? `the state could not be read around the call: ${snaps.find((x) => x !== null && x.state === null)!.why}` : stateNote);
 
   // Help as data.
   let help: Record<string, unknown> | null = null;
