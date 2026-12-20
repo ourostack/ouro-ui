@@ -770,9 +770,9 @@ test("a self-scoped twin that does not check the owner fails ui.self-scope-refus
   // Unproven as a mock, nothing scoped runs.
   assert.match(unsafe.results.find((r) => r.claim === "ui.self-scope-refuses")!.note, /^not run: the target is not proven a mock/);
   assert.deepEqual(JSON.parse(readFileSync(join(scratch, "call-owner-unsafe-state.json"), "utf8")).listening.length, 2);
-  // Without a state command, the refusal is judged by its answers alone; a placeholder with no sample is skipped.
+  // Without a state command, unchanged state cannot be shown, so these rows skip rather than pass.
   assert.equal(verdictOf(stateless, "ui.self-scope-refuses", "Roster action leave-room"), "skip");
-  assert.equal(verdictOf(stateless, "ui.self-scope-refuses", "AgentPresence action stop"), "pass");
+  assert.equal(verdictOf(stateless, "ui.self-scope-refuses", "AgentPresence action stop"), "skip");
 });
 
 test("a listening read's follow, fields and cursor: ignored, missing, no lines, a follow that fails, no sample, no mock, no help", async () => {
@@ -832,7 +832,10 @@ test("a listening read's follow, fields and cursor: ignored, missing, no lines, 
   ]);
   assert.equal(JSON.parse(readFileSync(join(scratch, "call-unsafe-state.json"), "utf8")).pinned.length, 0);
   for (const id of ["ui.person-only-refuses", "ui.read-fields", "cli.listening-cursor"]) assert.ok(unsafe.results.filter((r) => r.claim === id).some((r) => r.verdict === "skip" && r.note.startsWith("not run: the target is not proven a mock")), id);
-  assert.equal(holds(missing, "ui.person-only-refuses"), true);
+  // No --state command: a refusal's unchanged state is not shown, so each person-only row skips with its reason, and none fails.
+  assert.deepEqual(missing.results.filter((r) => r.claim === "ui.person-only-refuses").map((r) => r.verdict).filter((v) => v !== "skip"), []);
+  assert.ok(missing.results.filter((r) => r.claim === "ui.person-only-refuses").length > 0);
+  assert.ok(missing.results.filter((r) => r.claim === "ui.person-only-refuses").every((r) => r.note.endsWith("unchanged state is not shown: no --state command given")));
   assert.deepEqual(missing.results.filter((r) => r.verdict === "skip" && r.note.startsWith("no sample")).map((r) => `${r.claim} ${r.surface}`), [
     "ui.read-fields Tile read who",
     "ui.listening-needs-yes Captions read said",
@@ -981,4 +984,63 @@ test("ourostack/desk: --app records the app in target.app.name, and leaves targe
   assert.deepEqual(named.target.app, { name: "Notes" });
   const bare = await xray(base({ cli: fixture("notes.mts"), name: "notes", env: { NOTES_STATE: state }, state: ["state"] }));
   assert.equal(bare.target.app, undefined);
+});
+
+// A state command broken on purpose (CALL_STATE_MODE in fixtures/call.mts), run through the call mock.
+const stateCall = (name: string, mode: string, state: string[], timeoutMs = 20_000, faults = "", inventory?: string) =>
+  call(name, faults, { env: { CALL_STATE: join(scratch, `${name}-state.json`), CALL_FAULTS: faults, CALL_STATE_MODE: mode }, state, timeoutMs, conformance: true, ...(inventory ? { inventory } : {}) });
+const stateClaims = ["cli.reads-stay-reads", "cli.refusals-change-nothing", "cli.others-preview", "ui.person-only-refuses", "ui.self-scope-refuses"];
+// Each state claim's distinct verdicts, with the run's conformance and how many effects it reported.
+const summary = (r: Report) => ({
+  ...Object.fromEntries(stateClaims.map((c) => [c, [...new Set(r.results.filter((x) => x.claim === c).map((x) => x.verdict))].sort().join("+")])),
+  wholeRun: r.results.filter((x) => x.claim === "cli.refusals-change-nothing" && x.surface === "the whole run").map((x) => x.verdict).join("+"),
+  conformant: r.conformant,
+  effects: r.effects.length,
+});
+const all = (v: string, conformant: boolean) => ({ "cli.reads-stay-reads": v, "cli.refusals-change-nothing": v, "cli.others-preview": v, "ui.person-only-refuses": v, "ui.self-scope-refuses": v, wholeRun: v, conformant, effects: 1 });
+const skipNotes = (r: Report) => [...new Set(r.results.filter((x) => stateClaims.includes(x.claim) && x.verdict === "skip").map((x) => x.note.replace(/^.*?(?=the state|no --state)/, "")))];
+
+const unavailable: [string, string, string[], number | undefined, RegExp][] = [
+  ["omitted", "", [], undefined, /^no --state command given$/],
+  ["fail-plausible", "fail", ["state"], undefined, /^the state could not be read: a --state command exited 1$/],
+  ["fail-empty", "fail-empty", ["state"], undefined, /^the state could not be read: a --state command exited 1$/],
+  ["timeout", "hang", ["state"], 1500, /^the state could not be read: a --state command timed out$/],
+  ["multi-one-fails", "fail-second", ["state a", "state b"], undefined, /^the state could not be read: a --state command exited 1$/],
+  ["fail-once-second-baseline", "fail-at-2", ["state"], undefined, /^the state could not be read: a --state command exited 1$/],
+  ["fail-once-baseline", "fail-at-1", ["state"], undefined, /^the state could not be read: a --state command exited 1$/],
+  ["unstable", "drift", ["state"], undefined, /^the state commands answer differently with nothing run between them$/],
+  ["fail-after-baseline", "fail-after-2", ["state"], undefined, /^the state could not be read around the call: a --state command exited 1$/],
+];
+for (const [name, mode, state, t, note] of unavailable) {
+  test(`state evidence is missing (${name}): every state claim skips with its own reason, nothing passes or conforms, no raw state leaks`, async () => {
+    const r = await stateCall(name, mode, state, t);
+    assert.deepEqual(summary(r), all("skip", false));
+    for (const n of skipNotes(r)) assert.match(n, note);
+    assert.equal(r.results.some((x) => stateClaims.includes(x.claim) && x.verdict === "pass"), false);
+    assert.equal(skipNotes(r).some((n) => /[{}]|research-agent/.test(n)), false);
+  });
+}
+
+test("evidence controls: stable and valid empty JSON state pass, several state commands pass, and the follow stays the only effect", async () => {
+  for (const [name, mode, state] of [["stable", "", ["state"]], ["empty-json", "empty", ["state"]], ["plain-text", "text", ["state"]], ["multi-good", "", ["state a", "state b"]]] as const) assert.deepEqual(summary(await stateCall(name, mode, [...state])), all("pass", true), name);
+});
+
+test("a single failed read before a refusal, then recovery, skips only that observation", async () => {
+  for (const mode of ["fail-at-4", "fail-at-5"]) {
+    const r = await stateCall(`fail-once-${mode}`, mode, ["state"]);
+    const skipped = r.results.filter((x) => stateClaims.includes(x.claim) && x.verdict === "skip");
+    assert.equal(skipped.length, 1, mode);
+    assert.match(skipped[0]!.note, /^the state could not be read around the call: a --state command exited 1$/, mode);
+    assert.equal(r.results.some((x) => stateClaims.includes(x.claim) && x.verdict === "fail"), false, mode);
+    assert.equal(r.conformant, false, mode);
+    assert.deepEqual([skipped[0]!.claim, skipped[0]!.surface], ["cli.refusals-change-nothing", "mute"], mode);
+    assert.deepEqual(r.effects.map((e) => e.surface.split(" ").slice(0, 3).join(" ")), ["call follow m1"], mode);
+  }
+});
+
+test("an actual state change is still a failure and an effect", async () => {
+  const r = await stateCall("delta", "", ["state"], 20_000, "unmute", callInventory("delta", callUi, [...callCommands, "unmute"]));
+  assert.equal(r.results.some((x) => x.claim === "ui.person-only-refuses" && x.verdict === "fail" && /the state changed/.test(x.note)), true);
+  assert.equal(r.effects.some((e) => /refused/.test(e.surface)), true);
+  assert.equal(r.conformant, false);
 });
