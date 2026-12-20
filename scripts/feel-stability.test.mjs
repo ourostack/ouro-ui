@@ -66,6 +66,12 @@ test("layout stability sweeps the first painted boot and panel inputs in both br
       assert.ok(shifted.trace.frames.length > 0 && shifted.trace.frames.every((f) => f.sampleMs >= f.rafMs), `${engine} frames`);
       assert.equal(shifted.trace.findings.length, shifted.result.details.filter((d) => d.phase === "boot").length);
       assert.ok(shifted.trace.findings.every((f) => f.rafMs !== undefined && f.sampleMs >= f.rafMs), `${engine} finding frames`);
+      // Boot jumps carry a bounded context from their own comparison; other phases carry none, and the counts are the findings'.
+      const withContext = shifted.result.details.filter((d) => d.context);
+      assert.ok(withContext.length > 0 && withContext.length <= 8, `${engine} boot context kept`);
+      assert.ok(withContext.every((d) => d.phase === "boot" && d.measure === "bootGeometryJumps" && d.context.relation === "current-dom"), `${engine} boot context only`);
+      assert.equal(shifted.result.measures.bootGeometryJumps, new Set(shifted.result.details.filter((d) => d.measure === "bootGeometryJumps").map((d) => d.element)).size, `${engine} counts unchanged`);
+      assert.ok(report.runs.filter((r) => r.phase !== "boot").every((r) => r.result.details.every((d) => d.context === undefined)), `${engine} no context outside boot`);
       assert.ok(report.runs.filter((r) => r.engine === engine && r.phase !== "boot").every((r) => r.trace === undefined));
       // StreamStable's words arrive at its end and grow the page downward only: the page filling in, not a jump.
       assert.deepEqual(report.findings.filter((f) => f.engine === engine && /Stable$/.test(f.story)), []);
@@ -167,7 +173,7 @@ test("layout stability measures Composer's horizontal resize edge in both engine
   const work = `feel-stability-composer-work-${process.pid}`;
   try {
     const run = await sweep(["--story", "composer/Resizable", "--story", "composer/WithContext", "--out", out], work);
-    assert.equal(run.status, 1, run.output);
+    assert.equal(run.status, 0, run.output);
     const report = JSON.parse(readFileSync(join(out, "stability-report.json"), "utf8"));
     assert.deepEqual(report.errors, []);
     assert.deepEqual(report.unsettled, []);
@@ -176,8 +182,8 @@ test("layout stability measures Composer's horizontal resize edge in both engine
         const split = report.runs.find((r) => r.engine === engine && r.story === story && r.phase === "split");
         assert.ok(split, `${engine} ${story} has a split interaction`);
         for (const measure of ["splitContainerMotion", "splitContentMotion"]) {
-          assert.ok(split.result.measures[measure] > 0, `${engine} ${story} ${measure}`);
-          assert.ok(split.result.details.some((f) => f.measure === measure && f.after.height !== f.before.height));
+          assert.equal(split.result.measures[measure], 0, `${engine} ${story} ${measure}: the composer's own resize edge is its intended height change`);
+          assert.deepEqual(split.result.details.filter((f) => f.measure === measure), []);
         }
       }
       for (const measure of ["transientDisappearances", "textControlCollisions", "postSettleSnaps", "unframedScrollClips"]) {

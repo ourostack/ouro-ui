@@ -221,6 +221,25 @@ describe("ChatHeader", () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
+  it("draws a group's avatar from avatarMembers while the count and the member list keep every member in roster order", async () => {
+    const roster = [{ name: "Quinn Ash" }, { name: "Rae Birch" }, { name: "Ana Lind" }, { name: "Ben Oak" }];
+    const faces = (header: HTMLElement) => [...header.querySelectorAll("[data-ouro-avatar-slice]")].map((slice) => slice.getAttribute("data-ouro-avatar-initials"));
+    const { header } = await render(<ChatHeader title="Crew" members={roster} avatarMembers={[roster[2]!, roster[3]!]} />);
+    expect(faces(header)).toEqual(["A", "B"]);
+    const button = page.getByRole("button", { name: "4 members" });
+    await expect.element(button).toHaveTextContent("4");
+    await userEvent.click(button);
+    const list = page.getByRole("dialog", { name: "Members" });
+    await expect.element(list).toBeVisible();
+    expect([...list.element().querySelectorAll("[data-ouro-chat-header-members] li")].map((row) => row.textContent)).toEqual(["Quinn Ash", "Rae Birch", "Ana Lind", "Ben Oak"]);
+    await userEvent.keyboard("{Escape}");
+    expect(faces((await render(<ChatHeader title="Crew" members={roster} avatarMembers={[]} />)).header)).toEqual(["Q", "R", "A"]);
+    expect(faces((await render(<ChatHeader title="Crew" members={roster} />)).header)).toEqual(["Q", "R", "A"]);
+    const one = (await render(<ChatHeader title="Ana Lind" members={[roster[2]!]} avatarMembers={[roster[3]!]} />)).header;
+    expect(one.querySelector('[data-ouro="avatar"]')!.getAttribute("data-shape")).not.toBe("group");
+    expect(one.querySelector("[data-ouro-avatar-slice]")).toBeNull();
+  });
+
   it("says who is in a group under its title, by name for two and with a count past that", async () => {
     const pair = (await render(<ChatHeader title="Pair" members={crew.slice(0, 2)} />)).header;
     expect(subtitleOf(pair)).toBe("Captain Nemo and Professor Aronnax");

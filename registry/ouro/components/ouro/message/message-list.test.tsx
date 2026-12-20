@@ -9,6 +9,7 @@ import { MessageList, type MessageListActions } from "@/registry/ouro/components
 import { TextArea } from "@/registry/ouro/components/ouro/text-field/text-area";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { expectHiddenSpinner } from "@/registry/ouro/lib/ouro/testing/hidden-spinner";
+import { pageCss } from "@/registry/ouro/lib/ouro/testing/page-css";
 import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
 
 const roots: Root[] = [];
@@ -35,7 +36,7 @@ async function render(node: ReactNode) {
       return host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
     },
     get live() {
-      return host.querySelector<HTMLElement>("[data-ouro-message-list-live]")!;
+      return document.querySelector<HTMLElement>("[data-ouro-message-list-live]")!;
     },
   };
 }
@@ -438,6 +439,8 @@ describe("MessageList", () => {
     const items = history(6);
     const { live, rerender } = await render(<Chat items={items} />);
     expect(live.getAttribute("aria-live")).toBe("polite");
+    expect(live.parentElement).toBe(document.body);
+    expect(document.querySelector('[data-ouro="message-list"]')!.querySelectorAll("[aria-live]")).toHaveLength(0);
     expect(live.textContent).toBe("");
     const { spoken, stop } = recordAnnouncements(live);
 
@@ -557,7 +560,7 @@ describe("MessageList", () => {
     const spoken: string[] = [];
     // Watch the live region from its creation, so a message announced on mount would be seen.
     const observer = new MutationObserver(() => {
-      const live = host.querySelector("[data-ouro-message-list-live]");
+      const live = document.querySelector("[data-ouro-message-list-live]");
       if (live?.textContent) spoken.push(live.textContent);
     });
     observer.observe(host, { childList: true, subtree: true, characterData: true });
@@ -844,6 +847,64 @@ describe("MessageList", () => {
     const live = [...scroller.querySelectorAll('[data-ouro="message"]')].find((node) => node.textContent!.includes(number));
     expect(live).toBeDefined();
     expect(Math.abs(live!.getBoundingClientRect().top - before.top)).toBeLessThanOrEqual(1);
+  });
+
+  it("keeps row identity and focus inside a message control when history grows from 20 to 30 past the windowing threshold (#5454)", async () => {
+    const WithControl = ({ items }: { items: Item[] }) => (
+      <MessageList label="Conversation" style={{ height: 300 }}>
+        {items.map((item) => (
+          <Message key={item.id} id={`cross-${item.id}`} role={item.role} name={item.role === "user" ? "Ana" : "Ouro"}>
+            {item.text}
+            <button type="button" id={`cross-btn-${item.id}`}>
+              Action {item.id}
+            </button>
+          </Message>
+        ))}
+      </MessageList>
+    );
+
+    // Prepending 10 older messages across the 20 -> 30 threshold keeps visible rows connected and focus in place.
+    const initial = history(20, 10);
+    const prepend = await render(<WithControl items={initial} />);
+    await settle(prepend.scroller);
+    const view = prepend.scroller.getBoundingClientRect();
+    const visibleBefore = [...prepend.scroller.querySelectorAll<HTMLElement>('[data-ouro="message"]')].filter(
+      (row) => row.getBoundingClientRect().bottom > view.top && row.getBoundingClientRect().top < view.bottom,
+    );
+    expect(visibleBefore.length).toBeGreaterThan(0);
+    const targetRow = visibleBefore[0]!;
+    const targetBtn = targetRow.querySelector<HTMLButtonElement>("button")!;
+    targetBtn.focus();
+    expect(document.activeElement).toBe(targetBtn);
+    const range = document.createRange();
+    range.selectNodeContents(targetRow.querySelector("[data-ouro-message-content]")!);
+    const selection = window.getSelection()!;
+    selection.removeAllRanges();
+    selection.addRange(range);
+    expect(selection.anchorNode && targetRow.contains(selection.anchorNode)).toBe(true);
+    await prepend.rerender(<WithControl items={[...history(10, 0), ...initial]} />);
+    await settle(prepend.scroller);
+    expect(visibleBefore.filter((row) => !row.isConnected)).toEqual([]);
+    expect(targetRow.isConnected).toBe(true);
+    expect(targetBtn.isConnected).toBe(true);
+    expect(document.activeElement).toBe(targetBtn);
+    expect(selection.rangeCount).toBe(1);
+    expect(selection.anchorNode && targetRow.contains(selection.anchorNode)).toBe(true);
+    selection.removeAllRanges();
+
+    // Appending 10 newer messages across the 20 -> 30 threshold keeps a focused early row and its control mounted and focused.
+    const appendItems = history(20, 100);
+    const append = await render(<WithControl items={appendItems} />);
+    await settle(append.scroller);
+    const earlyRow = document.getElementById("cross-100")!;
+    const earlyBtn = document.getElementById("cross-btn-100") as HTMLButtonElement;
+    earlyBtn.focus();
+    expect(document.activeElement).toBe(earlyBtn);
+    await append.rerender(<WithControl items={[...appendItems, ...history(10, 120)]} />);
+    await settle(append.scroller);
+    expect(earlyRow.isConnected).toBe(true);
+    expect(earlyBtn.isConnected).toBe(true);
+    expect(document.activeElement).toBe(earlyBtn);
   });
 
   /** A conversation whose messages carry ids, so it can open at one, as an app does at a message found by search. */
@@ -1262,6 +1323,71 @@ describe("MessageList", () => {
     await settle(scroller);
     await rerender(<List items={[...items, ...history(12, 20)]} />);
     await expect.poll(() => distanceFromBottom(scroller)).toBeLessThanOrEqual(1);
+  });
+
+  it("keeps stay() after a message above the reader changes height, so messages that come are not followed", async () => {
+    const actions = createRef<MessageListActions>();
+    const List = ({ items, tall }: { items: Item[]; tall: boolean }) => (
+      <MessageList label="Conversation" style={{ height: 300 }} actionsRef={actions}>
+        {items.map((item, index) => <Message key={item.id} role={item.role} name="Ana"><div style={{ paddingBottom: index === 5 && tall ? 6 : 0 }}>{item.text}</div></Message>)}
+      </MessageList>
+    );
+    const items = history(20);
+    const { scroller, rerender } = await render(<List items={items} tall={false} />);
+    await settle(scroller);
+    await act(async () => actions.current!.stay());
+    const top = scroller.scrollTop;
+    await rerender(<List items={items} tall />);
+    await settle(scroller);
+    expect(scroller.scrollTop).toBeGreaterThan(top);
+    const held = scroller.scrollTop;
+    await rerender(<List items={[...items, ...history(8, 20)]} tall />);
+    await settle(scroller);
+    expect(scroller.scrollTop).toBe(held);
+    expect(distanceFromBottom(scroller)).toBeGreaterThan(100);
+  });
+
+  it("keeps stay() across a carry-paid own write while a wheel turn is active, and without stay() lets an own write that lands at the end re-pin", async () => {
+    const actions = createRef<MessageListActions>();
+    const List = ({ items, tall, shrinkEnd }: { items: Item[]; tall: boolean; shrinkEnd?: boolean }) => (
+      <MessageList label="Conversation" style={{ height: 300 }} actionsRef={actions}>
+        {items.map((item, index) => (
+          <Message key={item.id} role={item.role} name="Ana">
+            <div style={{ paddingBottom: index === 5 && tall ? 20 : index === 19 && !shrinkEnd ? 14 : 0 }}>{item.text}</div>
+          </Message>
+        ))}
+      </MessageList>
+    );
+    // 1) With stay() active: a wheel turn at the bottom routes the above-view growth through carry() -> pay() -> scrollOwn().
+    const items = history(20);
+    const first = await render(<List items={items} tall={false} />);
+    await settle(first.scroller);
+    await act(async () => actions.current!.stay());
+    const stayed = first.scroller.scrollTop;
+    first.scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: 1, bubbles: true }));
+    await first.rerender(<List items={items} tall />);
+    await settle(first.scroller);
+    expect(first.scroller.scrollTop).toBeGreaterThan(stayed);
+    const afterPay = first.scroller.scrollTop;
+    await first.rerender(<List items={[...items, ...history(8, 20)]} tall />);
+    await settle(first.scroller);
+    expect(first.scroller.scrollTop).toBe(afterPay);
+    expect(distanceFromBottom(first.scroller)).toBeGreaterThan(100);
+
+    // 2) Without stay(): an own scroll write (both direct moved and wheel-carried scrollOwn) that lands at the bottom leaves placed null so following resumes.
+    for (const wheeled of [false, true]) {
+      const view = await render(<List items={items} tall={false} shrinkEnd={false} />);
+      await settle(view.scroller);
+      await act(async () => void (view.scroller.scrollTop = Math.max(0, view.scroller.scrollTop - 12)));
+      await settle(view.scroller);
+      expect(distanceFromBottom(view.scroller)).toBeGreaterThan(4);
+      if (wheeled) view.scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: 1, bubbles: true }));
+      await view.rerender(<List items={items} tall shrinkEnd />);
+      await expect.poll(() => distanceFromBottom(view.scroller)).toBeLessThanOrEqual(1);
+      await settle(view.scroller);
+      await view.rerender(<List items={[...items, ...history(8, 20)]} tall shrinkEnd />);
+      await expect.poll(() => distanceFromBottom(view.scroller)).toBeLessThanOrEqual(1);
+    }
   });
 
   it("ignores stay() before it has opened, following the newest once its messages come", async () => {
@@ -2011,12 +2137,12 @@ describe("MessageList", () => {
     const before = tops();
     const height = scroller.scrollHeight;
     await rerender(<Chat items={items} loadingOlder />);
-    const status = page.getByText("Loading older messages");
+    const status = page.elementLocator(scroller.closest<HTMLElement>('[data-ouro="message-list"]')!).getByText("Loading older messages");
     await expect.element(status).toBeVisible();
-    // Screen readers hear it once, politely, as it shows.
-    expect(status.element().closest('[aria-live="polite"]')).not.toBeNull();
-    // An app's own status stays the page's only one.
-    expect(document.querySelectorAll('[role="status"]')).toHaveLength(0);
+    // Screen readers hear it once, politely, through the page's shared announcer, not a live region in the list.
+    await expect.poll(() => document.querySelector("[data-ouro-announcer]")?.textContent).toBe("Loading older messages");
+    expect(status.element().closest("[aria-live]")).toBeNull();
+    expect(document.querySelectorAll('[role="status"]:not([data-ouro-announcer])')).toHaveLength(0);
     // Over the list, not in it: no message moved, and the list grew by nothing.
     expect(tops()).toEqual(before);
     expect(scroller.scrollHeight).toBe(height);
@@ -2034,6 +2160,9 @@ describe("MessageList", () => {
     // The first message, focused from the keyboard, so its focus ring shows.
     await pressTab();
     await userEvent.keyboard("{Home}");
+    // Home calls bring(), which reserves JumpRoom in a transition; let it commit before reading scrollHeight.
+    await expect.poll(() => scroller.querySelector("[data-ouro-message-list-jump-room]")).not.toBeNull();
+    await settle(scroller);
     const first = scroller.querySelector<HTMLElement>('[data-ouro="message"]')!;
     expect(document.activeElement).toBe(first);
     expect(scroller.scrollTop).toBe(0);
@@ -2053,6 +2182,24 @@ describe("MessageList", () => {
     await rerender(<Chat items={items} hasOlder />);
     await expect.element(page.getByText("Loading older messages")).not.toBeInTheDocument();
     expect(tops()).toEqual(before);
+  });
+
+  it("mounts JumpRoom synchronously during a keyboard Home reveal instead of deferring it to a later render (#6388)", async () => {
+    const items = history(20, 10);
+    const { scroller, rerender } = await render(<Chat items={items} hasOlder />);
+    await act(async () => void (scroller.scrollTop = 0));
+    await settle(scroller);
+    const last = scroller.querySelectorAll<HTMLElement>('[data-ouro="message"]')[19]!;
+    last.focus();
+    // Dispatch Home inside flushSync (without flushing low-priority concurrent transitions) so a deferred
+    // startTransition in JumpRoom has not committed when scrollHeight is read immediately after the reveal.
+    flushSync(() => {
+      last.dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true, cancelable: true }));
+    });
+    expect(scroller.querySelector("[data-ouro-message-list-jump-room]")).not.toBeNull();
+    const heightAfterHome = scroller.scrollHeight;
+    await rerender(<Chat items={items} hasOlder loadingOlder />);
+    expect(scroller.scrollHeight).toBe(heightAfterHome);
   });
 
   it("takes a text node put in a message for no move of the messages, and throws nothing", async () => {
@@ -4307,6 +4454,153 @@ describe("MessageList jump pill hover", () => {
 
       host.style.setProperty("--ouro-jump-hover", "rgb(12, 34, 56)");
       await expect.poll(() => getComputedStyle(element).backgroundColor).toBe("rgb(12, 34, 56)");
+    } finally {
+      probe.remove();
+    }
+  });
+
+  it("waits for max(120px, viewport / 3) on scroll-up, still shows at once on new arrivals below, and keeps the pill until within a line of the end", async () => {
+    // 1) 300 px viewport -> threshold is max(120, 100) = 120 px.
+    const items = history(30);
+    const short = await render(<Chat items={items} windowing={false} />);
+    await settle(short.scroller);
+    await wheel(short.scroller, -80);
+    expect(distanceFromBottom(short.scroller)).toBeGreaterThan(60);
+    expect(distanceFromBottom(short.scroller)).toBeLessThan(120);
+    expect(short.host.querySelector("[data-ouro-message-list-jump]")).toBeNull();
+    await wheel(short.scroller, -60);
+    expect(distanceFromBottom(short.scroller)).toBeGreaterThan(120);
+    await expect.poll(() => short.host.querySelector("[data-ouro-message-list-jump]")).not.toBeNull();
+    // Scrolling back down keeps the pill visible while more than a line (40 px) remains, and hides it within a line.
+    const end = short.scroller.scrollHeight - short.scroller.clientHeight;
+    await act(async () => {
+      short.scroller.scrollTop = end - 70;
+      short.scroller.dispatchEvent(new Event("scroll"));
+    });
+    expect(short.host.querySelector("[data-ouro-message-list-jump]")).not.toBeNull();
+    await act(async () => {
+      short.scroller.scrollTop = end - 30;
+      short.scroller.dispatchEvent(new Event("scroll"));
+    });
+    expect(short.host.querySelector("[data-ouro-message-list-jump]")).toBeNull();
+    // 2) 600 px viewport -> threshold is max(120, 200) = 200 px.
+    const makeTall = (count: number, tallAbove: ReadonlySet<number> = new Set()) => (
+      <MessageList label="Tall conversation" windowing={false} style={{ height: 600 }}>
+        {Array.from({ length: count }, (_, id) => (
+          <Message
+            key={id}
+            id={`t-${id}`}
+            role="assistant"
+            name="Ouro"
+            style={{ height: tallAbove.has(id) ? 150 : 50, boxSizing: "border-box" }}
+          >
+            {`Tall message ${id}`}
+          </Message>
+        ))}
+      </MessageList>
+    );
+    const tall = await render(makeTall(30));
+    await settle(tall.scroller);
+    await wheel(tall.scroller, -80);
+    expect(distanceFromBottom(tall.scroller)).toBeGreaterThan(60);
+    expect(distanceFromBottom(tall.scroller)).toBeLessThan(200);
+    expect(tall.host.querySelector("[data-ouro-message-list-jump]")).toBeNull();
+    // Growing an older message above does not trigger the pill.
+    await tall.rerender(makeTall(30, new Set([0])));
+    await settle(tall.scroller);
+    expect(distanceFromBottom(tall.scroller)).toBeLessThan(200);
+    expect(tall.host.querySelector("[data-ouro-message-list-jump]")).toBeNull();
+    // A new message arriving below reveals the pill immediately even while total distance stays under 200 px
+    // and growth above triggers an own scroll write.
+    const jumpRoomHeight = (host: HTMLElement) => host.querySelector<HTMLElement>("[data-ouro-message-list-jump-room]")?.offsetHeight ?? 0;
+    await tall.rerender(makeTall(31, new Set([0, 1])));
+    await settle(tall.scroller);
+    expect(distanceFromBottom(tall.scroller) - jumpRoomHeight(tall.host)).toBeGreaterThan(40);
+    expect(distanceFromBottom(tall.scroller) - jumpRoomHeight(tall.host)).toBeLessThan(200);
+    await expect.poll(() => tall.host.querySelector("[data-ouro-message-list-jump]")).not.toBeNull();
+    // Returning to the bottom clears the pill; scrolling up waits for the full 200 px (viewport / 3) threshold.
+    await act(async () => {
+      tall.scroller.scrollTop = tall.scroller.scrollHeight;
+      tall.scroller.dispatchEvent(new Event("scroll"));
+    });
+    await expect.poll(() => tall.host.querySelector("[data-ouro-message-list-jump]")).toBeNull();
+    await settle(tall.scroller);
+    await wheel(tall.scroller, -160);
+    expect(distanceFromBottom(tall.scroller)).toBeGreaterThan(140);
+    expect(distanceFromBottom(tall.scroller)).toBeLessThan(200);
+    expect(tall.host.querySelector("[data-ouro-message-list-jump]")).toBeNull();
+    await wheel(tall.scroller, -80);
+    expect(distanceFromBottom(tall.scroller)).toBeGreaterThan(200);
+    await expect.poll(() => tall.host.querySelector("[data-ouro-message-list-jump]")).not.toBeNull();
+    // 3) Opening or switching conversations at an initialAnchor within the reveal threshold (40..200 px from end)
+    // keeps the pill hidden until a new message arrives below, even when total distance stays under 200 px.
+    const makeAnchored = (prefix: string, count: number) => (
+      <MessageList label="Anchored" windowing={false} initialAnchor={`${prefix}-24`} style={{ height: 600 }}>
+        {Array.from({ length: count }, (_, id) => (
+          <Message key={`${prefix}-${id}`} id={`${prefix}-${id}`} role="assistant" name="Ouro" style={{ height: 50, boxSizing: "border-box" }}>
+            {`${prefix} message ${id}`}
+          </Message>
+        ))}
+      </MessageList>
+    );
+    const anchored = await render(makeAnchored("a", 30));
+    await settle(anchored.scroller);
+    expect(distanceFromBottom(anchored.scroller)).toBeGreaterThan(40);
+    expect(distanceFromBottom(anchored.scroller)).toBeLessThan(200);
+    expect(anchored.host.querySelector("[data-ouro-message-list-jump]")).toBeNull();
+    await anchored.rerender(makeAnchored("a", 31));
+    await settle(anchored.scroller);
+    expect(distanceFromBottom(anchored.scroller) - jumpRoomHeight(anchored.host)).toBeLessThan(200);
+    await expect.poll(() => anchored.host.querySelector("[data-ouro-message-list-jump]")).not.toBeNull();
+    await anchored.rerender(makeAnchored("b", 30));
+    await settle(anchored.scroller);
+    expect(distanceFromBottom(anchored.scroller)).toBeGreaterThan(40);
+    expect(distanceFromBottom(anchored.scroller)).toBeLessThan(200);
+    expect(anchored.host.querySelector("[data-ouro-message-list-jump]")).toBeNull();
+    await anchored.rerender(makeAnchored("b", 31));
+    await settle(anchored.scroller);
+    expect(distanceFromBottom(anchored.scroller) - jumpRoomHeight(anchored.host)).toBeLessThan(200);
+    await expect.poll(() => anchored.host.querySelector("[data-ouro-message-list-jump]")).not.toBeNull();
+  });
+
+  it("renders Jump to latest as frosted glass and turns solid without blur for reduced transparency and more contrast", async () => {
+    const { host, scroller } = await render(<Chat items={history(20)} />);
+    await wheel(scroller, -400);
+    const pill = host.querySelector<HTMLElement>("[data-ouro-message-list-jump]")!;
+    expect(pill).not.toBeNull();
+    const probe = document.createElement("span");
+    document.body.append(probe);
+    const computed = (bg: string) => {
+      probe.style.backgroundColor = bg;
+      return getComputedStyle(probe).backgroundColor;
+    };
+    try {
+      const glass = getComputedStyle(pill);
+      expect(glass.backgroundColor).toBe(computed("color-mix(in oklab, var(--background) 80%, transparent)"));
+      expect(glass.backgroundColor).not.toBe(computed("var(--background)"));
+      expect(glass.backdropFilter).toContain("blur(");
+
+      const reduced = document.createElement("style");
+      reduced.textContent = pageCss().replace(/@media ?\(prefers-reduced-transparency: ?reduce\)/g, "@media all");
+      expect(reduced.textContent).not.toBe(pageCss());
+      document.head.append(reduced);
+      try {
+        const solid = getComputedStyle(pill);
+        expect(solid.backgroundColor).toBe(computed("var(--background)"));
+        expect(solid.backdropFilter).toBe("none");
+      } finally {
+        reduced.remove();
+      }
+
+      await commands.emulateMedia({ contrast: "more" });
+      try {
+        await expect.poll(() => getComputedStyle(pill).backgroundColor).toBe(computed("var(--background)"));
+        await expect.poll(() => getComputedStyle(pill).borderTopColor).toBe(getComputedStyle(pill).color);
+        expect(getComputedStyle(pill).backdropFilter).toBe("none");
+      } finally {
+        await commands.emulateMedia({ contrast: "no-preference" });
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+      }
     } finally {
       probe.remove();
     }

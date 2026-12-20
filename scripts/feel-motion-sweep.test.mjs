@@ -1,30 +1,40 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { test } from "node:test";
+import { after, test } from "node:test";
 // The sweep starts Playwright in a child process; route this test to scripts-browser.
 import {} from "playwright";
 import { scratchDir } from "./scratch.mjs";
+
+let sharedWork;
+const workDir = () => (sharedWork ??= scratchDir("feel-motion-sweep-work-"));
+after(() => {
+  if (sharedWork) rmSync(sharedWork, { recursive: true, force: true });
+});
+
+function runMotion(args, out) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, ["feel/motion.mts", "--engine", "chromium", "--fixtures", "--reuse-build", "--workers", "2", ...args, "--out", out], { env: { ...process.env, OURO_FEEL_WORK: workDir() } });
+    let output = "";
+    child.stdout.on("data", (chunk) => (output += chunk));
+    child.stderr.on("data", (chunk) => (output += chunk));
+    child.on("error", reject);
+    child.on("close", (status) => resolve({ status, output }));
+  });
+}
 
 test("motion sweep accounts for each story and never treats unobserved measures as a pass", async () => {
   const out = scratchDir("feel-motion-test-");
   try {
     writeFileSync(`${out}/keep.txt`, "keep");
-    const run = await new Promise((resolve, reject) => {
-      const child = spawn(process.execPath, ["feel/motion.mts", "--engine", "chromium", "--fixtures", "--out", out], { env: { ...process.env, OURO_FEEL_WORK: scratchDir("feel-motion-work-") } });
-      let output = "";
-      child.stdout.on("data", (chunk) => (output += chunk));
-      child.stderr.on("data", (chunk) => (output += chunk));
-      child.on("error", reject);
-      child.on("close", (status) => resolve({ status, output }));
-    });
+    const run = await runMotion([], out);
     assert.equal(run.status, 1, run.output);
     assert.equal(readFileSync(`${out}/keep.txt`, "utf8"), "keep");
     assert.ok(existsSync(`${out}/motion-report.json`), `The sweep did not write its report:\n${run.output}`);
     const report = JSON.parse(readFileSync(`${out}/motion-report.json`, "utf8"));
     assert.equal(report.pass, false);
-    assert.equal(report.selected.length, 9);
-    assert.equal(report.attempts.filter((a) => a.interaction === "exercise").length, 18);
+    assert.equal(report.selected.length, 10);
+    assert.equal(report.attempts.filter((a) => a.interaction === "exercise").length, 20);
     assert.ok(report.attempts.every((a) => !a.error), run.output);
     assert.ok(report.attempts.filter((a) => a.story === "feel-fixture/Static").every((a) => a.result && a.actions.click === undefined));
     assert.ok(report.attempts.some((a) => a.story === "feel-fixture/Width" && a.result?.measures.motionProperties > 0), run.output);
@@ -77,17 +87,9 @@ test("motion sweep accounts for each story and never treats unobserved measures 
   }
 });
 
-test("--gate fails the motion sweep only on findings for the measures it names: a settle that jumps fails it, other findings do not", { timeout: 300_000 }, async () => {
+test("--gate fails the motion sweep only on findings for the measures it names, or on one it left unmeasured: a settle that jumps fails it, other findings do not", { timeout: 300_000 }, async () => {
   const out = scratchDir("feel-motion-gate-");
-  const work = scratchDir("feel-motion-gate-work-");
-  const sweep = (args) => new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, ["feel/motion.mts", "--engine", "chromium", "--fixtures", ...args, "--out", out], { env: { ...process.env, OURO_FEEL_WORK: work } });
-    let output = "";
-    child.stdout.on("data", (chunk) => (output += chunk));
-    child.stderr.on("data", (chunk) => (output += chunk));
-    child.on("error", reject);
-    child.on("close", (status) => resolve({ status, output }));
-  });
+  const sweep = (args) => runMotion(args, out);
   const read = () => JSON.parse(readFileSync(`${out}/motion-report.json`, "utf8"));
   try {
     // Width animates a property a motion must not, which an ungated sweep fails on; the gate leaves it alone.
@@ -98,12 +100,25 @@ test("--gate fails the motion sweep only on findings for the measures it names: 
     assert.equal(passed.gated, 0);
     assert.ok(passed.totals.motionProperties.findings > 0, "a finding the gate leaves alone");
     assert.match(clean.output, /Ouro Feel motion gate \(motionSettleJumps\): pass/);
+    assert.match(clean.output, /\| motionSettleJumps \| [1-9]\d* \| 0 \| \d+ \| 0 \| 0 \|/, "observed, unmeasured, not applicable, findings and stories not proven, each counted");
     const failing = await sweep(["--story", "feel-fixture/SettleJump", "--gate", "motionSettleJumps"]);
     assert.equal(failing.status, 1, failing.output);
     assert.equal(read().pass, false);
     assert.ok(read().gated > 0);
     assert.match(failing.output, /Ouro Feel motion gate \(motionSettleJumps\): fail/);
     assert.match(failing.output, /feel-fixture\/SettleJump normal gesture.*motionSettleJumps = [1-9]/);
+    // A gated measure the probe could not see fails the gate, though it found nothing: unmeasured is never a pass.
+    const blind = await sweep(["--story", "feel-fixture/CustomProperty", "--gate", "motionProperties", "--gate", "motionKeyboard"]);
+    assert.equal(blind.status, 1, blind.output);
+    assert.equal(read().pass, false);
+    assert.equal(read().totals.motionProperties.findings, 0, blind.output);
+    assert.match(blind.output, /Ouro Feel motion gate \(motionProperties, motionKeyboard\): fail/);
+    assert.match(blind.output, /feel-fixture\/CustomProperty normal exercise.*: motionProperties unmeasured: animated custom properties \(--feel-tint\)/);
+    // Unmeasured is its own count, apart from attempts no measure judges: motionKeyboard leaves out the frequent hovers.
+    assert.match(blind.output, /\| motionProperties \| \d+ \| [1-9]\d* \| 0 \| 0 \| [1-9]\d* \|/);
+    const keyboard = read().totals.motionKeyboard;
+    assert.ok(keyboard.notApplicable > 0 && keyboard.unmeasured === 0, JSON.stringify(keyboard));
+    assert.match(blind.output, new RegExp(`\\| motionKeyboard \\| ${keyboard.observed} \\| 0 \\| ${keyboard.notApplicable} \\| ${keyboard.findings} \\| \\d+ \\|`));
     // A name that is no motion measure fails the gate: it can never be held to 0.
     const unknown = await sweep(["--story", "feel-fixture/Static", "--gate", "motionSettleJump"]);
     assert.equal(unknown.status, 1, unknown.output);
@@ -116,22 +131,44 @@ test("--gate fails the motion sweep only on findings for the measures it names: 
     assert.match(stalled.output, /\| chromium \| feel-timeout-fixture \| 1 \| 1 \|/);
   } finally {
     rmSync(out, { recursive: true, force: true });
-    rmSync(work, { recursive: true, force: true });
+  }
+});
+
+test("the joint gate proves a component only in each motion preference one of its stories measured, and names a story's unmeasured pass", { timeout: 300_000 }, async () => {
+  const out = scratchDir("feel-motion-proof-");
+  try {
+    const gate = (stories) => runMotion([...stories.flatMap((story) => ["--story", `feel-timeout-fixture/${story}`]), "--story-timeout", "8", "--gate", "motionSettleJumps", "--gate", "motionReduced"], out);
+    const rows = () => JSON.parse(readFileSync(`${out}/motion-report.json`, "utf8")).unproven;
+    // Its only story measured normal motion, and its reduced pass timed out: nothing proves the component with reduced motion.
+    const sole = await gate(["StalledReduced"]);
+    assert.equal(sole.status, 1, sole.output);
+    assert.match(sole.output, /- chromium feel-timeout-fixture: none of its 1 stories is proven with reduced motion, so the gate proves nothing for it there\./);
+    assert.match(sole.output, /- chromium feel-timeout-fixture\/StalledReduced: not proven with reduced motion, its pass there unmeasured\./);
+    assert.deepEqual(rows(), [{ engine: "chromium", component: "feel-timeout-fixture", stories: 1, unproven: 0, partial: [{ story: "feel-timeout-fixture/StalledReduced", missing: ["reduced"] }], missing: ["reduced"] }]);
+    // Two stories that each measured the preference the other missed: each preference is measured, and each story is named.
+    const opposite = await gate(["StalledReduced", "StalledNormal"]);
+    assert.equal(opposite.status, 0, opposite.output);
+    assert.match(opposite.output, /- chromium feel-timeout-fixture\/StalledReduced: not proven with reduced motion/);
+    assert.match(opposite.output, /- chromium feel-timeout-fixture\/StalledNormal: not proven with normal motion/);
+    assert.deepEqual(rows()[0].missing, []);
+    // A sibling measured in both preferences proves the component; the partial story is still named.
+    const sibling = await gate(["StalledReduced", "Calm"]);
+    assert.equal(sibling.status, 0, sibling.output);
+    assert.match(sibling.output, /- chromium feel-timeout-fixture\/StalledReduced: not proven with reduced motion/);
+    // A story with no measured pass is unproven as before.
+    const none = await gate(["StalledFrame"]);
+    assert.equal(none.status, 1, none.output);
+    assert.match(none.output, /- chromium feel-timeout-fixture: none of its 1 stories is proven, so the gate proves nothing for it\./);
+    assert.deepEqual(rows().map(({ stories, unproven, partial }) => [stories, unproven, partial.length]), [[1, 1, 0]]);
+  } finally {
+    rmSync(out, { recursive: true, force: true });
   }
 });
 
 test("the motion sweep reaches what is hidden until focus, moved by an earlier control, shown after a delay or set up by a play function, and still reports what is covered or never rests", { timeout: 300_000 }, async () => {
   const out = scratchDir("feel-motion-reach-");
-  const work = scratchDir("feel-motion-reach-work-");
   try {
-    const run = await new Promise((resolve, reject) => {
-      const child = spawn(process.execPath, ["feel/motion.mts", "--engine", "chromium", "--fixtures", "--story", "feel-reach-fixture/HiddenUntilFocus", "--story", "feel-reach-fixture/Covered", "--story", "feel-reach-fixture/Dismissed", "--story", "feel-reach-fixture/Guarded", "--story", "feel-reach-fixture/GuardedCovered", "--story", "feel-reach-fixture/DelayedOpen", "--story", "feel-reach-fixture/Trickle", "--story", "feel-reach-fixture/TrickleHeld", "--story", "feel-reach-fixture/Played", "--story", "feel-reach-fixture/PlayFails", "--out", out], { env: { ...process.env, OURO_FEEL_WORK: work } });
-      let output = "";
-      child.stdout.on("data", (chunk) => (output += chunk));
-      child.stderr.on("data", (chunk) => (output += chunk));
-      child.on("error", reject);
-      child.on("close", (status) => resolve({ status, output }));
-    });
+    const run = await runMotion(["--story", "feel-reach-fixture/HiddenUntilFocus", "--story", "feel-reach-fixture/Covered", "--story", "feel-reach-fixture/Dismissed", "--story", "feel-reach-fixture/Guarded", "--story", "feel-reach-fixture/GuardedCovered", "--story", "feel-reach-fixture/DelayedOpen", "--story", "feel-reach-fixture/Trickle", "--story", "feel-reach-fixture/TrickleHeld", "--story", "feel-reach-fixture/Played", "--story", "feel-reach-fixture/PlayFails"], out);
     const report = JSON.parse(readFileSync(`${out}/motion-report.json`, "utf8"));
     assert.equal(report.selected.length, 10, run.output);
     assert.ok(report.attempts.every((a) => !a.error), run.output);
@@ -176,6 +213,5 @@ test("the motion sweep reaches what is hidden until focus, moved by an earlier c
     assert.match(readFileSync(`${out}/motion-report.md`, "utf8"), /feel-reach-fixture\/Trickle normal exercise: still animating at the end of observation: transition transform on /);
   } finally {
     rmSync(out, { recursive: true, force: true });
-    rmSync(work, { recursive: true, force: true });
   }
 });

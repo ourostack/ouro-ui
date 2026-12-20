@@ -71,8 +71,32 @@ describe("ToggleGroup", () => {
     expect(root.querySelector("span")!.hasAttribute("aria-hidden")).toBe(false);
     await expect.element(page.getByRole("group", { name: "Alignment" })).toBeVisible();
     expect(toggles.map((toggle) => toggle.textContent)).toEqual(["Left", "Center", "Right"]);
+    const firstLabel = toggles[0]!.querySelector<HTMLElement>('[data-slot="toggle-group-item-label"]')!;
+    expect(getComputedStyle(firstLabel).position).toBe("relative");
+    expect(firstLabel.classList.contains("sr-only")).toBe(false);
     expect(pressed(toggles)).toEqual([false, false, false]);
     expect(toggles.every((toggle) => toggle.type === "button")).toBe(true);
+  });
+
+  it("sits a label's ink at the toggle's middle, trimmed to its caps", async () => {
+    const { toggles } = await render(<ToggleGroup label="Alignment" items={align} />);
+    const label = [...toggles[0]!.querySelectorAll<HTMLElement>("span")].find((span) => span.textContent === "Left")!;
+    const style = getComputedStyle(label);
+    const range = document.createRange();
+    range.selectNodeContents(label);
+    const line = range.getBoundingClientRect();
+    const box = toggles[0]!.getBoundingClientRect();
+    const trimmed = style.getPropertyValue("text-box-trim");
+    if (trimmed && trimmed !== "none") expect(Math.abs(line.top + line.height / 2 - (box.top + box.height / 2))).toBeLessThanOrEqual(1.5);
+    else expect(label.className).toContain("text-box:trim-both");
+  });
+
+  it("hides the text of an item that hides its label with no icon, and shows the others' text", async () => {
+    const { toggles } = await render(<ToggleGroup label="Alignment" items={[{ ...align[0]!, hideLabel: true }, align[1]!]} />);
+    const text = (toggle: HTMLElement) => [...toggle.querySelectorAll<HTMLElement>("span")].find((span) => span.textContent !== "")!;
+    expect(text(toggles[0]!).getBoundingClientRect().width).toBeLessThanOrEqual(1);
+    expect(toggles[0]!).toHaveAccessibleName("Left");
+    expect(text(toggles[1]!).getBoundingClientRect().width).toBeGreaterThan(1);
   });
 
   it("passes an item's data attributes to its button and keeps Ouro's own markers", async () => {
@@ -361,7 +385,8 @@ describe("ToggleGroup development messages", () => {
   });
 
   it("warns for an item with hideLabel and no icon", async () => {
-    await render(<ToggleGroup label="Alignment" items={[{ value: "left", label: "Left", hideLabel: true }]} />);
+    const { toggles } = await render(<ToggleGroup label="Alignment" items={[{ value: "left", label: "Left", hideLabel: true }]} />);
+    expect(toggles[0]!.querySelector('[data-slot="toggle-group-item-label"]')!.classList.contains("sr-only")).toBe(true);
     expect(warn).toHaveBeenCalledWith(
       '[ouro-ui] ToggleGroup: item "left" hides its label without an icon. Fix: { value: "left", label: "Left", icon: LeftIcon, hideLabel: true }.',
     );

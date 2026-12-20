@@ -378,8 +378,8 @@ describe("MessageList actions", () => {
     await render(<Channel count={3} />);
     const buttons = (id: string) => [...barIn(id)!.querySelectorAll<HTMLElement>("button")];
     // From the keyboard: onto the newest message, into its bar and along it, then back out and up to the one before.
-    await act(async () => message("m2").focus());
     await userEvent.keyboard("{Shift>}{Shift}{/Shift}");
+    await act(async () => message("m2").focus());
     await expect.poll(() => barIn("m2")).not.toBeNull();
     await userEvent.keyboard("{ArrowRight}{ArrowRight}");
     expect(document.activeElement).toBe(buttons("m2")[1]);
@@ -524,6 +524,37 @@ describe("MessageList actions", () => {
       expect(message("m7").contains(button)).toBe(true);
       expect(JSON.stringify(button.getBoundingClientRect())).toBe(place);
     }
+  });
+
+  it("opens the menu of the message whose bar was pressed when the browser reports the resting pointer over another message mid-press", async () => {
+    await render(<Channel count={3} />);
+    await ready("m1");
+    const button = page.getByRole("button", { name: "More actions" }).element();
+    const box = button.getBoundingClientRect();
+    let x = box.left + box.width / 2;
+    let y = box.top + box.height / 2;
+    // Record the exact pointer coordinates the browser delivered on hover (WebKit rounds to whole pixels).
+    const record = (event: PointerEvent) => {
+      x = event.clientX;
+      y = event.clientY;
+    };
+    document.addEventListener("pointermove", record, { capture: true });
+    try {
+      await userEvent.hover(button);
+    } finally {
+      document.removeEventListener("pointermove", record, { capture: true });
+    }
+    // WebKit, as the page changes under a pointer that has not moved: a hit-test sends it to the message beneath the bar's spot.
+    const other = message("m2").querySelector("[data-ouro-message-content]")!;
+    const resting = (type: string) => new PointerEvent(type, { bubbles: true, composed: true, pointerType: "mouse", clientX: x, clientY: y });
+    await act(async () => {
+      other.dispatchEvent(resting("pointerover"));
+      other.dispatchEvent(resting("pointermove"));
+    });
+    await frame();
+    expect(barIn("m1")).not.toBeNull();
+    await userEvent.click(button);
+    await expect.element(page.getByRole("menu", { name: "Message actions for Ana Lind" })).toBeVisible();
   });
 
   it("opens the menu from the keyboard on the focused message, and Escape puts focus back on it", async () => {

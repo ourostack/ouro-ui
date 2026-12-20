@@ -23,6 +23,8 @@ interface TooltipPopupProps {
   instant: "delay" | "focus" | undefined;
   onEnter: () => void;
   onLeave: () => void;
+  /** Called once it has closed and its exit has finished. */
+  onClosed: () => void;
   children: ReactNode;
 }
 
@@ -31,12 +33,20 @@ interface TooltipPopupProps {
  *
  * Internal popup that `Tooltip` loads when a trigger arms.
  */
-export default function TooltipPopup({ open, onClose, anchor, portal, side, align, instant, onEnter, onLeave, children }: TooltipPopupProps) {
+export default function TooltipPopup({ open, onClose, anchor, portal, side, align, instant, onEnter, onLeave, onClosed, children }: TooltipPopupProps) {
   return (
     <BaseTooltip.Root
       open={open}
       // Base UI asks only to close a tooltip it holds no trigger for: on Escape or a press outside it.
-      onOpenChange={onClose}
+      // Escape closes it and goes on to the focused control or pane, as when it is hovered while focus is in an input: the
+      // trigger's own Escape is taken by the trigger, so only an Escape from elsewhere reaches this.
+      onOpenChange={(_open, details) => {
+        details.allowPropagation();
+        onClose();
+      }}
+      onOpenChangeComplete={(nextOpen) => {
+        if (!nextOpen) onClosed();
+      }}
     >
       <BaseTooltip.Portal data-slot="tooltip-portal" {...portal} data-ouro="tooltip-portal" className={floatingPortalClass}>
         <PortalScope>

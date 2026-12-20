@@ -293,6 +293,36 @@ describe("automatic presentation", () => {
     expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false);
   });
 
+  it.each([1280, 390])("tells onOpenChange why it closed: Escape, or the Close button, at %ipx", async (width) => {
+    await page.viewport(width, 844);
+    const onOpenChange = vi.fn();
+    function Controlled() {
+      const [open, setOpen] = useState(true);
+      return (
+        <Dialog
+          title="Edit recipe"
+          open={open}
+          onOpenChange={(next, reason) => {
+            onOpenChange(next, reason);
+            setOpen(next);
+          }}
+        >
+          <input aria-label="Name" />
+        </Dialog>
+      );
+    }
+    const { rerender } = await render(<Controlled />);
+    await settled();
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(() => popup()).toBeNull();
+    expect(onOpenChange).toHaveBeenLastCalledWith(false, "escape-key");
+    await rerender(<Controlled key="again" />);
+    await settled();
+    await page.getByRole("button", { name: "Close" }).click();
+    await expect.poll(() => popup()).toBeNull();
+    expect(onOpenChange).toHaveBeenLastCalledWith(false, "close-press");
+  });
+
   it("keeps an uncontrolled dialog open across a resize, and its trigger still opens it afterwards", async () => {
     await openUncontrolled();
     await page.viewport(390, 844);
@@ -921,6 +951,31 @@ describe("Dialog's top edge while its content changes", () => {
     expect(height.mock.contexts.filter((node) => node === element)).toHaveLength(0);
     expect(top.mock.contexts.filter((node) => node === element)).toHaveLength(0);
     expect(viewportHeight.mock.contexts.filter((node) => node === viewport)).toHaveLength(0);
+  });
+
+  it("reads the viewport's height once across a close and a same-size reopen, and again after a resize", async () => {
+    const viewportHeight = vi.spyOn(Element.prototype, "clientHeight", "get");
+    const { rerender } = await render(<KeptSteps open height={240} />);
+    await settled();
+    const element = dialogPopup()!;
+    const viewport = element.parentElement!;
+    await nextFrame();
+    await nextFrame();
+    await rerender(<KeptSteps open={false} height={240} />);
+    await expect.poll(() => element.hidden).toBe(true);
+    await nextFrame();
+    viewportHeight.mockClear();
+    await rerender(<KeptSteps open height={240} />);
+    await settled();
+    await nextFrame();
+    await nextFrame();
+    expect(viewportHeight.mock.contexts.filter((node) => node === viewport)).toHaveLength(0);
+    expect(Math.abs(box().top - (window.innerHeight - box().bottom))).toBeLessThanOrEqual(1);
+
+    await page.viewport(1280, 560);
+    await expect.poll(() => viewportHeight.mock.contexts.filter((node) => node === viewport).length).toBeGreaterThan(0);
+    await expect.poll(() => Math.abs(box().top - (window.innerHeight - box().bottom))).toBeLessThanOrEqual(1);
+    viewportHeight.mockRestore();
   });
 
   it("reads the viewport's padding once per viewport height, however often its content resizes", async () => {
@@ -2224,6 +2279,115 @@ describe("DialogContent", () => {
     // The ring takes no pointer: a press on the sticky header lands on the header.
     const box = header.getBoundingClientRect();
     expect(document.elementFromPoint(box.left + box.width / 2, box.top + 1)).toBe(header);
+  });
+
+  it("matches the popup's bottom squircle corners when no footer follows it, and keeps square edges beside a header or footer", async () => {
+    const native = CSS.supports("corner-shape", "squircle");
+    await render(
+      <Dialog title="Notes" trigger={<Button>Open</Button>}>
+        <div style={{ height: 1200 }}>Body</div>
+      </Dialog>,
+    );
+    await userEvent.click(trigger());
+    await settled();
+    const element = popup()!;
+    const scroller = element.querySelector<HTMLElement>('[data-slot="dialog-scroller"]')!;
+    const ring = element.querySelector<HTMLElement>('[data-slot="dialog-focus-ring"]')!;
+    const expectMatchesPopup = () => {
+      const popupStyle = getComputedStyle(element);
+      const scrollerStyle = getComputedStyle(scroller);
+      const ringStyle = getComputedStyle(ring);
+      expect(popupStyle.boxShadow).not.toBe("none");
+      expect(scrollerStyle.borderBottomLeftRadius).toBe(popupStyle.borderBottomLeftRadius);
+      expect(scrollerStyle.borderBottomRightRadius).toBe(popupStyle.borderBottomRightRadius);
+      expect(ringStyle.borderBottomLeftRadius).toBe(popupStyle.borderBottomLeftRadius);
+      expect(ringStyle.borderBottomRightRadius).toBe(popupStyle.borderBottomRightRadius);
+      expect(scrollerStyle.borderTopLeftRadius).toBe("0px");
+      expect(scrollerStyle.borderTopRightRadius).toBe("0px");
+      if (native) {
+        expect(scrollerStyle.getPropertyValue("corner-shape")).toBe(popupStyle.getPropertyValue("corner-shape"));
+        expect(ringStyle.getPropertyValue("corner-shape")).toBe(popupStyle.getPropertyValue("corner-shape"));
+      } else {
+        expect(scrollerStyle.clipPath).toMatch(/^shape\(/);
+      }
+      return popupStyle;
+    };
+    // First check style parity under whatever radius the app's own theme sets.
+    expectMatchesPopup();
+
+    // Small or square themes (such as --radius: 0.375rem -> 8.4px, whose squircle diagonal cutout is 1.34px)
+    // leave no whole pixel outside the corner at 1px inset; pin a measurable radius for the geometry probes.
+    const root = document.documentElement;
+    const prevRadius = root.style.getPropertyValue("--radius");
+    const prevScale = root.style.getPropertyValue("--ouro-radius-scale");
+    root.style.setProperty("--radius", "0.9375rem");
+    root.style.setProperty("--ouro-radius-scale", "1");
+    try {
+      const popupStyle = expectMatchesPopup();
+      expect(parseFloat(popupStyle.borderBottomLeftRadius)).toBeGreaterThan(0);
+      const box = scroller.getBoundingClientRect();
+      expect(scroller.contains(document.elementFromPoint(box.left + 1, box.bottom - 1))).toBe(false);
+      expect(scroller.contains(document.elementFromPoint(box.right - 1, box.bottom - 1))).toBe(false);
+      // An opaque scroller surface must not spill outside the popup's bottom squircle corners.
+      scroller.style.backgroundColor = "rgb(255, 0, 0)";
+      const image = new Image();
+      image.src = `data:image/png;base64,${await page.screenshot({ save: false, element, animations: "disabled" })}`;
+      await image.decode();
+      const shot = document.createElement("canvas");
+      shot.width = image.naturalWidth;
+      shot.height = image.naturalHeight;
+      const context = shot.getContext("2d", { willReadFrequently: true })!;
+      context.drawImage(image, 0, 0);
+      const scale = image.naturalWidth / element.getBoundingClientRect().width;
+      const inset = Math.max(1, Math.floor(1 * scale));
+      const cornerPixel = [...context.getImageData(inset, shot.height - 1 - inset, 1, 1).data.slice(0, 3)];
+      expect(cornerPixel[0]! - cornerPixel[1]!).toBeLessThan(40);
+      await userEvent.keyboard("{Escape}");
+      await expect.poll(() => popup()).toBeNull();
+
+      // With a footer below the body, the normal-flow seam stays square and descendants keep --radius-ouro-xl.
+      await render(
+        <Dialog title="Notes" trigger={<Button>Open with footer</Button>} footer={<Button>Done</Button>}>
+          <div data-inner-card="" className="rounded-ouro-xl">Body</div>
+        </Dialog>,
+      );
+      await userEvent.click(page.getByRole("button", { name: "Open with footer" }));
+      await settled();
+      const withFooter = [...document.querySelectorAll<HTMLElement>('[data-ouro="dialog"]')].at(-1)!;
+      const footerScroller = getComputedStyle(withFooter.querySelector<HTMLElement>('[data-slot="dialog-scroller"]')!);
+      const footerRing = getComputedStyle(withFooter.querySelector<HTMLElement>('[data-slot="dialog-focus-ring"]')!);
+      expect(footerScroller.borderBottomLeftRadius).toBe("0px");
+      expect(footerScroller.borderBottomRightRadius).toBe("0px");
+      expect(footerRing.borderBottomLeftRadius).toBe("0px");
+      expect(footerRing.borderBottomRightRadius).toBe("0px");
+      expect(parseFloat(getComputedStyle(withFooter.querySelector("[data-inner-card]")!).borderBottomLeftRadius)).toBeGreaterThan(0);
+      await userEvent.keyboard("{Escape}");
+      await expect.poll(() => popup()).toBeNull();
+    } finally {
+      if (prevRadius) root.style.setProperty("--radius", prevRadius);
+      else root.style.removeProperty("--radius");
+      if (prevScale) root.style.setProperty("--ouro-radius-scale", prevScale);
+      else root.style.removeProperty("--ouro-radius-scale");
+    }
+
+    // In parts without a trailing DialogClose, DialogContent as :last-child still matches the popup's bottom corners.
+    await render(
+      <DialogRoot defaultOpen>
+        <DialogPortal>
+          <DialogViewport>
+            <DialogPopup>
+              <DialogTitle>Parts</DialogTitle>
+              <DialogContent>Body</DialogContent>
+            </DialogPopup>
+          </DialogViewport>
+        </DialogPortal>
+      </DialogRoot>,
+    );
+    await settled();
+    const partsPopup = [...document.querySelectorAll<HTMLElement>('[data-ouro="dialog"]')].at(-1)!;
+    const partsScroller = getComputedStyle(partsPopup.querySelector<HTMLElement>('[data-slot="dialog-scroller"]')!);
+    expect(partsScroller.borderBottomLeftRadius).toBe(getComputedStyle(partsPopup).borderBottomLeftRadius);
+    expect(partsScroller.borderBottomRightRadius).toBe(getComputedStyle(partsPopup).borderBottomRightRadius);
   });
 });
 

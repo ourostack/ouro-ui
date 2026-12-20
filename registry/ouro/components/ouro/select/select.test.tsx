@@ -346,6 +346,19 @@ describe("Select", () => {
     await expect.poll(() => trigger.textContent).toBe("Main");
   });
 
+  it("closes on Escape and returns focus to the trigger", async () => {
+    const { trigger } = await render(<Select label="Course" options={courses} />);
+    trigger.focus();
+    await userEvent.keyboard("{ArrowDown}");
+    await expect.poll(() => popup()?.contains(document.activeElement)).toBe(true);
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(() => document.activeElement === trigger).toBe(true);
+    await expect.poll(() => {
+      const open = popup();
+      return !open || open.hasAttribute("data-closed");
+    }).toBe(true);
+  });
+
   it("moves focus from the list's frame to the chosen option after a keyboard open, where Base UI's own move can lose", async () => {
     const { trigger } = await render(<Select label="Course" options={courses} defaultValue="starter" />);
     trigger.focus();

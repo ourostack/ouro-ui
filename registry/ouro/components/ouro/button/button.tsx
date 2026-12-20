@@ -663,6 +663,18 @@ export function Button(props: ButtonProps): JSX.Element {
           },
         }
       : {};
+  // A button that is disabled but focusable (loading, or off with a reason) has Base UI cancel every key but Tab, which
+  // would swallow an app's ⌘, Ctrl and Alt chords (⌘1, ⌘E) whenever it holds focus. A disabled button runs no key
+  // handler of its own, so the capture phase makes the cancel a no-op for those chords.
+  const passChords =
+    reason.off || (loading && !disabled)
+      ? {
+          onKeyDownCapture: (event: KeyboardEvent<HTMLButtonElement>) => {
+            buttonProps.onKeyDownCapture?.(event);
+            if (event.metaKey || event.ctrlKey || event.altKey) event.nativeEvent.preventDefault = () => {};
+          },
+        }
+      : {};
   // A type that is not a button type would submit forms (the browser's default), so it renders "button".
   const type = buttonTypes.includes(typeProp as (typeof buttonTypes)[number]) ? (typeProp as (typeof buttonTypes)[number]) : "button";
   const button = (
@@ -672,6 +684,7 @@ export function Button(props: ButtonProps): JSX.Element {
       data-slot="button"
       {...buttonProps}
       {...holdsPage}
+      {...passChords}
       ref={buttonRef}
       type={type}
       disabled={Boolean(disabled || loading || reason.off)}
@@ -687,14 +700,9 @@ export function Button(props: ButtonProps): JSX.Element {
       aria-busy={loading || buttonProps["aria-busy"]}
       aria-describedby={reason.describedBy}
     >
-      {reason.note ? (
-        <>
-          {content}
-          {reason.note}
-        </>
-      ) : (
-        content
-      )}
+      {/* One shape whether or not the reason is shown, so the label stays mounted as the reason comes and goes. */}
+      {content}
+      {reason.note}
     </NativeButton>
   );
   return reason.wrapped ? <Tooltip content={reason.reason}>{button}</Tooltip> : button;

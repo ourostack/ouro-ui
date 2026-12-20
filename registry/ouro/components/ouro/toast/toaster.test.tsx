@@ -5,7 +5,7 @@ import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { commands, page, server, userEvent } from "vitest/browser";
 import { Toaster, type ToasterProps } from "@/registry/ouro/components/ouro/toast/toaster";
-import { announceUpdated, toast, type ToastOptions } from "@/registry/ouro/lib/ouro/toast";
+import { announceUpdated, toast, TOAST_PENDING_EVENT, type ToastOptions } from "@/registry/ouro/lib/ouro/toast";
 import { rubberband, springAt } from "@/registry/ouro/lib/ouro/spring";
 import { OuroProvider } from "@/registry/ouro/lib/ouro/ouro-provider";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
@@ -310,13 +310,18 @@ describe("Toaster", () => {
     expect(viewport()!.getAttribute("data-edge")).toBe("bottom");
     // A bottom toaster `avoid` lifted past the middle (an inline bottom) stays at the bottom.
     viewport()!.style.bottom = `${window.innerHeight / 2 + 40}px`;
+    const synchronous = vi.spyOn(viewport()!, "getBoundingClientRect");
     window.dispatchEvent(new Event("resize"));
+    expect(synchronous).not.toHaveBeenCalled();
+    synchronous.mockRestore();
+    await new Promise((resolve) => requestAnimationFrame(resolve));
     expect(viewport()!.getAttribute("data-edge")).toBe("bottom");
     viewport()!.style.bottom = "";
     await act(async () => roots.at(-1)!.render(<Toaster className="top-4 bottom-auto" />));
     // A resize reads the edge again: a viewport whose top edge is at the middle counts as the bottom.
     viewport()!.style.top = "50vh";
     window.dispatchEvent(new Event("resize"));
+    await new Promise((resolve) => requestAnimationFrame(resolve));
     expect(viewport()!.getAttribute("data-edge")).toBe("bottom");
   });
 
@@ -1438,6 +1443,41 @@ describe("toast()", () => {
     await render(<Toaster />);
     await act(async () => {});
     expect(toastNamed("Dropped")).toBeUndefined();
+  });
+
+  it("tells the window when a toast waits for a Toaster, so an app can load one, and stops saying so once none waits", async () => {
+    const heard = vi.fn();
+    window.addEventListener(TOAST_PENDING_EVENT, heard);
+    onTestFinished(() => window.removeEventListener(TOAST_PENDING_EVENT, heard));
+    const flag = () => (window as unknown as { __ouroToastPending?: boolean }).__ouroToastPending;
+    expect(flag()).toBeUndefined();
+    toast("Waiting", { duration: 0 });
+    expect(heard).toHaveBeenCalledTimes(1);
+    expect(flag()).toBe(true);
+    toast.dismiss();
+    expect(flag()).toBeUndefined();
+    toast("Waiting again", { duration: 0 });
+    expect(flag()).toBe(true);
+    await render(<Toaster />);
+    expect(flag()).toBeUndefined();
+    toast.dismiss();
+    await act(async () => {});
+    toast("Shown", { duration: 0 });
+    expect(heard).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps saying a toast waits while others still wait, and names its event ouro:toast-pending", async () => {
+    const heard = vi.fn();
+    window.addEventListener("ouro:toast-pending", heard);
+    onTestFinished(() => window.removeEventListener("ouro:toast-pending", heard));
+    const flag = () => (window as unknown as { __ouroToastPending?: boolean }).__ouroToastPending;
+    toast("First", { id: "first", duration: 0 });
+    toast("Second", { id: "second", duration: 0 });
+    expect(heard).toHaveBeenCalledTimes(2);
+    toast.dismiss("first");
+    expect(flag()).toBe(true);
+    toast.dismiss("second");
+    expect(flag()).toBeUndefined();
   });
 
   it("warns when no Toaster mounts", async () => {

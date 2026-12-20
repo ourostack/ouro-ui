@@ -263,7 +263,7 @@ function ExternalIcon(props: SVGProps<SVGSVGElement>): JSX.Element {
 
 function ZoomIcon({ out }: { out: boolean }): JSX.Element {
   return (
-    <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" className="size-ouro-4">
+    <svg aria-hidden="true" data-slot="lightbox-zoom-icon" viewBox="0 0 16 16" fill="none" className="size-ouro-4">
       <circle cx="7" cy="7" r="4.5" stroke="currentColor" strokeWidth="1.5" />
       <path d={out ? "M5 7h4M10.5 10.5L14 14" : "M5 7h4M7 5v4M10.5 10.5L14 14"} stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
     </svg>
@@ -280,7 +280,7 @@ function ChevronIcon({ back }: { back?: boolean }): JSX.Element {
 
 function CloseIcon(): JSX.Element {
   return (
-    <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" className="size-ouro-4">
+    <svg aria-hidden="true" data-slot="lightbox-close-icon" viewBox="0 0 16 16" fill="none" className="size-ouro-4">
       <path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
     </svg>
   );
@@ -534,6 +534,29 @@ function useDoubleTap(onDoubleTap: (x: number, y: number) => void): Pick<HTMLAtt
   return { onPointerDown, onPointerUp };
 }
 
+const hiddenAddresses = new WeakMap<HTMLImageElement, { src: string; sources: Array<[Element, string]> }>();
+
+/**
+ * A thumbnail's ref: while its page is hidden (or it is removed) the picture's address, and its `<picture>` sources', are
+ * taken off, so the browser frees the decoded bitmap at once instead of holding it; shown again, they are put back.
+ */
+function releaseWhenHidden(thumbnail: HTMLImageElement | null): () => void {
+  const image = thumbnail!;
+  const kept = hiddenAddresses.get(image);
+  if (kept !== undefined) {
+    // Stryker disable next-line CallExpression: the next hide sets this picture's entry again before any later show reads it, so a kept entry is never seen; the delete only frees it.
+    hiddenAddresses.delete(image);
+    image.setAttribute("src", kept.src);
+    for (const [source, srcset] of kept.sources) source.setAttribute("srcset", srcset);
+  }
+  return () => {
+    const sources = [...image.parentElement!.querySelectorAll("source[srcset]")].map((source): [Element, string] => [source, source.getAttribute("srcset")!]);
+    hiddenAddresses.set(image, { src: image.getAttribute("src")!, sources });
+    image.removeAttribute("src");
+    for (const [source] of sources) source.removeAttribute("srcset");
+  };
+}
+
 /**
  * One image and its caption. Zoomed, the image is drawn larger in a scroller over the slide, so a
  * finger, a trackpad or the arrow keys move around it, and a swipe there pans instead of turning
@@ -595,23 +618,25 @@ function LightboxFigure({ image, shown, scale, onScale, onMaxScale, zoomLabel, p
 
   return (
     <figure
+      data-slot="lightbox-figure"
       ref={figure}
       data-ouro-lightbox-figure=""
       data-zoomed={zoomed ? "" : undefined}
       className={figureClass}
       {...taps}
     >
-      <img ref={picture} src={image.src} alt={image.alt} decoding="async" fetchPriority={priority} data-ouro-lightbox-image="" className={cn(imageClass, fit && fitImageClass, fit && shown && "[anchor-name:--ouro-lightbox-picture]", zoomed && "invisible")} style={fill} />
+      <img data-slot="lightbox-image" ref={picture} src={image.src} alt={image.alt} decoding="async" fetchPriority={priority} data-ouro-lightbox-image="" className={cn(imageClass, fit && fitImageClass, fit && shown && "[anchor-name:--ouro-lightbox-picture]", zoomed && "invisible")} style={fill} />
       {/* Zoomed, the image covers the caption, so the caption steps aside until it is fitted again. */}
       {(image.title !== undefined || image.caption !== undefined) && (
-        <figcaption className={cn(captionClass, fit && "text-foreground", zoomed && "invisible")}>
-          {image.title !== undefined && <span className="font-medium text-foreground">{image.title}</span>}
+        <figcaption data-slot="lightbox-caption" className={cn(captionClass, fit && "text-foreground", zoomed && "invisible")}>
+          {image.title !== undefined && <span data-slot="lightbox-caption-title" className="font-medium text-foreground">{image.title}</span>}
           {image.caption !== undefined && <span>{image.caption}</span>}
         </figcaption>
       )}
       {zoomed && (
-        <div className={zoomFrameClass}>
+        <div data-slot="lightbox-zoom-frame" className={zoomFrameClass}>
           <div
+            data-slot="lightbox-zoom-view"
             ref={view}
             role="group"
             aria-label={zoomLabel}
@@ -622,6 +647,7 @@ function LightboxFigure({ image, shown, scale, onScale, onMaxScale, zoomLabel, p
             className={zoomViewClass}
           >
             <img
+              data-slot="lightbox-zoomed-image"
               src={image.src}
               alt={image.alt}
               className={zoomedImageClass}
@@ -752,7 +778,7 @@ function LightboxViewer({
   // Stryker disable next-line EqualityOperator: no layout draws an image at exactly minZoom of its fitted size, so > and >= agree.
   const zoomable = (maxima[shown] ?? 1) > minZoom;
   useLayoutEffect(() => {
-    if (fit && !CSS.supports("(anchor-scope: --ouro-lightbox-viewport) and (position-anchor: --ouro-lightbox-viewport) and (top: anchor(--ouro-lightbox-picture top)) and (inset-inline-end: calc(anchor(end) + (anchor-size(width) - anchor-size(--ouro-lightbox-picture width)) / 2 + 12px))")) {
+    if (fit && !CSS.supports?.("(anchor-scope: --ouro-lightbox-viewport) and (position-anchor: --ouro-lightbox-viewport) and (top: anchor(--ouro-lightbox-picture top)) and (inset-inline-end: calc(anchor(end) + (anchor-size(width) - anchor-size(--ouro-lightbox-picture width)) / 2 + 12px))")) {
       return followPictureCorner(header.current!, shown);
     }
   }, [fit, shown]);
@@ -782,7 +808,7 @@ function LightboxViewer({
           startIcon={ExternalIcon}
         >
           {/* Below 640px only the icon shows; the text still names the link. */}
-          <span className="max-sm:sr-only">{originalLabel}</span>
+          <span data-slot="lightbox-original-label" className="max-sm:sr-only">{originalLabel}</span>
         </Button>
       )}
       {zoomable && (
@@ -810,8 +836,8 @@ function LightboxViewer({
   );
   return (
     <>
-      <div ref={header} data-ouro-lightbox-header="" className={fit ? fitHeaderClass : headerClass}>
-        <div className={cn(titleClass, fit && fitQuietTitleClass)}>
+      <div ref={header} data-slot="lightbox-header" data-ouro-lightbox-header="" className={fit ? fitHeaderClass : headerClass}>
+        <div data-slot="lightbox-title" className={cn(titleClass, fit && fitQuietTitleClass)}>
           <DialogTitle>{label}</DialogTitle>
           {/* The viewer's name: the label and the position, which the header shows apart. One image
               has no position worth naming. */}
@@ -832,6 +858,7 @@ function LightboxViewer({
                   aria-label={previousLabel}
                   data-ouro-control="lightbox"
                   data-ouro-part="previous"
+                  data-ouro-scroll-affordance-in-dialog=""
                   disabled={!loop && chosen === 0}
                   onClick={() => pressCarousel(header.current!, "previous")}
                 >
@@ -845,6 +872,7 @@ function LightboxViewer({
                   aria-label={nextLabel}
                   data-ouro-control="lightbox"
                   data-ouro-part="next"
+                  data-ouro-scroll-affordance-in-dialog=""
                   disabled={!loop && chosen === total - 1}
                   onClick={() => pressCarousel(header.current!, "next")}
                 >
@@ -1165,6 +1193,7 @@ export function Lightbox(props: LightboxProps): JSX.Element {
 
   const thumbnail = (image: LightboxImage, position: number, more = 0) => (
     <button
+      data-slot="lightbox-thumbnail"
       ref={(node) => {
         thumbnails.current[position] = node;
       }}
@@ -1201,14 +1230,14 @@ export function Lightbox(props: LightboxProps): JSX.Element {
       }}
     >
       {/* With reduced motion an animated image's thumbnail shows its still frame: chosen by the browser under the device's setting, always under OuroProvider's motion="reduced", never under "full". */}
-      <picture className="contents">
+      <picture data-slot="lightbox-picture" className="contents">
         {image.still !== undefined && motion !== "full" && <source media={motion === "reduced" ? "all" : "(prefers-reduced-motion: reduce)"} srcSet={image.still} />}
-        <img src={image.thumbnail ?? image.src} alt={image.alt} decoding="async" data-ouro-allow={mosaic ? "near-miss" : undefined} data-ouro-allow-why={mosaic ? "A chat mosaic is one picture cut into tiles with a hairline between them, so the tiles sit close by design." : undefined} className={mosaic ? mosaicImageClass : thumbnailImageClass} />
+        <img data-slot="lightbox-thumbnail-image" ref={releaseWhenHidden} src={image.thumbnail ?? image.src} alt={image.alt} decoding="async" data-ouro-allow={mosaic ? "near-miss" : undefined} data-ouro-allow-why={mosaic ? "A chat mosaic is one picture cut into tiles with a hairline between them, so the tiles sit close by design." : undefined} className={mosaic ? mosaicImageClass : thumbnailImageClass} />
       </picture>
       {more > 0 && (
         <>
-          <span aria-hidden="true" data-ouro-lightbox-more="" className={mosaicMoreClass}>{`+${more}`}</span>
-          <span className="sr-only">{`, and ${more} more`}</span>
+          <span aria-hidden="true" data-slot="lightbox-more" data-ouro-lightbox-more="" className={mosaicMoreClass}>{`+${more}`}</span>
+          <span data-slot="lightbox-more-label" className="sr-only">{`, and ${more} more`}</span>
         </>
       )}
     </button>
@@ -1220,10 +1249,10 @@ export function Lightbox(props: LightboxProps): JSX.Element {
     const more = images.length - tiles.length;
     const shape = mosaicLayout(tiles.length, images[0]?.width, images[0]?.height);
     return (
-      <div data-ouro="lightbox" data-layout="mosaic" className={cn(mosaicFrameClass, className)} style={{ "--ouro-lightbox-ratio": shape.ratio } as CSSProperties}>
-        <ul role="list" aria-label={label} className={cn(framed ? mosaicClass : mosaicFramelessClass, shape.grid)} style={{ aspectRatio: shape.ratio }}>
+      <div data-slot="lightbox" data-ouro="lightbox" data-layout="mosaic" className={cn(mosaicFrameClass, className)} style={{ "--ouro-lightbox-ratio": shape.ratio } as CSSProperties}>
+        <ul data-slot="lightbox-mosaic" role="list" aria-label={label} className={cn(framed ? mosaicClass : mosaicFramelessClass, shape.grid)} style={{ aspectRatio: shape.ratio }}>
           {tiles.map((image, position) => (
-            <li key={position} className={mosaicCellClass}>
+            <li key={position} data-slot="lightbox-mosaic-cell" className={mosaicCellClass}>
               {thumbnail(image, position, position === tiles.length - 1 ? more : 0)}
             </li>
           ))}
@@ -1234,10 +1263,10 @@ export function Lightbox(props: LightboxProps): JSX.Element {
   }
 
   return (
-    <div data-ouro="lightbox" className={cn("min-w-0", className)}>
-      <ul role="list" aria-label={label} className={gridClass}>
+    <div data-slot="lightbox" data-ouro="lightbox" className={cn("min-w-0", className)}>
+      <ul data-slot="lightbox-grid" role="list" aria-label={label} className={gridClass}>
         {images.map((image, position) => (
-          <li key={position} className="m-0 p-0">
+          <li key={position} data-slot="lightbox-grid-item" className="m-0 p-0">
             {thumbnail(image, position)}
           </li>
         ))}

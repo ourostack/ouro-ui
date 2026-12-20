@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { URL } from "node:url";
-import { authorIdentity, commentEnv, mergeMainAsAuthor, conflictComment, conflictedPaths, logLine, mergeVerdict, outcome, pickUnmergeable, prRunsUrl, settledUnmergeable } from "./queue-unmergeable.mjs";
+import { authorIdentity, BUILD_WINDOW, commentEnv, mergeMainAsAuthor, conflictComment, conflictedPaths, logLine, mergeVerdict, outcome, pickUnmergeable, prRunsUrl, settledUnmergeable, shouldDequeue } from "./queue-unmergeable.mjs";
 import { scratchDir } from "./scratch.mjs";
 
 test("pickUnmergeable takes the first UNMERGEABLE entry in queue order, and nothing when none is", () => {
@@ -148,4 +148,18 @@ test("prRunsUrl scopes check detection to pull_request workflows, and outcome re
   const source = readFileSync(new URL("./queue-unmergeable.mjs", import.meta.url), "utf8");
   assert.match(source, /prRunsUrl\(repo, head\)/);
   assert.match(source, /outcome\(\{ verdict, updated, mergeable, checks \}\)/);
+});
+
+test("shouldDequeue leaves clean building-window entries alone and still dequeues real main conflicts", () => {
+  assert.equal(BUILD_WINDOW, 3);
+  assert.equal(shouldDequeue({ position: 1, verdict: "clean" }), false);
+  assert.equal(shouldDequeue({ position: 3, verdict: "clean" }), false);
+  assert.equal(shouldDequeue({ position: 3, verdict: "unknown" }), false);
+  assert.equal(shouldDequeue({ position: 2, verdict: "conflict" }), true);
+  assert.equal(shouldDequeue({ position: 3, verdict: "conflict" }), true);
+  assert.equal(shouldDequeue({ position: 4, verdict: "clean" }), true);
+  assert.equal(shouldDequeue({ position: 4, verdict: "conflict" }), true);
+  const source = readFileSync(new URL("./queue-unmergeable.mjs", import.meta.url), "utf8");
+  assert.ok(source.indexOf("shouldDequeue(") < source.indexOf("dequeuePullRequest"), "merge-tree and shouldDequeue run before dequeuing");
+  assert.match(source, /shouldDequeue\(\{ position: second\.position, verdict \}\)/, "position is re-checked after the settle pause");
 });

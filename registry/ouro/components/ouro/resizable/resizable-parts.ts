@@ -2,8 +2,17 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 
-const SLIDE_MS = 240;
-const SLIDE_EASE = "cubic-bezier(0.25, 0.1, 0.25, 1)";
+// A pane sliding in from an edge: the column tokens, and their values for an app whose theme leaves them out.
+const SLIDE: SlideTiming = { duration: "var(--ouro-duration-column)", ease: "var(--ouro-ease-column)" };
+const SLIDE_MS = 200;
+const SLIDE_EASE = "cubic-bezier(0.25, 1, 0.5, 1)";
+// The slides running in a row, with the row's own position and overflow from before the first one, which the last to end puts back.
+const slides = new WeakMap<HTMLElement, { active: Set<(arrived?: boolean) => void>; position: string; overflow: string }>();
+
+/** Ends the panel slides running in a row as if they had run out, before a direct resize. @internal */
+export function finishSlides(row: HTMLElement): void {
+  for (const finish of [...(slides.get(row)?.active ?? [])]) finish();
+}
 
 interface Box {
   left: number;
@@ -23,26 +32,37 @@ export interface SlideTiming {
 }
 
 /** How far a settling panel comes in from, in px; undefined when the app gave a travel that does not read. */
-function travelOf(element: HTMLElement, own: SlideTiming): number | undefined {
-  const px = resolved(element, own.travel)?.match(/^(-?[\d.]+)(?:px)?$/);
+function travelOf(style: () => CSSStyleDeclaration, own: SlideTiming): number | undefined {
+  const px = resolved(style, own.travel)?.match(/^(-?[\d.]+)(?:px)?$/);
   return px ? Number(px[1]) : undefined;
 }
 
 /** A CSS value as written, or the custom property a `var(--name)` reads, taken from the element. */
-function resolved(element: HTMLElement, value: string | undefined): string | undefined {
+function resolved(style: () => CSSStyleDeclaration, value: string | undefined): string | undefined {
   const name = value?.match(/^var\((--[\w-]+)\)$/)?.[1];
-  return (name ? getComputedStyle(element).getPropertyValue(name) : value)?.trim() || undefined;
+  return (name ? style().getPropertyValue(name) : value)?.trim() || undefined;
 }
 
-/** The animation options for one slide: the panel's own timing where it gave one that reads, else the group's own. */
-function timingOf(element: HTMLElement, own: SlideTiming): KeyframeAnimationOptions & { duration: number } {
-  const time = resolved(element, own.duration)?.match(/^([\d.]+)(ms|s)$/);
-  const duration = time ? Number(time[1]) * (time[2] === "s" ? 1000 : 1) : SLIDE_MS;
-  return { duration, easing: resolved(element, own.ease) ?? SLIDE_EASE, fill: "forwards" };
+/** One style read of the element, taken the first time a token needs it and kept for the tokens after it. */
+function styleOf(element: HTMLElement): () => CSSStyleDeclaration {
+  let style: CSSStyleDeclaration | undefined;
+  return () => (style ??= getComputedStyle(element));
+}
+
+/** A CSS time in ms, or undefined when it does not read as one. */
+function msOf(style: () => CSSStyleDeclaration, value: string | undefined): number | undefined {
+  const time = resolved(style, value)?.match(/^([\d.]+)(ms|s)$/);
+  return time ? Number(time[1]) * (time[2] === "s" ? 1000 : 1) : undefined;
+}
+
+/** The animation options for one slide: the panel's own timing where it gave one that reads, else the column tokens. */
+function timingOf(style: () => CSSStyleDeclaration, own: SlideTiming): KeyframeAnimationOptions & { duration: number } {
+  const duration = msOf(style, own.duration) ?? msOf(style, SLIDE.duration) ?? SLIDE_MS;
+  return { duration, easing: resolved(style, own.ease) ?? resolved(style, SLIDE.ease) ?? SLIDE_EASE, fill: "forwards" };
 }
 /** The fade under reduced motion: opacity only, on the fast duration and the ease-out tokens. */
 function reducedFade(element: HTMLElement): KeyframeAnimationOptions {
-  return { ...timingOf(element, { duration: "var(--ouro-duration-fast)", ease: "var(--ouro-ease-out)" }), fill: "none" };
+  return { ...timingOf(styleOf(element), { duration: "var(--ouro-duration-fast)", ease: "var(--ouro-ease-out)" }), fill: "none" };
 }
 // Stryker disable next-line ConditionalExpression: matchMedia exists in every browser the tests run in, so the guard only protects servers and old engines.
 const reduced = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -72,9 +92,11 @@ function slideOthers(row: HTMLElement, lefts: Map<Element, number>, panel: HTMLE
 
 /** Slides the panel between its place and past the row's start, with the others; `out` leaves, otherwise returns. Returns the way to stop it. */
 function slide(element: HTMLElement, row: HTMLElement, box: Box, lefts: Map<Element, number>, out: boolean, own: SlideTiming, done?: () => void, from?: Keyframe, drawn?: (at: Keyframe) => void): () => void {
-  const timing = timingOf(element, own);
-  const travel = travelOf(element, own);
-  const was = { position: row.style.position, overflow: row.style.overflow };
+  const style = styleOf(element);
+  const timing = timingOf(style, own);
+  const travel = travelOf(style, own);
+  const state = slides.get(row) ?? { active: new Set<(arrived?: boolean) => void>(), position: row.style.position, overflow: row.style.overflow };
+  slides.set(row, state);
   if (out) {
     if (getComputedStyle(row).position === "static") row.style.setProperty("position", "relative");
     row.style.overflow = "clip";
@@ -96,24 +118,40 @@ function slide(element: HTMLElement, row: HTMLElement, box: Box, lefts: Map<Elem
   if (held) Object.assign(element.style, frames[0]);
   // Stryker disable next-line ArrayDeclaration,ConditionalExpression,ObjectLiteral,StringLiteral: a handle that is still a sibling of a hiding panel is rare, since the group takes a hidden panel's handle out of the row at once, so a browser test of it never sees one animate; the handle's slide is the same motion as the panel's, and an empty or unnamed one only drops a decoration the slide tests cannot tell from none
   const animations = [...slideOthers(row, lefts, element, out && !toEnd ? { from: row.clientWidth, to: box.left } : null, timing), ...(handle?.getAttribute("data-ouro") === "resizable-handle" ? [handle.animate([{ transform: "none" }, { transform: away }], timing)] : []), element.animate(frames, timing)];
+  let cleared = false;
   const end = () => {
+    cleared = true;
     // Stryker disable next-line ConditionalExpression: a panel that was not held has no inline transform or opacity of its own to clear.
     if (held) element.style.transform = element.style.opacity = "";
     for (const a of animations) a.cancel();
   };
   const live = { on: true };
-  void Promise.allSettled(animations.map((a) => a.finished)).then(() => {
-    // Stryker disable next-line ConditionalExpression,OptionalChaining: the return slide has nothing to finish, and a stale done only sets leaving to false, which the change that stopped the slide has already done.
+  const leave = () => {
+    live.on = false;
+    state.active.delete(finish);
+    if (state.active.size === 0) {
+      row.style.position = state.position;
+      row.style.overflow = state.overflow;
+      slides.delete(row);
+    }
+  };
+  const finish = (arrived = false) => {
     if (!live.on) return;
-    // Arrived: the panel's own style is where it ended, so nothing stays composited for a motion that is over.
+    leave();
     // Stryker disable next-line ConditionalExpression: ending a slide that was not held only cancels animations that have finished, and a finished fade out is on a panel already out of view.
-    if (held) end();
+    if (!arrived || held) end();
     done?.();
+  };
+  state.active.add(finish);
+  void Promise.allSettled(animations.map((a) => a.finished)).then(() => {
+    // Arrived: the panel's own style is where it ended, so nothing stays composited for a motion that is over. A slide that already ended ignores it.
+    finish(true);
   });
   return () => {
-    // Stryker disable next-line BooleanLiteral: same as the stale done above.
-    live.on = false;
-    Object.assign(row.style, was);
+    // A slide that already ended still has its finished animations to clear when its effect goes.
+    if (!live.on) return cleared ? undefined : end();
+    // Stryker disable next-line CallExpression: ending the animations below settles their finished promises, and the arrival handler then calls leave() itself a microtask later, so the row gets its position back either way and no test can see the difference before React's act flushes it.
+    leave();
     // A settling panel stopped mid-move is handed on, so the next move goes back from where it is drawn.
     // Stryker disable next-line OptionalChaining: a settling slide is only ever set up with the way to hand its place on.
     if (travel !== undefined && element.getAnimations().length) drawn?.({ transform: getComputedStyle(element).transform, opacity: getComputedStyle(element).opacity });
@@ -156,6 +194,10 @@ export function useSlide(panel: RefObject<HTMLDivElement | null>, hidden: boolea
   });
   if (seen !== hidden) {
     setSeen(hidden);
+    // Read the row's places once at the change, while the DOM still holds the last render, instead of after every
+    // settled render in a frame (#5187). A change during a slide out keeps the places from before that slide.
+    // eslint-disable-next-line react-hooks/refs -- snapshot pre-commit sibling positions once on a hidden flip without a post-render layout frame
+    if (!leaving) lefts.current = leftsOf(panel.current!.parentElement!);
     setLeaving(hidden && box !== null && !instant && !!panel.current!.getClientRects().length);
   }
   // A fold the layout makes while a hide is sliding out ends the slide, so the group takes the panel at once.
@@ -215,15 +257,10 @@ export function useSlide(panel: RefObject<HTMLDivElement | null>, hidden: boolea
     if (!hidden && (wasHidden.current || from)) return slide(element, row, at, lefts.current, false, timing, undefined, from, keep);
   }, [hidden, leaving, panel, duration, ease, travel, instant, onLeft]);
 
-  // Where everything is after each settled render, read after paint, for the next change to slide from.
+  // Remember the settled hidden state after layout effects run, so the next change knows whether it is returning.
   useEffect(() => {
-    const row = panel.current!.parentElement!;
-    if (leaving) return;
-    wasHidden.current = hidden;
-    requestAnimationFrame(() => {
-      lefts.current = leftsOf(row);
-    });
-  });
+    if (!leaving) wasHidden.current = hidden;
+  }, [hidden, leaving]);
 
   // The slide has ended and the group has laid the others out: a return before the next frame must start from where they are now.
   useLayoutEffect(() => {

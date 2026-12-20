@@ -9,7 +9,8 @@ name: Release auto
 # (screen-reader-revert.yml). If several commits land while a release runs, the release that follows takes the
 # commit whose runs finished last, which is the newest to finish. A failed release starts nothing by
 # itself: the next push's green runs do, once the cause is fixed. It adds no gate and relaxes none.
-# A commit that only points the docs at a release (docs-pin.yml, scripts/pin-only.mjs) starts nothing.
+# A commit that only points the docs at a release (docs-pin.yml, scripts/pin-only.mjs) starts nothing, unless it carries
+# a release that main's moving on superseded (scripts/release-handoff.mjs, #6855).
 on:
   workflow_run:
     workflows: [CI]
@@ -33,7 +34,7 @@ jobs:
       contents: read # read changes/ and the newest release
       issues: write # open or comment on "Release waiting" when a release has waited over an hour (wait_for)
       pull-requests: read # read PR merged_at when measuring a pending commit's wait on main (scripts/release-wait.mjs)
-    timeout-minutes: 10
+    timeout-minutes: 35
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
@@ -45,6 +46,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Guard gh calls against Actions API rate limits (#5189)
+        run: echo "$GITHUB_WORKSPACE/scripts/release-gh" >> "$GITHUB_PATH"
       - name: Release the newest commit whose runs passed
         run: |
           [[ "${AFTER:-0}" =~ ^[0-9]+$ ]] || { echo "::error::after must be a run id."; exit 1; }
@@ -57,9 +60,17 @@ jobs:
           # Fragments stay in changes/ after a release, so a change is new when changes/ at the newest release's tag
           # lacked its line (scripts/changes.mjs). That release's notes hold only its own lines, so counting against
           # them called the release before's lines new again, and released with no new change (#1485).
+          # GitHub's shallow negotiation fails now and then ("error processing shallow info"), so every shallow fetch gets three tries.
+          retry_fetch() {
+            for try in 1 2 3; do
+              git fetch "$@" && return 0
+              [ "$try" -lt 3 ] || return 1
+              sleep "${RETRY_FETCH_SLEEP:-5}"
+            done
+          }
           last=$(gh release view --json tagName --jq .tagName)
-          git cat-file -e "$sha^{commit}" 2>/dev/null || git fetch -q --no-tags --depth=1 origin "$sha"
-          if [ -n "$last" ] && ! git rev-parse -q --verify "refs/tags/$last" >/dev/null; then git fetch -q --no-tags --depth=1 origin "refs/tags/$last:refs/tags/$last"; fi
+          git cat-file -e "$sha^{commit}" 2>/dev/null || retry_fetch -q --no-tags --depth=1 origin "$sha"
+          if [ -n "$last" ] && ! git rev-parse -q --verify "refs/tags/$last" >/dev/null; then retry_fetch -q --no-tags --depth=1 origin "refs/tags/$last:refs/tags/$last"; fi
           # A wait says why, in the notice and the step summary. One that has lasted over an hour (scripts/release-wait.mjs: since
           # the first first-parent commit of main after the newest release's tag that brought a change the release lacks, so a
           # pin-only or CI-only commit does not start the clock) opens or comments on "Release waiting" and fails this run, so
@@ -68,10 +79,9 @@ jobs:
             echo "::notice::$1"
             printf -- '- %s\n' "$1" >> "$GITHUB_STEP_SUMMARY"
             [ -n "$last" ] || return 0
-            # GitHub's shallow negotiation fails now and then ("error processing shallow info"), so each fetch gets three tries.
             # --shallow-exclude walks commits rather than dates, so a merge-queue commit whose CommitDate predates $last^ still fetches cleanly.
-            for try in 1 2 3; do git fetch -q --no-tags --depth=2 origin "refs/tags/$last:refs/tags/$last" && break; [ "$try" -lt 3 ] || exit 1; sleep 5; done
-            for try in 1 2 3; do git fetch -q --no-tags --shallow-exclude="refs/tags/$last" origin main && break; [ "$try" -lt 3 ] || exit 1; sleep 5; done
+            retry_fetch -q --no-tags --depth=2 origin "refs/tags/$last:refs/tags/$last" || exit 1
+            retry_fetch -q --no-tags --shallow-exclude="refs/tags/$last" origin main || exit 1
             age=$(node scripts/release-wait.mjs "$last")
             read -r oldest minutes state <<< "$age" || true
             [ "${state:-}" = over ] || return 0
@@ -85,24 +95,40 @@ jobs:
           fresh=$(node --input-type=module -e 'import { releasedAt } from "./scripts/changes.mjs"; const [now, last] = process.argv.slice(1); const released = new Set(last ? releasedAt(last) : []); console.log(releasedAt(now).filter((line) => !released.has(line)).length);' "$sha" "$last")
           [ "$fresh" -gt 0 ] || { echo "::notice::changes/ lists no change the newest release lacks, so there is nothing to release."; exit 0; }
           # The docs pin (docs-pin.yml) changes what nobody ships: its commit and its parent are read here, the parent fetched when the checkout lacks it.
-          git cat-file -e "$sha^" 2>/dev/null || git fetch -q --depth=2 origin "$sha" || true
+          git cat-file -e "$sha^" 2>/dev/null || retry_fetch -q --depth=2 origin "$sha" || true
           if why=$(node scripts/pin-only.mjs "$sha^" "$sha" 2>&1); then
-            echo "::notice::$sha only points the docs at a release; nothing to release."
-            exit 0
+            # A docs pin starts nothing, unless the newest Release run stopped because main moved past its commit and handed
+            # off (its handoff job): the change it was releasing waited behind it, and the pin carries it, checked as any
+            # other commit (scripts/release-handoff.mjs, #6855). A read that fails stops here.
+            set +e
+            handoff=$(node scripts/release-handoff.mjs "$sha")
+            carries=$?
+            set -e
+            if [ "$carries" -eq 1 ]; then
+              echo "::notice::$sha only points the docs at a release; nothing to release."
+              exit 0
+            fi
+            [ "$carries" -eq 0 ] || { echo "::error::Could not tell whether $sha carries a superseded release: $handoff"; exit 1; }
+            echo "$sha only points the docs at a release, but carries what Release run $handoff was releasing when main moved past it, so it releases with the pin."
+            # That run, and only it, no longer counts as a release in progress: its handoff has passed, and it may still be
+            # finishing its other jobs.
+            [[ "$handoff" =~ ^[0-9]+$ ]] || { echo "::error::scripts/release-handoff.mjs named no run: $handoff"; exit 1; }
+            carried=$handoff
+          else
+            echo "$sha is not only a docs pin, so it releases: $why"
           fi
-          echo "$sha is not only a docs pin, so it releases: $why"
           ci=$(gh run list --workflow ci.yml --commit "$sha" --event push --json status,conclusion --jq '[.[] | select(.status == "completed" and .conclusion != "cancelled")] | length')
           [ "$ci" -gt 0 ] || { wait_for "CI has not finished on $sha yet; its end starts this again."; exit 0; }
           # The workflow files Release pushes with the release commit must already be main's tip's: GitHub refuses a push by
           # the workflow's token that adds or changes workflow content no branch holds (ourostack/ouro-ui#1951). A commit
           # whose workflows main has moved past waits for a newer commit, which its own runs' end starts.
-          git fetch -q --no-tags --depth=1 origin main
+          retry_fetch -q --no-tags --depth=1 origin main
           if [ "$(git rev-parse -q --verify "$sha:.github/workflows" || echo none)" != "$(git rev-parse -q --verify "FETCH_HEAD:.github/workflows" || echo none)" ]; then
             wait_for "main's .github/workflows changed after $sha, so the release waits for a commit that carries them; that commit's runs ending starts this again (#1951)."
             exit 0
           fi
           for status in queued in_progress; do
-            running=$(gh run list --workflow release.yml --status "$status" --json databaseId --jq "[.[] | select(.databaseId != ${AFTER:-0})] | length")
+            running=$(gh run list --workflow release.yml --status "$status" --json databaseId --jq "[.[] | select(.databaseId != ${AFTER:-0} and .databaseId != ${carried:-0})] | length")
             [ "$running" -eq 0 ] || { wait_for "Release is $status; the release that follows starts this again."; exit 0; }
           done
           latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)

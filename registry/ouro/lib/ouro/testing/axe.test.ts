@@ -1,7 +1,7 @@
 import axe from "axe-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
-import { audit, axeExclude, describeFindings, measureTextContrast } from "@/registry/ouro/lib/ouro/testing/axe";
+import { audit, axeExclude, describeFindings, keptPassMiss, measureTextContrast } from "@/registry/ouro/lib/ouro/testing/axe";
 
 // The gate fails closed: these pages are each wrong in a way axe alone reports at a low impact or
 // cannot decide, and the gate must fail every one of them, and pass the same page done right.
@@ -551,7 +551,7 @@ describe("audit", () => {
   });
 
   it("ends its Tab walk when focus has been all the way around, not after a press for every focusable element", async () => {
-    behindModal(Array.from({ length: 30 }, (_, i) => `<button type="button">Item ${i}</button>`).join(""));
+    behindModal(`<button type="button">Save</button>${Array.from({ length: 30 }, (_, i) => `<button type="button" tabindex="-1">Item ${i}</button>`).join("")}`);
     let landed = 0;
     const count = () => landed++;
     document.addEventListener("focusin", count);
@@ -560,8 +560,8 @@ describe("audit", () => {
     } finally {
       document.removeEventListener("focusin", count);
     }
-    expect(landed).toBeGreaterThan(30);
-    expect(landed).toBeLessThan(40);
+    expect(landed).toBeGreaterThanOrEqual(2);
+    expect(landed).toBeLessThan(10);
   });
 
   it("puts back a field's caret and selected text, which Tab into a field selects whole, and the page's selection", async () => {
@@ -905,7 +905,44 @@ describe("audit", () => {
       mountPage(hiddenInList(""));
       expect(await keepingScan()).toEqual([]);
       document.querySelector<HTMLElement>("#below")!.style.backgroundColor = "#eee";
-      expect(await shotsDuring(async () => expect(await keepingScan()).toEqual([]))).toBe(0);
+      const kept = document.querySelector("#kept")!;
+      expect(await shotsDuring(async () => expect(await keepingScan()).toEqual([])), keptPassMiss(kept)).toBe(0);
+      expect(keptPassMiss(kept)).toBeUndefined();
+    });
+
+    it("holds when a web font is still loading as the first scan starts, waiting for it before snapshotting", async () => {
+      mountPage(`<p id="kept" style="${onGradient}">Measured once</p>`);
+      const fakeFace = { status: "loading" };
+      const realFonts = document.fonts;
+      const faces = [...realFonts, fakeFace];
+      const proxyFonts = {
+        get ready() {
+          return new Promise<FontFaceSet>((resolve) =>
+            requestAnimationFrame(() => {
+              fakeFace.status = "loaded";
+              resolve(realFonts);
+            }),
+          );
+        },
+        [Symbol.iterator]: () => faces[Symbol.iterator](),
+      };
+      const fontsSpy = vi.spyOn(document, "fonts", "get").mockReturnValue(proxyFonts as unknown as FontFaceSet);
+      // If audit did not await document.fonts.ready before snapshotting, the pending font finishes loading during the
+      // screenshot so keepPasses sees the loaded-font count change and drops the kept pass.
+      const take = page.screenshot.bind(page);
+      const shotSpy = vi.spyOn(page, "screenshot").mockImplementation((options) => {
+        fakeFace.status = "loaded";
+        return take(options);
+      });
+      try {
+        expect(await keepingScan()).toEqual([]);
+        shotSpy.mockRestore();
+        const kept = document.querySelector("#kept")!;
+        expect(await shotsDuring(async () => expect(await keepingScan()).toEqual([])), keptPassMiss(kept)).toBe(0);
+      } finally {
+        shotSpy.mockRestore();
+        fontsSpy.mockRestore();
+      }
     });
 
     it("is measured again once what changes lies behind the text in the list that hides them both, as scrolling the list to the text shows them together", async () => {
@@ -962,6 +999,63 @@ describe("audit", () => {
       expect(await keepingScan()).toEqual([]);
       document.querySelector<HTMLElement>("#beside")!.style.boxShadow = "0 40px 0 60px #222";
       expect((await keepingScan()).map((finding) => `${finding.undecided ? "undecided " : ""}${finding.rule} ${finding.target}`)).toEqual(["undecided color-contrast #kept"]);
+    });
+
+    it("keeps a pass when a nearby element's downward or inset box-shadow stays clear of the text, and re-measures when an upward shadow reaches it", async () => {
+      mountPage(
+        `<div style="position:relative"><p id="kept" style="${onGradient};padding:0">Measured once</p>` +
+          '<div id="below" aria-hidden="true" style="margin-top:4px;height:32px;background:#fff"></div></div>',
+      );
+      expect(await keepingScan()).toEqual([]);
+      // Two downward layers (real upward reach 2px < 4px gap) plus an inset layer: naive summing would exceed 4px.
+      document.querySelector<HTMLElement>("#below")!.style.boxShadow = "0 1px 3px 0 rgba(0,0,0,0.1), 0 1px 2px -1px rgba(0,0,0,0.1), inset 0 0 20px 20px rgba(0,0,0,0.2)";
+      expect(await shotsDuring(async () => expect(await keepingScan()).toEqual([]))).toBe(0);
+      // An upward shadow crossing into #kept's text glyphs triggers a fresh measurement and fails contrast.
+      document.querySelector<HTMLElement>("#below")!.style.boxShadow = "0 -12px 0 0 #222";
+      expect((await keepingScan()).map((finding) => `${finding.undecided ? "undecided " : ""}${finding.rule} ${finding.target}`)).toEqual(["undecided color-contrast #kept"]);
+    });
+
+    it("keeps passes when a scroller's scrollend listener restores a thumb after keepingScroll", async () => {
+      mountPage(
+        '<div style="position:relative">' +
+          '<div id="list" tabindex="0" role="region" aria-label="List" style="height:120px;overflow:auto;background:#fff">' +
+          '<div style="height:200px"></div>' +
+          `<div style="padding:0 16px"><p id="kept" style="${onGradient}">Scrolled into view</p></div>` +
+          '<div style="height:200px"></div></div>' +
+          '<span id="thumb" aria-hidden="true" style="position:absolute;left:0;top:16px;width:4px;height:40px;background:#222"></span></div>',
+      );
+      const list = document.querySelector<HTMLElement>("#list")!;
+      const thumb = document.querySelector<HTMLElement>("#thumb")!;
+      list.scrollTop = 260;
+      const baseTop = 16;
+      const onScroll = () => {
+        thumb.style.translate = `0 ${Math.round((list.scrollTop - 260) / 4)}px`;
+      };
+      const onEnd = () => {
+        thumb.style.top = `${baseTop + Math.round((list.scrollTop - 260) / 4)}px`;
+        thumb.style.translate = "";
+      };
+      list.addEventListener("scroll", onScroll);
+      list.addEventListener("scrollend", onEnd);
+      try {
+        expect(await keepingScan()).toEqual([]);
+        expect(await shotsDuring(async () => expect(await keepingScan()).toEqual([]))).toBe(0);
+      } finally {
+        list.removeEventListener("scroll", onScroll);
+        list.removeEventListener("scrollend", onEnd);
+      }
+    });
+
+    it("batches overflow-hidden clamped text with neighbouring visible items without extra part screenshots", async () => {
+      mountPage(
+        '<div id="list" tabindex="0" role="region" aria-label="List" style="height:180px;overflow:auto;background:#fff">' +
+          '<div style="height:260px"></div>' +
+          `<p id="neighbor" style="margin:0;${onGradient}">6 PM</p>` +
+          `<div style="width:48px;height:28px;overflow:hidden"><span id="clamped" style="display:block;font-size:12px;line-height:14px;${onGradient}">Call with the Sydney office tomorrow evening</span></div>` +
+          '<div style="height:200px"></div></div>',
+      );
+      // Both #neighbor and #clamped's visible lines sit in the same scroll frame and share one screenshot (no extra batch or measureParts shot for clipped lines).
+      expect(await shotsDuring(async () => expect(await keepingScan()).toEqual([]))).toBe(1);
     });
 
     it("is measured again once a pseudo-element, which paints past its element's box, appears over the text", async () => {

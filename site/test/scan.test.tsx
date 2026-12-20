@@ -1,5 +1,6 @@
 import axe from "axe-core";
 import { afterEach, beforeAll, expect, it, vi } from "vitest";
+import { page } from "vitest/browser";
 import { cleanupPage, renderPage, scan } from "./render";
 
 // A page scan must not start while the page still changes: on a phone the Navbar builds its menu's
@@ -32,4 +33,26 @@ it("starts axe only once the phone menu's sheet is built, so no heading arrives 
   await scan();
   expect(sheetAtScan.length).toBeGreaterThan(0);
   expect(sheetAtScan).not.toContain(false);
+}, 30_000);
+
+it("keeps each page's Tailwind stylesheet isolated so a docs render cannot override voyage responsive utilities", async () => {
+  const previous = { width: window.innerWidth, height: window.innerHeight };
+  await page.viewport(1280, 800);
+  try {
+    await renderPage("/docs/updating/");
+    await renderPage("/nautilus/");
+    const enabled = [...document.querySelectorAll<HTMLStyleElement>("style[data-vite-dev-id]")]
+      .filter((style) => !style.sheet?.disabled)
+      .map((style) => style.getAttribute("data-vite-dev-id") ?? "");
+    expect(enabled.some((id) => /\/site\/src\/voyage\/voyage-tailwind\.css(?:$|\?)/.test(id))).toBe(true);
+    expect(enabled.some((id) => /\/site\/src\/docs\/full\.css(?:$|\?)/.test(id))).toBe(false);
+    expect(enabled.some((id) => /\/site\/src\/styles\.css(?:$|\?)/.test(id))).toBe(false);
+    const figure = document.querySelector<HTMLElement>("figure");
+    expect(figure).not.toBeNull();
+    // On /nautilus/ at 1280px, lg:grid-cols-12 puts the chapters in an 8-column (~792px) track;
+    // when docs/full.css leaks over voyage-tailwind.css, grid-cols-[minmax(0,1fr)] widens it past 1100px.
+    expect(figure!.getBoundingClientRect().width).toBeLessThan(900);
+  } finally {
+    await page.viewport(previous.width, previous.height);
+  }
 }, 30_000);

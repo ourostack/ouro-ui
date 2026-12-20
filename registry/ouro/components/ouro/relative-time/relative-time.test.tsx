@@ -219,24 +219,40 @@ describe("RelativeTime", () => {
   });
 });
 
+const countingIntl = (name: "DateTimeFormat" | "RelativeTimeFormat") => {
+  const real = Intl[name] as unknown as new (...args: unknown[]) => object;
+  const counter = { calls: 0 };
+  Object.defineProperty(Intl, name, {
+    configurable: true,
+    writable: true,
+    value: new Proxy(real, {
+      construct(target, args) {
+        counter.calls++;
+        return Reflect.construct(target, args);
+      },
+    }),
+  });
+  return { counter, restore: () => Object.defineProperty(Intl, name, { configurable: true, writable: true, value: real }) };
+};
+
 describe("relative formatters", () => {
   it("are built once for a locale and options, however many times are written", () => {
-    const dates = vi.spyOn(Intl, "DateTimeFormat");
-    const relatives = vi.spyOn(Intl, "RelativeTimeFormat");
+    const { counter: dates, restore: restoreDates } = countingIntl("DateTimeFormat");
+    const { counter: relatives, restore: restoreRelatives } = countingIntl("RelativeTimeFormat");
     try {
       relative(new Date(0), 60_000, "en-x-rt", "auto");
       calendarRelative("2026-06-01", Date.UTC(2026, 5, 1), "en-x-rt", "auto", "UTC");
-      const built = [dates.mock.calls.length, relatives.mock.calls.length];
+      const built = [dates.calls, relatives.calls];
       expect(built[0]).toBeGreaterThan(0);
       expect(built[1]).toBeGreaterThan(0);
       for (let at = 0; at < 3; at++) {
         relative(new Date(at), 60_000, "en-x-rt", "auto");
         calendarRelative("2026-06-02", Date.UTC(2026, 5, 1), "en-x-rt", "auto", "UTC");
       }
-      expect([dates.mock.calls.length, relatives.mock.calls.length]).toEqual(built);
+      expect([dates.calls, relatives.calls]).toEqual(built);
     } finally {
-      dates.mockRestore();
-      relatives.mockRestore();
+      restoreDates();
+      restoreRelatives();
     }
   });
 });

@@ -206,8 +206,21 @@ export function stepBlock(block, name) {
 /** Whether a step runs tests: Vitest or Playwright, directly or through the impact plan, or the install test. */
 const runsTests = (step) => /\bvitest\b|\bplaywright\b|scripts\/install-test\.sh/.test(step.replace(/^ {6}(?:- | {2})name: .*$/m, ""));
 
+/** Read the shared install job fields from the run's own workflow, even when the failed step is in an alias. */
+export function expandInstallAliases(workflow) {
+  const anchors = new Map();
+  return workflow
+    .replace(/^ {4}(container|env|steps): &(install-[\w-]+)\n((?: {6}.*\n)+)/gm, (_, key, name, body) => {
+      anchors.set(name, body);
+      return `    ${key}:\n${body}`;
+    })
+    .replace(/^ {4}(container|env|steps): \*(install-[\w-]+)\n/gm, (line, key, name) =>
+      anchors.has(name) ? `    ${key}:\n${anchors.get(name)}` : line,
+    );
+}
+
 /** A job's block in a workflow's text. */
-const jobBlock = (workflow, id) => workflow.split("\njobs:\n")[1]?.split(/\n(?= {2}[\w-]+:\n)/).find((candidate) => candidate.startsWith(`  ${id}:`));
+const jobBlock = (workflow, id) => expandInstallAliases(workflow).split("\njobs:\n")[1]?.split(/\n(?= {2}[\w-]+:\n)/).find((candidate) => candidate.startsWith(`  ${id}:`));
 
 /**
  * Whether a job failed because the runner could not pull its container image from the registry (a
@@ -216,6 +229,49 @@ const jobBlock = (workflow, id) => workflow.split("\njobs:\n")[1]?.split(/\n(?= 
  */
 export function failedPull(job) {
   return job.conclusion === "failure" && job.failedSteps.length === 1 && job.failedSteps[0] === "Initialize containers" && /Docker pull failed with exit code/.test(job.log ?? "");
+}
+
+/** GitHub Actions runner error line emitted when a hosted runner is evicted or loses server communication (#6131). */
+export const RUNNER_SHUTDOWN_LOG = /##\[error\](?:The runner has received a shutdown signal\.|The runner has lost communication with the server\.)/;
+
+/**
+ * Whether a job aborted because GitHub's hosted runner received a shutdown signal or lost
+ * communication with the server, with no failed step and no failed or hung test in its log: a
+ * single rerun of the evicted job tests what the first attempt never got to finish (#6131).
+ */
+export function runnerShutdown(job) {
+  if (job.conclusion !== "failure" || job.failedSteps.length !== 0) return false;
+  const log = job.log ?? "";
+  if (!RUNNER_SHUTDOWN_LOG.test(log)) return false;
+  const found = failedTests(log);
+  return found.failed === 0 && found.tests.length === 0 && found.unexplained.length === 0 && hungTests(log) === undefined;
+}
+
+/** The text of a job's step with this `id:` in a workflow's job block. */
+function stepById(block, id) {
+  const steps = block.split(/\n(?= {6}- )/).filter((step) => /^ {6}- /.test(step));
+  return steps.find((step) => new RegExp(`^ {6}(?:- | {2})id: ${escape(id)}$`, "m").test(step)) ?? "";
+}
+
+/**
+ * Upstream job ids that a failed gate step directly reads (`needs.<id>.result`), or reads through
+ * a `continue-on-error: true` step (`steps.<stepId>.outcome`, such as ci's "Every part passed, or
+ * was forgiven as quarantined" reading `steps.parts.outcome`).
+ */
+function gateStepNeeds(block, stepName, needs) {
+  const text = stepBlock(block, stepName);
+  const direct = needs.filter((need) => text.includes(`needs.${need}.result`));
+  if (direct.length > 0) return direct;
+  const seen = new Set();
+  const found = new Set();
+  for (const [, stepId] of text.matchAll(/\bsteps\.([\w-]+)\.outcome\b/g)) {
+    if (seen.has(stepId)) continue;
+    seen.add(stepId);
+    const ref = stepById(block, stepId);
+    if (!/^ {6}(?:- | {2})continue-on-error:\s*true$/m.test(ref)) continue;
+    for (const need of needs) if (ref.includes(`needs.${need}.result`)) found.add(need);
+  }
+  return [...found];
 }
 
 /**
@@ -235,6 +291,7 @@ function makeExplainer(entries, { pullRetry = false } = {}) {
   const problems = [];
   const retried = [];
   const pulls = [];
+  const shutdowns = [];
   const explained = new Map();
   const explain = (run, job, graph, seen = new Set()) => {
     const key = `${run.id}/${job.id}`;
@@ -266,6 +323,10 @@ function makeExplainer(entries, { pullRetry = false } = {}) {
       // The runner could not pull the job's container image: no step of the job ran, so a rerun of it tests exactly what the first attempt would have.
       ok = true;
       pulls.push({ run: run.id, job: job.name, url: job.url });
+    } else if (pullRetry && runnerShutdown(job)) {
+      // GitHub's runner received a shutdown signal with no failed step or failed test: a single rerun tests what the evicted attempt never finished (#6131).
+      ok = true;
+      shutdowns.push({ run: run.id, job: job.name, url: job.url });
     } else if (found.tests.length > 0) {
       const block = node ? jobBlock(run.workflow, node.id) : undefined;
       const step = block && job.failedSteps.length === 1 ? stepBlock(block, job.failedSteps[0]) : "";
@@ -300,11 +361,11 @@ function makeExplainer(entries, { pullRetry = false } = {}) {
         for (const test of hung) retried.push({ entry: whole(test), test, run: run.id, job: job.name, url: job.url });
       }
     } else {
-      // A gate: each failed step reads the result of a job it needs, and every failed instance of
-      // that job is explained.
+      // A gate: each failed step reads the result of a job it needs (directly or through a
+      // continue-on-error step), and every failed instance of that job is explained.
       const block = node ? jobBlock(run.workflow, node.id) : undefined;
       const upstream = node && block && job.failedSteps.length > 0
-        ? job.failedSteps.map((step) => node.needs.filter((need) => stepBlock(block, step).includes(`needs.${need}.result`)))
+        ? job.failedSteps.map((step) => gateStepNeeds(block, step, node.needs))
         : [];
       if (upstream.length === 0 || upstream.some((needs) => needs.length === 0)) {
         problems.push(`${job.name} (run ${run.id}) failed without a test failure in its log`);
@@ -315,7 +376,7 @@ function makeExplainer(entries, { pullRetry = false } = {}) {
     explained.set(key, ok);
     return ok;
   };
-  return { explain, problems, retried, pulls };
+  return { explain, problems, retried, pulls, shutdowns };
 }
 
 /**
@@ -332,14 +393,14 @@ export function retryPlan({ runs, contexts, entries }) {
   const conclusions = (context) => runs.flatMap((run) => run.jobs.filter((job) => job.name === context).map((job) => job.conclusion));
   const failing = contexts.filter((context) => conclusions(context).length > 0 && !passes(context, conclusions(context)));
   if (failing.length === 0) return { retry: false, problems: ["no check failed"], retried: [] };
-  const { explain, problems, retried, pulls } = makeExplainer(entries, { pullRetry: true });
+  const { explain, problems, retried, pulls, shutdowns } = makeExplainer(entries, { pullRetry: true });
   for (const context of failing) {
     for (const run of runs) for (const job of run.jobs) if (job.name === context && job.conclusion !== "success") explain(run, job, jobGraph(run.workflow));
   }
   for (const run of runs) {
-    if (run.attempt > 1 && (retried.some((entry) => entry.run === run.id) || pulls.some((pull) => pull.run === run.id))) problems.push(`run ${run.id} is already on attempt ${run.attempt}: a quarantined test is retried only once (a failed image pull too)`);
+    if (run.attempt > 1 && (retried.some((entry) => entry.run === run.id) || pulls.some((pull) => pull.run === run.id) || shutdowns.some((shutdown) => shutdown.run === run.id))) problems.push(`run ${run.id} is already on attempt ${run.attempt}: a quarantined test is retried only once (a failed image pull or runner shutdown too)`);
   }
-  return { retry: problems.length === 0 && retried.length + pulls.length > 0, problems, retried, pulls };
+  return { retry: problems.length === 0 && retried.length + pulls.length + shutdowns.length > 0, problems, retried, pulls, shutdowns };
 }
 
 /**
@@ -398,21 +459,34 @@ function gh(args, { allowFail = false } = {}) {
   return result.status === 0 ? result.stdout : undefined;
 }
 
+function ghWithError(args) {
+  const result = spawnSync("gh", args, { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
+  if (result.status === 0) return { text: result.stdout };
+  const detail = (result.stderr || result.error?.message || `exit ${result.status}`).trim().split("\n")[0];
+  return { text: undefined, error: detail };
+}
+
 /**
  * A failed job's log. The log of a job that just ended can be unreadable for a moment (the stream is
  * cancelled, or it comes back empty or cut short before its test failures), and an empty log reads as "failed without a test failure", which
- * the judge never forgives. So an unreadable log is read again, each try logged, and still unreadable
- * after the last one is said so, never taken for a log with nothing in it.
+ * the judge never forgives. So an unreadable log is read again, each try logged (with gh's stderr when
+ * the call failed), and still unreadable after the last one is said so, never taken for a log with nothing in it.
  */
 export async function readJobLog(job, read, { tries = 5, delayMs = 10_000, log = console.log, sleep = wait } = {}) {
+  let lastError = "";
   for (let attempt = 1; attempt <= tries; attempt++) {
-    const text = read(job);
+    const raw = read(job);
+    const text = typeof raw === "object" && raw !== null ? raw.text : raw;
+    const error = typeof raw === "object" && raw !== null ? raw.error : undefined;
+    if (error) lastError = error;
     const seen = failedTests(text ?? "");
-    if (text?.trim() && (!/^browser \(/.test(job.name) || seen.tests.length + seen.unexplained.length > 0)) return text;
-    log(`::notice::The log of ${job.name} (job ${job.id}) was unreadable on try ${attempt} of ${tries}.`);
+    if (text?.trim() && (!/^browser \(/.test(job.name) || seen.tests.length + seen.unexplained.length > 0 || RUNNER_SHUTDOWN_LOG.test(text))) return text;
+    const why = error ? ` (${error})` : "";
+    log(`::notice::The log of ${job.name} (job ${job.id}) was unreadable on try ${attempt} of ${tries}${why}.`);
     if (attempt < tries) await sleep(delayMs);
   }
-  log(`::warning::The log of ${job.name} (job ${job.id}) stayed unreadable, so its failures cannot be judged.`);
+  const why = lastError ? ` (${lastError})` : "";
+  log(`::warning::The log of ${job.name} (job ${job.id}) stayed unreadable${why}, so its failures cannot be judged.`);
   return "";
 }
 
@@ -426,7 +500,7 @@ async function buildRun(repo, id) {
   for (const job of jobs) {
     // From the jobs API, not `gh run view --log`: that refuses while the run is still going, which
     // is always so for `judge`, called from inside the run it judges, and would leave the log empty.
-    if (job.conclusion === "failure") job.log = await readJobLog(job, () => gh(["api", `repos/${repo}/actions/jobs/${job.id}/logs`], { allowFail: true }));
+    if (job.conclusion === "failure") job.log = await readJobLog(job, () => ghWithError(["api", `repos/${repo}/actions/jobs/${job.id}/logs`]));
   }
   return { id, attempt: Number(attempt), workflow: readFileSync(join(root, path), "utf8"), jobs };
 }
@@ -476,14 +550,16 @@ async function retry(args, { dryRun = false } = {}) {
   }
   if (dryRun) {
     for (const retried of plan.retried) console.log(`Would record: ${record(retried)}`);
+    for (const shutdown of plan.shutdowns) console.log(`Would retry runner shutdown: ${shutdown.job} (${shutdown.url}).`);
     return 0;
   }
   const by = process.env["GITHUB_RUN_ID"] ? `${process.env["GITHUB_SERVER_URL"]}/${repo}/actions/runs/${process.env["GITHUB_RUN_ID"]}` : undefined;
   const summary = process.env["GITHUB_STEP_SUMMARY"];
-  for (const id of new Set([...plan.retried, ...plan.pulls].map((retried) => retried.run))) {
+  for (const id of new Set([...plan.retried, ...plan.pulls, ...plan.shutdowns].map((retried) => retried.run))) {
     const before = runs.find((run) => run.id === id).attempt;
     const ofRun = plan.retried.filter((retried) => retried.run === id);
     const pullsOfRun = plan.pulls.filter((pull) => pull.run === id);
+    const shutdownsOfRun = plan.shutdowns.filter((shutdown) => shutdown.run === id);
     // Recorded as retried only once GitHub has accepted the rerun.
     if (gh(["run", "rerun", id, "--repo", repo, "--failed"], { allowFail: true }) === undefined) {
       for (const retried of ofRun) {
@@ -492,11 +568,17 @@ async function retry(args, { dryRun = false } = {}) {
         if (summary) appendFileSync(summary, `- ${line}\n`);
       }
       for (const pull of pullsOfRun) console.log(`::error title=Image pull not retried::Retry requested but the rerun failed: ${pull.job} could not pull its image (${pull.url}).`);
+      for (const shutdown of shutdownsOfRun) console.log(`::error title=Runner shutdown not retried::Retry requested but the rerun failed: ${shutdown.job} received a runner shutdown signal (${shutdown.url}).`);
       return 1;
     }
     for (const pull of pullsOfRun) {
       const line = `Retried once, as its container image could not be pulled: ${pull.job} (${pull.url}).${by ? ` By ${by}.` : ""}`;
       console.log(`::warning title=Image pull retried::${line}`);
+      if (summary) appendFileSync(summary, `- ${line}\n`);
+    }
+    for (const shutdown of shutdownsOfRun) {
+      const line = `Retried once, as GitHub's runner received a shutdown signal: ${shutdown.job} (${shutdown.url}).${by ? ` By ${by}.` : ""}`;
+      console.log(`::warning title=Runner shutdown retried::${line}`);
       if (summary) appendFileSync(summary, `- ${line}\n`);
     }
     for (const retried of ofRun) {
@@ -531,6 +613,11 @@ async function judge(id, ids) {
   const problems = entryProblems(entries);
   if (problems.length > 0) {
     console.log(`::error::.github/quarantine.json: ${problems.join("; ")}`);
+    return 1;
+  }
+  for (const entry of entries) if (isExpired(entry)) console.log(expiredWarning(entry));
+  if (!entries.some((entry) => !isExpired(entry))) {
+    console.log("Not forgiven: .github/quarantine.json has no live unexpired entry.");
     return 1;
   }
   const run = await buildRun(repo, id);

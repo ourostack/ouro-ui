@@ -321,6 +321,27 @@ export function installShare(files, specs, shard, vitest = readTimings("vitest")
   return { files: keys.filter((key) => !isSpec.has(key)), specs: keys.filter((key) => isSpec.has(key)) };
 }
 
+/** Splits optional `--files ... --specs ...` arguments for a reduced install shard, or returns null for a full run. */
+export function parseInstallFilters(args) {
+  if (args.length === 0) return null;
+  const files = [];
+  const specs = [];
+  let mode = null;
+  for (const arg of args) {
+    if (arg === "--files") {
+      mode = "files";
+      continue;
+    }
+    if (arg === "--specs") {
+      mode = "specs";
+      continue;
+    }
+    if (mode === "files") files.push(arg.startsWith("src/") ? arg : `src/${arg}`);
+    else if (mode === "specs") specs.push(arg);
+  }
+  return { files, specs };
+}
+
 const sortedObject = (object) => Object.fromEntries(Object.entries(object).sort(([a], [b]) => (a < b ? -1 : 1)));
 
 /** Script tests that run as their own CI jobs, in pieces (scripts/check-node-coverage.mjs), so no scripts-browser shard runs them. */
@@ -349,12 +370,13 @@ function main([command, ...args]) {
     console.log(shardKeys(sweepFiles(), parseShard(args[0]), readTimings("e2e")).join("\n"));
     return 0;
   }
-  if (command === "install-e2e") {
-    console.log(installShare(installFiles(args[1] ?? "."), installSpecs(args[1] ?? "."), parseShard(args[0])).specs.join("\n"));
-    return 0;
-  }
-  if (command === "install") {
-    console.log(installShare(installFiles(args[1] ?? "."), installSpecs(args[1] ?? "."), parseShard(args[0])).files.join("\n"));
+  if (command === "install-e2e" || command === "install") {
+    const app = args[1] ?? ".";
+    const filters = parseInstallFilters(args.slice(2));
+    const files = filters ? (filters.files.length > 0 ? filesWithin(installFiles(app), filters.files) : []) : installFiles(app);
+    const specs = filters ? (filters.specs.length > 0 ? filesWithin(installSpecs(app), filters.specs) : []) : installSpecs(app);
+    const share = installShare(files, specs, parseShard(args[0]));
+    console.log((command === "install" ? share.files : share.specs).join("\n"));
     return 0;
   }
   if (command === "plan") {

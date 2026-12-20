@@ -19,7 +19,7 @@ import {
   SheetTrigger,
   SheetViewport,
 } from "@/registry/ouro/components/ouro/sheet/sheet-parts";
-import { guardSheetFocusListeners, registerSheetProperties } from "@/registry/ouro/components/ouro/sheet/sheet-styles";
+import { guardCompositeTouchEnd, guardSheetFocusListeners, registerSheetProperties, releaseCompositeTouchEnd } from "@/registry/ouro/components/ouro/sheet/sheet-styles";
 import { Sheet, SheetFrame, type SheetProps, type SheetSnapPoint } from "@/registry/ouro/components/ouro/sheet/sheet";
 import { springAt, STIFFEST_RESPONSE } from "@/registry/ouro/lib/ouro/spring";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
@@ -282,21 +282,24 @@ function fingerOn(sheet: HTMLElement, pointerType: "touch" | "mouse" = "touch") 
     target.dispatchEvent(new TouchEvent({ down: "touchstart", move: "touchmove", up: "touchend" }[type], { ...point, touches: held, targetTouches: held, changedTouches: [touch] }));
   };
   return {
-    /** Presses, then moves `dy` px down in `steps` moves, a frame apart. */
+    /** Presses, then moves `dy` px down in `steps` moves, a frame apart, ending on the final move so an immediate lift stays inside the 100 ms velocity window (#6528). */
     async drag(dy: number, steps: number) {
       fire("down");
-      await nextFrame();
+      if (steps === 0) {
+        await nextFrame();
+        return;
+      }
       for (let step = 1; step <= steps; step++) {
+        await nextFrame();
         at = (dy * step) / steps;
         fire("move");
-        await nextFrame();
       }
     },
-    /** Moves to `dy` px below where it pressed, and waits a frame. */
+    /** Waits a frame, then moves to `dy` px below where it pressed so an immediate lift stays inside the 100 ms velocity window. */
     async to(dy: number) {
+      await nextFrame();
       at = dy;
       fire("move");
-      await nextFrame();
     },
     up: () => fire("up"),
     /** The finger's speed (px/ms) over its last 100 ms of moving, from the events' own times, as the sheet reads it at the lift. */
@@ -972,10 +975,15 @@ describe("dragging (Chromium)", () => {
     const sheet = await openUncontrolled();
     await dragSheet(sheet.offsetHeight * 0.1, { durationMs: 400, steps: 8 });
     await commands.pointerPress({ selector: "[data-ouro-sheet-content]", action: "down" });
-    const caught = sheet.getBoundingClientRect().top;
-    for (let frame = 0; frame < 3; frame++) await new Promise((done) => requestAnimationFrame(done));
-    expect(sheet.getBoundingClientRect().top).toBe(caught);
-    await commands.pointerPress({ action: "up" });
+    try {
+      // animation.pause() stays pending until the compositor commits the pause; read caught once every animation is ready.
+      await Promise.all(sheet.getAnimations().map((animation) => animation.ready));
+      const caught = sheet.getBoundingClientRect().top;
+      for (let frame = 0; frame < 3; frame++) await new Promise((done) => requestAnimationFrame(done));
+      expect(sheet.getBoundingClientRect().top).toBe(caught);
+    } finally {
+      await commands.pointerPress({ action: "up" });
+    }
     await expect.poll(() => isIdentity(sheet)).toBe(true);
   });
 
@@ -2472,5 +2480,137 @@ describe("guardSheetFocusListeners", () => {
     guardSheetFocusListeners(own)();
     expect(own.addEventListener).toBe(add);
     expect(own.removeEventListener).toBe(remove);
+  });
+});
+
+describe("guardCompositeTouchEnd", () => {
+  it("marks a touched composite item focusable until released or microtasked, and leaves inputs, non-composite elements, and outside items alone (#5022)", async () => {
+    const container = document.createElement("div");
+    container.style.cssText = "position:fixed;inset:0;padding:16px;background:white;z-index:9999";
+    const inside = document.createElement("div");
+    const option = document.createElement("div");
+    option.setAttribute("role", "option");
+    option.style.cssText = "width:120px;height:40px;display:flex;align-items:center";
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("width", "24");
+    svg.setAttribute("height", "24");
+    option.append(svg);
+
+    const menuitem = document.createElement("div");
+    menuitem.setAttribute("role", "menuitem");
+    menuitem.setAttribute("tabindex", "-1");
+    menuitem.style.cssText = "width:120px;height:40px";
+    menuitem.textContent = "Menu item";
+
+    const cell = document.createElement("div");
+    cell.setAttribute("role", "gridcell");
+    cell.style.cssText = "width:120px;height:40px";
+    const editable = document.createElement("div");
+    editable.contentEditable = "true";
+    editable.style.cssText = "width:120px;height:40px";
+    cell.append(editable);
+
+    const inputCell = document.createElement("div");
+    inputCell.setAttribute("role", "gridcell");
+    inputCell.style.cssText = "width:120px;height:40px";
+    const input = document.createElement("input");
+    input.style.cssText = "width:120px;height:36px;display:block";
+    inputCell.append(input);
+
+    const plain = document.createElement("div");
+    plain.style.cssText = "width:120px;height:36px";
+    plain.textContent = "Plain";
+
+    inside.append(option, menuitem, cell, inputCell, plain);
+
+    const outside = document.createElement("div");
+    outside.setAttribute("role", "option");
+    outside.style.cssText = "width:120px;height:40px";
+    outside.textContent = "Outside";
+
+    container.append(inside, outside);
+    document.body.append(container);
+    try {
+      const center = (el: Element) => {
+        const r = el.getBoundingClientRect();
+        return { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
+      };
+      const fakeTouch = (pt?: { clientX: number; clientY: number }) => ({
+        currentTarget: inside,
+        changedTouches: pt ? [pt] : [],
+      });
+
+      // Empty changedTouches and off-screen coordinates are no-ops.
+      guardCompositeTouchEnd(fakeTouch());
+      guardCompositeTouchEnd(fakeTouch({ clientX: -9999, clientY: -9999 }));
+      expect(option.getAttribute("tabindex")).toBeNull();
+
+      // Native input inside a composite cell, contentEditable inside a gridcell, plain div, and an outside option are left untouched.
+      guardCompositeTouchEnd(fakeTouch(center(input)));
+      expect(inputCell.getAttribute("tabindex")).toBeNull();
+      guardCompositeTouchEnd(fakeTouch(center(editable)));
+      expect(cell.getAttribute("tabindex")).toBeNull();
+      guardCompositeTouchEnd(fakeTouch(center(plain)));
+      expect(plain.getAttribute("tabindex")).toBeNull();
+      guardCompositeTouchEnd(fakeTouch(center(outside)));
+      expect(outside.getAttribute("tabindex")).toBeNull();
+
+      // Tapping an SVG child inside a bare [role="option"] sets tabindex="0", and release restores null synchronously;
+      // a stale microtask does not clobber a tabindex set afterward.
+      guardCompositeTouchEnd(fakeTouch(center(svg)));
+      expect(option.getAttribute("tabindex")).toBe("0");
+      releaseCompositeTouchEnd();
+      expect(option.getAttribute("tabindex")).toBeNull();
+      option.setAttribute("tabindex", "0");
+      await Promise.resolve();
+      expect(option.getAttribute("tabindex")).toBe("0");
+      option.removeAttribute("tabindex");
+
+      // A subsequent guardCompositeTouchEnd releases the previous item synchronously before checking the new target.
+      guardCompositeTouchEnd(fakeTouch(center(svg)));
+      expect(option.getAttribute("tabindex")).toBe("0");
+      guardCompositeTouchEnd(fakeTouch(center(plain)));
+      expect(option.getAttribute("tabindex")).toBeNull();
+
+      // A composite item with tabindex="-1" restores to "-1" via microtask when release is not called explicitly.
+      guardCompositeTouchEnd(fakeTouch(center(menuitem)));
+      expect(menuitem.getAttribute("tabindex")).toBe("0");
+      await Promise.resolve();
+      expect(menuitem.getAttribute("tabindex")).toBe("-1");
+    } finally {
+      releaseCompositeTouchEnd();
+      container.remove();
+    }
+  });
+
+  it("forwards consumer onTouchEnd handlers on SheetPortal and SheetPopup while guarding composite touches (#5022)", async () => {
+    const seen: string[] = [];
+    await render(
+      <SheetRoot open onOpenChange={() => {}}>
+        <SheetPortal onTouchEnd={() => seen.push(`portal:${document.querySelector('[role="option"]')!.getAttribute("tabindex")}`)}>
+          <SheetBackdrop />
+          <SheetViewport>
+            <SheetPopup onTouchEnd={() => seen.push(`popup:${document.querySelector('[role="option"]')!.getAttribute("tabindex")}`)}>
+              <SheetTitle>Touch parts</SheetTitle>
+              <SheetContent>
+                <div role="option" aria-selected={false} style={{ height: 40 }}>
+                  Choice
+                </div>
+              </SheetContent>
+            </SheetPopup>
+          </SheetViewport>
+        </SheetPortal>
+      </SheetRoot>,
+    );
+    await expect.element(page.getByRole("dialog", { name: "Touch parts" })).toBeVisible();
+    const choice = document.querySelector<HTMLElement>('[role="option"]')!;
+    const rect = choice.getBoundingClientRect();
+    const touchEnd = new Event("touchend", { bubbles: true, cancelable: true });
+    Object.defineProperty(touchEnd, "changedTouches", { value: [{ clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2 }] });
+    await act(async () => {
+      choice.dispatchEvent(touchEnd);
+    });
+    expect(seen).toEqual(["popup:0", "portal:null"]);
+    expect(choice.getAttribute("tabindex")).toBeNull();
   });
 });

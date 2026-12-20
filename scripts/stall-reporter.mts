@@ -30,7 +30,7 @@
 // the reporter tighten its fail (and warn) threshold so the fail path, including the page diagnostic and a safety
 // margin for the exit to land, always finishes before the step's own deadline, however late a stall begins.
 import { relative, sep } from "node:path";
-import type { Reporter, ReportedHookContext, TestCase, TestModule, TestSpecification, TestSuite, Vitest } from "vitest/node";
+import type { Reporter, ReportedHookContext, SerializedError, TestCase, TestModule, TestSpecification, TestSuite, Vitest } from "vitest/node";
 
 /** Where a file is: loading its module, loaded and waiting for its tests to start, or running them. */
 export type Phase = "collecting" | "waiting" | "running";
@@ -77,6 +77,15 @@ const elapsed = (ms: number) => {
 
 /** A file as the stall names it: its project, when it has one, then its path. */
 const label = (project: string, file: string) => (project ? `${project} ${file}` : file);
+const oneLine = (text: string, limit: number) => text.slice(0, limit).replace(/[\p{Cc}\p{Zl}\p{Zp}]|::|##\[/gu, " ");
+
+// Vitest's timeout suffix can include typed text. Never echo arbitrary messages, assertion values or stacks.
+function failureReason(error: SerializedError | undefined): string {
+  if (!error) return "no error reported";
+  const timeout = /^(?:Test|Hook) timed out in \d{1,10}ms\b/.exec(error.message);
+  if (timeout) return timeout[0];
+  return ["AssertionError", "TimeoutError", "TypeError", "RangeError", "ReferenceError", "SyntaxError"].find((name) => name === error.name) ?? "other error";
+}
 
 /** A hold on Node's event loop at least this long is named; shorter ones are scheduling noise. */
 const HOLD_MS = 50;
@@ -230,8 +239,8 @@ export interface PageReadOptions {
 /** A page the diagnostic reads, or the reason a project has none to read (no browser, no provider pages, no page open). */
 export type PageSource = { label: string; page: BrowserPage } | { label: string; note: string };
 
-/** Finds the pages to read. The default reads each Vitest project's browser provider; the result may come late, or never. */
-export type PageLookup = (vitest: Vitest | undefined) => PageSource[] | Promise<PageSource[]>;
+/** Finds the pages to read, optionally limited to one project. The default reads each Vitest project's browser provider; the result may come late, or never. */
+export type PageLookup = (vitest: Vitest | undefined, project?: string) => PageSource[] | Promise<PageSource[]>;
 
 /** What a page reports about itself, read inside it by `probePage`. */
 export interface PageReading {
@@ -287,6 +296,9 @@ async function probePage(): Promise<PageReading> {
     });
   });
   // Searches start at the root element, not the document: a test that counts the document's own searches (Combobox) must not see this probe.
+  // Layout getters come from the host window's own Element.prototype so reading the test iframe never trips watchLayoutReads() (#4999).
+  const boxOf = Element.prototype.getBoundingClientRect;
+  const widthOf = Object.getOwnPropertyDescriptor(Element.prototype, "clientWidth")!.get!;
   const documents: Document[] = [document];
   for (const frame of Array.from(document.documentElement.querySelectorAll("iframe"))) {
     try {
@@ -298,12 +310,12 @@ async function probePage(): Promise<PageReading> {
   const scene = documents
     .map((doc, index) => {
       const open = Array.from(doc.documentElement.querySelectorAll('[role="dialog"], [data-ouro="dialog"], [data-ouro="sheet"]')).map((element) => {
-        const box = element.getBoundingClientRect();
+        const box = boxOf.call(element);
         return `${element.getAttribute("data-ouro") ?? "dialog"}/${element.getAttribute("data-ouro-presentation") ?? "?"}/${element.getAttribute("data-open") === null ? "no data-open" : "open"} ${Math.round(box.width)}x${Math.round(box.height)}`;
       });
       const active = doc.activeElement;
       const holder = active ? `${active.tagName.toLowerCase()}${active.getAttribute("data-ouro-control") ? `[${active.getAttribute("data-ouro-control")}]` : ""}` : "none";
-      return `${index === 0 ? "host" : "test frame"}: ${open.length} dialog(s) [${open.join("; ")}], focus on ${holder}, ${doc.getAnimations().length} running animation(s), ${doc.documentElement.clientWidth}px wide`;
+      return `${index === 0 ? "host" : "test frame"}: ${open.length} dialog(s) [${open.join("; ")}], focus on ${holder}, ${doc.getAnimations().length} running animation(s), ${widthOf.call(doc.documentElement)}px wide`;
     })
     .join(" | ");
   return { fonts: document.fonts.status, loading, visible: document.visibilityState === "visible", focused: document.hasFocus(), frames, scene };
@@ -492,6 +504,41 @@ export function browserStateText(state: BrowserState): string {
 }
 
 /**
+ * Evaluates `probePage` directly through a Chrome DevTools session when the page has one, bypassing Playwright's
+ * traced `page.evaluate`: with trace DOM snapshots enabled (CI reruns and `OURO_TRACE_SNAPSHOTS=1`), `page.evaluate`
+ * triggers Playwright's `FrameSnapshotStreamer` in every iframe, reading `scrollTop`, `scrollLeft`, `innerWidth` and
+ * `innerHeight` across the whole DOM and breaking any concurrent `watchLayoutReads()` test (#4999).
+ * Returns `undefined` when no CDP session or `Runtime.evaluate` response is available, so non-Chromium engines fall back
+ * to `page.evaluate(probePage)`.
+ */
+async function probeThroughCdp(page: BrowserPage, deadlineMs: number): Promise<PageReading | typeof TIMED_OUT | undefined> {
+  let session: CdpSession;
+  try {
+    const context = page.context?.();
+    if (!context) return undefined;
+    const opened = await openWithin(context.newCDPSession(page), deadlineMs);
+    if (opened === TIMED_OUT) return TIMED_OUT;
+    session = opened;
+  } catch {
+    return undefined;
+  }
+  try {
+    const response = await within(
+      session.send("Runtime.evaluate", { expression: `(${probePage.toString()})()`, awaitPromise: true, returnByValue: true }),
+      deadlineMs,
+    );
+    if (response === TIMED_OUT) return TIMED_OUT;
+    const { result, exceptionDetails } = (response ?? {}) as { result?: { value?: PageReading }; exceptionDetails?: unknown };
+    if (exceptionDetails || !result?.value) return undefined;
+    return result.value;
+  } catch {
+    return undefined;
+  } finally {
+    await tidy(() => session.detach());
+  }
+}
+
+/**
  * One source's state. Each page is read against its own deadline, and a page that cannot be read says why. A page
  * that does not answer also reads its browser's renderer CPU, started once for each browser (`browsers`).
  */
@@ -500,7 +547,8 @@ async function readPageState(source: PageSource, options: Required<PageReadOptio
   const { label, page } = source;
   try {
     const path = pathOf(page);
-    const reading = await within(page.evaluate(probePage), options.deadlineMs);
+    const cdpReading = await probeThroughCdp(page, options.deadlineMs);
+    const reading = cdpReading !== undefined ? cdpReading : await within(page.evaluate(probePage), options.deadlineMs);
     if (reading === TIMED_OUT) {
       const browser = browserOf(page);
       const key = browser ?? page;
@@ -531,13 +579,15 @@ export async function readPageStates(sources: readonly PageSource[], options: Pa
 }
 
 /**
- * The browser pages of each Vitest project, from its browser provider (Vitest's Playwright provider keeps them in
- * `pages`). A project with no browser, a provider with no `pages` map, or no page open yet says so, in its line.
+ * The browser pages of each Vitest project (or only `projectName` when given, for a slow-test probe so other
+ * projects' pages are not disturbed), from its browser provider (Vitest's Playwright provider keeps them in `pages`).
+ * A project with no browser, a provider with no `pages` map, or no page open yet says so, in its line.
  */
-export function browserPageSources(vitest: Vitest | undefined): PageSource[] {
+export function browserPageSources(vitest: Vitest | undefined, projectName?: string): PageSource[] {
   const sources: PageSource[] = [];
   for (const project of vitest?.projects ?? []) {
     const name = project.name || "unnamed project";
+    if (projectName !== undefined && name !== projectName) continue;
     const provider = project.browser?.provider;
     if (!provider) {
       sources.push({ label: name, note: "has no browser, so it has no page to read." });
@@ -626,6 +676,7 @@ export class StallReporter implements Reporter {
   #root = process.cwd();
   #vitest: Vitest | undefined;
   #lastFinish = Date.now();
+  #lastSnapshot = Infinity;
   #runStartedAt = Date.now();
   #warned = false;
   #pagesWarned = false;
@@ -659,6 +710,7 @@ export class StallReporter implements Reporter {
   onTestRunStart(specifications: ReadonlyArray<TestSpecification>): void {
     this.#lastFinish = Date.now();
     this.#runStartedAt = this.#lastFinish;
+    this.#lastSnapshot = process.env.GITHUB_JOB === "subsets" ? this.#lastFinish : Infinity;
     this.#pagesWarned = false;
     this.#modules.clear();
     this.#cases.clear();
@@ -715,6 +767,14 @@ export class StallReporter implements Reporter {
     this.#cases.delete(testCase.id);
     this.#lastFinish = Date.now();
     this.#warned = false;
+    // A job deadline can cut off Vitest's end-of-run failure details (#6888).
+    const result = testCase.result();
+    if (result.state !== "failed") return;
+    const file = label(testCase.module.project.name, this.#file(testCase.module.moduleId));
+    const where = oneLine(`${file} > ${testCase.fullName}`, 400);
+    const duration = testCase.diagnostic()?.duration;
+    const timing = duration === undefined ? "" : ` after ${Math.round(duration)} ms`;
+    process.stderr.write(`[ouro-ui] Vitest: ${where} failed${timing}: ${failureReason(result.errors[0])}\n`);
   }
 
   onTestRunEnd(): void {
@@ -802,7 +862,8 @@ export class StallReporter implements Reporter {
       const neighbours = this.#inFlight().filter((other) => other !== kase.entry);
       process.stderr.write(`${slowTestText(kase.entry, now - kase.entry.startedAt, kase.timeout, this.#heldSince(kase.entry.startedAt), neighbours, now)}\n`);
       // The page's scene while the test is still slow (#4645): a page that hangs later answers no read, so this is the last reading of it.
-      if (!this.#failing) void this.#writePages();
+      // Only the slow test's own project is probed, so another project's live test is not disturbed (#4999).
+      if (!this.#failing) void this.#writePages(kase.entry.project);
     }
   }
 
@@ -811,7 +872,16 @@ export class StallReporter implements Reporter {
     this.#watchCases(now);
     const pending: PendingRun = { notStarted: [...this.#pending.values()], finished: this.#finished, total: this.#total };
     const options = effectiveStallOptions(this.#options, now - this.#runStartedAt, this.#budgetMs, this.#diagnosticMs);
-    const report = stallReport(this.#inFlight(), this.#lastFinish, now, options, pending);
+    const inFlight = this.#inFlight();
+    const report = stallReport(inFlight, this.#lastFinish, now, options, pending);
+    // Short cases can keep the stall clock clear right up to an outer cancellation (#6888).
+    if (report.level === "ok" && inFlight.length && this.#lastFinish > this.#lastSnapshot && now - this.#lastSnapshot >= 30_000) {
+      this.#lastSnapshot = now;
+      const oldest = inFlight.sort((a, b) => a.startedAt - b.startedAt).slice(0, 3);
+      const list = oldest.map((entry) => oneLine(describeInFlight(entry, now), 280));
+      if (inFlight.length > oldest.length) list.push(`${inFlight.length - oldest.length} more`);
+      process.stderr.write(`[ouro-ui] Vitest subset snapshot: ${this.#finished} of ${this.#total} files finished, ${this.#pending.size} not started. In flight: ${list.join("; ")}.\n`);
+    }
     if (report.level === "warn" && !this.#warned) {
       this.#warned = true;
       process.stderr.write(`${report.text}\n`);
@@ -844,9 +914,9 @@ export class StallReporter implements Reporter {
    * says so in a line instead, and counts as no page confirmed unanswered (the reporter still waits for `failAfter`
    * on an inconclusive read).
    */
-  async #writePages(): Promise<boolean> {
+  async #writePages(project?: string): Promise<boolean> {
     try {
-      const states = await within(this.#readPages(), this.#diagnosticMs);
+      const states = await within(this.#readPages(project), this.#diagnosticMs);
       if (states === TIMED_OUT) {
         process.stderr.write(`[ouro-ui] Vitest page state: the page lookup or a page read did not finish in ${threshold(this.#diagnosticMs)}.\n`);
         return false;
@@ -870,8 +940,8 @@ export class StallReporter implements Reporter {
     }
   }
 
-  async #readPages(): Promise<(PageState | BrowserState)[]> {
-    return readPageStates(await this.#pages(this.#vitest));
+  async #readPages(project?: string): Promise<(PageState | BrowserState)[]> {
+    return readPageStates(await this.#pages(this.#vitest, project));
   }
 }
 

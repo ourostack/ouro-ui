@@ -240,11 +240,13 @@ export function VoyageHeader({
     void loadDocsPanel().catch(() => {});
     void loadNavPanels().catch(() => {});
   }, []);
-  // They also load once the page is idle, so a panel opened at the first touch is already drawn whole, never placed
-  // against its short loading head and then moved.
+  // Load both panel modules on the frame after mount where the desktop NavigationMenu bar is shown (lg / 64rem, matching
+  // Navbar's collapseBelow="lg"), so a desktop panel opened right after hydration draws whole (#5428) without fetching the
+  // Docs panel's page index during mobile boot where only the Menu sheet exists (#6648).
   useEffect(() => {
-    const idle = typeof requestIdleCallback === "function" ? requestIdleCallback(wantPanels, { timeout: 1000 }) : window.setTimeout(wantPanels, 200);
-    return () => (typeof requestIdleCallback === "function" ? cancelIdleCallback(idle) : clearTimeout(idle));
+    if (typeof window.matchMedia === "function" && !window.matchMedia("(min-width: 64rem)").matches) return;
+    const frame = requestAnimationFrame(wantPanels);
+    return () => cancelAnimationFrame(frame);
   }, [wantPanels]);
   const current = normalizePath(page);
   const section = sectionOf(current);

@@ -4,7 +4,7 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { balance, browserBalance, collectTimings, installPlaywrightTimes, installVitestTimes, drivesBrowser, e2eFiles, filesWithin, installFiles, installShare, installSpecs, parseShard, ownJobs, browserlessScriptTests, projectOf, readTimings, shardKeys, slicedSuites } from "./shard.mjs";
+import { balance, browserBalance, collectTimings, installPlaywrightTimes, installVitestTimes, drivesBrowser, e2eFiles, filesWithin, installFiles, installShare, installSpecs, parseInstallFilters, parseShard, ownJobs, browserlessScriptTests, projectOf, readTimings, shardKeys, slicedSuites } from "./shard.mjs";
 import { quarantinedFiles } from "./quarantined-files.mjs";
 import { scratchDir } from "./scratch.mjs";
 import { scriptTestFiles } from "./script-tests.mjs";
@@ -330,6 +330,51 @@ test("given paths, the e2e shards split by measured time only the spec files tha
   assert.deepEqual(cli("2/4"), shardKeys(e2eFiles(), { index: 2, count: 4 }, readTimings("e2e")));
 });
 
+test("reduced install shards filter shipped files and specs via --files/--specs and balance them by measured duration across shards", () => {
+  assert.equal(parseInstallFilters([]), null);
+  assert.deepEqual(
+    parseInstallFilters(["--files", "components/ouro/checkbox/", "src/components/ouro/dialog/", "--specs", "e2e/ouro/checkbox.spec.ts"]),
+    { files: ["src/components/ouro/checkbox/", "src/components/ouro/dialog/"], specs: ["e2e/ouro/checkbox.spec.ts"] },
+  );
+  assert.deepEqual(parseInstallFilters(["--files", "--specs", "e2e/ouro/checkbox.spec.ts"]), { files: [], specs: ["e2e/ouro/checkbox.spec.ts"] });
+
+  const app = scratch();
+  const appFiles = [
+    "src/components/ouro/button/button.test.tsx",
+    "src/components/ouro/checkbox/checkbox.test.tsx",
+    "src/components/ouro/checkbox/checkbox.touch.test.tsx",
+    "src/components/ouro/dialog/dialog.test.tsx",
+  ];
+  const appSpecs = ["e2e/ouro/button.spec.ts", "e2e/ouro/checkbox.spec.ts", "e2e/ouro/dialog.spec.ts"];
+  for (const file of [...appFiles, ...appSpecs]) {
+    mkdirSync(join(app, dirname(file)), { recursive: true });
+    writeFileSync(join(app, file), "");
+  }
+  const run = (cmd, shard) =>
+    spawnSync(process.execPath, [join(root, "scripts/shard.mjs"), cmd, shard, app, "--files", "components/ouro/checkbox/", "components/ouro/dialog/", "--specs", "e2e/ouro/checkbox.spec.ts", "e2e/ouro/dialog.spec.ts"], {
+      cwd: root,
+      encoding: "utf8",
+    })
+      .stdout.split("\n")
+      .filter(Boolean);
+  const shardFiles = [1, 2, 3].map((i) => run("install", `${i}/3`));
+  const shardSpecs = [1, 2, 3].map((i) => run("install-e2e", `${i}/3`));
+  assert.deepEqual(shardFiles.flat().sort(), [
+    "src/components/ouro/checkbox/checkbox.test.tsx",
+    "src/components/ouro/checkbox/checkbox.touch.test.tsx",
+    "src/components/ouro/dialog/dialog.test.tsx",
+  ]);
+  assert.deepEqual(shardSpecs.flat().sort(), ["e2e/ouro/checkbox.spec.ts", "e2e/ouro/dialog.spec.ts"]);
+  // Every shard matches installShare on the selected files and specs (button is excluded).
+  const expectedFiles = appFiles.slice(1);
+  const expectedSpecs = appSpecs.slice(1);
+  for (let i = 1; i <= 3; i++) {
+    const share = installShare(expectedFiles, expectedSpecs, { index: i, count: 3 });
+    assert.deepEqual(shardFiles[i - 1], share.files);
+    assert.deepEqual(shardSpecs[i - 1], share.specs);
+  }
+});
+
 test("the Playwright timings reporter adds up each spec file's tests, in every project and attempt", async () => {
   const { default: Reporter } = await import("./timings-playwright-reporter.mjs");
   const out = join(scratch(), "e2e-1of3.json");
@@ -364,8 +409,11 @@ test("a live whole-file quarantine entry's file is left out of every blocking sh
   const config = readFileSync(join(root, "vitest.config.ts"), "utf8");
   assert.match(config, /\.\.\.\(quarantinedOnly \? \{ include: quarantinedList \} : \{\}\)/);
   assert.match(config, /\.\.\.\(quarantinedOnly \? \[\] : quarantinedList\)/);
+  // The site project honours OURO_QUARANTINED_ONLY=1 too, so an empty or registry-only quarantine never runs site tests.
+  assert.match(config, /include: quarantinedOnly \? quarantinedList\.filter\(\(file\) => file\.startsWith\("site\/"\)\) : \["site\/\*\*\/\*\.test\.\{ts,tsx\}"\]/);
   const ci = readFileSync(join(root, ".github/workflows/ci.yml"), "utf8");
   const step = /- name: Quarantined whole-file tests[^\n]*\n[\s\S]*?run: pnpm exec vitest run\n/.exec(ci)?.[0] ?? "";
   assert.match(step, /continue-on-error: true/);
   assert.match(step, /OURO_QUARANTINED_ONLY: "1"/);
+  assert.match(ci, /needs\.plan\.outputs\.quarantined_files != 'false'/);
 });

@@ -2,10 +2,6 @@
   "waive": {
     "**": {
       "off-scale": "A rule new on this site: its hand-tuned rem spacing reports without failing while it moves to Tailwind's spacing steps.",
-      "doubled-line": "A rule new on this site: it reports without failing while its first findings are fixed (ourostack/ouro-ui#3257).",
-      "count-badge": "A rule new on this site: it reports without failing while its first findings are fixed (ourostack/ouro-ui#3257).",
-      "pointer-not-control": "A rule new on this site: it reports without failing while its first findings are fixed (ourostack/ouro-ui#3257).",
-      "near-miss": "A rule new on this site: it reports without failing while its first findings are fixed (#3286).",
       "jump": "A rule new on this site (#3320): its transitions report without failing while their findings are fixed.",
       "backtrack": "A rule new on this site (#3320): its transitions report without failing while their findings are fixed.",
       "sibling-reflow": "A rule new on this site (#3320): its transitions report without failing while their findings are fixed.",
@@ -16,8 +12,6 @@
       "off-curve": "A rule new on this site (#3320): its transitions report without failing while their findings are fixed.",
       "opacity-step": "A rule new on this site (#3320): its transitions report without failing while their findings are fixed.",
       "label-clip": "A rule new on this site (#3320): its transitions report without failing while their findings are fixed.",
-      "off-centre-ink": "A rule new on this site: it reports without failing while its first findings are fixed (ourostack/ouro-ui#3257).",
-      "off-centre-text": "A rule new on this site: it reports without failing while its first findings are fixed (ourostack/ouro-ui#3257).",
       "squircle-paint": "A rule new on this site (#4077): the painted-corner check reports without failing while the corners it found are fixed, one component at a time.",
       "corners-nest": "A rule new on this site (#4077): the nested-corner check reports without failing while the corners it found are fixed, one component at a time."
     },
@@ -41,9 +35,6 @@
     },
     "/docs/avatar/": {
       "corners-nest": "A rule new on this site (#4077): this page's corner reports without failing while the component's corner is fixed."
-    },
-    "/docs/build-chip/": {
-      "accessible-name": "BuildChip's trigger shows the running branch and short commit hash (a1b2c3d) until #5444 decides how BuildChip keeps machine ids out of its accessible name."
     },
     "/docs/combobox/": {
       "corners-nest": "A rule new on this site (#4077): this page's corner reports without failing while the component's corner is fixed."

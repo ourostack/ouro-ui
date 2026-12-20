@@ -8,19 +8,34 @@
 //
 // A new file under those folders that is in neither list fails scripts/ci-relevance.test.mjs until it
 // is put in one, and that test also holds every scoped rule to what its readers actually name.
-// Main, the merge queue, dispatched runs and release branches run everything regardless.
+// Pushes to main, dispatched runs and release branches run everything regardless.
 // This file imports nothing outside Node, so a workflow can ask before `pnpm i`.
+
+// Keep full browser coverage: changing a spec test can change which component lines it exercises.
+export const hxSpecTests = {
+  pattern: /^test\/(?:hx-components|hx-overlays|keyboard-operable(?:\.more|\.rest)?)\.test\.tsx$/,
+  tiers: ["browser"],
+  components: true,
+  reason: "a standalone HX keyboard test that no story, install or site page loads",
+};
 
 /** @type {{ pattern: RegExp, tiers: string[], components: boolean, reason: string }[]} */
 export const scoped = [
+  { pattern: /^scripts\/feel-reach-sweep\.mjs$/, tiers: [], components: false, reason: "the motion sweep the Feel reach script tests share, which only they import and the scripts-browser shards run" },
   { pattern: /^scripts\/feel-motion-timeout\.test\.mjs$/, tiers: [], components: false, reason: "a Feel script test run by the scripts-browser shard, not by the component, design or install tiers" },
   { pattern: /^scripts\/[^/]+\.test\.mjs$/, tiers: [], components: false, reason: "a Node script test (pnpm test:scripts)" },
   { pattern: /^scripts\/comment-utilities\.mjs$/, tiers: [], components: false, reason: "the comment-utilities check, which only its own Node script test runs" },
   {
-    pattern: /^scripts\/(ceiling-ratchet|ceiling-fold|ci-budget|ci-fail-fast|ci-proof|ci-yield|run-jobs|docs-pin-release-check|fresh-main|main-green|required-checks|required-producers|cache-prune|patch-guard|quarantine|repeat-red-quarantine|rerun-guard|size-budget|release-commit|release-note|release-wait|run-script-tests|script-tests|main-red-signatures|cascade-retrigger|queue-unmergeable|ceiling-fix-exempt|fail-fast-fresh-main|fetch-newest-release)\.(mjs|sh)$|^scripts\/(required-ci|dispatch-required|scheduled-failure|sr-infra-issue|pages-clear|retry)\.sh$/,
+    pattern: /^scripts\/(api-reserve|ceiling-ratchet|ceiling-fold|ci-budget|ci-fail-fast|ci-proof|ci-yield|docs-pin-release-check|fresh-main|main-green|required-checks|required-producers|cache-prune|patch-guard|quarantine|repeat-red-quarantine|rerun-guard|size-budget|agents-md-budget|release-api|release-candidate|release-commit|release-note|release-proof|push-new-ref|release-handoff|release-wait|run-script-tests|script-tests|main-red-signatures|cascade-retrigger|queue-unmergeable|ceiling-fix-exempt|fail-fast-fresh-main|fetch-newest-release)\.(mjs|sh)$|^scripts\/(required-ci|dispatch-required|scheduled-failure|sr-infra-issue|pages-clear)\.sh$|^scripts\/release-gh\/gh$/,
     tiers: [],
     components: false,
     reason: "a CI or release helper that only the workflows and the Node script tests run",
+  },
+  {
+    pattern: /^scripts\/(run-jobs\.mjs|retry\.sh)$/,
+    tiers: ["install-current"],
+    components: false,
+    reason: "a helper Ouro Current and the workflows read, which only install-current and the Node script tests exercise",
   },
   {
     pattern: /^scripts\/(check-node-coverage|check-node-coverage-merge|download-newest-artifacts)\.mjs$/,
@@ -30,14 +45,21 @@ export const scoped = [
   },
   { pattern: /^\.github\/main-red-signatures\.json$/, tiers: [], components: false, reason: "the filed main-red coverage entries, which only the report-signatures job and its Node script test read" },
   {
-    pattern: /^scripts\/current\//,
-    tiers: ["installs"],
+    pattern: /^scripts\/current\/stylesheet\.mjs$/,
+    tiers: ["installs", "install-current"],
     components: false,
-    reason: "Ouro Current, which only the install test's current variant and the Node script tests run (install-check.mjs takes its stylesheet module); no browser shard, design shard or heavy job loads it",
+    reason: "Ouro Current's stylesheet module, which both install-check.mjs (the install checks job) and install-current import; no browser shard, design shard or heavy job loads it",
+  },
+  {
+    pattern: /^scripts\/current\/(?!stylesheet\.mjs$)/,
+    // Kept in installs until ci.yml wires install-current to its own plan output after #6576/#6549 clear ci.yml.
+    tiers: ["installs", "install-current"],
+    components: false,
+    reason: "Ouro Current, which only the install test's current variant and the Node script tests run; no browser shard, design shard or heavy job loads it",
   },
   {
     pattern: /^\.github\/ouro-check\.json$/,
-    tiers: ["screens", "installs", "heavy"],
+    tiers: ["screens", "installs", "install-current", "heavy"],
     components: false,
     reason: "the Ouro check waivers and budgets, which only the check action, the design shards, Screens and scripts/workflows.test.mjs read; no browser shard reads it",
   },
@@ -51,6 +73,7 @@ export const scoped = [
   { pattern: /^scripts\/lcd-text\//, tiers: [], components: false, reason: "the Vitest config for the scrollers' LCD-text surface tests, which only the report-only lcd-text-windows.yml workflow runs" },
   { pattern: /^scripts\/ouro-census\//, tiers: [], components: false, reason: "the Ouro AX census, which only its Node script test (scripts/ouro-census.test.mjs) runs" },
   { pattern: /^scripts\/ax-claim-sets\.(json|mjs)$/, tiers: [], components: false, reason: "the Ouro AX claim-set history, which only its Node script test and the adoption ledger read" },
+  { pattern: /^\.github\/agents-md-budget\.json$/, tiers: [], components: false, reason: "AGENTS.md's byte budget, which only its Node script test reads (scripts/agents-md-budget.test.mjs)" },
   { pattern: /^scripts\/claims-urls\.json$/, tiers: [], components: false, reason: "the claim URL list, which only the Node script tests read" },
   { pattern: /^scripts\/fixtures\/interactive-components\.json$/, tiers: [], components: false, reason: "the list of interactive components, which only its Node script test (scripts/control-matrix.test.mjs) reads" },
   { pattern: /^scripts\/model-reviews\//, tiers: ["screens"], components: false, reason: "the model reviews and their pages, which the Node script tests read and the site renders at install (#2600)" },
@@ -65,8 +88,8 @@ export const scoped = [
   { pattern: /^\.github\/headroom\.json$/, tiers: ["browser"], components: false, reason: "the tests the browser shards may run past half their timeout, which changes no test" },
   { pattern: /^scripts\/(shard\.mjs|shard-timings\.json|vitest-shards\.mts)$/, tiers: ["browser"], components: false, reason: "how the browser shards split their tests, which changes no test" },
   {
-    pattern: /^scripts\/(install-test\.sh|watchdog\.sh|install-delta\.mjs|raw-fetch-retry\.mjs|raw-fetch-retry-preload\.mjs|upgrade-note\.mjs|split-items\.mjs)$/,
-    tiers: ["installs", "heavy", "browser", "screens"],
+    pattern: /^scripts\/(install-test\.sh|watchdog\.sh|install-delta\.mjs|raw-fetch-retry\.mjs|raw-fetch-retry-preload\.mjs|upgrade-git\/git|upgrade-note\.mjs|split-items\.mjs)$/,
+    tiers: ["installs", "install-current", "heavy", "browser", "screens"],
     components: false,
     reason: "the install test's own scripts, which the theme install test runs and the docs claims name",
   },
@@ -83,6 +106,7 @@ export const scoped = [
     components: false,
     reason: "a test that renders no story and that no other file imports: a reduced run already runs every test file under test/, so its own change needs no wider run",
   },
+  hxSpecTests,
   { pattern: /^test\/same-screen\//, tiers: ["browser"], components: false, reason: "core's list journey screen and its reader, which only test/same-screen.test.tsx imports" },
   { pattern: /^test\/__screenshots__\//, tiers: ["heavy"], components: false, reason: "a screenshot baseline, which only the visual job reads" },
   { pattern: /^\.github\/workflows\/(?!ci\.yml$|screens\.yml$)/, tiers: [], components: false, reason: "another workflow, which runs on its own trigger" },
@@ -105,7 +129,7 @@ export const runsAll = {
     "write-atomic.d.mts", "write-atomic.mjs",
   ],
   test: [
-    "__screenshots__/", "check-known.ts", "check-story.ts", "check-sweep.ts", "conformance/", "control-suite.tsx", "controls.ts", "find-open-frames.ts", "fixtures/", "form-answer-fixture/",
+    "__screenshots__/", "behaviour-command.ts", "check-known.ts", "check-story.ts", "check-sweep.ts", "conformance/", "control-suite.tsx", "controls.ts", "find-open-frames.ts", "fixtures/", "form-answer-fixture/",
     "form-answer.config.ts", "form-answer.probe.tsx", "incumbent-fixture/", "ax-standalone-fixture/", "install-fixture-next/", "install-fixture-tests/",
     "install-fixture-themes/", "install-fixture-upgrade/", "install-fixture/", "mcp-app/", "motion.ts", "scroll-rest.ts", "shadcn-stock.css", "slice-core.ts", "slice.ts", "stories.tsx",
     "squircle-command.ts", "squircle-fallback.ts", "story-axe.ts", "story-costs.json", "story-selection.ts", "theme-fixtures.ts", "theme-fixtures/", "themes/", "warm-stories.ts",

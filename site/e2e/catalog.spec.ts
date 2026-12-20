@@ -476,9 +476,11 @@ test("each page loads only its own JavaScript closure, within its ceiling, and n
     const island = new Set([
       ...(name === "nautilus"
         ? islandFiles(manifest).filter((file) => !expected.includes(file))
-        : kind === "docs"
-          ? [...lazyFiles(manifest, "src/components/docs-sidebar.tsx", expected), ...lazyFiles(manifest, "src/components/docs-header.tsx", expected)]
-          : []),
+        : name === "home"
+          ? [...lazyFiles(manifest, "src/voyage/stage/stage.tsx", expected), ...lazyFiles(manifest, "../registry/ouro/components/ouro/message/message-parts.tsx", expected)]
+          : kind === "docs"
+            ? [...lazyFiles(manifest, "src/components/docs-sidebar.tsx", expected), ...lazyFiles(manifest, "src/components/docs-header.tsx", expected)]
+            : []),
       // The header's panels load once the page is idle (header.tsx), so a first open draws them whole: no part of the ceiling.
       ...lazyFiles(manifest, "src/voyage/nav-panels.tsx", expected),
       ...lazyFiles(manifest, "src/voyage/docs-panel.tsx", expected),
@@ -503,7 +505,9 @@ test("each page loads only its own JavaScript closure, within its ceiling, and n
     }
     // OuroProvider loads the squircle polyfill after mount, in a chunk of its own that is no part of the first load.
     const isPolyfill = (file: string) => (moduleMap[file] ?? []).length > 0 && (moduleMap[file] ?? []).every((module) => module.startsWith("registry/ouro/lib/ouro/squircle"));
-    const loaded = [...new Set(reads)].filter((file) => !file.includes(".demo-") && !island.has(file) && !previews.has(file) && !isPolyfill(file));
+    // The page's scroll hold loads its code after first paint, in a chunk of its own that is no part of the first load.
+    const isScrollHold = (file: string) => (moduleMap[file] ?? []).length > 0 && (moduleMap[file] ?? []).every((module) => module.startsWith("registry/ouro/lib/ouro/page-scroll-hold-impl"));
+    const loaded = [...new Set(reads)].filter((file) => !file.includes(".demo-") && !island.has(file) && !previews.has(file) && !isPolyfill(file) && !isScrollHold(file));
     expect(loaded.sort(), `${name} loads its closure and nothing else`).toEqual(expected);
     // Chunk hashes are measured as one placeholder, so a module renamed by another's change costs nothing (bytes.ts).
     const gzip = expected.reduce((sum, file) => sum + distGzip(file, hashes), 0);

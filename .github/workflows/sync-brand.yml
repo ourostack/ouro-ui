@@ -37,7 +37,7 @@ jobs:
         with:
           ref: main
           token: ${{ steps.app.outputs.token }}
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
       - name: Copy the art from ourostack/.github main
@@ -56,6 +56,9 @@ jobs:
       - name: Recut the pictures cut from the scenes, when the scenes changed
         run: |
           if [ -n "$(git status --porcelain -- site/public/brand/storybook/scenes)" ]; then
+            export npm_config_fetch_retries=5 npm_config_fetch_retry_mintimeout=2000 npm_config_fetch_retry_maxtimeout=60000
+            export npm_config_before="${npm_config_before:-$(date -u -d '1 day ago' +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -v-1d +%Y-%m-%dT%H:%M:%SZ)}"
+            export PATH="$GITHUB_WORKSPACE/scripts/npm-cutoff:$PATH" OURO_NPM_BEFORE_FILE="${OURO_NPM_BEFORE_FILE:-$RUNNER_TEMP/npm-before}"
             version=$(node -p 'const p = require("./package.json"); (p.dependencies || {}).sharp || (p.devDependencies || {}).sharp')
             npm install --silent --no-save --no-package-lock --prefix "$RUNNER_TEMP/sharp" "sharp@$version"
             mkdir -p node_modules

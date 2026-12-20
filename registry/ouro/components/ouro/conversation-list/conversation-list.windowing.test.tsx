@@ -5,6 +5,7 @@ import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { CONVERSATION_ROW_HEIGHT, CONVERSATION_ROW_HEIGHT_TIGHT, ConversationList, type ConversationListItem, type ConversationListProps, type ConversationListSection } from "@/registry/ouro/components/ouro/conversation-list/conversation-list";
+import { planConversationWindow, stepConversationOverscan } from "@/registry/ouro/components/ouro/conversation-list/conversation-list-styles";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { watchLayoutReads } from "@/registry/ouro/lib/ouro/testing/layout-reads";
 import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
@@ -63,7 +64,21 @@ async function render(node: ReactNode, height = 400, settle = true) {
 const many = (count: number, extra: (index: number) => Partial<ConversationListItem> = () => ({})): ConversationListItem[] =>
   Array.from({ length: count }, (_, index) => ({ id: `c${index}`, title: `c${index}`, preview: "The latest message.", time: "9:41", ...extra(index) }) as ConversationListItem);
 
-const scrollPane = (pane: HTMLElement, top: number) =>
+/** Scrolls the pane, and waits for the frames that draw the overscan, a few rows each, until the rows drawn stop changing. */
+const scrollPane = async (pane: HTMLElement, top: number) => {
+  await scrollPaneAtOnce(pane, top);
+  const drawn = () => [...pane.querySelectorAll("[data-ouro-conversation-title]")].map((title) => title.textContent).join();
+  let was = "";
+  for (let frame = 0; frame < 40 && drawn() !== was; frame++) {
+    was = drawn();
+    await act(async () => {
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    });
+  }
+};
+
+/** Scrolls the pane, and looks before the frame that draws the overscan. */
+const scrollPaneAtOnce = (pane: HTMLElement, top: number) =>
   act(async () => {
     pane.scrollTop = top;
     pane.dispatchEvent(new Event("scroll"));
@@ -89,6 +104,16 @@ const visibleRows = (pane: HTMLElement) => {
         : [];
     });
 };
+
+/** Whether the rows drawn fill the band `expectBand` checks, without failing the test while they don't. */
+function bandHolds(pane: HTMLElement) {
+  try {
+    expectBand(pane, ["c0"]);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Checks that the rows rendered, other than those kept, are exactly those that reach the pane's view widened by 320
@@ -416,6 +441,52 @@ describe("ConversationList windowing", () => {
     observed.mockRestore();
   });
 
+  it("lets a scrolled observer yield its row update to the next frame, so no commit runs inside a resize delivery", async () => {
+    let commits = 0;
+    const view = await render(<Profiler id="list" onRender={() => commits++}><ConversationList label="Conversations" items={many(200)} onSelect={() => {}} /></Profiler>);
+    await scrollPane(view.pane, 3000);
+    await frames();
+    const slot = view.rows()[0]!.parentElement!;
+    const before = commits;
+    slot.style.minHeight = `${slot.getBoundingClientRect().height + 40}px`;
+    const inDelivery = await new Promise<number>((resolve) => {
+      // Made after the list's own observer, it reports after it in the same delivery.
+      const after = new ResizeObserver(() => {
+        after.disconnect();
+        resolve(commits);
+      });
+      after.observe(slot);
+    });
+    expect(inDelivery).toBe(before);
+    await expect.poll(() => commits).toBeGreaterThan(before);
+  });
+
+  it("cancels a row update waiting for a frame when it unmounts, and when another resize takes its place", async () => {
+    const view = await render(<ConversationList label="Conversations" items={many(200)} onSelect={() => {}} />);
+    await scrollPane(view.pane, 3000);
+    await frames();
+    const request = vi.spyOn(window, "requestAnimationFrame");
+    const cancel = vi.spyOn(window, "cancelAnimationFrame");
+    const slot = view.rows()[0]!.parentElement!;
+    const delivered = () =>
+      new Promise<void>((resolve) => {
+        const after = new ResizeObserver(() => {
+          after.disconnect();
+          resolve();
+        });
+        after.observe(slot);
+      });
+    slot.style.minHeight = `${slot.getBoundingClientRect().height + 40}px`;
+    await delivered();
+    const first = request.mock.results.at(-1)!.value;
+    slot.style.minHeight = `${slot.getBoundingClientRect().height + 40}px`;
+    await delivered();
+    expect(cancel.mock.calls.map(([id]) => id)).toContain(first);
+    const second = request.mock.results.at(-1)!.value;
+    await act(async () => view.root.unmount());
+    expect(cancel.mock.calls.map(([id]) => id)).toContain(second);
+  });
+
   it("observes the slot of each row it renders, and places the rows below one that is resized outside a render", async () => {
     const observed = vi.spyOn(ResizeObserver.prototype, "observe");
     const view = await render(<ConversationList label="Conversations" items={many(200)} onSelect={() => {}} />);
@@ -460,6 +531,89 @@ describe("ConversationList windowing", () => {
     // Grown long, the list follows its pane's scroll.
     await rerender(<ConversationList label="Conversations" items={many(200)} onSelect={() => {}} />);
     await scrollPane(pane, 5000);
+    expectBand(pane, ["c0"]);
+  });
+
+  it("draws the rows in view at once after a jump, and the overscan a few rows a frame after it", async () => {
+    const { pane } = await render(<ConversationList label="Conversations" items={many(200)} onSelect={() => {}} />);
+    const list = pane.querySelector<HTMLElement>('[data-ouro="conversation-list"] > ul')!;
+    // Each batch of DOM changes is one commit: what it adds in the view, and outside it.
+    const commits: { inView: number; outside: number }[] = [];
+    const observer = new MutationObserver((records) => {
+      const added = records
+        .flatMap((record) => [...record.addedNodes])
+        .filter((node): node is HTMLElement => node instanceof HTMLElement)
+        .flatMap((node) => (node.matches('[data-ouro-part="row"]') ? [node] : [...node.querySelectorAll<HTMLElement>('[data-ouro-part="row"]')]));
+      if (added.length === 0) return;
+      const view = pane.getBoundingClientRect();
+      const reaches = (row: HTMLElement) => {
+        const box = row.getBoundingClientRect();
+        return box.bottom > Math.max(view.top, 0) && box.top < Math.min(view.bottom, innerHeight);
+      };
+      commits.push({ inView: added.filter(reaches).length, outside: added.filter((row) => !reaches(row)).length });
+    });
+    observer.observe(list, { childList: true, subtree: true });
+    await scrollPaneAtOnce(pane, 5000);
+    await expect.poll(() => (bandHolds(pane) ? "filled" : "filling")).toBe("filled");
+    observer.disconnect();
+    expect(commits[0]!.inView).toBeGreaterThan(0);
+    expect(Math.max(...commits.map((commit) => commit.outside))).toBeLessThanOrEqual(4);
+    expect(commits.filter((commit) => commit.outside > 0).length).toBeGreaterThan(1);
+    expectBand(pane, ["c0"]);
+  });
+
+  it("keeps each overscan commit to four rows when two animation frames fire before React commits the first", async () => {
+    const { pane } = await render(<ConversationList label="Conversations" items={many(200)} onSelect={() => {}} />);
+    const list = pane.querySelector<HTMLElement>('[data-ouro="conversation-list"] > ul')!;
+    const commits: { inView: number; outside: number }[] = [];
+    const observer = new MutationObserver((records) => {
+      const added = records
+        .flatMap((record) => [...record.addedNodes])
+        .filter((node): node is HTMLElement => node instanceof HTMLElement)
+        .flatMap((node) => (node.matches('[data-ouro-part="row"]') ? [node] : [...node.querySelectorAll<HTMLElement>('[data-ouro-part="row"]')]));
+      if (added.length === 0) return;
+      const view = pane.getBoundingClientRect();
+      const reaches = (row: HTMLElement) => {
+        const box = row.getBoundingClientRect();
+        return box.bottom > Math.max(view.top, 0) && box.top < Math.min(view.bottom, innerHeight);
+      };
+      commits.push({ inView: added.filter(reaches).length, outside: added.filter((row) => !reaches(row)).length });
+    });
+    observer.observe(list, { childList: true, subtree: true });
+    const queued = new Map<number, FrameRequestCallback>();
+    let nextId = 0;
+    const realRaf = window.requestAnimationFrame;
+    const rafSpy = vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+      const id = ++nextId;
+      queued.set(id, cb);
+      return id;
+    });
+    const cancelSpy = vi.spyOn(window, "cancelAnimationFrame").mockImplementation((id) => {
+      queued.delete(id);
+    });
+    const take = () => {
+      const entry = queued.entries().next();
+      if (entry.done) return undefined;
+      queued.delete(entry.value[0]);
+      return entry.value[1];
+    };
+    try {
+      pane.scrollTop = 5000;
+      pane.dispatchEvent(new Event("scroll"));
+      const first = take();
+      expect(first).toBeTypeOf("function");
+      first!(16);
+      const second = take();
+      expect(second).toBeTypeOf("function");
+      second!(32);
+    } finally {
+      rafSpy.mockRestore();
+      cancelSpy.mockRestore();
+      for (const cb of queued.values()) realRaf.call(window, cb);
+    }
+    await expect.poll(() => (bandHolds(pane) ? "filled" : "filling")).toBe("filled");
+    observer.disconnect();
+    expect(Math.max(...commits.map((commit) => commit.outside))).toBeLessThanOrEqual(4);
     expectBand(pane, ["c0"]);
   });
 
@@ -1380,5 +1534,128 @@ describe("ConversationList windowing with sections", () => {
     await act(async () => view.rows()[5]!.click());
     expect(first).not.toHaveBeenCalled();
     expect(second).toHaveBeenCalledWith("c5");
+  });
+});
+
+describe("ConversationList overscan steps", () => {
+  it("fills the band on both sides after a jump to the end, where the rows below run out first, and then stops", async () => {
+    let commits = 0;
+    const { pane } = await render(
+      <Profiler id="list" onRender={() => commits++}>
+        <ConversationList label="Conversations" items={many(200)} onSelect={() => {}} />
+      </Profiler>,
+    );
+    await scrollPane(pane, 1e6);
+    expectBand(pane, ["c0"]);
+    commits = 0;
+    await frames();
+    await frames();
+    expect(commits).toBe(0);
+  });
+});
+
+describe("stepConversationOverscan", () => {
+  it("grows the window by at most four rows a frame, half above and half below, until it holds the target", () => {
+    expect(stepConversationOverscan([30, 40], [24, 46])).toEqual([28, 42]);
+    expect(stepConversationOverscan([28, 42], [24, 46])).toEqual([26, 44]);
+    expect(stepConversationOverscan([26, 44], [24, 46])).toEqual([24, 46]);
+  });
+
+  it("gives one side's rows to the other when it needs fewer, and goes straight to a target it doesn't overlap", () => {
+    expect(stepConversationOverscan([0, 12], [0, 20])).toEqual([0, 16]);
+    expect(stepConversationOverscan([9, 20], [0, 20])).toEqual([5, 20]);
+    expect(stepConversationOverscan([20, 30], [19, 40])).toEqual([19, 33]);
+    // Rows drawn past the target go at once, and the other side grows.
+    expect(stepConversationOverscan([2, 18], [4, 30])).toEqual([4, 22]);
+    expect(stepConversationOverscan([10, 40], [4, 30])).toEqual([6, 30]);
+    expect(stepConversationOverscan([0, 16], [46, 50])).toEqual([46, 50]);
+    expect(stepConversationOverscan([46, 50], [0, 16])).toEqual([0, 16]);
+    expect(stepConversationOverscan([0, 16], [16, 40])).toEqual([16, 40]);
+    expect(stepConversationOverscan([16, 40], [0, 16])).toEqual([0, 16]);
+  });
+});
+
+describe("planConversationWindow", () => {
+  // Fifty rows of 50px, a 500px view and 300px of overscan.
+  const offsets = Array.from({ length: 50 }, (_, index) => index * 50);
+  const plan = (top: number, was: [number, number], scrolled = true) =>
+    planConversationWindow({ offsets, total: 2500, top, bottom: top + 500, overscan: 300, was, scrolled });
+
+  it("commits nothing at once for a view below the list, and fills the overscan later", () => {
+    expect(plan(2600, [0, 16])).toEqual({ immediate: null, deferred: [46, 50] });
+  });
+
+  it("commits only the rows in view at once after a jump, and the overscan later", () => {
+    expect(plan(1500, [0, 16])).toEqual({ immediate: [30, 40], deferred: [24, 46] });
+  });
+
+  it("commits nothing at once when the rows in view are drawn already", () => {
+    expect(plan(250, [0, 16])).toEqual({ immediate: null, deferred: [0, 21] });
+  });
+
+  it("keeps the rows drawn that overlap the new window when it steps past them", () => {
+    expect(plan(400, [0, 16])).toEqual({ immediate: [2, 18], deferred: [2, 24] });
+  });
+
+  it("keeps the first frame's rows before the first scroll, all at once", () => {
+    expect(plan(0, [0, 8], false)).toEqual({ immediate: [0, 16], deferred: null });
+    expect(plan(0, [0, 12], false)).toEqual({ immediate: null, deferred: null });
+  });
+
+  it("commits nothing at once when the rows in view are drawn, though some drawn rows reach past the new window", () => {
+    expect(plan(400, [0, 30])).toEqual({ immediate: null, deferred: [2, 24] });
+    expect(plan(400, [8, 30])).toEqual({ immediate: null, deferred: [2, 24] });
+    expect(plan(400, [0, 18])).toEqual({ immediate: null, deferred: [2, 24] });
+  });
+
+  it("keeps none of the drawn rows that only touch the new window", () => {
+    expect(plan(400, [0, 2])).toEqual({ immediate: [8, 18], deferred: [2, 24] });
+    expect(plan(400, [24, 30])).toEqual({ immediate: [8, 18], deferred: [2, 24] });
+  });
+
+  it("leaves nothing for later when the rows kept and those in view fill the window", () => {
+    expect(plan(0, [5, 20])).toEqual({ immediate: [0, 16], deferred: null });
+    expect(plan(400, [10, 30])).toEqual({ immediate: [8, 24], deferred: [2, 24] });
+  });
+
+  it("commits nothing when the window did not change", () => {
+    expect(plan(0, [0, 16])).toEqual({ immediate: null, deferred: null });
+  });
+});
+
+describe("ConversationList keys", () => {
+  it("builds its index of rows once for updates that keep the order, as a new preview does", async () => {
+    const NativeMap = Map;
+    let indexBuilds = 0;
+    class CountingMap<K, V> extends NativeMap<K, V> {
+      constructor(entries?: Iterable<readonly [K, V]> | null) {
+        super(entries);
+        const first = Array.isArray(entries) ? entries[0] : undefined;
+        if (typeof first?.[0] === "string" && first[0].startsWith("row:")) indexBuilds += 1;
+      }
+    }
+    vi.stubGlobal("Map", CountingMap);
+    try {
+      const initial = many(40);
+      const { rerender } = await render(<ConversationList label="Chats" onSelect={() => {}} items={initial} />);
+      const before = indexBuilds;
+      // Preview-only update preserves key order and skips rebuilding the index.
+      await rerender(<ConversationList label="Chats" onSelect={() => {}} items={many(40, () => ({ preview: "A newer message." }))} />);
+      expect(indexBuilds).toBe(before);
+      // Same-length reorder rebuilds the index (kills every -> some).
+      const reordered = [initial[1]!, initial[0]!, ...initial.slice(2)];
+      await rerender(<ConversationList label="Chats" onSelect={() => {}} items={reordered} />);
+      expect(indexBuilds).toBeGreaterThan(before);
+      const afterReorder = indexBuilds;
+      // Prefix shrink (40 -> 39) rebuilds the index even though every remaining index matches (kills length check).
+      await rerender(<ConversationList label="Chats" onSelect={() => {}} items={reordered.slice(0, 39)} />);
+      expect(indexBuilds).toBeGreaterThan(afterReorder);
+      const afterShrink = indexBuilds;
+      // Growing (39 -> 41) also rebuilds the index.
+      await rerender(<ConversationList label="Chats" onSelect={() => {}} items={many(41)} />);
+      expect(indexBuilds).toBeGreaterThan(afterShrink);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

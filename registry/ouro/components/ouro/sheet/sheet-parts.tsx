@@ -5,6 +5,7 @@ import { createContext, useCallback, useContext, useMemo, type JSX, type Ref } f
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { devThrow } from "@/registry/ouro/lib/ouro/dev";
+import { useExitHandoff } from "@/registry/ouro/lib/ouro/exit-handoff";
 import { useMergedRef } from "@/registry/ouro/lib/ouro/refs";
 import { useBackdropAnchor } from "@/registry/ouro/lib/ouro/use-backdrop-anchor";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
@@ -13,9 +14,11 @@ import { holdPageAtPress } from "@/registry/ouro/lib/ouro/page-scroll-hold";
 import { springEasing } from "@/registry/ouro/lib/ouro/spring-easing";
 import { PortalScope } from "@/registry/ouro/lib/ouro/portal-container";
 import {
+  guardCompositeTouchEnd,
   guardSheetFocusListeners,
   iosBackdrop,
   registerSheetProperties,
+  releaseCompositeTouchEnd,
   sheetHint,
   sheetSides,
   sideWarning,
@@ -272,14 +275,23 @@ export function SheetTrigger({ onPointerDown, onKeyDown, ...props }: Drawer.Trig
  * @claim "The portal is its own stacking" registry/ouro/components/ouro/sheet/sheet.test.tsx verify:testExists(registry/ouro/components/ouro/sheet/sheet.test.tsx::Sheet stacking above the app's fixed bars > puts the portal on the --ouro-layer level, as its own stacking context)
  * @claim "The portal is its own stacking" registry/ouro/theme/ouro-base.css verify:fileLine(registry/ouro/theme/ouro-base.css, /^\s+--ouro-layer:\s50;/)
  */
-export function SheetPortal(props: Omit<Drawer.Portal.Props, "className">): JSX.Element {
+export function SheetPortal({ onTouchEnd, ...props }: Omit<Drawer.Portal.Props, "className">): JSX.Element {
   useSheetPart("SheetPortal", "…");
   return (
     <Drawer.VirtualKeyboardProvider>
       {/* The keyboard's inset, 0px until Base UI sets it on the viewport inside: set there as each sheet opens, it
           changed what the whole sheet inherits and restyled all of it once more in the middle of the press. Under a
           0px of the same name it changes nothing until a keyboard shows. */}
-      <Drawer.Portal data-slot="sheet-portal" {...props} data-ouro="sheet-portal" className="relative isolate z-(--ouro-layer) in-[[data-ouro$='-portal']]:z-1001 [--drawer-keyboard-inset:0px]">
+      <Drawer.Portal
+        data-slot="sheet-portal"
+        {...props}
+        onTouchEnd={(event) => {
+          releaseCompositeTouchEnd();
+          onTouchEnd?.(event);
+        }}
+        data-ouro="sheet-portal"
+        className="relative isolate z-(--ouro-layer) in-[[data-ouro$='-portal']]:z-1001 [--drawer-keyboard-inset:0px]"
+      >
         <PortalScope>{props.children}</PortalScope>
       </Drawer.Portal>
     </Drawer.VirtualKeyboardProvider>
@@ -456,18 +468,24 @@ export function SheetPopup(props: SheetPopupProps): JSX.Element {
  *
  * @internal
  */
-export function SheetPopupUnchecked({ className, ref, ...props }: SheetPopupProps): JSX.Element {
+export function SheetPopupUnchecked({ className, ref, onTouchEnd, ...props }: SheetPopupProps): JSX.Element {
   const { side, snap, modal } = useSheetPart("SheetPopup", "…");
+  const handoff = useExitHandoff(props.finalFocus, props.initialFocus);
   const guardFocus = useCallback(
     (popup: HTMLDivElement) => guardSheetFocusListeners(popup),
     // Stryker disable next-line ArrayDeclaration: the callback reads only its argument, so a changing identity would only re-run the guard
     [],
   );
-  const popupRef = useMergedRef(ref, guardFocus);
+  const popupRef = useMergedRef(useMergedRef(ref, guardFocus), handoff.ref);
   return (
     <Drawer.Popup
       data-slot="sheet-content"
       {...props}
+      finalFocus={handoff.finalFocus as SheetPopupProps["finalFocus"]}
+      onTouchEnd={(event) => {
+        guardCompositeTouchEnd(event);
+        onTouchEnd?.(event);
+      }}
       ref={popupRef}
       className={cn(
         popupBase,

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -256,4 +256,14 @@ test("the commands refuse bad arguments", () => {
   assert.notEqual(cli(["verify-live", "1.0.0"], root).status, 0);
   assert.notEqual(cli(["verify-live", "v1.0.0", "--wait", "soon"], root).status, 0);
   assert.notEqual(cli(["publish"], root).status, 0);
+});
+
+test("namespace.sh resolves npx shadcn with a day-old npm cutoff, the npm-cutoff shim and fetch retries (#6403)", () => {
+  const script = readFileSync(join(root, "scripts/namespace.sh"), "utf8");
+  assert.match(script, /^export npm_config_fetch_retries=5\b/m);
+  assert.match(script, /^export npm_config_before="\$\{npm_config_before:-\$\(date -u -d '1 day ago' /m);
+  assert.match(script, /export PATH="\$root\/scripts\/npm-cutoff:\$PATH"/);
+  assert.match(script, /^export OURO_NPM_BEFORE_FILE="\$\{OURO_NPM_BEFORE_FILE:-\$src\/npm-before\}"$/m);
+  const syntax = spawnSync("bash", ["-n", join(root, "scripts/namespace.sh")], { encoding: "utf8" });
+  assert.equal(syntax.status, 0, syntax.stderr);
 });

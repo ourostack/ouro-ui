@@ -1,0 +1,8 @@
+/* Keyboard focus draws the chosen ring's own circle, the same 2px ring one pixel further out, so focus and choice are one shape and the chosen dot still shows focus. */
+[data-site-demo-looks] button:focus-visible {
+  outline: none;
+}
+[data-site-demo-looks] button:focus-visible [data-theme] {
+  outline: 2px solid var(--ring) !important;
+  outline-offset: 3px !important;
+}

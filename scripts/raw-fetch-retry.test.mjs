@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { test } from "node:test";
 import { fileURLToPath, URL } from "node:url";
-import { withRetry, withTagFallback } from "./raw-fetch-retry.mjs";
+import { withFetchLog, withPinnedCommit, withRetry, withTagFallback } from "./raw-fetch-retry.mjs";
+import { scratchDir } from "./scratch.mjs";
+import { sandboxEnv } from "./sandbox.mjs";
 
-const { AbortController, DOMException, ReadableStream, Response, TextEncoder } = globalThis;
+const { AbortController, AbortSignal, clearTimeout, DOMException, ReadableStream, Response, setTimeout, TextEncoder } = globalThis;
 
 const RAW = "https://raw.githubusercontent.com/ourostack/ouro-ui/v1/registry.json";
 const notFound = () => new Response("gone", { status: 404 });
@@ -112,11 +114,17 @@ test("an aborted request is not tried again", async () => {
   assert.equal(calls.length, 1);
 });
 
-test("the request's options, dispatcher included, reach every try unchanged", async () => {
+test("the request's options, dispatcher included, reach every try unchanged with a per-attempt timeout signal", async () => {
   const dispatcher = { name: "proxy" };
   const { fetch, calls } = harness([dropped, ok]);
   await fetch(RAW, { redirect: "manual", dispatcher });
-  assert.deepEqual(calls.map((call) => call.init), [{ redirect: "manual", dispatcher }, { redirect: "manual", dispatcher }]);
+  assert.equal(calls.length, 2);
+  for (const call of calls) {
+    assert.equal(call.init.redirect, "manual");
+    assert.equal(call.init.dispatcher, dispatcher);
+    assert.ok(call.init.signal instanceof AbortSignal);
+  }
+  assert.notEqual(calls[0].init.signal, calls[1].init.signal);
 });
 
 test("a real connection dropped mid-request and a real 503 are both tried again", async () => {
@@ -170,11 +178,141 @@ test("a real response cut off mid-body is tried again", async () => {
   }
 });
 
+test("a stalled raw fetch times out per attempt and succeeds on retry, both before headers and mid-body", { timeout: 2000 }, async () => {
+  const hung = [];
+  let requests = 0;
+  const server = createServer((request, response) => {
+    requests += 1;
+    if (requests === 1) {
+      // Stall before sending headers.
+      hung.push(request.socket);
+      return;
+    }
+    if (requests === 2) {
+      // Send headers, then stall mid-body.
+      response.writeHead(200, { "Content-Length": 1000 });
+      response.write('{"items":');
+      hung.push(request.socket);
+      return;
+    }
+    response.writeHead(200).end("recovered");
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const url = `http://127.0.0.1:${server.address().port}/registry.json`;
+    const lines = [];
+    const fetch = withRetry(globalThis.fetch, { hosts: ["127.0.0.1"], timeoutMs: 80, log: (line) => lines.push(line), sleep: async () => {} });
+    const response = await fetch(url);
+    assert.equal(await response.text(), "recovered");
+    assert.equal(requests, 3);
+    assert.equal(lines.length, 2);
+    assert.match(lines[0], /timeout|TimeoutError/i);
+    assert.match(lines[1], /timeout|TimeoutError/i);
+  } finally {
+    for (const socket of hung) socket.destroy();
+    server.close();
+  }
+});
+
 test("the preload wraps the global fetch in a process that imports it", () => {
   const preload = fileURLToPath(new URL("./raw-fetch-retry-preload.mjs", import.meta.url));
   const result = spawnSync(process.execPath, ["--import", preload, "-e", "console.log(globalThis.fetch.name)"], { encoding: "utf8" });
   assert.equal(result.status, 0, result.stderr);
   assert.equal(result.stdout.trim(), "retryingFetch");
+});
+
+test("the released Current add reuses only a complete anonymous registry at its exact commit", async () => {
+  const currentSha = "a".repeat(40);
+  const url = `https://raw.githubusercontent.com/ourostack/ouro-ui/${currentSha}/registry.json`;
+  const init = { headers: new globalThis.Headers({ "Accept-Encoding": "identity", "User-Agent": "shadcn" }) };
+  let reads = 0;
+  const fetch = withRetry(
+    async () => {
+      reads++;
+      if (reads === 1) return notFound();
+      if (reads === 2) return bodyDropped();
+      return new Response(`registry ${reads}`, { headers: { "content-type": "application/json" } });
+    },
+    { currentSha, delays: [] },
+  );
+  assert.equal((await fetch(url, init)).status, 404);
+  await assert.rejects(fetch(url, init), /terminated/);
+  const first = await fetch(url, init);
+  assert.equal(await first.text(), "registry 3");
+  const second = await fetch(url, init);
+  assert.equal(await second.text(), "registry 3");
+  assert.equal(second.headers.get("content-type"), "application/json");
+  assert.equal(reads, 3);
+  for (const other of [RAW, url.replace(currentSha, "b".repeat(40)), url.replace("registry.json", "registry/button.tsx"), `${url}?ref=main`]) {
+    assert.notEqual(await (await fetch(other, init)).text(), "registry 3");
+  }
+  for (const opts of [{ method: "POST" }, { headers: { Authorization: "test" } }, { headers: { Range: "bytes=0-1" } }, { signal: new AbortController().signal }]) {
+    assert.notEqual(await (await fetch(url, { ...init, ...opts })).text(), "registry 3");
+  }
+  const otherAdd = withRetry(async () => new Response(`fresh ${++reads}`));
+  assert.notEqual(await (await otherAdd(url, init)).text(), await (await otherAdd(url, init)).text());
+});
+
+test("Current shares the real Git reply only for shadcn's exact released tag lookup within the add", () => {
+  const dir = scratchDir("current-ref-");
+  const tag = "v1.2.3";
+  const sha = "a".repeat(40);
+  const answer = `${sha}\trefs/tags/${tag}\n`;
+  const args = ["ls-remote", "--symref", "--", "https://github.com/ourostack/ouro-ui.git", `refs/heads/${tag}`, `refs/tags/${tag}^{}`, `refs/tags/${tag}`, tag];
+  const wrapper = fileURLToPath(new URL("./current/registry-git/git", import.meta.url));
+  const real = `${dir}/git`;
+  writeFileSync(real, '#!/bin/sh\necho "$*" >> "$CALLS"\nprintf "%s" "$REPLY"\nexit "$STATUS"\n', { mode: 0o755 });
+  const env = sandboxEnv({ OURO_CURRENT_GIT: real, OURO_CURRENT_TAG: tag, OURO_CURRENT_SHA: sha, OURO_CURRENT_REFS: `${dir}/refs`, CALLS: `${dir}/calls` });
+  const git = (argv, reply, status = 0) => {
+    const result = spawnSync(wrapper, argv, { encoding: "utf8", env: { ...env, REPLY: reply, STATUS: String(status) } });
+    assert.equal(result.status, status, String(result.error ?? result.stderr));
+    return result.stdout;
+  };
+  assert.equal(git(args, answer, 128), answer);
+  assert.equal(git(args, ""), "");
+  assert.equal(git(args, answer.replace(sha, "b".repeat(40))), answer.replace(sha, "b".repeat(40)));
+  const ambiguous = `${sha}\trefs/heads/${tag}\n${answer}`;
+  assert.equal(git(args, ambiguous), ambiguous);
+  assert.equal(git(args, answer), answer);
+  assert.equal(git(args, "another call"), answer);
+  for (const changed of [args.with(3, "https://github.com/other/repo.git"), args.with(4, "refs/heads/main"), args.slice(0, -1), ["rev-parse", "HEAD"]]) {
+    assert.equal(git(changed, "passed through\n"), "passed through\n");
+  }
+  assert.equal(readFileSync(env.CALLS, "utf8").split("\n").filter((call) => call === args.join(" ")).length, 5);
+});
+
+test("after a dropped source the next Current add resolves the release live again", () => {
+  const dir = scratchDir("current-add-");
+  const root = fileURLToPath(new URL("../", import.meta.url));
+  const script = readFileSync(`${root}scripts/install-test.sh`, "utf8");
+  const retry = script.slice(script.indexOf("raw_fetch_dropped() {"), script.indexOf('\nif [ "$variant" = github ]; then'));
+  const add = script.slice(script.indexOf("  current_git="), script.indexOf("  # The install record a product keeps"));
+  const sha = "b".repeat(40);
+  writeFileSync(`${dir}/git`, `#!/bin/sh
+case "$1" in
+  -C) echo ${sha} ;;
+  ls-remote) echo lookup >> "$CALLS"; printf '${sha}\\trefs/tags/v1.2.3\\n' ;;
+  *) exit 97 ;;
+esac\n`, { mode: 0o755 });
+  writeFileSync(`${dir}/npx`, `#!/bin/bash
+set -eu
+for i in 1 2; do
+  git ls-remote --symref -- https://github.com/ourostack/ouro-ui.git refs/heads/v1.2.3 'refs/tags/v1.2.3^{}' refs/tags/v1.2.3 v1.2.3
+done
+if [ ! -f "$CALLS.once" ]; then
+  touch "$CALLS.once"
+  echo 'RegistrySourceFileError: could not fetch from raw.githubusercontent.com'
+  exit 1
+fi\n`, { mode: 0o755 });
+  const result = spawnSync("bash", ["-c", `set -euo pipefail
+sleep() { :; }
+variant=current; from=v1.2.3; tag_shadcn=shadcn@4.21.1; addresses=("ourostack/ouro-ui/ouro-base#$from")
+${retry}
+${add}
+test "$(command -v git)" = "$registry/git"`], { encoding: "utf8", env: sandboxEnv({ root, registry: dir, CALLS: `${dir}/calls` }, [dir]) });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /retrying the same add/);
+  assert.equal(readFileSync(`${dir}/calls`, "utf8"), "lookup\nlookup\n");
 });
 
 test("every shadcn add from GitHub in the install test goes through add_retrying_raw_fetch", () => {
@@ -195,7 +333,46 @@ test("a tag whose branch lookup GitHub answers 422 is looked up as a tag, and th
   assert.equal(response.status, 200);
   assert.equal(await response.text(), '{"sha":"6a5b"}');
   assert.deepEqual(calls.map((call) => call.url), [BRANCH_LOOKUP, TAG_LOOKUP]);
-  assert.deepEqual(calls[1].init, { redirect: "manual" });
+  assert.equal(calls[1].init.redirect, "manual");
+  assert.ok(calls[1].init.signal instanceof AbortSignal);
+});
+
+test("a stalled tag lookup times out per attempt and retries while respecting a caller abort", async () => {
+  const calls = [];
+  const stalled = async (url, init) => {
+    calls.push({ url: String(url), init });
+    if (calls.length === 1) return new Response("", { status: 422 });
+    if (calls.length === 2) {
+      return await new Promise((_, reject) => init.signal.addEventListener("abort", () => reject(init.signal.reason), { once: true }));
+    }
+    return new Response('{"sha":"ok"}', { status: 200 });
+  };
+  const lines = [];
+  const keepAlive = setTimeout(() => {}, 2000);
+  try {
+    const response = await withTagFallback(stalled, { timeoutMs: 40, sleep: async () => {}, log: (line) => lines.push(line) })(BRANCH_LOOKUP);
+    assert.equal(response.status, 200);
+  } finally {
+    clearTimeout(keepAlive);
+  }
+  assert.equal(calls.length, 3);
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /timeout|TimeoutError/i);
+
+  // A caller abort still stops immediately without retrying even when timeoutMs is active.
+  const controller = new AbortController();
+  let abortedCalls = 0;
+  const aborting = async (url, init) => {
+    abortedCalls += 1;
+    if (abortedCalls === 1) return new Response("", { status: 422 });
+    controller.abort(new DOMException("caller cancelled", "AbortError"));
+    throw init.signal.reason;
+  };
+  await assert.rejects(
+    withTagFallback(aborting, { timeoutMs: 5000, sleep: async () => {} })(BRANCH_LOOKUP, { signal: controller.signal }),
+    /caller cancelled/,
+  );
+  assert.equal(abortedCalls, 2);
 });
 
 test("a ref that is neither a branch nor a tag still fails with GitHub's 422", async () => {
@@ -233,4 +410,55 @@ test("only a 422 on a GitHub branch lookup is answered by the tag lookup; other 
   const branch = scripted([ok]);
   assert.equal((await withTagFallback(branch.fetchImpl)(BRANCH_LOOKUP)).status, 200);
   assert.equal(branch.calls.length, 1);
+});
+
+test("shadcn_add reruns an add whose npm install hit a registry flake, once logged, and leaves any other failure red", () => {
+  const script = readFileSync(new URL("./install-test.sh", import.meta.url), "utf8");
+  const fn = script.match(/^shadcn_add\(\) \{\n[\s\S]*?^\}$/m)[0];
+  const run = (failure) => {
+    const dir = scratchDir("shadcn-add-");
+    const fake = `${dir}/fake.sh`;
+    writeFileSync(fake, `#!/bin/bash\nn=$(cat "${dir}/n" 2>/dev/null || echo 0); echo $((n + 1)) > "${dir}/n"\nif [ "$n" = 0 ]; then echo "Command failed with exit code 1: npm install -D x"; echo "${failure}"; exit 1; fi\necho added\n`, { mode: 0o755 });
+    const result = spawnSync("bash", ["-c", `set -euo pipefail; sleep() { :; }; shadcn=("${fake}"); ${fn}\nshadcn_add a b`], { encoding: "utf8" });
+    return { ...result, attempts: Number(readFileSync(`${dir}/n`, "utf8")) };
+  };
+  const flaky = run("npm error Found: storybook@undefined");
+  assert.equal(flaky.status, 0);
+  assert.equal(flaky.attempts, 2);
+  assert.match(flaky.stdout, /::warning::npm could not read the registry/);
+  const real = run("npm error code E404 no such version");
+  assert.notEqual(real.status, 0);
+  assert.equal(real.attempts, 1);
+});
+
+test("a pinned fetch reads this repository at the commit under test only, and lets every other request through", async () => {
+  const sha = "32dee0e6ba86461859640b7860a38fd2959821d0";
+  const seen = [];
+  const pinned = withPinnedCommit(async (input) => {
+    seen.push(String(input));
+    return ok();
+  }, sha);
+  assert.equal((await pinned(`https://raw.githubusercontent.com/ourostack/ouro-ui/${sha}/registry.json`)).status, 200);
+  assert.equal((await pinned("https://api.github.com/repos/ourostack/ouro-ui/commits/heads/release-candidate-v9.9.9")).status, 200);
+  assert.equal((await pinned("https://raw.githubusercontent.com/other/repo/main/registry.json")).status, 200);
+  for (const at of ["e7686b1a4b5dfccd92dfa54fc2ed5cb58b6f71e8", "v1.3.1191", "release-candidate-v9.9.9"]) {
+    assert.throws(() => pinned(`https://raw.githubusercontent.com/ourostack/ouro-ui/${at}/registry/ouro/components/ouro/button/button.tsx`), new RegExp(`reads ${at}, not the commit under test ${sha}`));
+  }
+  assert.equal(seen.length, 3);
+  assert.throws(() => withPinnedCommit(ok, "main"), /needs a full commit SHA/);
+});
+
+test("a logged fetch records each raw read's final status, or that it threw, and nothing else", async () => {
+  const lines = [];
+  let fail = false;
+  const logged = withFetchLog(async (input) => {
+    if (fail) throw new Error("reset");
+    return String(input).includes("missing") ? notFound() : ok();
+  }, (line) => lines.push(line));
+  await logged(RAW);
+  await logged("https://raw.githubusercontent.com/ourostack/ouro-ui/v1/missing.json");
+  await logged("https://api.github.com/repos/ourostack/ouro-ui/commits/heads/x");
+  fail = true;
+  await assert.rejects(logged(RAW), /reset/);
+  assert.deepEqual(lines, [`200 ${RAW}\n`, "404 https://raw.githubusercontent.com/ourostack/ouro-ui/v1/missing.json\n", `error ${RAW}\n`]);
 });

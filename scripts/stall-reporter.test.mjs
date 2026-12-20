@@ -237,6 +237,104 @@ const caseOf = (file, name, timeout, projectTimeout = 15_000) => ({
   fullName: name,
   module: { moduleId: `/repo/${file}`, project: { name: "ouro-chromium (chromium)", config: { testTimeout: projectTimeout } } },
   options: { timeout },
+  result: () => ({ state: "passed" }),
+});
+
+test("StallReporter leaves bounded subset evidence before an interruption while short cases keep finishing", (t) => {
+  t.mock.timers.enable({ apis: ["Date", "setInterval"] });
+  const lines = [];
+  t.mock.method(process.stderr, "write", (line) => { lines.push(line); return true; });
+  const reporter = new StallReporter({
+    pages: () => assert.fail("progress must not inspect pages"),
+    exit: () => assert.fail("progress must not decide the run"),
+  });
+  reporter.onInit({ config: { root: "/repo" } });
+  const previous = process.env.GITHUB_JOB;
+  t.after(() => {
+    if (previous === undefined) delete process.env.GITHUB_JOB;
+    else process.env.GITHUB_JOB = previous;
+  });
+  for (const job of ["browser", "subsets"]) {
+    process.env.GITHUB_JOB = job;
+    reporter.onTestRunStart([specOf("slow.test.ts"), specOf("busy.test.ts"), specOf("pending.test.ts")]);
+    reporter.onTestModuleQueued(moduleOf("slow.test.ts"));
+    for (let i = 0; i < 30; i++) t.mock.timers.tick(1_000);
+    assert.deepEqual(lines, [], "no progress snapshot before a case finishes");
+    reporter.onTestModuleStart(moduleOf("busy.test.ts"));
+    const finish = caseOf("busy.test.ts", "quick", 15_000);
+    for (let i = 0; i < 10; i++) reporter.onTestCaseReady(caseOf("busy.test.ts", `case ${i}\n::error::##[error]${"x".repeat(500)}`, 300_000));
+    for (let i = 0; i < 60; i++) {
+      reporter.onTestCaseReady(finish);
+      reporter.onTestCaseResult(finish);
+      t.mock.timers.tick(1_000);
+    }
+    if (job === "browser") {
+      assert.deepEqual(lines, []);
+      reporter.onTestRunEnd();
+    }
+  }
+  // The interrupted subset never sends onTestRunEnd.
+  assert.equal(lines.length, 2);
+  for (const line of lines) {
+    assert.match(line, /slow\.test\.ts.*loading its module/);
+    assert.match(line, /busy\.test\.ts > case 0/);
+    assert.match(line, /8 more/);
+    assert.match(line, /1 not started/);
+    assert.doesNotMatch(line.slice(0, -1), /quick|::|##\[|\p{Cc}/u);
+    assert.ok(line.length <= 1024);
+  }
+});
+
+test("StallReporter records the reported failure before the run ends, without guessing from duration", (t) => {
+  const reporter = new StallReporter();
+  reporter.onInit({ config: { root: "/repo" } });
+  const lines = [];
+  t.mock.method(process.stderr, "write", (line) => { lines.push(line); return true; });
+  const finish = (state, errors) => {
+    const item = {
+      ...caseOf("axe.test.ts", "audit > restores scroll"),
+      result: () => ({ state, errors }),
+      diagnostic: () => ({ duration: 16_727 }),
+    };
+    reporter.onTestCaseReady(item);
+    reporter.onTestCaseResult(item);
+  };
+  const timeout = { name: "Error", message: "Test timed out in 15000ms while waiting for type \"private input\".\nMore details" };
+  finish("passed", [timeout]);
+  finish("skipped");
+  assert.deepEqual(lines, []);
+  finish("failed", [timeout]);
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /ouro-chromium \(chromium\) axe\.test\.ts > audit > restores scroll/);
+  assert.match(lines[0], /16727 ms/);
+  assert.match(lines[0], /Test timed out in 15000ms/);
+  assert.doesNotMatch(lines[0], /private input|More details/);
+  finish("failed", [{ name: "AssertionError", message: "expected private value to be 300", stack: "private stack", diff: "private diff" }]);
+  assert.equal(lines.length, 2);
+  assert.match(lines[1], /AssertionError/);
+  assert.doesNotMatch(lines[1], /timed out|private/);
+});
+
+test("StallReporter bounds failure evidence to one safe line even without a usable error", (t) => {
+  const reporter = new StallReporter();
+  reporter.onInit({ config: { root: "/repo" } });
+  const lines = [];
+  t.mock.method(process.stderr, "write", (line) => { lines.push(line); return true; });
+  for (const errors of [[], [{ name: "private name", message: "private message" }]]) {
+    reporter.onTestCaseResult({
+      ...caseOf("case.test.ts", `case\r\n::error::\x1b[31m##[error]${"x".repeat(2000)}`),
+      result: () => ({ state: "failed", errors }),
+      diagnostic: () => undefined,
+    });
+  }
+  assert.equal(lines.length, 2);
+  assert.match(lines[0], /no error reported/);
+  assert.match(lines[1], /other error/);
+  for (const line of lines) {
+    assert.ok(line.length <= 512);
+    assert.match(line, /^\[ouro-ui\] Vitest: .*case\.test\.ts.*\n$/);
+    assert.doesNotMatch(line.slice(0, -1), /private|::error::|##\[|\p{Cc}/u);
+  }
 });
 
 test("StallReporter names a test that has run for half its timeout once, and the hold on Node's event loop while it ran", async () => {
@@ -727,4 +825,113 @@ test("the page probe never searches through the document itself, so a test that 
   const probe = source.slice(source.indexOf("async function probePage"), source.indexOf("const messageOf"));
   assert.ok(probe.includes("querySelectorAll"));
   assert.doesNotMatch(probe, /\bdocument\.querySelectorAll|\bdoc\.querySelectorAll/);
+});
+
+test("the page probe reads geometry through the host window's Element.prototype so test-frame watchLayoutReads() cannot see it (#4999)", () => {
+  const source = readFileSync(new URL("./stall-reporter.mts", import.meta.url), "utf8");
+  const probe = source.slice(source.indexOf("async function probePage"), source.indexOf("const messageOf"));
+  assert.match(probe, /Element\.prototype\.getBoundingClientRect/);
+  assert.match(probe, /getOwnPropertyDescriptor\(Element\.prototype,\s*"clientWidth"\)/);
+  assert.doesNotMatch(probe, /\belement\.getBoundingClientRect\(/);
+  assert.doesNotMatch(probe, /\bdoc\.documentElement\.clientWidth\b/);
+});
+
+test("browserPageSources limits the lookup to one project when asked, and keeps every project otherwise (#4999)", () => {
+  const chromePage = fakePage("/a", healthy);
+  const webkitPage = fakePage("/b", healthy);
+  const vitest = {
+    projects: [
+      { name: "ouro-chromium (chromium)", browser: { provider: { pages: new Map([["s1", chromePage]]) } } },
+      { name: "ouro-webkit (webkit)", browser: { provider: { pages: new Map([["s2", webkitPage]]) } } },
+    ],
+  };
+  assert.deepEqual(
+    browserPageSources(vitest, "ouro-webkit (webkit)").map((source) => [source.label, source.page]),
+    [["ouro-webkit (webkit)", webkitPage]],
+  );
+  assert.equal(browserPageSources(vitest).length, 2);
+});
+
+test("StallReporter scopes a slow-test page probe to that test's own project so sibling projects are not touched (#4999)", async () => {
+  const probedProjects = [];
+  const writes = [];
+  const write = process.stderr.write;
+  process.stderr.write = (chunk) => {
+    writes.push(String(chunk));
+    return true;
+  };
+  const reporter = new StallReporter({
+    warnAfter: 1e9,
+    failAfter: 1e9,
+    intervalMs: 5,
+    pages: (_vitest, project) => {
+      probedProjects.push(project);
+      return [{ label: project ?? "all", page: fakePage("/slow", healthy) }];
+    },
+    exit: () => {},
+  });
+  try {
+    reporter.onInit({ config: { root: "/repo" } });
+    reporter.onTestRunStart([specOf("a.test.tsx")]);
+    const webkitCase = {
+      id: "webkit-slow",
+      fullName: "A > slow",
+      module: { moduleId: "/repo/a.test.tsx", project: { name: "ouro-webkit (webkit)", config: { testTimeout: 100 } } },
+      options: { timeout: 100 },
+    };
+    reporter.onTestCaseReady(webkitCase);
+    await until(() => probedProjects.length > 0, 2_000);
+  } finally {
+    reporter.onTestRunEnd();
+    process.stderr.write = write;
+  }
+  assert.deepEqual(probedProjects, ["ouro-webkit (webkit)"]);
+});
+
+test("readPageStates probes Chromium through CDP Runtime.evaluate without calling page.evaluate, and falls back when CDP is unavailable (#4999)", async () => {
+  let evaluateCalls = 0;
+  let detached = 0;
+  const sent = [];
+  const cdpPage = {
+    url: () => "http://localhost:63315/cdp",
+    evaluate: async () => {
+      evaluateCalls++;
+      return healthy;
+    },
+    context: () => ({
+      newCDPSession: async () => ({
+        send: async (method, params) => {
+          sent.push({ method, params });
+          return { result: { value: { ...healthy, scene: "host: 0 dialog(s) [], focus on body, 0 running animation(s), 1280px wide" } } };
+        },
+        on: () => {},
+        detach: async () => {
+          detached++;
+        },
+      }),
+    }),
+  };
+  const webkitPage = {
+    url: () => "http://localhost:63315/webkit",
+    evaluate: async () => healthy,
+    context: () => ({
+      newCDPSession: async () => {
+        throw new Error("CDP only on Chromium");
+      },
+    }),
+  };
+  const states = await readPageStates([
+    { label: "ouro-chromium", page: cdpPage },
+    { label: "ouro-webkit", page: webkitPage },
+  ]);
+  assert.equal(evaluateCalls, 0);
+  assert.equal(detached, 1);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].method, "Runtime.evaluate");
+  assert.equal(sent[0].params.awaitPromise, true);
+  assert.equal(sent[0].params.returnByValue, true);
+  assert.equal(states[0].kind, "read");
+  assert.equal(states[0].path, "/cdp");
+  assert.equal(states[1].kind, "read");
+  assert.equal(states[1].path, "/webkit");
 });

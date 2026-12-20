@@ -43,7 +43,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: pnpm
@@ -78,6 +78,9 @@ jobs:
             echo "::error title=Missing secret::The repository has no COPILOT_GITHUB_TOKEN secret, so no model can run. Add a fine-grained personal access token with the Copilot Requests permission as that secret (Settings > Secrets and variables > Actions), or run with models set to none for the scripted agent only."
             exit 1
           fi
+          export npm_config_fetch_retries=5 npm_config_fetch_retry_mintimeout=2000 npm_config_fetch_retry_maxtimeout=60000
+          export npm_config_before="${npm_config_before:-$(date -u -d '1 day ago' +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -v-1d +%Y-%m-%dT%H:%M:%SZ)}"
+          export PATH="$GITHUB_WORKSPACE/scripts/npm-cutoff:$PATH" OURO_NPM_BEFORE_FILE="${OURO_NPM_BEFORE_FILE:-$RUNNER_TEMP/npm-before}"
           npm i --prefix "$RUNNER_TEMP/copilot-sdk" --no-save --no-audit --no-fund @github/copilot-sdk@1.0.13
           export OURO_MODEL_REVIEWS_SDK="$RUNNER_TEMP/copilot-sdk"
           args=(--models "$MODELS" --arms "$ARMS" --trials "$TRIALS" --concurrency 2 --label "$LABEL" --output-dir "$RUNNER_TEMP/agent-benchmark/$(date -u +%Y-%m-%d)-$LABEL")

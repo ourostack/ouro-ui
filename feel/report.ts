@@ -127,6 +127,13 @@ export const LABELS: Record<string, string> = {
   motionGesture: "Sampled pointer movements not followed 1:1",
   motionInterruption: "Sampled interruptions that did not stop in place",
   motionSettleJumps: "Settles that jumped instead of moving: most of the way in one frame, or a jump onto the release",
+  frameStripAspectMismatches: "Square vertical frame-strip playback viewports rendered at a rectangular aspect ratio",
+  frameStripFrameBleeds: "Vertical frame-strip playback viewports exposing multiple frames, wrong frame scale, or an inter-frame seam",
+  hoverBridgeGaps: "Hover-revealed triggers that dismiss along the pointer corridor from their painted target or block hits on arrival",
+  unreachableTriggers: "Hover-revealed triggers that keyboard focus traversal from their painted target cannot reveal, reach, or keep focused",
+  tooltipOverlaps: "Visible tooltips overlapping their own trigger, sibling controls, or adjacent row content",
+  fadeRowShifts: "Tracked rows or row content displaced during reveal, opacity fade-out, or post-fade unmount",
+  slidingIndicatorJumps: "Sliding active indicators with a bad start origin or teleport, mid-flight collapse, or misaligned/unsettled end",
   frames: "Frames painted",
   blankFrames: "Blank frames: none of 5 points down the list lands on a row",
   blankFramesInset: "Blank frames, strict: no row 40 px inside the view",
@@ -165,6 +172,8 @@ export const LABELS: Record<string, string> = {
   opaqueScrollShelf: "Opaque shelf with no separator above or below a scrollport, an opaque layer or fade over scrolling content, or a strip pushing floating glass pills",
   ghostAvatarGutter: "Empty avatar gutter reserves dead space in an avatarless message list",
   floatingPlaneTangent: "Floating composer shares a zero-pixel tangent with, sits wider than, or sits asymmetric against the painted message stream behind it",
+  cornerShadowCutoff: "Rounded corner shadow terminates in a hard straight horizontal or vertical cutoff instead of fading smoothly",
+  cornerBorderGap: "Rounded corner border stroke visible on both adjacent straight edges drops out along the corner arc",
 };
 
 function chromeLines(entry: ReportEntry): string[] {

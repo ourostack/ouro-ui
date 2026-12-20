@@ -175,6 +175,22 @@ describe("LocalDate", () => {
   });
 });
 
+const countingIntl = (name: "DateTimeFormat" | "RelativeTimeFormat") => {
+  const real = Intl[name] as unknown as new (...args: unknown[]) => object;
+  const counter = { calls: 0 };
+  Object.defineProperty(Intl, name, {
+    configurable: true,
+    writable: true,
+    value: new Proxy(real, {
+      construct(target, args) {
+        counter.calls++;
+        return Reflect.construct(target, args);
+      },
+    }),
+  });
+  return { counter, restore: () => Object.defineProperty(Intl, name, { configurable: true, writable: true, value: real }) };
+};
+
 describe("dateText", () => {
   const west = "America/Los_Angeles";
 
@@ -197,17 +213,17 @@ describe("dateText", () => {
   });
 
   it("builds one formatter per locale and options however many dates it writes", () => {
-    const made = vi.spyOn(Intl, "DateTimeFormat");
+    const { counter: made, restore } = countingIntl("DateTimeFormat");
     try {
       dateText("2026-06-01T09:30:00Z", "datetime", "en-x-ld", west, true);
-      const first = made.mock.calls.length;
+      const first = made.calls;
       expect(first).toBeGreaterThan(0);
       dateText("2026-06-02T10:30:00Z", "datetime", "en-x-ld", west, true);
       dateText("2026-06-02", "date", "en-x-ld", west);
       dateText("2026-06-03", "date", "en-x-ld", west);
-      expect(made.mock.calls.length).toBe(first + 1);
+      expect(made.calls).toBe(first + 1);
     } finally {
-      made.mockRestore();
+      restore();
     }
   });
 

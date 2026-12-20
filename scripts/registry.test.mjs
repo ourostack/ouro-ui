@@ -135,6 +135,8 @@ test("the registry is named ouro and lists every item", () => {
     "ouro-check",
     "ouro-images",
     "ouro-feel-probe",
+    "ouro-feel-judge",
+    "ouro-feel-limits",
     ...readdirSync(join(root, "registry/ouro/patterns")).sort(),
     ...axRuntime,
     ...axRuntime.filter((name) => name !== "ax-example").map((name) => `${name}-tests`),
@@ -514,10 +516,10 @@ test("Ouro AX items depend on the ax items they import", () => {
 });
 
 test("npm dependencies are pinned to the ranges this repository tests", () => {
-  assert.deepEqual(item("dialog").dependencies, ["@base-ui/react@^1.8.0"]);
+  assert.deepEqual(item("dialog").dependencies, ["@base-ui/react@^1.9.0"]);
   assert.equal(item("button").dependencies, undefined);
   // OuroProvider groups tooltips with Base UI's Tooltip.Provider.
-  assert.deepEqual(item("lib-ouro-provider").dependencies, ["@base-ui/react@^1.8.0"]);
+  assert.deepEqual(item("lib-ouro-provider").dependencies, ["@base-ui/react@^1.9.0"]);
   for (const entry of registry.items) {
     assert.ok(!(entry.dependencies ?? []).some((dep) => dep.startsWith("hyperellipse")), `${entry.name} installs hyperellipse from npm`);
   }
@@ -537,7 +539,7 @@ test("npm dependencies are pinned to the ranges this repository tests", () => {
 
 test("no shipped item depends on an animation or gesture library, scoped or not, and a look-alike name is not one (MC-16)", () => {
   assert.deepEqual(
-    animationDependencies({ dependencies: ["framer-motion@^11.0.0", "@react-spring/web@^9.7.0", "motion@^12.0.0", "gsap@^3.12.0", "@use-gesture/react@^10.3.0", "@base-ui/react@^1.8.0", "motion-utils-free@^1.0.0", "clsx@^2.1.1"] }),
+    animationDependencies({ dependencies: ["framer-motion@^11.0.0", "@react-spring/web@^9.7.0", "motion@^12.0.0", "gsap@^3.12.0", "@use-gesture/react@^10.3.0", "@base-ui/react@^1.9.0", "motion-utils-free@^1.0.0", "clsx@^2.1.1"] }),
     ["framer-motion@^11.0.0", "@react-spring/web@^9.7.0", "motion@^12.0.0", "gsap@^3.12.0", "@use-gesture/react@^10.3.0"],
   );
   assert.deepEqual(animationDependencies({}), []);
@@ -1018,6 +1020,21 @@ test("ouro-feel-probe ships one plain script with the chrome measures, built fro
     assert.equal(result.motion.case, "shipped-motion");
     assert.equal(result.motion.measures.motionProperties, 0);
     assert.equal(result.leaked, false, "the probe's names stay out of the page's");
+    const moved = await browser.newPage({ viewport: { width: 800, height: 600 } });
+    await moved.setContent('<div id="box" style="height:20px"></div><div id="after" style="height:30px;background:#ccc"></div>');
+    await moved.addScriptTag({ content: shipped });
+    const boot = await moved.evaluate(async () => {
+      const watch = globalThis.ouroFeel.layoutStability();
+      await watch.ready();
+      globalThis.document.getElementById("box").style.height = "50px";
+      for (let i = 0; i < 6; i++) await new Promise((resolve) => globalThis.requestAnimationFrame(resolve));
+      return { result: watch.stop(), leaked: ["keepWinner", "moveContext", "comparisonBuilder", "CONTEXT_PER_RUN"].filter((name) => name in globalThis) };
+    });
+    const jump = boot.result.details.find((detail) => detail.measure === "bootGeometryJumps" && detail.element.includes("#after"));
+    assert.ok(jump, "the shipped script reports the moved element");
+    assert.equal(jump.context.relation, "current-dom");
+    assert.ok(boot.result.details.filter((detail) => detail.context).length <= 8, "the context stays bounded");
+    assert.deepEqual(boot.leaked, [], "the context helpers stay out of the page's names");
   } finally {
     await browser.close();
   }

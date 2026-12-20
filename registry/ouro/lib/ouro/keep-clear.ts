@@ -74,7 +74,20 @@ function keepClear(element: HTMLElement, selector: string): () => void {
   };
   page.observe(document.body, { childList: true, subtree: true, attributes: true });
   document.addEventListener("transitionend", ended, true);
-  addEventListener("resize", place);
+  // A resize is placed once the page has laid out, in the one-shot observer's first delivery, rather than inside the listener where the read lays the page out early.
+  let afterLayout: ResizeObserver | undefined;
+  const onResize = () => {
+    if (typeof ResizeObserver === "undefined") return place();
+    if (afterLayout) return;
+    afterLayout = new ResizeObserver(() => {
+      // Stryker disable next-line OptionalChaining: equivalent; the observer reports only after the assignment below, so afterLayout is set here.
+      afterLayout?.disconnect();
+      afterLayout = undefined;
+      place();
+    });
+    afterLayout.observe(document.documentElement);
+  };
+  addEventListener("resize", onResize);
   // With nothing to keep clear of there is nothing to measure, so mounting reads no layout.
   place();
   return () => {
@@ -82,7 +95,8 @@ function keepClear(element: HTMLElement, selector: string): () => void {
     cancelAnimationFrame(frame);
     clearTimeout(timer);
     document.removeEventListener("transitionend", ended, true);
-    removeEventListener("resize", place);
+    removeEventListener("resize", onResize);
+    afterLayout?.disconnect();
     element.style.removeProperty("bottom");
   };
 }

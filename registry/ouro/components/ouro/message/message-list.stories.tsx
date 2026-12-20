@@ -808,6 +808,13 @@ const findLines = [
   "Nothing planned before that.",
   "Café for lunch, or LUNCH at the market. Menu: https://example.com/lunch",
   "Straße 12 is close to both.",
+  "I can grab a table.",
+  "Outside if it stays dry.",
+  "Near the corner bakery.",
+  "Ten minutes ahead works.",
+  "Bring the notes too.",
+  "Sure, packed already.",
+  "See you right at noon.",
 ];
 
 function FindChat() {
@@ -815,7 +822,11 @@ function FindChat() {
   const [current, setCurrent] = useState(1);
   const [count, setCount] = useState(0);
   return (
-    <div style={{ display: "grid", gap: 8, maxWidth: 480 }}>
+    <div
+      data-ouro-allow="overlap near-miss"
+      data-ouro-allow-why="Jump to latest floats over the messages behind it when scrolled up to a match, as a floating control does by design."
+      style={{ display: "grid", gap: 8, maxWidth: 480 }}
+    >
       <label style={{ display: "grid", gap: 4 }}>
         <span>Find</span>
         <input data-test-harness value={query} onChange={(event) => setQuery(event.target.value)} />
@@ -823,7 +834,7 @@ function FindChat() {
       <button data-test-harness type="button" onClick={() => setCurrent((index) => index + 1)}>
         Next match ({count})
       </button>
-      <MessageList label="Lunch plans" style={{ height: 300 }} find={{ query, current }} onFindMatches={(report) => setCount(report.count)}>
+      <MessageList label="Lunch plans" initialAnchor="f2" style={{ height: 300 }} find={{ query, current }} onFindMatches={(report) => setCount(report.count)}>
         {findLines.map((text, index) => (
           <Message key={index} id={`f${index}`} variant="chat" role="assistant" name="Ana">
             {text}
@@ -840,6 +851,7 @@ export const Find: Story = {
   render: () => <FindChat />,
   play: async ({ canvasElement }) => {
     await frameUntil(() => [...canvasElement.querySelectorAll("button")].some((button) => /\([1-9]\d*\)/.test(button.textContent ?? "")));
+    await frameUntil(() => canvasElement.querySelector("[data-ouro-message-list-jump]"));
     // The reveal scrolls the list on a frame after the report, and the jump button follows that scroll: wait until it holds still.
     const scroller = canvasElement.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
     let still = 0;
@@ -849,6 +861,9 @@ export const Find: Story = {
       last = scroller.scrollTop;
       return still >= 5;
     });
+    // The reveal can leave the list at its newest message, where no jump button shows. Rest above it, as the sweep needs the button.
+    if (!canvasElement.querySelector("[data-ouro-message-list-jump]")) scroller.scrollTop = 0;
+    await frameUntil(() => canvasElement.querySelector("[data-ouro-message-list-jump]"));
   },
 };
 

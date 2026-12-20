@@ -392,8 +392,10 @@ describe("Markdown", () => {
     await render(<Markdown source="hi">{""}</Markdown>);
     // @ts-expect-error allowHtml is not a prop.
     await render(<Markdown allowHtml>{""}</Markdown>);
+    // oxlint-disable react/no-danger-with-children -- the guessed prop is the point of this test
     // @ts-expect-error dangerouslySetInnerHTML is not a prop.
     await render(<Markdown dangerouslySetInnerHTML={{ __html: "<b>hi</b>" }}>{""}</Markdown>);
+    // oxlint-enable react/no-danger-with-children
     // @ts-expect-error children must be a string.
     const view = await render(<Markdown><b>hi</b></Markdown>);
     expect(view.root.childElementCount).toBe(0);

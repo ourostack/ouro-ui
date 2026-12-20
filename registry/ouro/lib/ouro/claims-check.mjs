@@ -23,6 +23,7 @@
 // surfaces, the exemptions and the required jobs and checks (docs: claim, in Ouro UI's docs).
 import { Buffer } from "node:buffer";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -1235,9 +1236,39 @@ async function verifyClaims(claims, context) {
   return failures;
 }
 
-/** Writes the addresses `--network` checked into the URL cache, sorted. */
+/**
+ * Orders URL cache entries so every key already in `existing` keeps its relative position and each
+ * newly added key inserts before the existing entry picked by its SHA-256 hash (#6340): two pull
+ * requests adding sequential CI job URLs then touch different lines instead of colliding at the end
+ * of the `actions/runs/` block, and the last entry's closing brace is never rewritten.
+ *
+ * @claim "Orders URL cache entries" scripts/claims.test.mjs verify:testExists(scripts/claims.test.mjs::orderUrlCache keeps existing entries in place, places new entries by URL hash, and lets git merge-file merge two concurrent CI job URLs without conflict)
+ */
+export function orderUrlCache(existing, next) {
+  const existingKeys = Array.isArray(existing) ? existing : Object.keys(existing ?? {});
+  const kept = existingKeys.filter((url) => Object.hasOwn(next, url));
+  const keptSet = new Set(kept);
+  const added = Object.keys(next)
+    .filter((url) => !keptSet.has(url))
+    .map((url) => ({ url, digest: createHash("sha256").update(url).digest() }));
+  if (added.length === 0) return Object.fromEntries(kept.map((url) => [url, next[url]]));
+  const compareAdded = (a, b) => a.digest.compare(b.digest) || (a.url < b.url ? -1 : a.url > b.url ? 1 : 0);
+  if (kept.length === 0) return Object.fromEntries(added.sort(compareAdded).map(({ url }) => [url, next[url]]));
+  const buckets = Array.from({ length: kept.length }, () => []);
+  for (const entry of added) buckets[entry.digest.readUInt32BE(0) % kept.length].push(entry);
+  const ordered = [];
+  for (let index = 0; index < kept.length; index++) {
+    for (const { url } of buckets[index].sort(compareAdded)) ordered.push([url, next[url]]);
+    ordered.push([kept[index], next[kept[index]]]);
+  }
+  return Object.fromEntries(ordered);
+}
+
+/** Writes the addresses `--network` checked into the URL cache, keeping existing entries in place and placing new ones by hash. */
 function saveUrlCache(context) {
-  if (context.cacheChanged) writeFileSync(join(context.root, context.urlCache), `${JSON.stringify(Object.fromEntries(Object.entries(context.cache).sort()), null, 2)}\n`);
+  if (!context.cacheChanged) return;
+  const existing = readJson(context.root, context.urlCache) ?? {};
+  writeFileSync(join(context.root, context.urlCache), `${JSON.stringify(orderUrlCache(existing, context.cache), null, 2)}\n`);
 }
 
 /** A claim's text as a generated file would repeat it: without code marks or link targets, in single spaces. */
@@ -1284,9 +1315,24 @@ function generatorClaims(root, config) {
 /** The addresses the claims cite with urlOk. */
 const citedUrls = (claims) => new Set(claims.flatMap((claim) => claim.checks.filter((check) => "urlOk" in check).map((check) => check.urlOk)));
 
+/** Explicit urlOk checks in input surfaces are evidence, not prose to lint. */
+function inputUrlChecks(root, inputs) {
+  const checks = [];
+  const seen = new Set();
+  for (const { file } of inputs) {
+    const text = readFileSync(join(root, file), "utf8");
+    for (const match of text.matchAll(/\bverify:urlOk\((https?:\/\/[^)\s]+)\)/g)) {
+      if (seen.has(match[1])) continue;
+      seen.add(match[1]);
+      checks.push({ file, line: text.slice(0, match.index).split("\n").length, url: match[1] });
+    }
+  }
+  return checks;
+}
+
 /**
  * The URL cache against its base: the entries a pull request adds or changes, which CI fetches
- * again (`--network=changed`), and the entries no claim cites, which fail.
+ * again (`--network=changed`), and the entries no claim or input evidence cites, which fail.
  *
  * @claim "The URL cache against its base" scripts/claims.test.mjs verify:testExists(scripts/claims.test.mjs::the URL cache: new or changed entries are fetched again, and an entry no claim cites fails)
  */
@@ -1305,7 +1351,9 @@ export async function checkClaims({ root = process.cwd(), network = false, files
     const base = ref ? JSON.parse(gitShow(root, ref, config.urlCache) ?? "{}") : {};
     context.refresh = new Set(urlCacheReview(base, readJson(root, config.urlCache) ?? {}, new Set()).refresh);
   }
-  const all = surfaces(root, config).filter((entry) => entry.mode === "lint");
+  const allSurfaces = surfaces(root, config);
+  const all = allSurfaces.filter((entry) => entry.mode === "lint");
+  const inputChecks = files ? [] : inputUrlChecks(root, allSurfaces.filter((entry) => entry.mode === "input"));
   const generated = config.generated.map((pattern) => new RegExp(pattern));
   // A generated file needs its sources' claims, so they are read even when only it is linted.
   const needsAll = !files || files.some((file) => generated.some((pattern) => pattern.test(file)));
@@ -1326,8 +1374,13 @@ export async function checkClaims({ root = process.cwd(), network = false, files
   const failures = [...fromGenerators.findings, ...allowed.findings, ...allowed.unused];
   failures.push(...(await verifyClaims(claims.filter((claim) => inScope(claim.file) || !files), context)));
   if (!files) {
+    for (const { file, line, url } of inputChecks) {
+      for (const failure of await verify([{ urlOk: url }], context)) failures.push({ message: `${file}:${line}: ${failure.message}` });
+    }
     const cache = readJson(root, config.urlCache) ?? {};
-    for (const url of urlCacheReview(cache, cache, citedUrls(claims)).uncited) failures.push({ message: `${config.urlCache}: ${url} is cited by no claim. Remove it.` });
+    const cited = citedUrls(claims);
+    for (const { url } of inputChecks) cited.add(url);
+    for (const url of urlCacheReview(cache, cache, cited).uncited) failures.push({ message: `${config.urlCache}: ${url} is cited by no claim or input evidence. Remove it.` });
     if (hooks.extraFailures) failures.push(...(await hooks.extraFailures(root)));
   }
   saveUrlCache(context);
