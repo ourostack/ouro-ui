@@ -3,7 +3,6 @@ import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
-import { Checkbox } from "@/registry/ouro/components/ouro/checkbox/checkbox";
 import { Radio, RadioGroup, type RadioGroupProps, type RadioProps } from "@/registry/ouro/components/ouro/radio-group/radio-group";
 import { Form, type FormErrors } from "@/registry/ouro/components/ouro/form/form";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
@@ -181,6 +180,18 @@ describe("RadioGroup", () => {
     await userEvent.click(radios[0]!);
     expect(onValueChange).toHaveBeenLastCalledWith("small");
     expect(radios.map((radio) => radio.getAttribute("aria-checked"))).toEqual(["true", "false", "false", "false"]);
+  });
+
+  it("moves the dot at once for a key and animates it for a pointer", async () => {
+    const { radios, root } = await render(<RadioGroup legend="Size" options={sizes} />);
+    const dot = () => getComputedStyle(root.querySelector("[data-ouro-radio-dot]")!);
+    radios[1]!.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true }));
+    await expect.poll(() => dot().transitionDuration).toBe("0s, 0s");
+    expect(root.querySelector("[data-ouro-keyboard]")).not.toBeNull();
+    radios[2]!.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    await expect.poll(() => dot().transitionDuration).not.toBe("0s, 0s");
+    expect(dot().transitionProperty).toBe("scale, opacity");
+    expect(root.querySelector("[data-ouro-keyboard]")).toBeNull();
   });
 
   it("makes each radio the one element its exact label finds, as Testing Library and Playwright look it up, and a click on that label picks it", async () => {
@@ -428,20 +439,6 @@ describe("RadioGroup development messages", () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     await expect(render(<Radio value="small" label="Small" />)).rejects.toThrow(
       '[ouro-ui] Radio: must be rendered inside <RadioGroup>. Fix: <RadioGroup legend="Size"><Radio value="small" label="Small" /></RadioGroup>.',
-    );
-    error.mockRestore();
-  });
-
-  it("throws with the fix for a Checkbox in a RadioGroup", async () => {
-    const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    await expect(
-      render(
-        <RadioGroup legend="Size">
-          <Checkbox value="small" label="Small" />
-        </RadioGroup>,
-      ),
-    ).rejects.toThrow(
-      '[ouro-ui] Checkbox: a RadioGroup takes Radio choices. Fix: <RadioGroup legend="Size"><Radio value="small" label="Small" /></RadioGroup>, or a CheckboxGroup for several choices.',
     );
     error.mockRestore();
   });

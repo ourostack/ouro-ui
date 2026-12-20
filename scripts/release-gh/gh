@@ -1,0 +1,3 @@
+#!/bin/sh
+# gh through scripts/release-api.mjs, which distinguishes rate-limit 403s from "release not found" and waits for reset (#5189).
+exec node "${0%/*}/../release-api.mjs" "$@"

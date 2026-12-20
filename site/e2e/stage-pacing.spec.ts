@@ -84,7 +84,8 @@ const onTheBeat = (
       let beats = 0;
       let scheduled = 0;
       window.setTimeout = ((callback: () => void, ms?: number, ...rest: unknown[]) => {
-        if (ms !== 500) return original(callback, ms, ...rest);
+        // Ignore 500 ms timers scheduled before the stage island hydrates (e.g. Navbar's Safari sheet fallback).
+        if (ms !== 500 || !document.querySelector("#stage[data-stage-hydrated]")) return original(callback, ms, ...rest);
         const first = scheduled++ === 0;
         const later = first ? delay : 0;
         if (first && !released) {

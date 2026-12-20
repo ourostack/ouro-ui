@@ -9,7 +9,8 @@ import { choiceList } from "./voyage/presets";
 import { finishReveal, previewTheme, storeTheme } from "./voyage/theme-store";
 import { setXray } from "./voyage/xray-store";
 import { PHONE_DEMOS } from "./components/phone-demo";
-import { NO_PREVIEW } from "./components/catalog-preview";
+import { CatalogPreview, NO_PREVIEW } from "./components/catalog-preview";
+import { updatePlacementProblem } from "@/registry/ouro/lib/ouro/update-placement";
 import { patternStories } from "./components/pattern-names";
 import { PhoneStatus, phoneTime } from "./components/phone-status";
 import { collectControls } from "../../test/controls";
@@ -21,7 +22,7 @@ import { tries } from "./docs/tries";
 import { docsPages, guidePages, platformPages, publishedMarkdown, repositoryLink } from "./docs/pages";
 import { unpinnedAddresses } from "../../scripts/addresses.mjs";
 import { renderToStaticMarkup } from "react-dom/server";
-import { checkLabel, Markdown, parse, prose, sourceHref, sourceLabel, sourceTitle } from "./docs/markdown";
+import { checkLabel, Markdown, parse, prose, sourceHref, sourceLabel } from "./docs/markdown";
 import { headTags, homeStructuredData, SITE } from "./head";
 import { componentPrompt, GUIDE_TASKS, PROMPT_SITE, withInstall } from "./docs/agent-prompt";
 import { headerPath } from "./components/docs-header";
@@ -688,6 +689,35 @@ describe("docs", () => {
     // Its neighbour, drawn with it, says the frames there have had their turn.
     await expect.poll(() => frames[at + 1]!.hasAttribute("data-site-preview-drawn")).toBe(true);
     expect(frames[at]!.children).toHaveLength(0);
+  });
+
+  it("draws the update surface's demo with nothing for its placement check to find, in the index preview and in a frame far taller than it", async () => {
+    await page.viewport(1280, 900);
+    const Demo = demos["update-surface"]!;
+    const host = document.body.appendChild(document.createElement("div"));
+    const root = createRoot(host);
+    // A ResizeObserver reports in the frame after it observes, so two frames let the deferred height check run.
+    const frames = () => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
+    const check = async () => {
+      const node = host.querySelector<HTMLElement>('[data-ouro="update-surface"]');
+      expect(node).not.toBeNull();
+      const { width, height } = node!.getBoundingClientRect();
+      expect(width).toBeGreaterThan(0);
+      expect(height).toBeGreaterThan(0);
+      await frames();
+      expect(updatePlacementProblem(node!)).toBeNull();
+    };
+    try {
+      await act(async () => root.render(<CatalogPreview name="update-surface" />));
+      await expect.poll(() => host.querySelector('[data-ouro="update-surface"]') !== null).toBe(true);
+      await check();
+      await act(async () => root.render(<div style={{ height: 800 }}><Demo /></div>));
+      await expect.poll(() => host.querySelector('[data-ouro="update-surface"]') !== null).toBe(true);
+      await check();
+    } finally {
+      await act(async () => root.unmount());
+      host.remove();
+    }
   });
 
   it("fades a preview in, and with reduced motion only fades it, faster: nothing moves", async () => {
@@ -1610,12 +1640,31 @@ describe("guides and exports without an item", () => {
     expect(document.getElementById(ref.getAttribute("href")!.slice(1))).not.toBeNull();
   });
 
-  it("reads a claim source and its checks as words, keeps the raw form in the title, and sets a footnote mark apart from its sentence", async () => {
+  it("keeps a page's claim sources closed, and a footnote mark opens them at its source", async () => {
+    await renderPage("/docs/claims/");
+    const sources = document.getElementById("claim-sources")!.parentElement!;
+    const count = sources.querySelectorAll("li[id^='source-']").length;
+    const toggle = page.getByRole("button", { name: `${count} sources` });
+    await expect.element(toggle).toHaveAttribute("aria-expanded", "false");
+    const mark = document.querySelector<HTMLAnchorElement>("sup a[href^='#source-']")!;
+    const target = document.getElementById(mark.getAttribute("href")!.slice(1))!;
+    expect(target.checkVisibility()).toBe(false);
+    try {
+      await userEvent.click(mark);
+      await expect.element(toggle).toHaveAttribute("aria-expanded", "true");
+      await expect.poll(() => location.hash).toBe(mark.getAttribute("href"));
+      // Jumped to once the list has grown to it, so it lands where the browser's own jump puts a :target, below the sticky header.
+      await expect.poll(() => Math.round(target.getBoundingClientRect().top)).toBe(Math.round(parseFloat(getComputedStyle(target).scrollMarginTop)));
+      expect(target.checkVisibility()).toBe(true);
+    } finally {
+      history.replaceState(null, "", location.pathname + location.search);
+    }
+  });
+
+  it("reads a claim source and its checks as words, keeps the raw form in a data attribute, not a tooltip, and sets a footnote mark apart from its sentence", async () => {
     expect(sourceLabel("test:scripts/claims.test.mjs::lint > a name")).toBe("The test that proves it: lint > a name");
     expect(sourceLabel("scripts/claims.mjs#L12")).toBe("The source file claims.mjs");
     expect(sourceLabel("https://example.com/spec")).toBe("The page at example.com");
-    expect(sourceTitle("https://github.com/o/r/blob/99491ba2c96f39df5ad36cc7ebbd53b7dabf5064/a.md")).toBeUndefined();
-    expect(sourceTitle("scripts/claims.mjs#L12@99491ba")).toBe("scripts/claims.mjs#L12");
     expect(checkLabel("testExists(a/b.test.ts::x > y)")).toBe("A test with this name exists: x > y");
     expect(checkLabel("fileLine(a/b.css, /--x: 1;/)")).toBe("A line matching /--x: 1;/ is in b.css");
     expect(checkLabel("urlOk(https://github.com/o/r/blob/99491ba2c96f39df5ad36cc7ebbd53b7dabf5064/a.md)")).toBe("The page it cites opens");
@@ -1623,7 +1672,8 @@ describe("guides and exports without an item", () => {
     page.innerHTML = renderToStaticMarkup(<Markdown blocks={parse("Held.[^a]\n\n[^a]: test:a/b.test.ts::it works verify:testExists(a/b.test.ts::it works)")} />);
     expect(page.querySelector("sup")!.className).toContain("ms-1");
     expect(page.querySelector("li a")!.textContent).toBe("The test that proves it: it works");
-    expect(page.querySelector("li a")!.getAttribute("title")).toBe("test:a/b.test.ts::it works");
+    expect(page.querySelector("li a")!.getAttribute("data-ouro-source")).toBe("test:a/b.test.ts::it works");
+    expect(page.querySelector("li a")!.hasAttribute("title")).toBe(false);
     expect(page.querySelector("li")!.textContent).not.toMatch(/verify:|\.test\.ts/);
   });
 });

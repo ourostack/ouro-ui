@@ -1,0 +1,1 @@
+- Composer: a resizable composer's edge states the text box's real size and floor from the start, where it used to state a size of nothing until it took focus.

@@ -161,6 +161,13 @@ describe("HoverCard", () => {
     }
   });
 
+  it("opens over the fast duration, as a tooltip does, since people rest on links again and again", async () => {
+    await renderCard();
+    await userEvent.hover(link());
+    const fast = getComputedStyle(document.documentElement).getPropertyValue("--ouro-duration-fast");
+    expect([...new Set(getComputedStyle(await shown()).transitionDuration.split(", "))]).toEqual([`${parseFloat(fast) / 1000}s`]);
+  });
+
   it("fades without scaling under reduced motion", async () => {
     await commands.emulateMedia({ reducedMotion: "reduce" });
     await renderCard();
