@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { DEADLINE_MS, ERRORS, GRACE_MS, JOBS_PER_PAGE, ownQueueWait, POLL_MS, RESERVE, SATURATED_MS, waiting, WAITING, yieldToQueue } from "./ci-yield.mjs";
+import { DEADLINE_MS, ERRORS, findWaiting, GRACE_MS, JOBS_PER_PAGE, ownQueueWait, POLL_MS, RESERVE, SATURATED_MS, waiting, WAITING, workflow, yieldToQueue } from "./ci-yield.mjs";
 
 // The yield to the merge queue (scripts/ci-yield.mjs): that a pull request's CI waits while a merge
 // group's run has a job waiting for a runner, that it always lets the run start in the end, and
@@ -62,13 +62,66 @@ test("only a merge-queue job waiting past the grace for a Linux or Windows runne
   assert.deepEqual(WAITING, ["queued", "waiting", "pending", "requested"]);
 });
 
-test("it starts the run at once when no merge-queue job waits, reading only the open merge-group runs", async () => {
+test("it starts the run at once when no merge-queue job waits, reading only the open merge-group CI runs", async () => {
   const { gh, calls } = fakeGh(() => ({ runs: [run(7), { ...run(8), status: "completed" }], jobs: { 7: [job("in_progress")] } }));
   const { result, logs, waits } = await drive(gh);
   assert.equal(result, "clear");
   assert.deepEqual(waits, []);
-  assert.deepEqual(calls, ["api --include repos/o/r/actions/runs?event=merge_group&per_page=30", "api --include repos/o/r/actions/runs/7/jobs?per_page=30&page=1"]);
+  assert.equal(workflow, "ci.yml");
+  assert.deepEqual(calls, ["api --include repos/o/r/actions/workflows/ci.yml/runs?event=merge_group&per_page=30", "api --include repos/o/r/actions/runs/7/jobs?per_page=30&page=1"]);
   assert.match(logs.at(-1), /^No merge-queue job is waiting for a runner, so this run starts\.$/);
+});
+
+test("findWaiting stops on the first page or run with a waiting CI job instead of reading every open run to the end", async () => {
+  const calls = [];
+  const pagesByRun = {
+    7: { total_count: 3, pages: { 1: [job("queued")], 2: [job("queued")], 3: [job("queued")] } },
+    8: { total_count: 2, pages: { 1: [job("queued")], 2: [job("queued")] } },
+  };
+  const gh = (args) => {
+    const url = args.at(-1);
+    calls.push(url);
+    const body = url.includes("/jobs?")
+      ? { total_count: pagesByRun[url.match(/runs\/(\d+)/)[1]].total_count, jobs: pagesByRun[url.match(/runs\/(\d+)/)[1]].pages[url.match(/[?&]page=(\d+)/)[1]] }
+      : { workflow_runs: [run(7), run(8)] };
+    return `HTTP/2.0 200 OK\nx-ratelimit-remaining: 900\n\n${JSON.stringify(body)}`;
+  };
+  const found = findWaiting(gh, "o/r", Date.parse(at(GRACE_MS * 3)));
+  assert.deepEqual(found, { count: 1, runs: [7], more: true });
+  assert.deepEqual(calls, [
+    "repos/o/r/actions/workflows/ci.yml/runs?event=merge_group&per_page=30",
+    "repos/o/r/actions/runs/7/jobs?per_page=30&page=1",
+  ]);
+  // When page 1 of the first run is clear, it keeps reading until it finds a waiting job on a later page or run.
+  calls.length = 0;
+  pagesByRun[7].pages[1] = [job("in_progress")];
+  pagesByRun[7].pages[2] = [job("in_progress")];
+  pagesByRun[7].pages[3] = [job("in_progress")];
+  const later = findWaiting(gh, "o/r", Date.parse(at(GRACE_MS * 3)));
+  assert.deepEqual(later, { count: 1, runs: [8], more: true });
+  assert.deepEqual(calls, [
+    "repos/o/r/actions/workflows/ci.yml/runs?event=merge_group&per_page=30",
+    "repos/o/r/actions/runs/7/jobs?per_page=30&page=1",
+    "repos/o/r/actions/runs/7/jobs?per_page=30&page=2",
+    "repos/o/r/actions/runs/7/jobs?per_page=30&page=3",
+    "repos/o/r/actions/runs/8/jobs?per_page=30&page=1",
+  ]);
+  // A queued CI run with no jobs listed yet counts past GRACE_MS and stops before later runs.
+  calls.length = 0;
+  const queuedRunGh = (args) => {
+    const url = args.at(-1);
+    calls.push(url);
+    const body = url.includes("/jobs?") ? { total_count: 0, jobs: [] } : { workflow_runs: [run(9, "queued"), run(10)] };
+    return `HTTP/2.0 200 OK\nx-ratelimit-remaining: 900\n\n${JSON.stringify(body)}`;
+  };
+  assert.deepEqual(findWaiting(queuedRunGh, "o/r", Date.parse(at(GRACE_MS * 3))), { count: 1, runs: [9], more: true });
+  assert.deepEqual(calls, [
+    "repos/o/r/actions/workflows/ci.yml/runs?event=merge_group&per_page=30",
+    "repos/o/r/actions/runs/9/jobs?per_page=30&page=1",
+  ]);
+  // When stopped early, yieldToQueue says "At least" instead of implying a full-queue sum.
+  const partial = await drive(queuedRunGh);
+  assert.match(partial.logs[0], /^At least 1 merge-queue job\(s\) are waiting for a runner \(runs 9\)/);
 });
 
 test("it waits, reading once a minute, while a merge-queue job waits for a runner, then starts the run", async () => {
@@ -81,11 +134,12 @@ test("it waits, reading once a minute, while a merge-queue job waits for a runne
 });
 
 test("it never holds a run back past its deadline, which fits the step's and the plan's time limits", async () => {
+  assert.equal(DEADLINE_MS, 5 * 60_000);
   const { gh } = fakeGh(() => ({ runs: [run(7)], jobs: { 7: [job("queued")] } }));
   const { result, logs, waits } = await drive(gh);
   assert.equal(result, "deadline");
   assert.equal(waits.length, DEADLINE_MS / POLL_MS);
-  assert.match(logs.at(-1), /^::notice::The merge queue still had jobs waiting for a runner after 10 minutes, so this run starts anyway\.$/);
+  assert.match(logs.at(-1), /^::notice::The merge queue still had jobs waiting for a runner after 5 minutes, so this run starts anyway\.$/);
   const step = jobs.plan.split(/\n {6}- /).find((block) => block.startsWith("name: Yield to the merge queue\n"));
   const stepMinutes = Number(step.match(/^ {8}timeout-minutes: (\d+)$/m)[1]);
   assert.ok(DEADLINE_MS + POLL_MS <= stepMinutes * 60_000, "the deadline and its last read fit the step's time limit");
@@ -99,12 +153,13 @@ test("it never holds a run back past its deadline, which fits the step's and the
 });
 
 test("a plan that waited for its own runner finds the pool full and starts the run without reading the queue", async () => {
+  assert.equal(SATURATED_MS, 2 * 60_000);
   const { gh, calls } = fakeGh(() => ({ runs: [run(7)], jobs: { 7: [job("queued")] } }));
   const { result, waits, logs } = await drive(gh, GRACE_MS * 3, SATURATED_MS);
   assert.equal(result, "saturated");
   assert.deepEqual(waits, []);
   assert.deepEqual(calls, []);
-  assert.match(logs[0], /^The plan waited 5 minutes for its own runner, so the pool is full/);
+  assert.match(logs[0], /^The plan waited 2 minutes for its own runner, so the pool is full/);
   // A shorter wait, or one that could not be told, yields as before.
   assert.equal((await drive(gh, GRACE_MS * 3, SATURATED_MS - 1)).result, "deadline");
   assert.equal((await drive(gh, GRACE_MS * 3, null)).result, "deadline");
@@ -114,6 +169,7 @@ test("ownQueueWait reads how long the job the runner took waited, and null when 
   const own = (extra = {}) => ({ runner_name: "GitHub Actions 7", status: "in_progress", created_at: at(0), started_at: at(4 * 60_000), ...extra });
   const reply = (jobsList) => () => `HTTP/2.0 200 OK\nx-ratelimit-remaining: 900\n\n${JSON.stringify({ total_count: jobsList.length, jobs: jobsList })}`;
   assert.equal(ownQueueWait(reply([{ runner_name: "other", status: "in_progress", created_at: at(0), started_at: at(1) }, own()]), "o/r", "9", "GitHub Actions 7"), 4 * 60_000);
+  assert.equal(ownQueueWait(reply([own({ created_at: at(60_000), started_at: at(0) })]), "o/r", "9", "GitHub Actions 7"), null);
   assert.equal(ownQueueWait(reply([own({ runner_name: "other" })]), "o/r", "9", "GitHub Actions 7"), null);
   assert.equal(ownQueueWait(reply([own()]), "o/r", "", "GitHub Actions 7"), null);
   assert.equal(ownQueueWait(reply([own()]), "o/r", "9", ""), null);

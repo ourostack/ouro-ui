@@ -299,6 +299,51 @@ test("text nudges: a heading a state change nudges by under a line is a finding,
   }
 });
 
+test("pending animations: a box that jumps on a frame whose animations are still pending before their first tick is a finding, and a stationary pending animation, a pending one with progress already (a reversal, a negative delay) or a running one is not, in Chromium and WebKit", async () => {
+  const html = '<div id="anim" style="width:100px;height:20px"></div><div id="wrap"><div id="jumper" style="height:20px">Row</div><p style="margin:0">After</p></div>';
+  for (const engine of [chromium, webkit]) {
+    const browser = await launchBrowser(engine);
+    try {
+      const tab = await browser.newPage({ viewport: { width: 600, height: 400 } });
+      for (const [label, state, jumps, expected] of [
+        ["pending at progress 0 while a box jumps", { pending: true, progress: 0 }, true, true],
+        ["pending at progress 0 and nothing moves", { pending: true, progress: 0 }, false, false],
+        ["pending, reversed, at its first keyframe (progress at the end) while a box jumps", { pending: true, progress: 1, direction: "reverse" }, true, true],
+        ["pending, reversed, part-way while a box jumps", { pending: true, progress: 0.5, direction: "reverse" }, true, false],
+        ["pending but starting part-way (a reversal) while a box jumps", { pending: true, progress: 0.5 }, true, false],
+        ["pending with a negative delay, so progress is above zero at currentTime 0", { pending: true, progress: 0.3 }, true, false],
+        ["running while a box jumps", { pending: false, progress: 0.5 }, true, false],
+      ]) {
+        const result = await watchScript(
+          tab,
+          html,
+          `watch.phase("panel-toggle");
+          const target = document.getElementById("anim");
+          const fake = new Animation(new KeyframeEffect(target, [{ width: "100px" }, { width: "120px" }], 100000), document.timeline);
+          const state = ${JSON.stringify(state)};
+          Object.defineProperties(fake, { pending: { get: () => state.pending }, playState: { get: () => "running" } });
+          const timing = fake.effect.getComputedTiming.bind(fake.effect);
+          fake.effect.getComputedTiming = () => ({ ...timing(), progress: state.progress, direction: state.direction ?? "normal", currentIteration: 0 });
+          document.getAnimations = () => [fake];
+          ${jumps ? 'document.getElementById("jumper").style.marginTop = "30px";' : ""}
+          await frames(3);`,
+        );
+        const name = `${engine.name()} ${label}`;
+        const excused = (state.direction === "reverse" ? 1 - state.progress : state.progress) > 0;
+        assert.equal(result.unmeasured?.panelToggleGeometryJumps !== undefined, excused, `${name} ${JSON.stringify(result.unmeasured)}`);
+        const found = result.details.filter((d) => d.measure === "panelToggleGeometryJumps");
+        assert.equal(found.length > 0, expected, `${name} ${JSON.stringify(found)}`);
+        if (excused) assert.equal(result.measures.panelToggleGeometryJumps, undefined, name);
+        else assert.equal(result.measures.panelToggleGeometryJumps, expected ? found.length : 0, name);
+        if (expected) assert.ok(found.some((d) => d.element.includes("#jumper") && d.valuePx >= 29), name);
+      }
+      await tab.close();
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
 test("pinned control drift: a control in a fixed or sticky bar that moves sideways while the page scrolls is a finding, transitioned or not, and a bar that only changes color or a control that slides on purpose is not, in Chromium and WebKit", async () => {
   const page = (position) => `<style>body { margin:0; height:3000px } #bar { position:${position}; top:0; left:0; right:0; height:48px; display:flex; justify-content:flex-end; align-items:center; padding-inline:8px; box-sizing:border-box; transition:padding 150ms linear }
     #action { width:32px; height:32px }</style><div id="bar"><button id="action">A</button></div>`;
@@ -604,6 +649,50 @@ test("transient disappearances: an element that vanishes mid-transition and reap
            cap.style.opacity = "0";
            await frames(4);
            cap.style.opacity = "1";
+           a.cancel();`,
+          true,
+          "vanished-opacity",
+        ],
+        [
+          "fade read as gone mid-way, then read back on that same fade's own last frame",
+          frameHtml(),
+          `const cap = document.getElementById("cap");
+           const kf = [{ opacity: 0 }, { opacity: 0, offset: 0.5 }, { opacity: 1 }];
+           const a = cap.animate(kf, { duration: 500, fill: "both" });
+           a.playbackRate = 0.001; a.currentTime = 200;
+           await frames(4);
+           a.currentTime = 497;
+           await frames(3);
+           a.cancel();`,
+          false,
+          null,
+        ],
+        [
+          "fade read as gone mid-way, then back under a new fade that was not the one running",
+          frameHtml(),
+          `const cap = document.getElementById("cap");
+           const kf = [{ opacity: 0 }, { opacity: 0, offset: 0.5 }, { opacity: 1 }];
+           const a = cap.animate(kf, { duration: 500, fill: "both" });
+           a.playbackRate = 0.001; a.currentTime = 200;
+           await frames(4);
+           a.cancel();
+           const b = cap.animate(kf, { duration: 500, fill: "both" });
+           b.playbackRate = 0.001; b.currentTime = 497;
+           await frames(3);
+           b.cancel();`,
+          true,
+          "vanished-opacity",
+        ],
+        [
+          "fade read as gone mid-way, then back while that fade is still far from its end",
+          frameHtml(),
+          `const cap = document.getElementById("cap");
+           const kf = [{ opacity: 0 }, { opacity: 0, offset: 0.5 }, { opacity: 1 }];
+           const a = cap.animate(kf, { duration: 500, fill: "both" });
+           a.playbackRate = 0.001; a.currentTime = 200;
+           await frames(4);
+           a.currentTime = 300;
+           await frames(3);
            a.cancel();`,
           true,
           "vanished-opacity",
@@ -1256,6 +1345,20 @@ test("post-settle snaps: a bounding-box jump or painted border snap within 150ms
           /#box:/,
         ],
         [
+          "a transition the sampler never saw run, because the page stalled past it, is not a post-settle snap",
+          baseHtml("transition:height 120ms linear 250ms"),
+          `const box = document.getElementById("box");
+           await frames(2);
+           box.style.height = "120px";
+           await frames(4);
+           const until = performance.now() + 600;
+           while (performance.now() < until);
+           await frames(4);`,
+          false,
+          null,
+          null,
+        ],
+        [
           "new discrete user click after settle is not a post-settle snap",
           baseHtml(),
           `const box = document.getElementById("box");
@@ -1630,4 +1733,101 @@ test("overlaps under a running scale transform: moving a sampled box to its re-r
       await browser.close();
     }
   }
+});
+
+test("text-control overlaps: re-reads the text range and control back to back when range drifted from its parent or a transition just ended (#6604)", async () => {
+  const html = (running, extra = "") =>
+    `<style>body { margin:0; font:14px/20px sans-serif } .row { display:flex; gap:8px; align-items:center } #label { display:inline-block; line-height:24px } button { height:32px; width:48px; border:1px solid #d4d4d8; background:#fff; flex:none } @keyframes grow { from { transform:scale(0.95) } to { transform:scale(0.95) } } #wrap { transform-origin:0 0; ${running ? "animation:grow 3s linear 1 forwards" : ""} }</style><div id="wrap"><div class="row"><div id="label">Fernwood</div><button id="b" style="${extra}">Z</button></div></div>`;
+  // Simulates WebKit advancing a transform between element.getBoundingClientRect() and range.getClientRects(),
+  // or across a finishing transition right after document.getAnimations() already cleared sample.transforming.
+  const staleRange = `<script>
+    const label = document.getElementById("label");
+    const origRangeRects = Range.prototype.getClientRects;
+    let calls = 0;
+    Range.prototype.getClientRects = function () {
+      const list = origRangeRects.call(this);
+      if (this.startContainer && label.contains(this.startContainer)) {
+        calls += 1;
+        if (calls === 2) return [...list].map((r) => new DOMRect(r.x + 25, r.y, r.width, r.height));
+      }
+      return list;
+    };
+  </script>`;
+  for (const engine of [chromium, webkit]) {
+    const browser = await launchBrowser(engine);
+    try {
+      const page = await browser.newPage({ viewport: { width: 600, height: 400 } });
+      const runningSkew = await watchScript(page, `${html(true)}${staleRange}`, "await frames(3);");
+      assert.equal(runningSkew.measures.textControlCollisions ?? 0, 0, `${engine.name()} running range skew ${JSON.stringify(runningSkew.details.filter((d) => d.measure === "textControlCollisions"))}`);
+      const endedSkew = await watchScript(page, `${html(false)}${staleRange}`, "await frames(3);");
+      assert.equal(endedSkew.measures.textControlCollisions ?? 0, 0, `${engine.name()} transition-end range skew ${JSON.stringify(endedSkew.details.filter((d) => d.measure === "textControlCollisions"))}`);
+      const realOverlap = await watchScript(page, html(false, "margin-inline-start:-40px"), "await frames(3);");
+      assert.ok(realOverlap.measures.textControlCollisions > 0, `${engine.name()} real overlap ${JSON.stringify(realOverlap.details)}`);
+      await page.close();
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
+const fakePending = `const fake = new Animation(new KeyframeEffect(pop, [{ transform: "scale(0.96)" }, { transform: "none" }], 100000), document.timeline);
+  Object.defineProperties(fake, { pending: { get: () => true }, playState: { get: () => "running" } });
+  const timing = fake.effect.getComputedTiming.bind(fake.effect);
+  fake.effect.getComputedTiming = () => ({ ...timing(), progress: 0, direction: "normal", currentIteration: 0 });
+  document.getAnimations = () => [fake];
+  pop.style.transform = "scale(0.96)";
+  await frames(3);
+  document.getAnimations = () => [];
+  pop.style.transform = "none";`;
+const popHtml = '<div id="pop" style="width:200px;transform-origin:top left"><div id="row" style="height:40px;width:200px">Row</div><p id="tail" style="margin:0;height:40px">Tail</p></div>';
+const composerHtml = '<div id="pop" style="width:300px"><div id="above" style="height:40px">Above</div><div id="bar" style="height:40px">Bar</div></div>';
+const scaleCases = [
+  ["scale pending, then rest, layout unchanged", popHtml, `${fakePending} await frames(3);`, false, 0],
+  ["scale pending, then rest, a row's layout moved 30px", popHtml, `${fakePending} pop.style.paddingTop = "30px"; await frames(3);`, true, 29],
+  ["scale pending, then rest, layout moved 0.75px", popHtml, `${fakePending} pop.style.paddingTop = "0.75px"; await frames(3);`, true, 0.5],
+  ["marker only: data-starting-style on the box, then a 30px move", popHtml, `pop.setAttribute("data-starting-style", ""); await frames(3); pop.removeAttribute("data-starting-style"); pop.style.paddingTop = "30px"; await frames(3);`, true, 29],
+  ["unrelated discrete transform on a row beside a pending scale", popHtml, `${fakePending} document.getElementById("row").style.transform = "translateY(10px)"; await frames(3);`, true, 9],
+  ["scale pending beside a discrete translate on the same box that appears at rest", popHtml, `${fakePending} pop.style.translate = "0 10px"; await frames(3);`, true, 9],
+  ["scale pending beside a discrete translate on the same box that goes at rest", popHtml, `pop.style.translate = "0 10px"; await frames(2); ${fakePending} pop.style.translate = "none"; await frames(3);`, true, 9],
+  ["scale pending with a 3-component scale on the same box", popHtml, `${fakePending} pop.style.scale = "1.2 1.2 2"; await frames(3);`, true, 5],
+  [
+    "composer-shaped: a real translateY animation on the toolbar, paused and reversed, with a 108px layout move",
+    composerHtml,
+    `const bar = document.getElementById("bar");
+    const anim = bar.animate([{ opacity: 0, transform: "translateY(-8px)" }, { opacity: 1, transform: "none" }], { duration: 100000, fill: "both" });
+    anim.pause();
+    anim.currentTime = 0;
+    anim.reverse();
+    anim.pause();
+    await frames(3);
+    pop.style.paddingTop = "108px";
+    await frames(3);`,
+    true,
+    100,
+  ],
+];
+
+test("a scale-in's first and last steps are not a jump, and a layout box that moves beside a transform is, in Chromium and WebKit", async () => {
+  const report = [];
+  for (const engine of [chromium, webkit]) {
+    const browser = await launchBrowser(engine);
+    try {
+      const tab = await browser.newPage({ viewport: { width: 600, height: 400 } });
+      for (const [label, html, body, expected, least] of scaleCases) {
+        try {
+          const result = await watchScript(tab, html, `watch.phase("panel-toggle"); const pop = document.getElementById("pop"); ${body}`);
+          const found = result.details.filter((d) => d.measure === "panelToggleGeometryJumps");
+          const counted = found.length > 0;
+          const big = found.some((d) => d.valuePx >= least);
+          report.push({ engine: engine.name(), label, expected, counted, ok: counted === expected && (!expected || big), found: found.map((d) => `${d.element} ${d.valuePx}`) });
+        } catch (error) {
+          report.push({ engine: engine.name(), label, expected, ok: false, error: String(error) });
+        }
+      }
+      await tab.close();
+    } finally {
+      await browser.close();
+    }
+  }
+  assert.ok(report.every((r) => r.ok), JSON.stringify(report, null, 1));
 });

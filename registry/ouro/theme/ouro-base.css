@@ -437,11 +437,11 @@
   :root:not([data-ouro-input-seen]) [data-ouro="button"][data-variant="plain"]:focus-visible,
   [data-ouro="button"][data-variant="plain"][data-ouro-pressed-focus]:focus-visible,
   :root:not([data-ouro-input-seen]) :is([data-ouro], [data-ouro-control], [data-ouro-part], [data-ouro-input-group], [data-ouro-composer-frame], [data-ouro-number-field-group]):not([data-variant="plain"], [data-ouro-composer-editor]):focus-visible,
-  :root:not([data-ouro-input-seen]) :is(.ouro-field-cue, [data-ouro-input-group], [data-ouro-composer-frame], [data-ouro-number-field-group]):not([data-variant="plain"]):has(> :is(input, textarea):focus-visible),
-  :root:not([data-ouro-input-seen]) :is(.ouro-field-cue, [data-ouro-input-group], [data-ouro-composer-frame], [data-ouro-number-field-group]):not([data-variant="plain"]):has(> * > :is(input, textarea):focus-visible),
+  :root:not([data-ouro-input-seen]) :is(.ouro-field-cue, [data-ouro-input-group], [data-ouro-number-field-group]):not([data-variant="plain"]):has(> :is(input, textarea):focus-visible),
+  :root:not([data-ouro-input-seen]) :is(.ouro-field-cue, [data-ouro-input-group], [data-ouro-number-field-group]):not([data-variant="plain"]):has(> * > :is(input, textarea):focus-visible),
   :is([data-ouro], [data-ouro-control], [data-ouro-part], [data-ouro-input-group], [data-ouro-composer-frame], [data-ouro-number-field-group]):not([data-variant="plain"], [data-ouro-composer-editor])[data-ouro-pressed-focus]:focus-visible,
-  :is(.ouro-field-cue, [data-ouro-input-group], [data-ouro-composer-frame], [data-ouro-number-field-group]):not([data-variant="plain"])[data-ouro-pressed-within]:has(> :is(input, textarea):focus-visible),
-  :is(.ouro-field-cue, [data-ouro-input-group], [data-ouro-composer-frame], [data-ouro-number-field-group]):not([data-variant="plain"])[data-ouro-pressed-within]:has(> * > :is(input, textarea):focus-visible),
+  :is(.ouro-field-cue, [data-ouro-input-group], [data-ouro-number-field-group]):not([data-variant="plain"])[data-ouro-pressed-within]:has(> :is(input, textarea):focus-visible),
+  :is(.ouro-field-cue, [data-ouro-input-group], [data-ouro-number-field-group]):not([data-variant="plain"])[data-ouro-pressed-within]:has(> * > :is(input, textarea):focus-visible),
   :root:not([data-ouro-input-seen]) [data-ouro-composer-frame][data-ouro-composer-focused="editor"],
   [data-ouro-composer-frame][data-ouro-pressed-within][data-ouro-composer-focused="editor"],
   [data-ouro-input-group][data-ouro-pressed-within]:has(input:focus-visible) {
@@ -532,6 +532,15 @@
   corner-shape: var(--ouro-check-corner-shape, var(--ouro-corner-shape));
 }
 
+@utility ouro-option-highlighted {
+  background-color: var(--ouro-option-highlighted-bg, var(--accent));
+  outline: var(--ouro-option-highlighted-outline, none);
+}
+@utility ouro-option-ring {
+  background-color: var(--ouro-option-highlighted-bg, var(--accent));
+  outline: var(--ouro-option-highlighted-outline, 2px solid var(--ring));
+}
+
 @utility press {
   transition:
     scale var(--ouro-duration-press) var(--ouro-ease-out),
@@ -544,6 +553,20 @@
   @media (prefers-reduced-motion: reduce) {
     :root {
       --ouro-state-duration: 0s;
+    }
+  }
+  /* Round the stroke's far edge to a device pixel at 1x, 2x and 3x. */
+  :root {
+    --ouro-sf: round(100%, 1px);
+  }
+  @media (min-resolution: 2dppx) {
+    :root {
+      --ouro-sf: round(100%, 0.5px);
+    }
+  }
+  @media (min-resolution: 3dppx) {
+    :root {
+      --ouro-sf: round(100%, calc(1px / 3));
     }
   }
 }
@@ -560,6 +583,45 @@
 @utility ouro-fade-start {
   /* fade-ok: fades a scrolling row of links, not a picture; gradient-ok: a hard mask, not a drawn gradient: it says more of the row is cut off past this edge. */
   mask-image: linear-gradient(to left, #000 calc(100% - 3rem), transparent);
+}
+
+/* The scroll-driven fade of a row that no script has measured, as when it renders without script: the browser
+   draws each end's fade at once, 3rem wide, past the same 1px the script measures, as the measured row does.
+   Each end steps once, at the end of its range: the start's past 1.01px of scroll, the end's one pixel short of the
+   far end. The end's keyframes name only where it starts, since it ends at the property's initial 0px. */
+@property --ouro-fade-s {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --ouro-fade-e {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@keyframes ouro-fade-s {
+  to {
+    --ouro-fade-s: 3rem;
+  }
+}
+@keyframes ouro-fade-e {
+  from {
+    --ouro-fade-e: 3rem;
+  }
+}
+
+@supports (animation-timeline: scroll()) {
+  .ouro-fade-scroll:not([data-before], [data-more], [data-ouro-measured]) {
+    animation: ouro-fade-s steps(1, jump-end) both, ouro-fade-e steps(1, jump-end) both;
+    animation-timeline: scroll(self inline);
+    animation-range: 0 1.01px, 0 calc(100% - 1px);
+    --ouro-fade-d: right;
+    /* fade-ok: fades scrolling links, not a picture; gradient-ok: shows which edges are cut off. */
+    mask-image: linear-gradient(to var(--ouro-fade-d), transparent, #000 var(--ouro-fade-s), #000 calc(100% - var(--ouro-fade-e)), transparent);
+  }
+  .ouro-fade-scroll:not([data-before], [data-more], [data-ouro-measured]):dir(rtl) {
+    --ouro-fade-d: left;
+  }
 }
 
 @utility ouro-fade-scroll {
@@ -749,7 +811,6 @@
   @media (prefers-reduced-motion: reduce) {
     .ouro-arrive {
       animation-duration: var(--ouro-duration-fast);
-      animation-timing-function: ease;
     }
     .ouro-arrive-rise {
       animation-name: ouro-composer-fade-in;
@@ -860,7 +921,7 @@
  * box. System fonts carry asymmetric ascent and descent, and the browser rounds them to whole pixels, so 14px
  * text in a 20px line sat 0.57px low in a button or field. An app puts "Ouro Text" first in its --font-sans
  * to use it. WebKit and WebView2 adjust a system font this way; Chromium cannot, so the face falls through
- * to the next font there; field text is centred by the trim below instead.
+ * to the next font there, and single-line inputs shift their block padding from their computed font metrics.
  */
 @font-face {
   font-family: "Ouro Text";
@@ -869,9 +930,12 @@
   descent-override: 14.75%;
 }
 
-/* A button's label is trimmed to its cap height, so the text sits at the middle of the button in every engine, whether or not the face took effect. A field's text is not: trimming an input's editor clips the descenders of g, j, p, q and y at the baseline. */
+/* Trimming an input's editor clips descenders. Centre its text with the block padding measured by centerInput instead. */
 @layer base {
   [data-slot="button-label"] {
     text-box: trim-both cap alphabetic;
+  }
+  input.ouro-input {
+    padding-block: var(--ouro-input-py, 0);
   }
 }

@@ -27,7 +27,7 @@ import { devThrow } from "@/registry/ouro/lib/ouro/dev";
 import { TouchTarget } from "@/registry/ouro/lib/ouro/touch-target";
 import { rubberband, spring, type SpringHandle } from "@/registry/ouro/lib/ouro/spring";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
-import { useSlide } from "@/registry/ouro/components/ouro/resizable/resizable-parts";
+import { finishSlides, useSlide } from "@/registry/ouro/components/ouro/resizable/resizable-parts";
 import { useKeyboardScrollable } from "@/registry/ouro/lib/ouro/use-keyboard-scrollable";
 import { useReducedMotion } from "@/registry/ouro/lib/ouro/use-reduced-motion";
 import {
@@ -269,7 +269,7 @@ export function ResizableGroupFrame({
   const usesLength = panelElements.some(({ props }) => Boolean(props.minPx) || props.yieldBelow !== undefined);
   // Stryker disable next-line BooleanLiteral,ObjectLiteral: the effect below sets sizes, panels and on after every render, before the observer first reports; the other fields read as unset either way.
   const held = useRef({ length: null as number | null, sizes, panels, on: false, usesLength, anchor: null as { size: number; px: number } | null });
-  useEffect(() => {
+  useLayoutEffect(() => {
     held.current.usesLength = usesLength;
     held.current.sizes = sizes;
     held.current.panels = panels;
@@ -305,7 +305,7 @@ export function ResizableGroupFrame({
           const first = hold.panels[0]!;
           // The first panel's px is kept apart from its clamped size: scaling the size itself loses the width once a narrow
           // window clamps it, and the panel came back smaller than it left. A size set by anyone else re-anchors it.
-          const px = hold.anchor && hold.anchor.size === hold.sizes[0] ? hold.anchor.px : (hold.sizes[0]! * was) / 100;
+          const px = hold.anchor && Math.min(hold.anchor.size, first.maxSize) === hold.sizes[0] ? hold.anchor.px : (hold.sizes[0]! * was) / 100;
           const size = Math.min(first.maxSize, (px * 100) / next);
           hold.anchor = { size, px };
           // Read again before the next render, so two reports in one frame do not scale from a stale size.
@@ -385,6 +385,8 @@ export function ResizableGroupFrame({
   useLayoutEffect(() => clearSplit(stableSizes), [stableSizes, clearSplit]);
   const commit = useCallback(
     (next: number[]) => {
+      // A size the user settled on is theirs even when it equals the clamped one the anchor would explain.
+      held.current.anchor = null;
       setOwn(next);
       onLayoutRef.current?.(next);
       if (!autoSaveId) return;
@@ -519,10 +521,11 @@ export interface ResizablePanelProps {
   /** Pass it in the render where `hidden` changes because the layout changed (a fold when the room narrows) rather than because the person asked. */
   instant?: boolean | undefined;
   /**
-   * How long the panel's slide takes when `hidden` changes, as a CSS time or a token (`var(--ouro-duration-column)`). A value that does not read as a time keeps the group's own.
+   * How long the panel's slide takes when `hidden` changes, as a CSS time or a token (`var(--ouro-duration-slow)`). Leave it out,
+   * or give a value that does not read as a time, and the slide takes `--ouro-duration-column`, as a pane sliding in from an edge does.
    */
   slideDuration?: string | undefined;
-  /** The easing of that slide, as a CSS easing or a token (`var(--ouro-ease-column)`). */
+  /** The easing of that slide, as a CSS easing or a token (`var(--ouro-ease-in-out)`). Leave it out and it is `--ouro-ease-column`. */
   slideEase?: string | undefined;
   /**
    * With `hidden`: the panel settles in from this far, in px or a token (`var(--ouro-…)`), fading in as it comes, and fades out where
@@ -695,7 +698,9 @@ const ResizableHandleBody = memo(function ResizableHandleBody({ "aria-label": ar
   );
   // The size before Enter collapsed the panel, to restore on the next Enter.
   const restore = useRef<number | undefined>(undefined);
-  const drag = useRef<{ pointerId: number; start: number; across: number; taken: boolean; sizes: number[]; pixels: number; latest: number[] } | undefined>(undefined);
+  // Stryker disable next-line StringLiteral: an empty initial state selects the same resting class as "rest".
+  const [interaction, setInteraction] = useState<"rest" | "drag" | "released">("rest");
+  const drag = useRef<{ pointerId: number; start: number; across: number; taken: boolean; sizes: number[]; pixels: number; latest: number[]; flip: boolean; overshoot: number; resistance: number } | undefined>(undefined);
   // Chromium starts a fling when a fast touch drag ends, whatever `touch-action` says, and
   // the tap that stops a fling gets no click. A drag whose touch moves were taken starts
   // none. The moves are taken only once the finger has gone further across the handle than
@@ -750,6 +755,9 @@ const ResizableHandleBody = memo(function ResizableHandleBody({ "aria-label": ar
       restore.current = collapsed ? undefined : size;
     } else return;
     event.preventDefault();
+    finishSlides(event.currentTarget.parentElement!);
+    stretch.current.settle?.stop();
+    write(0);
     const next = clampSize(sizes, index, target, panels);
     // A press at a limit changes nothing, so it reports and saves nothing.
     if (next[index] !== size) commit(next);
@@ -761,12 +769,33 @@ const ResizableHandleBody = memo(function ResizableHandleBody({ "aria-label": ar
     // One pointer drags the handle: a second finger on it changes nothing.
     if (event.button !== 0 || drag.current) return;
     const handle = event.currentTarget;
-    const before = handle.previousElementSibling!.getBoundingClientRect();
-    const after = handle.nextElementSibling!.getBoundingClientRect();
-    handle.setPointerCapture(event.pointerId);
     stretch.current.settle?.stop();
-    // Stryker disable next-line CallExpression: a press that lands mid-spring finds the handle off its seat, which timing keeps a test from setting up
-    write(0);
+    const caught = handle.getBoundingClientRect();
+    finishSlides(handle.parentElement!);
+    const seat = handle.getBoundingClientRect();
+    write(stretch.current.offset + (horizontal ? caught.left - seat.left : caught.top - seat.top));
+    const before = handle.previousElementSibling as HTMLElement;
+    const after = handle.nextElementSibling as HTMLElement;
+    const beforeRect = before.getBoundingClientRect();
+    const afterRect = after.getBoundingClientRect();
+    const pixels = horizontal ? beforeRect.width + afterRect.width : beforeRect.height + afterRect.height;
+    const total = sizes[index]! + sizes[index + 1]!;
+    if (pixels <= 0 || total <= 0) {
+      springBack();
+      return;
+    }
+    const flip = rtl(handle);
+    const direction = flip ? -1 : 1;
+    // Stryker disable next-line ArithmeticOperator: dividing by 1 or -1 gives what multiplying does.
+    const offset = stretch.current.offset * direction;
+    const caughtSize = clampSize(sizes, index, sizes[index]! + offset * total / pixels, panels)[index]!;
+    const applied = (caughtSize - sizes[index]!) * pixels / total;
+    const remaining = offset - applied;
+    const resistance = Math.max(pixels, Math.abs(remaining) * 2);
+    // Invert rubberband's 0.55 resistance so the first move continues from the caught position.
+    const overshoot = (remaining * resistance) / (0.55 * (resistance - Math.abs(remaining)));
+    const caughtOffset = applied + overshoot;
+    handle.setPointerCapture(event.pointerId);
     // Keep the press from selecting text or starting a native drag.
     event.preventDefault();
     drag.current = {
@@ -775,9 +804,14 @@ const ResizableHandleBody = memo(function ResizableHandleBody({ "aria-label": ar
       across: horizontal ? event.clientY : event.clientX,
       taken: false,
       sizes,
-      pixels: horizontal ? before.width + after.width : before.height + after.height,
+      pixels,
       latest: sizes,
+      flip,
+      // Stryker disable next-line ArithmeticOperator: dividing by 1 or -1 gives what multiplying does.
+      overshoot: caughtOffset * direction,
+      resistance,
     };
+    setInteraction("drag");
     setResizing(true);
   };
 
@@ -785,14 +819,16 @@ const ResizableHandleBody = memo(function ResizableHandleBody({ "aria-label": ar
     const current = drag.current;
     if (!current || event.pointerId !== current.pointerId) return;
     current.taken ||= Math.abs(coordinate(event) - current.start) > Math.abs((horizontal ? event.clientY : event.clientX) - current.across);
-    const moved = (coordinate(event) - current.start) * (rtl(event.currentTarget) ? -1 : 1);
+    const displacement = coordinate(event) - current.start + current.overshoot;
+    // Stryker disable next-line ArithmeticOperator: dividing by 1 or -1 gives what multiplying does.
+    const moved = displacement * (current.flip ? -1 : 1);
     const percent = (moved * (current.sizes[index]! + current.sizes[index + 1]!)) / current.pixels;
     current.latest = clampSize(current.sizes, index, current.sizes[index]! + percent, panels);
     preview(current.latest);
     // Past an end (or with nothing to resize into), the handle follows with resistance, and springs back on release.
     const over = ((current.sizes[index]! + percent - current.latest[index]!) * current.pixels) / (current.sizes[index]! + current.sizes[index + 1]!);
     // Stryker disable next-line ArithmeticOperator: dividing by 1 or -1 gives what multiplying does
-    write(rubberband(over * (rtl(event.currentTarget) ? -1 : 1), current.pixels));
+    write(rubberband(over * (current.flip ? -1 : 1), current.resistance));
   };
 
   /** Ends the drag for the pointer that began it, and returns it. */
@@ -800,6 +836,7 @@ const ResizableHandleBody = memo(function ResizableHandleBody({ "aria-label": ar
     const current = drag.current;
     if (!current || event.pointerId !== current.pointerId) return undefined;
     drag.current = undefined;
+    setInteraction("released");
     setResizing(false);
     springBack();
     return current;
@@ -839,17 +876,28 @@ const ResizableHandleBody = memo(function ResizableHandleBody({ "aria-label": ar
       aria-controls={ids[index]}
       data-ouro="resizable-handle"
       data-orientation={orientation}
-      className={handleClass[orientation]}
+      className={cn(handleClass[orientation], interaction === "drag" ? "bg-ring" : interaction === "released" ? "transition-none" : "pointer-fine:hover:bg-ring")}
       onKeyDown={onKeyDown}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerCancel}
       onLostPointerCapture={onPointerCancel}
+      onPointerLeave={() => {
+        // Stryker disable next-line StringLiteral: the empty string and "rest" both select the same resting class.
+        if (!drag.current) setInteraction("rest");
+      }}
       ref={hold}
     >
       <TouchTarget />
-      <span aria-hidden="true" data-ouro-resizable-grip="" className={gripClass[orientation]} />
+      <span
+        aria-hidden="true"
+        data-ouro-resizable-grip=""
+        className={cn(
+          gripClass[orientation],
+          interaction === "drag" ? "bg-ring forced-colors:bg-[CanvasText]" : interaction === "rest" && "pointer-fine:group-hover:bg-ring forced-colors:pointer-fine:group-hover:bg-[CanvasText]",
+        )}
+      />
     </div>
   );
 });

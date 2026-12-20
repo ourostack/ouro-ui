@@ -206,8 +206,21 @@ export function stepBlock(block, name) {
 /** Whether a step runs tests: Vitest or Playwright, directly or through the impact plan, or the install test. */
 const runsTests = (step) => /\bvitest\b|\bplaywright\b|scripts\/install-test\.sh/.test(step.replace(/^ {6}(?:- | {2})name: .*$/m, ""));
 
+/** Read the shared install job fields from the run's own workflow, even when the failed step is in an alias. */
+export function expandInstallAliases(workflow) {
+  const anchors = new Map();
+  return workflow
+    .replace(/^ {4}(container|env|steps): &(install-[\w-]+)\n((?: {6}.*\n)+)/gm, (_, key, name, body) => {
+      anchors.set(name, body);
+      return `    ${key}:\n${body}`;
+    })
+    .replace(/^ {4}(container|env|steps): \*(install-[\w-]+)\n/gm, (line, key, name) =>
+      anchors.has(name) ? `    ${key}:\n${anchors.get(name)}` : line,
+    );
+}
+
 /** A job's block in a workflow's text. */
-const jobBlock = (workflow, id) => workflow.split("\njobs:\n")[1]?.split(/\n(?= {2}[\w-]+:\n)/).find((candidate) => candidate.startsWith(`  ${id}:`));
+const jobBlock = (workflow, id) => expandInstallAliases(workflow).split("\njobs:\n")[1]?.split(/\n(?= {2}[\w-]+:\n)/).find((candidate) => candidate.startsWith(`  ${id}:`));
 
 /**
  * Whether a job failed because the runner could not pull its container image from the registry (a

@@ -1,0 +1,1 @@
+- Fixed: [Combobox's single-value trigger keeps its end space only while its clear button is mounted](registry/ouro/components/ouro/combobox/combobox.touch.test.tsx "verify:testExists(registry/ouro/components/ouro/combobox/combobox.touch.test.tsx::Combobox on a phone > leaves no end space on an empty single trigger, which has no clear button beside it)").

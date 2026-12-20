@@ -1,0 +1,1 @@
+- Fixed: Ouro Feel's layout watch undoes only the animated transform of a panel before comparing its layout, so a scale-in that holds still is not a jump and a layout move beside a transform still is (#6818).

@@ -92,6 +92,46 @@ describe("ThreadLayout", () => {
     expect(conversation.getBoundingClientRect().width).toBeCloseTo(640 - 20 * rem(), 0);
   });
 
+  it("glides the conversation's gap to an opening thread with the thread, so its content does not narrow in the first frame", async () => {
+    const view = await render(<ThreadLayout conversation={<Conversation />} thread={null} />, 640);
+    const content = view.conversation.firstElementChild as HTMLElement;
+    const closedWidth = content.getBoundingClientRect().width;
+    await view.rerender(<ThreadLayout conversation={<Conversation />} thread={<Thread />} />);
+    const gap = content.getAnimations().find((animation) => (animation as CSSAnimation & { effect: KeyframeEffect }).effect.getKeyframes().some((frame) => "paddingInlineEnd" in frame));
+    expect(gap).toBeDefined();
+    gap!.pause();
+    gap!.currentTime = 0;
+    expect(parseFloat(getComputedStyle(content).paddingInlineEnd)).toBe(0);
+    expect(content.getBoundingClientRect().width).toBeGreaterThan(closedWidth - 20 * rem());
+    gap!.finish();
+    expect(parseFloat(getComputedStyle(content).paddingInlineEnd)).toBeGreaterThan(0);
+  });
+
+  it("ends the gap glide when the thread closes part-way, and a reopen glides to the real gap, not the part-way one", async () => {
+    const view = await render(<ThreadLayout conversation={<Conversation />} thread={null} />, 640);
+    const content = view.conversation.firstElementChild as HTMLElement;
+    const glide = () => content.getAnimations().filter((animation) => (animation as CSSAnimation & { effect: KeyframeEffect }).effect.getKeyframes().some((frame) => "paddingInlineEnd" in frame));
+    await view.rerender(<ThreadLayout conversation={<Conversation />} thread={<Thread />} />);
+    const first = glide()[0]!;
+    first.pause();
+    first.currentTime = (first.effect!.getComputedTiming().endTime as number) / 2;
+    await view.rerender(<ThreadLayout conversation={<Conversation />} thread={null} />);
+    expect(glide()).toHaveLength(0);
+    expect(parseFloat(getComputedStyle(content).paddingInlineEnd)).toBe(0);
+    expect(content.getBoundingClientRect().width).toBeCloseTo(view.conversation.getBoundingClientRect().width, 0);
+    await view.rerender(<ThreadLayout conversation={<Conversation />} thread={<Thread />} />);
+    const again = glide()[0]!;
+    expect((again.effect as KeyframeEffect).getKeyframes().at(-1)!.paddingInlineEnd).toBe("20px");
+    again.pause();
+    again.currentTime = (again.effect!.getComputedTiming().endTime as number) / 2;
+    const rail = view.rail!.parentElement!.getBoundingClientRect();
+    const edge = content.getBoundingClientRect().right - parseFloat(getComputedStyle(content).paddingInlineEnd);
+    expect(content.getBoundingClientRect().right).toBeCloseTo(rail.left, 0);
+    expect(edge).toBeLessThan(rail.left);
+    again.finish();
+    expect(content.getBoundingClientRect().right - parseFloat(getComputedStyle(content).paddingInlineEnd)).toBeCloseTo(rail.left - 20, 0);
+  });
+
   it("gives the conversation and the rail the box's height, so each fills it", async () => {
     const { host, layout, conversation, rail } = await render(<ThreadLayout conversation={<Conversation />} thread={<Thread />} />, 640);
     host.style.height = "300px";

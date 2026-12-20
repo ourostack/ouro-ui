@@ -384,3 +384,19 @@ test("a throttle that never applies fails as a harness error naming the throttle
     resetThrottleRetakes();
   }
 });
+
+test("a one-off timing over its ceiling fails as too slow to judge only on a runner the probe read past the cap, and its ceiling never moves", async () => {
+  // Imported here, not beside the other rules, so this test stays apart from the import line other changes edit.
+  const { oneOffSlowRunner } = await import("./latency");
+  // Past the cap: 120 ms is 2.3× quiet (52 ms).
+  const message = oneOffSlowRunner("menu on /docs/button/, first open", 352, 320, [120, 120, 112]);
+  expect(message!.startsWith("infrastructure: runner too slow to judge")).toBe(true);
+  expect(message).toContain("menu on /docs/button/, first open misses its bounds at 1.5×");
+  expect(message).toContain("(352 ms against 320 ms)");
+  // Within the cap (78 ms), the same miss is the control's own, and fails as before.
+  expect(oneOffSlowRunner("first open", 352, 320, [72, 76, 70])).toBeUndefined();
+  // Within its ceiling, whatever the runner, nothing to explain.
+  expect(oneOffSlowRunner("first open", 320, 320, [120, 120, 112])).toBeUndefined();
+  // No probe read: no verdict either way.
+  expect(oneOffSlowRunner("first open", 352, 320, [])).toBeUndefined();
+});

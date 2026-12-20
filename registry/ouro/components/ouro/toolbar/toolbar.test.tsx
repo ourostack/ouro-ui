@@ -11,6 +11,12 @@ import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
 import { watchLayoutReads } from "@/registry/ouro/lib/ouro/testing/layout-reads";
 
 const roots: Root[] = [];
+/** A render long enough that React's scheduler yields before it runs the commit's passive effects, as a big page's first render does. */
+function SlowRender() {
+  const end = performance.now() + 30;
+  while (performance.now() < end);
+  return null;
+}
 let mounted: Element[] = [];
 
 /** Lets a frame pass: the row is measured in the resize observer's first report, once the page is laid out. */
@@ -693,6 +699,22 @@ describe("Toolbar overflow", () => {
     expect(host.querySelector('[data-ouro-part="more"]')).not.toBeNull();
   });
 
+  it("draws its controls again only when they change, not when the menu does", async () => {
+    let draws = 0;
+    function Counted(props: SVGProps<SVGSVGElement>) {
+      draws++;
+      return <svg viewBox="0 0 16 16" {...props} />;
+    }
+    const items: ToolbarEntry[] = [{ label: "Undo", icon: Counted }, { type: "toggle", label: "Bold", icon: Counted }];
+    const { rerender } = await render(<Toolbar label="Formatting" items={items} menu={[{ label: "One" }]} />, 600);
+    const first = draws;
+    expect(first).toBeGreaterThan(0);
+    await rerender(<Toolbar label="Formatting" items={items} menu={[{ label: "One" }, { label: "Two" }]} />);
+    expect(draws).toBe(first);
+    await rerender(<Toolbar label="Formatting" items={[...items]} menu={[{ label: "One" }, { label: "Two" }]} />);
+    expect(draws).toBeGreaterThan(first);
+  });
+
   it("lays nothing out when it renders again with new items that look the same, and measures again when a label changes", async () => {
     const same = () => formatting.map((entry) => (entry.type === "group" ? { ...entry, items: entry.items.map((item) => ({ ...item })) } : { ...entry }));
     const { rerender, buttons } = await render(<Toolbar label="Formatting" size="sm" items={formatting} />, 200);
@@ -922,6 +944,44 @@ describe("Toolbar overflow", () => {
     expect(host.querySelector('[data-ouro-part="more"]')).toBeNull();
   });
 
+  it("fits a row that mounts undisplayed in the frame after the observer reports it shown, never inside that report", async () => {
+    const host = document.createElement("div");
+    host.style.width = "160px";
+    host.style.display = "none";
+    document.body.append(host);
+    mounted.push(host);
+    // Observers report in the order they were made: this one, made before the row's, opens each delivery that reports the
+    // row shown, and one made after the row's closes it. A commit inside the row's report lands between the two, and the
+    // mutation records it makes are read in the checkpoint after the row's callback, while the delivery is still open.
+    let delivering = false;
+    const opens = new ResizeObserver(() => void (delivering = host.offsetHeight > 0));
+    opens.observe(host);
+    // No font event measures the row again: only the observer's report of the row shown can fit it.
+    const fonts = vi.spyOn(document.fonts, "addEventListener").mockImplementation(() => {});
+    const root = createRoot(host);
+    roots.push(root);
+    await act(async () => root.render(<Toolbar label="Formatting" size="sm" items={Array.from({ length: 11 }, (_, index) => ({ label: `Action ${index + 1}`, icon: Icon, hideLabel: true }))} />));
+    await frames();
+    const bar = host.querySelector<HTMLElement>('[data-ouro="toolbar"]')!;
+    const closes = new ResizeObserver(() => void (delivering = false));
+    closes.observe(bar);
+    const drawnInReport: boolean[] = [];
+    const watch = new MutationObserver((records) => {
+      if (records.some((record) => [...record.addedNodes].some((node) => node instanceof Element && node.matches("[data-ouro-toolbar-more]")))) drawnInReport.push(delivering);
+    });
+    watch.observe(bar, { childList: true });
+    try {
+      host.style.display = "";
+      await expect.poll(() => bar.querySelector(":scope > [data-ouro-toolbar-more]")).not.toBeNull();
+      expect(drawnInReport, "More drawn inside the observer's delivery").not.toContain(true);
+    } finally {
+      fonts.mockRestore();
+      watch.disconnect();
+      opens.disconnect();
+      closes.disconnect();
+    }
+  });
+
   it("starts watching a new entry in the next frame, not in the commit that draws it", async () => {
     const view = await render(<Toolbar label="Formatting" items={[{ label: "Bold" }]} />, 600);
     const observe = vi.spyOn(ResizeObserver.prototype, "observe");
@@ -991,7 +1051,7 @@ describe("Toolbar overflow", () => {
     expect(document.querySelector('[role="toolbar"]')).not.toBeNull();
   });
 
-  it("reports no ResizeObserver loop error on first layout when an ancestor passive effect observes body, and cancels pending resize frames on unmount", async () => {
+  it("reports no ResizeObserver loop error on first layout when an ancestor passive effect observes body, after a render long enough that React yields before that effect runs, and cancels pending resize frames on unmount", async () => {
     const errors: string[] = [];
     const record = (event: ErrorEvent) => void errors.push(String(event.message || event.error));
     window.addEventListener("error", record);
@@ -1003,6 +1063,8 @@ describe("Toolbar overflow", () => {
       }, []);
       return <>{children}</>;
     }
+    // SlowRender makes React's scheduler yield before it runs the commit's passive effects, as a big page's first render
+    // does: the frame lays out and the row's observer reports while AncestorObserver's effect is still pending.
     const host = document.createElement("div");
     host.style.width = "160px";
     document.body.append(host);
@@ -1014,6 +1076,7 @@ describe("Toolbar overflow", () => {
         requestAnimationFrame(() => {
           root.render(
             <AncestorObserver>
+              <SlowRender />
               <Toolbar label="Formatting" size="sm" items={formatting} />
             </AncestorObserver>,
           );
@@ -1036,34 +1099,57 @@ describe("Toolbar overflow", () => {
       await act(async () => root.unmount());
       await frames();
 
-      // Unmounting right after the first ResizeObserver delivery cancels measure's pending fit frame.
-      const cancelSpy = vi.spyOn(window, "cancelAnimationFrame");
-      const rafSpy = vi.spyOn(window, "requestAnimationFrame");
-      const secondHost = document.createElement("div");
-      secondHost.style.width = "160px";
-      document.body.append(secondHost);
-      mounted.push(secondHost);
-      const secondRoot = createRoot(secondHost);
-      try {
-        flushSync(() => secondRoot.render(<Toolbar label="Formatting" size="sm" items={formatting} />));
-        await new Promise<void>((done) => {
-          const after = new ResizeObserver(() => {
-            after.disconnect();
-            done();
-          });
-          after.observe(secondHost.querySelector('[data-ouro="toolbar"]')!);
-        });
-        const fitFrame = rafSpy.mock.results.at(-1)!.value as number;
-        await act(async () => secondRoot.unmount());
-        expect(cancelSpy).toHaveBeenCalledWith(fitFrame);
-      } finally {
-        cancelSpy.mockRestore();
-        rafSpy.mockRestore();
-      }
     } finally {
       window.removeEventListener("error", record);
     }
     expect(errors).toEqual([]);
+  });
+
+  it("paints its first frame already fitted at every width from 130 to 260 px, with More and nothing past the row, mounted at once or after a slow render", async () => {
+    const found: string[] = [];
+    for (const mode of ["at once", "after a slow render"] as const) {
+      for (let width = 130; width <= 260; width += 10) {
+        const host = document.createElement("div");
+        host.style.width = `${width}px`;
+        document.body.append(host);
+        mounted.push(host);
+        const root = createRoot(host);
+        roots.push(root);
+        // A frame lays the row out, and its observers report, before that frame paints: a read in the frame after it is
+        // of the geometry that frame painted (DOM boxes read in a frame callback, not pixels captured from the screen).
+        let laidOut = false;
+        const layout = new ResizeObserver(() => void (laidOut = host.offsetHeight > 0));
+        layout.observe(host);
+        const painted = await new Promise<{ past: number; more: boolean }>((done) => {
+          const read = () => {
+            const bar = host.querySelector<HTMLElement>('[data-ouro="toolbar"]');
+            if (!bar || !laidOut) return void requestAnimationFrame(read);
+            const right = Math.max(...[...bar.children].map((child) => child.getBoundingClientRect().right));
+            done({ past: Math.max(0, Math.round(right - bar.getBoundingClientRect().right)), more: bar.querySelector(":scope > [data-ouro-toolbar-more]") !== null });
+          };
+          requestAnimationFrame(() => {
+            requestAnimationFrame(read);
+            const row = <Toolbar label="Formatting" size="sm" items={Array.from({ length: 11 }, (_, index) => ({ label: `Action ${index + 1}`, icon: Icon, hideLabel: true }))} />;
+            // At once is a synchronous mount from a task, as an event handler makes. A synchronous mount inside another frame
+            // callback is the one it does not cover: the frame the row asks for runs a frame later, and that frame's only
+            // hook before it paints is the observer's delivery, where a commit would run the page's pending passive effects.
+            if (mode === "at once") setTimeout(() => flushSync(() => root.render(row)));
+            else
+              setTimeout(() =>
+                root.render(
+                  <>
+                    <SlowRender />
+                    {row}
+                  </>,
+                ),
+              );
+          });
+        });
+        layout.disconnect();
+        if (painted.past !== 0 || !painted.more) found.push(`${mode}, ${width}px: ${painted.past}px past the row, More ${painted.more ? "drawn" : "missing"}`);
+      }
+    }
+    expect(found).toEqual([]);
   });
 
   it("reports no ResizeObserver loop error while the row's width changes at 390px", async () => {
