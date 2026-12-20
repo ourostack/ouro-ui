@@ -537,6 +537,8 @@ jobs:
           REPO: ${{ github.repository }}
           SHA: ${{ github.sha }}
         run: |
+          # The jobs that call this step run on a hosted runner or in Playwright's image, which has no gh but has Node on its PATH (checked in the pinned image as the job's user); a JSON reader is checked first, so a missing one fails before the workspace is emptied.
+          command -v node >/dev/null || { echo "::error title=No JSON reader::The tarball step reads the commit's tree from the API's JSON with node, and this environment has none (ourostack/ouro-ui#1765)."; exit 1; }
           echo "::warning title=actions/checkout stalled three times::Its fetch ran past 1 minute or failed on every try; unpacking the commit's tarball instead, which needs no git fetch (ourostack/ouro-ui#1765). The traces of its HTTP requests and packets follow."
           tail -n 60 /tmp/ouro-checkout-trace.log || true
           tail -n 60 /tmp/ouro-checkout-packets.log || true
@@ -547,7 +549,8 @@ jobs:
           git init -q
           git add --all --force
           git -c "user.name=github-actions[bot]" -c "user.email=41898282+github-actions[bot]@users.noreply.github.com" -c commit.gpgsign=false commit -q -m "tarball of $SHA"
-          want=$(gh api "repos/$REPO/git/commits/$SHA" --jq .tree.sha)
+          reply=$(curl -fsSL --retry 3 --retry-all-errors --connect-timeout 20 --max-time 60 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$REPO/git/commits/$SHA")
+          want=$(REPLY="$reply" node -e 'let t; try { t = JSON.parse(process.env.REPLY)?.tree?.sha; } catch (e) { console.error("::error title=Commit reply is not JSON::" + e.message + " (ourostack/ouro-ui#1765)."); process.exit(1); } if (typeof t !== "string" || !/^([0-9a-f]{40}|[0-9a-f]{64})$/.test(t)) { console.error("::error title=No tree in the commit reply::The API did not return a 40 or 64 character tree sha for the commit (ourostack/ouro-ui#1765)."); process.exit(1); } console.log(t);')
           got=$(git rev-parse 'HEAD^{tree}')
           if [ "$got" != "$want" ]; then
             echo "::error title=Tarball tree differs::The unpacked tree $got is not the tree of $SHA, $want (ourostack/ouro-ui#1765)."

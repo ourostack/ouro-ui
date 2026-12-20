@@ -288,17 +288,36 @@ test("the tarball step downloads the commit's tarball with the job's token, unpa
     mkdirSync(runnerTemp);
     // What the stalled checkout left behind must go.
     writeFileSync(join(workspace, "stale.txt"), "left by the stalled checkout\n");
+    // gh is a failing stub, as in Playwright's image, which has none: the step must read the tree without it. curl answers the
+    // tarball request with the tarball and the commit request as REPLY says; node is the real one, as in every job's environment.
     const stubs = `export GH_TOKEN=token-for-test
-curl() { printf 'CALL curl %s\\n' "$*" >&2; while [ $# -gt 0 ]; do if [ "$1" = -o ]; then cp "$TARBALL" "$2"; fi; shift; done; }
-gh() { printf 'CALL gh %s\\n' "$*" >&2; echo "$TREE"; }
+curl() {
+  printf 'CALL curl %s\\n' "$*" >&2
+  out=
+  while [ $# -gt 0 ]; do if [ "$1" = -o ]; then out=$2; fi; last=$1; shift; done
+  if [ -n "$out" ]; then cp "$TARBALL" "$out"; return 0; fi
+  case "$REPLY" in
+    fail) return 22 ;;
+    tree) printf '{"sha":"x","tree":{"sha":"%s"}}' "$TREE" ;;
+    *) printf '%s' "$REPLY" ;;
+  esac
+}
+gh() { printf 'CALL gh %s\\n' "$*" >&2; echo "gh: not found" >&2; return 127; }
 `;
     // The ceiling keeps a repository the step did not make out of reach: its git then fails, rather than committing into this checkout.
-    const run = (env) => runStep(`${stubs}${script}`, { REPO: "ourostack/ouro-ui", SHA: sha, GITHUB_WORKSPACE: workspace, RUNNER_TEMP: runnerTemp, TARBALL: tarball, TREE: tree, GIT_CEILING_DIRECTORIES: work, ...env });
+    const run = (env, path = process.env.PATH) => {
+      const result = spawnSync("sh", ["-e", "-c", `${stubs}${script}`], {
+        encoding: "utf8",
+        env: { PATH: path, HOME: work, REPO: "ourostack/ouro-ui", SHA: sha, GITHUB_WORKSPACE: workspace, RUNNER_TEMP: runnerTemp, TARBALL: tarball, TREE: tree, REPLY: "tree", GIT_CEILING_DIRECTORIES: work, ...env },
+      });
+      return { status: result.status, stdout: result.stdout, calls: result.stderr };
+    };
 
     const unpacked = run({});
     assert.equal(unpacked.status, 0, `${unpacked.stdout}${unpacked.calls}`);
     assert.match(unpacked.calls, new RegExp(`^CALL curl .*Authorization: Bearer token-for-test .*https://api\\.github\\.com/repos/ourostack/ouro-ui/tarball/${sha}$`, "m"));
-    assert.match(unpacked.calls, new RegExp(`^CALL gh api repos/ourostack/ouro-ui/git/commits/${sha} --jq \\.tree\\.sha$`, "m"));
+    assert.match(unpacked.calls, new RegExp(`^CALL curl .*Authorization: Bearer token-for-test .*https://api\\.github\\.com/repos/ourostack/ouro-ui/git/commits/${sha}$`, "m"));
+    assert.doesNotMatch(unpacked.calls, /CALL gh/);
     assert.match(unpacked.stdout, /::warning title=actions\/checkout stalled three times::/);
     assert.equal(existsSync(join(workspace, "stale.txt")), false);
     assert.equal(readFileSync(join(workspace, "scripts/run.sh"), "utf8"), "echo ok\n");
@@ -309,6 +328,36 @@ gh() { printf 'CALL gh %s\\n' "$*" >&2; echo "$TREE"; }
     const other = run({ TREE: "0".repeat(40) });
     assert.notEqual(other.status, 0);
     assert.match(other.stdout, /::error title=Tarball tree differs::/);
+
+    // A reply with no tree, a malformed one, a tree that is no sha, and an API failure each fail the step, and none passes as a match.
+    for (const [reply, title] of [
+      ['{"sha":"x"}', "No tree in the commit reply"],
+      ["not json{", "Commit reply is not JSON"],
+      ["", "Commit reply is not JSON"],
+      ["null", "No tree in the commit reply"],
+      ['{"tree":{"sha":"NOT-A-SHA"}}', "No tree in the commit reply"],
+      ['{"tree":{"sha":123}}', "No tree in the commit reply"],
+      [`{"tree":{"sha":"${"a".repeat(50)}"}}`, "No tree in the commit reply"],
+      ["fail", null],
+    ]) {
+      const failed = run({ REPLY: reply });
+      assert.notEqual(failed.status, 0, `reply ${JSON.stringify(reply)} passed`);
+      assert.doesNotMatch(failed.calls, /CALL gh/);
+      if (title) assert.match(`${failed.stdout}${failed.calls}`, new RegExp(`::error title=${title}::`));
+      else assert.doesNotMatch(failed.stdout, /Tarball tree differs/);
+    }
+
+    // With no node on the path the step stops before it empties the workspace.
+    const bare = mkdtempSync(join(work, "bin-"));
+    for (const tool of ["sh", "find", "tar", "git", "tail", "echo", "printf", "cp", "cat", "rm"]) {
+      const found = spawnSync("sh", ["-c", `command -v ${tool}`], { encoding: "utf8" }).stdout.trim();
+      if (found.startsWith("/")) symlinkSync(found, join(bare, tool));
+    }
+    writeFileSync(join(workspace, "kept.txt"), "still here\n");
+    const noNode = run({}, bare);
+    assert.notEqual(noNode.status, 0);
+    assert.match(noNode.stdout, /::error title=No JSON reader::/);
+    assert.equal(existsSync(join(workspace, "kept.txt")), true);
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
