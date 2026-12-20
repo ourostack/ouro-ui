@@ -3,7 +3,7 @@ name: Feel corners
 # in rest, hover, focus, active and disabled, light and dark, one scale per job, its squircle corners drawn by
 # squircleCorners()' fallback compared pixel by pixel with WebKit's own corner-shape. A story whose corners differ by more
 # pixels than its budget in feel/corners-known.json fails it; the report and the crops are in the job summary and the
-# `feel-corners-<scale>x` artifact. The `Feel corners` job passes when every scale passed, or when the plan found nothing the
+# `feel-corners-<scale>x-<n>` artifact. The `Feel corners` job passes when every scale passed, or when the plan found nothing the
 # measure reads in the change. It goes required the way a check goes workflow-first (contributing/ci.md): once main's runs
 # show it quiet, the main ruleset and .github/required-checks.json name `Feel corners`, and it runs on merge_group again. Until
 # then the queue doesn't wait for it, so a merge group's run was cancelled when the group merged and marked main's commit red. The real engine, the system's
@@ -51,7 +51,7 @@ jobs:
             echo "run=false" >> "$GITHUB_OUTPUT"
           fi
   corners:
-    name: Feel corners (${{ matrix.scale }}x)
+    name: Feel corners (${{ matrix.scale }}x${{ matrix.shard != '1/1' && format(', {0}', matrix.shard) || '' }})
     needs: [plan]
     if: ${{ needs.plan.outputs.run == 'true' }}
     runs-on: ubuntu-24.04
@@ -60,6 +60,15 @@ jobs:
       fail-fast: false
       matrix:
         scale: [1, 2, 3]
+        # The 3x scale decodes nine times the pixels of 1x and took 29 of its 30 minutes whole, so it runs in two even shares of the stories.
+        shard: ['1/1']
+        exclude:
+          - scale: 3
+        include:
+          - scale: 3
+            shard: 1/2
+          - scale: 3
+            shard: 2/2
     container:
       image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
       credentials:
@@ -71,7 +80,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: ""
@@ -85,11 +94,11 @@ jobs:
       - if: steps.install.outcome == 'failure'
         run: pnpm i --frozen-lockfile
       - name: Compare the squircle fallback with corner-shape
-        run: node feel/corners.mts --engine webkit --scale ${{ matrix.scale }} --out .tmp/feel/corners
+        run: node feel/corners.mts --engine webkit --scale ${{ matrix.scale }} --shard ${{ matrix.shard }} --out .tmp/feel/corners
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: feel-corners-${{ matrix.scale }}x
+          name: feel-corners-${{ matrix.scale }}x-${{ strategy.job-index }}
           path: .tmp/feel/corners
           if-no-files-found: warn
   gate:

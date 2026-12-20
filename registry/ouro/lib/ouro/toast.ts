@@ -2,6 +2,9 @@ import type { ReactNode } from "react";
 import { devWarn } from "@/registry/ouro/lib/ouro/dev";
 import type { ToneName } from "@/registry/ouro/lib/ouro/tones";
 
+/** Dispatched on `window` when `toast()` queues a toast before a `<Toaster />` connects, so an app can load `<Toaster />` on demand. */
+export const TOAST_PENDING_EVENT = "ouro:toast-pending";
+
 /** A button in a toast: `{ label: "Undo", onClick: undo }`. Pressing it runs `onClick`, then dismisses the toast. */
 export interface ToastAction {
   /** The button's text: a short verb, such as "Undo" or "View". */
@@ -221,6 +224,8 @@ export function toast(message: string, options: ToastOptions = {}): string {
     sink.add(record);
   } else {
     pending = [...pending.filter((item) => item.id !== id), record].slice(-MAX_PENDING);
+    (window as unknown as { __ouroToastPending?: boolean }).__ouroToastPending = true;
+    window.dispatchEvent(new Event(TOAST_PENDING_EVENT));
     /* istanbul ignore else @preserve -- the else path exists only in production bundles; scripts/dev-strip.test.mjs covers it */
     if (process.env.NODE_ENV !== "production") scheduleMissingCheck();
   }
@@ -252,8 +257,15 @@ function scheduleMissingCheck(): void {
 toast.dismiss = function dismiss(id?: string): void {
   const sink = sinks[0];
   if (sink) sink.close(id);
-  else pending = id === undefined ? [] : pending.filter((item) => item.id !== id);
+  else {
+    pending = id === undefined ? [] : pending.filter((item) => item.id !== id);
+    if (pending.length === 0) clearPendingFlag();
+  }
 };
+
+function clearPendingFlag(): void {
+  delete (globalThis as { __ouroToastPending?: boolean }).__ouroToastPending;
+}
 
 /** A Sonner shortcut: it works, and warns in development with the Ouro UI call. */
 function sonnerAlias(name: string, tone: ToneName) {
@@ -302,5 +314,6 @@ function activate(next: ToasterSink): void {
   next.activate();
   const waiting = pending;
   pending = [];
+  clearPendingFlag();
   for (const record of waiting) next.add(record);
 }

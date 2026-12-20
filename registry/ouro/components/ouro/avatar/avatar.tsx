@@ -5,7 +5,7 @@ import type { CSSProperties, HTMLAttributes, JSX, ReactNode, Ref } from "react";
 import { sizeFor } from "@/registry/ouro/lib/ouro/appearance-hints";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
-import { isPictureReady, rememberPicture } from "@/registry/ouro/lib/ouro/avatar-pictures";
+import { forgetPicture, isPictureKnown, rememberPicture } from "@/registry/ouro/lib/ouro/avatar-pictures";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import { Skeleton } from "@/registry/ouro/components/ouro/skeleton/skeleton";
 import { groupChatWith } from "@/registry/ouro/components/ouro/avatar/avatar-styles";
@@ -388,18 +388,28 @@ const subscribeNever = () => () => {};
  * failure. A picture the browser has already shows on the first paint, and so does one the app marked
  * ready with `markPicturesReady`.
  */
-function useImageStatus(src: string | undefined): "idle" | "loading" | "loaded" | "error" {
+function useImageStatus(src: string | undefined): { status: "idle" | "loading" | "loaded" | "error"; onError: () => void } {
   // In server HTML and while it hydrates, no picture is ready: the initials, as the server drew them.
   const ready = useSyncExternalStore(
     subscribeNever,
-    () => isPictureReady(src as string),
+    () => isPictureKnown(src as string),
     // Stryker disable next-line ArrowFunction: undefined reads as false where ready is read.
     () => false,
   );
+  // Once this mounted Avatar has observed `src` ready, keep it loaded even if eviction or trimming drops `src`.
+  const [held, setHeld] = useState<string | undefined>(undefined);
+  const readySrc = src !== held ? (src && ready ? src : undefined) : held;
+  if (readySrc !== held) setHeld(readySrc);
   // The status of the picture last asked for: an avatar with no picture never sets state, so it never draws twice.
   const [fetched, setFetched] = useState<{ src: string; status: "loading" | "loaded" | "error" } | null>(null);
+  const failed = fetched?.src === src && fetched?.status === "error";
+  const settledReady = !failed && (ready || (!!src && readySrc === src));
+  const onError = () => {
+    forgetPicture(src as string);
+    setFetched({ src: src as string, status: "error" });
+  };
   useLayoutEffect(() => {
-    if (!src || ready) return;
+    if (!src || settledReady || failed) return;
     let current = true;
     let shown: "loading" | "loaded" | "error" | undefined;
     // A status the avatar already shows sets no state, so a cached picture's late load event draws nothing again.
@@ -424,20 +434,21 @@ function useImageStatus(src: string | undefined): "idle" | "loading" | "loaded" 
     return () => {
       current = false;
     };
-  }, [src, ready]);
-  if (src === undefined) return "idle";
-  if (!src) return "error";
-  if (fetched?.src === src) return fetched.status;
-  return ready ? "loaded" : "idle";
+  }, [src, settledReady, failed]);
+  if (src === undefined) return { status: "idle", onError };
+  if (!src || failed) return { status: "error", onError };
+  if (settledReady) return { status: "loaded", onError };
+  if (fetched?.src === src) return { status: fetched.status, onError };
+  return { status: "idle", onError };
 }
 
 /** The first letters of the first and last words, by code point so emoji stay whole. */
-// An agent with no icon or picture shows this sparkle in its hue, not an initial.
+// An agent with no icon or picture shows this neutral agent shape (a hexagon within a hexagon) in its hue, not an initial.
+// Never a sparkle: that says "AI" for every product alike. An app that has its agent's own mark passes it as `icon`.
 function AgentGlyph(): ReactNode {
   return (
-    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" data-ouro-avatar-glyph="">
-      <path d="M12 2l2.4 6.6L21 11l-6.6 2.4L12 20l-2.4-6.6L3 11l6.6-2.4z" />
-      <path d="M19 16l.9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9z" />
+    <svg viewBox="0 0 24 24" fill="currentColor" fillRule="evenodd" aria-hidden="true" data-ouro-avatar-glyph="">
+      <path d="M12 2.5l8.2 4.75v9.5L12 21.5l-8.2-4.75v-9.5zM12 5l-6 3.5v7L12 19l6-3.5v-7zM12 9.2l2.4 1.4v2.8L12 14.8l-2.4-1.4v-2.8z" />
     </svg>
   );
 }
@@ -453,7 +464,7 @@ function initialsOf(name: string): string {
  * letter, which a slice has room for) in their hue. A quarter's letter is smaller than a half's.
  */
 function GroupSlice({ member, tint, quarter, singleMember }: { member: AvatarMember; tint: Tint | undefined; quarter: boolean; singleMember: boolean }): JSX.Element {
-  const image = useImageStatus(member.src);
+  const { status: image, onError } = useImageStatus(member.src);
   const loaded = image === "loaded";
   const icon = singleMember && member.icon !== null ? member.icon : undefined;
   const iconShown = !loaded && icon !== undefined;
@@ -486,7 +497,7 @@ function GroupSlice({ member, tint, quarter, singleMember }: { member: AvatarMem
         !loaded && !iconShown && "before:block before:whitespace-nowrap before:content-[attr(data-ouro-avatar-initials)] before:[text-box:trim-both_cap_alphabetic]",
       )}
     >
-      {loaded ? <img src={member.src} alt="" className="size-full object-cover" /> : iconShown ? icon : null}
+      {loaded ? <img src={member.src} alt="" onError={onError} className="size-full object-cover" /> : iconShown ? icon : null}
     </span>
   );
 }
@@ -678,7 +689,7 @@ export function Avatar(props: AvatarProps): JSX.Element {
   const color = oneOf(colors, colorProp);
   // A team has no presence: a square draws no dot and says none; nor does a group.
   const presence = shape === "square" || shape === "agent" || group ? undefined : oneOf(presences, presenceProp);
-  const image = useImageStatus(src);
+  const { status: image, onError } = useImageStatus(src);
   useAppearanceClassNameCheck(
     "Avatar",
     className,
@@ -817,7 +828,7 @@ export function Avatar(props: AvatarProps): JSX.Element {
         )}
       >
         {image === "loaded" ? (
-          <img src={src} alt="" className="row-span-2 size-full object-cover" />
+          <img src={src} alt="" onError={onError} className="row-span-2 size-full object-cover" />
         ) : group ? (
           slices.map((member, index) => (
             <GroupSlice

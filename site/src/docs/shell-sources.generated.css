@@ -2,6 +2,7 @@
 /* What no docs page's shell renders, so its Tailwind build (shell.css) scans none of it. A component's demo adds its own classes inline. */
 @source not "../../../registry/ouro/components/ouro/a2ui-surface";
 @source not "../../../registry/ouro/components/ouro/accordion";
+@source not "../../../registry/ouro/components/ouro/agent-change";
 @source not "../../../registry/ouro/components/ouro/agent-handoff";
 @source not "../../../registry/ouro/components/ouro/agent-presence";
 @source not "../../../registry/ouro/components/ouro/alert";
@@ -43,6 +44,7 @@
 @source not "../../../registry/ouro/components/ouro/empty";
 @source not "../../../registry/ouro/components/ouro/field/fieldset.tsx";
 @source not "../../../registry/ouro/components/ouro/file-field";
+@source not "../../../registry/ouro/components/ouro/fluid-surface";
 @source not "../../../registry/ouro/components/ouro/form";
 @source not "../../../registry/ouro/components/ouro/freshness";
 @source not "../../../registry/ouro/components/ouro/hover-card";
@@ -112,6 +114,7 @@
 @source not "../../../registry/ouro/components/ouro/toggle";
 @source not "../../../registry/ouro/components/ouro/tool-call";
 @source not "../../../registry/ouro/components/ouro/toolbar";
+@source not "../../../registry/ouro/components/ouro/tree-row";
 @source not "../../../registry/ouro/components/ouro/typing-indicator";
 @source not "../../../registry/ouro/components/ouro/update-surface";
 @source not "../../../registry/ouro/ax";
@@ -135,6 +138,7 @@
 @source not "../../../registry/ouro/lib/ouro/fold-posture.ts";
 @source not "../../../registry/ouro/lib/ouro/form-answer.ts";
 @source not "../../../registry/ouro/lib/ouro/fragment-focus-script.ts";
+@source not "../../../registry/ouro/lib/ouro/glide-timing.ts";
 @source not "../../../registry/ouro/lib/ouro/halve.ts";
 @source not "../../../registry/ouro/lib/ouro/hero-preload-script.ts";
 @source not "../../../registry/ouro/lib/ouro/insert-text.ts";
@@ -159,6 +163,7 @@
 @source not "../../../registry/ouro/lib/ouro/show-more-fit.ts";
 @source not "../../../registry/ouro/lib/ouro/size-observer.ts";
 @source not "../../../registry/ouro/lib/ouro/squircle-corners.ts";
+@source not "../../../registry/ouro/lib/ouro/status-row.tsx";
 @source not "../../../registry/ouro/lib/ouro/stretched-link.ts";
 @source not "../../../registry/ouro/lib/ouro/testing";
 @source not "../../../registry/ouro/lib/ouro/toast.ts";
