@@ -31,7 +31,10 @@
 #         component in the newest release (package.json ouro.latestRelease), each item and
 #         dependency from GitHub at that tag, into the tag's own fixture app with the tag's
 #         shadcn pin, then type check, build and the tag's own runtime checks, on the tag's own
-#         dependencies (CI runs it on push to main).
+#         dependencies (CI runs it on push to main). With OURO_GITHUB_REF and OURO_GITHUB_SHA it installs
+#         that ref instead, a tag or a release candidate's branch (release.yml, #6855): the ref must name
+#         exactly that commit before, every file read must come from it, and OURO_INSTALL_EVIDENCE gets
+#         what the install shows, which scripts/release-proof.mjs judges.
 # current: an app on the newest release (package.json ouro.latestRelease, or OURO_CURRENT_FROM): the tag's fixture
 #         app with ouro-base and every component from GitHub at that tag, and the install record a product keeps.
 #         Ouro Current then updates it to this commit as it updates a product (scripts/current/local-update.mjs runs
@@ -295,11 +298,59 @@ if [ "$variant" = github ]; then
   # The released components, checked by the release's own harness: its fixture app, shadcn pin and
   # install check, from the tag's tree. Main's harness can move on in ways an older release does not
   # satisfy, and release.yml needs this job to pass on main before the next release can fix that.
-  tag=$(node "$root/scripts/latest-release.mjs")
-  git -C "$root" rev-parse -q --verify "refs/tags/$tag^{commit}" >/dev/null || git -C "$root" fetch --quiet --depth=1 origin "refs/tags/$tag:refs/tags/$tag"
-  harness="$registry/tag"
-  mkdir -p "$harness"
-  git -C "$root" archive "$tag" | tar -x -C "$harness"
+  evidence=
+  if [ -n "${OURO_GITHUB_REF:-}" ]; then
+    # A named ref, a tag (peeled) or a branch and never both, which must name OURO_GITHUB_SHA before the install and
+    # after it, however it ends. Everything the run shows goes into OURO_INSTALL_EVIDENCE for release.yml's proof to
+    # read (#6855): the stage reached, how it ended, what the ref named before and after, each raw read, the items,
+    # the app's @base-ui/react, its files and components.json after the add, and each check's output.
+    tag=$OURO_GITHUB_REF want=${OURO_GITHUB_SHA:-} evidence=${OURO_INSTALL_EVIDENCE:-}
+    [[ "$want" =~ ^[0-9a-f]{40}$ ]] || { echo "OURO_GITHUB_REF $tag needs OURO_GITHUB_SHA, the full commit it must name (got '$want')."; exit 1; }
+    [ -n "$evidence" ] || { echo "OURO_GITHUB_REF $tag needs OURO_INSTALL_EVIDENCE, the folder for what the install shows."; exit 1; }
+    mkdir -p "$evidence"
+    checkout=$root
+    names() {
+      local lines
+      lines=$(git -C "$checkout" ls-remote origin "refs/tags/$tag" "refs/tags/$tag^{}" "refs/heads/$tag") || return 1
+      if grep -q "refs/tags/$tag" <<<"$lines" && grep -q "refs/heads/$tag" <<<"$lines"; then echo "ambiguous"; return 0; fi
+      awk -v peeled="refs/tags/$tag^{}" '$2 == peeled { p = $1 } { a = $1 } END { print (p != "" ? p : a) }' <<<"$lines"
+    }
+    record_end() {
+      local code=$?
+      echo "after $(names || echo unreadable)" >> "$evidence/refs"
+      echo "$code" > "$evidence/exit"
+    }
+    trap record_end EXIT
+    echo fetch > "$evidence/stage"
+    named=$(names) || { echo "Could not read what $tag names."; exit 1; }
+    echo "before $named" > "$evidence/refs"
+    [ "$named" = "$want" ] || { echo "$tag names '${named:-nothing}', not $want: nothing is installed."; exit 1; }
+    git -C "$root" fetch --quiet --depth=1 origin "$want"
+    export OURO_EXPECT_SHA=$want OURO_FETCH_LOG=$evidence/fetches
+    : > "$OURO_FETCH_LOG"
+    harness="$registry/tag"
+    mkdir -p "$harness"
+    # Through a file, not a pipe: tar may stop at the archive's end marker while git still writes its padding, and under
+    # pipefail git's SIGPIPE ended the install (status 141).
+    git -C "$root" archive -o "$registry/tag.tar" "$want"
+    tar -x -f "$registry/tag.tar" -C "$harness"
+  else
+    tag=$(node "$root/scripts/latest-release.mjs")
+    git -C "$root" rev-parse -q --verify "refs/tags/$tag^{commit}" >/dev/null || git -C "$root" fetch --quiet --depth=1 origin "refs/tags/$tag:refs/tags/$tag"
+    harness="$registry/tag"
+    mkdir -p "$harness"
+    # Through a file, as in ref mode: tar may stop at the archive's end marker while git still writes its padding.
+    git -C "$root" archive -o "$registry/tag.tar" "$tag"
+    tar -x -f "$registry/tag.tar" -C "$harness"
+  fi
+  # A stage's command, its output kept in the evidence folder when there is one.
+  stage() {
+    local name=$1
+    shift
+    if [ -z "$evidence" ]; then "$@"; return; fi
+    echo "$name" > "$evidence/stage"
+    "$@" 2>&1 | tee "$evidence/$name"
+  }
   # The tag's scripts run on the tag's own dependencies (postcss, typescript), from its lockfile.
   echo "::group::$tag's dependencies, from its lockfile"
   (cd "$harness" && pnpm install --frozen-lockfile --ignore-scripts)
@@ -317,11 +368,35 @@ if [ "$variant" = github ]; then
   [ "${#released[@]}" -gt 0 ] || { echo "$tag's registry.json lists no component"; exit 1; }
   addresses=("ourostack/ouro-ui/ouro-base#$tag")
   for item in "${released[@]}"; do addresses+=("ourostack/ouro-ui/$item#$tag"); done
-  add_retrying_raw_fetch "$tag_shadcn" "${addresses[@]}"
+  if [ -n "$evidence" ]; then printf '%s\n' ouro-base "${released[@]}" > "$evidence/items"; fi
+  stage add add_retrying_raw_fetch "$tag_shadcn" "${addresses[@]}"
+  if [ -n "$evidence" ]; then node -p 'require("@base-ui/react/package.json").version' > "$evidence/base-ui"; fi
+  if [ -n "$evidence" ]; then
+    # What the add wrote, each file's bytes and path, and the aliases it wrote them under: the proof checks that every
+    # file the registry installs is there, which the downloads alone do not show.
+    node -e '
+      const fs = require("node:fs");
+      const list = (dir) =>
+        fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+          const path = dir === "." ? entry.name : `${dir}/${entry.name}`;
+          if (entry.isDirectory()) return ["node_modules", ".git"].includes(entry.name) ? [] : list(path);
+          return entry.isFile() ? [`${fs.statSync(path).size} ${path}`] : [];
+        });
+      console.log(list(".").sort().join("\n"));
+    ' > "$evidence/installed"
+    cp components.json "$evidence/components.json"
+    # The paths its aliases resolve through (`~/*` to `./src/*` in the fixture app), from its tsconfig files.
+    node -e '
+      const fs = require("node:fs");
+      const paths = {};
+      for (const file of ["tsconfig.json", "tsconfig.app.json"]) if (fs.existsSync(file)) Object.assign(paths, JSON.parse(fs.readFileSync(file, "utf8")).compilerOptions?.paths ?? {});
+      console.log(JSON.stringify(paths));
+    ' > "$evidence/paths" || echo unreadable > "$evidence/paths"
+  fi
   echo "::endgroup::"
   echo "::group::Type check, build and $tag's runtime checks"
-  npx tsc -b
-  npx vite build
+  stage tsc npx tsc -b
+  stage build npx vite build
   # The tag's runtime_only, as its install-test.sh defines it, with its own Vitest pin: its install
   # check, no test file added, and nothing for `vitest run` to find. root is the tag's tree from here.
   unset -f runtime_only
@@ -329,8 +404,9 @@ if [ "$variant" = github ]; then
   source <(sed -n -e '/^vitest=(/p' -e '/^runtime_only() {$/,/^}$/p' "$harness/scripts/install-test.sh")
   declare -F runtime_only >/dev/null || { echo "$tag's scripts/install-test.sh defines no runtime_only"; exit 1; }
   root=$harness
-  runtime_only shadcn
+  stage runtime runtime_only shadcn
   echo "::endgroup::"
+  if [ -n "$evidence" ]; then echo passed > "$evidence/stage"; fi
   exit 0
 fi
 

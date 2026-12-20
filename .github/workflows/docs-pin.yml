@@ -10,9 +10,11 @@ name: Docs pin
 # one, #2344), and when the pull request is open, so it is regenerated on the main it merges into and its CI reruns, with
 # auto-merge waiting for it. A refresh uses the tag in the pull request's package.json, since main's still names the release
 # the pull request replaces. A pin that changes nothing can close only the maintainer's unqueued pull request.
-# The queue takes the squash author from the pull request's opener, not from whoever enqueues it.
-# Only the maintainer can open a docs pin. Without that identity, or with a bot's pull request
-# already open, leave the branch alone and report the blocker in one issue (#4594, #6661).
+# Before it changes or closes anything, it holds a pin it cannot verify as the maintainer's: a bot's, a queued one, one from
+# another repository, more than one, or the branch with no pull request, and stops when it cannot read who owns the branch
+# or its pull requests (#6855).
+# The queue credits the opener as squash author (#6661). Require the maintainer's identity before
+# pushing or opening a pin, and report a missing or wrong identity in one issue (#4594).
 # GitHub refuses a push to the pull request's branch while the merge queue holds it (GH006), so a
 # run that finds it there leaves it alone instead of failing main red: the queue resolving, one way
 # or another, lets the next push that still finds the docs stale pin again (#2344).
@@ -100,7 +102,7 @@ jobs:
       actions: write # approve the pull request's held runs
       contents: write # push the docs branch, and delete it when main already names the release
       pull-requests: write # open, retitle, close and auto-merge the pull request
-      issues: write # report a missing maintainer identity or an incompatible opener
+      issues: write # report a missing or wrong maintainer identity
     timeout-minutes: 30
     env:
       GH_REPO: ${{ github.repository }}
@@ -145,6 +147,15 @@ jobs:
         name: Point the docs at the release
         env:
           GH_TOKEN: ${{ github.token }}
+          PINS_QUERY: &pin-query |
+            query($o:String!, $r:String!, $branch:String!) {
+              repository(owner:$o, name:$r) {
+                pullRequests(headRefName:$branch, states:OPEN, first:2) {
+                  totalCount
+                  nodes { number author { login } headRepository { nameWithOwner } headRefName baseRefName headRefOid isInMergeQueue }
+                }
+              }
+            }
         run: |
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::tag must be a release tag such as v1.3.56, not '$TAG'."; exit 1; }
           # Tells a release that genuinely does not exist apart from a GitHub API hiccup, retrying the second kind
@@ -157,9 +168,41 @@ jobs:
             echo "result=stale" >> "$GITHUB_OUTPUT"
             exit 0
           fi
+          # Before this run changes or closes anything, it reads who owns the open pull requests on $BRANCH
+          # (#6855, #6661). Only none, or one the maintainer opened from this repository's branch and not in the merge
+          # queue, lets it go on. Any other pin (a bot's, a queued one, more than one) is held: this run pushes, edits,
+          # closes, deletes and arms nothing. An answer it cannot read stops it.
+          unread() { echo "::error::Could not read who owns the pull requests on $BRANCH, so the docs pin changes nothing."; exit 1; }
+          pins=$(gh api graphql -f query="$PINS_QUERY" -f o="${GITHUB_REPOSITORY%/*}" -f r="${GITHUB_REPOSITORY#*/}" -f branch="$BRANCH") || unread
+          owner=$(jq -er --arg repo "$GITHUB_REPOSITORY" --arg branch "$BRANCH" '
+              if .errors then error("GitHub answered with errors") else .data.repository.pullRequests end |
+              if (.totalCount | type) != "number" or (.nodes | type) != "array" or (.nodes | length) != ([.totalCount, 2] | min) then error("no whole pull request list")
+              elif .totalCount == 0 and .nodes == [] then "empty"
+              elif .totalCount == 1 and (.nodes | length) == 1 and (.nodes[0] |
+                .author.login == "arimendelow" and .headRepository.nameWithOwner == $repo and .headRefName == $branch and
+                .baseRefName == "main" and .isInMergeQueue == false) then "maintainer"
+              else "#" + ([.nodes[].number | tostring] | join(", #")) end' <<<"$pins") || unread
+          # No pull request is not yet no branch: a branch left with none (merged pins delete theirs) is no one's to
+          # push over or delete, so it is held too.
+          if [ "$owner" = empty ]; then
+            heads=$(git ls-remote origin "refs/heads/$BRANCH") || { echo "::error::Could not read whether $BRANCH exists, so the docs pin changes nothing."; exit 1; }
+            [ -z "$heads" ] || owner="the branch, which has no open pull request,"
+          fi
+          if [ "$owner" != empty ] && [ "$owner" != maintainer ]; then
+            echo "::notice::Holding $owner on $BRANCH: it is not one unqueued pull request the maintainer opened from this repository, so this run pushes, edits, closes, deletes and arms nothing."
+            echo "Docs pin for $TAG held $owner on $BRANCH, which is not one unqueued pull request the maintainer opened from this repository; nothing was changed." >> "$GITHUB_STEP_SUMMARY"
+            echo "result=held" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "$owner" = maintainer ]; then
+            jq -er '.data.repository.pullRequests.nodes[0] |
+              if (.number | type) == "number" and (.headRefOid | test("^[0-9a-f]{40}$"))
+              then "number=\(.number)\nhead=\(.headRefOid)" else error("Missing pin number or head") end' <<<"$pins" >> "$GITHUB_OUTPUT"
+          fi
           node scripts/latest-release.mjs set "$TAG"
           pnpm run docs
-          if [ -z "$(git status --porcelain)" ]; then
+          changes=$(git status --porcelain)
+          if [ -z "$changes" ]; then
             echo "::notice::main already points its docs at $TAG."
             echo "result=current" >> "$GITHUB_OUTPUT"
           else
@@ -172,16 +215,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           ARM_TOKEN: ${{ secrets.DOCS_PIN_TOKEN }}
         run: |
-          existing=$(gh pr list --head "$BRANCH" --base main --state open --json number,author --jq '.[0] | select(. != null) | [.number, .author.login] | @tsv')
-          read -r number opener <<< "$existing"
-          if [ -n "$number" ] && [ "$opener" != arimendelow ]; then
-            reason="Do not enqueue #$number. The queue takes the squash author from the opener. Replace this pull request with one opened by arimendelow."
-          elif [ -z "$ARM_TOKEN" ]; then
+          if [ -z "$ARM_TOKEN" ]; then
             reason="DOCS_PIN_TOKEN is not set."
           else
             actor=$(GH_TOKEN="$ARM_TOKEN" gh api user --jq .login)
             if [ "$actor" = arimendelow ]; then
-              echo "number=$number" >> "$GITHUB_OUTPUT"
               echo "ready=true" >> "$GITHUB_OUTPUT"
               exit 0
             fi
@@ -203,7 +241,7 @@ jobs:
       # a pull request whose checks failed or were cancelled is pushed again so a flaked run gets another try; on a push
       # to main, an identical mergeable pull request is left alone even when a check failed so a broken pin cannot burn
       # a full CI run on every merge to main. A branch GitHub does not call mergeable is always rebuilt from main (#2881).
-      - if: steps.opener.outputs.ready == 'true'
+      - if: steps.pin.outputs.result == 'changed' && steps.opener.outputs.ready == 'true'
         id: same
         name: Leave the pull request alone when it already holds these docs
         env:
@@ -231,24 +269,17 @@ jobs:
       # the branch, so a force-push here both fails and would desync it. Rather than fail main red over a push that was
       # never going to land, this run leaves the queued pull request alone; the queue resolving (merge or drop) lets the
       # next push to main, if the docs are still stale then, pin again (#2344).
-      - if: steps.pin.outputs.result == 'current' || (steps.opener.outputs.ready == 'true' && steps.same.outputs.same != 'true')
+      - if: steps.pin.outputs.result == 'current' || (steps.pin.outputs.result == 'changed' && steps.opener.outputs.ready == 'true' && steps.same.outputs.same != 'true')
         id: queued
         name: Leave the pull request alone while it is in the merge queue
         env:
           GH_TOKEN: ${{ github.token }}
-          EXPECTED: ${{ steps.opener.outputs.number }}
-          QUERY: |
-            query($o:String!, $r:String!, $branch:String!) {
-              repository(owner:$o, name:$r) {
-                pullRequests(headRefName:$branch, states:OPEN, first:2) {
-                  totalCount
-                  nodes { number author { login } headRepository { nameWithOwner } headRefName baseRefName headRefOid isInMergeQueue }
-                }
-              }
-            }
+          EXPECTED: ${{ steps.pin.outputs.number }}
+          EXPECTED_HEAD: ${{ steps.pin.outputs.head }}
+          PINS_QUERY: *pin-query
         run: |
-          # Read ownership and queue state together. Only a confirmed empty list permits creation without an existing pin.
-          result=$(gh api graphql -f query="$QUERY" -f o="${GITHUB_REPOSITORY%/*}" -f r="${GITHUB_REPOSITORY#*/}" -f branch="$BRANCH")
+          # Generation takes time. Require the same owner, number and head, or a still-absent branch.
+          result=$(gh api graphql -f query="$PINS_QUERY" -f o="${GITHUB_REPOSITORY%/*}" -f r="${GITHUB_REPOSITORY#*/}" -f branch="$BRANCH")
           pin=$(jq -er --arg repo "$GITHUB_REPOSITORY" --arg branch "$BRANCH" '
             if .errors then error("Could not read the docs pin") else .data.repository.pullRequests end |
             if .totalCount == 0 and .nodes == [] then "empty"
@@ -258,22 +289,26 @@ jobs:
                  .author.login == "arimendelow" and (.isInMergeQueue | type) == "boolean"
               then [.number, .headRefOid, .isInMergeQueue] | @tsv else "hold" end
             else "hold" end' <<< "$result")
-          if [ "$pin" = empty ] && [ -z "$EXPECTED" ]; then
+          if [ "$pin" = empty ] && [ -z "$EXPECTED" ] && [ -z "$EXPECTED_HEAD" ]; then
+            heads=$(git ls-remote origin "refs/heads/$BRANCH")
+            [ -z "$heads" ] || { echo "::notice::Keeping $BRANCH: it appeared without a pull request."; exit 0; }
             echo "queued=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           read -r number head queued <<< "$pin"
-          if ! [[ "$number" =~ ^[1-9][0-9]*$ && "$head" =~ ^[0-9a-f]{40}$ && ( -z "$EXPECTED" || "$number" = "$EXPECTED" ) ]]; then
-            echo "::warning::Could not verify one maintainer pull request for $BRANCH. Leaving the branch alone."
+          if ! [[ "$number" =~ ^[1-9][0-9]*$ && "$number" = "$EXPECTED" && "$head" =~ ^[0-9a-f]{40}$ && "$head" = "$EXPECTED_HEAD" ]]; then
+            echo "::warning::Could not verify the same maintainer pull request and head for $BRANCH. Leaving the branch alone."
             exit 0
           fi
           if [ "$queued" = true ]; then
             echo "#$number is in the merge queue. Leaving $BRANCH alone." >> "$GITHUB_STEP_SUMMARY"
           fi
           printf 'queued=%s\nnumber=%s\nhead=%s\n' "$queued" "$number" "$head" >> "$GITHUB_OUTPUT"
-      - if: steps.opener.outputs.ready == 'true' && steps.same.outputs.same != 'true' && steps.queued.outputs.queued == 'false'
+      - if: steps.pin.outputs.result == 'changed' && steps.opener.outputs.ready == 'true' && steps.same.outputs.same != 'true' && steps.queued.outputs.queued == 'false'
         id: push
         name: Commit the docs and push their branch
+        env:
+          HEAD_SHA: ${{ steps.queued.outputs.head }}
         run: |
           # Author the commit as the maintainer, never a bot: the queue's squash credits a bot author, which the ruleset refuses (see scripts/pin-author.sh).
           bash scripts/pin-author.sh
@@ -281,25 +316,34 @@ jobs:
           git add -A
           git commit -q -m "Point docs at $TAG"
           # A branch that already pins this release or a newer one (rebuilt by hand under the attributed account) is never overwritten (#4116).
-          if git fetch -q --depth=1 origin "$BRANCH" 2>/dev/null && node scripts/branch-holds-pin.mjs docs "$TAG"; then
-            echo "::notice::$BRANCH already pins $TAG or newer, so it is not pushed over."
-            echo "sha=$(git rev-parse FETCH_HEAD)" >> "$GITHUB_OUTPUT"
-          else
-            echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-            bash scripts/push-pin-branch.sh "$BRANCH"
+          if [ -n "$HEAD_SHA" ]; then
+            git fetch -q --depth=1 origin "$BRANCH"
+            [ "$(git rev-parse FETCH_HEAD)" = "$HEAD_SHA" ] || { echo "::error::$BRANCH moved before the push."; exit 1; }
+            if node scripts/branch-holds-pin.mjs docs "$TAG"; then
+              echo "::notice::$BRANCH already pins $TAG or newer, so it is not pushed over."
+              echo "sha=$HEAD_SHA" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
           fi
-      - if: steps.opener.outputs.ready == 'true' && steps.same.outputs.same != 'true' && steps.queued.outputs.queued == 'false' && steps.push.outputs.queued != 'true'
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          bash scripts/push-pin-branch.sh "$BRANCH" "$HEAD_SHA"
+      - if: steps.pin.outputs.result == 'changed' && steps.opener.outputs.ready == 'true' && steps.same.outputs.same != 'true' && steps.queued.outputs.queued == 'false' && steps.push.outputs.queued != 'true'
         id: pr
         name: Open or update the pull request, and turn auto-merge on
         env:
-          GH_TOKEN: ${{ secrets.DOCS_PIN_TOKEN || steps.app.outputs.token || github.token }}
-          ARM_TOKEN: ${{ secrets.DOCS_PIN_TOKEN }}
+          GH_TOKEN: ${{ secrets.DOCS_PIN_TOKEN }}
+          SHA: ${{ steps.push.outputs.sha }}
+          EXPECTED: ${{ steps.queued.outputs.number }}
         run: |
-          # A different pull request may have appeared since the branch check. Verify the number we will arm.
+          # A replacement can appear after the branch check, including during a retry.
           check_opener() {
-            local opener
-            opener=$(gh pr view "$number" --json author --jq .author.login)
-            [ "$opener" = arimendelow ] || { echo "::error::The maintainer did not open #$number. Do not enqueue it."; exit 1; }
+            local pin opener head
+            pin=$(gh pr view "$number" --json author,headRefOid,isCrossRepository,baseRefName,state --jq 'select(.state == "OPEN" and .isCrossRepository == false and .baseRefName == "main") | [.author.login, .headRefOid] | @tsv')
+            read -r opener head <<< "$pin"
+            if ! [[ "$opener" = arimendelow && -n "$SHA" && "$head" = "$SHA" && ( -z "$EXPECTED" || "$number" = "$EXPECTED" ) ]]; then
+              echo "::error::Could not verify #$number as the maintainer's pin at $SHA. Do not enqueue it."
+              exit 1
+            fi
           }
           title="Point the docs at a release"
           body=$(printf '%s\n\n%s\n' "Release opened this pull request after it tagged $TAG, to point the docs at that tag with \`node scripts/latest-release.mjs set $TAG\` and \`pnpm run docs\`.[^latest]" "[^latest]: package.json verify:equals(package.json#ouro.latestRelease)=$TAG")
@@ -311,6 +355,9 @@ jobs:
               if [ -n "$number" ]; then
                 check_opener
                 gh pr edit "$number" --title "$title" --body "$body" && break
+              elif [ -n "$EXPECTED" ]; then
+                echo "::error::Could not find the verified pin #$EXPECTED. Leaving the branch alone."
+                exit 1
               elif gh pr create --base main --head "$BRANCH" --title "$title" --body "$body" && number=$(gh pr view "$BRANCH" --json number --jq .number) && [ -n "$number" ]; then
                 check_opener
                 break
@@ -320,7 +367,6 @@ jobs:
             if [ "$try" -lt 5 ]; then sleep $((try * ${PR_RETRY_SECONDS:-10})); fi
           done
           [ -n "$number" ] || { echo "::error::Could not open or update the pull request after 5 tries."; exit 1; }
-          export GH_TOKEN="$ARM_TOKEN"
           # Merge with an explicit message: GitHub's default appends bot Co-authored-by lines, which the ruleset rejects.
           subject=$(gh pr view "$number" --json title,number --jq '"\(.title) (#\(.number))"')
           message=$(gh pr view "$number" --json body --jq .body | tr -d '\r' | grep -v -i -E '^[[:space:]]*[A-Za-z-]+-by[[:space:]]*:.*(\[bot\]|(^|[^A-Za-z0-9])(copilot|claude|anthropic|openai|chatgpt|gpt|codex|gemini|cursor|devin|aider)([^A-Za-z]|$))' || true)
@@ -328,7 +374,7 @@ jobs:
           # opened, and sometimes turns it on all the same: each try checks whether it is on, or merged, before another.
           on=""
           for try in 1 2 3 4 5; do
-            if gh pr merge "$number" --auto --squash --subject "$subject" --body "$message"; then on=1; break; fi
+            if gh pr merge "$number" --auto --squash --subject "$subject" --body "$message" --match-head-commit "$SHA"; then on=1; break; fi
             state=$(gh pr view "$number" --json state,autoMergeRequest --jq 'if .state == "MERGED" or .autoMergeRequest != null then "on" else "off" end') || state=""
             if [ "$state" = on ]; then on=1; break; fi
             if [ "$try" -lt 5 ]; then sleep "${MERGE_RETRY_SECONDS:-15}"; fi
@@ -336,7 +382,7 @@ jobs:
           [ -n "$on" ] || { echo "::error::Could not turn auto-merge on for #$number after 5 tries."; exit 1; }
           echo "Auto-merge is on for #$number: it merges once the checks main's ruleset requires pass." >> "$GITHUB_STEP_SUMMARY"
           echo "number=$number" >> "$GITHUB_OUTPUT"
-      - if: steps.opener.outputs.ready == 'true' && steps.same.outputs.same != 'true' && steps.queued.outputs.queued == 'false' && steps.push.outputs.queued != 'true'
+      - if: steps.pin.outputs.result == 'changed' && steps.opener.outputs.ready == 'true' && steps.same.outputs.same != 'true' && steps.queued.outputs.queued == 'false' && steps.push.outputs.queued != 'true'
         name: Start the pull request's CI, and fail when it has not started
         env:
           GH_TOKEN: ${{ github.token }}
