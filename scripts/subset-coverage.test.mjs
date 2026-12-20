@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { readTimings } from "./shard.mjs";
-import { formsSet, setKey, sets, setsTouching, shardSets, subset } from "./subset-coverage.mjs";
+import { SUBSET_MAX_WORKERS, SUBSET_WATCHDOG_BUDGET_MS, formsSet, setKey, sets, setsTouching, shardSets, subset, vitestArgs, vitestEnv } from "./subset-coverage.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const registry = JSON.parse(readFileSync(join(root, "registry.json"), "utf8"));
@@ -51,7 +51,8 @@ test("installing the button with its tests brings only the helpers it imports, e
 });
 
 test("a pull request's reduced run checks only the sets that install a selected component", () => {
-  assert.deepEqual(setsTouching(registry, ["checkbox-group"]), [sets[0], sets[1], sets[2], formsSet, sets[4]]);
+  assert.deepEqual(setsTouching(registry, ["checkbox-group"]), [formsSet, sets[4]]);
+  assert.deepEqual(setsTouching(registry, ["radio-group"]), sets);
   assert.ok(setsTouching(registry, ["dialog"]).some((set) => set.length === 1 && set[0] === "dialog"));
   assert.ok(!setsTouching(registry, ["dialog"]).includes(formsSet) || subset(registry, formsSet).items.includes("dialog"));
   assert.deepEqual(setsTouching(registry, ["chart"]), []);
@@ -73,4 +74,36 @@ test("every set has a recorded time, and the subsets jobs place each set once, l
     assert.deepEqual(shards.flat().sort(), sets.map(setKey).sort());
   }
   assert.ok(Array.from({ length: 5 }, (_, position) => shardSets(sets, { index: position + 1, count: 5 })).every((shard) => shard.length === 1));
+});
+
+test("subset coverage caps browser workers in sharded/CI runs and attaches StallReporter in CI (#4739)", () => {
+  const local = vitestArgs(["registry/a.tsx"], ["registry/a.test.tsx"], { root: "/repo", ci: false, shard: null });
+  assert.ok(!local.includes(`--maxWorkers=${SUBSET_MAX_WORKERS}`), "local unsharded runs keep Vitest defaults");
+  assert.ok(!local.some((arg) => arg.includes("stall-reporter-default.mts")), "local unsharded runs omit StallReporter");
+
+  const sharded = vitestArgs(["registry/a.tsx"], ["registry/a.test.tsx"], { root: "/repo", ci: false, shard: { index: 2, count: 5 } });
+  assert.ok(sharded.includes(`--maxWorkers=${SUBSET_MAX_WORKERS}`), "sharded runs cap browser workers per project");
+  assert.ok(!sharded.some((arg) => arg.includes("stall-reporter-default.mts")), "non-CI sharded runs omit StallReporter");
+
+  const ci = vitestArgs(["registry/a.tsx"], ["registry/a.test.tsx"], { root: "/repo", ci: true, shard: { index: 2, count: 5 } });
+  assert.ok(ci.includes(`--maxWorkers=${SUBSET_MAX_WORKERS}`), "CI runs cap browser workers per project");
+  assert.ok(ci.includes("--reporter=default"));
+  assert.ok(ci.includes("--reporter=/repo/scripts/stall-reporter-default.mts"));
+});
+
+test("subset coverage tightens OURO_CI_STEP_BUDGET_MS to the remaining watchdog ceiling (#4739)", () => {
+  const plain = { PATH: "/usr/bin" };
+  assert.equal(vitestEnv(plain, 0), plain);
+
+  const ciDefault = vitestEnv({ CI: "true" }, 10_000);
+  assert.equal(ciDefault.OURO_CI_STEP_BUDGET_MS, String(SUBSET_WATCHDOG_BUDGET_MS - 10_000));
+
+  const watched = vitestEnv({ CI: "true", OURO_WATCHDOG_SECONDS: "300" }, 5_000);
+  assert.equal(watched.OURO_CI_STEP_BUDGET_MS, "295000");
+
+  const tighterExplicit = vitestEnv({ CI: "true", OURO_WATCHDOG_SECONDS: "660", OURO_CI_STEP_BUDGET_MS: "200000" }, 50_000);
+  assert.equal(tighterExplicit.OURO_CI_STEP_BUDGET_MS, "150000");
+
+  const floored = vitestEnv({ CI: "true", OURO_WATCHDOG_SECONDS: "10" }, 20_000);
+  assert.equal(floored.OURO_CI_STEP_BUDGET_MS, "1");
 });

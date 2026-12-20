@@ -10,6 +10,7 @@ export { actionsClass, frameClass, isPartOf, itemFor, labelClass, layerClass, li
  * @claim "Roots that only position or hold" registry/ouro/components/ouro/inspector/inspector.test.tsx verify:testExists(registry/ouro/components/ouro/inspector/inspector.test.tsx::Inspector > does not outline itself, an overlay's wrappers, a hidden component or a part apart from its component)
  */
 const aliases: Readonly<Record<string, string>> = {
+  "agent-change-target": "agent-change",
   "avatar-group": "avatar",
   "combobox-popup": "combobox",
   "edit-sheet-discard": "edit-sheet",
@@ -69,13 +70,13 @@ const layerClass =
 
 /**
  * The outlines, together: as X-ray opens they show from the top of the screen down, as the scan passes over them, over
- * twice `--ouro-duration-slow`; with reduced motion they show at once, with the layer. @internal
+ * `--ouro-duration-scan` (600ms, which the layer sets: a sweep of the whole screen); with reduced motion they show at once, with the layer. @internal
  *
  * @claim "The outlines, together: as X-ray opens" registry/ouro/components/ouro/inspector/inspector.test.tsx verify:testExists(registry/ouro/components/ouro/inspector/inspector.test.tsx::Inspector > opens with a scan down the screen that shows the outlines as it passes, and at once with reduced motion)
  */
 // It covers the layer, so the outlines keep the layer's corner as their origin and the clip has a box to cut.
 const outlinesClass =
-  "absolute inset-0 [clip-path:inset(0)] motion-safe:[transition:clip-path_calc(var(--ouro-duration-slow)*2)_var(--ouro-ease-in-out),translate_calc(var(--ouro-duration-slow)*2)_var(--ouro-ease-in-out)] " +
+  "absolute inset-0 [clip-path:inset(0)] motion-safe:[transition:clip-path_var(--ouro-duration-scan)_var(--ouro-ease-in-out),translate_var(--ouro-duration-scan)_var(--ouro-ease-in-out)] " +
   "starting:in-data-starting-style:[clip-path:inset(0_0_100%_0)]";
 
 /**
@@ -88,7 +89,7 @@ const outlinesClass =
 const scanClass =
   "absolute inset-x-0 top-0 h-ouro-16 [translate:0_100vh] border-b-2 border-primary bg-primary/5 " +
   // The outlines' transition, the one class for both: each part changes only its own property.
-  "motion-safe:[transition:clip-path_calc(var(--ouro-duration-slow)*2)_var(--ouro-ease-in-out),translate_calc(var(--ouro-duration-slow)*2)_var(--ouro-ease-in-out)] " +
+  "motion-safe:[transition:clip-path_var(--ouro-duration-scan)_var(--ouro-ease-in-out),translate_var(--ouro-duration-scan)_var(--ouro-ease-in-out)] " +
   "starting:in-data-starting-style:[translate:0_-100%] motion-reduce:hidden";
 
 /**

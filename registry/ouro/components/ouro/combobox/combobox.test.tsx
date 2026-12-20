@@ -11,6 +11,7 @@ import { Combobox, type ComboboxItem, type ComboboxProps } from "@/registry/ouro
 import { Dialog } from "@/registry/ouro/components/ouro/dialog/dialog";
 import { Form } from "@/registry/ouro/components/ouro/form/form";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { mockInputMetrics } from "@/registry/ouro/lib/ouro/testing/fonts";
 import { expectHiddenSpinner } from "@/registry/ouro/lib/ouro/testing/hidden-spinner";
 import { watchAnnouncements } from "@/registry/ouro/lib/ouro/testing/announcements";
 import { drawn, expectFirstFramesInPlace, placeFarBelow, recordPopupFrames } from "@/registry/ouro/lib/ouro/testing/popup-frames";
@@ -158,6 +159,30 @@ describe("Combobox", () => {
     const style = getComputedStyle(highlighted);
     expect(style.outlineStyle).toBe("solid");
     expect(parseFloat(style.outlineWidth)).toBeGreaterThan(0);
+  });
+
+  it("paints the highlighted option from --ouro-option-highlighted-bg and -outline, and keeps the accent fill and ring outline without them", async () => {
+    const { input } = await render(<Combobox label="Herb" name="herb" items={herbs} />);
+    await userEvent.click(input);
+    await userEvent.keyboard("{ArrowDown}");
+    await expect.poll(() => document.querySelector('[role="option"][data-highlighted]')).not.toBeNull();
+    const highlighted = document.querySelector<HTMLElement>('[role="option"][data-highlighted]')!;
+    const before = getComputedStyle(highlighted);
+    const fill = before.backgroundColor;
+    const ring = before.outlineColor;
+    expect(before.outlineWidth).toBe("2px");
+    document.documentElement.style.setProperty("--ouro-option-highlighted-bg", "rgb(1, 2, 3)");
+    document.documentElement.style.setProperty("--ouro-option-highlighted-outline", "3px dashed rgb(4, 5, 6)");
+    try {
+      const style = getComputedStyle(highlighted);
+      expect(style.backgroundColor).toBe("rgb(1, 2, 3)");
+      expect([style.outlineWidth, style.outlineStyle, style.outlineColor]).toEqual(["3px", "dashed", "rgb(4, 5, 6)"]);
+    } finally {
+      document.documentElement.style.removeProperty("--ouro-option-highlighted-bg");
+      document.documentElement.style.removeProperty("--ouro-option-highlighted-outline");
+    }
+    expect(getComputedStyle(highlighted).backgroundColor).toBe(fill);
+    expect(getComputedStyle(highlighted).outlineColor).toBe(ring);
   });
 
   it("leaves the rest of the page exposed while its list is open, so the gate passes from the page's main landmark", async () => {
@@ -1530,6 +1555,56 @@ describe("Combobox looks", () => {
     await expect.poll(() => popup()!.getBoundingClientRect().top - group.getBoundingClientRect().bottom).toBeCloseTo(gap, 1);
   });
 
+  it("reads the text size for the popup's gap once, and again when the text size changes", async () => {
+    document.documentElement.style.fontSize = "17px";
+    onTestFinished(() => {
+      document.documentElement.style.removeProperty("font-size");
+    });
+    const { input, group } = await render(<Combobox label="Herb" items={herbs} />);
+    await userEvent.click(input);
+    await userEvent.keyboard("{ArrowDown}");
+    await expect.poll(popup).not.toBeNull();
+    const gap = () => popup()!.getBoundingClientRect().top - group.getBoundingClientRect().bottom;
+    // The browser puts the popup on a whole pixel, so half of 17px is drawn as 8 or 9.
+    await expect.poll(gap).toBeGreaterThanOrEqual(8);
+    expect(gap()).toBeLessThanOrEqual(9);
+    const original = window.getComputedStyle;
+    let reads = 0;
+    vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
+      if (element === document.documentElement && new Error().stack!.includes("combobox.tsx")) reads++;
+      return original(element, pseudo);
+    });
+    for (let step = 0; step < 3; step++) {
+      window.dispatchEvent(new Event("resize"));
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    }
+    expect(reads).toBe(0);
+    document.documentElement.style.fontSize = "24px";
+    await page.viewport(innerWidth, innerHeight - 20);
+    onTestFinished(() => page.viewport(innerWidth, innerHeight + 20));
+    await expect.poll(gap).toBeGreaterThanOrEqual(11);
+    expect(reads).toBe(1);
+  });
+
+  it("reads the text size for the popup's gap again when the page's density changes", async () => {
+    const style = document.createElement("style");
+    style.textContent = 'html[data-density="roomy"] { font-size: 30px; }';
+    document.head.append(style);
+    onTestFinished(() => {
+      style.remove();
+      document.documentElement.removeAttribute("data-density");
+    });
+    const { input, group } = await render(<Combobox label="Herb" items={herbs} />);
+    await userEvent.click(input);
+    await userEvent.keyboard("{ArrowDown}");
+    await expect.poll(popup).not.toBeNull();
+    const gap = () => popup()!.getBoundingClientRect().top - group.getBoundingClientRect().bottom;
+    await expect.poll(gap).toBeLessThan(10);
+    document.documentElement.setAttribute("data-density", "roomy");
+    window.dispatchEvent(new Event("resize"));
+    await expect.poll(gap).toBeGreaterThanOrEqual(14);
+  });
+
   it("closes with only a fade when reduced motion is on", async () => {
     await commands.emulateMedia({ reducedMotion: "reduce" });
     try {
@@ -2587,5 +2662,13 @@ describe("Combobox first frame", () => {
     await userEvent.click(input);
     await settledBox(drawn(positioner));
     expectFirstFramesInPlace(await recording.stop());
+  });
+
+  it("applies font-metric centering padding to its input in picker and custom-value modes", async () => {
+    mockInputMetrics();
+    const picker = await render(<Combobox label="Herb" items={herbs} />);
+    expect(getComputedStyle(picker.input).paddingBlockEnd).toBe("2px");
+    const custom = await render(<Combobox label="Tag" items={herbs} allowCustomValue />);
+    expect(getComputedStyle(custom.input).paddingBlockEnd).toBe("2px");
   });
 });

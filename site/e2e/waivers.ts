@@ -38,6 +38,26 @@ export const WAIVERS: Waiver[] = [
     reason: "a switch with a hidden label drops the gap that separates the label, so the stage's lights switch lines up with its row's end",
     source: "site/src/voyage/stage/stage.tsx: <Switch label={STAGE_COPY.lights} hideLabel />",
   },
+  {
+    component: "stack",
+    part: "",
+    variant: "",
+    state: "",
+    page: "/docs/fluid-surface/",
+    property: "gap",
+    reason: "a Fluid program's views lower to composed Stacks with the composed catalog's medium gap, so a surface as tall as another page's small-gap stack differs from it in gap only",
+    source: "site/src/docs/demos/fluid-surface.demo.tsx: runs core's test/fixtures/a2ui/fluid/cook-peek-resume.json, which registry/ouro/lib/ouro/a2ui-core.ts lowers with gap medium",
+  },
+  {
+    component: "row",
+    part: "",
+    variant: "",
+    state: "",
+    page: "/docs/fluid-surface/",
+    property: "gap",
+    reason: "the cook program's rows set no gap, so they take the composed catalog's medium gap where Row's own default is small",
+    source: "site/src/docs/demos/fluid-surface.demo.tsx: runs core's test/fixtures/a2ui/fluid/cook-peek-resume.json, whose rows set no gap",
+  },
 ];
 
 export const matched = new Set<number>();

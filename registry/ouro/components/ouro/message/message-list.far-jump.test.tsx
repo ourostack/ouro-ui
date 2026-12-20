@@ -427,10 +427,11 @@ it.each(["newest", "oldest", "both", "oldest with an insertion"] as const)("keep
   const root = createRoot(host);
   roots.push(root);
   let insertedDrawn = false;
+  let drawnAt = "";
   const list = (ids: number[]) => (
     <MessageList label="Conversation" style={{ height: 300 }}>
       {ids.map((id) => (
-        <Message key={id} id={`m${id}`} role={id % 2 ? "assistant" : "user"} name={id % 2 ? "Ouro" : "You"} ref={id === -1 ? (node) => { if (node) insertedDrawn = true; } : undefined}>
+        <Message key={id} id={`m${id}`} role={id % 2 ? "assistant" : "user"} name={id % 2 ? "Ouro" : "You"} ref={id === -1 ? (node) => { if (node) { insertedDrawn = true; drawnAt = `${new Error().stack}`; } } : undefined}>
           {`Message ${id}: ${"step ".repeat(12)}`}
         </Message>
       ))}
@@ -460,6 +461,14 @@ it.each(["newest", "oldest", "both", "oldest with an insertion"] as const)("keep
     .poll(() => scroller.querySelectorAll('[data-ouro="message"]')[3]?.getBoundingClientRect().bottom ?? Infinity)
     .toBeLessThanOrEqual(viewTop);
   await settle(scroller);
+  if (edge === "oldest with an insertion") {
+    // A draw the list asked for in its last frame runs in the task after it, which the held frames do not reach: let it finish, so only the held frames can draw the insertion, and so the oldest row read next is the band's own edge, not one a later draw has put above it.
+    await new Promise<void>((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
+    await settle(scroller);
+    // The far scroll's band has committed once the rows it left far below the view, past what stays drawn, have unmounted: a list still waiting for its band would draw the insertion with its first commit.
+    const below = scroller.getBoundingClientRect().bottom + 2200;
+    await expect.poll(() => [...scroller.querySelectorAll<HTMLElement>('[data-ouro="message"]')].filter((message) => message.id !== "m199" && message.getBoundingClientRect().top > below).length).toBe(0);
+  }
   const drawn = [...scroller.querySelectorAll<HTMLElement>('[data-ouro="message"]')];
   const first = drawn[0]!;
   expect(first.getBoundingClientRect().bottom).toBeLessThanOrEqual(viewTop);
@@ -475,7 +484,7 @@ it.each(["newest", "oldest", "both", "oldest with an insertion"] as const)("keep
   }
   flushSync(() => root.render(list(remaining)));
   if (frames !== null) {
-    expect(insertedDrawn).toBe(false);
+    expect(insertedDrawn, `the inserted row drew inside the commit, at:${drawnAt}`).toBe(false);
     frames.release();
     await expect.poll(() => insertedDrawn).toBe(true);
   }
