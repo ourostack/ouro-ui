@@ -51,6 +51,47 @@ const PRESS_SLOP = 10;
 
 const hasMenu = (item: { menu?: readonly MenuEntry[] | undefined }) => item.menu !== undefined && item.menu.length > 0;
 
+/**
+ * One item at the end of a row's line (its status, mark or unread dot). It opens and closes its width, so a flag or an
+ * unread count that comes or goes moves the title beside it over a moment instead of snapping it; it keeps what it
+ * showed while it closes, and leaves the tree once closed.
+ */
+function EndSlot({ show, children }: { show: boolean; children: ReactNode }): JSX.Element | null {
+  const last = useRef(children);
+  const [held, setHeld] = useState<ReactNode>(null);
+  const [mounted, setMounted] = useState(show);
+  const [entering, setEntering] = useState(false);
+  useLayoutEffect(() => {
+    if (show) last.current = children;
+  });
+  useLayoutEffect(() => {
+    if (!show && mounted) setHeld(last.current);
+  }, [show, mounted]);
+  if (show && !mounted) {
+    setMounted(true);
+    setEntering(true);
+  }
+  if (!mounted) return null;
+  return (
+    <span
+      data-slot="conversation-list-end-slot"
+      // Stryker disable next-line StringLiteral: any value of a presence attribute styles the same.
+      data-open={show ? "" : undefined}
+      onTransitionEnd={(event) => {
+        if (event.target === event.currentTarget && event.propertyName === "opacity" && !show) setMounted(false);
+      }}
+      className={
+        "grid min-w-0 shrink-0 grid-cols-[0fr] -ms-2 opacity-0 data-open:ms-0 data-open:grid-cols-[1fr] data-open:opacity-100 " +
+        "transition-[grid-template-columns,margin-inline-start,opacity] duration-(--ouro-duration-base) ease-(--ouro-ease-out) " +
+        "motion-reduce:transition-[opacity] motion-reduce:duration-(--ouro-duration-fast) " +
+        (entering ? "data-open:starting:ms-[-0.5rem] data-open:starting:grid-cols-[0fr] data-open:starting:opacity-0" : "")
+      }
+    >
+      <span data-slot="conversation-list-end-slot-content" className="flex min-w-0 items-center [overflow:clip_visible]">{show ? children : held}</span>
+    </span>
+  );
+}
+
 /** An element's box as it is now, for a menu that stays where it opened after the row goes. */
 function frozen(element: Element): MenuAnchor {
   const box = element.getBoundingClientRect();
@@ -697,22 +738,32 @@ const Row = memo(function Row({ item, rowKey: key, density, unreadLabel, draftLa
       {item.time}
     </span>
   );
-  const status = shown(item.status) && (
-    <span data-slot="conversation-list-status" data-ouro-conversation-status="" className={cn("flex shrink-0 items-center [&_svg]:size-ouro-4", fade, quiet)}>
-      {item.status}
-    </span>
+  const statusShown = shown(item.status);
+  const status = (
+    <EndSlot show={statusShown}>
+      <span data-slot="conversation-list-status" data-ouro-conversation-status="" className={cn("flex shrink-0 items-center [&_svg]:size-ouro-4", fade, quiet)}>
+        {item.status}
+      </span>
+    </EndSlot>
   );
   const end = (
     <>
       {timeOnLastLine && status}
       {timeOnLastLine && time}
-      {hasMark && (
-        // As tall as the line, so a badge that is a little taller leaves the row the height of the others.
+      <EndSlot show={hasMark}>
+        {/* As tall as the line, so a badge that is a little taller leaves the row the height of the others. */}
         <span data-slot="conversation-list-mark" data-ouro-conversation-mark="" className={cn("flex h-ouro-5 shrink-0 items-center text-xs", fade, quiet)}>
           {item.mark}
         </span>
+      </EndSlot>
+      {hasMark ? (
+        // A mark takes the dot's place: only words for screen readers, out of the line's flow.
+        item.unread && <UnreadDot data-ouro-conversation-unread="" label={unreadLabel} dot={false} />
+      ) : (
+        <EndSlot show={!!item.unread}>
+          <UnreadDot data-ouro-conversation-unread="" label={unreadLabel} className={fade || undefined} />
+        </EndSlot>
       )}
-      {item.unread && <UnreadDot data-ouro-conversation-unread="" label={unreadLabel} dot={!hasMark} className={fade || undefined} />}
     </>
   );
   return (
@@ -782,7 +833,7 @@ const Row = memo(function Row({ item, rowKey: key, density, unreadLabel, draftLa
               )}
               {item.badges}
             </span>
-            {(((hasTime || !!status) && !timeOnLastLine) || (endsTitle && (hasMark || item.unread)) || hasMenu(item)) && (
+            {(((hasTime || statusShown) && !timeOnLastLine) || (endsTitle && (hasMark || item.unread)) || hasMenu(item)) && (
               // The time and what ends the title fade as one under the more button, which takes their place on a fine pointer
               // and sits beside them on a coarse one. The slot is reserved either way, so the row never changes size.
               <span
@@ -1077,15 +1128,18 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
     // The order is always of these same sections, so each id names one.
     return sections.map((section) => (section.reorderable === true ? byId.get(ids[at++]!)! : section));
   }, [sections, ids]);
-  const { loose, groupsShown, keys } = useMemo(() => {
+  const { loose, groupsShown, fresh } = useMemo(() => {
     const loose = items.filter((item) => !known.has(item.section));
     const groupsShown = shownSections.map((section) => ({ section, rows: items.filter((item) => item.section === section.id) })).filter((group) => group.rows.length > 0);
-    const keys = [
+    const fresh = [
       ...loose.map((item) => `row:${item.id}`),
       ...groupsShown.flatMap(({ section, rows }) => [`section:${section.id}`, ...(openOf(section, opened) ? rows : []).map((item) => `row:${item.id}`)]),
     ];
-    return { loose, groupsShown, keys };
+    return { loose, groupsShown, fresh };
   }, [items, shownSections, known, opened]);
+  // Keep the same keys array when an update leaves the order alone (a new preview), so index and place memos skip rebuilding.
+  const [keys, setKeys] = useState(fresh);
+  if (keys.length !== fresh.length || fresh.some((key, index) => key !== keys[index])) setKeys(fresh);
   const movable = groupsShown.filter(({ section }) => section.reorderable === true).map(({ section }) => section.id);
   const current = `row:${String(selectedId)}`;
   const tabStop = keys.includes(active) ? active : keys.includes(current) ? current : keys[0];
@@ -1214,6 +1268,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
     const list = listRef.current!;
     let found: HTMLElement[] = [];
     let frame = 0;
+    let syncFrame = 0;
     const onScroll = (event: Event) => {
       // Stryker disable next-line ConditionalExpression: a scroll elsewhere would only read a view that has not changed.
       if (event.target === document || found.includes(event.target as HTMLElement)) {
@@ -1222,6 +1277,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
       }
     };
     const onResize = () => {
+      const first = !clips.current;
       // Stryker disable next-line ConditionalExpression: finding the clips again would find the same boxes, which `found` already holds
       if (!clips.current) {
         if (boxes.current) found = boxes.current.clips;
@@ -1250,8 +1306,12 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
       const size = `${innerHeight}:${clips.current.map((clip) => clip.clientHeight).join()}`;
       if (viewSize.current && viewSize.current !== size) scrolled.current = true;
       viewSize.current = size;
-      if (scroller.current!.scrollTop !== 0) flushSync(() => sync.current!());
-      else sync.current!();
+      // Committed inside this callback, a scrolled list resizes the box around it, a shallower depth, and observes the new rows, which WebKit reports as a "ResizeObserver loop" error; the next frame commits it. The first callback fills a restored view before it paints.
+      cancelAnimationFrame(syncFrame);
+      if (scroller.current!.scrollTop !== 0) {
+        if (first) flushSync(() => sync.current!());
+        else syncFrame = requestAnimationFrame(() => flushSync(() => sync.current!()));
+      } else sync.current!();
     };
     const resizes = new ResizeObserver(onResize);
     // Stryker disable next-line CallExpression: the rows observed on the first sync also deliver the first callback; observing the list only adds its own later resizes
@@ -1266,6 +1326,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
       found = [];
       // Stryker disable next-line CallExpression: a frame cancelled late observes boxes of a disconnected observer, which does nothing
       cancelAnimationFrame(frame);
+      cancelAnimationFrame(syncFrame);
       // Stryker disable next-line CallExpression: an overscan step that runs after the list is gone sets the range of an unmounted list, which shows nothing
       cancelAnimationFrame(overscanFrame.current);
       overscanFrame.current = 0;

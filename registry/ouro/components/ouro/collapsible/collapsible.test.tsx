@@ -119,6 +119,26 @@ describe("Collapsible", () => {
     expect(widths[0]).not.toBe(widths[1]);
   });
 
+  it("sets a compact row in small muted text with no padding, and no inset around the opened content", async () => {
+    const { host } = await render(
+      <>
+        <Collapsible compact defaultOpen title="A title that wraps over several lines of a narrow row">
+          <p data-body="">Body</p>
+        </Collapsible>
+        <Collapsible defaultOpen title="Nutrition facts">
+          <p data-body="">Body</p>
+        </Collapsible>
+      </>,
+    );
+    const [compact, plain] = [...host.querySelectorAll<HTMLElement>("button")] as [HTMLElement, HTMLElement];
+    expect(getComputedStyle(compact).paddingTop).toBe("0px");
+    expect(getComputedStyle(plain).paddingTop).not.toBe("0px");
+    expect(parseFloat(getComputedStyle(compact).fontSize)).toBeLessThan(parseFloat(getComputedStyle(plain).fontSize));
+    const [inCompact, inPlain] = [...host.querySelectorAll("[data-body]")].map((e) => getComputedStyle(e.parentElement!).paddingBottom);
+    expect(inCompact).toBe("0px");
+    expect(inPlain).not.toBe("0px");
+  });
+
   it("opens and closes on press, and calls onOpenChange", async () => {
     const onOpenChange = vi.fn();
     const { trigger } = await render(

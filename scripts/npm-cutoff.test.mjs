@@ -123,3 +123,42 @@ test("a stand-in npm ahead of the shim on the PATH that runs the shim (install-t
   assert.equal(out, "real npm ran\n");
 });
 
+test("ERESOLVE with Found: <pkg>@undefined for a split-published peer steps the cutoff back, while a real peer mismatch does not (#5220)", async () => {
+  const splitPeer = [
+    "npm error code ERESOLVE",
+    "npm error While resolving: ouro-install-fixture@0.0.0",
+    "npm error Found: storybook@undefined",
+    "npm error node_modules/storybook",
+    'npm error   dev storybook@"*" from the root project',
+    "npm error Could not resolve dependency:",
+    'npm error peer storybook@"^11.0.4" from @storybook/react-vite@11.0.4',
+  ].join("\n");
+  assert.equal(tooNew(splitPeer), "storybook@^11.0.4");
+  const ran = [];
+  const result = await withCutoff(failingCutoff, async (before) => {
+    ran.push(before);
+    return ran.length === 1 ? { status: 1, output: splitPeer } : { status: 0, output: "added\n" };
+  }, () => {});
+  assert.deepEqual(ran, [failingCutoff, "2026-12-07T16:07:52Z"]);
+  assert.deepEqual(result, { status: 0, before: "2026-12-07T16:07:52Z" });
+
+  const realMismatch = splitPeer.replace("storybook@undefined", "storybook@10.6.1");
+  assert.equal(tooNew(realMismatch), undefined);
+  const mismatched = [];
+  assert.deepEqual(
+    await withCutoff(failingCutoff, async (before) => (mismatched.push(before), { status: 1, output: realMismatch }), () => {}),
+    { status: 1, before: failingCutoff },
+  );
+  assert.deepEqual(mismatched, [failingCutoff]);
+});
+
+test("install-test.sh pins the test tooling from package.json in current before adding -tests items (#5220)", () => {
+  const script = readFileSync(join(root, "scripts/install-test.sh"), "utf8");
+  assert.match(script, /^pin_test_tools\(\) \{/m);
+  const current = script.slice(script.indexOf('if [ "$variant" = current ]; then'), script.indexOf('if [ -n "${OURO_REUSE_APP:-}" ]'));
+  const pinAt = current.indexOf("pin_test_tools");
+  const addAt = current.indexOf('shadcn_add "${test_items[@]}"');
+  const cmpAt = current.indexOf('cmp package.json "$registry/package.before.json"');
+  assert.ok(pinAt > 0 && addAt > pinAt && cmpAt > addAt, "current pins the test tools before adding -tests items and checks package.json stays unchanged");
+});
+
