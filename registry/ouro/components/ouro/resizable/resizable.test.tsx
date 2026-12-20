@@ -3470,6 +3470,31 @@ describe("Resizable holdFirst", () => {
     await screen.unmount();
   });
 
+  it("re-anchors a first panel that the second panel's minSize narrowed, instead of restoring the width it had before", async () => {
+    const view = (minSize: number) => (
+      <Resizable holdFirst>
+        <ResizablePanel label="Files" defaultSize={30} minSize={15} maxSize={100}>
+          Files
+        </ResizablePanel>
+        <ResizablePanel label="Editor" minSize={minSize}>
+          Editor
+        </ResizablePanel>
+      </Resizable>
+    );
+    const screen = await render(view(5), { width: 900 });
+    await settle();
+    screen.host.style.width = "300px";
+    await settle();
+    // Anchor { size: 90, px: 270 }; the Editor's minSize of 50 then leaves the first panel 50%, a size its own limits did not set.
+    await screen.rerender(view(50));
+    await settle();
+    expect(widths(screen.panels)[0]).toBeCloseTo(150, -1);
+    screen.host.style.width = "900px";
+    await settle();
+    expect(widths(screen.panels)[0]).toBeCloseTo(150, -1);
+    await screen.unmount();
+  });
+
   it("scales the panels with the group when there are three", async () => {
     const screen = await render(
       <Resizable holdFirst>
