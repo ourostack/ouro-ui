@@ -254,3 +254,48 @@ it("keeps a Select open when the pointer release arrives after Base UI's 400ms o
     click.mockRestore();
   }
 });
+
+it("recovers a detached hover trigger whose replacement mounts on the next frame instead of hovering a detached node (#6565)", async () => {
+  await page.viewport(390, 844);
+  let replace: (() => void) | undefined;
+  const Replaced = () => {
+    const [generation, setGeneration] = useState(0);
+    const [mounted, setMounted] = useState(true);
+    useEffect(() => {
+      replace = () => {
+        flushSync(() => setMounted(false));
+        requestAnimationFrame(() => {
+          setGeneration(1);
+          setMounted(true);
+        });
+      };
+    }, []);
+    return (
+      <div key={generation} data-ouro="combobox" style={{ position: "relative", height: 80 }}>
+        {mounted ? (
+          <Tooltip content="Clear search">
+            <button type="button">Clear search</button>
+          </Tooltip>
+        ) : null}
+      </div>
+    );
+  };
+  const originalHover = userEvent.hover;
+  let replaced = false;
+  const hover = vi.spyOn(userEvent, "hover").mockImplementation((...args) => {
+    const [target, options] = args;
+    if (!options?.force && target instanceof HTMLButtonElement && !replaced) {
+      replaced = true;
+      replace?.();
+    }
+    return originalHover.apply(userEvent, args);
+  });
+  try {
+    const { phases, text } = await scanStoryViolations("Combobox/SearchWithChips", Replaced);
+    expect(replaced).toBe(true);
+    expect(phases).toContain('with the tooltip of "Clear search" open');
+    expect(text).toBe("");
+  } finally {
+    hover.mockRestore();
+  }
+});
