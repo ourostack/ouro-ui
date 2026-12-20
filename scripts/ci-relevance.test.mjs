@@ -174,6 +174,7 @@ const namedButUnread = {
     "scripts/registry.mts feel/layout-stability.ts": "the source of the ouro-feel-probe item's script, which no page shows",
     "scripts/registry.mts feel/transition-check.ts": "the source of the ouro-feel-probe item's script, which no page shows",
     "scripts/registry.mts feel/overlaps.ts": "the source of the ouro-feel-probe item's script, which no page shows",
+    "scripts/registry.mts feel/move-context.ts": "the source of the ouro-feel-probe item's script, which no page shows",
     "scripts/registry.mts feel/probe/motion.ts": "the source of the ouro-feel-probe item's script, which no page shows",
     ...Object.fromEntries(
       ["chapter-one", "chapter-three", "chapter-two", "stage"].map((spec) => [`site/scripts/stage-census.mts site/e2e/${spec}.spec.ts`, "the control census, which only its Node test runs, not the site build"]),
@@ -269,7 +270,7 @@ test("every file under scripts/, test/ and .github/ is scoped to the tiers it re
 });
 
 test("a change to a CI helper, a Node script test or another workflow starts no browser, install or heavy tier, and a path that reaches them still does", () => {
-  for (const path of ["scripts/main-green.mjs", "scripts/fetch-newest-release.sh", "scripts/workflows.test.mjs", ".github/workflows/release.yml", "test/__screenshots__/a/b-linux.png"]) {
+  for (const path of ["scripts/main-green.mjs", "scripts/fetch-newest-release.sh", "scripts/workflows.test.mjs", ".github/workflows/release.yml", "test/__screenshots__/a/b-linux.png", "scripts/release-candidate.mjs", "scripts/release-proof.mjs"]) {
     assert.equal(runs("browser", [path]), false, path);
     assert.equal(runs("installs", [path]), false, path);
   }

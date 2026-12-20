@@ -1,3 +1,4 @@
+import { CONTEXT_PER_COMPARISON, CONTEXT_PER_RUN, comparisonBuilder, keepWinner, moveContext, type Links, type MoveContext } from "./move-context.ts";
 import { delta, moves, type Box } from "./transition-check.ts";
 import { OVERLAP_PX, OVERLAY_LAYER, SKELETON, controlsCollide, edgeEscapes, isOverlapControl, siblings, textCollides, textOverSkeleton, type EdgeEscape, type Placed } from "./overlaps.ts";
 
@@ -13,6 +14,8 @@ interface LayoutDetail {
   valuePx: number;
   before?: Box;
   after?: Box;
+  /** For a boot jump: the neighbours, scroll and transforms the two samples held, so identical child motion under a moving or still parent can be told apart. */
+  context?: MoveContext;
   devicePixelRatio?: number;
   physicalPosition?: number;
   /** For a cut focus ring: each clip around it, nearest first, with its box, overflow and transform. */
@@ -1615,11 +1618,22 @@ function createWatch(hooks: Hooks): LayoutWatch {
   let readyResolve!: () => void;
   const ready = new Promise<void>((resolve) => (readyResolve = resolve));
 
-  function record(finding: Finding, element: Element): void {
+  const contextIds = new Map<Element, string>();
+  const contexted = { kept: 0 };
+  const contextLinks: Links<Element> = {
+    parent: (node) => node.parentElement,
+    previous: (node) => node.previousElementSibling,
+    id: (node) => {
+      if (!contextIds.has(node)) contextIds.set(node, `e${contextIds.size + 1}`);
+      return contextIds.get(node)!;
+    },
+  };
+
+  /** `context` is built only for a finding that wins its element's slot and fits the run's bound, so it stays with its winning frame. */
+  function record(finding: Finding, element: Element, context?: () => MoveContext | undefined): void {
     if (!elementIds.has(element)) elementIds.set(element, elementIds.size);
     const key = `${finding.measure}\u0000${elementIds.get(element)}${finding.measure === "restingOffPixelElements" ? `\u0000${finding.measurement}` : ""}`;
-    const old = findings.get(key);
-    if (old === undefined || finding.valuePx > old.valuePx) findings.set(key, finding);
+    keepWinner(findings, key, finding, context, contexted, CONTEXT_PER_RUN);
     if (!foundElements.has(finding.measure)) foundElements.set(finding.measure, new Set());
     foundElements.get(finding.measure)!.add(element);
   }
@@ -1635,8 +1649,10 @@ function createWatch(hooks: Hooks): LayoutWatch {
     seenOnly = false,
     hidden?: [Set<Element>, Set<Element>],
     transformed?: [Snapshot, Snapshot],
+    diagnostic?: [Snapshot, Snapshot],
   ): void {
     if (wasAnimated.size > 0 || nowAnimated.size > 0) return;
+    const contextsHere = { made: 0 };
     // A box outside the viewport both before and after moved where no one can see it, as a windowed list's spacer above the
     // view does when its estimate is measured and the scroll pays for it in the same frame.
     const seen = (box: Box) => box.x <= innerWidth && box.x + box.width >= 0 && box.y <= innerHeight && box.y + box.height >= 0;
@@ -1727,7 +1743,8 @@ function createWatch(hooks: Hooks): LayoutWatch {
       if (intendedReflow(element, move.dy, move.dx, move.dw, move.dh, beforeBox, afterBox)) continue;
       if ((phase !== "panel-toggle" && arrived(element, beforeBox, afterBox)) || (seenOnly && (!seen(beforeBox) && !seen(afterBox) || endUnseen(element, beforeBox, afterBox)))) continue;
       const valuePx = Math.max(Math.abs(move.dx), Math.abs(move.dy), Math.abs(move.dw), Math.abs(move.dh));
-      record({ measure, phase, element: move.element, measurement: "bounding-box", frame, atMs: Math.round(atMs), valuePx, before: beforeBox, after: afterBox }, element);
+      const context = diagnostic ? comparisonBuilder(() => moveContext(element, diagnostic[0], diagnostic[1], contextLinks), contextsHere, CONTEXT_PER_COMPARISON) : undefined;
+      record({ measure, phase, element: move.element, measurement: "bounding-box", frame, atMs: Math.round(atMs), valuePx, before: beforeBox, after: afterBox }, element, context);
     }
   }
 
@@ -2533,7 +2550,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
     if (phase === "boot") {
       observed.boot += comparable(previous?.boxes, sample.boxes, previous, sample);
       const painting = document.readyState !== "complete" || document.fonts?.status === "loading";
-      if (bootJudged && previous && !painting && !scrolled(previous, sample)) recordMoves(previous.boxes, sample.boxes, "bootGeometryJumps", atMs, previous.animated, sample.animated, { before: previous.texts, after: sample.texts }, true);
+      if (bootJudged && previous && !painting && !scrolled(previous, sample)) recordMoves(previous.boxes, sample.boxes, "bootGeometryJumps", atMs, previous.animated, sample.animated, { before: previous.texts, after: sample.texts }, true, undefined, undefined, [previous, sample]);
       if (bootJudged && previous && !prompted) recordScrollJumps(previous, sample, atMs);
     } else if (phase === "panel-toggle") {
       observed.panel += comparable(previous?.boxes, sample.boxes, previous, sample, (snapshot) => snapshot.moving);

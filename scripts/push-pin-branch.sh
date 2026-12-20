@@ -4,8 +4,11 @@
 # $GITHUB_OUTPUT, so the queued pin lands and the next release pins again. Any other failure still fails.
 set -uo pipefail
 branch=$1
+# Docs pin supplies the head it verified, or an empty lease for a new branch.
+force=--force
+if [ "$#" -eq 2 ]; then force="--force-with-lease=refs/heads/$branch:$2"; fi
 err=$(mktemp)
-git push -q --force origin "$branch" 2>"$err"
+git push -q "$force" origin "$branch" 2>"$err"
 status=$?
 if [ "$status" -eq 0 ]; then
   rm -f "$err"

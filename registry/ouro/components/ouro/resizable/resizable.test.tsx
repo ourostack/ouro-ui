@@ -763,7 +763,7 @@ describe("Resizable handle (window splitter)", () => {
     await screen.rerender(<Editor handleLabel="Resize {panel}" />);
     expect(getComputedStyle(handle).backgroundColor).toBe(resting);
     await userEvent.hover(screen.panels[0]!);
-    expect(handle.classList.contains("transition-none")).toBe(false);
+    await expect.poll(() => handle.classList.contains("transition-none")).toBe(false);
     expect(handle.classList.contains("pointer-fine:hover:bg-ring")).toBe(true);
     await userEvent.hover(handle);
     expect(handle.classList.contains("pointer-fine:hover:bg-ring")).toBe(true);
@@ -3403,6 +3403,94 @@ describe("Resizable holdFirst", () => {
     screen.host.style.width = "900px";
     await settle();
     expect(widths(screen.panels)[0]).toBe(first);
+    await screen.unmount();
+  });
+
+  it("keeps the held pixel anchor when maxSize shrinks below the prior anchor size and clamps same-frame resizes to the new maxSize", async () => {
+    const view = (maxSize: number) => (
+      <Resizable holdFirst>
+        <ResizablePanel label="Files" defaultSize={30} minSize={15} maxSize={maxSize}>
+          Files
+        </ResizablePanel>
+        <ResizablePanel label="Editor">Editor</ResizablePanel>
+      </Resizable>
+    );
+    const screen = await render(view(100), { width: 900 });
+    await settle();
+    const first = widths(screen.panels)[0]!;
+    // Narrow to 300px while maxSize=100: panel stays 270px (90%), recording anchor { size: 90, px: 270 }.
+    screen.host.style.width = "300px";
+    await settle();
+    expect(widths(screen.panels)[0]).toBeCloseTo(first, -1);
+    // Shrink maxSize to 60 and resize right after the commit: useLayoutEffect syncs held.current.panels before ResizeObserver fires.
+    await screen.rerender(view(60));
+    screen.host.style.width = "320px";
+    await settle();
+    expect(widths(screen.panels)[0]).toBeCloseTo(320 * 0.6, -1);
+    // Widening back to 900px restores the original 270px anchor rather than re-anchoring to 60% of 300px.
+    screen.host.style.width = "900px";
+    await settle();
+    expect(widths(screen.panels)[0]).toBeCloseTo(first, 0);
+    // Narrow past maxSize=60 again, then raise maxSize to 80 before widening back: anchor must still match Math.min(60, 80).
+    screen.host.style.width = "400px";
+    await settle();
+    expect(widths(screen.panels)[0]).toBeCloseTo(240, -1);
+    await screen.rerender(view(80));
+    screen.host.style.width = "900px";
+    await settle();
+    expect(widths(screen.panels)[0]).toBeCloseTo(first, 0);
+    await screen.unmount();
+  });
+
+  it("re-anchors a size the user commits back to the new maxSize, which a passive clamp to it does not", async () => {
+    const view = (maxSize: number) => (
+      <Resizable holdFirst>
+        <ResizablePanel label="Files" defaultSize={30} minSize={15} maxSize={maxSize}>
+          Files
+        </ResizablePanel>
+        <ResizablePanel label="Editor">Editor</ResizablePanel>
+      </Resizable>
+    );
+    const screen = await render(view(100), { width: 900 });
+    await settle();
+    screen.host.style.width = "300px";
+    await settle();
+    // Anchor { size: 90, px: 270 }; maxSize 60 only clamps it, so widening would still restore 270px.
+    await screen.rerender(view(60));
+    await settle();
+    screen.handles[0]!.focus();
+    await userEvent.keyboard("{Home}");
+    await userEvent.keyboard("{End}");
+    await settle();
+    expect(widths(screen.panels)[0]).toBeCloseTo(300 * 0.6, -1);
+    // The user's 60% is a new anchor: 180px, not the 270px of the clamped one.
+    screen.host.style.width = "900px";
+    await settle();
+    expect(widths(screen.panels)[0]).toBeCloseTo(180, -1);
+    await screen.unmount();
+  });
+
+  it("re-anchors a first panel that the second panel's minSize narrowed, instead of restoring the width it had before", async () => {
+    const view = (minSize: number) => (
+      <Resizable holdFirst>
+        <ResizablePanel label="Files" defaultSize={30} minSize={15} maxSize={100}>
+          Files
+        </ResizablePanel>
+        <ResizablePanel label="Editor" minSize={minSize}>
+          Editor
+        </ResizablePanel>
+      </Resizable>
+    );
+    const screen = await render(view(5), { width: 900 });
+    await observed(screen.group);
+    screen.host.style.width = "300px";
+    // The held 270px is the anchor, recorded as the group narrows.
+    await expect.poll(() => Math.abs(widths(screen.panels)[0]! - 270)).toBeLessThanOrEqual(1);
+    // The Editor's minSize of 50 then leaves the first panel 50%, a size its own limits did not set.
+    await screen.rerender(view(50));
+    await expect.poll(() => Math.abs(widths(screen.panels)[0]! - 150)).toBeLessThanOrEqual(1);
+    screen.host.style.width = "900px";
+    await expect.poll(() => Math.abs(widths(screen.panels)[0]! - 150)).toBeLessThanOrEqual(1);
     await screen.unmount();
   });
 

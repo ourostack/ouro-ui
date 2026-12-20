@@ -266,6 +266,12 @@ export interface CommandBaseProps {
   /** The search input's label for screen readers. @default "Search commands" */
   searchLabel?: string | undefined;
   /**
+   * When the hairline under the search field shows. `"always"` draws it at rest and in the ring
+   * colour while the input has keyboard focus; `"focus"` draws it only while the input has keyboard focus.
+   * @default "always"
+   */
+  searchDivider?: "always" | "focus" | undefined;
+  /**
    * Marks the words of the search in each command's label and description, with the theme's
    * colours (the system's mark colours under forced colours). The commands' names stay their
    * plain text.
@@ -555,6 +561,7 @@ export function Command(props: CommandProps): JSX.Element {
     showTitle,
     items,
     searchLabel: givenSearchLabel,
+    searchDivider,
     placeholder = givenSearchLabel === undefined ? "Type a command or search…" : `${givenSearchLabel}…`,
     emptyLabel = "No results",
     empty,
@@ -1003,7 +1010,7 @@ export function Command(props: CommandProps): JSX.Element {
           onKeyUp={() => {
             suppressInputMetrics.current = false;
           }}
-          className={inSheet ? commandSheetSearchClass : commandSearchClass}
+          className={cn(inSheet ? commandSheetSearchClass : commandSearchClass, searchDivider === "focus" && "border-transparent")}
         >
           <SearchIcon />
           <Autocomplete.Input ref={setSearchInputRef} aria-label={searchLabel} placeholder={placeholder} data-ouro-control="command" data-ouro-part="input" className={commandInputClass}
