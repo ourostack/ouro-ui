@@ -1,5 +1,6 @@
 export {
   bindCommandSearchFocus,
+  canSkipOverflowFit,
   commandCloseClass,
   commandEmptyClass,
   commandEmptyRoomClass,
@@ -18,11 +19,14 @@ export {
   commandRecentsClass,
   fairShare,
   guardInputScrollMetrics,
+  editsOnlyText,
   guardUnscrolledListMetrics,
   matchesQuery,
   oneEditApart,
   queryMatch,
   queryRanges,
+  shouldSkipSelfCutFit,
+  type SelfCutState,
   type QueryMatch,
   type TextRange,
 };
@@ -32,13 +36,13 @@ export {
 
 /**
  * The search row at the top of the palette: a magnifier and the input, over a hairline that takes the ring
- * colour while the input has keyboard focus.
+ * colour, and its magnifier the primary colour, while the input has keyboard focus.
  *
  * @internal
  * @claim "over a hairline that takes the" registry/ouro/components/ouro/command/command.test.tsx verify:testExists(registry/ouro/components/ouro/command/command.test.tsx::Command search focus > draws the search row's line in the ring colour while the search input has keyboard focus)
  */
 const commandSearchClass =
-  "box-border flex shrink-0 items-center gap-2 border-0 border-b border-solid border-border data-[ouro-search-focused]:border-ring px-4 text-muted-foreground [&>svg]:size-ouro-4 [&>svg]:shrink-0";
+  "box-border flex shrink-0 items-center gap-2 border-0 border-b border-solid border-border data-[ouro-search-focused]:border-ring data-[ouro-search-focused]:[&>svg]:text-primary px-4 text-muted-foreground [&>svg]:size-ouro-4 [&>svg]:shrink-0";
 
 /**
  * The search row in the phone sheet: pinned to the top of the sheet's scrolling body, its field
@@ -47,7 +51,7 @@ const commandSearchClass =
  * @internal
  */
 const commandSheetSearchClass =
-  "sticky top-0 z-1 -mx-5 -mt-2 mb-1 box-border flex items-center gap-2 border-0 border-b border-solid border-border data-[ouro-search-focused]:border-ring bg-popover ps-5 pe-14 text-muted-foreground [&>svg]:size-ouro-4 [&>svg]:shrink-0";
+  "sticky top-0 z-1 -mx-5 -mt-2 mb-1 box-border flex items-center gap-2 border-0 border-b border-solid border-border data-[ouro-search-focused]:border-ring data-[ouro-search-focused]:[&>svg]:text-primary bg-popover ps-5 pe-14 text-muted-foreground [&>svg]:size-ouro-4 [&>svg]:shrink-0";
 
 /**
  * The search input: borderless, 48px tall, 16px text on a coarse pointer (so iOS does not
@@ -58,7 +62,7 @@ const commandSheetSearchClass =
  * @claim "The search input: borderless, 48px tall" registry/ouro/components/ouro/command/command.test.tsx verify:testExists(registry/ouro/components/ouro/command/command.test.tsx::Command > keeps its size while results filter, so the search input stays put)
  */
 const commandInputClass =
-  "m-0 box-border h-12 min-w-0 flex-1 border-0 bg-transparent p-0 font-[inherit] text-base pointer-fine:text-sm text-popover-foreground outline-none placeholder:text-muted-foreground";
+  "ouro-input m-0 box-border h-12 min-w-0 flex-1 border-0 bg-transparent px-0 font-[inherit] text-base pointer-fine:text-sm text-popover-foreground outline-none placeholder:text-muted-foreground";
 
 /**
  * "Searching…" at the end of the search row while results load; it never moves the input.
@@ -115,7 +119,7 @@ const commandGroupLabelClass = "box-border px-2 pt-2 pb-1 text-xs leading-4 font
 const commandItemClass =
   "relative box-border flex min-h-ouro-11 pointer-fine:min-h-9 cursor-default items-center gap-3 rounded-ouro-md px-2 py-1.5 " +
   "text-base leading-5 pointer-fine:text-sm text-popover-foreground outline-none select-none [-webkit-tap-highlight-color:transparent] " +
-  "data-highlighted:bg-accent data-highlighted:text-accent-foreground group-data-chips-active/command:data-highlighted:bg-transparent group-data-chips-active/command:data-highlighted:text-inherit active:bg-accent active:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50 " +
+  "data-highlighted:ouro-option-highlighted data-highlighted:text-accent-foreground group-data-chips-active/command:data-highlighted:bg-transparent group-data-chips-active/command:data-highlighted:text-inherit active:bg-accent active:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50 " +
   // Forced colours drop the fill, so the highlight takes the system's pair.
   "forced-colors:data-highlighted:bg-[Highlight] forced-colors:data-highlighted:text-[HighlightText]";
 
@@ -303,6 +307,39 @@ function fairShare(natural: readonly number[], room: number): number {
   return Infinity;
 }
 
+/** The cut `CommandList` last wrote, with the window height and box width it was measured at. @internal */
+interface SelfCutState {
+  readonly cut: string;
+  readonly winH: number;
+  readonly boxWidth: number;
+}
+
+/**
+ * Whether a resize report is only the box answering the cut the fit just wrote, with the rows, window and width as they were, so a second pass would measure the same room.
+ *
+ * @internal
+ */
+function shouldSkipSelfCutFit(
+  fromObserver: boolean,
+  selfCut: SelfCutState | null,
+  currentCut: string,
+  winH: number,
+  boxWidth: number | undefined,
+): boolean {
+  if (!fromObserver || !selfCut) return false;
+  if (currentCut !== selfCut.cut || winH !== selfCut.winH) return false;
+  return boxWidth === undefined || Math.abs(boxWidth - selfCut.boxWidth) < 0.5;
+}
+
+/**
+ * Whether an uncut list alone in its box sits well inside both the room and its own max height, so the fit may leave it uncut and skip reading its heights.
+ *
+ * @internal
+ */
+function canSkipOverflowFit(boxContentH: number | undefined, currentCut: string, room: number, nodeMax: number, hasSibling: boolean): boolean {
+  return !currentCut && !hasSibling && (boxContentH ?? 0) > 0 && Number.isFinite(room) && boxContentH! + 1 < Math.min(room, nodeMax);
+}
+
 /** Tracks keyboard focus on the search row as `data-ouro-search-focused`, which the row's styles read in place of `:has(input:focus-visible)`. */
 function bindCommandSearchFocus(search: Element): () => void {
   const sync = () => search.toggleAttribute("data-ouro-search-focused", search.querySelector("input:focus-visible") !== null);
@@ -337,6 +374,11 @@ function guardMetricPair(el: HTMLElement, a: "scrollWidth" | "scrollHeight", b: 
 /** Keeps a keystroke that is not the End key from making the search input measure its overflow, a read that forces layout. */
 function guardInputScrollMetrics(input: HTMLElement, suppress: { readonly current: boolean }): () => void {
   return guardMetricPair(input, "scrollWidth", "clientWidth", () => suppress.current);
+}
+
+/** Whether a keydown only edits the search text: a letter, Backspace or Delete, not part of a chord or an input method's composition. */
+function editsOnlyText(event: { key: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean; isComposing: boolean }): boolean {
+  return !event.isComposing && !event.ctrlKey && !event.metaKey && !event.altKey && (event.key.length === 1 || event.key === "Backspace" || event.key === "Delete");
 }
 
 /** Keeps typing from making an unscrolled results list measure whether it scrolls, a read that forces layout. */

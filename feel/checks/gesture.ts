@@ -144,6 +144,7 @@ export function pauseClock(ms: number): void {
  * queued, as a browser does; `release` hands the ones left to the browser and puts the clock back.
  */
 function holdClock(): { advance(ms: number): Promise<void>; pause(ms: number): void; waiting(): boolean; release(): void } {
+  held?.release();
   const real = { request: window.requestAnimationFrame, cancel: window.cancelAnimationFrame };
   let now = performance.now();
   let next = 0;
@@ -181,26 +182,44 @@ function holdClock(): { advance(ms: number): Promise<void>; pause(ms: number): v
   return clock;
 }
 
+async function yieldTask(): Promise<void> {
+  await Promise.resolve();
+  await new Promise<void>((done) => {
+    const channel = new MessageChannel();
+    channel.port1.onmessage = () => {
+      channel.port1.close();
+      channel.port2.close();
+      done();
+    };
+    channel.port2.postMessage(null);
+  });
+}
+
 /**
  * Holds the page's frame clock and steps it a 60 Hz frame at a time, with the page's running animations (CSS transitions and the
  * Web Animations API) stepped the same frame: each is held at a playback rate of 0 and moved on by hand, so a busy runner's slow
  * frames neither speed nor slow a stroke (#5664). An animation the page pauses (a settle caught under the finger) stays where it
  * is; one it starts joins at its next step. `release` puts back each rate and hands the frames left to the browser.
  */
-function driveClock(): { clock: ReturnType<typeof holdClock>; step(): Promise<void>; release(): void } {
+function driveClock(): { clock: ReturnType<typeof holdClock>; step(): Promise<void>; drain(maxSteps?: number): Promise<void>; release(): void } {
   const clock = holdClock();
   const rates = new Map<Animation, number>();
+  const finish = () => {
+    for (const animation of document.getAnimations()) {
+      const rate = rates.get(animation) ?? animation.playbackRate;
+      if (rates.has(animation)) {
+        if (animation.playState !== "finished" && animation.playState !== "idle") animation.playbackRate = rate;
+        rates.delete(animation);
+      }
+      if (animation.playState === "running" && rate > 0 && animation.effect?.getComputedTiming().iterations !== Infinity) animation.finish();
+    }
+  };
   return {
     clock,
     async step() {
       // Between frames a browser runs the page's queued tasks (React renders a move's update in one it posts): after what is
       // queued now, as a message is.
-      await Promise.resolve();
-      await new Promise<void>((done) => {
-        const channel = new MessageChannel();
-        channel.port1.onmessage = () => done();
-        channel.port2.postMessage(null);
-      });
+      await yieldTask();
       for (const animation of document.getAnimations()) {
         if (animation.playState !== "running" || animation.effect?.getComputedTiming().iterations === Infinity) continue;
         if (!rates.has(animation)) {
@@ -210,6 +229,14 @@ function driveClock(): { clock: ReturnType<typeof holdClock>; step(): Promise<vo
         animation.currentTime = Number(animation.currentTime ?? 0) + FRAME_MS * rates.get(animation)!;
       }
       await clock.advance(FRAME_MS);
+    },
+    async drain(maxSteps = 600) {
+      await yieldTask();
+      finish();
+      for (let step = 0; step < maxSteps && clock.waiting(); step++) {
+        await clock.advance(FRAME_MS);
+        finish();
+      }
     },
     release() {
       for (const [animation, rate] of rates) if (animation.playState !== "finished" && animation.playState !== "idle") animation.playbackRate = rate;
@@ -357,16 +384,8 @@ const same = (a: DOMRect[], b: DOMRect[]) => a.every((box, index) => box.x === b
 
 /** Waits until `element` has held still for three frames and nothing runs, or two seconds. */
 async function rest(element: Element): Promise<void> {
-  // What still settles runs to its end on the page's held clock, not the runner's: a busy runner's frames are long, and a
-  // settle frame by frame took seconds of a story's budget (#5618). Up to two seconds of the page's time, as below.
-  const clock = holdClock();
-  try {
-    for (const animation of document.getAnimations())
-      if (animation.playState === "running" && animation.effect?.getComputedTiming().iterations !== Infinity) animation.finish();
-    for (let step = 0; step < 120 && clock.waiting(); step++) await clock.advance(FRAME_MS);
-  } finally {
-    clock.release();
-  }
+  for (const animation of document.getAnimations())
+    if (animation.playState === "running" && animation.playbackRate > 0 && animation.effect?.getComputedTiming().iterations !== Infinity) animation.finish();
   const begin = performance.now();
   let quiet = 0;
   let last = "";
@@ -497,22 +516,30 @@ async function strokeOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1, i
           if (index >= 1) jump = Math.max(jump, Math.abs(along(axis, carried.getBoundingClientRect()) - caught));
         }
         catcher.up();
-        // A finger lifts and lands in separate tasks: what the page does on the lift runs before the next press.
-        await Promise.resolve();
+        // A finger lifts and lands in separate tasks: drain its settle on the same held clock before releasing so no spring
+        // escapes into real frames or runs past rest() into the flick (#6620).
+        await drive.drain();
         drive.release();
         if (jump > 2) findings.push({ measure: "catchJump", surface: name, direction, measurements: { movedWhileHeldPx: Math.round(jump * 10) / 10, limitPx: 2 } });
         // Caught cleanly, it settles on from where it is.
         else return { ratio, carrier: carried, home: along(axis, before[at]!), findings, settled: false };
       }
     }
+    await drive.drain();
     drive.release();
     await rest(carried);
     return { ratio, carrier: carried, home: along(axis, before[at]!), findings, settled: true };
   } finally {
-    drive.release();
-    // A drag that threw stops here, with the finger lifted.
+    try {
+      // A drag that threw stops here, with the finger lifted.
+      if (carrier === null) {
+        press.up();
+        if (!untouched) await drive.drain();
+      }
+    } finally {
+      drive.release();
+    }
     if (carrier === null) {
-      press.up();
       // Nothing moved under the finger: one frame shows whether the lift started anything to wait for.
       if (untouched) await frame();
       if (!untouched || running()) await rest(surface);
@@ -529,57 +556,64 @@ async function flickOnce(surface: HTMLElement, axis: "x" | "y", sign: 1 | -1, in
   const start = centre(surface);
   // The flick on the page's own clock, as the stroke: its speed is its moves a 60 Hz frame apart, however slow the runner (#5618).
   const drive = driveClock();
-  const press = finger(start.x, start.y, input);
-  // When the finger was where, as a component samples it, by each event's own time: the press, then each move.
-  const path = [{ t: press.pressedAt, at: 0 }];
-  const chain: Element[] = [];
-  for (let node: Element | null = press.target; node && node !== document.documentElement; node = node.parentElement) chain.push(node);
-  await drive.step();
-  const before = chain.map((element) => along(axis, element.getBoundingClientRect()));
-  // A finger lifts as it moves, not a frame after its last move: one that stood still first would slow the release itself.
-  for (let step = 1; step <= FLICK.frames; step++) {
-    if (step > 1) await drive.step();
-    const t = press.move({ x: start.x + (axis === "x" ? step * FLICK.step * sign : 0), y: start.y + (axis === "y" ? step * FLICK.step * sign : 0) });
-    path.push({ t, at: step * FLICK.step });
-  }
-  const moved = chain.map((element, index) => (along(axis, element.getBoundingClientRect()) - before[index]!) * sign);
-  const furthest = Math.max(...moved);
-  const carrier = furthest >= FLICK.step ? chain[moved.lastIndexOf(furthest)]! : null;
-  const released = carrier ? along(axis, carrier.getBoundingClientRect()) : 0;
-  // How far from rest it lets go: where the slow drag found it at rest. A flick that caught the slow drag's settle lets go
-  // further out than its own travel, and a settle from further out turns back sooner.
-  const fromRest = carrier === atRest.carrier ? (released - atRest.home) * sign : TRAVEL;
-  const distance = fromRest > 0 ? fromRest : TRAVEL;
-  if (carrier === null) {
-    press.up();
-    drive.release();
-    await rest(surface);
-    return null;
-  }
-  const earlier = new Set(document.getAnimations());
-  const clock = drive.clock;
-  let back: number;
-  let liftAt: number;
+  let result: { carrier: Element; released: number; distance: number; path: { t: number; at: number }[]; back: number; liftAt: number } | null = null;
   try {
-    liftAt = press.up();
-    // What the page does as the drag ends (a mutation observer, a promise) runs before its first frame.
-    await Promise.resolve();
-    // A settle the release started in CSS or the Web Animations API runs one frame; one a frame callback starts, from there.
-    const atLift = document.getAnimations().filter((animation) => !earlier.has(animation));
-    await clock.advance(FRAME_MS);
-    const fresh = document.getAnimations().filter((animation) => !earlier.has(animation));
-    for (const animation of fresh) {
-      animation.pause();
-      animation.currentTime = atLift.includes(animation) ? FRAME_MS : 0;
+    const press = finger(start.x, start.y, input);
+    // When the finger was where, as a component samples it, by each event's own time: the press, then each move.
+    const path = [{ t: press.pressedAt, at: 0 }];
+    const chain: Element[] = [];
+    for (let node: Element | null = press.target; node && node !== document.documentElement; node = node.parentElement) chain.push(node);
+    await drive.step();
+    const before = chain.map((element) => along(axis, element.getBoundingClientRect()));
+    // A finger lifts as it moves, not a frame after its last move: one that stood still first would slow the release itself.
+    for (let step = 1; step <= FLICK.frames; step++) {
+      if (step > 1) await drive.step();
+      const t = press.move({ x: start.x + (axis === "x" ? step * FLICK.step * sign : 0), y: start.y + (axis === "y" ? step * FLICK.step * sign : 0) });
+      path.push({ t, at: step * FLICK.step });
     }
-    back = (released - along(axis, carrier.getBoundingClientRect())) * sign;
-    // Then on to rest on the same clock, so the next drag need not wait out the settle frame by frame.
-    for (const animation of fresh) animation.finish();
-    for (let step = 0; step < 600 && clock.waiting(); step++) await clock.advance(FRAME_MS);
+    const moved = chain.map((element, index) => (along(axis, element.getBoundingClientRect()) - before[index]!) * sign);
+    const furthest = Math.max(...moved);
+    const carrier = furthest >= FLICK.step ? chain[moved.lastIndexOf(furthest)]! : null;
+    const released = carrier ? along(axis, carrier.getBoundingClientRect()) : 0;
+    // How far from rest it lets go: where the slow drag found it at rest. A flick that caught the slow drag's settle lets go
+    // further out than its own travel, and a settle from further out turns back sooner.
+    const fromRest = carrier === atRest.carrier ? (released - atRest.home) * sign : TRAVEL;
+    const distance = fromRest > 0 ? fromRest : TRAVEL;
+    if (carrier === null) {
+      press.up();
+      await drive.drain();
+    } else {
+      const earlier = new Set(document.getAnimations());
+      const clock = drive.clock;
+      const liftAt = press.up();
+      // What the page does as the drag ends (a mutation observer, a promise) runs before its first frame.
+      await Promise.resolve();
+      // A settle the release started in CSS or the Web Animations API runs one frame; one a frame callback starts, from there.
+      const atLift = document.getAnimations().filter((animation) => !earlier.has(animation));
+      await clock.advance(FRAME_MS);
+      const fresh = document.getAnimations().filter((animation) => !earlier.has(animation));
+      for (const animation of fresh) {
+        animation.pause();
+        animation.currentTime = atLift.includes(animation) ? FRAME_MS : 0;
+      }
+      const back = (released - along(axis, carrier.getBoundingClientRect())) * sign;
+      // Then on to rest on the same clock, so the next drag need not wait out the settle frame by frame.
+      for (const animation of fresh) animation.finish();
+      await drive.drain();
+      result = { carrier, released, distance, path, back, liftAt };
+    }
   } finally {
     drive.release();
   }
+  if (result === null) {
+    await rest(surface);
+    return null;
+  }
+  const { carrier, released, distance, path, back, liftAt } = result;
   await rest(carrier);
+  // A control that stays where the finger left it (a splitter handle, a slider's thumb) has no settle to carry speed into.
+  const landed = carrier.isConnected ? carrier.getBoundingClientRect() : null;
+  if (landed && drawn(landed) && Math.abs(along(axis, landed) - released) <= 1 && Math.abs(back) <= 1) return null;
   // Half as far on as the stiffest settle Ouro ships, had it kept the speed, so a softer spring or a stepwise one passes and a settle that
   // stood still for its first frame does not; where that settle would turn back, no further back than it.
   // The speed a component reads at the lift (useDrag's), by the events' own times: from where the finger was over the last 100ms

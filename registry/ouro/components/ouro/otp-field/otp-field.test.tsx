@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { OtpField, type OtpFieldProps } from "@/registry/ouro/components/ouro/otp-field/otp-field";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { mockInputMetrics } from "@/registry/ouro/lib/ouro/testing/fonts";
 
 const roots: Root[] = [];
 let mounted: Element[] = [];
@@ -406,5 +407,13 @@ describe("OtpField server rendering", () => {
     await userEvent.click(slots[0]!);
     await userEvent.keyboard("12");
     expect(valueOf(slots)).toBe("12");
+  });
+
+  it("applies font-metric centering padding to each slot input", async () => {
+    mockInputMetrics();
+    const view = await render(<OtpField label="Code" length={4} />);
+    for (const slot of view.slots) {
+      expect(getComputedStyle(slot).paddingBlockEnd).toBe("2px");
+    }
   });
 });

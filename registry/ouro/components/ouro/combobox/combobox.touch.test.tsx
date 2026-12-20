@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
 import { Combobox } from "@/registry/ouro/components/ouro/combobox/combobox";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { mockInputMetrics } from "@/registry/ouro/lib/ouro/testing/fonts";
 import { watchAnnouncements } from "@/registry/ouro/lib/ouro/testing/announcements";
 import { pressTint } from "@/registry/ouro/lib/ouro/testing/press";
 import { rotate } from "@/registry/ouro/lib/ouro/testing/rotate";
@@ -382,15 +383,16 @@ describe("Combobox on a phone", () => {
     expect(label.getBoundingClientRect().bottom).toBeLessThanOrEqual(body.getBoundingClientRect().bottom);
   });
 
-  it("draws a solid divider above Done only while the sheet list scrolls, including in forced colours, and keeps scrolled options clear at the theme gap", async () => {
-    const borderTokenColor = () => {
-      const probe = document.createElement("div");
-      probe.style.borderTop = "1px solid var(--border)";
-      document.body.append(probe);
-      const color = getComputedStyle(probe).borderTopColor;
-      probe.remove();
-      return color;
-    };
+  const borderTokenColor = () => {
+    const probe = document.createElement("div");
+    probe.style.borderTop = "1px solid var(--border)";
+    document.body.append(probe);
+    const color = getComputedStyle(probe).borderTopColor;
+    probe.remove();
+    return color;
+  };
+
+  it("draws a solid divider above Done only while the sheet list scrolls, and keeps scrolled options clear at the theme gap", async () => {
     const host = await render(
       <div style={{ "--ouro-gap-min": "28px" } as CSSProperties}>
         <Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Mint", "Thyme"]} />
@@ -434,47 +436,75 @@ describe("Combobox on a phone", () => {
       // Clearing search restores overflow and the divider; rotating taller so all herbs fit hides it again.
       await commands.tap('[data-ouro-part="search-clear"]');
       await expect.poll(() => getComputedStyle(footer).borderTopColor).toBe(borderTokenColor());
-      const scrollingHeight = body.scrollHeight;
       await rotate(390, 844);
       await expect.poll(() => body.scrollHeight <= body.clientHeight).toBe(true);
-      await expect.poll(() => getComputedStyle(footer).borderTopColor).toBe("rgba(0, 0, 0, 0)");
-
-      // Expanding selected details on a height where it tips the list into scrolling shows the divider.
-      const fitHeight = 844 - Math.max(0, Math.floor(body.clientHeight - scrollingHeight - 20));
-      await rotate(390, fitHeight);
-      await expect.poll(() => body.scrollHeight <= body.clientHeight).toBe(true);
-      await expect.poll(() => getComputedStyle(footer).borderTopColor).toBe("rgba(0, 0, 0, 0)");
-      await commands.tap('[data-ouro-part="selected"]');
-      await expect.poll(() => body.scrollHeight > body.clientHeight).toBe(true);
-      await expect.poll(() => getComputedStyle(footer).borderTopColor).toBe(borderTokenColor());
-
-      // Forced colours preserve a solid visible rule while scrolling and hide it against Canvas when the list fits (including live media switches).
-      await commands.emulateMedia({ forcedColors: "active" });
-      await expect.poll(() => getComputedStyle(footer).borderTopStyle).toBe("solid");
-      await expect.poll(() => getComputedStyle(footer).borderTopColor).not.toBe(getComputedStyle(panel).backgroundColor);
-      await commands.tap('[data-ouro-part="selected"]');
-      await expect.poll(() => body.scrollHeight <= body.clientHeight).toBe(true);
-      await expect.poll(() => getComputedStyle(footer).borderTopColor).toBe(getComputedStyle(panel).backgroundColor);
-      await commands.emulateMedia({ forcedColors: "none" });
-      await expect.poll(() => getComputedStyle(footer).borderTopColor).toBe("rgba(0, 0, 0, 0)");
-      await commands.emulateMedia({ forcedColors: "active" });
-      await expect.poll(() => getComputedStyle(footer).borderTopColor).toBe(getComputedStyle(panel).backgroundColor);
-      // Unmounting expanded selected details via clear-selections also removes the divider (childList mutation).
-      await commands.emulateMedia({ forcedColors: "none" });
-      await commands.tap('[data-ouro-part="selected"]');
-      await expect.poll(() => getComputedStyle(footer).borderTopColor).toBe(borderTokenColor());
-      await commands.tap('[data-ouro-part="clear-selections"]');
-      await expect.poll(() => body.scrollHeight <= body.clientHeight).toBe(true);
-      await expect.poll(() => getComputedStyle(footer).borderTopColor).toBe("rgba(0, 0, 0, 0)");
-      // With no selected details mounted, shrinking the sheet container vertically still shows the divider via ResizeObserver on the scroller.
-      panel.style.height = "360px";
-      await expect.poll(() => body.scrollHeight > body.clientHeight).toBe(true);
-      await expect.poll(() => getComputedStyle(footer).borderTopColor).toBe(borderTokenColor());
-      panel.style.height = "";
       await expect.poll(() => getComputedStyle(footer).borderTopColor).toBe("rgba(0, 0, 0, 0)");
       void host;
     } finally {
       document.documentElement.style.removeProperty("--ouro-gap-min");
+    }
+  });
+
+  const openAtFitHeight = async () => {
+    await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Mint", "Thyme"]} />);
+    await commands.tap(OPEN);
+    const panel = await opened();
+    const body = panel.querySelector<HTMLElement>("[data-ouro-sheet-content]")!;
+    const footer = panel.querySelector<HTMLElement>('[data-slot="sheet-footer"]')!;
+    body.style.scrollbarWidth = "none";
+    await expect.poll(() => body.scrollHeight <= body.clientHeight).toBe(true);
+    const lastOption = [...panel.querySelectorAll<HTMLElement>('[role="option"]')].at(-1)!;
+    const contentHeight = lastOption.getBoundingClientRect().bottom - body.getBoundingClientRect().top + parseFloat(getComputedStyle(body).paddingBottom);
+    const fitHeight = 844 - Math.max(0, Math.floor(body.clientHeight - contentHeight - 20));
+    await rotate(390, fitHeight);
+    await expect.poll(() => body.scrollHeight <= body.clientHeight).toBe(true);
+    return { panel, body, footer };
+  };
+
+  it("updates the sheet footer divider for selected-details and container height changes", async () => {
+    const { panel, body, footer } = await openAtFitHeight();
+    await expect.poll(() => getComputedStyle(footer).borderTopColor).toBe("rgba(0, 0, 0, 0)");
+
+    // Expanding selected details on a height where it tips the list into scrolling shows the divider.
+    await commands.tap('[data-ouro-part="selected"]');
+    await expect.poll(() => body.scrollHeight > body.clientHeight).toBe(true);
+    await expect.poll(() => getComputedStyle(footer).borderTopColor).toBe(borderTokenColor());
+
+    // Unmounting expanded selected details via clear-selections also removes the divider (childList mutation).
+    await commands.tap('[data-ouro-part="clear-selections"]');
+    await expect.poll(() => body.scrollHeight <= body.clientHeight).toBe(true);
+    await expect.poll(() => getComputedStyle(footer).borderTopColor).toBe("rgba(0, 0, 0, 0)");
+
+    // With no selected details mounted, shrinking the sheet container vertically still shows the divider via ResizeObserver on the scroller.
+    panel.style.height = "360px";
+    await expect.poll(() => body.scrollHeight > body.clientHeight).toBe(true);
+    await expect.poll(() => getComputedStyle(footer).borderTopColor).toBe(borderTokenColor());
+    panel.style.height = "";
+    await expect.poll(() => getComputedStyle(footer).borderTopColor).toBe("rgba(0, 0, 0, 0)");
+  });
+
+  it("preserves the sheet footer divider in forced colours while scrolling and hides it when the list fits", async () => {
+    try {
+      await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Mint", "Thyme"]} />);
+      await commands.tap(OPEN);
+      const panel = await opened();
+      const body = panel.querySelector<HTMLElement>("[data-ouro-sheet-content]")!;
+      const footer = panel.querySelector<HTMLElement>('[data-slot="sheet-footer"]')!;
+      body.style.scrollbarWidth = "none";
+      panel.style.height = "360px";
+      await expect.poll(() => body.scrollHeight > body.clientHeight).toBe(true);
+
+      await commands.emulateMedia({ forcedColors: "active" });
+      await expect.poll(() => getComputedStyle(footer).borderTopStyle).toBe("solid");
+      await expect.poll(() => getComputedStyle(footer).borderTopColor).not.toBe(getComputedStyle(panel).backgroundColor);
+      panel.style.height = "";
+      await expect.poll(() => body.scrollHeight <= body.clientHeight).toBe(true);
+      await expect.poll(() => getComputedStyle(footer).borderTopColor).toBe(getComputedStyle(panel).backgroundColor);
+      await commands.emulateMedia({ forcedColors: "none" });
+      await expect.poll(() => getComputedStyle(footer).borderTopColor).toBe("rgba(0, 0, 0, 0)");
+      await commands.emulateMedia({ forcedColors: "active" });
+      await expect.poll(() => getComputedStyle(footer).borderTopColor).toBe(getComputedStyle(panel).backgroundColor);
+    } finally {
       await commands.emulateMedia({ forcedColors: "none" });
     }
   });
@@ -796,6 +826,21 @@ describe("Combobox on a phone", () => {
     expect(panel.querySelector("[data-ouro-combobox-selection-details]")).toBeNull();
     expect(panel.querySelector('[data-ouro-part="selected"]')).toBeNull();
     expect(panel.querySelector('[data-ouro-part="search-clear"]')).toBeNull();
+  });
+
+  it("leaves no end space on an empty single trigger, which has no clear button beside it", async () => {
+    const host = await render(
+      <>
+        <Combobox label="Herb" items={herbs} />
+        <Combobox label="Tag" allowCustomValue items={["Mint"]} value="" onValueChange={() => {}} />
+      </>,
+    );
+    expect(host.querySelector("button[data-ouro-combobox-clear]")).toBeNull();
+    const triggers = host.querySelectorAll(TRIGGER);
+    expect(triggers).toHaveLength(2);
+    for (const trigger of triggers) {
+      expect(parseFloat(getComputedStyle(trigger.querySelector<HTMLElement>(":scope > span")!).marginInlineEnd)).toBe(0);
+    }
   });
 
   it.each(["ltr", "rtl"] as const)("keeps a single value clear of its exiting action in %s", async (direction) => {
@@ -1446,5 +1491,14 @@ describe("Combobox pressed on a phone", () => {
     const { rest, pressed, active } = await pressTint(host.querySelector<HTMLElement>("[data-ouro-combobox-chip-remove]")!);
     expect(active).toBe(true);
     expect(pressed).not.toBe(rest);
+  });
+
+  it("applies font-metric centering padding to the phone sheet search input", async () => {
+    mockInputMetrics();
+    await render(<Combobox label="Herb" items={herbs} />);
+    await commands.tap(OPEN);
+    await opened();
+    const input = document.querySelector<HTMLInputElement>('input[data-ouro-part="input"]')!;
+    expect(getComputedStyle(input).paddingBlockEnd).toBe("2px");
   });
 });

@@ -1,10 +1,11 @@
 import { useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import { commands, page, userEvent } from "vitest/browser";
 import { Composer } from "@/registry/ouro/components/ouro/composer/composer";
 import { ModelPicker, type ModelPickerModels, type ModelPickerProps } from "@/registry/ouro/components/ouro/model-picker/model-picker";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { mockInputMetrics } from "@/registry/ouro/lib/ouro/testing/fonts";
 import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
 import { settled } from "@/registry/ouro/lib/ouro/testing/settled";
 import { effortsOf } from "@/registry/ouro/components/ouro/model-picker/model-picker-styles";
@@ -337,9 +338,7 @@ describe("ModelPicker", () => {
     const both: ModelPickerModels = [
       { value: "a", name: "A", efforts: ["low", "high"], defaultEffort: "high", contextWindows: ["8K", "64K"] },
       { value: "b", name: "B", efforts: ["low", "high"], defaultEffort: "high", contextWindows: ["8K", "64K"], defaultContextWindow: "64K" },
-      { value: "c", name: "C", efforts: ["medium"], contextWindows: ["1M"] },
-      { value: "d", name: "D" },
-      { value: "e", name: "E", contextWindows: ["8K", "64K"] },
+      { value: "c", name: "C", efforts: ["medium", "high"], defaultEffort: "high", contextWindows: ["1M"] },
     ];
     const { trigger } = await render(<Kept models={both} start="a" effort="low" contextWindow="64K" onPick={picked} />);
     await open(trigger());
@@ -349,18 +348,24 @@ describe("ModelPicker", () => {
     expect(picked).toHaveBeenLastCalledWith("b", "low", "64K");
     await open(trigger());
     await openRow("model");
+    await userEvent.click(option(/^C/).element());
+    await closed();
+    expect(picked).toHaveBeenLastCalledWith("c", "high", "1M");
+  });
+
+  it("gives onValueChange null for effort or context window when the new model does not offer it", async () => {
+    const picked = vi.fn();
+    const both: ModelPickerModels = [
+      { value: "a", name: "A", efforts: ["low", "high"], defaultEffort: "high", contextWindows: ["8K", "64K"] },
+      { value: "d", name: "D" },
+      { value: "e", name: "E", contextWindows: ["8K", "64K"] },
+    ];
+    const { trigger } = await render(<Kept models={both} start="a" effort="low" contextWindow="64K" onPick={picked} />);
+    await open(trigger());
+    await openRow("model");
     await userEvent.click(option(/^E/).element());
     await closed();
     expect(picked).toHaveBeenLastCalledWith("e", null, "64K");
-    await open(trigger());
-    await openRow("model");
-    await userEvent.click(option(/^B/).element());
-    await closed();
-    await open(trigger());
-    await openRow("model");
-    await userEvent.click(option(/^C/).element());
-    await closed();
-    expect(picked).toHaveBeenLastCalledWith("c", "medium", "1M");
     await open(trigger());
     await openRow("model");
     await userEvent.click(option(/^D/).element());
@@ -506,6 +511,15 @@ describe("ModelPicker", () => {
     expect(ref.current).toBe(trigger());
     expect(picker().className).toContain("w-40");
   });
+
+  it("lets go of its button as it goes, emptying the app's ref", async () => {
+    const ref = { current: null as HTMLDivElement | null };
+    const { trigger } = await render(<ModelPicker ref={ref} label="Model" models={models} defaultValue="haiku-5" />);
+    await open(trigger());
+    await act(async () => roots.pop()!.unmount());
+    expect(ref.current).toBeNull();
+    expect(popup()).toBeNull();
+  });
 });
 
 describe("ModelPicker search", () => {
@@ -595,6 +609,44 @@ describe("ModelPicker search", () => {
     };
     expect(await sideOf("start")).toBe("right");
     expect(await sideOf("end")).toBe("left");
+  });
+  it("opens a row's list toward the side of a wide window with more room, whichever side of the middle its row is on, by the arrow key", async () => {
+    const many: ModelPickerModels = Array.from({ length: 2 }, (_, n) => ({ value: `m${n}`, name: `Model ${n}`, efforts: ["low", "high"] }));
+    const { innerWidth, innerHeight } = window;
+    await page.viewport(1280, 800);
+    try {
+      const placed = async (rowLeft: number) => {
+        const { trigger } = await render(<ModelPicker label="Model" models={many} defaultValue="m0" />);
+        await open(trigger());
+        const row = rowFor("model")!;
+        const width = document.documentElement.clientWidth;
+        const rect = new DOMRect(rowLeft, 0, 160, 40);
+        row.getBoundingClientRect = () => rect;
+        // The arrow key opens the list through the menu's own report of the open, which measures the row; a press opens it directly with no measure.
+        row.focus();
+        await userEvent.keyboard("{ArrowRight}");
+        await expect.poll(() => popups().length).toBeGreaterThan(1);
+        await settled(popup);
+        const positioner = popups()[1]!.closest<HTMLElement>('[data-slot="model-picker-positioner"]')!;
+        const box = popups()[1]!.getBoundingClientRect();
+        // 4px off its row, and 8px from the window's edge: the list fits on either side of a row in the middle third.
+        const need = box.width + 4 + 8;
+        const side = positioner.dataset.side === "inline-start" ? "left" : positioner.dataset.side === "inline-end" ? "right" : positioner.dataset.side;
+        const beside = side === "left" ? [box.right <= rect.left, box.left >= 8] : [box.left >= rect.right, box.right <= width - 8];
+        await userEvent.keyboard("{Escape}{Escape}");
+        await closed();
+        return { side, roomLeft: rect.left >= need, roomRight: width - rect.right >= need, beside };
+      };
+      const before = await placed(480);
+      const after = await placed(680);
+      for (const found of [before, after]) {
+        expect(found.roomLeft && found.roomRight).toBe(true);
+        expect(found.beside).toEqual([true, true]);
+      }
+      expect([before.side, after.side]).toEqual(["right", "left"]);
+    } finally {
+      await page.viewport(innerWidth, innerHeight);
+    }
   });
   it("hides the focus guards beside a row's list from screen readers when they are given a role, now or later", async () => {
     const two: ModelPickerModels = Array.from({ length: 2 }, (_, n) => ({ value: `m${n}`, name: `Model ${n}`, efforts: ["low", "high"] }));
@@ -943,6 +995,64 @@ describe("ModelPicker fitting", () => {
   });
 });
 
+describe("ModelPicker placement", () => {
+  /** Enough models that the list is taller than the room beside its button, so the menu is as tall as that room. */
+  const long: ModelPickerModels = Array.from({ length: 30 }, (_, n) => ({ value: `m${n}`, name: `Model ${n}` }));
+  const frames = async (count: number) => {
+    for (let n = 0; n < count; n += 1) await new Promise(requestAnimationFrame);
+  };
+  const scaleOf = (element: HTMLElement) => parseFloat(getComputedStyle(element).scale) || 1;
+  const positioner = () => popup()!.closest<HTMLElement>('[data-slot="model-picker-positioner"]')!;
+  /** Where the menu is and the room it was given, to the hundredth of a pixel. */
+  const place = () => {
+    const box = positioner().getBoundingClientRect();
+    return [box.left, box.top, box.height, parseFloat(positioner().style.getPropertyValue("--available-height"))].map((value) => Math.round(value * 100) / 100);
+  };
+
+  it("places its menu against its button's laid-out box, so the press's scale moves neither the menu nor its room, and no resize report loops", async () => {
+    const loops: string[] = [];
+    const record = (event: ErrorEvent) => void (/ResizeObserver loop/.test(event.message) && loops.push(event.message));
+    window.addEventListener("error", record);
+    try {
+      const { trigger } = await render(<ModelPicker label="Model" models={long} defaultValue="m0" />);
+      const press = parseFloat(getComputedStyle(trigger()).getPropertyValue("--ouro-press-scale"));
+      await commands.pointerPress({ selector: '[data-ouro-part="trigger"]', action: "down" });
+      let held: number[];
+      try {
+        // The press opens the menu and draws the button smaller.
+        await expect.poll(() => popup()).not.toBeNull();
+        await expect.poll(() => trigger().getAnimations().length === 0 && scaleOf(trigger())).toBe(press);
+        await settled(popup);
+        expect(popup()!.getBoundingClientRect().height).toBeCloseTo(parseFloat(positioner().style.getPropertyValue("--available-height")), 1);
+        // Base UI places the menu again as the window resizes; here, with the button still pressed.
+        window.dispatchEvent(new Event("resize"));
+        await frames(2);
+        held = place();
+      } finally {
+        await commands.pointerPress({ action: "up" });
+      }
+      await expect.poll(() => trigger().getAnimations().length === 0 && scaleOf(trigger())).toBe(1);
+      await frames(2);
+      // Base UI measured the menu again inside resize reports as it opened, with the scale running.
+      expect(loops).toEqual([]);
+      window.dispatchEvent(new Event("resize"));
+      await frames(2);
+      expect(place()).toEqual(held);
+    } finally {
+      window.removeEventListener("error", record);
+    }
+  });
+
+  it("keeps its menu with its button as the button moves while the menu is open", async () => {
+    const { host, trigger } = await render(<ModelPicker label="Model" models={long} defaultValue="m0" />);
+    await open(trigger());
+    const from = positioner().getBoundingClientRect().left - trigger().getBoundingClientRect().left;
+    host.style.paddingLeft = "64px";
+    // Math.round gives -0 for an offset just under zero, which toBe (Object.is) tells apart from 0, so both sides add 0.
+    await expect.poll(() => Math.round(positioner().getBoundingClientRect().left - trigger().getBoundingClientRect().left) + 0).toBe(Math.round(from) + 0);
+  });
+});
+
 describe("ModelPicker searchable list edge", () => {
   it("draws a line where a searchable list's rows meet the search, so a row scrolled under it is not cut off unframed", async () => {
     const { trigger } = await render(<ModelPicker label="Model" models={providers} defaultValue="sonnet" />);
@@ -1051,5 +1161,14 @@ describe("ModelPicker dev messages", () => {
   it("names the fix for an appearance class", async () => {
     await render(<ModelPicker label="Model" models={models} className="bg-red-500" />);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('remove "bg-red-500"; ModelPicker sets its own look from the theme'));
+  });
+
+  it("applies font-metric centering padding to the search input", async () => {
+    mockInputMetrics();
+    await render(<ModelPicker label="Model" models={models} searchFrom={0} />);
+    await userEvent.click(document.querySelector<HTMLButtonElement>('[data-ouro-control="model-picker"][data-ouro-part="trigger"]')!);
+    await expect.poll(() => document.querySelector<HTMLInputElement>('input[data-ouro-part="search"]')).not.toBeNull();
+    const input = document.querySelector<HTMLInputElement>('input[data-ouro-part="search"]')!;
+    expect(getComputedStyle(input).paddingBlockEnd).toBe("2px");
   });
 });

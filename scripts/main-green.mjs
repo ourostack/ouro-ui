@@ -2,7 +2,7 @@
 // so none merges onto a red main. main is red while its newest completed CI push run failed: a run still in
 // progress, or cancelled or skipped, is passed over, and only a success is green. While main is red, a pull
 // request that is the fix stays green: labelled red-main-fix (a label needs write access, so any repository's
-// pull request may carry it), or, from this repository only, the docs pin's docs/point-at-release branch or a
+// pull request may carry it), or, from this repository only, the docs pin's docs/maintainer-pin branch or a
 // `Revert "` title, which the repository's own tools open to heal main.
 //
 // Usage (CI sets GITHUB_REPOSITORY and GH_TOKEN): node scripts/main-green.mjs [--pr <number>]
@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 
 export const CONTEXT = "main green";
 const FIX_LABEL = "red-main-fix";
-const DOCS_PIN_BRANCH = "docs/point-at-release";
+const DOCS_PIN_BRANCH = "docs/maintainer-pin";
 const REVERT_PREFIX = 'Revert "';
 
 /** main's state from its CI push runs on main, newest first: `green` only when the newest decisive run succeeded. */

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type JSX } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type JSX } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { actionsClass, frameClass, isPartOf, itemFor, labelClass, layerClass, linkClass, listClass, outlineClass, outlinesClass, pillClass, scanClass, statusClass, tagClass } from "@/registry/ouro/components/ouro/inspector/inspector-styles";
@@ -417,8 +417,8 @@ function roundedFrame(box: DOMRect, style: CSSStyleDeclaration, radiusLength: Ra
     const fallback = style.getPropertyValue(`--sq-${["tl", "tr", "br", "bl"][index]}`);
     const squircle = radiusLength(fallback, Math.max(box.width, box.height)) > 0;
     const value = squircle ? [fallback] : splitCornerRadii(style.getPropertyValue(`border-${name}-radius`));
-    const x = radiusLength(value[0]!, box.width);
-    const y = radiusLength(value[1] ?? value[0]!, box.height);
+    const x = value[0] ? radiusLength(value[0], box.width) : 0;
+    const y = value[0] ? radiusLength(value[1] ?? value[0], box.height) : 0;
     return {
       x,
       y,
@@ -600,6 +600,9 @@ export function Inspector(props: InspectorProps): JSX.Element | null {
   if (!open || !client) return null;
   return createPortal(<InspectorLayer key={String(controls)} onOpenChange={onOpenChange} docsHref={docsHref} sourceHref={sourceHref} label={label} spotlight={spotlight} controls={controls} />, document.body);
 }
+
+// The sweep of the whole screen, as a named token Ouro Feel reads; set inline, so no stylesheet carries a rule for it.
+const scanDuration = { "--ouro-duration-scan": "600ms" } as CSSProperties;
 
 /** X-ray while it is on: the outlines, the bar and its list. */
 function InspectorLayer({
@@ -837,11 +840,20 @@ function InspectorLayer({
 
   const count = `${found.length} ${found.length === 1 ? "component" : "components"}`;
   return (
-    <div ref={layer} data-ouro="inspector" data-ouro-part="layer" data-starting-style={entering ? "" : undefined} className={layerClass}>
+    <div
+      data-slot="inspector"
+      ref={layer}
+      data-ouro="inspector"
+      data-ouro-part="layer"
+      data-starting-style={entering ? "" : undefined}
+      className={layerClass}
+      style={scanDuration}
+    >
       <div ref={radiusProbe} data-slot="inspector-radius-probe" aria-hidden="true" className="invisible fixed top-0 start-0 h-0 overflow-hidden [contain:strict]">
         <div data-slot="inspector-radius-value" className="block min-w-0 max-w-none" />
       </div>
       <div
+        data-slot="inspector-scan"
         aria-hidden="true"
         data-ouro-part="scan"
         className={scanClass}
@@ -850,9 +862,10 @@ function InspectorLayer({
           if (event.propertyName === "translate") event.currentTarget.style.visibility = "hidden";
         }}
       />
-      <div aria-hidden="true" data-ouro-part="outlines" className={outlinesClass}>
+      <div data-slot="inspector-outlines" aria-hidden="true" data-ouro-part="outlines" className={outlinesClass}>
         {found.map((component) => (
           <div
+            data-slot="inspector-outline"
             key={component.key}
             ref={(element) => {
               if (element) outlines.set(component.key, element);
@@ -862,8 +875,8 @@ function InspectorLayer({
             data-spotlight={component === spotlit ? "" : undefined}
             className={outlineClass}
           >
-            <div data-ouro-inspector-frame="" className={frameClass}>
-              <svg className="absolute inset-0 size-full overflow-visible">
+            <div data-slot="inspector-frame" data-ouro-inspector-frame="" className={frameClass}>
+              <svg data-slot="inspector-frame-svg" className="absolute inset-0 size-full overflow-visible">
                 <path d="" mask={`url(#${maskId}-${component.key})`} />
                 <defs>
                   <mask id={`${maskId}-${component.key}`} maskUnits="userSpaceOnUse" x="0" y="0" width="100%" height="100%" stroke="none">
@@ -874,27 +887,27 @@ function InspectorLayer({
               </svg>
             </div>
             {component.control ? (
-              <span data-ouro-control="inspector" data-ouro-part="tag" className={tagClass}>
+              <span data-slot="inspector-tag" data-ouro-control="inspector" data-ouro-part="tag" className={tagClass}>
                 {controlText(component.control)}
               </span>
             ) : (
-              <a data-ouro-control="inspector" data-ouro-part="tag" href={docsHref(component.item)} target="_blank" rel="noreferrer" tabIndex={-1} className={tagClass}>
+              <a data-slot="inspector-tag" data-ouro-control="inspector" data-ouro-part="tag" href={docsHref(component.item)} target="_blank" rel="noreferrer" tabIndex={-1} className={tagClass}>
                 {component.item}
               </a>
             )}
           </div>
         ))}
       </div>
-      <section aria-label={label} className={pillClass}>
-        <span aria-hidden="true" className={labelClass}>
+      <section data-slot="inspector-pill" aria-label={label} className={pillClass}>
+        <span data-slot="inspector-label" aria-hidden="true" className={labelClass}>
           {label}
         </span>
         {spotlight !== undefined && (
-          <span role="status" className={statusClass}>
+          <span data-slot="inspector-status" role="status" className={statusClass}>
             {measured && (spotlit ? `Showing ${spotlight}` : `No ${spotlight} on this page`)}
           </span>
         )}
-        <span className={actionsClass}>
+        <span data-slot="inspector-actions" className={actionsClass}>
           <Sheet
             title={label}
             description={controls ? "Every Ouro HX component and every other control on this page, in order." : "Every Ouro HX component on this page, in order."}
@@ -904,26 +917,26 @@ function InspectorLayer({
               </Button>
             }
           >
-            <ol data-ouro-inspector-list="" className={listClass}>
+            <ol data-slot="inspector-list" data-ouro-inspector-list="" className={listClass}>
               {found.map((component) => {
                 if (component.control) {
                   return (
-                    <li key={component.key} className="flex min-h-9 items-center justify-between gap-3">
-                      <code className="font-mono text-sm leading-5 text-foreground">{controlText(component.control)}</code>
+                    <li data-slot="inspector-list-item" key={component.key} className="flex min-h-9 items-center justify-between gap-3">
+                      <code data-slot="inspector-list-name" className="font-mono text-sm leading-5 text-foreground">{controlText(component.control)}</code>
                     </li>
                   );
                 }
                 const source = sourceHref?.(component.item, component.element);
                 return (
-                  <li key={component.key} className="flex min-h-9 items-center justify-between gap-3">
-                    <code className="font-mono text-sm leading-5 text-foreground">{component.item}</code>
-                    <span className="flex shrink-0 items-center gap-2">
-                      <a data-ouro-control="inspector" data-ouro-part="docs" href={docsHref(component.item)} target="_blank" rel="noreferrer" className={linkClass}>
-                        Docs<span className="sr-only"> for {component.item} (opens in a new tab)</span>
+                  <li data-slot="inspector-list-item" key={component.key} className="flex min-h-9 items-center justify-between gap-3">
+                    <code data-slot="inspector-list-name" className="font-mono text-sm leading-5 text-foreground">{component.item}</code>
+                    <span data-slot="inspector-list-links" className="flex shrink-0 items-center gap-2">
+                      <a data-slot="inspector-docs-link" data-ouro-control="inspector" data-ouro-part="docs" href={docsHref(component.item)} target="_blank" rel="noreferrer" className={linkClass}>
+                        Docs<span data-slot="inspector-link-sr" className="sr-only"> for {component.item} (opens in a new tab)</span>
                       </a>
                       {source !== undefined && (
-                        <a data-ouro-control="inspector" data-ouro-part="source" href={source} target="_blank" rel="noreferrer" className={linkClass}>
-                          Source<span className="sr-only"> of {component.item} (opens in a new tab)</span>
+                        <a data-slot="inspector-source-link" data-ouro-control="inspector" data-ouro-part="source" href={source} target="_blank" rel="noreferrer" className={linkClass}>
+                          Source<span data-slot="inspector-link-sr" className="sr-only"> of {component.item} (opens in a new tab)</span>
                         </a>
                       )}
                     </span>
