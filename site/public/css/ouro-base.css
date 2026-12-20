@@ -311,12 +311,12 @@
     animation: ouro-fade-s steps(1, jump-end) both, ouro-fade-e steps(1, jump-end) both;
     animation-timeline: scroll(self inline);
     animation-range: 0 1.01px, 0 calc(100% - 1px);
+    --ouro-fade-d: right;
     /* fade-ok: fades scrolling links, not a picture;
-    gradient-ok: shows which edges are cut off. */ mask-image: linear-gradient(to right, transparent, #000 var(--ouro-fade-s), #000 calc(100% - var(--ouro-fade-e)), transparent);
+    gradient-ok: shows which edges are cut off. */ mask-image: linear-gradient(to var(--ouro-fade-d), transparent, #000 var(--ouro-fade-s), #000 calc(100% - var(--ouro-fade-e)), transparent);
   }
   .ouro-fade-scroll:not([data-before], [data-more], [data-ouro-measured]):dir(rtl) {
-    /* fade-ok: fades scrolling links, not a picture;
-    gradient-ok: shows which edges are cut off. */ mask-image: linear-gradient(to left, transparent, #000 var(--ouro-fade-s), #000 calc(100% - var(--ouro-fade-e)), transparent);
+    --ouro-fade-d: left;
   }
 }
 
