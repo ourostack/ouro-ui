@@ -26,6 +26,30 @@ describe("Ouro check", () => {
     assert.equal(new Set(hidden.map(({ page, width, theme, element }) => JSON.stringify([page, width, theme, element]))).size, hidden.length);
     assert.deepEqual(result.findings.filter(({ page }) => page === "/hidden-animation-pass.html"), []);
   });
+  test("finds a wheel turning off its pivot once a size, in reduced and normal motion", async () => {
+    const result = await check({ targets: [fixtures], pages: "off-pivot-*.html", out: dir("off-pivot"), sizes: two, themes: ["light"], chromium, log: quiet });
+    assert.deepEqual(result.findings.filter(({ rule }) => rule === "off-pivot").map(({ page, width, element }) => [page, width, element]), [
+      ["/off-pivot-fail.html", 390, "g#wheel"],
+      ["/off-pivot-fail.html", 1440, "g#wheel"],
+    ]);
+    assert.deepEqual(result.findings.filter(({ page }) => page === "/off-pivot-pass.html"), []);
+  });
+
+  test("finds what a page throws or logs while the walk opens its popups, but not again what it said as it loaded", async () => {
+    const folder = site("walk-errors", {
+      "index.html": page(
+        `<h1>Walked</h1><button aria-haspopup="menu" onclick="console.error('the menu could not open'); throw new Error('no items to show')">Menu</button>` +
+          `<script>console.error("said as it loaded");</script>`,
+      ),
+    });
+    const result = await check({ targets: [folder], out: dir("walk-errors"), sizes: [[1440, 900]], themes: ["light"], chromium, log: quiet });
+    assert.deepEqual(result.findings.filter(({ rule }) => rule === "console-error").map(({ element }) => element).sort(), [
+      "console.error: said as it loaded",
+      "console.error: the menu could not open",
+      "uncaught Error: no items to show",
+    ]);
+  });
+
   test("judges a carousel's clipped edge by its surface, not by its role", async () => {
     const carousel = (surface: string) => page(
       `<div style="width:200px;overflow:hidden"><div role="region" aria-roledescription="carousel" aria-label="Featured" tabindex="0" style="display:flex;gap:12px;width:200px;overflow-x:auto;background:${surface}">` +

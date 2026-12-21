@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { findHiddenAnimations } from "@/registry/ouro/check/animation-check";
+import { findHiddenAnimations, findOffPivot } from "@/registry/ouro/check/animation-check";
 
 let host: HTMLDivElement;
 afterEach(() => host?.remove());
@@ -71,5 +71,55 @@ describe("hidden-animation", () => {
     expect(issues[0]!.element).toMatch(/ > div:nth-child\(1\)$/);
     expect(issues[1]!.element).toMatch(/ > div:nth-child\(2\)$/);
     for (const { element } of issues) expect(document.querySelector(element)).not.toBeNull();
+  });
+});
+
+describe("off-pivot", () => {
+  // The poopalz.com wheel before ourostack/poopalz#20: an SVG group turned by a CSS animation with no transform-box,
+  // so it turns about the drawing's top left corner and swings off its circle.
+  const wheel = (fixed: boolean) =>
+    `<style>@keyframes check-spin{to{transform:rotate(360deg)}}.check-wheel{animation:check-spin 4s linear infinite${fixed ? ";transform-box:fill-box;transform-origin:center" : ""}}</style>` +
+    `<svg width="200" height="200" viewBox="0 0 200 200"><g id="wheel" class="check-wheel"><circle cx="100" cy="100" r="80" fill="tan"/><path d="M100 20V180M20 100H180" stroke="black"/></g></svg>`;
+
+  it("finds an SVG group turning about the drawing's corner, and puts its time back", () => {
+    render(wheel(false));
+    const [animation] = document.getAnimations();
+    animation!.currentTime = 1234;
+    // The first finding on a page starts the page's count of marks.
+    delete (window as { __ouroCheckRef?: number }).__ouroCheckRef;
+    const issues = findOffPivot();
+    expect(issues.map(({ rule, element }) => [rule, element])).toEqual([["off-pivot", "g#wheel"]]);
+    expect(issues[0]!.detail).toContain("transform-box: fill-box; transform-origin: center");
+    expect(host.querySelector("#wheel")!.getAttribute("data-ouro-check-ref")).toBe(issues[0]!.ref);
+    expect(animation!.currentTime).toBe(1234);
+  });
+
+  it("finds an HTML element turned by the rotate property about its corner, once", () => {
+    render(`<div id="corner" style="width:40px;height:40px;transform-origin:0 0"></div>`);
+    const target = host.querySelector<HTMLElement>("#corner")!;
+    const spins = [0, 1].map(() => target.animate([{ rotate: "0deg" }, { rotate: "360deg" }], { duration: 1000, iterations: Infinity }));
+    expect(findOffPivot()).toMatchObject([{ rule: "off-pivot", element: "div#corner" }]);
+    expect(findOffPivot()[0]!.detail).toContain("transform-origin: center");
+    for (const spin of spins) spin.cancel();
+  });
+
+  it("leaves a spin about the centre, an orbit, a turning parent, a paused or empty spinner and a reasoned allowance alone", () => {
+    render(
+      wheel(true) +
+        `<div class="check-turn"></div>` +
+        `<div id="parent" class="check-turn" style="width:60px;height:60px"><i style="display:block;margin-left:50px;width:10px;height:10px"></i></div>` +
+        `<div class="check-turn" style="animation-play-state:paused;transform-origin:0 0"></div>` +
+        `<div class="check-turn" style="width:0;height:0;transform-origin:0 0"></div>` +
+        `<div data-ouro-allow="off-pivot" data-ouro-allow-why="A clock hand turns about its end"><div class="check-turn" style="transform-origin:0 0"></div></div>` +
+        `<div id="orbit" style="width:10px;height:10px"></div>` +
+        `<div id="glide" style="width:10px;height:10px"></div>`,
+    );
+    host.querySelector("#orbit")!.animate([{ transform: "rotate(0deg) translateX(40px)" }, { transform: "rotate(360deg) translateX(40px)" }], { duration: 1000, iterations: Infinity });
+    host.querySelector("#glide")!.animate([{ rotate: "0deg", translate: "0px" }, { rotate: "90deg", translate: "40px" }], { duration: 1000, iterations: Infinity });
+    host.querySelector("#glide")!.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 1000 });
+    expect(findOffPivot()).toEqual([]);
+    const allowed = host.querySelector("[data-ouro-allow]")!;
+    allowed.removeAttribute("data-ouro-allow-why");
+    expect(findOffPivot()).toMatchObject([{ rule: "off-pivot" }]);
   });
 });
