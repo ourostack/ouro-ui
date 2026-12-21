@@ -1,0 +1,4 @@
+# Changes in this release
+
+- New: Ouro check's [`off-pivot` rule](test/check-animation-in-page.test.ts "verify:testExists(test/check-animation-in-page.test.ts::off-pivot > finds an SVG group turning about the drawing's corner, and puts its time back)") finds a running animation that turns an element about a point off its own centre, such as an SVG wheel with no `transform-box: fill-box; transform-origin: center`, which swings off its circle.
+- Changed: Ouro check's [`console-error` and `failed-request` rules](scripts/check/check.test.mts "verify:testExists(scripts/check/check.test.mts::Ouro check > finds what a page throws or logs while the walk opens its popups, but not again what it said as it loaded)") also hear what a page throws or logs while the check presses it and walks its popups, once a visit.
