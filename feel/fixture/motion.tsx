@@ -649,28 +649,57 @@ const STILL_MS = 1000;
  * Waits, up to `limit` ms, until the controls a person could operate have been the same elements for 3 frames and `quiet`
  * ms: what a page draws of its own accord after it mounts (a long conversation's rows past its view, a frame at a time after
  * its first paint) is in the sweep's first look, not drawn later outside any step's look. Whether the controls changed
- * while it waited, so the page drew some of its own accord.
+ * while it waited, or a list held its rows back (hidden or owing its opening scroll) while it waited, so the page drew some
+ * of its own accord whether or not a frame of it fell inside the wait.
  */
+let bootOpen = false;
+
+const traced: string[] = [];
+const pillTrace: string[] = [];
 async function drawn(quiet = 100, limit = DRAWN_MS): Promise<boolean> {
+  bootOpen = false;
+  const booting = () => [...document.querySelectorAll("[data-ouro-message-list-content]")].some((content) =>
+    getComputedStyle(content).visibility === "hidden" || content.closest("[data-ouro-scroll-owed]") !== null);
   const start = performance.now();
   let last: Element[] | undefined;
   let since = start;
   let still = 0;
   let drew = false;
+  let held = false;
+  const scrolls = () => [...document.querySelectorAll("[data-ouro-message-list-scroller]")].map((scroller) => scroller.scrollTop).join();
+  let scrolled = scrolls();
+  let scrolling = false;
+  traced.length = 0;
+  let sig = "";
   while (performance.now() - start < limit) {
     const now = [...document.querySelectorAll(selector)].filter(operable);
-    if (last && now.length === last.length && now.every((element, index) => element === last![index])) {
+    const here = `${document.querySelector("[data-ouro-message-list-jump]") ? 1 : 0}/${scrolls()}/${now.length}/${booting() ? 1 : 0}`;
+    if (here !== sig) { sig = here; traced.push(`${Math.round(performance.now() - start)}:${here}`); }
+    // A list still holding its messages for its find, or owing its opening scroll, has not drawn what it will: its rows
+    // are not yet the first look's, whatever the controls it shows so far.
+    if (booting()) {
+      held = true;
+      last = now;
+      since = performance.now();
+      still = 0;
+    } else if (last && now.length === last.length && now.every((element, index) => element === last![index]) && scrolls() === scrolled) {
       still += 1;
-      if (still >= 3 && performance.now() - since >= quiet) return drew;
+      scrolling = false;
+      if (still >= 3 && performance.now() - since >= quiet) return drew || held;
     } else {
-      if (last) drew = true;
+      const moved = scrolls();
+      scrolling = moved !== scrolled;
+      scrolled = moved;
+      if (last && now.length !== last.length || last?.some((element, index) => element !== now[index])) drew = true;
       last = now;
       since = performance.now();
       still = 0;
     }
     await frame();
   }
-  return drew;
+  // Out of time with a list still holding, owing or making its opening scroll: the look is not the list's, and is said so.
+  bootOpen = booting() || scrolling;
+  return drew || held;
 }
 
 /**
@@ -1054,10 +1083,20 @@ const calls = {
     const feel = window.ouroFeel;
     if (!feel) throw new Error("Ouro Feel's probe did not load.");
     feel.watchMotion({ case: name, allowed: window.ouroFeelLayoutAllowed });
+    pillTrace.length = 0;
+    const t0 = performance.now();
+    let psig = "";
+    const sample = () => {
+      const here = `${document.querySelector("[data-ouro-message-list-jump]") ? 1 : 0}/${[...document.querySelectorAll("[data-ouro-message-list-scroller]")].map((e) => e.scrollTop).join()}`;
+      if (here !== psig) { psig = here; pillTrace.push(`${Math.round(performance.now() - t0)}:${here}`); }
+      if (performance.now() - t0 < 4000) requestAnimationFrame(sample);
+    };
+    sample();
     const drew = await drawn();
-    return { playError, drew };
+    return { playError: playError ?? (name.includes("LongConversationFindOnly") ? `TRACE ${traced.join(" ")}` : undefined), drew, bootOpen };
   },
   /** Waits for a control a press moved to hold still, then where a press can reach it now (a toast its neighbour's dismissal slides). */
+  pillTraceOf: () => pillTrace.join(" "),
   async restedPoint(target: string): Promise<{ x: number; y: number } | undefined> {
     const element = find(target);
     if (!element) return undefined;

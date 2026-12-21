@@ -619,7 +619,7 @@ for (const engine of engines) {
           try {
             await page.emulateMedia({ reducedMotion: motion === "reduced" ? "reduce" : "no-preference" });
             await page.mouse.move(0, 0);
-            const prepared = await call<{ playError?: string; drew?: boolean }>(service, "prepare", story);
+            const prepared = await call<{ playError?: string; drew?: boolean; bootOpen?: boolean }>(service, "prepare", story);
             // The popups the story itself opened, as each fresh render leaves them: the only ones Escape may close for the
             // sweep, never one its own presses opened (the fixture forgets a popup once anything closes or moves it).
             await call(service, "markStoryPopups");
@@ -636,6 +636,7 @@ for (const engine of engines) {
               return found;
             };
             if (prepared.playError) attempt.incomplete.push(`Storybook play function failed: ${prepared.playError}`);
+            if (prepared.bootOpen) attempt.incomplete.push("A list was still holding its rows or owing its opening scroll when the first look had to be taken, so the rows it saw are not the list's own.");
             // In a story whose page drew controls of its own accord after its first paint (a long conversation filling in its
             // rows), what a press draws a frame at a time is all there before the sweep looks at or for a control.
             const drawnOut = async () => {
@@ -998,6 +999,7 @@ for (const engine of engines) {
               rendered = true;
               // A story whose page drew controls of its own accord after its first paint is drawn in full again, as the first
               // look saw it, before any control is named.
+              if (story.includes("LongConversationFindOnly") && !attempt.incomplete.some((x) => x.startsWith("PILL"))) attempt.incomplete.push(`PILL ${await call<string>(service, "pillTraceOf")}`);
               const playError = await call<string | undefined>(service, "reset", story, !!prepared.drew);
               await call(service, "markStoryPopups");
               count("reset");
@@ -1392,6 +1394,7 @@ for (const engine of engines) {
                     await page.keyboard.press(key);
                     count(key, target.target);
                     await paint(page);
+                    await drawnOut();
                     // A Tab that lands keyboard focus on a tooltip's trigger shows that trigger's tooltip, which may come a
                     // moment later (a page's first tooltip loads its popup first): it is waited for, up to 1.5 s while focus
                     // stays there, and is the trigger's, not this key's.
@@ -1435,6 +1438,7 @@ for (const engine of engines) {
                   // of a catalogue already queued (the rows a key scrolls to) is left to its sample.
                   const met = new Set(catalogues.values());
                   const metKinds = new Set(kinds.values());
+                  await drawnOut();
                   const moved = (await look())
                     .filter((item) => !seen.has(item.target) && !queued.has(item.target) && item.catalogue !== undefined && !met.has(item.catalogue) && item.kind !== undefined && metKinds.has(item.kind));
                   if (moved.length > 0) await visit(moved, [...ancestors, { target: target.target }]);
