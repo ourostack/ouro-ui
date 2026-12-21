@@ -2791,6 +2791,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/ClosesItself": ClosesItself,
   "feel-reach-fixture/SameDoorTwice": SameDoorTwice,
   "feel-reach-fixture/HeldList": () => <HeldList holdMs={700} owedMs={500} />,
+  "feel-reach-fixture/LongConversationFindOnly": () => <HeldList holdMs={700} owedMs={500} />,
   "feel-reach-fixture/HeldListHiddenOnly": () => <HeldList holdMs={700} owedMs={0} only="hidden" />,
   "feel-reach-fixture/HeldListOwedOnly": () => <HeldList holdMs={700} owedMs={0} only="owed" />,
   "feel-reach-fixture/HeldListNeverBoots": () => <HeldList holdMs={300} owedMs={0} never />,
