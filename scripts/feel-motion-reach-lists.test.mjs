@@ -450,10 +450,12 @@ test("the motion sweep visits every control of a story's first look after its pr
 });
 
 test("the motion sweep's first look waits for a list that holds its rows hidden, then owes its opening scroll, so the rows it visits are the same every run", { timeout: 300_000 }, async () => {
-  const { run, attempt } = await sweep(["HeldList"]);
-  for (const motion of ["normal", "reduced"]) {
-    const held = attempt("HeldList", "exercise", motion);
+  // The same list under the name of a real story shows the sweep adds nothing to a report by a story's name: the exercise's reset and play errors stay empty.
+  const { run, attempt } = await sweep(["HeldList", "LongConversationFindOnly"]);
+  for (const story of ["HeldList", "LongConversationFindOnly"]) for (const motion of ["normal", "reduced"]) {
+    const held = attempt(story, "exercise", motion);
     assert.deepEqual(held.incomplete, [], run.output);
+    assert.equal(held.error, undefined, run.output);
     const rows = Object.entries(held.controls).filter(([name]) => name.includes("held-row") || /button:\d$/.test(name));
     assert.equal(rows.length, 6, JSON.stringify(held.controls));
     assert.ok(rows.every(([, counts]) => counts.click >= 1), JSON.stringify(held.controls));
