@@ -26,7 +26,7 @@ const slow = () => {
   while (performance.now() - start < 400);
 };
 document.getElementById("quick").addEventListener("click", (event) => event.currentTarget.toggleAttribute("aria-pressed"));
-document.getElementById("remove").addEventListener("click", () => document.getElementById("removed").remove());
+document.getElementById("remove").addEventListener("click", () => document.getElementById("removed")?.remove());
 for (const id of ["removed", "covered", "allowed", "send", "unlisted", "delete", "buy"]) document.getElementById(id).addEventListener("click", slow);
 document.getElementById("hash").addEventListener("click", () => (location.hash = "moved"));
 document.getElementById("away").addEventListener("click", () => (location.search = "?moved"));
