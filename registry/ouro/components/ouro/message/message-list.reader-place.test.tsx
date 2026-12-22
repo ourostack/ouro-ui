@@ -243,9 +243,15 @@ it("leaves a layout move alone when messages change but the band does not", asyn
   await act(async () => void scroller.dispatchEvent(new Event("scroll")));
   await settle(scroller);
   const chosen = scroller.scrollTop;
-  const writes = vi.spyOn(scroller, "scrollTop", "set");
+  const setTop = Object.getOwnPropertyDescriptor(scroller, "scrollTop")!.set!;
+  let restoreStack: string | undefined;
+  const writes = vi.spyOn(scroller, "scrollTop", "set").mockImplementation((top) => {
+    setTop.call(scroller, top);
+    if (top === chosen) restoreStack ??= new Error(`scrollTop set to ${chosen}`).stack;
+  });
+  const drawingBeforeAppend = scroller.hasAttribute("data-ouro-message-list-drawing");
   expect(appendDuringUnchangedBand(chosen)).toBe(chosen - 500);
-  expect(writes).not.toHaveBeenCalledWith(chosen);
+  expect(writes, `drawingBeforeAppend=${drawingBeforeAppend}\n${restoreStack ?? "restore stack unavailable"}`).not.toHaveBeenCalledWith(chosen);
   document.dispatchEvent(new PointerEvent("pointerup", { pointerType: "mouse" }));
 });
 
