@@ -366,7 +366,7 @@
     justify-content: center;
     margin: 0;
     padding-inline: 0.75rem;
-    border-radius: var(--radius-ouro-md);
+    border-radius: calc(var(--radius-ouro-lg) - 0.125rem);
     --corner-shape: var(--ouro-corner-shape);
     corner-shape: var(--ouro-corner-shape);
     color: color-mix(in oklab, var(--muted-foreground) 80%, var(--foreground));
