@@ -161,8 +161,11 @@ function slide(element: HTMLElement, row: HTMLElement, box: Box, lefts: Map<Elem
 
 // A yielded panel is out of the row, even while it is still drawn sliding away, so it is no place for a return to slide it from:
 // a panel that comes back with it slides itself, and moving it as well would be a second slide on top of its own.
-const leftsOf = (row: HTMLElement) =>
-  new Map([...row.children].filter((c) => c.getClientRects().length && !c.hasAttribute("data-yielded")).map((c) => [c, c.getBoundingClientRect().left - drawnOffset(c)]));
+// Under reduced motion nothing slides from these places, so their drawn offsets are not read.
+const leftsOf = (row: HTMLElement) => {
+  const offset = reduced() ? () => 0 : drawnOffset;
+  return new Map([...row.children].filter((c) => c.getClientRects().length && !c.hasAttribute("data-yielded")).map((c) => [c, c.getBoundingClientRect().left - offset(c)]));
+};
 
 /** How far a slide's transform has drawn an element from where it rests, in px along the row. */
 function drawnOffset(element: Element): number {

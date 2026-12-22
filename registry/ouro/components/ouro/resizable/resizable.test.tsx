@@ -3061,8 +3061,7 @@ describe("Resizable slide", () => {
     const target = screen.panels[1]!;
     const read = vi.spyOn(window, "getComputedStyle");
     await screen.rerender(tree(true));
-    // One read for the fade's tokens, and one of its transform where the row's places are noted at the change.
-    expect(read.mock.calls.filter(([element]) => element === target)).toHaveLength(2);
+    expect(read.mock.calls.filter(([element]) => element === target)).toHaveLength(1);
   });
 
   it("lets a keepsRoom panel fade out in its room under reduced motion, then reflows the rest, and takes an instant hide at once", async () => {
@@ -3381,6 +3380,41 @@ describe("Resizable slide", () => {
     } finally {
       style.remove();
     }
+  });
+
+  it("keeps a panel that returns once, after the group narrowed while it was hidden, hit-testable and on screen through its slide", async () => {
+    const view = (hidden: boolean) => (
+      <Resizable>
+        <ResizablePanel label="List" defaultSize={30} minSize={20} hidden={hidden}>
+          <button type="button" data-test-harness style={{ display: "block", width: "100%", height: 40 }}>
+            Row
+          </button>
+        </ResizablePanel>
+        <ResizablePanel label="Chat">Chat</ResizablePanel>
+      </Resizable>
+    );
+    const screen = await render(view(false), { width: 860 });
+    await settle();
+    await screen.rerender(view(true));
+    await vi.waitFor(() => expect(getComputedStyle(screen.panels[0]!).display).toBe("none"), { timeout: 10_000 });
+    screen.host.style.width = "843px";
+    await settle();
+    await screen.rerender(view(false));
+    const row = screen.panels[0]!.querySelector("button")!;
+    const animations = screen.group.getAnimations({ subtree: true });
+    expect(animations.length).toBeGreaterThan(0);
+    const duration = Math.max(...animations.map((a) => Number(a.effect!.getComputedTiming().endTime)));
+    for (const a of animations) a.pause();
+    const group = screen.group.getBoundingClientRect();
+    for (const at of [0.25, 0.5, 0.95, 1]) {
+      for (const a of animations) a.currentTime = duration * at;
+      const box = row.getBoundingClientRect();
+      const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+      expect(hit === row || row.contains(hit), `hit-testable at ${at * 100}%`).toBe(true);
+      expect(box.right > group.left && box.left < group.right, `on screen at ${at * 100}%`).toBe(true);
+    }
+    expect(Math.abs(row.getBoundingClientRect().left - screen.panels[0]!.getBoundingClientRect().left)).toBeLessThan(1);
+    await screen.unmount();
   });
 
   it("places a leaving panel from the group's own top, when the group sits below the page's top", async () => {
