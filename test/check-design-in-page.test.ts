@@ -1654,6 +1654,17 @@ describe("readCorners", () => {
     expect(await readCorners([scene])).toEqual([]);
   });
 
+  it("passes a picture whose dark shapes sit in from its corners, inside its own margin, such as a QR code", async () => {
+    // Poopalz's code as drawn, 224px wide in a 40px curve: 27px of white, then a dark square 47px wide with a 7px line.
+    const code = shot((x, y) => {
+      if (outside(x, y, 40, ALL, 224, 224)) return BLUE;
+      const [dx, dy] = [Math.min(x, 223 - x) - 27, Math.min(y, 223 - y) - 27];
+      const line = Math.min(dx, dy, 46 - dx, 46 - dy);
+      return line >= 0 && (line < 7 || line >= 14) && !(x > 112 && y > 112) ? BLACK : WHITE;
+    }, 224, 224);
+    expect(await readCorners([{ ...reading(code), radius: 40, behind: BLUE }])).toEqual([]);
+  });
+
   it("passes a corner that shows the page as drawn at its tip, or a colour the frame draws itself, such as its outline or border", async () => {
     // The page behind is green where the styles say white: the gap before an outline, say.
     const GREEN = [30, 160, 90];
