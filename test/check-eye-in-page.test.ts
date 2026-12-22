@@ -40,6 +40,11 @@ describe("findEyeIssues: covered-control", () => {
     expect(scrollY).toBe(40);
   });
 
+  it("names a drawn bar, which has no text of its own to read, by its element alone", () => {
+    render(`<button style="position:absolute;top:20px;left:40px">Under</button><svg style="position:fixed;left:0;top:0;width:100%;height:80px;z-index:1"><rect width="100%" height="100%" fill="white" /></svg>`);
+    expect(of("covered-control").map(({ detail }) => detail)).toEqual(["under svg with the page at its start, so no scroll brings it out: leave the bar's height clear there"]);
+  });
+
   it("passes a control that scrolls clear, one in the bar itself, one behind a dialog or a full-height panel, and one allowed with a reason", () => {
     const under = (attributes = "") => `<button style="position:absolute;top:20px;left:40px" ${attributes}>Under</button>`;
     for (const html of [
