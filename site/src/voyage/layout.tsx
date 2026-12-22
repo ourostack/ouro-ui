@@ -9,9 +9,9 @@ import { GUTTERS } from "../gutters";
 import { FOOTER_LINKS } from "../footer-links";
 import { MARKS_CREDIT } from "./site-nav";
 
-/** The grid's container: 1200px of content, 32px sides from 640px up and 16px below. */
+/** The grid's container: 1200px of content, 32px sides from 640px up and 16px below, or a phone's notch when that is more. */
 export function Container({ children, className }: { children: ReactNode; className?: string }): JSX.Element {
-  return <div className={cn("mx-auto w-full max-w-[79rem] px-4 sm:px-8", className)}>{children}</div>;
+  return <div className={cn("mx-auto w-full max-w-[79rem] ps-[max(1rem,env(safe-area-inset-left,0px))] pe-[max(1rem,env(safe-area-inset-right,0px))] sm:ps-[max(2rem,env(safe-area-inset-left,0px))] sm:pe-[max(2rem,env(safe-area-inset-right,0px))]", className)}>{children}</div>;
 }
 
 /** The voyage pages' footer: the Ouro family's sites (FamilyFooter, this one marked), then the site's own words and links. */

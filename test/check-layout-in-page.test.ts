@@ -109,13 +109,16 @@ describe("findLayoutIssues: edge-gutter", () => {
     expect(found({ textGutter: 47 })[0]![1]).toBe('p "Beside a notch": 20px from the left edge of a 390px screen, under the 47px margin');
   });
 
-  it("passes a margin, a bar's cells, a full-width control, a row that scrolls off, cut and hidden lines, and a laptop", async () => {
+  it("passes a margin, a bar's cells, a full-width control, a row that scrolls off, cut, hanging and hidden lines, and a laptop", async () => {
     render(`
       <main style="padding:0 16px"><p>Words with a margin</p></main>
       <nav style="display:flex"><a href="#1" style="flex:1;background:#ddd;padding:12px 16px">One</a><a href="#2" style="flex:1;background:#eee;padding:12px 16px">Two</a></nav>
       <button style="display:block;width:100%;border-radius:8px;margin:0">Full width</button>
       <div style="overflow-x:auto;white-space:nowrap;padding-left:16px"><span style="display:inline-block;width:374px;text-align:right">Off to the right</span><span style="display:inline-block;width:400px">More</span></div>
+      <main style="padding:0 16px"><p style="overflow:hidden;white-space:nowrap;text-overflow:ellipsis;width:356px">Forty-nine letters, which run just past what cuts them</p></main>
+      <main style="padding:0 16px"><button style="margin-left:-12px;border:1px solid transparent;background:color-mix(in oklab, red, transparent 100%);padding:0 11px">Set flush with the words</button></main>
       <div style="overflow:hidden;white-space:nowrap;padding-left:16px"><span>${"A line cut by its box, not by its margin. ".repeat(4)}</span></div>
+      <pre style="margin:0 16px;white-space:pre-wrap;font:16px monospace"><span>${"Spaces at a wrapped line's end hang past it ".repeat(4)}</span></pre>
       <p hidden>Hidden</p>
       <p style="position:absolute;left:-400px;width:300px">A closed drawer</p>`);
     expect(found()).toEqual([]);

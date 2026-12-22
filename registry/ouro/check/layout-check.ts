@@ -161,7 +161,7 @@ function findLayoutIssues({ cutPx = 2, minScroll = 1, maxScroll = 8, gapMin: gap
       let clipLeft = 0;
       let clipRight = width;
       let scrollsAcross = pageScrollsAcross;
-      for (let n = el.parentElement; n && n !== document.documentElement && n !== document.body; n = n.parentElement) {
+      for (let n: Element | null = el; n && n !== document.documentElement && n !== document.body; n = n.parentElement) {
         const { overflowX } = getComputedStyle(n);
         if (overflowX === "visible") continue;
         const c = n.getBoundingClientRect();
@@ -190,16 +190,24 @@ function findLayoutIssues({ cutPx = 2, minScroll = 1, maxScroll = 8, gapMin: gap
       if (el.closest("svg, script, style, noscript") || optedOut(el, "edge-gutter") || !drawn(el)) continue;
       const control = el.closest(controls);
       const words = [...el.childNodes].filter((n) => n.nodeType === 3 && n.textContent!.trim());
+      // What a line has past the block that holds it is not drawn where the line is cut with an ellipsis, or is only the
+      // spaces a wrapped line keeps at its end.
+      let end = Infinity;
+      let block = el;
+      while (/^(inline|contents)$/.test(getComputedStyle(block).display)) block = block.parentElement!;
+      const { textOverflow, whiteSpace, paddingRight } = getComputedStyle(block);
+      if (textOverflow === "ellipsis" || whiteSpace === "pre-wrap") end = block.getBoundingClientRect().right - parseFloat(paddingRight);
       const rects = words.flatMap((n) => {
         const range = document.createRange();
         range.selectNodeContents(n);
-        return [...range.getClientRects()];
+        return [...range.getClientRects()].map((r) => new DOMRect(r.left, r.top, Math.min(r.right, end) - r.left, r.height));
       });
       if (el === control) {
         const s = getComputedStyle(el);
         const r = el.getBoundingClientRect();
         const field = el.matches("input, select, textarea");
-        const shown = field || !/^rgba\(.*, 0\)$/.test(s.backgroundColor) || (parseFloat(s.borderLeftWidth) > 0 && parseFloat(s.borderRightWidth) > 0);
+        const clear = /[,/] 0\)$/;
+        const shown = field || !clear.test(s.backgroundColor) || (parseFloat(s.borderLeftWidth) > 0 && !clear.test(s.borderLeftColor));
         const cell = !field && parseFloat(s.borderTopLeftRadius) === 0 && parseFloat(s.borderTopRightRadius) === 0;
         const touches = r.left <= 0.5 || width - r.right <= 0.5;
         if (shown && !(cell && touches) && r.width < width - 1) rects.push(r);

@@ -25,7 +25,7 @@ export interface PageSectionProps extends HTMLAttributes<HTMLElement> {
  * sets on big screens widens the column with it, and a huge display is not a thin strip of text in
  * a sea of margin.
  *
- * For a page with no components, `class="ouro-page"` from `ouro-plain` is the same column.
+ * For plain markup, `class="ouro-page"` from `ouro-plain` is the same column.
  *
  * Use `PageSection` inside it for the vertical rhythm between a page's sections, and `Stack`
  * instead for spacing inside a column.

@@ -1,17 +1,13 @@
 import { FOR_EVERYONE } from "../copy";
-import type { JSX, ReactNode } from "react";
+import type { JSX } from "react";
 import { Link } from "@/registry/ouro/components/ouro/link/link";
 import { FamilyFooter } from "@/registry/ouro/components/ouro/family-bar/family-footer";
-import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { FAMILY, FAMILY_CURRENT } from "../family";
 import { FOOTER_LINKS } from "../footer-links";
 import { MARKS_CREDIT } from "../voyage/site-nav";
 import { GUTTERS } from "../gutters";
 
-/** Page width and side gutters: 16px on phones, as the house layout rule says. */
-export function Container({ children, className }: { children: ReactNode; className?: string }): JSX.Element {
-  return <div className={cn("mx-auto w-full max-w-[79rem] px-4 sm:px-8", className)}>{children}</div>;
-}
+export { Container } from "../voyage/layout";
 
 const navLink = "inline-flex min-h-11 items-center px-2.5 sm:min-h-9";
 
