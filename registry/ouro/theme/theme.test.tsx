@@ -803,6 +803,12 @@ describe("current, toggle, segment and option classes for plain markup", () => {
     const [mine, everyone] = [...host.querySelectorAll("label")];
     const settled = () => expect.poll(() => document.getAnimations().length).toBe(0);
     await settled();
+    // A segment's corner nests in its group's at any --radius: the group's, less the padding between them.
+    const group = mine!.parentElement!;
+    group.style.setProperty("--radius-ouro-lg", "20px");
+    expect(getComputedStyle(group).borderTopLeftRadius).toBe("20px");
+    expect(getComputedStyle(mine!).borderTopLeftRadius).toBe("18px");
+    group.style.removeProperty("--radius-ouro-lg");
     expect(getComputedStyle(mine!).backgroundColor).toBe(paint("var(--ouro-segment-selected)"));
     expect(getComputedStyle(everyone!).backgroundColor).toBe("rgba(0, 0, 0, 0)");
     await userEvent.click(everyone!);

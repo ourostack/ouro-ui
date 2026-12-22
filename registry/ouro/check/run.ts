@@ -2681,6 +2681,13 @@ async function runCheck(context: Env, cli: Cli, cmd: CommandDef, input: Input, j
     }
     const failing = group(result.gated);
     lines.push(`\n${group(result.findings).length} finding(s), ${failing.length} gated, ${result.fixed.length} fixed since --before. Report: ${relative(cwd, join(out, "report.json"))}`);
+    // A waiver or a known entry quiets a repository finding's failure, never the debt: each one is said on every run.
+    const owed = result.findings.filter((f) => f.site === "repository" && !f.gated);
+    if (owed.length)
+      lines.push(
+        "Still owed by this repository (waived or known, so it does not fail):",
+        ...owed.map((f, i) => `· ${LABELS[f.rule]}, ${f.element} (${f.detail})${owed.findIndex((g) => g.rule === f.rule) === i ? `: ${HINTS[f.rule]}` : ""}`),
+      );
     // Said when nothing gated is left, the moment someone might call the screen done.
     if (!failing.length) lines.push("Nothing gated is left: that's the floor, not the bar. Before a person sees it, pass the beauty gate (https://ui.ouroboros.bot/docs/design-craft/#the-beauty-gate).");
     return outcome({ action: cmd.name, state: failing.length ? "needs-human" : "done", summary: lines.join("\n") });
