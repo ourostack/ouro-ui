@@ -81,7 +81,7 @@ function slideOthers(row: HTMLElement, lefts: Map<Element, number>, panel: HTMLE
     moved.push(animation);
   };
   for (const sibling of row.children) {
-    // A panel that is coming back slides itself: moving it here as well would be a second transform on it.
+    // A panel that slides itself, coming back or leaving, must not get a second transform here.
     if (sibling === panel || returning.has(sibling)) continue;
     const before = lefts.get(sibling);
     if (before === undefined && arrives) {
@@ -125,11 +125,9 @@ function slide(element: HTMLElement, row: HTMLElement, box: Box, lefts: Map<Elem
   if (held) Object.assign(element.style, frames[0]);
   // Stryker disable next-line ArrayDeclaration,ConditionalExpression,ObjectLiteral,StringLiteral: a handle that is still a sibling of a hiding panel is rare, since the group takes a hidden panel's handle out of the row at once, so a browser test of it never sees one animate; the handle's slide is the same motion as the panel's, and an empty or unnamed one only drops a decoration the slide tests cannot tell from none
   const animations = [...slideOthers(row, lefts, element, state.returning, out && !toEnd ? { from: row.clientWidth, to: box.left } : null, timing), ...(handle?.getAttribute("data-ouro") === "resizable-handle" ? [handle.animate([{ transform: "none" }, { transform: away }], timing)] : []), element.animate(frames, timing)];
-  if (!out) {
-    state.returning.add(element);
-    // A slide of another panel that ran first has already moved this one: its own is the only slide it keeps.
-    for (const a of element.getAnimations()) if (siblingSlides.has(a)) a.cancel();
-  }
+  // A panel slides itself, so the other panels' slides skip it, and one that ran first has already moved it: its own is the only slide it keeps.
+  state.returning.add(element);
+  for (const a of element.getAnimations()) if (siblingSlides.has(a)) a.cancel();
   let cleared = false;
   const end = () => {
     cleared = true;
@@ -172,11 +170,9 @@ function slide(element: HTMLElement, row: HTMLElement, box: Box, lefts: Map<Elem
   };
 }
 
-// The places of what the row draws, for the others' slides to start from; one that is not drawn has none. Under reduced motion nothing slides from these places, so their drawn offsets are not read.
-const leftsOf = (row: HTMLElement) => {
-  const offset = reduced() ? () => 0 : drawnOffset;
-  return new Map([...row.children].filter((c) => c.getClientRects().length).map((c) => [c, c.getBoundingClientRect().left - offset(c)]));
-};
+// The places of what the row draws, for the others' slides to start from; one that is not drawn has none. Under reduced motion
+// nothing slides from them (a return after the preference changes takes its own at the change), so none are read.
+const leftsOf = (row: HTMLElement) => new Map(reduced() ? [] : [...row.children].filter((c) => c.getClientRects().length).map((c) => [c, c.getBoundingClientRect().left - drawnOffset(c)] as [Element, number]));
 
 /** How far a slide's transform has drawn an element from where it rests, in px along the row. */
 function drawnOffset(element: Element): number {
