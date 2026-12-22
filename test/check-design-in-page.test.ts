@@ -2167,14 +2167,14 @@ describe("findDesignIssues: uneven-padding", () => {
   const CHIP = "display:inline-block;height:24px;box-sizing:border-box;padding:2px 10px;border:0;background:#dde;color:#111;font:14px/20px system-ui, sans-serif;white-space:nowrap";
   const named = () => of("uneven-padding").map(({ element }) => element.match(/#([\w-]+)/)?.[1]);
 
-  it("finds a chip, a centred button and a centred row whose words sit nearer one side, by their ink", () => {
+  it("finds a chip, a centred button and a centred row whose words sit nearer one side, by their text", () => {
     render(`<p><span id="start" style="${CHIP};padding:2px 12px 2px 5px">Beta</span></p>
 <p><span id="end" style="${CHIP};padding:2px 4px 2px 12px;text-transform:uppercase;letter-spacing:0.05em">New</span></p>
 <p><button id="centred" style="${CHIP};width:160px;text-align:center;padding-inline-start:24px">Save</button></p>
 <p><span id="row" style="${CHIP};display:flex;justify-content:center;width:200px;padding-inline-end:30px"><span>Two</span> <span>words</span></span></p>`);
     expect(named()).toEqual(["start", "end", "centred", "row"]);
     const [start, end] = of("uneven-padding");
-    expect(start!.detail).toMatch(/^its words sit [\d.]+px nearer its left edge \([\d.]+px of room on the left, [\d.]+px on the right, by their ink\): give it the same padding on both sides$/);
+    expect(start!.detail).toMatch(/^its words sit [\d.]+px nearer its left edge \([\d.]+px of room on the left, [\d.]+px on the right, by their text\): give it the same padding on both sides$/);
     expect(end!.detail).toMatch(/nearer its right edge/);
   });
 

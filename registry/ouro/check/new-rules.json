@@ -146,7 +146,7 @@
   },
   {
     "rule": "uneven-padding",
-    "summary": "A chip, a badge or a button of one line of words and nothing else whose words sit more than 2px nearer one side than the other, read by their ink, as a chip with less padding on its start does."
+    "summary": "A chip, a badge or a button of one line of words and nothing else whose words sit more than 4px nearer one side than the other, as a chip with less padding on its start does."
   },
   {
     "rule": "empty-panel",
