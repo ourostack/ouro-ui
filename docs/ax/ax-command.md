@@ -315,6 +315,7 @@ Words only the person acts on, such as `unmute`: the reason, one sentence to you
 interface PersonOnly {
   reason: string;
   how: string;
+  source?: string;
 }
 ```
 
@@ -327,6 +328,7 @@ interface PersonSwitch {
   reason: string;
   how: string;
   on(ctx: RunContext): boolean | Promise<boolean>;
+  source?: string;
 }
 ```
 
@@ -347,6 +349,7 @@ A command an agent may run only on its own item, such as its own row in the pers
 interface SelfScope<C extends RunContext = RunContext> {
   owner(input: Input, ctx: C): string | null | Promise<string | null>;
   instead?: string;
+  source?: string;
 }
 ```
 

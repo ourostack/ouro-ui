@@ -188,6 +188,8 @@ interface CommandManifest {
   needs?: string;
   /** `"self"` on a command an agent runs only on its own item (`--agent`); left out otherwise. */
   scope?: "self";
+  /** The link to who asked for the self scope (`self.source`); left out when there is none. */
+  scopeSource?: string;
   /**
    * `true` on the word-less command: the one command of a tool defined with `command`, or the default command of one
    * defined with both.
@@ -216,6 +218,7 @@ function commandManifest(cli: Cli, cmd: CommandDef): CommandManifest {
     ...(cmd.protocol ? { protocol: true as const } : {}),
     ...(cmd.needs !== undefined ? { needs: cmd.needs } : {}),
     ...(cmd.self ? { scope: "self" as const } : {}),
+    ...(cmd.self?.source !== undefined ? { scopeSource: cmd.self.source } : {}),
     ...(cmd === cli.defaultCommand ? { single: true as const } : {}),
   };
 }
@@ -231,9 +234,9 @@ function helpJson(cli: Cli) {
     about: cli.about,
     effects: { private: cli.headings.private, others: cli.headings.others },
     commands: cli.commands.map((c) => commandManifest(cli, c)),
-    switches: Object.entries(cli.switches).map(([name, s]) => ({ name, reason: s.reason, how: s.how, commands: cli.commands.filter((c) => c.needs === name).map((c) => c.name) })),
+    switches: Object.entries(cli.switches).map(([name, s]) => ({ name, reason: s.reason, how: s.how, commands: cli.commands.filter((c) => c.needs === name).map((c) => c.name), ...(s.source !== undefined ? { source: s.source } : {}) })),
     agents: Object.entries(cli.agents).map(([name, kind]) => ({ name, kind })),
-    personOnly: Object.entries(cli.personOnly).map(([name, p]) => ({ name, reason: p.reason, how: p.how })),
+    personOnly: Object.entries(cli.personOnly).map(([name, p]) => ({ name, reason: p.reason, how: p.how, ...(p.source !== undefined ? { source: p.source } : {}) })),
     exitCodes: cli.exits.codes,
     voice: voiceLines(cli.voice),
     errorShape: { error: { code: "<slug>", exit: "<exit code>", thing: "<command or flag>", problem: "<what's wrong>", fix: "<exact code to run instead, or null>", message: "<thing>: <problem>. Fix: <fix>." } },

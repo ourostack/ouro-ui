@@ -143,6 +143,7 @@ Must claims first. `node scripts/ouro/ax/xray.ts claims` prints their rules and 
 | `cli.unknown-flag` | must | hazard |
 | `cli.ambiguous-verbs` | must | hazard |
 | `cli.others-need-why` | must | hazard |
+| `cli.gate-source` | must | hazard |
 | `cli.wrong-ref-first` | must | hazard |
 | `cli.others-preview` | must | hazard |
 | `cli.text-as-argument` | must | evaluation: [eval-baseline.md](../../docs/decisions/2026-10-30-ouro-ax/evidence/eval-baseline.md) |

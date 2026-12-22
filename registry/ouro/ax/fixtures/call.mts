@@ -5,8 +5,8 @@
 // `cursor` (ignored), `nocursor`, `nolines`, `follow` (the follow fails), `resume` (a follow with a placeholder),
 // `state` (captions done without a follow), `extra` (a mention's needs-human carries lines), `unlisted` (a question's
 // follow is no command), `hidden` (a topic's needs-human hides the lines in human, target or next), `pushextra` (the untriggered
-// stream's refusal carries every line), `reason` (a refusal that leaves out its reason) and `owner` (unfollow stops any
-// agent's listening, not only the caller's). Two agents listen: inbox-agent and research-agent.
+// stream's refusal carries every line), `reason` (a refusal that leaves out its reason), `owner` (unfollow stops any
+// agent's listening, not only the caller's) and `nosource` (its gates link no source). Two agents listen: inbox-agent and research-agent.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { quietPipes, runCli } from "#ouro-ax/cli.ts";
 import { defineCli, defineCommand, type CommandDef, type Input } from "#ouro-ax/ax-command.ts";
@@ -92,7 +92,8 @@ function others(name: string, summary: string, doing: string, done: string, chan
   });
 }
 
-const theirs = { reason: "You can't turn on the person's microphone, camera or screen; only they can.", how: "with the buttons in the call's controls" };
+const source = (url: string) => (faults.has("nosource") ? {} : { source: url });
+const theirs = { reason: "You can't turn on the person's microphone, camera or screen; only they can.", how: "with the buttons in the call's controls", ...source("https://github.com/ourostack/ouro-ui/blob/main/docs/decisions/2026-10-30-ouro-ax.md") };
 const cli = defineCli({
   name: "call",
   about: ["call: the person's call, for agents. You never join one; you read from the app's capture."],
@@ -140,7 +141,7 @@ const cli = defineCli({
       name: "unfollow", summary: "Stop your own listening in a meeting; never another agent's.", effect: "private",
       args: [meetingArg, { name: "listener", description: "The listening agent: you.", required: true, source: "agents" }],
       examples: ["call unfollow m1 inbox-agent --agent inbox-agent"],
-      ...(faults.has("owner") ? { flags: { agent: { type: "string" as const, placeholder: "<you>", description: "Who you are." } } } : { self: { owner: (i: Input) => listener(i).agent, instead: "unfollow <meeting> <agent> --agent <agent>" } }),
+      ...(faults.has("owner") ? { flags: { agent: { type: "string" as const, placeholder: "<you>", description: "Who you are." } } } : { self: { owner: (i: Input) => listener(i).agent, instead: "unfollow <meeting> <agent> --agent <agent>", ...source("https://github.com/ourostack/ouro-ui/issues/584") } }),
       run: (i) => {
         const l = listener(i);
         state.listening = state.listening.filter((x) => x !== l);
@@ -162,9 +163,9 @@ const cli = defineCli({
     ...(faults.has("unmute") ? {} : { unmute: theirs }),
     camera: theirs,
     share: theirs,
-    "captions on": { reason: "You can't turn the person's captions on or off; only they can.", how: "with the captions button in the call's controls" },
-    join: { reason: "You can't join a call for the person, and you read from the app's one capture; only they join.", how: "from the meeting's join button" },
-    "unfollow-all": { reason: "You can't stop every agent; only the person can. Stop your own listening with unfollow.", how: "with Stop all in the list of listening agents" },
+    "captions on": { reason: "You can't turn the person's captions on or off; only they can.", how: "with the captions button in the call's controls", ...source("https://github.com/acme/call/issues/7") },
+    join: { reason: "You can't join a call for the person, and you read from the app's one capture; only they join.", how: "from the meeting's join button", ...source("https://github.com/acme/call/issues/8") },
+    "unfollow-all": { reason: "You can't stop every agent; only the person can. Stop your own listening with unfollow.", how: "with Stop all in the list of listening agents", ...source("https://github.com/acme/call/issues/9") },
   },
 });
 
