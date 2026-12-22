@@ -655,6 +655,21 @@ it("leaves a wrapped link beside wrapped code alone, but finds paint in a code c
   expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("code");
 }, paintTimeout);
 
+it("judges paint beside a wrapped fragment by that fragment's own corners", async () => {
+  if (!CSS.supports("corner-shape", "squircle")) return;
+  // The negative letter spacing makes the second line's last glyph lean past its box, as an italic one does.
+  const root = render(`<style>
+    p { width:358px; font:16px/32px sans-serif; } i { display:inline-block; width:240px; }
+    code { font:14px/32px monospace; background:#f5f5f7; border-radius:4px; corner-shape:squircle; padding:.15em .4em; }
+  </style><p><i></i><code>grep<br>two words<span style="letter-spacing:-5px">M</span><br>the last line</code></p>`);
+  const code = root.querySelector("code")!;
+  expect(code.getClientRects().length).toBe(3);
+  expect(await findSquirclePaint()).toEqual([]);
+  const first = code.getClientRects()[0]!;
+  code.insertAdjacentHTML("beforeend", `<b style="position:fixed;left:${first.left - 4}px;top:${first.bottom - 2}px;width:6px;height:6px;background:#c43"></b>`);
+  expect((await findSquirclePaint()).map((issue) => issue.detail)).toEqual([expect.stringContaining("bottom left")]);
+}, paintTimeout);
+
 function renderDivider() {
   const root = render(`<style>
     .divider-surface { position:absolute; left:5px; top:29.25px; width:300px; height:200px; }
