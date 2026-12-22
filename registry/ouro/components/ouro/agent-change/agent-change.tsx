@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type JSX, type ReactNode, type Ref } from "react";
+import { flushSync } from "react-dom";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import {
   actionsClass,
@@ -432,6 +433,8 @@ export function AgentChangeTarget<T>(props: AgentChangeTargetProps<T>): JSX.Elem
       onPointerDownCapture={finish}
       onKeyDownCapture={finish}
       onFocusCapture={finish}
+      // Assistive tech can press with a click alone, so the control needs `after` before the click reaches it.
+      onClickCapture={() => flushSync(finish)}
     >
       {children(replayed ? after : before)}
     </div>
