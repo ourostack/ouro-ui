@@ -3,7 +3,7 @@ import { Hero } from "@/registry/ouro/components/ouro/hero/hero";
 import { claim } from "@/registry/ouro/lib/ouro/claims";
 import { CodeBlock, Command } from "../components/code";
 import { href } from "../paths";
-import { Container } from "../voyage/layout";
+import { Container } from "../components/container";
 import kit from "./kit.json";
 import { Loop } from "./loop";
 import { StoryOpener } from "../components/story-world";

@@ -1,6 +1,6 @@
 import { Component, lazy, Suspense, useCallback, useEffect, useRef, type ComponentType, type ErrorInfo, type JSX, type ReactNode } from "react";
 import { Link } from "@/registry/ouro/components/ouro/link/link";
-import { Container } from "../layout";
+import { Container } from "../../components/container";
 import { ISLAND_FALLBACK } from "../copy";
 
 /**

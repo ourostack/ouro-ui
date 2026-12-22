@@ -7,7 +7,7 @@ import type { PresetName } from "../themes/prepaint";
 import { ByPreset, presetList, presetNamed, Swatch } from "./presets";
 import { originOf, useSiteTheme } from "./theme-store";
 import { SegmentedControl } from "@/registry/ouro/components/ouro/segmented-control/segmented-control";
-import { Container } from "./layout";
+import { Container } from "../components/container";
 
 /** The rows of the sample checklist, the same ones the copy-theme install proof renders. */
 export const DIVE_CHECKS = [

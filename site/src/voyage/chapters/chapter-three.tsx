@@ -6,7 +6,7 @@ import { Dialog } from "@/registry/ouro/components/ouro/dialog/dialog";
 import { Menu, MenuCheckboxItem, MenuItem, MenuSeparator } from "@/registry/ouro/components/ouro/menu/menu";
 import { href } from "../../paths";
 import { SCENES, STORYBOOK, sceneSources, type SceneName } from "../../storybook";
-import { Container } from "../layout";
+import { Container } from "../../components/container";
 import type { CrewLine } from "./copy";
 import { BATTLE, CHAPTER_THREE, CODE_SHEETS_THREE, describeEncounter, ENCOUNTER, FIGHT, ORDERS, SALOON, voyageLog, type EncounterLive, type Order, type SaloonLive } from "./chapter-three-copy";
 import { afterPaint, useAfterPaint } from "../after-paint";

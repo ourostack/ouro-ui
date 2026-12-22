@@ -3,7 +3,7 @@ import { Badge } from "@/registry/ouro/components/ouro/badge/badge";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { claim } from "@/registry/ouro/lib/ouro/claims";
 import { Link } from "@/registry/ouro/components/ouro/link/link";
-import { Container } from "../voyage/layout";
+import { Container } from "../components/container";
 import { INSTALL_URL, isNewer, LIVE_URL, SNAPSHOT, stamp, type Current, type CurrentPin, type CurrentRepo } from "./data";
 import "./current.css";
 
