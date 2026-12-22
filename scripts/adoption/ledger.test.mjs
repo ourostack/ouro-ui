@@ -330,7 +330,7 @@ test("Gatefold's pin is read from the ouro-ui-apple package in its XcodeGen proj
   const cellValue = measurePins(createContext({ gh, now: () => NOW, sleep: () => {}, searchGapMs: 0 }), gatefold, { apple: { repo: "ourostack/ouro-ui-apple", tag: "v0.4.1" } });
   assert.equal(cellValue.value[0].tag, "0.2.1");
   assert.equal(cellValue.value[0].behind, 1);
-  assert.equal(cellValue.source, "https://github.com/ourostack/gatefold/blob/HEAD/project.yml");
+  assert.equal(cellValue.source, "https://github.com/ourostack/anyhoo/blob/HEAD/project.yml");
 });
 
 test("a vendored copy is named by its commit's date, never its hash, and is behind by the releases after that date", () => {
