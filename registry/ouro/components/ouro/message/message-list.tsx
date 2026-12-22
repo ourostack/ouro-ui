@@ -1682,7 +1682,9 @@ export function MessageList(props: MessageListProps): JSX.Element {
   // code already, so the first range does not depend on whether the code is here. Only a message with an id of its own is named,
   // and one without an id of its own is found by its slot, when the slot holds that message alone.
   const [opening] = useState(() => {
-    if (find === undefined || initialAnchor !== undefined) return undefined;
+    if (find === undefined) return undefined;
+    // Stryker disable next-line ConditionalExpression: every reader below takes initialAnchor first, so this only spares the search.
+    if (initialAnchor !== undefined) return undefined;
     const spec = { query: find.query, fold: find.fold, locale: find.locale };
     const target = locateMatch(findInMessages(all.map((child, index) => ({ key: keys[index]!, text: messageText(child) })), spec), find.current ?? 0);
     const index = target == null ? -1 : keys.indexOf(target.key);

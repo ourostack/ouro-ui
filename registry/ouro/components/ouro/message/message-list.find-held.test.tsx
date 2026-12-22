@@ -130,6 +130,26 @@ describe("MessageList find, at the list's opening", () => {
     }
   });
 
+  it("opens at the match find.current names, not at the first", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const { root, host } = mount();
+    try {
+      flushSync(() => root.render(
+        <MessageList label="Chat" style={{ height: 240 }} find={{ query: "lunch", current: 1 }}>
+          {Array.from({ length: 300 }, (_, index) => (
+            <Message key={`k${index}`} id={`m${index}`} variant="chat" role={index % 2 ? "user" : "assistant"} name={index % 2 ? "You" : "Ana"}>
+              {index === 12 ? "Lunch?" : index === 150 ? "Lunch at noon?" : `Message ${index}`}
+            </Message>
+          ))}
+        </MessageList>,
+      ));
+      await act(async () => vi.advanceTimersByTime(300));
+      await settledAtMatch(host);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("opens at an id-less match, not at another row whose id equals its key", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const { root, host } = mount();
