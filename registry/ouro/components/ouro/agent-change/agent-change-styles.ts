@@ -1,7 +1,9 @@
-export { actionsClass, changeClass, foldClass, foldInnerClass, defaultAgentChangeLabels, highlightClass, lineClass, reasonClass, receiptClass, targetClass };
+export { actionsClass, agentChangeAx, changeClass, foldClass, foldInnerClass, defaultAgentChangeLabels, highlightClass, lineClass, reasonClass, receiptClass, targetClass };
 export type { AgentChangeLabels };
 
-// Words and class strings for AgentChange, apart from the component so its file exports only components (React Fast
+import { defineComponentAx } from "@/registry/ouro/ax/component";
+
+// The agent side, words and class strings for AgentChange, apart from the component so its file exports only components (React Fast
 // Refresh). Class strings are literal so the app's Tailwind finds them when it compiles.
 
 /**
@@ -56,9 +58,34 @@ const actionsClass = "flex flex-wrap items-center gap-1 @max-sm:-ms-3 @max-sm:sm
 const targetClass =
   "relative -mx-2 -my-1 min-w-0 rounded-[0.25rem] " +
   "[corner-shape:var(--ouro-control-corner-shape,var(--ouro-corner-shape))] px-2 py-1 " +
-  "data-[faded]:bg-transparent! data-[faded]:[transition:background-color_1800ms_var(--ouro-ease-out)]";
+  "data-[faded]:bg-transparent!";
 
 /** @internal */
 const highlightClass =
   "bg-primary/10 dark:bg-primary/20 [--ouro-target-muted:color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))] [&>*]:[--muted-foreground:var(--ouro-target-muted)] " +
   "forced-colors:outline forced-colors:outline-1 forced-colors:outline-[Highlight]";
+
+/**
+ * AgentChange's agent side, declared with Ouro AX's `defineComponentAx`. An agent may read the change the person is
+ * looking at, and undo it when the person asks: bind `undo` to the command that runs what `onUndo` runs. Dismiss is the
+ * person's: it says they have seen the change.
+ *
+ * @example
+ * agentChangeAx.actions.map((action) => action.id); // ["undo", "dismiss"]
+ * @claim "Dismiss is the person's" registry/ouro/components/ouro/agent-change/agent-change.test.tsx verify:testExists(registry/ouro/components/ouro/agent-change/agent-change.test.tsx::AgentChange > declares undo an agent's and dismiss the person's, each on the button that does it)
+ */
+const agentChangeAx = defineComponentAx({
+  component: "AgentChange",
+  reads: [
+    {
+      id: "change",
+      summary: "What an agent changed, who made the change and why, and each setting's name with its value before and after.",
+      fields: ["summary", "by", "reason", "targets"],
+      consent: "none",
+    },
+  ],
+  actions: [
+    { id: "undo", summary: "Put the settings back as they were before the change, when the person asks.", effect: "private", agent: true },
+    { id: "dismiss", summary: "Clear the line and keep the change.", effect: "private", personOnly: "You can't dismiss a change for the person; only they can say they have seen it." },
+  ],
+});

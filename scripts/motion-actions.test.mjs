@@ -74,6 +74,25 @@ test("a run in which a story timed out lowers none of its counts; when every run
   assert.deepEqual(baselineFrom(never, ["menu"], committed), committed);
 });
 
+test("a motion pass a deadline cut off excuses only its own drops: the other pass's drops still fail, and a story never measured excuses all", () => {
+  const full = counts({ hover: 2, click: 3, reversal: 1, Enter: 1 });
+  const both = (normal, reduced) => report([
+    attempt("chromium", { trigger: normal }, { motion: "normal" }),
+    attempt("chromium", { trigger: reduced }, { motion: "reduced" }),
+  ]);
+  const stories = baselineFrom([both(full, full)], ["menu"]);
+  const cut = (motion) => attempt("chromium", {}, { motion, error: `story timed out after 90 seconds; all its ${motion} motion measures are unmeasured` });
+  const fewer = counts({ hover: 2, click: 1, Enter: 1 });
+  // The normal pass came back below its baseline while the reduced pass timed out: the normal drop still fails.
+  const normalDrops = dropsAgainst(stories, report([attempt("chromium", { trigger: fewer }, { motion: "normal" }), cut("reduced")]));
+  assert.ok(normalDrops.length > 0 && normalDrops.every((drop) => drop.motion === "normal"), JSON.stringify(normalDrops));
+  // And the other way round.
+  const reducedDrops = dropsAgainst(stories, report([cut("normal"), attempt("chromium", { trigger: fewer }, { motion: "reduced" })]));
+  assert.ok(reducedDrops.length > 0 && reducedDrops.every((drop) => drop.motion === "reduced"), JSON.stringify(reducedDrops));
+  // A story never measured, one error for the whole story as a single worker records it, excuses every pass.
+  assert.deepEqual(dropsAgainst(stories, report([attempt("chromium", {}, { error: "story timed out after 90 seconds; all its measures are unmeasured" })])), []);
+});
+
 test("a sweep that makes fewer hovers, presses, reversals or keys on a gated control fails, unless an entry names the control or the attempt errored", () => {
   const stories = baselineFrom([report([attempt("chromium", { trigger: counts({ hover: 2, click: 3, reversal: 1, Enter: 1 }), item: counts({ hover: 2, click: 1 }) })])], ["menu"]);
   // Clean: the same work, or more.

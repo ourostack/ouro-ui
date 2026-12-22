@@ -1,4 +1,4 @@
-export { OLDER_CHUNK, SLOT, canTransitionScrollBand, isFlingKick, isPurePrepend, isSteadyBandHit, isTailAppend, items, paceBand, pickDripCount, plainTextWithoutLayout, readTop, topItems, writeTop, pastEnd };
+export { OLDER_CHUNK, SLOT, canTransitionScrollBand, isFlingKick, isPurePrepend, isSteadyBandHit, isTailAppend, items, paceBand, pickDripCount, plainTextWithoutLayout, readTop, scrollFeedback, topItems, writeTop, pastEnd };
 
 type ListView = { windowed: boolean; keys: readonly string[]; reach: unknown };
 
@@ -129,6 +129,35 @@ const writeTop = (scroller: HTMLElement, top: number) => {
  * @internal
  */
 const pastEnd = (scroller: HTMLElement) => scroller.scrollHeight - scroller.clientHeight;
+
+/** A scroll adjustment and the wheel travel since it landed. @internal */
+export interface ScrollPayment {
+  from: number;
+  to: number;
+  delta: number;
+  sameWay: boolean;
+  minimum: number;
+}
+
+/**
+ * A native scroll can start from either side of a write. Compare both reachable destinations,
+ * leaving an ambiguous position alone until the wheel catches up.
+ * @internal
+ */
+function scrollFeedback({ from, to, delta, sameWay, minimum }: ScrollPayment, position: number, end: number): "echo" | "landed" | null {
+  const distance = Math.abs(to - from);
+  const error = (start: number) => Math.abs(position - Math.max(0, Math.min(end, start + delta)));
+  const oldError = error(from);
+  const newError = error(to);
+  const tolerance = Math.max(120, Math.abs(delta) + 40);
+  if (
+    Math.sign(position - to) === Math.sign(from - to) &&
+    newError >= Math.max(minimum, distance / 2) &&
+    oldError <= Math.min(tolerance, distance / (sameWay ? 2 : 4)) &&
+    (sameWay ? oldError < newError : oldError * 3 < newError)
+  ) return "echo";
+  return newError <= tolerance ? "landed" : null;
+}
 
 const COMPLEX_SPEECH_TAGS = new Set(
   "BR HR TABLE TR TD TH LI UL OL PRE BLOCKQUOTE SCRIPT STYLE TEMPLATE SELECT TEXTAREA OPTION NOSCRIPT SVG".split(" "),

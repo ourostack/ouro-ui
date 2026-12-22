@@ -131,10 +131,6 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow": {
-    "status": 200,
-    "checked": "2026-12-14"
-  },
   "https://docs.github.com/en/actions/managing-workflow-runs-and-deployments/managing-workflow-runs/disabling-and-enabling-a-workflow": {
     "status": 200,
     "checked": "2026-12-14"
@@ -152,10 +148,6 @@
     "checked": "2026-12-14"
   },
   "https://docs.github.com/en/repositories/creating-and-managing-repositories/renaming-a-repository": {
-    "status": 200,
-    "checked": "2026-12-14"
-  },
-  "https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases": {
     "status": 200,
     "checked": "2026-12-14"
   },

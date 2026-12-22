@@ -2710,6 +2710,54 @@ describe("MessageList windowing", () => {
     await expect.poll(() => scroller.getAttribute("tabindex")).toBe("0");
   });
 
+  async function olderPageCommits(scroller: HTMLElement, older: () => number, commits: () => number) {
+    const perFrame: number[] = [];
+    let seen = commits();
+    let last = -1;
+    let quiet = 0;
+    for (let frames = 0; frames < 200; frames++) {
+      await rafs(1);
+      const current = commits();
+      perFrame.push(current - seen);
+      seen = current;
+      // A slice can wait for its task or React commit across several frames. Count those frames, but not as rest.
+      const count = older();
+      if (count !== last) quiet = 0;
+      last = count;
+      quiet = scroller.hasAttribute("data-ouro-message-list-drawing") ? 0 : quiet + 1;
+      if (perFrame.length >= 7 && quiet >= 6) return perFrame;
+    }
+    throw new Error(`Older page did not settle in ${perFrame.length} frames: ${last} older rows, peak ${Math.max(...perFrame)} commits`);
+  }
+
+  it("counts commits through a pause between older-row tasks, including the frame that resumes drawing", async () => {
+    const scroller = document.createElement("div");
+    const frames = holdFrames();
+    try {
+      let drawn = OLDER_CHUNK;
+      let commits = 0;
+      const advance = async (count: number) => {
+        for (let i = 0; i < count; i++) {
+          frames.step();
+          await Promise.resolve();
+        }
+      };
+      scroller.setAttribute("data-ouro-message-list-drawing", "");
+      const recording = olderPageCommits(scroller, () => drawn, () => commits);
+      await advance(7);
+      drawn += 2;
+      commits += 3;
+      await advance(6);
+      scroller.removeAttribute("data-ouro-message-list-drawing");
+      await advance(6);
+      const perFrame = await recording;
+      expect(perFrame).toHaveLength(19);
+      expect(perFrame[7]).toBe(3);
+    } finally {
+      frames.release();
+    }
+  });
+
   it("commits at most twice a frame as a page of older messages draws in after it lands", async () => {
     let commits = 0;
     const list = (from: number, count: number) => (
@@ -2726,16 +2774,7 @@ describe("MessageList windowing", () => {
     );
     // Commits in each frame, counted from one frame's callback to the next, and the older rows drawn by each frame. One is the
     // chunk's render; the other re-renders the avatars at scroll priority with no state change asking for it.
-    const perFrame: number[] = [];
-    const drawn: number[] = [];
-    let seen = commits;
-    for (let frames = 0; frames < 200; frames++) {
-      await rafs(1);
-      perFrame.push(commits - seen);
-      seen = commits;
-      drawn.push(older());
-      if (drawn.length >= 7 && drawn.slice(-6).every((count) => count === drawn.at(-1))) break;
-    }
+    const perFrame = await olderPageCommits(scroller, older, () => commits);
     expect(older()).toBeGreaterThan(OLDER_CHUNK);
     expect(Math.max(...perFrame)).toBeLessThanOrEqual(2);
   });

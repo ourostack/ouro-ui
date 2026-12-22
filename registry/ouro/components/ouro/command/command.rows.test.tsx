@@ -318,7 +318,7 @@ describe("Command rows", () => {
     await act(async () => root.render(draw(3, true)));
     expect(box.offsetHeight, "the list does not draw shorter while loading").toBeGreaterThanOrEqual(before);
     await act(async () => root.render(draw(3, false)));
-    expect(box.style.minHeight).toBe("");
+    await expect.poll(() => box.style.minHeight).toBe("");
     expect(box.offsetHeight).toBeLessThan(before);
   });
 

@@ -175,5 +175,31 @@
   {
     "rule": "machine-id",
     "summary": "A GUID, a hex id (a commit hash, a record id) or a base64-like token shown to a person, with no exemption for monospace or a label; show a name, a title, a time or plain words."
+  },
+  {
+    "rule": "off-pivot",
+    "summary": "A running animation that turns an element about a point off its own centre, so it swings round instead of spinning in place, as an SVG element does without transform-box: fill-box; transform-origin: center."
+  },
+  {
+    "rule": "console-error",
+    "widened": "errors and failed requests while the check presses a page and walks its popups",
+    "summary": "An uncaught error or rejection, or a console.error or console.warn, while the page loads, is checked, pressed or walked."
+  },
+  {
+    "rule": "failed-request",
+    "widened": "requests that fail while the check presses a page and walks its popups",
+    "summary": "A request to the page's own origin that answered 400 or more, or got no answer, while the page loads, is checked, pressed or walked."
+  },
+  {
+    "rule": "edge-gutter",
+    "summary": "On a phone or a tablet, words under 16px, or a control under 8px, from the side of the screen or inside its safe area; the fix is PageShell, or class=\"ouro-page\" from ouro-plain.css."
+  },
+  {
+    "rule": "no-duo-layout",
+    "summary": "An iPhone app with no iPhone Duo layout: nothing in its Swift reads the fold (OuroFoldReader, OuroFoldPosture, a hinge), or no workflow runs it on an iPhone Duo. Found by reading the repository the check runs in."
+  },
+  {
+    "rule": "no-walk",
+    "summary": "An app, site, email, command-line tool or MCP server that no ouro-check.json records a walk of: three seats, three candidates for each piece of copy with one chosen, and screenshots or an agent's transcript. Found by reading the repository the check runs in."
   }
 ]

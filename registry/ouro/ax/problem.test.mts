@@ -18,6 +18,13 @@ test("AxError carries the shape, its exit and the same message; errorJson adds t
   assert.deepEqual(errorJson(shape).error, { ...shape, message: e.message });
 });
 
+test("a refusal by something else names what blocked it and why, before the fix", () => {
+  const refused = { code: "keychain-refused", exit: 1, thing: "unlock", problem: "the secret was not saved", blocked: { by: "the shell sandbox", why: "it closes the login keychain." }, fix: "run it in a terminal" };
+  assert.equal(errorLine("tool", refused), "tool: unlock: the secret was not saved. Blocked by the shell sandbox: it closes the login keychain. Fix: run it in a terminal.");
+  assert.equal(errorMessage({ ...refused, fix: null }), "unlock: the secret was not saved. Blocked by the shell sandbox: it closes the login keychain.");
+  assert.deepEqual(errorJson(refused).error.blocked, refused.blocked);
+});
+
 test("didYouMean: the nearest within a couple of edits, else a unique prefix, else null", () => {
   assert.equal(didYouMean("lim", ["limit", "ids"]), "limit");
   assert.equal(didYouMean("limt", ["limit", "ids"]), "limit");

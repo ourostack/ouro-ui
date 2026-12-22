@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useState, type JSX } from "react";
 import { Link } from "@/registry/ouro/components/ouro/link/link";
 import { claim } from "@/registry/ouro/lib/ouro/claims";
-import { Container } from "../voyage/layout";
+import { Container } from "../components/container";
 import { isNewer, LIVE_URL, SNAPSHOT, stamp, type Ledger, type Previous } from "./ledger";
 import { boardOf, changesBetween, CHECK_KEYS, CHECK_SHORT, STATE_WORD, type Check, type CheckState } from "./checks";
 import { Sky } from "./sky";

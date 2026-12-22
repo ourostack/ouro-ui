@@ -164,13 +164,17 @@ function passingOpeners(host: HTMLElement): (PassingOpener & { key: string })[] 
   const seen = new Map<string, number>();
   return otherPopups.flatMap(({ kind, trigger, opensOn, popup }) =>
     [...host.querySelectorAll<HTMLElement>(trigger)].filter(usable).map((element) => {
-      const name = `the ${kind} of "${accessibleName(element)}"`;
+      const label = accessibleName(element);
+      const name = `the ${kind} of "${label}"`;
       // The nth trigger of that name, so two alike (each row's "Like") are each opened once.
       const nth = (seen.get(name) ?? 0) + 1;
       seen.set(name, nth);
       // What shows a hover-only trigger: its nearest Ouro ancestors, outermost last, for bringing the trigger back.
       const owners: HTMLElement[] = [];
       for (let owner = element.parentElement?.closest<HTMLElement>("[data-ouro]"); owner; owner = owner.parentElement?.closest<HTMLElement>("[data-ouro]")) owners.push(owner);
+      let target = element;
+      const findIn = (root: HTMLElement) =>
+        [...root.querySelectorAll<HTMLElement>(trigger)].find((candidate) => usable(candidate) && accessibleName(candidate) === label);
       return {
         key: `${name} #${nth}`,
         name,
@@ -182,19 +186,30 @@ function passingOpeners(host: HTMLElement): (PassingOpener & { key: string })[] 
             // extra move came with two tooltips that did not open in CI (Menu IconTrigger's and a MessageList reaction's).
             // Measured once the trigger is in view: off screen, nothing is at its centre, and a trigger below the fold
             // (a MessageList reaction at 390 px) was taken for a covered one and given the extra move.
-            let target = element;
             target.scrollIntoView({ block: "nearest", inline: "nearest" });
             // A trigger that mounts only while its owner is hovered is gone once the pointer has moved on; a person
             // brings it back by pointing at the owner again, and a locator for it would only wait out its timeout.
             const bringBack = async () => {
               if (target.isConnected) return;
               const owner = owners.find((candidate) => candidate.isConnected);
+              const take = async (replacement: HTMLElement) => {
+                target = replacement;
+                target.scrollIntoView({ block: "nearest", inline: "nearest" });
+                // A replacement that mounted under a stationary pointer matches :hover without firing pointerenter in Chromium;
+                // park first so the unforced hover below crosses into it cleanly (#6565).
+                if (target.matches(":hover")) await parkPointer();
+              };
+              const existing = (owner && findIn(owner)) ?? findIn(host);
+              if (existing) {
+                await take(existing);
+                return;
+              }
               if (!owner) return;
               owner.scrollIntoView({ block: "nearest", inline: "nearest" });
-              await userEvent.hover(owner, { force: true, position: { x: 1, y: 1 } });
+              await userEvent.hover(owner, { force: true, position: { x: 1, y: 1 }, timeout: 2_000 }).catch(() => {});
               // The bar mounts a new trigger: a hover on the one from before has no element to find.
-              const again = [...owner.querySelectorAll<HTMLElement>(trigger)].find((candidate) => usable(candidate) && accessibleName(candidate) === accessibleName(element));
-              if (again) target = again;
+              const again = (owner.isConnected ? findIn(owner) : undefined) ?? findIn(host);
+              if (again) await take(again);
             };
             const nudgeIfCovered = async () => {
               await bringBack();
@@ -213,6 +228,16 @@ function passingOpeners(host: HTMLElement): (PassingOpener & { key: string })[] 
             // the whole scan's remaining time does not, since a failing actionability wait never itself moves the pointer.
             const deadline = Date.now() + waitOptions.timeout;
             for (;;) {
+              // Never pass a detached element to userEvent.hover: Playwright's selector generator throws
+              // TypeError (evaluating 'e.includes') synchronously and would spin until deadline without yielding (#6565).
+              if (!target.isConnected) {
+                await bringBack();
+                if (!target.isConnected) {
+                  if (Date.now() >= deadline) throw new Error(`${name} left the page before it could be hovered`);
+                  await new Promise((done) => requestAnimationFrame(done));
+                  continue;
+                }
+              }
               try {
                 await userEvent.hover(target, { timeout: 2_000 });
                 break;
@@ -232,7 +257,7 @@ function passingOpeners(host: HTMLElement): (PassingOpener & { key: string })[] 
         },
         close: async () => {
           // A trigger that mounts only while its row is hovered (MessageList's one bar) may be gone by now: park instead.
-          if (opensOn === "hover") await (element.isConnected ? userEvent.unhover(element) : parkPointer());
+          if (opensOn === "hover") await (target.isConnected ? userEvent.unhover(target) : parkPointer());
           if (opensOn === "keyboard focus") element.blur();
           await userEvent.keyboard("{Escape}");
         },

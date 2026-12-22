@@ -28,9 +28,16 @@ const list = (item: Partial<ConversationListItem>) => (
 );
 const slot = (host: Element, part: string) => host.querySelector(`[${part}]`)?.parentElement?.parentElement as HTMLElement | null | undefined;
 
+// Only the events the test dispatches should be able to finish the close.
+function manualTransitionEnds(host: HTMLElement) {
+  host.style.setProperty("--ouro-duration-base", "0ms");
+  host.style.setProperty("--ouro-duration-fast", "0ms");
+}
+
 describe("ConversationList end slots", () => {
   it("opens a status a row gains and closes it over a transition before leaving the tree", async () => {
     const { host, rerender } = await render(list({}));
+    manualTransitionEnds(host);
     expect(host.querySelector("[data-ouro-conversation-status]")).toBeNull();
     await rerender(list({ status: <span>Flag</span> }));
     const opened = slot(host, "data-ouro-conversation-status")!;
@@ -53,6 +60,7 @@ describe("ConversationList end slots", () => {
 
   it("keeps a slot that reopens mid-close, and leaves a slot a child's transition ends in alone", async () => {
     const { host, rerender } = await render(list({ unread: true }));
+    manualTransitionEnds(host);
     const dot = slot(host, "data-ouro-conversation-unread")!;
     expect(dot.hasAttribute("data-open")).toBe(true);
     await rerender(list({}));

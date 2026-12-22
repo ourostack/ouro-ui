@@ -70,6 +70,10 @@
       "[data-theme=\"pearl\"] .stage-frame sets box-shadow: oklab(1 0 5.96046e-8 / 0.5) 0px 1px inset, a fixed shadow",
       "[data-theme=\"pearl\"].dark .stage-console, .dark[data-theme=\"pearl\"] .stage-console sets box-shadow: oklab(0 none none / 0.6) 0px 28px 56px -28px, a fixed shadow",
       "[data-theme=\"pearl\"].dark .stage-crew, .dark[data-theme=\"pearl\"] .stage-crew sets box-shadow: oklab(1 0 5.96046e-8 / 0.08) 0px 1px inset, a fixed shadow"
+    ],
+    "no-walk": [
+      "no ouro-check.json records a walk of this site",
+      "no ouro-check.json records a walk of this MCP server"
     ]
   },
   "pageWeights": {
@@ -399,5 +403,39 @@
     "/windows/hx/": 73,
     "/windows/start/": 65,
     "/xray/": 69
-  }
+  },
+  "walks": [
+    {
+      "surface": "cli",
+      "flow": "find the apps with no iPhone Duo layout and the surfaces no one has walked",
+      "seats": {
+        "the calling agent": "Three findings read as three walls of text, and the site finding named an API and not the websites. The fix is now said once a rule, and a finding names every place it read as the surface.",
+        "a confused agent": "An app that follows the hinge with its own code gets no Duo finding. A surprise finding names the file it read, and a missing walk names its surface, so a known entry covers one surface and not all.",
+        "an agent on another harness": "With no Ouro skill loaded, help states the exit codes, a refusal names the command to run, and each fix ends in an address."
+      },
+      "copy": [
+        {
+          "where": "the no-duo-layout finding",
+          "candidates": [
+            "no iPhone Duo support",
+            "nothing lays this app out for the fold, and CI never opens it on an iPhone Duo",
+            "no fold layout in its Swift (no OuroFoldReader, OuroFoldPosture or hinge), and no workflow in .github/workflows runs it on an iPhone Duo"
+          ],
+          "chosen": "no fold layout in its Swift (no OuroFoldReader, OuroFoldPosture or hinge), and no workflow in .github/workflows runs it on an iPhone Duo"
+        },
+        {
+          "where": "the no-walk finding",
+          "candidates": [
+            "missing perspectives evidence",
+            "no one has walked this as the people who use it",
+            "no ouro-check.json records a walk of this app"
+          ],
+          "chosen": "no ouro-check.json records a walk of this app"
+        }
+      ],
+      "walked": [
+        "walks/check-repository.txt"
+      ]
+    }
+  ]
 }
