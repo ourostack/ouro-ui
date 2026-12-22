@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-22T12:32:55.009Z",
+  "generatedAt": "2026-12-22T12:57:23.210Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -349,15 +349,15 @@
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit d90ba2a",
+          "current": "commit d19a7dd",
           "label": "the 22 Dec build",
           "latest": "v1.3.1303",
           "behind": true
         }
       ],
       "pr": {
-        "number": 2992,
-        "url": "https://github.com/ourostack/ouroboros/pull/2992"
+        "number": 3003,
+        "url": "https://github.com/ourostack/ouroboros/pull/3003"
       }
     },
     {
@@ -379,14 +379,14 @@
     },
     {
       "repo": "ourostack/poopalz",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.1300",
+          "current": "v1.3.1303",
           "latest": "v1.3.1303",
-          "behind": true
+          "behind": false
         },
         {
           "file": "project.yml",
@@ -396,10 +396,7 @@
           "behind": false
         }
       ],
-      "pr": {
-        "number": 41,
-        "url": "https://github.com/ourostack/poopalz/pull/41"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/shepherd",
