@@ -12,7 +12,7 @@ export type { Claim, ClaimEvidence, ClaimScope, ClaimSet, ClaimSurface, ClaimTie
  *
  * @claim "agents failing without it" registry/ouro/ax/ax-claims.test.mts verify:testExists(registry/ouro/ax/ax-claims.test.mts::the claim set follows its own admission rule: every must claim cites a run or states a hazard)
  */
-const CLAIM_SET_VERSION = "1.12.0";
+const CLAIM_SET_VERSION = "1.13.0";
 
 type ClaimSurface = "cli" | "http" | "mcp" | "tools" | "ui";
 type ClaimTier = "must" | "should";
