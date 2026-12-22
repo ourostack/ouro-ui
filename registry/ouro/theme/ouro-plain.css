@@ -81,12 +81,13 @@
     letter-spacing: -0.02em;
     text-wrap: balance;
   }
+  /* A heading fits its column: the screen's, or a narrower box's that sets container-type: inline-size. */
   .ouro-site :where(h1) {
-    font-size: clamp(2rem, 10vw, 2.5rem);
+    font-size: clamp(1.75rem, min(9cqi, 12svh), 3.75rem);
     line-height: 1.05;
   }
   .ouro-site :where(h2) {
-    font-size: 1.875rem;
+    font-size: clamp(1.5rem, 7.5cqi, 1.875rem);
     line-height: 1.15;
   }
   .ouro-site :where(* + h2) {
@@ -206,11 +207,6 @@
   @media (prefers-reduced-motion: no-preference) {
     .ouro-button:active {
       scale: var(--ouro-press-scale);
-    }
-  }
-  @media (min-width: 640px) and (min-height: 480px) {
-    .ouro-site :where(h1) {
-      font-size: 3.75rem;
     }
   }
   /* Ouro's focus ring for markup that is not an Ouro component: the ring colour, a 2px solid outline on keyboard focus, 2px outside the box (inside it with -inset, for a row or a cell that a scroller would clip). */
