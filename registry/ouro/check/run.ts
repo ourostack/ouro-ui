@@ -33,6 +33,7 @@ import { findHardCornerIssues } from "./rounded-check.ts";
 import { waitForChange, watchLoop } from "./watch.ts";
 import { findInteractionIssues } from "./interaction-check.ts";
 import { findDeadZones, markReveals, movedSince, revealLayout } from "./reach-check.ts";
+import { findEyeIssues, findIconIssues, toggleMoved, togglePlace } from "./eye-check.ts";
 import { findFirstRunIssues, type FirstRunOptions } from "./first-run-check.ts";
 import { quietPipes, runCli, defineCli, defineCommand, parse, toArgv, type Cli, type CommandDef, type FlagSpec, type Input, BASE_EXIT_CODES, defineExitCodes, FINDINGS_EXIT_CODE, DEFAULT_OUTCOME_EXITS, outcome, type Outcome, AxError, commandLine, didYouMean, isAxError } from "./run.kit.mts";
 import { findWrapIssues, readHeroArt, type HeroArt } from "./wrap-check.ts";
@@ -385,6 +386,12 @@ const LABELS: Record<string, string> = {
   "linked-card-dead-zone": "card link dead zone",
   "reveal-reflow": "reveal moves the page",
   "blank-pane": "blank screen",
+  "covered-control": "control under a bar",
+  "blank-row": "blank row",
+  "heading-like-item": "heading that looks like a link",
+  "heavy-image": "oversized picture file",
+  "bad-icon": "broken or badly drawn icon",
+  "moves-under-press": "moves when pressed",
   "dismissable-step": "dismissable required step",
   "empty-modal": "empty modal",
   "signed-out-empty": "empty while signed out",
@@ -480,6 +487,12 @@ const HINTS: Record<string, string> = {
   "near-miss": "make them touch, or leave at least the minimum gap (--ouro-gap-min, 0.5rem; in Tailwind, gap-ouro-2) between them and between a surface and the edge it sits in",
   "linked-card-dead-zone": "use Ouro's Card, Item or Table, which open from a click anywhere on them; or keep the card's parts unpositioned so the link's layer covers the whole card; or open the link from any click on the card's root and mark the root data-follows-link",
   "reveal-reflow": "lay the revealed part over the card (absolute, or Card's revealDescription=\"rise\") or keep its room at rest, so revealing it changes no box",
+  "covered-control": "leave the bar's height clear at that end of the page: padding on the page, or scroll-padding with PageShell's own header and footer",
+  "blank-row": "render the row's content, a Skeleton while it loads, or its error; a row with nothing to say leaves the list",
+  "heading-like-item": "draw a group's heading as SidebarLayout does: smaller, muted and heavier than its links",
+  "heavy-image": "publish sizes of the picture and let the browser choose with srcset and sizes",
+  "bad-icon": "publish a square file for each icon the page links; a home-screen icon is opaque to its corners, with a margin round its art",
+  "moves-under-press": "keep room for what the press adds (a count, a message) before it is pressed, or add it below the control",
   "blank-pane": "show what is coming while it comes: a named progress state (Spinner or Progress with a label, or words such as \"Getting your messages…\"), or the way to get it",
   "dismissable-step": "put a required step on the page (AuthLayout), not in a Dialog or Sheet; or draw the way forward behind it (its progress, or Sign in) before it can be put away",
   "empty-modal": "put the content in the dialog (what it opens for), or show a Spinner or Skeleton with a name while it loads; if there is nothing to show, don't open it, or say why in words that explain, with a way forward",
@@ -1384,12 +1397,14 @@ async function check(options: CheckOptions): Promise<CheckResult> {
           }
           /* node:coverage enable */
         } else {
+          const place = await page.evaluate(togglePlace, ref);
           const longestFrameMs = await measureMotion(async () => {
             await page.evaluate(resetMotion);
             await page.mouse.click(point.x, point.y);
             await page.waitForTimeout(400);
             return (await page.evaluate(readMotion)).longestFrameMs;
           });
+          faults.push(...toggleMoved(place, await page.evaluate(togglePlace, ref)), ...(await page.evaluate(findOffPivot)));
           if (longestFrameMs > TRANSITION_LIMITS.frameMs && longestFrameMs <= budgets.inp) faults.push({ rule: "dropped-frames", element: "the page", detail: `its longest frame took ${longestFrameMs} ms after the press (keep to ${TRANSITION_LIMITS.frameMs} ms; a press slower than the ${budgets.inp} ms input budget is the inp rule's)`, value: longestFrameMs, budget: TRANSITION_LIMITS.frameMs, unit: "ms" });
         }
         for (const fault of faults) {
@@ -1633,9 +1648,9 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       if (!ready) issues.push({ ref: "", rule: "not-ready", element: "the page", detail: `no ready signal in ${readyTimeout / 1000} s (ouro:ready, data-app-ready or a drawn h1)` });
       elements = await page.evaluate(`document.querySelectorAll("*").length`);
       // The rules that run at every page, size and theme below: overlap, size, image-fades, design, text, layout,
-      // theme, interaction, decision, wrap, panel, first-run, dead-zones, dark-art, image corners, hidden-animation, off-pivot
-      // and corner checks (19), plus the ones that run only sometimes.
-      rulesRun = 19 + (config.corners === "rounded" ? 1 : 0) + (measured ? 1 : 0) + (axe && axeAt.has(`${width}x${height}`) ? 1 : 0) + (inpAt === `${width}x${height} ${theme}` ? 2 : 0);
+      // theme, interaction, decision, wrap, panel, first-run, dead-zones, dark-art, image corners, hidden-animation, off-pivot,
+      // eye and corner checks (20), plus the ones that run only sometimes.
+      rulesRun = 20 + (config.corners === "rounded" ? 1 : 0) + (measured ? 1 : 0) + (axe && axeAt.has(`${width}x${height}`) ? 1 : 0) + (inpAt === `${width}x${height} ${theme}` ? 3 : 0);
       issues.push(...await page.evaluate(findHiddenAnimations), ...await page.evaluate(findOffPivot));
       // The loading measures first, before any rule scrolls: a script's scroll doesn't end largest-contentful-paint as a
       // person's does, so a picture far down that a later rule scrolls to would otherwise read as the first content.
@@ -1767,7 +1782,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       // all of them, and fixing one never brings an unrecorded one into view.
       if (inpAt === `${width}x${height} ${theme}`) shown.push(...(await page.evaluate(findOffThemeIssues, { maxIssues: 100000 })));
       // fragment-focus reads the page's stylesheets and scripts, the same at every size and theme: at one, inp's.
-      if (inpAt === `${width}x${height} ${theme}`) issues.push(...(await page.evaluate(findFragmentFocusIssues)));
+      if (inpAt === `${width}x${height} ${theme}`) issues.push(...(await page.evaluate(findFragmentFocusIssues)), ...(await page.evaluate(findIconIssues)));
       shown.push(...(await page.evaluate(findInteractionIssues)));
       shown.push(...(await page.evaluate(findDecisionIssues, decisionsFor(config, target.page, width))));
       shown.push(...(await page.evaluate(findWrapIssues, {})));
@@ -1781,6 +1796,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
         shown.push(issue);
       }
       shown.push(...(await page.evaluate(findFirstRunIssues, config.firstRun ?? {})));
+      shown.push(...(await page.evaluate(findEyeIssues, {})));
       // Last, as it scrolls the window to each linked card to hit-test it, and puts the scroll back.
       shown.push(...(await page.evaluate(findDeadZones)));
       const shownRefs = [...new Set(shown.map((issue) => issue.ref))];
