@@ -1631,6 +1631,12 @@ describe("readCorners", () => {
     // A frame curved less than 3 px shows no page at its tip: the tip is the media's own pixel, so the fill behind stands in.
     const square = shot((x, y) => (outside(x, y, 2) ? WHITE : outside(x, y, 16) ? BLACK : LIGHT));
     expect(await readCorners([{ ...reading(square), radius: 2 }])).toMatchObject([{ rule: "baked-corner" }]);
+    // A corner that holds one colour for three samples is a flat fill, even when another colour comes after it.
+    const streak = shot((x, y) => {
+      const [i, j] = [Math.min(x, 199 - x), Math.min(y, 149 - y)];
+      return i === j && i >= 5 && i <= 7 ? RED : i === j && i === 8 ? BLUE : LIGHT;
+    });
+    expect(await readCorners([reading(streak)])).toMatchObject([{ rule: "baked-corner" }]);
   });
 
   it("passes plain corners, one corner, corners the screen doesn't show, corners of different colours, and edges that disagree", async () => {
@@ -1644,7 +1650,9 @@ describe("readCorners", () => {
 
   it("passes a single odd pixel on the diagonal that the next sample leaves", async () => {
     const speck = shot((x, y) => (x === 5 && y === 5 ? RED : LIGHT));
-    expect(await readCorners([reading(speck, ["top left"])])).toEqual([]);
+    // An odd pixel whose neighbour on the diagonal is another colour again: a colour that wanders, not a flat fill.
+    const wander = shot((x, y) => (x === 5 && y === 5 ? RED : x === 6 && y === 6 ? BLUE : LIGHT));
+    expect(await readCorners([reading(speck, ["top left"]), reading(wander, ["top left"])])).toEqual([]);
   });
 
   it("passes a picture whose own glow lies near its corners", async () => {
@@ -1663,6 +1671,8 @@ describe("readCorners", () => {
       return line >= 0 && (line < 7 || line >= 14) && !(x > 112 && y > 112) ? BLACK : WHITE;
     }, 224, 224);
     expect(await readCorners([{ ...reading(code), radius: 40, behind: BLUE }])).toEqual([]);
+    // In a frame that draws a red outline of its own, the white margin is still the code's, not the frame's.
+    expect(await readCorners([{ ...reading(code, ALL, [RED]), radius: 40, behind: BLUE }])).toEqual([]);
   });
 
   it("passes a corner that shows the page as drawn at its tip, or a colour the frame draws itself, such as its outline or border", async () => {
