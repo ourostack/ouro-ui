@@ -53,7 +53,8 @@ jobs:
             preset: vega
     name: install (${{ matrix.ref }}, ${{ matrix.variant }}${{ matrix.preset && format(', {0}', matrix.preset) || '' }})
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ matrix.ref }}
           persist-credentials: false
@@ -75,15 +76,76 @@ jobs:
           cache: pnpm
       - if: steps.has.outputs.variant == 'true'
         run: pnpm i --frozen-lockfile
-      - if: steps.has.outputs.variant == 'true'
+      - id: fixture
+        if: steps.has.outputs.variant == 'true'
         env:
           OURO_PRESET: ${{ matrix.preset || 'nova' }}
         run: scripts/install-test.sh ${{ matrix.variant }} "$RUNNER_TEMP/app" "$(git rev-parse HEAD)"
+      # The tag's own install script may predate this diagnostic. Read the failed npm app, not the checkout's pnpm install.
+      - name: Record failed app dependencies
+        if: failure() && steps.fixture.outcome == 'failure' && (matrix.variant == 'shadcn' || matrix.variant == 'ouro')
+        env:
+          APP_COMMIT: ${{ steps.checkout.outputs.commit }}
+          CELL: ${{ matrix.ref == 'main' && 'main' || 'tag' }}-${{ matrix.variant }}-${{ matrix.preset || 'nova' }}
+        run: &app-evidence |
+          node --input-type=module <<'NODE'
+          import { createHash } from "node:crypto";
+          import { lstatSync, readFileSync, realpathSync } from "node:fs";
+          import { join } from "node:path";
+
+          const { CELL: cell, APP_COMMIT: commit, RUNNER_TEMP } = process.env;
+          const evidence = { event: "install-dependencies", status: "incomplete" };
+          let reason = "cell";
+          try {
+            if (!["main-shadcn-vega", "tag-shadcn-vega", "main-ouro-nova", "tag-ouro-nova", "install-latest"].includes(cell)) throw new Error();
+            evidence.cell = cell;
+            reason = "commit";
+            if (!/^[0-9a-f]{40}$/.test(commit)) throw new Error();
+            evidence.commit = commit;
+            reason = "lock";
+            const app = join(realpathSync(RUNNER_TEMP), cell === "install-latest" ? "latest" : "app");
+            const read = (path) => {
+              const file = join(app, path);
+              const stat = lstatSync(file);
+              if (!stat.isFile() || stat.nlink !== 1 || realpathSync(file) !== file) throw new Error();
+              return readFileSync(file);
+            };
+            const lock = read("package-lock.json");
+            const { packages, lockfileVersion } = JSON.parse(lock);
+            if (![2, 3].includes(lockfileVersion) || !packages || typeof packages !== "object" || Array.isArray(packages)) throw new Error();
+            evidence.lockSha256 = createHash("sha256").update(lock).digest("hex");
+            const versions = {};
+            // Only bounded numeric releases can reach the log, even when the lock and manifest agree.
+            const release = /^(?:0|[1-9]\d{0,7})(?:\.(?:0|[1-9]\d{0,7})){2}$/;
+            for (const name of ["@base-ui/react", "@base-ui/utils", "react", "react-dom", "vite", "vitest", "playwright"]) {
+              reason = name;
+              // Resolve utils from its importer. A partial nested install must not fall through to a hoisted copy.
+              const roots = name === "@base-ui/utils" ? ["node_modules/@base-ui/react", "node_modules/@base-ui", ""] : [""];
+              const path = roots.map((root) => join(root, "node_modules", name))
+                .find((dir) => Object.hasOwn(packages, dir) || lstatSync(join(app, dir), { throwIfNoEntry: false }));
+              if (!path) throw new Error();
+              const manifest = JSON.parse(read(`${path}/package.json`));
+              const version = manifest.version;
+              const entry = packages[path];
+              if (manifest.name !== name || typeof version !== "string" || !release.test(version)) throw new Error();
+              if (entry?.version !== version || entry.link || (entry.name !== undefined && entry.name !== name)) throw new Error();
+              versions[name] = version;
+            }
+            evidence.versions = versions;
+            evidence.status = "complete";
+          } catch {
+            // The log is public. Neither a parse error nor a path from the app belongs in it.
+            evidence.reason = reason;
+            process.exitCode = 1;
+          }
+          console.log(JSON.stringify(evidence));
+          NODE
   install-latest:
     # shadcn@latest, unpinned: ci.yml no longer runs it on main, so an upstream CLI change shows here.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
           persist-credentials: false
@@ -93,9 +155,16 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm i --frozen-lockfile
-      - env:
+      - id: fixture
+        env:
           SHADCN_VERSION: latest
         run: scripts/install-test.sh shadcn "$RUNNER_TEMP/latest" "$(git rev-parse HEAD)"
+      - name: Record failed app dependencies
+        if: failure() && steps.fixture.outcome == 'failure'
+        env:
+          APP_COMMIT: ${{ steps.checkout.outputs.commit }}
+          CELL: install-latest
+        run: *app-evidence
   report:
     # One issue for any failure, opened or commented on (scripts/scheduled-failure.sh).
     needs: [refs, latest, install, install-latest]
