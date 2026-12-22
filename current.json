@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-22T19:28:45.269Z",
+  "generatedAt": "2026-12-22T19:55:40.497Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -33,20 +33,17 @@
   "repos": [
     {
       "repo": "arimendelow/drift-remote-privacy",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.1308",
+          "current": "v1.3.1311",
           "latest": "v1.3.1311",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 3,
-        "url": "https://github.com/arimendelow/drift-remote-privacy/pull/3"
-      }
+      "pr": null
     },
     {
       "repo": "arimendelow/mendelow.me",
@@ -393,20 +390,17 @@
     },
     {
       "repo": "ourostack/ourostack.github.io",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.1308",
+          "current": "v1.3.1311",
           "latest": "v1.3.1311",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 2,
-        "url": "https://github.com/ourostack/ourostack.github.io/pull/2"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/poopalz",
