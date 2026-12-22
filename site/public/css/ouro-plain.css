@@ -127,8 +127,8 @@
   margin-top: 0.5rem;
 }
 
-.ouro-site :where(dt) {
-  font-weight: 600;
+.ouro-site :where(dt, b, strong) {
+  font-weight: var(--ouro-heading-weight, 600);
 }
 
 .ouro-site :where(dd) {
@@ -210,7 +210,7 @@
   background-color: var(--primary);
   color: var(--primary-foreground);
   font: inherit;
-  font-weight: 600;
+  font-weight: 500;
   line-height: 1.25;
   text-decoration: none;
   cursor: pointer;
@@ -331,7 +331,7 @@
 }
 
 .ouro-nav-link:is([aria-current]):not([aria-current="false"]) {
-  font-weight: 600;
+  font-weight: var(--ouro-heading-weight, 600);
   color: var(--foreground);
   text-decoration-line: underline;
   text-decoration-color: var(--primary);

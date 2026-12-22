@@ -8,7 +8,7 @@ A site of plain pages starts from [Plain HTML](#plain-html). An app starts from 
 
 ### Plain HTML
 
-A site of pages, with no build step, starts from Ouro UI's own page:
+A site of pages written in HTML starts from Ouro UI's own page:
 
 ```sh
 curl -fsSL https://ui.ouroboros.bot/start.sh | bash -s -- my-site
@@ -120,6 +120,28 @@ const fragmentFocus = {
 ```
 
 In Next.js, in the root layout: `<body><script dangerouslySetInnerHTML={{ __html: fragmentFocusScript() }} />{children}</body>`.
+
+### Check each pull request
+
+Add this workflow once, as `.github/workflows/ouro-check.yml`, after your own install and build steps, so a page with a missing margin or cut-off words is found before it merges. The action fetches Ouro check itself, so the app needs no copy of it.[^check-action]
+
+```yaml
+name: Ouro check
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: npm ci && npm run build
+      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.1300
+        with:
+          targets: dist
+```
+
+An app that is served rather than built to a folder, such as Next.js, starts in the step before and gives its addresses as `targets`: `http://localhost:3000/ http://localhost:3000/settings`. Agents run the same check on the pages they touch before they open the pull request: `curl -fsSL https://ui.ouroboros.bot/check.sh | bash -s -- dist`. [The screen check](guardrails.md#the-screen-check) says what it finds.
 
 ### Markup that is not an Ouro component
 
@@ -266,3 +288,4 @@ build: {
 [^fragment-focus-rule]: test:test/check-in-page.test.ts::findFragmentFocusIssues > finds a page with a stylesheet and no fragmentFocusScript, marked on the page verify:testExists(test/check-in-page.test.ts::findFragmentFocusIssues > finds a page with a stylesheet and no fragmentFocusScript, marked on the page)
 [^plain-start]: test:scripts/site-start.test.mjs::start.sh writes the starting pages, the stylesheets, the check's workflow and a record Ouro Current reads verify:testExists(scripts/site-start.test.mjs::start.sh writes the starting pages, the stylesheets, the check's workflow and a record Ouro Current reads)
 [^plain-start-check]: test:scripts/check/check-pages.test.mts::Ouro check > finds nothing on the pages a new site starts from, on a phone upright and on its side, a tablet and a laptop verify:testExists(scripts/check/check-pages.test.mts::Ouro check > finds nothing on the pages a new site starts from, on a phone upright and on its side, a tablet and a laptop)
+[^check-action]: .github/actions/check/action.yml verify:testExists(scripts/workflows.test.mjs::the check action runs the caller's own copy of Ouro check, and without one the release check.sh fetches)

@@ -52,7 +52,7 @@ h2 {
 Start a new site with [the plain HTML start](installing.md#plain-html), which has all of this in place. To move a site onto it, link `ouro-base.css`, `ouro-theme.css` and `ouro-plain.css`, then use these classes from `ouro-plain.css`, and write no layout of your own:[^site]
 
 - `ouro-site` on `<body>`: the theme's colours and fonts, the sizes and spacing of headings, text and links, and a footer that stays at the bottom of a short page.
-- `ouro-page` on each part of the page: the column and its side margins. A page that sets `padding: 3rem 0` on the same element still keeps its margins.[^page]
+- `ouro-page` on the header, the main content and the footer: the column and its side margins. A page that sets `padding: 3rem 0` on the same element still keeps its margins.[^page]
 - `ouro-site-head` and `ouro-site-foot`: the header, with the site's name and its links, and the footer.
 - `ouro-lede`: the sentence under the title. `ouro-button`: a link or button that is the page's main action.
 
@@ -64,6 +64,8 @@ Give the site its brand by setting the theme's tokens in one `:root` rule after 
   --foreground: #2c1a0d;
   --primary: #71421d;
   --border: #e6d8c5;
+  --font-heading: "Figtree", system-ui, sans-serif;
+  --ouro-heading-weight: 800;
   --ouro-page-column: 68rem;
 }
 ```
@@ -77,7 +79,7 @@ They live in [`site/public/css/`](../../site/public/css/):
 | `ouro-base.css`       | The radius scale, the success and warning colors, motion durations and easings, the overlay layer and the `ouro-*` keyframes.[^base]        |
 | `ouro-theme.css`      | Ouro HX's default theme: shadcn/ui's color tokens in light and dark.[^tokens]                                                               |
 | `ouro-plain.css`       | Ouro HX's states as classes for markup that is not an Ouro component: the page's column and margins, the focus ring, rows, disclosures, a skip link, a plain site's page, links, toggles, segmented choices and options. Load it after `ouro-base.css` only if the page has such markup.[^plain] |
-| `ouro-fragment-focus.js` | [fragmentFocusScript](../fragmentFocusScript.md) as a file, for a page whose security policy allows no inline script. Load it first in `<body>`, with no `defer`.[^focus-file] |
+| `ouro-fragment-focus.js` | [fragmentFocusScript](../fragmentFocusScript.md) as a file, for a page whose security policy refuses inline scripts. Load it first in `<body>`, with no `defer`.[^focus-file] |
 | `themes/<preset>.css` | One of the site's theme presets, with its fonts: `pearl`, `abyss`, `brass`, `chart`, `coral` or `cookbook`.[^fonts] |
 
 `ouro-base.css` leaves out the `press` and `rounded-full` utilities, which need Tailwind; its header names what it leaves out.[^base] A preset's fonts load from `../../fonts/`, so keep `css/` and `fonts/` side by side when you copy them.[^fonts]

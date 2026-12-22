@@ -5,6 +5,7 @@
 //   node scripts/live-sites.mjs plan                        the workflow's matrix, one entry per share of a site's pages
 //   node scripts/live-sites.mjs config <site> <file>        the site's own ouro-check.json, its waivers moved onto its paths
 //   node scripts/live-sites.mjs report <plan file> <folder> <run url>   each site's issue, from the shares' reports in the folder
+/* global AbortSignal, fetch, URL */
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

@@ -151,10 +151,6 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases": {
-    "status": 200,
-    "checked": "2026-12-14"
-  },
   "https://docs.github.com/en/rest/checks/runs": {
     "status": 200,
     "checked": "2026-12-14"

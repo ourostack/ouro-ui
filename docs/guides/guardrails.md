@@ -522,7 +522,7 @@ jobs:
           merge: "true"
 ```
 
-A site with no Node project needs no copy of the check. With no `scripts/ouro/check/check.ts` there, the action runs the release `.github/ouro-hx-installed.json` names, which Ouro Current moves, or else the newest.[^check-anywhere] The same check runs from any folder with one command, on a built folder or an address:[^check-anywhere]
+A site with no Node project needs no copy of the check.[^check-anywhere] With no `scripts/ouro/check/check.ts` there, the action runs the release `.github/ouro-hx-installed.json` names, which Ouro Current moves, or else the newest.[^check-anywhere] The same check runs from any folder with one command, on a built folder or an address:[^check-anywhere]
 
 ```sh
 curl -fsSL https://ui.ouroboros.bot/check.sh | bash -s -- public

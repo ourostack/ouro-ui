@@ -108,8 +108,9 @@
   .ouro-site :where(li + li) {
     margin-top: 0.5rem;
   }
-  .ouro-site :where(dt) {
-    font-weight: 600;
+  /* What stands out takes the headings' weight, so a page has three weights whatever the brand's is. */
+  .ouro-site :where(dt, b, strong) {
+    font-weight: var(--ouro-heading-weight, 600);
   }
   .ouro-site :where(dd) {
     margin: 0 0 1rem;
@@ -183,7 +184,7 @@
     background-color: var(--primary);
     color: var(--primary-foreground);
     font: inherit;
-    font-weight: 600;
+    font-weight: 500;
     line-height: 1.25;
     text-decoration: none;
     cursor: pointer;
@@ -293,7 +294,7 @@
     opacity: 0.7;
   }
   .ouro-nav-link:is([aria-current]):not([aria-current="false"]) {
-    font-weight: 600;
+    font-weight: var(--ouro-heading-weight, 600);
     color: var(--foreground);
     text-decoration-line: underline;
     text-decoration-color: var(--primary);
