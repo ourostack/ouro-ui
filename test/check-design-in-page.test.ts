@@ -1631,6 +1631,12 @@ describe("readCorners", () => {
     // A frame curved less than 3 px shows no page at its tip: the tip is the media's own pixel, so the fill behind stands in.
     const square = shot((x, y) => (outside(x, y, 2) ? WHITE : outside(x, y, 16) ? BLACK : LIGHT));
     expect(await readCorners([{ ...reading(square), radius: 2 }])).toMatchObject([{ rule: "baked-corner" }]);
+    // A corner that holds one colour for three samples is a flat fill, even when another colour comes after it.
+    const streak = shot((x, y) => {
+      const [i, j] = [Math.min(x, 199 - x), Math.min(y, 149 - y)];
+      return i === j && i >= 5 && i <= 7 ? RED : i === j && i === 8 ? BLUE : LIGHT;
+    });
+    expect(await readCorners([reading(streak)])).toMatchObject([{ rule: "baked-corner" }]);
   });
 
   it("passes plain corners, one corner, corners the screen doesn't show, corners of different colours, and edges that disagree", async () => {
@@ -1644,7 +1650,9 @@ describe("readCorners", () => {
 
   it("passes a single odd pixel on the diagonal that the next sample leaves", async () => {
     const speck = shot((x, y) => (x === 5 && y === 5 ? RED : LIGHT));
-    expect(await readCorners([reading(speck, ["top left"])])).toEqual([]);
+    // An odd pixel whose neighbour on the diagonal is another colour again: a colour that wanders, not a flat fill.
+    const wander = shot((x, y) => (x === 5 && y === 5 ? RED : x === 6 && y === 6 ? BLUE : LIGHT));
+    expect(await readCorners([reading(speck, ["top left"]), reading(wander, ["top left"])])).toEqual([]);
   });
 
   it("passes a picture whose own glow lies near its corners", async () => {
@@ -1652,6 +1660,19 @@ describe("readCorners", () => {
     const shotUrl = new URL("./fixtures/glowing-scene-corner.png", import.meta.url).href;
     const scene: CornerReading = { ref: "c1", element: "scenes/built-for-one.avif", shot: shotUrl, radius: 30.6, behind: [5, 16, 36], own: [], corners: ["top left", "top right"] };
     expect(await readCorners([scene])).toEqual([]);
+  });
+
+  it("passes a picture whose dark shapes sit in from its corners, inside its own margin, such as a QR code", async () => {
+    // Poopalz's code as drawn, 224px wide in a 40px curve: 27px of white, then a dark square 47px wide with a 7px line.
+    const code = shot((x, y) => {
+      if (outside(x, y, 40, ALL, 224, 224)) return BLUE;
+      const [dx, dy] = [Math.min(x, 223 - x) - 27, Math.min(y, 223 - y) - 27];
+      const line = Math.min(dx, dy, 46 - dx, 46 - dy);
+      return line >= 0 && (line < 7 || line >= 14) && !(x > 112 && y > 112) ? BLACK : WHITE;
+    }, 224, 224);
+    expect(await readCorners([{ ...reading(code), radius: 40, behind: BLUE }])).toEqual([]);
+    // In a frame that draws a red outline of its own, the white margin is still the code's, not the frame's.
+    expect(await readCorners([{ ...reading(code, ALL, [RED]), radius: 40, behind: BLUE }])).toEqual([]);
   });
 
   it("passes a corner that shows the page as drawn at its tip, or a colour the frame draws itself, such as its outline or border", async () => {

@@ -21,6 +21,7 @@ export const ALIKE = 8;
 /** An address no site has, so the page a person sees at a wrong address is checked too. */
 export const MISSING = "ouro-check-no-such-page";
 const LIMIT = 80;
+const REFRESH = /<meta\s+http-equiv="refresh"\s+content="[^"]*?url=([^"]+)"/i;
 
 export const readSites = () => JSON.parse(readFileSync(new URL("../.github/live-sites.json", import.meta.url), "utf8")).sites;
 
@@ -72,8 +73,8 @@ export async function findPages(site, { get, others = readSites() }) {
   while (queue.length > 0) {
     const page = queue.shift();
     const answer = await get(page);
-    // A page that sends a person on (a sign-in, an old address) is checked where it lands, if that is on the site.
-    const landed = answer && pageOf(answer.url, page, site);
+    // A page that sends a person on (a sign-in, an old address, a refresh) is checked where it lands, if that is on the site.
+    const landed = answer && pageOf(REFRESH.exec(answer.html)?.[1] ?? answer.url, answer.url, site);
     if (answer && landed?.replace(/\/$/, "") !== page.replace(/\/$/, "")) {
       elsewhere.add(page);
       if (landed) add(landed, page);

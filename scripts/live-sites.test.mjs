@@ -25,15 +25,17 @@ test("every live site is listed once, over https, with the repository its fixes 
 
 test("a site's pages are its start, its entry's, its sitemap's and those its pages link to, each once, and a wrong address", async () => {
   const get = web({
-    "https://a.example/": links("/one", "two/", "/one#part", "/one/", "https://other.example/", "mailto:x", "/file.pdf", "http://[", "/in", "/out"),
+    "https://a.example/": links("/one", "two/", "/one#part", "/one/", "https://other.example/", "mailto:x", "/file.pdf", "http://[", "/in", "/out", "/old/", "/gone/"),
     "https://a.example/sitemap.xml": "<url><loc>https://a.example/mapped</loc></url>",
     "https://a.example/one": links("/deep.html"),
     "https://a.example/in": { to: "https://a.example/login" },
     "https://a.example/out": { to: "https://other.example/" },
+    "https://a.example/old/": '<meta http-equiv="refresh" content="0; url=../new">',
+    "https://a.example/gone/": '<meta http-equiv="refresh" content="0; url=https://other.example/">',
     "https://a.example/two/": { to: "https://a.example/two" },
   });
   assert.deepEqual(await findPages({ ...SITE, pages: ["/hidden"] }, { get, others: [SITE] }), [
-    "https://a.example/", "https://a.example/hidden", "https://a.example/mapped", "https://a.example/one", "https://a.example/two/", "https://a.example/deep.html", "https://a.example/login",
+    "https://a.example/", "https://a.example/hidden", "https://a.example/mapped", "https://a.example/one", "https://a.example/two/", "https://a.example/deep.html", "https://a.example/login", "https://a.example/new",
     `https://a.example/${MISSING}`,
   ]);
 });
