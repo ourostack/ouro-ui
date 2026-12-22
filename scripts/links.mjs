@@ -83,6 +83,9 @@ export function publishedPaths(root = repo) {
   const catalog = JSON.parse(readFileSync(join(root, "site/src/docs/catalog.json"), "utf8"));
   const pages = existsSync(join(root, "site/src/docs/pages.json")) ? JSON.parse(readFileSync(join(root, "site/src/docs/pages.json"), "utf8")) : [];
   const out = new Set(fixedPages);
+  // What the site serves as it is, such as start.sh and check.sh.
+  const served = join(root, "site/public");
+  if (existsSync(served)) for (const entry of readdirSync(served, { withFileTypes: true })) if (entry.isFile()) out.add(entry.name);
   // The Apple and platform pages and the voyage's own (/adoption/, /current/), from the lists the site routes and prerenders them by.
   const paths = join(root, "site/src/paths.ts");
   const source = existsSync(paths) ? readFileSync(paths, "utf8") : "";
