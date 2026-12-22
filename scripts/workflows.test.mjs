@@ -5793,13 +5793,25 @@ test("fresh-main starts with the run, waits on nothing but the plan, and runs on
   assert.match(block, /^ {4}if: \$\{\{ !cancelled\(\) && github\.event_name == 'pull_request' \}\}$/m);
 });
 
-test("the factory check runs the Ouro check of the release factory has installed, never main's", () => {
-  const workflow = readFileSync(join(dir, "factory-ouro-check.yml"), "utf8");
-  const check = workflow.split("\n  report:\n")[0];
-  assert.match(check, /gh api "repos\/ourostack\/factory\/contents\/\.github\/ouro-hx-installed\.json\?ref=main" --jq \.content \| base64 -d \| jq -r \.tag/);
-  assert.match(check, /\[\[ "\$tag" =~ \^v\[0-9\]\+\\\.\[0-9\]\+\\\.\[0-9\]\+\$ \]\]/);
-  assert.match(check, /^ {10}ref: \$\{\{ steps\.installed\.outputs\.tag \}\}$/m);
-  assert.doesNotMatch(check, /^ {10}ref: main$/m);
+test("Live sites checks the listed sites daily, reads their own waivers, and only its report may write issues", () => {
+  const text = readFileSync(join(dir, "live-sites.yml"), "utf8");
+  assert.match(text, /^on:\n {2}schedule:\n {4}- cron: "\d+ \d+ \* \* \*"\n {2}workflow_dispatch:\n\npermissions: \{\}$/m);
+  const [, check, report] = text.split(/^ {2}(?:check|report):$/m);
+  assert.match(check, /live-sites\.mjs config "\$SITE" "\$RUNNER_TEMP\/ouro-check\.json"/);
+  // A finding is the issue's to tell, so it never fails the run.
+  assert.match(check, /uses: \.\/\.github\/actions\/check\n {8}continue-on-error: true/);
+  assert.match(report, /^ {6}issues: write$/m);
+  assert.equal(text.match(/issues: write/g).length, 1);
+  // The report finds each share's findings by the artifact name the check gave it.
+  assert.match(check, /artifact: live-\$\{\{ matrix\.id \}\}/);
+  assert.match(report, /pattern: report-live-\*/);
+});
+
+test("the check action runs the caller's own copy of Ouro check, and without one the release check.sh fetches", () => {
+  const check = readFileSync(join(actionsDir, "check", "action.yml"), "utf8");
+  assert.match(check, /if \[ ! -f "\$SCRIPT" \]; then\n {10}SCRIPT=\$\(bash "\$GITHUB_ACTION_PATH\/\.\.\/\.\.\/\.\.\/site\/public\/check\.sh" --path\)/);
+  assert.ok(existsSync(join(actionsDir, "check", "../../../site/public/check.sh")));
+  assert.match(check, /SCRIPT: \$\{\{ steps\.script\.outputs\.path \}\}/);
 });
 
 test("the nightly run calls the lane once more after it, strict, and opens or comments on one issue when that fails (#2085)", () => {

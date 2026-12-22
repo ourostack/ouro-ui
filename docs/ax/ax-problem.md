@@ -38,6 +38,7 @@ interface AxErrorShape {
   exit: number;
   thing: string;
   problem: string;
+  blocked?: { by: string; why: string };
   fix: string | null;
   preciseFailure?: string;
 }
@@ -72,15 +73,15 @@ function errorJson(shape: AxErrorShape): { error: AxErrorBody; }
 The one stderr line: `<tool>: <thing>: <problem>. Fix: <fix>.` Line breaks in any part become spaces. A thing that is the tool itself (a one-command CLI names its only command after the tool) is not said twice.
 
 ```ts
-function errorLine(tool: string, shape: Pick<AxErrorShape, "fix" | "thing" | "problem">): string
+function errorLine(tool: string, shape: Pick<AxErrorShape, "fix" | "thing" | "problem" | "blocked">): string
 ```
 
 ### `errorMessage`
 
-`<thing>: <problem>. Fix: <fix>.`, without the tool's prefix (a CLI adds its own).
+`<thing>: <problem>. Fix: <fix>.`, without the tool's prefix (a CLI adds its own). A call something else refused says so before the fix: `<thing>: <problem>. Blocked by <by>: <why>. Fix: <fix>.`
 
 ```ts
-function errorMessage(shape: Pick<AxErrorShape, "fix" | "thing" | "problem">): string
+function errorMessage(shape: Pick<AxErrorShape, "fix" | "thing" | "problem" | "blocked">): string
 ```
 
 ### `isAxError`

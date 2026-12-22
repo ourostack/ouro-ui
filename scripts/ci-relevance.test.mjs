@@ -140,6 +140,14 @@ function namedPaths(file, text) {
 const namedButUnread = {
   check: {
     "scripts/check/check-command.test.mts docs/**": "a page glob the test parses, not a file",
+    "scripts/check/check-repository.test.mts docs/mcp.md": "a file of the repository the test makes up in memory or in its own scratch folder",
+    "scripts/check/check-repository.test.mts docs/walks": "a file of the repository the test makes up in memory or in its own scratch folder",
+    "scripts/check/check-repository.test.mts docs/walks/home.png": "a file of the repository the test makes up in memory or in its own scratch folder",
+    "scripts/check/check-repository.test.mts site/index.html": "a file of the repository the test makes up in memory or in its own scratch folder",
+    "scripts/check/check-repository.test.mts src/cli.test.ts": "a file of the repository the test makes up in memory or in its own scratch folder",
+    "scripts/check/check-repository.test.mts src/mcp.test.ts": "a file of the repository the test makes up in memory or in its own scratch folder",
+    "scripts/check/check-repository.test.mts test/fixture/ouro-check.json": "a file of the repository the test makes up in memory or in its own scratch folder",
+    "scripts/check/check-repository.test.mts test/fixture/package.json": "a file of the repository the test makes up in memory or in its own scratch folder",
     "scripts/check/check-rules.test.mts docs/**": "a page glob the test parses, not a file",
     "scripts/check/check-rules.test.mts docs/Old/index.html": "a page the test writes into its own scratch site",
     "scripts/check/check-rules.test.mts docs/a.css": "a file the test writes into its own scratch site",
