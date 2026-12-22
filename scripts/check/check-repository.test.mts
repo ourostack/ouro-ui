@@ -151,6 +151,11 @@ describe("Ouro check's repository rules", () => {
     assert.equal(LABELS["no-walk"], "no walked evidence");
     assert.match(HINTS["no-duo-layout"]!, /OuroFoldReader.*duo-tour.*https:\/\/ui\.ouroboros\.bot\/apple\/start\/#iphone-duo/);
     assert.match(HINTS["no-walk"]!, /three seats.*three candidates.*"walks".*https:\/\/ui\.ouroboros\.bot\/docs\/guardrails\/#walked-evidence/);
+    // The entry the hint shows is one the rule accepts, so an agent that copies its shape passes.
+    const shown = JSON.parse(/An entry, [^{]*(\{.*\})\. Format:/.exec(HINTS["no-walk"]!)![1]!) as Walk;
+    const files = { "wrangler.toml": "", "ouro-check.json": config(shown), [shown.walked[0]!]: "" };
+    assert.deepEqual(rulesOf(files), []);
+    assert.deepEqual(rulesOf({ ...files, "ouro-check.json": "{}" }), ["no-walk site (wrangler.toml)"]);
   });
 
   // A repository on disk, with everything committed to its index.
