@@ -148,13 +148,14 @@ describe("ThemePicker", () => {
     expect(document.activeElement).toBe(looks[1]);
   });
 
-  it("rings the chosen look in the page's ink with a gap of page paper, flat, and nothing else", async () => {
+  it("rings the chosen look in the page's ink with a clear gap, flat, and nothing else", async () => {
     const el = await render(<ThemePicker presets={presets} defaultPreset="abyss" />);
     const ink = getComputedStyle(el.querySelector('[role="listbox"]')!).getPropertyValue("--ouro-tp-ink").trim();
     expect(ink).not.toBe("");
     const ring = getComputedStyle(option(el, "abyss").querySelector('[data-slot="theme-picker-ring"]')!);
     expect([ring.display, ring.borderTopWidth]).toEqual(["block", "2px"]);
-    expect(getComputedStyle(option(el, "abyss"), "::before").backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
+    // The gap shows the surface the picker sits on, a card or a popover too.
+    expect(getComputedStyle(option(el, "abyss"), "::before").content).toBe("none");
     expect(getComputedStyle(option(el, "pearl").querySelector('[data-slot="theme-picker-ring"]')!).display).toBe("none");
     expect(getComputedStyle(option(el, "abyss")).boxShadow).toBe("none");
   });
@@ -381,7 +382,7 @@ describe("ThemePicker", () => {
     const el = await render(<ThemePicker presets={presets} />);
     for (const name of ["pearl", "abyss"]) {
       expect(option(el, name).getAttribute("data-ouro-allow")).toBe("nested-frame");
-      expect(option(el, name).getAttribute("data-ouro-allow-why")).toBe("the chosen look's ring stands off its wordmark by a gap of page paper, marking the choice, not a second border");
+      expect(option(el, name).getAttribute("data-ouro-allow-why")).toBe("the chosen look's ring stands off its wordmark by a clear gap, marking the choice, not a second border");
     }
   });
 
