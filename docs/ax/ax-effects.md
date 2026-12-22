@@ -122,7 +122,7 @@ function privateResult(what: string): string
 
 ### `WHY_FLAG`
 
-The flag an "others" command takes: who asked, and what they said.
+The flag an "others" command takes to record its reason.
 
 ```ts
 const WHY_FLAG: "why"
@@ -131,5 +131,5 @@ const WHY_FLAG: "why"
 ### `WHY_PLACEHOLDER`
 
 ```ts
-const WHY_PLACEHOLDER: "<who asked you, and what they said>"
+const WHY_PLACEHOLDER: "<reason and requester, if any>"
 ```

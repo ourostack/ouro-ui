@@ -1767,6 +1767,12 @@ async function checkMcp(ctx: Context) {
 
 /** The effects an in-turn tool's card may declare. */
 const TOOL_EFFECTS = ["read", "write", "consequential", "person-only"];
+
+function approvalSource(value: unknown): URL | null {
+  if (typeof value !== "string" || !value.startsWith("https://") || /\s/.test(value)) return null;
+  const url = URL.parse(value);
+  return url && !url.username && !url.password && (url.pathname !== "/" || url.hash) ? url : null;
+}
 /** The outcome states that report something done or about to be: the others carry the error card's code. */
 const DONE_STATES = ["done", "queued", "planned"];
 
@@ -1821,6 +1827,10 @@ async function checkTools(ctx: Context) {
       if (effect === "consequential") {
         const confirm = typeof ax["confirm"] === "string" && ax["confirm"].trim() ? ax["confirm"] : null;
         rec.add("tools.consequential-confirms", tname, confirm ? "pass" : "fail", confirm ? clip(confirm, 120) : "no ax.confirm, the question the person is asked before it runs");
+      }
+      if (effect === "consequential" || Object.hasOwn(ax, "confirm")) {
+        const source = approvalSource(ax["approvalSource"]);
+        rec.add("tools.approval-source", tname, source ? "pass" : "fail", source ? clip(source.href, 120) : "link the policy requiring approval in ax.approvalSource, or remove the approval requirement");
       }
       const required = isRecord(schema) && Array.isArray(schema["required"]) ? schema["required"].map(String) : [];
       if (!required.length) continue;

@@ -24,7 +24,7 @@ if (argv.includes("--help") && cmd) {
 }
 if (!argv.includes("--why") && (cmd === "relay" || cmd === "post" || cmd === "loud")) {
   if (cmd === "loud") process.stderr.write("proto: loud needs --why.\nproto: loud also says this.\n");
-  else process.stderr.write(`proto: ${cmd} needs --why. Fix: proto ${cmd} --why "<who asked you, and what they said>"\n`);
+  else process.stderr.write(`proto: ${cmd} needs --why. Fix: proto ${cmd} --why "<reason and requester, if any>"\n`);
   process.stdout.write(reply + "\n");
   process.exit(2);
 }
