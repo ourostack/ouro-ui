@@ -778,6 +778,15 @@ describe("findSizeIssues: narrow-text", () => {
     expect(narrow(await findSizeIssues())).toEqual([]);
   });
 
+  it("passes the page's own footer drawn as its column, though it holds only prose, and flags a capped footer inside an article", async () => {
+    const footer = `<footer style="max-width:46rem;margin-inline:auto"><p>${LONG} ${LONG}</p></footer>`;
+    render(`<div style="width:1440px">${footer}</div>`);
+    expect(narrow(await findSizeIssues())).toEqual([]);
+    host.remove();
+    render(`<article style="width:1440px">${footer}</article>`);
+    expect(narrow(await findSizeIssues())).toHaveLength(1);
+  });
+
   it("leaves a measure the page declares at 40ch or wider, by data-ouro-measure or a --measure-* token, and flags one declared narrower", async () => {
     const page = (lede: string, attr = "") =>
       `<section style="width:1200px"><style>:root { --measure-lede: ${lede}; } .lede { max-width: var(--measure-lede); } .note { max-width: ${lede}; }</style><p class="lede">${LONG} ${LONG}</p><div class="note"${attr}><p>${LONG} ${LONG}</p></div></section>`;
