@@ -52,7 +52,7 @@ struct CookStep: View {
                     Ingredients().frame(width: split.first.width)
                     Step().frame(width: split.second.width)
                 }
-            default:                    // closed, or a phone with no fold
+            default:                    // closed, or a plain phone
                 OnePage()
             }
         }
@@ -132,8 +132,11 @@ export default function AppleStart(): JSX.Element {
         <div className="apple-steps">
           <CodeBlock code={FOLD_LAYOUT} label="1. Read the fold" copy />
           <p className="apple-fine">
-            <code>OuroFoldReader</code> hands your screen its posture and the panes on both sides of the fold, so nothing to tap or read sits on the crease. On a phone with no fold the posture is{" "}
-            <code>.single</code>, and the same screen draws as one page.
+            <code>OuroFoldReader</code> hands your screen its posture and the panes on both sides of the fold, so nothing to tap or read sits on the crease.{" "}
+            {claim("On a phone that doesn't fold the posture is .single, and the same screen draws as one page.", {
+              source: { spec: "https://github.com/ourostack/ouro-ui-apple/blob/29d041d01bbba2088fb8990a42d617bb31745eaa/Sources/OuroHX/Fold/OuroFoldReader.swift#L3-L4" },
+              verify: [{ urlOk: "https://github.com/ourostack/ouro-ui-apple/blob/29d041d01bbba2088fb8990a42d617bb31745eaa/Sources/OuroHX/Fold/OuroFoldReader.swift#L3-L4" }],
+            })}
           </p>
           <CodeBlock code={DUO_TEST} label="2. Fold it in a UI test" copy />
           <p className="apple-fine">
@@ -143,10 +146,14 @@ export default function AppleStart(): JSX.Element {
           <p className="apple-fine">
             The shared workflow boots an iPhone Duo, opens Xcode's Device Hub and moves the real hinge when your test asks. A test that is skipped fails the run. Call it on main and on
             releases; it needs the Xcode 27 runner.{" "}
+            {claim("Ouro check names an iPhone app that has no fold layout or no Duo run, so you hear it from the check before you hear it from a person holding one.", {
+              source: { test: "scripts/check/check-repository.test.mts::Ouro check's repository rules > an iPhone app with no fold layout and no iPhone Duo run in CI is found, and the finding says which is missing" },
+              verify: [{ testExists: "scripts/check/check-repository.test.mts::Ouro check's repository rules > an iPhone app with no fold layout and no iPhone Duo run in CI is found, and the finding says which is missing" }],
+            })}{" "}
             <a className="apple-inline-link" href={href("/docs/guardrails/") + "#an-iphone-app-lays-out-for-iphone-duo"}>
-              Ouro check
-            </a>{" "}
-            names an iPhone app that has no fold layout or no Duo run, so you hear it from the check before you hear it from a person holding one.
+              How the finding reads
+            </a>
+            .
           </p>
         </div>
       </AppleBand>
