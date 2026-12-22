@@ -3589,7 +3589,9 @@ describe("Resizable slide", () => {
     await screen.rerender(view(false, true, true));
     await vi.waitFor(() => expect(getComputedStyle(mid).display).toBe("none"), { timeout: 10_000 });
     await screen.rerender(view(true, true, false));
-    await Promise.all(transforms(mid).map((a) => a.finished));
+    const back = transforms(mid);
+    expect(back).toHaveLength(1);
+    await back[0]!.finished;
     // The slide forgets its panel a microtask after its animations finish.
     await settle();
     await screen.rerender(view(true, false, false));
