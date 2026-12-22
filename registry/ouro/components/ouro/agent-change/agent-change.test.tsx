@@ -3,7 +3,9 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { commands, userEvent } from "vitest/browser";
 import { AgentChange, AgentChangeTarget, type AgentChangeInfo, type AgentChangeProps } from "@/registry/ouro/components/ouro/agent-change/agent-change";
+import { Checkbox } from "@/registry/ouro/components/ouro/checkbox/checkbox";
 import { Select } from "@/registry/ouro/components/ouro/select/select";
+import { Switch } from "@/registry/ouro/components/ouro/switch/switch";
 import { OuroProvider } from "@/registry/ouro/lib/ouro/ouro-provider";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { watchAnnouncements } from "@/registry/ouro/lib/ouro/testing/announcements";
@@ -996,6 +998,24 @@ describe("AgentChange", () => {
     );
     await userEvent.click(button("Dismiss")!);
     expect(document.activeElement).toBe(field("C"));
+  });
+
+  it.each([
+    ["Switch", Switch],
+    ["Checkbox", Checkbox],
+  ])("acts on the current value when only a click presses a %s during the replay, as assistive tech can", async (_name, Control) => {
+    const pressed = vi.fn();
+    const { host } = await render(
+      <AgentChange change={{ summary: "Alerts turned on", by: "Your agent" }} onDismiss={() => {}}>
+        <AgentChangeTarget name="Alerts" before={false} after>
+          {(value) => <Control label="Alerts" checked={value} onCheckedChange={(next: boolean) => pressed(next)} />}
+        </AgentChangeTarget>
+      </AgentChange>,
+    );
+    const control = host.querySelector<HTMLElement>("[aria-checked]")!;
+    expect(control.getAttribute("aria-checked")).toBe("false");
+    await act(async () => control.click());
+    expect(pressed.mock.calls).toEqual([[false]]);
   });
 
   it("does not report a selected radio as changed when it is pressed during the replay", async () => {
