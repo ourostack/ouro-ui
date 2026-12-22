@@ -1,0 +1,22 @@
+name: Ouro check
+
+# Opens every page in public/ at every screen size, light and dark, and lists what is wrong. It runs
+# the release that .github/ouro-hx-installed.json records.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ourostack/ouro-ui/.github/actions/check@{{tag}}
+        with:
+          targets: public

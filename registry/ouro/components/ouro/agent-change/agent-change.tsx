@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type JSX, type ReactNode, type Ref } from "react";
+import { flushSync } from "react-dom";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import {
   actionsClass,
@@ -114,7 +115,8 @@ function sameValue(a: unknown, b: unknown): boolean {
  * you pass `onUndo`. Wrap each setting the agent can change in an `AgentChangeTarget`: the pane scrolls it into view
  * without moving focus, it shows its old value, then the new one, and a soft highlight on its row fades. Dismiss
  * clears the line and the highlight and leaves the setting changed. A screen reader hears the change once, politely.
- * With `change` null it draws nothing of its own and reads nothing from the page.
+ * With `change` null it draws nothing of its own and reads nothing from the page. Its agent side, `agentChangeAx`, lets
+ * an agent read the change and undo it when the person asks; Dismiss is the person's alone.
  *
  * Use `Alert` instead when the message is about something other than a setting your app just changed.
  *
@@ -131,6 +133,7 @@ function sameValue(a: unknown, b: unknown): boolean {
  * @claim "it shows its old value, then the new one" registry/ouro/components/ouro/agent-change/agent-change.test.tsx verify:testExists(registry/ouro/components/ouro/agent-change/agent-change.test.tsx::AgentChange > shows the before value until the setting is in view, then the after value)
  * @claim "Dismiss clears the line and the highlight and leaves the setting changed" registry/ouro/components/ouro/agent-change/agent-change.test.tsx verify:testExists(registry/ouro/components/ouro/agent-change/agent-change.test.tsx::AgentChange > Dismiss clears the line and the highlight and keeps the setting changed)
  * @claim "A screen reader hears the change once, politely" registry/ouro/components/ouro/agent-change/agent-change.test.tsx verify:testExists(registry/ouro/components/ouro/agent-change/agent-change.test.tsx::AgentChange > announces a receipt once, politely, with who and why, even when its text updates)
+ * @claim "lets an agent read the change and undo it" registry/ouro/components/ouro/agent-change/agent-change.test.tsx verify:testExists(registry/ouro/components/ouro/agent-change/agent-change.test.tsx::AgentChange > declares undo an agent's and dismiss the person's, each on the button that does it)
  * @claim "With `change` null it draws nothing of its own and reads nothing from the page" registry/ouro/components/ouro/agent-change/agent-change.test.tsx verify:testExists(registry/ouro/components/ouro/agent-change/agent-change.test.tsx::AgentChange > with no change draws no line and makes no layout read or observer)
  */
 export function AgentChange(props: AgentChangeProps): JSX.Element {
@@ -261,6 +264,7 @@ export function AgentChange(props: AgentChangeProps): JSX.Element {
               <Button
                 data-ouro-control="agent-change"
                 data-ouro-part="undo"
+                data-ax-action="undo"
                 variant="plain"
                 size="sm"
                 onClick={(event) => {
@@ -274,6 +278,7 @@ export function AgentChange(props: AgentChangeProps): JSX.Element {
             <Button
               data-ouro-control="agent-change"
               data-ouro-part="dismiss"
+              data-ax-action="dismiss"
               variant="plain"
               tone="secondary"
               size="sm"
@@ -422,11 +427,14 @@ export function AgentChangeTarget<T>(props: AgentChangeTargetProps<T>): JSX.Elem
       data-name={name}
       data-ouro-allow="near-miss"
       data-ouro-allow-why="The row's fading wash is a highlight behind a setting, not a surface standing apart from its neighbours."
+      data-ouro-replay-pending={replayed ? undefined : ""}
       data-highlighted={highlighted ? "" : undefined}
       className={cn(targetClass, highlighted && highlightClass, className)}
       onPointerDownCapture={finish}
       onKeyDownCapture={finish}
       onFocusCapture={finish}
+      // Assistive tech can press with a click alone, so the control needs `after` before the click reaches it.
+      onClickCapture={() => flushSync(finish)}
     >
       {children(replayed ? after : before)}
     </div>

@@ -9,7 +9,8 @@ import { choiceList } from "./voyage/presets";
 import { finishReveal, previewTheme, storeTheme } from "./voyage/theme-store";
 import { setXray } from "./voyage/xray-store";
 import { PHONE_DEMOS } from "./components/phone-demo";
-import { NO_PREVIEW } from "./components/catalog-preview";
+import { CatalogPreview, NO_PREVIEW } from "./components/catalog-preview";
+import { updatePlacementProblem } from "@/registry/ouro/lib/ouro/update-placement";
 import { patternStories } from "./components/pattern-names";
 import { PhoneStatus, phoneTime } from "./components/phone-status";
 import { collectControls } from "../../test/controls";
@@ -688,6 +689,35 @@ describe("docs", () => {
     // Its neighbour, drawn with it, says the frames there have had their turn.
     await expect.poll(() => frames[at + 1]!.hasAttribute("data-site-preview-drawn")).toBe(true);
     expect(frames[at]!.children).toHaveLength(0);
+  });
+
+  it("draws the update surface's demo with nothing for its placement check to find, in the index preview and in a frame far taller than it", async () => {
+    await page.viewport(1280, 900);
+    const Demo = demos["update-surface"]!;
+    const host = document.body.appendChild(document.createElement("div"));
+    const root = createRoot(host);
+    // A ResizeObserver reports in the frame after it observes, so two frames let the deferred height check run.
+    const frames = () => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
+    const check = async () => {
+      const node = host.querySelector<HTMLElement>('[data-ouro="update-surface"]');
+      expect(node).not.toBeNull();
+      const { width, height } = node!.getBoundingClientRect();
+      expect(width).toBeGreaterThan(0);
+      expect(height).toBeGreaterThan(0);
+      await frames();
+      expect(updatePlacementProblem(node!)).toBeNull();
+    };
+    try {
+      await act(async () => root.render(<CatalogPreview name="update-surface" />));
+      await expect.poll(() => host.querySelector('[data-ouro="update-surface"]') !== null).toBe(true);
+      await check();
+      await act(async () => root.render(<div style={{ height: 800 }}><Demo /></div>));
+      await expect.poll(() => host.querySelector('[data-ouro="update-surface"]') !== null).toBe(true);
+      await check();
+    } finally {
+      await act(async () => root.unmount());
+      host.remove();
+    }
   });
 
   it("fades a preview in, and with reduced motion only fades it, faster: nothing moves", async () => {

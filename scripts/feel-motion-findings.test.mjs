@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { emptyEngines } from "../feel/motion-findings.mts";
 import { scratchDir } from "./scratch.mjs";
 
 const report = (engine, findings = 0) => ({
@@ -89,4 +90,11 @@ test("a report from a failed discovery, or with an assigned story never attempte
   const timedOut = { ...report("webkit"), attempts: [{ engine: "webkit", story: "Button/Default", error: "story timed out after 60 seconds" }] };
   r = run({ ...complete(), "feel-motion-webkit-2": [timedOut] }, expect);
   assert.equal(r.status, 0, r.stdout);
+});
+
+test("a selection that matched no story in an engine is named, and an empty shard of a valid selection is not", () => {
+  const shard = (a, b) => ({ available: [{ engine: "chromium", stories: a }, { engine: "webkit", stories: b }] });
+  assert.deepEqual(emptyEngines([shard(0, 0), shard(0, 0)]), ["chromium", "webkit"]);
+  assert.deepEqual(emptyEngines([shard(3, 3), shard(3, 3)]), []);
+  assert.deepEqual(emptyEngines([shard(3, 0)]), ["webkit"]);
 });

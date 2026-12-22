@@ -140,6 +140,14 @@ function namedPaths(file, text) {
 const namedButUnread = {
   check: {
     "scripts/check/check-command.test.mts docs/**": "a page glob the test parses, not a file",
+    "scripts/check/check-repository.test.mts docs/mcp.md": "a file of the repository the test makes up in memory or in its own scratch folder",
+    "scripts/check/check-repository.test.mts docs/walks": "a file of the repository the test makes up in memory or in its own scratch folder",
+    "scripts/check/check-repository.test.mts docs/walks/home.png": "a file of the repository the test makes up in memory or in its own scratch folder",
+    "scripts/check/check-repository.test.mts site/index.html": "a file of the repository the test makes up in memory or in its own scratch folder",
+    "scripts/check/check-repository.test.mts src/cli.test.ts": "a file of the repository the test makes up in memory or in its own scratch folder",
+    "scripts/check/check-repository.test.mts src/mcp.test.ts": "a file of the repository the test makes up in memory or in its own scratch folder",
+    "scripts/check/check-repository.test.mts test/fixture/ouro-check.json": "a file of the repository the test makes up in memory or in its own scratch folder",
+    "scripts/check/check-repository.test.mts test/fixture/package.json": "a file of the repository the test makes up in memory or in its own scratch folder",
     "scripts/check/check-rules.test.mts docs/**": "a page glob the test parses, not a file",
     "scripts/check/check-rules.test.mts docs/Old/index.html": "a page the test writes into its own scratch site",
     "scripts/check/check-rules.test.mts docs/a.css": "a file the test writes into its own scratch site",
@@ -174,6 +182,7 @@ const namedButUnread = {
     "scripts/registry.mts feel/layout-stability.ts": "the source of the ouro-feel-probe item's script, which no page shows",
     "scripts/registry.mts feel/transition-check.ts": "the source of the ouro-feel-probe item's script, which no page shows",
     "scripts/registry.mts feel/overlaps.ts": "the source of the ouro-feel-probe item's script, which no page shows",
+    "scripts/registry.mts feel/move-context.ts": "the source of the ouro-feel-probe item's script, which no page shows",
     "scripts/registry.mts feel/probe/motion.ts": "the source of the ouro-feel-probe item's script, which no page shows",
     ...Object.fromEntries(
       ["chapter-one", "chapter-three", "chapter-two", "stage"].map((spec) => [`site/scripts/stage-census.mts site/e2e/${spec}.spec.ts`, "the control census, which only its Node test runs, not the site build"]),
@@ -269,7 +278,7 @@ test("every file under scripts/, test/ and .github/ is scoped to the tiers it re
 });
 
 test("a change to a CI helper, a Node script test or another workflow starts no browser, install or heavy tier, and a path that reaches them still does", () => {
-  for (const path of ["scripts/main-green.mjs", "scripts/fetch-newest-release.sh", "scripts/workflows.test.mjs", ".github/workflows/release.yml", "test/__screenshots__/a/b-linux.png"]) {
+  for (const path of ["scripts/main-green.mjs", "scripts/fetch-newest-release.sh", "scripts/workflows.test.mjs", ".github/workflows/release.yml", "test/__screenshots__/a/b-linux.png", "scripts/release-candidate.mjs", "scripts/release-proof.mjs"]) {
     assert.equal(runs("browser", [path]), false, path);
     assert.equal(runs("installs", [path]), false, path);
   }

@@ -22,7 +22,8 @@
     "transition-[width,background-color,border-color,box-shadow]": "an in-flow pill: its width eases as its words change, moving what sits beside it in a header or toolbar, which a transform would overlap or leave a gap beside; box-shadow eases in with the floating look's soft shadow, paint only, nothing it moves; it is off with reduced motion"
   },
   "registry/ouro/components/ouro/thread-layout/thread-layout.tsx": {
-    "animate():max-width": "an opening thread widens from nothing so the conversation beside it narrows over the same frames instead of in one jump; the conversation is meant to reflow, and with reduced motion the thread opens at once"
+    "animate():max-width": "an opening thread widens from nothing so the conversation beside it narrows over the same frames instead of in one jump; the conversation is meant to reflow, and with reduced motion the thread opens at once",
+    "animate():padding-inline-end": "the conversation's gap to the opening thread grows with the thread's width, so the conversation's content narrows over the same frames as the thread widens, not in the first; it is the same reflow as the thread's own widening, with the same endpoint widths, and with reduced motion the gap is there at once"
   },
   "registry/ouro/lib/ouro/css-panel.tsx": {
     "transition-[grid-template-rows]": "an in-flow disclosure: the panel's height moves the content below it, which a transform would overlap; it is off with reduced motion"

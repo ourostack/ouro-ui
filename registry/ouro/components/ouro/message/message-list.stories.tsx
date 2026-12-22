@@ -51,6 +51,8 @@ function Surface({ children }: { children: ReactNode }) {
         borderRadius: "calc(var(--radius) + 4px)",
         maxWidth: 640,
         display: "grid",
+        // The column shrinks to the screen, so a long message can't push the row beside it off the side.
+        gridTemplateColumns: "minmax(0, 1fr)",
         gap: 12,
         padding: 12,
       }}

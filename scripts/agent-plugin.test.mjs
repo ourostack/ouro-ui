@@ -44,13 +44,9 @@ describe("ouro-check agent plugin", () => {
     assert.deepEqual(RULES.filter((rule) => !guide.includes(`\`${rule}\``)), []);
   });
 
-  test("fetches the files the release's registry.json lists for ouro-check, and names only options Ouro check has", () => {
-    assert.match(skill, /\/registry\.json" \| jq -r '\.items\[\] \| select\(\.name == "ouro-check"\)\.files\[\]\.path'/);
-    // The skill saves each file by its base name, so every file must sit in the check's own folder.
-    const item = readJson(join(root, "registry.json")).items.find((entry) => entry.name === "ouro-check");
-    const paths = item.files.map((file) => file.path);
-    assert.ok(paths.includes("registry/ouro/check/check.ts"));
-    assert.deepEqual(paths.filter((path) => !/^registry\/ouro\/check\/[^/]+\.(m?ts|json|swift|cs)$/.test(path)), []);
+  test("fetches the newest release's check with check.sh, and names only options Ouro check has", () => {
+    assert.match(skill, /^curl -fsSL https:\/\/ui\.ouroboros\.bot\/check\.sh \| bash -s -- https:\/\/example\.com\//m);
+    assert.ok(existsSync(join(root, "site", "public", "check.sh")));
     const help = spawnSync(process.execPath, [join(root, "registry", "ouro", "check", "check.ts"), "--help"], { encoding: "utf8" });
     assert.equal(help.status, 0, help.stderr);
     const flags = [...new Set(skill.match(/(?<![\w-])--[a-z][a-z-]*/g))];

@@ -403,7 +403,7 @@ export function DatePicker(props: DatePickerProps): JSX.Element {
         name={name}
         className={className}
       >
-        <div data-ouro-input-group="" className={groupClass} onMouseDown={focusInput}>
+        <div data-slot="date-picker-group" data-ouro-input-group="" className={groupClass} onMouseDown={focusInput}>
           {touch ? (
             <FieldControl
               ref={setRef}
@@ -418,7 +418,7 @@ export function DatePicker(props: DatePickerProps): JSX.Element {
                 setChosen(next);
                 commit(allowedOrEmpty(isIsoDate(next) ? next : null));
               }}
-              render={(controlProps) => <input {...controlProps} name={undefined} data-ouro-control="date-picker" data-ouro-part="input" className={inputClass} />}
+              render={(controlProps) => <input data-slot="date-picker-input" {...controlProps} name={undefined} data-ouro-control="date-picker" data-ouro-part="input" className={inputClass} />}
             />
           ) : (
             <>
@@ -433,9 +433,9 @@ export function DatePicker(props: DatePickerProps): JSX.Element {
                 spellCheck={false}
                 onChange={onType}
                 onBlur={tidy}
-                render={(controlProps) => <input {...controlProps} name={undefined} data-ouro-control="date-picker" data-ouro-part="input" className={inputClass} />}
+                render={(controlProps) => <input data-slot="date-picker-input" {...controlProps} name={undefined} data-ouro-control="date-picker" data-ouro-part="input" className={inputClass} />}
               />
-              <span className={endSlotClass}>
+              <span data-slot="date-picker-end" className={endSlotClass}>
                 <PopoverRoot open={open} onOpenChange={setOpen}>
                   <PopoverTrigger
                     render={
@@ -450,6 +450,7 @@ export function DatePicker(props: DatePickerProps): JSX.Element {
                         className="aspect-square px-0"
                       >
                         <svg
+                          data-slot="date-picker-icon"
                           aria-hidden="true"
                           viewBox="0 0 16 16"
                           fill="none"
@@ -464,7 +465,7 @@ export function DatePicker(props: DatePickerProps): JSX.Element {
                         </svg>
                         {/* Named by hidden text, not `aria-label`, which is label text: a label
                             lookup for a field called "Date" would also find "Choose date". */}
-                        <span className="sr-only">{chooseDateLabel}</span>
+                        <span data-slot="date-picker-trigger-label" className="sr-only">{chooseDateLabel}</span>
                       </Button>
                     }
                   />
