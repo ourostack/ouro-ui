@@ -1,0 +1,1 @@
+- Ouro check: `narrow-text` passes a page's own header or footer drawn as its column (`.ouro-page`), as it already passes `main`.

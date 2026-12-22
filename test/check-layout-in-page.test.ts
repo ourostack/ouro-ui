@@ -608,7 +608,8 @@ describe("findLayoutIssues: near-miss", () => {
       ${group('role="toolbar"', 110, part("e", 0), part("f", 64))}
       ${group('role="tablist"', 160, part("g", 0), part("h", 64))}
       ${group('data-ouro="toggle-group"', 210, part("i", 0), part("j", 64))}
-      <div role="toolbar" style="position:fixed;left:10px;top:260px;width:200px;height:40px;box-sizing:border-box;padding:3px;background:#eee"><div id="k" style="width:60px;height:30px;background:#cde"></div></div>`);
+      <div role="toolbar" style="position:fixed;left:10px;top:260px;width:200px;height:40px;box-sizing:border-box;padding:3px;background:#eee"><div id="k" style="width:60px;height:30px;background:#cde"></div></div>
+      <fieldset class="ouro-segmented" style="position:fixed;left:10px;top:310px;margin:0;width:200px;height:34px;box-sizing:border-box;padding:2px;border:0;background:#eee"><div id="l" style="width:60px;height:30px;background:#cde"></div></fieldset>`);
     expect(found()).toEqual([]);
     host.innerHTML = `
       ${narrow('role="group"', 10, 10, part("a", 0))}${narrow('role="group"', 74, 10, part("b", 0))}
