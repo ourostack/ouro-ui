@@ -98,6 +98,20 @@ interface EffectHeadings {
 }
 ```
 
+### `isGateSource`
+
+Whether a gate's `source` links to who asked for it: one HTTPS address of a specific page (a decision record, an issue, a provider's policy), not a bare host and not a sentence.
+
+```ts
+function isGateSource(value: unknown): value is string
+```
+
+Example:
+
+```ts
+isGateSource("https://github.com/acme/call/issues/12") // true
+```
+
 ### `namesLine`
 
 "Jo Park", "Jo Park and Ana Ruiz", "Jo Park, Ana Ruiz and 3 others".

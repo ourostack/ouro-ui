@@ -5,7 +5,8 @@ import { defineChecks } from "#ouro-ax/checks.ts";
 import { doctorReport } from "#ouro-ax/doctor.ts";
 import { dispatch, isEmptyResult, printResult, quietPipes, runCli } from "#ouro-ax/cli.ts";
 import { checkOwner, defineCli, defineCommand, parse, switchStatus, type Cli, type Input, type Parsed, type RunContext } from "#ouro-ax/ax-command.ts";
-import { commandManifest } from "#ouro-ax/help.ts";
+import { commandManifest, helpJson } from "#ouro-ax/help.ts";
+import { isGateSource } from "#ouro-ax/effects.ts";
 import { feedbackCommand } from "#ouro-ax/feedback-command.ts";
 import { exampleCli as cli, exits, postMessage, resetRooms, rooms, setClock } from "#ouro-ax/example-cli.ts";
 import { nextStep, outcome } from "#ouro-ax/outcome.ts";
@@ -756,4 +757,22 @@ test("a command that needs a switch the person owns is refused while it is off, 
   assert.equal(ran, 1);
   assert.throws(() => defineCli({ name: "t", about: [], commands: [defineCommand({ name: "x", summary: "X.", effect: "private", needs: "Sending" })] }), /needs "Sending", which is not one of the tool's switches/);
   assert.throws(() => defineCli({ name: "t", about: [], switches: { Sending: { reason: "r", how: "h", on: () => false } }, commands: [defineCommand({ name: "x", summary: "X.", effect: "private", needs: "Posting" })] }), /needs "Posting", which is not one of the tool's switches. Fix: needs: "Sending"/);
+});
+
+test("a gate's source is one https link to a page, and defineCli refuses anything else with the fix", () => {
+  for (const ok of ["https://github.com/acme/call/issues/12", "https://example.test/#rule"]) assert.equal(isGateSource(ok), true, ok);
+  for (const bad of [undefined, "", "someone asked", "http://example.test/policy", "https://example.test/", "https://example.test/a b", "https://u:p@example.test/policy"]) assert.equal(isGateSource(bad), false, String(bad));
+  const page = "https://github.com/acme/mail/issues/3";
+  const tool = defineCli({
+    name: "mail",
+    about: ["Mail."],
+    switches: { Sending: { reason: "r", how: "h", on: () => false, source: page } },
+    personOnly: { unmute: { reason: "r", how: "h", source: page } },
+    commands: [defineCommand({ name: "stop", summary: "Stop.", effect: "private", self: { owner: () => "a", source: page } })],
+  });
+  const help = helpJson(tool);
+  assert.deepEqual([help.switches[0]!.source, help.personOnly[0]!.source, help.commands[0]!.scopeSource], [page, page, page]);
+  assert.throws(() => defineCli({ name: "t", about: [], commands: [], switches: { Sending: { reason: "r", how: "h", on: () => false, source: "the owner asked" } } }), /^Error: t: switch "Sending" source is "the owner asked", not a link to who asked for the gate\. Fix: source: "https:\/\/<the decision, issue or policy that asked for it>", or remove the gate\.$/);
+  assert.throws(() => defineCli({ name: "t", about: [], commands: [], personOnly: { share: { reason: "r", how: "h", source: "https://example.test/" } } }), /person-only "share" source is/);
+  assert.throws(() => defineCli({ name: "t", about: [], commands: [defineCommand({ name: "stop", summary: "S.", effect: "private", self: { owner: () => "a", source: "" } })] }), /t stop: self\.source is ""/);
 });
