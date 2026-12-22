@@ -1680,7 +1680,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
   // list opens, so the first thing drawn when the hold ends is that message, not the newest. The find's own scroll then only
   // brings the match itself into view. Read once, as the list opens, and the same on the server and in a client that has the
   // code already, so the first range does not depend on whether the code is here. Only a message with an id of its own is named,
-  // and one without an id of its own is found by its slot, when the slot holds that message alone.
+  // and one without an id of its own is found by its slot.
   const [opening] = useState(() => {
     if (find === undefined) return undefined;
     // Stryker disable next-line ConditionalExpression: every reader below takes initialAnchor first, so this only spares the search.
@@ -2515,17 +2515,13 @@ export function MessageList(props: MessageListProps): JSX.Element {
     const anchored = (): HTMLElement | undefined => {
       const id = anchorFor.current;
       if (!id) return undefined;
-      const keyed = (name: string) => {
-        const slot = [...content.querySelectorAll(`:scope > [${SLOT}]`)].find((node) => keyIs(node.getAttribute(SLOT)!, name));
+      const inSlot = (named: (key: string) => boolean) => {
+        const slot = [...content.querySelectorAll(`:scope > [${SLOT}]`)].find((node) => named(node.getAttribute(SLOT)!));
         return slot && topItems(slot)[0];
       };
-      // A find's message with no id of its own: its slot names it only when the slot holds nothing else, and no other row's id wins.
-      if (findKeyOnly.current) {
-        const slot = [...content.querySelectorAll(`:scope > [${SLOT}]`)].find((node) => node.getAttribute(SLOT) === id);
-        const only = slot && topItems(slot);
-        return only?.length === 1 ? only[0] : undefined;
-      }
-      return topItems(content).find((item) => item.id === id) ?? keyed(id);
+      // A find's message with no id of its own is found by its slot, so no other row's id wins.
+      if (findKeyOnly.current) return inSlot((key) => key === id);
+      return topItems(content).find((item) => item.id === id) ?? inSlot((key) => keyIs(key, id));
     };
     // Scrolls the message to the middle of the view, or its top to the top when it is taller. Whether that asked for the end or
     // beyond it, so the list was clamped there and sits at its end.
