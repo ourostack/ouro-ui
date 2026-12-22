@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
 import { Avatar } from "@/registry/ouro/components/ouro/avatar/avatar";
+import { PageShell } from "@/registry/ouro/components/ouro/page-shell/page-shell";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { parseDuration } from "@/registry/ouro/lib/ouro/testing/motion";
 import { pageCss } from "@/registry/ouro/lib/ouro/testing/page-css";
@@ -571,6 +572,39 @@ describe("focus and row classes for plain markup", () => {
     } finally {
       await commands.pointerPress({ action: "up" });
     }
+  });
+});
+
+describe("the page column class for plain markup", () => {
+  it.each([390, 700, 900, 1440, 2200])("matches PageShell's column and gutter at %ipx", async (width) => {
+    const size = { width: window.innerWidth, height: window.innerHeight };
+    await page.viewport(width, 900);
+    try {
+      const host = mount('<div class="ouro-page">Page</div><div id="shell"></div>');
+      const root = createRoot(host.querySelector("#shell")!);
+      await act(async () => root.render(<PageShell>Page</PageShell>));
+      const box = (el: Element) => {
+        const { left, right } = el.getBoundingClientRect();
+        const { paddingLeft, paddingRight } = getComputedStyle(el);
+        return { left, right, paddingLeft, paddingRight };
+      };
+      expect(box(host.firstElementChild!)).toEqual(box(host.querySelector('[data-ouro="page-shell"]')!));
+      expect(parseFloat(box(host.firstElementChild!).paddingLeft)).toBeGreaterThanOrEqual(20);
+      await act(async () => root.unmount());
+    } finally {
+      await page.viewport(size.width, size.height);
+    }
+  });
+
+  it("keeps its gutter when the page's own padding shorthand would take it away, and takes its width and gutter from the theme", () => {
+    const host = mount(
+      '<style>.article { padding: 3rem 0 4rem }</style><div class="ouro-page article">A</div>' +
+        '<div style="--ouro-page-column: 100px; --ouro-page-gutter: 40px"><div class="ouro-page">B</div></div>',
+    );
+    const [article, own] = [...host.querySelectorAll(".ouro-page")].map((el) => getComputedStyle(el));
+    expect(article!.paddingTop).toBe("48px");
+    expect(parseFloat(article!.paddingLeft)).toBeGreaterThanOrEqual(20);
+    expect([own!.paddingLeft, own!.paddingRight, own!.maxWidth]).toEqual(["40px", "40px", "180px"]);
   });
 });
 

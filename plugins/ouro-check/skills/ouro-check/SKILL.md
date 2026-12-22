@@ -7,6 +7,16 @@ description: Use when you need to know whether a site, a built app or a page in 
 
 Ouro check opens every page at every size you give it, light and dark, and reports what is wrong as JSON, with a small captioned close-up of each finding.[^check-run] Pass and fail come from measurement, so you never need to view a whole page, a contact sheet or a video to know what to fix. [The screen check guide](https://ui.ouroboros.bot/docs/guardrails/#the-screen-check) lists every rule and what it measures.[^guide-rules]
 
+## Before you open a pull request
+
+Run it yourself, on every page you touched, at a phone's sizes first. A finding you meet here costs a minute; the same one in CI costs a run, and on a person's phone it costs their trust.
+
+```sh
+node scripts/ouro/check/check.ts http://127.0.0.1:8787/ http://127.0.0.1:8787/about --sizes 320x640,390x844,844x390,768x1024,1440x900
+```
+
+Fix each finding in the shared layer it comes from (a token, the page's column, the component), so the next page can't have it. Don't waive it: a page that is "not built on Ouro HX" starts over from [Start a new app](https://ui.ouroboros.bot/docs/installing/#start-a-new-app), or, as plain HTML, takes [the page classes and brand tokens](https://ui.ouroboros.bot/docs/static-css/). The report lists every waiver, so a reviewer sees each one you add.[^skill-waivers]
+
 ## Run it
 
 In an app built on Ouro UI, install it once and run it on the built folder or a URL:
@@ -104,6 +114,7 @@ Ask of every element whether the people who made the Mac and the iPhone would sh
 
 It decides what measurement can decide. Whether a picture is the right picture, whether the words are the right words, and whether a flow makes sense still need a person or a judge. Line length is checked only against a measure you declare. Jank is measured in headless Chromium at one size and theme; [Ouro Feel](https://github.com/ourostack/ouro-ui/blob/main/feel/README.md) measures a component in the engine an app ships in.
 
+[^skill-waivers]: test:scripts/check/check-command.test.mts::Ouro check's command > the summary lists what the config lets pass, with each reason, what it covered here and where to start over verify:testExists(scripts/check/check-command.test.mts::Ouro check's command > the summary lists what the config lets pass, with each reason, what it covered here and where to start over)
 [^floor]: https://github.com/ourostack/ouro-ui-core/blob/3410bcdc81d46ffb88a35d0b2d605bae3d68a575/docs/decisions/2026-11-19-evidence-from-people.md verify:urlOk(https://github.com/ourostack/ouro-ui-core/blob/3410bcdc81d46ffb88a35d0b2d605bae3d68a575/docs/decisions/2026-11-19-evidence-from-people.md)
 [^check-run]: test:scripts/check/check.test.mts::Ouro check > finds each rule on its fail page and nothing on any pass page, with a report, a contact sheet and close-ups verify:testExists(scripts/check/check.test.mts::Ouro check > finds each rule on its fail page and nothing on any pass page, with a report, a contact sheet and close-ups)
 [^guide-rules]: test:scripts/agent-plugin.test.mjs::ouro-check agent plugin > the screen check guide names every rule Ouro check reports verify:testExists(scripts/agent-plugin.test.mjs::ouro-check agent plugin > the screen check guide names every rule Ouro check reports)

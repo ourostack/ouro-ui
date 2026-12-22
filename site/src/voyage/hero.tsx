@@ -7,7 +7,7 @@ import { TRY, VOYAGE_HERO } from "../copy";
 import { HandOff } from "./handoff";
 import { href } from "../paths";
 import { HydrateInTurn } from "../hydrate";
-import { Container } from "./layout";
+import { Container } from "../components/container";
 import { StoryWorld } from "../components/story-world";
 import { Why } from "./why";
 import { ThemeDots } from "./theme-dots";

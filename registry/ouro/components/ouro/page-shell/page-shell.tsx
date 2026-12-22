@@ -19,10 +19,13 @@ export interface PageSectionProps extends HTMLAttributes<HTMLElement> {
 }
 
 /**
- * The page column of a site: centred content with a side gutter that grows with the screen, and
- * a wider column on big screens. Sizes are in `rem`, so the larger root text size that `ouro-base`
+ * The page column of a site: centred content with a side gutter that grows with the screen and
+ * clears a phone's notch, and a wider column on big screens; a theme sets `--ouro-page-column` and
+ * `--ouro-page-gutter` to change them. Sizes are in `rem`, so the larger root text size that `ouro-base`
  * sets on big screens widens the column with it, and a huge display is not a thin strip of text in
  * a sea of margin.
+ *
+ * For plain markup, `class="ouro-page"` from `ouro-plain` is the same column.
  *
  * Use `PageSection` inside it for the vertical rhythm between a page's sections, and `Stack`
  * instead for spacing inside a column.
@@ -53,9 +56,10 @@ export function PageShell(props: PageShellProps): JSX.Element {
       ref={ref}
       data-ouro="page-shell"
       className={cn(
-        "mx-auto box-border w-full px-(--ouro-page-gutter) max-w-[calc(var(--ouro-page-column)+2*var(--ouro-page-gutter))]",
-        "[--ouro-page-column:72rem] min-[2000px]:[--ouro-page-column:84rem]",
-        "[--ouro-page-gutter:1.25rem] sm:[--ouro-page-gutter:1.5rem] md:[--ouro-page-gutter:3rem] lg:[--ouro-page-gutter:4rem]",
+        "mx-auto box-border w-full px-(--ouro-page-inset) max-w-[calc(var(--ouro-page-column,var(--ouro-page-column-step))+2*var(--ouro-page-inset))]",
+        "[--ouro-page-inset:max(var(--ouro-page-gutter,var(--ouro-page-gutter-step)),env(safe-area-inset-left,0px),env(safe-area-inset-right,0px))]",
+        "[--ouro-page-column-step:72rem] min-[2000px]:[--ouro-page-column-step:84rem]",
+        "[--ouro-page-gutter-step:1.25rem] sm:[--ouro-page-gutter-step:1.5rem] md:[--ouro-page-gutter-step:3rem] lg:[--ouro-page-gutter-step:4rem]",
         className,
       )}
     />

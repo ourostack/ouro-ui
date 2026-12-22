@@ -495,6 +495,36 @@ describe("Ouro check", () => {
     }
   });
 
+  test("checks a site's own 404 page like any other once its http-error is waived", async () => {
+    const server = createServer((_, response) => {
+      response.writeHead(404, { "content-type": "text/html" }).end(page('<h1 style="margin:0 -16px">Page not found</h1>'));
+    });
+    await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+    const { port } = server.address() as { port: number };
+    const out = dir("own-404");
+    const at = (config: Gate) => check({ targets: [`http://127.0.0.1:${port}/nope`], out, sizes: [[390, 844]], themes: ["light"], config, measured: false, chromium, log: quiet });
+    try {
+      assert.deepEqual((await at({})).findings.map((f) => f.rule), ["http-error"]);
+      const waived = await at({ waive: { "/nope": { "http-error": "Asked for on purpose, to check the site's own 404 page." } } });
+      assert.deepEqual(waived.gated.map((f) => f.rule), ["edge-gutter"]);
+      const reason = "Asked for on purpose, to check the site's own 404 page.";
+      assert.deepEqual(waived.waivers, [{ pages: "/nope", rule: "http-error", reason }]);
+      const known = { known: { "lone-word": ["a"], overlap: ["a", "b"] } };
+      assert.deepEqual((await merge({ dirs: [out, out], out: dir("own-404-merged"), chromium })).waivers, waived.waivers);
+      assert.deepEqual((await merge({ dirs: [out], out: dir("own-404-known"), config: known, chromium })).waivers, [
+        { pages: "**", rule: "lone-word", reason: "1 known finding still to fix" },
+        { pages: "**", rule: "overlap", reason: "2 known findings still to fix" },
+      ]);
+      const older = JSON.parse(readFileSync(join(out, "report.json"), "utf8")) as Report;
+      delete older.waivers;
+      writeFileSync(join(out, "report.json"), JSON.stringify(older));
+      assert.deepEqual((await merge({ dirs: [out], out: dir("own-404-older"), chromium })).waivers, []);
+    } finally {
+      server.closeAllConnections();
+      await new Promise((done) => server.close(done));
+    }
+  });
+
   test("fails a page that answers an error or does not answer, and checks nothing else on it", async () => {
     const server = await serve(fixtures);
     const closed = await serve(fixtures);
