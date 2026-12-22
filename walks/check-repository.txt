@@ -1,0 +1,69 @@
+Ouro check's repository command, walked on two real repositories, 2026-12-22.
+
+The job: say which of Ari's apps lack an iPhone Duo layout and which surfaces no one has walked, with a fix an agent
+can act on. The walker is the agent that built the command, working as each seat in turn. Every command and its whole
+output are below, as they ran.
+
+== 1. The calling agent: poopalz at c41beca (main) ==
+
+$ cd poopalz && node <ouro-ui>/registry/ouro/check/check.ts repository
+✗ no iPhone Duo layout, iPhone app (project.yml) (no fold layout in its Swift (no OuroFoldReader, OuroFoldPosture or hinge), and no workflow in .github/workflows runs it on an iPhone Duo): read the fold with OuroFoldReader (OuroHX) and lay the screen out open, half-open and closed, then call ouro-ui-apple's duo-tour workflow from .github/workflows so CI runs the app on an iPhone Duo. Steps: https://ui.ouroboros.bot/apple/start/#iphone-duo
+✗ no walked evidence, app (project.yml) (no ouro-check.json records a walk of this app): look at it from at least three seats, write three candidates for each piece of copy and keep one, walk it for real (screenshots of a screen; a transcript of an agent doing a real job for a command-line tool or an MCP server), and record that under "walks" in ouro-check.json. A test is not a walk. Format: https://ui.ouroboros.bot/docs/guardrails/#walked-evidence
+✗ no walked evidence, site (api/wrangler.toml, sites/com/wrangler.toml, sites/org/wrangler.toml and 12 more) (no ouro-check.json records a walk of this site)
+
+3 finding(s), 3 gated. ✗ fails; · is waived, or known, in ouro-check.json.
+exit 3
+
+Found on this seat, in the first version of the output:
+- The fix was repeated in full after every finding of a rule, so three findings read as three walls of text. It is
+  now said once a rule, on the rule's first finding.
+- The site finding named only api/wrangler.toml, an API, and not the two websites. It now names every place it read
+  as the surface, the first three by name.
+
+== 2. A confused agent: spoonjoy-apple at 09273d1f (main) ==
+
+This agent's app already follows the hinge with its own layout code, not OuroFoldReader, and it expects to be told it
+has no Duo layout.
+
+$ cd spoonjoy-apple && node <ouro-ui>/registry/ouro/check/check.ts repository
+✗ no walked evidence, app (Spoonjoy.xcodeproj/project.pbxproj) (no ouro-check.json records a walk of this app): look at it from at least three seats, write three candidates for each piece of copy and keep one, walk it for real (screenshots of a screen; a transcript of an agent doing a real job for a command-line tool or an MCP server), and record that under "walks" in ouro-check.json. A test is not a walk. Format: https://ui.ouroboros.bot/docs/guardrails/#walked-evidence
+✗ no walked evidence, command-line tool (Package.swift) (no ouro-check.json records a walk of this command-line tool)
+
+2 finding(s), 2 gated. ✗ fails; · is waived, or known, in ouro-check.json.
+exit 3
+
+Found on this seat:
+- No Duo finding: the word hinge in its Swift and the iPhone Duo run in .github/workflows/duo-tour.yml count.
+- "command-line tool (Package.swift)" was a surprise. The finding names the file it read, so the agent can open it and
+  see the executable target, and the last line says a waiver in ouro-check.json lets a finding through.
+- A missing walk first read "records a walk of it" for every surface, so one known entry would have covered them all.
+  Each now names its surface ("of this app").
+
+== 3. An agent on another harness: no Ouro skill loaded, only the command ==
+
+$ node registry/ouro/check/check.ts repository --help
+ouro-check repository: Reads the repository itself, with no page open: an iPhone app with no iPhone
+  Duo layout, and a surface people or agents use that no one has walked.
+
+Definition
+  ouro-check repository [<folder>] [--config <file>]
+  [<folder>]                      The repository's root (default: the folder the command runs in).
+  --config <file>                 The waivers and budgets (default ouro-check.json, when it exists).
+
+--json
+  each finding with its fix; an outcome: state needs-human when gated findings remain (exit 3), else
+    done
+
+Examples
+  ouro-check repository
+  ouro-check repository ../my-app --config .github/ouro-check.json
+
+Exit codes: 0 ok, 1 error, 2 usage, 3 findings.
+
+$ node registry/ouro/check/check.ts repository /tmp
+ouro-check: /tmp: is not the root of a Git repository. Fix: run it from the repository's root, or name the root: ouro-check repository <root>.
+exit 2
+
+Found on this seat:
+- Help states the exit codes and the one option, and the refusal names the command to run instead.
+- Every fix ends in an address that needs no skill to open.

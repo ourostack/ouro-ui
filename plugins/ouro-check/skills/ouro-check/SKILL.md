@@ -86,6 +86,16 @@ Let prose use the width its column gives it. Don't cap it with a reading measure
 
 The panel rules read each open menu, popover, dialog, sheet and `data-ouro-panel`, including the popups the check opens.[^skill-panels] `empty-panel` is a panel mostly empty space, `wrapped-short-line` short words that wrap, `boxed-blurb` a decorative card of words with nothing to press, `panel-off-screen` a panel running past the bottom of the screen with nothing to scroll it, and `panel-clip` words its box cuts off. Size the panel to what it holds, give its columns room, drop the card's fill, cap its height and let it scroll.
 
+## Read the repository too
+
+Run from a repository's root, the check also reads its tracked files and reports two findings no page shows: `no-duo-layout`, an iPhone app with no iPhone Duo layout, and `no-walk`, an app, site, email, command-line tool or MCP server that no `ouro-check.json` records a walk of. For a repository with no pages, run them alone, with no browser:
+
+```sh
+node scripts/ouro/check/check.ts repository
+```
+
+Each finding says its fix. A walk is at least three seats, three candidates for each piece of copy with one kept, and screenshots or an agent's transcript, recorded under `walks` in `ouro-check.json`: https://ui.ouroboros.bot/docs/guardrails/#walked-evidence. A test is not a walk.
+
 ## Fix, then prove it
 
 Run the check again with the earlier report, and it writes a captioned before and after for each finding gone since:
