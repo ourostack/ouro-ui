@@ -4,7 +4,8 @@ name: Owed
 # layout, no walked evidence), so no app sets anything up. A repository that does not use Ouro UI, a fork and an
 # archived one are left alone. A repository that owes something gets one issue of its own, updated in place and closed
 # when nothing is owed. It writes issues only while the repository variable OWED_WRITE_ISSUES is "true"; otherwise it
-# reads and says what it would do. A run that would open more than three new issues opens none and lists them.
+# reads and says what it would do. It keeps an issue only in the repositories .github/owed-issues.json lists; the
+# others that use Ouro UI are reported in the summary. A run that would open more than three new issues opens none and lists them.
 # Report-only: it fails no build and ends green, and a repository it had to skip is counted and read first next time. A private repository's name,
 # paths and findings go to that repository's issue only; the log, the summary and owed.json on the `adoption-data`
 # branch carry a count of private repositories and nothing else about them.
@@ -53,7 +54,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$DRY_RUN" = "true" ] || [ "$WRITE" != "true" ]; then set -- --dry-run; echo "Reading only: no issue is written."; fi
-          node scripts/current/owed.mjs --out "$RUNNER_TEMP/owed.json" --previous "$RUNNER_TEMP/owed-before.json" "$@" || echo "::warning::The sweep did not finish; see the log above."
+          node scripts/current/owed.mjs --out "$RUNNER_TEMP/owed.json" --previous "$RUNNER_TEMP/owed-before.json" --config .github/owed-issues.json "$@" || echo "::warning::The sweep did not finish; see the log above."
       - name: Publish the public list
         env:
           GH_TOKEN: ${{ github.token }}
