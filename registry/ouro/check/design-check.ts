@@ -1504,9 +1504,13 @@ async function readCorners(readings: CornerReading[]): Promise<PageIssue[]> {
       const tip = radius >= 3 ? at(x, y) : computed;
       let odd: number[] | null = null;
       let flat = 0;
+      let settled = 0;
       for (let c = 1; c <= reach; c++) {
         const [k, a, d] = [at(x + dx * c, y + dy * c), at(x + dx * edge, y + dy * c), at(x + dx * c, y + dy * edge)];
         if (far(a, d) >= 40) continue;
+        // Past the media's own edge colour, a shape set in from the corner, such as a QR code's square, is content.
+        settled = !odd && far(k, a) < 40 && far(a, computed) >= 40 && far(a, tip) >= 40 && !own.some((c) => far(a, c) < 40) ? settled + 1 : 0;
+        if (settled >= 4) return null;
         if (odd && far(k, a) < 40 && far(k, d) < 40) {
           if (flat >= 2) return odd;
           odd = null;
