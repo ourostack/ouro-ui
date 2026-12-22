@@ -3268,6 +3268,38 @@ describe("Resizable slide", () => {
     await screen.unmount();
   });
 
+  it("measures a returning panel where it rests, not where its own slide has drawn it", async () => {
+    const view = (hidden: boolean) => (
+      <Resizable>
+        <ResizablePanel label="List" defaultSize={30} minSize={20} hidden={hidden}>
+          List
+        </ResizablePanel>
+        <ResizablePanel label="Chat" defaultSize={70}>
+          Chat
+        </ResizablePanel>
+      </Resizable>
+    );
+    const screen = await render(view(false), { width: 860 });
+    await settle();
+    const list = screen.panels[0]!;
+    const width = 0.3 * 843;
+    await screen.rerender(view(true));
+    await vi.waitFor(() => expect(getComputedStyle(list).display).toBe("none"), { timeout: 10_000 });
+    screen.host.style.width = "843px";
+    await settle();
+    await screen.rerender(view(false));
+    const slides = () => list.getAnimations().filter((a) => (a.effect as KeyframeEffect).getKeyframes().some((k) => k.transform !== undefined));
+    expect(slides()).toHaveLength(1);
+    // Held at its first frame, the list is drawn a full slide away while the group observes it.
+    slides()[0]!.pause();
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    await screen.rerender(view(true));
+    const out = slides().map((a) => (a.effect as KeyframeEffect).getKeyframes().map((k) => String(k.transform)));
+    expect(out.at(-1)![0]).toBe("none");
+    expect(Number(/^translateX\((-?[\d.]+)px\)$/.exec(out.at(-1)![1]!)![1])).toBeCloseTo(-width, -1);
+    await screen.unmount();
+  });
+
   it("reads no sibling layout on settled re-renders, reading once when hidden changes (#5187)", async () => {
     const view = (hidden: boolean, text: string) => (
       <Resizable>

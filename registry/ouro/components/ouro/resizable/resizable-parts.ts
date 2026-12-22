@@ -78,12 +78,12 @@ function slideOthers(row: HTMLElement, lefts: Map<Element, number>, panel: HTMLE
     if (sibling === panel) continue;
     const before = lefts.get(sibling);
     if (before === undefined && arrives) {
-      const left = sibling.getBoundingClientRect().left;
+      const left = sibling.getBoundingClientRect().left - drawnOffset(sibling);
       moved.push(sibling.animate([{ transform: `translateX(${arrives.from}px)` }, { transform: `translateX(${row.getBoundingClientRect().left + arrives.to - left}px)` }], timing));
       continue;
     }
     // Stryker disable next-line ConditionalExpression: a panel not seen before has no place to slide from, and NaN fails the distance check below the same way.
-    const dx = before === undefined ? 0 : before - sibling.getBoundingClientRect().left;
+    const dx = before === undefined ? 0 : before - (sibling.getBoundingClientRect().left - drawnOffset(sibling));
     // Stryker disable next-line EqualityOperator: a distance of exactly half a pixel cannot be told from one just under it on screen.
     if (Math.abs(dx) >= 0.5) moved.push(sibling.animate([{ transform: `translateX(${dx}px)` }, { transform: "none" }], timing));
   }
@@ -164,10 +164,16 @@ function slide(element: HTMLElement, row: HTMLElement, box: Box, lefts: Map<Elem
 const leftsOf = (row: HTMLElement) =>
   new Map([...row.children].filter((c) => c.getClientRects().length && !c.hasAttribute("data-yielded")).map((c) => [c, c.getBoundingClientRect().left]));
 
+/** How far a slide's transform has drawn an element from where it rests, in px along the row. */
+function drawnOffset(element: Element): number {
+  const { transform } = getComputedStyle(element);
+  return transform === "none" ? 0 : new DOMMatrix(transform).m41;
+}
+
 function place(element: HTMLElement, row: HTMLElement): Box {
   const r = element.getBoundingClientRect();
   const parent = row.getBoundingClientRect();
-  return { left: r.left - parent.left, top: r.top - parent.top, width: r.width, height: r.height };
+  return { left: r.left - drawnOffset(element) - parent.left, top: r.top - parent.top, width: r.width, height: r.height };
 }
 
 // Stryker disable next-line ArrowFunction,ConditionalExpression,EqualityOperator,ArithmeticOperator: a box that is read again when it has not moved only draws the same panel twice; the top is always 0 and half a pixel is a boundary.
