@@ -7,7 +7,8 @@
     { "url": "https://spoonjoy.app/", "repo": "spoonjoy/spoonjoy-v2", "pages": ["/users/ari"], "skip": ["/users/"] },
     { "url": "https://theonlywaytocook.com/", "repo": "ourostack/theonlywaytocook" },
     { "url": "https://ourostack.github.io/factory/", "repo": "ourostack/factory", "pages": ["/factory/evidence.html"] },
-    { "url": "https://ourostack.github.io/", "repo": "ourostack/ourostack.github.io", "pages": ["/gatefold/", "/anyhoo/"] },
+    { "url": "https://ourostack.github.io/", "repo": "ourostack/ourostack.github.io" },
+    { "url": "https://ourostack.github.io/anyhoo/", "repo": "ourostack/anyhoo" },
     { "url": "https://arimendelow.github.io/drift-remote-privacy/", "repo": "arimendelow/drift-remote-privacy" }
   ]
 }
