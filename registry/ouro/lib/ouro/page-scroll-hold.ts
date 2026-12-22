@@ -6,36 +6,33 @@ type PageScrollHold = typeof import("@/registry/ouro/lib/ouro/page-scroll-hold-i
 type Kind = "button" | "listButton" | "listInput" | "dialog" | "contextMenu";
 
 let loaded: PageScrollHold | undefined;
-let loading: Promise<PageScrollHold> | undefined;
+let loading: Promise<PageScrollHold | undefined> | undefined;
 
 /**
  * Loads the page scroll hold's code, once. It loads by itself after the first paint, so the page's first load leaves it out;
  * a press on a trigger loads it too, and until it has loaded a press or a popup holds nothing.
- * A failed load is forgotten, so the next call tries again. `load` is the import, which a test can stand in for.
+ * A load can fail because the person left the page meanwhile, which Safari reports as an error if nothing handles it. The page works
+ * without the hold, so a failed load gives `undefined` and is forgotten, and the next call tries again. `load` is the import, which
+ * a test can stand in for.
  *
  * Internal: Ouro UI components load it as they need it; apps don't need to.
  *
  * @example
  * void preloadPageScrollHold();
  */
-function preloadPageScrollHold(load: () => Promise<PageScrollHold> = () => import("@/registry/ouro/lib/ouro/page-scroll-hold-impl")): Promise<PageScrollHold> {
+function preloadPageScrollHold(
+  load: () => Promise<PageScrollHold> = () => import("@/registry/ouro/lib/ouro/page-scroll-hold-impl"),
+): Promise<PageScrollHold | undefined> {
   return (loading ??= load().then(
     (module) => (loaded = module),
-    (error: unknown) => {
-      loading = undefined;
-      throw error;
-    },
+    () => (loading = undefined),
   ));
 }
 
-// A load can fail because the person left the page meanwhile, which Safari reports as an error: the page works without the hold.
-const ignore = () => {};
-const load = (): void => void preloadPageScrollHold().catch(ignore);
-
 function lazyPress(kind: Kind) {
   return {
-    onPointerDown: (event: ReactPointerEvent<HTMLElement>) => (loaded ? loaded.holdPageAtPress[kind].onPointerDown(event) : load()),
-    onKeyDown: (event: ReactKeyboardEvent<HTMLElement>) => (loaded ? loaded.holdPageAtPress[kind].onKeyDown(event) : load()),
+    onPointerDown: (event: ReactPointerEvent<HTMLElement>) => (loaded ? loaded.holdPageAtPress[kind].onPointerDown(event) : void preloadPageScrollHold()),
+    onKeyDown: (event: ReactKeyboardEvent<HTMLElement>) => (loaded ? loaded.holdPageAtPress[kind].onKeyDown(event) : void preloadPageScrollHold()),
   };
 }
 
@@ -71,12 +68,12 @@ function holdPageScroll(portal: HTMLElement): () => void {
   let stopped = false;
   let release: (() => void) | undefined;
   void preloadPageScrollHold().then((module) => {
-    if (!stopped && portal.isConnected) release = module.holdPageScroll(portal);
-  }, ignore);
+    if (!stopped && portal.isConnected) release = module?.holdPageScroll(portal);
+  });
   return () => {
     stopped = true;
     release?.();
   };
 }
 
-if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => setTimeout(load));
+if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => setTimeout(preloadPageScrollHold));

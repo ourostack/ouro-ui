@@ -29,7 +29,10 @@ async function scrollTo(left: number, top: number) {
 }
 
 // The wrapper loads the implementation these tests exercise.
-beforeAll((): Promise<typeof PageScrollHoldImpl> => preloadPageScrollHold());
+beforeAll(async () => {
+  const module: typeof PageScrollHoldImpl | undefined = await preloadPageScrollHold();
+  expect(module).toBeDefined();
+});
 
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["performance"] });
@@ -568,9 +571,9 @@ describe("page scroll hold loading", () => {
 
     it("loads it at the next call, once", async () => {
       const hold = await fresh();
-      await expect(hold.preloadPageScrollHold(cutOff)).rejects.toThrow("Importing a module script failed.");
+      expect(await hold.preloadPageScrollHold(cutOff)).toBeUndefined();
       const module = await hold.preloadPageScrollHold();
-      expect(typeof module.holdPageScroll).toBe("function");
+      expect(typeof module?.holdPageScroll).toBe("function");
       expect(await hold.preloadPageScrollHold(cutOff)).toBe(module);
     });
   });
