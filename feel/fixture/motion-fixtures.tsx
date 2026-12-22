@@ -4,6 +4,30 @@ import { createPortal, flushSync } from "react-dom";
 import { spring, type SpringHandle } from "@/registry/ouro/lib/ouro/spring";
 import { Tooltip } from "@/registry/ouro/components/ouro/tooltip/tooltip";
 
+// A list that holds its rows hidden while its code loads, then shows them while its opening scroll is still owed, then
+// finishes: what MessageList does for a find. Its rows are in no look until the boot has ended. With `never`, it never ends.
+// `only` names the one wait the list makes, so each of the sweep's two waits fails a test of its own.
+function HeldList({ holdMs, owedMs, never = false, only }: { holdMs: number; owedMs: number; never?: boolean; only?: "hidden" | "owed" }) {
+  const [phase, setPhase] = useState<"hidden" | "owed" | "done">("hidden");
+  useEffect(() => {
+    const first = setTimeout(() => setPhase("owed"), holdMs);
+    const second = setTimeout(() => setPhase(never ? "owed" : "done"), holdMs + owedMs);
+    return () => {
+      clearTimeout(first);
+      clearTimeout(second);
+    };
+  }, [holdMs, owedMs, never]);
+  // Each phase draws more rows, so a first look taken before the boot ended names fewer rows than the finished list has.
+  const rows = phase === "hidden" ? [1, 2, 3] : phase === "owed" ? [1, 2, 3, 4, 5] : [1, 2, 3, 4, 5, 6];
+  return (
+    <div data-ouro-scroll-owed={phase === "done" || only === "hidden" ? undefined : ""} style={{ height: 200, overflow: "auto" }}>
+      <div data-ouro-message-list-content style={{ visibility: phase === "hidden" && only !== "owed" ? "hidden" : undefined }}>
+        {rows.map((row) => <button key={row} type="button" data-fixture="held-row">Row {row}</button>)}
+      </div>
+    </div>
+  );
+}
+
 function StalledFrame() {
   useLayoutEffect(() => {
     const original = window.requestAnimationFrame;
@@ -2766,6 +2790,11 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/TooltipLate": TooltipLate,
   "feel-reach-fixture/ClosesItself": ClosesItself,
   "feel-reach-fixture/SameDoorTwice": SameDoorTwice,
+  "feel-reach-fixture/HeldList": () => <HeldList holdMs={700} owedMs={500} />,
+  "feel-reach-fixture/LongConversationFindOnly": () => <HeldList holdMs={700} owedMs={500} />,
+  "feel-reach-fixture/HeldListHiddenOnly": () => <HeldList holdMs={700} owedMs={0} only="hidden" />,
+  "feel-reach-fixture/HeldListOwedOnly": () => <HeldList holdMs={700} owedMs={0} only="owed" />,
+  "feel-reach-fixture/HeldListNeverBoots": () => <HeldList holdMs={300} owedMs={0} never />,
   "feel-reach-fixture/SlowModalEscape": () => <SlowModalEscape stuck={false} />,
   "feel-reach-fixture/StuckModal": () => <SlowModalEscape stuck />,
   "feel-reach-fixture/TwoSheetsLeaving": () => <TwoSheets leaveMs={400} />,

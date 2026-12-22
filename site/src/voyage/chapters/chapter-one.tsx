@@ -16,7 +16,7 @@ import { formErrors } from "@/registry/ouro/lib/ouro/form-answer";
 import blueprintSource from "../../nautilus/art/nautilus-blueprint.svg?raw";
 import { href } from "../../paths";
 import { afterPaint, useAfterPaint } from "../after-paint";
-import { Container } from "../layout";
+import { Container } from "../../components/container";
 import { useStable } from "../use-stable";
 import { parseArt } from "../stage/art";
 import type { CrewName } from "../stage/copy";

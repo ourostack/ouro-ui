@@ -1,7 +1,8 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { page } from "vitest/browser";
 import { findLayoutIssues } from "@/registry/ouro/check/layout-check";
 
-// Ouro check's layout rules, off-screen, duplicate-control, stray-scrollbar and near-miss, in a real browser: for each a page that
+// Ouro check's layout rules, off-screen, edge-gutter, duplicate-control, stray-scrollbar and near-miss, in a real browser: for each a page that
 // fails it and the near misses that pass, and the opt-outs. scripts/check/check.test.mts runs the whole check on their
 // fixture pages.
 
@@ -61,6 +62,75 @@ describe("findLayoutIssues: off-screen", () => {
   it("passes a page that scrolls sideways to it, which sideways-scroll judges", () => {
     render(`<div style="position:absolute;left:0;top:0;width:${innerWidth + 200}px"><button style="margin-left:${innerWidth - 40}px;width:120px">Reached by scrolling</button></div>`);
     expect(of("off-screen")).toEqual([]);
+  });
+});
+
+describe("findLayoutIssues: edge-gutter", () => {
+  const size = { width: window.innerWidth, height: window.innerHeight };
+  beforeEach(async () => {
+    await page.viewport(390, 844);
+    document.body.style.margin = "0";
+  });
+  afterEach(async () => {
+    document.body.style.margin = "";
+    await page.viewport(size.width, size.height);
+  });
+  const found = (options?: Parameters<typeof findLayoutIssues>[0]) => of("edge-gutter", options).map(({ element, detail }) => [element, detail]);
+
+  it("finds poopalz.org/45 as it shipped: one finding for the page, naming the box whose side padding is gone", () => {
+    render(`
+      <header style="padding:0 20px"><p>The header keeps its margins</p></header>
+      <main><div class="wrap page" style="padding:20px 0"><div><h1 style="margin:0">The 45 Club</h1><p>Words</p><p style="text-align:right;margin:0">To the right</p></div></div></main>`);
+    expect(found()).toEqual([
+      ['div.wrap.page "The 45 Club Words To the right"', 'h1 "The 45 Club", and 2 more in it: 0px from the left edge and 0px from the right edge of a 390px screen, under the 16px margin'],
+    ]);
+    expect(host.querySelector(".wrap")!.getAttribute("data-ouro-check-ref")).toMatch(/^l\d+$/);
+  });
+
+  it("finds words close to the right side alone", () => {
+    render('<p style="margin:0;padding-left:40px;text-align:right">Only the right</p>');
+    expect(found()).toEqual([['p "Only the right"', 'p "Only the right": 0px from the right edge of a 390px screen, under the 16px margin']]);
+  });
+
+  it("finds one line, a filled button, a field and an icon too close to a side, and allows only with a reason", () => {
+    render(`
+      <p style="margin:0 0 0 15px">Fifteen</p>
+      <aside><button style="margin-left:4px;border:0;border-radius:8px;background:#234;color:#fff;padding:8px 24px">Save</button></aside>
+      <footer><input aria-label="Email" style="width:200px;border-radius:0;margin:0"></footer>
+      <nav><a href="#x" aria-label="Menu" style="display:block;width:44px;height:44px"><svg width="24" height="24" style="margin-left:2px"></svg></a></nav>
+      <section data-ouro-allow="edge-gutter"><p style="margin:0">No reason</p></section>
+      <section data-ouro-allow="edge-gutter" data-ouro-allow-why="a ticker that runs off the screen"><p style="margin:0">A reason</p></section>`);
+    expect(found().sort()).toEqual([
+      ['input "Email"', 'input "Email": 0px from the left edge of a 390px screen, under the 8px margin'],
+      ['a "Menu"', 'a "Menu": 2px from the left edge of a 390px screen, under the 8px margin'],
+      ['button "Save"', 'button "Save": 4px from the left edge of a 390px screen, under the 8px margin'],
+      ['div "Fifteen Save No reason A reason"', 'p "Fifteen", and 1 more in it: 0px from the left edge of a 390px screen, under the 16px margin'],
+    ].sort());
+  });
+
+  it("asks for more where the safe area is wider than the margin", () => {
+    render(`<p style="margin:0 0 0 20px">Beside a notch</p>`);
+    expect(found()).toEqual([]);
+    expect(found({ textGutter: 47 })[0]![1]).toBe('p "Beside a notch": 20px from the left edge of a 390px screen, under the 47px margin');
+  });
+
+  it("passes a margin, a bar's cells, a full-width control, a row that scrolls off, cut, hanging and hidden lines, and a laptop", async () => {
+    render(`
+      <main style="padding:0 16px"><p>Words with a margin</p></main>
+      <nav style="display:flex"><a href="#1" style="flex:1;background:#ddd;padding:12px 16px">One</a><a href="#2" style="flex:1;background:#eee;padding:12px 16px">Two</a></nav>
+      <button style="display:block;width:100%;border-radius:8px;margin:0">Full width</button>
+      <div style="overflow-x:auto;white-space:nowrap;padding-left:16px"><span style="display:inline-block;width:374px;text-align:right">Off to the right</span><span style="display:inline-block;width:400px">More</span></div>
+      <main style="padding:0 16px"><p style="overflow:hidden;white-space:nowrap;text-overflow:ellipsis;width:356px">Forty-nine letters, which run just past what cuts them</p></main>
+      <main style="padding:0 16px"><button style="margin-left:-12px;border:1px solid transparent;background:color-mix(in oklab, red, transparent 100%);padding:0 11px">Set flush with the words</button></main>
+      <div style="overflow:hidden;white-space:nowrap;padding-left:16px"><span>${"A line cut by its box, not by its margin. ".repeat(4)}</span></div>
+      <pre style="margin:0 16px;white-space:pre-wrap;font:16px monospace"><span>${"Spaces at a wrapped line's end hang past it ".repeat(4)}</span></pre>
+      <p hidden>Hidden</p>
+      <p style="position:absolute;left:-400px;width:300px">A closed drawer</p>`);
+    expect(found()).toEqual([]);
+    await page.viewport(1440, 900);
+    host.innerHTML = `<p style="margin:0">On a laptop</p>`;
+    expect(found()).toEqual([]);
+    expect(found({ gutterMaxWidth: 1440 })).toHaveLength(1);
   });
 });
 
@@ -538,7 +608,8 @@ describe("findLayoutIssues: near-miss", () => {
       ${group('role="toolbar"', 110, part("e", 0), part("f", 64))}
       ${group('role="tablist"', 160, part("g", 0), part("h", 64))}
       ${group('data-ouro="toggle-group"', 210, part("i", 0), part("j", 64))}
-      <div role="toolbar" style="position:fixed;left:10px;top:260px;width:200px;height:40px;box-sizing:border-box;padding:3px;background:#eee"><div id="k" style="width:60px;height:30px;background:#cde"></div></div>`);
+      <div role="toolbar" style="position:fixed;left:10px;top:260px;width:200px;height:40px;box-sizing:border-box;padding:3px;background:#eee"><div id="k" style="width:60px;height:30px;background:#cde"></div></div>
+      <fieldset class="ouro-segmented" style="position:fixed;left:10px;top:310px;margin:0;width:200px;height:34px;box-sizing:border-box;padding:2px;border:0;background:#eee"><div id="l" style="width:60px;height:30px;background:#cde"></div></fieldset>`);
     expect(found()).toEqual([]);
     host.innerHTML = `
       ${narrow('role="group"', 10, 10, part("a", 0))}${narrow('role="group"', 74, 10, part("b", 0))}

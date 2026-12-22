@@ -399,5 +399,95 @@
     "/windows/hx/": 73,
     "/windows/start/": 65,
     "/xray/": 69
-  }
+  },
+  "walks": [
+    {
+      "surface": "cli",
+      "flow": "find the apps with no iPhone Duo layout and the surfaces no one has walked",
+      "seats": {
+        "the calling agent": "Three findings read as three walls of text, and the site finding named an API and not the websites. The fix is now said once a rule, and a finding names every place it read as the surface.",
+        "a confused agent": "An app that follows the hinge with its own code gets no Duo finding. A surprise finding names the file it read, and a missing walk names its surface, so a known entry covers one surface and not all.",
+        "an agent on another harness": "With no Ouro skill loaded, help states the exit codes, a refusal names the command to run, and each fix ends in an address."
+      },
+      "copy": [
+        {
+          "where": "the no-duo-layout finding",
+          "candidates": [
+            "no iPhone Duo support",
+            "nothing lays this app out for the fold, and CI never opens it on an iPhone Duo",
+            "no fold layout in its Swift (no OuroFoldReader, OuroFoldPosture or hinge), and no workflow in .github/workflows runs it on an iPhone Duo"
+          ],
+          "chosen": "no fold layout in its Swift (no OuroFoldReader, OuroFoldPosture or hinge), and no workflow in .github/workflows runs it on an iPhone Duo"
+        },
+        {
+          "where": "the no-walk finding",
+          "candidates": [
+            "missing perspectives evidence",
+            "no one has walked this as the people who use it",
+            "no ouro-check.json records a walk of this app"
+          ],
+          "chosen": "no ouro-check.json records a walk of this app"
+        }
+      ],
+      "walked": [
+        "walks/check-repository.txt"
+      ]
+    },
+    {
+      "surface": "site",
+      "flow": "arrive at the Apple start page's iPhone Duo section from Ouro check's finding, read the steps, and follow its link to how the finding reads",
+      "seats": {
+        "a new app's author": "The steps come in the order they are done, with code to copy, at a phone's and a laptop's width. On a phone the code scrolls sideways, so the comments that say what tabletop and book mean start out of view.",
+        "an agent sent by the finding": "The address lands on the section, which names both things the finding looks for, and its last link opens the guide at the finding's own heading.",
+        "someone whose phone doesn't fold": "The paragraph under the first step says the posture is .single there and the screen draws as one page; .single is not set as code, as the names beside it are."
+      },
+      "copy": [
+        {
+          "where": "the section's title",
+          "candidates": [
+            "Your app folds, too.",
+            "Open, shut and half-open.",
+            "Lay it out for iPhone Duo."
+          ],
+          "chosen": "Lay it out for iPhone Duo."
+        },
+        {
+          "where": "the section's eyebrow",
+          "candidates": [
+            "Folds too",
+            "Before your second screen",
+            "From day one"
+          ],
+          "chosen": "From day one"
+        }
+      ],
+      "walked": [
+        "walks/apple-start-duo-phone.png",
+        "walks/apple-start-duo-laptop.png"
+      ]
+    },
+    {
+      "surface": "mcp",
+      "flow": "tell a room that the review moved to Thursday, through the kit's example tool served over stdio",
+      "seats": {
+        "the calling agent": "The first request left out clientCapabilities, and the error named the field and the value to send. After that: the tool list says which tools other people see and that post needs why, the dry run says who would see it, and the post comes back checked with a receipt.",
+        "a confused agent": "Each wrong guess got a fix: the tool names for an unknown tool, the arguments to send for a missing why or an unknown argument, the methods for an unknown method. The room's fix and the next steps are written as command lines (notes rooms, notes watch abc123 --cursor 1), which an agent that has only the MCP server cannot run, and the fix for an unknown argument drops the text it should have renamed.",
+        "an agent on another harness": "A request with no _meta before initialize is refused with both ways in: the fields to send, or open with initialize. An older client that opens with initialize at 2024-11-05 then lists, reads and writes with no _meta."
+      },
+      "copy": [
+        {
+          "where": "the error for a request that lacks clientCapabilities",
+          "candidates": [
+            "Invalid params",
+            "Invalid params: clientCapabilities is required",
+            "Invalid params: _meta[\"io.modelcontextprotocol/clientCapabilities\"] must be an object, {} when the client has no capabilities."
+          ],
+          "chosen": "Invalid params: _meta[\"io.modelcontextprotocol/clientCapabilities\"] must be an object, {} when the client has no capabilities."
+        }
+      ],
+      "walked": [
+        "walks/mcp-kit.txt"
+      ]
+    }
+  ]
 }

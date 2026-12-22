@@ -1,7 +1,7 @@
 import type { JSX } from "react";
 import { claim } from "@/registry/ouro/lib/ouro/claims";
 import { href } from "../paths";
-import { Container } from "../voyage/layout";
+import { Container } from "../components/container";
 import { artMarkup, FigureValue, Mark, OutputLine, RuleText, Screen, Terminal, Transcript, WRAP } from "./parts";
 import Playground from "./playground";
 import { MORNING, MORNING_ART_ALT, TRANSCRIPTS, type Beat } from "./story";

@@ -570,13 +570,15 @@ test("a plain-CSS copy of ouro-base older than the install record's tag gets a p
     "registry.json": JSON.stringify({ items: [{ name: "button", files: [{ path: "registry/ouro/components/ouro/button/button.tsx", target: "@components/ouro/button/button.tsx" }] }] }),
     "registry/ouro/components/ouro/button/button.tsx": BUTTON,
     "site/public/css/ouro-base.css": STATIC("v1.3.248"),
+    "site/public/css/ouro-fragment-focus.js": "/* v1.3.248 */\n",
   }).map(([k, v]) => [k, Buffer.from(v)]));
   // The record names the release, but the copy is an older one's, recorded by its own hash.
   const files = {
     "components.json": JSON.stringify({ aliases: { components: "@/components", lib: "@/lib" } }),
     "src/components/ouro/button/button.tsx": BUTTON,
     "site/src/ouro/ouro-base.css": STATIC("v1.3.200"),
-    ".github/ouro-hx-installed.json": JSON.stringify({ tag: "v1.3.248", tagCommit: "old", files: { "site/src/ouro/ouro-base.css": sha256(STATIC("v1.3.200")), "src/components/ouro/button/button.tsx": sha256(BUTTON) } }),
+    "public/ouro/ouro-fragment-focus.js": "/* v1.3.200 */\n",
+    ".github/ouro-hx-installed.json": JSON.stringify({ tag: "v1.3.248", tagCommit: "old", files: { "site/src/ouro/ouro-base.css": sha256(STATIC("v1.3.200")), "public/ouro/ouro-fragment-focus.js": sha256("/* v1.3.200 */\n"), "src/components/ouro/button/button.tsx": sha256(BUTTON) } }),
     ".github/ouro-current.json": "{}",
   };
   const releases = { ...RELEASES, web: { ...RELEASES.web, tag: "v1.3.248" } };
@@ -584,8 +586,9 @@ test("a plain-CSS copy of ouro-base older than the install record's tag gets a p
   const kept = await keepRepo(repo.gh, "o/r", releases, { tarball });
   assert.equal(kept.state, "pr");
   assert.equal(repo.fileAt(BRANCH, "site/src/ouro/ouro-base.css"), STATIC("v1.3.248"));
+  assert.equal(repo.fileAt(BRANCH, "public/ouro/ouro-fragment-focus.js"), "/* v1.3.248 */\n", "the script beside a plain site's stylesheets moves with them");
   assert.equal(JSON.parse(repo.fileAt(BRANCH, ".github/ouro-hx-installed.json")).files["site/src/ouro/ouro-base.css"], sha256(STATIC("v1.3.248")));
-  repo.setMain({ "site/src/ouro/ouro-base.css": STATIC("v1.3.248"), ".github/ouro-hx-installed.json": repo.fileAt(BRANCH, ".github/ouro-hx-installed.json") });
+  repo.setMain({ "site/src/ouro/ouro-base.css": STATIC("v1.3.248"), "public/ouro/ouro-fragment-focus.js": "/* v1.3.248 */\n", ".github/ouro-hx-installed.json": repo.fileAt(BRANCH, ".github/ouro-hx-installed.json") });
   assert.equal((await keepRepo(repo.gh, "o/r", releases, { tarball })).state, "current", "once the copy is the release's, the repository is current");
 });
 

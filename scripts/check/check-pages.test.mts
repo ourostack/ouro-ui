@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { copyFileSync, existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 
 import { join } from "node:path";
@@ -52,6 +52,14 @@ describe("Ouro check", () => {
     const single = { targets: [folder], pages: "/a.html", sizes: [[390, 844], [1440, 900]] as [number, number][], themes: ["light", "dark"], config: { pageWeights: { "/a.html": 10 } }, chromium, log: quiet };
     const split = await Promise.all([1, 2].map((k) => check({ ...single, out: dir(`inp-solo-${k}`), shard: [k, 2] })));
     assert.deepEqual(split.map((report) => report.shots.map((shot) => `${shot.width}x${shot.height} ${shot.theme}`).sort()), [["1440x900 light"], ["1440x900 dark", "390x844 dark", "390x844 light"]]);
+  });
+  test("finds nothing on the pages a new site starts from, on a phone upright and on its side, a tablet and a laptop", async () => {
+    const folder = join(scratch, "start");
+    cpSync("site/start/public", folder, { recursive: true });
+    cpSync("site/public/css", join(folder, "ouro"), { recursive: true });
+    const result = await check({ targets: [folder], out: dir("start"), sizes: [[390, 844], [844, 390], [768, 1024], [1440, 900]], themes: ["light", "dark"], chromium, axe, log: quiet });
+    assert.equal(result.pages.length, 3);
+    assert.deepEqual(result.findings.map((f) => `${f.rule} ${f.page} ${f.width} ${f.theme}: ${f.element}: ${f.detail}`), []);
   });
   test("names a page by site and path across several sites, a URL by its host and path, and the home page home", async () => {
     const server = await serve(fixtures);
@@ -489,6 +497,36 @@ describe("Ouro check", () => {
     try {
       await check({ targets: [`http://127.0.0.1:${port}/`], out: dir("leave"), sizes: [[1440, 900]], themes: ["light"], chromium, log: quiet });
       assert.equal(slowRequests, 1);
+    } finally {
+      server.closeAllConnections();
+      await new Promise((done) => server.close(done));
+    }
+  });
+
+  test("checks a site's own 404 page like any other once its http-error is waived", async () => {
+    const server = createServer((_, response) => {
+      response.writeHead(404, { "content-type": "text/html" }).end(page('<h1 style="margin:0 -16px">Page not found</h1>'));
+    });
+    await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+    const { port } = server.address() as { port: number };
+    const out = dir("own-404");
+    const at = (config: Gate) => check({ targets: [`http://127.0.0.1:${port}/nope`], out, sizes: [[390, 844]], themes: ["light"], config, measured: false, chromium, log: quiet });
+    try {
+      assert.deepEqual((await at({})).findings.map((f) => f.rule), ["http-error"]);
+      const waived = await at({ waive: { "/nope": { "http-error": "Asked for on purpose, to check the site's own 404 page." } } });
+      assert.deepEqual(waived.gated.map((f) => f.rule), ["edge-gutter"]);
+      const reason = "Asked for on purpose, to check the site's own 404 page.";
+      assert.deepEqual(waived.waivers, [{ pages: "/nope", rule: "http-error", reason }]);
+      const known = { known: { "lone-word": ["a"], overlap: ["a", "b"] } };
+      assert.deepEqual((await merge({ dirs: [out, out], out: dir("own-404-merged"), chromium })).waivers, waived.waivers);
+      assert.deepEqual((await merge({ dirs: [out], out: dir("own-404-known"), config: known, chromium })).waivers, [
+        { pages: "**", rule: "lone-word", reason: "1 known finding still to fix" },
+        { pages: "**", rule: "overlap", reason: "2 known findings still to fix" },
+      ]);
+      const older = JSON.parse(readFileSync(join(out, "report.json"), "utf8")) as Report;
+      delete older.waivers;
+      writeFileSync(join(out, "report.json"), JSON.stringify(older));
+      assert.deepEqual((await merge({ dirs: [out], out: dir("own-404-older"), chromium })).waivers, []);
     } finally {
       server.closeAllConnections();
       await new Promise((done) => server.close(done));
