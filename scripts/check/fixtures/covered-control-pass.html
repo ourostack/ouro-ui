@@ -3,6 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Covered control: passes</title>
-<style>body{font:16px/1.5 system-ui,sans-serif;margin:0;padding:24px}.bar{position:fixed;inset:0 0 auto;height:72px;background:#fff;border-bottom:1px solid #767676}.bar p{margin:0;padding:24px}button{min-height:44px;padding:0 16px;font:inherit}main{padding-top:72px}</style>
+<style>body{font:16px/1.5 system-ui,sans-serif;margin:0;padding:24px}.bar{position:fixed;inset:0 0 auto;height:72px;background:#fff;border-bottom:1px solid #767676}.bar p{margin:0;padding:24px}button{min-height:44px;padding:0 16px;font:inherit}main{padding-top:72px}textarea{display:block;box-sizing:border-box;width:100%;height:80px;font:inherit}[role=listbox]{position:fixed;top:264px;left:24px;right:24px;background:#fff;border:1px solid #767676;padding:8px}[role=option]{min-height:44px;line-height:44px}</style>
 <header class="bar"><p>Kitchen</p></header>
-<main><h1>Recipes</h1><button type="button">Add a recipe</button><p>The page keeps the bar's height clear.</p></main>
+<main><h1>Recipes</h1><button type="button">Add a recipe</button><p>The page keeps the bar's height clear.</p><label for="message">Message</label><textarea id="message">Thanks @</textarea></main>
+<div role="listbox" aria-label="People"><div role="option" aria-selected="true">Avery Kim</div><div role="option" aria-selected="false">Jordan Lee</div></div>

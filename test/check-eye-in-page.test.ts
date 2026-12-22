@@ -40,12 +40,13 @@ describe("findEyeIssues: covered-control", () => {
     expect(scrollY).toBe(40);
   });
 
-  it("passes a control that scrolls clear, one in the bar itself, one behind a dialog or a full-height panel, and one allowed with a reason", () => {
+  it("passes a control that scrolls clear, one in the bar itself, one behind a dialog, a list of suggestions or a full-height panel, and one allowed with a reason", () => {
     const under = (attributes = "") => `<button style="position:absolute;top:20px;left:40px" ${attributes}>Under</button>`;
     for (const html of [
       `${bar("bottom")}<div style="height:calc(100vh - 60px)"></div><button>Scrolls clear</button>${tall}`,
       bar("top", "<button>In the bar</button>"),
       `${under()}<div role="dialog" style="position:fixed;inset:0 0 auto;height:80px;background:white"></div>`,
+      `${under()}${bar("top", '<div role="listbox" style="height:80px"><div role="option">Avery Kim</div></div>')}`,
       `${under()}<div style="position:fixed;inset:0;background:white"></div>`,
       `${under('data-ouro-allow="covered-control" data-ouro-allow-why="a skip link the bar covers until focus"')}${bar("top")}`,
       `<div inert>${under()}</div>${bar("top")}`,

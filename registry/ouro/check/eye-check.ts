@@ -66,8 +66,8 @@ function findEyeIssues({ heavyBytes = 300_000, heavyPixels = 4 }: EyeOptions = {
       if (covered.has(el) || box.width < 2 || box.height < 2) continue;
       const hit = document.elementFromPoint(x, y);
       const bar = hit && !el.contains(hit) && !hit.contains(el) ? barOver(hit) : null;
-      // A dialog, its scrim or a sidebar the height of the screen covers the page on purpose.
-      if (!bar || bar.matches("dialog, [role=dialog], [role=alertdialog]") || bar.getBoundingClientRect().height > innerHeight / 2 || y > innerHeight / 2 !== end) continue;
+      // A dialog, a menu, a list of suggestions, a scrim or a sidebar the height of the screen covers the page on purpose.
+      if (!bar || hit!.closest("dialog, [role=dialog], [role=alertdialog], [role=menu], [role=listbox], [role=tooltip], [popover]") || bar.getBoundingClientRect().height > innerHeight / 2 || y > innerHeight / 2 !== end) continue;
       covered.add(el);
       add(el, "covered-control", `under ${describe(bar)} with the page at its ${end ? "end" : "start"}, so no scroll brings it out: leave the bar's height clear there`);
     }
