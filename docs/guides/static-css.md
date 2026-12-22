@@ -47,6 +47,20 @@ h2 {
 }
 ```
 
+### A site with its own look
+
+Put each part of the page in `class="ouro-page"`, from `ouro-plain.css`, for the column and its side margins, and write no gutter of your own: a page that sets `padding: 3rem 0` on the same element still keeps its margins.[^page] Give the site its brand by setting the theme's tokens in one `:root` rule after these files, in place of a theme file:
+
+```css
+:root {
+  --background: #fcf5eb;
+  --foreground: #2c1a0d;
+  --primary: #71421d;
+  --border: #e6d8c5;
+  --ouro-page-column: 68rem;
+}
+```
+
 ## The files
 
 They live in [`site/public/css/`](../../site/public/css/):
@@ -55,7 +69,7 @@ They live in [`site/public/css/`](../../site/public/css/):
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
 | `ouro-base.css`       | The radius scale, the success and warning colors, motion durations and easings, the overlay layer and the `ouro-*` keyframes.[^base]        |
 | `ouro-theme.css`      | Ouro HX's default theme: shadcn/ui's color tokens in light and dark.[^tokens]                                                               |
-| `ouro-plain.css`       | Ouro HX's states as classes for markup that is not an Ouro component: the focus ring, rows, disclosures, a skip link, links, toggles, segmented choices and options. Load it after `ouro-base.css` only if the page has such markup.[^plain] |
+| `ouro-plain.css`       | Ouro HX's states as classes for markup that is not an Ouro component: the page's column and margins, the focus ring, rows, disclosures, a skip link, links, toggles, segmented choices and options. Load it after `ouro-base.css` only if the page has such markup.[^plain] |
 | `themes/<preset>.css` | One of the site's theme presets, with its fonts: `pearl`, `abyss`, `brass`, `chart`, `coral` or `cookbook`.[^fonts] |
 
 `ouro-base.css` leaves out the `press` and `rounded-full` utilities, which need Tailwind; its header names what it leaves out.[^base] A preset's fonts load from `../../fonts/`, so keep `css/` and `fonts/` side by side when you copy them.[^fonts]
@@ -90,3 +104,4 @@ Don't edit the files. Edit `registry/ouro/theme/ouro-base.css`, `registry/ouro/t
 
 [^stale]: test:site/scripts/static-css.test.mjs::the committed files under site/public/css are what the script writes; package.json verify:testExists(site/scripts/static-css.test.mjs::the committed files under site/public/css are what the script writes) verify:fileLine(package.json, /static-css\.mts --check/)
 [^plain]: test:site/scripts/static-css.test.mjs::ouro-plain keeps every class of ouro-plain.css and its tokens, as plain CSS verify:testExists(site/scripts/static-css.test.mjs::ouro-plain keeps every class of ouro-plain.css and its tokens, as plain CSS)
+[^page]: test:registry/ouro/theme/theme.test.tsx::the page column class for plain markup > keeps its gutter when the page's own padding shorthand would take it away, and takes its width and gutter from the theme; test:registry/ouro/theme/theme.test.tsx::the page column class for plain markup > matches PageShell's column and gutter at %ipx verify:testExists(registry/ouro/theme/theme.test.tsx::the page column class for plain markup > keeps its gutter when the page's own padding shorthand would take it away, and takes its width and gutter from the theme) verify:testExists(registry/ouro/theme/theme.test.tsx::the page column class for plain markup > matches PageShell's column and gutter at %ipx)

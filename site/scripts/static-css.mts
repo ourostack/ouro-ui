@@ -156,8 +156,8 @@ export function plainCss(css: string): string {
   const { classes, rest } = plainClasses(css.replace(/\/\*[\s\S]*?\*\//g, ""));
   return [
     header([
-      "Ouro HX's states as classes for plain markup, for a page without Tailwind: the focus ring",
-      "(.ouro-focus-ring, -inset, -within), a linked row (.ouro-row), a disclosure (.ouro-disclosure),",
+      "Ouro HX's states as classes for plain markup, for a page without Tailwind: the page's column",
+      "and margins (.ouro-page), the focus ring (.ouro-focus-ring, -inset, -within), a linked row (.ouro-row), a disclosure (.ouro-disclosure),",
       "a skip link and its target (.ouro-skip-link, .ouro-focus-target), what shows on hover or focus",
       "(.ouro-reveal, .ouro-reveal-host), current links (.ouro-nav-link), toggles (.ouro-toggle),",
       "segmented choices (.ouro-segmented, .ouro-segment) and options (.ouro-option). Load it after",

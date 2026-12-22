@@ -1,0 +1,3 @@
+- New: Ouro check's `edge-gutter` finds words and controls against the side of the screen on a phone or a tablet, or inside its safe area, which is a page whose side margin is missing.
+- New: `ouro-page`, in `ouro-plain` and the static `ouro-plain.css`, is the page column `PageShell` draws, for a page with no components; a page's own `padding` on the same element can't take its margin away.
+- PageShell's gutter clears a phone's notch, and a theme sets `--ouro-page-gutter` and `--ouro-page-column` for every page.

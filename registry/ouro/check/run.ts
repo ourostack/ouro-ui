@@ -290,6 +290,10 @@ const SIZES: [number, number][] = [
   // A dual-screen phone unfolded sideways, and other short landscape screens.
   [640, 360], [720, 420], [900, 500], [1000, 600],
 ];
+// A phone on its side keeps a page that asks for the whole screen (viewport-fit=cover) clear of its notch and corners by
+// the page's own padding, so at these heights such a page is given an iPhone's insets there.
+const PHONE_ON_ITS_SIDE = 500;
+const SIDE_INSETS = { left: 59, right: 59, bottom: 21 };
 // axe reads the same markup at every width, so it runs at a phone and a laptop size, or at the narrowest and widest of
 // other sizes.
 const AXE_SIZES = ["390x844", "1440x900"];
@@ -352,6 +356,7 @@ const LABELS: Record<string, string> = {
   "console-error": "console error",
   "failed-request": "failed request",
   "off-screen": "off the screen",
+  "edge-gutter": "no side margin",
   "duplicate-control": "control twice",
   "stray-scrollbar": "stray scrollbar",
   "focus-ring": "no focus ring",
@@ -440,6 +445,7 @@ const HINTS: Record<string, string> = {
   "console-error": "fix what threw or warned; a warning a library prints is fixed by using it as it asks",
   "failed-request": "point the request at an address that answers, or don't make it",
   "off-screen": "keep it inside the screen: let it wrap or shrink, or let its row scroll",
+  "edge-gutter": "put the page's content in Ouro's page column (PageShell, or class=\"ouro-page\" from ouro-plain.css), whose gutter clears the screen's edge and safe area, instead of a padding of your own",
   "duplicate-control": "show one; if both are needed, name each for what it does",
   "stray-scrollbar": "find what spills over by a few pixels (a margin, a border, a rounding) and fit it, or don't let the region scroll",
   "first-paint-swap": "draw the final controls in the first frame, a list that fits with More already in it, rather than replacing one a frame later",
@@ -1212,6 +1218,11 @@ async function check(options: CheckOptions): Promise<CheckResult> {
   const reach = async (page: Page, target: Target): Promise<{ failed: string | null; ready: boolean }> => {
     const opened = await open(page, target.url, readyTimeout);
     if (opened.failed) return opened;
+    const { width, height } = page.viewportSize()!;
+    if (engine === "chromium" && width > height && height <= PHONE_ON_ITS_SIDE && (await page.locator('meta[name="viewport"][content*="viewport-fit=cover"]').count())) {
+      const cdp = (await page.context().newCDPSession(page)) as unknown as { send(method: string, params: object): Promise<unknown> };
+      await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: SIDE_INSETS });
+    }
     for (const step of target.steps ?? []) {
       try {
         await page.locator(step).first().click({ timeout: 5000 });

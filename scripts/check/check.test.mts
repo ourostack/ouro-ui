@@ -86,6 +86,15 @@ describe("Ouro check", () => {
     assert.deepEqual(result.findings.filter((f) => f.rule === "cut-off-edge"), []);
   });
 
+  test("edge-gutter gives a page that asks for the whole screen a phone's side insets when it is on its side, and no other page", async () => {
+    const at = (fit: string) => page("<main style=\"padding:20px\"><h1>Beside the notch</h1></main>").replace("initial-scale=1", `initial-scale=1${fit}`);
+    const folder = site("side-insets", { "cover.html": at(", viewport-fit=cover"), "plain.html": at("") });
+    const result = await check({ targets: [folder], out: dir("side-insets"), sizes: [[844, 390], [390, 844]], themes: ["light"], measured: false, chromium, log: quiet });
+    assert.deepEqual(result.findings.filter((f) => f.rule === "edge-gutter").map((f) => [f.page, f.width, f.detail]), [
+      ["/cover.html", 844, 'h1 "Beside the notch": 36px from the left edge of a 844px screen, under the 59px margin'],
+    ]);
+  });
+
   test("fragment-focus passes fragmentFocusScript as the item ships it, first in <body>, and names a copy a script adds to <head> as the page streams", async () => {
     // The pass page carries the item's own script, so the rule is tested against what apps install.
     assert.ok(readFileSync(join(fixtures, "fragment-focus-pass.html"), "utf8").includes(`<script>${fragmentFocusScript()}</script>`));
