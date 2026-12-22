@@ -1284,7 +1284,8 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
       context.font = `${ts.fontStyle} ${ts.fontWeight} ${ts.fontSize} ${ts.fontFamily}`;
       context.letterSpacing = ts.letterSpacing === "normal" ? "0px" : ts.letterSpacing;
       const m = context.measureText(ts.textTransform === "uppercase" ? text.toUpperCase() : text);
-      const [left, right] = [line.left - m.actualBoundingBoxLeft * scale, line.left + m.actualBoundingBoxRight * scale];
+      // The words' width comes from the page; the canvas, which may pick another font, gives only each end's bearing.
+      const [left, right] = [line.left - m.actualBoundingBoxLeft * scale, line.right - (m.width - m.actualBoundingBoxRight) * scale];
       ink = ink
         ? { left: Math.min(ink.left, left), right: Math.max(ink.right, right), textLeft: Math.min(ink.textLeft, line.left), textRight: Math.max(ink.textRight, line.right), top: ink.top }
         : { left, right, textLeft: line.left, textRight: line.right, top: line.top };
