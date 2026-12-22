@@ -1,2 +1,2 @@
 - Ouro check still lists a waived or known repository finding at the end of a check of pages, under "Still owed by this repository", with its fix.
-- A repository the Ouro Current app is installed on gets an issue listing what it owes under the two repository rules (no iPhone Duo layout, no walked evidence), from a daily read of its default branch that fails no build.
+- The Ouro Current app now opens an issue, "Ouro check: what this repository still owes", in a repository whose iPhone app lacks an iPhone Duo layout or whose surfaces lack a recorded walk, and closes it once the list is empty.
