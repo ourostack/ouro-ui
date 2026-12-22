@@ -149,7 +149,7 @@ function createMcpHandler(options: McpOptions): (message: unknown) => Promise<Re
       return null;
     }
   };
-  /** The data with each command line in its next steps and its fix as a call, and the text swaps that make its text say the same. */
+  /** Rewrites a command line in the data's next steps or its fix as a call, and collects the text swaps that make its text say the same. */
   const asCalls = (data: unknown, swaps: [string, string][]): unknown => {
     if (!isRecord(data)) return data;
     const step = (s: unknown): unknown => {

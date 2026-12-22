@@ -468,11 +468,11 @@
     },
     {
       "surface": "mcp",
-      "flow": "tell a room that the review moved to Thursday, through the kit's example tool served over stdio",
+      "flow": "tell a room that the review moved to Thursday and hear its reply, through the kit's example tool served over stdio",
       "seats": {
-        "the calling agent": "The first request left out clientCapabilities, and the error named the field and the value to send. After that: the tool list says which tools other people see and that post needs why, the dry run says who would see it, and the post comes back checked with a receipt.",
-        "a confused agent": "Each wrong guess got a fix: the tool names for an unknown tool, the arguments to send for a missing why or an unknown argument, the methods for an unknown method. The room's fix and the next steps are written as command lines (notes rooms, notes watch abc123 --cursor 1), which an agent that has only the MCP server cannot run, and the fix for an unknown argument drops the text it should have renamed.",
-        "an agent on another harness": "A request with no _meta before initialize is refused with both ways in: the fields to send, or open with initialize. An older client that opens with initialize at 2024-11-05 then lists, reads and writes with no _meta."
+        "the calling agent": "The first request left out clientCapabilities, and the error named the field and the value to send. After that: the tool list says which tools other people see and that post needs why, the dry run says who would see it, and the post comes back checked with a receipt. Its next step is a call, watch with its arguments; the agent sent that call as given and the wait came back with Jo's reply.",
+        "a confused agent": "A wrong guess got a fix it could act on: the tool names for an unknown tool, the arguments to send for a missing why. The fix for a room named by its title is a call, rooms with {}, which the agent sent as given and got the room's id. The fix for a misnamed argument keeps the words under the right name, so the agent sent the fix and the post went through.",
+        "an agent on another harness": "An older client that opens with initialize at 2024-11-05 lists, reads and writes with no _meta. It named a room that does not exist, followed the fix's call to rooms, and posted."
       },
       "copy": [
         {
@@ -483,6 +483,15 @@
             "Invalid params: _meta[\"io.modelcontextprotocol/clientCapabilities\"] must be an object, {} when the client has no capabilities."
           ],
           "chosen": "Invalid params: _meta[\"io.modelcontextprotocol/clientCapabilities\"] must be an object, {} when the client has no capabilities."
+        },
+        {
+          "where": "a fix or a next step, over MCP",
+          "candidates": [
+            "Fix: notes rooms",
+            "Fix: use the rooms tool",
+            "Fix: call rooms with {}"
+          ],
+          "chosen": "Fix: call rooms with {}"
         }
       ],
       "walked": [
