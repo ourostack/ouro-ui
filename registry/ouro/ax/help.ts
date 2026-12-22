@@ -188,7 +188,7 @@ interface CommandManifest {
   needs?: string;
   /** `"self"` on a command an agent runs only on its own item (`--agent`); left out otherwise. */
   scope?: "self";
-  /** The link to who asked for the self scope (`self.source`); left out when there is none. */
+  /** The link to who asked for the self scope (`self.source`), when the CLI gives one. */
   scopeSource?: string;
   /**
    * `true` on the word-less command: the one command of a tool defined with `command`, or the default command of one
