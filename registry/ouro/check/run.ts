@@ -1388,8 +1388,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
             await page.waitForTimeout(400);
             return (await page.evaluate(readMotion)).longestFrameMs;
           });
-          // A press may have left the page, whose context is then gone; it has moved nothing.
-          faults.push(...toggleMoved(place, await page.evaluate(togglePlace, ref).catch(() => null)), ...(await page.evaluate(findOffPivot).catch(() => [])));
+          faults.push(...toggleMoved(place, await page.evaluate(togglePlace, ref)), ...(await page.evaluate(findOffPivot)));
           if (longestFrameMs > TRANSITION_LIMITS.frameMs && longestFrameMs <= budgets.inp) faults.push({ rule: "dropped-frames", element: "the page", detail: `its longest frame took ${longestFrameMs} ms after the press (keep to ${TRANSITION_LIMITS.frameMs} ms; a press slower than the ${budgets.inp} ms input budget is the inp rule's)`, value: longestFrameMs, budget: TRANSITION_LIMITS.frameMs, unit: "ms" });
         }
         for (const fault of faults) {
