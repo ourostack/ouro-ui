@@ -54,7 +54,7 @@ const BUILTIN_FLAGS: Readonly<Record<string, FlagSpec>>
 
 ### `checkInput`
 
-Checks an MCP call's arguments against the command, as the parser checks argv: an unknown property names the nearest, a wrong type or a missing value names it. The fix is the arguments to send instead, as JSON.
+Checks an MCP call's arguments against the command, as the parser checks argv: an unknown property names the nearest, a wrong type or a missing value names it. The fix is the arguments to send instead, as JSON, and it keeps the value sent under an unknown name when one required argument is left out to take it.
 
 ```ts
 function checkInput(cli: Cli<RunContext>, cmd: CommandDef<unknown, RunContext>, raw: unknown, thing?: string): Readonly<Record<string, InputValue>>
