@@ -216,7 +216,7 @@ function findLayoutIssues({ cutPx = 2, minScroll = 1, maxScroll = 8, gapMin: gap
       judge(el, rects, control ? controlGutter : textGutter);
     }
     for (const [place, { els, left, right, needs }] of close) {
-      els.sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
+      els.sort((a, b) => (b.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING) - (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING));
       let box = els[0]!;
       // Up to the box around all of them, then to the outermost one with its sides, whose padding is what is missing.
       const edges = (el: Element) => `${el.getBoundingClientRect().left} ${el.getBoundingClientRect().right}`;
