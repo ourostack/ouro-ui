@@ -3300,6 +3300,75 @@ describe("Resizable slide", () => {
     await screen.unmount();
   });
 
+  it("slides the others from where they rest, whatever a slide of their own has drawn them", async () => {
+    const view = (hidden: boolean) => (
+      <Resizable>
+        <ResizablePanel label="List" defaultSize={30} minSize={20} hidden={hidden}>
+          List
+        </ResizablePanel>
+        <ResizablePanel label="Chat" defaultSize={70}>
+          Chat
+        </ResizablePanel>
+      </Resizable>
+    );
+    const screen = await render(view(false), { width: 860 });
+    await settle();
+    const [list, chat] = screen.panels as [HTMLElement, HTMLElement];
+    const rested = chat.getBoundingClientRect().left;
+    chat.style.transform = "translateX(30px)";
+    await screen.rerender(view(true));
+    const moves = chat.getAnimations().map((a) => (a.effect as KeyframeEffect).getKeyframes().map((k) => String(k.transform)));
+    expect(moves).toHaveLength(1);
+    const distance = Number(/^translateX\((-?[\d.]+)px\)$/.exec(moves[0]![0]!)![1]);
+    // Laid out beside nothing, the chat fills the group from its left edge.
+    expect(distance).toBeCloseTo(rested - screen.group.getBoundingClientRect().left, 0);
+    expect(list.style.transform).toBe("");
+    await screen.unmount();
+  });
+
+  it("brings in a panel that was not drawn before from where it rests, whatever transform it carries", async () => {
+    const view = (first: boolean) => (
+      <Resizable>
+        <ResizablePanel label="One" defaultSize={30} minSize={20} hidden={!first}>
+          One
+        </ResizablePanel>
+        <ResizablePanel label="Two" defaultSize={30} minSize={20} hidden={first}>
+          Two
+        </ResizablePanel>
+        <ResizablePanel label="Three">Three</ResizablePanel>
+      </Resizable>
+    );
+    const screen = await render(view(true), { width: 860 });
+    await settle();
+    const two = screen.panels[1]!;
+    two.style.transform = "translateX(30px)";
+    await screen.rerender(view(false));
+    const froms = two.getAnimations().map((a) => (a.effect as KeyframeEffect).getKeyframes().map((k) => String(k.transform)));
+    const arrival = froms.find((frames) => frames[0] === `translateX(${screen.group.clientWidth}px)`);
+    expect(arrival).toBeDefined();
+    const to = Number(/^translateX\((-?[\d.]+)px\)$/.exec(arrival![1]!)![1]);
+    // Two lands where the hidden One left, the group's own left edge, so nothing of its own 30px is in the distance.
+    expect(to).toBeCloseTo(0, 0);
+    await screen.unmount();
+  });
+
+  it("places a leaving panel from the group's own top, when the group sits below the page's top", async () => {
+    const view = (hidden: boolean) => (
+      <Resizable>
+        <ResizablePanel label="List" defaultSize={30} minSize={20} hidden={hidden}>
+          List
+        </ResizablePanel>
+        <ResizablePanel label="Chat">Chat</ResizablePanel>
+      </Resizable>
+    );
+    const screen = await render(view(false), { width: 860 });
+    screen.host.style.paddingTop = "40px";
+    await settle();
+    await screen.rerender(view(true));
+    expect(screen.panels[0]!.style.top).toBe("0px");
+    await screen.unmount();
+  });
+
   it("reads no sibling layout on settled re-renders, reading once when hidden changes (#5187)", async () => {
     const view = (hidden: boolean, text: string) => (
       <Resizable>

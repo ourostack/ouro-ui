@@ -162,12 +162,12 @@ function slide(element: HTMLElement, row: HTMLElement, box: Box, lefts: Map<Elem
 // A yielded panel is out of the row, even while it is still drawn sliding away, so it is no place for a return to slide it from:
 // a panel that comes back with it slides itself, and moving it as well would be a second slide on top of its own.
 const leftsOf = (row: HTMLElement) =>
-  new Map([...row.children].filter((c) => c.getClientRects().length && !c.hasAttribute("data-yielded")).map((c) => [c, c.getBoundingClientRect().left]));
+  new Map([...row.children].filter((c) => c.getClientRects().length && !c.hasAttribute("data-yielded")).map((c) => [c, c.getBoundingClientRect().left - drawnOffset(c)]));
 
 /** How far a slide's transform has drawn an element from where it rests, in px along the row. */
 function drawnOffset(element: Element): number {
-  const { transform } = getComputedStyle(element);
-  return transform === "none" ? 0 : new DOMMatrix(transform).m41;
+  const moved = element.getAttribute("style")?.includes("transform") || element.getAnimations().some((a) => (a.effect as KeyframeEffect | null)?.getKeyframes().some((k) => k.transform !== undefined));
+  return moved ? new DOMMatrix(getComputedStyle(element).transform).m41 : 0;
 }
 
 function place(element: HTMLElement, row: HTMLElement): Box {
