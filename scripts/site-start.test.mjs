@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { scratchDir } from "./scratch.mjs";
+import { copyTree } from "./tree.mjs";
 
 // The two commands a site with no Node project runs, https://ui.ouroboros.bot/start.sh and /check.sh, against a small
 // repository of their own in place of GitHub's.
@@ -15,7 +16,7 @@ const TAG = "v9.9.9";
 /** A repository with the files the scripts read, tagged as a release. */
 function release(files) {
   const repo = scratchDir("site-start-repo-");
-  for (const file of files) cpSync(join(root, file), join(repo, file), { recursive: true });
+  for (const file of files) copyTree(join(root, file), join(repo, file));
   return repo;
 }
 function tagIt(repo) {
