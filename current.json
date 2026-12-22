@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-22T14:27:22.042Z",
+  "generatedAt": "2026-12-22T14:56:01.540Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -373,14 +373,14 @@
     },
     {
       "repo": "ourostack/poopalz",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.1303",
+          "current": "v1.3.1304",
           "latest": "v1.3.1304",
-          "behind": true
+          "behind": false
         },
         {
           "file": "project.yml",
@@ -390,10 +390,7 @@
           "behind": false
         }
       ],
-      "pr": {
-        "number": 48,
-        "url": "https://github.com/ourostack/poopalz/pull/48"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/shepherd",
