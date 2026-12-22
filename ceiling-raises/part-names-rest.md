@@ -6,4 +6,4 @@ ceiling-raise: list-detail-page JavaScript +186 The same part names; CI measured
 ceiling-raise: settings-page JavaScript +73 The same part names; CI measured 116,132 bytes over the ceiling of 116,059.[^js]
 
 [^css]: https://github.com/ourostack/ouro-ui/actions/runs/51139696212/job/157932502905 verify:fileLine(registry/ouro/components/ouro/pane-header/pane-header.tsx, /pane-header-pill/)
-[^js]: https://github.com/ourostack/ouro-ui/actions/runs/51145517035/job/157952878130 verify:urlOk(https://github.com/ourostack/ouro-ui/actions/runs/51145517035/job/157952878130)
+[^js]: https://github.com/ourostack/ouro-ui/actions/runs/51145517035/job/157952878130 verify:fileLine(registry/ouro/components/ouro/app-window/app-window.tsx, /data-slot="app-window-bar"/)
