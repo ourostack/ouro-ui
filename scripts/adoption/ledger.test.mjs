@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
-import { build, censusAtZero, configPath, createContext, gaveBack, hxFull, isCurrent, measureActions, measureCensus, measureBenchmark, measureModelReviews, measurePrevious, mergedPrs, measureGiveBack, measurePins, measurePublished, measureXray, mustPasses, parseSteps } from "./ledger.mjs";
-import { execFileSync } from "node:child_process";
+import { build, censusAtZero, configPath, createContext, gaveBack, hxFull, isCurrent, main, measureActions, measureCensus, measureBenchmark, measureModelReviews, measurePrevious, mergedPrs, measureGiveBack, measurePins, measurePublished, measureXray, mustPasses, parseSteps } from "./ledger.mjs";
+import childProcess, { execFileSync } from "node:child_process";
+import { syncBuiltinESMExports } from "node:module";
 import { rmSync, writeFileSync } from "node:fs";
 import { scratchDir } from "../scratch.mjs";
 import { join } from "node:path";
@@ -243,6 +244,103 @@ test("code search waits as long as GitHub says on an HTTP 429, within a cap", ()
   });
   assert.equal(context.search("q", "o/r").total, 1);
   assert.deepEqual(waits.filter((ms) => ms !== 6500).slice(-3), [15980, 90000, 1588]);
+});
+
+test("code search counts a term once after capped waits beyond the deadline, including a later success", () => {
+  let clock = NOW.getTime();
+  const requests = [];
+  const sleeps = [];
+  const denials = ["700s", "500000ms"];
+  const context = createContext({
+    now: () => new Date(clock),
+    sleep: (ms) => { sleeps.push(ms); clock += ms; },
+    searchBudgetMs: 300000,
+    searchCache: { "org/a": { cached: { commit: "head", at: NOW.toISOString(), total: 1, paths: ["cached"] } } },
+    gh: (args) => {
+      if (args[1] === "repos/org/a/commits/HEAD") return JSON.stringify({ sha: "head" });
+      const query = args.find((arg) => arg.startsWith("q="));
+      requests.push(query);
+      if (query === "q=term repo:org/a" && denials.length) throw new Error(`gh: try again in ${denials.shift()} (HTTP 429)`);
+      if (query === "q=term repo:org/b") throw new Error("gh: try again in 700s (HTTP 429)");
+      return JSON.stringify({ total_count: 1, items: [{ path: "found" }] });
+    },
+  });
+  assert.deepEqual(context.search("term OR cached", "org/a").paths, ["found", "cached"]);
+  assert.equal(context.search("term", "org/a").total, 1);
+  for (let i = 0; i < 2; i++) assert.throws(() => context.search("term", "org/b"), /HTTP 429.*time budget ran out/);
+  assert.equal(context.search("other", "org/a").total, 1);
+  assert.deepEqual(requests, ["q=term repo:org/a", "q=term repo:org/a", "q=term repo:org/a", "q=term repo:org/b", "q=term repo:org/b", "q=other repo:org/a"]);
+  assert.deepEqual(sleeps, [90000, 90000, 6500, 90000, 6500]);
+  assert.deepEqual(Object.keys(context.searchCache["org/a"]), ["term", "cached", "other"]);
+  assert.equal(context.searchCache["org/b"], undefined);
+  assert.deepEqual(context.overBudget429(), { searches: 2, succeeded: 1, failed: 1, cappedSleeps: 3, cappedSleepMs: 270000 });
+});
+
+test("code search counts only an explicit 429 whose requested delay exceeds the time left and actually sleeps", () => {
+  for (const [message, remaining, counted] of [
+    ["try again in 90s (HTTP 429)", 90000, false],
+    ["try again in 90000.1ms (HTTP 429)", 90000, true],
+    ["try again in 200s (HTTP 429)", 89999, false],
+    ["try again in 200s (HTTP 403)", 90000, false],
+    ["rate limit (HTTP 429)", 90000, false],
+    ["try again in 200s (HTTP 429)", 200000, false],
+  ]) {
+    let clock = NOW.getTime();
+    let calls = 0;
+    const context = createContext({
+      now: () => new Date(clock),
+      sleep: (ms) => { clock += ms; },
+      searchBudgetMs: remaining + 500,
+      gh: () => {
+        if (++calls === 1) {
+          clock += 500;
+          throw new Error(message);
+        }
+        return JSON.stringify({ total_count: 0, items: [] });
+      },
+    });
+    if (remaining < 90000) assert.throws(() => context.search("term", "org/app"), /time budget ran out/);
+    else assert.equal(context.search("term", "org/app").total, 0);
+    const n = Number(counted);
+    assert.deepEqual(context.overBudget429(), { searches: n, succeeded: n, failed: 0, cappedSleeps: n, cappedSleepMs: n * 90000 }, message);
+  }
+});
+
+test("the scheduled ledger logs only aggregate retry counts, including zero, and a manual run keeps its summary", (t) => {
+  const out = join(scratchDir("ledger-cli-"), "ledger.json");
+  const event = process.env.GITHUB_EVENT_NAME;
+  const lines = [];
+  const gh = fakeGh();
+  const refusal = "sensitive detail: try again in 999s (HTTP 429)";
+  const replies = [];
+  t.mock.method(console, "log", (...args) => lines.push(args.join(" ")));
+  t.mock.method(Atomics, "wait", () => "timed-out");
+  t.mock.method(childProcess, "execFileSync", (command, args) => {
+    assert.equal(command, "gh");
+    const error = args.includes("search/code") && replies.shift();
+    if (error) throw new Error(error);
+    return gh(args);
+  });
+  syncBuiltinESMExports();
+  try {
+    const zero = { searches: 0, succeeded: 0, cappedSleeps: 0, cappedSleepMs: 0, failed: 0 };
+    const mixed = { searches: 2, succeeded: 1, cappedSleeps: 3, cappedSleepMs: 270000, failed: 1 };
+    for (const [trigger, counts] of [["schedule", zero], ["schedule", mixed], ["workflow_dispatch", mixed]]) {
+      process.env.GITHUB_EVENT_NAME = trigger;
+      if (counts === mixed) replies.push(refusal, refusal, null, refusal, "HTTP 500 private error");
+      main(["--only", "factory", "--out", out]);
+      assert.equal(replies.length, 0);
+      const { confirmed, total, unmeasuredCells } = JSON.parse(readFileSync(out, "utf8")).summary;
+      const summary = `${confirmed} of ${total} confirmed; ${unmeasuredCells} cells not measured; wrote ${out}`;
+      const diagnostic = JSON.stringify({ overBudget429: counts });
+      assert.deepEqual(lines.splice(0), trigger === "schedule" ? [diagnostic, summary] : [summary]);
+    }
+  } finally {
+    if (event === undefined) delete process.env.GITHUB_EVENT_NAME;
+    else process.env.GITHUB_EVENT_NAME = event;
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+  }
 });
 
 test("with no cache passed in, code search never asks for the repository's current commit", () => {
