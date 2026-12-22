@@ -47,7 +47,7 @@ struct CookStep: View {
                     Step().frame(height: split.first.height)
                     Controls().frame(height: split.second.height)
                 }
-            case .book(let split):      // open wide: two facing pages
+            case .book(let split):      // open wide, like a book   
                 HStack(spacing: split.fold.width) {
                     Ingredients().frame(width: split.first.width)
                     Step().frame(width: split.second.width)
