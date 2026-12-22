@@ -535,6 +535,14 @@ jobs:
           merge: "true"
 ```
 
+A site with no Node project needs no copy of the check.[^check-anywhere] With no `scripts/ouro/check/check.ts` there, the action runs the release `.github/ouro-hx-installed.json` names, which Ouro Current moves, or else the newest.[^check-anywhere] The same check runs from any folder with one command, on a built folder or an address:[^check-anywhere]
+
+```sh
+curl -fsSL https://ui.ouroboros.bot/check.sh | bash -s -- public
+```
+
+Ouro UI also checks each live site in [`live-sites.json`](https://github.com/ourostack/ouro-ui/blob/main/.github/live-sites.json) once a day, and keeps one issue per site, labelled `ouro-check`, which closes itself when the site is clean.[^live-sites] Add a site by adding its address there.
+
 ### Pictures end on a hard edge
 
 End a picture on a hard edge, or put it on a solid band. Don't fade it into the page, or into nothing, at any edge, by a mask, an overlay or a pseudo-element's wash. Keep light painted into the picture itself, and gradients that are not over a picture, such as a painted sky band or a skeleton's shimmer. The screen check's `image-fade` rule finds a fade the browser draws. `fades.ts`, which `ouro-check` installs beside `check.ts`, finds one in the source before anything is built: every gradient used as a mask in a stylesheet, a style attribute, a Tailwind class (an arbitrary `mask-image` property or `mask` value, or one of Tailwind's gradient mask utilities) or a style object.[^fades] It finds a wash too: a gradient that reaches transparent on a layer over a picture, a `::before` or `::after` or an absolutely positioned or fixed box other than a hairline, in a file that draws an `<img>`, `<picture>`, `<video>` or `url()` picture (not a font's, a stylesheet's or a cursor's), or a gradient named a wash, scrim, fade, veil or haze. A sky band or a glow with no such role passes.[^fades-wash]
@@ -614,6 +622,64 @@ Run `ouro check --handoff` and it writes `handoff.md` beside `summary.md`: the f
 ```
 
 Fix the findings that fail first, so a session is spent on the task and not on a broken screen. A clean check leaves those questions open.
+
+### The repository itself
+
+Run from a repository's root, the check also reads the repository's tracked files, with no page open, and reports two more rules in the same report, on the page `/` of the site `repository`.[^repo-report] A repository that builds no pages, such as an app's or a command-line tool's, runs the two rules alone, with no browser:[^repo-command]
+
+```sh
+node scripts/ouro/check/check.ts repository
+```
+
+A finding of either rule is waived or listed as known in `ouro-check.json` like any other.[^repo-command] A run reads the repository only when it checks the folder's own work under the folder's own settings: a built folder or an address on this machine, not a live address on the web,[^repo-remote] and a config at the root or in `.github`, not a fixture's kept elsewhere.[^repo-own-config]
+
+### An iPhone app lays out for iPhone Duo
+
+`no-duo-layout` finds an iPhone app (an Xcode project or an XcodeGen `project.yml` that builds for iPhone) with no iPhone Duo layout, and says which half is missing:[^repo-duo]
+
+- **A fold layout:** a Swift file outside the tests that reads the fold, by `OuroFoldReader`, `OuroFoldPosture` or its own hinge code.[^repo-duo-pass]
+- **A Duo run:** a workflow in `.github/workflows` that runs the app on an iPhone Duo.[^repo-duo-pass]
+
+To add both, follow [iPhone Duo on the Apple start page](https://ui.ouroboros.bot/apple/start/#iphone-duo).
+
+### Walked evidence
+
+`no-walk` finds a surface people or agents use that no one has walked: an app, a site, an email, a command-line tool or an MCP server.[^repo-surfaces] Before you build a flow, look at it from each seat, write the words several ways and keep the best, then walk it for real. Record the walk as one entry of `walks` in any `ouro-check.json` the repository tracks:[^repo-walk]
+
+```json
+{
+  "walks": [
+    {
+      "surface": "cli",
+      "flow": "find the apps with no iPhone Duo layout",
+      "seats": {
+        "the calling agent": "The fix repeated on every line; it is now said once a rule.",
+        "a confused agent": "A surprise finding names the file it read.",
+        "an agent on another harness": "Help states the exit codes, with no skill loaded."
+      },
+      "copy": [{ "where": "the finding", "candidates": ["no Duo support", "nothing lays this out for the fold", "no fold layout in its Swift"], "chosen": "no fold layout in its Swift" }],
+      "walked": ["walks/check-repository.txt"]
+    }
+  ]
+}
+```
+
+- `surface` is `app`, `site`, `email`, `cli` or `mcp`.
+- `seats` names who looked, and what that seat found. For a screen: a new person, the receiver with and without the app, someone on the other platform, someone embarrassed, a bad actor, someone on a screen reader or with text enlarged. For a command-line tool or an MCP server: the calling agent, a confused agent, an agent on another harness.
+- `copy` holds the words you chose: where they are, the candidates you wrote and the one you kept.
+- `walked` lists the walk's files by their paths from the repository's root: screenshots or a recording for an app, a site or an email, and a transcript of an agent doing a real job for a command-line tool or an MCP server.
+
+A walk with fewer than three seats, fewer than three candidates for a piece of copy, no choice among them, a file the repository does not track, or only tests is itself a finding, which says what it lacks.[^repo-walk-lacks] A test is not a walk.
+
+[^repo-report]: test:scripts/check/check-repository.test.mts::Ouro check's repository rules > a check of pages run from a repository's root reports its repository findings in the same report, once, in the first shard, and a waiver holds them verify:testExists(scripts/check/check-repository.test.mts::Ouro check's repository rules > a check of pages run from a repository's root reports its repository findings in the same report, once, in the first shard, and a waiver holds them)
+[^repo-command]: test:scripts/check/check-repository.test.mts::Ouro check's repository rules > the repository command reports both findings with their fixes and exits 3, passes a repository that has the evidence, and a waiver with a reason lets a finding through verify:testExists(scripts/check/check-repository.test.mts::Ouro check's repository rules > the repository command reports both findings with their fixes and exits 3, passes a repository that has the evidence, and a waiver with a reason lets a finding through)
+[^repo-remote]: test:scripts/check/check-repository.test.mts::Ouro check's repository rules > a check of an address on the web, run from a repository's root, leaves that repository unread: only a built folder or an address on this machine is the folder's own work verify:testExists(scripts/check/check-repository.test.mts::Ouro check's repository rules > a check of an address on the web, run from a repository's root, leaves that repository unread: only a built folder or an address on this machine is the folder's own work)
+[^repo-own-config]: test:scripts/check/check-repository.test.mts::Ouro check's repository rules > a check run with a config kept outside the repository's root and .github, such as a fixture's, leaves the repository unread: its waivers are not the repository's verify:testExists(scripts/check/check-repository.test.mts::Ouro check's repository rules > a check run with a config kept outside the repository's root and .github, such as a fixture's, leaves the repository unread: its waivers are not the repository's)
+[^repo-duo]: test:scripts/check/check-repository.test.mts::Ouro check's repository rules > an iPhone app with no fold layout and no iPhone Duo run in CI is found, and the finding says which is missing; test:scripts/check/check-repository.test.mts::Ouro check's repository rules > an iPhone app is an Xcode project or XcodeGen file that builds for iPhone: a Mac app, an iPad-only app, a kit's example and a repository with no app are not verify:testExists(scripts/check/check-repository.test.mts::Ouro check's repository rules > an iPhone app with no fold layout and no iPhone Duo run in CI is found, and the finding says which is missing) verify:testExists(scripts/check/check-repository.test.mts::Ouro check's repository rules > an iPhone app is an Xcode project or XcodeGen file that builds for iPhone: a Mac app, an iPad-only app, a kit's example and a repository with no app are not)
+[^repo-duo-pass]: test:scripts/check/check-repository.test.mts::Ouro check's repository rules > a fold layout (OuroFoldReader, OuroFoldPosture or a hinge) with a Duo run in CI passes, and a test's or a comment-free onboarding step's word duo is no layout verify:testExists(scripts/check/check-repository.test.mts::Ouro check's repository rules > a fold layout (OuroFoldReader, OuroFoldPosture or a hinge) with a Duo run in CI passes, and a test's or a comment-free onboarding step's word duo is no layout)
+[^repo-surfaces]: test:scripts/check/check-repository.test.mts::Ouro check's repository rules > each surface people or agents use is found where the repository shows it: an app, a site, an email, a command-line tool and an MCP server verify:testExists(scripts/check/check-repository.test.mts::Ouro check's repository rules > each surface people or agents use is found where the repository shows it: an app, a site, an email, a command-line tool and an MCP server)
+[^repo-walk]: test:scripts/check/check-repository.test.mts::Ouro check's repository rules > a surface passes with a walk in any tracked ouro-check.json: three seats, three candidates for a piece of copy with one chosen, and a real walk verify:testExists(scripts/check/check-repository.test.mts::Ouro check's repository rules > a surface passes with a walk in any tracked ouro-check.json: three seats, three candidates for a piece of copy with one chosen, and a real walk)
+[^repo-walk-lacks]: test:scripts/check/check-repository.test.mts::Ouro check's repository rules > a walk that is not one is found, with what it lacks: too few seats, too few candidates, no choice, no file, the wrong kind of file, or only tests verify:testExists(scripts/check/check-repository.test.mts::Ouro check's repository rules > a walk that is not one is found, with what it lacks: too few seats, too few candidates, no choice, no file, the wrong kind of file, or only tests)
 
 [^check-off-centre]: test:test/check-design-in-page.test.ts::findDesignIssues: off-centre-text > finds one line of words off its control's middle by its cap height: a field's placeholder and value, a writing area, a button, an editor, and a bare text area in its frame verify:testExists(test/check-design-in-page.test.ts::findDesignIssues: off-centre-text > finds one line of words off its control's middle by its cap height: a field's placeholder and value, a writing area, a button, an editor, and a bare text area in its frame) verify:fileLine(registry/ouro/check/design-check.ts, /textSlackPx = 2.5, fieldSlackPx = 1\.5/)
 [^check-off-centre-pass]: test:test/check-design-in-page.test.ts::findDesignIssues: off-centre-text > passes centred words, a box of two lines or more, words on two lines, an icon over or under its label, hidden or trimmed words, the opted out and a scaled thumbnail verify:testExists(test/check-design-in-page.test.ts::findDesignIssues: off-centre-text > passes centred words, a box of two lines or more, words on two lines, an icon over or under its label, hidden or trimmed words, the opted out and a scaled thumbnail)
@@ -960,3 +1026,5 @@ It needs `sudo -n`, as a GitHub-hosted Mac has, and one difference stays: WebKit
 
 [^check-watch]: scripts/check/check-watch.test.mts verify:testExists(scripts/check/check-watch.test.mts::Ouro check watch > watch reruns a running server's page and prints only the findings a run opened and closed, headless) verify:testExists(scripts/check/check-watch.test.mts::Ouro check watch > waitForChange resolves on a clock, and a quiet 300 ms after a file changes) verify:testExists(scripts/check/check-command.test.mts::Ouro check's command > reads every option, and refuses what it cannot run)
 [^check-accessible-name]: test:scripts/check/check-accessible-name.test.mts::accessible-name vendored from core > matches core.json's SHA-256 pins byte for byte and passes every core conformance case; test:scripts/check/check-accessible-name.test.mts::Ouro check: accessible-name > reports empty, multi-line, symbol-only, machine-id and mismatched names on controls and pictures, and passes valid ones; test:scripts/check/check-accessible-name.test.mts::Ouro check: accessible-name > judges controls inside a popup the walk opens; test:test/check-accessible-name-in-page.test.ts::findAccessibleNameIssues: controls and pictures > checks meaningful pictures and skips decorative or unrendered ones verify:testExists(scripts/check/check-accessible-name.test.mts::accessible-name vendored from core > matches core.json's SHA-256 pins byte for byte and passes every core conformance case) verify:testExists(scripts/check/check-accessible-name.test.mts::Ouro check: accessible-name > reports empty, multi-line, symbol-only, machine-id and mismatched names on controls and pictures, and passes valid ones) verify:testExists(scripts/check/check-accessible-name.test.mts::Ouro check: accessible-name > judges controls inside a popup the walk opens) verify:testExists(test/check-accessible-name-in-page.test.ts::findAccessibleNameIssues: controls and pictures > checks meaningful pictures and skips decorative or unrendered ones)
+[^check-anywhere]: test:scripts/site-start.test.mjs::check.sh fetches the release the site's record names, once, and runs it on what it is given verify:testExists(scripts/site-start.test.mjs::check.sh fetches the release the site's record names, once, and runs it on what it is given) verify:testExists(scripts/workflows.test.mjs::the check action runs the caller's own copy of Ouro check, and without one the release check.sh fetches)
+[^live-sites]: .github/workflows/live-sites.yml; scripts/live-sites.mjs verify:testExists(scripts/live-sites.test.mjs::a site's issue opens on the first finding, comments on what is new, and closes when the site is clean) verify:testExists(scripts/workflows.test.mjs::Live sites checks the listed sites daily, reads their own waivers, and only its report may write issues)

@@ -95,6 +95,12 @@ describe("Ouro check", () => {
     ]);
   });
 
+  test("a page laid out inside a phone's side insets reads as still, since it has them from its first frame", async () => {
+    const folder = site("side-insets-still", { "index.html": page('<main style="padding:20px max(20px, env(safe-area-inset-right)) 20px max(20px, env(safe-area-inset-left))"><h1 style="font-size:120px;line-height:1">Beside the notch</h1></main>').replace("initial-scale=1", "initial-scale=1, viewport-fit=cover") });
+    const result = await check({ targets: [folder], out: dir("side-insets-still"), sizes: [[844, 390]], themes: ["light"], chromium, log: quiet });
+    assert.deepEqual(result.findings.filter((f) => ["layout-shift", "edge-gutter"].includes(f.rule)), []);
+  });
+
   test("fragment-focus passes fragmentFocusScript as the item ships it, first in <body>, and names a copy a script adds to <head> as the page streams", async () => {
     // The pass page carries the item's own script, so the rule is tested against what apps install.
     assert.ok(readFileSync(join(fixtures, "fragment-focus-pass.html"), "utf8").includes(`<script>${fragmentFocusScript()}</script>`));
@@ -120,7 +126,7 @@ describe("Ouro check", () => {
     // them differently on a Mac and on CI's Linux: each wrap rule is held to its own pages, set in monospace. Near-miss reads the gaps the other rules' pages leave between their demo controls,
     // so it too is held to its own pages.
     const wrap = new Set(["lone-word", "tall-heading", "one-word-line", "narrow-heading", "near-miss"]);
-    for (const rule of RULES.filter((r) => r !== "http-error" && r !== "not-ready" && r !== "https" && r !== "dark-art" && r !== "squircle-missing" && r !== "decision" && r !== "hard-corner")) {
+    for (const rule of RULES.filter((r) => r !== "http-error" && r !== "not-ready" && r !== "https" && r !== "no-duo-layout" && r !== "no-walk" && r !== "dark-art" && r !== "squircle-missing" && r !== "decision" && r !== "hard-corner")) {
       assert.ok(result.findings.some((f) => f.page === `/${rule}-fail.html` && f.rule === rule), `${rule} fires on its fail page`);
       const pass = result.findings.filter((f) => f.page === `/${rule}-pass.html` && (f.rule === rule || !wrap.has(f.rule)));
       assert.deepEqual(pass, [], `nothing fires on the ${rule} pass page`);

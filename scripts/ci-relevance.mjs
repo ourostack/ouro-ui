@@ -142,15 +142,15 @@ export const targets = {
   },
   check: {
     name: "Ouro check's Node tests",
-    // They load registry/ouro/check/, scripts/check/, a few registry/ouro/lib files, scripts/scratch.mjs and
-    // site/public/fonts, with the lockfile and toolchain, plus the check-tier helpers in scripts/ci-paths.mjs.
+    // They load registry/ouro/check/, scripts/check/, a few registry/ouro/lib files, scripts/scratch.mjs,
+    // site/public/fonts, site/public/css and site/start, with the lockfile and toolchain, plus the check-tier helpers in scripts/ci-paths.mjs.
     unread: [
       ...quiet,
       [/^registry\/ouro\/components\//, "a component, its tests and stories, which Ouro check's tests never load"],
       // Transitive lib/ouro/ allowlist verified by scripts/ci-relevance.test.mjs against scripts/check/ and registry/ouro/check/.
       [/^registry\/ouro\/lib\/ouro\/(?!squircle-corners\.ts$|squircle-curve\.ts$|fragment-focus-script\.ts$)[^/]+\.(?:tsx?|mjs)$/, "a lib/ouro/ helper Ouro check's tests never load"],
       [/^registry\/ouro\/e2e\//, "an end-to-end spec, which Playwright runs"],
-      [/^site\/(?!public\/fonts\/)/, "the site, which these tests do not build (they read only its fonts)"],
+      [/^site\/(?!public\/(?:fonts\/|css(?:\/|$))|start\/)/, "the site, which these tests do not build (they read its fonts, its plain CSS and the pages a new site starts from)"],
       [/^test\/(?!install-fixture|fixtures\/accessible-name\/)/, "the shared browser test setup and baselines"],
       [/^(stories|docs)\//, "a repository-only story or a docs page"],
       [/^\.storybook\//, "Storybook's configuration"],

@@ -222,5 +222,13 @@
     "rule": "leaked-value",
     "widened": "an error by its own name, such as CancellationError or \"TypeError: …\"",
     "summary": "A value the program meant for itself, shown to a person."
+  },
+  {
+    "rule": "no-duo-layout",
+    "summary": "An iPhone app with no iPhone Duo layout: nothing in its Swift reads the fold (OuroFoldReader, OuroFoldPosture, a hinge), or no workflow runs it on an iPhone Duo. Found by reading the repository the check runs in."
+  },
+  {
+    "rule": "no-walk",
+    "summary": "An app, site, email, command-line tool or MCP server that no ouro-check.json records a walk of: three seats, three candidates for each piece of copy with one chosen, and screenshots or an agent's transcript. Found by reading the repository the check runs in."
   }
 ]
