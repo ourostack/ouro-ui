@@ -14,7 +14,7 @@ import { Select } from "@/registry/ouro/components/ouro/select/select";
 import { Sheet } from "@/registry/ouro/components/ouro/sheet/sheet";
 import { Table } from "@/registry/ouro/components/ouro/table/table";
 import chartSource from "../../nautilus/art/voyage-chart.svg?raw";
-import { Container } from "../layout";
+import { Container } from "../../components/container";
 import { labelBox, labelStyle, parseArt, type Art } from "../stage/art";
 import type { CrewLine } from "./copy";
 import {

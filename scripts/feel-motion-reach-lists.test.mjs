@@ -16,9 +16,19 @@ test("the motion sweep keeps the page when a form stops its submit at the form, 
     assert.ok(controls.every((counts) => counts.click === 3 && counts.Enter === 1), JSON.stringify(exercise.controls));
   }
   // A page left by script ends the story at its first press, naming the address, rather than at the story's time limit.
+  // With two workers each motion pass runs in its own worker, so each pass says where its page went, and is unmeasured.
   const left = of("LeavesPage");
-  assert.equal(left.length, 1, JSON.stringify(left));
-  assert.match(left[0].error, /^the page left for GET http:\/\/[^ ]+\/motion\.html\?left during the normal exercise/, JSON.stringify(left));
+  assert.deepEqual(left.map((a) => a.motion).sort(), ["normal", "reduced"], JSON.stringify(left));
+  for (const attempt of left) {
+    assert.match(attempt.error, new RegExp(`^the page left for GET http://[^ ]+/motion\\.html\\?left during the ${attempt.motion} exercise, a navigation nothing cancelled; all its measures are unmeasured$`), JSON.stringify(left));
+    assert.equal(attempt.interaction, "exercise");
+    assert.equal(attempt.result, undefined);
+  }
+  // In one worker the story is whole: the first pass leaves, and the story ends there.
+  const whole = await sweep(["LeavesPage"]);
+  const alone = whole.report.attempts.filter((a) => a.story === "feel-reach-fixture/LeavesPage");
+  assert.equal(alone.length, 1, JSON.stringify(alone));
+  assert.match(alone[0].error, /^the page left for GET http:\/\/[^ ]+\/motion\.html\?left during the normal exercise/, JSON.stringify(alone));
 });
 
 test("the motion sweep presses three more of a catalogue whose choices each close their popup once, the next, the middle and the last", { timeout: 300_000 }, async () => {
@@ -120,6 +130,94 @@ test("the motion sweep visits a control only a key reveals, instead of leaving i
     const row = attempt("KeyOpensViewer", "exercise", motion);
     assert.deepEqual(row.incomplete, [], run.output);
     assert.ok(Object.values(row.controls).some((counts) => counts.click >= 1 && counts.Tab >= 1), JSON.stringify(row.controls));
+  }
+});
+
+test("the motion sweep visits a component's part only a key shows, though the part has a catalogue, as a list's Jump to latest does", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["KeyShownPart"]);
+  for (const motion of ["normal", "reduced"]) {
+    const page = attempt("KeyShownPart", "exercise", motion);
+    // Jump, which only Space on Scroll shows, is visited through that key, by pointer and by every key that reaches it.
+    const [jump] = Object.entries(page.controls).filter(([name]) => name.includes("[keyshown:jump]")).map(([, counts]) => counts);
+    assert.ok(jump?.click >= 1 && jump?.Tab >= 1 && jump?.Enter >= 1 && jump?.Space >= 1, JSON.stringify(page.controls));
+    assert.ok(!page.incomplete.some((entry) => entry.includes("[keyshown:jump]")), run.output);
+  }
+});
+
+test("the motion sweep lists as incomplete a catalogue only a key shows, which it does not visit, and credits none of it", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["KeyShownCatalogue"]);
+  for (const motion of ["normal", "reduced"]) {
+    const page = attempt("KeyShownCatalogue", "exercise", motion);
+    // Space on Scroll shows 14 options, gone again once focus leaves Scroll: none is counted, and one entry says why.
+    assert.deepEqual(Object.keys(page.controls).filter((name) => name.includes("[keycat:option]")), [], JSON.stringify(page.controls));
+    const listed = page.incomplete.filter((entry) => entry.includes("[keycat:option]"));
+    assert.equal(listed.length, 1, `${JSON.stringify(page.incomplete)}\n${run.output}`);
+    assert.match(listed[0], /: Space on \S*\[keycat:scroll\]\S* showed it and 13 more of its catalogue, which the sweep leaves to that catalogue's sample, and none was visited$/);
+  }
+});
+
+test("the motion sweep lists a catalogue two controls' keys show in parts once, naming how many each key showed, and credits none of it", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["KeyShownShared"]);
+  for (const motion of ["normal", "reduced"]) {
+    const page = attempt("KeyShownShared", "exercise", motion);
+    assert.deepEqual(Object.keys(page.controls).filter((name) => name.includes("[keyshared:option]")), [], JSON.stringify(page.controls));
+    const listed = page.incomplete.filter((entry) => entry.includes("[keyshared:option]"));
+    assert.equal(listed.length, 1, `${JSON.stringify(page.incomplete)}\n${run.output}`);
+    // Enter on First showed slots 5 to 12, the first met; Space on First 1 to 8; Space on Second 9 to 14.
+    assert.match(listed[0], /^\S*\[keyshared:option\]\S*: Enter on \S*\[keyshared:first\]\S* showed it and 7 more of its catalogue, Space on \S*\[keyshared:first\]\S* showed 8 of its catalogue and Space on \S*\[keyshared:second\]\S* showed 6 of its catalogue, 14 in all, which the sweep leaves to that catalogue's sample, and none was visited$/);
+  }
+});
+
+test("the motion sweep goes back to what a key showed through a key that opens nothing, not one whose popup covers it", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["KeyShownUnderMenu"]);
+  for (const motion of ["normal", "reduced"]) {
+    const page = attempt("KeyShownUnderMenu", "exercise", motion);
+    const [jump] = Object.entries(page.controls).filter(([name]) => name.includes("[keyshown:jump]")).map(([, counts]) => counts);
+    assert.ok(jump?.click >= 1 && jump?.Tab >= 1 && jump?.Enter >= 1 && jump?.Space >= 1, JSON.stringify(page.controls));
+    assert.ok(!page.incomplete.some((entry) => entry.includes("[keyshown:jump]")), run.output);
+  }
+});
+
+test("the motion sweep waits for the tooltip a Tab's keyboard focus shows on its trigger, and visits it through that trigger, not the key", { timeout: 300_000 }, async () => {
+  const stories = ["FocusTipLate", "FocusTipDisabled", "FocusTipSuppressed", "FocusTipHop", "FocusTipLeaves", "FocusTipSlow", "FocusTipStray", "FocusTipTwo", "FocusTipChanged"];
+  const { run, attempt } = await sweep(stories);
+  // A tooltip is named for its trigger (`<trigger>⇢div…`), held off with a reason as each trigger here is.
+  const tips = (row) => Object.entries(row.controls).filter(([name]) => /⇢div(>div:0)+$/.test(name));
+  for (const motion of ["normal", "reduced"]) {
+    const row = (story) => attempt(story, "exercise", motion);
+    for (const story of stories.filter((name) => !["FocusTipChanged", "FocusTipSlow", "FocusTipStray"].includes(name))) assert.deepEqual(row(story).incomplete, [], `${story} ${motion}: ${run.output}`);
+    // The tooltip shows six frames after focus lands, and once Send's popup code has loaded: each is visited, and takes no key.
+    for (const story of ["FocusTipLate", "FocusTipDisabled"]) {
+      const shown = tips(row(story));
+      assert.equal(shown.length, 1, `${story} ${motion}: ${JSON.stringify(row(story).controls)}`);
+      assert.ok(shown[0][1].hover >= 1 && shown[0][1].click >= 1 && !shown[0][1].Tab, `${story} ${motion}: ${JSON.stringify(shown)}`);
+    }
+    // Two held-off triggers whose tooltips take the same spot in turn: each tooltip is its own trigger's, and both are visited.
+    const two = tips(row("FocusTipTwo"));
+    assert.equal(two.length, 2, `${motion}: ${JSON.stringify(row("FocusTipTwo").controls)}`);
+    assert.notEqual(two[0][0].split("⇢")[0], two[1][0].split("⇢")[0], JSON.stringify(two));
+    assert.ok(two.every(([, counts]) => counts.hover >= 1 && counts.click >= 1), JSON.stringify(two));
+    // An open menu keeps its trigger's tooltip shut, and a trigger that hands focus on has none: nothing is waited for.
+    for (const story of ["FocusTipSuppressed", "FocusTipHop"]) {
+      assert.deepEqual(tips(row(story)), [], `${story} ${motion}: ${JSON.stringify(row(story).controls)}`);
+      assert.ok(!(row(story).skipped ?? []).some((entry) => entry.includes("took keyboard focus")), `${story} ${motion}: ${JSON.stringify(row(story).skipped)}`);
+    }
+    // Focus that leaves as the tooltip arrives leaves no tooltip to visit, and says so.
+    assert.deepEqual(tips(row("FocusTipLeaves")), [], JSON.stringify(row("FocusTipLeaves").controls));
+    assert.ok((row("FocusTipLeaves").skipped ?? []).some((entry) => entry.endsWith("and focus left it before its tooltip settled")), JSON.stringify(row("FocusTipLeaves").skipped));
+    // An arrival still running at the deadline is not taken: a miss the exercise lists as incomplete, credited to no key.
+    assert.deepEqual(tips(row("FocusTipSlow")), [], JSON.stringify(row("FocusTipSlow").controls));
+    assert.ok(row("FocusTipSlow").incomplete.some((entry) => /and its tooltip \S+ was still arriving after [\d.]+ s$/.test(entry)), JSON.stringify(row("FocusTipSlow").incomplete));
+    // A tooltip with no one owner is not named for the trigger focus is on: a miss, incomplete under its own name, and
+    // neither credited to the key nor pressed.
+    const stray = row("FocusTipStray");
+    assert.deepEqual(Object.keys(stray.controls).filter((name) => name.startsWith("div{}")), [], JSON.stringify(stray.controls));
+    assert.ok(!stray.incomplete.some((entry) => /^div\{\}\S*: (not reachable|gone before|unjudged)/.test(entry)), JSON.stringify(stray.incomplete));
+    assert.ok(stray.incomplete.some((entry) => /and its tooltip div\{\}:\d+\S* is not named for it$/.test(entry)), JSON.stringify(stray.incomplete));
+    // On a fresh render the trigger is another: the exercise says so, and that trigger's tooltip is not visited in its place.
+    const changed = row("FocusTipChanged");
+    assert.ok(changed.incomplete.some((entry) => entry.endsWith("says something else now")), `${motion}: ${JSON.stringify(changed.incomplete)}`);
+    assert.ok(tips(changed).every(([, counts]) => !counts.hover && !counts.click), JSON.stringify(changed.controls));
   }
 });
 
@@ -349,4 +447,32 @@ test("the motion sweep visits every control of a story's first look after its pr
   assert.ok(rows.length >= 100, JSON.stringify(attempt.controls));
   const latest = Object.entries(attempt.controls).find(([name]) => name.includes("[fixture:latest]"));
   assert.ok(latest && latest[1].hover >= 1 && latest[1].click >= 1, `${JSON.stringify(attempt.incomplete)}\n${output}`);
+});
+
+test("the motion sweep's first look waits for a list that holds its rows hidden, then owes its opening scroll, so the rows it visits are the same every run", { timeout: 300_000 }, async () => {
+  // The same list under the name of a real story shows the sweep adds nothing to a report by a story's name: the exercise's reset and play errors stay empty.
+  const { run, attempt } = await sweep(["HeldList", "LongConversationFindOnly"]);
+  for (const story of ["HeldList", "LongConversationFindOnly"]) for (const motion of ["normal", "reduced"]) {
+    const held = attempt(story, "exercise", motion);
+    assert.deepEqual(held.incomplete, [], run.output);
+    assert.equal(held.error, undefined, run.output);
+    const rows = Object.entries(held.controls).filter(([name]) => name.includes("held-row") || /button:\d$/.test(name));
+    assert.equal(rows.length, 6, JSON.stringify(held.controls));
+    assert.ok(rows.every(([, counts]) => counts.click >= 1), JSON.stringify(held.controls));
+  }
+});
+
+for (const name of ["HeldListHiddenOnly", "HeldListOwedOnly"]) {
+  test(`the first look waits for ${name}'s one wait alone`, { timeout: 300_000 }, async () => {
+    const { run, attempt } = await sweep([name]);
+    const held = attempt(name, "exercise", "normal");
+    const rows = Object.entries(held.controls).filter(([key]) => key.includes("held-row") || /button:\d$/.test(key));
+    assert.equal(rows.length, 6, JSON.stringify(held.controls) + run.output);
+  });
+}
+
+test("a list that never finishes booting is reported as incomplete, not certified as a first look", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["HeldListNeverBoots"]);
+  const held = attempt("HeldListNeverBoots", "exercise", "normal");
+  assert.ok(held.incomplete.some((line) => /holding its rows or owing its opening scroll/.test(line)), run.output);
 });

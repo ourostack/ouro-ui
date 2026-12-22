@@ -5,6 +5,7 @@ import { commands, page, userEvent } from "vitest/browser";
 import { Composer } from "@/registry/ouro/components/ouro/composer/composer";
 import { ModelPicker, type ModelPickerModels, type ModelPickerProps } from "@/registry/ouro/components/ouro/model-picker/model-picker";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { mockInputMetrics } from "@/registry/ouro/lib/ouro/testing/fonts";
 import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
 import { settled } from "@/registry/ouro/lib/ouro/testing/settled";
 import { effortsOf } from "@/registry/ouro/components/ouro/model-picker/model-picker-styles";
@@ -609,6 +610,44 @@ describe("ModelPicker search", () => {
     expect(await sideOf("start")).toBe("right");
     expect(await sideOf("end")).toBe("left");
   });
+  it("opens a row's list toward the side of a wide window with more room, whichever side of the middle its row is on, by the arrow key", async () => {
+    const many: ModelPickerModels = Array.from({ length: 2 }, (_, n) => ({ value: `m${n}`, name: `Model ${n}`, efforts: ["low", "high"] }));
+    const { innerWidth, innerHeight } = window;
+    await page.viewport(1280, 800);
+    try {
+      const placed = async (rowLeft: number) => {
+        const { trigger } = await render(<ModelPicker label="Model" models={many} defaultValue="m0" />);
+        await open(trigger());
+        const row = rowFor("model")!;
+        const width = document.documentElement.clientWidth;
+        const rect = new DOMRect(rowLeft, 0, 160, 40);
+        row.getBoundingClientRect = () => rect;
+        // The arrow key opens the list through the menu's own report of the open, which measures the row; a press opens it directly with no measure.
+        row.focus();
+        await userEvent.keyboard("{ArrowRight}");
+        await expect.poll(() => popups().length).toBeGreaterThan(1);
+        await settled(popup);
+        const positioner = popups()[1]!.closest<HTMLElement>('[data-slot="model-picker-positioner"]')!;
+        const box = popups()[1]!.getBoundingClientRect();
+        // 4px off its row, and 8px from the window's edge: the list fits on either side of a row in the middle third.
+        const need = box.width + 4 + 8;
+        const side = positioner.dataset.side === "inline-start" ? "left" : positioner.dataset.side === "inline-end" ? "right" : positioner.dataset.side;
+        const beside = side === "left" ? [box.right <= rect.left, box.left >= 8] : [box.left >= rect.right, box.right <= width - 8];
+        await userEvent.keyboard("{Escape}{Escape}");
+        await closed();
+        return { side, roomLeft: rect.left >= need, roomRight: width - rect.right >= need, beside };
+      };
+      const before = await placed(480);
+      const after = await placed(680);
+      for (const found of [before, after]) {
+        expect(found.roomLeft && found.roomRight).toBe(true);
+        expect(found.beside).toEqual([true, true]);
+      }
+      expect([before.side, after.side]).toEqual(["right", "left"]);
+    } finally {
+      await page.viewport(innerWidth, innerHeight);
+    }
+  });
   it("hides the focus guards beside a row's list from screen readers when they are given a role, now or later", async () => {
     const two: ModelPickerModels = Array.from({ length: 2 }, (_, n) => ({ value: `m${n}`, name: `Model ${n}`, efforts: ["low", "high"] }));
     const { trigger } = await render(<ModelPicker label="Model" models={two} defaultValue="m0" />);
@@ -1125,21 +1164,11 @@ describe("ModelPicker dev messages", () => {
   });
 
   it("applies font-metric centering padding to the search input", async () => {
-    const prev = document.body.style.fontFamily;
-    document.body.style.fontFamily = '"OuroModelPickerCenterTest"';
-    vi.spyOn(CanvasRenderingContext2D.prototype, "measureText").mockReturnValue({
-      fontBoundingBoxAscent: 15,
-      fontBoundingBoxDescent: 3,
-      actualBoundingBoxAscent: 10,
-    } as TextMetrics);
-    try {
-      await render(<ModelPicker label="Model" models={models} searchFrom={0} />);
-      await userEvent.click(document.querySelector<HTMLButtonElement>('[data-ouro-control="model-picker"][data-ouro-part="trigger"]')!);
-      await expect.poll(() => document.querySelector<HTMLInputElement>('input[data-ouro-part="search"]')).not.toBeNull();
-      const input = document.querySelector<HTMLInputElement>('input[data-ouro-part="search"]')!;
-      expect(getComputedStyle(input).paddingBlockEnd).toBe("2px");
-    } finally {
-      document.body.style.fontFamily = prev;
-    }
+    mockInputMetrics();
+    await render(<ModelPicker label="Model" models={models} searchFrom={0} />);
+    await userEvent.click(document.querySelector<HTMLButtonElement>('[data-ouro-control="model-picker"][data-ouro-part="trigger"]')!);
+    await expect.poll(() => document.querySelector<HTMLInputElement>('input[data-ouro-part="search"]')).not.toBeNull();
+    const input = document.querySelector<HTMLInputElement>('input[data-ouro-part="search"]')!;
+    expect(getComputedStyle(input).paddingBlockEnd).toBe("2px");
   });
 });

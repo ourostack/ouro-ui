@@ -26,7 +26,7 @@ async function render(node: ReactNode) {
       return host.querySelector<HTMLElement>('[data-ouro="agent-handoff"]')!;
     },
     part(name: string) {
-      return host.querySelector<HTMLElement>(`[data-ouro="agent-handoff"] [data-slot="${name}"]`);
+      return host.querySelector<HTMLElement>(`[data-ouro="agent-handoff"] [data-slot="agent-handoff-${name}"]`);
     },
     get copy() {
       return host.querySelector<HTMLButtonElement>('[data-ouro-control="agent-handoff"][data-ouro-part="copy"]')!;

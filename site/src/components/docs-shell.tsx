@@ -2,7 +2,8 @@ import { lazy, Suspense, type JSX, type ReactNode } from "react";
 import { Hero, type HeroPictures } from "@/registry/ouro/components/ouro/hero/hero";
 import { href } from "../paths";
 import { SCENES, STORYBOOK, sceneSources, type SceneName } from "../storybook";
-import { Container, SiteFooter } from "./layout";
+import { Container } from "./container";
+import { SiteFooter } from "./layout";
 import { Popups, PopupsProvider } from "./popups";
 
 /**

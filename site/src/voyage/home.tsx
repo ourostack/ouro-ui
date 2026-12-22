@@ -3,7 +3,7 @@ import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Link } from "@/registry/ouro/components/ouro/link/link";
 import { TWO_SHIPS } from "./copy";
 import { href } from "../paths";
-import { Container } from "./layout";
+import { Container } from "../components/container";
 import { art } from "./stage/art";
 import { StoryWorld } from "../components/story-world";
 import images from "../../public/showcase/images.json";

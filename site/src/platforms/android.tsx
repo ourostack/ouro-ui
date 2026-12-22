@@ -4,7 +4,7 @@ import { Hero } from "@/registry/ouro/components/ouro/hero/hero";
 import { claim } from "@/registry/ouro/lib/ouro/claims";
 import { StoryOpener } from "../components/story-world";
 import { ANDROID_PAGES, href } from "../paths";
-import { Container } from "../voyage/layout";
+import { Container } from "../components/container";
 import kits from "./kits.json";
 import { Band, Capture, CI_FOOTNOTE, NextPage, SectionMenu } from "./shell";
 

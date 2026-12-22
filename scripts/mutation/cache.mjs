@@ -299,19 +299,44 @@ const undetected = ({ status }) => status === "Survived" || status === "NoCovera
  * when it lies wholly within it). Stryker writes into the report every mutant it was not asked to
  * run as well, with the status it last had: stale in another shard's report. A mutant wholly in
  * one of the `excluded` lines (`unitExclusions` in scripts/mutation.mjs) is another shard's too:
- * this run left it out, as Ignored.
+ * this run left it out, as Ignored. A line split into node units (`owned`, from `unitOwnedNodes`)
+ * is shared by several shards: a mutant on it counts only when it lies wholly within a node this
+ * shard owns, so a sibling's ancestor, which `excludedNodes` can never name (excluding it would
+ * blank the owned child), is not this shard's result either.
  */
-export function scopeReport(report, changes, excluded = {}, excludedNodes = {}) {
+const within = (location, ranges) => ranges.some(([start, end]) => location.start.line >= start && location.end.line <= end);
+
+/**
+ * A Babel `loc` (what `excludedNodes`, `owned` and the `mutate` patterns carry: 1-based lines,
+ * 0-based columns) in the base Stryker's results and reports use (`toSchemaLocation`: 1-based
+ * columns), the same base for live results and for the serialized report.
+ */
+const schemaLocation = ({ start, end }) => ({
+  start: { line: start.line, column: start.column + 1 },
+  end: { line: end.line, column: end.column + 1 },
+});
+
+export function scopeReport(report, changes, excluded = {}, excludedNodes = {}, owned = {}) {
   const files = {};
-  const within = (location, ranges) => ranges.some(([start, end]) => location.start.line >= start && location.end.line <= end);
+  const before = (a, b) => a.line < b.line || (a.line === b.line && a.column <= b.column);
+  const ownedBy = (location, { lines, nodes, others = [] }) => {
+    if (!within(location, lines)) return true;
+    const holds = (node) => before(node.start, location.start) && before(location.end, node.end);
+    const inside = (outer, node) => before(outer.start, node.start) && before(node.end, outer.end);
+    const owning = nodes.map(schemaLocation).filter(holds);
+    const sibling = others.map(schemaLocation).filter(holds);
+    // Innermost holder wins: an owned node counts unless a sibling's node lies within it and holds the result too.
+    return owning.some((node) => !sibling.some((other) => inside(node, other) && !inside(other, node)));
+  };
   for (const [path, file] of Object.entries(report.files ?? {})) {
     const ranges = changes[path] ?? [];
-    const nodes = excludedNodes[path] ?? [];
+    const nodes = (excludedNodes[path] ?? []).map(schemaLocation);
     const mutants = file.mutants.filter(
       ({ location }) =>
         location &&
         within(location, ranges) &&
         !within(location, excluded[path] ?? []) &&
+        (!owned[path] || ownedBy(location, owned[path])) &&
         !nodes.some(
           (node) =>
             location.start.line === node.start.line &&

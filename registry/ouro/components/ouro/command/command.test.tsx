@@ -10,6 +10,7 @@ import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Command, type CommandEntry, type CommandProps } from "@/registry/ouro/components/ouro/command/command";
 import { bindCommandSearchFocus, guardInputScrollMetrics, guardUnscrolledListMetrics, queryRanges } from "@/registry/ouro/components/ouro/command/command-styles";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { mockInputMetrics } from "@/registry/ouro/lib/ouro/testing/fonts";
 import { parseDuration } from "@/registry/ouro/lib/ouro/testing/motion";
 import { useCommandShortcut } from "@/registry/ouro/lib/ouro/use-command-shortcut";
 import { loadSheet } from "@/registry/ouro/components/ouro/sheet/sheet-loader";
@@ -617,6 +618,29 @@ describe("Command option tokens", () => {
   });
 });
 
+describe("Command searchDivider", () => {
+  const line = (element: Element) => getComputedStyle(element.querySelector("[data-ouro-command-search]")!).borderBottomColor;
+  const clear = "rgba(0, 0, 0, 0)";
+
+  it.each([{}, { searchDivider: "always" as const }])("draws the line at rest by default and with always (%o)", async (props) => {
+    const element = await openPalette(props);
+    await pressTab();
+    expect(document.activeElement).not.toBe(input().element());
+    expect(line(element)).not.toBe(clear);
+  });
+
+  it('with "focus" draws the line only while the search input has keyboard focus', async () => {
+    const element = await openPalette({ searchDivider: "focus" });
+    await expect.poll(() => document.activeElement).toBe(input().element());
+    expect(line(element)).not.toBe(clear);
+    await pressTab();
+    expect(document.activeElement).not.toBe(input().element());
+    expect(line(element)).toBe(clear);
+    await act(async () => input().element().focus());
+    expect(line(element)).not.toBe(clear);
+  });
+});
+
 describe("Command search focus", () => {
   it("draws the search row's line in the ring colour while the search input has keyboard focus", async () => {
     const element = await openPalette();
@@ -985,14 +1009,17 @@ describe("Command results that stream in", () => {
     await expect.poll(() => region().textContent).toBe("1 result");
   });
 
-  /** Holds the count's timers so a test fires each at a clock it sets, with the delay each was armed for. */
+  /** Holds the timers so a test fires each at a clock it sets: the count's, and apart from them the list's busy release (300ms). */
   const holdTimers = () => {
     const held: { handler: () => void; delay: number }[] = [];
+    const release: { handler: () => void; delay: number }[] = [];
     vi.spyOn(window, "setTimeout").mockImplementation(((handler: TimerHandler, delay?: number) => {
-      if (typeof handler === "function" && delay !== undefined && delay > 0 && delay <= 400) held.push({ handler: handler as () => void, delay });
-      return held.length;
+      if (typeof handler === "function" && delay !== undefined && delay > 0 && delay <= 400) {
+        (delay === 300 ? release : held).push({ handler: handler as () => void, delay });
+      }
+      return held.length + release.length;
     }) as typeof window.setTimeout);
-    return held;
+    return Object.assign(held, { release });
   };
 
   it("arms the timer again for what is left when it wakes before the last change was due, then says the count", async () => {
@@ -1005,6 +1032,12 @@ describe("Command results that stream in", () => {
     const held = holdTimers();
     await arrive(palette(["Launch planning", "Launch review", "Lab notes"], { loading: false }));
     expect(held.map((timer) => timer.delay)).toEqual([400]);
+    expect(held.release.map((timer) => timer.delay)).toEqual([300]);
+    const list = document.querySelector("[data-ouro-command-list]")!;
+    expect(list.getAttribute("aria-busy")).toBe("true");
+    await act(async () => held.release[0]!.handler());
+    expect(list.hasAttribute("aria-busy")).toBe(false);
+    expect(region().textContent).toBe("");
     now += 100;
     await arrive(palette(["Launch planning", "Lab notes"], { loading: false }));
     now += 300;
@@ -1036,6 +1069,21 @@ describe("Command results that stream in", () => {
     await act(async () => held[0]!.handler());
     expect(held).toHaveLength(1);
     expect(region().textContent).toBe("2 results");
+  });
+
+  it("cancels the list's busy release timer when the palette unmounts, apart from the count's timer", async () => {
+    await render(palette(["Launch planning", "Weekly sync"], { loading: true }));
+    await settled();
+    await userEvent.type(input(), "la");
+    const id = 987_653;
+    const real = window.setTimeout;
+    vi.spyOn(window, "setTimeout").mockImplementation(((handler: TimerHandler, delay?: number, ...rest: unknown[]) =>
+      delay === 300 ? (id as unknown as number) : real(handler, delay, ...rest)) as typeof window.setTimeout);
+    const cleared = vi.spyOn(window, "clearTimeout");
+    await arrive(palette(["Launch planning", "Launch review"], { loading: false }));
+    expect(cleared).not.toHaveBeenCalledWith(id);
+    await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+    expect(cleared).toHaveBeenCalledWith(id);
   });
 
   it("cancels the count's pending timer when the search is cleared, so nothing is said for it", async () => {
@@ -2178,7 +2226,114 @@ describe("Command server search", () => {
     expect(document.querySelector("[data-ouro-command-loading-rows]")).toBeNull();
     expect(document.querySelectorAll('[role="option"]')).toHaveLength(1);
     await act(async () => roots[0]!.render(jump(false)));
-    expect(list().hasAttribute("aria-busy")).toBe(false);
+    await expect.poll(() => list().hasAttribute("aria-busy")).toBe(false);
+  });
+
+  it("leaves the list's busy mark and held height alone between keys that each search again", async () => {
+    const jump = (loading: boolean, labels: string[]) => (
+      <Command title="Jump to a chat" open onOpenChange={() => {}} items={labels.map((label) => ({ label, onSelect() {} }))} onQueryChange={() => {}} loading={loading} />
+    );
+    await render(jump(true, ["Noor Haddad", "Noor Hale"]));
+    await settled();
+    const list = document.querySelector<HTMLElement>("[data-ouro-command-list]")!;
+    const records: string[] = [];
+    const observer = new MutationObserver((batch) => batch.forEach((record) => records.push(`${record.attributeName}:${list.getAttribute(record.attributeName!)}`)));
+    observer.observe(list, { attributes: true, attributeFilter: ["style", "aria-busy"] });
+    for (const labels of [["Noor Haddad"], ["Noor Hale", "Noor Haddad"], ["Noor Hale"]]) {
+      await act(async () => roots[0]!.render(jump(false, labels)));
+      await act(async () => roots[0]!.render(jump(true, labels)));
+    }
+    observer.disconnect();
+    expect(records.filter((record) => record.startsWith("aria-busy"))).toEqual([]);
+    expect(records.filter((record) => record.includes("min-height:") && !record.includes("px"))).toEqual([]);
+    await act(async () => roots[0]!.render(jump(false, ["Noor Hale"])));
+    await expect.poll(() => list.hasAttribute("aria-busy")).toBe(false);
+    expect(list.style.minHeight).toBe("");
+  });
+
+  it("cancels the trailing busy release timer when a fresh search starts before it expires", async () => {
+    const jump = (loading: boolean) => (
+      <Command title="Jump to a chat" open onOpenChange={() => {}} items={[{ label: "Noor Haddad", onSelect() {} }]} onQueryChange={() => {}} loading={loading} />
+    );
+    await render(jump(true));
+    await settled();
+    const list = document.querySelector<HTMLElement>("[data-ouro-command-list]")!;
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      await act(async () => roots[0]!.render(jump(false)));
+      await act(async () => vi.advanceTimersByTime(200));
+      await act(async () => roots[0]!.render(jump(true)));
+      await act(async () => roots[0]!.render(jump(false)));
+      await act(async () => vi.advanceTimersByTime(150));
+      expect(list.getAttribute("aria-busy")).toBe("true");
+      await act(async () => vi.advanceTimersByTime(200));
+      expect(list.hasAttribute("aria-busy")).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("holds the trailing busy release until after the results land, however long the search ran", async () => {
+    const jump = (loading: boolean) => (
+      <Command title="Jump to a chat" open onOpenChange={() => {}} items={[{ label: "Noor Haddad", onSelect() {} }]} onQueryChange={() => {}} loading={loading} />
+    );
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      await render(jump(true));
+      const list = document.querySelector<HTMLElement>("[data-ouro-command-list]")!;
+      await act(async () => vi.advanceTimersByTime(500));
+      await act(async () => roots[0]!.render(jump(false)));
+      await act(async () => vi.advanceTimersByTime(150));
+      expect(list.getAttribute("aria-busy")).toBe("true");
+      await act(async () => vi.advanceTimersByTime(200));
+      expect(list.hasAttribute("aria-busy")).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("arms the busy release only once a search has ended: none while idle, none while searching", async () => {
+    const jump = (loading: boolean) => (
+      <Command title="Jump to a chat" open onOpenChange={() => {}} items={[{ label: "Noor Haddad", onSelect() {} }]} onQueryChange={() => {}} loading={loading} />
+    );
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const armed: (number | undefined)[] = [];
+    const fake = window.setTimeout;
+    const spy = vi.spyOn(window, "setTimeout").mockImplementation(((handler: TimerHandler, delay?: number, ...rest: unknown[]) => {
+      armed.push(delay);
+      return fake(handler, delay, ...rest);
+    }) as typeof window.setTimeout);
+    const releases = () => armed.filter((delay) => delay === 300).length;
+    try {
+      await render(jump(false));
+      expect(releases()).toBe(0);
+      await act(async () => roots[0]!.render(jump(true)));
+      expect(releases()).toBe(0);
+      await act(async () => vi.advanceTimersByTime(1000));
+      expect(document.querySelector("[data-ouro-command-list]")!.getAttribute("aria-busy")).toBe("true");
+      await act(async () => roots[0]!.render(jump(false)));
+      expect(releases()).toBe(1);
+    } finally {
+      spy.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it("lets go of the results list's scroll listener when the list unmounts", async () => {
+    await render(<Command title="Jump to a chat" open onOpenChange={() => {}} items={[{ label: "Noor Haddad", onSelect() {} }]} />);
+    await settled();
+    const list = document.querySelector<HTMLElement>("[data-ouro-command-list]")!;
+    const remove = vi.spyOn(EventTarget.prototype, "removeEventListener");
+    try {
+      await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+      const scrolled = remove.mock.calls.filter((call, index) => {
+        const target = remove.mock.contexts[index];
+        return call[0] === "scroll" && target instanceof Node && list.contains(target);
+      });
+      expect(scrolled).toHaveLength(1);
+    } finally {
+      remove.mockRestore();
+    }
   });
 
   it("keeps the highlighted result where it is, and highlighted, as loading ends", async () => {
@@ -2690,19 +2845,9 @@ describe("Command kept mounted and closed (#4696)", () => {
   });
 
   it("applies font-metric centering padding to the command search input", async () => {
-    const prev = document.body.style.fontFamily;
-    document.body.style.fontFamily = '"OuroCommandCenterTest"';
-    vi.spyOn(CanvasRenderingContext2D.prototype, "measureText").mockReturnValue({
-      fontBoundingBoxAscent: 15,
-      fontBoundingBoxDescent: 3,
-      actualBoundingBoxAscent: 10,
-    } as TextMetrics);
-    try {
-      await render(<Command title="Command palette" items={entries()} open onOpenChange={() => {}} />);
-      const input = document.querySelector<HTMLInputElement>('input[data-ouro-part="input"]')!;
-      expect(getComputedStyle(input).paddingBlockEnd).toBe("2px");
-    } finally {
-      document.body.style.fontFamily = prev;
-    }
+    mockInputMetrics();
+    await render(<Command title="Command palette" items={entries()} open onOpenChange={() => {}} />);
+    const input = document.querySelector<HTMLInputElement>('input[data-ouro-part="input"]')!;
+    expect(getComputedStyle(input).paddingBlockEnd).toBe("2px");
   });
 });

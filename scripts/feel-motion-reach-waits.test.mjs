@@ -169,6 +169,44 @@ test("the motion sweep follows a shifting listbox, keeps outer clear controls, a
   }
 });
 
+test("the motion sweep follows a shifted popup opener but never credits a different opener's identical choices", { timeout: 300_000 }, async () => {
+  const { attempt } = await sweep(["ShiftedOpener", "LateOpener", "OtherOpener"]);
+  for (const motion of ["normal", "reduced"]) {
+    const choices = (row) => Object.entries(row.controls).filter(([name]) => name.includes("button:0⇢div>button:"));
+    for (const story of ["ShiftedOpener", "LateOpener"]) {
+      const shifted = attempt(story, "exercise", motion);
+      assert.ok(shifted.actions.reset > 0, JSON.stringify(shifted.actions));
+      assert.deepEqual(shifted.incomplete, [], `${story} ${motion}: ${JSON.stringify(shifted.incomplete)}`);
+      assert.ok(!Object.keys(shifted.controls).some((name) => name.includes("button:1⇢div>button:")), JSON.stringify(shifted.controls));
+      assert.equal(choices(shifted).length, 2, JSON.stringify(shifted.controls));
+      for (const [, counts] of choices(shifted)) {
+        assert.deepEqual(counts, { hover: 2, click: 1, Tab: 1, ArrowUp: 1, ArrowDown: 1, ArrowLeft: 1, ArrowRight: 1, Enter: 1, Space: 1 });
+      }
+    }
+    const wrong = attempt("OtherOpener", "exercise", motion);
+    assert.ok(wrong.incomplete.some((line) => line.includes("button:0⇢div>button:1")), JSON.stringify(wrong.incomplete));
+    assert.ok(!choices(wrong).some(([name]) => name.endsWith("button:1")), JSON.stringify(wrong.controls));
+  }
+});
+
+test("the motion sweep follows a popup opener that moved between its hovers and its press, and never credits a different opener's identical choices", { timeout: 300_000 }, async () => {
+  const { attempt } = await sweep(["PressShiftedOpener", "PressOtherOpener"]);
+  for (const motion of ["normal", "reduced"]) {
+    const choices = (row) => Object.entries(row.controls).filter(([name]) => name.includes("button:0⇢div>button:"));
+    const shifted = attempt("PressShiftedOpener", "exercise", motion);
+    assert.ok(shifted.actions.reset > 0, JSON.stringify(shifted.actions));
+    assert.deepEqual(shifted.incomplete, [], `${motion}: ${JSON.stringify(shifted.incomplete)}`);
+    assert.ok(!Object.keys(shifted.controls).some((name) => name.includes("button:1⇢div>button:")), JSON.stringify(shifted.controls));
+    assert.equal(choices(shifted).length, 2, JSON.stringify(shifted.controls));
+    for (const [, counts] of choices(shifted)) {
+      assert.deepEqual(counts, { hover: 2, click: 1, Tab: 1, ArrowUp: 1, ArrowDown: 1, ArrowLeft: 1, ArrowRight: 1, Enter: 1, Space: 1 });
+    }
+    const wrong = attempt("PressOtherOpener", "exercise", motion);
+    assert.ok(wrong.incomplete.some((line) => line.includes("button:0⇢div>button:1")), JSON.stringify(wrong.incomplete));
+    assert.ok(!choices(wrong).some(([name]) => name.endsWith("button:1")), JSON.stringify(wrong.controls));
+  }
+});
+
 test("the motion sweep closes a trigger's own open popup before resting for its tooltip, visiting both the tooltip and the menu items in full", { timeout: 300_000 }, async () => {
   const { run, attempt } = await sweep(["TooltipOnMenuTrigger"]);
   for (const motion of ["normal", "reduced"]) {

@@ -5,7 +5,7 @@
 import { measureChrome, prepareChromeTokens } from "./chrome/index.ts";
 import { resetLabelFrames, sampleLabelFrame } from "./chrome/label-grouping.ts";
 import type { ChromeFinding } from "./chrome/common.ts";
-import { createMotionProbe, type MotionDetail, type MotionOptions } from "./motion.ts";
+import { createMotionProbe, nextOrder, type CustomPropertyEffect, type MotionDetail, type MotionOptions } from "./motion.ts";
 
 import { inspect, type FeelInspection, type InspectionDetail, type InspectionOptions } from "./inspection.ts";
 
@@ -64,6 +64,12 @@ export interface RunResult {
   unmeasured?: Record<string, string>;
   /** Individual motion findings, with element selectors and measurements. */
   motionDetails?: MotionDetail[];
+  /** What each animated custom property was seen to drive, and how it was judged, at most 50 records. */
+  customProperties?: CustomPropertyEffect[];
+  /** Records left out past the 50. */
+  customPropertiesOmitted?: number;
+  /** How many custom-property watches ran, how many frames they read and how long reading took, in ms. */
+  customPropertySampling?: { watches: number; samples: number; ms: number };
   /** Privacy-safe findings from the final scene. */
   details?: InspectionDetail[];
   /** The engine's own name for itself. */
@@ -82,6 +88,8 @@ export interface LayoutStabilityDetail {
   valuePx: number;
   before?: { x: number; y: number; width: number; height: number };
   after?: { x: number; y: number; width: number; height: number };
+  /** A boot jump's parent, preceding sibling, scroll and transforms, from the two samples it was judged between. */
+  context?: import("../move-context.ts").MoveContext;
   devicePixelRatio?: number;
   physicalPosition?: number;
 }
@@ -127,6 +135,12 @@ export interface OuroFeel {
   cutMotion(): void;
   /** Tells the probe that input it cannot see (a scripted scroll) moved the list by `px`, down positive, so that move is no jump. */
   inputMoved(px: number): void;
+  /**
+   * Lets the motion watch see the page's own timers from now on: each `setTimeout` callback tells it when it was set, and by which
+   * input's handler, so motion that a timer set before a hover starts as the hover lands is not put down to the hover, and a
+   * hover handler's own delayed response is. The motion sweep calls it.
+   */
+  watchTimers(): void;
   /** Resolves `true` once nothing in the page has changed for `frames` painted frames in a row, or `false` after `timeoutMs`. */
   rest(frames?: number, timeoutMs?: number): Promise<boolean>;
   /** Resolves after the next frame has painted. */
@@ -156,6 +170,8 @@ declare global {
 // The first app gate's definitions, under its names, so it reads the same numbers.
 // `jumps`: the reader's row moving 100 px or more in one frame, net of the input's own movement.
 // `shifts`: the same, 8 px or more. `blankFrames`: none of 5 points down the list falls in a row's box.
+/** The page's own `setTimeout`, taken before `watchTimers` can wrap it, for the probe's own waits. */
+const nativeSetTimeout: typeof setTimeout = typeof window === "undefined" ? setTimeout : window.setTimeout.bind(window);
 const JUMP_PX = 100;
 const SHIFT_PX = 8;
 const BLANK_PROBES = 5;
@@ -497,6 +513,7 @@ function p95(values: number[]): number {
 
 function install(): OuroFeel {
   let motionWatch: ReturnType<typeof createMotionProbe> | undefined;
+  let timersWatched = false;
   let motionCase = "";
   prepareChromeTokens();
   /** True while the probe itself reads layout, so its own reads count for nothing. */
@@ -985,6 +1002,30 @@ function install(): OuroFeel {
     inputMoved(px) {
       inputSinceSample += px;
     },
+    watchTimers() {
+      if (timersWatched) return;
+      timersWatched = true;
+      // The input whose handler set the timer running now, or set the one it descends from.
+      let running: number | undefined;
+      window.setTimeout = ((handler: TimerHandler, timeout?: number, ...args: unknown[]) => {
+        // A string timer is the browser's to run: it is passed on as it came, unwatched.
+        if (typeof handler !== "function") return nativeSetTimeout(handler, timeout, ...args);
+        const set = nextOrder();
+        const event = (globalThis as { event?: Event }).event;
+        const input = running ?? (event && /^(pointer|mouse)/.test(event.type) ? event.timeStamp : undefined);
+        // As the native timer runs it: with the receiver the browser gives it and the arguments.
+        return nativeSetTimeout(function (this: unknown, ...given: unknown[]) {
+          motionWatch?.timerFired(set, input);
+          const outer = running;
+          running = input;
+          try {
+            handler.apply(this, given);
+          } finally {
+            running = outer;
+          }
+        }, timeout, ...args);
+      }) as unknown as typeof window.setTimeout;
+    },
     painted() {
       const done = new Promise<void>((resolve) => paintWaiters.push(resolve));
       loop();
@@ -1083,7 +1124,7 @@ async function bridge(feel: OuroFeel, base: string): Promise<void> {
       const response = await fetch(new URL("next", base), { cache: "no-store" });
       if (response.status === 204) {
         const waited = performance.now() - asked;
-        if (waited < POLL_FLOOR_MS) await new Promise((resume) => setTimeout(resume, POLL_FLOOR_MS - waited));
+        if (waited < POLL_FLOOR_MS) await new Promise((resume) => nativeSetTimeout(resume, POLL_FLOOR_MS - waited));
         continue;
       }
       if (!response.ok) return;

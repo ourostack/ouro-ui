@@ -6,6 +6,15 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 const SLIDE: SlideTiming = { duration: "var(--ouro-duration-column)", ease: "var(--ouro-ease-column)" };
 const SLIDE_MS = 200;
 const SLIDE_EASE = "cubic-bezier(0.25, 1, 0.5, 1)";
+// The slides running in a row, with the row's own position and overflow from before the first one, which the last to end puts back.
+// The animations one panel's slide gives the others in its row, told apart from any animation an app puts on them.
+const siblingSlides = new WeakSet<Animation>();
+const slides = new WeakMap<HTMLElement, { active: Set<(arrived?: boolean) => void>; returning: Set<Element>; position: string; overflow: string }>();
+
+/** Ends the panel slides running in a row as if they had run out, before a direct resize. @internal */
+export function finishSlides(row: HTMLElement): void {
+  for (const finish of [...(slides.get(row)?.active ?? [])]) finish();
+}
 
 interface Box {
   left: number;
@@ -65,20 +74,25 @@ const reduced = () => typeof matchMedia === "function" && matchMedia("(prefers-r
  * the same change that hides this panel) comes in from the row's end to the place the panel leaves, where the row's reflow
  * at the end of the slide puts it, so it lands in one move.
  */
-function slideOthers(row: HTMLElement, lefts: Map<Element, number>, panel: HTMLElement, arrives: { from: number; to: number } | null, timing: KeyframeAnimationOptions): Animation[] {
+function slideOthers(row: HTMLElement, lefts: Map<Element, number>, returning: Set<Element>, arrives: { from: number; to: number } | null, timing: KeyframeAnimationOptions): Animation[] {
   const moved: Animation[] = [];
+  const track = (animation: Animation) => {
+    siblingSlides.add(animation);
+    moved.push(animation);
+  };
   for (const sibling of row.children) {
-    if (sibling === panel) continue;
+    // A panel that slides itself, coming back or leaving, must not get a second transform here.
+    if (returning.has(sibling)) continue;
     const before = lefts.get(sibling);
     if (before === undefined && arrives) {
-      const left = sibling.getBoundingClientRect().left;
-      moved.push(sibling.animate([{ transform: `translateX(${arrives.from}px)` }, { transform: `translateX(${row.getBoundingClientRect().left + arrives.to - left}px)` }], timing));
+      const left = sibling.getBoundingClientRect().left - drawnOffset(sibling);
+      track(sibling.animate([{ transform: `translateX(${arrives.from}px)` }, { transform: `translateX(${row.getBoundingClientRect().left + arrives.to - left}px)` }], timing));
       continue;
     }
     // Stryker disable next-line ConditionalExpression: a panel not seen before has no place to slide from, and NaN fails the distance check below the same way.
-    const dx = before === undefined ? 0 : before - sibling.getBoundingClientRect().left;
+    const dx = before === undefined ? 0 : before - (sibling.getBoundingClientRect().left - drawnOffset(sibling));
     // Stryker disable next-line EqualityOperator: a distance of exactly half a pixel cannot be told from one just under it on screen.
-    if (Math.abs(dx) >= 0.5) moved.push(sibling.animate([{ transform: `translateX(${dx}px)` }, { transform: "none" }], timing));
+    if (Math.abs(dx) >= 0.5) track(sibling.animate([{ transform: `translateX(${dx}px)` }, { transform: "none" }], timing));
   }
   return moved;
 }
@@ -88,7 +102,8 @@ function slide(element: HTMLElement, row: HTMLElement, box: Box, lefts: Map<Elem
   const style = styleOf(element);
   const timing = timingOf(style, own);
   const travel = travelOf(style, own);
-  const was = { position: row.style.position, overflow: row.style.overflow };
+  const state = slides.get(row) ?? { active: new Set<(arrived?: boolean) => void>(), returning: new Set<Element>(), position: row.style.position, overflow: row.style.overflow };
+  slides.set(row, state);
   if (out) {
     if (getComputedStyle(row).position === "static") row.style.setProperty("position", "relative");
     row.style.overflow = "clip";
@@ -108,26 +123,46 @@ function slide(element: HTMLElement, row: HTMLElement, box: Box, lefts: Map<Elem
   // A settling panel is drawn where it comes in from until its first frame, so a frame drawn before the motion starts shows it arriving, not already in place.
   const held = !out && travel !== undefined;
   if (held) Object.assign(element.style, frames[0]);
+  // A panel slides itself, so the other panels' slides skip it, and one that ran first has already moved it: its own is the only slide it keeps.
+  state.returning.add(element);
   // Stryker disable next-line ArrayDeclaration,ConditionalExpression,ObjectLiteral,StringLiteral: a handle that is still a sibling of a hiding panel is rare, since the group takes a hidden panel's handle out of the row at once, so a browser test of it never sees one animate; the handle's slide is the same motion as the panel's, and an empty or unnamed one only drops a decoration the slide tests cannot tell from none
-  const animations = [...slideOthers(row, lefts, element, out && !toEnd ? { from: row.clientWidth, to: box.left } : null, timing), ...(handle?.getAttribute("data-ouro") === "resizable-handle" ? [handle.animate([{ transform: "none" }, { transform: away }], timing)] : []), element.animate(frames, timing)];
+  const animations = [...slideOthers(row, lefts, state.returning, out && !toEnd ? { from: row.clientWidth, to: box.left } : null, timing), ...(handle?.getAttribute("data-ouro") === "resizable-handle" ? [handle.animate([{ transform: "none" }, { transform: away }], timing)] : []), element.animate(frames, timing)];
+  for (const a of element.getAnimations()) if (siblingSlides.has(a)) a.cancel();
+  let cleared = false;
   const end = () => {
+    cleared = true;
     // Stryker disable next-line ConditionalExpression: a panel that was not held has no inline transform or opacity of its own to clear.
     if (held) element.style.transform = element.style.opacity = "";
     for (const a of animations) a.cancel();
   };
   const live = { on: true };
-  void Promise.allSettled(animations.map((a) => a.finished)).then(() => {
-    // Stryker disable next-line ConditionalExpression,OptionalChaining: the return slide has nothing to finish, and a stale done only sets leaving to false, which the change that stopped the slide has already done.
+  const leave = () => {
+    live.on = false;
+    state.returning.delete(element);
+    state.active.delete(finish);
+    if (state.active.size === 0) {
+      row.style.position = state.position;
+      row.style.overflow = state.overflow;
+      slides.delete(row);
+    }
+  };
+  const finish = (arrived = false) => {
     if (!live.on) return;
-    // Arrived: the panel's own style is where it ended, so nothing stays composited for a motion that is over.
+    leave();
     // Stryker disable next-line ConditionalExpression: ending a slide that was not held only cancels animations that have finished, and a finished fade out is on a panel already out of view.
-    if (held) end();
+    if (!arrived || held) end();
     done?.();
+  };
+  state.active.add(finish);
+  void Promise.allSettled(animations.map((a) => a.finished)).then(() => {
+    // Arrived: the panel's own style is where it ended, so nothing stays composited for a motion that is over. A slide that already ended ignores it.
+    finish(true);
   });
   return () => {
-    // Stryker disable next-line BooleanLiteral: same as the stale done above.
-    live.on = false;
-    Object.assign(row.style, was);
+    // A slide that already ended still has its finished animations to clear when its effect goes.
+    if (!live.on) return cleared ? undefined : end();
+    // Stryker disable next-line CallExpression: ending the animations below settles their finished promises, and the arrival handler then calls leave() itself a microtask later, so the row gets its position back either way and no test can see the difference before React's act flushes it.
+    leave();
     // A settling panel stopped mid-move is handed on, so the next move goes back from where it is drawn.
     // Stryker disable next-line OptionalChaining: a settling slide is only ever set up with the way to hand its place on.
     if (travel !== undefined && element.getAnimations().length) drawn?.({ transform: getComputedStyle(element).transform, opacity: getComputedStyle(element).opacity });
@@ -135,15 +170,19 @@ function slide(element: HTMLElement, row: HTMLElement, box: Box, lefts: Map<Elem
   };
 }
 
-// A yielded panel is out of the row, even while it is still drawn sliding away, so it is no place for a return to slide it from:
-// a panel that comes back with it slides itself, and moving it as well would be a second slide on top of its own.
-const leftsOf = (row: HTMLElement) =>
-  new Map([...row.children].filter((c) => c.getClientRects().length && !c.hasAttribute("data-yielded")).map((c) => [c, c.getBoundingClientRect().left]));
+// The places of what the row draws, for the others' slides to start from; one that is not drawn has none. Under reduced motion
+// nothing slides from them (a return after the preference changes takes its own at the change), so none are read.
+const leftsOf = (row: HTMLElement) => new Map(reduced() ? [] : [...row.children].filter((c) => c.getClientRects().length).map((c) => [c, c.getBoundingClientRect().left - drawnOffset(c)] as [Element, number]));
+
+/** How far a slide's transform has drawn an element from where it rests, in px along the row. */
+function drawnOffset(element: Element): number {
+  return new DOMMatrix(getComputedStyle(element).transform).m41;
+}
 
 function place(element: HTMLElement, row: HTMLElement): Box {
   const r = element.getBoundingClientRect();
   const parent = row.getBoundingClientRect();
-  return { left: r.left - parent.left, top: r.top - parent.top, width: r.width, height: r.height };
+  return { left: r.left - drawnOffset(element) - parent.left, top: r.top - parent.top, width: r.width, height: r.height };
 }
 
 // Stryker disable next-line ArrowFunction,ConditionalExpression,EqualityOperator,ArithmeticOperator: a box that is read again when it has not moved only draws the same panel twice; the top is always 0 and half a pixel is a boundary.

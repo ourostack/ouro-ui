@@ -115,14 +115,25 @@ export function ThreadLayout(props: ThreadLayoutProps): JSX.Element {
   // instead of in one; in a box so narrow that the thread takes all of it, the conversation is hidden and nothing widens.
   const reduced = useReducedMotion();
   const wasOpen = useRef(open);
+  const gapGlide = useRef<Animation | null>(null);
   useLayoutEffect(() => {
     const opened = open && !wasOpen.current;
     wasOpen.current = open;
+    // The conversation outlives the thread, so a gap glide cut short by a close, a reopen or reduced motion ends here,
+    // and the gap read below is its resting value, not one part-way.
+    gapGlide.current?.cancel();
+    gapGlide.current = null;
     // Stryker disable next-line OptionalChaining: the pane is mounted whenever a layout effect runs, so the chain never meets null.
     const box = pane.current?.nextElementSibling;
     if (!opened || reduced || !(box instanceof HTMLElement) || box.offsetWidth >= box.parentElement!.offsetWidth) return;
     const { duration, easing } = glideTiming(getComputedStyle(box));
+    // The gap is read before either animation starts, so it is the resting value and no layout is forced after the box's first frame.
+    const content = pane.current!.firstElementChild as HTMLElement;
+    const gap = getComputedStyle(content).paddingInlineEnd;
     box.animate([{ maxWidth: "0px", overflow: "hidden" }, { maxWidth: `${box.offsetWidth}px`, overflow: "hidden" }], { duration, easing });
+    // The conversation's gap to the rail grows with it, so its content narrows over the same frames, not in the first. A box
+    // narrower than the container's wide breakpoint takes the whole row and returned above, so the gap here is always set.
+    gapGlide.current = content.animate([{ paddingInlineEnd: "0px" }, { paddingInlineEnd: gap }], { duration, easing });
   }, [open, reduced]);
   const remember = (event: FocusEvent<HTMLElement>) => void (lastFocused.current = event.target);
 

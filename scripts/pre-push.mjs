@@ -5,7 +5,7 @@
 // title and body with the change fragments the branch adds; without one it lints the fragments
 // alone. Before that it refuses a push to a branch whose open pull request is in the merge queue,
 // because a push removes that pull request from the queue and cancels every group behind it
-// (ourostack/ouro-ui#3849); it allows the push when gh can't answer. CI skips it, and `git push --no-verify` skips it once.
+// (ourostack/ouro-ui#3849); it allows the push when gh can't answer. CI skips it.
 //
 //   node scripts/pre-push.mjs
 import { spawnSync } from "node:child_process";
@@ -161,9 +161,16 @@ export function main(env = process.env, input = "", cwd = root) {
     const file = join(dir, "body.md");
     writeFileSync(file, body);
     const claims = join(target.dir, "scripts/claims.mjs");
-    const lint = spawnSync(process.execPath, [existsSync(claims) ? claims : join(root, "scripts/claims.mjs"), "lint", "--pr", "--title", title, "--body-file", file], { cwd: target.dir, env, stdio: "inherit" });
-    if (lint.status === 0) return 0;
-    process.stderr.write("The claims lint would fail this branch's pull request in CI. Fix the title or body (gh pr edit) or the change fragment, then push again; git push --no-verify skips this check once.\n");
+    const lint = spawnSync(process.execPath, [existsSync(claims) ? claims : join(root, "scripts/claims.mjs"), "lint", "--pr", "--title", title, "--body-file", file], {
+      cwd: target.dir, env, stdio: ["inherit", "inherit", "pipe"], encoding: "utf8", maxBuffer: 1 << 28,
+    });
+    if (lint.stderr) process.stderr.write(lint.stderr);
+    // Node and a rejected claim both exit 1. Match the loader diagnostic, not a sentence the lint quoted.
+    if (lint.error) process.stderr.write(`Could not run the claims lint: ${lint.error.message}\n`);
+    else if (lint.signal) process.stderr.write(`The claims lint stopped on ${lint.signal}.\n`);
+    else if (lint.status !== 0 && /^Error \[ERR_MODULE_NOT_FOUND\]: Cannot find package /m.test(lint.stderr)) {
+      process.stderr.write("[ouro-ui] pre-push: the claims lint could not load a dependency. Fix: run pnpm install --frozen-lockfile in this worktree, then push again.\n");
+    } else if (lint.status !== 0 && !lint.stderr) process.stderr.write(`The claims lint exited with status ${lint.status} without a diagnostic.\n`);
     return lint.status ?? 1;
   } finally {
     target.cleanup();
@@ -171,4 +178,4 @@ export function main(env = process.env, input = "", cwd = root) {
   }
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) process.exit(main(process.env, process.stdin.isTTY ? "" : await readStdin()));
+if (import.meta.url === `file://${process.argv[1]}`) process.exitCode = main(process.env, process.stdin.isTTY ? "" : await readStdin());

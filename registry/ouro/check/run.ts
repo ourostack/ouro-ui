@@ -12,7 +12,7 @@ import type { Browser, BrowserType, Page, Request } from "playwright";
 import { findCornerIssues, type CornerOptions } from "./corner-check.ts";
 import { findDesignIssues, listCornerMedia, mediaDrawn, readCorners, shownCorners, type CornerReading } from "./design-check.ts";
 import { findImageFades } from "./fade-check.ts";
-import { findHiddenAnimations } from "./animation-check.ts";
+import { findHiddenAnimations, findOffPivot } from "./animation-check.ts";
 import { collectAccessibleNames, judgeAccessibleNames } from "./accessible-name-check.ts";
 import { ALIASES, behindModal, boxOf, veiled, decodeImages, findFragmentFocusIssues, isReady, listAllowances, listenForReady, listPersonSignals, outline, resetScrollers, runAxe, type Allowance, type Box } from "./in-page.ts";
 import { AUTO_PRESS, findLoadingIssues, interactionSince, listenForMeasures, markPressables, NEVER_PRESS, pressPoint } from "./measure.ts";
@@ -36,6 +36,7 @@ import { findDeadZones, markReveals, movedSince, revealLayout } from "./reach-ch
 import { findFirstRunIssues, type FirstRunOptions } from "./first-run-check.ts";
 import { quietPipes, runCli, defineCli, defineCommand, parse, toArgv, type Cli, type CommandDef, type FlagSpec, type Input, BASE_EXIT_CODES, defineExitCodes, FINDINGS_EXIT_CODE, DEFAULT_OUTCOME_EXITS, outcome, type Outcome, AxError, commandLine, didYouMean, isAxError } from "./run.kit.mts";
 import { findWrapIssues, readHeroArt, type HeroArt } from "./wrap-check.ts";
+import { repositoryIssues, repositoryOf, type RepositoryIssue } from "./repository-check.ts";
 
 // A capture that has not returned by then fails by name, so one surface cannot hold a page.
 const PAINT_CAPTURE_MS = 10_000;
@@ -154,6 +155,8 @@ interface Report {
   candidates: Candidate[];
   // The elements a page opts out of a rule, with their reasons, once a page.
   allowances: (Allowance & { site: string; page: string })[];
+  // What the config lets pass, whether or not this run met it; absent in an older report.
+  waivers?: Waiver[];
   shots: Shot[];
   // False, or absent in an older report, means the corner checks did not run on every visit.
   cornerChecks?: boolean;
@@ -173,6 +176,13 @@ interface Budgets {
   "layout-shift": number;
   "first-content": number;
   jank: number;
+}
+
+interface Waiver {
+  /** The page glob it covers. */
+  pages: string;
+  rule: string;
+  reason: string;
 }
 
 interface Gate {
@@ -265,6 +275,8 @@ interface CheckOptions {
   fetch?: typeof fetch;
   /** A healthy runner's time for the calibration work, and how many times over it a runner may read before it is starved. */
   calibration?: { baselineMs: number; factor: number };
+  /** The findings of the repository the check runs in (repository-check.ts): reported once, in the first shard. */
+  repository?: RepositoryIssue[];
 }
 
 interface MergeOptions {
@@ -290,6 +302,10 @@ const SIZES: [number, number][] = [
   // A dual-screen phone unfolded sideways, and other short landscape screens.
   [640, 360], [720, 420], [900, 500], [1000, 600],
 ];
+// A phone on its side keeps a page that asks for the whole screen (viewport-fit=cover) clear of its notch and corners by
+// the page's own padding, so at these heights such a page is given an iPhone's insets there.
+const PHONE_ON_ITS_SIDE = 500;
+const SIDE_INSETS = { left: 59, right: 59, bottom: 21 };
 // axe reads the same markup at every width, so it runs at a phone and a laptop size, or at the narrowest and widest of
 // other sizes.
 const AXE_SIZES = ["390x844", "1440x900"];
@@ -334,6 +350,7 @@ const LABELS: Record<string, string> = {
   jank: "jank",
   repaint: "repaints at rest",
   "hidden-animation": "animates while invisible",
+  "off-pivot": "turns off its pivot",
   jump: "jumping transition",
   backtrack: "transition goes back",
   "sibling-reflow": "transition reflows siblings",
@@ -351,6 +368,7 @@ const LABELS: Record<string, string> = {
   "console-error": "console error",
   "failed-request": "failed request",
   "off-screen": "off the screen",
+  "edge-gutter": "no side margin",
   "duplicate-control": "control twice",
   "stray-scrollbar": "stray scrollbar",
   "focus-ring": "no focus ring",
@@ -384,6 +402,8 @@ const LABELS: Record<string, string> = {
   "panel-off-screen": "panel past the bottom of the screen",
   "panel-clip": "panel cuts off its words",
   https: "no HTTPS",
+  "no-duo-layout": "no iPhone Duo layout",
+  "no-walk": "no walked evidence",
 };
 const RULES = Object.keys(LABELS);
 // The exit codes every Ouro tool shares (the Ouro AX kit's table: 0 ok, 1 error, 2 usage), and this tool's own 3. A
@@ -394,6 +414,10 @@ const RUNNER_CALIBRATION = { baselineMs: 15, factor: 6 };
 const EXIT = Object.freeze({ ok: 0, error: 1, usage: 2, findings: 3 });
 // What usually causes a finding, for the person who fixes it.
 const HINTS: Record<string, string> = {
+  "no-duo-layout":
+    "read the fold with OuroFoldReader (OuroHX) and lay the screen out open, half-open and closed, then call ouro-ui-apple's duo-tour workflow from .github/workflows so CI runs the app on an iPhone Duo. Steps: https://ui.ouroboros.bot/apple/start/#iphone-duo",
+  "no-walk":
+    "look at it from at least three seats, write three candidates for each piece of copy and keep one, walk it for real (screenshots of a screen; a transcript of an agent doing a real job for a command-line tool or an MCP server), and record that as an entry of \"walks\" in ouro-check.json. A test is not a walk. An entry, with \"surface\" one of app, site, email, cli or mcp: {\"surface\":\"site\",\"flow\":\"signing up\",\"seats\":{\"a new person\":\"found the button\",\"someone on a screen reader\":\"the form had no name; named it\",\"a bad actor\":\"cannot see another person's page\"},\"copy\":[{\"where\":\"the button\",\"candidates\":[\"Go\",\"Start\",\"Begin\"],\"chosen\":\"Start\"}],\"walked\":[\"walks/signing-up.png\"]}. Format: https://ui.ouroboros.bot/docs/guardrails/#walked-evidence",
   "blurry-image": "often a wrong `sizes` on a cropped, height-driven image",
   "stretched-image": "give it a width and a height in its own ratio (one of them auto), or let object-fit: cover crop it",
   "image-fade": "end the picture on a hard edge, or put it on a solid band",
@@ -420,6 +444,7 @@ const HINTS: Record<string, string> = {
   jank: "batch layout reads before writes, animate transform and opacity, and keep hover from moving content",
   repaint: "animate transform or opacity, outside SVG, or let the animation end",
   "hidden-animation": "pause or remove the animation while hidden, and resume it when shown",
+  "off-pivot": "turn it about its centre: transform-box: fill-box; transform-origin: center on an SVG element, or the point it is meant to turn about",
   jump: "ease the whole move on one easing and duration: a box's edge moves a share of its travel each frame, never half of it at once",
   backtrack: "move each edge one way to where it ends; drive a box's size and place from one transition, not two that cross",
   "sibling-reflow": "animate transform or opacity on the moving box and leave its neighbours' layout alone until it ends",
@@ -438,6 +463,7 @@ const HINTS: Record<string, string> = {
   "console-error": "fix what threw or warned; a warning a library prints is fixed by using it as it asks",
   "failed-request": "point the request at an address that answers, or don't make it",
   "off-screen": "keep it inside the screen: let it wrap or shrink, or let its row scroll",
+  "edge-gutter": "put the page's content in Ouro's page column (PageShell, or class=\"ouro-page\" from ouro-plain.css), whose gutter clears the screen's edge and safe area, instead of a padding of your own",
   "duplicate-control": "show one; if both are needed, name each for what it does",
   "stray-scrollbar": "find what spills over by a few pixels (a margin, a border, a rounding) and fit it, or don't let the region scroll",
   "first-paint-swap": "draw the final controls in the first frame, a list that fits with More already in it, rather than replacing one a frame later",
@@ -796,8 +822,8 @@ export const watchFreeze = <T,>(work: Promise<T>, ticks: () => number, limit: nu
     work.then(resolve, reject).finally(() => clearInterval(timer));
   });
 // One page's whole check, at one size and theme. A page that never finishes fails here, named, rather than holding the job to its own timeout.
-// Twice the slowest page in the profile probe (run 47751745753, probe/design-profile): 140 s of step time on one page, so 280 s. Lower it as the squircle rule gets faster.
-const PAGE_DEADLINE_MS = 280_000;
+// Twice the slowest page with the paint scan in slices (run 48019545280, probe/paint-slices): about 87 s for one size and theme of /docs/message/, so 175 s.
+const PAGE_DEADLINE_MS = 175_000;
 /** Where the painted-corner scans last said they were, by page, size, theme and slice, for a page deadline to report. */
 const paintMarks = new Map<string, string>();
 /** The count of marks set per slice, which the host compares between polls. */
@@ -932,6 +958,15 @@ const isGated = (config: Gate, page: string, rule: string, detail = "") =>
   (!(config.known?.[rule] ?? []).includes(knownKey(detail)) &&
     !Object.entries(config.waive ?? {}).some(([glob, rules]) => Boolean(rules[rule] ?? rules["*"]) && globToRegExp(glob.startsWith("/") ? glob : `/${glob}`).test(page)));
 
+// What the config lets pass, for the report to list: every waiver with its reason, and the findings it knows of, by rule.
+const waiversOf = ({ waive = {}, known = {} }: Gate): Waiver[] => [
+  ...Object.entries(waive).flatMap(([pages, rules]) => Object.entries(rules).map(([rule, reason]) => ({ pages, rule, reason }))),
+  ...Object.entries(known).map(([rule, { length }]) => ({ pages: "**", rule, reason: `${length} known finding${length === 1 ? "" : "s"} still to fix` })),
+];
+
+// A repository finding as the report holds it: on the page "/" of the site "repository", so a waiver's glob reaches it.
+const repositoryFinding = (config: Gate, [width, height]: [number, number], theme: string, rule: string, element: string, detail: string): Finding => ({ site: "repository", page: "/", width, height, theme, rule, element, detail, gated: isGated(config, "/", rule, detail), dpr: dprAt(width) });
+
 // The https rule, for a site on the web: http:// answers with a permanent redirect (301 or 308) to https://, and
 // https:// answers with Strict-Transport-Security of a year or more. A bare name's www. twin (or the bare name, for a
 // www. site) must move to https too, and answer there, when it answers at all. A local address has no certificate to check, and a site that does not
@@ -1032,8 +1067,8 @@ async function goTo(page: Pick<Page, "goto" | "waitForEvent">, url: string): Pro
 }
 
 // Opens a page and waits for it to draw. Returns why it did not load (a status other than 2xx, or no answer at all),
-// and whether it said it was ready before readyTimeout ran out.
-async function open(page: Page, url: string, readyTimeout: number): Promise<{ failed: string | null; ready: boolean }> {
+// and whether it said it was ready before readyTimeout ran out. `asked` says whether the app asked for that answer.
+async function open(page: Page, url: string, readyTimeout: number, asked: (failed: string) => boolean): Promise<{ failed: string | null; ready: boolean }> {
   // Asked from Node first: a browser that gets no answer starts loading its own error page, which would pull the page
   // from under the shots.
   const answered = await fetch(url, { method: "HEAD" }).then(
@@ -1048,7 +1083,8 @@ async function open(page: Page, url: string, readyTimeout: number): Promise<{ fa
   // one of its routes (the same address but its hash), and the app would keep what it held.
   await blank(page);
   const response = (await goTo(page, url))!;
-  if (!response.ok()) return { failed: `answered ${response.status()}`, ready: true };
+  const failed = response.ok() ? null : `answered ${response.status()}`;
+  if (failed && !asked(failed)) return { failed, ready: true };
   await page.waitForLoadState("networkidle", { timeout: 5000 }).catch(() => undefined);
   const ready = await page.waitForFunction(isReady, null, { timeout: readyTimeout }).then(
     () => true,
@@ -1056,11 +1092,11 @@ async function open(page: Page, url: string, readyTimeout: number): Promise<{ fa
   );
   await page.evaluate("document.fonts.ready.then(() => undefined)");
   await settle(page);
-  return { failed: null, ready };
+  return { failed, ready };
 }
 
-// console-error and failed-request: what went wrong in the page while it loaded and was checked, heard from the browser
-// from before the page opens. console-error is an uncaught error, or console.error or console.warn, React's warnings
+// console-error and failed-request: what went wrong in the page while it loaded and was checked, and in each tab the
+// check presses and walks it in, heard from the browser from before the page opens. console-error is an uncaught error, or console.error or console.warn, React's warnings
 // among them. failed-request is a request to the page's own origin that answered 400 or more, or got no answer; the
 // page's own document is http-error's and a picture is broken-image's, and Chromium's own "Failed to load resource" line
 // is the request's, so one failure makes one finding. An aborted request (a navigation away, a media preload) is no
@@ -1152,7 +1188,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
   const dealt = config.pageWeights ? new Map(dealUnits(triples, config.pageWeights, n).map((shardOf, i) => [`${triples[i]!.s}/${triples[i]!.h}/${triples[i]!.p}`, shardOf])) : undefined;
   const unit = (size: number, theme: number, page: number) => (dealt ? dealt.get(`${size}/${theme}/${page}`) === k - 1 : diagonal(size, theme, page));
   const swept = list.filter((_, p) => sizes.some((_, s) => themes.some((_, t) => unit(s, t, p))));
-  const report: Report = { targets: options.targets, sizes, themes, cornerChecks: true, ...(n > 1 ? { shard: `${k}/${n}` } : {}), pages: swept.map(({ site, page, name }) => ({ site, page, name })), findings: [], fixed: [], candidates: [], shots: [], allowances: [] };
+  const report: Report = { targets: options.targets, sizes, themes, cornerChecks: true, ...(n > 1 ? { shard: `${k}/${n}` } : {}), pages: swept.map(({ site, page, name }) => ({ site, page, name })), findings: [], fixed: [], candidates: [], shots: [], allowances: [], waivers: waiversOf(config) };
   if (!swept.length) {
     await close();
     // A shard with nothing to sweep still writes its report, so a merge of every shard's folder works.
@@ -1207,9 +1243,20 @@ async function check(options: CheckOptions): Promise<CheckResult> {
   };
   // Opens a target's page and, for a state, presses its way there, letting the page settle after each press. A press that
   // finds nothing to press fails the state as a page that did not load.
+  // A page whose http-error is waived is an error page asked for on purpose (a site's 404), so it is checked like any other.
+  const stopped = (target: Target, failed: string | null) => failed !== null && !(failed.startsWith("answered ") && !isGated(config, target.page, "http-error", failed));
   const reach = async (page: Page, target: Target): Promise<{ failed: string | null; ready: boolean }> => {
-    const opened = await open(page, target.url, readyTimeout);
-    if (opened.failed) return opened;
+    const asked = (failed: string) => !stopped(target, failed);
+    let opened = await open(page, target.url, readyTimeout, asked);
+    if (stopped(target, opened.failed)) return opened;
+    const { width, height } = page.viewportSize()!;
+    if (engine === "chromium" && width > height && height <= PHONE_ON_ITS_SIDE && (await page.locator('meta[name="viewport"][content*="viewport-fit=cover"]').count())) {
+      const cdp = (await page.context().newCDPSession(page)) as unknown as { send(method: string, params: object): Promise<unknown> };
+      await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: SIDE_INSETS });
+      // Opened again, so the page is laid out inside them from its first frame, as on the phone: arriving later, they read as a layout shift of the page's own. It is also the page's second visit, as a browser that kept its files makes it, so a page that answers one with nothing is blank-pane's. What it answers is the page that is checked, so its answer is the one reported.
+      opened = await open(page, target.url, readyTimeout, asked);
+      if (stopped(target, opened.failed)) return opened;
+    }
     for (const step of target.steps ?? []) {
       try {
         await page.locator(step).first().click({ timeout: 5000 });
@@ -1428,12 +1475,12 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     }
     return found;
   };
-  const walk = async (page: Page, target: Target, width: number, height: number, theme: string, hidden: Set<string>, panelsSeen: Set<string>) => {
+  const walk = async (page: Page, target: Target, width: number, height: number, theme: string, known: Set<string>, panelsSeen: Set<string>) => {
     let found = 0;
     const jumped = new Set<string>();
-    // At rest first, before anything is hovered or opened.
-    for (const issue of [...await page.evaluate(findRepaints), ...await page.evaluate(findHiddenAnimations)]) {
-      if (issue.rule === "hidden-animation" && hidden.has(issue.element)) continue;
+    // At rest first, before anything is hovered or opened. What the page's own visit found here is not found again.
+    for (const issue of [...await page.evaluate(findRepaints), ...await page.evaluate(findHiddenAnimations), ...await page.evaluate(findOffPivot)]) {
+      if (known.has(`${issue.rule} ${issue.element}`)) continue;
       found++;
       await record(page, target, issue, width, height, theme);
     }
@@ -1547,7 +1594,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     const context = await contextFor(width, height, theme);
     try {
       const tab = await context.newPage();
-      if ((await reach(tab, target)).failed) return first;
+      if (stopped(target, (await reach(tab, target)).failed)) return first;
       const again = (await tab.evaluate(findLoadingIssues, budgets)).find((issue) => issue.rule === "first-content");
       return lowerOfTwoLoads(first, again);
     } finally {
@@ -1563,6 +1610,15 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     // the page loads, not again under each popup the runner opens.
     const panelsSeen = new Set<string>();
     const runtime = listenForRuntime(page, target.url);
+    // console-error and failed-request once a visit, from the page and from each tab it is pressed and walked in: what a
+    // tab hears as the page loads again was heard as it loaded here.
+    const heard = new Set<string>();
+    const hear = (said: PageIssue[]) => said.filter(({ rule, element }) => !heard.has(`${rule} ${element}`) && Boolean(heard.add(`${rule} ${element}`)));
+    const recordHeard = async (tab: Page, said: () => PageIssue[]) => {
+      const late = hear(said());
+      for (const issue of late) await record(tab, target, issue, width, height, theme);
+      return late.length;
+    };
     const { failed, ready } = await reach(page, target);
     const issues: PageIssue[] = [];
     // Counted once a rule here, whether or not it finds anything, so scanned.rules says what ran even when
@@ -1572,15 +1628,15 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     let elements = 0;
     let paintFound = 0;
     if (failed) issues.push({ ref: "", rule: "http-error", element: "the page", detail: failed });
-    else {
+    if (!stopped(target, failed)) {
       // Checked as it is, but never a pass: on a slower machine the same page could draw something else in time.
       if (!ready) issues.push({ ref: "", rule: "not-ready", element: "the page", detail: `no ready signal in ${readyTimeout / 1000} s (ouro:ready, data-app-ready or a drawn h1)` });
       elements = await page.evaluate(`document.querySelectorAll("*").length`);
       // The rules that run at every page, size and theme below: overlap, size, image-fades, design, text, layout,
-      // theme, interaction, decision, wrap, panel, first-run, dead-zones, dark-art, image corners, hidden-animation and corner
-      // checks (18), plus the ones that run only sometimes.
-      rulesRun = 18 + (config.corners === "rounded" ? 1 : 0) + (measured ? 1 : 0) + (axe && axeAt.has(`${width}x${height}`) ? 1 : 0) + (inpAt === `${width}x${height} ${theme}` ? 2 : 0);
-      issues.push(...await page.evaluate(findHiddenAnimations));
+      // theme, interaction, decision, wrap, panel, first-run, dead-zones, dark-art, image corners, hidden-animation, off-pivot
+      // and corner checks (19), plus the ones that run only sometimes.
+      rulesRun = 19 + (config.corners === "rounded" ? 1 : 0) + (measured ? 1 : 0) + (axe && axeAt.has(`${width}x${height}`) ? 1 : 0) + (inpAt === `${width}x${height} ${theme}` ? 2 : 0);
+      issues.push(...await page.evaluate(findHiddenAnimations), ...await page.evaluate(findOffPivot));
       // The loading measures first, before any rule scrolls: a script's scroll doesn't end largest-contentful-paint as a
       // person's does, so a picture far down that a later rule scrolls to would otherwise read as the first content.
       if (measured) {
@@ -1740,7 +1796,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       const cornerRefs = [...new Set(corners.map((issue) => issue.ref))];
       const cornersBehind = new Set([...(await page.evaluate(behindModal, cornerRefs)), ...(await page.evaluate(veiled, cornerRefs))]);
       issues.push(...corners.filter((issue) => !cornersBehind.has(issue.ref)));
-      issues.push(...runtime());
+      issues.push(...hear(runtime()));
       if (inpAt === `${width}x${height} ${theme}`) {
         const ref = report.pages.find((p) => p.site === target.site && p.page === target.page);
         if (ref) ref.asks = await page.evaluate(listPersonSignals);
@@ -1763,24 +1819,33 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     if (listed) {
       const own = await contextFor(width, height, theme);
       const tab = await own.newPage();
+      const pressHeard = listenForRuntime(tab, target.url);
       await reach(tab, target);
       pressed = await press(tab, target, width, height, theme);
+      pressed += await recordHeard(tab, pressHeard);
       await own.close();
       const moving = await contextFor(width, height, theme, "no-preference");
       const stage = await moving.newPage();
+      const transitHeard = listenForRuntime(stage, target.url);
       await reach(stage, target);
       pressed += await transit(stage, target, width, height, theme);
+      pressed += await recordHeard(stage, transitHeard);
       await moving.close();
     }
     let walked = 0;
     // On the page as checked, after its picture: what a press opens there is judged, then put away.
-    if (measured && !failed && config.walk !== false && panelsAt === `${width}x${height} ${theme}` && panelsAt !== inpAt) walked += await openPanels(page, target, width, height, theme, panelsSeen);
+    if (measured && !failed && config.walk !== false && panelsAt === `${width}x${height} ${theme}` && panelsAt !== inpAt) {
+      walked += await openPanels(page, target, width, height, theme, panelsSeen);
+      walked += await recordHeard(page, runtime);
+    }
     if (measured && !failed && config.walk !== false && inpAt === `${width}x${height} ${theme}`) {
       const own = await contextFor(width, height, theme, "no-preference");
       try {
         const tab = await own.newPage();
+        const walkHeard = listenForRuntime(tab, target.url);
         await reach(tab, target);
-        walked += await walk(tab, target, width, height, theme, new Set(issues.filter(({ rule }) => rule === "hidden-animation").map(({ element }) => element)), panelsSeen);
+        walked += await walk(tab, target, width, height, theme, new Set(issues.map(({ rule, element }) => `${rule} ${element}`)), panelsSeen);
+        walked += await recordHeard(tab, walkHeard);
       } finally {
         await own.close();
       }
@@ -1791,8 +1856,9 @@ async function check(options: CheckOptions): Promise<CheckResult> {
   };
 
   try {
-    // https, once a site, in the first shard.
+    // https, once a site, and the repository's own findings, in the first shard.
     if (k === 1) {
+      for (const { rule, element, detail } of options.repository ?? []) findings.push(repositoryFinding(config, sizes[0]!, themes[0]!, rule, element, detail));
       for (const host of new Set(list.map((t) => new URL(t.url).host))) {
         for (const { element, detail } of await transportIssues(host, ask)) {
           findings.push({ site: host, page: "/", width: sizes[0]![0], height: sizes[0]![1], theme: themes[0]!, rule: "https", element, detail, gated: isGated(config, "/", "https", detail), dpr: dprAt(sizes[0]![0]) });
@@ -2061,6 +2127,7 @@ async function merge({ dirs, out, config, chromium, executablePath, install }: M
     allowed.add(key);
     merged.allowances.push(a);
   }
+  merged.waivers = config ? waiversOf(config) : [...new Map(reports.flatMap((r) => r.waivers ?? []).map((w) => [JSON.stringify(w), w])).values()];
   for (const dir of ["sheets/shots", "findings", "pairs/raw"]) await mkdir(join(out, dir), { recursive: true });
   const rank = (f: Finding) => [sizes.findIndex(([w, h]) => w === f.width && h === f.height), themes.indexOf(f.theme), order.indexOf(pageOf(f))];
   const byRank = (a: Finding, b: Finding) => {
@@ -2122,7 +2189,7 @@ function group(findings: Finding[]): (Finding & { sizes: string[] })[] {
 }
 
 // The Markdown report: a row per page with each rule's count, then every finding with the sizes it shows at.
-function summary({ findings, fixed, pages, sizes, themes, shard, allowances, cornerChecks }: Report): string {
+function summary({ findings, fixed, pages, sizes, themes, shard, allowances, waivers = [], cornerChecks }: Report): string {
   const rows = group(findings);
   const lines = [
     `### Ouro check: ${pages.length} page${pages.length === 1 ? "" : "s"} at ${sizes.length} size${sizes.length === 1 ? "" : "s"}, ${themes.join(" and ")}, density 2 (1 above 3072px wide)${shard ? `, shard ${shard}` : ""}`,
@@ -2140,6 +2207,15 @@ function summary({ findings, fixed, pages, sizes, themes, shard, allowances, cor
   lines.push("✗ fails; · is waived, or known, in ouro-check.json. Each finding has a captioned close-up in `findings/`, and each page a contact sheet in `sheets/`.", "");
   if (fixed.length) lines.push(`Fixed since the earlier report: ${fixed.length}, each with a before and after in \`pairs/\`.`, "");
   if (allowances.length) lines.push(`Opted out on purpose: ${allowances.length}, each with its reason in \`report.json\` (\`allowances\`).`, "");
+  if (waivers.length) {
+    lines.push("#### Waived, still to fix", "", "Each is a debt: fix what it covers and delete it. One that let nothing pass in a run of every page and size has done its job already.", "", "| Pages | Rule | Let pass here | Reason |", "|---|---|---|---|");
+    for (const { pages: glob, rule, reason } of waivers) {
+      const passed = rows.filter((f) => !f.gated && (rule === "*" || f.rule === rule) && globToRegExp(glob.startsWith("/") ? glob : `/${glob}`).test(f.page)).length;
+      lines.push(`| \`${glob}\` | ${LABELS[rule] ?? rule} | ${passed || "nothing"} | ${reason.replaceAll("|", "\\|")} |`);
+    }
+    lines.push("");
+    if (waivers.some(({ rule }) => rule === "off-theme" || rule === "edge-gutter")) lines.push(`"Not built on Ouro HX" is the thing to fix, not a reason to waive: ${START}`, "");
+  }
   if (rows.length) {
     lines.push("<details><summary>Every finding</summary>", "", "| | Page | Rule | Element | At | Example |", "|---|---|---|---|---|---|");
     const cell = (text: string) => text.replaceAll("|", "\\|");
@@ -2157,6 +2233,9 @@ function summary({ findings, fixed, pages, sizes, themes, shard, allowances, cor
 
 // Where the steps a screen passes before a person sees it live: references side by side, then independent critics.
 const BEAUTY_GATE = "https://ui.ouroboros.bot/docs/design-craft/#the-beauty-gate";
+
+// Where a page gets Ouro's column, side margins, type and brand tokens, with a build step or without one.
+const START = "https://ui.ouroboros.bot/docs/installing/#start-a-new-app";
 
 const NEEDS_A_PERSON = [
   "Whether a person finishes the task without help, and how long it takes them.",
@@ -2227,6 +2306,7 @@ interface Args {
 const ABOUT = [
   "ouro-check: checks every page at every screen size, light and dark, for overlap, sideways scroll, clipped text, broken, blurry and stretched pictures and videos, pictures that fade into the page, pages that fail to load or draw, serious accessibility problems, and design problems: a banner where content belongs, a cramped heading, a frame inside a frame, mismatched nested corners and paint beyond squircle curves, a recording's own corner inside its frame, too many text sizes, weights or shadows, running text drawn too large to read, grey text on colour and a heading larger than the one above it; text that leaks a value (undefined, NaN, [object Object], an id, a translation key, TODO) or shows a time no one should read (Invalid Date, 1 January 1970, a raw timestamp); errors and warnings in the console and requests to the page's own server that fail; content the screen cuts off, the same control twice in view and a region that scrolls by a few pixels; a control that shows no keyboard focus and a light surface left on a dark page; a disabled control with no reason given; a linked card that a click on some spot of opens nothing, and a card whose revealed part moves the page; a first run's dead ends: a blank screen with no progress, a dialog that can be put away onto a blank or signed-out page, and an empty state shown while signed out; text that wraps by accident (a lone last word, a tall h1, a one-word line in big text, a heading broken by hand or held narrow) and hero art with no night twin; long lines only where ouro-check.json declares a measure; and narrow text, prose held by a max-width to under three quarters of a column at least 900px wide.",
   "It also finds content cut off mid-surface, panes without a surface step, and endless animations running on invisible elements.",
+  "Run from a repository's root, it also reads the repository: an iPhone app with no iPhone Duo layout, and an app, site, email, command-line tool or MCP server that no ouro-check.json records a walk of. The repository command runs those two rules alone, with no browser.",
   "A site on the web must move http:// to https:// and ask for HSTS. It measures layout shift, first content, the presses the app lists and jank as it walks each page (hovering cards, opening popups, scrolling and panning) against their budgets, and finds a control the first frames draw that a later frame swaps for another, with no input. It writes report.json, summary.md (with --handoff, handoff.md too), a contact sheet per page and a captioned close-up per finding. merge joins the out folders of a sharded run into one.",
 ];
 
@@ -2269,7 +2349,22 @@ const WATCH_FLAGS: Readonly<Record<string, FlagSpec>> = Object.freeze({
 
 const URL_TARGET = /^https?:\/\//;
 
+/**
+ * Whether a run's targets are this folder's own work: a built folder, or an address on this machine. A live address
+ * on the web says nothing about the folder the check happens to run in, so such a run leaves the repository unread.
+ */
+export const checksThisFolder = (targets: readonly string[]): boolean => targets.some((t) => !URL_TARGET.test(t) || LOCAL.test(new URL(t).host));
+
+/**
+ * Whether a run's config, by its path from the folder the check runs in, is that folder's own: `ouro-check.json` at
+ * its root or in `.github`. A config kept anywhere else belongs to something else (a fixture's or an example's pages
+ * inside the repository, another site's settings in a temp folder), and its waivers and known findings are not the
+ * repository's, so such a run leaves the repository unread too.
+ */
+export const isOwnConfig = (config: string): boolean => [".", ".github"].includes(dirname(config));
+
 const isFolder = (path: string) => stat(path).then((s) => s.isDirectory(), () => false);
+const isFile = (path: string) => stat(path).then((s) => s.isFile(), () => false);
 
 const refusal = (code: string, thing: string, problem: string, fix: string | null) => new AxError({ code, exit: EXIT.usage, thing, problem, fix });
 
@@ -2543,6 +2638,8 @@ async function runCheck(context: Env, cli: Cli, cmd: CommandDef, input: Input, j
         axe = await readFile(file, "utf8");
       }
       const before = args.before === undefined ? { findings: [] } : await readJson<{ findings: Finding[] }>(resolve(cwd, args.before));
+      // Run from a repository's root, the check also reads the repository itself.
+      const repo = args.watching || !checksThisFolder(args.targets) || !isOwnConfig(relative(cwd, configFile)) ? null : repositoryOf(cwd);
       const options: CheckOptions = {
         targets: args.targets.map((t) => (URL_TARGET.test(t) ? t : resolve(cwd, t))),
         out,
@@ -2559,6 +2656,7 @@ async function runCheck(context: Env, cli: Cli, cmd: CommandDef, input: Input, j
         chromium,
         engine: args.engine,
         ...executable,
+        ...(repo ? { repository: repositoryIssues(repo, true, relative(cwd, configFile)) } : {}),
         ...(env.OURO_CHECK_RUNNER_BASELINE_MS ? { calibration: { baselineMs: Number(env.OURO_CHECK_RUNNER_BASELINE_MS), factor: RUNNER_CALIBRATION.factor } } : {}),
         log,
       };
@@ -2583,6 +2681,13 @@ async function runCheck(context: Env, cli: Cli, cmd: CommandDef, input: Input, j
     }
     const failing = group(result.gated);
     lines.push(`\n${group(result.findings).length} finding(s), ${failing.length} gated, ${result.fixed.length} fixed since --before. Report: ${relative(cwd, join(out, "report.json"))}`);
+    // A waiver or a known entry quiets a repository finding's failure, never the debt: each one is said on every run.
+    const owed = result.findings.filter((f) => f.site === "repository" && !f.gated);
+    if (owed.length)
+      lines.push(
+        "Still owed by this repository (waived or known, so it does not fail):",
+        ...owed.map((f, i) => `· ${LABELS[f.rule]}, ${f.element} (${f.detail})${owed.findIndex((g) => g.rule === f.rule) === i ? `: ${HINTS[f.rule]}` : ""}`),
+      );
     // Said when nothing gated is left, the moment someone might call the screen done.
     if (!failing.length) lines.push("Nothing gated is left: that's the floor, not the bar. Before a person sees it, pass the beauty gate (https://ui.ouroboros.bot/docs/design-craft/#the-beauty-gate).");
     return outcome({ action: cmd.name, state: failing.length ? "needs-human" : "done", summary: lines.join("\n") });
@@ -2592,6 +2697,25 @@ async function runCheck(context: Env, cli: Cli, cmd: CommandDef, input: Input, j
     if ((problem as { usage?: boolean }).usage) throw refusal("bad-config", configFile, message, null);
     throw new AxError({ code: "check-stopped", exit: EXIT.error, thing: "check", problem: `stopped before it finished: ${message}`, fix: null });
   }
+}
+
+// The repository command: the repository rules alone, with no page and no browser, for a repository that builds no
+// pages (an app's, a command-line tool's). The same findings, labels, hints and waivers as a check of pages reports.
+async function runRepository(context: Env, cli: Cli, cmd: CommandDef, input: Input): Promise<Outcome> {
+  const { cwd, env } = context;
+  const root = resolve(cwd, (input["folder"] as string | undefined) ?? ".");
+  const repo = repositoryOf(root);
+  if (!repo) throw refusal("no-repository", root, "is not the root of a Git repository", `run it from the repository's root, or name the root: ${commandLine([cli.name, cmd.name, "<root>"])}`);
+  const named = input["config"] as string | undefined;
+  const configFile = resolve(root, named ?? "ouro-check.json");
+  const config: Gate = named !== undefined || (await isFile(configFile)) ? await readJson<Gate>(configFile) : {};
+  const findings = repositoryIssues(repo, false, relative(root, configFile)).map(({ rule, element, detail }) => repositoryFinding(config, SIZES[0]!, "light", rule, element, detail));
+  // The fix is said once a rule, on its first finding.
+  const lines = findings.map((f, i) => `${f.gated ? "✗" : "·"} ${LABELS[f.rule]}, ${f.element} (${f.detail})${findings.findIndex((g) => g.rule === f.rule) === i ? `: ${HINTS[f.rule]}` : ""}`);
+  if (env.GITHUB_STEP_SUMMARY) await appendFile(env.GITHUB_STEP_SUMMARY, `### Ouro check: the repository\n\n${lines.map((line) => `- ${line}`).join("\n") || "Nothing found."}\n`);
+  const gated = findings.filter((f) => f.gated).length;
+  lines.push(`\n${findings.length} finding(s), ${gated} gated. ✗ fails; · is waived, or known, in ouro-check.json.`);
+  return outcome({ action: cmd.name, state: gated ? "needs-human" : "done", summary: lines.join("\n") });
 }
 
 // Watch: the fast rules and the config's decisions, headless, again and again; each run prints only the findings it
@@ -2644,13 +2768,23 @@ function checkTool(context: Env): Cli {
     output: "the findings opened (+) and closed (-) by each run; at the end, an outcome: state needs-human while findings are open (exit 3), else done",
     run: (input, ctx) => runCheck(context, cli, watchCommand, input, ctx.json),
   });
+  const repositoryCommand: CommandDef<Outcome> = defineCommand<Outcome>({
+    name: "repository",
+    summary: "Reads the repository itself, with no page open: an iPhone app with no iPhone Duo layout, and a surface people or agents use that no one has walked.",
+    effect: "private",
+    examples: ["ouro-check repository", "ouro-check repository ../my-app --config .github/ouro-check.json"],
+    args: [{ name: "folder", description: "The repository's root (default: the folder the command runs in)." }],
+    flags: { config: REPORT_FLAGS.config! },
+    output: "each finding with its fix; an outcome: state needs-human when gated findings remain (exit 3), else done",
+    run: (input) => runRepository(context, cli, repositoryCommand, input),
+  });
   const cli: Cli = defineCli({
     name: "ouro-check",
     about: ABOUT,
     exits: defineExitCodes([...BASE_EXIT_CODES, FINDINGS_EXIT_CODE]),
     outcomeExits: { ...DEFAULT_OUTCOME_EXITS, "needs-human": "findings" },
     command: checkCommand,
-    commands: [mergeCommand, watchCommand],
+    commands: [mergeCommand, watchCommand, repositoryCommand],
   });
   return cli;
 }

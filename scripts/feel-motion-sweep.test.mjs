@@ -134,6 +134,37 @@ test("--gate fails the motion sweep only on findings for the measures it names, 
   }
 });
 
+test("the joint gate proves a component only in each motion preference one of its stories measured, and names a story's unmeasured pass", { timeout: 300_000 }, async () => {
+  const out = scratchDir("feel-motion-proof-");
+  try {
+    const gate = (stories) => runMotion([...stories.flatMap((story) => ["--story", `feel-timeout-fixture/${story}`]), "--story-timeout", "8", "--gate", "motionSettleJumps", "--gate", "motionReduced"], out);
+    const rows = () => JSON.parse(readFileSync(`${out}/motion-report.json`, "utf8")).unproven;
+    // Its only story measured normal motion, and its reduced pass timed out: nothing proves the component with reduced motion.
+    const sole = await gate(["StalledReduced"]);
+    assert.equal(sole.status, 1, sole.output);
+    assert.match(sole.output, /- chromium feel-timeout-fixture: none of its 1 stories is proven with reduced motion, so the gate proves nothing for it there\./);
+    assert.match(sole.output, /- chromium feel-timeout-fixture\/StalledReduced: not proven with reduced motion, its pass there unmeasured\./);
+    assert.deepEqual(rows(), [{ engine: "chromium", component: "feel-timeout-fixture", stories: 1, unproven: 0, partial: [{ story: "feel-timeout-fixture/StalledReduced", missing: ["reduced"] }], missing: ["reduced"] }]);
+    // Two stories that each measured the preference the other missed: each preference is measured, and each story is named.
+    const opposite = await gate(["StalledReduced", "StalledNormal"]);
+    assert.equal(opposite.status, 0, opposite.output);
+    assert.match(opposite.output, /- chromium feel-timeout-fixture\/StalledReduced: not proven with reduced motion/);
+    assert.match(opposite.output, /- chromium feel-timeout-fixture\/StalledNormal: not proven with normal motion/);
+    assert.deepEqual(rows()[0].missing, []);
+    // A sibling measured in both preferences proves the component; the partial story is still named.
+    const sibling = await gate(["StalledReduced", "Calm"]);
+    assert.equal(sibling.status, 0, sibling.output);
+    assert.match(sibling.output, /- chromium feel-timeout-fixture\/StalledReduced: not proven with reduced motion/);
+    // A story with no measured pass is unproven as before.
+    const none = await gate(["StalledFrame"]);
+    assert.equal(none.status, 1, none.output);
+    assert.match(none.output, /- chromium feel-timeout-fixture: none of its 1 stories is proven, so the gate proves nothing for it\./);
+    assert.deepEqual(rows().map(({ stories, unproven, partial }) => [stories, unproven, partial.length]), [[1, 1, 0]]);
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+  }
+});
+
 test("the motion sweep reaches what is hidden until focus, moved by an earlier control, shown after a delay or set up by a play function, and still reports what is covered or never rests", { timeout: 300_000 }, async () => {
   const out = scratchDir("feel-motion-reach-");
   try {

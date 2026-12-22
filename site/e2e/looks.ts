@@ -751,7 +751,12 @@ export async function settled(page: Page): Promise<{ ready: number; reads: numbe
           before = after;
           after = looks;
           // An example still loading is not part of the page yet, and a list that follows its end moves its own scroll box after a late layout pass; neither changes what describe() reads of the looks around them.
-          const scrolls = await page.evaluate(() => [document.querySelectorAll("[data-site-demo-loading], [data-site-demo]:not([data-site-demo-ready])").length, document.fonts.status, ...[...document.querySelectorAll<HTMLElement>("[data-ouro]")].filter((el) => el.scrollTop !== 0 || el.scrollLeft !== 0).flatMap((el) => [el.scrollTop, el.scrollLeft])].join());
+          // A live demo's reading hold can flip a control after otherwise identical frames. Inert index previews are not inventoried.
+          const scrolls = await page.evaluate(() => [
+            document.querySelectorAll("[data-site-demo-loading], [data-site-demo]:not([data-site-demo-ready]), [data-site-demo] [data-ouro-replay-pending]:not([data-site-preview] *)").length,
+            document.fonts.status,
+            ...[...document.querySelectorAll<HTMLElement>("[data-ouro]")].filter((el) => el.scrollTop !== 0 || el.scrollLeft !== 0).flatMap((el) => [el.scrollTop, el.scrollLeft]),
+          ].join());
           const now = JSON.stringify(after.map((l) => l.sig)) + scrolls;
           const same = now === last && scrolls.startsWith("0,");
           last = now;

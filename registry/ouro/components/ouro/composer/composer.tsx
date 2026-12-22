@@ -572,7 +572,13 @@ function useEasedGrowth(frameRef: RefObject<HTMLDivElement | null>, rich: boolea
     };
     const ended = (event: TransitionEvent) => {
       // Stryker disable next-line ConditionalExpression,LogicalOperator: no part inside the frame transitions its height, so only the frame's own ending reaches here with that name.
-      if (event.target === frame && event.propertyName === "height") settle();
+      if (event.target !== frame || event.propertyName !== "height") return;
+      // The easing has finished, and it ends finished: Chromium before 160 lets a finished transition go only in a style update
+      // that still lists it, and cancels it in one that doesn't (chromium/chromium@4ed5c80ec4ad). So the frame shows
+      // its whole box again and reads its style while its height and transition are still set, and only then lets go of those.
+      frame.style.overflow = "";
+      void getComputedStyle(frame).overflow;
+      settle();
     };
     const ease = (height: number, width: number) => {
       // A change of width alone is kept for the height change it brings, which a measured box (WebKit's) reports a pass later.
@@ -720,6 +726,7 @@ function ComposerEdge({ label, read, onResize, onPull }: { label: string; read: 
   const [released, setReleased] = useState(false);
   return (
     <div
+      data-slot="composer-resize-edge"
       {...props}
       data-released={released ? "" : undefined}
       onPointerEnter={() => setReleased(false)}
@@ -729,7 +736,7 @@ function ComposerEdge({ label, read, onResize, onPull }: { label: string; read: 
         const rect = event.currentTarget.getBoundingClientRect();
         setReleased(event.clientX < rect.left || event.clientX >= rect.right || event.clientY < rect.top || event.clientY >= rect.bottom);
       }}
-      data-ouro-control="composer" data-slot="composer-resize-edge" data-ouro-part="resize-edge" className={resizeEdgeClass}>
+      data-ouro-control="composer" data-ouro-part="resize-edge" className={resizeEdgeClass}>
       <TouchTarget />
       <span aria-hidden="true" data-slot="composer-resize-rule" className="pointer-events-none block h-px w-full bg-input" />
       <span aria-hidden="true" data-slot="composer-resize-line" data-ouro-part="resize-line" className={resizeLineClass} style={released ? { transition: "none" } : undefined} />
@@ -760,22 +767,22 @@ function QuoteStrip({
 function QuoteBody({ quote, id }: { quote: ComposerQuote; id: string }): JSX.Element {
   return (
     <>
-      <span aria-hidden="true" data-ouro-composer-quote-bar="" className="w-ouro-1 shrink-0 self-stretch rounded-full bg-primary forced-colors:bg-[Highlight]" />
+      <span aria-hidden="true" data-slot="composer-quote-bar" data-ouro-composer-quote-bar="" className="w-ouro-1 shrink-0 self-stretch rounded-full bg-primary forced-colors:bg-[Highlight]" />
       {quote.avatar}
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span id={`${id}-quote`} className="sr-only">
+      <span data-slot="composer-quote-text" className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span id={`${id}-quote`} data-slot="composer-quote-label" className="sr-only">
           {quote.label ?? `Quoting ${quote.author}`}:{" "}
         </span>
-        <span aria-hidden="true" data-ouro-composer-quote-author="" className="truncate text-xs font-semibold text-foreground">
+        <span aria-hidden="true" data-slot="composer-quote-author" data-ouro-composer-quote-author="" className="truncate text-xs font-semibold text-foreground">
           {quote.authorContent ?? quote.author}
         </span>
-        <span id={`${id}-excerpt`} data-ouro-composer-quote-excerpt="" className="truncate text-sm text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]">
+        <span id={`${id}-excerpt`} data-slot="composer-quote-excerpt" data-ouro-composer-quote-excerpt="" className="truncate text-sm text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]">
           {quote.excerptContent === undefined ? (
             quote.excerpt
           ) : (
             <>
               <span aria-hidden="true">{quote.excerptContent}</span>
-              <span className="sr-only">{quote.excerpt}</span>
+              <span data-slot="composer-quote-excerpt-text" className="sr-only">{quote.excerpt}</span>
             </>
           )}
         </span>
@@ -787,7 +794,7 @@ function QuoteBody({ quote, id }: { quote: ComposerQuote; id: string }): JSX.Ele
 /** A cross: remove. */
 function RemoveIcon(): JSX.Element {
   return (
-    <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" className="size-ouro-4 shrink-0">
+    <svg aria-hidden="true" data-slot="composer-remove-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" className="size-ouro-4 shrink-0">
       <path d="M4 4l8 8M12 4l-8 8" />
     </svg>
   );
@@ -829,7 +836,7 @@ function moveClip(frame: HTMLElement): string {
 /** Arrows: out to expand, in to collapse. */
 function ExpandIcon({ expanded }: { expanded: boolean }): JSX.Element {
   return (
-    <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="size-ouro-5 shrink-0">
+    <svg aria-hidden="true" data-slot="composer-expand-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="size-ouro-5 shrink-0">
       <path d={expanded ? "M4 11h5v5M11 4v5h5M9 11l-5 5M11 9l5-5" : "M11 4h5v5M9 16H4v-5M16 4l-5 5M4 16l5-5"} />
     </svg>
   );
@@ -847,7 +854,7 @@ function StopIcon(): JSX.Element {
 /** A paper plane. */
 function SendIcon(): JSX.Element {
   return (
-    <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" className="size-ouro-5 shrink-0 rtl:-scale-x-100">
+    <svg aria-hidden="true" data-slot="composer-send-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" className="size-ouro-5 shrink-0 rtl:-scale-x-100">
       <path d="M3.5 3.2 17 10 3.5 16.8 5.6 10z" />
       <path d="M5.6 10h5.4" strokeLinecap="round" />
     </svg>
@@ -1043,7 +1050,6 @@ type RichBoxProps = Omit<RichEditorProps, "handleRef" | "rootRef" | "frameRef" |
   rows: number;
   maxRows: number;
   className: string;
-  "data-slot": string;
   /** Focus the box when it mounts, with the caret at the end. */
   autoFocus: boolean;
   /** The caret of a focused plain box this one mounts in place of, read as it mounts, which then takes that focus and caret. */
@@ -1068,7 +1074,7 @@ type RichBoxProps = Omit<RichEditorProps, "handleRef" | "rootRef" | "frameRef" |
  * so nothing is swapped. Until then the box takes plain typing, answers value and selection as the editor will, and hands
  * the editor its words, caret and focus.
  */
-function RichBox({ Editor, onNeedEditor, handleRef, label, value, onValueChange, placeholder, disabled, readOnly, describedBy, rows, maxRows, className, "data-slot": slot, onKeyDown, autoFocus, focusFrom, name, controlRef, onInput, onSelect, onFocus, onBlur, comboboxProps, ownAttrs, pasteText, highlights, ...editorProps }: RichBoxProps): JSX.Element {
+function RichBox({ Editor, onNeedEditor, handleRef, label, value, onValueChange, placeholder, disabled, readOnly, describedBy, rows, maxRows, className, onKeyDown, autoFocus, focusFrom, name, controlRef, onInput, onSelect, onFocus, onBlur, comboboxProps, ownAttrs, pasteText, highlights, ...editorProps }: RichBoxProps): JSX.Element {
   const frameRef = useRef<HTMLDivElement | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const editorRef = useRef<RichEditorHandle | null>(null);
@@ -1155,9 +1161,10 @@ function RichBox({ Editor, onNeedEditor, handleRef, label, value, onValueChange,
     focus: () => (keysRef.current ? editorRef.current!.focus() : focusEnd()),
   }));
   return (
-    <div ref={frameRef} data-slot={slot} className={cn("relative grid", className)} data-ouro-allow="first-paint-swap" data-ouro-allow-why="A page hydrating server HTML swaps the plain textarea the server drew for this box (ourostack/ouro-ui#3308)">
+    <div ref={frameRef} data-slot="composer-rich" className={cn("relative grid", className)} data-ouro-allow="first-paint-swap" data-ouro-allow-why="A page hydrating server HTML swaps the plain textarea the server drew for this box (ourostack/ouro-ui#3308)">
       {name !== undefined && <input type="hidden" name={name} value={value} disabled={disabled} />}
       <div
+        data-slot="composer-rich-editor"
         {...definedOnly(ownAttrs as HTMLAttributes<HTMLDivElement>)}
         ref={(element) => {
           rootRef.current = element;
@@ -1206,7 +1213,6 @@ function RichBox({ Editor, onNeedEditor, handleRef, label, value, onValueChange,
         spellCheck
         data-ouro-control="composer"
         data-ouro-part="editor"
-        data-slot="composer-rich-editor"
         data-ouro-composer-editor=""
         // Lines are read from the font, so the box grows from `rows` to `maxRows` as the textarea does. The rest is what the
         // editor sets on the box it binds to, there from the first frame so its lines wrap the same before and after.
@@ -1899,6 +1905,7 @@ export function Composer(props: ComposerProps): JSX.Element {
 
   return (
     <div
+      data-slot="composer"
       data-ouro="composer"
       data-expanded={expanded ? "" : undefined}
       data-sending={sending ? "" : undefined}
@@ -1923,7 +1930,7 @@ export function Composer(props: ComposerProps): JSX.Element {
         focusText();
       }}
     >
-      <div ref={frameRef} data-ouro-composer-frame="" data-ouro-composer-invalid={frameInvalid} data-ouro-tooltip-boundary="" data-ouro-part="frame" className={frameClass}>
+      <div ref={frameRef} data-slot="composer-frame" data-ouro-composer-frame="" data-ouro-composer-invalid={frameInvalid} data-ouro-tooltip-boundary="" data-ouro-part="frame" className={frameClass}>
         {resizable && <ComposerEdge label={resizeLabel} read={readEdge} onResize={resizeTo} onPull={pullTo} />}
         {context && (
           <div data-ouro-composer-context="" data-slot="composer-context" className="flex min-w-0 flex-col gap-1 px-3 pt-2 text-sm text-muted-foreground">
@@ -1931,27 +1938,27 @@ export function Composer(props: ComposerProps): JSX.Element {
           </div>
         )}
         {toolbar && (
-          <div data-ouro-composer-toolbar="" data-ouro-part="toolbar" className={toolbarClass}>
+          <div data-slot="composer-toolbar" data-ouro-composer-toolbar="" data-ouro-part="toolbar" className={toolbarClass}>
             {toolbar}
           </div>
         )}
         <QuoteStrip key={conversation} quote={quote}>
           {(quote, initialQuote) => (
-          <div className="px-2 pt-2">
-            <div data-ouro-composer-quote="" className={cn(quoteBoxClass, !initialQuote && quoteFadeClass)}>
+          <div data-slot="composer-quote-wrap" className="px-2 pt-2">
+            <div data-slot="composer-quote" data-ouro-composer-quote="" className={cn(quoteBoxClass, !initialQuote && quoteFadeClass)}>
               {quote.onActivate ? (
-                <button type="button" data-ouro-control="composer" data-ouro-part="quote" onClick={quote.onActivate} className={quoteButtonClass}>
+                <button type="button" data-slot="composer-quote-button" data-ouro-control="composer" data-ouro-part="quote" onClick={quote.onActivate} className={quoteButtonClass}>
                   <QuoteBody quote={quote} id={id} />
                 </button>
               ) : (
-                <div className={quoteBodyClass}>
+                <div data-slot="composer-quote-body" className={quoteBodyClass}>
                   <QuoteBody quote={quote} id={id} />
                 </div>
               )}
               <Tooltip content={removeLabel}>
                 <Button data-ouro-control="composer" data-ouro-part="remove" variant="plain" tone="secondary" size="sm" disabled={disabled} onClick={removeQuote} className="px-1.5">
                   <RemoveIcon />
-                  <span className="sr-only">{removeLabel}</span>
+                  <span data-slot="composer-remove-label" className="sr-only">{removeLabel}</span>
                 </Button>
               </Tooltip>
             </div>
@@ -1961,6 +1968,7 @@ export function Composer(props: ComposerProps): JSX.Element {
         {/* The text's padding is the textarea's own, out to the frame's edge, so a press anywhere around the text takes the caret where it lands. At rest the padding makes the text row as tall as the actions' (the send button, lg, and its padding), so one line sits centred beside the icons; the actions stay at the bottom as the text grows. */}
         <div
           ref={bodyRef}
+          data-slot="composer-body"
           data-ouro-composer-body=""
           className={cn(
             "relative flex min-w-0 flex-wrap items-end [--ouro-composer-action-h:calc(var(--spacing)*9)] [--ouro-composer-lh:1.5rem] [--ouro-composer-action-pad:max(var(--ouro-gap-min),var(--spacing))] [--ouro-composer-py:calc((var(--ouro-composer-action-h)+var(--ouro-composer-action-pad)*2-var(--ouro-composer-lh))/2)] [&_:is(textarea,[data-ouro-composer-editor],[data-ouro-composer-placeholder])]:[--ouro-text-area-py:var(--ouro-composer-py)] sm:[--ouro-composer-action-h:calc(var(--spacing)*8)] sm:pointer-fine:[--ouro-composer-lh:1.25rem]",
@@ -2009,7 +2017,6 @@ export function Composer(props: ComposerProps): JSX.Element {
                 "aria-controls": rest["aria-controls"],
                 "aria-activedescendant": rest["aria-activedescendant"],
               }}
-              data-slot="composer-rich"
               className={cn("min-w-[min(12rem,100%)] flex-1 basis-48 ps-3 pe-[max(calc(var(--spacing)*2),var(--ouro-gap-min))]", expanded && "w-full flex-auto")}
             />
           ) : (
@@ -2039,11 +2046,11 @@ export function Composer(props: ComposerProps): JSX.Element {
           )}
           <span ref={thumbRef} aria-hidden="true" hidden data-slot="composer-scroll-thumb" className={scrollThumbClass} />
           {/* A ModelPicker steps down as it narrows: with one, the actions ask the row for its smallest form only, so they share the text's row until even that can't fit, and take what the text leaves up to its whole forms, with its buttons at the end, beside the send button. */}
-          <div className="ms-auto flex shrink-0 items-center gap-[calc(4px_+_var(--spacing))] pe-(--ouro-composer-action-pad) py-(--ouro-composer-action-pad) has-[[data-ouro=model-picker]]:max-w-max has-[[data-ouro=model-picker]]:grow-[999] has-[[data-ouro=model-picker]]:basis-0 [--ouro-model-picker-align:flex-end] [--ouro-model-picker-flow:row-reverse]">
+          <div data-slot="composer-actions" className="ms-auto flex shrink-0 items-center gap-[calc(4px_+_var(--spacing))] pe-(--ouro-composer-action-pad) py-(--ouro-composer-action-pad) has-[[data-ouro=model-picker]]:max-w-max has-[[data-ouro=model-picker]]:grow-[999] has-[[data-ouro=model-picker]]:basis-0 [--ouro-model-picker-align:flex-end] [--ouro-model-picker-flow:row-reverse]">
             {canExpand && (
               <Tooltip
                 content={
-                  <span className="inline-flex items-center gap-2">
+                  <span data-slot="composer-expand-tip" className="inline-flex items-center gap-2">
                     {expandLabel}
                     <Kbd keys={composerShortcuts.expand} />
                   </span>
@@ -2098,28 +2105,28 @@ export function Composer(props: ComposerProps): JSX.Element {
           </div>
         </div>
         {hasAttachments && (
-          <div role="group" aria-label={attachmentsLabel} data-ouro-composer-attachments="" className="flex min-w-0 flex-wrap gap-2 px-2 pt-1 pb-2">
+          <div role="group" aria-label={attachmentsLabel} data-slot="composer-attachments" data-ouro-composer-attachments="" className="flex min-w-0 flex-wrap gap-2 px-2 pt-1 pb-2">
             {attachments}
           </div>
         )}
       </div>
       <span ref={ringRef} aria-hidden="true" data-ouro-composer-ring="" data-slot="composer-ring" data-ouro-part="ring" className={ringClass} />
       {(reasonDrawn || description) && (
-        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-1 text-xs text-muted-foreground">
+        <div data-slot="composer-footer" className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-1 text-xs text-muted-foreground">
           {reasonDrawn && (
-            <span id={notes[0]} data-ouro-composer-reason="" className="font-medium text-[color-mix(in_oklab,var(--muted-foreground)_70%,var(--foreground))]">
+            <span id={notes[0]} data-slot="composer-reason" data-ouro-composer-reason="" className="font-medium text-[color-mix(in_oklab,var(--muted-foreground)_70%,var(--foreground))]">
               {sendDisabledReason}
             </span>
           )}
           {description && (
-            <span id={notes[1]} data-ouro-composer-description="">
+            <span id={notes[1]} data-slot="composer-description" data-ouro-composer-description="">
               {description}
             </span>
           )}
         </div>
       )}
       {reasonHidden && (
-        <span id={notes[0]} data-ouro-composer-reason="" className="sr-only">
+        <span id={notes[0]} data-slot="composer-reason" data-ouro-composer-reason="" className="sr-only">
           {sendDisabledReason}
         </span>
       )}

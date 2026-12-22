@@ -798,13 +798,13 @@ const STATIC_CSS = "site/public/css/";
 
 /**
  * Where an installed file copied as is comes from in the tag: ouro-base's source for the file the stylesheet imports,
- * and the plain-CSS copy of the same name for `ouro-base.css`, `ouro-theme.css` or `ouro-plain.css` anywhere else that
- * no registry item installs. Null for every other file.
+ * and the copy of the same name for `ouro-base.css`, `ouro-theme.css`, `ouro-plain.css` or `ouro-fragment-focus.js`
+ * anywhere else that no registry item installs. Null for every other file.
  */
 function copiedFrom(path, base, next, before) {
   if (path === base) return next.has(BASE_SOURCE) ? BASE_SOURCE : null;
   const name = posix.basename(path);
-  if (before.has(path) || !/^ouro-(base|theme|plain)\.css$/.test(name)) return null;
+  if (before.has(path) || !/^ouro-(?:(?:base|theme|plain)\.css|fragment-focus\.js)$/.test(name)) return null;
   return next.has(`${STATIC_CSS}${name}`) ? `${STATIC_CSS}${name}` : null;
 }
 
