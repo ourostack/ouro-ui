@@ -67,6 +67,10 @@
     "status": 200,
     "checked": "2026-12-14"
   },
+  "https://github.com/ourostack/ouro-ui-core/blob/c570a2eb2675a2a8926a9af0a84baa5836ee73cd/parity.json": {
+    "status": 200,
+    "checked": "2026-12-18"
+  },
   "https://developer.android.com/ai/appfunctions": {
     "status": 200,
     "checked": "2026-12-14"
@@ -127,10 +131,6 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow": {
-    "status": 200,
-    "checked": "2026-12-14"
-  },
   "https://docs.github.com/en/actions/managing-workflow-runs-and-deployments/managing-workflow-runs/disabling-and-enabling-a-workflow": {
     "status": 200,
     "checked": "2026-12-14"
@@ -148,10 +148,6 @@
     "checked": "2026-12-14"
   },
   "https://docs.github.com/en/repositories/creating-and-managing-repositories/renaming-a-repository": {
-    "status": 200,
-    "checked": "2026-12-14"
-  },
-  "https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases": {
     "status": 200,
     "checked": "2026-12-14"
   },
@@ -699,10 +695,6 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-core/blob/f8c0e9a0fbca3ad76ba4e994c93a677d3338e441/parity.json": {
-    "status": 200,
-    "checked": "2026-12-15"
-  },
   "https://github.com/ourostack/ouro-ui-core/blob/fdbbd24ecb91929f4a090552db3b66d4a51a90a3/tokens/ouro.tokens.json": {
     "status": 200,
     "checked": "2026-12-14"
@@ -726,10 +718,6 @@
   "https://github.com/ourostack/ouro-ui-core/releases/tag/v0.21.0": {
     "status": 200,
     "checked": "2026-12-14"
-  },
-  "https://github.com/ourostack/ouro-ui-core/releases/tag/v1.15.3": {
-    "status": 200,
-    "checked": "2026-12-15"
   },
   "https://github.com/ourostack/ouro-ui-windows/blob/076c29cb1e582ddb902a08cb832aa5a21c65ee3b/src/Ouro.Actions/MessageBoxConfirm.cs": {
     "status": 200,
@@ -986,6 +974,10 @@
   "https://github.com/ourostack/ouro-ui/issues/1778": {
     "status": 200,
     "checked": "2026-12-14"
+  },
+  "https://github.com/ourostack/ouro-ui-core/releases/tag/v1.15.4": {
+    "status": 200,
+    "checked": "2026-12-18"
   },
   "https://github.com/ourostack/ouro-ui/issues/2085": {
     "status": 200,

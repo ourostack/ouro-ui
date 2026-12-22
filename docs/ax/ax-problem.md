@@ -5,7 +5,7 @@
 One error shape for every agent surface: the CLI's stderr line, its `--json` error and an MCP tool error all carry the same fields, so an agent learns one repair loop. The line mirrors Ouro HX's dev message format: `<tool>: <thing>: <what's wrong>. Fix: <exact code>.`
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ax-problem#v1.3.1191
+npx shadcn@latest add ourostack/ouro-ui/ax-problem#v1.3.1300
 ```
 
 It installs `lib/ouro/ax/problem.ts`. Its tests are `ax-problem-tests`. Every item runs on Node 22.18 or later as it is copied: the files import each other as `./<file>.ts`. The [Ouro AX guide](../guides/ax.md) shows how they fit together.
@@ -38,6 +38,7 @@ interface AxErrorShape {
   exit: number;
   thing: string;
   problem: string;
+  blocked?: { by: string; why: string };
   fix: string | null;
   preciseFailure?: string;
 }
@@ -72,15 +73,15 @@ function errorJson(shape: AxErrorShape): { error: AxErrorBody; }
 The one stderr line: `<tool>: <thing>: <problem>. Fix: <fix>.` Line breaks in any part become spaces. A thing that is the tool itself (a one-command CLI names its only command after the tool) is not said twice.
 
 ```ts
-function errorLine(tool: string, shape: Pick<AxErrorShape, "fix" | "thing" | "problem">): string
+function errorLine(tool: string, shape: Pick<AxErrorShape, "fix" | "thing" | "problem" | "blocked">): string
 ```
 
 ### `errorMessage`
 
-`<thing>: <problem>. Fix: <fix>.`, without the tool's prefix (a CLI adds its own).
+`<thing>: <problem>. Fix: <fix>.`, without the tool's prefix (a CLI adds its own). A call something else refused says so before the fix: `<thing>: <problem>. Blocked by <by>: <why>. Fix: <fix>.`
 
 ```ts
-function errorMessage(shape: Pick<AxErrorShape, "fix" | "thing" | "problem">): string
+function errorMessage(shape: Pick<AxErrorShape, "fix" | "thing" | "problem" | "blocked">): string
 ```
 
 ### `isAxError`

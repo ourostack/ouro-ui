@@ -44,6 +44,7 @@ import {
   sheetQuery,
   sheetTitleClass,
 } from "@/registry/ouro/components/ouro/select/select-styles";
+import { centerInput } from "@/registry/ouro/lib/ouro/input-center";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { useDisabledReason } from "@/registry/ouro/lib/ouro/disabled-reason";
@@ -583,7 +584,9 @@ function ModelItems({ searchRef, moreLabel, sheet, backLabel, models, value, onV
   const later = (model: ModelPickerModel) => !query && model.more === true && model.value !== value;
   const rest = groupRows(models, "", later);
   const radios = (groups: Groups) => (
-    <BaseMenu.RadioGroup value={value} onValueChange={(next: string) => onValueChange(next)}>
+    // `value` is null while no model is chosen, which keeps the group controlled with nothing checked. Base UI types the
+    // group by its value, so the handler takes that type too; Base UI calls it with a radio item's value only, a string.
+    <BaseMenu.RadioGroup value={value} onValueChange={(next: string | null) => onValueChange(next as string)}>
       {groups.map((group) =>
         group.label === undefined ? (
           group.rows.map(row)
@@ -848,6 +851,7 @@ export function ModelPicker(props: ModelPickerProps): JSX.Element {
     searchShownRef.current?.focus();
   };
   const searchRef = (input: HTMLInputElement | null) => {
+    centerInput(input);
     searchShownRef.current = input;
     if (wantSearch.current) input?.focus();
     // Stryker disable next-line ConditionalExpression,BooleanLiteral: the want only matters to a search that mounts again, which is a phone sheet reopening.

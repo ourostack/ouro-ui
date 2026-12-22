@@ -6,7 +6,9 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { classify, scoped } from "./ci-paths.mjs";
 import { relevance, targets } from "./ci-relevance.mjs";
+import { feelGatePlan } from "./feel-gate.mjs";
 import { scratchDir } from "./scratch.mjs";
+import { testImpact } from "./test-impact.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const runs = (target, files) => relevance(target, files).run;
@@ -138,6 +140,14 @@ function namedPaths(file, text) {
 const namedButUnread = {
   check: {
     "scripts/check/check-command.test.mts docs/**": "a page glob the test parses, not a file",
+    "scripts/check/check-repository.test.mts docs/mcp.md": "a file of the repository the test makes up in memory or in its own scratch folder",
+    "scripts/check/check-repository.test.mts docs/walks": "a file of the repository the test makes up in memory or in its own scratch folder",
+    "scripts/check/check-repository.test.mts docs/walks/home.png": "a file of the repository the test makes up in memory or in its own scratch folder",
+    "scripts/check/check-repository.test.mts site/index.html": "a file of the repository the test makes up in memory or in its own scratch folder",
+    "scripts/check/check-repository.test.mts src/cli.test.ts": "a file of the repository the test makes up in memory or in its own scratch folder",
+    "scripts/check/check-repository.test.mts src/mcp.test.ts": "a file of the repository the test makes up in memory or in its own scratch folder",
+    "scripts/check/check-repository.test.mts test/fixture/ouro-check.json": "a file of the repository the test makes up in memory or in its own scratch folder",
+    "scripts/check/check-repository.test.mts test/fixture/package.json": "a file of the repository the test makes up in memory or in its own scratch folder",
     "scripts/check/check-rules.test.mts docs/**": "a page glob the test parses, not a file",
     "scripts/check/check-rules.test.mts docs/Old/index.html": "a page the test writes into its own scratch site",
     "scripts/check/check-rules.test.mts docs/a.css": "a file the test writes into its own scratch site",
@@ -172,6 +182,7 @@ const namedButUnread = {
     "scripts/registry.mts feel/layout-stability.ts": "the source of the ouro-feel-probe item's script, which no page shows",
     "scripts/registry.mts feel/transition-check.ts": "the source of the ouro-feel-probe item's script, which no page shows",
     "scripts/registry.mts feel/overlaps.ts": "the source of the ouro-feel-probe item's script, which no page shows",
+    "scripts/registry.mts feel/move-context.ts": "the source of the ouro-feel-probe item's script, which no page shows",
     "scripts/registry.mts feel/probe/motion.ts": "the source of the ouro-feel-probe item's script, which no page shows",
     ...Object.fromEntries(
       ["chapter-one", "chapter-three", "chapter-two", "stage"].map((spec) => [`site/scripts/stage-census.mts site/e2e/${spec}.spec.ts`, "the control census, which only its Node test runs, not the site build"]),
@@ -267,7 +278,7 @@ test("every file under scripts/, test/ and .github/ is scoped to the tiers it re
 });
 
 test("a change to a CI helper, a Node script test or another workflow starts no browser, install or heavy tier, and a path that reaches them still does", () => {
-  for (const path of ["scripts/main-green.mjs", "scripts/fetch-newest-release.sh", "scripts/workflows.test.mjs", ".github/workflows/release.yml", "test/__screenshots__/a/b-linux.png"]) {
+  for (const path of ["scripts/main-green.mjs", "scripts/fetch-newest-release.sh", "scripts/workflows.test.mjs", ".github/workflows/release.yml", "test/__screenshots__/a/b-linux.png", "scripts/release-candidate.mjs", "scripts/release-proof.mjs"]) {
     assert.equal(runs("browser", [path]), false, path);
     assert.equal(runs("installs", [path]), false, path);
   }
@@ -336,6 +347,27 @@ test("the heavy tier skips a docs pin and runs for a pin that changes anything e
 
 test("a ceiling raise reaches no tier, so a pull request that only raises a ceiling skips them all", () => {
   for (const target of ["browser", "screens", "installs", "heavy"]) assert.equal(runs(target, ["ceiling-raises/5905-site-menu.md"]), false, target);
+});
+
+test("standalone HX keyboard tests keep full browser coverage without starting installs, the heavy tier or Feel", async () => {
+  const files = ["hx-components", "hx-overlays", "keyboard-operable", "keyboard-operable.more", "keyboard-operable.rest"].map((name) => `test/${name}.test.tsx`);
+  for (const file of files) {
+    assert.equal(runs("browser", [file]), true, file);
+    for (const tier of ["installs", "install-current", "heavy"]) assert.equal(runs(tier, [file]), false, `${tier}: ${file}`);
+  }
+  const diff = [...files, "scripts/shard-timings.json"];
+  assert.equal(testImpact(diff).full, true);
+  assert.equal((await feelGatePlan(diff)).run, false);
+  for (const path of ["test/keyboard-operable.new.test.tsx", "test/hx-overlays.visual.test.tsx", "test/stories.tsx", "test/fixtures/hx-components/dialog.spec.json"]) {
+    const mixed = [...diff, path];
+    for (const tier of ["installs", "heavy"]) assert.equal(runs(tier, mixed), true, `${tier}: ${path}`);
+    assert.equal((await feelGatePlan(mixed)).full, true, path);
+  }
+  const component = "registry/ouro/components/ouro/slider/slider.tsx";
+  const mixed = [...diff, component];
+  assert.equal(runs("heavy", mixed), true);
+  assert.equal(runs("installs", mixed), true);
+  assert.ok((await feelGatePlan(mixed)).stories.includes("slider"));
 });
 
 test("the heavy tier skips component and lib unit/type tests, and fails closed on test helpers, harnesses, stories, specs and test/ files", () => {

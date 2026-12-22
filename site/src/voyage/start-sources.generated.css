@@ -2,6 +2,7 @@
 /* What the home and story pages never render, so their Tailwind build scans none of it. */
 @source not "../../../registry/ouro/components/ouro/a2ui-surface";
 @source not "../../../registry/ouro/components/ouro/accordion";
+@source not "../../../registry/ouro/components/ouro/agent-change";
 @source not "../../../registry/ouro/components/ouro/agent-presence";
 @source not "../../../registry/ouro/components/ouro/alert";
 @source not "../../../registry/ouro/components/ouro/aspect-ratio";
@@ -89,6 +90,7 @@
 @source not "../../../registry/ouro/components/ouro/toggle";
 @source not "../../../registry/ouro/components/ouro/tool-call";
 @source not "../../../registry/ouro/components/ouro/toolbar";
+@source not "../../../registry/ouro/components/ouro/tree-row";
 @source not "../../../registry/ouro/components/ouro/update-surface";
 @source not "../../../registry/ouro/ax";
 @source not "../../../registry/ouro/census";
@@ -120,6 +122,7 @@
 @source not "../../../registry/ouro/lib/ouro/show-more-fit.ts";
 @source not "../../../registry/ouro/lib/ouro/size-observer.ts";
 @source not "../../../registry/ouro/lib/ouro/squircle-corners.ts";
+@source not "../../../registry/ouro/lib/ouro/status-row.tsx";
 @source not "../../../registry/ouro/lib/ouro/testing";
 @source not "../../../registry/ouro/lib/ouro/update-placement.ts";
 @source not "../../../registry/ouro/lib/ouro/use-counts.ts";

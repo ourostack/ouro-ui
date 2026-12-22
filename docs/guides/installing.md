@@ -4,7 +4,17 @@ Add `ouro-base` once per app, then add components; no later add changes your sty
 
 ## Start a new app
 
-Ouro HX goes into a React app set up with Tailwind CSS and an `@/*` import alias. These steps make one, then [Once per app](#once-per-app) adds Ouro HX to it. An app you already have skips to that section.
+A site of plain pages starts from [Plain HTML](#plain-html). An app starts from React, with Tailwind CSS and an `@/*` import alias: the Vite or Next.js steps make one, then [Once per app](#once-per-app) adds Ouro HX to it. An app you already have skips to that section.
+
+### Plain HTML
+
+A site of pages written in HTML starts from Ouro UI's own page:
+
+```sh
+curl -fsSL https://ui.ouroboros.bot/start.sh | bash -s -- my-site
+```
+
+It writes a home page, an about page, a page for a wrong address, one file for the brand, and the workflow that runs Ouro check on each pull request.[^plain-start] The page's column, side margins, type sizes, header, footer and dark mode come from [the static CSS](static-css.md#a-site-with-its-own-look), so the site writes no layout of its own, and the starting pages pass Ouro check.[^plain-start-check] Change the words in the pages and the look in `public/brand.css`.
 
 ### Vite
 
@@ -62,7 +72,7 @@ In an app with Tailwind CSS v4 and an `@/*` path alias, run shadcn's `init` once
 
 ```sh
 npx shadcn@latest init --base base --preset nova --yes --no-monorepo
-npx shadcn@latest add ourostack/ouro-ui/ouro-base#v1.3.1191
+npx shadcn@latest add ourostack/ouro-ui/ouro-base#v1.3.1300
 ```
 
 `ouro-base` is the only Ouro UI item that writes to your stylesheet (the file `components.json` names in `tailwind.css`), apart from the optional `ouro-theme` and `ouro-plain`. It adds what a shadcn theme lacks and the components need:
@@ -95,7 +105,7 @@ Ouro Current, which keeps an app's Ouro UI on the newest release, moves `ouro-ba
 Add [fragmentFocusScript](../fragmentFocusScript.md) once, too, first in `<body>`, so that Safari keeps a person's focus on a page whose address names a place on it (`/guide#install`).[^fragment-focus] Without it, Safari jumps back to that place and takes focus as later stylesheets load, once the page finished parsing, or a link to the place was followed, while a stylesheet was still loading, such as a route's CSS your script adds as the page starts (ourostack/ouro-ui#2224): an open menu closes, and a field loses the person mid-word. Other browsers don't, and the script leaves them alone. Ouro check names a page without it (`fragment-focus`).[^fragment-focus-rule]
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/lib-fragment-focus-script#v1.3.1191
+npx shadcn@latest add ourostack/ouro-ui/lib-fragment-focus-script#v1.3.1300
 ```
 
 In Vite, from `vite.config.ts`'s plugins, as an inline script after the stylesheets:
@@ -111,14 +121,42 @@ const fragmentFocus = {
 
 In Next.js, in the root layout: `<body><script dangerouslySetInnerHTML={{ __html: fragmentFocusScript() }} />{children}</body>`.
 
+### Check each pull request
+
+Add this workflow once, as `.github/workflows/ouro-check.yml`, after your own install and build steps, so a page with a missing margin or cut-off words is found before it merges. The action fetches Ouro check itself, so the app needs no copy of it.[^check-action]
+
+```yaml
+name: Ouro check
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: npm ci && npm run build
+      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.1300
+        with:
+          targets: dist
+```
+
+An app that is served rather than built to a folder, such as Next.js, starts in the step before and gives its addresses as `targets`: `http://localhost:3000/ http://localhost:3000/settings`. Agents run the same check on the pages they touch before they open the pull request: `curl -fsSL https://ui.ouroboros.bot/check.sh | bash -s -- dist`. [The screen check](guardrails.md#the-screen-check) says what it finds.
+
 ### Markup that is not an Ouro component
 
 A page that builds rows and controls as strings, or prerenders them to read without a script, can't render Ouro's components there. For that markup, add `ouro-plain` once, after `ouro-base`: it gives the markup Ouro's states as classes, each drawn as its component draws it. No component installs it, so an app built only from components doesn't carry its CSS.[^plain-item] A page without Tailwind loads the plain stylesheet `ouro-plain.css` from [the static CSS](static-css.md) instead.
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ouro-plain#v1.3.1191
+npx shadcn@latest add ourostack/ouro-ui/ouro-plain#v1.3.1300
 ```
 
+- The page's column and its margins: `ouro-page` is the column `PageShell` draws, centred, with a gutter that grows with the screen and clears a phone's notch. Padding of the page's own on the same element, such as `padding: 3rem 0`, can't take the gutter away; set `--ouro-page-column` in the theme for another width.[^plain-page]
+
+  ```html
+  <header class="ouro-page">…</header>
+  <main class="ouro-page">…</main>
+  ```
 - The focus ring and row states: `ouro-focus-ring` draws the ring the components draw on keyboard focus, `ouro-focus-ring-inset` draws it inside the box for a row or cell a scroller would clip, and `ouro-row` tints a row that opens something while a mouse rests on it and while it is pressed, as a linked `Item` does.[^plain-classes] The Ouro source rule counts these classes as Ouro's, and names them as the fix for a focus or press state written by hand.[^plain-classes-rule]
 - A skip link, the ring on a box and what shows on hover or focus:[^plain-states] `ouro-skip-link` is a skip link drawn as `SkipLink` draws it, hidden until it has focus; point it at an element with `tabindex="-1"` and `ouro-focus-target`, which takes the focus with no outline, as the layouts' main does. `ouro-focus-ring-within` draws the focus ring on a label or box whose control inside has keyboard focus, as `TextField` rings its box: a label around a visually hidden radio or checkbox, or the box around an input. `ouro-reveal` shows row actions, or a card beside the one in use, only while the mouse rests on it or on its `ouro-reveal-host`, or while focus is in either, as `SegmentedControl`'s `revealOnHover` does, and from the start on a touch screen. The source rule counts all of them as Ouro's.[^plain-states-rule]
 
@@ -160,14 +198,14 @@ To skip the fallback download where the engine has native support, build a secon
 ## Adding components
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/dialog#v1.3.1191
+npx shadcn@latest add ourostack/ouro-ui/dialog#v1.3.1300
 ```
 
 A component installs its own files in `components/ouro/<component>/`, the components it renders, and only the helpers it imports, one file each in `lib/ouro/`.[^lands] Its install message names what came with it. It adds the npm packages it imports (`@base-ui/react`, `clsx`, `tailwind-merge`) and nothing for tests.
 
 A component that finds no `ouro-base` tokens still installs, type checks and builds, but renders without them: a `Sheet` with no backdrop, layer or spring, a field with no border.[^theme-check] In development, the first Ouro UI component to mount checks the page once and logs `[ouro-ui] theme: ouro-base is not in this page's CSS …` with the command to run. Production builds contain no such check.[^dev-strip]
 
-`OuroProvider` comes with every component that renders links (`button`, `link`, `card`, `item`, `table` and the navigation components) and with `tooltip`.[^provider-deps] An app with none of those adds it by name, `ourostack/ouro-ui/lib-ouro-provider#v1.3.1191` ([OuroProvider](../OuroProvider.md); v0.7.0 has no such item, because there it comes with every component).[^v0.7.0]
+`OuroProvider` comes with every component that renders links (`button`, `link`, `card`, `item`, `table` and the navigation components) and with `tooltip`.[^provider-deps] An app with none of those adds it by name, `ourostack/ouro-ui/lib-ouro-provider#v1.3.1300` ([OuroProvider](../OuroProvider.md); v0.7.0 has no such item, because there it comes with every component).[^v0.7.0]
 
 ## What an add changes in package.json
 
@@ -185,7 +223,7 @@ Change any component in your app whenever your app needs it: the copied files ar
 
 ## Updating
 
-List what a release changes with `npx shadcn@latest add ourostack/ouro-ui/<item>#v1.3.1191 --dry-run`, review each changed file with `--diff <path>`, then add the item again with `--overwrite` and reapply your edits. Files Ouro UI never ships are never overwritten: your stylesheet (after `ouro-base`), `e2e/ouro-fixtures.ts`, and your Vitest, Storybook and Playwright configs.[^not-shipped]
+List what a release changes with `npx shadcn@latest add ourostack/ouro-ui/<item>#v1.3.1300 --dry-run`, review each changed file with `--diff <path>`, then add the item again with `--overwrite` and reapply your edits. Files Ouro UI never ships are never overwritten: your stylesheet (after `ouro-base`), `e2e/ouro-fixtures.ts`, and your Vitest, Storybook and Playwright configs.[^not-shipped]
 
 ### Check that ouro-base has not drifted
 
@@ -235,6 +273,7 @@ build: {
 [^use-client-notices]: https://github.com/vitejs/vite-plugin-react/blob/04cac5020e349f452d76c5a4f6d788ad4b38930a/packages/common/warning.ts#L8-L22; https://github.com/vitejs/vite/issues/15012 verify:urlOk(https://github.com/vitejs/vite-plugin-react/blob/04cac5020e349f452d76c5a4f6d788ad4b38930a/packages/common/warning.ts#L8-L22) verify:urlOk(https://github.com/vitejs/vite/issues/15012) verify:fileLine(package.json, /"@vitejs.plugin-react": "\^6\.1\.1"/)
 [^strict-csp]: test:test/strict-csp.test.tsx::under style-src 'self' > OuroProvider strictCsp adds no <style> element, and the page breaks no rule of its policy, in every part that would add one verify:testExists(test/strict-csp.test.tsx::under style-src 'self' > OuroProvider strictCsp adds no <style> element, and the page breaks no rule of its policy, in every part that would add one)
 [^csp-rule]: test:scripts/kits/source-rules.test.mjs::third-party-control > points Base UI's CSPProvider to OuroProvider strictCsp, which it does not count verify:testExists(scripts/kits/source-rules.test.mjs::third-party-control > points Base UI's CSPProvider to OuroProvider strictCsp, which it does not count)
+[^plain-page]: test:registry/ouro/theme/theme.test.tsx::the page column class for plain markup > keeps its gutter when the page's own padding shorthand would take it away, and takes its width and gutter from the theme; test:registry/ouro/theme/theme.test.tsx::the page column class for plain markup > matches PageShell's column and gutter at %ipx verify:testExists(registry/ouro/theme/theme.test.tsx::the page column class for plain markup > keeps its gutter when the page's own padding shorthand would take it away, and takes its width and gutter from the theme) verify:testExists(registry/ouro/theme/theme.test.tsx::the page column class for plain markup > matches PageShell's column and gutter at %ipx)
 [^plain-classes]: test:registry/ouro/theme/theme.test.tsx::focus and row classes for plain markup > draws the ring Ouro's controls draw on keyboard focus: ouro-focus-ring outside the box, ouro-focus-ring-inset inside it verify:testExists(registry/ouro/theme/theme.test.tsx::focus and row classes for plain markup > draws the ring Ouro's controls draw on keyboard focus: ouro-focus-ring outside the box, ouro-focus-ring-inset inside it) verify:testExists(registry/ouro/theme/theme.test.tsx::focus and row classes for plain markup > tints a row while a mouse rests on it, and more while it is pressed)
 [^plain-classes-rule]: test:scripts/kits/source-rules.test.mjs::Ouro's focus and row classes for plain markup > counts ouro-plain's own rules in the app's stylesheet as Ouro's, and the classes in markup as no control state verify:testExists(scripts/kits/source-rules.test.mjs::Ouro's focus and row classes for plain markup > counts ouro-plain's own rules in the app's stylesheet as Ouro's, and the classes in markup as no control state) verify:testExists(scripts/kits/source-rules.test.mjs::Ouro's focus and row classes for plain markup > still counts a hand-written state beside an Ouro class, and names the Ouro classes as the fix for focus and press)
 [^disclosure]: test:registry/ouro/theme/theme.test.tsx::disclosure classes for pages with no script > draws the title as Collapsible does, with no browser marker, and opens on Enter with no script, turning the chevron over verify:testExists(registry/ouro/theme/theme.test.tsx::disclosure classes for pages with no script > draws the title as Collapsible does, with no browser marker, and opens on Enter with no script, turning the chevron over) verify:testExists(registry/ouro/theme/theme.test.tsx::disclosure classes for pages with no script > turns the chevron on the motion tokens, and snaps it under reduced motion) verify:testExists(registry/ouro/theme/plain-classes.touch.test.tsx::disclosure classes on a touch screen > make the title at least 44px tall, at the 16px text size)
@@ -247,3 +286,6 @@ build: {
 [^vite-fixture]: test:scripts/new-app-steps.test.mjs::the guide's new Vite app steps write the install test's Vite app, with @ for its ~ verify:testExists(scripts/new-app-steps.test.mjs::the guide's new Vite app steps write the install test's Vite app, with @ for its ~) verify:fileLine(scripts/install-test.sh, /npx tsc -b/)
 [^fragment-focus]: test:site/e2e/fragment-focus.spec.ts::fragmentFocusScript > keeps focus as later styles load, on a page opened at a place while its stylesheet loads verify:testExists(site/e2e/fragment-focus.spec.ts::fragmentFocusScript > keeps focus as later styles load, on a page opened at a place while its stylesheet loads) verify:testExists(site/e2e/fragment-focus.spec.ts::fragmentFocusScript > keeps focus as later styles load, after a link to a place on the page is followed while a stylesheet loads, and still goes there)
 [^fragment-focus-rule]: test:test/check-in-page.test.ts::findFragmentFocusIssues > finds a page with a stylesheet and no fragmentFocusScript, marked on the page verify:testExists(test/check-in-page.test.ts::findFragmentFocusIssues > finds a page with a stylesheet and no fragmentFocusScript, marked on the page)
+[^plain-start]: test:scripts/site-start.test.mjs::start.sh writes the starting pages, the stylesheets, the check's workflow and a record Ouro Current reads verify:testExists(scripts/site-start.test.mjs::start.sh writes the starting pages, the stylesheets, the check's workflow and a record Ouro Current reads)
+[^plain-start-check]: test:scripts/check/check-pages.test.mts::Ouro check > finds nothing on the pages a new site starts from, on a phone upright and on its side, a tablet and a laptop verify:testExists(scripts/check/check-pages.test.mts::Ouro check > finds nothing on the pages a new site starts from, on a phone upright and on its side, a tablet and a laptop)
+[^check-action]: .github/actions/check/action.yml verify:testExists(scripts/workflows.test.mjs::the check action runs the caller's own copy of Ouro check, and without one the release check.sh fetches)

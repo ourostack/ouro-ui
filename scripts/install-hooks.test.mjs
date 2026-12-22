@@ -59,11 +59,41 @@ test("the pre-push hook stops a push whose pull request the claims lint would fa
     const input = `refs/heads/docs-typo ${"1".repeat(40)} refs/heads/docs-typo ${"0".repeat(40)}\n`;
     return spawnSync(process.execPath, ["scripts/pre-push.mjs"], { input, encoding: "utf8", env: sandboxEnv({ CI: "" }, [bin]) });
   };
-  const failing = fake("This pull request makes the site 40 percent faster.");
-  assert.notEqual(failing.status, 0, failing.stdout + failing.stderr);
-  assert.match(failing.stderr, /git push --no-verify skips this check once/);
+  const failing = fake("This pull request fixes 40 ERR_MODULE_NOT_FOUND errors.");
+  assert.equal(failing.status, 1, failing.stdout + failing.stderr);
+  assert.match(failing.stderr, /pull request body:1: .*states a number/);
+  assert.doesNotMatch(failing.stderr, /pnpm install|--no-verify/);
   const clean = fake("Fixes a typo in the guide.");
   assert.equal(clean.status, 0, clean.stdout + clean.stderr);
+  assert.match(clean.stdout, /no unsourced claims/);
+});
+
+test("the pre-push hook reports a missing lint dependency without blaming the pull request", () => {
+  const dir = repo();
+  mkdirSync(join(dir, "scripts"));
+  for (const file of ["pre-push.mjs", "read-stdin.mjs"]) copyFileSync(join("scripts", file), join(dir, "scripts", file));
+  const hook = join(dir, ".git/hooks/pre-push");
+  installHooks(dir, {});
+  const push = (source) => {
+    writeFileSync(join(dir, "scripts/claims.mjs"), source);
+    return spawnSync(hook, [], { cwd: dir, input: "", encoding: "utf8", env: sandboxEnv({ CI: "", FORCE_COLOR: "1" }) });
+  };
+  const missing = push('import "typescript";');
+  assert.equal(missing.status, 1, missing.stderr);
+  assert.match(missing.stderr, /ERR_MODULE_NOT_FOUND.*typescript/);
+  assert.match(missing.stderr, /pnpm install --frozen-lockfile.*push again/);
+  assert.doesNotMatch(missing.stderr, /title or body|change fragment|--no-verify/);
+  assert.equal(existsSync(join(dir, "node_modules")), false);
+
+  const local = push('import "./missing.mjs";');
+  assert.equal(local.status, 1, local.stderr);
+  assert.match(local.stderr, /ERR_MODULE_NOT_FOUND.*missing\.mjs/);
+  assert.doesNotMatch(local.stderr, /title or body|pnpm install|--no-verify/);
+
+  const broken = push('console.error("could not read config"); process.exitCode = 23;');
+  assert.equal(broken.status, 23, broken.stderr);
+  assert.match(broken.stderr, /could not read config/);
+  assert.doesNotMatch(broken.stderr, /title or body|change fragment|pnpm install|--no-verify/);
 });
 
 test("the pre-push hook refuses a push to a pull request in the merge queue, names the fix, and fails open", () => {

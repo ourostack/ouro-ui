@@ -1,4 +1,4 @@
-/* global document, getComputedStyle, ouroFeel, FocusEvent, KeyboardEvent, PointerEvent, requestAnimationFrame */
+/* global document, getComputedStyle, ouroFeel, FocusEvent, KeyboardEvent, PointerEvent, requestAnimationFrame, setTimeout */
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { chromium } from "playwright";
@@ -26,6 +26,7 @@ test("Feel motion measures packaged animation properties, duration and keyboard 
       const old = el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 2000, iterations: Infinity });
       ouroFeel.watchMotion({ case: "key" });
       el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      el.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
       el.animate([{ width: "40px" }, { width: "80px" }], { duration: 375 });
       await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
       const result = ouroFeel.stopMotion(true);
@@ -40,6 +41,69 @@ test("Feel motion measures packaged animation properties, duration and keyboard 
     assert.equal(result.unmeasured.motionGesture, undefined);
     assert.equal(result.unmeasured.motionScripted, undefined);
   } finally { await page.close(); }
+});
+
+test("Feel motion allows a layout property only in the component that keeps it, not one nested inside it, and an SVG stroke drawing in, a clip reveal and a loop's object position", async () => {
+  const page = await pageWithProbe();
+  try {
+    const result = await page.evaluate(async () => {
+      document.body.insertAdjacentHTML("beforeend", `<div data-ouro="porthole"><div><span id="kept"></span><div data-ouro="badge"><span id="nested"></span></div></div></div><div data-ouro="badge"><span id="other"></span></div><svg><path id="stroke" d="M0 0L10 10"></path></svg><img id="sprite" alt="">`);
+      ouroFeel.watchMotion({ case: "allowed", allowed: { porthole: ["width"] } });
+      const run = (selector, keyframes, timing = { duration: 200 }) => document.querySelector(selector).animate(keyframes, timing);
+      run("#kept", [{ width: "10px" }, { width: "20px" }]);
+      run("#kept", [{ height: "10px" }, { height: "20px" }]);
+      run("#other", [{ width: "10px" }, { width: "20px" }]);
+      run("#nested", [{ width: "10px" }, { width: "20px" }]);
+      run("#stroke", [{ strokeDashoffset: "10" }, { strokeDashoffset: "0" }]);
+      run("#item", [{ strokeDashoffset: "10" }, { strokeDashoffset: "0" }]);
+      run("#item", [{ clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0)" }]);
+      run("#sprite", [{ objectPosition: "0 0" }, { objectPosition: "-100px 0" }], { duration: 800, iterations: Infinity });
+      run("#sprite", [{ objectPosition: "0 0" }, { objectPosition: "-100px 0" }]);
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      return ouroFeel.stopMotion(true);
+    });
+    const found = result.motionDetails.filter((d) => d.measure === "motionProperties").map((d) => `${d.element} ${d.detail}`);
+    assert.deepEqual(found.sort(), [
+      "div#item animated properties: strokeDashoffset",
+      "img#sprite animated properties: objectPosition",
+      "span#kept animated properties: height",
+      "span#nested animated properties: width",
+      "span#other animated properties: width",
+    ]);
+    assert.equal(result.measures.motionProperties, 5);
+  } finally { await page.close(); }
+});
+
+test("Feel motion's layout allowances give each component the properties of the allowed files it imports", async () => {
+  const { layoutAllowances } = await import("../feel/layout-allowed.mts");
+  const allowed = layoutAllowances(process.cwd());
+  assert.deepEqual(allowed.porthole?.sort(), ["backgroundColor", "borderColor", "boxShadow", "width"]);
+  assert.ok(allowed.accordion?.includes("gridTemplateRows"), "accordion imports the CSS panel");
+  assert.deepEqual(allowed.card?.sort(), ["gridTemplateRows", "opacity"], "Card names its root in a props object");
+  assert.ok(allowed["tool-call"]?.includes("gridTemplateRows"), "a tool call reaches the CSS panel through Collapsible");
+  assert.deepEqual(allowed.composer?.filter((property) => property === "height"), ["height"]);
+  assert.ok(allowed["navigation-menu"]?.includes("left") && allowed["navigation-menu"]?.includes("width"));
+  assert.equal(allowed["time-grid"], undefined);
+  assert.equal(allowed.badge, undefined);
+  const { mkdirSync, writeFileSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const { scratchDir } = await import("./scratch.mjs");
+  const root = scratchDir("feel-layout-allowed-");
+  const write = (path, text) => {
+    mkdirSync(join(root, path, ".."), { recursive: true });
+    writeFileSync(join(root, path), text);
+  };
+  const list = (entries) => write("scripts/layout-animation-allowed.json", JSON.stringify(entries));
+  write("registry/ouro/lib/ouro/panel.tsx", `export const panel = "transition-[height]";\nexport type Panel = string;\n`);
+  write("registry/ouro/components/ouro/runs/runs.tsx", `import { panel } from "@/registry/ouro/lib/ouro/panel";\nexport const Runs = () => <div data-ouro="runs" className={panel} />;\n`);
+  write("registry/ouro/components/ouro/typed/typed.tsx", `import type { Panel } from "@/registry/ouro/lib/ouro/panel";\nimport { type Panel as Same } from "@/registry/ouro/lib/ouro/panel";\nexport const Typed = (_: Panel, __: Same) => <div data-ouro="typed" />;\n`);
+  list({ "registry/ouro/lib/ouro/panel.tsx": { "transition-[height]": "a reason" } });
+  assert.deepEqual(layoutAllowances(root), { runs: ["height"] }, "a type-only import keeps no animation");
+  list({ "registry/ouro/lib/ouro/panel.tsx": { "h-auto": "a reason" } });
+  assert.throws(() => layoutAllowances(root), /"h-auto" names no transition Feel can read\. Fix:/);
+  list({ "registry/ouro/lib/ouro/panel.tsx": { "transition-[height]": "a reason" }, "registry/ouro/lib/ouro/lost.tsx": { "transition-[width]": "a reason" } });
+  write("registry/ouro/lib/ouro/lost.tsx", `export const lost = "transition-[width]";\n`);
+  assert.throws(() => layoutAllowances(root), /registry\/ouro\/lib\/ouro\/lost\.tsx keeps an animation no component's data-ouro root reaches/);
 });
 
 test("Feel motion leaves the period and easing of a loop that never ends to the loop, and still measures its properties", async () => {
@@ -109,6 +173,7 @@ test("Feel motion catches animation after text-entry keys without recording type
   const page = await pageWithProbe();
   try {
     const result = await page.evaluate(async () => {
+      document.querySelector("#item").setAttribute("contenteditable", "");
       ouroFeel.watchMotion({ case: "clean" });
       document.querySelector("#item").dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true }));
       document.querySelector("#item").animate([{ transform: "translateX(0px)", opacity: 0 }, { transform: "translateX(10px)", opacity: 1 }], { duration: 200 });
@@ -129,6 +194,7 @@ test("Feel motion checks easing and the fast role for frequent interactions", as
       const el = document.querySelector("#item");
       const run = async (duration, easing) => {
         ouroFeel.watchMotion({ case: "frequent", frequent: true });
+        document.querySelector("#item").dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
         const animation = el.animate([{ opacity: 0 }, { opacity: 1 }], { duration, easing });
         await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
         const result = ouroFeel.stopMotion(true);
@@ -145,7 +211,7 @@ test("Feel motion checks easing and the fast role for frequent interactions", as
     assert.equal(results[1].measures.motionFrequent, 1);
     assert.equal(results[2].measures.motionFrequent, 0);
     assert.equal(results[3].measures.motionFrequent, 1);
-    assert.match(results[1].motionDetails.find((d) => d.measure === "motionFrequent").detail, /350ms.*200ms/);
+    assert.match(results[1].motionDetails.find((d) => d.measure === "motionFrequent").detail, /350ms.*200ms\), after a hover on div#item$/);
     assert.equal(results[0].unmeasured.motionTokenSource, undefined);
   } finally { await page.close(); }
 });
@@ -161,6 +227,7 @@ test("Feel motion lets a frequent press scale last the press token, and holds op
         el.style[property] = from;
         el.getBoundingClientRect();
         ouroFeel.watchMotion({ case: property, frequent: true });
+        document.querySelector("#item").dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
         el.style.transition = `${property} ${duration}ms cubic-bezier(0.23, 1, 0.32, 1)`;
         el.style[property] = to;
         await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
@@ -180,10 +247,13 @@ test("Feel motion does not count a modal's entrance as frequent, but counts a me
   try {
     const results = await page.evaluate(async () => {
       const run = async (attributes) => {
+        ouroFeel.watchMotion({ case: "overlay", frequent: true });
+        // The trigger is pressed, then the overlay opens.
+        document.querySelector("#item").dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
         const el = document.createElement("div");
         for (const [name, value] of Object.entries(attributes)) el.setAttribute(name, value);
         document.body.append(el);
-        ouroFeel.watchMotion({ case: "overlay", frequent: true });
+        await Promise.resolve();
         const animation = el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 350, easing: "cubic-bezier(0.23, 1, 0.32, 1)" });
         await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
         const result = ouroFeel.stopMotion(true);
@@ -195,6 +265,7 @@ test("Feel motion does not count a modal's entrance as frequent, but counts a me
     });
     assert.equal(results[0].measures.motionFrequent, 0);
     assert.equal(results[1].measures.motionFrequent, 1);
+    assert.match(results[1].motionDetails.find((d) => d.measure === "motionFrequent").detail, /, after a press on div#item$/);
   } finally { await page.close(); }
 });
 
@@ -204,6 +275,7 @@ test("Feel motion does not count a spinner's loop as a frequent interaction, but
     const results = await page.evaluate(async () => {
       const run = async (iterations) => {
         ouroFeel.watchMotion({ case: "spinner", frequent: true });
+        document.querySelector("#item").dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
         const animation = document.querySelector("#item").animate([{ rotate: "0deg" }, { rotate: "360deg" }], { duration: 800, easing: "linear", iterations });
         await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
         const result = ouroFeel.stopMotion(true);
@@ -217,6 +289,70 @@ test("Feel motion does not count a spinner's loop as a frequent interaction, but
   } finally { await page.close(); }
 });
 
+test("Feel motion counts as frequent only the motion a hover or press caused: in the control's component, what it names, or a popup it opened", async () => {
+  const page = await pageWithProbe();
+  try {
+    const results = await page.evaluate(async () => {
+      const host = document.createElement("div");
+      host.innerHTML = `
+        <div data-ouro="progress"><div id="bystander"></div></div>
+        <div data-ouro="card"><a href="#" data-ouro-control="card"><h3 data-ouro="heading">Braising</h3></a><img id="picture" alt=""></div>
+        <button data-ouro="button" data-ouro-control="button" id="trigger">Share</button>
+        <div id="named" role="tooltip"></div>
+        <div data-ouro="stacked-layout"><div id="bar"></div><section id="padding"><span id="inside"></span></section></div>`;
+      document.body.append(host);
+      const run = async (target, animate, { before, type = "pointerover" } = {}) => {
+        ouroFeel.watchMotion({ case: "attribution", frequent: true });
+        const early = before?.();
+        await Promise.resolve();
+        target?.dispatchEvent(new PointerEvent(type, { bubbles: true }));
+        const animation = await animate(early);
+        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+        const result = ouroFeel.stopMotion(true);
+        animation.cancel();
+        return result.measures.motionFrequent;
+      };
+      const slow = (el) => el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 350, easing: "cubic-bezier(0.23, 1, 0.32, 1)" });
+      const heading = host.querySelector("h3");
+      const trigger = host.querySelector("#trigger");
+      const counts = {
+        // A progress bar that advances on its own while a card is hovered.
+        bystander: await run(heading, () => slow(host.querySelector("#bystander"))),
+        // The card's picture grows when its link is hovered: the same component.
+        component: await run(heading, () => slow(host.querySelector("#picture"))),
+        // A tooltip that opens after its delay, in a portal at the end of the page.
+        portal: await run(trigger, async () => {
+          await new Promise((done) => setTimeout(done, 50));
+          const popup = document.createElement("div");
+          document.body.append(popup);
+          await Promise.resolve();
+          return slow(popup);
+        }),
+      };
+      // Motion with no hover or press before it.
+      counts.unprompted = await run(null, () => slow(host.querySelector("#picture")));
+      // An element the page added before the hover or the press, not because of it.
+      const added = () => document.body.appendChild(document.createElement("div"));
+      counts.beforeHover = await run(heading, (early) => slow(early), { before: added });
+      counts.beforePress = await run(heading, (early) => slow(early), { before: added, type: "pointerdown" });
+      // The sweep scrolled the page after the hover, to bring the next control into view: what moves next is the scroll's.
+      counts.afterSweepScroll = await run(heading, async () => {
+        ouroFeel.cutMotion();
+        return slow(host.querySelector("#picture"));
+      });
+      // The pointer crosses a layout's plain padding, which is no control: its layout's bar is not its motion, its own content is.
+      counts.plainContent = await run(host.querySelector("#padding"), () => slow(host.querySelector("#bar")));
+      counts.plainContentItself = await run(host.querySelector("#padding"), () => slow(host.querySelector("#inside")));
+      trigger.setAttribute("aria-describedby", "named");
+      // A popup that was already on the page and that the control names.
+      counts.named = await run(trigger, () => slow(host.querySelector("#named")));
+      host.remove();
+      return counts;
+    });
+    assert.deepEqual(results, { bystander: 0, component: 1, portal: 1, unprompted: 0, beforeHover: 0, beforePress: 0, afterSweepScroll: 0, plainContent: 0, plainContentItself: 1, named: 1 });
+  } finally { await page.close(); }
+});
+
 test("Feel motion does not count a toast's entrance as a frequent interaction", async () => {
   const page = await pageWithProbe();
   try {
@@ -226,6 +362,7 @@ test("Feel motion does not count a toast's entrance as a frequent interaction", 
       document.body.append(toast);
       const run = async (el) => {
         ouroFeel.watchMotion({ case: "toast", frequent: true });
+        document.querySelector("#item").dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
         const animation = el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 350, easing: "cubic-bezier(0.23, 1, 0.32, 1)" });
         await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
         const result = ouroFeel.stopMotion(true);
@@ -306,6 +443,7 @@ test("Feel motion reads a CSS reversal shortened from a declared token as that t
       el.style.transition = "opacity 2000ms linear";
       getComputedStyle(el).getPropertyValue("opacity");
       ouroFeel.watchMotion({ case: "reversal", frequent: true });
+      document.querySelector("#item").dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
       el.style.opacity = "0";
       await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
       const forward = el.getAnimations()[0];
@@ -335,6 +473,7 @@ test("Feel motion flags a CSS transition longer than any token", async () => {
       el.style.transition = "opacity 375ms linear";
       getComputedStyle(el).getPropertyValue("opacity");
       ouroFeel.watchMotion({ case: "mixed", frequent: true });
+      document.querySelector("#item").dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
       el.style.opacity = "0";
       el.animate([{ transform: "scale(1)" }, { transform: "scale(2)" }], { duration: 375 });
       await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
@@ -442,6 +581,7 @@ test("Feel motion reads no action as clean and missing token data as unmeasured"
       const empty = ouroFeel.stopMotion(true);
       document.querySelector("style").textContent = "";
       ouroFeel.watchMotion({ case: "missing", frequent: true });
+      document.querySelector("#item").dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
       document.querySelector("#item").animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200 });
       await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
       return [empty, ouroFeel.stopMotion(true)];
@@ -486,6 +626,7 @@ test("Feel motion attributes a focus transition started by Tab to the keyboard",
       const el = document.querySelector("#item");
       ouroFeel.watchMotion({ case: "focus" });
       el.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+      el.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
       el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200 });
       await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
       return ouroFeel.stopMotion(true);
@@ -494,60 +635,214 @@ test("Feel motion attributes a focus transition started by Tab to the keyboard",
   } finally { await page.close(); }
 });
 
-test("Feel motion attributes keyboard effects to the target or its controlled element, not an unrelated animation", async () => {
+test("Feel motion attributes keyboard effects to a selection in the target's controlled element, not an unrelated animation", async () => {
   const page = await pageWithProbe();
   try {
     const result = await page.evaluate(async () => {
       const el = document.querySelector("#item");
-      el.innerHTML = '<button aria-controls="panel">Open</button><div id="panel"></div><div id="other"></div>';
+      el.innerHTML = '<button aria-controls="panel">Open</button><div id="panel"><div id="option" data-highlighted></div></div><div id="other" data-highlighted></div>';
       ouroFeel.watchMotion({ case: "keyboard-target" });
-      el.querySelector("button").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-      el.querySelector("#panel").animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200 });
+      el.querySelector("button").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+      el.querySelector("#option").animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200 });
       el.querySelector("#other").animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200 });
       await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
       return ouroFeel.stopMotion(true);
     });
     assert.equal(result.measures.motionKeyboard, 1);
-    assert.equal(result.motionDetails.find((d) => d.measure === "motionKeyboard").element, "div#panel");
-    assert.match(result.motionDetails.find((d) => d.measure === "motionKeyboard").detail, /animating opacity\)/);
+    assert.equal(result.motionDetails.find((d) => d.measure === "motionKeyboard").element, "div#option");
+    assert.match(result.motionDetails.find((d) => d.measure === "motionKeyboard").detail, /animating opacity\) on a selection the key moved/);
   } finally { await page.close(); }
 });
 
-test("Feel motion lets the pressed control acknowledge a key with a colour, its state wash or an icon's turn, and still counts focus, selection and the rest", async () => {
+test("Feel motion judges a key's motion on focus, selection and text only, and leaves out the state wash and what changes nothing", async () => {
   const page = await pageWithProbe();
   try {
     const results = await page.evaluate(async () => {
       const el = document.querySelector("#item");
-      el.innerHTML = '<button id="pressed" aria-controls="list">Open <svg id="chevron"></svg></button><button id="next">Next</button><div id="list"><div id="option"></div></div>';
-      const run = async (animate, { focus } = {}) => {
+      el.innerHTML = '<button id="pressed" aria-controls="list">Open <svg id="chevron"></svg></button><button id="next">Next</button><div id="list"><div id="option" data-highlighted></div><div id="row"></div></div><textarea id="text"></textarea><div id="sheet" role="dialog" tabindex="-1" hidden><button id="inside">Done</button></div><div id="open-list" role="listbox" tabindex="-1"></div><div id="leaving" role="listbox" tabindex="-1"></div><div id="closing" role="listbox" tabindex="-1" data-closed data-ending-style></div><button id="again">Again</button><div data-ouro="chart"><div id="points" aria-controls="series"><svg id="series"><circle id="point" data-highlighted></circle><circle id="spot" data-highlighted></circle></svg></div></div><div id="icons" aria-controls="marks"><svg id="marks"><circle id="mark" data-highlighted></circle></svg></div><div id="errors" tabindex="-1"></div><div id="popup" data-side="bottom" tabindex="-1" hidden></div>';
+      const run = async (animate, { focus, on = "#pressed", before, key = "Enter" } = {}) => {
         ouroFeel.watchMotion({ case: "acknowledge" });
-        el.querySelector("#pressed").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+        if (before) {
+          before();
+          await Promise.resolve();
+        }
+        el.querySelector(on).dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
         if (focus) el.querySelector(focus).dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
-        const animation = animate();
+        const animation = await animate();
         await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
         const result = ouroFeel.stopMotion(true);
         animation.cancel();
+        last = result.motionDetails.filter((d) => d.measure === "motionKeyboard").map((d) => d.detail);
+        serialized = JSON.stringify(result);
         return result.measures.motionKeyboard;
       };
+      let last = [];
+      let serialized = "";
       const pressed = el.querySelector("#pressed");
       return {
         wash: await run(() => pressed.animate([{ "--ouro-state": "0%" }, { "--ouro-state": "12%" }], { duration: 150 })),
         colour: await run(() => pressed.animate([{ backgroundColor: "white" }, { backgroundColor: "gray" }], { duration: 150 })),
         chevron: await run(() => el.querySelector("#chevron").animate([{ rotate: "0deg" }, { rotate: "180deg" }], { duration: 150 })),
-        // The control itself fades or turns: more than an acknowledgement.
+        // The pressed control's own crossfade (a label giving way to a spinner) and what it reveals: neither focus nor selection.
         fade: await run(() => pressed.animate([{ opacity: 1 }, { opacity: 0.5 }], { duration: 150 })),
-        turn: await run(() => pressed.animate([{ rotate: "0deg" }, { rotate: "180deg" }], { duration: 150 })),
+        reveal: await run(() => el.querySelector("#row").animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150 })),
+        // Typed text that arrives late.
+        text: await run(() => el.querySelector("#text").animate([{ opacity: 0.5 }, { opacity: 1 }], { duration: 150 }), { on: "#text", key: "ж" }),
+        // What was typed never reaches the report: only a navigation key is named.
+        textDetail: last,
+        textTyped: serialized.includes("ж"),
         // Focus moved on to another control, whose colour fades in: focus that arrives late.
         focus: await run(() => el.querySelector("#next").animate([{ backgroundColor: "white" }, { backgroundColor: "gray" }], { duration: 150 }), { focus: "#next" }),
         // A highlight moves in the list the control names: a selection that arrives late.
         selection: await run(() => el.querySelector("#option").animate([{ backgroundColor: "white" }, { backgroundColor: "gray" }], { duration: 150 })),
         // The state wash only ever shows hover, press or open, never focus or selection: on what focus moved to too.
         focusedWash: await run(() => el.querySelector("#next").animate([{ "--ouro-state": "12%" }, { "--ouro-state": "0%" }], { duration: 150 }), { focus: "#next" }),
+        // An overlay that takes focus itself: its entrance is the overlay's, judged by the duration and interruption measures.
+        overlay: await run(() => {
+          el.querySelector("#sheet").hidden = false;
+          return el.querySelector("#sheet").animate([{ transform: "translateY(100%)" }, { transform: "none" }], { duration: 500 });
+        }, { focus: "#sheet" }),
+        // A positioned popup that takes focus (a select's list), marked with the side it opens on.
+        popup: await run(() => {
+          el.querySelector("#popup").hidden = false;
+          return el.querySelector("#popup").animate([{ scale: "0.96", opacity: 0 }, { scale: "1", opacity: 1 }], { duration: 200 });
+        }, { focus: "#popup" }),
+        // A popup still playing its exit when the key opens it again: its entrance, as the key opened it.
+        reopened: await run(() => {
+          const closing = el.querySelector("#closing");
+          closing.removeAttribute("data-closed");
+          closing.removeAttribute("data-ending-style");
+          return closing.animate([{ scale: "0.96", opacity: 0.5 }, { scale: "1", opacity: 1 }], { duration: 200 });
+        }, { focus: "#closing" }),
+        // A listbox already open before the key that moves as focus enters it: focus drawn late, not an entrance.
+        openBefore: await run(() => el.querySelector("#open-list").animate([{ translate: "0 4px" }, { translate: "0 0" }], { duration: 150 }), { focus: "#open-list" }),
+        // The finding names the key and that the overlay was open before it.
+        openBeforeDetail: last,
+        // An open popup the key closes, moving as focus moves into it: only an entrance is the overlay's own motion.
+        closed: await run(() => {
+          const leaving = el.querySelector("#leaving");
+          leaving.setAttribute("data-ending-style", "");
+          return leaving.animate([{ scale: "1", opacity: 1 }, { scale: "0.96", opacity: 0 }], { duration: 200 });
+        }, { focus: "#leaving" }),
+        // Only its entrance: an outline it draws as focus reaches it is focus drawn late.
+        overlayOutline: await run(() => el.querySelector("#sheet").animate([{ outlineColor: "transparent" }, { outlineColor: "blue" }], { duration: 150 }), { focus: "#sheet" }),
+        // A control focused inside it still shows focus at once.
+        insideOverlay: await run(() => el.querySelector("#inside").animate([{ outlineColor: "transparent" }, { outlineColor: "blue" }], { duration: 150 }), { focus: "#inside" }),
+        // A focused control dims or brightens as it turns disabled or enabled: its state, not focus drawn late.
+        dims: await run(async () => {
+          const again = el.querySelector("#again");
+          again.setAttribute("aria-disabled", "true");
+          await Promise.resolve();
+          return again.animate([{ opacity: 1 }, { opacity: 0.5 }], { duration: 150 });
+        }, { focus: "#again" }),
+        // One that turned disabled before the key, then fades as focus reaches it: that fade is not this key's state change.
+        dimmedBefore: await run(() => el.querySelector("#again").animate([{ opacity: 0.5 }, { opacity: 1 }], { duration: 150 }), {
+          focus: "#again",
+          before: () => el.querySelector("#again").setAttribute("aria-disabled", "false"),
+        }),
+        // Focused content that fades in is focus drawn late.
+        fadesIn: await run(() => el.querySelector("#errors").animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150 }), { focus: "#errors" }),
+        // A chart's point grows where it is as the arrows reach it; its place and its tooltip are there at once.
+        point: await run(() => el.querySelector("#point").animate([{ scale: "1" }, { scale: "1.4" }], { duration: 150 }), { on: "#points" }),
+        // A point that moves is a selection moving late.
+        pointMoves: await run(() => el.querySelector("#spot").animate([{ translate: "0 0" }, { translate: "4px 0" }], { duration: 150 }), { on: "#points" }),
+        // A point that grows from nothing arrives late; it was not there to see.
+        // A selected marker that shrinks away is not growing where it is.
+        pointShrinks: await run(() => el.querySelector("#point").animate([{ scale: "1" }, { scale: "0" }], { duration: 150 }), { on: "#points" }),
+        pointSettles: await run(() => el.querySelector("#point").animate([{ scale: "1.4" }, { scale: "1" }], { duration: 150 }), { on: "#points" }),
+        pointAppears: await run(() => el.querySelector("#spot").animate([{ scale: "0" }, { scale: "1" }], { duration: 150 }), { on: "#points" }),
+        // An SVG selection outside a chart that grows is a selection drawn late.
+        markGrows: await run(() => el.querySelector("#mark").animate([{ scale: "1" }, { scale: "1.4" }], { duration: 150 }), { on: "#icons" }),
+        // HTML that scales in where focus moved is focus drawn late.
+        scales: await run(() => el.querySelector("#errors").animate([{ scale: "0.96" }, { scale: "1" }], { duration: 200 }), { focus: "#errors" }),
+        // A scale, translate or rotate from its identity value to none moves nothing (an open popup's transition, say).
+        identity: await run(() => el.querySelector("#open-list").animate([{ scale: "1", translate: "0px", rotate: "0deg" }, { scale: "none", translate: "none", rotate: "none" }], { duration: 200 }), { focus: "#open-list", key: "Tab" }),
         // Keyframes that change nothing move nothing.
         still: await run(() => el.querySelector("#option").animate([{ opacity: 1 }, { opacity: 1 }], { duration: 150 })),
       };
     });
-    assert.deepEqual(results, { wash: 0, colour: 0, chevron: 0, fade: 1, turn: 1, focus: 1, selection: 1, focusedWash: 0, still: 0 });
+    assert.deepEqual(results, { wash: 0, colour: 0, chevron: 0, fade: 0, reveal: 0, text: 1, textDetail: ["motion lasting 150ms (animating opacity) on the text being typed, within two frames of keyboard input"], textTyped: false, focus: 1, selection: 1, focusedWash: 0, overlay: 0, popup: 0, reopened: 0, openBefore: 1, openBeforeDetail: ["motion lasting 150ms (animating translate) on the element focus moved to, an overlay open before the key, within two frames of the Enter key"], closed: 1, overlayOutline: 1, insideOverlay: 1, dims: 0, dimmedBefore: 1, fadesIn: 1, point: 0, pointMoves: 1, pointShrinks: 1, pointSettles: 1, pointAppears: 1, markGrows: 1, scales: 1, identity: 0, still: 0 });
+  } finally { await page.close(); }
+});
+
+test("Feel motion leaves a hover's colour on the focused element to the hover, but never a late focus ring, nor once the pointer left or lifted", async () => {
+  const page = await pageWithProbe();
+  try {
+    await page.evaluate(() => {
+      const el = document.querySelector("#item");
+      el.innerHTML = '<button id="trigger" style="width: 40px; height: 40px; border: 1px solid">Pick</button><div id="list" tabindex="-1"></div>';
+    });
+    // The pointer rests where a popup closed: over the trigger focus comes back to.
+    const box = await page.locator("#trigger").boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    const results = await page.evaluate(async () => {
+      const trigger = document.querySelector("#trigger");
+      const run = async (keyframes) => {
+        ouroFeel.watchMotion({ case: "hovered" });
+        document.querySelector("#list").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+        trigger.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+        const animation = trigger.animate(keyframes, { duration: 150 });
+        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+        const result = ouroFeel.stopMotion(true);
+        animation.cancel();
+        return result.measures.motionKeyboard;
+      };
+      return {
+        border: await run([{ borderColor: "gray" }, { borderColor: "blue" }]),
+        ring: await run([{ outlineColor: "transparent" }, { outlineColor: "blue" }]),
+        moves: await run([{ translate: "0 0" }, { translate: "4px 0" }]),
+      };
+    });
+    // With the pointer elsewhere, the same colour is focus drawn late.
+    await page.mouse.move(300, 300);
+    const away = await page.evaluate(async () => {
+      const trigger = document.querySelector("#trigger");
+      ouroFeel.watchMotion({ case: "away" });
+      document.querySelector("#list").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      trigger.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+      const animation = trigger.animate([{ borderColor: "gray" }, { borderColor: "blue" }], { duration: 150 });
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      const result = ouroFeel.stopMotion(true);
+      animation.cancel();
+      return result.measures.motionKeyboard;
+    });
+    // A pointer that left the page, or a finger that lifted, hovers nothing: where it last was is forgotten.
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    const gone = await page.evaluate(async ({ x, y }) => {
+      const trigger = document.querySelector("#trigger");
+      const run = async (leave) => {
+        leave();
+        ouroFeel.watchMotion({ case: "gone" });
+        document.querySelector("#list").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+        trigger.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+        const animation = trigger.animate([{ borderColor: "gray" }, { borderColor: "blue" }], { duration: 150 });
+        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+        const result = ouroFeel.stopMotion(true);
+        animation.cancel();
+        return result.measures.motionKeyboard;
+      };
+      const at = { clientX: x, clientY: y, bubbles: true };
+      return {
+        leftPage: await run(() => trigger.dispatchEvent(new PointerEvent("pointerout", { ...at, relatedTarget: null }))),
+        stillIn: await run(() => {
+          trigger.dispatchEvent(new PointerEvent("pointermove", at));
+          trigger.dispatchEvent(new PointerEvent("pointerout", { ...at, relatedTarget: document.body }));
+        }),
+        touchEnded: await run(() => {
+          trigger.dispatchEvent(new PointerEvent("pointerdown", { ...at, pointerType: "touch" }));
+          trigger.dispatchEvent(new PointerEvent("pointerup", { ...at, pointerType: "touch" }));
+        }),
+        touchCancelled: await run(() => {
+          trigger.dispatchEvent(new PointerEvent("pointerdown", { ...at, pointerType: "touch" }));
+          trigger.dispatchEvent(new PointerEvent("pointercancel", { ...at, pointerType: "touch" }));
+        }),
+        mouseUp: await run(() => {
+          trigger.dispatchEvent(new PointerEvent("pointerdown", { ...at, pointerType: "mouse" }));
+          trigger.dispatchEvent(new PointerEvent("pointerup", { ...at, pointerType: "mouse" }));
+        }),
+      };
+    }, { x: box.x + box.width / 2, y: box.y + box.height / 2 });
+    assert.deepEqual({ ...results, away, ...gone }, { border: 0, ring: 1, moves: 1, away: 1, leftPage: 1, stillIn: 0, touchEnded: 1, touchCancelled: 1, mouseUp: 0 });
   } finally { await page.close(); }
 });
 
@@ -560,6 +855,7 @@ test("Feel motion lets a reduced-motion fade follow keyboard input but still cou
       const run = async (frames) => {
         ouroFeel.watchMotion({ case: "reduced-keyboard" });
         el.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+        el.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
         el.animate(frames, { duration: 150 });
         await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
         return ouroFeel.stopMotion(true);
@@ -568,6 +864,31 @@ test("Feel motion lets a reduced-motion fade follow keyboard input but still cou
     });
     assert.equal(fade.measures.motionKeyboard, 0);
     assert.equal(move.measures.motionKeyboard, 1);
+  } finally { await page.close(); }
+});
+
+test("Feel motion counts a key's slow motion on the same target, and not a press's that lands before the key's frames", async () => {
+  const page = await pageWithProbe();
+  try {
+    const [slowKey, pressAfterKey] = await page.evaluate(async () => {
+      const el = document.querySelector("#item");
+      // Space moves focus here, then the press scale on the same element starts within the key's two frames.
+      const run = async (pressFirst) => {
+        ouroFeel.watchMotion({ case: pressFirst ? "press-after-key" : "slow-key" });
+        el.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true }));
+        el.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+        // A pointer press before any frame has drawn, as under a stalled page: what moves after it is the press's.
+        if (pressFirst) el.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+        const animation = el.animate([{ scale: "1" }, { scale: "0.96" }], { duration: 150 });
+        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+        const result = ouroFeel.stopMotion(true);
+        animation.cancel();
+        return result;
+      };
+      return [await run(false), await run(true)];
+    });
+    assert.equal(slowKey.measures.motionKeyboard, 1);
+    assert.equal(pressAfterKey.measures.motionKeyboard, 0);
   } finally { await page.close(); }
 });
 

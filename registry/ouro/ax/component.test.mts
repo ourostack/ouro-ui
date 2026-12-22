@@ -29,6 +29,8 @@ test("an action is agent or person-only, exactly one, and every problem throws o
   const r = { id: "participant", fields: ["name"], consent: "none" } as const;
   throwsLine(() => defineComponentAx({ component: "MediaTile", reads: [r, r], actions: [] }), 'MediaTile read "participant": the id is used twice. Fix: give each read its own id.');
   throwsLine(() => defineComponentAx({ component: " ", reads: [], actions: [] }), ` : the component has no name. Fix: component: "<the component's export name>".`);
+  throwsLine(read({ id: "participant", summary: "", fields: ["name"], consent: "none" }), 'MediaTile read "participant": its summary is empty or not one line. Fix: summary: "<what the agent reads, in a sentence>".');
+  throwsLine(act({ id: "leave", summary: "", effect: "others", agent: true }), 'CallControls action "leave": its summary is empty or not one line. Fix: summary: "<what the action does, in a sentence>".');
   // @ts-expect-error neither agent nor personOnly: a type error, not only a runtime one.
   assert.throws(() => defineComponentAx({ component: "T", reads: [], actions: [{ id: "a", summary: "A.", effect: "others" }] }));
   // @ts-expect-error both agent and personOnly.

@@ -60,39 +60,36 @@ const settle = async (scroller: HTMLElement) => {
 const bubble = (id: string) => document.getElementById(id)!.querySelector<HTMLElement>("[data-ouro-message-content]")!;
 
 describe("MessageList arrival", () => {
-  it("draws an arriving message at once while the reader types, with or without reduced motion", async () => {
-    for (const reduced of [false, true]) {
-      await commands.emulateMedia({ reducedMotion: reduced ? "reduce" : "no-preference" });
-      const ids = [`u1-${reduced}`, `a1-${reduced}`];
-      const render = await start(ids);
-      const composer = document.createElement("textarea");
-      document.body.append(composer);
-      hosts.push(composer);
-      composer.focus();
-      await userEvent.type(composer, "draft");
-      const arrived = `a2-${reduced}`;
-      const arrivals: string[] = [];
-      const onAnimationStart = (event: Event) => {
-        const name = (event as AnimationEvent).animationName;
-        if (name.startsWith("ouro-message-")) arrivals.push(name);
-      };
-      document.addEventListener("animationstart", onAnimationStart, true);
-      try {
-        await render([...ids, arrived]);
-        const article = document.getElementById(arrived)!;
-        await frames(2);
-        expect(document.activeElement).toBe(composer);
-        expect(composer.value).toBe("draft");
-        expect(bubble(arrived).textContent).toBe(`Message ${arrived}`);
-        expect(article.hasAttribute("data-starting-style")).toBe(false);
-        expect(article.getAnimations({ subtree: true })).toEqual([]);
-        expect(arrivals).toEqual([]);
-        await userEvent.type(composer, " more");
-        expect(composer.value).toBe("draft more");
-        expect(article.getAnimations({ subtree: true })).toEqual([]);
-      } finally {
-        document.removeEventListener("animationstart", onAnimationStart, true);
-      }
+  it.each(["no-preference", "reduce"] as const)("draws an arriving message at once while the reader types, motion %s", async (reducedMotion) => {
+    await commands.emulateMedia({ reducedMotion });
+    const ids = ["u1", "a1"];
+    const render = await start(ids);
+    const composer = document.createElement("textarea");
+    document.body.append(composer);
+    hosts.push(composer);
+    composer.focus();
+    await userEvent.keyboard("draft");
+    const arrivals: string[] = [];
+    const onAnimationStart = (event: Event) => {
+      const name = (event as AnimationEvent).animationName;
+      if (name.startsWith("ouro-message-")) arrivals.push(name);
+    };
+    document.addEventListener("animationstart", onAnimationStart, true);
+    try {
+      await render([...ids, "a2"]);
+      const article = document.getElementById("a2")!;
+      await frames(2);
+      expect(document.activeElement).toBe(composer);
+      expect(composer.value).toBe("draft");
+      expect(bubble("a2").textContent).toBe("Message a2");
+      expect(article.hasAttribute("data-starting-style")).toBe(false);
+      expect(article.getAnimations({ subtree: true })).toEqual([]);
+      expect(arrivals).toEqual([]);
+      await userEvent.keyboard(" more");
+      expect(composer.value).toBe("draft more");
+      expect(article.getAnimations({ subtree: true })).toEqual([]);
+    } finally {
+      document.removeEventListener("animationstart", onAnimationStart, true);
     }
   });
 
@@ -1160,15 +1157,27 @@ describe("MessageList arrival", () => {
     const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
     await settle(scroller);
     const slotKeys = () => [...scroller.querySelectorAll("[data-ouro-message-list-slot]")].map((el) => el.getAttribute("data-ouro-message-list-slot"));
+    // The reader's wheel, then the scroll it starts. The list takes a scroll for the reader's only within 150 ms of their input
+    // on the page's clock, which a loaded runner can pass between two statements (ourostack/ouro-ui#6740), and then commits
+    // the band as code's, synchronously. A reader's scroll follows the wheel at once, so the clock is held across both.
+    const readerScroll = (deltaY: number, to: (top: number) => number) => {
+      const at = performance.now();
+      const clock = vi.spyOn(performance, "now").mockReturnValue(at);
+      try {
+        scroller.dispatchEvent(new WheelEvent("wheel", { deltaY, bubbles: true }));
+        flushSync(() => {
+          scroller.scrollTop = to(scroller.scrollTop);
+          scroller.dispatchEvent(new Event("scroll"));
+        });
+      } finally {
+        clock.mockRestore();
+      }
+    };
 
     // At the bottom edge (drawnTo === lastIndex, 150px < 200px safePx below view), a -150px reader scroll past the
     // 60px hysteresis + 66px row height still transitions via lastIndex === keys.length - 1.
     const bottomKeys = slotKeys();
-    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -150, bubbles: true }));
-    flushSync(() => {
-      scroller.scrollTop -= 150;
-      scroller.dispatchEvent(new Event("scroll"));
-    });
+    readerScroll(-150, (top) => top - 150);
     expect(slotKeys()).toEqual(bottomKeys);
     await expect.poll(slotKeys).not.toEqual(bottomKeys);
 
@@ -1181,11 +1190,7 @@ describe("MessageList arrival", () => {
     const beforeKeys = slotKeys();
 
     // Reader wheel scroll with >= 200px mounted buffer transitions setBand asynchronously (not committed synchronously inside flushSync).
-    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -240, bubbles: true }));
-    flushSync(() => {
-      scroller.scrollTop = 2760;
-      scroller.dispatchEvent(new Event("scroll"));
-    });
+    readerScroll(-240, () => 2760);
     expect(slotKeys()).toEqual(beforeKeys);
     await expect.poll(slotKeys).not.toEqual(beforeKeys);
 
@@ -1665,5 +1670,482 @@ describe("MessageList arrival", () => {
     first.focus({ preventScroll: true });
     expect(getComputedStyle(first).zIndex).toBe("1");
     expect(getComputedStyle(second).zIndex).toBe("auto");
+  });
+
+  it("defers pinned single tail-append windowSync and unfocused aria-setsize rewrites past Frame 2 while keeping rapid sends mounted", async () => {
+    const MemoRow = memo(function MemoRow({ id, role = "assistant", variant, continued }: { id: string; role?: "user" | "assistant" | undefined; dateTime?: string | undefined; variant?: "chat" | "post" | undefined; continued?: boolean | undefined }) {
+      return (
+        <Message id={id} role={role} variant={variant} continued={continued} name={role === "user" ? "Ana" : "Ouro"} style={{ height: 100, boxSizing: "border-box" }}>
+          {`Row ${id}`}
+        </Message>
+      );
+    });
+    const host = document.createElement("div");
+    document.body.append(host);
+    hosts.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    let items: { id: string; role?: "user" | "assistant" | undefined; variant?: "chat" | "post" | undefined; continued?: boolean | undefined }[] = Array.from({ length: 100 }, (_, i) => ({ id: `pt-${i}`, variant: i === 99 ? "post" : undefined }));
+    const view = (list: typeof items) => (
+      <MessageList label="Pinned tail" estimatedItemHeight={100} springy={false} style={{ height: 400, width: 360 }}>
+        {list.map((item) => (
+          <MemoRow key={item.id} id={item.id} role={item.role} variant={item.variant} continued={item.continued} dateTime={item.id === "pt-99" ? "2026-06-15T10:00:00Z" : undefined} />
+        ))}
+      </MessageList>
+    );
+    await act(async () => root.render(view(items)));
+    const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+    await expect.poll(() => host.querySelector("#pt-90")).not.toBeNull();
+    await settle(scroller);
+    const earlier = host.querySelector<HTMLElement>("#pt-95")!;
+    expect(earlier.getAttribute("aria-setsize")).toBe("100");
+
+    const heldFrames = holdFrames();
+    try {
+      const isoSpy = vi.spyOn(Date.prototype, "toISOString");
+      const deliverOwnScroll = async (renderNext: () => void) => {
+        const scrolled = new Promise<void>((resolve) => scroller.addEventListener("scroll", () => resolve(), { once: true }));
+        await act(async () => renderNext());
+        await act(async () => {
+          await scrolled;
+        });
+      };
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      try {
+        // First pinned single tail-append renders MessageList once without synchronous/microtask setBand eviction or aria-setsize rewrite on earlier rows, even after followEnd's own scroll event fires.
+        items = [...items, { id: "pt-100", role: "user", variant: "chat" }];
+        await deliverOwnScroll(() => root.render(view(items)));
+        const pt100 = host.querySelector<HTMLElement>("#pt-100")!;
+        expect(pt100).not.toBeNull();
+        expect(pt100.parentElement!.hasAttribute("data-ouro-message-list-after-post")).toBe(true);
+        expect(pt100.getAttribute("aria-posinset")).toBe("101");
+        expect(pt100.getAttribute("aria-setsize")).toBe("101");
+        expect(isoSpy).toHaveBeenCalledTimes(1);
+        expect(earlier.getAttribute("aria-setsize")).toBe("100");
+
+        // Second rapid continued send before Frame 2 fires keeps both newly sent rows mounted (pendingTailKeysRef), marks the previous slot's run edge, and keeps tailSync armed across its own followEnd scroll.
+        items = [...items, { id: "pt-101", role: "user", variant: "chat", continued: true }];
+        await deliverOwnScroll(() => root.render(view(items)));
+        expect(host.querySelector("#pt-100")).not.toBeNull();
+        expect(host.querySelector("#pt-101")).not.toBeNull();
+        expect(pt100.parentElement!.hasAttribute("data-ouro-message-list-run-next")).toBe(true);
+        expect(earlier.getAttribute("aria-setsize")).toBe("100");
+
+        // After Frame 2 presents, runTail flushes aria-setsize synchronously, clears tailSyncRef, and updates the band cleanly.
+        await act(async () => {
+          heldFrames.step(16);
+          heldFrames.step(16);
+        });
+        expect(earlier.getAttribute("aria-setsize")).toBe("102");
+        expect(host.querySelector("#pt-100")).not.toBeNull();
+        expect(host.querySelector("#pt-101")).not.toBeNull();
+      } finally {
+        vi.useRealTimers();
+      }
+      // Confirm runTail cleared tailSyncRef so a subsequent row resize runs windowSync immediately instead of staying suppressed.
+      const content = host.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+      const rectsSpy = vi.spyOn(content, "getClientRects");
+      host.querySelector<HTMLElement>("#pt-101")!.style.height = "150px";
+      await expect.poll(() => rectsSpy.mock.calls.length).toBeGreaterThanOrEqual(1);
+      rectsSpy.mockRestore();
+    } finally {
+      heldFrames.release();
+    }
+  });
+
+  it("fast-paths single user tail-append announcements and keyboard marks without scanning all content slots", async () => {
+    const MemoRow = memo(function MemoRow({ id, role = "assistant" }: { id: string; role?: "user" | "assistant" | undefined }) {
+      return (
+        <Message id={id} role={role} name={role === "user" ? "Ana" : "Ouro"} style={{ height: 100, boxSizing: "border-box" }}>
+          {`Fast ${id}`}
+        </Message>
+      );
+    });
+    const host = document.createElement("div");
+    document.body.append(host);
+    hosts.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    let items: { id: string; role?: "user" | "assistant" }[] = Array.from({ length: 60 }, (_, i) => ({ id: `fp-${i}` }));
+    const view = (list: typeof items) => (
+      <MessageList label="Fast tail" estimatedItemHeight={100} springy={false} style={{ height: 400, width: 360 }}>
+        {list.map((item) => (
+          <MemoRow key={item.id} id={item.id} role={item.role} />
+        ))}
+      </MessageList>
+    );
+    await act(async () => root.render(view(items)));
+    const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+    const content = host.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+    const live = document.querySelector<HTMLElement>("[data-ouro-message-list-live]")!;
+    await expect.poll(() => host.querySelector("#fp-50")).not.toBeNull();
+    await settle(scroller);
+
+    const heldFrames = holdFrames();
+    try {
+      const qsaSpy = vi.spyOn(content, "querySelectorAll");
+      items = [...items, { id: "fp-60", role: "user" }];
+      await act(async () => root.render(view(items)));
+      // Single pinned user tail-append skips full content slot, guard, announcement, and keyboard scans (only keepAnchor reads items).
+      const selectors = qsaSpy.mock.calls.map(([sel]) => String(sel));
+      expect(selectors.filter((sel) => sel.includes("data-ouro-message-list-slot"))).toHaveLength(0);
+      expect(selectors.filter((sel) => sel.includes("focus-guard"))).toHaveLength(0);
+      expect(selectors.length).toBeLessThanOrEqual(2);
+
+      // Formatting the new bubble before the deferred sync is not another arrival.
+      qsaSpy.mockClear();
+      const emphasis = document.createElement("strong");
+      emphasis.textContent = " edited";
+      bubble("fp-60").append(emphasis);
+      await Promise.resolve();
+      expect(qsaSpy).not.toHaveBeenCalledWith(expect.stringContaining("data-ouro-message-list-item"));
+      qsaSpy.mockRestore();
+
+      // Flush Frame 2, then verify an assistant message still announces normally after the user fast path updated lastKeys/lastHeard.
+      await act(async () => {
+        heldFrames.step(16);
+        heldFrames.step(16);
+      });
+    } finally {
+      heldFrames.release();
+    }
+    const spoken: string[] = [];
+    const obs = new MutationObserver(() => {
+      if (live.textContent) spoken.push(live.textContent);
+    });
+    obs.observe(live, { childList: true, subtree: true, characterData: true });
+    try {
+      items = [...items, { id: "fp-61", role: "assistant" }];
+      await act(async () => root.render(view(items)));
+      await expect.poll(() => spoken.join(" ")).toContain("Fast fp-61");
+    } finally {
+      obs.disconnect();
+    }
+  });
+
+  it("flushes deferred tail aria-setsize synchronously on focus and cancels deferred tail sync on reader scroll", async () => {
+    const MemoRow = memo(function MemoRow({ id, role = "assistant" }: { id: string; role?: "user" | "assistant" | undefined }) {
+      return (
+        <Message id={id} role={role} name={role === "user" ? "Ana" : "Ouro"} style={{ height: 100, boxSizing: "border-box" }}>
+          {`Sync ${id}`}
+        </Message>
+      );
+    });
+    const host = document.createElement("div");
+    document.body.append(host);
+    hosts.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    let items: { id: string; role?: "user" | "assistant" }[] = Array.from({ length: 60 }, (_, i) => ({ id: `sc-${i}` }));
+    const view = (list: typeof items) => (
+      <MessageList label="Cancel tail" estimatedItemHeight={100} springy={false} style={{ height: 400, width: 360 }}>
+        {list.map((item) => (
+          <MemoRow key={item.id} id={item.id} role={item.role} />
+        ))}
+      </MessageList>
+    );
+    await act(async () => root.render(view(items)));
+    const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+    const content = host.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+    await expect.poll(() => host.querySelector("#sc-50")).not.toBeNull();
+    await settle(scroller);
+    const earlier = host.querySelector<HTMLElement>("#sc-55")!;
+
+    const heldFrames = holdFrames();
+    try {
+      items = [...items, { id: "sc-60", role: "user" }];
+      await act(async () => root.render(view(items)));
+      expect(earlier.getAttribute("aria-setsize")).toBe("60");
+      // Focusing a row before Frame 2 flushes aria-setsize synchronously, and sending while focused updates aria-setsize without deferring.
+      earlier.focus({ preventScroll: true });
+      expect(earlier.getAttribute("aria-setsize")).toBe("61");
+      items = [...items, { id: "sc-61", role: "user" }];
+      await act(async () => root.render(view(items)));
+      expect(earlier.getAttribute("aria-setsize")).toBe("62");
+      earlier.blur();
+      // Viewport resize during a pending tailSync still runs windowSync(false) before Frame 2 even with the 300ms fallback timer frozen.
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      try {
+        items = [...items, { id: "sc-62", role: "user" }];
+        await act(async () => root.render(view(items)));
+        const clientRectsSpy = vi.spyOn(content, "getClientRects");
+        const resized = new Promise<void>((resolve) => {
+          const probe = new ResizeObserver((entries) => {
+            if (entries.some((entry) => entry.contentRect.height <= 330)) {
+              probe.disconnect();
+              resolve();
+            }
+          });
+          probe.observe(scroller);
+        });
+        host.querySelector<HTMLElement>('[data-ouro="message-list"]')!.style.height = "320px";
+        await resized;
+        expect(clientRectsSpy.mock.calls.length).toBeGreaterThanOrEqual(1);
+        clientRectsSpy.mockRestore();
+      } finally {
+        vi.useRealTimers();
+      }
+      await act(async () => {
+        heldFrames.step(16);
+        heldFrames.step(16);
+      });
+      // Reader scrolling away after Frame 1 cancels pending Frame 2 tailSync cleanly and keeps scroll position.
+      items = [...items, { id: "sc-63", role: "user" }];
+      await act(async () => root.render(view(items)));
+      await act(async () => heldFrames.step(16));
+      const targetTop = Math.max(0, scroller.scrollHeight - scroller.clientHeight - 500);
+      await act(async () => {
+        scroller.scrollTop = targetTop;
+        scroller.dispatchEvent(new Event("scroll"));
+      });
+      await act(async () => {
+        heldFrames.step(16);
+        heldFrames.step(16);
+      });
+      expect(Math.abs(scroller.scrollTop - targetTop)).toBeLessThanOrEqual(2);
+      expect(earlier.getAttribute("aria-setsize")).toBe("63");
+    } finally {
+      heldFrames.release();
+    }
+    // An assistant arrival while scrolled far up (outside the overscan band) mounts JumpRoom (content.lastElementChild),
+    // and a follow-up single arrival skips that trailing non-slot node in lastSlotOf() instead of falling back to markSlots().
+    await act(async () => {
+      scroller.scrollTop = 2500;
+      scroller.dispatchEvent(new Event("scroll"));
+    });
+    await settle(scroller);
+    items = [...items, { id: "sc-64", role: "assistant" }];
+    await act(async () => root.render(view(items)));
+    await expect.poll(() => host.querySelector("[data-ouro-message-list-jump-room]")).not.toBeNull();
+    expect(content.lastElementChild?.hasAttribute("data-ouro-message-list-slot")).toBe(false);
+    const midSlot = host.querySelector<HTMLElement>("#sc-26")!.parentElement!;
+    const slotToggleSpy = vi.spyOn(midSlot, "toggleAttribute");
+    items = [...items, { id: "sc-65", role: "assistant" }];
+    await act(async () => root.render(view(items)));
+    expect(slotToggleSpy).toHaveBeenCalledTimes(0);
+    slotToggleSpy.mockRestore();
+  });
+
+  it("checks the room for older messages once after a prepend and scrolls in the same frame", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    hosts.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    const rows = Array.from({ length: 24 }, (_, i) => (
+      <Message key={`hr-${i}`} id={`hr-${i}`} role="assistant" name="Ouro" style={{ height: 60, boxSizing: "border-box" }}>
+        {`Room ${i}`}
+      </Message>
+    ));
+    const view = (hasOlder: boolean, prepend = false) => (
+      <MessageList label="Older room" hasOlder={hasOlder} springy={false} style={{ height: 300, width: 360 }}>
+        {prepend && (
+          <Message key="older" role="assistant" name="Ouro">
+            Older
+          </Message>
+        )}
+        {rows}
+      </MessageList>
+    );
+    await act(async () => root.render(view(true)));
+    const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+    await settle(scroller);
+    await act(async () => {
+      scroller.scrollTop = 0;
+      scroller.dispatchEvent(new Event("scroll"));
+    });
+    await settle(scroller);
+    const room = host.querySelector<HTMLElement>("[data-ouro-message-list-older-room]")!;
+    expect(room).not.toBeNull();
+
+    const heldFrames = holdFrames();
+    const cancels = vi.spyOn(window, "cancelAnimationFrame");
+    try {
+      const rectSpy = vi.spyOn(room, "getBoundingClientRect");
+      flushSync(() => root.render(view(false, true)));
+      expect(rectSpy).not.toHaveBeenCalled();
+      for (const top of [4, 8, 12, 16]) {
+        scroller.scrollTop = top;
+        scroller.dispatchEvent(new Event("scroll"));
+      }
+      expect(rectSpy).not.toHaveBeenCalled();
+      await act(async () => heldFrames.step(16));
+      expect(rectSpy).toHaveBeenCalledTimes(1);
+      expect(host.querySelector("[data-ouro-message-list-older-room]")).not.toBeNull();
+
+      // A later scroll past the room removes it on the next frame.
+      scroller.scrollTop = 240;
+      scroller.dispatchEvent(new Event("scroll"));
+      await act(async () => heldFrames.step(16));
+      expect(host.querySelector("[data-ouro-message-list-older-room]")).toBeNull();
+
+      // Resuming pagination cancels a queued measurement, even when the same room stays mounted.
+      await act(async () => root.render(view(true)));
+      const nextRoom = host.querySelector<HTMLElement>("[data-ouro-message-list-older-room]")!;
+      const nextRect = vi.spyOn(nextRoom, "getBoundingClientRect");
+      flushSync(() => root.render(view(false, true)));
+      flushSync(() => root.render(view(true, true)));
+      scroller.dispatchEvent(new Event("scroll"));
+      await act(async () => heldFrames.step(16));
+      expect(nextRect).not.toHaveBeenCalled();
+      expect(nextRoom.isConnected).toBe(true);
+
+      // A prepend can leave the room above the view without a scroll event.
+      flushSync(() => root.render(view(true)));
+      flushSync(() => root.render(view(false, true)));
+      expect(nextRect).not.toHaveBeenCalled();
+      await act(async () => heldFrames.step(16));
+      expect(nextRect).toHaveBeenCalledTimes(1);
+      expect(nextRoom.isConnected).toBe(false);
+      // Cancelling an absent handle would cancel frame zero after the browser's counter wraps.
+      expect(cancels.mock.calls.every(([id]) => Number.isFinite(id))).toBe(true);
+
+      // At the bottom no measurement or extra frame is needed.
+      await act(async () => root.render(view(true, true)));
+      await act(async () => {
+        scroller.scrollTop = 0;
+        scroller.dispatchEvent(new Event("scroll"));
+      });
+      await act(async () => root.render(view(false, true)));
+      expect(host.querySelector("[data-ouro-message-list-older-room]")).not.toBeNull();
+      await act(async () => {
+        scroller.scrollTop = scroller.scrollHeight;
+        scroller.dispatchEvent(new Event("scroll"));
+      });
+      expect(host.querySelector("[data-ouro-message-list-older-room]")).toBeNull();
+    } finally {
+      cancels.mockRestore();
+      heldFrames.release();
+    }
+  });
+
+  it("clears a redundant wheel floor after reading the anchor and the window", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    hosts.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    const actions = createRef<MessageListActions>();
+    const view = (n: number) => (
+      <MessageList label="Floor clear" actionsRef={actions} springy={false} style={{ height: 300, width: 360 }}>
+        {Array.from({ length: n }, (_, i) => (
+          <Message key={`fc-${i}`} id={`fc-${i}`} role="assistant" name="Ouro" style={{ height: 60, boxSizing: "border-box" }}>
+            {`Floor ${i}`}
+          </Message>
+        ))}
+      </MessageList>
+    );
+    await act(async () => root.render(view(24)));
+    const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+    const content = host.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+    const floorMark = host.querySelector<HTMLElement>("[data-ouro-message-list-floor]")!;
+    await settle(scroller);
+    await act(async () => {
+      scroller.scrollTop = 200;
+      scroller.dispatchEvent(new Event("scroll"));
+    });
+    await settle(scroller);
+
+    let time = performance.now();
+    const clock = vi.spyOn(performance, "now").mockImplementation(() => time);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const reads = vi.spyOn(scroller, "getBoundingClientRect");
+      const writes = vi.spyOn(floorMark, "setAttribute");
+      const leaveFloor = async () => {
+        scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: 20, bubbles: true }));
+        expect(floorMark.getAttribute("data-ouro-message-list-floor")).toBe("held");
+        // Advance past the wheel burst and its native frame, without running the rest timer.
+        time += 1000;
+        await frames(1);
+        reads.mockClear();
+        writes.mockClear();
+      };
+      // Check equality before appending: an arrival can still add space for Jump to latest on the next frame.
+      await leaveFloor();
+      expect(parseFloat(floorMark.style.top) + 1).toBe(content.offsetHeight);
+      actions.current!.holdPlace();
+      expect(floorMark.getAttribute("data-ouro-message-list-floor")).toBe("");
+      expect(reads).toHaveBeenCalled();
+      expect(writes.mock.invocationCallOrder[0]).toBeGreaterThan(reads.mock.invocationCallOrder.at(-1)!);
+
+      // A shrink changes the scroll range, so the floor must go before the anchor is measured.
+      await leaveFloor();
+      const row = host.querySelector<HTMLElement>("#fc-4")!;
+      row.style.display = "none";
+      expect(parseFloat(floorMark.style.top) + 1).toBeGreaterThan(content.offsetHeight);
+      actions.current!.holdPlace();
+      expect(floorMark.getAttribute("data-ouro-message-list-floor")).toBe("");
+      expect(writes.mock.invocationCallOrder[0]).toBeLessThan(reads.mock.invocationCallOrder[0]!);
+      row.style.display = "";
+
+      await leaveFloor();
+      flushSync(() => root.render(view(25)));
+      expect(floorMark.getAttribute("data-ouro-message-list-floor")).toBe("");
+      expect(writes.mock.invocationCallOrder[0]).toBeGreaterThan(reads.mock.invocationCallOrder.at(-1)!);
+    } finally {
+      vi.useRealTimers();
+      clock.mockRestore();
+    }
+  });
+
+  it("reuses cached announcement text on pure older-page prepends into a windowed list while still announcing later arrivals", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    hosts.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    const makeList = (from: number, to: number) => (
+      <MessageList label="Prepend fast" estimatedItemHeight={100} springy={false} style={{ height: 400, width: 360 }}>
+        {Array.from({ length: to - from }, (_, i) => {
+          const id = from + i;
+          return (
+            <Message key={`pp-${id}`} id={`pp-${id}`} role={id === 60 ? "user" : "assistant"} name={id === 60 ? "Ana" : "Ouro"} style={{ height: 100, boxSizing: "border-box" }}>
+              {`Prepend ${id}`}
+            </Message>
+          );
+        })}
+      </MessageList>
+    );
+    await act(async () => root.render(makeList(0, 60)));
+    const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+    const live = document.querySelector<HTMLElement>("[data-ouro-message-list-live]")!;
+    await expect.poll(() => host.querySelector("#pp-50")).not.toBeNull();
+    await settle(scroller);
+    // At the start, the newly prepended rows enter the overscan; the newest row stays mounted.
+    await act(async () => {
+      scroller.scrollTop = 0;
+      scroller.dispatchEvent(new Event("scroll"));
+    });
+    await settle(scroller);
+
+    const tailReads = vi.spyOn(bubble("pp-59"), "textContent", "get");
+    const spoken: string[] = [];
+    const obs = new MutationObserver(() => {
+      if (live.textContent) spoken.push(live.textContent);
+    });
+    obs.observe(live, { childList: true, subtree: true, characterData: true });
+    try {
+      await act(async () => root.render(makeList(-20, 60)));
+      await settle(scroller);
+      expect(host.querySelector("#pp--1")).not.toBeNull();
+      expect(tailReads).not.toHaveBeenCalled();
+      expect(spoken).toHaveLength(0);
+
+      // The history keys must already be known: sending at the end need not scan earlier replies for streaming.
+      await act(async () => {
+        scroller.scrollTop = scroller.scrollHeight;
+        scroller.dispatchEvent(new Event("scroll"));
+      });
+      await settle(scroller);
+      const previous = vi.spyOn(host.querySelector<HTMLElement>("#pp-59")!, "getAttribute");
+      flushSync(() => root.render(makeList(-20, 61)));
+      await Promise.resolve();
+      expect(previous).not.toHaveBeenCalledWith("aria-busy");
+      await act(async () => root.render(makeList(-20, 62)));
+      await expect.poll(() => spoken).toEqual([expect.stringContaining("Prepend 61")]);
+    } finally {
+      obs.disconnect();
+    }
   });
 });

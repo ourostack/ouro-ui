@@ -19,6 +19,12 @@ export interface IndicatorFrameSample {
   opacity: number;
   /** Whether the indicator is connected and visibly rendered (`display !== "none"`, `visibility !== "hidden"`). */
   visible: boolean;
+  /** Whether the indicator still had a running animation when this frame was taken; set once the input has landed. */
+  running?: boolean | undefined;
+  /** The box seen on the first frame past the observation limit with no box motion left; the settle verdict judges this one. */
+  cutoffBox?: Box | null | undefined;
+  /** How far the box moved from `cutoffBox` on later frames: movement with no animation evidence behind it. */
+  lateMovePx?: number | undefined;
 }
 
 /** Complete transition observation of a sliding indicator moving from `fromItemBox` to `toItemBox`. */
@@ -349,24 +355,29 @@ export function judgeSlidingIndicator(
       Math.abs(last.box.width - prev.box.width),
       Math.abs(last.box.height - prev.box.height),
     );
+    const settledBox = last.cutoffBox ?? last.box;
     const maxAlong = Math.max(...projections.map((p) => p.along));
     const overshootPx = maxAlong - travelPx;
     const maxOvershootPx = Math.max(6, travelPx * options.maxOvershootShare);
 
-    const settleErrX = Math.abs(last.box.x - expectedEnd.x);
-    const settleErrY = Math.abs(last.box.y - expectedEnd.y);
-    const settleErrW = Math.abs(last.box.width - expectedEnd.width);
-    const settleErrH = Math.abs(last.box.height - expectedEnd.height);
+    const settleErrX = Math.abs(settledBox.x - expectedEnd.x);
+    const settleErrY = Math.abs(settledBox.y - expectedEnd.y);
+    const settleErrW = Math.abs(settledBox.width - expectedEnd.width);
+    const settleErrH = Math.abs(settledBox.height - expectedEnd.height);
     const maxSettleErr = Math.max(settleErrX, settleErrY, settleErrW, settleErrH);
 
-    if (tailMove > 0.5) {
+    // A frame that arrives late or twice can repeat the previous box, so the last two frames alone cannot say the motion ended.
+    const stillRunning = last.running === true;
+    const lateMove = last.lateMovePx ?? 0;
+    if (tailMove > 0.5 || stillRunning || lateMove > 0.25) {
       findings.push({
         measure: "slidingIndicatorJumps",
         target: obs.id,
         phase: "settle",
         kind: "unsettled",
         measurements: {
-          tailMovePx: round2(tailMove),
+          tailMovePx: round2(Math.max(tailMove, lateMove)),
+          animationRunningAtEnd: stillRunning ? 1 : 0,
           maxSettleErrorPx: round2(maxSettleErr),
           lastFrame: last.frame,
           lastAtMs: round2(last.atMs),
@@ -385,9 +396,9 @@ export function judgeSlidingIndicator(
           errHeightPx: round2(settleErrH),
           maxSettleErrorPx: round2(maxSettleErr),
           expectedX: round2(expectedEnd.x),
-          actualX: round2(last.box.x),
+          actualX: round2(settledBox.x),
           expectedWidth: round2(expectedEnd.width),
-          actualWidth: round2(last.box.width),
+          actualWidth: round2(settledBox.width),
         },
       });
     } else if (overshootPx > maxOvershootPx) {
@@ -455,6 +466,7 @@ export async function probeSlidingIndicatorOnPage(
   spec: SlidingIndicatorProbeSpec,
 ): Promise<SlidingIndicatorObservation> {
   const maxSampleMs = spec.maxSampleMs ?? 700;
+  const recorderKey = `__ouroSlidingRecorder${Math.random().toString(36).slice(2)}`;
 
   const baseline = await page.evaluate(
     ({ fromSel, toSel, indSel }) => {
@@ -491,15 +503,49 @@ export async function probeSlidingIndicatorOnPage(
 
   // Start the rAF recorder BEFORE clicking so frame 1 after the click is never missed on fast transitions.
   const samplingPromise = page.evaluate(
-    ({ indSel, maxMs }) =>
+    ({ indSel, toSel, maxMs, key }) =>
       new Promise<IndicatorFrameSample[]>((resolve) => {
         const frames: IndicatorFrameSample[] = [];
         const start = globalThis.performance.now();
         let frame = 0;
         let movedOnce = false;
         let stillCount = 0;
+        let pastLimit = 0;
+        let cutoffBox: { x: number; y: number; width: number; height: number } | null = null;
+        // Frames sampled after the limit, so the last two judge the tail.
+        const confirmingFrames = 3;
         let prevBox: Box | null = null;
+        // The window is counted from the input, not from when recording began: a slow click must not eat it.
+        let inputAt: number | null = null;
+        // Only the target's own input starts the window, and motion seen before it is not the slide's.
+        const onInput = (event: Event) => {
+          if (inputAt !== null) return;
+          const target = event.target;
+          if (!(target instanceof globalThis.Element) || !target.closest(toSel)) return;
+          inputAt = globalThis.performance.now() - start;
+          movedOnce = false;
+          stillCount = 0;
+          prevBox = null;
+        };
+        globalThis.document.addEventListener("pointerdown", onInput, true);
+        globalThis.document.addEventListener("click", onInput, true);
+        let done = false;
+        const finish = () => {
+          done = true;
+          globalThis.document.removeEventListener("pointerdown", onInput, true);
+          globalThis.document.removeEventListener("click", onInput, true);
+          delete (globalThis as Record<string, unknown>)[key];
+          resolve(frames);
+        };
+        (globalThis as Record<string, unknown>)[key] = {
+          sawInput: () => inputAt !== null,
+          abort: () => {
+            frames.length = 0;
+            finish();
+          },
+        };
         const step = () => {
+          if (done) return;
           const now = globalThis.performance.now() - start;
           const el = globalThis.document.querySelector(indSel);
           let box: Box | null = null;
@@ -521,7 +567,14 @@ export async function probeSlidingIndicatorOnPage(
             visible = !hidden && opacity > 0;
             box = { x: r.x, y: r.y, width: r.width, height: r.height };
           }
-          frames.push({ frame: frame++, atMs: now, box, opacity, visible });
+          const frameSample: IndicatorFrameSample = { frame: frame++, atMs: now, box, opacity, visible };
+          if (inputAt === null && frames.length > 1) frames.pop();
+          frames.push(frameSample);
+          if (inputAt === null) {
+            prevBox = box;
+            globalThis.requestAnimationFrame(step);
+            return;
+          }
           if (prevBox && box) {
             const delta = Math.max(
               Math.abs(box.x - prevBox.x),
@@ -541,19 +594,77 @@ export async function probeSlidingIndicatorOnPage(
             el && typeof el.getAnimations === "function"
               ? el.getAnimations().some((anim) => anim.playState === "running")
               : false;
-          if ((movedOnce && !running && stillCount >= 3 && now >= 80) || now >= maxMs) {
-            resolve(frames);
+          // Only motion that can move or resize the box counts as the slide still running; a colour or opacity animation may outlast it.
+          const boxMotionRunning =
+            el && typeof el.getAnimations === "function"
+              ? el.getAnimations().some((anim) => {
+                  if (anim.playState !== "running") return false;
+                  const names: string[] = [];
+                  const transitionProperty = (anim as { transitionProperty?: unknown }).transitionProperty;
+                  if (typeof transitionProperty === "string") names.push(transitionProperty);
+                  const effect = anim.effect as { getKeyframes?: () => object[] } | null;
+                  const keyframes = effect && typeof effect.getKeyframes === "function" ? effect.getKeyframes() : [];
+                  for (const keyframe of keyframes) for (const key of Object.keys(keyframe)) names.push(key);
+                  return names.some((name) =>
+                    /^(transform|translate|scale|rotate|offset[-A-Z].*|inset.*|left|right|top|bottom|width|height|min-?width|max-?width|margin.*|padding.*|border.*width|borderWidth.*)$/i.test(name),
+                  );
+                })
+              : false;
+          frameSample.running = boxMotionRunning;
+          // Motion still running at the limit is the verdict as it stands; only an arrival with no motion left to see is ambiguous.
+          if (now - inputAt >= maxMs) {
+            if (boxMotionRunning) {
+              finish();
+              return;
+            }
+            pastLimit += 1;
+            if (pastLimit === 1) cutoffBox = box ? { x: box.x, y: box.y, width: box.width, height: box.height } : null;
+            // Moving again after the deadline is the slide still going, however near the target it is.
+            if (pastLimit > 1 && cutoffBox && box) {
+              const moved = Math.max(
+                Math.abs(box.x - cutoffBox.x),
+                Math.abs(box.y - cutoffBox.y),
+                Math.abs(box.width - cutoffBox.width),
+                Math.abs(box.height - cutoffBox.height),
+              );
+              frameSample.cutoffBox = cutoffBox;
+              if (moved > 0.25) {
+                frameSample.lateMovePx = moved;
+                finish();
+                return;
+              }
+            }
+            if (cutoffBox) frameSample.cutoffBox = cutoffBox;
+          }
+          // A frame that arrives only after the limit (a stalled thread) shows where the slide ended, not that it stopped: take a
+          // few more frames, so the last two can tell the motion ending from the observation ending.
+          if ((movedOnce && !running && stillCount >= 3 && now - inputAt >= 80) || pastLimit > confirmingFrames) {
+            finish();
             return;
           }
           globalThis.requestAnimationFrame(step);
         };
         globalThis.requestAnimationFrame(step);
       }),
-    { indSel: spec.indicatorSelector, maxMs: maxSampleMs },
+    { indSel: spec.indicatorSelector, toSel: spec.toItemSelector, maxMs: maxSampleMs, key: recorderKey },
   );
 
-  await page.click(spec.toItemSelector);
-  const frames = await samplingPromise;
+  samplingPromise.catch(() => undefined);
+  const stopRecorder = (): Promise<unknown> =>
+    page
+      .evaluate((key) => (globalThis as unknown as Record<string, { abort(): void } | undefined>)[key]?.abort(), recorderKey)
+      .catch(() => undefined);
+  try {
+    await page.click(spec.toItemSelector);
+  } catch (error) {
+    await stopRecorder();
+    throw error;
+  }
+  const sawInput = await page
+    .evaluate((key) => (globalThis as unknown as Record<string, { sawInput(): boolean } | undefined>)[key]?.sawInput() ?? true, recorderKey)
+    .catch(() => false);
+  if (!sawInput) await stopRecorder();
+  const frames = sawInput ? await samplingPromise : await samplingPromise.then(() => []);
 
   return {
     id: spec.id,

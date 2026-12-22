@@ -1,8 +1,6 @@
 name: Stale pages
-# The pages that fall behind without anyone touching them (scripts/stale-pages.mjs): main's docs, whose install
-# commands name one release, and /adoption/, which shows the hourly ledger. Each has a job that keeps it current
-# (docs-pin.yml, adoption-ledger.yml); hourly, this checks that the job did. A stale page on main opens, or
-# comments on (at most daily), one "Pages are stale" issue. Apple's pages have their own check (apple-release.yml).
+# Check main's docs and the hourly ledger on adoption-data, not what Pages deployed.
+# Report a stale source in one "Pages are stale" issue, at most daily. Apple has its own check (apple-release.yml).
 on:
   schedule:
     - cron: "41 * * * *"
@@ -32,10 +30,10 @@ jobs:
             scripts/stale-pages.mjs
             scripts/scheduled-failure.sh
           sparse-checkout-cone-mode: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-      - name: Main's docs and /adoption/ are current
+      - name: Check main's docs and the ledger on adoption-data
         # The script exits 1 when a page is stale (stale=true) and 2 when GitHub cannot be read. A stale page is
         # reported by the issue below, so only a check that could not run fails this job.
         id: check
@@ -65,4 +63,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           QUIET_HOURS: 24
-        run: scripts/scheduled-failure.sh "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" "Pages are stale" "Main's docs name a release more than a day old, or /adoption/'s ledger is more than three hours old; the run names which"
+        run: scripts/scheduled-failure.sh "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" "Pages are stale" "Main's docs name a release more than a day old, or the ledger on adoption-data is more than three hours old; the run names which"

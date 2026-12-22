@@ -3,7 +3,7 @@ import { benchmark } from "virtual:site-home-facts";
 import { Link } from "@/registry/ouro/components/ouro/link/link";
 import { BENCHMARK, EVIDENCE, FLYWHEEL } from "./story-copy";
 import { href } from "../paths";
-import { Container } from "./layout";
+import { Container } from "../components/container";
 
 /*
  * The home page's story after the porthole (launch copy deck, section 3.2): how the kit gets better, the benchmark and the evidence strip. Open sections under a hairline each, no cards. Every number comes

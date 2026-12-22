@@ -100,7 +100,7 @@ test("--gate fails the motion sweep only on findings for the measures it names, 
     assert.equal(passed.gated, 0);
     assert.ok(passed.totals.motionProperties.findings > 0, "a finding the gate leaves alone");
     assert.match(clean.output, /Ouro Feel motion gate \(motionSettleJumps\): pass/);
-    assert.match(clean.output, /\| motionSettleJumps \| [1-9]\d* \| 0 \| 0 \|/, "observed, unmeasured and findings, each counted");
+    assert.match(clean.output, /\| motionSettleJumps \| [1-9]\d* \| 0 \| \d+ \| 0 \| 0 \|/, "observed, unmeasured, not applicable, findings and stories not proven, each counted");
     const failing = await sweep(["--story", "feel-fixture/SettleJump", "--gate", "motionSettleJumps"]);
     assert.equal(failing.status, 1, failing.output);
     assert.equal(read().pass, false);
@@ -108,13 +108,17 @@ test("--gate fails the motion sweep only on findings for the measures it names, 
     assert.match(failing.output, /Ouro Feel motion gate \(motionSettleJumps\): fail/);
     assert.match(failing.output, /feel-fixture\/SettleJump normal gesture.*motionSettleJumps = [1-9]/);
     // A gated measure the probe could not see fails the gate, though it found nothing: unmeasured is never a pass.
-    const blind = await sweep(["--story", "feel-fixture/CustomProperty", "--gate", "motionProperties"]);
+    const blind = await sweep(["--story", "feel-fixture/CustomProperty", "--gate", "motionProperties", "--gate", "motionKeyboard"]);
     assert.equal(blind.status, 1, blind.output);
     assert.equal(read().pass, false);
     assert.equal(read().totals.motionProperties.findings, 0, blind.output);
-    assert.match(blind.output, /Ouro Feel motion gate \(motionProperties\): fail/);
+    assert.match(blind.output, /Ouro Feel motion gate \(motionProperties, motionKeyboard\): fail/);
     assert.match(blind.output, /feel-fixture\/CustomProperty normal exercise.*: motionProperties unmeasured: animated custom properties \(--feel-tint\)/);
-    assert.match(blind.output, /\| motionProperties \| \d+ \| [1-9]\d* \| 0 \|/);
+    // Unmeasured is its own count, apart from attempts no measure judges: motionKeyboard leaves out the frequent hovers.
+    assert.match(blind.output, /\| motionProperties \| \d+ \| [1-9]\d* \| 0 \| 0 \| [1-9]\d* \|/);
+    const keyboard = read().totals.motionKeyboard;
+    assert.ok(keyboard.notApplicable > 0 && keyboard.unmeasured === 0, JSON.stringify(keyboard));
+    assert.match(blind.output, new RegExp(`\\| motionKeyboard \\| ${keyboard.observed} \\| 0 \\| ${keyboard.notApplicable} \\| ${keyboard.findings} \\| \\d+ \\|`));
     // A name that is no motion measure fails the gate: it can never be held to 0.
     const unknown = await sweep(["--story", "feel-fixture/Static", "--gate", "motionSettleJump"]);
     assert.equal(unknown.status, 1, unknown.output);
@@ -125,6 +129,37 @@ test("--gate fails the motion sweep only on findings for the measures it names, 
     assert.deepEqual(read().unproven.map(({ component, stories, unproven }) => [component, stories, unproven]), [["feel-timeout-fixture", 1, 1]]);
     assert.match(stalled.output, /- chromium feel-timeout-fixture: none of its 1 stories is proven/);
     assert.match(stalled.output, /\| chromium \| feel-timeout-fixture \| 1 \| 1 \|/);
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+  }
+});
+
+test("the joint gate proves a component only in each motion preference one of its stories measured, and names a story's unmeasured pass", { timeout: 300_000 }, async () => {
+  const out = scratchDir("feel-motion-proof-");
+  try {
+    const gate = (stories) => runMotion([...stories.flatMap((story) => ["--story", `feel-timeout-fixture/${story}`]), "--story-timeout", "8", "--gate", "motionSettleJumps", "--gate", "motionReduced"], out);
+    const rows = () => JSON.parse(readFileSync(`${out}/motion-report.json`, "utf8")).unproven;
+    // Its only story measured normal motion, and its reduced pass timed out: nothing proves the component with reduced motion.
+    const sole = await gate(["StalledReduced"]);
+    assert.equal(sole.status, 1, sole.output);
+    assert.match(sole.output, /- chromium feel-timeout-fixture: none of its 1 stories is proven with reduced motion, so the gate proves nothing for it there\./);
+    assert.match(sole.output, /- chromium feel-timeout-fixture\/StalledReduced: not proven with reduced motion, its pass there unmeasured\./);
+    assert.deepEqual(rows(), [{ engine: "chromium", component: "feel-timeout-fixture", stories: 1, unproven: 0, partial: [{ story: "feel-timeout-fixture/StalledReduced", missing: ["reduced"] }], missing: ["reduced"] }]);
+    // Two stories that each measured the preference the other missed: each preference is measured, and each story is named.
+    const opposite = await gate(["StalledReduced", "StalledNormal"]);
+    assert.equal(opposite.status, 0, opposite.output);
+    assert.match(opposite.output, /- chromium feel-timeout-fixture\/StalledReduced: not proven with reduced motion/);
+    assert.match(opposite.output, /- chromium feel-timeout-fixture\/StalledNormal: not proven with normal motion/);
+    assert.deepEqual(rows()[0].missing, []);
+    // A sibling measured in both preferences proves the component; the partial story is still named.
+    const sibling = await gate(["StalledReduced", "Calm"]);
+    assert.equal(sibling.status, 0, sibling.output);
+    assert.match(sibling.output, /- chromium feel-timeout-fixture\/StalledReduced: not proven with reduced motion/);
+    // A story with no measured pass is unproven as before.
+    const none = await gate(["StalledFrame"]);
+    assert.equal(none.status, 1, none.output);
+    assert.match(none.output, /- chromium feel-timeout-fixture: none of its 1 stories is proven, so the gate proves nothing for it\./);
+    assert.deepEqual(rows().map(({ stories, unproven, partial }) => [stories, unproven, partial.length]), [[1, 1, 0]]);
   } finally {
     rmSync(out, { recursive: true, force: true });
   }
