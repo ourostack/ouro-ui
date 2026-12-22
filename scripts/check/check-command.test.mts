@@ -422,6 +422,19 @@ module.exports = {
     assert.doesNotMatch(summary({ targets: [], sizes: two, themes: ["light"], pages: [], findings: [], fixed: [], candidates: [], shots: [], allowances: [] }), /Every finding/);
   });
 
+  test("the summary lists what the config lets pass, with each reason, what it covered here and where to start over", () => {
+    const f = { site: "s", page: "/a.html", width: 390, height: 844, theme: "light", rule: "off-theme", element: "p", detail: "red", gated: false };
+    const base = { targets: [], sizes: [[390, 844]] as [number, number][], themes: ["light"], pages: [{ site: "s", page: "/a.html", name: "a" }], findings: [f], fixed: [], candidates: [], shots: [], allowances: [] };
+    const waivers = [{ pages: "**", rule: "off-theme", reason: "its own | palette" }, { pages: "/b.html", rule: "*", reason: "old" }];
+    const text = summary({ ...base, waivers });
+    assert.match(text, /^#### Waived, still to fix$/m);
+    assert.match(text, /^\| `\*\*` \| off the theme \| 1 \| its own \\\| palette \|$/m);
+    assert.match(text, /^\| `\/b\.html` \| \* \| nothing \| old \|$/m);
+    assert.match(text, /^"Not built on Ouro HX" is the thing to fix, .*#start-a-new-app$/m);
+    assert.doesNotMatch(summary({ ...base, waivers: waivers.slice(1) }), /Not built on Ouro HX/);
+    assert.doesNotMatch(summary(base), /still to fix/);
+  });
+
   test("the summary names the floor and ends with what needs a person, drawn from what the page holds", () => {
     const page = { site: "s", page: "/a.html", name: "a" };
     const base = { targets: [], sizes: [[390, 844]] as [number, number][], themes: ["light"], findings: [], fixed: [], candidates: [], shots: [], allowances: [] };

@@ -1,6 +1,6 @@
 /*
- * Ouro HX's states as classes for plain markup, for a page without Tailwind: the focus ring
- * (.ouro-focus-ring, -inset, -within), a linked row (.ouro-row), a disclosure (.ouro-disclosure),
+ * Ouro HX's states as classes for plain markup, for a page without Tailwind: the page's column
+ * and margins (.ouro-page), the focus ring (.ouro-focus-ring, -inset, -within), a linked row (.ouro-row), a disclosure (.ouro-disclosure),
  * a skip link and its target (.ouro-skip-link, .ouro-focus-target), what shows on hover or focus
  * (.ouro-reveal, .ouro-reveal-host), current links (.ouro-nav-link), toggles (.ouro-toggle),
  * segmented choices (.ouro-segmented, .ouro-segment) and options (.ouro-option). Load it after
@@ -22,6 +22,41 @@
 @media (prefers-color-scheme: dark) {
   :root:where(:not(.light, .dark)) {
     --ouro-segment-selected: color-mix(in oklab, var(--foreground) 16%, var(--muted));
+  }
+}
+
+.ouro-page {
+  --ouro-page-column-step: 72rem;
+  --ouro-page-gutter-step: 1.25rem;
+  --ouro-page-inset: max(var(--ouro-page-gutter, var(--ouro-page-gutter-step)), env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
+  box-sizing: border-box;
+  width: 100%;
+  max-width: calc(var(--ouro-page-column, var(--ouro-page-column-step)) + 2 * var(--ouro-page-inset));
+  margin-inline: auto;
+  padding-inline: var(--ouro-page-inset) !important;
+}
+
+@media (min-width: 640px) {
+  .ouro-page {
+    --ouro-page-gutter-step: 1.5rem;
+  }
+}
+
+@media (min-width: 768px) {
+  .ouro-page {
+    --ouro-page-gutter-step: 3rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  .ouro-page {
+    --ouro-page-gutter-step: 4rem;
+  }
+}
+
+@media (min-width: 2000px) {
+  .ouro-page {
+    --ouro-page-column-step: 84rem;
   }
 }
 

@@ -4,7 +4,8 @@
  * component draws it: the focus ring (ouro-focus-ring, -inset, -within), a linked row (ouro-row),
  * a disclosure (ouro-disclosure), a skip link and its target (ouro-skip-link, ouro-focus-target),
  * what shows on hover or focus (ouro-reveal), current links (ouro-nav-link), toggles (ouro-toggle),
- * segmented choices (ouro-segmented, ouro-segment) and options (ouro-option).
+ * segmented choices (ouro-segmented, ouro-segment) and options (ouro-option). ouro-page is the
+ * page's column and its gutter, as PageShell draws them.
  *
  * Add it once, after ouro-base, only if your app has such markup: an app built from Ouro UI's
  * components needs none of it.
@@ -18,6 +19,37 @@
 }
 
 @layer base {
+  /* A page's column, as PageShell draws it: centred, with a gutter that grows with the screen and clears a phone's notch. The gutter is !important, so padding a page sets on the same element (a shorthand such as "padding: 3rem 0") can't take it away; a theme sets --ouro-page-gutter and --ouro-page-column to change them. */
+  .ouro-page {
+    --ouro-page-column-step: 72rem;
+    --ouro-page-gutter-step: 1.25rem;
+    --ouro-page-inset: max(var(--ouro-page-gutter, var(--ouro-page-gutter-step)), env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
+    box-sizing: border-box;
+    width: 100%;
+    max-width: calc(var(--ouro-page-column, var(--ouro-page-column-step)) + 2 * var(--ouro-page-inset));
+    margin-inline: auto;
+    padding-inline: var(--ouro-page-inset) !important;
+  }
+  @media (min-width: 640px) {
+    .ouro-page {
+      --ouro-page-gutter-step: 1.5rem;
+    }
+  }
+  @media (min-width: 768px) {
+    .ouro-page {
+      --ouro-page-gutter-step: 3rem;
+    }
+  }
+  @media (min-width: 1024px) {
+    .ouro-page {
+      --ouro-page-gutter-step: 4rem;
+    }
+  }
+  @media (min-width: 2000px) {
+    .ouro-page {
+      --ouro-page-column-step: 84rem;
+    }
+  }
   /* Ouro's focus ring for markup that is not an Ouro component: the ring colour, a 2px solid outline on keyboard focus, 2px outside the box (inside it with -inset, for a row or a cell that a scroller would clip). */
   .ouro-focus-ring {
     outline-color: var(--ring);

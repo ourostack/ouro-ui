@@ -3,7 +3,7 @@ import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Hero } from "@/registry/ouro/components/ouro/hero/hero";
 import { claim } from "@/registry/ouro/lib/ouro/claims";
 import { href } from "../paths";
-import { Container } from "../voyage/layout";
+import { Container } from "../components/container";
 import kit from "./kit.json";
 import { LayersBand } from "./layers";
 import { Loop } from "./loop";

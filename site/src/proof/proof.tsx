@@ -4,7 +4,7 @@ import { Table } from "@/registry/ouro/components/ouro/table/table";
 import ledgerSnapshot from "../adoption/ledger.json";
 import { LIVE_URL as LEDGER_URL } from "../adoption/live";
 import { href } from "../paths";
-import { Container } from "../voyage/layout";
+import { Container } from "../components/container";
 import { BENCHMARK, countWord, figure, way, type WayResult } from "./benchmark";
 import { ADOPTION_COPY, BENCHMARK_COPY, BORROWED_COPY, COMPANY_COPY, ERRAND_COPY, fill, HERO, REVIEWS_COPY } from "./copy";
 import { Errand } from "./errand";
