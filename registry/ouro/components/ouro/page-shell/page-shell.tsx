@@ -52,6 +52,7 @@ export function PageShell(props: PageShellProps): JSX.Element {
   );
   return (
     <div
+      data-slot="page-shell"
       {...rest}
       ref={ref}
       data-ouro="page-shell"
@@ -92,6 +93,7 @@ export function PageSection(props: PageSectionProps): JSX.Element {
   );
   return (
     <section
+      data-slot="page-section"
       {...rest}
       ref={ref}
       data-ouro="page-section"

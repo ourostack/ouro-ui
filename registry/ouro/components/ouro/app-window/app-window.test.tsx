@@ -22,7 +22,7 @@ async function render(node: ReactNode) {
       return host.querySelector<HTMLElement>('[data-ouro="app-window"]')!;
     },
     part(name: string) {
-      return host.querySelector<HTMLElement>(`[data-ouro="app-window"] [data-slot="${name}"]`);
+      return host.querySelector<HTMLElement>(`[data-ouro="app-window"] [data-slot="app-window-${name}"]`);
     },
   };
 }
@@ -58,7 +58,7 @@ const full = (
 describe("AppWindow", () => {
   it("keeps its fixed sizes at a compact --spacing", async () => {
     const { frame } = await render(<AppWindow title="Recipes">Body</AppWindow>);
-    const bar = () => getComputedStyle(frame.querySelector<HTMLElement>('[data-slot="bar"]')!);
+    const bar = () => getComputedStyle(frame.querySelector<HTMLElement>('[data-slot="app-window-bar"]')!);
     expect(bar().minHeight).toBe("44px");
     frame.style.setProperty("--spacing", "0.2rem");
     expect(bar().minHeight).toBe("44px");
@@ -137,7 +137,7 @@ describe("AppWindow", () => {
         </AppWindow>
       </div>,
     );
-    const [last, middle] = [...host.querySelectorAll<HTMLElement>('[data-slot="body"]')].map((body) => getComputedStyle(body));
+    const [last, middle] = [...host.querySelectorAll<HTMLElement>('[data-slot="app-window-body"]')].map((body) => getComputedStyle(body));
     const outer = Number.parseFloat(getComputedStyle(host.querySelector('[data-ouro="app-window"]')!).borderTopLeftRadius);
     expect(last!.overflow).toBe("clip");
     expect(Number.parseFloat(last!.borderBottomLeftRadius)).toBeCloseTo(outer - 1, 1);
@@ -204,9 +204,9 @@ describe("AppWindow", () => {
         </AppWindow>
       </>,
     );
-    expect(host.querySelectorAll('[data-slot="built-with"]')).toHaveLength(0);
+    expect(host.querySelectorAll('[data-slot="app-window-built-with"]')).toHaveLength(0);
     expect(host.querySelectorAll("ul")).toHaveLength(0);
-    expect(host.querySelectorAll('[data-slot="actions"]')).toHaveLength(0);
+    expect(host.querySelectorAll('[data-slot="app-window-actions"]')).toHaveLength(0);
   });
 
   it("pads the content by default, and runs it edge to edge with inset false", async () => {
@@ -220,7 +220,7 @@ describe("AppWindow", () => {
         </AppWindow>
       </div>,
     );
-    const [padded, edge] = [...host.querySelectorAll<HTMLElement>('[data-slot="body"]')];
+    const [padded, edge] = [...host.querySelectorAll<HTMLElement>('[data-slot="app-window-body"]')];
     expect(padded!.querySelector('[data-test-content="padded"]')!.textContent).toBe("Warm the pot.");
     expect(getComputedStyle(padded!).paddingInlineStart).toBe("16px");
     expect(getComputedStyle(padded!).paddingInlineEnd).toBe("16px");
