@@ -1,12 +1,15 @@
 "use client";
 
-import { useId, type HTMLAttributes, type JSX, type MouseEvent, type ReactNode, type Ref, type SVGProps } from "react";
+import { glideTiming, moveFrames, widthFrames } from "@/registry/ouro/lib/ouro/glide-timing";
+import { useId, useLayoutEffect, useRef, type HTMLAttributes, type JSX, type MouseEvent, type ReactNode, type Ref, type RefObject, type SVGProps } from "react";
 import { Badge } from "@/registry/ouro/components/ouro/badge/badge";
 import { Emoji, type EmojiCatalogue } from "@/registry/ouro/components/ouro/emoji/emoji";
 import { catalogueIndex } from "@/registry/ouro/components/ouro/emoji/emoji-styles";
 import { Tooltip } from "@/registry/ouro/components/ouro/tooltip/tooltip";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
+import { useMergedRef } from "@/registry/ouro/lib/ouro/refs";
+import { useReducedMotion } from "@/registry/ouro/lib/ouro/use-reduced-motion";
 import { useOptimisticAction } from "@/registry/ouro/lib/ouro/use-optimistic-action";
 import { useDevWarnings, type DevWarning } from "@/registry/ouro/lib/ouro/use-dev-messages";
 
@@ -206,9 +209,14 @@ export function ReactionBar(props: ReactionBarProps): JSX.Element | null {
     onReactionClick,
     items,
     onAddReaction,
+    ref,
     ...rest
   } = props;
   const id = useId();
+  const bar = useRef<HTMLDivElement | null>(null);
+  const mergedRef = useMergedRef(ref, bar);
+  const reduced = useReducedMotion();
+  useGlide(bar, reduced);
   const given: readonly (Reaction | CatalogueReaction)[] = reactions ?? [];
   const base = (catalogue ? given.map((reaction) => fromCatalogue(reaction, catalogue)) : given) as readonly Reaction[];
   const settled = useOptimisticAction<readonly Reaction[]>(base, { describe: describeError });
@@ -249,6 +257,12 @@ export function ReactionBar(props: ReactionBarProps): JSX.Element | null {
   const reasonId = `${id}-reason`;
   const reasoned = disabledReason ? disabledReason : undefined;
   const offered = onReact ? quickOptions.filter((option) => !shown.some((reaction) => reaction.key === option.key)) : [];
+  // A quick reaction keeps its place among the quick ones once it has a count, so pressing it moves nothing across its neighbours.
+  const quickSlots = onReact ? quickOptions : [];
+  const slots = [
+    ...shown.filter((reaction) => !quickSlots.some((option) => option.key === reaction.key)),
+    ...quickSlots.map((option) => shown.find((reaction) => reaction.key === option.key) ?? option),
+  ];
   if (shown.length === 0 && offered.length === 0 && !onMore) return null;
   // With a reason the buttons are soft-disabled: aria-disabled, still focusable, so the tooltip and the description reach a keyboard.
   const softOff = reasoned ? ({ "aria-disabled": true, "data-disabled": "" } as const) : {};
@@ -256,10 +270,11 @@ export function ReactionBar(props: ReactionBarProps): JSX.Element | null {
     <>
       {/* One keyed list, counts then quick reactions: a quick reaction once chosen, or the last one
           taken back, keeps its button, so keyboard focus stays on it. */}
-      {[...shown, ...offered].map((entry, index) => {
+      {slots.map((entry, index) => {
         const reaction: Partial<Reaction> & ReactionOption = entry;
         const described = reaction.tooltip ? `${id}-${index}` : undefined;
         const counted = reaction.count !== undefined;
+        const slot = `:${reaction.key}`;
         // A counted reaction that is not the reader's own looks the same soft, borderless pill as a
         // quick one: only the tint on `mine` sets a reaction apart, with an edge of its own under
         // forced colours (`soft`'s own contrast-more:[--ouro-bd:currentColor]).
@@ -274,6 +289,7 @@ export function ReactionBar(props: ReactionBarProps): JSX.Element | null {
             <Badge
               data-ouro-control="reaction-bar"
               data-ouro-part={counted ? "reaction" : "quick"}
+              data-glide={slot}
               {...look}
               aria-pressed={reaction.mine === true}
               aria-describedby={[described, reasoned && reasonId].filter(Boolean).join(" ") || undefined}
@@ -292,7 +308,7 @@ export function ReactionBar(props: ReactionBarProps): JSX.Element | null {
             </Badge>
           </Tooltip>
         ) : (
-          <Badge key={reaction.key} {...look}>
+          <Badge key={reaction.key} data-glide={slot} {...look}>
             {emoji}
             {name}
             {count}
@@ -306,6 +322,7 @@ export function ReactionBar(props: ReactionBarProps): JSX.Element | null {
           <Badge
             data-ouro-control="reaction-bar"
             data-ouro-part="more"
+            data-glide="more"
             tone="secondary"
             variant="soft"
             icon={AddReactionIcon}
@@ -330,6 +347,7 @@ export function ReactionBar(props: ReactionBarProps): JSX.Element | null {
   return (
     <div
       {...rest}
+      ref={mergedRef}
       role="group"
       aria-label={label}
       aria-busy={settled.pending || undefined}
@@ -349,6 +367,53 @@ export function ReactionBar(props: ReactionBarProps): JSX.Element | null {
       )}
     </div>
   );
+}
+
+/**
+ * Eases the reaction buttons' boxes from their old size and place to their new ones when the bar changes. With
+ * reduced motion the buttons take their new place at once.
+ */
+function useGlide(bar: RefObject<HTMLDivElement | null>, reduced: boolean): void {
+  type Box = { left: number; top: number; width: number; part: string | undefined };
+  const last = useRef(new Map<string, Box>());
+  const ours = useRef(new WeakSet<Animation>());
+  const drawn = useRef(false);
+  const readBoxes = (items: HTMLElement[]) => new Map(items.map((item) => [item.dataset.glide!, { left: item.offsetLeft, top: item.offsetTop, width: Number.parseFloat(getComputedStyle(item).width), part: item.dataset.ouroPart }] as [string, Box]));
+  useLayoutEffect(() => {
+    const own = bar.current;
+    if (!own) return;
+    const items = [...own.querySelectorAll<HTMLElement>(":scope > [data-glide]")];
+    // The first draw reads no layout: the boxes are read after paint, and a change before then takes its place at once.
+    if (!drawn.current) {
+      const frame = requestAnimationFrame(() => {
+        drawn.current = true;
+        last.current = readBoxes([...own.querySelectorAll<HTMLElement>(":scope > [data-glide]")]);
+      });
+      // Stryker disable next-line ArrowFunction: a frame left running reads the same boxes the cancelled one would have
+      return () => cancelAnimationFrame(frame);
+    }
+    // A glide still running is put down first, so each box is read where the layout puts it; offset sizes ignore a press's scale.
+    for (const item of items) for (const animation of item.getAnimations()) if (ours.current.has(animation)) animation.cancel();
+    const { duration, easing } = glideTiming(getComputedStyle(own));
+    const before = last.current;
+    const next = readBoxes(items);
+    last.current = next;
+    if (reduced) return;
+    const run = (item: HTMLElement, frames: Keyframe[]) => ours.current.add(item.animate(frames, { duration, easing }));
+    const staying = items.flatMap((item) => {
+      const old = before.get(item.dataset.glide!);
+      return old ? [{ item, old, now: next.get(item.dataset.glide!)! }] : [];
+    });
+    // Widths first, so the position read next is the one the glide starts from.
+    for (const { item, old, now } of staying) {
+      const frames = widthFrames(old.width, now.width);
+      if (frames) run(item, frames);
+    }
+    for (const { item, old } of staying) {
+      const frames = moveFrames(old.left - item.offsetLeft, old.top - item.offsetTop);
+      if (frames) run(item, frames);
+    }
+  });
 }
 
 /** The reactions with the person's reaction to `reaction` made `mine` or not; a list that already says so comes back as it is, so a change stays right when the app updates its list first. */
