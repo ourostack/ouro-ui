@@ -1508,8 +1508,11 @@ async function readCorners(readings: CornerReading[]): Promise<PageIssue[]> {
       for (let c = 1; c <= reach; c++) {
         const [k, a, d] = [at(x + dx * c, y + dy * c), at(x + dx * edge, y + dy * c), at(x + dx * c, y + dy * edge)];
         if (far(a, d) >= 40) continue;
-        // Past the media's own edge colour, a shape set in from the corner, such as a QR code's square, is content.
-        settled = !odd && far(k, a) < 40 && far(a, computed) >= 40 && far(a, tip) >= 40 && !own.some((c) => far(a, c) < 40) ? settled + 1 : 0;
+        // Past the media's own edge colour, a shape set in from the corner, such as a QR code's square, is content. The
+        // edge colour counts once the diagonal is past the frame's curve, where nothing behind the frame shows, or before
+        // that when it differs from what is behind, so a white code on a white page settles too.
+        const past = c > radius * 0.3 + 2 || (far(a, computed) >= 40 && far(a, tip) >= 40);
+        settled = !odd && far(k, a) < 40 && past && !own.some((c) => far(a, c) < 40) ? settled + 1 : 0;
         if (settled >= 4) return null;
         if (odd && far(k, a) < 40 && far(k, d) < 40) {
           if (flat >= 2) return odd;
