@@ -70,10 +70,6 @@
       "[data-theme=\"pearl\"] .stage-frame sets box-shadow: oklab(1 0 5.96046e-8 / 0.5) 0px 1px inset, a fixed shadow",
       "[data-theme=\"pearl\"].dark .stage-console, .dark[data-theme=\"pearl\"] .stage-console sets box-shadow: oklab(0 none none / 0.6) 0px 28px 56px -28px, a fixed shadow",
       "[data-theme=\"pearl\"].dark .stage-crew, .dark[data-theme=\"pearl\"] .stage-crew sets box-shadow: oklab(1 0 5.96046e-8 / 0.08) 0px 1px inset, a fixed shadow"
-    ],
-    "no-walk": [
-      "no ouro-check.json records a walk of this site",
-      "no ouro-check.json records a walk of this MCP server"
     ]
   },
   "pageWeights": {
@@ -435,6 +431,62 @@
       ],
       "walked": [
         "walks/check-repository.txt"
+      ]
+    },
+    {
+      "surface": "site",
+      "flow": "arrive at the Apple start page's iPhone Duo section from Ouro check's finding, read the steps, and follow its link to how the finding reads",
+      "seats": {
+        "a new app's author": "The steps come in the order they are done, with code to copy, at a phone's and a laptop's width. On a phone the code scrolls sideways, so the comments that say what tabletop and book mean start out of view.",
+        "an agent sent by the finding": "The address lands on the section, which names both things the finding looks for, and its last link opens the guide at the finding's own heading.",
+        "someone whose phone doesn't fold": "The paragraph under the first step says the posture is .single there and the screen draws as one page; .single is not set as code, as the names beside it are."
+      },
+      "copy": [
+        {
+          "where": "the section's title",
+          "candidates": [
+            "Your app folds, too.",
+            "Open, shut and half-open.",
+            "Lay it out for iPhone Duo."
+          ],
+          "chosen": "Lay it out for iPhone Duo."
+        },
+        {
+          "where": "the section's eyebrow",
+          "candidates": [
+            "Folds too",
+            "Before your second screen",
+            "From day one"
+          ],
+          "chosen": "From day one"
+        }
+      ],
+      "walked": [
+        "walks/apple-start-duo-phone.png",
+        "walks/apple-start-duo-laptop.png"
+      ]
+    },
+    {
+      "surface": "mcp",
+      "flow": "tell a room that the review moved to Thursday, through the kit's example tool served over stdio",
+      "seats": {
+        "the calling agent": "The first request left out clientCapabilities, and the error named the field and the value to send. After that: the tool list says which tools other people see and that post needs why, the dry run says who would see it, and the post comes back checked with a receipt.",
+        "a confused agent": "Each wrong guess got a fix: the tool names for an unknown tool, the arguments to send for a missing why or an unknown argument, the methods for an unknown method. The room's fix and the next steps are written as command lines (notes rooms, notes watch abc123 --cursor 1), which an agent that has only the MCP server cannot run, and the fix for an unknown argument drops the text it should have renamed.",
+        "an agent on another harness": "A request with no _meta before initialize is refused with both ways in: the fields to send, or open with initialize. An older client that opens with initialize at 2024-11-05 then lists, reads and writes with no _meta."
+      },
+      "copy": [
+        {
+          "where": "the error for a request that lacks clientCapabilities",
+          "candidates": [
+            "Invalid params",
+            "Invalid params: clientCapabilities is required",
+            "Invalid params: _meta[\"io.modelcontextprotocol/clientCapabilities\"] must be an object, {} when the client has no capabilities."
+          ],
+          "chosen": "Invalid params: _meta[\"io.modelcontextprotocol/clientCapabilities\"] must be an object, {} when the client has no capabilities."
+        }
+      ],
+      "walked": [
+        "walks/mcp-kit.txt"
       ]
     }
   ]

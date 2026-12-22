@@ -81,7 +81,7 @@ export interface ThemePickerProps extends ThemePresetOptions {
 // the focus ring and the hairlines follow the page, not the option. Custom properties resolve where they are set, so
 // these hold the page's values all the way down.
 const pageTokens =
-  "[--ouro-tp-paper:var(--background)] [--ouro-tp-ink:var(--foreground)] [--ouro-tp-muted:var(--muted-foreground)] " +
+  "[--ouro-tp-ink:var(--foreground)] [--ouro-tp-muted:var(--muted-foreground)] " +
   "[--ouro-tp-ring:var(--ring)] [--ouro-tp-edge:var(--border)] [--ouro-tp-r:var(--radius-ouro-md)]";
 
 // A wordmark's tile: its paper, a page hairline and a squircle corner.
@@ -120,7 +120,7 @@ function Wordmark({ preset, size, inset }: { preset: ThemePreset; size: keyof ty
   );
 }
 
-// The option is the tile's frame: no paint of its own, the page's ink as a flat ring with a gap of page paper while
+// The option is the tile's frame: no paint of its own, the page's ink as a flat ring with a clear gap while
 // chosen, and keyboard focus as an outline in the page's ring colour 6px out, beyond the chosen ring, so a focused look never reads as the chosen one. Forced colours draw the choice as
 // a Highlight outline, since they drop box shadows.
 // The chosen ring and the focus ring are two layers of one rule: a native border, or in the fallback a stroke clipped to the squircle, so both nest with the tile's corner in WebKit.
@@ -134,8 +134,7 @@ const optionClass =
   "group/tp press relative m-0 inline-flex shrink-0 cursor-pointer rounded-(--ouro-tp-r) border-0 bg-transparent p-0 text-start select-none " +
   "touch-manipulation [-webkit-tap-highlight-color:transparent] " +
   "outline-none " +
-  "isolate aria-selected:before:absolute aria-selected:before:-inset-0.5 aria-selected:before:-z-10 aria-selected:before:rounded-[calc(var(--ouro-tp-r)+2px)] aria-selected:before:bg-(--ouro-tp-paper) aria-selected:before:content-[''] " +
-  "pointer-fine:hover:[--ouro-tp-edge:var(--ouro-tp-muted)] motion-safe:active:scale-(--ouro-press-scale) " +
+  "isolate pointer-fine:hover:[--ouro-tp-edge:var(--ouro-tp-muted)] motion-safe:active:scale-(--ouro-press-scale) " +
   "forced-colors:aria-selected:outline-2 forced-colors:aria-selected:outline-solid forced-colors:aria-selected:outline-offset-2 forced-colors:aria-selected:outline-[Highlight] ";
 
 function Looks({
@@ -182,7 +181,7 @@ function Looks({
             role="option"
             data-slot="theme-picker-option"
             data-ouro-allow="nested-frame"
-            data-ouro-allow-why="the chosen look's ring stands off its wordmark by a gap of page paper, marking the choice, not a second border"
+            data-ouro-allow-why="the chosen look's ring stands off its wordmark by a clear gap, marking the choice, not a second border"
             data-ouro-control="theme-picker"
             data-ouro-part="preset"
             data-preset={item.name}
