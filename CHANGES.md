@@ -1,0 +1,4 @@
+# Changes in this release
+
+- Changed: over MCP, a fix or a next step a command writes as a command line of its own tool [reaches the agent as the tool to call and its arguments](registry/ouro/ax/mcp.test.mts "verify:testExists(registry/ouro/ax/mcp.test.mts::over MCP a fix and a next step name the tool to call and its arguments, in the text and in the data, and the agent's next call can be that call)"), such as `call watch with {"room":["abc123"],"timeout":"2m","cursor":"1"}`, in the text and as `call: { tool, arguments }` beside it in the data. The command line a terminal prints is unchanged.
+- Fixed: the fix for an MCP call with an argument the tool does not have [keeps the value that was sent](registry/ouro/ax/mcp.test.mts "verify:testExists(registry/ouro/ax/mcp.test.mts::a call runs the definition; a bad call is refused before it runs, with the arguments to send instead)"), under the required argument the call left out, where it used to drop it.
