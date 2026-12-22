@@ -1,7 +1,7 @@
 import type { CSSProperties, JSX, ReactNode } from "react";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { href } from "../paths";
-import { Container } from "../voyage/layout";
+import { Container } from "./container";
 import { SCENES, STORYBOOK, sceneSources, type SceneName } from "../storybook";
 
 const art = (path: string) => href(`${STORYBOOK}${path}`);

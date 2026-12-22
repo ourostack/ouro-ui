@@ -63,6 +63,14 @@ export function merge(parts: { components: Components }[]) {
   return merged;
 }
 
+// Every shard reports how many stories matched before sharding, so a selection that matched none shows in each report,
+// while a shard that was handed no story of a valid selection still reports the full count.
+export function emptyEngines(parts: { available?: { engine: string; stories: number }[] }[]) {
+  const seen: Record<string, number> = {};
+  for (const part of parts) for (const { engine, stories } of part.available ?? []) seen[engine] = Math.max(seen[engine] ?? 0, stories);
+  return Object.keys(seen).filter((engine) => seen[engine] === 0);
+}
+
 if (process.argv[1]?.endsWith("motion-findings.mts")) {
   const [dir, out, ...rest] = process.argv.slice(2);
   if (!dir || !out) throw new Error("Usage: node feel/motion-findings.mts <shards dir> <output.json> [--engines chromium,webkit --shards 6]");
@@ -78,7 +86,7 @@ if (process.argv[1]?.endsWith("motion-findings.mts")) {
   if (engines.some((e) => e !== "chromium" && e !== "webkit")) throw new Error("--engines takes chromium and webkit, separated by commas.");
   if (engines.length > 0 && !(Number.isInteger(count) && count > 0)) throw new Error("--shards takes a positive whole number.");
   const files = reports(dir);
-  const parts = files.map((file) => JSON.parse(readFileSync(file, "utf8")) as { components: Components; available?: { engine: string }[]; versions?: string[]; selected?: { engine: string; story: string }[]; attempts?: { engine: string; story: string }[]; pass: boolean });
+  const parts = files.map((file) => JSON.parse(readFileSync(file, "utf8")) as { components: Components; available?: { engine: string; stories: number }[]; versions?: string[]; selected?: { engine: string; story: string }[]; attempts?: { engine: string; story: string }[]; pass: boolean });
   const expected = engines.flatMap((engine) => Array.from({ length: count }, (_, i) => `feel-motion-${engine}-${i + 1}`));
   const found = files.map((file, i) => ({ shard: relative(dir, file).split(sep)[0]!, engines: [...new Set((parts[i]!.available ?? []).map((a) => a.engine))], versions: parts[i]!.versions, selected: parts[i]!.selected, attempts: parts[i]!.attempts }));
   const problems = engines.length > 0 ? completeness(found, expected) : [];
@@ -97,6 +105,11 @@ if (process.argv[1]?.endsWith("motion-findings.mts")) {
   }
   console.log(`## Feel motion findings\n\n${files.length} shard reports${expected.length ? ` of ${expected.length} expected` : ""}.\n\n| Measure | Findings | Stories not proven |\n| --- | ---: | ---: |`);
   for (const [measure, total] of Object.entries(totals)) console.log(`| ${measure} | ${total.findings} | ${total.unmeasuredStories} |`);
+  const empty = emptyEngines(parts);
+  if (files.length === 0 || empty.length > 0) {
+    console.log(`\nNo story was selected${empty.length ? ` in ${empty.join(" and ")}` : ""}: the selection matched nothing, so this run proves nothing. Name a component folder or a full story id.`);
+    process.exitCode = 1;
+  }
   if (problems.length > 0) {
     console.log(`\n### Incomplete sweep\n\n${problems.map((p) => `- ${p}`).join("\n")}`);
     process.exitCode = 1;

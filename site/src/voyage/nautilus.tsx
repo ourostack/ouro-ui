@@ -3,7 +3,7 @@ import { Badge } from "@/registry/ouro/components/ouro/badge/badge";
 import { claim } from "@/registry/ouro/lib/ouro/claims";
 import { StoryWorld } from "../components/story-world";
 import { NAUTILUS_PAGE } from "./copy";
-import { Container } from "./layout";
+import { Container } from "../components/container";
 
 /**
  * The story's opening on /nautilus/: what it is, who Nemo is and where he comes from, and its chapters, with the ones
