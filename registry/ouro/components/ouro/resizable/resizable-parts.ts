@@ -176,7 +176,9 @@ function slide(element: HTMLElement, row: HTMLElement, box: Box, lefts: Map<Elem
 // a panel that comes back with it slides itself, and moving it as well would be a second slide on top of its own.
 // Under reduced motion nothing slides from these places, so their drawn offsets are not read.
 const leftsOf = (row: HTMLElement) => {
+  // Stryker disable next-line ArrowFunction: these places are read only by a slide, which a reduced-motion hide never runs, so only a preference changing between the hide and the return could show the zero.
   const offset = reduced() ? () => 0 : drawnOffset;
+  // Stryker disable next-line LogicalOperator,StringLiteral: what the yielded test keeps out of the places is a panel that comes back with this one, and a returning panel is skipped by slideOthers, so a yielded panel left in changes no slide.
   return new Map([...row.children].filter((c) => c.getClientRects().length && !c.hasAttribute("data-yielded")).map((c) => [c, c.getBoundingClientRect().left - offset(c)]));
 };
 
