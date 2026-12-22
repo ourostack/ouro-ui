@@ -101,6 +101,44 @@ describe("Ouro check", () => {
     assert.deepEqual(result.findings.filter((f) => ["layout-shift", "edge-gutter"].includes(f.rule)), []);
   });
 
+  test("a page opened again inside a phone's side insets is reported by its second answer, and a page opened once by its only one", async () => {
+    // The cookie tells the second visit apart. Node's HEAD request carries none, so it always succeeds.
+    const press = '<button type="button" style="min-height:44px" onclick="navigator.sendBeacon(\'/pressed\')">Open</button>';
+    let pressed = 0;
+    const server = createServer((request, response) => {
+      const again = /seen=1/.test(request.headers.cookie ?? "");
+      if (request.url === "/pressed") pressed++;
+      const failing = again && request.url !== "/unready";
+      const words = !again ? `<h1>The first answer</h1>${press}` : failing ? `<h1>The second answer</h1>${press}` : '<p data-app-ready="false">Still on its way</p>';
+      const html = page(words);
+      response.writeHead(failing ? 503 : 200, { "content-type": "text/html", "set-cookie": "seen=1" }).end(request.url === "/once" ? html : html.replace("initial-scale=1", "initial-scale=1, viewport-fit=cover"));
+    });
+    await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+    try {
+      const { port } = server.address() as { port: number };
+      const result = await check({
+        targets: ["/fails", "/unready", "/waived", "/once"].map((path) => `http://127.0.0.1:${port}${path}`),
+        out: dir("second-answer"),
+        sizes: [[844, 390]],
+        themes: ["light"],
+        measured: false,
+        readyTimeout: 2000,
+        config: { states: { "/fails": { open: ["text=Open"] } }, waive: { "/waived": { "http-error": "Asked for on purpose, to check the error page." } } },
+        chromium,
+        log: quiet,
+      });
+      assert.deepEqual(result.findings.filter((f) => ["http-error", "not-ready"].includes(f.rule)).map((f) => [f.page, f.rule, f.detail, f.gated]).sort(), [
+        ["/fails (open)", "http-error", "answered 503", true],
+        ["/fails", "http-error", "answered 503", true],
+        ["/unready", "not-ready", "no ready signal in 2 s (ouro:ready, data-app-ready or a drawn h1)", true],
+        ["/waived", "http-error", "answered 503", false],
+      ]);
+      assert.equal(pressed, 0, "no state is pressed on a page that failed");
+    } finally {
+      server.close();
+    }
+  });
+
   test("fragment-focus passes fragmentFocusScript as the item ships it, first in <body>, and names a copy a script adds to <head> as the page streams", async () => {
     // The pass page carries the item's own script, so the rule is tested against what apps install.
     assert.ok(readFileSync(join(fixtures, "fragment-focus-pass.html"), "utf8").includes(`<script>${fragmentFocusScript()}</script>`));
