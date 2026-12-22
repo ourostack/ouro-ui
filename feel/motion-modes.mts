@@ -27,3 +27,27 @@ export function sweptModes(gate: readonly string[]): MotionMode[] {
   if (gate.length === 0) return [...MODES];
   return MODES.filter((motion) => gate.some((measure) => INTERACTIONS.some((interaction) => !notApplicable({ motion, interaction }, measure))));
 }
+
+/** An attempt as the gate's proof reads it: its motion preference, and whether it measured. */
+type Tried = { motion: MotionMode; error?: string; result?: unknown };
+
+/**
+ * The motion preferences a story's gated attempts ran in but did not measure: every attempt in that preference errored or
+ * returned nothing. A story whose reduced pass a deadline cut off is unproven with reduced motion, however its normal pass
+ * went.
+ */
+export function modesUnproven(tries: readonly Tried[]): MotionMode[] {
+  return MODES.filter((motion) => {
+    const inMode = tries.filter((attempt) => attempt.motion === motion);
+    return inMode.length > 0 && inMode.every((attempt) => attempt.error || !attempt.result);
+  });
+}
+
+/**
+ * The motion preferences some story of a component was gated in that none of its stories measured, so the gate proves
+ * nothing for the component there: normal results alone never stand for reduced motion, or the other way round.
+ */
+export function componentModesUnproven(stories: readonly (readonly Tried[])[]): MotionMode[] {
+  return MODES.filter((motion) => stories.some((tries) => tries.some((attempt) => attempt.motion === motion)) &&
+    stories.every((tries) => !tries.some((attempt) => attempt.motion === motion && !attempt.error && !!attempt.result)));
+}

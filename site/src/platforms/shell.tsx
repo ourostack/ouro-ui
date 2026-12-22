@@ -1,7 +1,7 @@
 import { useEffect, useRef, type JSX, type ReactNode } from "react";
 import { claim } from "@/registry/ouro/lib/ouro/claims";
 import { href } from "../paths";
-import { Container } from "../voyage/layout";
+import { Container } from "../components/container";
 import "../apple/apple.css";
 import "./platforms.css";
 

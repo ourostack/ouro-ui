@@ -6,7 +6,9 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { classify, scoped } from "./ci-paths.mjs";
 import { relevance, targets } from "./ci-relevance.mjs";
+import { feelGatePlan } from "./feel-gate.mjs";
 import { scratchDir } from "./scratch.mjs";
+import { testImpact } from "./test-impact.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const runs = (target, files) => relevance(target, files).run;
@@ -138,6 +140,14 @@ function namedPaths(file, text) {
 const namedButUnread = {
   check: {
     "scripts/check/check-command.test.mts docs/**": "a page glob the test parses, not a file",
+    "scripts/check/check-repository.test.mts docs/mcp.md": "a file of the repository the test makes up in memory or in its own scratch folder",
+    "scripts/check/check-repository.test.mts docs/walks": "a file of the repository the test makes up in memory or in its own scratch folder",
+    "scripts/check/check-repository.test.mts docs/walks/home.png": "a file of the repository the test makes up in memory or in its own scratch folder",
+    "scripts/check/check-repository.test.mts site/index.html": "a file of the repository the test makes up in memory or in its own scratch folder",
+    "scripts/check/check-repository.test.mts src/cli.test.ts": "a file of the repository the test makes up in memory or in its own scratch folder",
+    "scripts/check/check-repository.test.mts src/mcp.test.ts": "a file of the repository the test makes up in memory or in its own scratch folder",
+    "scripts/check/check-repository.test.mts test/fixture/ouro-check.json": "a file of the repository the test makes up in memory or in its own scratch folder",
+    "scripts/check/check-repository.test.mts test/fixture/package.json": "a file of the repository the test makes up in memory or in its own scratch folder",
     "scripts/check/check-rules.test.mts docs/**": "a page glob the test parses, not a file",
     "scripts/check/check-rules.test.mts docs/Old/index.html": "a page the test writes into its own scratch site",
     "scripts/check/check-rules.test.mts docs/a.css": "a file the test writes into its own scratch site",
@@ -145,6 +155,7 @@ const namedButUnread = {
     "scripts/check/check-rules.test.mts docs/index.html": "a page the test writes into its own scratch site",
   },
   installs: {},
+  "install-current": {},
   heavy: {},
   browser: {
     "registry/ouro/lib/ouro/claims.test.ts scripts/agent-usability/runs/2026-10-15/results.md": "a claim source the test parses as text",
@@ -160,7 +171,7 @@ const namedButUnread = {
     "site/scripts/family-drift.mjs site/scripts/brand.test.mjs": "the canonical drift check, which the family policy test reads but the site build does not",
     "site/scripts/family-drift.mjs site/scripts/family-drift.test.mjs": "the family policy regression test, which the site build does not run",
     ...Object.fromEntries(
-      ["registry/ouro/e2e/ouro/", "registry/ouro/e2e/screen-reader/", "registry/ouro/lib/ouro/testing/", "registry/ouro/theme/theme.test.tsx", "registry/ouro/theme/round-parts.test.tsx", "registry/ouro/theme/control-shape.test.tsx", "registry/ouro/theme/corner-bridge-layer.test.tsx", "registry/ouro/theme/hover-tokens.test.tsx", "registry/ouro/theme/squircle-hosts.test.tsx", "registry/ouro/theme/plain-classes.touch.test.tsx"].map((path) => [
+      ["registry/ouro/e2e/ouro/", "registry/ouro/e2e/screen-reader/", "registry/ouro/lib/ouro/testing/", "registry/ouro/theme/theme.test.tsx", "registry/ouro/theme/round-parts.test.tsx", "registry/ouro/theme/control-shape.test.tsx", "registry/ouro/theme/corner-bridge-layer.test.tsx", "registry/ouro/theme/hover-tokens.test.tsx", "registry/ouro/theme/squircle-hosts.test.tsx", "registry/ouro/theme/plain-classes.touch.test.tsx", "registry/ouro/theme/focus-ring-scope.test.tsx"].map((path) => [
         `scripts/registry.mts ${path}`,
         "which item ships a test file, in registry.json's -tests items, whose files no page shows",
       ]),
@@ -171,6 +182,7 @@ const namedButUnread = {
     "scripts/registry.mts feel/layout-stability.ts": "the source of the ouro-feel-probe item's script, which no page shows",
     "scripts/registry.mts feel/transition-check.ts": "the source of the ouro-feel-probe item's script, which no page shows",
     "scripts/registry.mts feel/overlaps.ts": "the source of the ouro-feel-probe item's script, which no page shows",
+    "scripts/registry.mts feel/move-context.ts": "the source of the ouro-feel-probe item's script, which no page shows",
     "scripts/registry.mts feel/probe/motion.ts": "the source of the ouro-feel-probe item's script, which no page shows",
     ...Object.fromEntries(
       ["chapter-one", "chapter-three", "chapter-two", "stage"].map((spec) => [`site/scripts/stage-census.mts site/e2e/${spec}.spec.ts`, "the control census, which only its Node test runs, not the site build"]),
@@ -217,16 +229,15 @@ test("the command writes run=false only when it read the diff and every file is 
   const unknown = run(["storybook", "HEAD^", "HEAD"]);
   assert.equal(unknown.status, 1);
   assert.equal(unknown.output, "run=true\n");
-  assert.match(unknown.out, /^\[ouro-ui\] ci-relevance: unknown target or missing commits \(storybook HEAD\^ HEAD\)\. Fix: node scripts\/ci-relevance\.mjs <installs\|heavy\|browser\|screens\|check> <base> <head>\.$/m);
+  assert.match(unknown.out, /^\[ouro-ui\] ci-relevance: unknown target or missing commits \(storybook HEAD\^ HEAD\)\. Fix: node scripts\/ci-relevance\.mjs <installs\|install-current\|heavy\|browser\|screens\|check> <base> <head>\.$/m);
 });
 
 test("the install test and the heavy tier run for every risky path, and skip only prose, fragments and script tests", () => {
-  const risky = [
+  const sharedRisky = [
     "registry/ouro/components/ouro/button/button.tsx",
     "registry/ouro/theme/ouro-base.css",
     "package.json",
     "pnpm-lock.yaml",
-    "site/src/styles.css",
     "scripts/install-test.sh",
     "scripts/registry.mts",
     ".github/workflows/ci.yml",
@@ -238,16 +249,25 @@ test("the install test and the heavy tier run for every risky path, and skip onl
     "tsconfig.json",
     "app.css",
     ".github/ouro-check.json",
-    "site/e2e/looks.ts",
     "registry/ouro/e2e/ouro/button.spec.ts",
+    "site/llms.txt",
+    "site/public/css/ouro-base.css",
   ];
-  for (const target of ["installs", "heavy"]) {
-    for (const file of risky) assert.equal(runs(target, [file]), true, `${target} must run for ${file}`);
-    assert.equal(runs(target, ["changes/x.md", risky[0]]), true, `${target} runs when any file is risky`);
+  const siteOnly = ["site/src/styles.css", "site/src/voyage/hero.tsx", "site/e2e/looks.ts", "site/vite.config.ts"];
+  for (const target of ["installs", "install-current", "heavy"]) {
+    for (const file of sharedRisky) assert.equal(runs(target, [file]), true, `${target} must run for ${file}`);
+    assert.equal(runs(target, ["changes/x.md", sharedRisky[0]]), true, `${target} runs when any file is risky`);
     assert.equal(runs(target, []), true, `${target} runs on an empty diff`);
     assert.equal(runs(target, ["changes/x.md", "AGENTS.md", "scripts/ci-budget.test.mjs", ".github/workflows/pages.yml"]), false, `${target} skips a quiet change`);
     assert.equal(runs(target, ["ceiling-raises/5905-site-menu.md", "scripts/layout-animation-allowed.json"]), false, `${target} skips a ceiling raise and the layout-animation allowances`);
   }
+  for (const file of siteOnly) {
+    assert.equal(runs("heavy", [file]), true, `heavy must run for ${file}`);
+    assert.equal(runs("installs", [file]), false, `installs skips site file ${file}`);
+    assert.equal(runs("install-current", [file]), false, `install-current skips site file ${file}`);
+  }
+  assert.equal(runs("install-current", [".agents/skills/ouro-hx/SKILL.md"]), true, "install-current runs for agent skills that Ouro Current copies");
+  assert.equal(runs("installs", [".agents/skills/ouro-hx/SKILL.md"]), false);
 });
 
 test("every file under scripts/, test/ and .github/ is scoped to the tiers it reaches or explicitly runs everything", () => {
@@ -258,7 +278,7 @@ test("every file under scripts/, test/ and .github/ is scoped to the tiers it re
 });
 
 test("a change to a CI helper, a Node script test or another workflow starts no browser, install or heavy tier, and a path that reaches them still does", () => {
-  for (const path of ["scripts/main-green.mjs", "scripts/fetch-newest-release.sh", "scripts/workflows.test.mjs", ".github/workflows/release.yml", "test/__screenshots__/a/b-linux.png"]) {
+  for (const path of ["scripts/main-green.mjs", "scripts/fetch-newest-release.sh", "scripts/workflows.test.mjs", ".github/workflows/release.yml", "test/__screenshots__/a/b-linux.png", "scripts/release-candidate.mjs", "scripts/release-proof.mjs"]) {
     assert.equal(runs("browser", [path]), false, path);
     assert.equal(runs("installs", [path]), false, path);
   }
@@ -279,7 +299,12 @@ test("the Feel motion timeout script test reaches the script browser shard, not 
 test("Ouro Current reaches the install test and no browser, design or heavy tier", () => {
   for (const path of ["scripts/current/pins.mjs", "scripts/current/stylesheet.mjs", "scripts/current/current.mjs", "scripts/current/README.md", "scripts/current/fixtures/ouro-base-v1.3.244.json"]) {
     assert.equal(runs("installs", [path]), true, path);
+    assert.equal(runs("install-current", [path]), true, path);
     for (const target of ["browser", "screens", "heavy"]) assert.equal(runs(target, [path]), false, `${target} ${path}`);
+  }
+  for (const path of ["scripts/run-jobs.mjs", "scripts/retry.sh"]) {
+    assert.equal(runs("install-current", [path]), true, path);
+    for (const target of ["browser", "screens", "installs", "heavy"]) assert.equal(runs(target, [path]), false, `${target} ${path}`);
   }
 });
 
@@ -302,36 +327,132 @@ test("the heavy tier skips a docs pin and runs for a pin that changes anything e
   writeFileSync(join(dir, "README.md"), "npm i ouro#v1.0.0\n");
   git("add", ".");
   git("commit", "-q", "-m", "base");
-  const heavy = (base, head) => {
+  const ask = (target, base, head) => {
     const output = join(dir, "out");
     rmSync(output, { force: true });
-    const res = spawnSync(process.execPath, [join(dir, "scripts/ci-relevance.mjs"), "heavy", base, head], { cwd: dir, encoding: "utf8", env: { ...process.env, GITHUB_OUTPUT: output } });
+    const res = spawnSync(process.execPath, [join(dir, "scripts/ci-relevance.mjs"), target, base, head], { cwd: dir, encoding: "utf8", env: { ...process.env, GITHUB_OUTPUT: output } });
     return existsSync(output) ? readFileSync(output, "utf8") : res.stderr + res.stdout;
   };
   writeFileSync(join(dir, "package.json"), JSON.stringify({ description: "x v1.1.0", ouro: { latestRelease: "v1.1.0" } }));
   writeFileSync(join(dir, "README.md"), "npm i ouro#v1.1.0\n");
   git("commit", "-q", "-am", "pin");
-  assert.equal(heavy("HEAD~1", "HEAD"), "run=false\n");
+  for (const target of ["heavy", "screens", "check"]) assert.equal(ask(target, "HEAD~1", "HEAD"), "run=false\n", `${target} skips a docs pin`);
   writeFileSync(join(dir, "README.md"), "npm i ouro#v1.1.0\nand more words\n");
   git("commit", "-q", "-am", "prose");
-  assert.equal(heavy("HEAD~1", "HEAD"), "run=true\n", "a README edit is not a pin");
+  for (const target of ["heavy", "screens"]) assert.equal(ask(target, "HEAD~1", "HEAD"), "run=true\n", `${target}: a README edit is not a pin`);
   writeFileSync(join(dir, "package.json"), JSON.stringify({ description: "x v1.2.0", ouro: { latestRelease: "v1.2.0" }, scripts: { a: "b" } }));
   git("commit", "-q", "-am", "pin plus script");
-  assert.equal(heavy("HEAD~1", "HEAD"), "run=true\n", "a pin that also changes package.json's other fields runs the heavy tier");
+  for (const target of ["heavy", "screens", "check"]) assert.equal(ask(target, "HEAD~1", "HEAD"), "run=true\n", `${target}: a pin that also changes package.json's other fields runs`);
 });
 
 test("a ceiling raise reaches no tier, so a pull request that only raises a ceiling skips them all", () => {
   for (const target of ["browser", "screens", "installs", "heavy"]) assert.equal(runs(target, ["ceiling-raises/5905-site-menu.md"]), false, target);
 });
 
+test("standalone HX keyboard tests keep full browser coverage without starting installs, the heavy tier or Feel", async () => {
+  const files = ["hx-components", "hx-overlays", "keyboard-operable", "keyboard-operable.more", "keyboard-operable.rest"].map((name) => `test/${name}.test.tsx`);
+  for (const file of files) {
+    assert.equal(runs("browser", [file]), true, file);
+    for (const tier of ["installs", "install-current", "heavy"]) assert.equal(runs(tier, [file]), false, `${tier}: ${file}`);
+  }
+  const diff = [...files, "scripts/shard-timings.json"];
+  assert.equal(testImpact(diff).full, true);
+  assert.equal((await feelGatePlan(diff)).run, false);
+  for (const path of ["test/keyboard-operable.new.test.tsx", "test/hx-overlays.visual.test.tsx", "test/stories.tsx", "test/fixtures/hx-components/dialog.spec.json"]) {
+    const mixed = [...diff, path];
+    for (const tier of ["installs", "heavy"]) assert.equal(runs(tier, mixed), true, `${tier}: ${path}`);
+    assert.equal((await feelGatePlan(mixed)).full, true, path);
+  }
+  const component = "registry/ouro/components/ouro/slider/slider.tsx";
+  const mixed = [...diff, component];
+  assert.equal(runs("heavy", mixed), true);
+  assert.equal(runs("installs", mixed), true);
+  assert.ok((await feelGatePlan(mixed)).stories.includes("slider"));
+});
+
+test("the heavy tier skips component and lib unit/type tests, and fails closed on test helpers, harnesses, stories, specs and test/ files", () => {
+  for (const file of [
+    "registry/ouro/components/ouro/tooltip/tooltip.test.tsx",
+    "registry/ouro/components/ouro/command/command.hold.test.tsx",
+    "registry/ouro/components/ouro/button/button.test-d.ts",
+    "registry/ouro/lib/ouro/intl-cache.test.ts",
+    "registry/ouro/lib/ouro/row-hover.test.tsx",
+    "registry/ouro/lib/ouro/use-media-query.test-d.ts",
+  ]) {
+    assert.equal(runs("heavy", [file]), false, `heavy skips ${file}`);
+    // Shipped unit tests still reach the install test.
+    assert.equal(runs("installs", [file]), true, `installs still runs for ${file}`);
+  }
+  for (const risky of [
+    "registry/ouro/components/ouro/button/button.stories.tsx",
+    "registry/ouro/components/ouro/button/button.tsx",
+    "registry/ouro/components/ouro/button/test-helper.ts",
+    "registry/ouro/components/ouro/button/fixtures/case.test.tsx",
+    "registry/ouro/lib/ouro/testing/axe.test.ts",
+    "registry/ouro/lib/ouro/testing/act.ts",
+    "registry/ouro/e2e/ouro/button.spec.ts",
+    "test/screenshots.visual.test.tsx",
+    "test/themes/themes.test.tsx",
+    "site/e2e/stage.spec.ts",
+  ]) {
+    assert.equal(runs("heavy", [risky]), true, `heavy fails closed for ${risky}`);
+  }
+});
+
 test("Ouro check's Node tests run for what they load or run under, and skip a component, a site page, a spec, a CI helper and a test elsewhere", () => {
   const runs = (files) => relevance("check", files).run;
-  for (const file of ["registry/ouro/check/run.ts", "scripts/check/check.test.mts", "scripts/check-node-coverage.mjs", "scripts/check-node-coverage-merge.mjs", "scripts/download-newest-artifacts.mjs", "registry/ouro/lib/ouro/squircle-corners.ts", "registry/ouro/ax/exit-codes.ts", "site/public/fonts/geist-mono-5.3.0.woff2", "package.json", "pnpm-lock.yaml", "tsconfig.json", ".github/workflows/ci.yml", "scripts/scratch.mjs", "unlisted/new-file.ts"]) {
+  for (const file of ["registry/ouro/check/run.ts", "scripts/check/check.test.mts", "scripts/check-node-coverage.mjs", "scripts/check-node-coverage-merge.mjs", "scripts/download-newest-artifacts.mjs", "registry/ouro/lib/ouro/squircle-corners.ts", "registry/ouro/lib/ouro/squircle-curve.ts", "registry/ouro/lib/ouro/fragment-focus-script.ts", "registry/ouro/ax/exit-codes.ts", "site/public/fonts/geist-mono-5.3.0.woff2", "package.json", "pnpm-lock.yaml", "tsconfig.json", ".github/workflows/ci.yml", "scripts/scratch.mjs", "unlisted/new-file.ts"]) {
     assert.equal(runs([file]), true, file);
   }
   assert.equal(runs([]), true);
-  for (const file of ["registry/ouro/components/ouro/button/button.tsx", "registry/ouro/components/ouro/button/button.test.tsx", "registry/ouro/lib/ouro/dev.test.tsx", "site/src/voyage/home.tsx", "registry/ouro/e2e/ouro/button.spec.ts", "test/stories.tsx", "changes/x.md", "scripts/ci-fail-fast.mjs", "scripts/quarantine.mjs", "scripts/ci-budget.mjs", "scripts/claims-urls.json", "scripts/shard.mjs", ".github/headroom.json", "evidence/sample.md"]) {
+  for (const file of ["registry/ouro/components/ouro/button/button.tsx", "registry/ouro/components/ouro/button/button.test.tsx", "registry/ouro/lib/ouro/dev.test.tsx", "registry/ouro/lib/ouro/parse-markdown.ts", "registry/ouro/lib/ouro/intl-cache.ts", "registry/ouro/lib/ouro/claims-check.mjs", "claims.config.json", "site/src/voyage/home.tsx", "registry/ouro/e2e/ouro/button.spec.ts", "test/stories.tsx", "changes/x.md", "scripts/ci-fail-fast.mjs", "scripts/quarantine.mjs", "scripts/ci-budget.mjs", "scripts/claims-urls.json", "scripts/shard.mjs", ".github/headroom.json", "evidence/sample.md"]) {
     assert.equal(runs([file]), false, file);
   }
   assert.equal(runs(["changes/x.md", "registry/ouro/check/run.ts"]), true);
+});
+
+test("Ouro check's lib/ouro/ allowlist covers every lib/ouro/ file transitively imported by scripts/check/ or registry/ouro/check/", () => {
+  const tracked = spawnSync("git", ["ls-files", "scripts/check", "registry/ouro/check"], { cwd: root, encoding: "utf8" }).stdout.split("\n").filter((file) => /\.(?:ts|tsx|mts|mjs)$/.test(file));
+  const importRe = /(?:import|export)\s[^"'`;]*?from\s*["']([^"']+)["']|import\(\s*["']([^"']+)["']\s*\)/g;
+  const resolveRel = (from, spec) => {
+    const raw = spec.startsWith("@/") ? spec.slice(2) : spec.startsWith(".") ? posix.join(posix.dirname(from), spec) : null;
+    if (!raw) return null;
+    for (const ext of ["", ".ts", ".tsx", ".mts", ".mjs"]) {
+      const candidate = `${raw}${ext}`;
+      if (existsSync(join(root, candidate))) return candidate;
+    }
+    return null;
+  };
+  const seen = new Set(tracked);
+  const queue = [...tracked];
+  const libDeps = new Set();
+  while (queue.length > 0) {
+    const file = queue.pop();
+    const source = readFileSync(join(root, file), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+    for (const match of source.matchAll(importRe)) {
+      const target = resolveRel(file, match[1] ?? match[2]);
+      if (!target) continue;
+      if (target.startsWith("registry/ouro/lib/ouro/")) libDeps.add(target);
+      if (!seen.has(target)) {
+        seen.add(target);
+        queue.push(target);
+      }
+    }
+  }
+  assert.ok(libDeps.size > 0, "expected Ouro check to load at least one lib/ouro/ file");
+  for (const dep of [...libDeps].sort()) {
+    assert.equal(runs("check", [dep]), true, `${dep} is transitively imported by Ouro check and must not be skipped`);
+  }
+});
+
+test("claims.config.json and claims-check.mjs skip browser, screens, heavy and check, while claims-check.mjs still runs installs", () => {
+  for (const target of ["browser", "screens", "heavy", "check", "installs", "install-current"]) {
+    assert.equal(runs(target, ["claims.config.json"]), false, `${target} skips claims.config.json`);
+  }
+  for (const target of ["browser", "screens", "heavy", "check"]) {
+    assert.equal(runs(target, ["registry/ouro/lib/ouro/claims-check.mjs"]), false, `${target} skips claims-check.mjs`);
+  }
+  for (const target of ["installs", "install-current"]) {
+    assert.equal(runs(target, ["registry/ouro/lib/ouro/claims-check.mjs"]), true, `${target} still runs for shipped claims-check.mjs`);
+  }
 });

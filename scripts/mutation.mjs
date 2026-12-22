@@ -12,6 +12,7 @@
 // no browser mode). Tailwind class strings and the development check are left out (see there).
 import { parse } from "@babel/parser";
 import traverse from "@babel/traverse";
+import { TestStatus } from "@stryker-mutator/api/test-runner";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -19,7 +20,8 @@ import { availableParallelism } from "node:os";
 import { dirname, join, relative, resolve as resolvePath } from "node:path";
 import { fileURLToPath } from "node:url";
 import { componentsDir, dryRunKey, hangRates, libDir, planShards, pruneChangedFiles, recordSources, recordTests, runtimeSource, scopeReport, shardCost, shardCount, testFilesFor, testSeconds, unmeasuredSeconds } from "./mutation/cache.mjs";
-import { ignoreReason } from "./mutation/plugins.mjs";
+import { ignoreReason, storedDryRun } from "./mutation/plugins.mjs";
+import { pinDiff, pinProblems } from "./pin-only.mjs";
 import { liveEntries } from "./quarantine.mjs";
 
 export { runtimeSource, testFilesFor };
@@ -455,6 +457,30 @@ export function unitNodeExclusions(ids, units) {
 }
 
 /**
+ * By file, the lines a shard shares with other node units (a range that is no spanning unit's) and the
+ * nodes it owns there (`nodes`) and the node units' other nodes (`others`): what `scopeReport` keeps a mutant
+ * on those lines against, apart from `unitNodeExclusions`, which only names nodes inside the shard's own,
+ * never an ancestor. A result belongs to the innermost node that holds it, so a sibling's node between two
+ * owned ones (which instrumentation cannot exclude) still drops its own results.
+ */
+export function unitOwnedNodes(ids, units) {
+  const owned = {};
+  for (const id of ids) {
+    const { path, range, nodes, parts, nodeParts } = units[id];
+    if (!nodes || parts) continue;
+    const entry = (owned[path] ??= { lines: [], nodes: [], others: [] });
+    if (!entry.lines.some(([start, end]) => start === range[0] && end === range[1])) entry.lines.push(range);
+    entry.nodes.push(...nodes);
+    for (const node of [...nodeParts.flatMap((part) => part.nodes), ...(nodeParts.wrappers ?? [])]) entry.others.push(node);
+  }
+  for (const entry of Object.values(owned)) {
+    const keys = new Set(entry.nodes.map((node) => JSON.stringify(node)));
+    entry.others = entry.others.filter((node) => !keys.has(JSON.stringify(node)));
+  }
+  return owned;
+}
+
+/**
  * The estimated seconds (`shardCost`) a CI shard is planned to at most. A mutation shard is on the pull
  * request's critical path (scripts/ci-budget.mjs), and the fitted `shardCost` ran 0.6 to 2.2 times the
  * actual time over the 22 longest shards of 11 pull request runs. A Combobox change (CI run 46136739670) planned
@@ -597,6 +623,41 @@ function browserBuilds() {
   }
 }
 
+const devSource = `${libDir}dev.ts`;
+const devTest = `${libDir}dev.test.ts`;
+
+/** Only a pin that changes the command literal alone and its exact expectation has one known mutant. */
+export function pinMutationLine(files) {
+  if (pinProblems(files).length) return;
+  const pkg = files.find(({ path }) => path === "package.json");
+  const before = JSON.parse(pkg.before);
+  const after = JSON.parse(pkg.after);
+  const previous = before.ouro?.latestRelease;
+  const next = after.ouro?.latestRelease;
+  if (![previous, next].every((tag) => /^v\d+\.\d+\.\d+$/.test(tag))) return;
+  if (!before.description?.includes(`#${previous}`) || before.description.replace(`#${previous}`, `#${next}`) !== after.description) return;
+  const command = "npx shadcn@latest add ourostack/ouro-ui/ouro-base#";
+  const from = command + previous;
+  const to = command + next;
+  for (const path of [devSource, devTest]) {
+    const file = files.find((entry) => entry.path === path);
+    if (!file || !file.before.includes(from) || file.before.replace(from, to) !== file.after) return;
+  }
+  const lines = files.find(({ path }) => path === devSource).after.split("\n");
+  const index = lines.findIndex((line) => line.trim() === `"${to}",`);
+  if (index >= 0) return index + 1;
+}
+
+/** A timeout, a missing result or a runner error without a failing baseline test proves no kill. */
+export function pinKill(results, baseline, line) {
+  if (results.length !== 1 || !baseline?.length || baseline.some((test) => test.status === TestStatus.Failed)) return false;
+  const [mutant] = results;
+  return typeof mutant.fileName === "string" && relative(root, resolvePath(root, mutant.fileName)).split("\\").join("/") === devSource &&
+    mutant.location?.start?.line === line && mutant.location?.end?.line === line && mutant.mutatorName === "StringLiteral" &&
+    mutant.status === "Killed" && mutant.testsCompleted > 0 && Array.isArray(mutant.killedBy) &&
+    baseline.some((test) => test.status === TestStatus.Success && typeof test.id === "string" && mutant.killedBy.includes(test.id));
+}
+
 async function main(args) {
   // `--only <path>` mutates one file's changed lines, while you work on it; `--shard <i>/<n>`
   // mutates the ith of n groups of the changed ranges, balanced by their estimated mutants and
@@ -646,6 +707,7 @@ async function main(args) {
   let changes = changed;
   let excluded = {};
   let excludedNodes = {};
+  let owned = {};
   let mutate;
   if (shard) {
     const seconds = testSeconds();
@@ -660,6 +722,7 @@ async function main(args) {
     changes = unitChanges(ids, units);
     excluded = unitExclusions(ids, units);
     excludedNodes = unitNodeExclusions(ids, units);
+    owned = unitOwnedNodes(ids, units);
     mutate = unitMutateRanges(ids, units);
   } else {
     mutate = mutateRanges(changes);
@@ -674,6 +737,8 @@ async function main(args) {
       .map(([path, { own, wider }]) => `- ${path}: ${own.length} + ${wider.length} test file(s), ${mutate.filter((range) => range.startsWith(`${path}:`)).map((range) => range.slice(path.length + 1)).join(", ")}`)
       .join("\n")}`,
   );
+  const changedPaths = [...new Set(whole.stdout.split("\n").filter((line) => line.startsWith("+++ b/")).map((line) => line.slice(6)))];
+  process.env["OURO_MUTATION_CHANGED_TESTS"] = JSON.stringify(changedPaths.filter((path) => /\.test\.tsx?$/.test(path)));
   process.env["OURO_MUTATION_TESTS"] = JSON.stringify(testsByFile);
   process.env["OURO_MUTATION_EXCLUDED"] = JSON.stringify(excluded);
   process.env["OURO_MUTATION_EXCLUDED_NODES"] = JSON.stringify(excludedNodes);
@@ -701,10 +766,10 @@ async function main(args) {
   const kept = existsSync(incrementalFile) ? JSON.parse(readFileSync(incrementalFile, "utf8")) : null;
   // Every runtime file the pull request changes, a deletion-only change too: what pruneChangedFiles
   // follows imports to, and what each run records the digest of.
-  const changedFiles = [...new Set(whole.stdout.split("\n").filter((line) => line.startsWith("+++ b/")).map((line) => line.slice(6)))].filter(runtimeSource);
+  const changedFiles = changedPaths.filter(runtimeSource);
   if (kept) writeFileSync(incrementalFile, JSON.stringify(pruneChangedFiles(kept, { changed: changedFiles })));
   const { Stryker } = await import("@stryker-mutator/core");
-  const stryker = new Stryker({
+  const options = {
     mutate,
     testRunner: "vitest-browser",
     plugins: [join(root, "scripts/mutation/plugins.mjs")],
@@ -727,17 +792,49 @@ async function main(args) {
     timeoutMS: 10_000,
     dryRunTimeoutMinutes: dryRunMinutes(testsByFile),
     thresholds: { high: 100, low: 100, break: null },
-  });
+  };
+  // Never classify a worktree edit or a partial selection from a different commit as a pin.
+  const pin = !only && !head && mutate.length === 1 && testsByFile[devSource]?.own.includes(devTest) &&
+    spawnSync("git", ["diff", "--quiet", "HEAD"], { cwd: root }).status === 0 &&
+    pinMutationLine(pinDiff(mergeBase, "HEAD"));
+  if (pin) {
+    // The short run must earn its kill from scratch. Its baseline must never seed the full importer run.
+    const dryFile = process.env["OURO_MUTATION_DRYRUN_FILE"];
+    const pinFile = join(root, ".tmp/stryker-pin-dry-run.json");
+    rmSync(pinFile, { force: true });
+    rmSync(incrementalFile, { force: true });
+    process.env["OURO_MUTATION_DRYRUN_FILE"] = pinFile;
+    process.env["OURO_MUTATION_TESTS"] = JSON.stringify({ [devSource]: { own: [devTest], wider: [] } });
+    try {
+      console.log(`Checking the release command at ${devSource}:${pin} with ${devTest} first.`);
+      const first = await new Stryker({ ...options, incremental: false, reporters: ["clear-text"] }).runMutationTest();
+      if (pinKill(first, storedDryRun(), pin)) {
+        console.log(`The release command mutant was killed by ${first[0].killedBy.join(", ")}.`);
+        return 0;
+      }
+    } finally {
+      process.env["OURO_MUTATION_TESTS"] = JSON.stringify(testsByFile);
+      process.env["OURO_MUTATION_DRYRUN_FILE"] = dryFile;
+      rmSync(pinFile, { force: true });
+    }
+    // Even a warm cache must prove the importer baseline afresh after an inconclusive short pass.
+    rmSync(dryFile, { force: true });
+    console.log("No proven release command kill. Running the full baseline and importer tests.");
+  }
   let results;
   try {
-    results = await stryker.runMutationTest();
+    results = await new Stryker(options).runMutationTest();
   } finally {
     // What this run owns, alone: Stryker also writes every kept mutant it did not run, with the
     // status it had, which another shard's fresh result must not meet in the merge.
-    if (existsSync(incrementalFile)) writeFileSync(incrementalFile, JSON.stringify(recordTests(recordSources(scopeReport(JSON.parse(readFileSync(incrementalFile, "utf8")), changes, excluded, excludedNodes), changedFiles), Object.keys(testsByFile))));
+    if (existsSync(incrementalFile)) writeFileSync(incrementalFile, JSON.stringify(recordTests(recordSources(scopeReport(JSON.parse(readFileSync(incrementalFile, "utf8")), changes, excluded, excludedNodes, owned), changedFiles), Object.keys(testsByFile))));
   }
-  results = results.filter((mutant) => inScope(mutant, changes, excluded, excludedNodes));
+  results = results.filter((mutant) => inScope(mutant, changes, excluded, excludedNodes, owned));
   const surviving = survivors(results);
+  if (pin && !surviving.length && !pinKill(results, storedDryRun(), pin)) {
+    console.error("The full run did not prove a kill of the release command mutant.");
+    return 1;
+  }
   if (surviving.length === 0) {
     console.log(`Every one of ${results.filter((mutant) => mutant.status !== "Ignored").length} mutants in the changed lines failed a test.`);
     return 0;
@@ -760,9 +857,9 @@ export function mutationRunners(cores = availableParallelism(), override = proce
 }
 
 /** Whether Stryker's result for a mutant lies in the changed ranges this run mutated, outside the lines other shards own (its file name may be absolute). */
-export function inScope(mutant, changes, excluded = {}, excludedNodes = {}) {
+export function inScope(mutant, changes, excluded = {}, excludedNodes = {}, owned = {}) {
   const path = relative(root, resolvePath(root, mutant.fileName)).split("\\").join("/");
-  return Object.keys(scopeReport({ files: { [path]: { mutants: [mutant] } } }, changes, excluded, excludedNodes).files).length > 0;
+  return Object.keys(scopeReport({ files: { [path]: { mutants: [mutant] } } }, changes, excluded, excludedNodes, owned).files).length > 0;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) process.exitCode = await main(process.argv.slice(2));

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
+import { fragmentFocusScript } from "../../registry/ouro/lib/ouro/fragment-focus-script.ts";
 import { baseCss, build, outDir, plainBlocks, plainClasses, presetCss, splitBase, SYSTEM_DARK, systemDark } from "./static-css.mts";
 import { declarations, parseBlocks, presets, readFonts, themesDir } from "./themes.mts";
 
@@ -10,16 +11,22 @@ const outputs = build();
 const fonts = readFonts();
 
 test("the committed files under site/public/css are what the script writes", () => {
-  assert.deepEqual(Object.keys(outputs).sort(), ["ouro-base.css", "ouro-plain.css", "ouro-theme.css", ...presets.map((preset) => `themes/${preset.name}.css`)].sort());
+  assert.deepEqual(Object.keys(outputs).sort(), ["ouro-base.css", "ouro-fragment-focus.js", "ouro-plain.css", "ouro-theme.css", ...presets.map((preset) => `themes/${preset.name}.css`)].sort());
   for (const [file, text] of Object.entries(outputs)) {
     assert.equal(readFileSync(join(outDir, file), "utf8"), text, `${file} is stale; run node site/scripts/static-css.mts`);
   }
+});
+
+test("ouro-fragment-focus.js is the script fragmentFocusScript writes", () => {
+  assert.ok(outputs["ouro-fragment-focus.js"].endsWith(`*/\n${fragmentFocusScript()}\n`));
 });
 
 test("ouro-plain keeps every class of ouro-plain.css and its tokens, as plain CSS", () => {
   const source = readFileSync("registry/ouro/theme/ouro-plain.css", "utf8");
   const classes = [...new Set([...source.matchAll(/\.(ouro-[\w-]+)/g)].map((match) => match[1]))];
   assert.ok(classes.length > 10);
+  const { utilities } = splitBase(readFileSync(join(repo, "registry/ouro/theme/ouro-base.css"), "utf8"));
+  assert.deepEqual(utilities.filter((name) => classes.includes(name)), [], "a Tailwind utility would also style plain markup using the same class");
   for (const name of classes) assert.ok(outputs["ouro-plain.css"].includes(`.${name}`), `ouro-plain.css lacks .${name}`);
   assert.match(outputs["ouro-plain.css"], /--ouro-segment-selected: var\(--background\)/);
   assert.match(outputs["ouro-plain.css"], /prefers-color-scheme: dark/);
@@ -37,12 +44,13 @@ test("the files are plain CSS: no Tailwind at-rules, imports or nested rules", (
 test("ouro-base keeps every value of ouro-base.css, turns @theme inline into :root and leaves out its Tailwind utilities", () => {
   const source = readFileSync(join(repo, "registry/ouro/theme/ouro-base.css"), "utf8");
   const split = splitBase(source);
-  assert.deepEqual(split.utilities, ["rounded-full", "rounded-ouro-control", "rounded-ouro-control-md", "rounded-ouro-inner", "rounded-ouro-picture", "rounded-ouro-check", "press", "ouro-fade-end", "ouro-fade-start", "ouro-fade-scroll", "ouro-theme-picker-spacing", "state-layer", "bdw", "state-wash", "ouro-inline-context", "ouro-rich-gap", "ouro-code-gap", "ouro-code-surface", "ouro-code-copy", "ouro-code-text"]);
+  const utilities = ["rounded-full", "rounded-ouro-control", "rounded-ouro-control-md", "rounded-ouro-inner", "rounded-ouro-picture", "rounded-ouro-check", "ouro-option-highlighted", "ouro-option-ring", "press", "ouro-fade-end", "ouro-fade-start", "ouro-fade-scroll", "ouro-theme-picker-spacing", "state-layer", "bdw", "state-wash", "ouro-inline-context", "ouro-rich-gap", "ouro-code-gap", "ouro-code-surface", "ouro-code-copy", "ouro-code-text"];
+  assert.deepEqual(split.utilities, utilities);
   assert.deepEqual(
     split.keyframes.map((text) => /@keyframes\s+([\w-]+)/.exec(text)[1]),
-    ["ouro-spin", "ouro-composer-reveal", "ouro-composer-conceal", "ouro-composer-toolbar-in", "ouro-composer-fade-in", "ouro-pulse", "ouro-progress", "ouro-skeleton-breathe", "ouro-hero-rise", "ouro-hero-fade", "ouro-queue-rise", "ouro-moment-arrive"],
+    ["ouro-fade-s", "ouro-fade-e", "ouro-spin", "ouro-composer-reveal", "ouro-composer-conceal", "ouro-composer-toolbar-in", "ouro-composer-fade-in", "ouro-pulse", "ouro-progress", "ouro-skeleton-breathe", "ouro-hero-rise", "ouro-hero-fade", "ouro-queue-rise", "ouro-moment-arrive"],
   );
-  assert.deepEqual(split.properties, ['@property --ouro-state {\n  syntax: "<percentage>";\n  inherits: false;\n  initial-value: 0%;\n}', '@property --ouro-composer-inset {\n  syntax: "<length>";\n  inherits: false;\n  initial-value: 0;\n}']);
+  assert.deepEqual(split.properties, ['@property --ouro-fade-s {\n  syntax: "<length>";\n  inherits: false;\n  initial-value: 0px;\n}', '@property --ouro-fade-e {\n  syntax: "<length>";\n  inherits: false;\n  initial-value: 0px;\n}', '@property --ouro-state {\n  syntax: "<percentage>";\n  inherits: false;\n  initial-value: 0%;\n}', '@property --ouro-composer-inset {\n  syntax: "<length>";\n  inherits: false;\n  initial-value: 0;\n}']);
   for (const property of split.properties) assert.ok(outputs["ouro-base.css"].includes(property), "ouro-base.css carries the registered properties");
   const css = outputs["ouro-base.css"];
   const root = parseBlocks(css.replace(/@media[^{]*\{[\s\S]*?\n\}/g, "").replace(/@(?:supports|container)[^{]*\{[\s\S]*?\n\}/g, "").replace(/@keyframes[\s\S]*$/, "")).find((block) => block.selector === ":root");
@@ -51,8 +59,9 @@ test("ouro-base keeps every value of ouro-base.css, turns @theme inline into :ro
     assert.ok(rootLines.includes(line), line);
   }
   for (const name of ["ouro-spin", "ouro-pulse", "ouro-progress", "ouro-skeleton-breathe"]) assert.ok(css.includes(`@keyframes ${name} {`), name);
-  assert.ok(css.includes("Tailwind utilities left out: rounded-full, rounded-ouro-control, rounded-ouro-control-md, rounded-ouro-inner, rounded-ouro-picture, rounded-ouro-check, press, ouro-fade-end, ouro-fade-start, ouro-fade-scroll, ouro-theme-picker-spacing, state-layer, bdw, state-wash, ouro-inline-context, ouro-rich-gap, ouro-code-gap, ouro-code-surface, ouro-code-copy, ouro-code-text."));
-  assert.equal(split.supports.length, 1);
+  assert.ok(css.includes(`Tailwind utilities left out: ${utilities.join(", ")}.`));
+  assert.equal(split.supports.length, 2);
+  assert.match(split.supports[1], /^@supports \(animation-timeline: scroll\(\)\) \{/);
   assert.match(split.supports[0], /^@supports \(corner-shape: squircle\) and \(clip-path: shape\(from 0 0, close\)\) \{\n {2}\[data-ouro-bite\] \{/);
   for (const text of [...split.supports, ...split.fontFaces]) assert.ok(css.includes(text), text);
   assert.match(split.fontFaces[0], /^@font-face \{\n {2}font-family: "Ouro Text";/);

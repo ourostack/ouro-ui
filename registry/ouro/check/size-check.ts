@@ -440,11 +440,12 @@ async function findSizeIssues({ measures = [], density = Math.min(2, window.devi
     }
   }
   // Narrow text: prose that wraps, held by a max-width that binds it to under three quarters of the width its parent offers.
-  // The walk stops at a layout box (a flex or grid box, or main), so a cap on the page's own column is the layout's, and a
+  // The walk stops at a layout box (a flex or grid box, main, or the page's own header or footer), so a cap on the page's own column is the layout's, and a
   // cap on a block inside it is the reading measure this rule is for. A declared measure that covers the text, and an opt-out
   // with a reason, leave it alone, as do the containers the rule excludes.
   const narrowExcluded = "pre, code, table, nav, aside, dialog, [role=dialog], [data-ouro=card], [data-ouro=sheet], [data-ouro=popover], td, th";
-  const layoutBox = (el: Element) => el.localName === "main" || el.getAttribute("role") === "main" || /(inline-)?(flex|grid)$/.test(getComputedStyle(el).display);
+  const landmark = (el: Element) => el.matches("main, [role=main]") || (el.matches("header, footer") && !el.closest("article, aside, blockquote, figure, main, nav, section"));
+  const layoutBox = (el: Element) => landmark(el) || /(inline-)?(flex|grid)$/.test(getComputedStyle(el).display);
   const contentWidth = (el: Element) => {
     const s = getComputedStyle(el);
     return el.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight);

@@ -5,11 +5,11 @@
 // title and body with the change fragments the branch adds; without one it lints the fragments
 // alone. Before that it refuses a push to a branch whose open pull request is in the merge queue,
 // because a push removes that pull request from the queue and cancels every group behind it
-// (ourostack/ouro-ui#3849); it allows the push when gh can't answer. CI skips it, and `git push --no-verify` skips it once.
+// (ourostack/ouro-ui#3849); it allows the push when gh can't answer. CI skips it.
 //
 //   node scripts/pre-push.mjs
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -23,9 +23,9 @@ const queueQuery = "query($branch: String!) { repository(owner: \"ourostack\", n
  * The open pull request of `branch` that is in the merge queue: `{ number }`, `null` when there is
  * none, or `{ unknown: <why> }` when gh can't say.
  */
-export function queuedPullRequest(branch, run = spawnSync) {
+export function queuedPullRequest(branch, run = spawnSync, cwd = root, env = process.env) {
   if (!branch) return null;
-  const result = run("gh", ["api", "graphql", "-f", `query=${queueQuery}`, "-F", `branch=${branch}`], { cwd: root, encoding: "utf8" });
+  const result = run("gh", ["api", "graphql", "-f", `query=${queueQuery}`, "-F", `branch=${branch}`], { cwd, env, encoding: "utf8" });
   if (result.status !== 0 || !result.stdout) return { unknown: "gh could not answer" };
   try {
     const nodes = JSON.parse(result.stdout).data?.repository?.pullRequests?.nodes;
@@ -38,9 +38,9 @@ export function queuedPullRequest(branch, run = spawnSync) {
 }
 
 /** The open pull request's title and body for `branch`, or an empty text when gh can't say. */
-export function pullRequestText(branch, run = spawnSync) {
+export function pullRequestText(branch, run = spawnSync, cwd = root, env = process.env) {
   if (!branch) return { title: "", body: "" };
-  const result = run("gh", ["pr", "view", branch, "--repo", "ourostack/ouro-ui", "--json", "title,body,state"], { cwd: root, encoding: "utf8" });
+  const result = run("gh", ["pr", "view", branch, "--repo", "ourostack/ouro-ui", "--json", "title,body,state"], { cwd, env, encoding: "utf8" });
   if (result.status !== 0 || !result.stdout) return { title: "", body: "" };
   try {
     const pr = JSON.parse(result.stdout);
@@ -54,12 +54,55 @@ export function pullRequestText(branch, run = spawnSync) {
  * The branch being pushed, from the lines git gives a pre-push hook on its standard input
  * (`<local ref> <local sha> <remote ref> <remote sha>`), or else the checked-out branch.
  */
-export function pushedBranch(input) {
+export function pushedBranch(input, cwd = root) {
   for (const line of input.split("\n")) {
     const remote = line.trim().split(/\s+/)[2] ?? "";
     if (remote.startsWith("refs/heads/")) return remote.slice("refs/heads/".length);
   }
-  return spawnSync("git", ["symbolic-ref", "--quiet", "--short", "HEAD"], { cwd: root, encoding: "utf8" }).stdout?.trim() ?? "";
+  return spawnSync("git", ["symbolic-ref", "--quiet", "--short", "HEAD"], { cwd, encoding: "utf8" }).stdout?.trim() ?? "";
+}
+
+/** The first non-zero local commit SHA from git's pre-push standard input, or "" when deleting or absent. */
+export function pushedSha(input) {
+  return input.split("\n").map((line) => line.trim().split(/\s+/)[1] ?? "").find((value) => /^[0-9a-f]{40}$/.test(value) && !/^0+$/.test(value)) ?? "";
+}
+
+/**
+ * Returns the directory to lint for a push: `cwd` when the pushed commit is already checked out (or no
+ * pushed commit exists in `cwd`), or a temporary detached worktree at the pushed commit so pushing
+ * `<sha>:refs/heads/<branch>` from a detached or different checkout lints `<sha>` instead of `HEAD`.
+ */
+export function lintWorktree(input, cwd = root) {
+  const sha = pushedSha(input);
+  if (!sha) return { dir: cwd, cleanup: () => {} };
+  const rev = (ref) => spawnSync("git", ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`], { cwd, encoding: "utf8" });
+  const target = rev(sha);
+  if (target.status !== 0) return { dir: cwd, cleanup: () => {} };
+  const resolved = target.stdout.trim();
+  const head = rev("HEAD");
+  if (head.status === 0 && head.stdout.trim() === resolved) return { dir: cwd, cleanup: () => {} };
+  const parent = realpathSync(mkdtempSync(join(tmpdir(), "ouro-pre-push-tree-")));
+  const dir = join(parent, "tree");
+  const added = spawnSync("git", ["worktree", "add", "--detach", "--quiet", dir, resolved], { cwd, encoding: "utf8" });
+  if (added.status !== 0) {
+    rmSync(parent, { recursive: true, force: true });
+    return { dir: cwd, cleanup: () => {} };
+  }
+  const modules = existsSync(join(cwd, "node_modules")) ? join(cwd, "node_modules") : existsSync(join(root, "node_modules")) ? join(root, "node_modules") : "";
+  const link = join(dir, "node_modules");
+  let linked = false;
+  if (modules && !existsSync(link)) {
+    symlinkSync(modules, link, process.platform === "win32" ? "junction" : "dir");
+    linked = true;
+  }
+  return {
+    dir,
+    cleanup: () => {
+      if (linked) rmSync(link, { force: true });
+      spawnSync("git", ["worktree", "remove", "--force", dir], { cwd, encoding: "utf8" });
+      rmSync(parent, { recursive: true, force: true });
+    },
+  };
 }
 
 /**
@@ -68,7 +111,7 @@ export function pushedBranch(input) {
  * maintainer's noreply address (a merge commit takes it) fails the attribution check in CI; this finds it first.
  */
 export function attributionProblems(input, cwd = root) {
-  const sha = input.split("\n").map((line) => line.trim().split(/\s+/)[1] ?? "").find((value) => /^[0-9a-f]{40}$/.test(value) && !/^0+$/.test(value));
+  const sha = pushedSha(input);
   if (!sha) return "";
   for (const ref of [sha, "origin/main"]) if (spawnSync("git", ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`], { cwd, encoding: "utf8" }).status !== 0) return "";
   const result = spawnSync(process.execPath, [join(root, "scripts/attribution.mjs"), "origin/main", sha], { cwd, encoding: "utf8" });
@@ -80,7 +123,7 @@ export function attributionProblems(input, cwd = root) {
  * "Remove" or "Delete", as `{ sha, count }`, or `null` when none does or git can't read the range.
  */
 export function massDeletion(input, cwd = root) {
-  const sha = input.split("\n").map((line) => line.trim().split(/\s+/)[1] ?? "").find((value) => /^[0-9a-f]{40}$/.test(value) && !/^0+$/.test(value));
+  const sha = pushedSha(input);
   if (!sha) return null;
   const git = (args) => spawnSync("git", args, { cwd, encoding: "utf8" });
   if (git(["rev-parse", "--verify", "--quiet", "origin/main^{commit}"]).status !== 0) return null;
@@ -92,37 +135,47 @@ export function massDeletion(input, cwd = root) {
   return null;
 }
 
-export function main(env = process.env, input = "") {
+export function main(env = process.env, input = "", cwd = root) {
   if (env.CI) return 0;
-  const branch = pushedBranch(input);
-  const unattributed = attributionProblems(input);
+  const branch = pushedBranch(input, cwd);
+  const unattributed = attributionProblems(input, cwd);
   if (unattributed) {
     process.stderr.write(`${unattributed}\nThe attribution check would fail this push in CI. git push --no-verify skips this check once.\n`);
     return 1;
   }
-  const wiped = massDeletion(input);
+  const wiped = massDeletion(input, cwd);
   if (wiped) {
     process.stderr.write(`Commit ${wiped.sha.slice(0, 9)} deletes ${wiped.count} files, which is how a stale or sparse checkout wipes a branch. If the deletion is meant, start the commit subject with "Remove" or "Delete"; otherwise restore the files (git checkout origin/main -- .) and recommit. git push --no-verify skips this check once.\n`);
     return 1;
   }
-  const queued = queuedPullRequest(branch);
+  const queued = queuedPullRequest(branch, spawnSync, cwd, env);
   if (queued?.number) {
     process.stderr.write(`Pull request #${queued.number} is in the merge queue, and a push removes it and cancels every group behind it. Take it out first: gh pr merge ${queued.number} --disable-auto --repo ourostack/ouro-ui. Then push, and let auto-merge queue it again once its own checks pass. git push --no-verify skips this check once.\n`);
     return 1;
   }
   if (queued?.unknown) process.stderr.write(`Merge queue check skipped: ${queued.unknown}, so the push goes ahead.\n`);
-  const { title, body } = pullRequestText(branch);
+  const { title, body } = pullRequestText(branch, spawnSync, cwd, env);
   const dir = mkdtempSync(join(tmpdir(), "ouro-pre-push-"));
+  const target = lintWorktree(input, cwd);
   try {
     const file = join(dir, "body.md");
     writeFileSync(file, body);
-    const lint = spawnSync(process.execPath, [join(root, "scripts/claims.mjs"), "lint", "--pr", "--title", title, "--body-file", file], { cwd: root, stdio: "inherit" });
-    if (lint.status === 0) return 0;
-    process.stderr.write("The claims lint would fail this branch's pull request in CI. Fix the title or body (gh pr edit) or the change fragment, then push again; git push --no-verify skips this check once.\n");
+    const claims = join(target.dir, "scripts/claims.mjs");
+    const lint = spawnSync(process.execPath, [existsSync(claims) ? claims : join(root, "scripts/claims.mjs"), "lint", "--pr", "--title", title, "--body-file", file], {
+      cwd: target.dir, env, stdio: ["inherit", "inherit", "pipe"], encoding: "utf8", maxBuffer: 1 << 28,
+    });
+    if (lint.stderr) process.stderr.write(lint.stderr);
+    // Node and a rejected claim both exit 1. Match the loader diagnostic, not a sentence the lint quoted.
+    if (lint.error) process.stderr.write(`Could not run the claims lint: ${lint.error.message}\n`);
+    else if (lint.signal) process.stderr.write(`The claims lint stopped on ${lint.signal}.\n`);
+    else if (lint.status !== 0 && /^Error \[ERR_MODULE_NOT_FOUND\]: Cannot find package /m.test(lint.stderr)) {
+      process.stderr.write("[ouro-ui] pre-push: the claims lint could not load a dependency. Fix: run pnpm install --frozen-lockfile in this worktree, then push again.\n");
+    } else if (lint.status !== 0 && !lint.stderr) process.stderr.write(`The claims lint exited with status ${lint.status} without a diagnostic.\n`);
     return lint.status ?? 1;
   } finally {
+    target.cleanup();
     rmSync(dir, { recursive: true, force: true });
   }
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) process.exit(main(process.env, process.stdin.isTTY ? "" : await readStdin()));
+if (import.meta.url === `file://${process.argv[1]}`) process.exitCode = main(process.env, process.stdin.isTTY ? "" : await readStdin());

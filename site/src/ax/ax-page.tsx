@@ -1,7 +1,7 @@
 import type { JSX } from "react";
 import { claim } from "@/registry/ouro/lib/ouro/claims";
 import { href } from "../paths";
-import { Container } from "../voyage/layout";
+import { Container } from "../components/container";
 import { artMarkup, FigureValue, Mark, OutputLine, RuleText, Screen, Terminal, Transcript, WRAP } from "./parts";
 import Playground from "./playground";
 import { MORNING, MORNING_ART_ALT, TRANSCRIPTS, type Beat } from "./story";
@@ -89,6 +89,11 @@ const HEADLINES: Record<string, string> = {
   "cli.wait-on-refs": "Wait on the chat you're already in",
   "http.wrong-ref-first": "Wrong id? It says where to find a right one",
 };
+
+/** The X-ray's note as a person reads it: an object's raw id becomes `<ref>`, as the tool's own message names one. */
+function readable(note: string): string {
+  return note.replace(/(?<=\b[a-z]+:)[0-9a-f]{7,}\b/g, "<ref>");
+}
 
 function XrayCard({ title, side }: { title: string; side: (typeof xray)["before"] }): JSX.Element {
   return (
@@ -198,7 +203,7 @@ export default function AxPage(): JSX.Element {
                 {"found" in item && item.found ? (
                   <p className="m-0 text-sm text-muted-foreground">
                     <span className="font-medium text-foreground">Before, the X-ray found: </span>
-                    <RuleText text={item.found.replace(/\b[a-z]:[0-9a-f]{32}\b/g, "<a conversation id>")} />
+                    <RuleText text={readable(item.found)} />
                   </p>
                 ) : (
                   <p className="m-0 text-sm text-muted-foreground">

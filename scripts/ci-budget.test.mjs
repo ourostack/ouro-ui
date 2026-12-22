@@ -232,6 +232,25 @@ test("skipped matrix jobs, including an event-dependent expression GitHub normal
   assert.deepEqual(path.unmatched, []);
 });
 
+test("the install budget overlaps checks-only Vega with Nova shards but still counts a late Vega check", () => {
+  const graph = jobGraph(readFileSync(join(root, ".github/workflows/ci.yml"), "utf8"));
+  for (const [full, checkMinutes, total] of [[false, 2, 18], [false, 7, 19], [true, 2, 20]]) {
+    const start = full ? 11 : 9;
+    const jobs = [
+      job("install prep (shadcn, nova)", 0, 0, 9),
+      job("install prep (ouro, nova)", 0, 0, 8),
+      job(full ? "install prep for shards (shadcn, vega)" : "install prep (shadcn, vega)", 0, 0, 11),
+      job(full ? "install prep (${{ matrix.variant }}, vega)" : "install prep for shards (${{ matrix.variant }}, vega)", 0, 0, 0, "skipped"),
+      job("install checks (shadcn, vega, 1)", 11, 11, 11 + checkMinutes),
+      job("install (shadcn, nova, 6/10)", start, start, start + 8),
+      job("install (shadcn, nova)", total - 1, total - 1, total),
+    ];
+    const result = criticalPath(jobs, graph);
+    assert.equal(result.seconds, total * 60);
+    assert.deepEqual(result.unmatched, []);
+  }
+});
+
 test("a pull request with a job that no ci.yml job matches fails, so the critical path never leaves a job out, and a merge group or a push only warns, so the required check never bounces a queue entry", () => {
   const unmatched = ["install (shadcn, nova, 3/3)"];
   assert.deepEqual(judge({ event: "pull_request", criticalSeconds: 60, workSeconds: 60, baselineWorkSeconds: 60, unmatched }), { fail: true, reason: "unmatched", warning: null });

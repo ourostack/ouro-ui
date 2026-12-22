@@ -285,6 +285,10 @@ describe("Ouro UI for Apple", () => {
     await userEvent.click(page.getByRole("radio", { name: /The fix/ }));
     await expect.poll(flip).toBe("after");
     expect(document.querySelector("[data-shown] > .feel-verdict")?.textContent).toMatch(/^PASS inside the window/);
+    // Each side is named as before or after the fix, never by a commit hash.
+    await expect.element(page.getByRole("radio", { name: "Before the fix" })).toBeInTheDocument();
+    expect(document.querySelector(".feel-flip .apple-loop-source")?.textContent).toBe("Anyhoo, with the fix; the book behind the panel is blurred.");
+    expect([...document.querySelectorAll("[data-feel-flip] [role=radio]")].map((radio) => radio.textContent)).toEqual(["Before the fix", "The fix"]);
   });
 
   it("control: terminal runs a typed line and a suggested one, and refuses politely", async () => {

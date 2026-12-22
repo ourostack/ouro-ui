@@ -59,6 +59,7 @@ export function createContext({ gh = realGh, now = () => new Date(), sleep = sle
     return entry.ok;
   };
   let lastSearch = 0;
+  const overBudget429 = { searches: 0, succeeded: 0, cappedSleeps: 0, cappedSleepMs: 0 };
   // GitHub rate-limits the workflow token's code search hard. Without a bound the waits add up past the hourly run's
   // timeout and nothing is published, so the waits share one budget; after it, a search is left unmeasured.
   const searchDeadline = now().getTime() + searchBudgetMs;
@@ -85,6 +86,7 @@ export function createContext({ gh = realGh, now = () => new Date(), sleep = sle
           // the repository's current commit could not be read; search live instead
         }
       }
+      let counted = false;
       for (let attempt = 0; ; attempt += 1) {
         const wait = lastSearch + searchGapMs - now().getTime();
         if (now().getTime() + Math.max(wait, 0) > searchDeadline) throw outOfTime();
@@ -100,14 +102,24 @@ export function createContext({ gh = realGh, now = () => new Date(), sleep = sle
               // the repository's current commit could not be read; the result still returns, just not cached
             }
           }
+          if (counted) overBudget429.succeeded++;
           return result;
         } catch (error) {
           if (attempt >= 4 || !/rate limit|403|429|try again in|secondary|abuse/i.test(error.message)) throw error;
           // GitHub says how long to wait ("try again in 14.9s"); a long wait is capped, and the next attempt asks again.
           const told = /try again in ([\d.]+)(ms|s)/i.exec(error.message);
-          const pause = told ? Math.min(90000, Math.ceil(Number(told[1]) * (told[2] === "ms" ? 1 : 1000)) + 1000) : 30000;
-          if (now().getTime() + pause > searchDeadline) throw new Error(`${error.message}; code search's time budget ran out`, { cause: error });
+          const requested = told && Math.ceil(Number(told[1]) * (told[2] === "ms" ? 1 : 1000));
+          const pause = told ? Math.min(90000, requested + 1000) : 30000;
+          const at = now().getTime();
+          if (at + pause > searchDeadline) throw new Error(`${error.message}; code search's time budget ran out`, { cause: error });
           sleep(pause);
+          // Count only a wait the cap made possible, once per memoized term even if it is refused again.
+          if (Number.isFinite(requested) && requested > searchDeadline - at && /\bHTTP 429\b/i.test(error.message)) {
+            if (!counted) overBudget429.searches++;
+            counted = true;
+            overBudget429.cappedSleeps++;
+            overBudget429.cappedSleepMs += pause;
+          }
         }
       }
     });
@@ -127,6 +139,7 @@ export function createContext({ gh = realGh, now = () => new Date(), sleep = sle
     text,
     search: searchAny,
     searchCache: nextSearchCache,
+    overBudget429: () => ({ ...overBudget429, failed: overBudget429.searches - overBudget429.succeeded }),
     stamp: () => now().toISOString(),
     releases: (repo) =>
       memo(`releases:${repo}`, () =>
@@ -209,7 +222,7 @@ function measurePin(ctx, surface, pin, latest, published = null) {
       if (!entry) throw new Error(`${file} has no source ${pin.source}`);
       const date = ctx.api(`repos/${entry.repository}/commits/${entry.commit}`).commit.committer.date;
       const releases = ctx.releases(target.repo);
-      return { ...base, source, tag: `commit ${short(entry.commit)}`, behind: releasesAfter(releases, date), late: lateAfter(ctx, releases, date), note: `Vendored copy of ${entry.repository} at ${short(entry.commit)}, committed ${date.slice(0, 10)}.` };
+      return { ...base, source, tag: `copy of ${date.slice(0, 10)}`, behind: releasesAfter(releases, date), late: lateAfter(ctx, releases, date), note: `Vendored copy of ${entry.repository}, committed ${date.slice(0, 10)}.` };
     }
     const tag = pin.from === "published" ? published.pins?.[pin.label] : pin.from === "json" ? JSON.parse(raw)[pin.key] : (new RegExp(pin.regex).exec(raw) ?? [])[1];
     if (!tag) throw new Error(`no version found in ${file}`);
@@ -1011,6 +1024,7 @@ export function main(argv = process.argv.slice(2)) {
     mkdirSync(dirname(args.searchCacheOut), { recursive: true });
     writeFileSync(args.searchCacheOut, `${JSON.stringify(ctx.searchCache, null, 2)}\n`);
   }
+  if (process.env.GITHUB_EVENT_NAME === "schedule") console.log(JSON.stringify({ overBudget429: ctx.overBudget429() }));
   console.log(`${ledger.summary.confirmed} of ${ledger.summary.total} confirmed; ${ledger.summary.unmeasuredCells} cells not measured; wrote ${args.out}`);
 }
 

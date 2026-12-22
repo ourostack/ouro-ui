@@ -1,8 +1,8 @@
 name: Ouro check
 description: >-
   Runs Ouro check (node scripts/ouro/check/check.ts, from the ouro-check item) on a built folder or
-  URLs: every page at every screen size, light and dark, for overlap, sideways scroll, clipped
-  text, long lines, narrow text, blurry pictures and serious axe-core violations, and measures layout shift, first
+  URLs, with or without a copy of it in the repository: every page at every screen size, light and dark, for a missing
+  side margin, overlap, sideways scroll, clipped text, long lines, narrow text, blurry pictures and serious axe-core violations, and measures layout shift, first
   content and each press against their budgets. Writes the report to the job's
   summary and uploads the out folder (report.json, summary.md, a contact sheet per page and a
   captioned close-up per finding) as an artifact. With shard (k/n) it checks the kth of n shares;
@@ -38,7 +38,9 @@ inputs:
     description: Further options for check.ts, such as --no-axe, --no-measured or --ready-event app:drawn.
     default: ""
   script:
-    description: Where check.ts is.
+    description: >-
+      Where check.ts is. Without a file there, a site that keeps no copy of the check, the action runs the release
+      .github/ouro-hx-installed.json records, or else the newest.
     default: scripts/ouro/check/check.ts
   artifact:
     description: The artifact's name; a shard's is <artifact>-<k>-of-<n>, and report-<name> holds report.json and summary.md alone.
@@ -53,9 +55,23 @@ outputs:
 runs:
   using: composite
   steps:
-    - if: inputs.install-browser == 'true'
+    - if: hashFiles(inputs.script) == ''
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: 24
+        package-manager-cache: false
+    - id: script
       shell: bash
-      run: npx playwright install --with-deps chromium
+      env:
+        SCRIPT: ${{ inputs.script }}
+        INSTALL_BROWSER: ${{ inputs.install-browser }}
+      run: |
+        if [ ! -f "$SCRIPT" ]; then
+          SCRIPT=$(bash "$GITHUB_ACTION_PATH/../../../site/public/check.sh" --path)
+        elif [ "$INSTALL_BROWSER" = true ]; then
+          npx playwright install --with-deps chromium
+        fi
+        echo "path=$SCRIPT" >> "$GITHUB_OUTPUT"
     - id: name
       shell: bash
       env:
@@ -84,7 +100,7 @@ runs:
         BEFORE: ${{ inputs.before }}
         CONFIG: ${{ inputs.config }}
         ARGS: ${{ inputs.args }}
-        SCRIPT: ${{ inputs.script }}
+        SCRIPT: ${{ steps.script.outputs.path }}
         OUT: ${{ steps.name.outputs.out }}
         SHARDS: ${{ steps.name.outputs.shards }}
       run: |

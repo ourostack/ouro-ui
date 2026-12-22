@@ -155,6 +155,16 @@
       "match": "^registry/ouro/ax/fixtures/",
       "mode": "input",
       "reason": "the X-ray's test fixtures"
+    },
+    {
+      "match": "^ceiling-raises/",
+      "mode": "input",
+      "reason": "a size ceiling raise: scripts/size-gate.mjs reads each line's bytes as a delta added to that size's ceiling (readRaises), and the line names the CI run that measured the size"
+    },
+    {
+      "match": "^walks/",
+      "mode": "evidence",
+      "reason": "a walk's record: the transcript or screenshots of a walk that .github/ouro-check.json lists under walks, kept as it happened"
     }
   ],
   "generated": [

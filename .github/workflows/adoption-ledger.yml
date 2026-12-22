@@ -25,7 +25,7 @@ jobs:
         with:
           ref: main
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
       - name: Measure
@@ -52,7 +52,7 @@ jobs:
           jq -n --rawfile content "$RUNNER_TEMP/ledger.b64" --arg message "Ledger $(date -u +%Y-%m-%dT%H:%MZ)" --arg sha "$current" \
             '{message: $message, branch: "adoption-data", content: $content} + (if $sha == "" then {} else {sha: $sha} end)' > "$RUNNER_TEMP/publish.json"
           gh api -X PUT "repos/$REPO/contents/ledger.json" --input "$RUNNER_TEMP/publish.json" >/dev/null
-          echo "Published $(node -e 'const l=require(process.argv[1]);console.log(`${l.summary.confirmed} of ${l.summary.total} confirmed`)' "$RUNNER_TEMP/ledger.json")."
+          jq -r '"Published ledger.json to adoption-data: \(.summary.confirmed) of \(.summary.total) confirmed."' "$RUNNER_TEMP/ledger.json"
       - name: Publish the code search cache to the adoption-data branch
         # The cache keeps each search's result with the searched repository's commit, so a repository that hasn't
         # moved since the last run is read from here instead of searched again (scripts/adoption/README.md).
@@ -66,25 +66,23 @@ jobs:
           jq -n --rawfile content "$RUNNER_TEMP/search-cache.b64" --arg message "Code search cache $(date -u +%Y-%m-%dT%H:%MZ)" --arg sha "$current" \
             '{message: $message, branch: "adoption-data", content: $content} + (if $sha == "" then {} else {sha: $sha} end)' > "$RUNNER_TEMP/publish-search-cache.json"
           gh api -X PUT "repos/$REPO/contents/search-cache.json" --input "$RUNNER_TEMP/publish-search-cache.json" >/dev/null
-      - name: Rebuild the site with this hour's ledger
-        # The page is prerendered from the ledger Pages builds in (take-newest.mjs), so until Pages runs again it would
-        # open on the previous hour's numbers. Pages deploys only main's tip, so a dispatch on main is always deployed.
+      - name: Request a Pages refresh
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          gh workflow run pages.yml --repo "$REPO" --ref main
-          echo "Dispatched Pages on main, so /adoption/ opens on this hour's ledger."
+          measured=$(jq -er .generatedAt "$RUNNER_TEMP/ledger.json")
+          url=$(gh workflow run pages.yml --repo "$REPO" --ref main)
+          echo "Requested a Pages refresh for the adoption ledger measured at $measured. $url"
       - name: Report products more than a day behind
         # One issue, "Products are more than a day behind Ouro UI", opened or commented on at most daily, while any counted
-        # product has lacked an Ouro UI release for more than a day (summary.late). The issue drain opens the bump pull requests.
+        # product has lacked an Ouro UI release for more than a day (summary.late), except m365crawl while it is held on purpose
+        # (scripts/adoption/bump-request.mjs). The issue drain opens the bump pull requests.
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           QUIET_HOURS: 24
         run: |
           set -euo pipefail
-          late=$(node -e 'const l=require(process.argv[1]);console.log((l.summary.late??[]).map((p)=>`${p.name} (${p.late} of ${p.behind} releases)`).join(", "))' "$RUNNER_TEMP/ledger.json")
-          if [ -z "$late" ]; then echo "No counted product is more than a day behind."; exit 0; fi
-          scripts/scheduled-failure.sh "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" "Products are more than a day behind Ouro UI" "These products have lacked an Ouro UI release for more than a day: $late. Bump each to the newest release in a small pull request"
+          scripts/adoption/report-late.sh "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" "$RUNNER_TEMP/ledger.json"

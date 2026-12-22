@@ -160,20 +160,20 @@ describe("the hero", () => {
     await renderPage("/");
     const link = page.getByRole("link", { name: HANDOFF.commands.text, exact: true });
     await expect.element(link).toHaveAttribute("href", "#install");
-    expect(link.element().closest("[data-site-handoff] [data-slot='caption']")).not.toBeNull();
+    expect(link.element().closest("[data-site-handoff] [data-slot='agent-handoff-caption']")).not.toBeNull();
     expect(document.getElementById("install")).not.toBeNull();
     // On a phone it stays, under the line, and the release sits on the label's line.
     const anchor = link.element();
     await page.viewport(390, 844);
     await expect.poll(() => anchor.checkVisibility()).toBe(true);
-    const label = document.querySelector<HTMLElement>("[data-site-handoff] [data-slot='label']")!.getBoundingClientRect();
+    const label = document.querySelector<HTMLElement>("[data-site-handoff] [data-slot='agent-handoff-label']")!.getBoundingClientRect();
     const release = document.querySelector<HTMLElement>("[data-site-release]")!.getBoundingClientRect();
     expect(release.top).toBeLessThan(label.bottom);
   });
 
   it("puts Copy under the hand-off's line on a phone, beside it on a wide screen, and breaks the web address only after a slash", async () => {
     await renderPage("/");
-    const prompt = document.querySelector<HTMLElement>("[data-site-handoff] [data-slot='prompt']")!;
+    const prompt = document.querySelector<HTMLElement>("[data-site-handoff] [data-slot='agent-handoff-prompt']")!;
     const copy = () => document.querySelector("[data-site-handoff] [data-ouro='copy-button']")!.getBoundingClientRect();
     expect(copy().top).toBeLessThan(prompt.getBoundingClientRect().bottom);
     await page.viewport(390, 844);
@@ -195,7 +195,7 @@ describe("the hero", () => {
       await expect.element(page.getByRole("group", { name: HANDOFF.label })).toBeVisible();
       // real clock: the hero's prompt, which stays.
       await expect.element(page.getByText(HANDOFF.prompt, { exact: true })).toBeVisible();
-      const prompt = document.querySelector<HTMLElement>("[data-site-handoff] [data-slot='prompt']")!;
+      const prompt = document.querySelector<HTMLElement>("[data-site-handoff] [data-slot='agent-handoff-prompt']")!;
       expect(prompt.scrollWidth).toBeLessThanOrEqual(prompt.clientWidth);
       // On the first screen, under the lede, before the art; and the hero asks the person to run nothing: the commands
       // wait in the install section.
@@ -676,6 +676,61 @@ describe("the stage's pacing judge, once it is off the real screen", () => {
       expect(lastLog()).not.toContain(LOG.stillWater.text);
     } finally {
       window.IntersectionObserver = realObserver;
+      window.scrollTo(0, 0);
+    }
+  });
+});
+
+describe("the stage's pacing judge, on a screen whose frames come late and in bunches", () => {
+  // A screen that draws on its own clock, its frames these many milliseconds apart in turn: every callback asked for
+  // before a frame runs in it, with that frame's time, a few real milliseconds after the ask.
+  const drawFrames = (gaps: number[]) => {
+    const ask = window.requestAnimationFrame;
+    const cancel = window.cancelAnimationFrame;
+    let waiting = new Map<number, FrameRequestCallback>();
+    let id = 0;
+    let timer = 0;
+    let clock = performance.now();
+    let next = 0;
+    const frame = () => {
+      timer = 0;
+      clock += gaps[next++ % gaps.length]!;
+      const due = waiting;
+      waiting = new Map();
+      for (const callback of due.values()) callback(clock);
+    };
+    window.requestAnimationFrame = (callback) => {
+      waiting.set(++id, callback);
+      timer ||= window.setTimeout(frame, 4);
+      return id;
+    };
+    window.cancelAnimationFrame = (handle) => void waiting.delete(handle);
+    return () => {
+      window.requestAnimationFrame = ask;
+      window.cancelAnimationFrame = cancel;
+    };
+  };
+
+  // CI's WebKit under the slow-frame stand-in drew a late frame, then one or two more within 14 ms of it, then waited
+  // 150 ms again (probe run 50085319503): the picture stood still 150 ms at a time, yet half its gaps were short.
+  it.each([
+    { screen: "a frame every 150 ms with one or two straight after it", gaps: [150, 5, 1], speed: "Stop" },
+    { screen: "a frame every 4 ms, as a 240 Hz screen draws", gaps: [4], speed: "Half" },
+  ])("judges $screen by how long the picture stands still: $speed", async ({ gaps, speed }) => {
+    await commands.emulateMedia({ reducedMotion: "no-preference" });
+    const restore = drawFrames(gaps);
+    try {
+      await renderPage("/");
+      const stage = document.querySelector<HTMLElement>("[data-stage]")!;
+      stage.scrollIntoView({ block: "center", behavior: "instant" });
+      // real clock: the judge's own 500 ms beat, then the frames above, which come a few real milliseconds apart.
+      await expect.poll(() => stage.hasAttribute("data-paced")).toBe(true);
+      // The control and the crew's line commit with data-paced; the picture follows them a frame later.
+      await expect.element(page.getByRole("radio", { name: speed })).toBeChecked();
+      expect(lastLog().includes(LOG.stillWater.text)).toBe(speed === "Stop");
+      await expect.poll(() => scene().dataset.speed).toBe(speed.toLowerCase());
+    } finally {
+      restore();
       window.scrollTo(0, 0);
     }
   });

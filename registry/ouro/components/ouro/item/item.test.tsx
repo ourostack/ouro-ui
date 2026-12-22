@@ -72,6 +72,7 @@ describe("Item", () => {
       />,
     );
     expect(item.tagName).toBe("DIV");
+    expect(item.getAttribute("data-slot")).toBe("item");
     const media = item.querySelector("[data-media]")!.getBoundingClientRect();
     const title = page.getByText("Braised short ribs").element().getBoundingClientRect();
     const description = page.getByText("Four hours, mostly hands-off.").element().getBoundingClientRect();
@@ -142,6 +143,14 @@ describe("Item", () => {
     const [frame, text] = [item.children[0]!.getBoundingClientRect(), item.children[1]!.getBoundingClientRect()];
     expect(text.height).toBeGreaterThan(frame.height);
     expect(Math.abs(frame.top + frame.height / 2 - (text.top + text.height / 2))).toBeLessThanOrEqual(1);
+  });
+
+  it("reveals revealActions' actions over the fast duration, as a row people hover again and again should", async () => {
+    const { item } = await render(
+      <Item href="#soup" title="Lentil soup" actions={<Button variant="plain" size="sm">Edit</Button>} revealActions />,
+    );
+    const fast = getComputedStyle(document.documentElement).getPropertyValue("--ouro-duration-fast");
+    expect(getComputedStyle(item.querySelector("[data-item-actions]")!).transitionDuration).toBe(`${parseFloat(fast) / 1000}s`);
   });
 
   it("reveals its actions with revealActions on hover, on focus anywhere in the row and while a menu of theirs is open, keeping their room", async () => {

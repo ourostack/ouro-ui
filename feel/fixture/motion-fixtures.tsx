@@ -1,8 +1,32 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ComponentType } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { Menu as BaseUiMenu } from "@base-ui/react/menu";
 import { createPortal, flushSync } from "react-dom";
 import { spring, type SpringHandle } from "@/registry/ouro/lib/ouro/spring";
 import { Tooltip } from "@/registry/ouro/components/ouro/tooltip/tooltip";
+
+// A list that holds its rows hidden while its code loads, then shows them while its opening scroll is still owed, then
+// finishes: what MessageList does for a find. Its rows are in no look until the boot has ended. With `never`, it never ends.
+// `only` names the one wait the list makes, so each of the sweep's two waits fails a test of its own.
+function HeldList({ holdMs, owedMs, never = false, only }: { holdMs: number; owedMs: number; never?: boolean; only?: "hidden" | "owed" }) {
+  const [phase, setPhase] = useState<"hidden" | "owed" | "done">("hidden");
+  useEffect(() => {
+    const first = setTimeout(() => setPhase("owed"), holdMs);
+    const second = setTimeout(() => setPhase(never ? "owed" : "done"), holdMs + owedMs);
+    return () => {
+      clearTimeout(first);
+      clearTimeout(second);
+    };
+  }, [holdMs, owedMs, never]);
+  // Each phase draws more rows, so a first look taken before the boot ended names fewer rows than the finished list has.
+  const rows = phase === "hidden" ? [1, 2, 3] : phase === "owed" ? [1, 2, 3, 4, 5] : [1, 2, 3, 4, 5, 6];
+  return (
+    <div data-ouro-scroll-owed={phase === "done" || only === "hidden" ? undefined : ""} style={{ height: 200, overflow: "auto" }}>
+      <div data-ouro-message-list-content style={{ visibility: phase === "hidden" && only !== "owed" ? "hidden" : undefined }}>
+        {rows.map((row) => <button key={row} type="button" data-fixture="held-row">Row {row}</button>)}
+      </div>
+    </div>
+  );
+}
 
 function StalledFrame() {
   useLayoutEffect(() => {
@@ -11,6 +35,17 @@ function StalledFrame() {
     return () => { window.requestAnimationFrame = original; };
   }, []);
   return <p>Frame never arrives</p>;
+}
+
+/** Frames stop in one motion preference only, so that pass never ends and the other one does. */
+function Stalled({ reduced }: { reduced: boolean }) {
+  useLayoutEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches !== reduced) return;
+    const original = window.requestAnimationFrame;
+    window.requestAnimationFrame = () => 0;
+    return () => { window.requestAnimationFrame = original; };
+  }, [reduced]);
+  return <button type="button" data-ouro-control="fixture">{reduced ? "Stalls with reduced motion" : "Stalls with motion on"}</button>;
 }
 
 function StalledRender() {
@@ -28,6 +63,16 @@ function Motion({ property }: { property: "width" | "opacity" }) {
         ? { width: open ? 180 : 100, transition: "width 200ms ease" }
         : { opacity: open ? 0.5 : 1, transition: "opacity 200ms ease" }}>
       Toggle
+    </button>
+  );
+}
+
+// Presses animate a custom property, whose visible effect the probe cannot see: motionProperties is unmeasured, never 0.
+function CustomProperty() {
+  return (
+    <button type="button" data-ouro-control="fixture"
+      onClick={(event) => event.currentTarget.animate([{ "--feel-tint": "0%" }, { "--feel-tint": "20%" }], { duration: 200 })}>
+      Tint
     </button>
   );
 }
@@ -114,6 +159,88 @@ function ReducedTransform() {
 /** The sr-only pattern Tailwind and Base UI use: a 1px box that clips what it holds. */
 const visuallyHidden = { position: "absolute", width: 1, height: 1, padding: 0, margin: -1, overflow: "hidden", clipPath: "inset(50%)", whiteSpace: "nowrap", border: 0 } as const;
 
+/**
+ * A part of a component that only a key shows, as a list's Jump to latest shows once a key scrolls it: Space on Scroll shows
+ * Jump, a part of the same component, and a press of Jump hides it again. No other Jump is on the page before the key.
+ */
+function KeyShownPart() {
+  const [shown, setShown] = useState(false);
+  return (
+    <div data-ouro="keyshown" style={{ display: "flex", gap: 8 }}>
+      <button type="button" data-ouro-control="keyshown" data-ouro-part="scroll" onKeyDown={(event) => { if (event.key === " ") setShown(true); }}>Scroll</button>
+      {shown ? <button type="button" data-ouro-control="keyshown" data-ouro-part="jump" onClick={() => setShown(false)}>Jump</button> : null}
+    </div>
+  );
+}
+
+/**
+ * A catalogue only a key shows: Space on Scroll shows 14 alike options, which go as focus leaves Scroll, as a picker's
+ * submenu closes. Gone, whose press takes it away, makes the sweep render afresh before it reaches Scroll, and After takes
+ * focus from Scroll, so the options are gone by the sweep's last look.
+ */
+function KeyShownCatalogue() {
+  const [shown, setShown] = useState(false);
+  const [gone, setGone] = useState(false);
+  return (
+    <div data-ouro="keycat" style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+      {gone ? null : <button type="button" data-ouro-control="keycat" data-ouro-part="gone" onClick={() => setGone(true)}>Gone</button>}
+      <button type="button" data-ouro-control="keycat" data-ouro-part="scroll" onKeyDown={(event) => { if (event.key === " ") setShown(true); }} onBlur={() => setShown(false)}>Scroll</button>
+      {shown ? Array.from({ length: 14 }, (_, index) => <button key={index} type="button" tabIndex={-1} data-ouro-control="keycat" data-ouro-part="option">{`Option ${index + 1}`}</button>) : null}
+      <button type="button" data-ouro-control="keycat" data-ouro-part="after">After</button>
+    </div>
+  );
+}
+
+/**
+ * One catalogue two controls' keys show, in parts: Enter on First shows options 5 to 12, Space on First 1 to 8, and Space on
+ * Second 9 to 14, each in its own slot, and every option goes as focus leaves the control that showed it. Gone makes the
+ * sweep render afresh before it reaches First, and After takes focus from Second.
+ */
+function KeyShownShared() {
+  const [shown, setShown] = useState<number[]>([]);
+  const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, index) => from + index);
+  const [gone, setGone] = useState(false);
+  return (
+    <div data-ouro="keyshared" style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+      {gone ? null : <button type="button" data-ouro-control="keyshared" data-ouro-part="gone" onClick={() => setGone(true)}>Gone</button>}
+      <button type="button" data-ouro-control="keyshared" data-ouro-part="first" onKeyDown={(event) => { if (event.key === "Enter") setShown(range(5, 12)); if (event.key === " ") setShown(range(1, 8)); }} onBlur={() => setShown([])}>First</button>
+      <button type="button" data-ouro-control="keyshared" data-ouro-part="second" onKeyDown={(event) => { if (event.key === " ") setShown(range(9, 14)); }} onBlur={() => setShown([])}>Second</button>
+      {range(1, 14).map((slot) => shown.includes(slot) ? <button key={slot} type="button" tabIndex={-1} data-ouro-control="keyshared" data-ouro-part="option">{`Option ${slot}`}</button> : <span key={slot} />)}
+      <button type="button" data-ouro-control="keyshared" data-ouro-part="after">After</button>
+    </div>
+  );
+}
+
+/**
+ * Jump, as in `KeyShownPart`, shown by two keys: first Space on Actions, which also opens Actions' menu over Jump (as a
+ * message's menu opens over a list's Jump to latest), then Space on Scroll, which opens nothing. The menu's items and End
+ * hide Jump again, as a scroll back to the end does, so the sweep comes back to Jump through a key; it closes no popup its
+ * own presses opened, so it reaches Jump through Scroll's key.
+ */
+function KeyShownUnderMenu() {
+  const [shown, setShown] = useState(false);
+  return (
+    <div data-ouro="keyshown" style={{ position: "relative", display: "flex", gap: 8, paddingBottom: 96 }}>
+      <BaseUiMenu.Root modal={false}>
+        <BaseUiMenu.Trigger data-ouro-control="keyshown" data-ouro-part="trigger" onKeyDown={(event) => { if (event.key === " ") setShown(true); }}>Actions</BaseUiMenu.Trigger>
+        <BaseUiMenu.Portal>
+          <BaseUiMenu.Positioner side="bottom" align="start" sideOffset={4}>
+            <BaseUiMenu.Popup className="feel-menu-popup" style={{ minWidth: 200 }}>
+              <BaseUiMenu.Item onClick={() => setShown(false)}>Rename</BaseUiMenu.Item>
+              <BaseUiMenu.Item onClick={() => setShown(false)}>Archive</BaseUiMenu.Item>
+              <BaseUiMenu.Item onClick={() => setShown(false)}>Delete</BaseUiMenu.Item>
+            </BaseUiMenu.Popup>
+          </BaseUiMenu.Positioner>
+        </BaseUiMenu.Portal>
+      </BaseUiMenu.Root>
+      {/* Its press hides Jump, as a press on a row brings a list back to its end, so its own Space shows Jump afresh. */}
+      <button type="button" data-ouro-control="keyshown" data-ouro-part="scroll" onPointerDown={() => setShown(false)} onKeyDown={(event) => { if (event.key === " ") setShown(true); }}>Scroll</button>
+      <button type="button" data-ouro-control="keyshown" data-ouro-part="end" onClick={() => setShown(false)}>End</button>
+      {shown ? <button type="button" data-ouro-control="keyshown" data-ouro-part="jump" onClick={() => setShown(false)} style={{ position: "absolute", left: 0, top: 40 }}>Jump</button> : null}
+    </div>
+  );
+}
+
 /** A skip link, hidden until it takes focus, before a control a pointer reaches. */
 function HiddenUntilFocus() {
   const [focused, setFocused] = useState(false);
@@ -122,6 +249,414 @@ function HiddenUntilFocus() {
       <a href="#main" style={focused ? {} : visuallyHidden} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}>Skip to content</a>
       <button type="button" id="main">Main</button>
     </div>
+  );
+}
+
+/**
+ * A field whose Clear button shows only once it holds more than spaces: typing reveals it, not the sweep's Space key. Reset,
+ * pressed after the field, empties it, so the sweep reaches Clear only by rendering afresh and typing on the field again.
+ */
+function TypedReveal() {
+  const [text, setText] = useState("");
+  return (
+    <div>
+      <div>
+        <input type="text" aria-label="Search" value={text} onChange={(event) => setText(event.target.value)} />
+        {text.trim() ? <button type="button" onClick={() => setText("")}>Clear</button> : null}
+      </div>
+      {/* A paragraph, not a div like Clear's, so the sweep does not take Clear for one more of Reset's kind. */}
+      <p><button type="button" onClick={() => setText("")}>Reset</button></p>
+    </div>
+  );
+}
+
+/**
+ * Two fields and a Clear that shows once either holds more than spaces. The first hands focus to the second, which the sweep
+ * never visits on its own, when it is focused without a pointer press since it mounted, as the sweep's replay focuses it:
+ * typing there would reveal the same Clear from the wrong field, so the sweep must not credit the first field's typing with it.
+ * Reset, pressed after the fields, empties both, so Clear is reached only through that replay.
+ */
+function TypedElsewhere() {
+  const [first, setFirst] = useState("");
+  const [second, setSecond] = useState("");
+  const pressed = useRef(false);
+  const other = useRef<HTMLInputElement>(null);
+  return (
+    <div>
+      <input type="text" aria-label="First" value={first} onChange={(event) => setFirst(event.target.value)}
+        onPointerDown={() => { pressed.current = true; }}
+        onFocus={() => { if (!pressed.current) other.current?.focus(); }} />
+      <div aria-hidden="true">
+        <input ref={other} type="text" aria-label="Second" tabIndex={-1} value={second} onChange={(event) => setSecond(event.target.value)} />
+      </div>
+      {first.trim() || second.trim() ? <button type="button" onClick={() => { setFirst(""); setSecond(""); }}>Clear</button> : null}
+      <p><button type="button" onClick={() => { setFirst(""); setSecond(""); }}>Reset</button></p>
+    </div>
+  );
+}
+
+/**
+ * A story that renders with its menu open, as a "row menu" story does: the menu's layer covers the button beside it, and a
+ * person closes the menu with Escape to reach it.
+ */
+function OpenMenuCovers() {
+  return (
+    <div style={{ display: "flex", gap: 8 }}>
+      {/* Before the trigger, so the sweep reaches it while the story's menu is still open, not after its own presses shut it. */}
+      <button type="button" data-ouro-control="fixture" data-ouro-part="beside">Beside</button>
+      <BaseUiMenu.Root defaultOpen>
+        <BaseUiMenu.Trigger>Actions</BaseUiMenu.Trigger>
+        <BaseUiMenu.Portal>
+          <BaseUiMenu.Positioner sideOffset={4}>
+            <BaseUiMenu.Popup className="feel-menu-popup">
+              <BaseUiMenu.Item closeOnClick={false}>Rename</BaseUiMenu.Item>
+            </BaseUiMenu.Popup>
+          </BaseUiMenu.Positioner>
+        </BaseUiMenu.Portal>
+      </BaseUiMenu.Root>
+    </div>
+  );
+}
+
+/**
+ * Rows of a long list, each a MessageList slot that draws no box, sharing one action bar that follows the pointer, under a
+ * menu the story renders open, as a "row menu" story does: its backdrop covers the rows, and every fresh render opens it
+ * again. Row b's Dismiss takes row b away until a fresh render, so each key on it goes back through a fresh render and a
+ * hover of row b under the story's menu, which a person closes with Escape first.
+ */
+function SharedBarUnderMenu() {
+  const [active, setActive] = useState<string | null>(null);
+  const [dismissed, setDismissed] = useState(false);
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+      <BaseUiMenu.Root defaultOpen>
+        <BaseUiMenu.Trigger>Actions</BaseUiMenu.Trigger>
+        <BaseUiMenu.Portal>
+          <BaseUiMenu.Positioner sideOffset={4}>
+            <BaseUiMenu.Popup className="feel-menu-popup">
+              <BaseUiMenu.Item closeOnClick={false}>Rename</BaseUiMenu.Item>
+            </BaseUiMenu.Popup>
+          </BaseUiMenu.Positioner>
+        </BaseUiMenu.Portal>
+      </BaseUiMenu.Root>
+      <div onPointerLeave={() => setActive(null)}>
+        {(dismissed ? ["a"] : ["a", "b"]).map((id) => (
+          <div key={id} data-ouro-message-list-slot={id} style={{ display: "contents" }}>
+            <div style={{ display: "flex", gap: 8, padding: 8, minHeight: 44 }} onPointerOver={() => setActive(id)}>
+              <button type="button">Row {id}</button>
+              {active === id ? (
+                <span>
+                  <button type="button" data-ouro-control="fixture" data-ouro-part="dismiss" onClick={() => { if (id === "b") setDismissed(true); setActive(null); }}>Dismiss</button>
+                </span>
+              ) : null}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * A plain layer over a button, while an unrelated menu stands open beside it without a backdrop: the layer is no popup's,
+ * so the sweep presses no Escape and says the button is covered.
+ */
+function UnrelatedPopupCover() {
+  return (
+    <div style={{ display: "flex", gap: 8 }}>
+      <div style={{ position: "relative", width: 160, height: 60 }}>
+        <button type="button" style={{ width: 120, height: 40 }}>Covered</button>
+        <div style={{ position: "absolute", inset: 0, background: "var(--background)" }} />
+      </div>
+      <BaseUiMenu.Root defaultOpen modal={false}>
+        <BaseUiMenu.Trigger>Actions</BaseUiMenu.Trigger>
+        <BaseUiMenu.Portal>
+          <BaseUiMenu.Positioner side="right" sideOffset={4}>
+            <BaseUiMenu.Popup className="feel-menu-popup">
+              <BaseUiMenu.Item closeOnClick={false}>Rename</BaseUiMenu.Item>
+            </BaseUiMenu.Popup>
+          </BaseUiMenu.Positioner>
+        </BaseUiMenu.Portal>
+      </BaseUiMenu.Root>
+    </div>
+  );
+}
+
+/**
+ * A dialog over the page, open as the story renders, that Toggle closes and opens again on the same node at once: once the
+ * sweep's press has reopened it, it is no longer the story's, and an Escape it then took would show "Wrong".
+ */
+function ReopenedPopup() {
+  const [open, setOpen] = useState(true);
+  const [wrong, setWrong] = useState(false);
+  const reopened = useRef(false);
+  useEffect(() => {
+    const close = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (reopened.current) setWrong(true);
+      setOpen(false);
+    };
+    document.addEventListener("keydown", close);
+    return () => document.removeEventListener("keydown", close);
+  }, []);
+  const toggle = () => {
+    flushSync(() => setOpen(false));
+    flushSync(() => setOpen(true));
+    reopened.current = true;
+  };
+  return (
+    <div style={{ display: "flex", gap: 8 }}>
+      <button type="button" data-ouro-control="fixture" data-ouro-part="toggle" style={{ position: "relative", zIndex: 1 }} onClick={toggle}>Toggle</button>
+      <button type="button" data-ouro-control="fixture" data-ouro-part="beside">Beside</button>
+      {wrong ? <button type="button" data-ouro-control="fixture" data-ouro-part="wrong">Wrong</button> : null}
+      <div role="dialog" aria-label="Layer" data-open={open ? "" : undefined} style={{ position: "fixed", inset: 0, display: open ? "block" : "none" }} />
+    </div>
+  );
+}
+
+/** Layers over the whole page, each a dialog that Escape closes from the top, or, with `ignored`, one Escape never closes. */
+function PopupLayers({ layers, ignored = false }: { layers: number; ignored?: boolean }) {
+  const [open, setOpen] = useState(layers);
+  useEffect(() => {
+    if (ignored) return undefined;
+    const close = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen((count) => Math.max(0, count - 1));
+    };
+    document.addEventListener("keydown", close);
+    return () => document.removeEventListener("keydown", close);
+  }, [ignored]);
+  return (
+    <div>
+      <button type="button">Beside</button>
+      <button type="button">Below</button>
+      {Array.from({ length: open }, (_, index) => (
+        <div key={index} role="dialog" aria-label={`Layer ${index + 1}`} data-open="" style={{ position: "fixed", inset: 0, background: "transparent" }} />
+      ))}
+    </div>
+  );
+}
+
+// Per variant, and kept across fresh renders, as the page keeps them.
+const sharedBar = { plain: { acted: false }, ambiguous: { acted: false } };
+/**
+ * Rows of a long list (each a MessageList slot by its key, which draws no box of its own) sharing one action bar that follows the pointer, as a message
+ * list's does. Until the bar's Act is first pressed on the page, hovering row a shows the bar in row b, so the sweep finds row
+ * b's bar shown by row a; from then on a hover shows it in the hovered row, in fresh renders too. The bar's Pin item closes
+ * its menu and hides the bar, so each key on Pin goes back through a hover of row b. With `ambiguous`, Act's first press also
+ * draws a row c that says it is row b, on every render after it.
+ */
+function SharedBarRows({ ambiguous = false }: { ambiguous?: boolean }) {
+  const page = sharedBar[ambiguous ? "ambiguous" : "plain"];
+  const [acted, setActed] = useState(page.acted);
+  const [active, setActive] = useState<string | null>(null);
+  const [menu, setMenu] = useState(false);
+  const rows = ambiguous && acted ? [["a", "a"], ["b", "b"], ["c", "b"]] : [["a", "a"], ["b", "b"]];
+  return (
+    <div onPointerLeave={() => { setActive(null); setMenu(false); }}>
+      {rows.map(([id, slot]) => (
+        <div key={id} data-ouro-message-list-slot={slot} style={{ display: "contents" }}>
+          <div style={{ display: "flex", gap: 8, padding: 8, minHeight: 44 }}
+            onPointerOver={() => {
+              const shown = !acted && id === "a" ? "b" : id!;
+              if (shown !== active) setMenu(false);
+              setActive(shown);
+            }}>
+            <button type="button">Row {id}</button>
+            {active === id ? (
+              <span>
+                <button type="button" data-ouro-control="fixture" data-ouro-part="act" onClick={() => { page.acted = true; setActed(true); setMenu((open) => !open); }}>Act</button>
+                {menu ? (
+                  <div role="menu" data-open="">
+                    <button type="button" role="menuitem" data-ouro-control="fixture" data-ouro-part="pin" onClick={() => { setMenu(false); setActive(null); }}>Pin</button>
+                  </div>
+                ) : null}
+              </span>
+            ) : null}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// Kept across fresh renders, as the page keeps it.
+const recycledRows = { wrong: false };
+/**
+ * Two rows of a windowed list in a scroller, each a MessageList slot that draws no box, sharing one action bar that follows
+ * the pointer. Row b's Act scrolls the list away from row b, and from then on the next scroll recycles row b's node as row
+ * c, as a windowed list reuses a row's node for another key: bringing row b back into view to show its bar again gives its
+ * node to row c. Moving the pointer onto row c puts a Wrong button on the page for good, so a sweep that hovered the node it
+ * found before scrolling, now row c, would find it.
+ */
+function RecycledRows() {
+  const [active, setActive] = useState<string | null>(null);
+  const [recycled, setRecycled] = useState(false);
+  const [wrong, setWrong] = useState(recycledRows.wrong);
+  const armed = useRef(false);
+  const scroller = useRef<HTMLDivElement>(null);
+  const away = () => {
+    scroller.current!.scrollTop = 300;
+    // Armed once the scroll away has been delivered, so only a later scroll recycles the node.
+    requestAnimationFrame(() => requestAnimationFrame(() => { armed.current = true; }));
+  };
+  return (
+    <div>
+      <div ref={scroller} style={{ height: 120, overflowY: "auto" }} onScroll={() => { if (armed.current) setRecycled(true); }}>
+        <div onPointerLeave={() => setActive(null)}>
+          {(recycled ? ["a", "c"] : ["a", "b"]).map((id, index) => (
+            <div key={index} data-ouro-message-list-slot={id} style={{ display: "contents" }}>
+              <div style={{ display: "flex", gap: 8, padding: 8, minHeight: 44 }}
+                onPointerOver={() => setActive(id)}
+                // A pointer moved onto row c, not one row c slid under as the list scrolled back.
+                onPointerMove={() => { if (id === "c") { recycledRows.wrong = true; setWrong(true); } }}>
+                {/* Row c holds no control and shows no bar, so only a hover meant for another row ever reaches it. */}
+                {id === "c" ? <span>Row c</span> : <button type="button">Row {id}</button>}
+                {active === id && id !== "c" ? (
+                  <span>
+                    <button type="button" data-ouro-control="fixture" data-ouro-part="act" onClick={() => { if (id === "b") away(); setActive(null); }}>Act</button>
+                  </span>
+                ) : null}
+              </div>
+            </div>
+          ))}
+        </div>
+        <div style={{ height: 400 }} />
+      </div>
+      {wrong ? <p><button type="button" data-ouro-control="fixture" data-ouro-part="wrong">Wrong</button></p> : null}
+    </div>
+  );
+}
+
+// Kept across fresh renders, as the page keeps it.
+const shiftingRow = { acted: false };
+/**
+ * Two rows of a long list, each a MessageList slot that draws no box, sharing one action bar that follows the pointer.
+ * Until the bar's Act is first pressed, row a's hover shows row b's bar, so the sweep finds row b's Act shown by row a; row
+ * b holds no control. Act's press hides the bar, and from then on row b changes its size every frame, on every render, so
+ * it never holds still: the bar shows in row b only on a hover of row b, which a sweep must not make on a row still moving.
+ */
+function ShiftingRow() {
+  const [acted, setActed] = useState(shiftingRow.acted);
+  const [active, setActive] = useState<string | null>(null);
+  // After Act's press the bar stays away until the pointer has left the list, so a row moving under a resting pointer
+  // never shows it again: only a hover from outside does.
+  const [away, setAway] = useState(false);
+  const moving = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!acted) return;
+    let id = 0;
+    let wide = false;
+    const step = () => {
+      wide = !wide;
+      if (moving.current) moving.current.style.paddingBlock = wide ? "12px" : "8px";
+      id = requestAnimationFrame(step);
+    };
+    id = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(id);
+  }, [acted]);
+  return (
+    <div onPointerLeave={() => { setActive(null); setAway(false); }}>
+      {["a", "b"].map((id) => (
+        <div key={id} data-ouro-message-list-slot={id} style={{ display: "contents" }}>
+          <div ref={id === "b" ? moving : undefined} style={{ display: "flex", gap: 8, padding: 8, minHeight: 44 }}
+            onPointerOver={() => { if (!away) setActive(!acted && id === "a" ? "b" : id); }}>
+            {id === "a" ? <button type="button">Row a</button> : <span>Row b</span>}
+            {active === id ? (
+              <span>
+                <button type="button" data-ouro-control="fixture" data-ouro-part="act" onClick={() => { shiftingRow.acted = true; setActed(true); setActive(null); setAway(true); }}>Act</button>
+              </span>
+            ) : null}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * A real menu, open as the story renders, beside nothing it covers: its bar trigger and its submenu trigger open menus, so
+ * the repeated presses open and close them; its items and its checkbox item act and close the menu, so they are only
+ * hovered again, never pressed as if they opened one. In it, a button that says it opens a menu and never does.
+ */
+function MenuOpeners() {
+  return (
+    <div style={{ display: "flex", gap: 8 }}>
+      <BaseUiMenu.Root defaultOpen modal={false}>
+        <BaseUiMenu.Trigger data-ouro-control="menu" data-ouro-part="bar-trigger">Actions</BaseUiMenu.Trigger>
+        <BaseUiMenu.Portal>
+          <BaseUiMenu.Positioner side="bottom" align="start" sideOffset={4}>
+            <BaseUiMenu.Popup className="feel-menu-popup">
+              <BaseUiMenu.Item data-ouro-control="menu" data-ouro-part="item">Rename</BaseUiMenu.Item>
+              <BaseUiMenu.Item data-ouro-control="menu" data-ouro-part="item">Archive</BaseUiMenu.Item>
+              <BaseUiMenu.CheckboxItem data-ouro-control="menu" data-ouro-part="checkbox-item">Pin</BaseUiMenu.CheckboxItem>
+              {/* Says it opens a menu but never does: its presses land and open or close nothing, which the sweep says. In the
+                  menu, whose own presses leave it open, and before the submenu, whose trigger's presses close the menu. */}
+              <button type="button" aria-haspopup="menu" aria-expanded="false" data-ouro-control="fixture" data-ouro-part="stuck">Stuck</button>
+              <BaseUiMenu.SubmenuRoot>
+                <BaseUiMenu.SubmenuTrigger data-ouro-control="menu" data-ouro-part="submenu-trigger">Move to</BaseUiMenu.SubmenuTrigger>
+                <BaseUiMenu.Portal>
+                  <BaseUiMenu.Positioner side="right" sideOffset={4}>
+                    <BaseUiMenu.Popup className="feel-menu-popup">
+                      <BaseUiMenu.Item data-ouro-control="menu" data-ouro-part="item">Inbox</BaseUiMenu.Item>
+                    </BaseUiMenu.Popup>
+                  </BaseUiMenu.Positioner>
+                </BaseUiMenu.Portal>
+              </BaseUiMenu.SubmenuRoot>
+            </BaseUiMenu.Popup>
+          </BaseUiMenu.Positioner>
+        </BaseUiMenu.Portal>
+      </BaseUiMenu.Root>
+    </div>
+  );
+}
+
+/**
+ * Ouro's tooltip content wrapper beside two controls that also sit at `tabindex="-1"`: the wrapper, which Base UI makes
+ * focusable only to manage focus and which has no semantics of its own, is pointed at and pressed but takes no keys; the
+ * same markup given a role of its own, or marked as an Ouro control without a role, and a plain button role, are real
+ * controls and take every key.
+ */
+function TooltipContentKeys() {
+  const [said, setSaid] = useState("");
+  return (
+    <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+      <div data-ouro="tooltip" data-slot="tooltip-content" tabIndex={-1} style={{ padding: 8, border: "1px solid var(--border)" }}>Like (1)</div>
+      <div data-ouro="tooltip" data-slot="tooltip-content" tabIndex={-1} role="button" data-ouro-control="fixture" data-ouro-part="roled"
+        onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") setSaid("roled"); }} onClick={() => setSaid("roled")} style={{ padding: 8 }}>Pin</div>
+      <div data-ouro="tooltip" data-slot="tooltip-content" tabIndex={-1} data-ouro-control="fixture" data-ouro-part="marked"
+        onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") setSaid("marked"); }} onClick={() => setSaid("marked")} style={{ padding: 8 }}>Star</div>
+      <div tabIndex={-1} role="button" data-ouro-control="fixture" data-ouro-part="plain"
+        onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") setSaid("plain"); }} onClick={() => setSaid("plain")} style={{ padding: 8 }}>Mark</div>
+      <span>{said}</span>
+    </div>
+  );
+}
+
+let focusMisses = 0;
+/**
+ * A button that refuses the first two times it is focused by anything but a pointer press, then takes focus: a key's focus
+ * missed once, which must not stop the sweep pressing the keys after it. A press's own focus comes between its pointerdown
+ * and pointerup, so no timing decides which focus is the press's, however slow the runner.
+ */
+function FocusMissOnce() {
+  const pressing = useRef(false);
+  return (
+    <button type="button" data-ouro-control="fixture" data-ouro-part="miss"
+      onPointerDown={() => { pressing.current = true; }}
+      // A press leaves it unfocused (Chromium focuses a pressed button, WebKit does not), so the first key's focus is a
+      // focus of its own in both engines, the one it refuses.
+      onPointerUp={(event) => {
+        pressing.current = false;
+        event.currentTarget.blur();
+      }}
+      onPointerCancel={() => { pressing.current = false; }}
+      onFocus={(event) => {
+        if (pressing.current || focusMisses >= 2) return;
+        focusMisses++;
+        event.currentTarget.blur();
+      }}>
+      Miss once
+    </button>
   );
 }
 
@@ -364,6 +899,84 @@ function DrawnBetweenLooks() {
 }
 
 /**
+ * A Jump button over the first 10 rows of 30, each row in a slot that says which row it holds, as a MessageList's slot
+ * does: Jump draws rows 21 to 30 in the slots that held rows 1 to 10, as a long list draws the rows a jump brings into view.
+ */
+function SlotsTakenOver() {
+  const [from, setFrom] = useState(0);
+  return (
+    <div>
+      <button type="button" onClick={() => setFrom(20)}>Jump</button>
+      <div data-ouro="fixture-list">
+        {Array.from({ length: 10 }, (_, n) => (
+          <div key={from + n} data-ouro-message-list-slot={`.$${from + n}`} style={{ display: "contents" }}>
+            <button type="button" data-ouro-control="fixture" data-ouro-part="item">Row {from + n + 1}</button>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The same with a windowed ConversationList's rows: each row's place in the list (`aria-posinset`) and its conversation's
+ * id (`data-chat-id`) on the button in it.
+ */
+function ChatRowsTakenOver() {
+  const [from, setFrom] = useState(0);
+  return (
+    <div>
+      <button type="button" onClick={() => setFrom(20)}>Jump</button>
+      <ul data-ouro="fixture-list" style={{ listStyle: "none", margin: 0, padding: 0 }}>
+        {Array.from({ length: 10 }, (_, n) => (
+          <li key={from + n} aria-posinset={from + n + 1} aria-setsize={30}>
+            <button type="button" data-ouro-control="fixture" data-ouro-part="item" data-chat-id={`chat-${from + n}`}>Chat {from + n + 1}</button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/**
+ * 10 rows in a scroller that holds its reader's place at the top, as a MessageList holds it against a scroll it did not
+ * make: a scroll to a place more than 50 px down that it has not taken back before is taken back to the top two frames
+ * later, and the same scroll again is let through, as a person who scrolls there again means it. So the scroll that brings
+ * a row past the second into view is taken back while the sweep waits for the row to rest, and leaves the row below the
+ * scroller, clipped, over the story's padding.
+ */
+function HoldsItsPlace() {
+  const scroller = useRef<HTMLDivElement>(null);
+  const own = useRef(false);
+  const taken = useRef(new Set<number>());
+  const onScroll = () => {
+    const element = scroller.current!;
+    const top = Math.round(element.scrollTop);
+    if (own.current) {
+      own.current = false;
+      return;
+    }
+    if (top <= 50 || taken.current.has(top)) return;
+    taken.current.add(top);
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      own.current = true;
+      element.scrollTo({ top: 0, behavior: "instant" });
+    }));
+  };
+  return (
+    <div style={{ paddingBlock: 200 }}>
+      <div ref={scroller} data-ouro="fixture-scroller" onScroll={onScroll} style={{ height: 120, width: 160, overflowY: "auto" }}>
+        {Array.from({ length: 10 }, (_, n) => (
+          <div key={n} style={{ height: 80 }}>
+            <button type="button" data-ouro-control="fixture" data-ouro-part="item" style={{ height: 80, width: "100%" }}>Row {n + 1}</button>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/**
  * 14 alike buttons, each of whose Tab draws one more, as a long list draws the next row a key scrolls to: more of a kind
  * the sweep already sampled, which it leaves to that sample.
  */
@@ -452,6 +1065,34 @@ function ScrollerWithViewer() {
       {open ? (
         <div data-test-harness role="dialog" aria-label="Viewer" style={{ position: "fixed", inset: 0, background: "rgb(0 0 0 / 0.5)" }} onClick={() => setOpen(false)}>
           <button type="button" data-test-harness autoFocus onKeyDown={(event) => event.stopPropagation()}>Viewer</button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** A button that opens a viewer on Enter alone, so only its keys reveal the viewer's button. */
+function KeyOpensViewer() {
+  const [open, setOpen] = useState(false);
+  return (
+    <div>
+      <button
+        type="button"
+        data-ouro-control="fixture-key-opener"
+        data-ouro-part="opener"
+        aria-haspopup="dialog"
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.preventDefault();
+            setOpen(true);
+          }
+        }}
+      >
+        Opener
+      </button>
+      {open ? (
+        <div data-test-harness role="dialog" aria-label="Viewer" style={{ position: "fixed", inset: 0, background: "rgb(0 0 0 / 0.5)" }}>
+          <button type="button" data-test-harness autoFocus onClick={() => setOpen(false)}>Close viewer</button>
         </div>
       ) : null}
     </div>
@@ -908,6 +1549,79 @@ function GrowsIn() {
 /** A native button that hands focus away whenever it gets it. */
 function StealsFocus() {
   return <button type="button" onFocus={(event) => event.currentTarget.blur()}>Refuses focus</button>;
+}
+
+/**
+ * A trigger whose menu puts focus in its search two frames after it opens, unless focus is in the menu already, as a
+ * filterable Base UI menu does, and whose list hands focus back to the search when focus comes to it from there: once the
+ * menu has opened, no key reaches the list. A press on the list chooses, which closes the menu.
+ */
+function SearchFocusesLate() {
+  const [open, setOpen] = useState(false);
+  const menu = useRef<HTMLDivElement>(null);
+  const search = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    let id = requestAnimationFrame(() => {
+      id = requestAnimationFrame(() => {
+        if (!menu.current?.contains(document.activeElement)) search.current?.focus();
+      });
+    });
+    return () => cancelAnimationFrame(id);
+  }, [open]);
+  return (
+    <div>
+      <button type="button" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((value) => !value)}>Model</button>
+      {open && (
+        <div ref={menu} style={{ width: 200 }}>
+          <input ref={search} aria-label="Search models" />
+          <div role="menu" tabIndex={-1} data-ouro-control="fixture" data-ouro-part="list" style={{ padding: 8 }}
+            onClick={() => setOpen(false)}
+            onFocus={(event) => {
+              if (event.target === event.currentTarget && event.relatedTarget === search.current) search.current?.focus();
+            }}>
+            <span>Sonnet</span>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * A list that opens a viewer over the page when it is pressed, as a channel's photo opens a lightbox. The viewer hides the
+ * page from the rest while it is open; its Close plays a 250 ms exit over the list (`data-ending-style`) and then gives
+ * focus to the photo's thumbnail, whatever has focus by then, as a dialog with a return focus does. The list takes focus
+ * only by script, so a control focused during that exit loses focus to the thumbnail when it ends.
+ */
+function ViewerReturnsFocus() {
+  const [shown, setShown] = useState<"closed" | "open" | "leaving">("closed");
+  const viewer = useRef<HTMLDivElement>(null);
+  const thumbnail = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (shown !== "leaving") return;
+    const exit = viewer.current!.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 250 });
+    exit.onfinish = () => {
+      flushSync(() => setShown("closed"));
+      thumbnail.current?.focus();
+    };
+    return () => exit.cancel();
+  }, [shown]);
+  return (
+    <div>
+      <div inert={shown === "open"}>
+        <div role="region" aria-label="Channel" tabIndex={-1} data-ouro-control="fixture" data-ouro-part="list" style={{ width: 240, height: 120, padding: 40 }}
+          onClick={(event) => event.target === event.currentTarget && setShown("open")}>
+          <button ref={thumbnail} type="button" onClick={() => setShown("open")}>Photo</button>
+        </div>
+      </div>
+      {shown !== "closed" && (
+        <div ref={viewer} data-ending-style={shown === "leaving" ? "" : undefined} style={{ position: "fixed", inset: 0, background: "rgb(0 0 0 / 0.5)" }}>
+          <button type="button" data-ouro-control="fixture" data-ouro-part="close" onClick={() => setShown("leaving")}>Close</button>
+        </div>
+      )}
+    </div>
+  );
 }
 
 // A live region the page makes once and keeps, as an announcer does; the sweep's fresh render takes it out of the body.
@@ -1508,6 +2222,84 @@ function ClippedOnHover() {
   );
 }
 
+/**
+ * A scroll box whose rows sit inside a padded wrapper (`div:0`): pressing Space on the first row starts a multi-frame
+ * smooth scroll (as Chromium's Space key does on MessageList) that carries the next row past the scroller's top edge
+ * while `locate` waits for it to rest, leaving its clipped box overlapping the wrapper above the scroller (#6276).
+ */
+function ScrolledOutWhileSettling() {
+  const scroller = useRef<HTMLDivElement>(null);
+  const frameId = useRef(0);
+  useEffect(() => () => cancelAnimationFrame(frameId.current), []);
+  const startSmoothScroll = () => {
+    const box = scroller.current;
+    if (!box) return;
+    cancelAnimationFrame(frameId.current);
+    let step = 0;
+    const tick = () => {
+      step += 1;
+      // Carry row 2 to top ~ -28..36 (clipped above the scroller's y=36 edge, overlapping the padded wrapper at y=0..36).
+      box.scrollTop = Math.min(188, step * 24);
+      if (step < 8) frameId.current = requestAnimationFrame(tick);
+    };
+    frameId.current = requestAnimationFrame(tick);
+  };
+  return (
+    <div style={{ padding: 36 }}>
+      <div ref={scroller} style={{ height: 180, overflowY: "auto", display: "grid", gap: 16 }}>
+        {Array.from({ length: 8 }, (_, index) => (
+          <button
+            key={index}
+            type="button"
+            style={{ height: 64, flexShrink: 0 }}
+            onKeyDown={(event) => {
+              if (index === 0 && event.key === " ") startSmoothScroll();
+            }}
+          >
+            Row {index + 1}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * A scroll box that once puts its scroll position back on the first scroll away from the bottom (as MessageList's
+ * stray-scroll hold can yank back `scrollIntoView` before disarming), leaving a row clipped above the scroller over
+ * its padded wrapper until scrolled again (#6276).
+ */
+function YankedClippedRow() {
+  const scroller = useRef<HTMLDivElement>(null);
+  const yanked = useRef(false);
+  useLayoutEffect(() => {
+    const box = scroller.current;
+    // Start so Item 1 sits at y = -40..24 (clipped above scroller top y = 36, with its lower sample points at y = 8..14 over the wrapper).
+    if (box) box.scrollTop = 76;
+  }, []);
+  return (
+    <div style={{ padding: 36 }}>
+      <div
+        ref={scroller}
+        style={{ height: 180, overflowY: "auto", display: "grid", gap: 16 }}
+        onScroll={(event) => {
+          const box = event.currentTarget;
+          if (!yanked.current && box.scrollTop !== 76) {
+            yanked.current = true;
+            box.scrollTop = 76;
+          }
+        }}
+      >
+        {Array.from({ length: 8 }, (_, index) => (
+          <button key={index} type="button" style={{ height: 64, flexShrink: 0 }}>
+            Item {index + 1}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /** Visually hidden, as Tailwind's `sr-only` is: a box of 1 CSS px, clipped. */
 const srOnly = { position: "absolute", width: 1, height: 1, margin: -1, padding: 0, overflow: "hidden", clipPath: "inset(50%)", whiteSpace: "nowrap", border: 0 } as const;
 
@@ -1550,6 +2342,172 @@ function OwnedPanels() {
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+/**
+ * A stand-in for Tooltip's trigger on a control disabled with a reason, as Send is with nothing to send, that shows its
+ * tooltip a few frames after keyboard focus, as a page's first tooltip does while its popup's code loads, and hides it as
+ * focus leaves. `menu` gives it an open menu, which keeps the tooltip shut, as Tooltip does; `hop` hands focus straight on
+ * to the next button; `leave` fades the tooltip in and hands focus on to the next button once it shows; `slow` fades it in
+ * for longer than the sweep waits; `stray` adds a second element that says it is an open tooltip trigger, so the tooltip
+ * has no one owner and is named by its place, not for this trigger.
+ */
+function LateTip({ label, menu = false, hop = false, leave = false, slow = false, stray = false }: { label: string; menu?: boolean; hop?: boolean; leave?: boolean; slow?: boolean; stray?: boolean }) {
+  const [shown, setShown] = useState(false);
+  const frames = useRef(0);
+  const trigger = useRef<HTMLButtonElement>(null);
+  return (
+    <>
+      <button
+        ref={trigger}
+        type="button"
+        aria-disabled="true"
+        data-base-ui-tooltip-trigger=""
+        {...(shown ? { "data-popup-open": "" } : {})}
+        {...(menu ? { "aria-haspopup": "menu" as const, "aria-expanded": true } : {})}
+        onFocus={(event) => {
+          const element = event.currentTarget;
+          if (hop) (element.nextElementSibling as HTMLElement | null)?.focus();
+          if (!element.matches(":focus-visible") || menu) return;
+          let left = 6;
+          const step = () => {
+            if (document.activeElement !== element) return;
+            if (--left > 0) frames.current = requestAnimationFrame(step);
+            else setShown(true);
+          };
+          frames.current = requestAnimationFrame(step);
+        }}
+        onBlur={() => {
+          cancelAnimationFrame(frames.current);
+          setShown(false);
+        }}
+      >
+        {label}
+      </button>
+      {(hop || leave) && <button type="button">Landing</button>}
+      {stray && <span data-base-ui-tooltip-trigger="" data-popup-open="">Stray</span>}
+      {menu && <div role="menu"><button type="button" role="menuitem">Item</button></div>}
+      {shown && createPortal(
+        <div style={{ position: "fixed", left: 48, top: 160 }}>
+          <div
+            data-ouro="tooltip"
+            data-slot="tooltip-content"
+            tabIndex={-1}
+            style={{ padding: 8, background: "var(--popover)" }}
+            ref={(tip) => {
+              if (tip && slow) tip.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 4000 });
+              if (!tip || !leave) return;
+              tip.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300 });
+              requestAnimationFrame(() => requestAnimationFrame(() => (trigger.current?.nextElementSibling as HTMLElement | null)?.focus()));
+            }}
+          >
+            {`${label} tip`}
+          </div>
+        </div>,
+        document.body,
+      )}
+    </>
+  );
+}
+
+// How many times FocusTipChanged has mounted, so each fresh render's trigger says something else.
+let changedMounts = 0;
+/**
+ * A held-off trigger after First that says something else on each fresh render, and a button First's Enter puts between
+ * them, so the Tab that showed its tooltip lands elsewhere on the page as it stands: its tooltip is reached again only on a
+ * fresh render, where the trigger is another, and the exercise says so rather than visiting that one in its place.
+ */
+function FocusTipChanged() {
+  const [mount] = useState(() => ++changedMounts);
+  const [between, setBetween] = useState(false);
+  return (
+    <div style={{ display: "flex", gap: 16, padding: 48 }}>
+      <button type="button" onKeyDown={(event) => event.key === "Enter" && setBetween(true)}>First</button>
+      {between && <button type="button">Between</button>}
+      <Tooltip content="Write a message first"><button type="button" aria-disabled="true" aria-label={`Send, take ${mount}`}>Send</button></Tooltip>
+    </div>
+  );
+}
+
+/** A button before a tooltip's trigger, whose Tab lands on it: the trigger's tooltip is the trigger's, not this key's. */
+function FocusTip({ children }: { children: ReactNode }) {
+  return (
+    <div style={{ display: "flex", gap: 16, padding: 48 }}>
+      <button type="button">First</button>
+      {children}
+    </div>
+  );
+}
+
+/**
+ * Two stacked triggers whose popups are portalled over the row below, as stacked ModelPickers' effort lists sit over the
+ * picker underneath them (#6449). Pressing the first popup's list once leaves it open and pressing it a second time closes
+ * it, leaving the second trigger directly under the pointer: without stopping after the second press removes its control,
+ * the sweep's third press clicks through onto the second trigger and queues the second popup's options under the first
+ * trigger's path, where they are later absent from the page.
+ */
+function ClosesOnSecondPress() {
+  const [openA, setOpenA] = useState(false);
+  const [openB, setOpenB] = useState(false);
+  const clicksA = useRef(0);
+  return (
+    <div style={{ position: "fixed", left: 48, top: 48, display: "grid", gap: 16, width: 200 }}>
+      <button
+        type="button"
+        data-ouro-control="fixture-second"
+        data-ouro-part="trigger"
+        aria-haspopup="listbox"
+        aria-expanded={openA}
+        aria-controls="second-popup-a"
+        style={{ height: 40 }}
+        onClick={() => {
+          clicksA.current = 0;
+          setOpenA((v) => !v);
+        }}
+      >
+        First
+      </button>
+      <button
+        type="button"
+        data-ouro-control="fixture-second"
+        data-ouro-part="trigger"
+        aria-haspopup="listbox"
+        aria-expanded={openB}
+        aria-controls="second-popup-b"
+        style={{ height: 40 }}
+        onClick={() => setOpenB((v) => !v)}
+      >
+        Second
+      </button>
+      {openA && createPortal(
+        <div
+          id="second-popup-a"
+          role="listbox"
+          tabIndex={-1}
+          style={{ position: "fixed", left: 48, top: 84, width: 200, height: 80, background: "var(--popover)", border: "1px solid var(--border)" }}
+          onClick={() => {
+            clicksA.current += 1;
+            if (clicksA.current >= 2) setOpenA(false);
+          }}
+        >
+          <button type="button" data-ouro-control="fixture-second" data-ouro-part="option" style={{ height: 24 }} onClick={(e) => { e.stopPropagation(); setOpenA(false); }}>First A</button>
+        </div>,
+        document.body,
+      )}
+      {openB && createPortal(
+        <div
+          id="second-popup-b"
+          role="listbox"
+          tabIndex={-1}
+          style={{ position: "fixed", left: 48, top: 152, width: 200, height: 80, background: "var(--popover)", border: "1px solid var(--border)" }}
+          onClick={() => setOpenB(false)}
+        >
+          <button type="button" data-ouro-control="fixture-second" data-ouro-part="option" style={{ height: 24 }} onClick={(e) => { e.stopPropagation(); setOpenB(false); }}>Second A</button>
+        </div>,
+        document.body,
+      )}
     </div>
   );
 }
@@ -1683,6 +2641,59 @@ function ShiftingChips() {
   );
 }
 
+/**
+ * A notice disappears before the first open. On replay it is back, so the same trigger has a different sibling index. With
+ * `onPress`, it goes as the first trigger is pressed after its two hovers, as an Agent Change receipt's fold may end between
+ * a trigger's hovers and its press, rather than on the second hover; a press on the way back, with no hovers before it,
+ * leaves it.
+ */
+function ShiftedOpener({ replay, onPress = false }: { replay?: "other" | "late"; onPress?: boolean }) {
+  const hovers = useRef(0);
+  const [notice, setNotice] = useState(true);
+  const [open, setOpen] = useState<number>();
+  const [used, setUsed] = useState(false);
+  const [ready, setReady] = useState(false);
+  const delayed = replay === "late" && notice && open === 0;
+  useEffect(() => {
+    if (!delayed) return;
+    // On reset the trigger expands immediately, but its options mount after the three quick presses.
+    let remaining = 12;
+    let next = requestAnimationFrame(draw);
+    function draw() {
+      if (--remaining > 0) next = requestAnimationFrame(draw);
+      else setReady(true);
+    }
+    return () => cancelAnimationFrame(next);
+  }, [delayed]);
+  return (
+    <div style={{ margin: 48 }}>
+      {notice && <span style={{ position: "absolute", top: 4 }}>Updated</span>}
+      {[0, 1].map((index) => (
+        <button key={index} type="button" aria-controls={`options-${index}`} aria-expanded={open === index}
+          onPointerEnter={() => { if (index === 0 && ++hovers.current === 2 && !onPress) setNotice(false); }}
+          onClick={() => {
+            if (used) return;
+            const shifts = onPress && index === 0 && notice && hovers.current >= 2;
+            if (shifts) setNotice(false);
+            setOpen(replay === "other" && notice && !shifts ? 1 : index);
+          }}>
+          Choose {index}
+        </button>
+      ))}
+      {open !== undefined && (!delayed || ready) && createPortal(
+        <div id={`options-${open}`} role="listbox">
+          {["Small", "Large"].map((label) => (
+            <button key={label} type="button" role="option" aria-selected={false} onClick={() => { setOpen(undefined); setUsed(true); }}>
+              {label}
+            </button>
+          ))}
+        </div>,
+        document.body,
+      )}
+    </div>
+  );
+}
+
 const withPlay = (Story: ComponentType, play: (context: { canvasElement: HTMLElement }) => Promise<void>) => Object.assign((() => <Story />) as ComponentType, { play });
 
 /**
@@ -1706,8 +2717,12 @@ function LeavesPage() {
 export const fixtures: Record<string, ComponentType> = {
   "feel-timeout-fixture/StalledFrame": StalledFrame,
   "feel-timeout-fixture/StalledRender": StalledRender,
+  "feel-timeout-fixture/StalledReduced": () => <Stalled reduced />,
+  "feel-timeout-fixture/StalledNormal": () => <Stalled reduced={false} />,
+  "feel-timeout-fixture/Calm": () => <p>Nothing stalls</p>,
   "feel-fixture/Width": () => <Motion property="width" />,
   "feel-fixture/Opacity": () => <Motion property="opacity" />,
+  "feel-fixture/CustomProperty": CustomProperty,
   "feel-fixture/Static": () => <p>No controls</p>,
   "feel-fixture/NoMotion": () => <button type="button" data-ouro-control="fixture">No motion</button>,
   "feel-fixture/Drag": Drag,
@@ -1716,7 +2731,26 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-fixture/SettleSpring": () => <Settle jump={false} />,
   "feel-fixture/SettleJump": () => <Settle jump />,
   "feel-reach-fixture/HiddenUntilFocus": HiddenUntilFocus,
+  "feel-reach-fixture/KeyShownPart": KeyShownPart,
+  "feel-reach-fixture/KeyShownCatalogue": KeyShownCatalogue,
+  "feel-reach-fixture/KeyShownShared": KeyShownShared,
+  "feel-reach-fixture/KeyShownUnderMenu": KeyShownUnderMenu,
+  "feel-reach-fixture/TypedReveal": TypedReveal,
+  "feel-reach-fixture/TypedElsewhere": TypedElsewhere,
   "feel-reach-fixture/Covered": Covered,
+  "feel-reach-fixture/OpenMenuCovers": OpenMenuCovers,
+  "feel-reach-fixture/SharedBarUnderMenu": SharedBarUnderMenu,
+  "feel-reach-fixture/UnrelatedPopupCover": UnrelatedPopupCover,
+  "feel-reach-fixture/StackedPopups": () => <PopupLayers layers={2} />,
+  "feel-reach-fixture/IgnoredPopup": () => <PopupLayers layers={1} ignored />,
+  "feel-reach-fixture/ReopenedPopup": ReopenedPopup,
+  "feel-reach-fixture/SharedBarRows": () => <SharedBarRows />,
+  "feel-reach-fixture/SharedBarAmbiguous": () => <SharedBarRows ambiguous />,
+  "feel-reach-fixture/RecycledRows": RecycledRows,
+  "feel-reach-fixture/ShiftingRow": ShiftingRow,
+  "feel-reach-fixture/FocusMissOnce": FocusMissOnce,
+  "feel-reach-fixture/MenuOpeners": MenuOpeners,
+  "feel-reach-fixture/TooltipContentKeys": TooltipContentKeys,
   "feel-reach-fixture/Dismissed": Dismissed,
   "feel-reach-fixture/Guarded": () => <Guarded covers={false} />,
   "feel-reach-fixture/GuardedCovered": () => <Guarded covers />,
@@ -1746,6 +2780,9 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/FillsAfterReset": FillsAfterReset,
   "feel-reach-fixture/FillsAfterPress": FillsAfterPress,
   "feel-reach-fixture/KeyMore": KeyMore,
+  "feel-reach-fixture/SlotsTakenOver": SlotsTakenOver,
+  "feel-reach-fixture/ChatRowsTakenOver": ChatRowsTakenOver,
+  "feel-reach-fixture/HoldsItsPlace": HoldsItsPlace,
   "feel-reach-fixture/DrawsLate": DrawsLate,
   "feel-reach-fixture/DrawnBetweenLooks": DrawnBetweenLooks,
   "feel-reach-fixture/RevealsPastCap": RevealsPastCap,
@@ -1753,6 +2790,11 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/TooltipLate": TooltipLate,
   "feel-reach-fixture/ClosesItself": ClosesItself,
   "feel-reach-fixture/SameDoorTwice": SameDoorTwice,
+  "feel-reach-fixture/HeldList": () => <HeldList holdMs={700} owedMs={500} />,
+  "feel-reach-fixture/LongConversationFindOnly": () => <HeldList holdMs={700} owedMs={500} />,
+  "feel-reach-fixture/HeldListHiddenOnly": () => <HeldList holdMs={700} owedMs={0} only="hidden" />,
+  "feel-reach-fixture/HeldListOwedOnly": () => <HeldList holdMs={700} owedMs={0} only="owed" />,
+  "feel-reach-fixture/HeldListNeverBoots": () => <HeldList holdMs={300} owedMs={0} never />,
   "feel-reach-fixture/SlowModalEscape": () => <SlowModalEscape stuck={false} />,
   "feel-reach-fixture/StuckModal": () => <SlowModalEscape stuck />,
   "feel-reach-fixture/TwoSheetsLeaving": () => <TwoSheets leaveMs={400} />,
@@ -1762,9 +2804,27 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/SlidesUnderPointer": SlidesUnderPointer,
   "feel-reach-fixture/CoveredOnce": CoveredOnce,
   "feel-reach-fixture/ScrollerWithViewer": ScrollerWithViewer,
+  "feel-reach-fixture/KeyOpensViewer": KeyOpensViewer,
+  "feel-reach-fixture/FocusTipLate": () => <FocusTip><LateTip label="Second" /></FocusTip>,
+  "feel-reach-fixture/FocusTipDisabled": () => <FocusTip><Tooltip content="Write a message first"><button type="button" aria-disabled="true">Send</button></Tooltip></FocusTip>,
+  "feel-reach-fixture/FocusTipSuppressed": () => <FocusTip><LateTip label="More" menu /></FocusTip>,
+  "feel-reach-fixture/FocusTipHop": () => <FocusTip><LateTip label="Hop" hop /></FocusTip>,
+  "feel-reach-fixture/FocusTipLeaves": () => <FocusTip><LateTip label="Leaves" leave /></FocusTip>,
+  "feel-reach-fixture/FocusTipSlow": () => <FocusTip><LateTip label="Slow" slow /></FocusTip>,
+  "feel-reach-fixture/FocusTipStray": () => <FocusTip><LateTip label="Stray" stray /></FocusTip>,
+  "feel-reach-fixture/FocusTipTwo": () => (
+    <FocusTip>
+      <Tooltip content="Write a message first"><button type="button" aria-disabled="true">Send</button></Tooltip>
+      <button type="button">Second</button>
+      <Tooltip content="Nothing to attach yet"><button type="button" aria-disabled="true">Attach</button></Tooltip>
+    </FocusTip>
+  ),
+  "feel-reach-fixture/FocusTipChanged": FocusTipChanged,
   "feel-reach-fixture/GrowsAbove": GrowsAbove,
   "feel-reach-fixture/GrowsIn": GrowsIn,
   "feel-reach-fixture/StealsFocus": StealsFocus,
+  "feel-reach-fixture/SearchFocusesLate": SearchFocusesLate,
+  "feel-reach-fixture/ViewerReturnsFocus": ViewerReturnsFocus,
   "feel-reach-fixture/SubmitStopped": SubmitStopped,
   "feel-reach-fixture/LeavesPage": LeavesPage,
   "feel-reach-fixture/ShortList": () => <AlikeList count={12} />,
@@ -1802,6 +2862,12 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/CoveredClear": CoveredClear,
   "feel-reach-fixture/CollapsesWhileMoving": CollapsesWhileMoving,
   "feel-reach-fixture/ShiftingChips": ShiftingChips,
+  "feel-reach-fixture/ShiftedOpener": ShiftedOpener,
+  "feel-reach-fixture/LateOpener": () => <ShiftedOpener replay="late" />,
+  "feel-reach-fixture/OtherOpener": () => <ShiftedOpener replay="other" />,
+  "feel-reach-fixture/PressShiftedOpener": () => <ShiftedOpener onPress />,
+  "feel-reach-fixture/PressOtherOpener": () => <ShiftedOpener replay="other" onPress />,
+  "feel-reach-fixture/ClosesOnSecondPress": ClosesOnSecondPress,
   "feel-reach-fixture/PlayFailsAfterward": withPlay(Dismissed, async ({ canvasElement }) => {
     // Dismissing marks the page, and the play function fails on every render after that: on the sweep's fresh render.
     if (canvasElement.ownerDocument.body.hasAttribute("data-feel-dismissed")) throw new Error("the story was dismissed before");
@@ -1812,4 +2878,6 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/PlayFails": withPlay(Revealed, async () => {
     throw new Error("the story never reached the state it shows");
   }),
+  "feel-reach-fixture/ScrolledOutWhileSettling": ScrolledOutWhileSettling,
+  "feel-reach-fixture/YankedClippedRow": YankedClippedRow,
 };

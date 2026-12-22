@@ -3,7 +3,7 @@ import { counts } from "virtual:site-home-facts";
 import { Link } from "@/registry/ouro/components/ouro/link/link";
 import { WHY } from "./why-copy";
 import { href } from "../paths";
-import { Container } from "./layout";
+import { Container } from "../components/container";
 
 /*
  * "Why you can stop thinking about it", right under the hero (launch copy deck, section 3.2): part of the page's first

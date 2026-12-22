@@ -4,7 +4,7 @@ import { claim } from "@/registry/ouro/lib/ouro/claims";
 import { CodeBlock, Command, InlineCode } from "../components/code";
 import { StoryOpener } from "../components/story-world";
 import { ANDROID_PAGES, href } from "../paths";
-import { Container } from "../voyage/layout";
+import { Container } from "../components/container";
 import kits from "./kits.json";
 import { Band, NextPage, SectionMenu } from "./shell";
 

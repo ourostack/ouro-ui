@@ -88,7 +88,7 @@ export default function AppleFeel(): JSX.Element {
               source: { spec: "https://github.com/ourostack/ouro-ui-apple/blob/49d9f9fdfc73caa90acad474cff833501cbaa454/docs/decisions/2026-11-27-ouro-feel-principles.md" },
               verify: { urlOk: "https://github.com/ourostack/ouro-ui-apple/blob/49d9f9fdfc73caa90acad474cff833501cbaa454/docs/decisions/2026-11-27-ouro-feel-principles.md" },
             })}{" "}
-            {claim("Some came straight from Gatefold's reader: a page that dragged sideways, a glass pill that hid the last lines, and a book that wanted a second tap once it had downloaded.", {
+            {claim("Some came straight from Anyhoo's reader: a page that dragged sideways, a glass pill that hid the last lines, and a book that wanted a second tap once it had downloaded.", {
               source: { spec: "https://github.com/ourostack/ouro-ui-apple/blob/49d9f9fdfc73caa90acad474cff833501cbaa454/docs/decisions/2026-11-27-ouro-feel-principles.md#context" },
               verify: [
                 { urlOk: "https://github.com/ourostack/ouro-ui-apple/blob/49d9f9fdfc73caa90acad474cff833501cbaa454/docs/decisions/2026-11-27-ouro-feel-principles.md" },
@@ -141,10 +141,10 @@ export default function AppleFeel(): JSX.Element {
       <AppleBand
         id="first-catch"
         eyebrow="First catch"
-        title="Gatefold's panel had wandered off the edge."
+        title="Anyhoo's panel had wandered off the edge."
         lede={
           <p>
-            {claim("On its first real app, Feel's inside-the-window check found 32 control readings outside the window on Gatefold build 19, and passed the fix.", {
+            {claim("On its first real app, Feel's inside-the-window check found 32 control readings outside the window on Anyhoo build 19, and passed the fix.", {
               source: [{ evidence: "site/src/apple/evidence/gatefold-before-fail.txt" }, { evidence: "site/src/apple/evidence/gatefold-fix-pass.txt" }],
               verify: [
                 { equals: "site/src/apple/feel-gatefold.json#before.outside", is: 32 },
@@ -152,7 +152,7 @@ export default function AppleFeel(): JSX.Element {
                 { fileLine: "site/src/apple/evidence/gatefold-fix-pass.txt", pattern: "^PASS inside the window" },
               ],
             })}{" "}
-            Gatefold is an e-reader, and its Fine-Tune panel is where you pick a font and fuss over margins.
+            Anyhoo is an e-reader, and its Fine-Tune panel is where you pick a font and fuss over margins.
           </p>
         }
       >
@@ -219,7 +219,7 @@ export default function AppleFeel(): JSX.Element {
               walks through the flags, and the taste rubric says what still needs a human eye.
             </p>
             <p className="apple-fine">
-              {claim("Its checks come from real reviews: Gatefold's reviewer drivers, Spoonjoy's jank tools and the HX gallery's motion gate.", {
+              {claim("Its checks come from real reviews: Anyhoo's reviewer drivers, Spoonjoy's jank tools and the HX gallery's motion gate.", {
                 source: { spec: "https://github.com/ourostack/ouro-ui-apple/blob/700c973facc51ab0c00354bffb940c6cbae0340f/docs/ouro-feel/README.md#L11-L13" },
                 verify: { urlOk: "https://github.com/ourostack/ouro-ui-apple/blob/700c973facc51ab0c00354bffb940c6cbae0340f/docs/ouro-feel/README.md#L11-L13" },
               })}{" "}
