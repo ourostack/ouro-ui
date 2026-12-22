@@ -1,8 +1,4 @@
-// The pages that fall behind without anyone touching them: main's docs (README.md, llms.txt and the guides
-// name one release in their install commands, ouro.latestRelease in package.json) and /adoption/ (the hourly
-// ledger on the adoption-data branch). Each has its own job that keeps it current (docs-pin.yml,
-// adoption-ledger.yml); this checks that the job did, so a stuck job shows up as an issue, not as a page a
-// reader finds months old. Apple's pages have their own check (apple-release.mjs).
+// Check main's install tag and the hourly ledger on adoption-data. Neither source proves what Pages deployed.
 //
 //   node scripts/stale-pages.mjs   needs network; GH_TOKEN optional on a public repository.
 //   Exits 1 and prints one line per stale page; 2 when GitHub cannot be read, which is not staleness.
@@ -34,7 +30,7 @@ export function stalePages({ pinned, releases, ledgerAt, now }) {
       `main's docs name ${pinned}, and ${after.length} newer releases are out, ${late.length} of them for more than a day. docs-pin.yml's pull request ("Point the docs at a release") has not merged; push to its branch to start its CI.`,
     );
   const age = now.getTime() - Date.parse(ledgerAt);
-  if (!(age <= LEDGER_LATE_MS)) stale.push(`/adoption/'s ledger was last written ${ledgerAt}, more than three hours ago. adoption-ledger.yml has stopped finishing.`);
+  if (!(age <= LEDGER_LATE_MS)) stale.push(`The ledger on adoption-data was last written ${ledgerAt}, more than three hours ago. Check adoption-ledger.yml.`);
   return stale;
 }
 
@@ -59,7 +55,7 @@ async function main() {
   }
   const stale = stalePages({ pinned, releases, ledgerAt, now: new Date() });
   for (const line of stale) console.log(`::error::${line}`);
-  if (!stale.length) console.log(`main's docs name ${pinned}, and /adoption/'s ledger is from ${ledgerAt}: neither is stale.`);
+  if (!stale.length) console.log(`main's docs name ${pinned}, and the ledger on adoption-data is from ${ledgerAt}. This check does not verify deployment.`);
   return stale.length ? 1 : 0;
 }
 

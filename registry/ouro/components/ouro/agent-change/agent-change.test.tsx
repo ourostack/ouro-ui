@@ -2,8 +2,12 @@ import { useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { commands, userEvent } from "vitest/browser";
+import { expectAxRendered } from "@/registry/ouro/ax/component";
 import { AgentChange, AgentChangeTarget, type AgentChangeInfo, type AgentChangeProps } from "@/registry/ouro/components/ouro/agent-change/agent-change";
+import { agentChangeAx } from "@/registry/ouro/components/ouro/agent-change/agent-change-styles";
 import { Select } from "@/registry/ouro/components/ouro/select/select";
+import { Checkbox } from "@/registry/ouro/components/ouro/checkbox/checkbox";
+import { Switch } from "@/registry/ouro/components/ouro/switch/switch";
 import { OuroProvider } from "@/registry/ouro/lib/ouro/ouro-provider";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { watchAnnouncements } from "@/registry/ouro/lib/ouro/testing/announcements";
@@ -85,7 +89,9 @@ describe("AgentChange", () => {
     const start = performance.now();
     await render(<Pane />);
     expect(field("Text size").value).toBe("medium");
+    expect(row("Text size").getAttribute("data-ouro-replay-pending")).toBe("");
     await expect.poll(() => field("Text size").value).toBe("large");
+    expect(row("Text size").hasAttribute("data-ouro-replay-pending")).toBe(false);
     expect(performance.now() - start).toBeGreaterThanOrEqual(750);
     await expect.poll(() => row("Text size").hasAttribute("data-faded")).toBe(true);
     expect(getComputedStyle(row("Text size")).transitionProperty).toBe("background-color");
@@ -154,6 +160,7 @@ describe("AgentChange", () => {
     );
     expect(field("Text size").value).toBe("large");
     expect(row("Text size").hasAttribute("data-highlighted")).toBe(true);
+    expect(row("Text size").hasAttribute("data-ouro-replay-pending")).toBe(false);
     await expect.poll(() => row("Text size").hasAttribute("data-faded")).toBe(true);
   });
 
@@ -251,6 +258,14 @@ describe("AgentChange", () => {
     await expect.poll(receipt).toBeNull();
     expect(row("Text size").hasAttribute("data-highlighted")).toBe(false);
     expect(field("Text size").value).toBe("large");
+  });
+
+  it("declares undo an agent's and dismiss the person's, each on the button that does it", async () => {
+    const view = await render(<Pane onUndo={() => {}} />);
+    expectAxRendered(agentChangeAx, view.host);
+    expect(["Undo", "Dismiss"].map((name) => button(name)!.getAttribute("data-ax-action"))).toEqual(["undo", "dismiss"]);
+    expect(agentChangeAx.actions.map((action) => [action.id, action.agent === true])).toEqual([["undo", true], ["dismiss", false]]);
+    expect(agentChangeAx.reads.map((read) => [read.id, read.fields])).toEqual([["change", ["summary", "by", "reason", "targets"]]]);
   });
 
   it("offers Undo only with onUndo, and runs it", async () => {
@@ -993,6 +1008,24 @@ describe("AgentChange", () => {
     );
     await userEvent.click(button("Dismiss")!);
     expect(document.activeElement).toBe(field("C"));
+  });
+
+  it.each([
+    ["Switch", Switch],
+    ["Checkbox", Checkbox],
+  ])("acts on the current value when only a click presses a %s during the replay, as assistive tech can", async (_name, Control) => {
+    const pressed = vi.fn();
+    const { host } = await render(
+      <AgentChange change={{ summary: "Alerts turned on", by: "Your agent" }} onDismiss={() => {}}>
+        <AgentChangeTarget name="Alerts" before={false} after>
+          {(value) => <Control label="Alerts" checked={value} onCheckedChange={(next: boolean) => pressed(next)} />}
+        </AgentChangeTarget>
+      </AgentChange>,
+    );
+    const control = host.querySelector<HTMLElement>("[aria-checked]")!;
+    expect(control.getAttribute("aria-checked")).toBe("false");
+    await act(async () => control.click());
+    expect(pressed.mock.calls).toEqual([[false]]);
   });
 
   it("does not report a selected radio as changed when it is pressed during the replay", async () => {

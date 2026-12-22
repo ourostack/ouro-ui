@@ -1,7 +1,7 @@
 import { useEffect, useRef, type JSX, type ReactNode } from "react";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { APPLE_PAGES, href, type ApplePath } from "../paths";
-import { Container } from "../voyage/layout";
+import { Container } from "../components/container";
 import "./apple.css";
 
 /*

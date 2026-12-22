@@ -286,13 +286,13 @@ const foundation = [
     title: "Ouro plain markup",
     css: "registry/ouro/theme/ouro-plain.css",
     description: `${claim(
-      "Ouro UI's states as classes, for markup that is not an Ouro component, such as rows and controls a page builds as strings or prerenders to read without a script: the focus ring, a linked row, a disclosure, a skip link, actions shown on hover or focus, current links, toggles, segmented choices and options.",
+      "Ouro UI's states as classes, for markup that is not an Ouro component, such as rows and controls a page builds as strings or prerenders to read without a script: the page's column and margins, the focus ring, a linked row, a disclosure, a skip link, actions shown on hover or focus, current links, toggles, segmented choices and options, and, for a site of plain pages, its type, spacing, header, footer and main button.",
       {
         source: [{ file: "registry/ouro/theme/ouro-plain.css" }, { test: "scripts/kits/source-rules.test.mjs::Ouro's focus and row classes for plain markup > exempts exactly the classes ouro-plain defines, and counts an app's own .ouro- class like any other" }],
         verify: [{ testExists: "scripts/kits/source-rules.test.mjs::Ouro's focus and row classes for plain markup > exempts exactly the classes ouro-plain defines, and counts an app's own .ouro- class like any other" }],
       },
     )} Add it once, after ouro-base, only if your app has such markup.`,
-    docs: `Ouro UI's classes for plain markup are in your CSS: ouro-focus-ring, ouro-row, ouro-disclosure, ouro-skip-link, ouro-reveal, ouro-nav-link, ouro-toggle, ouro-segmented, ouro-option and the rest. Docs: ${INSTALLING_URL}`,
+    docs: `Ouro UI's classes for plain markup are in your CSS: ouro-site, ouro-page, ouro-focus-ring, ouro-row, ouro-disclosure, ouro-skip-link, ouro-reveal, ouro-nav-link, ouro-toggle, ouro-segmented, ouro-option and the rest. Docs: ${INSTALLING_URL}`,
   },
   {
     name: "ouro-theme",

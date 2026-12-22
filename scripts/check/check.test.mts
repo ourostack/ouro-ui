@@ -26,6 +26,30 @@ describe("Ouro check", () => {
     assert.equal(new Set(hidden.map(({ page, width, theme, element }) => JSON.stringify([page, width, theme, element]))).size, hidden.length);
     assert.deepEqual(result.findings.filter(({ page }) => page === "/hidden-animation-pass.html"), []);
   });
+  test("finds a wheel turning off its pivot once a size, in reduced and normal motion", async () => {
+    const result = await check({ targets: [fixtures], pages: "off-pivot-*.html", out: dir("off-pivot"), sizes: two, themes: ["light"], chromium, log: quiet });
+    assert.deepEqual(result.findings.filter(({ rule }) => rule === "off-pivot").map(({ page, width, element }) => [page, width, element]), [
+      ["/off-pivot-fail.html", 390, "g#wheel"],
+      ["/off-pivot-fail.html", 1440, "g#wheel"],
+    ]);
+    assert.deepEqual(result.findings.filter(({ page }) => page === "/off-pivot-pass.html"), []);
+  });
+
+  test("finds what a page throws or logs while the walk opens its popups, but not again what it said as it loaded", async () => {
+    const folder = site("walk-errors", {
+      "index.html": page(
+        `<h1>Walked</h1><button aria-haspopup="menu" onclick="console.error('the menu could not open'); throw new Error('no items to show')">Menu</button>` +
+          `<script>console.error("said as it loaded");</script>`,
+      ),
+    });
+    const result = await check({ targets: [folder], out: dir("walk-errors"), sizes: [[1440, 900]], themes: ["light"], chromium, log: quiet });
+    assert.deepEqual(result.findings.filter(({ rule }) => rule === "console-error").map(({ element }) => element).sort(), [
+      "console.error: said as it loaded",
+      "console.error: the menu could not open",
+      "uncaught Error: no items to show",
+    ]);
+  });
+
   test("judges a carousel's clipped edge by its surface, not by its role", async () => {
     const carousel = (surface: string) => page(
       `<div style="width:200px;overflow:hidden"><div role="region" aria-roledescription="carousel" aria-label="Featured" tabindex="0" style="display:flex;gap:12px;width:200px;overflow-x:auto;background:${surface}">` +
@@ -62,6 +86,59 @@ describe("Ouro check", () => {
     assert.deepEqual(result.findings.filter((f) => f.rule === "cut-off-edge"), []);
   });
 
+  test("edge-gutter gives a page that asks for the whole screen a phone's side insets when it is on its side, and no other page", async () => {
+    const at = (fit: string) => page("<main style=\"padding:20px\"><h1>Beside the notch</h1></main>").replace("initial-scale=1", `initial-scale=1${fit}`);
+    const folder = site("side-insets", { "cover.html": at(", viewport-fit=cover"), "plain.html": at("") });
+    const result = await check({ targets: [folder], out: dir("side-insets"), sizes: [[844, 390], [390, 844]], themes: ["light"], measured: false, chromium, log: quiet });
+    assert.deepEqual(result.findings.filter((f) => f.rule === "edge-gutter").map((f) => [f.page, f.width, f.detail]), [
+      ["/cover.html", 844, 'h1 "Beside the notch": 36px from the left edge of a 844px screen, under the 59px margin'],
+    ]);
+  });
+
+  test("a page laid out inside a phone's side insets reads as still, since it has them from its first frame", async () => {
+    const folder = site("side-insets-still", { "index.html": page('<main style="padding:20px max(20px, env(safe-area-inset-right)) 20px max(20px, env(safe-area-inset-left))"><h1 style="font-size:120px;line-height:1">Beside the notch</h1></main>').replace("initial-scale=1", "initial-scale=1, viewport-fit=cover") });
+    const result = await check({ targets: [folder], out: dir("side-insets-still"), sizes: [[844, 390]], themes: ["light"], chromium, log: quiet });
+    assert.deepEqual(result.findings.filter((f) => ["layout-shift", "edge-gutter"].includes(f.rule)), []);
+  });
+
+  test("a page opened again inside a phone's side insets is reported by its second answer, and a page opened once by its only one", async () => {
+    // The cookie tells the second visit apart. Node's HEAD request carries none, so it always succeeds.
+    const press = '<button type="button" style="min-height:44px" onclick="navigator.sendBeacon(\'/pressed\')">Open</button>';
+    let pressed = 0;
+    const server = createServer((request, response) => {
+      const again = /seen=1/.test(request.headers.cookie ?? "");
+      if (request.url === "/pressed") pressed++;
+      const failing = again && request.url !== "/unready";
+      const words = !again ? `<h1>The first answer</h1>${press}` : failing ? `<h1>The second answer</h1>${press}` : '<p data-app-ready="false">Still on its way</p>';
+      const html = page(words);
+      response.writeHead(failing ? 503 : 200, { "content-type": "text/html", "set-cookie": "seen=1" }).end(request.url === "/once" ? html : html.replace("initial-scale=1", "initial-scale=1, viewport-fit=cover"));
+    });
+    await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+    try {
+      const { port } = server.address() as { port: number };
+      const result = await check({
+        targets: ["/fails", "/unready", "/waived", "/once"].map((path) => `http://127.0.0.1:${port}${path}`),
+        out: dir("second-answer"),
+        sizes: [[844, 390]],
+        themes: ["light"],
+        measured: false,
+        readyTimeout: 2000,
+        config: { states: { "/fails": { open: ["text=Open"] } }, waive: { "/waived": { "http-error": "Asked for on purpose, to check the error page." } } },
+        chromium,
+        log: quiet,
+      });
+      assert.deepEqual(result.findings.filter((f) => ["http-error", "not-ready"].includes(f.rule)).map((f) => [f.page, f.rule, f.detail, f.gated]).sort(), [
+        ["/fails (open)", "http-error", "answered 503", true],
+        ["/fails", "http-error", "answered 503", true],
+        ["/unready", "not-ready", "no ready signal in 2 s (ouro:ready, data-app-ready or a drawn h1)", true],
+        ["/waived", "http-error", "answered 503", false],
+      ]);
+      assert.equal(pressed, 0, "no state is pressed on a page that failed");
+    } finally {
+      server.close();
+    }
+  });
+
   test("fragment-focus passes fragmentFocusScript as the item ships it, first in <body>, and names a copy a script adds to <head> as the page streams", async () => {
     // The pass page carries the item's own script, so the rule is tested against what apps install.
     assert.ok(readFileSync(join(fixtures, "fragment-focus-pass.html"), "utf8").includes(`<script>${fragmentFocusScript()}</script>`));
@@ -87,7 +164,7 @@ describe("Ouro check", () => {
     // them differently on a Mac and on CI's Linux: each wrap rule is held to its own pages, set in monospace. Near-miss reads the gaps the other rules' pages leave between their demo controls,
     // so it too is held to its own pages.
     const wrap = new Set(["lone-word", "tall-heading", "one-word-line", "narrow-heading", "near-miss"]);
-    for (const rule of RULES.filter((r) => r !== "http-error" && r !== "not-ready" && r !== "https" && r !== "dark-art" && r !== "squircle-missing" && r !== "decision" && r !== "hard-corner")) {
+    for (const rule of RULES.filter((r) => r !== "http-error" && r !== "not-ready" && r !== "https" && r !== "no-duo-layout" && r !== "no-walk" && r !== "dark-art" && r !== "squircle-missing" && r !== "decision" && r !== "hard-corner")) {
       assert.ok(result.findings.some((f) => f.page === `/${rule}-fail.html` && f.rule === rule), `${rule} fires on its fail page`);
       const pass = result.findings.filter((f) => f.page === `/${rule}-pass.html` && (f.rule === rule || !wrap.has(f.rule)));
       assert.deepEqual(pass, [], `nothing fires on the ${rule} pass page`);

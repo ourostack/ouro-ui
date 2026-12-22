@@ -27,7 +27,7 @@ export function GatefoldFlip(): JSX.Element {
   return (
     <div className="feel-flip" data-feel-flip={side}>
       <SegmentedControl
-        label="Gatefold build"
+        label="Anyhoo build"
         items={[
           { value: "before", label: "Before the fix" },
           { value: "after", label: "The fix" },
@@ -47,8 +47,8 @@ export function GatefoldFlip(): JSX.Element {
                   height={900}
                   alt={
                     which === "before"
-                      ? "Gatefold's Fine-Tune panel in portrait, pushed off the right edge of the iPad: only the start of its rows shows, and the switches are past the edge."
-                      : "Gatefold's Fine-Tune panel in portrait after the fix, wholly on screen: fonts, line spacing, margins and the switches, back in reach."
+                      ? "Anyhoo's Fine-Tune panel in portrait, pushed off the right edge of the iPad: only the start of its rows shows, and the switches are past the edge."
+                      : "Anyhoo's Fine-Tune panel in portrait after the fix, wholly on screen: fonts, line spacing, margins and the switches, back in reach."
                   }
                   loading="lazy"
                   decoding="async"

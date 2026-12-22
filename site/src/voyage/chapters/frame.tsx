@@ -8,7 +8,7 @@ import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { ScenePicture } from "../../components/story-world";
 import { GITHUB } from "../../paths";
 import type { SceneName } from "../../storybook";
-import { Container } from "../layout";
+import { Container } from "../../components/container";
 import { CHAPTER_ONE, CODE_SHEETS, codeLines, CREW, type CrewLine, type SheetCopy } from "./copy";
 import { crewFace } from "./crew-faces";
 import frameStyles from "./frame.css?inline";

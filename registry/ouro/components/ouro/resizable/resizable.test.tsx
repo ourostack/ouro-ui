@@ -3237,6 +3237,78 @@ describe("Resizable slide", () => {
     await screen.unmount();
   });
 
+  it("slides the others from where they were when the preference changes from reduced between a hide and the return", async () => {
+    let reducedMotion = true;
+    vi.spyOn(window, "matchMedia").mockImplementation((media: string) => ({ matches: reducedMotion && media === "(prefers-reduced-motion: reduce)", media, addEventListener: () => {}, removeEventListener: () => {} }) as unknown as MediaQueryList);
+    const view = (hidden: boolean) => (
+      <Resizable>
+        <ResizablePanel label="Side" defaultSize={30} hidden={hidden}>
+          Side
+        </ResizablePanel>
+        <ResizablePanel label="Main" defaultSize={70}>
+          Main
+        </ResizablePanel>
+      </Resizable>
+    );
+    const screen = await render(view(false), { width: 400 });
+    await settle();
+    await screen.rerender(view(true));
+    await vi.waitFor(() => expect(getComputedStyle(screen.panels[0]!).display).toBe("none"), { timeout: 10_000 });
+    await settle();
+    reducedMotion = false;
+    await screen.rerender(view(false));
+    const slides = screen.panels[1]!.getAnimations().filter((a) => (a.effect as KeyframeEffect).getKeyframes().some((k) => k.transform !== undefined));
+    expect(slides).toHaveLength(1);
+    const from = String((slides[0]!.effect as KeyframeEffect).getKeyframes()[0]!.transform);
+    expect(Number(/^translateX\((-?[\d.]+)px\)$/.exec(from)![1])).toBeLessThan(-50);
+    await screen.unmount();
+  });
+
+  it("brings in a child the app had not drawn from the row's end, not from a place it never had", async () => {
+    const view = (hidden: boolean) => (
+      <Resizable>
+        <ResizablePanel label="Side" defaultSize={30} hidden={hidden}>
+          Side
+        </ResizablePanel>
+        <div data-test-harness data-testid="extra" style={{ display: hidden ? "block" : "none", width: 40 }}>
+          Extra
+        </div>
+        <ResizablePanel label="Main" defaultSize={70}>
+          Main
+        </ResizablePanel>
+      </Resizable>
+    );
+    const screen = await render(view(false), { width: 400 });
+    await settle();
+    await screen.rerender(view(true));
+    const extra = document.querySelector<HTMLElement>("[data-testid=extra]")!;
+    const [animation] = extra.getAnimations();
+    expect(String((animation!.effect as KeyframeEffect).getKeyframes()[0]!.transform)).toBe(`translateX(${screen.group.clientWidth}px)`);
+    await screen.unmount();
+  });
+
+  it("leaves a panel still sliding out to its own slide when another one hides", async () => {
+    const view = (first: boolean, second: boolean) => (
+      <Resizable>
+        <ResizablePanel label="One" defaultSize={20} hidden={first}>
+          One
+        </ResizablePanel>
+        <ResizablePanel label="Two" defaultSize={20} hidden={second}>
+          Two
+        </ResizablePanel>
+        <ResizablePanel label="Three">Three</ResizablePanel>
+      </Resizable>
+    );
+    const screen = await render(view(false, false), { width: 400 });
+    await settle();
+    const one = screen.panels[0]!;
+    await screen.rerender(view(true, false));
+    await screen.rerender(view(true, true));
+    const slides = one.getAnimations().filter((a) => (a.effect as KeyframeEffect).getKeyframes().some((k) => k.transform !== undefined));
+    expect(slides.map((a) => (a.effect as KeyframeEffect).getKeyframes().map((k) => String(k.transform)))).toEqual([["none", expect.stringMatching(/^translateX\(-/)]]);
+    await screen.unmount();
+  });
+
   it("gives a panel that comes back with another one its own slide only", async () => {
     const pair = (hidden: boolean) => (
       <Resizable>
@@ -3265,6 +3337,307 @@ describe("Resizable slide", () => {
     } finally {
       window.requestAnimationFrame = frame;
     }
+    await screen.unmount();
+  });
+
+  it("measures a returning panel where it rests, not where its own slide has drawn it", async () => {
+    const view = (hidden: boolean) => (
+      <Resizable>
+        <ResizablePanel label="List" defaultSize={30} minSize={20} hidden={hidden}>
+          List
+        </ResizablePanel>
+        <ResizablePanel label="Chat" defaultSize={70}>
+          Chat
+        </ResizablePanel>
+      </Resizable>
+    );
+    const screen = await render(view(false), { width: 860 });
+    await settle();
+    const list = screen.panels[0]!;
+    const width = 0.3 * 843;
+    await screen.rerender(view(true));
+    await vi.waitFor(() => expect(getComputedStyle(list).display).toBe("none"), { timeout: 10_000 });
+    screen.host.style.width = "843px";
+    await settle();
+    await screen.rerender(view(false));
+    const slides = () => list.getAnimations().filter((a) => (a.effect as KeyframeEffect).getKeyframes().some((k) => k.transform !== undefined));
+    expect(slides()).toHaveLength(1);
+    // Held at its first frame, the list is drawn a full slide away while the group observes it.
+    slides()[0]!.pause();
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    await screen.rerender(view(true));
+    const out = slides().map((a) => (a.effect as KeyframeEffect).getKeyframes().map((k) => String(k.transform)));
+    expect(out.at(-1)![0]).toBe("none");
+    expect(Number(/^translateX\((-?[\d.]+)px\)$/.exec(out.at(-1)![1]!)![1])).toBeCloseTo(-width, -1);
+    await screen.unmount();
+  });
+
+  it("slides the others from where they rest, whatever a slide of their own has drawn them", async () => {
+    const view = (hidden: boolean) => (
+      <Resizable>
+        <ResizablePanel label="List" defaultSize={30} minSize={20} hidden={hidden}>
+          List
+        </ResizablePanel>
+        <ResizablePanel label="Chat" defaultSize={70}>
+          Chat
+        </ResizablePanel>
+      </Resizable>
+    );
+    const screen = await render(view(false), { width: 860 });
+    await settle();
+    const [list, chat] = screen.panels as [HTMLElement, HTMLElement];
+    const rested = chat.getBoundingClientRect().left;
+    chat.style.transform = "translateX(30px)";
+    await screen.rerender(view(true));
+    const moves = chat.getAnimations().map((a) => (a.effect as KeyframeEffect).getKeyframes().map((k) => String(k.transform)));
+    expect(moves).toHaveLength(1);
+    const distance = Number(/^translateX\((-?[\d.]+)px\)$/.exec(moves[0]![0]!)![1]);
+    // Laid out beside nothing, the chat fills the group from its left edge.
+    expect(distance).toBeCloseTo(rested - screen.group.getBoundingClientRect().left, 0);
+    expect(list.style.transform).toBe("");
+    await screen.unmount();
+  });
+
+  it("brings in a panel that was not drawn before from where it rests, whatever transform it carries", async () => {
+    const view = (first: boolean) => (
+      <Resizable>
+        <ResizablePanel label="One" defaultSize={30} minSize={20} hidden={!first}>
+          One
+        </ResizablePanel>
+        <ResizablePanel label="Two" defaultSize={30} minSize={20} hidden={first}>
+          Two
+        </ResizablePanel>
+        <ResizablePanel label="Three">Three</ResizablePanel>
+      </Resizable>
+    );
+    const screen = await render(view(true), { width: 860 });
+    await settle();
+    const two = screen.panels[1]!;
+    two.style.transform = "translateX(30px)";
+    await screen.rerender(view(false));
+    const froms = two.getAnimations().map((a) => (a.effect as KeyframeEffect).getKeyframes().map((k) => String(k.transform)));
+    const arrival = froms.find((frames) => frames[0] === `translateX(${screen.group.clientWidth}px)`);
+    expect(arrival).toBeDefined();
+    const to = Number(/^translateX\((-?[\d.]+)px\)$/.exec(arrival![1]!)![1]);
+    // Two lands where the hidden One left, the group's own left edge, so nothing of its own 30px is in the distance.
+    expect(to).toBeCloseTo(0, 0);
+    await screen.unmount();
+  });
+
+  it("measures a sibling's rest place through a stylesheet translation, and ignores a transition or origin with no transform", async () => {
+    const style = document.createElement("style");
+    style.textContent = '[data-ouro-test-shift="sheet"] { transform: translateX(30px); } [data-ouro-test-shift="none"] { transition: transform 1s; transform-origin: 10px 0; }';
+    document.head.append(style);
+    const view = (hidden: boolean) => (
+      <Resizable>
+        <ResizablePanel label="List" defaultSize={30} minSize={20} hidden={hidden}>
+          List
+        </ResizablePanel>
+        <ResizablePanel label="Chat" defaultSize={70}>
+          Chat
+        </ResizablePanel>
+      </Resizable>
+    );
+    try {
+      for (const [shift, drawn] of [["sheet", 30], ["none", 0]] as const) {
+        const screen = await render(view(false), { width: 860 });
+        await settle();
+        screen.panels[1]!.setAttribute("data-ouro-test-shift", shift);
+        const rested = screen.panels[1]!.getBoundingClientRect().left - drawn;
+        await screen.rerender(view(true));
+        const [move] = screen.panels[1]!.getAnimations().map((a) => String((a.effect as KeyframeEffect).getKeyframes()[0]!.transform));
+        expect(Number(/^translateX\((-?[\d.]+)px\)$/.exec(move!)![1]), shift).toBeCloseTo(rested - screen.group.getBoundingClientRect().left, 0);
+        await screen.unmount();
+      }
+    } finally {
+      style.remove();
+    }
+  });
+
+  it("keeps a panel that returns once, after the group narrowed while it was hidden, hit-testable and on screen through its slide", async () => {
+    const view = (hidden: boolean) => (
+      <Resizable>
+        <ResizablePanel label="List" defaultSize={30} minSize={20} hidden={hidden}>
+          <button type="button" data-test-harness style={{ display: "block", width: "100%", height: 40 }}>
+            Row
+          </button>
+        </ResizablePanel>
+        <ResizablePanel label="Chat">Chat</ResizablePanel>
+      </Resizable>
+    );
+    const screen = await render(view(false), { width: 860 });
+    await settle();
+    await screen.rerender(view(true));
+    await vi.waitFor(() => expect(getComputedStyle(screen.panels[0]!).display).toBe("none"), { timeout: 10_000 });
+    screen.host.style.width = "843px";
+    await settle();
+    await screen.rerender(view(false));
+    const row = screen.panels[0]!.querySelector("button")!;
+    const animations = screen.group.getAnimations({ subtree: true });
+    expect(animations.length).toBeGreaterThan(0);
+    const duration = Math.max(...animations.map((a) => Number(a.effect!.getComputedTiming().endTime)));
+    for (const a of animations) a.pause();
+    const group = screen.group.getBoundingClientRect();
+    for (const at of [0.25, 0.5, 0.95, 1]) {
+      for (const a of animations) a.currentTime = duration * at;
+      const box = row.getBoundingClientRect();
+      const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+      expect(hit === row || row.contains(hit), `hit-testable at ${at * 100}%`).toBe(true);
+      expect(box.right > group.left && box.left < group.right, `on screen at ${at * 100}%`).toBe(true);
+    }
+    expect(Math.abs(row.getBoundingClientRect().left - screen.panels[0]!.getBoundingClientRect().left)).toBeLessThan(1);
+    await screen.unmount();
+  });
+
+  it.each([843, 860])("swaps two panels in one render with the group at %ipx after being 860px, with one slide on the returning one", async (width) => {
+    const view = (inB: boolean) => (
+      <Resizable holdFirst autoSaveId="swap-after-narrowing">
+        <ResizablePanel label="List" defaultSize={40} minSize={20} maxSize={100} minPx={288} hidden={inB}>
+          <button type="button" data-test-harness style={{ display: "block", width: "100%", height: 40 }}>
+            Row
+          </button>
+        </ResizablePanel>
+        <ResizablePanel label="Chat" hidden={!inB}>
+          Chat
+        </ResizablePanel>
+      </Resizable>
+    );
+    const screen = await render(view(false), { width: 860 });
+    await settle();
+    await screen.rerender(view(true));
+    await vi.waitFor(() => expect(getComputedStyle(screen.panels[0]!).display).toBe("none"), { timeout: 10_000 });
+    screen.host.style.width = `${width}px`;
+    await settle();
+    await screen.rerender(view(false));
+    const [list, chat] = screen.panels as [HTMLElement, HTMLElement];
+    const row = list.querySelector("button")!;
+    const transforms = (target: Element) => target.getAnimations().filter((a) => (a.effect as KeyframeEffect).getKeyframes().some((k) => k.transform !== undefined));
+    // The returning list has the one slide of its own: another panel's slide must not also move it.
+    expect(transforms(list)).toHaveLength(1);
+    const animations = [...list.getAnimations(), ...chat.getAnimations()];
+    for (const a of animations) a.pause();
+    await Promise.all(animations.map((a) => a.ready));
+    const group = screen.group.getBoundingClientRect();
+    for (const at of [0.25, 0.5, 0.95, 1]) {
+      for (const a of animations) a.currentTime = Number(a.effect!.getComputedTiming().endTime) * at;
+      const box = row.getBoundingClientRect();
+      const left = Math.max(box.left, group.left);
+      const right = Math.min(box.right, group.right, innerWidth);
+      expect(right - left, `on screen at ${at * 100}%`).toBeGreaterThan(1);
+      const hit = document.elementFromPoint((left + right) / 2, box.top + box.height / 2);
+      expect(hit === row || row.contains(hit), `hit-testable at ${at * 100}%`).toBe(true);
+    }
+    await screen.unmount();
+  });
+
+  it("gives a returning panel that comes second in the row its own slide only, though the departing one before it ran first", async () => {
+    const view = (inB: boolean) => (
+      <Resizable holdFirst autoSaveId="swap-reversed-order">
+        <ResizablePanel label="Chat" hidden={!inB}>
+          Chat
+        </ResizablePanel>
+        <ResizablePanel label="List" defaultSize={40} minSize={20} maxSize={100} minPx={288} hidden={inB}>
+          <button type="button" data-test-harness style={{ display: "block", width: "100%", height: 40 }}>
+            Row
+          </button>
+        </ResizablePanel>
+      </Resizable>
+    );
+    const screen = await render(view(false), { width: 860 });
+    await settle();
+    await screen.rerender(view(true));
+    await vi.waitFor(() => expect(getComputedStyle(screen.panels[1]!).display).toBe("none"), { timeout: 10_000 });
+    await screen.rerender(view(false));
+    const [chat, list] = screen.panels as [HTMLElement, HTMLElement];
+    const row = list.querySelector("button")!;
+    const transforms = list.getAnimations().filter((a) => (a.effect as KeyframeEffect).getKeyframes().some((k) => k.transform !== undefined));
+    expect(transforms).toHaveLength(1);
+    const animations = [...list.getAnimations(), ...chat.getAnimations()];
+    for (const a of animations) a.pause();
+    await Promise.all(animations.map((a) => a.ready));
+    const group = screen.group.getBoundingClientRect();
+    for (const at of [0.25, 0.5, 0.95, 1]) {
+      for (const a of animations) a.currentTime = Number(a.effect!.getComputedTiming().endTime) * at;
+      const box = row.getBoundingClientRect();
+      const left = Math.max(box.left, group.left);
+      const right = Math.min(box.right, group.right, innerWidth);
+      expect(right - left, `on screen at ${at * 100}%`).toBeGreaterThan(1);
+      const hit = document.elementFromPoint((left + right) / 2, box.top + box.height / 2);
+      expect(hit === row || row.contains(hit), `hit-testable at ${at * 100}%`).toBe(true);
+    }
+    await screen.unmount();
+  });
+
+  it("slides a panel whose own return has ended when another hides, while a slide of a third keeps the row active", async () => {
+    const view = (showA: boolean, showB: boolean, showC: boolean) => (
+      <Resizable>
+        <ResizablePanel label="Left" defaultSize={20} hidden={!showB} slideDuration="60s">
+          Left
+        </ResizablePanel>
+        <ResizablePanel label="Mid" defaultSize={20} hidden={!showA} slideDuration="50ms">
+          Mid
+        </ResizablePanel>
+        <ResizablePanel label="Right" hidden={!showC} slideDuration="60s">
+          Right
+        </ResizablePanel>
+      </Resizable>
+    );
+    const screen = await render(view(true, true, true), { width: 400 });
+    await settle();
+    const [left, mid] = screen.panels as [HTMLElement, HTMLElement];
+    const transforms = (target: Element) => target.getAnimations().filter((a) => (a.effect as KeyframeEffect).getKeyframes().some((k) => k.transform !== undefined));
+    await screen.rerender(view(false, true, true));
+    await vi.waitFor(() => expect(getComputedStyle(mid).display).toBe("none"), { timeout: 10_000 });
+    await screen.rerender(view(true, true, false));
+    const back = transforms(mid);
+    expect(back).toHaveLength(1);
+    await back[0]!.finished;
+    // The slide forgets its panel a microtask after its animations finish.
+    await settle();
+    await screen.rerender(view(true, false, false));
+    expect(left.style.position).toBe("absolute");
+    expect(transforms(mid).filter((a) => a.playState !== "finished")).toHaveLength(1);
+    await screen.unmount();
+  });
+
+  it("leaves an animation an app put on a returning panel alone, while that panel's own slide replaces a sibling's", async () => {
+    const view = (inB: boolean) => (
+      <Resizable>
+        <ResizablePanel label="List" defaultSize={40} minSize={20} hidden={inB}>
+          List
+        </ResizablePanel>
+        <ResizablePanel label="Chat" hidden={!inB}>
+          Chat
+        </ResizablePanel>
+      </Resizable>
+    );
+    const screen = await render(view(false), { width: 860 });
+    await settle();
+    await screen.rerender(view(true));
+    await vi.waitFor(() => expect(getComputedStyle(screen.panels[0]!).display).toBe("none"), { timeout: 10_000 });
+    const list = screen.panels[0]!;
+    const own = list.animate([{ transform: "scale(1)" }, { transform: "scale(1.01)" }], { duration: 60_000 });
+    await screen.rerender(view(false));
+    expect(own.playState).not.toBe("idle");
+    expect(list.getAnimations()).toContain(own);
+    own.cancel();
+    await screen.unmount();
+  });
+
+  it("places a leaving panel from the group's own top, when the group sits below the page's top", async () => {
+    const view = (hidden: boolean) => (
+      <Resizable>
+        <ResizablePanel label="List" defaultSize={30} minSize={20} hidden={hidden}>
+          List
+        </ResizablePanel>
+        <ResizablePanel label="Chat">Chat</ResizablePanel>
+      </Resizable>
+    );
+    const screen = await render(view(false), { width: 860 });
+    screen.host.style.paddingTop = "40px";
+    await settle();
+    await screen.rerender(view(true));
+    expect(screen.panels[0]!.style.top).toBe("0px");
     await screen.unmount();
   });
 

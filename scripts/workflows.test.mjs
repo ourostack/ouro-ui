@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { Buffer } from "node:buffer";
+import { createHash } from "node:crypto";
 import { createServer } from "node:net";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -1043,6 +1044,115 @@ test("Scheduled install reports any failure in one issue, with issues: write on 
   assert.match(report, /permissions:\n\s+contents: read\n\s+issues: write/);
   assert.match(report, /run: scripts\/scheduled-failure\.sh /);
   assert.match(scheduled, /^permissions:\n {2}contents: read\njobs:/m);
+});
+
+const evidenceStep = "Record failed app dependencies";
+
+test("Scheduled install records only failures of the five full installs, never setup or skipped steps", () => {
+  const enabled = [];
+  for (const name of ["install", "install-latest"]) {
+    const block = job(name);
+    const evidence = stepBlock(block, evidenceStep);
+    assert.match(block, /- id: checkout\n +uses: actions\/checkout@/);
+    assert.match(evidence, /APP_COMMIT: \$\{\{ steps\.checkout\.outputs\.commit \}\}/);
+    assert.doesNotMatch(block, /continue-on-error:|upload-artifact/);
+    const install = block.split(/\n(?= {6}- )/).find((step) => step.includes("id: fixture"));
+    assert.ok(install?.includes(`"$RUNNER_TEMP/${name === "install" ? "app" : "latest"}" "$(git rev-parse HEAD)"`));
+    if (name === "install") assert.match(install, /if: steps\.has\.outputs\.variant == 'true'/);
+    assert.match(evidence, name === "install" ? /run: &app-evidence \|/ : /run: \*app-evidence/);
+    const condition = evidence.match(/^ +if: (.+)$/m)[1];
+    const label = evidence.match(/^ +CELL: (.+)$/m)[1];
+    for (const ref of ["main", "v1.0.0"]) {
+      for (const variant of ["shadcn", "ouro", "namespace", "next"]) {
+        if (name === "install-latest" && (ref !== "main" || variant !== "shadcn")) continue;
+        const matrix = { ref, variant, preset: variant === "shadcn" ? "vega" : "" };
+        // A failed setup and an unsupported variant both skip the fixture, but only the first makes failure() true.
+        for (const [outcome, failed] of [["failure", true], ["success", false], ["skipped", true], ["skipped", false], ["cancelled", false]]) {
+          const result = runInNewContext(condition, { failure: () => failed, steps: { fixture: { outcome } }, matrix });
+          if (!result) continue;
+          assert.equal(outcome, "failure");
+          enabled.push(label.replace(/\$\{\{ (.*?) \}\}/g, (_, expression) => runInNewContext(expression, { matrix })));
+        }
+      }
+    }
+  }
+  assert.deepEqual(enabled, ["main-shadcn-vega", "main-ouro-nova", "tag-shadcn-vega", "tag-ouro-nova", "install-latest"]);
+  for (const name of ["refs", "latest", "report"]) assert.ok(!job(name).includes("app-evidence"));
+});
+
+function failedApp(cell, nested = false) {
+  const temp = realpathSync(scratchDir("ouro-failed-app-"));
+  const app = join(temp, cell === "install-latest" ? "latest" : "app");
+  const versions = { "@base-ui/react": "1.10.0", "@base-ui/utils": "0.6.0", react: "19.3.1", "react-dom": "19.3.1", vite: "8.4.4", vitest: "5.0.3", playwright: "1.65.0" };
+  const packages = {};
+  const add = (path, name, version) => {
+    mkdirSync(join(app, path), { recursive: true });
+    writeFileSync(join(app, path, "package.json"), JSON.stringify({ name, version }));
+    packages[path] = { version, resolved: "private-input-must-not-appear" };
+  };
+  for (const [name, version] of Object.entries(versions)) add(`node_modules/${name}`, name, version);
+  if (nested) {
+    add("node_modules/@base-ui/utils", "@base-ui/utils", "0.5.0");
+    add("node_modules/@base-ui/react/node_modules/@base-ui/utils", "@base-ui/utils", "0.6.0");
+  }
+  const lock = `${JSON.stringify({ lockfileVersion: 3, packages }, null, 2)}\n`;
+  writeFileSync(join(app, "package-lock.json"), lock);
+  const commit = "a".repeat(40);
+  const run = (extra = {}) => {
+    const script = stepScript(job("install").replace("run: &app-evidence |", "run: |"), evidenceStep);
+    const env = sandboxEnv({ RUNNER_TEMP: temp, CELL: cell, APP_COMMIT: commit, GITHUB_SHA: "b".repeat(40), ...extra });
+    const result = spawnSync("bash", ["-e", "-c", script], { cwd: temp, encoding: "utf8", env });
+    assert.equal(result.stderr, "");
+    assert.match(result.stdout, /^[^\r\n]{1,512}\n$/);
+    return { status: result.status, line: JSON.parse(result.stdout) };
+  };
+  return { app, run, expected: { event: "install-dependencies", cell, commit, status: "complete", lockSha256: createHash("sha256").update(lock).digest("hex"), versions } };
+}
+
+test("Scheduled install reads the app and latest locks as bytes and resolves utils from Base UI", () => {
+  for (const cell of ["tag-shadcn-vega", "install-latest"]) {
+    const { run, expected } = failedApp(cell, cell === "tag-shadcn-vega");
+    assert.deepEqual(run(), { status: 0, line: expected });
+  }
+});
+
+test("Scheduled install rejects missing, unsafe and inconsistent evidence without logging inputs", () => {
+  const { app, run } = failedApp("main-ouro-nova", true);
+  const reject = (reason, env) => {
+    const { status, line } = run(env);
+    assert.equal(status, 1);
+    assert.equal(line.status, "incomplete");
+    assert.equal(line.reason, reason);
+    assert.doesNotMatch(JSON.stringify(line), /private|secret|\/tmp|node_modules|versions/);
+  };
+  reject("cell", { CELL: "private" });
+  reject("commit", { APP_COMMIT: "secret" });
+  const lock = join(app, "package-lock.json");
+  const data = JSON.parse(readFileSync(lock, "utf8"));
+  const missing = { ...data, packages: { ...data.packages } };
+  delete missing.packages["node_modules/@base-ui/react/node_modules/@base-ui/utils"];
+  writeFileSync(lock, JSON.stringify(missing));
+  reject("@base-ui/utils");
+  writeFileSync(lock, JSON.stringify(data));
+  const manifest = join(app, "node_modules/react/package.json");
+  writeFileSync(manifest, JSON.stringify({ name: "react", version: "19.3.0" }));
+  reject("react");
+  for (const version of ["19.3.1-private\n::error::secret", "1".repeat(600) + ".0.0", ["19.3.1"]]) {
+    writeFileSync(manifest, JSON.stringify({ name: "react", version }));
+    data.packages["node_modules/react"].version = version;
+    writeFileSync(lock, JSON.stringify(data));
+    reject("react");
+  }
+  rmSync(manifest);
+  reject("react");
+  writeFileSync(lock, "{private");
+  reject("lock");
+  rmSync(lock);
+  reject("lock");
+  const other = join(app, "private.json");
+  writeFileSync(other, JSON.stringify(data));
+  symlinkSync(other, lock);
+  reject("lock");
 });
 
 test("Required checks compares the file with main's live rules hourly, on a change to it, and by hand, and reports only a drift, in one issue, at most daily", () => {
@@ -5683,13 +5793,25 @@ test("fresh-main starts with the run, waits on nothing but the plan, and runs on
   assert.match(block, /^ {4}if: \$\{\{ !cancelled\(\) && github\.event_name == 'pull_request' \}\}$/m);
 });
 
-test("the factory check runs the Ouro check of the release factory has installed, never main's", () => {
-  const workflow = readFileSync(join(dir, "factory-ouro-check.yml"), "utf8");
-  const check = workflow.split("\n  report:\n")[0];
-  assert.match(check, /gh api "repos\/ourostack\/factory\/contents\/\.github\/ouro-hx-installed\.json\?ref=main" --jq \.content \| base64 -d \| jq -r \.tag/);
-  assert.match(check, /\[\[ "\$tag" =~ \^v\[0-9\]\+\\\.\[0-9\]\+\\\.\[0-9\]\+\$ \]\]/);
-  assert.match(check, /^ {10}ref: \$\{\{ steps\.installed\.outputs\.tag \}\}$/m);
-  assert.doesNotMatch(check, /^ {10}ref: main$/m);
+test("Live sites checks the listed sites daily, reads their own waivers, and only its report may write issues", () => {
+  const text = readFileSync(join(dir, "live-sites.yml"), "utf8");
+  assert.match(text, /^on:\n {2}schedule:\n {4}- cron: "\d+ \d+ \* \* \*"\n {2}workflow_dispatch:\n\npermissions: \{\}$/m);
+  const [, check, report] = text.split(/^ {2}(?:check|report):$/m);
+  assert.match(check, /live-sites\.mjs config "\$SITE" "\$RUNNER_TEMP\/ouro-check\.json"/);
+  // A finding is the issue's to tell, so it never fails the run.
+  assert.match(check, /uses: \.\/\.github\/actions\/check\n {8}continue-on-error: true/);
+  assert.match(report, /^ {6}issues: write$/m);
+  assert.equal(text.match(/issues: write/g).length, 1);
+  // The report finds each share's findings by the artifact name the check gave it.
+  assert.match(check, /artifact: live-\$\{\{ matrix\.id \}\}/);
+  assert.match(report, /pattern: report-live-\*/);
+});
+
+test("the check action runs the caller's own copy of Ouro check, and without one the release check.sh fetches", () => {
+  const check = readFileSync(join(actionsDir, "check", "action.yml"), "utf8");
+  assert.match(check, /if \[ ! -f "\$SCRIPT" \]; then\n {10}SCRIPT=\$\(bash "\$GITHUB_ACTION_PATH\/\.\.\/\.\.\/\.\.\/site\/public\/check\.sh" --path\)/);
+  assert.ok(existsSync(join(actionsDir, "check", "../../../site/public/check.sh")));
+  assert.match(check, /SCRIPT: \$\{\{ steps\.script\.outputs\.path \}\}/);
 });
 
 test("the nightly run calls the lane once more after it, strict, and opens or comments on one issue when that fails (#2085)", () => {
