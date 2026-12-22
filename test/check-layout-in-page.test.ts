@@ -87,6 +87,11 @@ describe("findLayoutIssues: edge-gutter", () => {
     expect(host.querySelector(".wrap")!.getAttribute("data-ouro-check-ref")).toMatch(/^l\d+$/);
   });
 
+  it("finds words close to the right side alone", () => {
+    render('<p style="margin:0;padding-left:40px;text-align:right">Only the right</p>');
+    expect(found()).toEqual([['p "Only the right"', 'p "Only the right": 0px from the right edge of a 390px screen, under the 16px margin']]);
+  });
+
   it("finds one line, a filled button, a field and an icon too close to a side, and allows only with a reason", () => {
     render(`
       <p style="margin:0 0 0 15px">Fifteen</p>
