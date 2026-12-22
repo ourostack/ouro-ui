@@ -3061,7 +3061,8 @@ describe("Resizable slide", () => {
     const target = screen.panels[1]!;
     const read = vi.spyOn(window, "getComputedStyle");
     await screen.rerender(tree(true));
-    expect(read.mock.calls.filter(([element]) => element === target)).toHaveLength(1);
+    // One read for the fade's tokens, and one of its transform where the row's places are noted at the change.
+    expect(read.mock.calls.filter(([element]) => element === target)).toHaveLength(2);
   });
 
   it("lets a keepsRoom panel fade out in its room under reduced motion, then reflows the rest, and takes an instant hide at once", async () => {
@@ -3350,6 +3351,36 @@ describe("Resizable slide", () => {
     // Two lands where the hidden One left, the group's own left edge, so nothing of its own 30px is in the distance.
     expect(to).toBeCloseTo(0, 0);
     await screen.unmount();
+  });
+
+  it("measures a sibling's rest place through a stylesheet translation, and ignores a transition or origin with no transform", async () => {
+    const style = document.createElement("style");
+    style.textContent = '[data-ouro-test-shift="sheet"] { transform: translateX(30px); } [data-ouro-test-shift="none"] { transition: transform 1s; transform-origin: 10px 0; }';
+    document.head.append(style);
+    const view = (hidden: boolean) => (
+      <Resizable>
+        <ResizablePanel label="List" defaultSize={30} minSize={20} hidden={hidden}>
+          List
+        </ResizablePanel>
+        <ResizablePanel label="Chat" defaultSize={70}>
+          Chat
+        </ResizablePanel>
+      </Resizable>
+    );
+    try {
+      for (const [shift, drawn] of [["sheet", 30], ["none", 0]] as const) {
+        const screen = await render(view(false), { width: 860 });
+        await settle();
+        screen.panels[1]!.setAttribute("data-ouro-test-shift", shift);
+        const rested = screen.panels[1]!.getBoundingClientRect().left - drawn;
+        await screen.rerender(view(true));
+        const [move] = screen.panels[1]!.getAnimations().map((a) => String((a.effect as KeyframeEffect).getKeyframes()[0]!.transform));
+        expect(Number(/^translateX\((-?[\d.]+)px\)$/.exec(move!)![1]), shift).toBeCloseTo(rested - screen.group.getBoundingClientRect().left, 0);
+        await screen.unmount();
+      }
+    } finally {
+      style.remove();
+    }
   });
 
   it("places a leaving panel from the group's own top, when the group sits below the page's top", async () => {
