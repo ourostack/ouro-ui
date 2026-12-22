@@ -153,6 +153,7 @@ Must claims first. `node scripts/ouro/ax/xray.ts claims` prints their rules and 
 | `copy.precise-failure` | must | hazard |
 | `tools.effect-declared` | must | hazard |
 | `tools.consequential-confirms` | must | hazard |
+| `tools.approval-source` | must | hazard |
 | `tools.inventory` | must | hazard |
 | `http.inventory` | must | hazard |
 | `http.wrong-ref-first` | must | hazard |

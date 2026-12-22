@@ -70,18 +70,18 @@ test("initialize, ping and tools/list: one tool per command, schema and effect a
   assert.deepEqual(tools.map((t) => t.name), ["rooms", "read", "note", "post", "watch", "feedback"]);
   const post = tools.find((t) => t.name === "post")!;
   assert.deepEqual(post.annotations, { title: "notes post", readOnlyHint: false, destructiveHint: true, openWorldHint: true });
-  assert.match(post.description, /call it only when a human asked you to, with "why"/);
+  assert.match(post.description, /record the reason with "why"/);
   assert.deepEqual(post.inputSchema.required, ["room", "text", "why"]);
 });
 
 test("a call runs the definition; a bad call is refused before it runs, with the arguments to send instead", async () => {
-  const ok = await call("post", { room: "abc123", text: "Running late", why: "Jo asked" });
+  const ok = await call("post", { room: "abc123", text: "Running late", why: "Keep the room up to date" });
   assert.equal(ok.isError, false);
   assert.match(ok.content[0]!.text, /Posted to "Design sync"/);
   const bad = await call("post", { room: "abc123", text: "hi" });
   assert.equal(bad.isError, true);
   assert.equal(bad.structuredContent?.error?.code, "needs-why");
-  assert.match(bad.content[0]!.text, /^notes: post: .* Fix: \{"room":"abc123","text":"hi","why":"<who asked you, and what they said>"\}\.$/);
+  assert.match(bad.content[0]!.text, /^notes: post: .* Fix: \{"room":"abc123","text":"hi","why":"<reason and requester, if any>"\}\.$/);
   const thrown = await call("note", { room: "zzz", text: "x" });
   assert.equal(thrown.structuredContent?.error?.fix, "notes rooms");
   const unknown = await call("rooms_list", {});

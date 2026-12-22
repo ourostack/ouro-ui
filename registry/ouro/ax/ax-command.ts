@@ -382,7 +382,7 @@ function invocation(cli: Pick<Cli, "name" | "defaultCommand">, cmd: CommandDef):
 function flagsOf(cli: Pick<Cli, "globalFlags">, cmd: CommandDef): Record<string, FlagSpec> {
   const why = cmd.why ?? (cmd.effect === "others" ? "required" : "none");
   const whyFlag: Record<string, FlagSpec> =
-    why === "none" ? {} : { [WHY_FLAG]: { type: "string", required: why === "required", placeholder: `"${WHY_PLACEHOLDER}"`, description: 'Who asked you, and what they said, like "Riley asked me to post the banner"; it is logged with the action.' } };
+    why === "none" ? {} : { [WHY_FLAG]: { type: "string", required: why === "required", placeholder: `"${WHY_PLACEHOLDER}"`, description: "Why you are acting and who requested it, if anyone. Logged with the action." } };
   const dryRun: Record<string, FlagSpec> = cmd.effect === "others" ? { [DRY_RUN_FLAG]: { type: "boolean", description: "Show what it would do and who would see it, and do nothing." } } : {};
   return { ...BUILTIN_FLAGS, ...cli.globalFlags, ...whyFlag, ...dryRun, ...cmd.flags, ...(cmd.self ? { agent: AGENT_FLAG } : {}) };
 }

@@ -41,7 +41,7 @@ function wrap(text: string, indent: number, first: number = indent, width: numbe
 
 interface OverviewOptions {
   width?: number;
-  /** Added after the "others" heading, such as " (only when a human asked you to, with --why)". */
+  /** Added after the "others" heading, such as " (the reason is logged)". */
   othersNote?: string;
   /** Lines after the command lists; defaults to where details are, --json and the exit codes. */
   footer?: readonly string[];
@@ -153,7 +153,7 @@ function sharedFlagLines(cli: Cli, width: number = DEFAULT_WIDTH): string[] {
  */
 function renderCommand(cli: Cli, cmd: CommandDef, width: number = DEFAULT_WIDTH): string {
   const lines = [
-    ...(cmd.effect === "others" ? [...wrap(`${cli.headings.others}: run it only when a human asked you to, with --${WHY_FLAG}.`, 0, 0, width), ""] : []),
+    ...(cmd.effect === "others" ? [...wrap(`${cli.headings.others}: record the reason with --${WHY_FLAG}.`, 0, 0, width), ""] : []),
     ...(cmd.needs !== undefined ? [...wrap(`Needs the ${cmd.needs} switch, which only the person turns on, ${cli.switches[cmd.needs]!.how}. Refused while it is off.`, 0, 0, width), ""] : []),
     ...wrap(`${invocation(cli, cmd)}: ${cmd.summary}`, 2, 0, width),
     "",

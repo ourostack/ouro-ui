@@ -5,7 +5,7 @@ export type { McpCall, McpCallResult, McpOptions, McpTool };
 // first statement, which would take the JSDoc below with it.
 
 import { checkInput, checkOwner, checkSwitch, invocation, type Cli, type CommandDef, type Input } from "./ax-command.ts";
-import { DRY_RUN_FLAG, WHY_FLAG, WHY_PLACEHOLDER, effectAnnotations } from "./effects.ts";
+import { DRY_RUN_FLAG, WHY_FLAG, effectAnnotations } from "./effects.ts";
 import { didYouMean, errorJson, errorLine, isAxError, type AxError, type AxErrorShape } from "./problem.ts";
 import { commandManifest } from "./help.ts";
 import { isOutcome, outcomeText } from "./outcome.ts";
@@ -71,7 +71,7 @@ function mcpTools(options: McpOptions): McpTool[] {
   const { cli } = options;
   return toolsOf(options).map((cmd) => {
     const m = commandManifest(cli, cmd);
-    const who = cmd.effect === "others" ? `${cli.headings.others}: call it only when a human asked you to, with "${WHY_FLAG}" (${WHY_PLACEHOLDER.slice(1, -1)}).` : `${cli.headings.private}${cmd.readOnly ? "; it changes nothing" : ""}.`;
+    const who = cmd.effect === "others" ? `${cli.headings.others}: record the reason with "${WHY_FLAG}".` : `${cli.headings.private}${cmd.readOnly ? "; it changes nothing" : ""}.`;
     return {
       name: toolName(cli, cmd),
       title: invocation(cli, cmd),

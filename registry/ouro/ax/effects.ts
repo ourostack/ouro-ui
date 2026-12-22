@@ -26,9 +26,9 @@ interface Audience {
 
 const ONLY_YOU: Audience = Object.freeze({ only: true, who: "only you" });
 
-/** The flag an "others" command takes: who asked, and what they said. */
+/** The flag an "others" command takes to record its reason. */
 const WHY_FLAG = "why";
-const WHY_PLACEHOLDER = "<who asked you, and what they said>";
+const WHY_PLACEHOLDER = "<reason and requester, if any>";
 
 /** The flag that previews an "others" command's effect and audience without acting. */
 const DRY_RUN_FLAG = "dry-run";

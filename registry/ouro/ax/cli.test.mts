@@ -51,7 +51,7 @@ test("an error is one stderr line with the fix and its exit code; --json also pr
   const r = await run(["post", "abc123", "hi"]);
   assert.equal(r.code, 2);
   assert.equal(r.out, "");
-  assert.equal(r.err, `notes: post: other people will see this as the person's, so it needs --why: who asked you, and what they said. Fix: notes post abc123 hi --why "<who asked you, and what they said>".\n`);
+  assert.equal(r.err, `notes: post: other people will see this as the person's, so it needs --why: reason and requester, if any. Fix: notes post abc123 hi --why "<reason and requester, if any>".\n`);
   const j = await run(["note", "zzz", "x", "--json"]);
   assert.equal(j.code, 1);
   assert.equal(JSON.parse(j.out).error.fix, "notes rooms");
@@ -673,7 +673,7 @@ test("a tool with one command that other people see asks for --why with no comma
   });
   const refused = await runTool(tool, ["Running late"]);
   assert.equal(refused.code, 2);
-  assert.equal(refused.err, 'ouro-post: post: other people will see this as the person\'s, so it needs --why: who asked you, and what they said. Fix: ouro-post "Running late" --why "<who asked you, and what they said>".\n');
+  assert.equal(refused.err, 'ouro-post: post: other people will see this as the person\'s, so it needs --why: reason and requester, if any. Fix: ouro-post "Running late" --why "<reason and requester, if any>".\n');
   const ran = await runTool(tool, ["Running late", "--why", "Jo asked", "--json"]);
   assert.equal(ran.code, 0);
 });

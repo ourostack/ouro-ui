@@ -40,7 +40,7 @@ const said = [
   { at: "2", speaker: "Ana Ruiz", text: "The launch moves to Friday." },
 ];
 const everyone = { only: false, who: 'everyone in "Design sync"' };
-const why = "<who asked you, and what they said>";
+const why = "<reason and requester, if any>";
 
 function meeting(ref: unknown) {
   const found = meetings.find((m) => m.ref === String(ref));

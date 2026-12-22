@@ -620,6 +620,7 @@ test("in-turn tools: function definitions, a declared effect, a when line, a con
   assert.deepEqual(by("tools.effect-declared"), [["read_note", "pass"], ["send_note", "pass"], ["poke", "fail"], ["wave", "pass"]]);
   assert.deepEqual(by("tools.when-line"), [["read_note", "pass"], ["send_note", "pass"], ["poke", "pass"], ["wave", "pass"]]);
   assert.deepEqual(by("tools.consequential-confirms"), [["send_note", "pass"], ["wave", "fail"]]);
+  assert.deepEqual(by("tools.approval-source"), [["send_note", "pass"], ["poke", "fail"], ["wave", "fail"]]);
   assert.deepEqual(by("tools.bad-call-teaches"), [["read_note", "pass"], ["send_note", "pass"], ["poke", "fail"], ["wave", "fail"]]);
   assert.deepEqual(by("tools.typed-outcome"), [["read_note", "pass"], ["send_note", "pass"], ["poke", "pass"], ["wave", "fail"], ["ax_xray_no_such_tool", "pass"]]);
   assert.deepEqual(by("tools.unknown-tool"), [["ax_xray_no_such_tool", "pass"]]);
@@ -870,7 +871,7 @@ test("a listening read's follow, fields and cursor: ignored, missing, no lines, 
   assert.deepEqual(failingNotes(strange, "ui.listening-needs-yes").map((n) => n.replace(/^.*?\): /, "")), [
     "outcome in state done, not needs-human",
     "the outcome also carries lines",
-    'needs-human without a resume command help lists (call sit-in m1 --why "<who asked you, and what they said>")',
+    'needs-human without a resume command help lists (call sit-in m1 --why "<reason and requester, if any>")',
     "the outcome also carries human.lines",
     "the outcome also carries target.name",
     "the outcome also carries next[].at, next[].speaker, next[].text, next[]",

@@ -38,9 +38,9 @@ test("help is asked three ways", () => {
 });
 
 test("every refusal names the exact command to run instead", () => {
-  assert.deepEqual(refusal(["post", "abc123", "hi"]), { code: "needs-why", exit: 2, thing: "post", problem: "other people will see this as the person's, so it needs --why: who asked you, and what they said", fix: 'notes post abc123 hi --why "<who asked you, and what they said>"' });
+  assert.deepEqual(refusal(["post", "abc123", "hi"]), { code: "needs-why", exit: 2, thing: "post", problem: "other people will see this as the person's, so it needs --why: reason and requester, if any", fix: 'notes post abc123 hi --why "<reason and requester, if any>"' });
   const why = defineCli({ name: "t", about: [], commands: [defineCommand({ name: "discard", summary: "D.", effect: "private", why: "required" })] });
-  assert.throws(() => parse(why, ["discard"]), /discard: it acts on the person's own things for them, so it needs --why: who asked you, and what they said\. Fix: t discard --why "<who asked you, and what they said>"\./);
+  assert.throws(() => parse(why, ["discard"]), /discard: it acts on the person's own things for them, so it needs --why: reason and requester, if any\. Fix: t discard --why "<reason and requester, if any>"\./);
   assert.equal(refusal(["rooms", "--limt", "5"]).fix, "notes rooms --limit 5");
   assert.match(refusal(["rooms", "--zzzzzz"]).problem, /there is no --zzzzzz; its flags are --limit/);
   assert.equal(refusal(["rooms", "--limit", "500"]).fix, "notes rooms --limit 100");
@@ -143,13 +143,13 @@ test("a command's own why flag replaces the generated one in help, the unknown-f
 
 test("usage, the input schema and toArgv come from the same definition", () => {
   const post = findCommand(cli, ["post"])!.command;
-  assert.equal(usageOf(cli, post), 'post <room> <text...>|- --why "<who asked you, and what they said>" [--dry-run] [--tone plain|markdown]');
+  assert.equal(usageOf(cli, post), 'post <room> <text...>|- --why "<reason and requester, if any>" [--dry-run] [--tone plain|markdown]');
   assert.deepEqual(inputSchema(cli, post), {
     type: "object",
     properties: {
       room: { type: "string", description: "The room's short id." },
       text: { type: "string", description: "The message." },
-      why: { type: "string", description: 'Who asked you, and what they said, like "Riley asked me to post the banner"; it is logged with the action.' },
+      why: { type: "string", description: "Why you are acting and who requested it, if anyone. Logged with the action." },
       "dry-run": { type: "boolean", description: "Show what it would do and who would see it, and do nothing." },
       tone: { type: "string", enum: ["plain", "markdown"], description: "How the text is formatted." },
     },
@@ -170,7 +170,7 @@ test("checkInput refuses a bad MCP call with the arguments to send instead", () 
     }
     throw new Error("accepted");
   };
-  assert.deepEqual(shape({ room: "abc123", text: "hi" }), { code: "needs-why", exit: 2, thing: "post", problem: `other people will see this as the person's, so it needs "why": who asked you, and what they said`, fix: '{"room":"abc123","text":"hi","why":"<who asked you, and what they said>"}' });
+  assert.deepEqual(shape({ room: "abc123", text: "hi" }), { code: "needs-why", exit: 2, thing: "post", problem: `other people will see this as the person's, so it needs "why": reason and requester, if any`, fix: '{"room":"abc123","text":"hi","why":"<reason and requester, if any>"}' });
   assert.equal(shape({ rom: "abc123", text: "hi", why: "x" }).fix, '{"text":"hi","why":"x","room":"abc123"}');
   assert.equal(shape({ room: "abc123", text: "hi", why: "x", tone: "markdwn" }).fix, '{"room":"abc123","text":"hi","why":"x","tone":"markdown"}');
   assert.equal(shape({ room: 5, text: "hi", why: "x" }).fix, '{"room":"5","text":"hi","why":"x"}');
