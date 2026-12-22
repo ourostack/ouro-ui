@@ -2178,7 +2178,7 @@ describe("findDesignIssues: uneven-padding", () => {
     expect(end!.detail).toMatch(/nearer its right edge/);
   });
 
-  it("passes even chips, words set at an edge, icons, dots, pictures, inner fills, lines, truncation, hidden words, tall and inline boxes and the opted out", () => {
+  it("passes even chips, a wide button of a fractional height, words set at an edge, icons, typed symbols, dots, pictures, inner fills, lines, truncation, hidden words, tall and inline boxes and the opted out", () => {
     render(`<p><span id="even" style="${CHIP}">Beta</span></p>
 <p><span id="tracked" style="${CHIP};text-transform:uppercase;letter-spacing:0.08em;font-size:12px">New</span></p>
 <p><span id="label" style="${CHIP};padding-inline-start:0;background:none">Plain</span></p>
@@ -2192,6 +2192,8 @@ describe("findDesignIssues: uneven-padding", () => {
 <p><span id="broken" style="${CHIP};height:auto;padding-inline-start:4px"><span>One</span><br><span>Two</span></span></p>
 <p><span id="cut" style="${CHIP};width:40px;overflow:hidden;padding-inline-start:4px">Truncated words</span></p>
 <p><span id="hidden" style="${CHIP}">Beta<span class="sr-only" style="position:absolute;width:1px;height:1px;overflow:hidden">, a preview</span></span></p>
+<p><button id="fraction" style="${CHIP};width:1200px;height:24.4px;text-align:center">Continue with email</button></p>
+<p><span id="arrow" style="${CHIP};padding-inline-end:18px">Ctrl+Alt+<span aria-hidden="true">↑</span></span></p>
 <p><span id="tall" style="${CHIP};height:80px;padding-inline-start:4px">Tall</span></p>
 <p><span id="inline" style="${CHIP};display:inline;padding-inline-start:4px">Inline</span></p>
 <p><span id="empty" style="${CHIP};width:40px"></span></p>

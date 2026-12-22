@@ -1262,24 +1262,27 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
     if (el.matches("svg, img, canvas, video, picture, input, select, textarea, [role=img], main") || !filled(el) || optedOut(el, "uneven-padding")) continue;
     const s = getComputedStyle(el);
     const b = el.getBoundingClientRect();
-    const scale = b.height / el.offsetHeight;
+    // Read across: offsetWidth and offsetHeight are whole pixels, and a control's height rounds by 2% or more.
+    const scale = b.width / el.offsetWidth;
     if (!boxDisplays.test(s.display) || b.height > 48 * scale || el.scrollWidth > el.clientWidth + 1) continue;
     const inside = [...el.querySelectorAll("*")].filter((n) => visibleSet.has(n));
     if (inside.some((n) => n.matches(inner) || filled(n))) continue;
     if ([el, ...inside].some((n) => ["::before", "::after"].some((pseudo) => !/^(none|normal)$/.test(getComputedStyle(n, pseudo).content)))) continue;
     let ink: { left: number; right: number; textLeft: number; textRight: number; top: number } | null = null;
-    let lines = false;
+    let skip = false;
     const texts = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
     for (let n = texts.nextNode() as Text | null; n; n = texts.nextNode() as Text | null) {
       const text = n.textContent!.trim();
       if (!text || !(n.parentElement === el || visibleSet.has(n.parentElement!))) continue;
+      // A drawn symbol (an arrow, a check mark, an emoji) is an icon that happens to be typed, with room of its own around it.
+      if (/(?![ -~])[\p{S}\p{Extended_Pictographic}]/u.test(text)) skip = true;
       const range = document.createRange();
       const start = n.textContent!.indexOf(text);
       range.setStart(n, start);
       range.setEnd(n, start + text.length);
       const rects = [...range.getClientRects()];
       const line = range.getBoundingClientRect();
-      if (rects.some((r) => Math.abs(r.top - rects[0]!.top) > 2) || (ink && Math.abs(line.top - ink.top) > 2)) lines = true;
+      if (rects.some((r) => Math.abs(r.top - rects[0]!.top) > 2) || (ink && Math.abs(line.top - ink.top) > 2)) skip = true;
       const ts = getComputedStyle(n.parentElement!);
       context.font = `${ts.fontStyle} ${ts.fontWeight} ${ts.fontSize} ${ts.fontFamily}`;
       context.letterSpacing = ts.letterSpacing === "normal" ? "0px" : ts.letterSpacing;
@@ -1291,13 +1294,12 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
     }
     context.letterSpacing = "0px";
     const found = ink as { left: number; right: number; textLeft: number; textRight: number; top: number } | null;
-    if (!found || lines) continue;
+    if (!found || skip) continue;
     const free = el.clientWidth - px(s.paddingLeft) - px(s.paddingRight) - (found.textRight - found.textLeft) / scale;
     const centred = /flex|grid/.test(s.display) ? /center/.test(s.justifyContent) : s.textAlign === "center";
     if (free > 1 && !centred) continue;
-    const innerLeft = b.left + px(s.borderLeftWidth) * scale;
-    const gapLeft = (found.left - innerLeft) / scale;
-    const gapRight = (innerLeft + el.clientWidth * scale - found.right) / scale;
+    const gapLeft = (found.left - b.left) / scale - px(s.borderLeftWidth);
+    const gapRight = (b.right - found.right) / scale - px(s.borderRightWidth);
     if (Math.abs(gapLeft - gapRight) > padSlackPx) {
       issues.push({ ref: ref(el), rule: "uneven-padding", element: `${describe(el)}${quoted(el)}`, detail: `its words sit ${Math.abs(gapLeft - gapRight).toFixed(1)}px nearer its ${gapLeft < gapRight ? "left" : "right"} edge (${gapLeft.toFixed(1)}px of room on the left, ${gapRight.toFixed(1)}px on the right, by their ink): give it the same padding on both sides` });
     }
