@@ -3237,6 +3237,78 @@ describe("Resizable slide", () => {
     await screen.unmount();
   });
 
+  it("slides the others from where they were when the preference changes from reduced between a hide and the return", async () => {
+    let reducedMotion = true;
+    vi.spyOn(window, "matchMedia").mockImplementation((media: string) => ({ matches: reducedMotion && media === "(prefers-reduced-motion: reduce)", media, addEventListener: () => {}, removeEventListener: () => {} }) as unknown as MediaQueryList);
+    const view = (hidden: boolean) => (
+      <Resizable>
+        <ResizablePanel label="Side" defaultSize={30} hidden={hidden}>
+          Side
+        </ResizablePanel>
+        <ResizablePanel label="Main" defaultSize={70}>
+          Main
+        </ResizablePanel>
+      </Resizable>
+    );
+    const screen = await render(view(false), { width: 400 });
+    await settle();
+    await screen.rerender(view(true));
+    await vi.waitFor(() => expect(getComputedStyle(screen.panels[0]!).display).toBe("none"), { timeout: 10_000 });
+    await settle();
+    reducedMotion = false;
+    await screen.rerender(view(false));
+    const slides = screen.panels[1]!.getAnimations().filter((a) => (a.effect as KeyframeEffect).getKeyframes().some((k) => k.transform !== undefined));
+    expect(slides).toHaveLength(1);
+    const from = String((slides[0]!.effect as KeyframeEffect).getKeyframes()[0]!.transform);
+    expect(Number(/^translateX\((-?[\d.]+)px\)$/.exec(from)![1])).toBeLessThan(-50);
+    await screen.unmount();
+  });
+
+  it("brings in a child the app had not drawn from the row's end, not from a place it never had", async () => {
+    const view = (hidden: boolean) => (
+      <Resizable>
+        <ResizablePanel label="Side" defaultSize={30} hidden={hidden}>
+          Side
+        </ResizablePanel>
+        <div data-test-harness data-testid="extra" style={{ display: hidden ? "block" : "none", width: 40 }}>
+          Extra
+        </div>
+        <ResizablePanel label="Main" defaultSize={70}>
+          Main
+        </ResizablePanel>
+      </Resizable>
+    );
+    const screen = await render(view(false), { width: 400 });
+    await settle();
+    await screen.rerender(view(true));
+    const extra = document.querySelector<HTMLElement>("[data-testid=extra]")!;
+    const [animation] = extra.getAnimations();
+    expect(String((animation!.effect as KeyframeEffect).getKeyframes()[0]!.transform)).toBe(`translateX(${screen.group.clientWidth}px)`);
+    await screen.unmount();
+  });
+
+  it("leaves a panel still sliding out to its own slide when another one hides", async () => {
+    const view = (first: boolean, second: boolean) => (
+      <Resizable>
+        <ResizablePanel label="One" defaultSize={20} hidden={first}>
+          One
+        </ResizablePanel>
+        <ResizablePanel label="Two" defaultSize={20} hidden={second}>
+          Two
+        </ResizablePanel>
+        <ResizablePanel label="Three">Three</ResizablePanel>
+      </Resizable>
+    );
+    const screen = await render(view(false, false), { width: 400 });
+    await settle();
+    const one = screen.panels[0]!;
+    await screen.rerender(view(true, false));
+    await screen.rerender(view(true, true));
+    const slides = one.getAnimations().filter((a) => (a.effect as KeyframeEffect).getKeyframes().some((k) => k.transform !== undefined));
+    expect(slides.map((a) => (a.effect as KeyframeEffect).getKeyframes().map((k) => String(k.transform)))).toEqual([["none", expect.stringMatching(/^translateX\(-/)]]);
+    await screen.unmount();
+  });
+
   it("gives a panel that comes back with another one its own slide only", async () => {
     const pair = (hidden: boolean) => (
       <Resizable>
