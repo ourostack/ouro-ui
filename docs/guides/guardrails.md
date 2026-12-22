@@ -332,7 +332,7 @@ The check reads each disabled control for a reason the page gives for it, as App
 
 ### What a person caught by eye
 
-Each of these reached a person's screen before a rule knew it, so each is now a rule.
+Misses a person spotted on a screen before a rule knew them, now rules.
 
 | Rule | What it finds |
 | --- | --- |
@@ -340,7 +340,7 @@ Each of these reached a person's screen before a rule knew it, so each is now a 
 | `blank-row` | A row of a list that keeps its height and draws nothing, beside rows that hold words.[^check-blank-row] A placeholder, such as a Skeleton, passes.[^check-blank-row-pass] |
 | `heading-like-item` | A heading in a navigation drawn exactly as the links under it, in size, weight, colour, case and spacing, so it reads as one more link.[^check-heading-like-item] |
 | `heavy-image` | A picture whose file is over 300 KB and holds more than four times the pixels it is drawn with; offer smaller ones with `srcset` and `sizes`.[^check-heavy-image] |
-| `bad-icon` | A tab's, home screen's or manifest's icon that doesn't load or isn't square, or a home-screen icon that is clear in its corners or whose art touches the edge of a plain ground.[^check-bad-icon] Art that fills the icon passes.[^check-bad-icon-pass] |
+| `bad-icon` | A tab's, home screen's or manifest's icon that doesn't load or isn't square, or a home-screen icon that is clear in its corners or whose art just touches the edge of a plain ground.[^check-bad-icon] Art that fills the icon, or that the edge crops, passes.[^check-bad-icon-pass] |
 | `moves-under-press` | A checkbox, switch, radio or toggle button that is somewhere else once it is pressed, as when the line that counts what is checked appears above it.[^check-moves-under-press] |
 
 ### A first run a person can't get stuck in
@@ -881,7 +881,7 @@ It needs `sudo -n`, as a GitHub-hosted Mac has, and one difference stays: WebKit
 [^check-heading-like-item]: test:test/check-eye-in-page.test.ts::findEyeIssues: heading-like-item > finds a navigation's heading drawn exactly as the links under it verify:testExists(test/check-eye-in-page.test.ts::findEyeIssues: heading-like-item > finds a navigation's heading drawn exactly as the links under it) verify:testExists(test/check-eye-in-page.test.ts::findEyeIssues: heading-like-item > passes one with a look of its own, one that is a link and one with no link after it)
 [^check-heavy-image]: test:test/check-eye-in-page.test.ts::findEyeIssues: heavy-image > finds a heavy file with far more pixels than it is drawn with, and passes one drawn at its size verify:testExists(test/check-eye-in-page.test.ts::findEyeIssues: heavy-image > finds a heavy file with far more pixels than it is drawn with, and passes one drawn at its size)
 [^check-bad-icon]: test:test/check-eye-in-page.test.ts::findIconIssues: bad-icon > finds an icon that doesn't load, isn't square, is clear in its corners or is drawn to its edge verify:testExists(test/check-eye-in-page.test.ts::findIconIssues: bad-icon > finds an icon that doesn't load, isn't square, is clear in its corners or is drawn to its edge)
-[^check-bad-icon-pass]: test:test/check-eye-in-page.test.ts::findIconIssues: bad-icon > passes a square icon with a margin, art that fills the icon, and a page with no icons or a manifest that can't be read verify:testExists(test/check-eye-in-page.test.ts::findIconIssues: bad-icon > passes a square icon with a margin, art that fills the icon, and a page with no icons or a manifest that can't be read)
+[^check-bad-icon-pass]: test:test/check-eye-in-page.test.ts::findIconIssues: bad-icon > passes a square icon with a margin, art that fills the icon or is cropped by its edge, and a page with no icons or a manifest that can't be read verify:testExists(test/check-eye-in-page.test.ts::findIconIssues: bad-icon > passes a square icon with a margin, art that fills the icon or is cropped by its edge, and a page with no icons or a manifest that can't be read)
 [^check-moves-under-press]: test:test/check-eye-in-page.test.ts::togglePlace and toggleMoved: moves-under-press > names how far a toggle moved once it was pressed verify:testExists(test/check-eye-in-page.test.ts::togglePlace and toggleMoved: moves-under-press > names how far a toggle moved once it was pressed) verify:testExists(test/check-eye-in-page.test.ts::togglePlace and toggleMoved: moves-under-press > passes a toggle that stays, a control that is no toggle, one that is gone and one behind a modal)
 [^check-text-error]: test:test/check-text-in-page.test.ts::findTextIssues: leaked-value > finds an error by its own name verify:testExists(test/check-text-in-page.test.ts::findTextIssues: leaked-value > finds an error by its own name)
 [^check-blank-pane]: test:test/check-first-run-in-page.test.ts::findFirstRunIssues: blank-pane > passes a pane with words, a picture, a control or named progress, however small verify:testExists(test/check-first-run-in-page.test.ts::findFirstRunIssues: blank-pane > passes a pane with words, a picture, a control or named progress, however small) verify:testExists(test/check-first-run-in-page.test.ts::findFirstRunIssues: blank-pane > judges the page when no main landmark is there to see, and the open modal dialog over everything else)

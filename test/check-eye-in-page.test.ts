@@ -155,7 +155,7 @@ describe("findIconIssues: bad-icon", () => {
     icon("icon", "data:image/png;base64,AAAA");
     icon("icon", "data:image/png;base64,AAAA");
     icon("apple-touch-icon", picture(90, 90, (context) => context.fillRect(20, 20, 50, 50)));
-    icon("apple-touch-icon", picture(90, 90, (context) => { ground(context); context.fillRect(30, 0, 30, 90); }));
+    icon("apple-touch-icon", picture(90, 90, (context) => { ground(context); context.fillRect(42, 0, 6, 90); }));
     manifest({ icons: [{ src: picture(60, 30, ground) }, { src: "http://[" }] });
     const found = await findIconIssues();
     expect(found.map(({ rule, element, detail }) => [rule, element, detail])).toEqual([
@@ -166,11 +166,12 @@ describe("findIconIssues: bad-icon", () => {
     ]);
   });
 
-  it("passes a square icon with a margin, art that fills the icon, and a page with no icons or a manifest that can't be read", async () => {
+  it("passes a square icon with a margin, art that fills the icon or is cropped by its edge, and a page with no icons or a manifest that can't be read", async () => {
     expect(await findIconIssues()).toEqual([]);
     icon("icon", URL.createObjectURL(await (await fetch(picture(90, 90, (context) => context.fillRect(0, 0, 90, 90)))).blob()));
     icon("apple-touch-icon", picture(90, 90, (context) => { ground(context); context.fillRect(25, 25, 40, 40); }));
     icon("apple-touch-icon", picture(90, 90, (context) => { ground(context); context.fillRect(0, 0, 90, 45); }));
+    icon("apple-touch-icon", picture(90, 90, (context) => { ground(context); context.fillRect(0, 30, 40, 30); }));
     icon("manifest", URL.createObjectURL(new Blob(["not json"])));
     expect(await findIconIssues()).toEqual([]);
     added.at(-1)!.remove();

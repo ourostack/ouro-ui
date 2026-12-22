@@ -16,7 +16,7 @@ import type { PageIssue } from "./size-check.ts";
 //                      with at the screen's density: a phone waits for detail it can't show.
 //   bad-icon           an icon the page names (a favicon, a home-screen icon, or one in its manifest) that doesn't load,
 //                      isn't square, so it is drawn squashed or between bars, or, on a home screen, has clear corners, which a phone fills
-//                      itself, or art that touches its edge on a plain ground
+//                      itself, or art that just touches its edge on a plain ground (art cropped by the edge passes)
 //   moves-under-press  a checkbox, switch, radio or toggle button that is somewhere else once it is pressed, as when a line
 //                      that counts what is checked appears above the list. The runner presses the controls inp lists.
 //
@@ -111,7 +111,7 @@ function findEyeIssues({ heavyBytes = 300_000, heavyPixels = 4 }: EyeOptions = {
   return issues;
 }
 
-/** The icons the page names, each loaded and read from its pixels. */
+/** bad-icon, from the pixels of the icons the page names. */
 async function findIconIssues(): Promise<PageIssue[]> {
   const icons: { href: string; what: string; home: boolean }[] = [];
   for (const link of document.querySelectorAll<HTMLLinkElement>("link[rel~=icon][href], link[rel=apple-touch-icon][href]")) {
@@ -153,9 +153,18 @@ async function findIconIssues(): Promise<PageIssue[]> {
     const unlike = (pixel: number[]) => pixel.some((value, i) => Math.abs(value - ground[i]!) > 24);
     if (corners.some((pixel) => pixel[3]! < 250)) add("clear in its corners, which a phone fills in black or white: draw its ground to every edge");
     else if (!corners.some(unlike)) {
+      // Art that crosses a long stretch of an edge is cropped there on purpose; art that only touches one has no margin.
       let edge = side;
-      for (let y = 0; y < side; y++) for (let x = 0; x < side; x++) if (unlike(at(x, y))) edge = Math.min(edge, x, y, side - 1 - x, side - 1 - y);
-      if (edge < side * 0.04) add("its art runs to the edge of a plain ground: leave a margin round it, as the icons beside it have");
+      const crossed = [0, 0, 0, 0];
+      for (let y = 0; y < side; y++) {
+        for (let x = 0; x < side; x++) {
+          if (!unlike(at(x, y))) continue;
+          const to = [x, y, side - 1 - x, side - 1 - y];
+          edge = Math.min(edge, ...to);
+          to.forEach((distance, i) => { if (!distance) crossed[i]!++; });
+        }
+      }
+      if (edge < side * 0.04 && Math.max(...crossed) < side * 0.15) add("its art runs to the edge of a plain ground: leave a margin round it, as the icons beside it have");
     }
   }
   return issues;
