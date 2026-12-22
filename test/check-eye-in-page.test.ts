@@ -40,7 +40,7 @@ describe("findEyeIssues: covered-control", () => {
     expect(scrollY).toBe(40);
   });
 
-  it("passes a control that scrolls clear, one in the bar itself, one behind a dialog, a list of suggestions or a full-height panel, and one allowed with a reason", () => {
+  it("passes a control that scrolls clear, one in the bar itself, one behind a dialog or a full-height panel, and one allowed with a reason", () => {
     const under = (attributes = "") => `<button style="position:absolute;top:20px;left:40px" ${attributes}>Under</button>`;
     for (const html of [
       `${bar("bottom")}<div style="height:calc(100vh - 60px)"></div><button>Scrolls clear</button>${tall}`,
