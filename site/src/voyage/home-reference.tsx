@@ -10,7 +10,7 @@ import { FigureValue, Screen, Transcript } from "../ax/parts";
 import { LATE_SEEN, TRANSCRIPTS } from "../ax/story";
 import { latestRelease } from "../latest-release";
 import { href } from "../paths";
-import { Container } from "./layout";
+import { Container } from "../components/container";
 
 /*
  * The home page's reference sections, below the fold: how agents read Ouro HX, and the install

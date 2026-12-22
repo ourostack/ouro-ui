@@ -7,7 +7,7 @@ import { claim } from "@/registry/ouro/lib/ouro/claims";
 import { StoryOpener } from "../components/story-world";
 import { href } from "../paths";
 import { Agents } from "../voyage/home-reference";
-import { Container } from "../voyage/layout";
+import { Container } from "../components/container";
 import kits from "../platforms/kits.json";
 import { Band, Capture } from "../platforms/shell";
 import { coverage, PLATFORMS, type CoverageRow, type Platform } from "./coverage";

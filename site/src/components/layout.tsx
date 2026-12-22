@@ -7,8 +7,6 @@ import { FOOTER_LINKS } from "../footer-links";
 import { MARKS_CREDIT } from "../voyage/site-nav";
 import { GUTTERS } from "../gutters";
 
-export { Container } from "../voyage/layout";
-
 const navLink = "inline-flex min-h-11 items-center px-2.5 sm:min-h-9";
 
 /** The docs' footer: the Ouro family's sites (FamilyFooter, this one marked), then the site's own words and links. */
