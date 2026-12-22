@@ -4,7 +4,17 @@ Add `ouro-base` once per app, then add components; no later add changes your sty
 
 ## Start a new app
 
-Ouro HX goes into a React app set up with Tailwind CSS and an `@/*` import alias. These steps make one, then [Once per app](#once-per-app) adds Ouro HX to it. An app you already have skips to that section.
+A site of plain pages starts from [Plain HTML](#plain-html). An app starts from React, with Tailwind CSS and an `@/*` import alias: the Vite or Next.js steps make one, then [Once per app](#once-per-app) adds Ouro HX to it. An app you already have skips to that section.
+
+### Plain HTML
+
+A site of pages, with no build step, starts from Ouro UI's own page:
+
+```sh
+curl -fsSL https://ui.ouroboros.bot/start.sh | bash -s -- my-site
+```
+
+It writes a home page, an about page, a page for a wrong address, one file for the brand, and the workflow that runs Ouro check on each pull request.[^plain-start] The page's column, side margins, type sizes, header, footer and dark mode come from [the static CSS](static-css.md#a-site-with-its-own-look), so the site writes no layout of its own, and the starting pages pass Ouro check.[^plain-start-check] Change the words in the pages and the look in `public/brand.css`.
 
 ### Vite
 
@@ -254,3 +264,5 @@ build: {
 [^vite-fixture]: test:scripts/new-app-steps.test.mjs::the guide's new Vite app steps write the install test's Vite app, with @ for its ~ verify:testExists(scripts/new-app-steps.test.mjs::the guide's new Vite app steps write the install test's Vite app, with @ for its ~) verify:fileLine(scripts/install-test.sh, /npx tsc -b/)
 [^fragment-focus]: test:site/e2e/fragment-focus.spec.ts::fragmentFocusScript > keeps focus as later styles load, on a page opened at a place while its stylesheet loads verify:testExists(site/e2e/fragment-focus.spec.ts::fragmentFocusScript > keeps focus as later styles load, on a page opened at a place while its stylesheet loads) verify:testExists(site/e2e/fragment-focus.spec.ts::fragmentFocusScript > keeps focus as later styles load, after a link to a place on the page is followed while a stylesheet loads, and still goes there)
 [^fragment-focus-rule]: test:test/check-in-page.test.ts::findFragmentFocusIssues > finds a page with a stylesheet and no fragmentFocusScript, marked on the page verify:testExists(test/check-in-page.test.ts::findFragmentFocusIssues > finds a page with a stylesheet and no fragmentFocusScript, marked on the page)
+[^plain-start]: test:scripts/site-start.test.mjs::start.sh writes the starting pages, the stylesheets, the check's workflow and a record Ouro Current reads verify:testExists(scripts/site-start.test.mjs::start.sh writes the starting pages, the stylesheets, the check's workflow and a record Ouro Current reads)
+[^plain-start-check]: test:scripts/check/check-pages.test.mts::Ouro check > finds nothing on the pages a new site starts from, on a phone upright and on its side, a tablet and a laptop verify:testExists(scripts/check/check-pages.test.mts::Ouro check > finds nothing on the pages a new site starts from, on a phone upright and on its side, a tablet and a laptop)

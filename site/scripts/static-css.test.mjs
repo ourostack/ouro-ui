@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
+import { fragmentFocusScript } from "../../registry/ouro/lib/ouro/fragment-focus-script.ts";
 import { baseCss, build, outDir, plainBlocks, plainClasses, presetCss, splitBase, SYSTEM_DARK, systemDark } from "./static-css.mts";
 import { declarations, parseBlocks, presets, readFonts, themesDir } from "./themes.mts";
 
@@ -10,10 +11,14 @@ const outputs = build();
 const fonts = readFonts();
 
 test("the committed files under site/public/css are what the script writes", () => {
-  assert.deepEqual(Object.keys(outputs).sort(), ["ouro-base.css", "ouro-plain.css", "ouro-theme.css", ...presets.map((preset) => `themes/${preset.name}.css`)].sort());
+  assert.deepEqual(Object.keys(outputs).sort(), ["ouro-base.css", "ouro-fragment-focus.js", "ouro-plain.css", "ouro-theme.css", ...presets.map((preset) => `themes/${preset.name}.css`)].sort());
   for (const [file, text] of Object.entries(outputs)) {
     assert.equal(readFileSync(join(outDir, file), "utf8"), text, `${file} is stale; run node site/scripts/static-css.mts`);
   }
+});
+
+test("ouro-fragment-focus.js is the script fragmentFocusScript writes", () => {
+  assert.ok(outputs["ouro-fragment-focus.js"].endsWith(`*/\n${fragmentFocusScript()}\n`));
 });
 
 test("ouro-plain keeps every class of ouro-plain.css and its tokens, as plain CSS", () => {
