@@ -9,6 +9,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import postcss from "postcss";
+import { fragmentFocusScript } from "../../registry/ouro/lib/ouro/fragment-focus-script.ts";
 import { type Block, declarations, fallbackFaces, fontFace, type Font, parseBlocks, type Preset, presets, readFonts, SITE, stack, themesDir } from "./themes.mts";
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -161,7 +162,8 @@ export function plainCss(css: string): string {
       "a skip link and its target (.ouro-skip-link, .ouro-focus-target), what shows on hover or focus",
       "(.ouro-reveal, .ouro-reveal-host), current links (.ouro-nav-link), toggles (.ouro-toggle),",
       "segmented choices (.ouro-segmented, .ouro-segment) and options (.ouro-option). Load it after",
-      "ouro-base.css and a theme.",
+      "ouro-base.css and a theme. For a site of plain pages: its type and spacing (.ouro-site), header and",
+      "footer (.ouro-site-head, .ouro-site-foot), lead paragraph (.ouro-lede) and main button (.ouro-button).",
       ...MODES,
       `From registry/ouro/theme/ouro-plain.css. ${GENERATED}`,
       LICENSE,
@@ -221,6 +223,8 @@ export function build(
     "ouro-base.css": baseCss(readTheme("ouro-base.css")),
     "ouro-plain.css": plainCss(readTheme("ouro-plain.css")),
     "ouro-theme.css": themeCss(readTheme("ouro-theme.css")),
+    // A page with no build step, and a strict Content Security Policy, loads the script from a file.
+    "ouro-fragment-focus.js": `${header(["Keeps focus where a person put it in Safari, on a page opened at a place on it: load it first in <body>, with", "no async, defer or type=module (https://ui.ouroboros.bot/docs/fragment-focus-script/).", `From registry/ouro/lib/ouro/fragment-focus-script.ts. ${GENERATED}`, LICENSE])}\n${fragmentFocusScript()}\n`,
   };
   for (const preset of presets) outputs[`themes/${preset.name}.css`] = presetCss(preset, readPreset(`${preset.name}.css`), fonts);
   return outputs;

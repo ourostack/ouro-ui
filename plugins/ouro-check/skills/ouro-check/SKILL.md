@@ -12,10 +12,10 @@ Ouro check opens every page at every size you give it, light and dark, and repor
 Run it yourself, on every page you touched, at a phone's sizes first. A finding you meet here costs a minute; the same one in CI costs a run, and on a person's phone it costs their trust.
 
 ```sh
-node scripts/ouro/check/check.ts http://127.0.0.1:8787/ http://127.0.0.1:8787/about --sizes 320x640,390x844,844x390,768x1024,1440x900
+curl -fsSL https://ui.ouroboros.bot/check.sh | bash -s -- http://127.0.0.1:8787/ http://127.0.0.1:8787/about --sizes 320x640,390x844,844x390,768x1024,1440x900
 ```
 
-Fix each finding in the shared layer it comes from (a token, the page's column, the component), so the next page can't have it. Don't waive it: a page that is "not built on Ouro HX" starts over from [Start a new app](https://ui.ouroboros.bot/docs/installing/#start-a-new-app), or, as plain HTML, takes [the page classes and brand tokens](https://ui.ouroboros.bot/docs/static-css/). The report lists every waiver, so a reviewer sees each one you add.[^skill-waivers]
+Fix each finding in the shared layer it comes from (a token, the page's column, the component), so the next page can't have it. Don't waive it: a page that is "not built on Ouro HX" starts over from [Start a new app](https://ui.ouroboros.bot/docs/installing/#start-a-new-app), or, as plain HTML, from [the plain HTML start](https://ui.ouroboros.bot/docs/installing/#plain-html), which has the page, its margins and its type sizes in place. The report lists every waiver, so a reviewer sees each one you add.[^skill-waivers]
 
 ## Run it
 
@@ -26,14 +26,10 @@ npx shadcn@latest add ourostack/ouro-ui/ouro-check#<release>
 node scripts/ouro/check/check.ts dist --sizes 390x844,1440x900,3840x2160
 ```
 
-Anywhere else, such as a site you don't own, fetch its files from the newest release into a folder of their own, then point it at the URL:[^latest]
+Anywhere else, such as a site you don't own or one with no Node project, one command fetches the newest release's check and runs it on a folder or an address:[^latest]
 
 ```sh
-TAG=$(curl -fsSI https://github.com/ourostack/ouro-ui/releases/latest | sed -n 's#^location: .*/tag/\(v[^[:space:]]*\).*#\1#Ip')
-mkdir -p .ouro-check && (cd .ouro-check && echo '{"private":true,"type":"module"}' > package.json && npm i -D playwright axe-core && npx playwright install chromium \
-  && curl -fsSL "https://raw.githubusercontent.com/ourostack/ouro-ui/$TAG/registry.json" | jq -r '.items[] | select(.name == "ouro-check").files[].path' \
-  | while read -r p; do curl -fsSLo "${p##*/}" "https://raw.githubusercontent.com/ourostack/ouro-ui/$TAG/$p"; done)
-node .ouro-check/check.ts https://example.com/ https://example.com/about/ --sizes 390x844,1440x900,3840x2160
+curl -fsSL https://ui.ouroboros.bot/check.sh | bash -s -- https://example.com/ https://example.com/about/ --sizes 390x844,1440x900,3840x2160
 ```
 
 An app whose views have no address (an open chat, a call, a tab) is checked in them by listing the presses that reach each one under `states` in `ouro-check.json`, as Playwright selectors, then passing `--config ouro-check.json`.[^check-states] Each state is checked as a page of its own, named after the page and the state.[^check-states] A press that finds nothing shows up as the state's page not loading, so fix the selector first. List only presses that change what the page shows, and point the check at made-up data:
@@ -118,7 +114,7 @@ It decides what measurement can decide. Whether a picture is the right picture, 
 [^floor]: https://github.com/ourostack/ouro-ui-core/blob/3410bcdc81d46ffb88a35d0b2d605bae3d68a575/docs/decisions/2026-11-19-evidence-from-people.md verify:urlOk(https://github.com/ourostack/ouro-ui-core/blob/3410bcdc81d46ffb88a35d0b2d605bae3d68a575/docs/decisions/2026-11-19-evidence-from-people.md)
 [^check-run]: test:scripts/check/check.test.mts::Ouro check > finds each rule on its fail page and nothing on any pass page, with a report, a contact sheet and close-ups verify:testExists(scripts/check/check.test.mts::Ouro check > finds each rule on its fail page and nothing on any pass page, with a report, a contact sheet and close-ups)
 [^guide-rules]: test:scripts/agent-plugin.test.mjs::ouro-check agent plugin > the screen check guide names every rule Ouro check reports verify:testExists(scripts/agent-plugin.test.mjs::ouro-check agent plugin > the screen check guide names every rule Ouro check reports)
-[^latest]: https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases; test:scripts/agent-plugin.test.mjs::ouro-check agent plugin > fetches the files the release's registry.json lists for ouro-check, and names only options Ouro check has verify:urlOk(https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases) verify:testExists(scripts/agent-plugin.test.mjs::ouro-check agent plugin > fetches the files the release's registry.json lists for ouro-check, and names only options Ouro check has)
+[^latest]: test:scripts/agent-plugin.test.mjs::ouro-check agent plugin > fetches the newest release's check with check.sh, and names only options Ouro check has verify:testExists(scripts/agent-plugin.test.mjs::ouro-check agent plugin > fetches the newest release's check with check.sh, and names only options Ouro check has)
 [^check-states]: test:scripts/check/check-pages.test.mts::Ouro check > checks a state a page reaches by presses as a page of its own, and fails one whose press finds nothing verify:testExists(scripts/check/check-pages.test.mts::Ouro check > checks a state a page reaches by presses as a page of its own, and fails one whose press finds nothing)
 [^node]: package.json verify:equals(package.json#devEngines.runtime.version)=>=22.18
 [^skill-hard-corner]: test:scripts/check/check-corners.test.mts::hard-corner runs only where ouro-check.json declares rounded corners, naming the theme's radius and the surfaces it rounds too little verify:testExists(scripts/check/check-corners.test.mts::hard-corner runs only where ouro-check.json declares rounded corners, naming the theme's radius and the surfaces it rounds too little)

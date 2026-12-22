@@ -1,0 +1,15 @@
+/* The site's look: Ouro's tokens and nothing else. The column, the side margins, the type and the
+   spacing come from /ouro/, so a rule here that sets padding, width or a font size is a bug. */
+:root {
+  --primary: #0066cc;
+  --primary-foreground: #ffffff;
+  --ring: #0066cc;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --primary: #6cb0ff;
+    --primary-foreground: #06182b;
+    --ring: #6cb0ff;
+  }
+}

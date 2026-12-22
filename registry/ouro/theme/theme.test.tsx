@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
 import { Avatar } from "@/registry/ouro/components/ouro/avatar/avatar";
+import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { PageShell } from "@/registry/ouro/components/ouro/page-shell/page-shell";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { parseDuration } from "@/registry/ouro/lib/ouro/testing/motion";
@@ -605,6 +606,42 @@ describe("the page column class for plain markup", () => {
     expect(article!.paddingTop).toBe("48px");
     expect(parseFloat(article!.paddingLeft)).toBeGreaterThanOrEqual(20);
     expect([own!.paddingLeft, own!.paddingRight, own!.maxWidth]).toEqual(["40px", "40px", "180px"]);
+  });
+});
+
+describe("the classes for a site of plain pages", () => {
+  it("draw a main action as Button draws one", async () => {
+    const host = mount('<a class="ouro-button" href="#a">Start</a><div id="button"></div>');
+    const root = createRoot(host.querySelector("#button")!);
+    await act(async () => root.render(<Button href="#b" size="lg">Start</Button>));
+    const look = (el: Element) => {
+      const { backgroundColor, color, borderRadius, fontWeight, textDecorationLine } = getComputedStyle(el);
+      return { backgroundColor, color, borderRadius, fontWeight, textDecorationLine };
+    };
+    expect(look(host.querySelector(".ouro-button")!)).toEqual(look(host.querySelector('[data-ouro="button"]')!));
+    expect(host.querySelector(".ouro-button")!.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+    await act(async () => root.unmount());
+  });
+
+  it("keep the footer at the bottom of a short page", () => {
+    const host = mount('<div class="ouro-site"><main class="ouro-page">Words</main><footer class="ouro-site-foot">Foot</footer></div>');
+    const site = host.firstElementChild!.getBoundingClientRect();
+    expect(site.height).toBeCloseTo(window.innerHeight, 0);
+    expect(host.querySelector("footer")!.getBoundingClientRect().bottom).toBeCloseTo(site.bottom, 0);
+  });
+
+  it("let one class of the page's own win over the type they set", () => {
+    const host = mount('<style>.quiet { font-size: 14px }</style><div class="ouro-site"><h1 class="quiet">A</h1><h1>B</h1></div>');
+    const [own, set] = [...host.querySelectorAll("h1")].map((el) => parseFloat(getComputedStyle(el).fontSize));
+    expect(own).toBe(14);
+    expect(set).toBeGreaterThanOrEqual(28);
+  });
+
+  it("fit a heading to a narrow box it sits in, and keep the page's title larger than a section's", () => {
+    const host = mount('<div class="ouro-site"><div style="width: 280px; container-type: inline-size"><h1>A</h1></div><h1>B</h1><h2>C</h2></div>');
+    const [boxed, page, section] = [...host.querySelectorAll("h1, h2")].map((el) => parseFloat(getComputedStyle(el).fontSize));
+    expect(boxed).toBeLessThan(page!);
+    expect(boxed).toBeGreaterThan(section!);
   });
 });
 

@@ -1,8 +1,8 @@
 // Ouro Current's live checks. Some repositories run Ouro check against their deployed site rather than in their own CI:
-// ourostack/factory's .github/workflows/factory-ouro-check.yml checks https://ourostack.github.io/factory/ each day at the
-// Ouro UI release its install record names. An update that brings a rule would leave that rule's findings unchecked until
-// that run, so an update for such a repository is checked against the site first, at the release it moves to: the
-// findings of the rules it brings are recorded as known, and a finding of any other rule holds the whole update back.
+// Live sites (.github/workflows/live-sites.yml) checks https://ourostack.github.io/factory/ each day. An update that
+// brings a rule would leave that rule's findings unchecked until that run, so an update for such a repository is checked
+// against the site first, at the release it moves to: the findings of the rules it brings are recorded as known, and a
+// finding of any other rule holds the whole update back.
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -12,9 +12,8 @@ import { REPOS } from "./pins.mjs";
 
 /**
  * The repositories whose Ouro check runs against their live site, by repository: the URLs it reads, and what their
- * ouro-check.json needs there. Its page keys name the site's own paths, so each gets `prefix`, as the repository's
- * workflow prefixes them; `hostWaive` is what that workflow adds for the host's own page, which the repository does not
- * control. Keep both in step with the workflow.
+ * ouro-check.json needs there. Its page keys name the site's own paths, so each gets `prefix`, as scripts/live-sites.mjs
+ * prefixes them; `hostWaive` is for the host's own page, which the repository does not control.
  */
 export const LIVE_CHECKS = {
   "ourostack/factory": {
