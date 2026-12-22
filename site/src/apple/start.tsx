@@ -36,6 +36,49 @@ struct ContentView: View {
     }
 }`;
 
+const FOLD_LAYOUT = `import OuroHX
+
+struct CookStep: View {
+    var body: some View {
+        OuroFoldReader { posture, _ in
+            switch posture {
+            case .tabletop(let split):  // half-open, standing like a small laptop
+                VStack(spacing: split.fold.height) {
+                    Step().frame(height: split.first.height)
+                    Controls().frame(height: split.second.height)
+                }
+            case .book(let split):      // open wide, like a book   
+                HStack(spacing: split.fold.width) {
+                    Ingredients().frame(width: split.first.width)
+                    Step().frame(width: split.second.width)
+                }
+            default:                    // closed, or a plain phone
+                OnePage()
+            }
+        }
+    }
+}`;
+
+const DUO_TOUR = `jobs:
+  duo:
+    uses: ourostack/ouro-ui-apple/.github/workflows/duo-tour.yml@main
+    with:
+      name: My App
+      project: MyApp.xcodeproj
+      scheme: MyApp
+      only-testing: MyAppUITests/DuoJourneys`;
+
+const DUO_TEST = `import OuroHXTesting
+
+func testCookModeOnATabletop() throws {
+    let app = XCUIApplication()
+    app.launch()
+    let hinge = try OuroDuoHinge()
+    try hinge.set(.partiallyOpen)
+    XCTAssert(app.buttons["Next step"].isHittable)
+    try hinge.shot("cook-mode-tabletop")
+}`;
+
 const PRODUCTS = [
   { name: "OuroHX", body: "Components, themes, colours, the spring and curves, haptic moments and fold posture. For your app." },
   { name: "OuroHXTesting", body: "Snapshot tests in light, dark and Increase Contrast, and audit helpers. For your tests." },
@@ -77,6 +120,41 @@ export default function AppleStart(): JSX.Element {
         <div className="apple-pair">
           <Loop clip="hx-press" size="sm" caption="What that button does: dips, springs, and turns into Saved." />
           <CodeBlock code={FIRST_SCREEN} label="ContentView.swift" copy />
+        </div>
+      </AppleBand>
+
+      <AppleBand
+        id="iphone-duo"
+        eyebrow="From day one"
+        title="Lay it out for iPhone Duo."
+        lede={<p>An iPhone app runs on the Duo too. Read the fold, give a screen its tabletop and its book, then let CI fold a simulator to prove it.</p>}
+      >
+        <div className="apple-steps">
+          <CodeBlock code={FOLD_LAYOUT} label="1. Read the fold" copy />
+          <p className="apple-fine">
+            <code>OuroFoldReader</code> hands your screen its posture and the panes on both sides of the fold, so nothing to tap or read sits on the crease.{" "}
+            {claim("On a phone that doesn't fold the posture is .single, and the same screen draws as one page.", {
+              source: { spec: "https://github.com/ourostack/ouro-ui-apple/blob/29d041d01bbba2088fb8990a42d617bb31745eaa/Sources/OuroHX/Fold/OuroFoldReader.swift#L3-L4" },
+              verify: [{ urlOk: "https://github.com/ourostack/ouro-ui-apple/blob/29d041d01bbba2088fb8990a42d617bb31745eaa/Sources/OuroHX/Fold/OuroFoldReader.swift#L3-L4" }],
+            })}
+          </p>
+          <CodeBlock code={DUO_TEST} label="2. Fold it in a UI test" copy />
+          <p className="apple-fine">
+            <code>OuroDuoHinge</code> shuts, opens, half-opens and turns the Duo simulator from inside a test, and takes the picture you review.
+          </p>
+          <CodeBlock code={DUO_TOUR} label="3. Run it in CI: .github/workflows/duo-tour.yml" copy />
+          <p className="apple-fine">
+            The shared workflow boots an iPhone Duo, opens Xcode's Device Hub and moves the real hinge when your test asks. A test that is skipped fails the run. Call it on main and on
+            releases; it needs the Xcode 27 runner.{" "}
+            {claim("Ouro check names an iPhone app that has no fold layout or no Duo run, so you hear it from the check before you hear it from a person holding one.", {
+              source: { test: "scripts/check/check-repository.test.mts::Ouro check's repository rules > an iPhone app with no fold layout and no iPhone Duo run in CI is found, and the finding says which is missing" },
+              verify: [{ testExists: "scripts/check/check-repository.test.mts::Ouro check's repository rules > an iPhone app with no fold layout and no iPhone Duo run in CI is found, and the finding says which is missing" }],
+            })}{" "}
+            <a className="apple-inline-link" href={href("/docs/guardrails/") + "#an-iphone-app-lays-out-for-iphone-duo"}>
+              How the finding reads
+            </a>
+            .
+          </p>
         </div>
       </AppleBand>
 
