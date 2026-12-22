@@ -3571,7 +3571,7 @@ describe("Resizable slide", () => {
   it("slides a panel whose own return has ended when another hides, while a slide of a third keeps the row active", async () => {
     const view = (showA: boolean, showB: boolean, showC: boolean) => (
       <Resizable>
-        <ResizablePanel label="Left" defaultSize={20} hidden={!showB}>
+        <ResizablePanel label="Left" defaultSize={20} hidden={!showB} slideDuration="60s">
           Left
         </ResizablePanel>
         <ResizablePanel label="Mid" defaultSize={20} hidden={!showA} slideDuration="50ms">
@@ -3589,7 +3589,9 @@ describe("Resizable slide", () => {
     await screen.rerender(view(false, true, true));
     await vi.waitFor(() => expect(getComputedStyle(mid).display).toBe("none"), { timeout: 10_000 });
     await screen.rerender(view(true, true, false));
-    await vi.waitFor(() => expect(transforms(mid).map((a) => a.playState)).toEqual(["finished"]), { timeout: 10_000 });
+    await Promise.all(transforms(mid).map((a) => a.finished));
+    // The slide forgets its panel a microtask after its animations finish.
+    await settle();
     await screen.rerender(view(true, false, false));
     expect(left.style.position).toBe("absolute");
     expect(transforms(mid).filter((a) => a.playState !== "finished")).toHaveLength(1);

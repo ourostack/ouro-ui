@@ -74,7 +74,7 @@ const reduced = () => typeof matchMedia === "function" && matchMedia("(prefers-r
  * the same change that hides this panel) comes in from the row's end to the place the panel leaves, where the row's reflow
  * at the end of the slide puts it, so it lands in one move.
  */
-function slideOthers(row: HTMLElement, lefts: Map<Element, number>, panel: HTMLElement, returning: Set<Element>, arrives: { from: number; to: number } | null, timing: KeyframeAnimationOptions): Animation[] {
+function slideOthers(row: HTMLElement, lefts: Map<Element, number>, returning: Set<Element>, arrives: { from: number; to: number } | null, timing: KeyframeAnimationOptions): Animation[] {
   const moved: Animation[] = [];
   const track = (animation: Animation) => {
     siblingSlides.add(animation);
@@ -82,7 +82,7 @@ function slideOthers(row: HTMLElement, lefts: Map<Element, number>, panel: HTMLE
   };
   for (const sibling of row.children) {
     // A panel that slides itself, coming back or leaving, must not get a second transform here.
-    if (sibling === panel || returning.has(sibling)) continue;
+    if (returning.has(sibling)) continue;
     const before = lefts.get(sibling);
     if (before === undefined && arrives) {
       const left = sibling.getBoundingClientRect().left - drawnOffset(sibling);
@@ -124,9 +124,9 @@ function slide(element: HTMLElement, row: HTMLElement, box: Box, lefts: Map<Elem
   const held = !out && travel !== undefined;
   if (held) Object.assign(element.style, frames[0]);
   // Stryker disable next-line ArrayDeclaration,ConditionalExpression,ObjectLiteral,StringLiteral: a handle that is still a sibling of a hiding panel is rare, since the group takes a hidden panel's handle out of the row at once, so a browser test of it never sees one animate; the handle's slide is the same motion as the panel's, and an empty or unnamed one only drops a decoration the slide tests cannot tell from none
-  const animations = [...slideOthers(row, lefts, element, state.returning, out && !toEnd ? { from: row.clientWidth, to: box.left } : null, timing), ...(handle?.getAttribute("data-ouro") === "resizable-handle" ? [handle.animate([{ transform: "none" }, { transform: away }], timing)] : []), element.animate(frames, timing)];
   // A panel slides itself, so the other panels' slides skip it, and one that ran first has already moved it: its own is the only slide it keeps.
   state.returning.add(element);
+  const animations = [...slideOthers(row, lefts, state.returning, out && !toEnd ? { from: row.clientWidth, to: box.left } : null, timing), ...(handle?.getAttribute("data-ouro") === "resizable-handle" ? [handle.animate([{ transform: "none" }, { transform: away }], timing)] : []), element.animate(frames, timing)];
   for (const a of element.getAnimations()) if (siblingSlides.has(a)) a.cancel();
   let cleared = false;
   const end = () => {
