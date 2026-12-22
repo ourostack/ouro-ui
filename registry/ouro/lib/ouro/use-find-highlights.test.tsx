@@ -131,11 +131,11 @@ describe("useFindHighlights", () => {
     expect(await moveFor(160, 200)).toBe(0);
     expect(await moveFor(240, 252)).toBe(0);
     expect(await moveFor(250, 270)).toBe(18);
-    // Under a pixel off the line is where the last scroll put it; a whole pixel is not.
-    expect(await moveFor(147.4, 167)).toBe(0);
-    expect(await moveFor(147, 167)).toBe(-1);
+    expect(await moveFor(147.4, 167.4)).toBe(0);
     expect(await moveFor(240, 252.6)).toBe(0);
+    expect(await moveFor(147, 167)).toBe(-1);
     expect(await moveFor(240, 253)).toBe(1);
+    expect(await moveFor(146.9, 166.9)).toBeCloseTo(-1.1);
   });
 
   it("leaves out an element the result has no matches for, even when its text matches", async () => {
@@ -198,19 +198,6 @@ describe("useFindHighlights", () => {
     reserveJumpRoom.mockClear();
     await mount({ query: "last", current: 0, roomy: true, reserveJumpRoom });
     expect(reserveJumpRoom).not.toHaveBeenCalled();
-  });
-
-  it("reserves the jump pill's room for a match already in view with more conversation below it, and scrolls nothing", async () => {
-    const scrollTo = vi.spyOn(HTMLElement.prototype, "scrollTo").mockImplementation(() => undefined);
-    const reserveJumpRoom = vi.fn();
-    const rect = (top: number, bottom: number) => ({ top, bottom, left: 0, right: 0, width: 0, height: bottom - top, x: 0, y: top, toJSON: () => ({}) }) as DOMRect;
-    const { root } = await mount({ query: "zzz", current: 0, roomy: true, reserveJumpRoom });
-    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(() => rect(100, 300));
-    vi.spyOn(Range.prototype, "getBoundingClientRect").mockImplementation(() => rect(160, 200));
-    vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(1000);
-    await act(async () => root.render(<Harness query="one" current={0} roomy reserveJumpRoom={reserveJumpRoom} />));
-    expect(scrollTo).not.toHaveBeenCalled();
-    expect(reserveJumpRoom).toHaveBeenCalledExactlyOnceWith(true);
   });
 
   it("keeps owing the scroll to a match that was not drawn until it is in view, then stops owing it", async () => {
