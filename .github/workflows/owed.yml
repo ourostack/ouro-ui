@@ -41,7 +41,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-        run: gh api "repos/$REPO/contents/owed.json?ref=adoption-data" -H "Accept: application/vnd.github.raw" > "$RUNNER_TEMP/owed-before.json" 2>/dev/null || rm -f "$RUNNER_TEMP/owed-before.json"
+        run: |
+          gh api "repos/$REPO/contents/owed.json?ref=adoption-data" -H "Accept: application/vnd.github.raw" > "$RUNNER_TEMP/owed-before.json" 2>/dev/null || rm -f "$RUNNER_TEMP/owed-before.json"
       - name: Read what each repository owes
         # Report-only: a sweep that cannot finish is in the summary, never a red run.
         continue-on-error: true
