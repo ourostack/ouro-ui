@@ -7,6 +7,8 @@ const SLIDE: SlideTiming = { duration: "var(--ouro-duration-column)", ease: "var
 const SLIDE_MS = 200;
 const SLIDE_EASE = "cubic-bezier(0.25, 1, 0.5, 1)";
 // The slides running in a row, with the row's own position and overflow from before the first one, which the last to end puts back.
+// The animations one panel's slide gives the others in its row, told apart from any animation an app puts on them.
+const siblingSlides = new WeakSet<Animation>();
 const slides = new WeakMap<HTMLElement, { active: Set<(arrived?: boolean) => void>; returning: Set<Element>; position: string; overflow: string }>();
 
 /** Ends the panel slides running in a row as if they had run out, before a direct resize. @internal */
@@ -74,19 +76,23 @@ const reduced = () => typeof matchMedia === "function" && matchMedia("(prefers-r
  */
 function slideOthers(row: HTMLElement, lefts: Map<Element, number>, panel: HTMLElement, returning: Set<Element>, arrives: { from: number; to: number } | null, timing: KeyframeAnimationOptions): Animation[] {
   const moved: Animation[] = [];
+  const track = (animation: Animation) => {
+    siblingSlides.add(animation);
+    moved.push(animation);
+  };
   for (const sibling of row.children) {
     // A panel that is coming back slides itself: moving it here as well would be a second transform on it.
     if (sibling === panel || returning.has(sibling)) continue;
     const before = lefts.get(sibling);
     if (before === undefined && arrives) {
       const left = sibling.getBoundingClientRect().left - drawnOffset(sibling);
-      moved.push(sibling.animate([{ transform: `translateX(${arrives.from}px)` }, { transform: `translateX(${row.getBoundingClientRect().left + arrives.to - left}px)` }], timing));
+      track(sibling.animate([{ transform: `translateX(${arrives.from}px)` }, { transform: `translateX(${row.getBoundingClientRect().left + arrives.to - left}px)` }], timing));
       continue;
     }
     // Stryker disable next-line ConditionalExpression: a panel not seen before has no place to slide from, and NaN fails the distance check below the same way.
     const dx = before === undefined ? 0 : before - (sibling.getBoundingClientRect().left - drawnOffset(sibling));
     // Stryker disable next-line EqualityOperator: a distance of exactly half a pixel cannot be told from one just under it on screen.
-    if (Math.abs(dx) >= 0.5) moved.push(sibling.animate([{ transform: `translateX(${dx}px)` }, { transform: "none" }], timing));
+    if (Math.abs(dx) >= 0.5) track(sibling.animate([{ transform: `translateX(${dx}px)` }, { transform: "none" }], timing));
   }
   return moved;
 }
@@ -122,7 +128,7 @@ function slide(element: HTMLElement, row: HTMLElement, box: Box, lefts: Map<Elem
   if (!out) {
     state.returning.add(element);
     // A slide of another panel that ran first has already moved this one: its own is the only slide it keeps.
-    for (const a of element.getAnimations()) if (!animations.includes(a) && (a.effect as KeyframeEffect | null)?.getKeyframes().some((k) => k.transform !== undefined)) a.cancel();
+    for (const a of element.getAnimations()) if (siblingSlides.has(a)) a.cancel();
   }
   let cleared = false;
   const end = () => {

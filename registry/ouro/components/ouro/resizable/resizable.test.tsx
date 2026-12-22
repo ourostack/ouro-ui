@@ -3417,7 +3417,7 @@ describe("Resizable slide", () => {
     await screen.unmount();
   });
 
-  it("swaps two panels in one render after the group narrowed while the first was hidden, with one slide on each", async () => {
+  it.each([843, 860])("swaps two panels in one render with the group at %ipx after being 860px, with one slide on the returning one", async (width) => {
     const view = (inB: boolean) => (
       <Resizable holdFirst autoSaveId="swap-after-narrowing">
         <ResizablePanel label="List" defaultSize={40} minSize={20} maxSize={100} minPx={288} hidden={inB}>
@@ -3434,7 +3434,7 @@ describe("Resizable slide", () => {
     await settle();
     await screen.rerender(view(true));
     await vi.waitFor(() => expect(getComputedStyle(screen.panels[0]!).display).toBe("none"), { timeout: 10_000 });
-    screen.host.style.width = "843px";
+    screen.host.style.width = `${width}px`;
     await settle();
     await screen.rerender(view(false));
     const [list, chat] = screen.panels as [HTMLElement, HTMLElement];
@@ -3455,6 +3455,30 @@ describe("Resizable slide", () => {
       const hit = document.elementFromPoint((left + right) / 2, box.top + box.height / 2);
       expect(hit === row || row.contains(hit), `hit-testable at ${at * 100}%`).toBe(true);
     }
+    await screen.unmount();
+  });
+
+  it("leaves an animation an app put on a returning panel alone, while that panel's own slide replaces a sibling's", async () => {
+    const view = (inB: boolean) => (
+      <Resizable>
+        <ResizablePanel label="List" defaultSize={40} minSize={20} hidden={inB}>
+          List
+        </ResizablePanel>
+        <ResizablePanel label="Chat" hidden={!inB}>
+          Chat
+        </ResizablePanel>
+      </Resizable>
+    );
+    const screen = await render(view(false), { width: 860 });
+    await settle();
+    await screen.rerender(view(true));
+    await vi.waitFor(() => expect(getComputedStyle(screen.panels[0]!).display).toBe("none"), { timeout: 10_000 });
+    const list = screen.panels[0]!;
+    const own = list.animate([{ transform: "scale(1)" }, { transform: "scale(1.01)" }], { duration: 60_000 });
+    await screen.rerender(view(false));
+    expect(own.playState).not.toBe("idle");
+    expect(list.getAnimations()).toContain(own);
+    own.cancel();
     await screen.unmount();
   });
 
