@@ -2,7 +2,9 @@ import { useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { commands, userEvent } from "vitest/browser";
+import { expectAxRendered } from "@/registry/ouro/ax/component";
 import { AgentChange, AgentChangeTarget, type AgentChangeInfo, type AgentChangeProps } from "@/registry/ouro/components/ouro/agent-change/agent-change";
+import { agentChangeAx } from "@/registry/ouro/components/ouro/agent-change/agent-change-styles";
 import { Select } from "@/registry/ouro/components/ouro/select/select";
 import { OuroProvider } from "@/registry/ouro/lib/ouro/ouro-provider";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
@@ -254,6 +256,14 @@ describe("AgentChange", () => {
     await expect.poll(receipt).toBeNull();
     expect(row("Text size").hasAttribute("data-highlighted")).toBe(false);
     expect(field("Text size").value).toBe("large");
+  });
+
+  it("declares undo an agent's and dismiss the person's, each on the button that does it", async () => {
+    const view = await render(<Pane onUndo={() => {}} />);
+    expectAxRendered(agentChangeAx, view.host);
+    expect(["Undo", "Dismiss"].map((name) => button(name)!.getAttribute("data-ax-action"))).toEqual(["undo", "dismiss"]);
+    expect(agentChangeAx.actions.map((action) => [action.id, action.agent === true])).toEqual([["undo", true], ["dismiss", false]]);
+    expect(agentChangeAx.reads.map((read) => [read.id, read.fields])).toEqual([["change", ["summary", "by", "reason", "targets"]]]);
   });
 
   it("offers Undo only with onUndo, and runs it", async () => {
