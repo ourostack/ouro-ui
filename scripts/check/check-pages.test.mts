@@ -523,6 +523,10 @@ describe("Ouro check", () => {
         { pages: "**", rule: "lone-word", reason: "1 known finding still to fix" },
         { pages: "**", rule: "overlap", reason: "2 known findings still to fix" },
       ]);
+      const older = JSON.parse(readFileSync(join(out, "report.json"), "utf8")) as Report;
+      delete older.waivers;
+      writeFileSync(join(out, "report.json"), JSON.stringify(older));
+      assert.deepEqual((await merge({ dirs: [out], out: dir("own-404-older"), chromium })).waivers, []);
     } finally {
       server.closeAllConnections();
       await new Promise((done) => server.close(done));
