@@ -7,7 +7,7 @@ const SLIDE: SlideTiming = { duration: "var(--ouro-duration-column)", ease: "var
 const SLIDE_MS = 200;
 const SLIDE_EASE = "cubic-bezier(0.25, 1, 0.5, 1)";
 // The slides running in a row, with the row's own position and overflow from before the first one, which the last to end puts back.
-const slides = new WeakMap<HTMLElement, { active: Set<(arrived?: boolean) => void>; position: string; overflow: string }>();
+const slides = new WeakMap<HTMLElement, { active: Set<(arrived?: boolean) => void>; returning: Set<Element>; position: string; overflow: string }>();
 
 /** Ends the panel slides running in a row as if they had run out, before a direct resize. @internal */
 export function finishSlides(row: HTMLElement): void {
@@ -72,10 +72,11 @@ const reduced = () => typeof matchMedia === "function" && matchMedia("(prefers-r
  * the same change that hides this panel) comes in from the row's end to the place the panel leaves, where the row's reflow
  * at the end of the slide puts it, so it lands in one move.
  */
-function slideOthers(row: HTMLElement, lefts: Map<Element, number>, panel: HTMLElement, arrives: { from: number; to: number } | null, timing: KeyframeAnimationOptions): Animation[] {
+function slideOthers(row: HTMLElement, lefts: Map<Element, number>, panel: HTMLElement, returning: Set<Element>, arrives: { from: number; to: number } | null, timing: KeyframeAnimationOptions): Animation[] {
   const moved: Animation[] = [];
   for (const sibling of row.children) {
-    if (sibling === panel) continue;
+    // A panel that is coming back slides itself: moving it here as well would be a second transform on it.
+    if (sibling === panel || returning.has(sibling)) continue;
     const before = lefts.get(sibling);
     if (before === undefined && arrives) {
       const left = sibling.getBoundingClientRect().left - drawnOffset(sibling);
@@ -95,7 +96,7 @@ function slide(element: HTMLElement, row: HTMLElement, box: Box, lefts: Map<Elem
   const style = styleOf(element);
   const timing = timingOf(style, own);
   const travel = travelOf(style, own);
-  const state = slides.get(row) ?? { active: new Set<(arrived?: boolean) => void>(), position: row.style.position, overflow: row.style.overflow };
+  const state = slides.get(row) ?? { active: new Set<(arrived?: boolean) => void>(), returning: new Set<Element>(), position: row.style.position, overflow: row.style.overflow };
   slides.set(row, state);
   if (out) {
     if (getComputedStyle(row).position === "static") row.style.setProperty("position", "relative");
@@ -117,7 +118,12 @@ function slide(element: HTMLElement, row: HTMLElement, box: Box, lefts: Map<Elem
   const held = !out && travel !== undefined;
   if (held) Object.assign(element.style, frames[0]);
   // Stryker disable next-line ArrayDeclaration,ConditionalExpression,ObjectLiteral,StringLiteral: a handle that is still a sibling of a hiding panel is rare, since the group takes a hidden panel's handle out of the row at once, so a browser test of it never sees one animate; the handle's slide is the same motion as the panel's, and an empty or unnamed one only drops a decoration the slide tests cannot tell from none
-  const animations = [...slideOthers(row, lefts, element, out && !toEnd ? { from: row.clientWidth, to: box.left } : null, timing), ...(handle?.getAttribute("data-ouro") === "resizable-handle" ? [handle.animate([{ transform: "none" }, { transform: away }], timing)] : []), element.animate(frames, timing)];
+  const animations = [...slideOthers(row, lefts, element, state.returning, out && !toEnd ? { from: row.clientWidth, to: box.left } : null, timing), ...(handle?.getAttribute("data-ouro") === "resizable-handle" ? [handle.animate([{ transform: "none" }, { transform: away }], timing)] : []), element.animate(frames, timing)];
+  if (!out) {
+    state.returning.add(element);
+    // A slide of another panel that ran first has already moved this one: its own is the only slide it keeps.
+    for (const a of element.getAnimations()) if (!animations.includes(a) && (a.effect as KeyframeEffect | null)?.getKeyframes().some((k) => k.transform !== undefined)) a.cancel();
+  }
   let cleared = false;
   const end = () => {
     cleared = true;
@@ -128,6 +134,7 @@ function slide(element: HTMLElement, row: HTMLElement, box: Box, lefts: Map<Elem
   const live = { on: true };
   const leave = () => {
     live.on = false;
+    state.returning.delete(element);
     state.active.delete(finish);
     if (state.active.size === 0) {
       row.style.position = state.position;

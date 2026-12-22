@@ -3417,6 +3417,47 @@ describe("Resizable slide", () => {
     await screen.unmount();
   });
 
+  it("swaps two panels in one render after the group narrowed while the first was hidden, with one slide on each", async () => {
+    const view = (inB: boolean) => (
+      <Resizable holdFirst autoSaveId="swap-after-narrowing">
+        <ResizablePanel label="List" defaultSize={40} minSize={20} maxSize={100} minPx={288} hidden={inB}>
+          <button type="button" data-test-harness style={{ display: "block", width: "100%", height: 40 }}>
+            Row
+          </button>
+        </ResizablePanel>
+        <ResizablePanel label="Chat" hidden={!inB}>
+          Chat
+        </ResizablePanel>
+      </Resizable>
+    );
+    const screen = await render(view(false), { width: 860 });
+    await settle();
+    await screen.rerender(view(true));
+    await vi.waitFor(() => expect(getComputedStyle(screen.panels[0]!).display).toBe("none"), { timeout: 10_000 });
+    screen.host.style.width = "843px";
+    await settle();
+    await screen.rerender(view(false));
+    const [list, chat] = screen.panels as [HTMLElement, HTMLElement];
+    const row = list.querySelector("button")!;
+    const transforms = (target: Element) => target.getAnimations().filter((a) => (a.effect as KeyframeEffect).getKeyframes().some((k) => k.transform !== undefined));
+    // The returning list has the one slide of its own: another panel's slide must not also move it.
+    expect(transforms(list)).toHaveLength(1);
+    const animations = [...list.getAnimations(), ...chat.getAnimations()];
+    for (const a of animations) a.pause();
+    await Promise.all(animations.map((a) => a.ready));
+    const group = screen.group.getBoundingClientRect();
+    for (const at of [0.25, 0.5, 0.95, 1]) {
+      for (const a of animations) a.currentTime = Number(a.effect!.getComputedTiming().endTime) * at;
+      const box = row.getBoundingClientRect();
+      const left = Math.max(box.left, group.left);
+      const right = Math.min(box.right, group.right, innerWidth);
+      expect(right - left, `on screen at ${at * 100}%`).toBeGreaterThan(1);
+      const hit = document.elementFromPoint((left + right) / 2, box.top + box.height / 2);
+      expect(hit === row || row.contains(hit), `hit-testable at ${at * 100}%`).toBe(true);
+    }
+    await screen.unmount();
+  });
+
   it("places a leaving panel from the group's own top, when the group sits below the page's top", async () => {
     const view = (hidden: boolean) => (
       <Resizable>

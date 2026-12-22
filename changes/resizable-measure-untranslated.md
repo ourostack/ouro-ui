@@ -1,1 +1,1 @@
-- Resizable measures a panel's rest place without the slide's own transform, so a panel that returns while the group narrowed slides in once and leaves from where it rests.
+- Resizable gives a panel that returns while another leaves one slide, not a second one from the other panel's slide, and measures rest places without a slide's transform, so a swap after the group narrowed no longer hides or throws the returning panel offscreen.
