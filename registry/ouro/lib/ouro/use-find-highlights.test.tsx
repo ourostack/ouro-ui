@@ -133,9 +133,11 @@ describe("useFindHighlights", () => {
     expect(await moveFor(250, 270)).toBe(18);
     // Under a pixel off the line is where the last scroll put it; a whole pixel is not.
     expect(await moveFor(147.4, 167)).toBe(0);
+    expect(await moveFor(147.4, 167.4)).toBe(0);
     expect(await moveFor(147, 167)).toBe(-1);
     expect(await moveFor(240, 252.6)).toBe(0);
     expect(await moveFor(240, 253)).toBe(1);
+    expect(await moveFor(146.9, 166.9)).toBeCloseTo(-1.1);
   });
 
   it("leaves out an element the result has no matches for, even when its text matches", async () => {
