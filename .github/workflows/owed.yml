@@ -1,8 +1,11 @@
 name: Owed
 # What each repository still owes (scripts/current/owed.mjs): once a day the Ouro Current GitHub App reads the default
-# branch of every repository it is installed on and runs Ouro check's repository rules there (no iPhone Duo layout, no
-# walked evidence), so no app sets anything up. A repository that owes something gets one issue of its own, updated in
-# place and closed when nothing is owed. Report-only: it fails no build and ends green. A private repository's name,
+# branch of every repository it can see that uses Ouro UI and runs Ouro check's repository rules there (no iPhone Duo
+# layout, no walked evidence), so no app sets anything up. A repository that does not use Ouro UI, a fork and an
+# archived one are left alone. A repository that owes something gets one issue of its own, updated in place and closed
+# when nothing is owed. It writes issues only while the repository variable OWED_WRITE_ISSUES is "true"; otherwise it
+# reads and says what it would do. A run that would open more than three new issues opens none and lists them.
+# Report-only: it fails no build and ends green, and a repository it had to skip is counted and read first next time. A private repository's name,
 # paths and findings go to that repository's issue only; the log, the summary and owed.json on the `adoption-data`
 # branch carry a count of private repositories and nothing else about them.
 on:
@@ -33,15 +36,24 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-      - name: Read what each repository owes
+      - name: Fetch the last run's list
         env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: gh api "repos/$REPO/contents/owed.json?ref=adoption-data" -H "Accept: application/vnd.github.raw" > "$RUNNER_TEMP/owed-before.json" 2>/dev/null || rm -f "$RUNNER_TEMP/owed-before.json"
+      - name: Read what each repository owes
+        # Report-only: a sweep that cannot finish is in the summary, never a red run.
+        continue-on-error: true
+        timeout-minutes: 20
+        env:
+          WRITE: ${{ vars.OWED_WRITE_ISSUES }}
           OURO_CURRENT_APP_ID: ${{ vars.OURO_CURRENT_APP_ID }}
           OURO_CURRENT_PRIVATE_KEY: ${{ secrets.OURO_CURRENT_PRIVATE_KEY }}
           DRY_RUN: ${{ inputs.dry_run }}
         run: |
           set -euo pipefail
-          if [ "$DRY_RUN" = "true" ]; then set -- --dry-run; fi
-          node scripts/current/owed.mjs --out "$RUNNER_TEMP/owed.json" "$@"
+          if [ "$DRY_RUN" = "true" ] || [ "$WRITE" != "true" ]; then set -- --dry-run; echo "Reading only: no issue is written."; fi
+          node scripts/current/owed.mjs --out "$RUNNER_TEMP/owed.json" --previous "$RUNNER_TEMP/owed-before.json" "$@" || echo "::warning::The sweep did not finish; see the log above."
       - name: Publish the public list
         env:
           GH_TOKEN: ${{ github.token }}

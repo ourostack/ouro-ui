@@ -1,0 +1,208 @@
+import { afterEach, describe, expect, it } from "vitest";
+import { findEyeIssues, findIconIssues, toggleMoved, togglePlace } from "@/registry/ouro/check/eye-check";
+
+// Ouro check's rules for what people kept catching by eye, in a real browser: what fails, the near misses that pass, and
+// the opt-outs. scripts/check/check.test.mts runs the whole check on their fixture pages.
+
+const state = window as unknown as { __ouroCheckRef?: number };
+let added: Element[] = [];
+
+afterEach(() => {
+  for (const el of added) el.remove();
+  added = [];
+  delete state.__ouroCheckRef;
+  scrollTo(0, 0);
+});
+
+function render(html: string): HTMLDivElement {
+  const host = document.createElement("div");
+  host.innerHTML = html;
+  document.body.append(host);
+  added.push(host);
+  return host;
+}
+
+const of = (rule: string) => findEyeIssues().filter((issue) => issue.rule === rule);
+const bar = (side: string, inside = "") => `<div style="position:fixed;left:0;right:0;${side}:0;height:80px;z-index:1;background:white">${inside}</div>`;
+const tall = `<div style="height:3000px"></div>`;
+
+describe("findEyeIssues: covered-control", () => {
+  it("finds a control no scroll brings out from under a bar, at the page's start and at its end", () => {
+    render(`${bar("top", "Kitchen")}<div style="position:absolute;top:20px;left:40px"><button id="add" class="a b c d" data-ouro-check-ref="d1">Add a recipe to the book you keep of the week's cooking</button></div>
+      ${tall}<div style="height:70px"><a id="last" href="#top" aria-label="Back to the top"></a><a href="#x">The last link</a></div>${bar("bottom", "Tabs")}`);
+    scrollTo(0, 40);
+    const found = of("covered-control");
+    expect(found.map(({ element, detail }) => [element, detail])).toEqual([
+      [`button#add.a.b.c "Add a recipe to the book you keep of the…"`, `under div "Kitchen" with the page at its start, so no scroll brings it out: leave the bar's height clear there`],
+      [`a "The last link"`, `under div "Tabs" with the page at its end, so no scroll brings it out: leave the bar's height clear there`],
+    ]);
+    expect(document.getElementById("add")!.getAttribute("data-ouro-check-ref")).toBe(`d1 ${found[0]!.ref}`);
+    expect(scrollY).toBe(40);
+  });
+
+  it("names a drawn bar, which has no text of its own to read, by its element alone", () => {
+    render(`<button style="position:absolute;top:20px;left:40px">Under</button><svg style="position:fixed;left:0;top:0;width:100%;height:80px;z-index:1"><rect width="100%" height="100%" fill="white" /></svg>`);
+    expect(of("covered-control").map(({ detail }) => detail)).toEqual(["under svg with the page at its start, so no scroll brings it out: leave the bar's height clear there"]);
+  });
+
+  it("passes a control that scrolls clear, one in the bar itself, one behind a dialog or a full-height panel, and one allowed with a reason", () => {
+    const under = (attributes = "") => `<button style="position:absolute;top:20px;left:40px" ${attributes}>Under</button>`;
+    for (const html of [
+      `${bar("bottom")}<div style="height:calc(100vh - 60px)"></div><button>Scrolls clear</button>${tall}`,
+      bar("top", "<button>In the bar</button>"),
+      `${under()}<div role="dialog" style="position:fixed;inset:0 0 auto;height:80px;background:white"></div>`,
+      `${under()}${bar("top", '<div role="listbox" style="height:80px"><div role="option">Avery Kim</div></div>')}`,
+      `${under()}<div style="position:fixed;inset:0;background:white"></div>`,
+      `${under('data-ouro-allow="covered-control" data-ouro-allow-why="a skip link the bar covers until focus"')}${bar("top")}`,
+      `<div inert>${under()}</div>${bar("top")}`,
+      `${under('style="display:none"')}`,
+    ]) {
+      const host = render(html);
+      expect(of("covered-control"), html).toEqual([]);
+      host.remove();
+    }
+    render(`${under('data-ouro-allow="covered-control"')}${bar("top")}`);
+    expect(of("covered-control")).toHaveLength(1);
+  });
+});
+
+const list = (row: string, rest = "<li>Ana Ruiz</li>") => `<ul style="list-style:none;margin:0;padding:0">${rest}${row}</ul>`;
+
+describe("findEyeIssues: blank-row", () => {
+  it("finds a row that keeps its height and draws nothing, beside rows with words", () => {
+    render(list(`<li style="height:44px"><span></span></li>`));
+    expect(of("blank-row").map(({ element, detail }) => [element, detail])).toEqual([["li", "keeps 44px of the list and draws nothing, beside rows that hold words: show what it holds, say why it can't, or leave it out"]]);
+  });
+
+  it("passes a placeholder, a busy list, a drawn row, a short gap and a list with no words", () => {
+    const row = (inside: string, style = "") => `<li style="height:44px;${style}">${inside}</li>`;
+    for (const html of [
+      list(row(`<span style="display:block;height:20px;background:#ddd"></span>`)),
+      list(row("", "background-image:linear-gradient(red, blue)")),
+      list(row("", "border-top:1px solid")),
+      `<style>.dot::before{content:"•"}</style>${list(`<li class="dot" style="height:44px"></li>`)}`,
+      list(row(`<img alt="" src="data:,">`)),
+      `<div aria-busy="true">${list(row(""))}</div>`,
+      list(`<li style="height:12px"></li>`),
+      list(`<li style="height:44px;width:20px"></li>`),
+      list(row("", "visibility:hidden")),
+      list(row(""), row("")),
+      `<div><p>Words</p><div role="listitem" style="height:44px"></div></div>`,
+    ]) {
+      const host = render(html);
+      expect(of("blank-row"), html).toEqual([]);
+      host.remove();
+    }
+  });
+});
+
+const plain = "font:400 16px sans-serif;color:rgb(0, 0, 200);margin:0;text-decoration:none";
+
+describe("findEyeIssues: heading-like-item", () => {
+  it("finds a navigation's heading drawn exactly as the links under it", () => {
+    render(`<nav><div><div><h2 style="${plain}">Forms</h2></div><a href="#field" aria-current="page" style="${plain};font-weight:700">Field</a><a href="#select" style="${plain}">Select</a></div></nav>`);
+    expect(of("heading-like-item").map(({ element, detail }) => [element, detail])).toEqual([[`h2 "Forms"`, `drawn exactly as a "Select", so it reads as one more link: give it a weight, a size or a colour of its own`]]);
+  });
+
+  it("passes one with a look of its own, one that is a link and one with no link after it", () => {
+    render(`
+      <nav><h2 style="${plain};font-weight:700">Forms</h2><a href="#field" style="${plain}">Field</a></nav>
+      <nav><a href="#all" style="${plain}"><h2 style="${plain}">Overlays</h2></a><h2 style="${plain}"><a href="#d">Dialog</a></h2></nav>
+      <nav><a href="#x" style="${plain}">Text</a><h2 style="${plain}">After</h2></nav>
+      <nav><h2 style="${plain}">Alone</h2></nav>
+      <nav><h2 style="${plain}" hidden>Hidden</h2><a href="#y" style="${plain}">Lists</a></nav>`);
+    expect(of("heading-like-item")).toEqual([]);
+  });
+});
+
+// A picture drawn on a canvas, as a data: address.
+const picture = (width: number, height: number, draw: (context: CanvasRenderingContext2D) => void) => {
+  const canvas = Object.assign(document.createElement("canvas"), { width, height });
+  draw(canvas.getContext("2d")!);
+  return canvas.toDataURL();
+};
+
+describe("findEyeIssues: heavy-image", () => {
+  it("finds a heavy file with far more pixels than it is drawn with, and passes one drawn at its size", async () => {
+    const src = picture(400, 300, (context) => context.fillRect(0, 0, 400, 300));
+    const show = async (style: string) => {
+      const img = render(`<img alt="Harbour" style="${style}" src="${src}">`).querySelector("img")!;
+      await img.decode();
+      return img;
+    };
+    await show("width:20px;height:15px");
+    await show("width:400px;height:300px");
+    await show("display:none");
+    const heavy = findEyeIssues({ heavyBytes: 100 }).filter(({ rule }) => rule === "heavy-image");
+    expect(heavy.map(({ element, detail }) => [element, detail.replace(/\d+ KB/, "n KB")])).toEqual([["img", "a n KB file of 400×300 drawn at 20×15: offer a smaller one with srcset and sizes"]]);
+    // A small file is no weight, whatever its pixels; nor is one whose size the browser doesn't say.
+    expect(of("heavy-image")).toEqual([]);
+    const blob = await (await fetch(src)).blob();
+    const unknown = render(`<img alt="" style="width:20px;height:15px" src="${URL.createObjectURL(blob)}">`).querySelector("img")!;
+    await unknown.decode();
+    expect(findEyeIssues({ heavyBytes: 100 }).filter(({ rule }) => rule === "heavy-image")).toHaveLength(1);
+  });
+});
+
+const ground = (context: CanvasRenderingContext2D) => {
+  context.fillStyle = "#1d4e89";
+  context.fillRect(0, 0, 90, 90);
+  context.fillStyle = "#fff";
+};
+const icon = (rel: string, href: string) => {
+  const link = Object.assign(document.createElement("link"), { rel, href });
+  document.head.append(link);
+  added.push(link);
+};
+const manifest = (json: unknown) => icon("manifest", URL.createObjectURL(new Blob([JSON.stringify(json)])));
+
+describe("findIconIssues: bad-icon", () => {
+  it("finds an icon that doesn't load, isn't square, is clear in its corners or is drawn to its edge", async () => {
+    icon("icon", "data:image/png;base64,AAAA");
+    icon("icon", "data:image/png;base64,AAAA");
+    icon("apple-touch-icon", picture(90, 90, (context) => context.fillRect(20, 20, 50, 50)));
+    icon("apple-touch-icon", picture(90, 90, (context) => { ground(context); context.fillRect(42, 0, 6, 90); }));
+    manifest({ icons: [{ src: picture(60, 30, ground) }, { src: "http://[" }] });
+    const found = await findIconIssues();
+    expect(found.map(({ rule, element, detail }) => [rule, element, detail])).toEqual([
+      ["bad-icon", "the tab's icon, data:", "doesn't load as a picture: publish the file, or take its link out"],
+      ["bad-icon", "the home-screen icon, data:", "clear in its corners, which a phone fills in black or white: draw its ground to every edge"],
+      ["bad-icon", "the home-screen icon, data:", "its art runs to the edge of a plain ground: leave a margin round it, as the icons beside it have"],
+      ["bad-icon", "the manifest's icon, data:", "60×30, so it is drawn squashed or between bars: make it square"],
+    ]);
+  });
+
+  it("passes a square icon with a margin, art that fills the icon or is cropped by its edge, and a page with no icons or a manifest that can't be read", async () => {
+    expect(await findIconIssues()).toEqual([]);
+    icon("icon", URL.createObjectURL(await (await fetch(picture(90, 90, (context) => context.fillRect(0, 0, 90, 90)))).blob()));
+    icon("apple-touch-icon", picture(90, 90, (context) => { ground(context); context.fillRect(25, 25, 40, 40); }));
+    icon("apple-touch-icon", picture(90, 90, (context) => { ground(context); context.fillRect(0, 0, 90, 45); }));
+    icon("apple-touch-icon", picture(90, 90, (context) => { ground(context); context.fillRect(0, 30, 40, 30); }));
+    icon("manifest", URL.createObjectURL(new Blob(["not json"])));
+    expect(await findIconIssues()).toEqual([]);
+    added.at(-1)!.remove();
+    manifest({ name: "No icons" });
+    expect(await findIconIssues()).toEqual([]);
+  });
+});
+
+describe("togglePlace and toggleMoved: moves-under-press", () => {
+  it("names how far a toggle moved once it was pressed", () => {
+    const host = render(`<div style="height:0"></div><input type="checkbox" data-ouro-check-ref="e1">`);
+    const before = togglePlace("e1");
+    (host.firstElementChild as HTMLElement).style.height = "40px";
+    expect(toggleMoved(before, togglePlace("e1"))).toEqual([{ rule: "moves-under-press", element: "itself", detail: "moves 40px down when it is pressed, out from under the pointer: keep the room for what the press adds" }]);
+    const from = (x: number, y: number) => toggleMoved({ x: 50, y: 50 }, { x, y })[0]!.detail.split(" when")[0];
+    expect([from(50, 20), from(80, 60), from(20, 50)]).toEqual(["moves 30px up", "moves 10px down and 30px right", "moves 30px left"]);
+  });
+
+  it("passes a toggle that stays, a control that is no toggle, one that is gone and one behind a modal", () => {
+    const host = render(`<button data-ouro-check-ref="e1">Add</button><input type="radio" data-ouro-check-ref="e2"><input type="radio" hidden data-ouro-check-ref="e3"><dialog>Sure?</dialog>`);
+    const place = togglePlace("e2");
+    expect(toggleMoved(place, { x: place!.x + 2, y: place!.y - 2 })).toEqual([]);
+    expect([togglePlace("e1"), togglePlace("e3"), togglePlace("e9")]).toEqual([null, null, null]);
+    expect([toggleMoved(null, place), toggleMoved(place, null)]).toEqual([[], []]);
+    host.querySelector("dialog")!.showModal();
+    expect(togglePlace("e2")).toBeNull();
+  });
+});
