@@ -634,7 +634,14 @@ describe("the classes for a site of plain pages", () => {
     const host = mount('<style>.quiet { font-size: 14px }</style><div class="ouro-site"><h1 class="quiet">A</h1><h1>B</h1></div>');
     const [own, set] = [...host.querySelectorAll("h1")].map((el) => parseFloat(getComputedStyle(el).fontSize));
     expect(own).toBe(14);
-    expect(set).toBeGreaterThanOrEqual(40);
+    expect(set).toBeGreaterThanOrEqual(28);
+  });
+
+  it("fit a heading to a narrow box it sits in, and keep the page's title larger than a section's", () => {
+    const host = mount('<div class="ouro-site"><div style="width: 280px; container-type: inline-size"><h1>A</h1></div><h1>B</h1><h2>C</h2></div>');
+    const [boxed, page, section] = [...host.querySelectorAll("h1, h2")].map((el) => parseFloat(getComputedStyle(el).fontSize));
+    expect(boxed).toBeLessThan(page!);
+    expect(boxed).toBeGreaterThan(section!);
   });
 });
 
