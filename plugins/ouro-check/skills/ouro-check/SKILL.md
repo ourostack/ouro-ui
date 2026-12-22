@@ -96,7 +96,7 @@ node scripts/ouro/check/check.ts repository
 
 A run against a live address on the web, or with a config kept outside the root and `.github`, leaves the repository unread.
 
-Each finding says its fix. A walk is at least three seats, three candidates for each piece of copy with one kept, and screenshots or an agent's transcript, recorded under `walks` in `ouro-check.json`: https://ui.ouroboros.bot/docs/guardrails/#walked-evidence. A test is not a walk.
+Each finding says its fix.[^repo-fix] A walk is at least three seats, three candidates for each piece of copy with one kept, and screenshots or an agent's transcript, recorded under `walks` in `ouro-check.json`.[^repo-walk] The format: https://ui.ouroboros.bot/docs/guardrails/#walked-evidence. A test is not a walk.
 
 ## Fix, then prove it
 
@@ -116,6 +116,8 @@ Ask of every element whether the people who made the Mac and the iPhone would sh
 
 It decides what measurement can decide. Whether a picture is the right picture, whether the words are the right words, and whether a flow makes sense still need a person or a judge. Line length is checked only against a measure you declare. Jank is measured in headless Chromium at one size and theme; [Ouro Feel](https://github.com/ourostack/ouro-ui/blob/main/feel/README.md) measures a component in the engine an app ships in.
 
+[^repo-fix]: test:scripts/check/check-repository.test.mts::Ouro check's repository rules > each rule has a label and a hint that says how to fix it and where the steps are verify:testExists(scripts/check/check-repository.test.mts::Ouro check's repository rules > each rule has a label and a hint that says how to fix it and where the steps are)
+[^repo-walk]: test:scripts/check/check-repository.test.mts::Ouro check's repository rules > a surface passes with a walk in any tracked ouro-check.json: three seats, three candidates for a piece of copy with one chosen, and a real walk; test:scripts/check/check-repository.test.mts::Ouro check's repository rules > a walk that is not one is found, with what it lacks: too few seats, too few candidates, no choice, no file, the wrong kind of file, or only tests verify:testExists(scripts/check/check-repository.test.mts::Ouro check's repository rules > a surface passes with a walk in any tracked ouro-check.json: three seats, three candidates for a piece of copy with one chosen, and a real walk) verify:testExists(scripts/check/check-repository.test.mts::Ouro check's repository rules > a walk that is not one is found, with what it lacks: too few seats, too few candidates, no choice, no file, the wrong kind of file, or only tests)
 [^floor]: https://github.com/ourostack/ouro-ui-core/blob/3410bcdc81d46ffb88a35d0b2d605bae3d68a575/docs/decisions/2026-11-19-evidence-from-people.md verify:urlOk(https://github.com/ourostack/ouro-ui-core/blob/3410bcdc81d46ffb88a35d0b2d605bae3d68a575/docs/decisions/2026-11-19-evidence-from-people.md)
 [^check-run]: test:scripts/check/check.test.mts::Ouro check > finds each rule on its fail page and nothing on any pass page, with a report, a contact sheet and close-ups verify:testExists(scripts/check/check.test.mts::Ouro check > finds each rule on its fail page and nothing on any pass page, with a report, a contact sheet and close-ups)
 [^guide-rules]: test:scripts/agent-plugin.test.mjs::ouro-check agent plugin > the screen check guide names every rule Ouro check reports verify:testExists(scripts/agent-plugin.test.mjs::ouro-check agent plugin > the screen check guide names every rule Ouro check reports)

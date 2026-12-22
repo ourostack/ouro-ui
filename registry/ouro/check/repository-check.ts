@@ -129,6 +129,8 @@ function lacks(entry: Record<string, unknown>, surface: Surface, tracked: Set<st
  * The repository's findings: an iPhone app with no iPhone Duo layout, and each surface with no walk on record.
  * `pages` says this run is checking pages, so the repository has a site whatever its files show; `config` is the
  * run's own config, by its path from the root, read for walks beside every tracked ouro-check.json.
+ * @claim "an iPhone app with no iPhone Duo layout, and each surface with no walk on record" scripts/check/check-repository.test.mts verify:testExists(scripts/check/check-repository.test.mts::Ouro check's repository rules > an iPhone app with no fold layout and no iPhone Duo run in CI is found, and the finding says which is missing) verify:testExists(scripts/check/check-repository.test.mts::Ouro check's repository rules > each surface people or agents use is found where the repository shows it: an app, a site, an email, a command-line tool and an MCP server)
+ * @claim "read for walks beside every tracked ouro-check.json" scripts/check/check-repository.test.mts verify:testExists(scripts/check/check-repository.test.mts::Ouro check's repository rules > a surface passes with a walk in any tracked ouro-check.json: three seats, three candidates for a piece of copy with one chosen, and a real walk)
  */
 function repositoryIssues(repo: Repository, pages = false, config?: string): RepositoryIssue[] {
   const { files, read } = repo;

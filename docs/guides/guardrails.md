@@ -641,8 +641,8 @@ To add both, follow [iPhone Duo on the Apple start page](https://ui.ouroboros.bo
 ```
 
 - `surface` is `app`, `site`, `email`, `cli` or `mcp`.
-- `seats` names who looked and what each found. For a screen: a new person, the receiver with and without the app, someone on the other platform, someone embarrassed, a bad actor, someone on a screen reader or the largest text. For a command-line tool or an MCP server: the calling agent, a confused agent, an agent on another harness.
-- `copy` holds each piece of words you chose, with the candidates you wrote and the one you kept.
+- `seats` names who looked, and what that seat found. For a screen: a new person, the receiver with and without the app, someone on the other platform, someone embarrassed, a bad actor, someone on a screen reader or with text enlarged. For a command-line tool or an MCP server: the calling agent, a confused agent, an agent on another harness.
+- `copy` holds the words you chose: where they are, the candidates you wrote and the one you kept.
 - `walked` lists the walk's files by their paths from the repository's root: screenshots or a recording for an app, a site or an email, and a transcript of an agent doing a real job for a command-line tool or an MCP server.
 
 A walk with fewer than three seats, fewer than three candidates for a piece of copy, no choice among them, a file the repository does not track, or only tests is itself a finding, which says what it lacks.[^repo-walk-lacks] A test is not a walk.
