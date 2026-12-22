@@ -2303,6 +2303,20 @@ const WATCH_FLAGS: Readonly<Record<string, FlagSpec>> = Object.freeze({
 
 const URL_TARGET = /^https?:\/\//;
 
+/**
+ * Whether a run's targets are this folder's own work: a built folder, or an address on this machine. A live address
+ * on the web says nothing about the folder the check happens to run in, so such a run leaves the repository unread.
+ */
+export const checksThisFolder = (targets: readonly string[]): boolean => targets.some((t) => !URL_TARGET.test(t) || LOCAL.test(new URL(t).host));
+
+/**
+ * Whether a run's config, by its path from the folder the check runs in, is that folder's own: `ouro-check.json` at
+ * its root or in `.github`. A config kept anywhere else belongs to something else (a fixture's or an example's pages
+ * inside the repository, another site's settings in a temp folder), and its waivers and known findings are not the
+ * repository's, so such a run leaves the repository unread too.
+ */
+export const isOwnConfig = (config: string): boolean => [".", ".github"].includes(dirname(config));
+
 const isFolder = (path: string) => stat(path).then((s) => s.isDirectory(), () => false);
 const isFile = (path: string) => stat(path).then((s) => s.isFile(), () => false);
 
@@ -2579,7 +2593,7 @@ async function runCheck(context: Env, cli: Cli, cmd: CommandDef, input: Input, j
       }
       const before = args.before === undefined ? { findings: [] } : await readJson<{ findings: Finding[] }>(resolve(cwd, args.before));
       // Run from a repository's root, the check also reads the repository itself.
-      const repo = args.watching ? null : repositoryOf(cwd);
+      const repo = args.watching || !checksThisFolder(args.targets) || !isOwnConfig(relative(cwd, configFile)) ? null : repositoryOf(cwd);
       const options: CheckOptions = {
         targets: args.targets.map((t) => (URL_TARGET.test(t) ? t : resolve(cwd, t))),
         out,

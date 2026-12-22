@@ -4,7 +4,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, test } from "node:test";
 
-import { HINTS, LABELS, type Finding } from "../../registry/ouro/check/run.ts";
+import { checksThisFolder, HINTS, isOwnConfig, LABELS, type Finding } from "../../registry/ouro/check/run.ts";
 import { repositoryIssues, repositoryOf, type Walk } from "../../registry/ouro/check/repository-check.ts";
 import { browser, dir, fixtures, playwrightModule, run, site } from "./kit.mts";
 
@@ -215,6 +215,34 @@ describe("Ouro check's repository rules", () => {
     const bad = await run(["repository", "--config", "missing.json"], { cwd: fine });
     assert.equal(bad.code, 2);
     assert.match(bad.err, /missing\.json/);
+  });
+
+  test("a check of an address on the web, run from a repository's root, leaves that repository unread: only a built folder or an address on this machine is the folder's own work", async () => {
+    assert.equal(checksThisFolder(["https://ui.ouroboros.bot/"]), false);
+    assert.equal(checksThisFolder(["https://ui.ouroboros.bot/", "http://example.test:8080/docs/"]), false);
+    for (const local of ["dist", "/tmp/site/dist", "http://localhost:5174", "http://127.0.0.1:4173/docs/", "http://[::1]:3000/", "https://app.localhost/"]) assert.equal(checksThisFolder([local]), true, local);
+    assert.equal(checksThisFolder(["https://ui.ouroboros.bot/", "dist"]), true);
+
+    // The whole run, from an iPhone app's root: the address names no host that exists, so the report holds what the
+    // check found of that address (it does not answer) and nothing about the folder the check ran in.
+    const root = repository("remote-target", { "project.yml": "platform: iOS" });
+    const env = { PLAYWRIGHT_MODULE: playwrightModule, BROWSER_EXECUTABLE: browser };
+    await run(["http://ouro-check.invalid/", "--sizes", "390x844", "--themes", "light", "--no-axe", "--no-measured", "--out", "out"], { cwd: root, env });
+    const { findings } = JSON.parse(readFileSync(join(root, "out/report.json"), "utf8")) as { findings: Finding[] };
+    assert.ok(findings.length > 0);
+    assert.deepEqual(findings.filter((f) => f.site === "repository" || f.rule === "no-duo-layout" || f.rule === "no-walk"), []);
+  });
+
+  test("a check run with a config kept outside the repository's root and .github, such as a fixture's, leaves the repository unread: its waivers are not the repository's", async () => {
+    for (const own of ["ouro-check.json", ".github/ouro-check.json"]) assert.equal(isOwnConfig(own), true, own);
+    for (const other of ["test/fixture/ouro-check.json", "../temp/ouro-check.json", ".github/checks/ouro-check.json"]) assert.equal(isOwnConfig(other), false, other);
+
+    const pages = site("fixture-pages", { "index.html": readFileSync(join(fixtures, "overlap-pass.html"), "utf8") });
+    const root = repository("with-fixture", { "project.yml": "platform: iOS", "test/fixture/ouro-check.json": "{}" });
+    const env = { PLAYWRIGHT_MODULE: playwrightModule, BROWSER_EXECUTABLE: browser };
+    const fixture = await run([pages, "--config", "test/fixture/ouro-check.json", "--sizes", "390x844", "--themes", "light", "--no-axe", "--no-measured", "--out", "out"], { cwd: root, env });
+    assert.equal(fixture.code, 0);
+    assert.deepEqual((JSON.parse(readFileSync(join(root, "out/report.json"), "utf8")) as { findings: Finding[] }).findings, []);
   });
 
   test("a check of pages run from a repository's root reports its repository findings in the same report, once, in the first shard, and a waiver holds them", async () => {

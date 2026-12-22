@@ -94,6 +94,8 @@ Run from a repository's root, the check also reads its tracked files and reports
 node scripts/ouro/check/check.ts repository
 ```
 
+A run against a live address on the web, or with a config kept outside the root and `.github`, leaves the repository unread.
+
 Each finding says its fix. A walk is at least three seats, three candidates for each piece of copy with one kept, and screenshots or an agent's transcript, recorded under `walks` in `ouro-check.json`: https://ui.ouroboros.bot/docs/guardrails/#walked-evidence. A test is not a walk.
 
 ## Fix, then prove it
