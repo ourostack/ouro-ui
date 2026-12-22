@@ -1,0 +1,3 @@
+# Changes in this release
+
+- New: [Ouro check reads the repository it runs in](scripts/check/check-repository.test.mts "verify:testExists(scripts/check/check-repository.test.mts::Ouro check's repository rules > a check of pages run from a repository's root reports its repository findings in the same report, once, in the first shard, and a waiver holds them)") and reports `no-duo-layout`, an iPhone app with no iPhone Duo layout, and `no-walk`, an app, site, email, command-line tool or MCP server that no `ouro-check.json` records a walk of; `check.ts repository` runs the two rules alone, with no browser.
