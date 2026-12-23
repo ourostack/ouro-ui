@@ -14,6 +14,9 @@ name: Owed
 # never asked about, so nothing of it is in the log, the summary or owed.json on the `adoption-data` branch.
 # The file is owed-sweep.yml, not owed.yml: a copy of owed.yml that GitHub could not read was on main for a few hours,
 # and a branch cut then fails a run of it on every push while that workflow is enabled. So owed.yml stays disabled.
+# Issues are read with this workflow's own token (issues: read), and written with the app's. The app has no Issues
+# permission, and GitHub answers its list of a repository's issues with the issues left out and no error, so a run that
+# listed with the app's token found none and would have opened them again.
 # It runs once a day and when dispatched. The daily run is what updates an issue as its list changes and closes it when
 # the list is empty, and it does that only while OWED_WRITE_ISSUES is "true".
 on:
@@ -36,6 +39,7 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: write # owed.json on the adoption-data branch
+      issues: read # this token reads the sweep's issues: the app has no Issues permission, and its list leaves them out
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -75,6 +79,7 @@ jobs:
           WRITE: ${{ vars.OWED_WRITE_ISSUES }}
           OURO_CURRENT_APP_ID: ${{ vars.OURO_CURRENT_APP_ID }}
           OURO_CURRENT_PRIVATE_KEY: ${{ secrets.OURO_CURRENT_PRIVATE_KEY }}
+          OWED_READ_TOKEN: ${{ github.token }}
           DRY_RUN: ${{ inputs.dry_run }}
           BEFORE: ${{ steps.before.outputs.found }}
         run: |

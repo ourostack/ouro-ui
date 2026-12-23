@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { URL } from "node:url";
 import { tarball } from "./fake-github.mjs";
-import { MAX_NEW, TITLE, incompleteOf, issueBody, keepIssue, lineOf, listMark, main, owedOf, publicView, readPrevious, summaryOf, sweep, usesOuroUi } from "./owed.mjs";
+import { MAX_NEW, TITLE, findIssue, incompleteOf, issueBody, keepIssue, lineOf, listMark, main, owedOf, publicView, readPrevious, summaryOf, sweep, usesOuroUi } from "./owed.mjs";
 
 const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048, privateKeyEncoding: { type: "pkcs8", format: "pem" }, publicKeyEncoding: { type: "spki", format: "pem" } });
 
@@ -46,9 +46,12 @@ function fakeGitHub(repos, { issuesStatus = {}, tarballStatus = {}, installation
     writes,
     asked: [],
     paths: [],
+    listedBy: [],
     // The public repositories here that use Ouro UI: the list a run is given unless the test gives its own.
     listed: Object.entries(repos).filter(([, repo]) => !(repo.plain || repo.fork || repo.archived || repo.empty || repo.private || repo.unsaid)).map(([name]) => name),
-    make: () => ({
+    // Like the Ouro Current app, a client made with an installation's token ("t") has no Issues permission: its list
+    // of a repository's issues comes back with the issues left out and no error. The workflow's token (READ) lists them.
+    make: ({ token = null } = {}) => ({
       async all(path) {
         api.paths.push(path);
         if (path === "app/installations") return [{ id: 1, account: { login: "o" } }];
@@ -58,6 +61,8 @@ function fakeGitHub(repos, { issuesStatus = {}, tarballStatus = {}, installation
         }
         const name = /^repos\/(.+)\/issues\?/.exec(path)[1];
         if (issuesStatus[name]) throw fail(issuesStatus[name]);
+        api.listedBy.push(token);
+        if (token === "t") return [];
         return (repos[name].issues ?? []).map((issue) => ({ state: "open", ...issue }));
       },
       async get(path) {
@@ -101,9 +106,10 @@ function fakeGitHub(repos, { issuesStatus = {}, tarballStatus = {}, installation
   return api;
 }
 
+const READ = "the-workflow-token";
 const run = (github, options = {}) => {
   const lines = [];
-  return sweep({ appId: 1, privateKey, makeGitHub: github.make, log: (line) => lines.push(line), now: () => new Date("2026-12-22T20:00:00Z"), issuesIn: github.listed, ...options }).then((report) => ({ report, lines }));
+  return sweep({ appId: 1, privateKey, makeGitHub: github.make, log: (line) => lines.push(line), now: () => new Date("2026-12-22T20:00:00Z"), issuesIn: github.listed, readToken: READ, ...options }).then((report) => ({ report, lines }));
 };
 
 test("owed: an iPhone app with no fold layout and no walk owes both, and one with a fold layout, a Duo run and a walk owes nothing", () => {
@@ -512,17 +518,18 @@ test("owed: the workflow's list names the app repositories where an issue is kep
   const list = JSON.parse(readFileSync(new URL("../../.github/owed-issues.json", import.meta.url), "utf8"));
   assert.deepEqual(list.issues, ["ourostack/poopalz", "ourostack/anyhoo", "spoonjoy/spoonjoy-apple", "spoonjoy/spoonjoy-v2"]);
   assert.deepEqual(list.skip, ["ourostack/ouro-current-fixture-android", "ourostack/ouro-current-fixture-windows"]);
+  assert.deepEqual(list.known, { "ourostack/poopalz": 128, "ourostack/anyhoo": 1272, "spoonjoy/spoonjoy-apple": 566 });
   const dir = scratchDir("owed-list-");
   const config = join(dir, "list.json");
   writeFileSync(config, JSON.stringify({ issues: ["o/app"], skip: ["o/tool"] }));
   const github = fakeGitHub({ "o/app": { files: bare }, "o/tool": { files: bare }, "o/site": { files: bare } });
   const lines = [];
-  assert.equal(await main(["--config", config, "--no-previous"], { OURO_CURRENT_APP_ID: "1", OURO_CURRENT_PRIVATE_KEY: privateKey }, { makeGitHub: github.make, log: (line) => lines.push(line) }), 0);
+  assert.equal(await main(["--config", config, "--no-previous"], { OURO_CURRENT_APP_ID: "1", OURO_CURRENT_PRIVATE_KEY: privateKey, OWED_READ_TOKEN: READ }, { makeGitHub: github.make, log: (line) => lines.push(line) }), 0);
   assert.deepEqual(lines.map((line) => line.replace(/ https.*/, "").split("; ")[1]), ["issue opened", "issue report-only"]);
   rmSync(dir, { recursive: true, force: true });
 });
 
-const KEYS = { OURO_CURRENT_APP_ID: "1", OURO_CURRENT_PRIVATE_KEY: privateKey };
+const KEYS = { OURO_CURRENT_APP_ID: "1", OURO_CURRENT_PRIVATE_KEY: privateKey, OWED_READ_TOKEN: READ };
 
 test("owed: a list that is missing, is not JSON, has no issues, is no list, or has an entry that is not owner/name makes no request, writes nothing and fails, and so does a writing run with no list", async () => {
   const dir = scratchDir("owed-bad-list-");
@@ -537,6 +544,10 @@ test("owed: a list that is missing, is not JSON, has no issues, is no list, or h
     ['{"issues":["o/app"],"skip":"o/tool"}', /`skip` is not a list/],
     ['{"issues":["o/app"],"skip":["o/a/b"]}', /`skip` has "o\/a\/b"/],
     ['{"issues":["o/app"],"skip":["o/app"]}', /o\/app is in both `issues` and `skip`/],
+    ['{"issues":["o/app"],"known":[3]}', /`known` is not an object/],
+    ['{"issues":["o/app"],"known":{"o/tool":3}}', /`known` names "o\/tool", which is not in `issues`/],
+    ['{"issues":["o/app"],"known":{"o/app":"3"}}', /`known` has "3" for o\/app, which is not an issue number/],
+    ['{"issues":["o/app"],"known":{"o/app":0}}', /`known` has 0 for o\/app/],
   ];
   try {
     for (const [text, message] of cases) {
@@ -628,6 +639,77 @@ test("owed: a run that did all of its work is complete whatever it found: findin
   const many = Object.fromEntries(Array.from({ length: MAX_NEW + 1 }, (_, index) => [`o/app${index}`, { files: bare }]));
   const dry = await run(fakeGitHub(many), { dryRun: true });
   assert.equal(incompleteOf(publicView(dry.report)).length, MAX_NEW + 1);
+});
+
+test("owed: issues are read with the workflow's token, because the app's own list leaves issues out: the app's token alone finds none, the run refuses to start without the workflow's token, and with it an existing issue is edited and none is opened", async () => {
+  const owed = owedOf(files(bare));
+  const open = { number: 3, title: TITLE, html_url: "https://github.test/3", body: issueBody(owed.slice(1)) };
+  const repos = { "o/app": { files: bare, issues: [open] }, "o/site": { files: bare } };
+  // The workflow gives the sweep its own token, with leave to read issues.
+  const workflow = readFileSync(new URL("../../.github/workflows/owed-sweep.yml", import.meta.url), "utf8");
+  assert.match(workflow, /\n {4}permissions:\n {6}contents: write[^\n]*\n {6}issues: read[^\n]*\n {4}steps:/);
+  assert.match(workflow, /\n {10}OWED_READ_TOKEN: \$\{\{ github\.token \}\}\n/);
+  // What the app sees: a list with no issue in it, and no error.
+  const blind = fakeGitHub(repos);
+  assert.deepEqual(await findIssue(blind.make({ token: "t" }), "o/app"), { issue: null });
+  assert.equal((await findIssue(blind.make({ token: READ }), "o/app")).issue.number, 3);
+  // So a run with issues to keep does not start on the app's token alone, and asks GitHub nothing.
+  const refused = fakeGitHub(repos);
+  await assert.rejects(run(refused, { readToken: null }), /give readToken \(the workflow's own token, with issues: read\)/);
+  assert.deepEqual([refused.paths, refused.writes], [[], []]);
+  const dir = scratchDir("owed-read-token-");
+  try {
+    const config = join(dir, "list.json");
+    writeFileSync(config, JSON.stringify({ issues: ["o/app"] }));
+    for (const more of [[], ["--dry-run"]]) await assert.rejects(main(["--config", config, "--no-previous", ...more], { ...KEYS, OWED_READ_TOKEN: "" }, { makeGitHub: refused.make, log: () => {} }), /set OWED_READ_TOKEN/);
+    assert.deepEqual([refused.paths, refused.writes], [[], []]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  // With it, every list of issues is asked with the workflow's token, only in a listed repository, and the issue is edited.
+  const github = fakeGitHub(repos);
+  const { report } = await run(github, { issuesIn: ["o/app"] });
+  assert.deepEqual(github.listedBy, [READ]);
+  assert.deepEqual(github.paths.filter((path) => /\/issues\?/.test(path)), [`repos/o/app/issues?state=all&creator=${encodeURIComponent(BOT)}`]);
+  assert.deepEqual(github.writes.map(([method, path]) => `${method} ${path}`), ["PATCH repos/o/app/issues/3"]);
+  assert.deepEqual(report.repos.map((repo) => repo.issue.state), ["updated", "report-only"]);
+  assert.deepEqual(report.kept, { "o/app": { number: 3, list: listMark(owed) } });
+});
+
+test("owed: when the record or the list's known number names an issue and the lookup does not find it, nothing is written in that repository, no other issue is opened, the record is kept, it does not count toward the limit, and the run is not complete", async () => {
+  const owed = owedOf(files(bare));
+  const previous = { kept: { "o/app": { number: 3, list: listMark(owed) } } };
+  // The lookup comes back empty, as the app's own did, while the record names #3.
+  for (const dryRun of [false, true]) {
+    const github = fakeGitHub({ "o/app": { files: bare } });
+    const { report, lines } = await run(github, { previous, dryRun });
+    assert.deepEqual(github.writes, []);
+    assert.deepEqual(report.repos.map((repo) => repo.issue), [{ state: "missing", number: 3 }]);
+    assert.deepEqual(report.kept, previous.kept);
+    assert.equal(report.held, 0);
+    assert.match(lines[0], /issue missing/);
+    const view = publicView(report);
+    assert.deepEqual(incompleteOf(view), ["o/app: issue #3 is on record as its issue, and the lookup did not find it, so nothing was written there and no other issue was opened"]);
+    assert.match(summaryOf(view), /\*\*This run is not complete, so its workflow run fails\.\*\*[\s\S]*- o\/app: issue #3 is on record/);
+  }
+  // With no record yet, the number the list gives is the one looked for: missing stops the write, found is edited and recorded.
+  const unseen = fakeGitHub({ "o/app": { files: bare } });
+  const first = await run(unseen, { known: { "o/app": 3 } });
+  assert.deepEqual([unseen.writes, first.report.repos[0].issue, first.report.kept], [[], { state: "missing", number: 3 }, {}]);
+  const open = { number: 3, title: "A person's title", html_url: "https://github.test/3", body: "A person rewrote this." };
+  const other = { number: 9, title: TITLE, html_url: "https://github.test/9", body: issueBody(owed) };
+  const seeded = fakeGitHub({ "o/app": { files: bare, issues: [other, open] } });
+  const second = await run(seeded, { known: { "o/app": 3 } });
+  assert.deepEqual(seeded.writes.map(([method, path]) => `${method} ${path}`), ["PATCH repos/o/app/issues/3"]);
+  assert.deepEqual(second.report.kept, { "o/app": { number: 3, list: listMark(owed) } });
+  // The record, once there is one, is what counts: the list's number is only for the run before it.
+  const moved = await run(fakeGitHub({ "o/app": { files: bare, issues: [other, open] } }), { known: { "o/app": 3 }, previous: { kept: { "o/app": { number: 9, list: listMark(owed) } } } });
+  assert.deepEqual(moved.report.repos[0].issue, { state: "unchanged", number: 9, url: "https://github.test/9" });
+  // Several missing at once open nothing and hold nothing else: a repository with no number on record still gets its issue.
+  const many = fakeGitHub({ "o/a": { files: bare }, "o/b": { files: bare }, "o/c": { files: bare }, "o/d": { files: bare } });
+  const all = await run(many, { known: { "o/a": 1, "o/b": 2, "o/c": 3 } });
+  assert.deepEqual(all.report.repos.map((repo) => repo.issue.state), ["missing", "missing", "missing", "opened"]);
+  assert.deepEqual(many.writes.map(([method, path]) => `${method} ${path}`), ["POST repos/o/d/issues"]);
 });
 
 // A step's script from the workflow, by the step's name: the lines under its `run: |`.
