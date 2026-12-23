@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { Activity, useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
@@ -44,13 +44,16 @@ function Held({ conversation, start }: { conversation: string; start: string }) 
 const linkForm = () => document.querySelector<HTMLFormElement>("[data-ouro-composer-link]");
 
 describe("Composer rich editor across conversations", () => {
-  it("does not replay an interrupted HTML paste in the next conversation", async () => {
+  it.each(["switch", "hide and reveal"])("keeps an interrupted HTML paste in its own conversation through a %s", async (action) => {
     forgetRichEditor();
     const host = document.body.appendChild(document.createElement("div"));
     hosts.push(host);
     const root = createRoot(host);
     roots.push(root);
-    await act(async () => root.render(rich({ conversation: "a" })));
+    const changes = vi.fn();
+    const show = (conversation: string, mode: "visible" | "hidden") =>
+      act(async () => root.render(<Activity mode={mode}>{rich({ conversation, onValueChange: changes })}</Activity>));
+    await show("a", "visible");
     const box = host.querySelector<HTMLElement>("[data-ouro-composer-editor]")!;
     box.focus();
     const data = new DataTransfer();
@@ -61,13 +64,21 @@ describe("Composer rich editor across conversations", () => {
     await act(async () => void box.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true })));
     expect(load).toHaveBeenCalled();
     load.mockRestore();
-    const changes = vi.fn();
-    await act(async () => root.render(rich({ conversation: "b", onValueChange: changes })));
+    if (action === "switch") await show("b", "visible");
+    else {
+      await show("a", "hidden");
+      await show("a", "visible");
+    }
     await act(async () => void box.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })));
     await expect.poll(() => box.hasAttribute("data-lexical-editor")).toBe(true);
     await act(async () => {});
-    expect(box.textContent).toBe("");
-    expect(changes).not.toHaveBeenCalled();
+    if (action === "switch") {
+      expect(box.textContent).toBe("");
+      expect(changes).not.toHaveBeenCalled();
+    } else {
+      await expect.poll(() => box.textContent).toBe("First");
+      expect(changes).toHaveBeenCalledWith("**First**");
+    }
   });
 
   it("clears undo history when the conversation changes, so undo cannot bring back the last conversation's words", async () => {
