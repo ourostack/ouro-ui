@@ -1,0 +1,1 @@
+- Ouro AX CLI and MCP help explain `why` as an audit reason, not a request for permission.

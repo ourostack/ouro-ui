@@ -33,6 +33,7 @@ import { findHardCornerIssues } from "./rounded-check.ts";
 import { waitForChange, watchLoop } from "./watch.ts";
 import { findInteractionIssues } from "./interaction-check.ts";
 import { findDeadZones, markReveals, movedSince, revealLayout } from "./reach-check.ts";
+import { findEyeIssues, findIconIssues, toggleMoved, togglePlace } from "./eye-check.ts";
 import { findFirstRunIssues, type FirstRunOptions } from "./first-run-check.ts";
 import { quietPipes, runCli, defineCli, defineCommand, parse, toArgv, type Cli, type CommandDef, type FlagSpec, type Input, BASE_EXIT_CODES, defineExitCodes, FINDINGS_EXIT_CODE, DEFAULT_OUTCOME_EXITS, outcome, type Outcome, AxError, commandLine, didYouMean, isAxError } from "./run.kit.mts";
 import { findWrapIssues, readHeroArt, type HeroArt } from "./wrap-check.ts";
@@ -340,6 +341,7 @@ const LABELS: Record<string, string> = {
   "person-shape": "person shape off the avatar squircle",
   "off-centre-text": "text off centre",
   "off-centre-ink": "icon or glyph off centre",
+  "uneven-padding": "uneven padding",
   "baked-corner": "corner shows through",
   "type-scale": "type scale",
   "giant-text": "text too large",
@@ -385,6 +387,12 @@ const LABELS: Record<string, string> = {
   "linked-card-dead-zone": "card link dead zone",
   "reveal-reflow": "reveal moves the page",
   "blank-pane": "blank screen",
+  "covered-control": "control under a bar",
+  "blank-row": "blank row",
+  "heading-like-item": "heading that looks like a link",
+  "heavy-image": "oversized picture file",
+  "bad-icon": "broken or badly drawn icon",
+  "moves-under-press": "moves when pressed",
   "dismissable-step": "dismissable required step",
   "empty-modal": "empty modal",
   "signed-out-empty": "empty while signed out",
@@ -431,6 +439,7 @@ const HINTS: Record<string, string> = {
   "cut-off-edge": "separate the scroll surface from what surrounds it with a step between theme surface tokens",
   "pane-edge": "remove the dividing line and give the panes different theme surface tokens",
   "off-centre-text": "even the padding above and below the words, or centre the row with align-items: center rather than end, and centre a line on its cap height (text-box: trim-both cap alphabetic) where the font sits it high or low",
+  "uneven-padding": "give the box the same padding on both sides of its words (padding-inline, not a different padding-inline-start), and let it fit its words",
   "off-centre-ink": "centre the control's content with flex and align-items: center, give the icon an even box, and draw a more or overflow control as an icon, never a typed \u2026, which rests on the text's baseline",
   "person-shape": "give the person, its presence dot and its count chip the Avatar component's squircle (rounded-[44%] with corner-shape: squircle for a person, 24% for a team or an agent), never rounded-full or a radius of its own",
   "count-badge": "lay the badge over the icon, outside any box that clips, centre its numerals on their cap height (text-box: trim-both cap alphabetic) rather than their line box, and give every badge one offset from its icon",
@@ -480,6 +489,12 @@ const HINTS: Record<string, string> = {
   "near-miss": "make them touch, or leave at least the minimum gap (--ouro-gap-min, 0.5rem; in Tailwind, gap-ouro-2) between them and between a surface and the edge it sits in",
   "linked-card-dead-zone": "use Ouro's Card, Item or Table, which open from a click anywhere on them; or keep the card's parts unpositioned so the link's layer covers the whole card; or open the link from any click on the card's root and mark the root data-follows-link",
   "reveal-reflow": "lay the revealed part over the card (absolute, or Card's revealDescription=\"rise\") or keep its room at rest, so revealing it changes no box",
+  "covered-control": "leave the bar's height clear at that end of the page: padding on the page, or scroll-padding with PageShell's own header and footer",
+  "blank-row": "render the row's content, a Skeleton while it loads, or its error; a row with nothing to say leaves the list",
+  "heading-like-item": "draw a group's heading as SidebarLayout does: smaller, muted and heavier than its links",
+  "heavy-image": "publish sizes of the picture and let the browser choose with srcset and sizes",
+  "bad-icon": "publish a square file for each icon the page links; a home-screen icon is opaque to its corners, with a margin round its art",
+  "moves-under-press": "keep room for what the press adds (a count, a message) before it is pressed, or add it below the control",
   "blank-pane": "show what is coming while it comes: a named progress state (Spinner or Progress with a label, or words such as \"Getting your messages…\"), or the way to get it",
   "dismissable-step": "put a required step on the page (AuthLayout), not in a Dialog or Sheet; or draw the way forward behind it (its progress, or Sign in) before it can be put away",
   "empty-modal": "put the content in the dialog (what it opens for), or show a Spinner or Skeleton with a name while it loads; if there is nothing to show, don't open it, or say why in words that explain, with a way forward",
@@ -951,11 +966,18 @@ const measuresFor = (config: Gate, page: string): Measure[] =>
 // Whether a finding fails the check: every one does unless the config waives its rule ("*" for every rule) on a page
 // glob it matches. blurry-image is never waived: a picture too small for where it is drawn always fails.
 const UNWAIVABLE = ["blurry-image"];
-// A finding as "known" records it: what it says up to the token to use, which a change to the theme's values can move.
-export const knownKey = (detail: string) => detail.split("; use ")[0]!;
+// A finding as "known" records it: what it says up to the token to use, which a change to the theme's values can move,
+// less the measures the window's width moves (a picture's drawn size, a stretched box's room on each side of its words),
+// so one finding has one key at every width. With its drawn size in the key, one heavy picture was a new finding at each
+// width a site's run checked (ouroboros-website#939).
+const WIDTH_MEASURES = [/ drawn at \d+×\d+/g, / \([\d.]+px of room on the left, [\d.]+px on the right, by their text\)/g];
+export const knownKey = (detail: string) => WIDTH_MEASURES.reduce((key, measure) => key.replace(measure, ""), detail.split("; use ")[0]!);
+// Whether ouro-check.json knows a finding. An entry is read as knownKey reads it, so one recorded with the measures in
+// it, as keys were written before, still matches the finding at any width.
+export const isKnown = (config: Pick<Gate, "known">, rule: string, detail: string) => (config.known?.[rule] ?? []).some((entry) => knownKey(entry) === knownKey(detail));
 const isGated = (config: Gate, page: string, rule: string, detail = "") =>
   UNWAIVABLE.includes(rule) ||
-  (!(config.known?.[rule] ?? []).includes(knownKey(detail)) &&
+  (!isKnown(config, rule, detail) &&
     !Object.entries(config.waive ?? {}).some(([glob, rules]) => Boolean(rules[rule] ?? rules["*"]) && globToRegExp(glob.startsWith("/") ? glob : `/${glob}`).test(page)));
 
 // What the config lets pass, for the report to list: every waiver with its reason, and the findings it knows of, by rule.
@@ -1384,12 +1406,14 @@ async function check(options: CheckOptions): Promise<CheckResult> {
           }
           /* node:coverage enable */
         } else {
+          const place = await page.evaluate(togglePlace, ref);
           const longestFrameMs = await measureMotion(async () => {
             await page.evaluate(resetMotion);
             await page.mouse.click(point.x, point.y);
             await page.waitForTimeout(400);
             return (await page.evaluate(readMotion)).longestFrameMs;
           });
+          faults.push(...toggleMoved(place, await page.evaluate(togglePlace, ref)), ...(await page.evaluate(findOffPivot)));
           if (longestFrameMs > TRANSITION_LIMITS.frameMs && longestFrameMs <= budgets.inp) faults.push({ rule: "dropped-frames", element: "the page", detail: `its longest frame took ${longestFrameMs} ms after the press (keep to ${TRANSITION_LIMITS.frameMs} ms; a press slower than the ${budgets.inp} ms input budget is the inp rule's)`, value: longestFrameMs, budget: TRANSITION_LIMITS.frameMs, unit: "ms" });
         }
         for (const fault of faults) {
@@ -1633,9 +1657,9 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       if (!ready) issues.push({ ref: "", rule: "not-ready", element: "the page", detail: `no ready signal in ${readyTimeout / 1000} s (ouro:ready, data-app-ready or a drawn h1)` });
       elements = await page.evaluate(`document.querySelectorAll("*").length`);
       // The rules that run at every page, size and theme below: overlap, size, image-fades, design, text, layout,
-      // theme, interaction, decision, wrap, panel, first-run, dead-zones, dark-art, image corners, hidden-animation, off-pivot
-      // and corner checks (19), plus the ones that run only sometimes.
-      rulesRun = 19 + (config.corners === "rounded" ? 1 : 0) + (measured ? 1 : 0) + (axe && axeAt.has(`${width}x${height}`) ? 1 : 0) + (inpAt === `${width}x${height} ${theme}` ? 2 : 0);
+      // theme, interaction, decision, wrap, panel, first-run, dead-zones, dark-art, image corners, hidden-animation, off-pivot,
+      // eye and corner checks (20), plus the ones that run only sometimes.
+      rulesRun = 20 + (config.corners === "rounded" ? 1 : 0) + (measured ? 1 : 0) + (axe && axeAt.has(`${width}x${height}`) ? 1 : 0) + (inpAt === `${width}x${height} ${theme}` ? 3 : 0);
       issues.push(...await page.evaluate(findHiddenAnimations), ...await page.evaluate(findOffPivot));
       // The loading measures first, before any rule scrolls: a script's scroll doesn't end largest-contentful-paint as a
       // person's does, so a picture far down that a later rule scrolls to would otherwise read as the first content.
@@ -1767,7 +1791,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       // all of them, and fixing one never brings an unrecorded one into view.
       if (inpAt === `${width}x${height} ${theme}`) shown.push(...(await page.evaluate(findOffThemeIssues, { maxIssues: 100000 })));
       // fragment-focus reads the page's stylesheets and scripts, the same at every size and theme: at one, inp's.
-      if (inpAt === `${width}x${height} ${theme}`) issues.push(...(await page.evaluate(findFragmentFocusIssues)));
+      if (inpAt === `${width}x${height} ${theme}`) issues.push(...(await page.evaluate(findFragmentFocusIssues)), ...(await page.evaluate(findIconIssues)));
       shown.push(...(await page.evaluate(findInteractionIssues)));
       shown.push(...(await page.evaluate(findDecisionIssues, decisionsFor(config, target.page, width))));
       shown.push(...(await page.evaluate(findWrapIssues, {})));
@@ -1781,6 +1805,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
         shown.push(issue);
       }
       shown.push(...(await page.evaluate(findFirstRunIssues, config.firstRun ?? {})));
+      shown.push(...(await page.evaluate(findEyeIssues, {})));
       // Last, as it scrolls the window to each linked card to hit-test it, and puts the scroll back.
       shown.push(...(await page.evaluate(findDeadZones)));
       const shownRefs = [...new Set(shown.map((issue) => issue.ref))];

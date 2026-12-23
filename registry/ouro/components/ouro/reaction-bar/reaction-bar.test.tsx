@@ -190,7 +190,6 @@ describe("ReactionBar", () => {
     await expect.poll(tooltip).toBeUndefined();
     // Without who reacted, a reaction's tooltip is its name, from the keyboard too.
     await pressTab();
-    await pressTab();
     expect(document.activeElement!.textContent).toBe("😄Laugh, 1");
     await expect.poll(tooltip).toBe("Laugh");
     await userEvent.keyboard("{Escape}");

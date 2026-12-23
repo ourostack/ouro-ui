@@ -145,6 +145,10 @@
     "summary": "A control holding an icon, a picture or a typed glyph such as \"…\" whose ink sits more than 1px off the control's middle, across or down, as a typed \"…\" on its text baseline does."
   },
   {
+    "rule": "uneven-padding",
+    "summary": "A chip, a badge or a button of one line of words and nothing else whose words sit more than 2px nearer one side than the other, as a chip with less padding on its start does."
+  },
+  {
     "rule": "empty-panel",
     "summary": "An open panel that isn't modal (a menu, a popover, or a data-ouro-panel) 120px or taller where under 60% of its inside has text, a control or a picture within 24px, as a wide panel with its links in one narrow column is."
   },
@@ -193,6 +197,35 @@
   {
     "rule": "edge-gutter",
     "summary": "On a phone or a tablet, words under 16px, or a control under 8px, from the side of the screen or inside its safe area; the fix is PageShell, or class=\"ouro-page\" from ouro-plain.css."
+  },
+  {
+    "rule": "covered-control",
+    "summary": "A control that no scroll brings out from under a fixed or sticky bar, at the page's start or its end; keep the bar's height clear there."
+  },
+  {
+    "rule": "blank-row",
+    "summary": "A row of a list that keeps its height and draws nothing, beside rows that hold words."
+  },
+  {
+    "rule": "heading-like-item",
+    "summary": "A heading in a navigation drawn exactly as the links under it, so it reads as one more link."
+  },
+  {
+    "rule": "heavy-image",
+    "summary": "A picture over 300 KB with more than four times the pixels it is drawn with; offer smaller ones with srcset."
+  },
+  {
+    "rule": "bad-icon",
+    "summary": "A tab, home-screen or manifest icon that doesn't load or isn't square, or a home-screen icon that is clear in its corners or drawn to its edge."
+  },
+  {
+    "rule": "moves-under-press",
+    "summary": "A checkbox, switch, radio or toggle button that is somewhere else once it is pressed."
+  },
+  {
+    "rule": "leaked-value",
+    "widened": "an error by its own name, such as CancellationError or \"TypeError: …\"",
+    "summary": "A value the program meant for itself, shown to a person."
   },
   {
     "rule": "no-duo-layout",

@@ -811,6 +811,18 @@ for (const engine of engines) {
               return settled(await uncover(target, await reset(target, ancestors, focus, rest), focus, rest));
             }
             /**
+             * After a press took its control away, the trigger whose tooltip shows for the pointer resting at `at`, over what
+             * took the control's place (a composer's Send, off once its message has gone). What glides there (a reaction
+             * bar's next button) has arrived first, or nothing would be under the pointer yet. A move to that same point then
+             * tells the page what is under it, as Chromium does on its own when the page changes under a still pointer and
+             * WebKit only sometimes does; a tooltip that shows there is waited for.
+             */
+            async function tipUnderPointer(target: string, at: { x: number; y: number }): Promise<string | undefined> {
+              await call(service, "arrived");
+              await page.mouse.move(at.x, at.y);
+              return call<string | undefined>(service, "restingTip", target, at.x, at.y, restingTiming.open);
+            }
+            /**
              * Presses a control, then twice more at once to reverse it while it is still there: on it, or on what covers
              * it (its own popup's backdrop, which a person presses to close it). A press that took the control away (a
              * choice that closed its list, a chip's remove button) leaves alone whatever moved into its place, and
@@ -843,12 +855,7 @@ for (const engine of engines) {
               if (!first.present) {
                 const why = first.hiddenBy ? `hidden from the rest of the page under ${first.hiddenBy} after its first press` : "gone after its first press";
                 if (record) (record.skipped ??= []).push(`${target}: ${why}, so it was not pressed again`);
-                // The pointer rests where the press left it, over what the press put in the control's place (a composer's
-                // Send, off once its message has gone). A move to that same point tells the page what is under it now, as
-                // Chromium does on its own when the page changes under a still pointer and WebKit only sometimes does; a
-                // tooltip that shows there is waited for.
-                await page.mouse.move(at.x, at.y);
-                const restingTrigger = await call<string | undefined>(service, "restingTip", target, at.x, at.y, restingTiming.open);
+                const restingTrigger = await tipUnderPointer(target, at);
                 return { presses: 1, landed: firstLanded ? 1 : 0, reversed: false, after: await call<Pressed>(service, "pressed", target, at.x, at.y, true), between: first.targets, restingTrigger };
               }
               // Each press follows a control the one before moved from under the pointer.
@@ -862,8 +869,7 @@ for (const engine of engines) {
               if (!moved.present && (moved.hiddenBy || inPopup)) {
                 const why = moved.hiddenBy ? `hidden from the rest of the page under ${moved.hiddenBy} after its second press` : "gone after its second press";
                 if (record) (record.skipped ??= []).push(`${target}: ${why}, so it was not pressed again`);
-                await page.mouse.move(second.x, second.y);
-                const restingTrigger = await call<string | undefined>(service, "restingTip", target, second.x, second.y, restingTiming.open);
+                const restingTrigger = await tipUnderPointer(target, second);
                 return { presses: 2, landed: [firstLanded, secondLanded].filter(Boolean).length, reversed: firstLanded && secondLanded, after: await call<Pressed>(service, "pressed", target, second.x, second.y, true), between: [...first.targets, ...moved.targets], restingTrigger };
               }
               const third = moved.present && moved.movedTo ? ((await call<{ x: number; y: number } | undefined>(service, "restedPoint", target)) ?? moved.movedTo) : second;
@@ -1217,11 +1223,7 @@ for (const engine of engines) {
                         // When the single press took its control away (a capped reaction removed on click), tell the page
                         // what slid into its place under the resting pointer and wait for any tooltip it opens, as `press()`
                         // does, so a tooltip does not depend on whether an earlier tooltip closed within `GROUP_TIMEOUT`.
-                        let restingTrigger: string | undefined;
-                        if (await call<boolean>(service, "gone", target.target)) {
-                          await page.mouse.move(at.x, at.y);
-                          restingTrigger = await call<string | undefined>(service, "restingTip", target.target, at.x, at.y, restingTiming.open);
-                        }
+                        const restingTrigger = (await call<boolean>(service, "gone", target.target)) ? await tipUnderPointer(target.target, at) : undefined;
                         (attempt.skipped ??= []).push(alike ? alikeReason(target.target) : catalogueReason(target.target));
                         // What the press opened (an event's details) is visited, as it is behind the catalogue's first ones, once
                         // the page has drawn it, so it is named as a press that opens the way to it again finds it.
