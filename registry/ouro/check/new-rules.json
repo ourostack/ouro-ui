@@ -145,6 +145,10 @@
     "summary": "A control holding an icon, a picture or a typed glyph such as \"…\" whose ink sits more than 1px off the control's middle, across or down, as a typed \"…\" on its text baseline does."
   },
   {
+    "rule": "uneven-padding",
+    "summary": "A chip, a badge or a button of one line of words and nothing else whose words sit more than 2px nearer one side than the other, as a chip with less padding on its start does."
+  },
+  {
     "rule": "empty-panel",
     "summary": "An open panel that isn't modal (a menu, a popover, or a data-ouro-panel) 120px or taller where under 60% of its inside has text, a control or a picture within 24px, as a wide panel with its links in one narrow column is."
   },
