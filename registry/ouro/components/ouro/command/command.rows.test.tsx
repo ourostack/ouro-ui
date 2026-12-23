@@ -224,11 +224,62 @@ describe("Command rows", () => {
       const box = listbox();
       const parent = box.parentElement!;
       await expect.poll(() => parent.querySelector("[data-ouro-command-no-match]")!.childNodes.length).toBeGreaterThan(0);
-      await expect.poll(() => box.style.maxHeight).not.toBe("");
       const beside = [...parent.children].filter((other) => other !== box).reduce((sum, other) => sum + (other as HTMLElement).offsetHeight, 0);
       expect(beside).toBeGreaterThan(100);
-      expect(parseFloat(box.style.maxHeight)).toBeLessThanOrEqual(400 - beside);
+      await expect.poll(() => parseFloat(box.style.maxHeight)).toBeLessThanOrEqual(400 - beside);
     } finally {
+      style.remove();
+    }
+  });
+
+  it("cuts the list again when what is beside it grows and the box keeps its height", async () => {
+    await page.viewport(1280, 900);
+    const style = document.createElement("style");
+    style.textContent = "[data-ouro-command-list] { height: 400px !important; } [data-ouro-command-list] > [role=listbox] { height: auto !important; }";
+    document.head.append(style);
+    try {
+      await show(40, true);
+      const box = listbox();
+      const parent = box.parentElement!;
+      await expect.poll(() => parseFloat(box.style.maxHeight)).toBeGreaterThan(200);
+      const height = parent.offsetHeight;
+      const beside = parent.querySelector("[data-ouro-command-no-match]")!;
+      const block = document.createElement("div");
+      block.style.height = "200px";
+      beside.append(block);
+      await expect.poll(() => parseFloat(box.style.maxHeight)).toBeLessThanOrEqual(200);
+      block.remove();
+      await expect.poll(() => parseFloat(box.style.maxHeight)).toBeGreaterThan(200);
+      expect(parent.offsetHeight).toBe(height);
+    } finally {
+      style.remove();
+    }
+  });
+
+  it("gives the list its room back when what is beside it goes in the same frame as the list's cut", async () => {
+    await page.viewport(1280, 900);
+    const style = document.createElement("style");
+    style.textContent = "[data-ouro-command-list] { height: auto !important; max-height: 400px; } [data-ouro-command-list] > [role=listbox] { height: auto !important; }";
+    document.head.append(style);
+    const block = document.createElement("div");
+    block.style.height = "200px";
+    const cuts: number[] = [];
+    // The cut's own write is heard before the browser reports the size it gave the box, so both changes come in one report.
+    const written = new MutationObserver(() => {
+      const cut = parseFloat(listbox().style.maxHeight);
+      cuts.push(cut);
+      if (cut <= 200) block.remove();
+    });
+    try {
+      await show(40, true);
+      const box = listbox();
+      await expect.poll(() => parseFloat(box.style.maxHeight)).toBeGreaterThan(200);
+      written.observe(box, { attributeFilter: ["style"] });
+      box.parentElement!.querySelector("[data-ouro-command-no-match]")!.append(block);
+      await expect.poll(() => cuts.some((cut) => cut <= 200)).toBe(true);
+      await expect.poll(() => parseFloat(box.style.maxHeight)).toBeGreaterThan(200);
+    } finally {
+      written.disconnect();
       style.remove();
     }
   });

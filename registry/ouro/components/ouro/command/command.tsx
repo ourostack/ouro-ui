@@ -1547,7 +1547,7 @@ function CommandList({
         const boxWidth = boxEntry?.borderBoxSize[0]!.inlineSize;
         const boxContentH = boxEntry?.contentBoxSize[0]!.blockSize;
         // Writing the cut to an auto-height box resizes the box, and the observer reports that at once: with nothing else changed, that report fits the same room again.
-        if (shouldSkipSelfCutFit(boxEntry !== undefined, selfCut.current, node.style.maxHeight, innerHeight, boxWidth)) {
+        if (shouldSkipSelfCutFit(boxEntry !== undefined && entries!.length === 1, selfCut.current, node.style.maxHeight, innerHeight, boxWidth)) {
           selfCut.current = null;
           return;
         }
@@ -1631,6 +1631,8 @@ function CommandList({
       observer.current = watch;
       // Stryker disable next-line all: listener wiring and the cleanup that undoes it; command.rows.test.tsx checks the cut follows the window.
       watch.observe(box);
+      // A note that comes or grows beside the list takes its room, and the box may keep its height.
+      for (const other of box.children) if (other !== node) watch.observe(other);
       const onResize = () => {
         selfCut.current = null;
         if (typeof ResizeObserver === "undefined") return fit();
