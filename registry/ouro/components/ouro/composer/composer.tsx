@@ -1082,6 +1082,10 @@ function RichBox({ Editor, onNeedEditor, handleRef, label, value, onValueChange,
   const keysRef = useRef<RichKeys | null>(null);
   // Format, link or rich paste actions pressed before the editor bound, replayed right after RichEditor's mount effect.
   const pendingRef = useRef<(() => void)[]>([]);
+  // A delayed import can outlive the conversation the queued paste or command belongs to.
+  useLayoutEffect(() => {
+    pendingRef.current.length = 0;
+  }, [editorProps.conversation]);
   // ⌘⇧V was pressed, so the paste that follows takes the clipboard's text alone; shared with RichEditor in case it binds between keydown and paste.
   const plainPasteRef = useRef(false);
   const held = useRef(value);
