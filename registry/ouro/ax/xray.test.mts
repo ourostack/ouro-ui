@@ -720,7 +720,8 @@ test("a voice in a pipe or --json, text without its refs, an unlisted command, l
   assert.ok(report.results.some((r) => r.claim === "cli.voice-off-when-piped" && r.surface === "loud --help" && r.verdict === "fail"));
   const traced = report.results.find((r) => r.claim === "cli.no-stack-trace" && r.verdict === "fail");
   assert.equal(traced?.surface, "loud --help | head -0");
-  assert.match(traced!.note, /EPIPE|Unhandled 'error' event/);
+  // The error and where it came from, not the source excerpt Node prints first.
+  assert.match(traced!.note, /^Error: write EPIPE \| at /);
 });
 
 test("a tool a closed pipe ends with SIGPIPE, as a native binary is, still has its quiet exit counted as a pass", async () => {
