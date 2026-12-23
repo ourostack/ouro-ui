@@ -857,3 +857,23 @@ test("scans past the slots wait their turn, one at a time, and a failed scan sti
   await turns(async () => { order.push("fourth"); });
   assert.equal(order.at(-1), "fourth");
 });
+
+test("judges a panel once it has finished sliding in, however long that takes", async () => {
+  const folder = site("slow-panel", {
+    "index.html": page(`<h1>Slow panel</h1>
+<style>
+  .sheet { position: fixed; inset: auto 0 0; padding: 16px; background: #fff; color: #111; transform: translateY(100%); visibility: hidden; transition: transform 1.2s linear; }
+  .sheet[data-open] { transform: none; visibility: visible; }
+</style>
+<button type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="sheet" style="min-height: 44px">Look</button>
+<div class="sheet" id="sheet" role="dialog" aria-label="Look"><button type="button" style="height: 300px">Light</button></div>
+<script>
+  const opener = document.querySelector("[aria-haspopup]"), sheet = document.getElementById("sheet");
+  const set = (open) => { sheet.toggleAttribute("data-open", open); opener.setAttribute("aria-expanded", String(open)); };
+  opener.addEventListener("click", () => set(true));
+  addEventListener("keydown", (event) => { if (event.key === "Escape") set(false); });
+</script>`),
+  });
+  const report = await check({ targets: [folder], out: dir("slow-panel"), sizes: [[390, 844]], themes: ["light"], chromium, log: quiet });
+  assert.deepEqual(report.findings.filter((finding) => finding.rule === "panel-off-screen").map((finding) => finding.shots.map((shot) => shot.detail)), []);
+});
