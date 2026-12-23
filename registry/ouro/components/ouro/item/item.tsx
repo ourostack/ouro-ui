@@ -237,8 +237,8 @@ const mediaWithDescription = {
 const revealActionsClass =
   "transition-opacity duration-(--ouro-duration-fast) ease-(--ouro-ease-out) " +
   "pointer-fine:[@media(hover:hover)]:opacity-(--ouro-item-exp) " +
-  "pointer-fine:[@media(hover:hover)]:group-hover/item:opacity-100 " +
-  "pointer-fine:[@media(hover:hover)]:group-focus-within/item:opacity-100";
+  "pointer-fine:group-hover/item:opacity-100 " +
+  "group-focus-within/item:opacity-100";
 
 // Columns for each layout, and the stacked layout below a breakpoint, where the actions
 // move under the text into the title's column. Literal strings so the app's Tailwind finds them.
