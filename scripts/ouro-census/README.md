@@ -39,6 +39,17 @@ node scripts/ouro-census/census.mts --config ax/census.config.json --baseline ax
 
 In a pull request, pass the base commit's copies of the config and baseline: `node scripts/ouro-census/base.mts` prints the commit the merge ref was built on. Outside a pull request, pass `none` and `absent`. The walkers use the product's own `typescript` dependency.
 
+## Dropping an approvals resolver
+
+A `tool-schemas` source names under `approvals` each function that decides approval by a tool's name, and [an entry whose function compares no tool name fails as stale](scripts/ouro-census/walkers/tool-schemas.node-test.mts "verify:fileLine(scripts/ouro-census/walkers/tool-schemas.node-test.mts, /a stale or malformed passthrough or approvals entry is a census error/)"). A pull request may drop such an entry, and only when the census can prove from the branch's own code that the function names no tool.[^approval-drop] The function has to be there still, once in its file, and it and the functions it calls in that file may use only:
+
+- their own parameters and locals, and literals that name no tool;
+- the tool's name to find that tool's definition in one list, with `.find((d) => d.tool.function.name === name)`, and then that definition's own `approvalPolicy`, which is counted as a door by itself.
+
+Anything else, such as an import, a module's const or a regular expression, could name a tool where the census can't see it, so the drop fails and the message says what it found.[^approval-drop-refused] A resolver that is gone or renamed fails too: drop its entry while the function is still there, and delete the function in a later pull request.
+
+The proof is about the function the entry names, and runs in the pull request that drops it. The census doesn't find approval resolvers by itself, so a function that starts to name tools needs an `approvals` entry again.
+
 ## Vendored code
 
 A product that copies another product's code into its source folder, such as the Ouro AX kit in `src/ouro-ax`, names that folder under `skip` in the `argv-entries` and `tool-schemas` sources. Those doors belong to the product the code came from, and its own census counts them. A skip proves itself: every source file in the folder must be pinned at its current sha256 in the repository's `upstream-sources.lock.json`, the lock Ouro Current keeps, so a product can't skip its own code.[^vendored] Each skipped folder appears in the report under `excluded` with the category `vendored`, so the census still shows what it left out.[^vendored] A skip that names no folder under the source, or a folder holding a file the lock doesn't pin, is a census error.[^vendored]
@@ -90,3 +101,5 @@ The report lists product walkers with their kinds and module hashes under `check
 [^booklet-allow]: scripts/ouro-census/cards.node-test.mts verify:testExists(scripts/ouro-census.test.mjs::the census's tests pass and cover every line and function of the census) verify:fileLine(scripts/ouro-census/cards.node-test.mts, /a reviewed allowlist entry lets one booklet word stand on one door's field/)
 [^ledger]: scripts/adoption/ledger.test.mjs verify:testExists(scripts/adoption/ledger.test.mjs::a census report counts only from main at the run's own commit, with a released checker, within a week)
 [^vendored]: scripts/ouro-census/walkers/argv-entries.node-test.mts verify:testExists(scripts/ouro-census.test.mjs::the census's tests pass and cover every line and function of the census) verify:fileLine(scripts/ouro-census/walkers/argv-entries.node-test.mts, /a skipped folder's entry points are another product's doors/) verify:fileLine(scripts/ouro-census/walkers/tool-schemas.node-test.mts, /a skipped folder's tools are another product's doors/) verify:fileLine(scripts/ouro-census/walkers/argv-entries.node-test.mts, /a skip proves itself/)
+[^approval-drop]: scripts/ouro-census/census.node-test.mts verify:testExists(scripts/ouro-census.test.mjs::the census's tests pass and cover every line and function of the census) verify:fileLine(scripts/ouro-census/census.node-test.mts, /a pull request may drop an approvals resolver that names no tool any more, and only that one/) verify:fileLine(scripts/ouro-census/walkers/tool-schemas.node-test.mts, /a dropped approvals resolver is proved to name no tool when only each tool's own definition decides/)
+[^approval-drop-refused]: scripts/ouro-census/walkers/tool-schemas.node-test.mts verify:testExists(scripts/ouro-census.test.mjs::the census's tests pass and cover every line and function of the census) verify:fileLine(scripts/ouro-census/walkers/tool-schemas.node-test.mts, /a dropped approvals resolver that names a tool, is gone or holds what the census can't read isn't proved/)
