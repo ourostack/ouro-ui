@@ -5024,6 +5024,42 @@ test("Docs pin leaves the branch alone without a verified maintainer identity", 
   }
 });
 
+test("Docs pin verifies the same maintainer through GraphQL only when REST reports an exhausted primary quota", () => {
+  const script = stepScript(workflow("docs-pin.yml").split("\n  pin:\n")[1], "Check who can open the docs pin");
+  const gh = `gh() {
+  printf 'gh[%s] %s\\n' "$GH_TOKEN" "$*" >&2
+  case "$*" in
+    "api user"*) echo "gh: $REST_FAILURE (HTTP 403)" >&2; return 1 ;;
+    "api graphql"*) [ "$VIEWER" != unavailable ] || return 1; echo "$VIEWER" ;;
+    "issue list"*) echo 4594 ;;
+    "issue edit"*) ;;
+    *) return 1 ;;
+  esac
+}`;
+  const run = (viewer, failure = "API rate limit exceeded for user ID 16390116.") =>
+    runStep(`${gh}\nGH_TOKEN=actions\n${script}`, {
+      BRANCH: docsPinBranch, TAG: "v1.3.56", ARM_TOKEN: "person", VIEWER: viewer, REST_FAILURE: failure,
+      GITHUB_STEP_SUMMARY: join(scratchDir("ouro-pin-limit-"), "summary"),
+    });
+  const verified = run("arimendelow");
+  assert.equal(verified.status, 0, verified.calls);
+  assert.equal(verified.output.ready, "true");
+  assert.match(verified.calls, /gh\[person\] api graphql .*viewer.*login.*\.data\.viewer\.login/);
+  assert.doesNotMatch(verified.calls, /issue (create|edit)/);
+  const wrong = run("someone-else");
+  assert.notEqual(wrong.output.ready, "true");
+  assert.match(wrong.calls, /gh\[actions\] issue edit 4594 .*does not identify/);
+  const unavailable = run("unavailable");
+  assert.notEqual(unavailable.status, 0);
+  assert.notEqual(unavailable.output.ready, "true");
+  for (const failure of ["Resource not accessible by personal access token", "You have exceeded a secondary rate limit."]) {
+    const denied = run("arimendelow", failure);
+    assert.notEqual(denied.status, 0);
+    assert.notEqual(denied.output.ready, "true");
+    assert.doesNotMatch(denied.calls, /api graphql|issue (create|edit)/);
+  }
+});
+
 test("Docs pin never arms a pull request whose opener is not the maintainer, even after the token returns", () => {
   const script = stepScript(workflow("docs-pin.yml").split("\n  pin:\n")[1], "Open or update the pull request, and turn auto-merge on");
   const gh = `gh() {

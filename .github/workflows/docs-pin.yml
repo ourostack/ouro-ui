@@ -218,7 +218,15 @@ jobs:
           if [ -z "$ARM_TOKEN" ]; then
             reason="DOCS_PIN_TOKEN is not set."
           else
-            actor=$(GH_TOKEN="$ARM_TOKEN" gh api user --jq .login)
+            # REST and GraphQL have separate primary quotas. Only an exhausted user quota
+            # gets a second identity read, with the same token, never the workflow's.
+            lookup_error=$(mktemp)
+            trap 'cat "$lookup_error" >&2; rm -f "$lookup_error"' EXIT
+            if ! actor=$(GH_TOKEN="$ARM_TOKEN" gh api user --jq .login 2>"$lookup_error"); then
+              grep -Fq 'API rate limit exceeded for user ID ' "$lookup_error" || exit 1
+              echo "::warning::REST quota exhausted. Checking the docs pin maintainer through GraphQL."
+              actor=$(GH_TOKEN="$ARM_TOKEN" gh api graphql -f query='query { viewer { login } }' --jq .data.viewer.login)
+            fi
             if [ "$actor" = arimendelow ]; then
               echo "ready=true" >> "$GITHUB_OUTPUT"
               exit 0
