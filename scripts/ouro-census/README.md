@@ -43,7 +43,7 @@ In a pull request, pass the base commit's copies of the config and baseline: `no
 
 A `tool-schemas` source names under `approvals` each function that decides approval by a tool's name, and [an entry whose function compares no tool name fails as stale](scripts/ouro-census/walkers/tool-schemas.node-test.mts "verify:fileLine(scripts/ouro-census/walkers/tool-schemas.node-test.mts, /a stale or malformed passthrough or approvals entry is a census error/)"). A pull request may drop such an entry, and only when the census can prove from the branch's own code that the function names no tool.[^approval-drop] The function has to be there still, once in its file, and it and the functions it calls in that file may use only:
 
-- their own parameters and locals, and literals that name no tool;
+- their own parameters and locals, and literals other than tools' names;
 - the tool's name to find that tool's definition in one list, with `.find((d) => d.tool.function.name === name)`, and then that definition's own `approvalPolicy`, which is counted as a door by itself.
 
 Anything else, such as an import, a module's const or a regular expression, could name a tool where the census can't see it, so the drop fails and the message says what it found.[^approval-drop-refused] A resolver that is gone or renamed fails too: drop its entry while the function is still there, and delete the function in a later pull request.
