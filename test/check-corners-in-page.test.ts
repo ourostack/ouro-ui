@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { commands } from "vitest/browser";
+import { commands, page } from "vitest/browser";
 import { findCornerIssues, findFocusRingIssues } from "@/registry/ouro/check/corner-check";
 import { findDesignIssues } from "@/registry/ouro/check/design-check";
 import { findHardCornerIssues } from "@/registry/ouro/check/rounded-check";
@@ -2393,6 +2393,84 @@ it("batches disjoint plain surfaces in one viewport and isolates any leaking pee
   } finally {
     state.__ouroPaintCapture = capture;
   }
+}, paintTimeout);
+
+it.each(["before preparation", "during isolation", "during capture"])("drops a row replaced %s and still reports the next row's paint leak", async (when) => {
+  const size = [innerWidth, innerHeight] as const;
+  await page.viewport(320, 640);
+  const root = render(`<style>
+    .row { display:block; position:relative; width:220px; height:100px; margin-bottom:16px;
+      background:#579; border:0; border-radius:32px; corner-shape:squircle; }
+    button.row { box-shadow:0 2px 4px #0003 }
+  </style><button class="row">Old</button>
+  <div class="row" id="leak"><div style="position:absolute;inset:0;background:#c65"></div></div>`);
+  const row = root.querySelector("button")!;
+  const sheets = [...document.adoptedStyleSheets];
+  const replace = () => { row.outerHTML = '<button class="row">New</button>'; };
+  const observer = new MutationObserver(() => {
+    observer.disconnect();
+    replace();
+  });
+  const capture = state.__ouroPaintCapture!;
+  try {
+    if (when === "before preparation") queueMicrotask(replace);
+    else if (when === "during isolation") observer.observe(row, { attributes: true, attributeFilter: ["data-ouro-paint-solo"] });
+    else state.__ouroPaintCapture = async (clip) => {
+      const image = await capture(clip);
+      if (row.hasAttribute("data-ouro-paint-solo")) replace();
+      return image;
+    };
+    expect((await findSquirclePaint()).map((issue) => issue.element)).toEqual(["div#leak.row"]);
+    expect(root.querySelector("button")!.textContent).toBe("New");
+    expect(row.isConnected).toBe(false);
+    expect(row.hasAttribute("style")).toBe(false);
+    expect(row.hasAttribute("data-ouro-paint-solo")).toBe(false);
+    expect([...document.adoptedStyleSheets]).toEqual(sheets);
+  } finally {
+    observer.disconnect();
+    state.__ouroPaintCapture = capture;
+    await page.viewport(...size);
+  }
+}, paintTimeout);
+
+it.each(["first", "last"])("checks a leaking row that moves when the %s batch peer disappears", async (removed) => {
+  const root = render(`<style>
+    .row { position:relative; width:140px; height:80px; margin-bottom:40px; background:#579; border-radius:24px; corner-shape:squircle; }
+  </style><div style="display:flex;flex-direction:column">
+    <div id="leak" class="row"><div style="position:absolute;inset:0;background:#c65"></div></div>
+  </div>`);
+  const leak = root.querySelector("#leak")!;
+  leak.insertAdjacentHTML(removed === "first" ? "beforebegin" : "afterend", '<div id="peer" class="row" style="order:-1"></div>');
+  const peer = root.querySelector("#peer")!;
+  const capture = state.__ouroPaintCapture!;
+  state.__ouroPaintCapture = (clip) => {
+    peer.remove();
+    return capture(clip);
+  };
+  expect((await findSquirclePaint()).map((issue) => issue.element)).toEqual(["div#leak.row"]);
+  expect(peer.getAttribute("style")).toBe("order:-1");
+}, paintTimeout);
+
+it("reports a failed screenshot even if its surface was removed during capture", async () => {
+  const root = render('<div id="row" style="width:80px;height:48px;background:#579;border-radius:16px;corner-shape:squircle"></div>');
+  state.__ouroPaintCapture = async () => {
+    root.firstElementChild!.remove();
+    throw new Error("capture failed");
+  };
+  await expect(findSquirclePaint()).rejects.toThrow("could not capture div#row: capture failed");
+});
+
+it("rechecks corner geometry after scrolling a virtual row into view", async () => {
+  const root = render(`<div style="height:140px;width:220px;overflow:auto">
+    <div style="height:800px"></div>
+    <div id="row" style="width:80px;height:48px;background:#579;border-radius:16px;corner-shape:squircle"></div>
+  </div>`);
+  const scroller = root.firstElementChild!;
+  const row = root.querySelector<HTMLElement>("#row")!;
+  scroller.addEventListener("scroll", () => { row.style.borderRadius = "0px"; }, { once: true });
+  expect(await findSquirclePaint()).toEqual([]);
+  expect(row.style.borderRadius).toBe("0px");
+  expect(scroller.scrollTop).toBe(0);
 }, paintTimeout);
 
 it("falls back to lone verification when a batched surface changes between frames", async () => {

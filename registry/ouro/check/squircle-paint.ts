@@ -644,7 +644,8 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
     };
   };
   const prepareSurface = (el: HTMLElement) => {
-    const initial = geometry(el)!;
+    const initial = geometry(el);
+    if (!initial) return null;
     const bounds = el.getBoundingClientRect();
     const nested = nestedSurfaces(el, bounds, initial);
     const showNested = hideNested(nested);
@@ -838,9 +839,13 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
   const forceSingle = new Uint8Array(mine.length);
   const prepared = new Map<number, Prepared | null>();
   const getPrepared = (index: number) => {
-    if (!prepared.has(index)) prepared.set(index, prepareSurface(mine[index]!));
+    const el = mine[index]!;
+    if (!el.isConnected) return null;
+    if (!prepared.has(index)) prepared.set(index, prepareSurface(el));
     return prepared.get(index)!;
   };
+  // Only this signal unwinds a removed surface's probes without failing the scan.
+  const surfaceDetached = new Error("The surface left the page");
   const initialWindowScroll = { x: scrollX, y: scrollY };
   const savedScrollers = new Map<Element, { left: number; top: number }>();
   const recordScrollers = (el: HTMLElement) => {
@@ -882,7 +887,8 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
             if (scrollState() !== scrolledFrom) {
               prepared.clear();
               await nextFrame(2);
-              single = getPrepared(position)!;
+              single = getPrepared(position);
+              if (!single) continue;
             }
           }
           const first = batchCandidate(position, single);
@@ -947,6 +953,13 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
                 for (const item of savedGroup) restoreStyle(item.entry.prep.el, item.originalStyle, item.normalizedStyle);
                 decoded.clear();
               }
+              // A removed row can move its neighbours out of the regions the batch compared.
+              if (group.some(({ prep }) => !prep.el.isConnected)) {
+                prepared.clear();
+                for (const { index } of group) done[index] = 0;
+                single = getPrepared(position);
+                if (!single) continue;
+              }
               if (done[position]) continue;
             }
           }
@@ -982,6 +995,9 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
       };
       let showNested: (() => void) | undefined;
       let found: { corner: number; x: number; y: number } | null = null;
+      const checkConnected = () => {
+        if (!el.isConnected) throw surfaceDetached;
+      };
       try {
         showNested = hideNested(nested);
         for (const layer of layers) layer.el.style.setProperty("transition", "none", "important");
@@ -995,6 +1011,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
             if (scrollState() !== scrolledFrom) {
               prepared.clear();
               await nextFrame(2);
+              checkConnected();
             }
             const r = el.getBoundingClientRect();
             const clip = clipOf(r);
@@ -1038,12 +1055,17 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
               return true;
             };
             const captureFrame = async () => {
-              if (!composited) return shoot(clip, describe(el));
+              checkConnected();
               let previous = await shoot(clip, describe(el));
+              checkConnected();
+              if (!composited) return previous;
               for (let frame = 0; frame < 4; frame++) {
                 await nextFrame(2);
+                checkConnected();
                 const current = await shoot(clip, describe(el));
-                if (current === previous || await sameCorners(previous, current)) return current;
+                const stable = current === previous || await sameCorners(previous, current);
+                checkConnected();
+                if (stable) return current;
                 previous = current;
               }
               throw new Error(`squircle-paint could not capture a stable corner on ${describe(el)}`);
@@ -1212,6 +1234,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
                 // Wait on the condition, not a fixed frame count: a loaded runner takes longer to apply the probe.
                 for (let frames = 0; frames < 90 && (frames < 2 || !isolated()); frames++) {
                   await nextFrame(1);
+                  checkConnected();
                 }
                 if (!isolated()) throw unisolated();
                 const frame = await captureFrame();
@@ -1679,12 +1702,16 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
             }
             if (differs) { found = differs; break; }
             if (!changed) break;
+            checkConnected();
             if (attempt === 1) throw new Error(`squircle-paint could not capture a stable corner on ${describe(el)}`);
           }
           if (found) break;
         }
         if (found) break;
       }
+    } catch (error) {
+      if (error !== surfaceDetached) throw error;
+      continue;
     } finally {
       for (const layer of layers) {
         for (const [property, value] of layer.saved) if (property !== "transition") restore(layer.el, property, value);
@@ -1696,7 +1723,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
       decoded.clear();
     }
       done[position] = 1;
-      if (found) {
+      if (found && el.isConnected) {
         const corner = ["top left", "top right", "bottom right", "bottom left"][found.corner]!;
         issues.push({ ref: ref(el), rule: "squircle-paint", element: describe(el), detail: `paint shows outside the ${corner} squircle corner at (${found.x}, ${found.y})` });
       }
