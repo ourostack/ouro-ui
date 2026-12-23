@@ -5193,6 +5193,48 @@ test("Core pin re-renders the parity matrix on each push to main that changes it
   }
 });
 
+test("Docs pin takes back the branch it pushed when its pull request never opens, and keeps one it can't be sure of", () => {
+  const script = stepScript(workflow("docs-pin.yml").split("\n  pin:\n")[1], "Open or update the pull request, and turn auto-merge on");
+  const dir = scratchDir("ouro-docs-pin-unopened-");
+  const stubs = `gh() {
+  case "$*" in
+    "pr list"*length*) [ -n "$OPEN" ] && echo "$OPEN" ;;
+    "pr create"*) return 1 ;;
+  esac
+}
+git() { printf 'git %s\\n' "$*" >> "$LOG"; }`;
+  let made = 0;
+  const run = (env) => {
+    const log = join(dir, `${(made += 1)}.log`);
+    writeFileSync(log, "");
+    const result = runStep(`${stubs}\n${script}`, { TAG: "v1.3.56", BRANCH: docsPinBranch, GITHUB_REPOSITORY: "ourostack/ouro-ui", LOG: log, GITHUB_STEP_SUMMARY: join(dir, "summary.md"), PR_RETRY_SECONDS: "0", SHA: docsPinPr.headRefOid, ...env });
+    assert.notEqual(result.status, 0);
+    assert.match(result.stdout, /::error::Could not (open or update|find the verified pin)/);
+    return readFileSync(log, "utf8");
+  };
+  assert.equal(run({ OPEN: "0" }), `git push -q --force-with-lease=refs/heads/${docsPinBranch}:${docsPinPr.headRefOid} origin :refs/heads/${docsPinBranch}\n`);
+  assert.equal(run({ OPEN: "1" }), "", "a pull request opened after all");
+  assert.equal(run({ OPEN: "" }), "", "GitHub did not say");
+  assert.equal(run({ OPEN: "0", EXPECTED: "7", PREVIOUS: "a".repeat(40) }), "", "the branch was there before this run");
+});
+
+test("Docs pin's stale job pins a newer release that main doesn't name and no pull request is open for", () => {
+  const stale = workflow("docs-pin.yml").split("\n  stale:\n")[1].split(/\n(?= {2}[\w-]+:\n)/)[0];
+  const script = stepScript(stale, "Compare the docs' tags with the release to point them at");
+  const stubs = `gh() { [ "$*" = "api repos/o/r/releases/latest --jq .tag_name" ] && [ -n "$NEWEST" ] && echo "$NEWEST"; }
+node() { if [ "$2" = check ]; then return 0; else echo v1.3.9; fi; }`;
+  const run = (env) => {
+    const result = runStep(`${stubs}\n${script}`, { GITHUB_REPOSITORY: "o/r", REFRESH: "false", PR_TAG: "", ...env });
+    assert.equal(result.status, 0, result.stdout);
+    return { tag: result.output.tag, stale: result.output.stale };
+  };
+  assert.deepEqual(run({ NEWEST: "v1.3.10" }), { tag: "v1.3.10", stale: "true" });
+  assert.deepEqual(run({ NEWEST: "v1.3.9" }), { tag: "v1.3.9", stale: "false" });
+  assert.deepEqual(run({ NEWEST: "v1.3.8" }), { tag: "v1.3.9", stale: "false" }, "never an older release");
+  assert.deepEqual(run({ NEWEST: "" }), { tag: "v1.3.9", stale: "false" }, "an unread release changes nothing");
+  assert.deepEqual(run({ NEWEST: "v1.3.11", REFRESH: "true", PR_TAG: "v1.3.10" }), { tag: "v1.3.10", stale: "false" }, "an open pull request keeps its own tag");
+});
+
 test("Docs pin and Core pin try again to turn auto-merge on after a server error, and pass once GitHub shows it on or merged", () => {
   for (const file of ["docs-pin.yml", "core-pin.yml"]) {
     const pin = workflow(file).split("\n  pin:\n")[1];
@@ -5675,6 +5717,7 @@ test("Docs pin's stale job points a refresh at the open pull request's own tag, 
       if [ -n "$FAIL_LISTS" ] && [ "$(cat "$FAIL_LISTS")" -gt 0 ]; then echo $(($(cat "$FAIL_LISTS") - 1)) > "$FAIL_LISTS"; echo "HTTP 504" >&2; return 1; fi
       if [ -n "$PR_NUMBER" ]; then echo "$PR_NUMBER"; fi ;;
     "api repos/o/r/contents/package.json?ref=${docsPinBranch} --jq .content") printf '%s' "$CONTENT" ;;
+    "api repos/o/r/releases/latest --jq .tag_name") echo v0.0.1 ;;
     *) echo "unexpected gh $*" >&2; return 1 ;;
   esac
 }`;
