@@ -181,7 +181,9 @@ interface HeroArt {
 
 // The page's hero art: the largest picture drawn in the first screen, at least `minArea` CSS pixels, with the file it
 // shows. Ouro check reads it in light and in dark at each size, and a dark page that shows the light file has no night
-// art (dark-art). A picture marked data-ouro-allow="dark-art", with its reason, is left out.
+// art (dark-art). A picture marked data-ouro-allow="dark-art", with its reason, is left out. So is a picture of the thing
+// the page is about, such as a cook's photo of their soup: a photograph has no night twin. The page says which those are
+// in its structured data, as the `image` of a Recipe, a Product or any other thing but the site or the app itself.
 function readHeroArt({ minArea = 60000 }: { minArea?: number } = {}): HeroArt | null {
   const counter = window as unknown as { __ouroCheckRef?: number };
   // The relative luminance of an opaque colour; a see-through one (a transparent body) reads as nothing.
@@ -195,11 +197,30 @@ function readHeroArt({ minArea = 60000 }: { minArea?: number } = {}): HeroArt | 
     const holder = img.closest("[data-ouro-allow]");
     return !!holder && /(^|\s)(dark-art|all)(\s|$)/.test(holder.getAttribute("data-ouro-allow")!) && !!holder.getAttribute("data-ouro-allow-why")?.trim();
   };
+  // Paths only, as structured data names the public address and the page may be served from another.
+  const pathOf = (src: string) => (URL.canParse(src, document.baseURI) ? new URL(src, document.baseURI).pathname : src);
+  const subjects = new Set<string>();
+  const addSubjects = (node: unknown, isImage = false): void => {
+    if (typeof node === "string") {
+      if (isImage) subjects.add(pathOf(node));
+    } else if (Array.isArray(node)) node.forEach((item) => addSubjects(item, isImage));
+    else if (node && typeof node === "object") {
+      const site = [(node as { "@type"?: unknown })["@type"]].flat().some((type) => /(WebSite|WebPage|Application|Organization)$/.test(String(type)));
+      for (const [key, value] of Object.entries(node)) addSubjects(value, (key === "image" && !site) || (isImage && /^(url|contentUrl)$/.test(key)));
+    }
+  };
+  for (const script of document.querySelectorAll('script[type="application/ld+json"]')) {
+    try {
+      addSubjects(JSON.parse(script.textContent!));
+    } catch {
+      // Structured data that isn't JSON names nothing.
+    }
+  }
   const area = (img: Element) => img.getBoundingClientRect().width * img.getBoundingClientRect().height;
   const hero = [...document.images]
     .filter((img) => {
       const r = img.getBoundingClientRect();
-      return r.top < innerHeight && r.bottom > 0 && area(img) >= minArea && img.currentSrc && img.checkVisibility({ visibilityProperty: true }) && !allowed(img);
+      return r.top < innerHeight && r.bottom > 0 && area(img) >= minArea && img.currentSrc && img.checkVisibility({ visibilityProperty: true }) && !allowed(img) && !subjects.has(pathOf(img.currentSrc));
     })
     .sort((a, b) => area(b) - area(a))[0];
   if (!hero) return null;
