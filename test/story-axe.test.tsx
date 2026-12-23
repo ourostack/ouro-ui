@@ -299,3 +299,43 @@ it("recovers a detached hover trigger whose replacement mounts on the next frame
     hover.mockRestore();
   }
 });
+
+it("lists the tooltips to open once a closing list has left the page, since a multiple Combobox empties its text, and drops its clear button, only then (#7016)", async () => {
+  await page.viewport(390, 844);
+  // A list that is still closing for a while after Escape, as on a loaded runner, with the clear button that goes with it.
+  const Closing = () => {
+    const [list, setList] = useState<"closed" | "open" | "ending" | "gone">("closed");
+    useEffect(() => {
+      // On the document: WebKit leaves focus where it was when a button is pressed.
+      const onEscape = (event: KeyboardEvent) => {
+        if (event.key === "Escape") setList((now) => (now === "open" ? "ending" : now));
+      };
+      document.addEventListener("keydown", onEscape);
+      return () => document.removeEventListener("keydown", onEscape);
+    }, []);
+    useEffect(() => {
+      if (list !== "ending") return;
+      let frame = 0;
+      const next = (left: number) => {
+        if (left === 0) setList("gone");
+        else frame = requestAnimationFrame(() => next(left - 1));
+      };
+      next(60);
+      return () => cancelAnimationFrame(frame);
+    }, [list]);
+    return (
+      <div>
+        <button type="button" aria-haspopup="listbox" aria-expanded={list === "open"} onClick={() => setList("open")}>Herbs</button>
+        {list === "open" || list === "ending" ? (
+          <div {...(list === "open" ? { "data-open": "" } : { "data-ending-style": "" })}>
+            <ul role="listbox" aria-label="Herbs"><li role="option" aria-selected="false">Dill</li></ul>
+          </div>
+        ) : null}
+        {list === "gone" ? null : <Tooltip content="Clear search"><button type="button">Clear search</button></Tooltip>}
+      </div>
+    );
+  };
+  const { phases, text } = await scanStoryViolations("Combobox/SearchWithChips", Closing);
+  expect(phases).toEqual(["closed", 'with "Herbs" open']);
+  expect(text).toBe("");
+});
