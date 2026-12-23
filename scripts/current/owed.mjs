@@ -2,7 +2,8 @@
 // the default branch of every public repository that uses Ouro UI among those the Ouro Current app can see, so no app
 // has to set anything up. One that is not public is never asked about, and one that does not use Ouro UI, a fork and an
 // archived one are left alone. Each repository that owes something gets one issue of its own, updated in place and
-// closed when nothing is owed. It only reports: it fails no build.
+// closed when nothing is owed. What a repository owes fails nothing. Work the sweep could not do is in the report it
+// writes, and `--verdict` on that report exits 1 for it, which is how the workflow fails its run after publishing.
 import { Buffer } from "node:buffer";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -82,7 +83,7 @@ const denied = (error) => [403, 404, 410].includes(error.status);
 
 const APP = "ouro-current[bot]";
 // A person ticking a box changes the issue's text and not what is owed, so text is compared with its boxes empty.
-const unticked = (text) => (text ?? "").replace(/^- \[[xX]\]/gm, "- [ ]");
+const unticked = (text) => (text ?? "").replace(/\r\n/g, "\n").trim().replace(/^- \[[xX]\]/gm, "- [ ]");
 const listOf = (text) => unticked(text).split("\n").filter((line) => line.startsWith("- [ ] ")).join("\n");
 // New text with the boxes a person ticked in the old text still ticked, where the line is still owed.
 const withTicks = (body, old) => {
@@ -117,7 +118,7 @@ export function planOf(owed, issue) {
   if (!issue) return "open";
   const body = issueBody(owed);
   if (shut) return issue.byApp || listOf(issue.body) !== listOf(body) ? "reopen" : "closed-by-person";
-  return unticked(issue.body) === body ? "unchanged" : "update";
+  return unticked(issue.body) === body.trim() ? "unchanged" : "update";
 }
 
 /**
@@ -128,16 +129,17 @@ export function planOf(owed, issue) {
  */
 export async function keepIssue(gh, repo, owed, { found = null, hold = false, dryRun = false } = {}) {
   const { issue, denied: status } = found ?? (await findIssue(gh, repo));
-  if (status) return { state: "denied", status };
+  if (status) return { state: "denied", status, action: "read" };
   const plan = planOf(owed, issue);
   const where = issue ? { number: issue.number, url: issue.html_url } : {};
   if (plan === "none" || plan === "unchanged" || plan === "closed-by-person") return { state: plan, ...where };
-  if (dryRun) return { state: `would-${plan}`, ...where };
   if ((plan === "open" || plan === "reopen") && hold) return { state: "held", ...where };
+  if (dryRun) return { state: `would-${plan}`, ...where };
   try {
     if (plan === "close") {
-      await gh.post(`repos/${repo}/issues/${issue.number}/comments`, { body: "Nothing is owed any more: every surface here has a walk on record, and the iPhone app lays out for iPhone Duo." });
+      // Closed first: if the comment then fails, the next run has nothing left to do and adds no second comment.
       await gh.patch(`repos/${repo}/issues/${issue.number}`, { state: "closed", state_reason: "completed" });
+      await gh.post(`repos/${repo}/issues/${issue.number}/comments`, { body: "Nothing is owed any more: every surface here has a walk on record, and the iPhone app lays out for iPhone Duo." });
       return { state: "closed", ...where };
     }
     if (plan === "open") {
@@ -148,8 +150,8 @@ export async function keepIssue(gh, repo, owed, { found = null, hold = false, dr
     await gh.patch(`repos/${repo}/issues/${issue.number}`, plan === "reopen" ? { state: "open", body } : { body });
     return { state: plan === "reopen" ? "reopened" : "updated", ...where };
   } catch (error) {
-    if (denied(error)) return { state: "denied", status: error.status };
-    throw error;
+    if (denied(error)) return { state: "denied", status: error.status, action: plan, ...where };
+    throw Object.assign(error, { action: plan, where });
   }
 }
 
@@ -201,14 +203,16 @@ const within = (ms, work) => {
  * Every public repository of every installation that is not archived and not a fork: one GitHub lists with `private`
  * exactly false, so a repository with no visibility value is left out like a private one, before any request about
  * it. First each is read, the ones the last run skipped before the rest; then the issues are written, unless more
- * than {@link MAX_NEW} would be new or reopened, in which case none is. `log` gets one line a repository that uses Ouro UI.
+ * than {@link MAX_NEW} would be new or reopened, in which case none is. An issue is written only in a repository
+ * `issuesIn` names, so with no list nothing is written anywhere. `log` gets one line a repository that uses Ouro UI.
  */
-export async function sweep({ appId, privateKey, makeGitHub = createGitHub, only = null, dryRun = false, now = () => new Date(), log = console.log, previous = null, limitMs = REPO_LIMIT_MS, issuesIn = null, skip = [] } = {}) {
+export async function sweep({ appId, privateKey, makeGitHub = createGitHub, only = null, dryRun = false, now = () => new Date(), log = console.log, previous = null, limitMs = REPO_LIMIT_MS, issuesIn = [], skip = [] } = {}) {
   const app = () => makeGitHub({ token: appJwt(appId, privateKey, now().getTime()), scheme: "Bearer" });
   const installations = await app().all("app/installations");
   const before = new Map((previous?.skipped ?? []).map((entry) => [entry.id, entry.runs]));
   const repos = [];
   const read = [];
+  const seen = new Set();
   let left = 0;
   let unread = 0;
   for (const installation of installations) {
@@ -233,6 +237,7 @@ export async function sweep({ appId, privateKey, makeGitHub = createGitHub, only
       } catch (error) {
         swept = { id: item.id ?? null, repo: item.full_name, state: "failed", status: error.status ?? null, owed: [], issue: { state: "none" } };
       }
+      if (swept.state !== "unused") seen.add(swept.repo);
       if (swept.state === "unused") {
         left += 1;
         continue;
@@ -245,7 +250,7 @@ export async function sweep({ appId, privateKey, makeGitHub = createGitHub, only
     }
   }
   // Where an issue may be kept (.github/owed-issues.json); anywhere else the repository is reported and left alone.
-  const mayWrite = (repo) => !issuesIn || issuesIn.includes(repo);
+  const mayWrite = (repo) => issuesIn.includes(repo);
   const fresh = read.filter(({ swept }) => mayWrite(swept.repo) && !swept.found.denied && ["open", "reopen"].includes(planOf(swept.owed, swept.found.issue))).length;
   const hold = fresh > MAX_NEW;
   for (const { gh, swept } of read) {
@@ -253,12 +258,12 @@ export async function sweep({ appId, privateKey, makeGitHub = createGitHub, only
     try {
       rest.issue = mayWrite(rest.repo) ? await keepIssue(gh, rest.repo, rest.owed, { found, hold, dryRun }) : { state: "report-only" };
     } catch (error) {
-      rest.issue = { state: "failed", status: error.status ?? null };
+      rest.issue = { state: "failed", status: error.status ?? null, action: error.action ?? "read", ...error.where };
     }
     repos.push(rest);
     log(lineOf(rest));
   }
-  return { schema: 3, generatedAt: now().toISOString(), installations: installations.length, installationsUnread: unread, notUsingOuroUi: left, held: hold ? fresh : 0, repos };
+  return { schema: 3, generatedAt: now().toISOString(), installations: installations.length, installationsUnread: unread, notUsingOuroUi: left, held: hold ? fresh : 0, unseen: only ? [] : issuesIn.filter((repo) => !seen.has(repo)), repos };
 }
 
 /** One log line for a repository. */
@@ -277,9 +282,29 @@ export function publicView(report) {
     installationsUnread: report.installationsUnread,
     notUsingOuroUi: report.notUsingOuroUi,
     held: report.held,
+    unseen: report.unseen,
     skipped: report.repos.filter((repo) => repo.state === "failed").map((repo) => ({ id: repo.id, runs: repo.runs })),
-    repos: report.repos.map((repo) => ({ repo: repo.repo, state: repo.state, owed: repo.owed, issue: repo.issue })).sort((a, b) => a.repo.localeCompare(b.repo)),
+    repos: report.repos.map((repo) => ({ repo: repo.repo, state: repo.state, ...(repo.state === "failed" ? { status: repo.status } : {}), owed: repo.owed, issue: repo.issue })).sort((a, b) => a.repo.localeCompare(b.repo)),
   };
+}
+
+const DOING = { open: "opened", reopen: "reopened", update: "updated", close: "closed", read: "read" };
+/**
+ * What the run could not do and a person has to look at, one line each, from the public view: an installation or a
+ * repository it could not read, a repository the list names that it did not read, an issue it could not write, and an
+ * issue held by the limit. What a repository owes, an issue a person closed and a report-only repository are not here.
+ */
+export function incompleteOf(view) {
+  const lines = [];
+  if (view.installationsUnread) lines.push(`${view.installationsUnread} of the app's installations could not be read, so their repositories are missing`);
+  for (const repo of view.unseen ?? []) lines.push(`${repo}: \`.github/owed-issues.json\` names it, and it was not read (the app cannot see it, it is not public, or it does not use Ouro UI)`);
+  for (const repo of view.repos) {
+    const where = repo.issue.url ? ` ${repo.issue.url}` : "";
+    if (repo.state === "failed") lines.push(`${repo.repo}: could not be read (${repo.status ?? "error"})`);
+    else if (repo.issue.state === "failed" || repo.issue.state === "denied") lines.push(`${repo.repo}: its issue${where} could not be ${DOING[repo.issue.action]} (${repo.issue.status ?? "error"})`);
+    else if (repo.issue.state === "held") lines.push(`${repo.repo}: its issue${where} was not opened, held by the limit of ${MAX_NEW} a run`);
+  }
+  return lines;
 }
 
 /** The run's summary, as Markdown, from the public view. */
@@ -301,19 +326,56 @@ export function summaryOf(view) {
   const failed = view.repos.filter((repo) => repo.state === "failed").length;
   const again = view.skipped.filter((entry) => entry.runs > 1).length;
   if (failed) lines.push(`${failed} repositories were skipped: they could not be read, or took too long. The next run reads them first.${again ? ` ${again} of them were skipped on the run before too.` : ""}`, "");
+  const gaps = incompleteOf(view);
+  if (gaps.length) lines.push("**This run is not complete, so its workflow run fails.** What it could not do:", "", ...gaps.map((gap) => `- ${gap}`), "");
   return `${lines.join("\n")}\n`;
 }
 
-export async function main(argv = process.argv.slice(2), env = process.env, { makeGitHub = createGitHub, log = console.log } = {}) {
-  const args = { out: null, only: null, dryRun: false, previous: null, config: null };
+/**
+ * The list of where an issue may be kept, from its file: `issues` and `skip`, each a list of `owner/name`. Anything
+ * else (no file, text that is not JSON, no `issues`, an entry of another shape, a name in both) throws, saying what is
+ * wrong, so a broken list writes nothing.
+ */
+export function readList(path) {
+  const bad = (what) => new Error(`${path}: ${what}, so no issue is written`);
+  let list;
+  try {
+    list = JSON.parse(readFileSync(path, "utf8"));
+  } catch (error) {
+    throw bad(error.code === "ENOENT" ? "the file is missing" : "it is not JSON");
+  }
+  if (!list || typeof list !== "object" || Array.isArray(list)) throw bad("it is not an object");
+  const { issues, skip = [] } = list;
+  for (const [key, names] of Object.entries({ issues, skip })) {
+    if (!Array.isArray(names)) throw bad(`\`${key}\` is not a list`);
+    const odd = names.find((name) => typeof name !== "string" || !/^[\w.-]+\/[\w.-]+$/.test(name));
+    if (odd !== undefined) throw bad(`\`${key}\` has ${JSON.stringify(odd)}, which is not owner/name`);
+  }
+  const both = issues.find((name) => skip.includes(name));
+  if (both) throw bad(`${both} is in both \`issues\` and \`skip\``);
+  return { issuesIn: issues, skip };
+}
+
+export async function main(argv = process.argv.slice(2), env = process.env, { makeGitHub = createGitHub, log = console.log, limitMs = REPO_LIMIT_MS } = {}) {
+  const args = { out: null, only: null, dryRun: false, previous: null, config: null, verdict: null };
   for (let index = 0; index < argv.length; index += 1) {
     if (argv[index] === "--out") args.out = resolve(argv[++index]);
     else if (argv[index] === "--dry-run") args.dryRun = true;
     else if (argv[index] === "--only") args.only = argv[++index].split(",");
     else if (argv[index] === "--previous") args.previous = resolve(argv[++index]);
     else if (argv[index] === "--config") args.config = resolve(argv[++index]);
+    else if (argv[index] === "--verdict") args.verdict = resolve(argv[++index]);
     else throw new Error(`unknown argument ${argv[index]}`);
   }
+  if (args.verdict) {
+    // After the report is published: 1 when it lists work the run could not do, each as an error on the run's page.
+    const gaps = incompleteOf(JSON.parse(readFileSync(args.verdict, "utf8")));
+    for (const gap of gaps) log(`::error::${gap}`);
+    return gaps.length ? 1 : 0;
+  }
+  // No list, no writes: without --config only a dry run goes on, and a list that is wrong stops the run before any request.
+  if (!args.config && !args.dryRun) throw new Error("give --config <the list of where an issue may be kept>, or --dry-run to read only");
+  const list = args.config ? readList(args.config) : {};
   if (!env.OURO_CURRENT_APP_ID || !env.OURO_CURRENT_PRIVATE_KEY) throw new Error("set OURO_CURRENT_APP_ID and OURO_CURRENT_PRIVATE_KEY (the app's ID and private key)");
   // The last run's published file, for the repositories it skipped; a missing or unreadable one means none.
   let previous = null;
@@ -322,14 +384,14 @@ export async function main(argv = process.argv.slice(2), env = process.env, { ma
   } catch {
     previous = null;
   }
-  const report = await sweep({ appId: env.OURO_CURRENT_APP_ID, privateKey: env.OURO_CURRENT_PRIVATE_KEY, makeGitHub, only: args.only, dryRun: args.dryRun, log, previous, ...(args.config ? (({ issues, skip }) => ({ issuesIn: issues, skip }))(JSON.parse(readFileSync(args.config, "utf8"))) : {}) });
+  const report = await sweep({ appId: env.OURO_CURRENT_APP_ID, privateKey: env.OURO_CURRENT_PRIVATE_KEY, makeGitHub, only: args.only, dryRun: args.dryRun, log, previous, limitMs, ...list });
   const view = publicView(report);
   if (args.out) {
     mkdirSync(dirname(args.out), { recursive: true });
     writeFileSync(args.out, `${JSON.stringify(view, null, 2)}\n`);
   }
   if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, summaryOf(view));
-  // Report-only: a repository that owes something, or could not be read, is in the summary and never a red run.
+  // 0 once the report is written, whatever it says: `--verdict` on it is what fails a run for work left undone.
   return 0;
 }
 

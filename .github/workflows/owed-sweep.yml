@@ -7,7 +7,9 @@ name: Owed
 # reads and says what it would do. It keeps an issue only in the repositories .github/owed-issues.json lists; the
 # others that use Ouro UI are reported in the summary. A run that would open more than three new issues opens none and lists them.
 # A finding fails nothing: what a repository owes is in its issue and the summary. A sweep that does not finish is not a
-# finding: it fails this run, and no list is published from it. A repository it had to skip is counted and read first next time. A repository that is not public is
+# finding: it fails this run, and no list is published from it. A sweep that finishes with work it could not do (an
+# installation or a repository unread, an issue it could not write, an issue held by the limit) publishes its list and
+# then fails this run in the last step, naming each. A repository it had to skip is read first next time. A repository that is not public is
 # never asked about, so nothing of it is in the log, the summary or owed.json on the `adoption-data` branch.
 # The file is owed-sweep.yml, not owed.yml: a copy of owed.yml that GitHub could not read was on main for a few hours,
 # and a branch cut then fails a run of it on every push while that workflow is enabled. So owed.yml stays disabled.
@@ -48,8 +50,8 @@ jobs:
         run: |
           gh api "repos/$REPO/contents/owed.json?ref=adoption-data" -H "Accept: application/vnd.github.raw" > "$RUNNER_TEMP/owed-before.json" 2>/dev/null || rm -f "$RUNNER_TEMP/owed-before.json"
       - name: Read what each repository owes
-        # The command exits 0 whatever the repositories owe. If it fails or runs out of time the sweep is incomplete,
-        # so this step fails and the list is not published.
+        # The command exits 0 once its report is written. If it fails or runs out of time there is no report, so this
+        # step fails and no list is published. A list (.github/owed-issues.json) that is wrong fails it the same way.
         timeout-minutes: 20
         env:
           WRITE: ${{ vars.OWED_WRITE_ISSUES }}
@@ -72,3 +74,6 @@ jobs:
           [ -z "$current" ] || args+=(-f sha="$current")
           gh api "${args[@]}" >/dev/null
           echo "Published owed.json."
+      - name: Fail when the sweep could not do all of its work
+        # After the list is published, so the report is kept either way.
+        run: node scripts/current/owed.mjs --verdict "$RUNNER_TEMP/owed.json"
