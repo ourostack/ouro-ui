@@ -376,7 +376,7 @@ describe("Ouro check", () => {
     const key = (rule: string, element: string, detail: string) => knownKey({ rule, element, detail });
     assert.equal(key("near-miss", "div.a and div.b", "3.4px apart: more than 0"), "div.a and div.b");
     assert.equal(key("squircle-paint", "page", "could not run at 390×844"), "could not run at 390×844");
-    assert.equal(key("giant-text", "the page's running text", "most of it is drawn at 32px (410 characters); keep"), "most of it is drawn at 32px");
+    assert.equal(key("giant-text", "the page's running text", "most of it is drawn at 32px (410 characters); keep"), "most of it is drawn at 32px; keep");
     assert.notEqual(key("heavy-image", "img", "a 345 KB file of 3164×2828 drawn at 604×540: offer"), key("heavy-image", "img", "a 346 KB file of 3164×2828 drawn at 604×540: offer"));
     assert.equal(key("off-theme", "p", "#777 is off the theme; use var(--muted)"), "#777 is off the theme");
   });

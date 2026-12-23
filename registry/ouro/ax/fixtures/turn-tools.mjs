@@ -22,8 +22,8 @@ const TOOLS =
       ]
     : [
         { ...fn("read_note", "Read a note.", params(["path"])), ax: { effect: "read", when: "Read one note you know the path of.", errors: [{ code: "missing_path", means: "No path given.", fix: "Pass path." }] } },
-        { ...fn("send_note", "Send a note to someone.", params(["to"])), ax: { effect: "consequential", when: "Send a note someone else will read.", confirm: "Send this note to {to}?", errors: [{ code: "missing_to", means: "No one named.", fix: "Pass to." }] } },
-        { ...fn("poke", "Poke someone.", params(["who"])), ax: { when: "Poke someone.", errors: [] } },
+        { ...fn("send_note", "Send a note to someone.", params(["to"])), ax: { effect: "consequential", when: "Send a note someone else will read.", confirm: "Send this note to {to}?", approvalSource: "https://example.test/policy#send-note", errors: [{ code: "missing_to", means: "No one named.", fix: "Pass to." }] } },
+        { ...fn("poke", "Poke someone.", params(["who"])), ax: { when: "Poke someone.", confirm: "Poke this person?", approvalSource: "https://example.test/", errors: [] } },
         { ...fn("wave", "Wave at a room.", params(["room"])), ax: { effect: "consequential", when: "Wave at everyone.", errors: [] } },
       ];
 const send = (m) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...m }) + "\n");

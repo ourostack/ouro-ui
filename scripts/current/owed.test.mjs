@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
 import { generateKeyPairSync } from "node:crypto";
-import { readFileSync, rmSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { scratchDir } from "../scratch.mjs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { URL } from "node:url";
 import { tarball } from "./fake-github.mjs";
 import { MAX_NEW, TITLE, issueBody, keepIssue, lineOf, main, owedOf, publicView, summaryOf, sweep, usesOuroUi } from "./owed.mjs";
 
@@ -98,12 +99,27 @@ test("owed: an iPhone app with no fold layout and no walk owes both, and one wit
 test("owed: the issue lists each finding under its rule with the fix once, and names no commit", () => {
   const body = issueBody(owedOf(files(bare)));
   assert.match(body, /### No iPhone Duo layout\n\n- \[ \] iPhone app \(project\.yml\): /);
-  assert.match(body, /### No walked evidence\n\n- \[ \] app \(project\.yml\): /);
+  assert.match(body, /### No walked evidence\n\n- \[ \] The app \(`project\.yml`\): /);
   assert.equal(body.match(/Fix: /g).length, 2);
   assert.match(body, /apple\/start\/#iphone-duo/);
   assert.match(body, /#walked-evidence/);
   assert.equal(issueBody(owedOf(files(bare))), body);
   assert.doesNotMatch(issueBody([{ rule: "no-walk", element: "site (index.html)", detail: "no walk" }]), /No iPhone Duo layout/);
+});
+
+test("owed: the issue names a surface in plain words with all of its files or folders, and its fix says who to go through it as, how many, and what proof to keep", () => {
+  const wrangler = 'send_email = [{ name = "MAIL" }]';
+  const many = { "api/wrangler.toml": wrangler, "sites/com/wrangler.toml": "", "sites/com/index.html": "", "sites/org/index.html": "", "sites/net/index.html": "", "sites/net/about/index.html": "", "index.html": "", "tool/package.json": '{"bin":"x.js"}', "src/mcp/server.ts": "" };
+  const owed = owedOf(files(many));
+  assert.deepEqual(owed.map((item) => item.element), [
+    "The site in the repository's root, `api`, `sites/com`, `sites/net`, `sites/org`",
+    "The email this repository sends (set up in `api/wrangler.toml`)",
+    "The command-line tool (`tool/package.json`)",
+    "The MCP server (`src/mcp/server.ts`)",
+  ]);
+  const body = issueBody(owed);
+  assert.doesNotMatch(body, / more\b|seats/);
+  assert.match(body, /Fix: go through it as each person or agent who will meet it, such as a first-time user, someone invited, someone using VoiceOver, or an agent calling it\. The check asks for at least three of them\. Draft at least three versions of its main words and keep the best\. Then use it for real and keep the proof: pictures of a screen, or a transcript of an agent doing a real job with a command-line tool or MCP server\. Record that under `walks` in `ouro-check\.json`\. The entry's shape: https:\/\/ui\.ouroboros\.bot\/docs\/guardrails\/#walked-evidence\n/);
 });
 
 test("owed: a repository that owes something gets one issue, opened once, edited when the list changes and closed when nothing is owed", async () => {
@@ -295,3 +311,29 @@ test("owed: an issue that cannot be written is recorded for its repository, and 
   const { report } = await run(github);
   assert.deepEqual(report.repos.map((repo) => [repo.repo, repo.issue.state]), [["o/app", "failed"], ["o/other", "opened"]]);
 });
+
+test("owed: an issue is kept only in the repositories the list names, the others that use Ouro UI are reported in the summary, and a skipped one is not read", async () => {
+  const github = fakeGitHub({ "o/app": { files: bare }, "o/tool": { files: bare }, "o/fixture": { files: bare } });
+  const { report } = await run(github, { issuesIn: ["o/app"], skip: ["o/fixture"] });
+  assert.deepEqual(github.writes.map(([method, path]) => `${method} ${path}`), ["POST repos/o/app/issues"]);
+  assert.deepEqual(report.repos.map((repo) => [repo.repo, repo.issue.state]), [["o/app", "opened"], ["o/tool", "report-only"]]);
+  assert.deepEqual(github.asked, ["o/app", "o/tool"]);
+  const summary = summaryOf(publicView(report));
+  assert.match(summary, /\| o\/tool \| 1 \| 1 \| report-only \|/);
+  assert.match(summary, /1 of them are reported here only/);
+});
+
+test("owed: the workflow's list names the app repositories where an issue is kept and the fixtures it skips, and the command reads it", async () => {
+  const list = JSON.parse(readFileSync(new URL("../../.github/owed-issues.json", import.meta.url), "utf8"));
+  assert.deepEqual(list.issues, ["ourostack/poopalz", "ourostack/anyhoo", "spoonjoy/spoonjoy-apple"]);
+  assert.deepEqual(list.skip, ["ourostack/ouro-current-fixture-android", "ourostack/ouro-current-fixture-windows"]);
+  const dir = scratchDir("owed-list-");
+  const config = join(dir, "list.json");
+  writeFileSync(config, JSON.stringify({ issues: ["o/app"], skip: ["o/tool"] }));
+  const github = fakeGitHub({ "o/app": { files: bare }, "o/tool": { files: bare }, "o/site": { files: bare } });
+  const lines = [];
+  assert.equal(await main(["--config", config], { OURO_CURRENT_APP_ID: "1", OURO_CURRENT_PRIVATE_KEY: privateKey }, { makeGitHub: github.make, log: (line) => lines.push(line) }), 0);
+  assert.deepEqual(lines.map((line) => line.replace(/ https.*/, "").split("; ")[1]), ["issue opened", "issue report-only"]);
+  rmSync(dir, { recursive: true, force: true });
+});
+

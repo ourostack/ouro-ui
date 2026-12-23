@@ -971,21 +971,25 @@ const UNWAIVABLE = ["blurry-image"];
 // The rules whose finding says how large or how far apart things are drawn, which changes with the screen's width.
 const DRAWN = new Set([
   "blank-row", "corners-nest", "count-badge", "doubled-line", "edge-gutter", "hard-corner", "near-miss", "nested-frame", "narrow-text", "off-centre-ink", "off-centre-text",
-  "off-pivot", "person-shape", "squircle-missing", "squircle-paint", "uneven-padding", "linked-card-dead-zone", "popup-first-frame", "empty-panel", "panel-clip", "panel-off-screen",
+  "off-pivot", "person-shape", "squircle-missing", "squircle-paint", "linked-card-dead-zone", "popup-first-frame", "empty-panel", "panel-clip", "panel-off-screen",
   "wrapped-short-line", "backtrack", "dropped-frames", "jump", "off-curve", "opacity-step", "overshoot", "text-rewrap",
 ]);
-// Where the drawn numbers start in a finding whose words before them say which one it is.
-const DRAWN_FROM: Record<string, string> = { "heavy-image": " drawn at ", "giant-text": " (" };
-const upToToken = (detail: string) => detail.split("; use ")[0]!;
-// A finding as "known" records it, the same at every width: a picture by its file, a measured finding by its element
-// (one about the whole page keeps its words, so it never passes every page), and any other by what it says up to the
-// token to use, which a change to the theme's values can move.
-export const knownKey = ({ rule, element, detail }: Pick<Finding, "rule" | "element" | "detail">) =>
-  DRAWN_FROM[rule] ? detail.split(DRAWN_FROM[rule])[0]! : DRAWN.has(rule) && !/^(the )?page\b/.test(element) ? element : upToToken(detail);
-// "known" may hold what an earlier version recorded, a finding's words with the numbers of one width, so those pass too.
+// The measures the window's width moves in a finding whose other words say which one it is: a picture's drawn size, a
+// stretched box's room on each side of its words, and how many characters a page shows. With its drawn size in the key,
+// one heavy picture was a new finding at each width a site's run checked (ouroboros-website#939).
+const WIDTH_MEASURES = [/ drawn at \d+×\d+/g, / \([\d.]+px of room on the left, [\d.]+px on the right, by their text\)/g, / \(\d+ characters\)/g];
+// What a finding says up to the token to use, which a change to the theme's values can move, less those measures.
+const wordsKey = (detail: string) => WIDTH_MEASURES.reduce((key, measure) => key.replace(measure, ""), detail.split("; use ")[0]!);
+// A finding as "known" records it, the same at every width: a measured finding by its element (one about the whole page
+// keeps its words, so it never passes every page), and any other by its words.
+export const knownKey = ({ rule, element, detail }: Pick<Finding, "rule" | "element" | "detail">) => (DRAWN.has(rule) && !/^(the )?page\b/.test(element) ? element : wordsKey(detail));
+// Whether ouro-check.json knows a finding. An entry's words are read as wordsKey reads them, so one recorded with the
+// measures in it, as keys were written before, still matches the finding at any width.
+export const isKnown = (config: Pick<Gate, "known">, finding: Pick<Finding, "rule" | "element" | "detail">) =>
+  (config.known?.[finding.rule] ?? []).some((entry) => entry === knownKey(finding) || wordsKey(entry) === wordsKey(finding.detail));
 const isGated = (config: Gate, page: string, rule: string, detail = "", element = "") =>
   UNWAIVABLE.includes(rule) ||
-  (![knownKey({ rule, element, detail }), upToToken(detail)].some((key) => config.known?.[rule]?.includes(key)) &&
+  (!isKnown(config, { rule, element, detail }) &&
     !Object.entries(config.waive ?? {}).some(([glob, rules]) => Boolean(rules[rule] ?? rules["*"]) && globToRegExp(glob.startsWith("/") ? glob : `/${glob}`).test(page)));
 
 // What the config lets pass, for the report to list: every waiver with its reason, and the findings it knows of, by rule.

@@ -8,7 +8,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } fr
 import { dirname, resolve } from "node:path";
 import { clearTimeout, setTimeout } from "node:timers";
 import { fileURLToPath } from "node:url";
-import { repositoryIssues } from "../../registry/ouro/check/repository-check.ts";
+import { repositoryIssues, repositorySurfaces } from "../../registry/ouro/check/repository-check.ts";
 import { appJwt, createGitHub } from "./github.mjs";
 import { REPOS, findPins, isCandidate } from "./pins.mjs";
 import { readTarball } from "./tar.mjs";
@@ -23,13 +23,31 @@ export const REPO_LIMIT_MS = 90_000;
 const LABELS = { "no-duo-layout": "No iPhone Duo layout", "no-walk": "No walked evidence" };
 const FIXES = {
   "no-duo-layout": `read the fold with \`OuroFoldReader\` (OuroHX), lay the screen out open, half-open and closed, and call ouro-ui-apple's \`duo-tour.yml\` from this repository's workflows. Steps with code: https://ui.ouroboros.bot/apple/start/#iphone-duo`,
-  "no-walk": `look at it from three seats or more, write three candidates for each piece of copy and keep one, walk it for real (pictures of a screen; a transcript of an agent doing a real job for a command-line tool or an MCP server), and record that under \`walks\` in an \`ouro-check.json\`. The entry's shape: ${GUIDE}#walked-evidence`,
+  "no-walk": `go through it as each person or agent who will meet it, such as a first-time user, someone invited, someone using VoiceOver, or an agent calling it. The check asks for at least three of them. Draft at least three versions of its main words and keep the best. Then use it for real and keep the proof: pictures of a screen, or a transcript of an agent doing a real job with a command-line tool or MCP server. Record that under \`walks\` in \`ouro-check.json\`. The entry's shape: ${GUIDE}#walked-evidence`,
 };
 
-/** What a repository owes, from its tracked files (a Map of path to bytes): each finding with its rule's fix. */
+// The folders that hold the files, by name and each once, without a folder inside another one named: a site's own page
+// folders are that site. The root, when it holds one, comes first.
+const folders = (places) => {
+  const all = [...new Set(places.map((file) => file.slice(0, Math.max(0, file.lastIndexOf("/")))))].sort();
+  const top = all.filter((folder) => folder && !all.some((other) => other && folder.startsWith(`${other}/`)));
+  return [...(all.includes("") ? ["the repository's root"] : []), ...top.map((folder) => `\`${folder}\``)].join(", ");
+};
+const paths = (places) => places.map((file) => `\`${file}\``).join(", ");
+// A surface in words a newcomer can act on, naming all of its files or folders: the issue has room the check's line does not.
+const SURFACE = {
+  app: (places) => `The app (${paths(places)})`,
+  site: (places) => `The site in ${folders(places)}`,
+  email: (places) => `The email this repository sends (set up in ${paths(places)})`,
+  cli: (places) => `The command-line tool (${paths(places)})`,
+  mcp: (places) => `The MCP server (${paths(places)})`,
+};
+
+/** What a repository owes, from its tracked files (a Map of path to bytes): each finding with its rule's fix, a surface named by all of its files. */
 export function owedOf(files) {
   const repo = { files: [...files.keys()], read: (file) => files.get(file)?.toString("utf8") ?? "" };
-  return repositoryIssues(repo).map(({ rule, element, detail }) => ({ rule, element, detail }));
+  const names = new Map(repositorySurfaces(repo).map(({ surface, element, places }) => [element, SURFACE[surface](places)]));
+  return repositoryIssues(repo).map(({ rule, element, detail }) => ({ rule, element: rule === "no-walk" ? names.get(element) : element, detail }));
 }
 
 /** The issue's text: one line a finding, the fix once a rule. It names no commit, so it changes only when the list does. */
@@ -146,7 +164,7 @@ const within = (ms, work) => {
  * case none is opened. `log` gets one line a repository that uses Ouro UI: a public one by name with its counts, a
  * private one as "a private repository" with nothing else, and a failure of a private one with its status alone.
  */
-export async function sweep({ appId, privateKey, makeGitHub = createGitHub, only = null, dryRun = false, now = () => new Date(), log = console.log, previous = null, limitMs = REPO_LIMIT_MS } = {}) {
+export async function sweep({ appId, privateKey, makeGitHub = createGitHub, only = null, dryRun = false, now = () => new Date(), log = console.log, previous = null, limitMs = REPO_LIMIT_MS, issuesIn = null, skip = [] } = {}) {
   const app = () => makeGitHub({ token: appJwt(appId, privateKey, now().getTime()), scheme: "Bearer" });
   const installations = await app().all("app/installations");
   const before = new Map((previous?.skipped ?? []).map((entry) => [entry.id, entry.runs]));
@@ -165,7 +183,7 @@ export async function sweep({ appId, privateKey, makeGitHub = createGitHub, only
       repos.push({ id: null, repo: null, private: true, state: "failed", owed: [], issue: { state: "none" } });
       continue;
     }
-    const mine = list.filter((item) => !item.archived && !item.fork && (!only || only.includes(item.full_name)));
+    const mine = list.filter((item) => !item.archived && !item.fork && !skip.includes(item.full_name) && (!only || only.includes(item.full_name)));
     // The ones the last run skipped come first, so one slow repository cannot be missed run after run.
     mine.sort((a, b) => Number(before.has(b.id)) - Number(before.has(a.id)));
     for (const item of mine) {
@@ -186,12 +204,14 @@ export async function sweep({ appId, privateKey, makeGitHub = createGitHub, only
       } else read.push({ gh, swept });
     }
   }
-  const fresh = read.filter(({ swept }) => !swept.found.denied && planOf(swept.owed, swept.found.open) === "open").length;
+  // Where an issue may be kept (.github/owed-issues.json); anywhere else the repository is reported and left alone.
+  const mayWrite = (repo) => !issuesIn || issuesIn.includes(repo);
+  const fresh = read.filter(({ swept }) => mayWrite(swept.repo) && !swept.found.denied && planOf(swept.owed, swept.found.open) === "open").length;
   const hold = fresh > MAX_NEW;
   for (const { gh, swept } of read) {
     const { found, ...rest } = swept;
     try {
-      rest.issue = await keepIssue(gh, rest.repo, rest.owed, { found, hold, dryRun });
+      rest.issue = mayWrite(rest.repo) ? await keepIssue(gh, rest.repo, rest.owed, { found, hold, dryRun }) : { state: "report-only" };
     } catch (error) {
       rest.issue = { state: "failed", status: error.status ?? null };
     }
@@ -241,6 +261,8 @@ export function summaryOf(view) {
     lines.push(`**No new issue was opened.** This run would have opened ${view.held}, over the limit of ${MAX_NEW} a run, which is there so a wrong scope cannot spread: ${[...held, ...(view.privateHeld ? [`${view.privateHeld} private`] : [])].join(", ")}. Check the list, then open them a few at a time with \`--only\`.`, "");
   }
   if (owing.length) lines.push("| Repository | No iPhone Duo layout | No walked evidence | Issue |", "|---|---|---|---|", ...owing.map((repo) => `| ${repo.repo} | ${repo.owed.filter((item) => item.rule === "no-duo-layout").length} | ${repo.owed.filter((item) => item.rule === "no-walk").length} | ${repo.issue.url ?? repo.issue.state} |`), "");
+  const reported = view.repos.filter((repo) => repo.owed.length && repo.issue.state === "report-only").length;
+  if (reported) lines.push(`${reported} of them are reported here only: an issue is kept just in the repositories \`.github/owed-issues.json\` lists.`, "");
   const deniedCount = view.repos.filter((repo) => repo.issue.state === "denied").length + view.privateIssuesDenied;
   if (deniedCount) lines.push(`The app could not write an issue in ${deniedCount} repositories: it lacks the Issues permission there, or the repository has issues turned off.`, "");
   const failed = view.repos.filter((repo) => repo.state === "failed").length + view.privateFailed;
@@ -250,12 +272,13 @@ export function summaryOf(view) {
 }
 
 export async function main(argv = process.argv.slice(2), env = process.env, { makeGitHub = createGitHub, log = console.log } = {}) {
-  const args = { out: null, only: null, dryRun: false, previous: null };
+  const args = { out: null, only: null, dryRun: false, previous: null, config: null };
   for (let index = 0; index < argv.length; index += 1) {
     if (argv[index] === "--out") args.out = resolve(argv[++index]);
     else if (argv[index] === "--dry-run") args.dryRun = true;
     else if (argv[index] === "--only") args.only = argv[++index].split(",");
     else if (argv[index] === "--previous") args.previous = resolve(argv[++index]);
+    else if (argv[index] === "--config") args.config = resolve(argv[++index]);
     else throw new Error(`unknown argument ${argv[index]}`);
   }
   if (!env.OURO_CURRENT_APP_ID || !env.OURO_CURRENT_PRIVATE_KEY) throw new Error("set OURO_CURRENT_APP_ID and OURO_CURRENT_PRIVATE_KEY (the app's ID and private key)");
@@ -266,7 +289,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, { ma
   } catch {
     previous = null;
   }
-  const report = await sweep({ appId: env.OURO_CURRENT_APP_ID, privateKey: env.OURO_CURRENT_PRIVATE_KEY, makeGitHub, only: args.only, dryRun: args.dryRun, log, previous });
+  const report = await sweep({ appId: env.OURO_CURRENT_APP_ID, privateKey: env.OURO_CURRENT_PRIVATE_KEY, makeGitHub, only: args.only, dryRun: args.dryRun, log, previous, ...(args.config ? (({ issues, skip }) => ({ issuesIn: issues, skip }))(JSON.parse(readFileSync(args.config, "utf8"))) : {}) });
   const view = publicView(report);
   if (args.out) {
     mkdirSync(dirname(args.out), { recursive: true });
