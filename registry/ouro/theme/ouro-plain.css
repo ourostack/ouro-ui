@@ -11,16 +11,20 @@
  * as the page's main button (ouro-button), a quieter one beside it (ouro-button-secondary), buttons
  * in a row (ouro-button-row) and a text field (ouro-field). ouro-full-view is a view as tall as the
  * window, for a conversation: its title (ouro-full-view-head) and its composer (ouro-composer) float
- * over the messages (ouro-messages, ouro-messages-log, ouro-message, ouro-message-note).
+ * over the messages (ouro-messages, ouro-messages-log, ouro-message, ouro-message-note). A phone app's
+ * page is grouped (ouro-grouped): cards of rows (ouro-list, ouro-list-row, ouro-list-words, ouro-list-note),
+ * a Back in the title's bar (ouro-back), and views that slide in and out (ouro-slide).
  *
  * Add it once, after ouro-base, only if your app has such markup: an app built from Ouro UI's
  * components needs none of it.
  */
 :root {
   --ouro-segment-selected: var(--background);
+  --ouro-grouped: var(--muted);
 }
 
 .dark {
+  --ouro-grouped: var(--background);
   --ouro-segment-selected: color-mix(in oklab, var(--foreground) 16%, var(--muted));
 }
 
@@ -616,6 +620,116 @@
   .ouro-row:active {
     background-color: color-mix(in oklab, var(--foreground) 6%, transparent);
   }
+  /* A page of cards on a quieter ground, as a phone's settings are: on <body>, beside ouro-site. */
+  .ouro-grouped {
+    background-color: var(--ouro-grouped);
+  }
+  .ouro-list {
+    margin: 0 0 1.5rem;
+    padding: 0;
+    border-radius: var(--radius-ouro-xl);
+    --corner-shape: var(--ouro-corner-shape);
+    corner-shape: var(--ouro-corner-shape);
+    overflow: hidden;
+    background-color: var(--card);
+    color: var(--card-foreground);
+    list-style: none;
+  }
+  .ouro-list:empty {
+    display: none;
+  }
+  /* A row of a list: a picture or none, ouro-list-words or a <dt>, then a value (<dd>) or a chevron. */
+  .ouro-list-row {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 2.75rem;
+    margin: 0;
+    padding: 0.625rem 1rem;
+    border: 0;
+    background-color: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 1.0625rem;
+    line-height: 1.3;
+    text-align: start;
+    text-decoration: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .ouro-list-row + .ouro-list-row {
+    border-block-start: 1px solid var(--border);
+  }
+  .ouro-list-row > svg:last-child {
+    flex-shrink: 0;
+    color: var(--muted-foreground);
+  }
+  .ouro-list-row > dt {
+    font-weight: 400;
+  }
+  .ouro-list-row > dd {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    color: var(--muted-foreground);
+    text-align: end;
+  }
+  /* A name, and one quieter line under it. */
+  .ouro-list-words {
+    flex: 1;
+    min-width: 0;
+  }
+  .ouro-list-words > * {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .ouro-list-words > * + * {
+    color: var(--muted-foreground);
+    font-size: 0.9375rem;
+  }
+  /* The small print under a list or a picture, in line with a row's words. */
+  .ouro-list-note {
+    margin-inline: 1rem;
+    color: var(--muted-foreground);
+    font-size: 0.875rem;
+    line-height: 1.4;
+  }
+  /* Back, in ouro-full-view-head before the title, which then sits in the middle with as much room kept after it. */
+  .ouro-back {
+    display: grid;
+    flex-shrink: 0;
+    place-content: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    margin-inline-start: -0.75rem;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-ouro-md);
+    background-color: transparent;
+    color: var(--primary);
+    cursor: pointer;
+    outline-color: var(--ring);
+    outline-offset: -2px;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .ouro-back:active {
+    opacity: 0.4;
+  }
+  .ouro-back:focus-visible {
+    outline-style: solid;
+    outline-width: 2px;
+  }
+  .ouro-back:dir(rtl) > svg, .ouro-list-row > svg:last-child:dir(rtl) {
+    scale: -1 1;
+  }
+  .ouro-back + :where(h1, h2) {
+    flex: 1;
+    margin-inline-end: 2.75rem;
+    text-align: center;
+  }
   @media (hover: hover) and (pointer: fine) {
     .ouro-row:hover:not(:active) {
       background-color: color-mix(in oklab, var(--foreground) 3%, transparent);
@@ -762,6 +876,39 @@
     }
     .ouro-segmented, .ouro-message {
       border: 1px solid;
+    }
+  }
+  /* One view slides over the last, and back out, as a phone app's do: on <html>, with data-ouro-way "in" or "out" set before document.startViewTransition. */
+  @media (prefers-reduced-motion: no-preference) {
+    .ouro-slide::view-transition-group(root), .ouro-slide::view-transition-old(root), .ouro-slide::view-transition-new(root) {
+      animation-duration: 350ms;
+      animation-timing-function: var(--ouro-ease-drawer);
+      mix-blend-mode: normal;
+    }
+    .ouro-slide[data-ouro-way="in"]::view-transition-old(root) {
+      animation-name: ouro-slide-behind;
+    }
+    .ouro-slide[data-ouro-way="in"]::view-transition-new(root) {
+      animation-name: ouro-slide-over;
+    }
+    .ouro-slide[data-ouro-way="out"]::view-transition-old(root) {
+      z-index: 1;
+      animation-name: ouro-slide-over;
+      animation-direction: reverse;
+    }
+    .ouro-slide[data-ouro-way="out"]::view-transition-new(root) {
+      animation-name: ouro-slide-behind;
+      animation-direction: reverse;
+    }
+  }
+  @keyframes ouro-slide-over {
+    from {
+      transform: translateX(100%);
+    }
+  }
+  @keyframes ouro-slide-behind {
+    to {
+      transform: translateX(-30%);
     }
   }
 }
