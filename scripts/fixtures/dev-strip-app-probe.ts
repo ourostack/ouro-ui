@@ -6,6 +6,7 @@ import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { ConfirmDialog } from "@/registry/ouro/components/ouro/dialog/confirm-dialog";
 import { Dialog } from "@/registry/ouro/components/ouro/dialog/dialog";
 import { DialogPopup } from "@/registry/ouro/components/ouro/dialog/dialog-parts";
+import { Menu } from "@/registry/ouro/components/ouro/menu/menu";
 import { Sheet } from "@/registry/ouro/components/ouro/sheet/sheet";
 import { SheetPopup } from "@/registry/ouro/components/ouro/sheet/sheet-parts";
 import { Heading } from "@/registry/ouro/components/ouro/text/heading";
@@ -28,6 +29,7 @@ export const elements = [
   createElement(Untyped(Dialog), { title: "Dialog", className: "bg-red-500", side: "left", trigger: createElement(Button, null, "Open") }, "Body"),
   createElement(Untyped(ConfirmDialog), { title: "Delete?", confirmLabel: "Delete", onConfirm: () => Promise.reject(new Error("x")), destructive: true, trigger: createElement(Button, null, "Delete") }),
   createElement(DialogPopup),
+  createElement(Untyped(Menu), { label: "File", items: [], children: "Items", isOpen: true }),
   createElement(Untyped(Form), { errors: formErrors({}, {}), result: {} }, "Fields"),
 ];
 

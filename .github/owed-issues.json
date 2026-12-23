@@ -1,0 +1,12 @@
+{
+  "why": "Where the Owed sweep (scripts/current/owed.mjs) may keep an issue. A repository that uses Ouro UI and is not listed under issues is read and reported in the run's summary only. One under skip is not read.",
+  "issues": [
+    "ourostack/poopalz",
+    "ourostack/anyhoo",
+    "spoonjoy/spoonjoy-apple"
+  ],
+  "skip": [
+    "ourostack/ouro-current-fixture-android",
+    "ourostack/ouro-current-fixture-windows"
+  ]
+}

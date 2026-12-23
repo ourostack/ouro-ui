@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
 import { generateKeyPairSync } from "node:crypto";
-import { readFileSync, rmSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { scratchDir } from "../scratch.mjs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { URL } from "node:url";
 import { tarball } from "./fake-github.mjs";
-import { TITLE, issueBody, keepIssue, lineOf, main, owedOf, publicView, summaryOf, sweep } from "./owed.mjs";
+import { MAX_NEW, TITLE, issueBody, keepIssue, lineOf, main, owedOf, publicView, summaryOf, sweep, usesOuroUi } from "./owed.mjs";
 
 const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048, privateKeyEncoding: { type: "pkcs8", format: "pem" }, publicKeyEncoding: { type: "spki", format: "pem" } });
 
@@ -26,24 +27,44 @@ const files = (record) => new Map(Object.entries(record).map(([path, text]) => [
 
 const SECRET = "hidden-owner/secret-app";
 
-/** A GitHub in memory: repositories by name, each with its files and issues, and every write recorded. */
+// The file that says a repository uses Ouro UI: the components it installed, at a release.
+const PIN = "ouro-hx-installed.json";
+const PIN_TEXT = JSON.stringify({ tag: "v1.0.0", files: {} });
+
+/**
+ * A GitHub in memory: repositories by name, each with its files and issues, and every write recorded. A repository
+ * uses Ouro UI unless it is `plain`; `slow` never answers, and `empty` has no branch.
+ */
 function fakeGitHub(repos, { issuesStatus = {}, tarballStatus = {}, installationStatus = null } = {}) {
   const writes = [];
   const fail = (status) => Object.assign(new Error(`refused ${status}`), { status });
   const api = {
     writes,
+    asked: [],
     make: () => ({
       async all(path) {
         if (path === "app/installations") return [{ id: 1, account: { login: "o" } }];
         if (path === "installation/repositories") {
           if (installationStatus) throw fail(installationStatus);
-          return Object.entries(repos).map(([full_name, repo]) => ({ full_name, private: Boolean(repo.private), archived: Boolean(repo.archived), default_branch: "main" }));
+          return Object.entries(repos).map(([full_name, repo], index) => ({ id: repo.id ?? index + 1, full_name, private: Boolean(repo.private), archived: Boolean(repo.archived), fork: Boolean(repo.fork), default_branch: "main" }));
         }
         const name = /^repos\/(.+)\/issues\?/.exec(path)[1];
         if (issuesStatus[name]) throw fail(issuesStatus[name]);
         return repos[name].issues ?? [];
       },
       async get(path) {
+        const tree = /^repos\/(.+)\/git\/trees\//.exec(path);
+        if (tree) {
+          const repo = repos[tree[1]];
+          api.asked.push(tree[1]);
+          if (repo.slow) return new Promise(() => {});
+          if (repo.empty) throw fail(409);
+          if (repo.treeStatus) throw fail(repo.treeStatus);
+          const paths = [...Object.keys(repo.files ?? {}), ...(repo.plain ? [] : [PIN])];
+          return { tree: [{ type: "tree", path: "App", sha: "t" }, ...paths.map((file) => ({ type: "blob", path: file, sha: file }))] };
+        }
+        const blob = /^repos\/(.+)\/git\/blobs\/(.+)$/.exec(path);
+        if (blob) return { content: Buffer.from(blob[2] === PIN ? PIN_TEXT : (repos[blob[1]].files[blob[2]] ?? "")).toString("base64") };
         const name = /^repos\/(.+)\/tarball\//.exec(path)[1];
         if (tarballStatus[name]) throw fail(tarballStatus[name]);
         return tarball(repos[name].files);
@@ -117,7 +138,7 @@ test("owed: a repository that owes nothing gets no issue, and neither does any r
   const dry = fakeGitHub({ "o/app": { files: bare } });
   const second = await run(dry, { dryRun: true });
   assert.deepEqual(dry.writes, []);
-  assert.equal(second.report.repos[0].issue.state, "dry-run");
+  assert.equal(second.report.repos[0].issue.state, "would-open");
   assert.equal(second.report.repos[0].owed.length, 2);
   assert.deepEqual((await run(dry, { only: ["o/other"] })).report.repos, []);
 });
@@ -151,13 +172,13 @@ test("owed: a private repository's name, paths and findings reach no log line, n
   const out = [lines.join("\n"), JSON.stringify(view), summaryOf(view)].join("\n");
   for (const secret of ["hidden-owner", "secret-app", "hidden-owner/broken", "refused"]) assert.equal(out.includes(secret), false, secret);
   assert.doesNotMatch(lines.filter((line) => line.startsWith("a private")).join("\n"), /project\.yml|Duo|walk/);
-  assert.deepEqual(lines, ["a private repository: read", "a private repository: could not be read (500)", "o/app: 1 no iPhone Duo layout, 1 no walked evidence; issue opened https://github.test/repos/o/app/issues/7", "o/broken: could not be read (404)"]);
-  assert.deepEqual({ ...view, repos: view.repos.map((repo) => repo.repo) }, { schema: 1, generatedAt: "2026-12-22T20:00:00.000Z", installations: 1, privateRepos: 2, privateReposOwing: 1, privateIssuesDenied: 0, privateFailed: 1, repos: ["o/app", "o/broken"] });
+  assert.deepEqual(lines, ["a private repository: could not be read (500)", "o/broken: could not be read (404)", "a private repository: read", "o/app: 1 no iPhone Duo layout, 1 no walked evidence; issue opened https://github.test/repos/o/app/issues/7"]);
+  assert.deepEqual({ ...view, repos: view.repos.map((repo) => repo.repo) }, { schema: 2, generatedAt: "2026-12-22T20:00:00.000Z", installations: 1, notUsingOuroUi: 0, held: 0, privateHeld: 0, skipped: view.skipped, privateRepos: 2, privateReposOwing: 1, privateIssuesDenied: 0, privateFailed: 1, repos: ["o/app", "o/broken"] });
   // The private repository's own issue carries its list.
   assert.deepEqual(github.writes.map(([method, path]) => `${method} ${path}`), [`POST repos/${SECRET}/issues`, "POST repos/o/app/issues"]);
-  assert.match(summaryOf(view), /2 public and 2 private repositories read\. 1 public and 1 private owe something\./);
+  assert.match(summaryOf(view), /2 public and 2 private repositories use Ouro UI and were read\. 1 public and 1 private owe something\./);
   assert.match(summaryOf(view), /\| o\/app \| 1 \| 1 \| https:\/\/github\.test\/repos\/o\/app\/issues\/7 \|/);
-  assert.match(summaryOf(view), /2 repositories could not be read\./);
+  assert.match(summaryOf(view), /2 repositories were skipped: they could not be read, or took too long\./);
 });
 
 test("owed: the summary counts the repositories whose issue was denied, private ones included, and a quiet run says only the counts", async () => {
@@ -194,3 +215,110 @@ test("owed: the command writes the public view and the step summary, always exit
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("owed: a repository the app can see that does not use Ouro UI gets no issue and no line, and neither does a fork, an archived one or an empty one", async () => {
+  const github = fakeGitHub({
+    "o/plain": { files: bare, plain: true },
+    "o/fork": { files: bare, fork: true },
+    "o/old": { files: bare, archived: true },
+    "o/empty": { empty: true },
+    "o/app": { files: bare },
+  });
+  const { report, lines } = await run(github);
+  assert.deepEqual(github.writes.map(([method, path]) => `${method} ${path}`), ["POST repos/o/app/issues"]);
+  assert.deepEqual(report.repos.map((repo) => repo.repo), ["o/app"]);
+  assert.equal(report.notUsingOuroUi, 2);
+  assert.deepEqual(lines.map((line) => line.split(":")[0]), ["o/app"]);
+  // A fork and an archived repository are not even read.
+  assert.deepEqual(github.asked, ["o/plain", "o/empty", "o/app"]);
+  assert.match(summaryOf(publicView(report)), /2 more do not use Ouro UI and were left alone/);
+});
+
+test("owed: using Ouro UI means a pin of another repository's release, so a pin file that does not parse, a workflow with no pin and Ouro UI's own pin of itself do not count", async () => {
+  const gh = (files) => ({
+    get: async (path) => (path.includes("/git/trees/") ? { tree: Object.keys(files).map((file) => ({ type: "blob", path: file, sha: file })) } : { content: Buffer.from(files[/blobs\/(.+)$/.exec(path)[1]]).toString("base64") }),
+  });
+  const item = (full_name) => ({ full_name, default_branch: "main" });
+  assert.equal(await usesOuroUi(gh({ [PIN]: PIN_TEXT }), item("o/app")), true);
+  assert.equal(await usesOuroUi(gh({ [PIN]: "{ not json", ".github/workflows/ci.yml": "jobs: {}\n", "README.md": "hi" }), item("o/app")), false);
+  assert.equal(await usesOuroUi(gh({ [PIN]: PIN_TEXT }), item("ourostack/ouro-ui")), false);
+  const refused = { get: async () => { throw Object.assign(new Error("boom"), { status: 500 }); } };
+  await assert.rejects(usesOuroUi(refused, item("o/app")), /boom/);
+});
+
+test("owed: a run that would open more new issues than the limit opens none, names the public ones in the summary and counts the private ones, and still edits and closes", async () => {
+  const stale = { number: 3, title: TITLE, body: "old", html_url: "https://github.test/o/known/issues/3" };
+  const done = { number: 4, title: TITLE, body: "old", html_url: "https://github.test/o/done/issues/4" };
+  const many = Object.fromEntries(Array.from({ length: MAX_NEW }, (_, index) => [`o/app${index}`, { files: bare }]));
+  const github = fakeGitHub({ ...many, [SECRET]: { files: bare, private: true }, "o/known": { files: bare, issues: [stale] }, "o/done": { files: walked, issues: [done] } });
+  const { report, lines } = await run(github);
+  assert.deepEqual(github.writes.map(([method, path]) => `${method} ${path}`), ["PATCH repos/o/known/issues/3", "POST repos/o/done/issues/4/comments", "PATCH repos/o/done/issues/4"]);
+  assert.equal(report.held, MAX_NEW + 1);
+  assert.ok(lines.includes("o/app0: 1 no iPhone Duo layout, 1 no walked evidence; issue held"));
+  const summary = summaryOf(publicView(report));
+  assert.match(summary, /\*\*No new issue was opened\.\*\* This run would have opened 4, over the limit of 3 a run.*: o\/app0, o\/app1, o\/app2, 1 private\./);
+  assert.ok(!summary.includes(SECRET) && !lines.join("\n").includes(SECRET));
+
+  // At the limit, each is opened.
+  const few = fakeGitHub(many);
+  assert.equal((await run(few)).report.held, 0);
+  assert.equal(few.writes.length, MAX_NEW);
+});
+
+test("owed: a repository that takes too long or cannot be read is skipped and counted, the run goes on, and the next run reads it first", async () => {
+  const repos = { "o/app": { files: bare, id: 1 }, "o/slow": { files: bare, slow: true, id: 2 }, "o/broken": { files: bare, treeStatus: 502, id: 3 } };
+  const first = await run(fakeGitHub(repos), { limitMs: 20 });
+  assert.deepEqual(first.report.repos.map((repo) => [repo.repo, repo.state, repo.status ?? null]), [["o/slow", "failed", "timeout"], ["o/broken", "failed", 502], ["o/app", "read", null]]);
+  const view = publicView(first.report);
+  assert.deepEqual(view.skipped, [{ id: 2, runs: 1 }, { id: 3, runs: 1 }]);
+  assert.match(summaryOf(view), /2 repositories were skipped: they could not be read, or took too long\. The next run reads them first\.\n/);
+
+  const github = fakeGitHub(repos);
+  const second = await run(github, { limitMs: 20, previous: view });
+  assert.deepEqual(github.asked, ["o/slow", "o/broken", "o/app"]);
+  const again = publicView(second.report);
+  assert.deepEqual(again.skipped, [{ id: 2, runs: 2 }, { id: 3, runs: 2 }]);
+  assert.match(summaryOf(again), /The next run reads them first\. 2 of them were skipped on the run before too\./);
+});
+
+test("owed: an issue that cannot be written is recorded for its repository, and the others are still written", async () => {
+  const github = fakeGitHub({ "o/app": { files: bare }, "o/other": { files: bare } });
+  const make = github.make;
+  github.make = () => {
+    const gh = make();
+    const post = gh.post;
+    gh.post = async (path, body) => {
+      if (path === "repos/o/app/issues") throw Object.assign(new Error("boom"), { status: 500 });
+      return post(path, body);
+    };
+    return gh;
+  };
+  const { report } = await run(github);
+  assert.deepEqual(report.repos.map((repo) => [repo.repo, repo.issue.state]), [["o/app", "failed"], ["o/other", "opened"]]);
+});
+
+test("owed: an issue is kept only in the repositories the list names, the others that use Ouro UI are reported in the summary, and a skipped one is not read", async () => {
+  const github = fakeGitHub({ "o/app": { files: bare }, "o/tool": { files: bare }, "o/fixture": { files: bare } });
+  const { report } = await run(github, { issuesIn: ["o/app"], skip: ["o/fixture"] });
+  assert.deepEqual(github.writes.map(([method, path]) => `${method} ${path}`), ["POST repos/o/app/issues"]);
+  assert.deepEqual(report.repos.map((repo) => [repo.repo, repo.issue.state]), [["o/app", "opened"], ["o/tool", "report-only"]]);
+  assert.deepEqual(github.asked, ["o/app", "o/tool"]);
+  const summary = summaryOf(publicView(report));
+  assert.match(summary, /\| o\/tool \| 1 \| 1 \| report-only \|/);
+  assert.match(summary, /1 of them are reported here only/);
+});
+
+test("owed: the workflow's list names the app repositories where an issue is kept and the fixtures it skips, and the command reads it", async () => {
+  const list = JSON.parse(readFileSync(new URL("../../.github/owed-issues.json", import.meta.url), "utf8"));
+  assert.deepEqual(list.issues, ["ourostack/poopalz", "ourostack/anyhoo", "spoonjoy/spoonjoy-apple"]);
+  assert.deepEqual(list.skip, ["ourostack/ouro-current-fixture-android", "ourostack/ouro-current-fixture-windows"]);
+  const dir = scratchDir("owed-list-");
+  const config = join(dir, "list.json");
+  writeFileSync(config, JSON.stringify({ issues: ["o/app"], skip: ["o/tool"] }));
+  const github = fakeGitHub({ "o/app": { files: bare }, "o/tool": { files: bare }, "o/site": { files: bare } });
+  const lines = [];
+  assert.equal(await main(["--config", config], { OURO_CURRENT_APP_ID: "1", OURO_CURRENT_PRIVATE_KEY: privateKey }, { makeGitHub: github.make, log: (line) => lines.push(line) }), 0);
+  assert.deepEqual(lines.map((line) => line.replace(/ https.*/, "").split("; ")[1]), ["issue opened", "issue report-only"]);
+  rmSync(dir, { recursive: true, force: true });
+});
+

@@ -9,8 +9,11 @@
 
 export const CONFIG = "ouro-check.json";
 
-/** What a finding says up to the token to use, as registry/ouro/check/run.ts's knownKey records it. */
-export const knownKey = (detail) => String(detail).split("; use ")[0];
+// The measures the window's width moves, which knownKey leaves out: the same list as registry/ouro/check/run.ts's.
+const WIDTH_MEASURES = [/ drawn at \d+×\d+/g, / \([\d.]+px of room on the left, [\d.]+px on the right, by their text\)/g];
+
+/** What a finding says up to the token to use, less the measures the window's width moves, as registry/ouro/check/run.ts's knownKey records it. */
+export const knownKey = (detail) => WIDTH_MEASURES.reduce((key, measure) => key.replace(measure, ""), String(detail).split("; use ")[0]);
 
 /** The folders of the vendored Ouro check this update writes to: a check/ folder it changes a file of. */
 const checkFolders = (files) => [...new Set(Object.keys(files).filter((path) => /(^|\/)check\/[^/]+\.ts$/.test(path)).map((path) => path.slice(0, path.lastIndexOf("/") + 1)))];
