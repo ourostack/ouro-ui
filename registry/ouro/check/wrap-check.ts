@@ -60,8 +60,12 @@ function findWrapIssues({ displayPx = 36, tallLines = 5, bigPx = 28, narrowShare
   // The lines the browser drew, top to bottom, each the words on it, inline code and footnote marks included. A word split
   // across lines (at its hyphen) puts a piece on each. A code block and visually hidden text are left out.
   type Word = { text: string; whole: string; code: boolean; width: number; box: Element };
-  // The box that lays a piece of text out: its nearest ancestor that isn't inline.
-  const boxOf = (el: Element): Element => (/^(inline|contents)$/.test(getComputedStyle(el).display) ? boxOf(el.parentElement!) : el);
+  // The box that lays a piece of text out: its nearest ancestor that isn't inline, nor one word held whole in a line.
+  const boxOf = (el: Element): Element => {
+    const { display } = getComputedStyle(el);
+    const inLine = /^(inline|contents)$/.test(display) || (display === "inline-block" && !/\S\s+\S/.test(el.textContent!));
+    return inLine ? boxOf(el.parentElement!) : el;
+  };
   const linesOf = (el: Element) => {
     const rows: { top: number; height: number; words: Word[] }[] = [];
     const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
