@@ -1,7 +1,5 @@
-// The motion sweep over Feel's reach fixtures (feel/fixture/motion-fixtures.tsx), for the reach tests that share it:
-// scripts/feel-motion-reach.test.mjs, scripts/feel-motion-reach-waits.test.mjs and scripts/feel-motion-reach-lists.test.mjs,
-// which run as separate files so no one of them sets a browser shard's time. Each file builds the fixtures once, in its
-// own work folder, and every sweep after the first in that file reuses the build.
+// Each test file that imports this helper builds the reach fixtures (feel/fixture/motion-fixtures.tsx)
+// once in its own work folder and reuses them for later sweeps.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { readFileSync, rmSync } from "node:fs";
