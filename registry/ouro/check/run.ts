@@ -989,16 +989,54 @@ const DRAWN = new Set([
 const WIDTH_MEASURES = [/ drawn at \d+×\d+/g, / \([\d.]+px of room on the left, [\d.]+px on the right, by their text\)/g, / \(\d+ characters\)/g];
 // What a finding says up to the token to use, which a change to the theme's values can move, less those measures.
 const wordsKey = (detail: string) => WIDTH_MEASURES.reduce((key, measure) => key.replace(measure, ""), detail.split("; use ")[0]!);
-// A finding as "known" records it, the same at every width: a measured finding by its element (one about the whole page
-// keeps its words, so it never passes every page), and any other by its words.
-export const knownKey = ({ rule, element, detail }: Pick<Finding, "rule" | "element" | "detail">) => (DRAWN.has(rule) && !/^(the )?page\b/.test(element) ? element : wordsKey(detail));
+// Where a still layout's finding says how far off it is, and whether more of it is worse. A rule that times frames is not
+// here: its numbers move from run to run with no change to the page.
+const OFFSETS: Record<string, [RegExp, "more" | "less"]> = {
+  "blank-row": [/^keeps ([\d.]+)px/g, "more"],
+  "edge-gutter": [/([\d.]+)px from the (?:left|right) edge/g, "less"],
+  "empty-panel": [/^([\d.]+)%/g, "less"],
+  "near-miss": [/^([\d.]+)px apart/g, "less"],
+  "off-centre-ink": [/([\d.]+)px (?:high|low|to the (?:left|right))/g, "more"],
+  "off-centre-text": [/([\d.]+)px (?:high|low)/g, "more"],
+  "panel-clip": [/^cuts ([\d.]+)px/g, "more"],
+  "panel-off-screen": [/^its content runs ([\d.]+)px/g, "more"],
+  "uneven-rows": [/^([\d.]+)px from the row above it, where this list's rows are ([\d.]+)px/g, "more"],
+  "unused-width": [/^uses ([\d.]+)px/g, "less"],
+};
+type Known = Pick<Finding, "rule" | "element" | "detail"> & { width?: number | undefined };
+const sizeOf = ({ rule, detail }: Known) => {
+  const [measure, worse] = OFFSETS[rule] ?? [];
+  const sizes = measure ? [...detail.matchAll(measure)].map(([, size, usual = "0"]) => Math.abs(Number(size) - Number(usual))) : [];
+  return sizes.length ? (worse === "more" ? Math.max(...sizes) : Math.min(...sizes)) : undefined;
+};
+// A finding as "known" records it: a measured finding by its element (one about the whole page keeps its words, so it
+// never passes every page), with how far off it is at this width where its rule says so, and any other by its words.
+export const knownKey = (finding: Known) => {
+  const { rule, element, detail, width } = finding;
+  if (!DRAWN.has(rule) || /^(the )?page\b/.test(element)) return wordsKey(detail);
+  const size = sizeOf(finding);
+  return width === undefined || size === undefined ? element : `${element} (${size} at ${width}px)`;
+};
+// Whether a finding is an element's recorded one: at a width the entries give a size for, only while it is no more than
+// 1px (or 1%) worse than the worst of them; at any other width, or from an entry with no size, whatever its size.
+const isKnownSize = (entries: string[], finding: Known) => {
+  const own = entries.filter((entry) => entry.startsWith(`${finding.element} (`)).flatMap((entry) => /^ \(([\d.]+) at (\d+)px\)$/.exec(entry.slice(finding.element.length)) ?? []);
+  const recorded = Array.from({ length: own.length / 3 }, (_, i) => ({ size: Number(own[i * 3 + 1]), width: Number(own[i * 3 + 2]) }));
+  const here = recorded.filter(({ width }) => width === finding.width);
+  const size = sizeOf(finding);
+  if (!here.length || size === undefined) return recorded.length > 0;
+  return here.some((entry) => (OFFSETS[finding.rule]![1] === "more" ? size <= entry.size + 1 : size >= entry.size - 1));
+};
 // Whether ouro-check.json knows a finding. An entry's words are read as wordsKey reads them, so one recorded with the
 // measures in it, as keys were written before, still matches the finding at any width.
-export const isKnown = (config: Pick<Gate, "known">, finding: Pick<Finding, "rule" | "element" | "detail">) =>
-  (config.known?.[finding.rule] ?? []).some((entry) => entry === knownKey(finding) || wordsKey(entry) === wordsKey(finding.detail));
-const isGated = (config: Gate, page: string, rule: string, detail = "", element = "") =>
+export const isKnown = (config: Pick<Gate, "known">, finding: Known) => {
+  const entries = config.known?.[finding.rule] ?? [];
+  const key = knownKey({ ...finding, width: undefined });
+  return entries.some((entry) => entry === key || wordsKey(entry) === wordsKey(finding.detail)) || isKnownSize(entries, finding);
+};
+const isGated = (config: Gate, page: string, rule: string, detail = "", element = "", width?: number) =>
   UNWAIVABLE.includes(rule) ||
-  (!isKnown(config, { rule, element, detail }) &&
+  (!isKnown(config, { rule, element, detail, width }) &&
     !Object.entries(config.waive ?? {}).some(([glob, rules]) => Boolean(rules[rule] ?? rules["*"]) && globToRegExp(glob.startsWith("/") ? glob : `/${glob}`).test(page)));
 
 // What the config lets pass, for the report to list: every waiver with its reason, and the findings it knows of, by rule.
@@ -1317,7 +1355,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
   const record = async (page: Page, target: Target, issue: PageIssue, width: number, height: number, theme: string) => {
     const { ref, rule, element, detail, value, budget, unit, samples, image, swap } = issue;
     const measured = value === undefined ? {} : { value, budget: budget!, unit: unit!, ...(samples ? { samples } : {}) };
-    const f: Finding = { site: target.site, page: target.page, width, height, theme, rule, element, detail, ...measured, gated: isGated(config, target.page, rule, detail, element), knownAs: knownKey({ rule, element, detail }), dpr: dprAt(width), ...(image ? { image: { ...image, ...placeOf(target, image.src) } } : {}), ...(swap ? { swap } : {}) };
+    const f: Finding = { site: target.site, page: target.page, width, height, theme, rule, element, detail, ...measured, gated: isGated(config, target.page, rule, detail, element, width), knownAs: knownKey({ rule, element, detail, width }), dpr: dprAt(width), ...(image ? { image: { ...image, ...placeOf(target, image.src) } } : {}), ...(swap ? { swap } : {}) };
     findings.push(f);
     const key = keyOf(f);
     if (pictured.has(key) || closeUps.get(target)! >= MAX_CLOSE_UPS) return;
@@ -2183,7 +2221,7 @@ async function merge({ dirs, out, config, chromium, executablePath, install }: M
     const [x, y] = [rank(a), rank(b)];
     return x[0]! - y[0]! || x[1]! - y[1]! || x[2]! - y[2]!;
   };
-  const all = reports.flatMap((r) => r.findings.map((f) => ({ f: { ...f, gated: config ? isGated(config, f.page, f.rule, f.detail, f.element) : f.gated }, dir: r.dir })));
+  const all = reports.flatMap((r) => r.findings.map((f) => ({ f: { ...f, gated: config ? isGated(config, f.page, f.rule, f.detail, f.element, f.width) : f.gated }, dir: r.dir })));
   all.sort((a, b) => byRank(a.f, b.f));
   const pictured = new Set<string>();
   const counts = new Map<string, number>();
