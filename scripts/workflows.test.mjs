@@ -4872,18 +4872,19 @@ test("Docs pin points main's docs at the newest release through one pull request
   assert.deepEqual(permissionsOf(pin), { actions: "write", contents: "write", "pull-requests": "write", issues: "write" });
   assert.doesNotMatch(docsPin, /required-producers/);
   assert.ok(
-    pin.includes("\n          token: ${{ secrets.DOCS_PIN_TOKEN || steps.app.outputs.token || github.token }}\n"),
-    "the checkout pushes with DOCS_PIN_TOKEN, so the pin's commit is the token account's push",
+    pin.includes("\n          token: ${{ steps.app.outputs.token || secrets.DOCS_PIN_TOKEN || github.token }}\n"),
+    "the checkout pushes as the app, so the push starts CI and spends the app's own API allowance",
   );
   const pr = pin.split("name: Open or update the pull request, and turn auto-merge on\n")[1].split("run:")[0];
-  assert.match(pr, /^ {10}GH_TOKEN: \$\{\{ secrets\.DOCS_PIN_TOKEN \}\}$/m, "never fall back to a bot opener");
+  assert.match(pr, /^ {10}OPEN_TOKEN: \$\{\{ secrets\.DOCS_PIN_TOKEN \}\} /m, "never fall back to a bot opener");
+  assert.match(pr, /^ {10}GH_TOKEN: \$\{\{ steps\.app\.outputs\.token \|\| secrets\.DOCS_PIN_TOKEN \}\}$/m, "the app does the rest");
   assert.match(pr, /^ {10}PINS_QUERY: \*pin-query$/m);
   assert.match(pr, /^ {10}SHA: \$\{\{ steps\.push\.outputs\.sha \}\}$/m);
   assert.match(pr, /^ {10}EXPECTED: \$\{\{ steps\.queued\.outputs\.number \}\}$/m);
   assert.match(pr, /^ {10}PREVIOUS: \$\{\{ steps\.queued\.outputs\.head \}\}$/m);
   for (const file of ["core-pin.yml", "kit-pin.yml"]) {
     const env = workflow(file).split("name: Open or update the pull request, and turn auto-merge on\n")[1].split("run:")[0];
-    assert.match(env, /GH_TOKEN: \$\{\{ secrets\.DOCS_PIN_TOKEN \|\| steps\.app\.outputs\.token \|\| github\.token \}\}/, `${file} opens its pull request as the person`);
+    assert.match(env, /GH_TOKEN: \$\{\{ steps\.app\.outputs\.token \|\| secrets\.DOCS_PIN_TOKEN \|\| github\.token \}\}/, `${file} works as the app`);
   }
   assert.ok(pin.includes(`\n      BRANCH: ${docsPinBranch}\n`));
   assert.ok(!docsPin.includes(oldPinBranch), "no step may target the old bot pin");
@@ -4897,13 +4898,13 @@ test("Docs pin points main's docs at the newest release through one pull request
   assert.doesNotMatch(push, /PIN_TOKEN|APP_SLUG/, "which no longer picks the author from a token or the app: the maintainer authors every pin");
   for (const name of ["core-pin.yml", "kit-pin.yml"]) {
     const text = workflow(name);
-    assert.ok(text.includes("\n          token: ${{ secrets.DOCS_PIN_TOKEN || steps.app.outputs.token || github.token }}\n"), `${name} checks out with DOCS_PIN_TOKEN first`);
+    assert.ok(text.includes("\n          token: ${{ steps.app.outputs.token || secrets.DOCS_PIN_TOKEN || github.token }}\n"), `${name} checks out as the app first`);
     assert.match(text, /\n {10}bash scripts\/pin-author\.sh/, `${name} authors its commit through pin-author.sh`);
   }
   const open = stepScript(pin, "Open or update the pull request, and turn auto-merge on");
   assert.match(open, /gh pr list --head "\$BRANCH" --base main --state open/);
   assert.match(open, /gh pr edit "\$number" --title "\$title"/);
-  assert.match(open, /gh pr create --base main --head "\$BRANCH"/);
+  assert.match(open, /GH_TOKEN="\$OPEN_TOKEN" gh pr create --base main --head "\$BRANCH"/);
   assert.match(open, /gh pr merge "\$number" --auto --squash --subject "\$subject" --body "\$message" --match-head-commit "\$SHA"/);
 });
 
@@ -4963,13 +4964,13 @@ test("Kit pin pushes a kit's branch only when main has moved since its last push
   }
 });
 
-test("Docs pin can use the Ouro Current app for cleanup and goes on without it", () => {
+test("Docs pin signs in as the Ouro Merge Keeper app and goes on without it", () => {
   const pin = workflow("docs-pin.yml").split("\n  pin:\n")[1];
   const app = pin.split("\n      - id: app\n")[1].split("\n      - ")[0];
   assert.match(app, /continue-on-error: true/);
   assert.match(app, /uses: actions\/create-github-app-token@[0-9a-f]{40} # v\d+\.\d+\.\d+/);
-  assert.match(app, /app-id: \$\{\{ vars\.OURO_CURRENT_APP_ID \}\}/);
-  assert.match(app, /private-key: \$\{\{ secrets\.OURO_CURRENT_PRIVATE_KEY \}\}/);
+  assert.match(app, /client-id: Iv23lieT9cDMxqkJuA11 /);
+  assert.match(app, /private-key: \$\{\{ secrets\.MERGE_KEEPER_PRIVATE_KEY \}\}/);
   assert.match(app, /permission-contents: write\n {10}permission-pull-requests: write/);
   assert.ok(pin.indexOf("- id: app") < pin.indexOf("actions/checkout@"), "the token is made before the checkout that pushes with it");
 });
@@ -5018,6 +5019,11 @@ test("Docs pin leaves the branch alone without a verified maintainer identity", 
   assert.equal(allowed.output.ready, "true", allowed.calls);
   assert.match(allowed.calls, /gh\[person\] api user/);
   assert.doesNotMatch(allowed.calls, /issue (create|edit)/);
+  // A pin the maintainer already opened needs no identity lookup when the app is signed in; a new one still does.
+  const refresh = run({ APP_TOKEN: "app", EXISTING: "7", ARM_TOKEN: "" });
+  assert.equal(refresh.output.ready, "true", refresh.calls);
+  assert.doesNotMatch(refresh.calls, /gh\[/);
+  assert.notEqual(run({ APP_TOKEN: "app", ARM_TOKEN: "" }).output.ready, "true", "the app never opens a pin");
   for (const name of ["Commit the docs and push their branch", "Open or update the pull request, and turn auto-merge on", "Start the pull request's CI, and fail when it has not started"]) {
     const step = pin.split("\n      - ").find((block) => block.includes(`name: ${name}\n`));
     assert.match(step, /^if: steps\.pin\.outputs\.result == 'changed' && steps\.opener\.outputs\.ready == 'true'/, name);
@@ -5143,22 +5149,24 @@ test("Docs pin retries creation after a server error and checks the new opener b
   }
 });
 
-test("Core pin and Kit pin enqueue with a person's token, and without one leave the pull request out of the queue and say so in one issue", () => {
+test("Core pin and Kit pin open with a person's token and enqueue as the app when it is signed in, and without the person's token leave the pull request out of the queue and say so in one issue", () => {
 for (const [file, who] of [["core-pin.yml", "Core pin"], ["kit-pin.yml", "Kit pin"]]) {
   const pin = workflow(file).split("\n  pin:\n")[1];
   const script = stepScript(pin, "Open or update the pull request, and turn auto-merge on");
-  assert.match(script, /export GH_TOKEN="\$ARM_TOKEN"/);
+  assert.match(script, /export GH_TOKEN="\$\{APP_TOKEN:-\$ARM_TOKEN\}"/);
+  assert.match(script, /GH_TOKEN="\$\{ARM_TOKEN:-\$GH_TOKEN\}" gh pr create /, "the maintainer opens it, so the app never authors the squash");
   assert.match(pin, /ARM_TOKEN: \$\{\{ secrets\.DOCS_PIN_TOKEN \}\}/);
-  const run = (armToken, openIssue) => {
+  const run = (armToken, openIssue, appToken = "") => {
     const dir = scratchDir("ouro-docs-pin-arm-");
     const gh = `gh() {\n  printf 'gh[%s] %s\\n' "$GH_TOKEN" "$*" >> "$LOG"\n  case "$*" in\n    "pr list"*) echo 7 ;;\n    "issue list"*) echo ${openIssue} ;;\n    "pr merge"*) return 0 ;;\n  esac\n}`;
-    const result = runStep(`${gh}\n${script}`, { TAG: "v1.3.56", BRANCH: file === "core-pin.yml" ? "docs/point-at-core" : "docs/point-at-apple", NAME: "Apple", KIT: "apple", GITHUB_REPOSITORY: "ourostack/ouro-ui", LOG: join(dir, "gh.log"), GITHUB_STEP_SUMMARY: join(dir, "summary.md"), GH_TOKEN: "app", ISSUE_TOKEN: "actions", ARM_TOKEN: armToken });
+    const result = runStep(`${gh}\n${script}`, { TAG: "v1.3.56", BRANCH: file === "core-pin.yml" ? "docs/point-at-core" : "docs/point-at-apple", NAME: "Apple", KIT: "apple", GITHUB_REPOSITORY: "ourostack/ouro-ui", LOG: join(dir, "gh.log"), GITHUB_STEP_SUMMARY: join(dir, "summary.md"), GH_TOKEN: "app", ISSUE_TOKEN: "actions", ARM_TOKEN: armToken, APP_TOKEN: appToken });
     return { ...result, calls: readFileSync(join(dir, "gh.log"), "utf8") };
   };
   const armed = run("person", "");
   assert.equal(armed.status, 0, armed.stdout);
   assert.match(armed.calls, /^gh\[person\] pr merge 7 --auto --squash/m);
   assert.doesNotMatch(armed.calls, /^gh\[app\] pr merge|issue create/m);
+  assert.match(run("person", "", "app").calls, /^gh\[app\] pr merge 7 --auto --squash/m);
   const closed = run("", "");
   assert.equal(closed.status, 0, closed.stdout);
   assert.doesNotMatch(closed.calls, /pr merge/);
