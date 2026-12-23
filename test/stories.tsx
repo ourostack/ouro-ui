@@ -687,9 +687,10 @@ export async function closeOverlay(): Promise<void> {
   await userEvent.keyboard("{Escape}");
   await vi.waitFor(() => {
     if (openPopup()) throw new Error("Escape did not close the overlay");
-    // The popup can close before its backdrop and portal unmount, and a dialog or sheet still on the page takes the next opener's press
-    // (#5738, #5888): its closing title and close icon cover the opener.
-    if (document.querySelector('[data-slot="dialog-portal"] [data-open], [data-slot="dialog-portal"] [data-ending-style], [data-slot="sheet-portal"] [data-open], [data-slot="sheet-portal"] [data-ending-style]')) throw new Error("the overlay's portal still held an open or closing part after Escape");
+    // A popup can close before it, its backdrop and its portal unmount. A dialog or sheet still on the page takes the next opener's press
+    // (#5738, #5888): its closing title and close icon cover the opener. A multiple Combobox empties its text, and drops its clear button,
+    // only once its list has gone (#7016).
+    if (document.querySelector('[data-ending-style], [data-slot="dialog-portal"] [data-open], [data-slot="sheet-portal"] [data-open]')) throw new Error("the page still held an open or closing part after Escape");
   }, waitOptions);
   await settle();
 }
