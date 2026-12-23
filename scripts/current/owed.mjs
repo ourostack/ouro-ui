@@ -1,8 +1,8 @@
 // What each repository still owes: Ouro check's repository rules (no iPhone Duo layout, no walked evidence), run on
-// the default branch of every repository that uses Ouro UI among those the Ouro Current app can see, so no app has to
-// set anything up. A repository that does not use Ouro UI, a fork and an archived one are left alone. Each repository
-// that owes something gets one issue of its own, updated in place and closed when nothing is owed. It only reports: it
-// fails no build, and a private repository's name, paths and findings go nowhere but that repository.
+// the default branch of every public repository that uses Ouro UI among those the Ouro Current app can see, so no app
+// has to set anything up. One that is not public is never asked about, and one that does not use Ouro UI, a fork and an
+// archived one are left alone. Each repository that owes something gets one issue of its own, updated in place and
+// closed when nothing is owed. It only reports: it fails no build.
 import { Buffer } from "node:buffer";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -144,7 +144,7 @@ export async function usesOuroUi(gh, item) {
 
 /** One repository, read only: whether it uses Ouro UI, and if so what its default branch owes and its open issue. */
 export async function readRepo(gh, item) {
-  const base = { id: item.id ?? null, repo: item.full_name, private: Boolean(item.private) };
+  const base = { id: item.id ?? null, repo: item.full_name };
   if (!(await usesOuroUi(gh, item))) return { ...base, state: "unused", owed: [], issue: { state: "none" } };
   const files = readTarball(await gh.get(`repos/${item.full_name}/tarball/${encodeURIComponent(item.default_branch)}`, { raw: true }));
   return { ...base, state: "read", owed: owedOf(files), found: await findIssue(gh, item.full_name) };
@@ -159,10 +159,10 @@ const within = (ms, work) => {
 };
 
 /**
- * Every repository of every installation that is not archived and not a fork. First each is read, the ones the last
- * run skipped before the rest; then the issues are written, unless more than {@link MAX_NEW} would be new, in which
- * case none is opened. `log` gets one line a repository that uses Ouro UI: a public one by name with its counts, a
- * private one as "a private repository" with nothing else, and a failure of a private one with its status alone.
+ * Every public repository of every installation that is not archived and not a fork: one GitHub lists with `private`
+ * exactly false, so a repository with no visibility value is left out like a private one, before any request about
+ * it. First each is read, the ones the last run skipped before the rest; then the issues are written, unless more
+ * than {@link MAX_NEW} would be new, in which case none is opened. `log` gets one line a repository that uses Ouro UI.
  */
 export async function sweep({ appId, privateKey, makeGitHub = createGitHub, only = null, dryRun = false, now = () => new Date(), log = console.log, previous = null, limitMs = REPO_LIMIT_MS, issuesIn = null, skip = [] } = {}) {
   const app = () => makeGitHub({ token: appJwt(appId, privateKey, now().getTime()), scheme: "Bearer" });
@@ -171,6 +171,7 @@ export async function sweep({ appId, privateKey, makeGitHub = createGitHub, only
   const repos = [];
   const read = [];
   let left = 0;
+  let unread = 0;
   for (const installation of installations) {
     let gh;
     let list;
@@ -180,10 +181,10 @@ export async function sweep({ appId, privateKey, makeGitHub = createGitHub, only
       list = await gh.all("installation/repositories", "repositories");
     } catch (error) {
       log(`an installation could not be read: ${error.status ?? "error"}`);
-      repos.push({ id: null, repo: null, private: true, state: "failed", owed: [], issue: { state: "none" } });
+      unread += 1;
       continue;
     }
-    const mine = list.filter((item) => !item.archived && !item.fork && !skip.includes(item.full_name) && (!only || only.includes(item.full_name)));
+    const mine = list.filter((item) => item.private === false && !item.archived && !item.fork && !skip.includes(item.full_name) && (!only || only.includes(item.full_name)));
     // The ones the last run skipped come first, so one slow repository cannot be missed run after run.
     mine.sort((a, b) => Number(before.has(b.id)) - Number(before.has(a.id)));
     for (const item of mine) {
@@ -191,7 +192,7 @@ export async function sweep({ appId, privateKey, makeGitHub = createGitHub, only
       try {
         swept = await within(limitMs, readRepo(gh, item));
       } catch (error) {
-        swept = { id: item.id ?? null, repo: item.full_name, private: Boolean(item.private), state: "failed", status: error.status ?? null, owed: [], issue: { state: "none" } };
+        swept = { id: item.id ?? null, repo: item.full_name, state: "failed", status: error.status ?? null, owed: [], issue: { state: "none" } };
       }
       if (swept.state === "unused") {
         left += 1;
@@ -218,54 +219,45 @@ export async function sweep({ appId, privateKey, makeGitHub = createGitHub, only
     repos.push(rest);
     log(lineOf(rest));
   }
-  return { schema: 2, generatedAt: now().toISOString(), installations: installations.length, notUsingOuroUi: left, held: hold ? fresh : 0, repos };
+  return { schema: 3, generatedAt: now().toISOString(), installations: installations.length, installationsUnread: unread, notUsingOuroUi: left, held: hold ? fresh : 0, repos };
 }
 
-/** One log line for a repository, safe for a public log. */
+/** One log line for a repository. */
 export function lineOf(swept) {
-  if (swept.private) return swept.state === "failed" ? `a private repository: could not be read (${swept.status ?? "error"})` : "a private repository: read";
   if (swept.state === "failed") return `${swept.repo}: could not be read (${swept.status ?? "error"})`;
   const count = (rule) => swept.owed.filter((item) => item.rule === rule).length;
   return `${swept.repo}: ${swept.owed.length ? `${count("no-duo-layout")} no iPhone Duo layout, ${count("no-walk")} no walked evidence` : "nothing owed"}; issue ${swept.issue.state}${swept.issue.url ? ` ${swept.issue.url}` : ""}${swept.issue.status ? ` (${swept.issue.status})` : ""}`;
 }
 
-/** What is published: a public repository with what it owes; private ones as counts alone, never named. */
+/** What is published: each repository read, with what it owes, and the ones skipped by GitHub's number for them, which the next run reads first. */
 export function publicView(report) {
-  const shown = report.repos.filter((repo) => !repo.private);
-  const hidden = report.repos.filter((repo) => repo.private);
   return {
-    schema: 2,
+    schema: 3,
     generatedAt: report.generatedAt,
     installations: report.installations,
+    installationsUnread: report.installationsUnread,
     notUsingOuroUi: report.notUsingOuroUi,
     held: report.held,
-    privateHeld: hidden.filter((repo) => repo.issue.state === "held").length,
-    // By GitHub's number for the repository, which names nothing: the next run reads these first.
-    skipped: report.repos.filter((repo) => repo.state === "failed" && repo.id !== null).map((repo) => ({ id: repo.id, runs: repo.runs })),
-    privateRepos: hidden.length,
-    privateReposOwing: hidden.filter((repo) => repo.owed.length).length,
-    privateIssuesDenied: hidden.filter((repo) => repo.issue.state === "denied").length,
-    privateFailed: hidden.filter((repo) => repo.state === "failed").length,
-    repos: shown
-      .map((repo) => ({ repo: repo.repo, state: repo.state, owed: repo.owed, issue: repo.issue }))
-      .sort((a, b) => a.repo.localeCompare(b.repo)),
+    skipped: report.repos.filter((repo) => repo.state === "failed").map((repo) => ({ id: repo.id, runs: repo.runs })),
+    repos: report.repos.map((repo) => ({ repo: repo.repo, state: repo.state, owed: repo.owed, issue: repo.issue })).sort((a, b) => a.repo.localeCompare(b.repo)),
   };
 }
 
 /** The run's summary, as Markdown, from the public view. */
 export function summaryOf(view) {
   const owing = view.repos.filter((repo) => repo.owed.length);
-  const lines = ["### What each repository still owes", "", `${view.repos.length} public and ${view.privateRepos} private repositories use Ouro UI and were read. ${owing.length} public and ${view.privateReposOwing} private owe something. A private repository's list is in its own issue only. ${view.notUsingOuroUi} more do not use Ouro UI and were left alone, as forks and archived repositories are.`, ""];
+  const lines = ["### What each repository still owes", "", `${view.repos.length} public repositories use Ouro UI and were read. ${owing.length} owe something. ${view.notUsingOuroUi} more do not use Ouro UI and were left alone, as forks and archived repositories are. A repository that is not public is not read.`, ""];
   if (view.held) {
     const held = view.repos.filter((repo) => repo.issue.state === "held").map((repo) => repo.repo);
-    lines.push(`**No new issue was opened.** This run would have opened ${view.held}, over the limit of ${MAX_NEW} a run, which is there so a wrong scope cannot spread: ${[...held, ...(view.privateHeld ? [`${view.privateHeld} private`] : [])].join(", ")}. Check the list, then open them a few at a time with \`--only\`.`, "");
+    lines.push(`**No new issue was opened.** This run would have opened ${view.held}, over the limit of ${MAX_NEW} a run, which is there so a wrong scope cannot spread: ${held.join(", ")}. Check the list, then open them a few at a time with \`--only\`.`, "");
   }
   if (owing.length) lines.push("| Repository | No iPhone Duo layout | No walked evidence | Issue |", "|---|---|---|---|", ...owing.map((repo) => `| ${repo.repo} | ${repo.owed.filter((item) => item.rule === "no-duo-layout").length} | ${repo.owed.filter((item) => item.rule === "no-walk").length} | ${repo.issue.url ?? repo.issue.state} |`), "");
   const reported = view.repos.filter((repo) => repo.owed.length && repo.issue.state === "report-only").length;
   if (reported) lines.push(`${reported} of them are reported here only: an issue is kept just in the repositories \`.github/owed-issues.json\` lists.`, "");
-  const deniedCount = view.repos.filter((repo) => repo.issue.state === "denied").length + view.privateIssuesDenied;
+  const deniedCount = view.repos.filter((repo) => repo.issue.state === "denied").length;
   if (deniedCount) lines.push(`The app could not write an issue in ${deniedCount} repositories: it lacks the Issues permission there, or the repository has issues turned off.`, "");
-  const failed = view.repos.filter((repo) => repo.state === "failed").length + view.privateFailed;
+  if (view.installationsUnread) lines.push(`${view.installationsUnread} of the app's installations could not be read, so their repositories are missing here.`, "");
+  const failed = view.repos.filter((repo) => repo.state === "failed").length;
   const again = view.skipped.filter((entry) => entry.runs > 1).length;
   if (failed) lines.push(`${failed} repositories were skipped: they could not be read, or took too long. The next run reads them first.${again ? ` ${again} of them were skipped on the run before too.` : ""}`, "");
   return `${lines.join("\n")}\n`;
