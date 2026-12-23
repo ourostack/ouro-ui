@@ -1,5 +1,5 @@
-export { repositoryIssues, repositoryOf };
-export type { Repository, RepositoryIssue, Walk };
+export { repositoryIssues, repositoryOf, repositorySurfaces };
+export type { Repository, RepositoryIssue, RepositorySurface, Walk };
 
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
@@ -41,6 +41,13 @@ interface RepositoryIssue {
   detail: string;
 }
 
+// A surface the repository shows: the name its findings carry as their element, and the files that show it, by path.
+interface RepositorySurface {
+  surface: Surface;
+  element: string;
+  places: string[];
+}
+
 // A repository as the rules read it: the paths of its tracked files, from its root, and each one's text.
 interface Repository {
   files: string[];
@@ -78,8 +85,11 @@ const buildsForIphone = (file: string, text: string) =>
     ? /\bplatform:\s*\[?[^\n\]]*\biOS\b|\bsupportedDestinations:\s*\[[^\]]*\biOS\b|\bTARGETED_DEVICE_FAMILY:\s*"?1/.test(text)
     : /SDKROOT = iphoneos|IPHONEOS_DEPLOYMENT_TARGET/.test(text) && (!/TARGETED_DEVICE_FAMILY/.test(text) || /TARGETED_DEVICE_FAMILY = "?1/.test(text));
 
-// Where the repository shows each surface: the files that do, by path, the first three by name.
-function surfacesOf({ files, read }: Repository, pages: boolean): Partial<Record<Surface, string>> {
+/**
+ * The surfaces a repository shows, in the order the findings list them, with the files that show one, by path. A
+ * finding's element shortens a long list of files; `places` is the list unshortened, for a report with room for it.
+ */
+function repositorySurfaces({ files, read }: Repository, pages = false): RepositorySurface[] {
   const own = files.filter(isOwn).sort();
   const packages = own.filter((file) => nameOf(file) === "package.json").map((file) => ({ file, manifest: record(json(read(file))) }));
   const depends = (names: string[]) => packages.filter(({ manifest }) => names.some((name) => name in record(manifest["dependencies"]) || name in record(manifest["devDependencies"]))).map(({ file }) => file);
@@ -100,7 +110,10 @@ function surfacesOf({ files, read }: Repository, pages: boolean): Partial<Record
     mcp: [...depends(["@modelcontextprotocol/sdk"]), ...own.filter((file) => CODE.test(file) && file.replace(CODE, "").split("/").some((part) => /^mcp(?:[-_]server)?$/i.test(part)))],
   };
   const named = (places: string[]) => `${places.slice(0, 3).join(", ")}${places.length > 3 ? ` and ${places.length - 3} more` : ""}`;
-  return Object.fromEntries(SURFACES.filter((surface) => found[surface].length).map((surface) => [surface, named([...new Set(found[surface])])]));
+  return SURFACES.filter((surface) => found[surface].length).map((surface) => {
+    const places = [...new Set(found[surface])];
+    return { surface, element: `${NAMES[surface]} (${named(places)})`, places };
+  });
 }
 
 // What a walk lacks, each lack as the words that follow "its walk … in ouro-check.json"; none when it is one.
@@ -153,11 +166,7 @@ function repositoryIssues(repo: Repository, pages = false, config?: string): Rep
       .filter((entry) => typeof entry === "object" && entry !== null)
       .map((entry) => ({ file, entry: record(entry) })),
   );
-  const surfaces = surfacesOf(repo, pages);
-  for (const surface of SURFACES) {
-    const where = surfaces[surface];
-    if (where === undefined) continue;
-    const element = `${NAMES[surface]} (${where})`;
+  for (const { surface, element } of repositorySurfaces(repo, pages)) {
     const mine = walks.filter(({ entry }) => entry["surface"] === surface);
     if (!mine.length) issues.push({ rule: "no-walk", element, detail: `no ouro-check.json records a walk of this ${NAMES[surface]}` });
     for (const { file, entry } of mine) {

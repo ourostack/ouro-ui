@@ -8,7 +8,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } fr
 import { dirname, resolve } from "node:path";
 import { clearTimeout, setTimeout } from "node:timers";
 import { fileURLToPath } from "node:url";
-import { repositoryIssues } from "../../registry/ouro/check/repository-check.ts";
+import { repositoryIssues, repositorySurfaces } from "../../registry/ouro/check/repository-check.ts";
 import { appJwt, createGitHub } from "./github.mjs";
 import { REPOS, findPins, isCandidate } from "./pins.mjs";
 import { readTarball } from "./tar.mjs";
@@ -23,13 +23,31 @@ export const REPO_LIMIT_MS = 90_000;
 const LABELS = { "no-duo-layout": "No iPhone Duo layout", "no-walk": "No walked evidence" };
 const FIXES = {
   "no-duo-layout": `read the fold with \`OuroFoldReader\` (OuroHX), lay the screen out open, half-open and closed, and call ouro-ui-apple's \`duo-tour.yml\` from this repository's workflows. Steps with code: https://ui.ouroboros.bot/apple/start/#iphone-duo`,
-  "no-walk": `look at it from three seats or more, write three candidates for each piece of copy and keep one, walk it for real (pictures of a screen; a transcript of an agent doing a real job for a command-line tool or an MCP server), and record that under \`walks\` in an \`ouro-check.json\`. The entry's shape: ${GUIDE}#walked-evidence`,
+  "no-walk": `go through it as each person or agent who will meet it, such as a first-time user, someone invited, someone using VoiceOver, or an agent calling it. The check asks for at least three of them. Draft at least three versions of its main words and keep the best. Then use it for real and keep the proof: pictures of a screen, or a transcript of an agent doing a real job with a command-line tool or MCP server. Record that under \`walks\` in \`ouro-check.json\`. The entry's shape: ${GUIDE}#walked-evidence`,
 };
 
-/** What a repository owes, from its tracked files (a Map of path to bytes): each finding with its rule's fix. */
+// The folders that hold the files, by name and each once, without a folder inside another one named: a site's own page
+// folders are that site. The root, when it holds one, comes first.
+const folders = (places) => {
+  const all = [...new Set(places.map((file) => file.slice(0, Math.max(0, file.lastIndexOf("/")))))].sort();
+  const top = all.filter((folder) => folder && !all.some((other) => other && folder.startsWith(`${other}/`)));
+  return [...(all.includes("") ? ["the repository's root"] : []), ...top.map((folder) => `\`${folder}\``)].join(", ");
+};
+const paths = (places) => places.map((file) => `\`${file}\``).join(", ");
+// A surface in words a newcomer can act on, naming all of its files or folders: the issue has room the check's line does not.
+const SURFACE = {
+  app: (places) => `The app (${paths(places)})`,
+  site: (places) => `The site in ${folders(places)}`,
+  email: (places) => `The email this repository sends (set up in ${paths(places)})`,
+  cli: (places) => `The command-line tool (${paths(places)})`,
+  mcp: (places) => `The MCP server (${paths(places)})`,
+};
+
+/** What a repository owes, from its tracked files (a Map of path to bytes): each finding with its rule's fix, a surface named by all of its files. */
 export function owedOf(files) {
   const repo = { files: [...files.keys()], read: (file) => files.get(file)?.toString("utf8") ?? "" };
-  return repositoryIssues(repo).map(({ rule, element, detail }) => ({ rule, element, detail }));
+  const names = new Map(repositorySurfaces(repo).map(({ surface, element, places }) => [element, SURFACE[surface](places)]));
+  return repositoryIssues(repo).map(({ rule, element, detail }) => ({ rule, element: rule === "no-walk" ? names.get(element) : element, detail }));
 }
 
 /** The issue's text: one line a finding, the fix once a rule. It names no commit, so it changes only when the list does. */
