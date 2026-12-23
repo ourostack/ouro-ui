@@ -324,7 +324,7 @@
 }
 
 .ouro-full-view-head, .ouro-composer {
-  background-color: color-mix(in oklab, var(--background) 72%, transparent);
+  background-color: color-mix(in oklab, var(--ouro-ground, var(--background)) 72%, transparent);
   -webkit-backdrop-filter: blur(20px) saturate(1.6);
   backdrop-filter: blur(20px) saturate(1.6);
 }
@@ -418,7 +418,7 @@
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   .ouro-full-view-head, .ouro-composer {
     border-color: var(--border);
-    background-color: var(--background);
+    background-color: var(--ouro-ground, var(--background));
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
@@ -686,6 +686,7 @@
 }
 
 .ouro-grouped {
+  --ouro-ground: var(--ouro-grouped);
   background-color: var(--ouro-grouped);
 }
 
