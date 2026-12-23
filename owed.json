@@ -1,6 +1,6 @@
 {
   "schema": 3,
-  "generatedAt": "2026-12-23T15:56:27.105Z",
+  "generatedAt": "2026-12-23T16:01:14.788Z",
   "installations": 3,
   "installationsUnread": 0,
   "notUsingOuroUi": 43,
@@ -18,6 +18,10 @@
     "ourostack/poopalz": {
       "number": 128,
       "list": "5d2b1d17611cc3ef"
+    },
+    "spoonjoy/spoonjoy-v2": {
+      "number": 1268,
+      "list": "838093b59efdbcf4"
     }
   },
   "skipped": [],
@@ -60,7 +64,9 @@
         }
       ],
       "issue": {
-        "state": "would-update",
+        "state": "denied",
+        "status": 403,
+        "action": "update",
         "number": 1272,
         "url": "https://github.com/ourostack/anyhoo/issues/1272"
       }
@@ -347,7 +353,9 @@
         }
       ],
       "issue": {
-        "state": "would-update",
+        "state": "denied",
+        "status": 403,
+        "action": "update",
         "number": 128,
         "url": "https://github.com/ourostack/poopalz/issues/128"
       }
@@ -395,7 +403,9 @@
         }
       ],
       "issue": {
-        "state": "would-update",
+        "state": "denied",
+        "status": 403,
+        "action": "update",
         "number": 566,
         "url": "https://github.com/spoonjoy/spoonjoy-apple/issues/566"
       }
@@ -421,7 +431,9 @@
         }
       ],
       "issue": {
-        "state": "would-open"
+        "state": "opened",
+        "number": 1268,
+        "url": "https://github.com/spoonjoy/spoonjoy-v2/issues/1268"
       }
     }
   ]
