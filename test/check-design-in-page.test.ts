@@ -1021,7 +1021,42 @@ describe("findDesignIssues: cut-off-edge", () => {
   });
 });
 
+describe("findDesignIssues: a bar pinned to the window", () => {
+  const page = (position: string, tall: string) => `
+    <div id="bar" style="position:${position};top:0;left:0;width:300px;height:60px;background:#3a7"></div>
+    <section style="position:absolute;top:64px;left:0;width:300px"><h2 style="margin:0;font-size:24px;line-height:30px">Passing by</h2><div style="height:${tall}"></div></section>`;
+
+  it("passes a heading that scrolls past it, and still finds one under a box that scrolls with it or a page that doesn't scroll", () => {
+    render(page("fixed", "3000px"));
+    expect(of("cramped-heading")).toEqual([]);
+    host.innerHTML = page("absolute", "3000px");
+    expect(of("cramped-heading").map((issue) => issue.detail)).toEqual(["4px below div#bar; a 24px heading needs 8px"]);
+    host.innerHTML = page("fixed", "10px");
+    expect(of("cramped-heading")).toHaveLength(1);
+  });
+
+  it("passes one a stuck header meets once the page has scrolled", () => {
+    render(`<div style="position:sticky;top:0;height:60px;width:300px;background:#3a7"></div><h2 style="margin:104px 0 0;font-size:24px;line-height:30px">Passing by</h2><div style="height:3000px"></div>`);
+    try {
+      scrollTo(0, host.getBoundingClientRect().top + scrollY + 100);
+      expect(scrollY).toBeGreaterThan(0);
+      expect(of("cramped-heading")).toEqual([]);
+    } finally {
+      scrollTo(0, 0);
+    }
+  });
+});
+
 describe("findDesignIssues: pane-edge", () => {
+  it("passes panes a picture covers, beside a picture or a colour, and still finds the same panes without one", () => {
+    const picture = (fill: string) => `<img alt="" src="data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400"><rect width="400" height="400" fill="${fill}"/></svg>`)}" style="display:block;width:100%;height:100%;object-fit:cover">`;
+    const panes = (one: string, two: string) => `<div style="display:grid;grid-template-columns:180px 180px;height:200px"><section style="background:#eee">${one}</section><section style="background:#eee">${two}</section></div>`;
+    render(`${panes(picture("red"), picture("blue"))}${panes(picture("red"), "Words")}`);
+    expect(of("pane-edge")).toEqual([]);
+    host.innerHTML = panes("Words", "Words");
+    expect(of("pane-edge")).toHaveLength(1);
+  });
+
   it("finds adjoining large panes split by a line or by no surface step", () => {
     render(`
       <div style="display:flex;width:360px;height:200px;background:#eee">

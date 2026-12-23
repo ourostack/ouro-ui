@@ -74,6 +74,28 @@ describe("findWrapIssues: lone-word", () => {
   });
 });
 
+describe("findWrapIssues: lone-word in a row of boxes", () => {
+  const row = (words: string, badge = "", style = "") =>
+    `<ul><li id="row"><div>Title</div><div style="${mono(16, "15ch")};${style}">${words}</div>${badge}</li></ul>`;
+  const badge = `<span style="display:inline-block;padding:4px 8px">Cooking</span>`;
+
+  it("judges each box of text by itself, so a badge under a description ends nothing, and a real lone word above it is found", () => {
+    render(row("aaaa bbbb cccc dddd eeee", badge));
+    expect(of("lone-word")).toEqual([]);
+    host.innerHTML = row("aaaa bbbb cccc dddd", badge);
+    expect(of("lone-word").map(({ element, detail }) => [element, detail])).toEqual([
+      ['li#row "Titleaaaa bbbb cccc ddddCooking"', 'ends on "dddd" alone: aaaa bbbb cccc / dddd'],
+    ]);
+  });
+
+  it("passes a box in the row that a line clamp cuts short, one that wraps its items as boxes, and a last line shared with a chip", () => {
+    render(`${row("aaaa bbbb cccc dddd", "", "display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;overflow:hidden")}
+      ${row("aaaa bbbb cccc dddd<i>e</i><i>f</i>", "", "display:flex;flex-wrap:wrap")}
+      <p style="${mono(16, "15ch")}">aaaa bbbb cccc dddd <span style="display:inline-block">chip</span></p>`);
+    expect(of("lone-word")).toEqual([]);
+  });
+});
+
 describe("findWrapIssues: tall-heading", () => {
   it("finds an h1 at display size that runs five lines or more, and passes four lines, a small one and an h2", () => {
     const words = (n: number) => Array.from({ length: n }, (_, i) => String.fromCharCode(97 + i).repeat(4)).join(" ");
