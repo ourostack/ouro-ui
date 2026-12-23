@@ -81,35 +81,57 @@ describe("the calendar page", () => {
     }
   });
 
-  it("keeps the Add a title message above the footer when the footer grows after the first scroll", async () => {
+  it("keeps the Add a title message above the footer when the footer grows after the first scroll", async ({ signal, annotate, onTestFinished }) => {
+    let last = "started";
+    const edges = { before: "not measured", after: "not measured" };
+    onTestFinished(() => page.viewport(1100, 900));
     await page.viewport(550, 450);
     document.documentElement.style.fontSize = "32px";
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const grow = document.createElement("style");
     grow.setAttribute("data-test-harness", "");
-    try {
-      await renderPage("/docs/calendar-demo/");
-      await chooseEmptyWeek();
-      await page.getByRole("button", { name: "New event" }).click();
-      const dialog = page.getByRole("dialog", { name: "New event" });
-      await dialog.getByRole("button", { name: "Create" }).click();
-      await expect.element(dialog.getByText("Add a title")).toBeInTheDocument();
-      const clear = () => {
-        const message = [...document.querySelectorAll("[role=dialog] *")].find((el) => el.children.length === 0 && el.textContent === "Add a title");
-        const footer = document.querySelector("[data-ouro-footer]");
-        return !!message && !!footer && message.getBoundingClientRect().bottom <= footer.getBoundingClientRect().top;
-      };
-      await expect.poll(clear).toBe(true);
-      // The footer settles to a taller height after the scrolls that ran when the message appeared.
-      for (let frame = 0; frame < 6; frame += 1) await new Promise((resolve) => requestAnimationFrame(resolve));
-      grow.textContent = "[data-ouro-footer] { padding-block-start: 1.5rem !important; }";
-      document.head.append(grow);
-      await expect.poll(clear).toBe(true);
-    } finally {
+    const cleanup = () => {
       grow.remove();
       warn.mockRestore();
       document.documentElement.style.fontSize = "";
-      await page.viewport(1100, 900);
+    };
+    // A timeout can run afterEach before this test's finally, and Vitest only accepts annotations during the test.
+    const timedOut = () => {
+      cleanup();
+      void annotate(`Last completed: ${last}. Message bottom / footer top (px) before growth: ${edges.before}; after growth: ${edges.after}.`);
+    };
+    signal.addEventListener("abort", timedOut, { once: true });
+    try {
+      await renderPage("/docs/calendar-demo/");
+      last = "page rendered";
+      await chooseEmptyWeek();
+      last = "empty week chosen";
+      await page.getByRole("button", { name: "New event" }).click();
+      last = "New event clicked";
+      const dialog = page.getByRole("dialog", { name: "New event" });
+      await dialog.getByRole("button", { name: "Create" }).click();
+      last = "Create clicked";
+      await expect.element(dialog.getByText("Add a title")).toBeInTheDocument();
+      last = "validation message found";
+      const clear = () => {
+        const message = [...document.querySelectorAll("[role=dialog] *")].find((el) => el.children.length === 0 && el.textContent === "Add a title");
+        const bottom = message?.getBoundingClientRect().bottom;
+        const top = document.querySelector("[data-ouro-footer]")?.getBoundingClientRect().top;
+        edges[grow.isConnected ? "after" : "before"] = `${bottom ?? "missing"} / ${top ?? "missing"}`;
+        return bottom !== undefined && top !== undefined && bottom <= top;
+      };
+      await expect.poll(clear).toBe(true);
+      last = "first scroll clear";
+      // The footer settles to a taller height after the scrolls that ran when the message appeared.
+      for (let frame = 0; frame < 6; frame += 1) await new Promise((resolve) => requestAnimationFrame(resolve));
+      signal.throwIfAborted();
+      grow.textContent = "[data-ouro-footer] { padding-block-start: 1.5rem !important; }";
+      document.head.append(grow);
+      last = "footer growth requested";
+      await expect.poll(clear).toBe(true);
+    } finally {
+      signal.removeEventListener("abort", timedOut);
+      if (!signal.aborted) cleanup();
     }
   });
 
