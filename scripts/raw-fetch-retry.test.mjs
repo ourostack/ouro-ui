@@ -412,23 +412,35 @@ test("only a 422 on a GitHub branch lookup is answered by the tag lookup; other 
   assert.equal(branch.calls.length, 1);
 });
 
-test("shadcn_add reruns an add whose npm install hit a registry flake, once logged, and leaves any other failure red", () => {
+test("shadcn init and add are rerun when their npm install hit a registry flake, once logged, and any other failure stays red", () => {
   const script = readFileSync(new URL("./install-test.sh", import.meta.url), "utf8");
-  const fn = script.match(/^shadcn_add\(\) \{\n[\s\S]*?^\}$/m)[0];
-  const run = (failure) => {
-    const dir = scratchDir("shadcn-add-");
-    const fake = `${dir}/fake.sh`;
-    writeFileSync(fake, `#!/bin/bash\nn=$(cat "${dir}/n" 2>/dev/null || echo 0); echo $((n + 1)) > "${dir}/n"\nif [ "$n" = 0 ]; then echo "Command failed with exit code 1: npm install -D x"; echo "${failure}"; exit 1; fi\necho added\n`, { mode: 0o755 });
-    const result = spawnSync("bash", ["-c", `set -euo pipefail; sleep() { :; }; shadcn=("${fake}"); ${fn}\nshadcn_add a b`], { encoding: "utf8" });
-    return { ...result, attempts: Number(readFileSync(`${dir}/n`, "utf8")) };
+  const fns = script.slice(script.indexOf("retrying_npm() {"), script.indexOf("# The README's init uses --preset nova."));
+  // The stand-in CLI fails its first run; its init writes components.json first, and stops at one already there, as shadcn's does.
+  const run = (call, code, failure) => {
+    const dir = scratchDir("shadcn-retry-");
+    const cli = `#!/bin/bash\necho "$*" >> calls\nif [[ "$*" == *" init "* ]]; then [ ! -e components.json ] || { echo "overwrite?"; exit 9; }; echo {} > components.json; fi\n[ "$(wc -l < calls)" -gt 1 ] || { echo "Command failed with exit code ${code}: npm install -D x"; echo "${failure}"; exit 1; }\n`;
+    writeFileSync(`${dir}/npx`, cli, { mode: 0o755 });
+    const setup = "set -euo pipefail; sleep() { :; }; shadcn=(npx --yes shadcn@1.2.3); preset=nova";
+    const result = spawnSync("bash", ["-c", `${setup}; ${fns}\n${call}`], { cwd: dir, encoding: "utf8", env: sandboxEnv({}, [dir]) });
+    return { status: result.status, stdout: result.stdout, calls: readFileSync(`${dir}/calls`, "utf8").trim().split("\n") };
   };
-  const flaky = run("npm error Found: storybook@undefined");
-  assert.equal(flaky.status, 0);
-  assert.equal(flaky.attempts, 2);
-  assert.match(flaky.stdout, /::warning::npm could not read the registry/);
-  const real = run("npm error code E404 no such version");
-  assert.notEqual(real.status, 0);
-  assert.equal(real.attempts, 1);
+  const init = "init --base base --preset nova --yes --no-monorepo";
+  for (const [call, command] of [
+    ["shadcn_add a b", "--yes shadcn@1.2.3 add --yes a b"],
+    ["shadcn_init", `--yes shadcn@1.2.3 ${init}`],
+    ["shadcn_init shadcn@1.0.0", `--yes shadcn@1.0.0 ${init}`],
+  ]) {
+    for (const [code, failure] of [[152, "npm error code ECONNRESET"], [1, "npm error Found: storybook@undefined"]]) {
+      const flaky = run(call, code, failure);
+      assert.equal(flaky.status, 0, flaky.stdout);
+      assert.deepEqual(flaky.calls, [command, command]);
+      assert.equal(flaky.stdout.match(/::warning::npm could not read the registry/g).length, 1);
+    }
+    const real = run(call, 1, "npm error code E404 no such version");
+    assert.notEqual(real.status, 0);
+    assert.deepEqual(real.calls, [command]);
+  }
+  assert.equal(script.match(/ init --base base/g).length, 1, "every init goes through shadcn_init");
 });
 
 test("a pinned fetch reads this repository at the commit under test only, and lets every other request through", async () => {
