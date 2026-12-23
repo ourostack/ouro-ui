@@ -418,16 +418,38 @@ describe("Feel motion's custom-property attribution", () => {
 
   test("keeps a slow hover response and a slow key response visible while custom properties animate on the same element and across the page, in Chromium and WebKit", async (t) => {
     await inEngines(t, async (page, log, engine) => {
+      await page.clock.install({ time: new Date("2026-01-01T00:00:00Z") });
+      await page.clock.pauseAt(new Date("2026-01-01T00:01:00Z"));
       // Thirty more custom-property animations start with each response, so the probe follows them all as it judges it.
       await page.evaluate(() => {
         const loads = [...document.querySelectorAll(".load")];
-        const toggle = () => loads.forEach((load) => load.classList.toggle("on"));
+        const toggle = () => {
+          loads.forEach((load) => load.classList.toggle("on"));
+          // The clock drives the sampler, but CSS uses the document timeline. Hold the real transitions
+          // at their start and advance them one clock frame at a time, even when the runner stalls.
+          const transitions = new Set(document.getAnimations());
+          for (const transition of transitions) {
+            transition.pause();
+            transition.currentTime = 0;
+          }
+          const start = performance.now();
+          const advance = () => {
+            const elapsed = performance.now() - start;
+            for (const transition of transitions) {
+              if (elapsed < transition.effect.getComputedTiming().endTime) transition.currentTime = elapsed;
+              else {
+                transition.finish();
+                transitions.delete(transition);
+              }
+            }
+            if (transitions.size) requestAnimationFrame(advance);
+          };
+          requestAnimationFrame(advance);
+        };
         document.getElementById("slowhover").addEventListener("pointerenter", toggle);
         document.getElementById("keyto").addEventListener("focus", toggle);
       });
-      const settle = () => page.evaluate(async () => {
-        for (let i = 0; i < 50; i++) await new Promise((done) => requestAnimationFrame(done));
-      });
+      const settle = () => page.clock.runFor(50 * 16);
       const box = await page.locator("#slowhover").boundingBox();
       await page.mouse.move(1, 1);
       await settle();
@@ -438,6 +460,8 @@ describe("Feel motion's custom-property attribution", () => {
       log("hover", hover);
       await page.mouse.move(1, 1);
       await page.focus("#keyfrom");
+      // The pointer leaving starts the reverse transitions outside the watch.
+      await page.evaluate(() => document.getAnimations().forEach((animation) => animation.finish()));
       await settle();
       await page.evaluate(() => ouroFeel.watchMotion({ case: "slow-key" }));
       await page.keyboard.press("Tab");
@@ -445,9 +469,11 @@ describe("Feel motion's custom-property attribution", () => {
       const key = await page.evaluate(() => ouroFeel.stopMotion(true));
       log("key", key);
       assert.ok(hover.customPropertySampling.watches >= 31, `${engine}: ${JSON.stringify(hover.customPropertySampling)}`);
+      assert.equal(hover.unmeasured.motionProperties, undefined, engine);
       assert.ok(hover.customProperties.some(({ element, verdict }) => element === "div#slowhover" && verdict === "allowed"), `${engine}: ${JSON.stringify(hover.customProperties)}`);
       assert.match(detail(hover, "motionFrequent", "div#slowhover"), /duration 400ms/, engine);
       assert.ok(key.customPropertySampling.watches >= 31, `${engine}: ${JSON.stringify(key.customPropertySampling)}`);
+      assert.equal(key.unmeasured.motionProperties, undefined, engine);
       assert.ok(key.customProperties.some(({ element }) => element === "button#keyto"), `${engine}: ${JSON.stringify(key.customProperties)}`);
       assert.match(detail(key, "motionKeyboard", "button#keyto"), /motion lasting 400ms \(animating translate\) on the element focus moved to/, engine);
     });
