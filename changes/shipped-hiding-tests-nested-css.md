@@ -1,0 +1,1 @@
+- Fix: Item's and Card's shipped tests no longer take another component's nested rule for their own in an app on Tailwind 4.1, where they failed though the page was right ([test](registry/ouro/lib/ouro/testing/page-css.test.ts "verify:testExists(registry/ouro/lib/ouro/testing/page-css.test.ts::hidingConditions > leaves out %s)")).
