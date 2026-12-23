@@ -1495,7 +1495,7 @@ export function Composer(props: ComposerProps): JSX.Element {
       const warm = richEditorModule();
       // Stryker disable next-line ConditionalExpression: fast path avoids one resolved-Promise microtask when the module is already cached.
       if (warm) return setRich({ Editor: warm.RichEditor });
-      void loadRich().then(({ RichEditor: Editor }) => {
+      void loadRich(({ RichEditor: Editor }) => {
         // Stryker disable next-line ConditionalExpression: only a load that outlives an unmount skips this, and the dynamic import settles before a test can unmount in between.
         if (live) setRich({ Editor });
       });

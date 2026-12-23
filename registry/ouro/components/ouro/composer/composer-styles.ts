@@ -1,4 +1,5 @@
 import type { ComposerFormat } from "@/registry/ouro/components/ouro/composer/composer";
+import { lazyImport } from "@/registry/ouro/lib/ouro/lazy-import";
 
 export { bindRichControl, clearComposerDrafts, drawPicture, forgetRichEditor, loadRich, pictureMarkdown, preloadRichEditor, readPictureSource, writePictureSource, richEditorModule, composerDrafts, composerShortcuts, formatEdit, isApple, markFormats, pressed, richShortcuts };
 export type { RichControl, ComposerEdit, PictureSize, RichModule };
@@ -8,14 +9,12 @@ export type { RichControl, ComposerEdit, PictureSize, RichModule };
 
 type RichModule = typeof import("@/registry/ouro/components/ouro/composer/composer-parts");
 
-let richLoading: Promise<RichModule> | undefined;
 // The module itself, once the import has settled, so a later mount in the same page draws it straight away instead of a plain box that swaps a tick later.
 let richModule: RichModule | undefined;
 
+const richLoader = () => lazyImport(() => import("@/registry/ouro/components/ouro/composer/composer-parts"), (loaded) => (richModule = loaded));
 /** Loads the rich editor once, by a dynamic import, so Lexical stays out of a plain page's build. */
-function loadRich(): Promise<RichModule> {
-  return (richLoading ??= import("@/registry/ouro/components/ouro/composer/composer-parts").then((loaded) => (richModule = loaded)));
-}
+let loadRich = richLoader();
 
 /** The rich editor's module once it has loaded, or `undefined` until then. */
 function richEditorModule(): RichModule | undefined {
@@ -24,7 +23,7 @@ function richEditorModule(): RichModule | undefined {
 
 /**
  * Loads the rich editor ahead of time, so the first `<Composer format="rich">` has the editor bound to its box from its first render, drawing formatting rather than Markdown marks, and takes focus once.
- * Call it once at launch in an app that will show a rich Composer; calling it again loads nothing more. The page's own import of `composer-parts` does not fill this cache.
+ * Call it at launch in an app that will show a rich Composer. Calls share the load. If navigation interrupts the fetch, the next request tries again. The page's own import of `composer-parts` does not fill this cache.
  *
  * @example
  * ```ts
@@ -43,7 +42,7 @@ async function preloadRichEditor(): Promise<void> {
  * @internal
  */
 function forgetRichEditor(): void {
-  richLoading = undefined;
+  loadRich = richLoader();
   richModule = undefined;
 }
 

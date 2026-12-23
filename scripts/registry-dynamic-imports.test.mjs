@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { treeFiles } from "./tree.mjs";
+import * as ts from "./ts71.mts";
 import { URL, fileURLToPath } from "node:url";
 
 // A bundler (Vite's Rollup) warns "X is dynamically imported by A but also statically imported by
@@ -51,4 +52,51 @@ test("the check sees a module imported both ways, and leaves type-only imports a
   assert.deepEqual(lazyAndStatic(Object.keys(sources), (file) => sources[file]), [
     { target: "registry/x", lazyIn: ["registry/a.tsx"], staticIn: ["registry/b.tsx"] },
   ]);
+});
+
+function unhandledImports(file, text) {
+  if (!text.includes("void") || !text.includes("import")) return [];
+  const source = ts.createSourceFile(file, text);
+  const found = [];
+  const visit = (node) => {
+    if (ts.isVoidExpression(node)) {
+      let expression = node.expression;
+      let handler;
+      while (ts.isParenthesizedExpression(expression) || ts.isCallExpression(expression)) {
+        if (ts.isParenthesizedExpression(expression)) {
+          expression = expression.expression;
+          continue;
+        }
+        const callee = expression.expression;
+        if (callee.kind === ts.SyntaxKind.ImportKeyword && (!handler || ["null", "undefined"].includes(handler.getText(source)))) {
+          found.push(source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1);
+        }
+        if (!ts.isPropertyAccessExpression(callee)) break;
+        handler = callee.name.text === "then" ? expression.arguments[1] : callee.name.text === "catch" ? expression.arguments[0] : undefined;
+        expression = callee.expression;
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return found;
+}
+
+test("a discarded import handles rejection on the import itself, not on the code it runs", () => {
+  const source = [
+    'void import("./a");',
+    'void (import("./b").then(use));',
+    'void import("./c").then(use).catch(ignore);',
+    'void import("./d").then(use, onFailure);',
+    'void import("./e").catch(onFailure);',
+    'void somethingElse(); // void import("./f");',
+    'void (import("./g")).then(use, undefined);',
+  ].join("\n");
+  assert.deepEqual(unhandledImports("example.ts", source), [1, 2, 3, 7]);
+});
+
+test("shipped code handles the rejection of each directly discarded import", () => {
+  const failures = shipped("registry").flatMap((file) =>
+    unhandledImports(file, readFileSync(join(root, file), "utf8")).map((line) => `${file}:${line}`));
+  assert.deepEqual(failures, [], "Use lazyImport or handle the rejection in import(...).then(use, onFailure).");
 });

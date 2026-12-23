@@ -28,6 +28,7 @@ import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name
 import { announce } from "@/registry/ouro/lib/ouro/announce";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { dateFormatter } from "@/registry/ouro/lib/ouro/intl-cache";
+import { lazyImport } from "@/registry/ouro/lib/ouro/lazy-import";
 import { RouterLink } from "@/registry/ouro/lib/ouro/router-link";
 import { RowLayerContext } from "@/registry/ouro/lib/ouro/row-hover";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
@@ -630,8 +631,7 @@ const postHairline =
 
 // The action bar's code, loaded once, the first time a message with actions or a menu mounts: a
 // page whose messages have no bar never loads it, nor the Tooltip and Menu it uses.
-let barModule: Promise<typeof MessageActionBar> | undefined;
-const loadBar = () => (barModule ??= import("@/registry/ouro/components/ouro/message/message-parts").then((module) => module.MessageActionBar));
+const loadBar = lazyImport(() => import("@/registry/ouro/components/ouro/message/message-parts"), (module) => module.MessageActionBar);
 
 // The ring a message shows when it has keyboard focus, as one in a MessageList takes: the focus
 // outline Ouro's controls have, with rounded corners, since the message's own box is bare.
@@ -942,7 +942,7 @@ export function Message(props: MessageProps): JSX.Element {
   const [Bar, setBar] = useState<typeof MessageActionBar | undefined>(undefined);
   useEffect(() => {
     // Stryker disable next-line ConditionalExpression,LogicalOperator: `Bar` only reaches the render when `!layered` (the ternary a few lines down shows it only there), so loading it when `layered` instead (as `||` would, and as a forced-true condition does) can never be seen in what the message draws; the bar's code for a message without one renders nothing either way; site/e2e/catalog.spec.ts holds a page without bars to never loading it.
-    if (hasBar && !layered) void loadBar().then((Loaded) => setBar(() => Loaded));
+    if (hasBar && !layered) void loadBar((Loaded) => setBar(() => Loaded));
   }, [hasBar, layered]);
   // The box the bar sits in: the bubble's own, or a post's body. In a MessageList, the list puts its one bar there.
   const slot = useRef<HTMLDivElement | null>(null);

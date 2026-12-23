@@ -32,6 +32,7 @@ import { UnreadDot } from "@/registry/ouro/components/ouro/unread-dot/unread-dot
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { announce } from "@/registry/ouro/lib/ouro/announce";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
+import { lazyImport } from "@/registry/ouro/lib/ouro/lazy-import";
 import { spring, type SpringHandle } from "@/registry/ouro/lib/ouro/spring";
 import { useDrag } from "@/registry/ouro/lib/ouro/use-drag";
 import { useReducedMotion } from "@/registry/ouro/lib/ouro/use-reduced-motion";
@@ -40,9 +41,8 @@ import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 type MenuModule = typeof import("@/registry/ouro/components/ouro/menu/menu-lazy");
 
 // Menu's code, loaded once, as the first row with a menu renders, so a press opens the menu at once.
-let menuModule: Promise<MenuModule> | undefined;
 let menuLoaded: MenuModule | undefined;
-const loadMenu = () => (menuModule ??= import("@/registry/ouro/components/ouro/menu/menu-lazy").then((module) => (menuLoaded = module)));
+const loadMenu = lazyImport(() => import("@/registry/ouro/components/ouro/menu/menu-lazy"), (module) => (menuLoaded = module));
 
 // How long a finger rests on a row, in ms, before its menu opens, as a long press does on a phone.
 const LONG_PRESS = 500;
@@ -1453,7 +1453,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
     const open = (M: MenuModule) => setMenu({ M, key, name: target.name, entries: target.entries, anchor, open: true });
     // Loaded already (the first row with a menu loads it), it opens within the event, before the next frame.
     if (menuLoaded) flushSync(() => open(menuLoaded!));
-    else void loadMenu().then(open);
+    else void loadMenu(open);
   };
   // Where focus went outside the open menu: a chosen item that moved it to a field. Menu puts it back there as it closes.
   // Base UI's focus guards beside the menu are the menu's own, as Menu counts them: focus that meets one has not moved away,
