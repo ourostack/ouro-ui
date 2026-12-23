@@ -200,18 +200,20 @@ describe("useFindHighlights", () => {
     expect(reserveJumpRoom).not.toHaveBeenCalled();
   });
 
-  it("reserves the jump pill's room for a match already in view only where the list goes on more than two pixels below", async () => {
+  it("reserves the jump pill's room for a match already in view only where the list goes on more than two pixels below, before the find settles", async () => {
     const scrollTo = vi.spyOn(HTMLElement.prototype, "scrollTo").mockImplementation(() => undefined);
     vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(300);
     vi.spyOn(Element.prototype, "scrollTop", "get").mockReturnValue(100);
     const height = vi.spyOn(Element.prototype, "scrollHeight", "get");
-    const reserveJumpRoom = vi.fn();
+    const calls: string[] = [];
+    const props = { query: "last", current: 0, roomy: true, reserveJumpRoom: (room: boolean) => calls.push(`room ${room}`), onSettled: () => calls.push("settled") };
     height.mockReturnValue(402);
-    await mount({ query: "last", current: 0, roomy: true, reserveJumpRoom });
-    expect(reserveJumpRoom).not.toHaveBeenCalled();
+    await mount(props);
+    expect(calls).toEqual(["settled"]);
+    calls.length = 0;
     height.mockReturnValue(403);
-    await mount({ query: "last", current: 0, roomy: true, reserveJumpRoom });
-    expect(reserveJumpRoom).toHaveBeenCalledExactlyOnceWith(true);
+    await mount(props);
+    expect(calls).toEqual(["room true", "settled"]);
     expect(scrollTo).not.toHaveBeenCalled();
   });
 
