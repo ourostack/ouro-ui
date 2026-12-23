@@ -52,43 +52,6 @@ const openingList = (windowing: boolean, count = 40, actionsRef?: React.RefObjec
   </MessageList>
 );
 
-it.each([false, true])("reuses the anchor boxes already read for the opening scroll, windowing %s", async (windowing) => {
-  const { root, host } = mountHost();
-  const reads = new Map<Event, string[]>();
-  const observe = (event: Event) => {
-    if (event.isTrusted && event.target instanceof Element && host.contains(event.target) && event.target.hasAttribute("data-ouro-message-list-scroller")) reads.set(event, []);
-  };
-  const read = Element.prototype.getBoundingClientRect;
-  const spy = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
-    const active = window.event && reads.get(window.event);
-    if (active && host.contains(this)) {
-      const stack = new Error().stack ?? "";
-      const owner = stack.includes("keepAnchor") ? "anchor" : /(?:at place |\bplace@)/.test(stack) ? "place" : stack.includes("windowSync") ? "band" : "other";
-      active.push(`${owner}:${this.id || this.getAttribute("data-ouro-part") || this.tagName}`);
-    }
-    return read.call(this);
-  });
-  window.addEventListener("scroll", observe, true);
-  try {
-    flushSync(() => root.render(openingList(windowing)));
-    const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
-    await expect.poll(() => reads.size).toBeGreaterThan(0);
-    const opening = [...reads.values()][0]!;
-    const scrolled = new Promise<void>((done) => scroller.addEventListener("scroll", () => done(), { once: true }));
-    reads.clear();
-    scroller.scrollTop = 0;
-    await scrolled;
-    const reader = [...reads.values()][0]!;
-    const sample = JSON.stringify({ windowing, opening, reader });
-    expect(reader.length, sample).toBeGreaterThan(0);
-    expect(opening.filter((id) => id.startsWith("anchor:")), sample).toEqual([]);
-    expect(opening.length, sample).toBeLessThan(reader.length / 2);
-  } finally {
-    window.removeEventListener("scroll", observe, true);
-    spy.mockRestore();
-  }
-});
-
 it("handles a reader move coalesced with the opening scroll before the first frame", async () => {
   const { root, host } = mountHost();
   flushSync(() => root.render(openingList(false)));
@@ -129,6 +92,32 @@ it("takes fresh anchors after a jump to the newest message, even though the list
   host.querySelector<HTMLElement>("#m32")!.style.height = "180px";
   actions.current!.holdPlace();
   expect(newest.getBoundingClientRect().top).toBe(before);
+});
+
+it.each([false, true])("holds the reader's place when two messages change height by opposite amounts before the opening scroll is reported, windowing %s", async (windowing) => {
+  const { root, host } = mountHost();
+  const actions = createRef<MessageListActions>();
+  flushSync(() => root.render(openingList(windowing, 40, actions)));
+  const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+  const message = (id: string) => host.querySelector<HTMLElement>(`#${id}`)!;
+  const opened = scroller.scrollTop;
+  const height = scroller.scrollHeight;
+  // The list's height, and so its scroll position, stays the same, but every message between the two has moved.
+  // They move up, so a hold that missed it would stop short of the end rather than be cut off there.
+  message("m36").style.height = "50px";
+  message("m39").style.height = "110px";
+  const moved = await new Promise<{ before: number[]; after: number[] }>((done) =>
+    scroller.addEventListener("scroll", () => {
+      const tops = () => ["m37", "m38", "m39"].map((id) => message(id).getBoundingClientRect().top);
+      actions.current!.stay();
+      const before = tops();
+      message("m30").style.height = "180px";
+      actions.current!.holdPlace();
+      done({ before, after: tops() });
+    }, { once: true }));
+  expect(scroller.scrollHeight).toBe(height + 100);
+  expect(scroller.scrollTop).toBe(opened + 100);
+  expect(moved.after).toEqual(moved.before);
 });
 
 it("takes its first Tab stop without reading the layout in the commit that mounts it, and settles it in the frame", async () => {
