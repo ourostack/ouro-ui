@@ -26,9 +26,13 @@ const FIXES = {
   "no-walk": `go through it as each person or agent who will meet it, such as a first-time user, someone invited, someone using VoiceOver, or an agent calling it. The check asks for at least three of them. Draft at least three versions of its main words and keep the best. Then use it for real and keep the proof: pictures of a screen, or a transcript of an agent doing a real job with a command-line tool or MCP server. Record that under \`walks\` in \`ouro-check.json\`. The entry's shape: ${GUIDE}#walked-evidence`,
 };
 
-const folderOf = (file) => (file.includes("/") ? `\`${file.slice(0, file.lastIndexOf("/"))}\`` : "the repository's root");
-// The folders that hold the files, each once, the root first and the rest by name.
-const folders = (places) => [...new Set(places.map(folderOf))].sort((a, b) => a.startsWith("`") - b.startsWith("`") || a.localeCompare(b)).join(", ");
+// The folders that hold the files, by name and each once, without a folder inside another one named: a site's own page
+// folders are that site. The root, when it holds one, comes first.
+const folders = (places) => {
+  const all = [...new Set(places.map((file) => file.slice(0, Math.max(0, file.lastIndexOf("/")))))].sort();
+  const top = all.filter((folder) => folder && !all.some((other) => other && folder.startsWith(`${other}/`)));
+  return [...(all.includes("") ? ["the repository's root"] : []), ...top.map((folder) => `\`${folder}\``)].join(", ");
+};
 const paths = (places) => places.map((file) => `\`${file}\``).join(", ");
 // A surface in words a newcomer can act on, naming all of its files or folders: the issue has room the check's line does not.
 const SURFACE = {

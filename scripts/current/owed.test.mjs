@@ -109,7 +109,7 @@ test("owed: the issue lists each finding under its rule with the fix once, and n
 
 test("owed: the issue names a surface in plain words with all of its files or folders, and its fix says who to go through it as, how many, and what proof to keep", () => {
   const wrangler = 'send_email = [{ name = "MAIL" }]';
-  const many = { "api/wrangler.toml": wrangler, "sites/com/wrangler.toml": "", "sites/com/index.html": "", "sites/org/index.html": "", "sites/net/index.html": "", "index.html": "", "tool/package.json": '{"bin":"x.js"}', "src/mcp/server.ts": "" };
+  const many = { "api/wrangler.toml": wrangler, "sites/com/wrangler.toml": "", "sites/com/index.html": "", "sites/org/index.html": "", "sites/net/index.html": "", "sites/net/about/index.html": "", "index.html": "", "tool/package.json": '{"bin":"x.js"}', "src/mcp/server.ts": "" };
   const owed = owedOf(files(many));
   assert.deepEqual(owed.map((item) => item.element), [
     "The site in the repository's root, `api`, `sites/com`, `sites/net`, `sites/org`",
