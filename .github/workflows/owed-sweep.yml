@@ -1,5 +1,5 @@
 name: Owed
-# What each repository still owes (scripts/current/owed.mjs): when it is dispatched, the Ouro Current GitHub App reads the default
+# What each repository still owes (scripts/current/owed.mjs): once a day and when it is dispatched, the Ouro Current GitHub App reads the default
 # branch of every public repository it can see that uses Ouro UI and runs Ouro check's repository rules there (no iPhone Duo
 # layout, no walked evidence), so no app sets anything up. A repository that does not use Ouro UI, a fork and an
 # archived one are left alone. A repository that owes something gets one issue of its own, updated in place and closed
@@ -7,12 +7,18 @@ name: Owed
 # reads and says what it would do. It keeps an issue only in the repositories .github/owed-issues.json lists; the
 # others that use Ouro UI are reported in the summary. A run that would open more than three new issues opens none and lists them.
 # A finding fails nothing: what a repository owes is in its issue and the summary. A sweep that does not finish is not a
-# finding: it fails this run, and no list is published from it. A repository it had to skip is counted and read first next time. A repository that is not public is
+# finding: it fails this run, and no list is published from it. The published list is also the sweep's record of the issues it
+# wrote, so a run that cannot fetch it (anything but a 404, which means none is published yet) fails before it reads or writes. A sweep that finishes with work it could not do (an
+# installation or a repository unread, an issue it could not write, an issue held by the limit) publishes its list and
+# then fails this run in the last step, naming each. A repository it had to skip is read first next time. A repository that is not public is
 # never asked about, so nothing of it is in the log, the summary or owed.json on the `adoption-data` branch.
 # The file is owed-sweep.yml, not owed.yml: a copy of owed.yml that GitHub could not read was on main for a few hours,
 # and a branch cut then fails a run of it on every push while that workflow is enabled. So owed.yml stays disabled.
-# It runs only when dispatched, with no schedule, until the first issues it opens have been read.
+# It runs once a day and when dispatched. The daily run is what updates an issue as its list changes and closes it when
+# the list is empty, and it does that only while OWED_WRITE_ISSUES is "true".
 on:
+  schedule:
+    - cron: "23 9 * * *"
   workflow_dispatch:
     inputs:
       dry_run:
@@ -39,24 +45,47 @@ jobs:
         with:
           node-version: 24
       - name: Fetch the last run's list
+        # The published list is the sweep's record of the issues it wrote. Only a 404 means none is published yet;
+        # any other failure, or an empty answer, fails the run here, before the sweep reads or writes anything.
+        id: before
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: |
-          gh api "repos/$REPO/contents/owed.json?ref=adoption-data" -H "Accept: application/vnd.github.raw" > "$RUNNER_TEMP/owed-before.json" 2>/dev/null || rm -f "$RUNNER_TEMP/owed-before.json"
+          set -euo pipefail
+          file="$RUNNER_TEMP/owed-before.json"
+          if gh api "repos/$REPO/contents/owed.json?ref=adoption-data" -H "Accept: application/vnd.github.raw" > "$file" 2> "$RUNNER_TEMP/owed-before.err"; then
+            [ -s "$file" ] || { echo "::error::The last run's list came back empty, so the sweep does not run."; exit 1; }
+            echo "found=yes" >> "$GITHUB_OUTPUT"
+            echo "Fetched the last run's list."
+          elif grep -q "HTTP 404" "$RUNNER_TEMP/owed-before.err"; then
+            rm -f "$file"
+            echo "found=no" >> "$GITHUB_OUTPUT"
+            echo "No list is published yet (404)."
+          else
+            cat "$RUNNER_TEMP/owed-before.err" >&2
+            echo "::error::The last run's list could not be fetched, so the sweep does not run."
+            exit 1
+          fi
       - name: Read what each repository owes
-        # The command exits 0 whatever the repositories owe. If it fails or runs out of time the sweep is incomplete,
-        # so this step fails and the list is not published.
+        # The command exits 0 once its report is written. If it fails or runs out of time there is no report, so this
+        # step fails and no list is published. A list (.github/owed-issues.json) that is wrong fails it the same way.
         timeout-minutes: 20
         env:
           WRITE: ${{ vars.OWED_WRITE_ISSUES }}
           OURO_CURRENT_APP_ID: ${{ vars.OURO_CURRENT_APP_ID }}
           OURO_CURRENT_PRIVATE_KEY: ${{ secrets.OURO_CURRENT_PRIVATE_KEY }}
           DRY_RUN: ${{ inputs.dry_run }}
+          BEFORE: ${{ steps.before.outputs.found }}
         run: |
           set -euo pipefail
+          case "$BEFORE" in
+            yes) before=(--previous "$RUNNER_TEMP/owed-before.json") ;;
+            no) before=(--no-previous) ;;
+            *) echo "::error::The step before did not say whether a list is published, so the sweep does not run."; exit 1 ;;
+          esac
           if [ "$DRY_RUN" = "true" ] || [ "$WRITE" != "true" ]; then set -- --dry-run; echo "Reading only: no issue is written."; fi
-          node scripts/current/owed.mjs --out "$RUNNER_TEMP/owed.json" --previous "$RUNNER_TEMP/owed-before.json" --config .github/owed-issues.json "$@"
+          node scripts/current/owed.mjs --out "$RUNNER_TEMP/owed.json" "${before[@]}" --config .github/owed-issues.json "$@"
       - name: Publish the public list
         env:
           GH_TOKEN: ${{ github.token }}
@@ -64,8 +93,20 @@ jobs:
         run: |
           set -euo pipefail
           [ -s "$RUNNER_TEMP/owed.json" ] || { echo "::error::The sweep wrote no report, so there is no list to publish."; exit 1; }
-          current=$(gh api "repos/$REPO/contents/owed.json?ref=adoption-data" --jq .sha 2>/dev/null || true)
+          # Only a 404 means the file is new. Any other failed lookup, or one with no sha, fails here.
+          if current=$(gh api "repos/$REPO/contents/owed.json?ref=adoption-data" --jq .sha 2> "$RUNNER_TEMP/owed-sha.err"); then
+            [ -n "$current" ] || { echo "::error::The published list has no sha, so it is not replaced."; exit 1; }
+          elif grep -q "HTTP 404" "$RUNNER_TEMP/owed-sha.err"; then
+            current=""
+          else
+            cat "$RUNNER_TEMP/owed-sha.err" >&2
+            echo "::error::The published list could not be looked up, so nothing is published."
+            exit 1
+          fi
           args=(-X PUT "repos/$REPO/contents/owed.json" -f message="Owed $(date -u +%Y-%m-%dT%H:%MZ)" -f branch=adoption-data -f content="$(base64 < "$RUNNER_TEMP/owed.json" | tr -d '\n')")
           [ -z "$current" ] || args+=(-f sha="$current")
           gh api "${args[@]}" >/dev/null
           echo "Published owed.json."
+      - name: Fail when the sweep could not do all of its work
+        # After the list is published, so the report is kept either way.
+        run: node scripts/current/owed.mjs --verdict "$RUNNER_TEMP/owed.json"

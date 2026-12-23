@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { URL } from "node:url";
 import { tarball } from "./fake-github.mjs";
-import { MAX_NEW, TITLE, issueBody, keepIssue, lineOf, main, owedOf, publicView, summaryOf, sweep, usesOuroUi } from "./owed.mjs";
+import { MAX_NEW, TITLE, incompleteOf, issueBody, keepIssue, lineOf, listMark, main, owedOf, publicView, readPrevious, summaryOf, sweep, usesOuroUi } from "./owed.mjs";
 
 const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048, privateKeyEncoding: { type: "pkcs8", format: "pem" }, publicKeyEncoding: { type: "spki", format: "pem" } });
 
@@ -36,15 +36,18 @@ const PIN_TEXT = JSON.stringify({ tag: "v1.0.0", files: {} });
 /**
  * A GitHub in memory: repositories by name, each with its files and issues, and every write recorded. A repository
  * uses Ouro UI unless it is `plain`; `slow` never answers, and `empty` has no branch. A repository is public unless
- * it is `private`, and `unsaid` leaves its visibility out of the list. `paths` holds every request's path.
+ * it is `private`, and `unsaid` leaves its visibility out of the list. `paths` holds every request's path, and
+ * `writeStatus` refuses a write by its method and path.
  */
-function fakeGitHub(repos, { issuesStatus = {}, tarballStatus = {}, installationStatus = null } = {}) {
+function fakeGitHub(repos, { issuesStatus = {}, tarballStatus = {}, installationStatus = null, writeStatus = {} } = {}) {
   const writes = [];
   const fail = (status) => Object.assign(new Error(`refused ${status}`), { status });
   const api = {
     writes,
     asked: [],
     paths: [],
+    // The public repositories here that use Ouro UI: the list a run is given unless the test gives its own.
+    listed: Object.entries(repos).filter(([, repo]) => !(repo.plain || repo.fork || repo.archived || repo.empty || repo.private || repo.unsaid)).map(([name]) => name),
     make: () => ({
       async all(path) {
         api.paths.push(path);
@@ -55,7 +58,7 @@ function fakeGitHub(repos, { issuesStatus = {}, tarballStatus = {}, installation
         }
         const name = /^repos\/(.+)\/issues\?/.exec(path)[1];
         if (issuesStatus[name]) throw fail(issuesStatus[name]);
-        return repos[name].issues ?? [];
+        return (repos[name].issues ?? []).map((issue) => ({ state: "open", ...issue }));
       },
       async get(path) {
         api.paths.push(path);
@@ -71,6 +74,8 @@ function fakeGitHub(repos, { issuesStatus = {}, tarballStatus = {}, installation
         }
         const blob = /^repos\/(.+)\/git\/blobs\/(.+)$/.exec(path);
         if (blob) return { content: Buffer.from(blob[2] === PIN ? PIN_TEXT : (repos[blob[1]].files[blob[2]] ?? "")).toString("base64") };
+        const one = /^repos\/(.+)\/issues\/(\d+)$/.exec(path);
+        if (one) return { closed_by: { login: repos[one[1]].issues.find((issue) => issue.number === Number(one[2])).closedBy } };
         const name = /^repos\/(.+)\/tarball\//.exec(path)[1];
         if (tarballStatus[name]) throw fail(tarballStatus[name]);
         return tarball(repos[name].files);
@@ -81,11 +86,13 @@ function fakeGitHub(repos, { issuesStatus = {}, tarballStatus = {}, installation
           if (installationStatus === "token") throw fail(500);
           return { token: "t" };
         }
+        if (writeStatus[`POST ${path}`]) throw fail(writeStatus[`POST ${path}`]);
         writes.push(["POST", path, body]);
         return { number: 7, html_url: `https://github.test/${path}/7` };
       },
       async patch(path, body) {
         api.paths.push(path);
+        if (writeStatus[`PATCH ${path}`]) throw fail(writeStatus[`PATCH ${path}`]);
         writes.push(["PATCH", path, body]);
         return {};
       },
@@ -96,7 +103,7 @@ function fakeGitHub(repos, { issuesStatus = {}, tarballStatus = {}, installation
 
 const run = (github, options = {}) => {
   const lines = [];
-  return sweep({ appId: 1, privateKey, makeGitHub: github.make, log: (line) => lines.push(line), now: () => new Date("2026-12-22T20:00:00Z"), ...options }).then((report) => ({ report, lines }));
+  return sweep({ appId: 1, privateKey, makeGitHub: github.make, log: (line) => lines.push(line), now: () => new Date("2026-12-22T20:00:00Z"), issuesIn: github.listed, ...options }).then((report) => ({ report, lines }));
 };
 
 test("owed: an iPhone app with no fold layout and no walk owes both, and one with a fold layout, a Duo run and a walk owes nothing", () => {
@@ -117,14 +124,20 @@ test("owed: the issue lists each finding under its rule with the fix once, and n
 
 test("owed: the issue names a surface in plain words with all of its files or folders, and its fix says who to go through it as, how many, and what proof to keep", () => {
   const wrangler = 'send_email = [{ name = "MAIL" }]';
-  const many = { "api/wrangler.toml": wrangler, "sites/com/wrangler.toml": "", "sites/com/index.html": "", "sites/org/index.html": "", "sites/net/index.html": "", "sites/net/about/index.html": "", "index.html": "", "tool/package.json": '{"bin":"x.js"}', "src/mcp/server.ts": "" };
+  const many = { "api/wrangler.toml": wrangler, "sites/com/wrangler.toml": "", "sites/com/index.html": "", "sites/org/index.html": "", "sites/net/index.html": "", "sites/net/about/index.html": "", "index.html": "", "tool/package.json": '{"name":"@o/tool","bin":"x.js"}', "src/mcp/server.ts": "" };
   const owed = owedOf(files(many));
   assert.deepEqual(owed.map((item) => item.element), [
     "The site in the repository's root, `api`, `sites/com`, `sites/net`, `sites/org`",
     "The email this repository sends (set up in `api/wrangler.toml`)",
-    "The command-line tool (`tool/package.json`)",
+    "The command-line tool `tool` (`tool/package.json`)",
     "The MCP server (`src/mcp/server.ts`)",
   ]);
+  // A package that builds several tools names each, since nothing in it says which one ships.
+  const swift = '.executableTarget(name: "AppVerifier", dependencies: []),\n.executableTarget(\n  name: "app-reins")';
+  const tools = (record) => owedOf(files(record)).map((item) => item.element);
+  assert.deepEqual(tools({ "Package.swift": swift }), ["The command-line tools `AppVerifier`, `app-reins` (`Package.swift`; this check cannot tell which of them people outside the repository use, so it names them all)"]);
+  assert.deepEqual(tools({ "package.json": '{"bin":{"a":"a.js"}}' }), ["The command-line tool `a` (`package.json`)"]);
+  assert.deepEqual(tools({ "package.json": '{"bin":"a.js"}', "Cargo.toml": "[[bin]]" }), ["The command-line tool (`package.json`, `Cargo.toml`)"]);
   const body = issueBody(owed);
   assert.doesNotMatch(body, / more\b|seats/);
   assert.match(body, /Fix: go through it as each person or agent who will meet it, such as a first-time user, someone invited, someone using VoiceOver, or an agent calling it\. The check asks for at least three of them\. Draft at least three versions of its main words and keep the best\. Then use it for real and keep the proof: pictures of a screen, or a transcript of an agent doing a real job with a command-line tool or MCP server\. Record that under `walks` in `ouro-check\.json`\. The entry's shape: https:\/\/ui\.ouroboros\.bot\/docs\/guardrails\/#walked-evidence\n/);
@@ -147,8 +160,164 @@ test("owed: a repository that owes something gets one issue, opened once, edited
 
   const done = fakeGitHub({ "o/app": { issues: [issue] } });
   assert.equal((await keepIssue(done.make(), "o/app", [])).state, "closed");
-  assert.deepEqual(done.writes.map(([method, path]) => `${method} ${path}`), ["POST repos/o/app/issues/3/comments", "PATCH repos/o/app/issues/3"]);
-  assert.deepEqual(done.writes[1][2], { state: "closed", state_reason: "completed" });
+  assert.deepEqual(done.writes.map(([method, path]) => `${method} ${path}`), ["PATCH repos/o/app/issues/3", "POST repos/o/app/issues/3/comments"]);
+  assert.deepEqual(done.writes[0][2], { state: "closed", state_reason: "completed" });
+});
+
+// An issue of the sweep's that someone closed: `by` is who, and `ticked` ticks its first box as a person would.
+const BOT = "ouro-current[bot]";
+const closedIssue = (owed, by, { ticked = false } = {}) => ({ number: 3, title: TITLE, html_url: "https://github.test/3", state: "closed", closedBy: by, body: ticked ? issueBody(owed).replace("- [ ]", "- [x]") : issueBody(owed) });
+
+test("owed: an issue a person closed stays closed while its list is the same, with a box ticked or not, and the report still says what is owed", async () => {
+  const owed = owedOf(files(bare));
+  for (const ticked of [false, true]) {
+    const github = fakeGitHub({ "o/app": { files: bare, issues: [closedIssue(owed, "a-person", { ticked })] } });
+    assert.deepEqual(await keepIssue(github.make(), "o/app", owed), { state: "closed-by-person", number: 3, url: "https://github.test/3" });
+    const { report, lines } = await run(github);
+    assert.deepEqual(github.writes, []);
+    assert.deepEqual(lines, ["o/app: 1 no iPhone Duo layout, 1 no walked evidence; issue closed-by-person https://github.test/3"]);
+    const view = publicView(report);
+    assert.equal(view.repos[0].owed.length, 2);
+    assert.match(summaryOf(view), /1 of them have an issue a person closed\. It stays closed until that repository's list changes\./);
+  }
+  assert.match(issueBody(owed), /^.*\n.*closes when the list is empty\. If you close it yourself, it stays closed until the list changes\.\n/);
+});
+
+test("owed: an issue a person closed is reopened, the same one with the new text, when its list has changed", async () => {
+  const owed = owedOf(files(bare));
+  const github = fakeGitHub({ "o/app": { issues: [closedIssue(owed, "a-person", { ticked: true })] } });
+  assert.deepEqual(await keepIssue(github.make(), "o/app", owed.slice(1)), { state: "reopened", number: 3, url: "https://github.test/3" });
+  assert.deepEqual(github.writes, [["PATCH", "repos/o/app/issues/3", { state: "open", body: issueBody(owed.slice(1)) }]]);
+  assert.equal((await keepIssue(github.make(), "o/app", owed.slice(1), { dryRun: true })).state, "would-reopen");
+});
+
+test("owed: an issue the app closed because nothing was owed is reopened, the same one, when something is owed again", async () => {
+  const owed = owedOf(files(bare));
+  const github = fakeGitHub({ "o/app": { issues: [closedIssue(owed, BOT)] } });
+  assert.deepEqual(await keepIssue(github.make(), "o/app", owed), { state: "reopened", number: 3, url: "https://github.test/3" });
+  assert.deepEqual(github.writes, [["PATCH", "repos/o/app/issues/3", { state: "open", body: issueBody(owed) }]]);
+  // While nothing is owed it stays closed, and an older issue is never used once a newer one exists.
+  assert.equal((await keepIssue(github.make(), "o/app", [])).state, "none");
+  const two = fakeGitHub({ "o/app": { issues: [closedIssue(owed, "a-person"), { number: 1, title: TITLE, body: "old", html_url: "https://github.test/1" }] } });
+  assert.equal((await keepIssue(two.make(), "o/app", owed)).state, "closed-by-person");
+});
+
+test("owed: two runs after a person's close write nothing, where a run each day would otherwise open a copy each day", async () => {
+  const github = fakeGitHub({ "o/app": { files: bare, issues: [closedIssue(owedOf(files(bare)), "a-person")] } });
+  const first = await run(github);
+  const second = await run(github, { previous: publicView(first.report) });
+  assert.deepEqual(github.writes, []);
+  assert.deepEqual([first, second].map(({ report }) => report.repos[0].issue.state), ["closed-by-person", "closed-by-person"]);
+});
+
+test("owed: a box a person ticked is not a changed list, and an edit keeps the tick on a line still owed", async () => {
+  const owed = owedOf(files(bare));
+  const ticked = { number: 3, title: TITLE, html_url: "https://github.test/3", body: issueBody(owed).replace(/- \[ \]/g, "- [x]") };
+  const same = fakeGitHub({ "o/app": { issues: [ticked] } });
+  assert.equal((await keepIssue(same.make(), "o/app", owed)).state, "unchanged");
+  assert.deepEqual(same.writes, []);
+  const fewer = fakeGitHub({ "o/app": { issues: [ticked] } });
+  assert.equal((await keepIssue(fewer.make(), "o/app", owed.slice(1))).state, "updated");
+  assert.deepEqual(fewer.writes[0][2], { body: issueBody(owed.slice(1)).replace("- [ ]", "- [x]") });
+});
+
+// Two ways a person can change the sweep's issue so that one of its two signs is gone: a new title, or the marker cut from the text.
+const MARKER = "<!-- ouro-check-owed -->\n";
+const EDITS = { "a new title": (issue) => ({ ...issue, title: "Walks we owe (mine)" }), "the marker removed": (issue) => ({ ...issue, body: issue.body.replace(MARKER, "") }) };
+
+test("owed: an open issue a person retitled, or cut the marker from, is the one that is edited, with no second issue, and it keeps the person's title", async () => {
+  const owed = owedOf(files(bare));
+  for (const [what, edit] of Object.entries(EDITS)) {
+    const issue = edit({ number: 3, title: TITLE, html_url: "https://github.test/3", body: issueBody(owed) });
+    const github = fakeGitHub({ "o/app": { issues: [issue] } });
+    assert.deepEqual(await keepIssue(github.make(), "o/app", owed.slice(1)), { state: "updated", number: 3, url: "https://github.test/3" }, what);
+    assert.deepEqual(github.writes, [["PATCH", "repos/o/app/issues/3", { body: issueBody(owed.slice(1)) }]], what);
+    // Nothing to change is still no write, and with nothing owed it is this issue that is closed.
+    if (what === "a new title") assert.equal((await keepIssue(fakeGitHub({ "o/app": { issues: [issue] } }).make(), "o/app", owed)).state, "unchanged");
+    const done = fakeGitHub({ "o/app": { issues: [issue] } });
+    assert.equal((await keepIssue(done.make(), "o/app", [])).state, "closed", what);
+    assert.deepEqual(done.writes.map(([method, path]) => `${method} ${path}`), ["PATCH repos/o/app/issues/3", "POST repos/o/app/issues/3/comments"], what);
+  }
+});
+
+test("owed: an issue a person retitled, or cut the marker from, and then closed stays closed over two runs while the findings are the same, and is reopened under their title when the findings change", async () => {
+  const owed = owedOf(files(bare));
+  for (const [what, edit] of Object.entries(EDITS)) {
+    const issue = edit(closedIssue(owed, "a-person"));
+    const github = fakeGitHub({ "o/app": { files: bare, issues: [issue] } });
+    const first = await run(github);
+    const second = await run(github, { previous: publicView(first.report) });
+    assert.deepEqual([github.writes, first.report.repos[0].issue.state, second.report.repos[0].issue.state], [[], "closed-by-person", "closed-by-person"], what);
+    const changed = fakeGitHub({ "o/app": { issues: [issue] } });
+    assert.equal((await keepIssue(changed.make(), "o/app", owed.slice(1))).state, "reopened", what);
+    assert.deepEqual(changed.writes, [["PATCH", "repos/o/app/issues/3", { state: "open", body: issueBody(owed.slice(1)) }]], what);
+  }
+});
+
+test("owed: an issue with both its title and its marker changed is still found by the number the last run recorded, and without that record a new one would open", async () => {
+  const owed = owedOf(files(bare));
+  const both = Object.values(EDITS).reduce((issue, edit) => edit(issue), closedIssue(owed, "a-person"));
+  const github = fakeGitHub({ "o/app": { files: bare, issues: [both] } });
+  const { report } = await run(github, { previous: { kept: { "o/app": { number: 3, list: listMark(owed) } } } });
+  assert.deepEqual([github.writes, report.repos[0].issue.state], [[], "closed-by-person"]);
+  assert.equal((await run(fakeGitHub({ "o/app": { files: bare, issues: [both] } }), { dryRun: true })).report.repos[0].issue.state, "would-open");
+});
+
+test("owed: an issue whose finding lines a person edited and then closed stays closed, because the list the sweep last wrote is what it is compared with, and it is reopened when the real findings change", async () => {
+  const owed = owedOf(files(bare));
+  const edited = { ...closedIssue(owed, "a-person"), body: issueBody(owed).replace(/^- \[ \] .*$/m, "- [x] done, see the wiki") };
+  // The run before wrote this list, and its record is published with the report.
+  const opened = await run(fakeGitHub({ "o/app": { files: bare } }));
+  const record = publicView(opened.report);
+  assert.deepEqual(record.kept, { "o/app": { number: 7, list: listMark(owed) } });
+  const previous = { kept: { "o/app": { number: 3, list: record.kept["o/app"].list } } };
+  const github = fakeGitHub({ "o/app": { files: bare, issues: [edited] } });
+  const first = await run(github, { previous });
+  const second = await run(github, { previous: publicView(first.report) });
+  assert.deepEqual([github.writes, first.report.repos[0].issue.state, second.report.repos[0].issue.state], [[], "closed-by-person", "closed-by-person"]);
+  // With no record the text is all there is to go by, and it is kept from then on, so a later edit changes nothing.
+  const unrecorded = fakeGitHub({ "o/app": { files: bare, issues: [closedIssue(owed, "a-person")] } });
+  const seen = publicView((await run(unrecorded)).report);
+  assert.deepEqual(seen.kept, { "o/app": { number: 3, list: listMark(owed) } });
+  // The real findings change: the same issue is reopened, and the record moves to the new list.
+  const fewer = { "project.yml": bare["project.yml"], "ouro-check.json": walked["ouro-check.json"] };
+  const now = owedOf(files(fewer));
+  assert.notEqual(listMark(now), listMark(owed));
+  const changed = fakeGitHub({ "o/app": { files: fewer, issues: [edited] } });
+  const after = await run(changed, { previous: publicView(second.report) });
+  assert.deepEqual(changed.writes.map(([method, path, body]) => [method, path, body.state]), [["PATCH", "repos/o/app/issues/3", "open"]]);
+  assert.deepEqual(publicView(after.report).kept, { "o/app": { number: 3, list: listMark(now) } });
+});
+
+test("owed: a reopening that fails is tried again on the next run, and the record of what was last written does not move until it works", async () => {
+  const owed = owedOf(files(bare));
+  const repos = { "o/app": { files: bare, issues: [closedIssue(owed.slice(1), "a-person")] } };
+  const previous = { kept: { "o/app": { number: 3, list: listMark(owed.slice(1)) } } };
+  const failing = fakeGitHub(repos, { writeStatus: { "PATCH repos/o/app/issues/3": 502 } });
+  const first = await run(failing, { previous });
+  assert.deepEqual(first.report.repos[0].issue, { state: "failed", status: 502, action: "reopen", number: 3, url: "https://github.test/3" });
+  const view = publicView(first.report);
+  assert.deepEqual(view.kept, previous.kept);
+  assert.deepEqual(incompleteOf(view), ["o/app: its issue https://github.test/3 could not be reopened (502)"]);
+  const working = fakeGitHub(repos);
+  const second = await run(working, { previous: view });
+  assert.equal(second.report.repos[0].issue.state, "reopened");
+  assert.deepEqual(working.writes.map(([method, path]) => `${method} ${path}`), ["PATCH repos/o/app/issues/3"]);
+  assert.deepEqual(publicView(second.report).kept, { "o/app": { number: 3, list: listMark(owed) } });
+  // A repository this run could not read keeps its record too, and one the list no longer names loses it.
+  const unread = await run(fakeGitHub(repos, { tarballStatus: { "o/app": 500 } }), { previous });
+  assert.deepEqual(publicView(unread.report).kept, previous.kept);
+  assert.deepEqual(publicView((await run(fakeGitHub(repos), { previous, issuesIn: [] })).report).kept, {});
+});
+
+test("owed: when an issue is closed and only the comment saying why fails, the report says the comment failed, not the close", async () => {
+  const open = { number: 3, title: TITLE, html_url: "https://github.test/3", body: "old" };
+  const { code, errors, summary, view } = await verdictOf({ "o/done": { files: walked, issues: [open] } }, { writeStatus: { "POST repos/o/done/issues/3/comments": 500 } });
+  assert.equal(code, 1);
+  assert.deepEqual(view.repos[0].issue, { state: "closed", number: 3, url: "https://github.test/3", comment: "failed", status: 500 });
+  assert.deepEqual(errors, ["::error::o/done: its issue https://github.test/3 was closed, and the comment saying why could not be posted (500); no run tries that comment again"]);
+  assert.match(summary, /- o\/done: its issue https:\/\/github\.test\/3 was closed, and the comment saying why could not be posted \(500\)/);
+  assert.doesNotMatch(summary, /could not be closed/);
 });
 
 test("owed: a repository that owes nothing gets no issue, and neither does any repository on a dry run", async () => {
@@ -169,7 +338,7 @@ test("owed: a repository that owes nothing gets no issue, and neither does any r
 test("owed: where the app may not write issues the repository is still read, and the report says the issue was denied", async () => {
   for (const [options, at] of [[{ issuesStatus: { "o/app": 403 } }, "list"], [{ issuesStatus: { "o/app": 410 } }, "list"]]) {
     const { report } = await run(fakeGitHub({ "o/app": { files: bare } }, options));
-    assert.deepEqual(report.repos[0].issue, { state: "denied", status: options.issuesStatus["o/app"] }, at);
+    assert.deepEqual(report.repos[0].issue, { state: "denied", status: options.issuesStatus["o/app"], action: "read" }, at);
     assert.equal(report.repos[0].owed.length, 2);
   }
   const refusing = fakeGitHub({ "o/app": {} });
@@ -177,7 +346,7 @@ test("owed: where the app may not write issues the repository is still read, and
   gh.post = async () => {
     throw Object.assign(new Error("Resource not accessible by integration"), { status: 403 });
   };
-  assert.deepEqual(await keepIssue(gh, "o/app", owedOf(files(bare))), { state: "denied", status: 403 });
+  assert.deepEqual(await keepIssue(gh, "o/app", owedOf(files(bare))), { state: "denied", status: 403, action: "open" });
   gh.post = async () => {
     throw Object.assign(new Error("boom"), { status: 500 });
   };
@@ -191,13 +360,13 @@ test("owed: where the app may not write issues the repository is still read, and
 // A run with the invented repository beside public ones, after a run whose list carried its number.
 async function hiddenRun(hidden) {
   const github = fakeGitHub({ [SECRET]: { files: bare, id: SECRET_ID, ...hidden }, "o/app": { files: bare, id: 1 }, "o/broken": { files: bare, id: 2 } }, { tarballStatus: { "o/broken": 404 } });
-  const { report, lines } = await run(github, { previous: { skipped: [{ id: SECRET_ID, runs: 4 }] } });
+  const { report, lines } = await run(github, { previous: { skipped: [{ id: SECRET_ID, runs: 4 }], kept: { [SECRET]: { number: SECRET_ID, list: "0" } } } });
   const view = publicView(report);
   const out = [lines.join("\n"), JSON.stringify(report), JSON.stringify(view), summaryOf(view)].join("\n");
   for (const secret of ["hidden-owner", "secret-app", String(SECRET_ID)]) assert.equal(out.includes(secret), false, secret);
   assert.deepEqual(github.paths.filter((path) => path.includes("hidden-owner")), []);
   assert.deepEqual(lines, ["o/broken: could not be read (404)", "o/app: 1 no iPhone Duo layout, 1 no walked evidence; issue opened https://github.test/repos/o/app/issues/7"]);
-  assert.deepEqual({ ...view, repos: view.repos.map((repo) => repo.repo) }, { schema: 3, generatedAt: "2026-12-22T20:00:00.000Z", installations: 1, installationsUnread: 0, notUsingOuroUi: 0, held: 0, skipped: [{ id: 2, runs: 1 }], repos: ["o/app", "o/broken"] });
+  assert.deepEqual({ ...view, repos: view.repos.map((repo) => repo.repo) }, { schema: 3, generatedAt: "2026-12-22T20:00:00.000Z", installations: 1, installationsUnread: 0, notUsingOuroUi: 0, held: 0, unseen: [], kept: { "o/app": { number: 7, list: listMark(owedOf(files(bare))) } }, skipped: [{ id: 2, runs: 1 }], repos: ["o/app", "o/broken"] });
   assert.deepEqual(github.writes.map(([method, path]) => `${method} ${path}`), ["POST repos/o/app/issues"]);
   assert.match(out, /2 public repositories use Ouro UI and were read\. 1 owe something\./);
 }
@@ -225,7 +394,7 @@ test("owed: an installation that cannot be read is counted without a name, and t
   }
 });
 
-test("owed: the command writes the public view and the step summary, always exits 0, and refuses without the app's key or with an unknown argument", async () => {
+test("owed: the command writes the public view and the step summary, exits 0 once the report is written, and refuses without the app's key or with an unknown argument", async () => {
   const dir = scratchDir("owed-");
   try {
     const env = { OURO_CURRENT_APP_ID: "1", OURO_CURRENT_PRIVATE_KEY: privateKey, GITHUB_STEP_SUMMARY: join(dir, "summary.md") };
@@ -233,8 +402,8 @@ test("owed: the command writes the public view and the step summary, always exit
     assert.equal(await main(["--out", join(dir, "deep", "owed.json"), "--dry-run", "--only", "o/app,o/broken"], env, { makeGitHub: github.make, log: () => {} }), 0);
     assert.deepEqual(JSON.parse(readFileSync(join(dir, "deep", "owed.json"), "utf8")).repos.map((repo) => [repo.repo, repo.state, repo.owed.length]), [["o/app", "read", 2], ["o/broken", "failed", 0]]);
     assert.match(readFileSync(env.GITHUB_STEP_SUMMARY, "utf8"), /What each repository still owes/);
-    assert.equal(await main([], { OURO_CURRENT_APP_ID: "1", OURO_CURRENT_PRIVATE_KEY: privateKey }, { makeGitHub: github.make, log: () => {} }), 0);
-    await assert.rejects(main([], {}, { makeGitHub: github.make }), /OURO_CURRENT_APP_ID/);
+    assert.equal(await main(["--dry-run"], { OURO_CURRENT_APP_ID: "1", OURO_CURRENT_PRIVATE_KEY: privateKey }, { makeGitHub: github.make, log: () => {} }), 0);
+    await assert.rejects(main(["--dry-run"], {}, { makeGitHub: github.make }), /OURO_CURRENT_APP_ID/);
     await assert.rejects(main(["--nope"], env, { makeGitHub: github.make }), /unknown argument --nope/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -271,17 +440,24 @@ test("owed: using Ouro UI means a pin of another repository's release, so a pin 
   await assert.rejects(usesOuroUi(refused, item("o/app")), /boom/);
 });
 
-test("owed: a run that would open more new issues than the limit opens none, names them in the summary, and still edits and closes", async () => {
+test("owed: a run that would open more new issues than the limit opens none, names them in the summary, counts a reopening with them, and still edits and closes", async () => {
   const stale = { number: 3, title: TITLE, body: "old", html_url: "https://github.test/o/known/issues/3" };
   const done = { number: 4, title: TITLE, body: "old", html_url: "https://github.test/o/done/issues/4" };
   const many = Object.fromEntries(Array.from({ length: MAX_NEW }, (_, index) => [`o/app${index}`, { files: bare }]));
   const github = fakeGitHub({ ...many, "o/more": { files: bare }, "o/known": { files: bare, issues: [stale] }, "o/done": { files: walked, issues: [done] } });
   const { report, lines } = await run(github);
-  assert.deepEqual(github.writes.map(([method, path]) => `${method} ${path}`), ["PATCH repos/o/known/issues/3", "POST repos/o/done/issues/4/comments", "PATCH repos/o/done/issues/4"]);
+  assert.deepEqual(github.writes.map(([method, path]) => `${method} ${path}`), ["PATCH repos/o/known/issues/3", "PATCH repos/o/done/issues/4", "POST repos/o/done/issues/4/comments"]);
   assert.equal(report.held, MAX_NEW + 1);
   assert.ok(lines.includes("o/app0: 1 no iPhone Duo layout, 1 no walked evidence; issue held"));
   const summary = summaryOf(publicView(report));
   assert.match(summary, /\*\*No new issue was opened\.\*\* This run would have opened 4, over the limit of 3 a run.*: o\/app0, o\/app1, o\/app2, o\/more\./);
+
+  // A reopening counts toward the limit like a new issue, and is held with them.
+  const reopening = fakeGitHub({ ...many, "o/back": { files: bare, issues: [closedIssue(owedOf(files(bare)), BOT)] } });
+  const over = await run(reopening);
+  assert.equal(over.report.held, MAX_NEW + 1);
+  assert.deepEqual(reopening.writes, []);
+  assert.equal(over.report.repos.find((repo) => repo.repo === "o/back").issue.state, "held");
 
   // At the limit, each is opened.
   const few = fakeGitHub(many);
@@ -334,16 +510,124 @@ test("owed: an issue is kept only in the repositories the list names, the others
 
 test("owed: the workflow's list names the app repositories where an issue is kept and the fixtures it skips, and the command reads it", async () => {
   const list = JSON.parse(readFileSync(new URL("../../.github/owed-issues.json", import.meta.url), "utf8"));
-  assert.deepEqual(list.issues, ["ourostack/poopalz", "ourostack/anyhoo", "spoonjoy/spoonjoy-apple"]);
+  assert.deepEqual(list.issues, ["ourostack/poopalz", "ourostack/anyhoo", "spoonjoy/spoonjoy-apple", "spoonjoy/spoonjoy-v2"]);
   assert.deepEqual(list.skip, ["ourostack/ouro-current-fixture-android", "ourostack/ouro-current-fixture-windows"]);
   const dir = scratchDir("owed-list-");
   const config = join(dir, "list.json");
   writeFileSync(config, JSON.stringify({ issues: ["o/app"], skip: ["o/tool"] }));
   const github = fakeGitHub({ "o/app": { files: bare }, "o/tool": { files: bare }, "o/site": { files: bare } });
   const lines = [];
-  assert.equal(await main(["--config", config], { OURO_CURRENT_APP_ID: "1", OURO_CURRENT_PRIVATE_KEY: privateKey }, { makeGitHub: github.make, log: (line) => lines.push(line) }), 0);
+  assert.equal(await main(["--config", config, "--no-previous"], { OURO_CURRENT_APP_ID: "1", OURO_CURRENT_PRIVATE_KEY: privateKey }, { makeGitHub: github.make, log: (line) => lines.push(line) }), 0);
   assert.deepEqual(lines.map((line) => line.replace(/ https.*/, "").split("; ")[1]), ["issue opened", "issue report-only"]);
   rmSync(dir, { recursive: true, force: true });
+});
+
+const KEYS = { OURO_CURRENT_APP_ID: "1", OURO_CURRENT_PRIVATE_KEY: privateKey };
+
+test("owed: a list that is missing, is not JSON, has no issues, is no list, or has an entry that is not owner/name makes no request, writes nothing and fails, and so does a writing run with no list", async () => {
+  const dir = scratchDir("owed-bad-list-");
+  const cases = [
+    [null, /the file is missing, so no issue is written/],
+    ["{ issues: [", /it is not JSON/],
+    ["[]", /it is not an object/],
+    ['{"skip":[]}', /`issues` is not a list/],
+    ['{"issues":"o/app"}', /`issues` is not a list/],
+    ['{"issues":["o/app","app"]}', /`issues` has "app", which is not owner\/name/],
+    ['{"issues":["o/app",7]}', /`issues` has 7, which is not owner\/name/],
+    ['{"issues":["o/app"],"skip":"o/tool"}', /`skip` is not a list/],
+    ['{"issues":["o/app"],"skip":["o/a/b"]}', /`skip` has "o\/a\/b"/],
+    ['{"issues":["o/app"],"skip":["o/app"]}', /o\/app is in both `issues` and `skip`/],
+  ];
+  try {
+    for (const [text, message] of cases) {
+      const config = join(dir, "list.json");
+      rmSync(config, { force: true });
+      if (text !== null) writeFileSync(config, text);
+      for (const more of [[], ["--dry-run"]]) {
+        const github = fakeGitHub({ "o/app": { files: bare } });
+        await assert.rejects(main(["--config", config, "--no-previous", "--out", join(dir, "owed.json"), ...more], KEYS, { makeGitHub: github.make, log: () => {} }), message);
+        assert.deepEqual([github.paths, github.writes, existsSync(join(dir, "owed.json"))], [[], [], false], String(text));
+      }
+    }
+    // With no list at all, a writing run stops before any request, and a run given none writes nowhere.
+    const github = fakeGitHub({ "o/app": { files: bare } });
+    await assert.rejects(main([], KEYS, { makeGitHub: github.make, log: () => {} }), /give --config/);
+    assert.deepEqual(github.paths, []);
+    const { report } = await run(github, { issuesIn: undefined });
+    assert.deepEqual([github.writes, report.repos.map((repo) => repo.issue.state)], [[], ["report-only"]]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// One writing run of the command over a list of every repository given, then the verdict on the report it wrote.
+async function verdictOf(repos, options = {}, { names = Object.keys(repos) } = {}) {
+  const dir = scratchDir("owed-verdict-");
+  try {
+    const github = fakeGitHub(repos, options);
+    const [config, out, summary] = ["list.json", "owed.json", "summary.md"].map((name) => join(dir, name));
+    writeFileSync(config, JSON.stringify({ issues: names }));
+    assert.equal(await main(["--config", config, "--no-previous", "--out", out], { ...KEYS, GITHUB_STEP_SUMMARY: summary }, { makeGitHub: github.make, log: () => {}, limitMs: 20 }), 0);
+    const errors = [];
+    const code = await main(["--verdict", out], {}, { log: (line) => errors.push(line) });
+    return { code, errors, summary: readFileSync(summary, "utf8"), view: JSON.parse(readFileSync(out, "utf8")), writes: github.writes };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test("owed: a run that could not do all of its work still writes its report and summary, and then the verdict fails, naming an unread installation, a failed read, a slow read, an issue action that failed or was denied, an issue held by the limit, and a listed repository that was not read", async () => {
+  const owed = owedOf(files(bare));
+  const open = { number: 3, title: TITLE, html_url: "https://github.test/3", body: "old" };
+  const many = Object.fromEntries(Array.from({ length: MAX_NEW + 1 }, (_, index) => [`o/app${index}`, { files: bare }]));
+  const cases = [
+    [{ "o/app": { files: bare } }, { installationStatus: 500 }, ["1 of the app's installations could not be read, so their repositories are missing", /o\/app: `\.github\/owed-issues\.json` names it, and it was not read/]],
+    [{ "o/app": { files: bare } }, { tarballStatus: { "o/app": 502 } }, ["o/app: could not be read (502)"]],
+    [{ "o/app": { files: bare, slow: true } }, {}, ["o/app: could not be read (timeout)"]],
+    [{ "o/app": { files: bare } }, { writeStatus: { "POST repos/o/app/issues": 500 } }, ["o/app: its issue could not be opened (500)"]],
+    [{ "o/app": { files: bare } }, { writeStatus: { "POST repos/o/app/issues": 403 } }, ["o/app: its issue could not be opened (403)"]],
+    [{ "o/app": { files: bare, issues: [open] } }, { writeStatus: { "PATCH repos/o/app/issues/3": 500 } }, ["o/app: its issue https://github.test/3 could not be updated (500)"]],
+    [{ "o/app": { files: bare, issues: [closedIssue(owed, BOT)] } }, { writeStatus: { "PATCH repos/o/app/issues/3": 403 } }, ["o/app: its issue https://github.test/3 could not be reopened (403)"]],
+    [{ "o/app": { files: bare } }, { issuesStatus: { "o/app": 403 } }, ["o/app: its issue could not be read (403)"]],
+    [many, {}, Object.keys(many).map((name) => `${name}: its issue was not opened, held by the limit of ${MAX_NEW} a run`)],
+    [{ "o/app": { files: bare }, "o/plain": { plain: true } }, {}, [/o\/plain: `\.github\/owed-issues\.json` names it, and it was not read \(the app cannot see it, it is not public, or it does not use Ouro UI\)/]],
+  ];
+  for (const [repos, options, gaps] of cases) {
+    const { code, errors, summary, view } = await verdictOf(repos, options);
+    const label = JSON.stringify([Object.keys(repos), options]);
+    assert.equal(code, 1, label);
+    assert.equal(errors.length, gaps.length, label);
+    for (const [index, gap] of gaps.entries()) {
+      if (gap instanceof RegExp) assert.match(errors[index], gap, label);
+      else assert.equal(errors[index], `::error::${gap}`, label);
+    }
+    assert.equal(view.schema, 3, label);
+    assert.match(summary, /\*\*This run is not complete, so its workflow run fails\.\*\* What it could not do:\n\n- /, label);
+    for (const error of errors) assert.ok(summary.includes(`- ${error.slice("::error::".length)}`), label);
+    assert.deepEqual(incompleteOf(view).map((gap) => `::error::${gap}`), errors, label);
+  }
+});
+
+test("owed: a close that fails is in the summary with its repository and its issue, though that repository owes nothing", async () => {
+  const open = { number: 3, title: TITLE, html_url: "https://github.test/3", body: "old" };
+  const { code, summary, view } = await verdictOf({ "o/done": { files: walked, issues: [open] } }, { writeStatus: { "PATCH repos/o/done/issues/3": 500 } });
+  assert.equal(code, 1);
+  assert.deepEqual(view.repos.map((repo) => [repo.repo, repo.owed.length, repo.issue]), [["o/done", 0, { state: "failed", status: 500, action: "close", number: 3, url: "https://github.test/3" }]]);
+  assert.match(summary, /- o\/done: its issue https:\/\/github\.test\/3 could not be closed \(500\)\n/);
+});
+
+test("owed: a run that did all of its work is complete whatever it found: findings, an issue a person closed, a repository reported only, and one that owes nothing", async () => {
+  const owed = owedOf(files(bare));
+  const repos = { "o/app": { files: bare }, "o/shut": { files: bare, issues: [closedIssue(owed, "a-person")] }, "o/tool": { files: bare }, "o/fine": { files: walked } };
+  const { code, errors, summary, view, writes } = await verdictOf(repos, {}, { names: ["o/app", "o/shut", "o/fine"] });
+  assert.deepEqual([code, errors], [0, []]);
+  assert.deepEqual(view.repos.map((repo) => [repo.repo, repo.owed.length, repo.issue.state]), [["o/app", 2, "opened"], ["o/fine", 0, "none"], ["o/shut", 2, "closed-by-person"], ["o/tool", 2, "report-only"]]);
+  assert.deepEqual(writes.map(([method, path]) => `${method} ${path}`), ["POST repos/o/app/issues"]);
+  assert.doesNotMatch(summary, /not complete/);
+  // A dry run over the limit is held too, so the run that would write is not a surprise.
+  const many = Object.fromEntries(Array.from({ length: MAX_NEW + 1 }, (_, index) => [`o/app${index}`, { files: bare }]));
+  const dry = await run(fakeGitHub(many), { dryRun: true });
+  assert.equal(incompleteOf(publicView(dry.report)).length, MAX_NEW + 1);
 });
 
 // A step's script from the workflow, by the step's name: the lines under its `run: |`.
@@ -354,32 +638,143 @@ const stepScript = (name) => {
   return step.slice(step.indexOf("        run: |\n") + "        run: |\n".length).replace(/^ {10}/gm, "");
 };
 // Runs a step's script with stand-ins for the commands it calls, each recording that it was called.
-const runStep = (script, commands, env = {}) => {
+const runStep = (script, commands, env = {}, files = {}) => {
   const dir = scratchDir("owed-step-");
+  for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, name), text);
   for (const [name, body] of Object.entries(commands)) writeFileSync(join(dir, name), `#!/bin/sh\necho ${name} >> "${dir}/called"\n${body}\n`, { mode: 0o755 });
-  const result = spawnSync("bash", ["-c", script], { env: { PATH: `${dir}:${process.env.PATH}`, RUNNER_TEMP: dir, REPO: "o/r", ...env }, encoding: "utf8" });
+  const result = spawnSync("bash", ["-c", script], { env: { PATH: `${dir}:${process.env.PATH}`, RUNNER_TEMP: dir, GITHUB_OUTPUT: join(dir, "outputs"), REPO: "o/r", ...env }, encoding: "utf8" });
+  const outputs = existsSync(join(dir, "outputs")) ? readFileSync(join(dir, "outputs"), "utf8") : "";
   const called = existsSync(join(dir, "called")) ? readFileSync(join(dir, "called"), "utf8").trim().split("\n") : [];
   rmSync(dir, { recursive: true, force: true });
-  return { status: result.status, output: result.stdout + result.stderr, called };
+  return { status: result.status, output: result.stdout + result.stderr, called, outputs };
 };
 
 test("owed: the workflow fails its run, before the list is published, when the sweep command fails", () => {
   const sweepStep = stepScript("Read what each repository owes");
-  assert.equal(runStep(sweepStep, { node: "exit 1" }, { DRY_RUN: "true", WRITE: "" }).status, 1);
-  const fine = runStep(sweepStep, { node: 'echo "$@"' }, { DRY_RUN: "false", WRITE: "" });
+  assert.equal(runStep(sweepStep, { node: "exit 1" }, { DRY_RUN: "true", WRITE: "", BEFORE: "no" }).status, 1);
+  const fine = runStep(sweepStep, { node: 'echo "$@"' }, { DRY_RUN: "false", WRITE: "", BEFORE: "no" });
   assert.equal(fine.status, 0);
   assert.match(fine.output, /Reading only: no issue is written\.\n.* --dry-run\n$/);
-  assert.doesNotMatch(runStep(sweepStep, { node: 'echo "$@"' }, { DRY_RUN: "false", WRITE: "true" }).output, /--dry-run/);
+  assert.doesNotMatch(runStep(sweepStep, { node: 'echo "$@"' }, { DRY_RUN: "false", WRITE: "true", BEFORE: "no" }).output, /--dry-run/);
 });
 
-test("owed: the workflow fails its run and publishes nothing when the sweep wrote no report, and it runs only when dispatched", () => {
+test("owed: the workflow goes on from a 404 for the last run's list, saying that none is published, and stops before the sweep on any other failure, an empty answer, or a step that did not say which", () => {
+  const workflow = readFileSync(new URL("../../.github/workflows/owed-sweep.yml", import.meta.url), "utf8");
+  assert.ok(workflow.indexOf("      - name: Fetch the last run's list\n        ") < workflow.indexOf("      - name: Read what each repository owes\n"));
+  assert.match(workflow, /\n {8}id: before\n/);
+  assert.match(workflow, /\n {10}BEFORE: \$\{\{ steps\.before\.outputs\.found \}\}\n/);
+  const fetch = stepScript("Fetch the last run's list");
+  const sweepStep = stepScript("Read what each repository owes");
+  const write = { DRY_RUN: "false", WRITE: "true" };
+  const missing = runStep(fetch, { gh: 'echo "{\\"message\\":\\"Not Found\\"}"; echo "gh: Not Found (HTTP 404)" >&2; exit 1' });
+  assert.deepEqual([missing.status, missing.outputs, missing.called], [0, "found=no\n", ["gh"]]);
+  const none = runStep(sweepStep, { node: 'echo "$@"' }, { ...write, BEFORE: "no" });
+  assert.equal(none.status, 0);
+  assert.match(none.output, / --no-previous /);
+  assert.doesNotMatch(none.output, /--previous \S|--dry-run/);
+  const found = runStep(fetch, { gh: 'echo "{\\"schema\\":3}"' });
+  assert.deepEqual([found.status, found.outputs], [0, "found=yes\n"]);
+  assert.match(runStep(sweepStep, { node: 'echo "$@"' }, { ...write, BEFORE: "yes" }).output, / --previous \S+\/owed-before\.json --config /);
+  // Anything but a 404 says nothing to the next step, which then never starts the sweep.
+  for (const gh of ['echo "gh: Server Error (HTTP 500)" >&2; exit 1', 'echo "gh: Forbidden (HTTP 403)" >&2; exit 1', "exit 1", "exit 0"]) {
+    const failed = runStep(fetch, { gh });
+    assert.deepEqual([failed.status, failed.outputs], [1, ""], gh);
+    assert.match(failed.output, /::error::The last run's list (could not be fetched|came back empty), so the sweep does not run\./, gh);
+  }
+  for (const BEFORE of ["", "maybe"]) {
+    const unsaid = runStep(sweepStep, { node: 'echo "$@"' }, { ...write, BEFORE });
+    assert.deepEqual([unsaid.status, unsaid.called], [1, []], BEFORE);
+    assert.match(unsaid.output, /::error::The step before did not say whether a list is published/);
+  }
+});
+
+test("owed: a last report that is missing, is not JSON, is no object, or has a kept or skipped of another shape makes no request and fails, and so does a writing run that names neither a report nor none, while a report from before kept was recorded is read", async () => {
+  const dir = scratchDir("owed-previous-");
+  const [config, before, out] = ["list.json", "before.json", "owed.json"].map((name) => join(dir, name));
+  writeFileSync(config, JSON.stringify({ issues: ["o/app"] }));
+  const cases = [
+    [null, /the last run's report is missing, so the sweep does not run/],
+    ["", /the last run's report is not JSON/],
+    ['{"message":"Server Error"', /the last run's report is not JSON/],
+    ["[]", /the last run's report is not an object/],
+    ["null", /the last run's report is not an object/],
+    ['{"kept":[]}', /its `kept` is not an object/],
+    ['{"kept":"o/app"}', /its `kept` is not an object/],
+    ['{"kept":{"o/app":3}}', /its `kept` entry for "o\/app" is not an issue number and the list written there/],
+    ['{"kept":{"o/app":{"number":"3","list":"0"}}}', /its `kept` entry for "o\/app"/],
+    ['{"kept":{"o/app":{"number":3}}}', /its `kept` entry for "o\/app"/],
+    ['{"kept":{"app":{"number":3,"list":"0"}}}', /its `kept` entry for "app"/],
+    ['{"skipped":{}}', /its `skipped` is not a list of repository ids and run counts/],
+    ['{"skipped":[{"id":"7","runs":1}]}', /its `skipped` is not a list/],
+  ];
+  try {
+    for (const [text, message] of cases) {
+      rmSync(before, { force: true });
+      if (text !== null) writeFileSync(before, text);
+      for (const more of [[], ["--dry-run"]]) {
+        const github = fakeGitHub({ "o/app": { files: bare } });
+        await assert.rejects(main(["--config", config, "--previous", before, "--out", out, ...more], KEYS, { makeGitHub: github.make, log: () => {} }), message);
+        assert.deepEqual([github.paths, github.writes, existsSync(out)], [[], [], false], String(text));
+      }
+    }
+    // A writing run says which it has: a report, or none yet. A dry run may go on without saying.
+    const quiet = { log: () => {} };
+    const unsaid = fakeGitHub({ "o/app": { files: bare } });
+    await assert.rejects(main(["--config", config], KEYS, { makeGitHub: unsaid.make, ...quiet }), /give --previous <the last run's report>, or --no-previous when none is published yet/);
+    await assert.rejects(main(["--config", config, "--previous", before, "--no-previous"], KEYS, { makeGitHub: unsaid.make, ...quiet }), /not both/);
+    assert.deepEqual([unsaid.paths, unsaid.writes], [[], []]);
+    assert.equal(await main(["--config", config, "--dry-run"], KEYS, { makeGitHub: unsaid.make, ...quiet }), 0);
+    assert.deepEqual(unsaid.writes, []);
+    // The report published before `kept` was recorded has none, and the run goes on from it.
+    writeFileSync(before, JSON.stringify({ schema: 3, held: 0, skipped: [], repos: [{ repo: "o/app", state: "read", owed: [], issue: { state: "report-only" } }] }));
+    const older = fakeGitHub({ "o/app": { files: bare } });
+    assert.equal(await main(["--config", config, "--previous", before, "--out", out], KEYS, { makeGitHub: older.make, ...quiet }), 0);
+    assert.deepEqual(older.writes.map(([method, path]) => `${method} ${path}`), ["POST repos/o/app/issues"]);
+    // And the report this run wrote is one the next run reads.
+    const next = fakeGitHub({ "o/app": { files: bare } });
+    assert.equal(await main(["--config", config, "--previous", out, "--dry-run"], KEYS, { makeGitHub: next.make, ...quiet }), 0);
+    assert.deepEqual(Object.keys(readPrevious(out).kept), ["o/app"]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("owed: the workflow publishes a new file only when the lookup of the published one is a 404, replaces it by its sha, and publishes nothing when the lookup fails another way or has no sha", () => {
+  const publish = stepScript("Publish the public list");
+  const gh = (lookup) => ({ gh: `case "$*" in *PUT*) echo "PUT $*" >&2 ;; *) ${lookup} ;; esac` });
+  const report = { "owed.json": "{}\n" };
+  const fresh = runStep(publish, gh('echo "gh: Not Found (HTTP 404)" >&2; exit 1'), {}, report);
+  assert.deepEqual([fresh.status, fresh.called], [0, ["gh", "gh"]]);
+  assert.match(fresh.output, /PUT api -X PUT repos\/o\/r\/contents\/owed\.json /);
+  assert.doesNotMatch(fresh.output, /sha=/);
+  const replaced = runStep(publish, gh("echo abc123"), {}, report);
+  assert.equal(replaced.status, 0);
+  assert.match(replaced.output, /PUT .* -f sha=abc123\n/);
+  for (const lookup of ['echo "gh: Server Error (HTTP 500)" >&2; exit 1', "exit 1", "exit 0"]) {
+    const failed = runStep(publish, gh(lookup), {}, report);
+    assert.deepEqual([failed.status, failed.called], [1, ["gh"]], lookup);
+    assert.match(failed.output, /::error::The published list (could not be looked up, so nothing is published|has no sha, so it is not replaced)\./, lookup);
+    assert.doesNotMatch(failed.output, /PUT/, lookup);
+  }
+});
+
+test("owed: the workflow's last step fails the run for work the sweep could not do, after the list is published, and no step is allowed to fail quietly", () => {
+  const workflow = readFileSync(new URL("../../.github/workflows/owed-sweep.yml", import.meta.url), "utf8");
+  const names = [...workflow.matchAll(/\n {6}- name: (.+)\n/g)].map((match) => match[1]);
+  assert.deepEqual(names.slice(-3), ["Read what each repository owes", "Publish the public list", "Fail when the sweep could not do all of its work"]);
+  const last = workflow.slice(workflow.indexOf("      - name: Fail when the sweep could not do all of its work\n"));
+  assert.match(last, /\n {8}run: node scripts\/current\/owed\.mjs --verdict "\$RUNNER_TEMP\/owed\.json"\n$/);
+  assert.doesNotMatch(workflow, /continue-on-error|\n {8}if:|\|\| true\n/);
+});
+
+test("owed: the workflow fails its run and publishes nothing when the sweep wrote no report, and it runs once a day and when dispatched, never for a push or a pull request", () => {
   const publish = stepScript("Publish the public list");
   const none = runStep(publish, { gh: "exit 0" });
   assert.equal(none.status, 1);
   assert.match(none.output, /::error::The sweep wrote no report/);
   assert.deepEqual(none.called, []);
   const workflow = readFileSync(new URL("../../.github/workflows/owed-sweep.yml", import.meta.url), "utf8");
-  assert.match(workflow, /\non:\n {2}workflow_dispatch:\n/);
-  assert.doesNotMatch(workflow, /\n {2}schedule:|\n {2}push:|\n {2}pull_request/);
+  assert.match(workflow, /\non:\n {2}schedule:\n {4}- cron: "\d+ \d+ \* \* \*"\n {2}workflow_dispatch:\n/);
+  assert.doesNotMatch(workflow, /\n {2}push:|\n {2}pull_request/);
 });
 
