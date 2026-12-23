@@ -57,16 +57,26 @@ const fixture = `<style>
 </style>
 <div class="t" id="width"></div><div class="t" id="padding"><span>I</span></div><div class="t" id="colour"></div><div class="t" id="beside"></div><div class="t" id="idle"></div><div class="t" id="gone"></div><div class="t" id="crowd">${"<i></i>".repeat(100)}</div><div id="mover" style="width: 20px; height: 20px"></div><div id="steady"></div><div id="leak"></div><div id="budget"></div><div id="late"><span>I</span></div><div class="host" id="pgrow"><span></span></div><div class="host" id="ptint"><span></span></div><div class="host" id="sdriven"><i></i></div><div class="host" id="splain"><i></i></div><div id="parking"></div><div id="fade" class="lit"></div><div id="pair"></div><div id="overlap"></div><div id="gap"></div><div id="slowhover"></div><button id="keyfrom" tabindex="0">A</button><button id="keyto" tabindex="0">B</button><div>${"<i class=\"load\"></i>".repeat(30)}</div>`;
 
-/** Starts each case's transition under a fresh watch, waits it out, and returns what the watch reports. */
+/**
+ * Starts each case's transition under a fresh watch, waits it out, and returns what the watch reports. The probe rightly leaves
+ * a case unmeasured when a frame comes over 100 ms late, so a case that saw a frame over 50 ms late runs again, from the start,
+ * up to five times. `gap` makes its frame late itself.
+ */
 async function attempts(page, ids, { move = false } = {}) {
   return page.evaluate(async ({ ids, move }) => {
-    const frame = () => new Promise((done) => requestAnimationFrame(done));
+    let last = 0;
+    let slowest = 0;
+    const frame = () => new Promise((done) => requestAnimationFrame(() => {
+      const now = performance.now();
+      slowest = Math.max(slowest, now - last);
+      last = now;
+      done();
+    }));
     const results = {};
-    // A fresh page's first frames can come late on a loaded runner; a watch that first sees a transition over 100 ms after it
-    // started rightly reads it as unmeasured, so the cases start once frames come steadily.
-    for (let i = 0; i < 10; i++) await frame();
-    for (const id of ids) {
+    const run = async (id) => {
       const el = document.getElementById(id);
+      last = performance.now();
+      slowest = 0;
       ouroFeel.watchMotion({ case: id });
       el.classList.add("on");
       // A translate that runs beside it: the transform and reduced-motion rules judge it on their own.
@@ -106,7 +116,22 @@ async function attempts(page, ids, { move = false } = {}) {
       const end = performance.now() + 400;
       while (performance.now() < end) await frame();
       mover?.cancel();
-      results[id] = ouroFeel.stopMotion(true);
+      return ouroFeel.stopMotion(true);
+    };
+    // A fresh page's first frames can come late on a loaded runner; a watch that first sees a transition over 100 ms after it
+    // started rightly reads it as unmeasured, so the cases start once frames come steadily.
+    for (let i = 0; i < 10; i++) await frame();
+    for (const id of ids) {
+      for (let tries = 1; ; tries++) {
+        const el = document.getElementById(id);
+        const { parentElement: parent, nextElementSibling: next } = el;
+        const fresh = el.cloneNode(true);
+        results[id] = await run(id);
+        if (id === "gap" || slowest <= 50 || tries === 5) break;
+        el.remove();
+        parent.insertBefore(fresh, next);
+        for (let i = 0; i < 10; i++) await frame();
+      }
     }
     return results;
   }, { ids, move });
