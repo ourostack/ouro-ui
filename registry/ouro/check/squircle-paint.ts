@@ -304,16 +304,23 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
     if (failed) throw failed.reason;
     return done.map((result) => (result as PromiseFulfilledResult<unknown>).value) as { -readonly [K in keyof T]: Awaited<T[K]> };
   };
+  type ImageSize = { width: number; height: number };
+  const checkSameSize = (a: ImageSize, b: ImageSize) => {
+    if (a.width !== b.width || a.height !== b.height) throw new Error("squircle-paint screenshots changed size during measurement");
+  };
+  const checkClip = (image: ImageSize, clip: PaintClip) => {
+    if (![1, window.devicePixelRatio].some((scale) =>
+      Math.abs(image.width - clip.width * scale) <= 1 && Math.abs(image.height - clip.height * scale) <= 1,
+    )) {
+      throw new Error(`squircle-paint capture must cover the requested clip at CSS or device pixel scale: requested ${clip.width}x${clip.height} at ${window.devicePixelRatio}x, received ${image.width}x${image.height}`);
+    }
+  };
   const differences = async (actual: string, masked: string, hidden: string, solo: string | null, withoutBadges: string | null, badges: DOMRect[], clippedBadgeBackground: ((x: number, y: number) => boolean) | undefined, withoutStrokes: string | null, strokePads: { x: number; y: number }[], clip: PaintClip, rect: DOMRect, width: number, height: number, corners: Corner[], native: boolean, clipped: boolean, clippedContents: boolean, ownBorderImage: boolean, otherFragments: DOMRect[], fragmented: boolean, attributable: (x: number, y: number) => boolean, restored: string | null, withoutEffects: string | null, withoutNativePaint: string | null, roundedEffects: boolean[], clippedEffects: boolean[], withoutLines: string | null, region: PaintClip = clip) => {
     const [a, b, c, own, noBadges, noStrokes, stable, noEffects, noNativePaint, noLines] = await together([pixels(actual), pixels(masked), pixels(hidden), solo ? pixels(solo) : null, withoutBadges ? pixels(withoutBadges) : null, withoutStrokes ? pixels(withoutStrokes) : null, restored ? pixels(restored) : null, withoutEffects ? pixels(withoutEffects) : null, withoutNativePaint ? pixels(withoutNativePaint) : null, withoutLines ? pixels(withoutLines) : null]);
     if (a.width !== b.width || a.height !== b.height || a.width !== c.width || a.height !== c.height || (own && (a.width !== own.width || a.height !== own.height)) || (noBadges && (a.width !== noBadges.width || a.height !== noBadges.height)) || (noStrokes && (a.width !== noStrokes.width || a.height !== noStrokes.height)) || (stable && (a.width !== stable.width || a.height !== stable.height)) || (noEffects && (a.width !== noEffects.width || a.height !== noEffects.height)) || (noNativePaint && (a.width !== noNativePaint.width || a.height !== noNativePaint.height)) || (noLines && (a.width !== noLines.width || a.height !== noLines.height))) {
       throw new Error("squircle-paint screenshots changed size during measurement");
     }
-    if (![1, window.devicePixelRatio].some((scale) =>
-      Math.abs(a.width - clip.width * scale) <= 1 && Math.abs(a.height - clip.height * scale) <= 1,
-    )) {
-      throw new Error(`squircle-paint capture must cover the requested clip at CSS or device pixel scale: requested ${clip.width}x${clip.height} at ${window.devicePixelRatio}x, received ${a.width}x${a.height}`);
-    }
+    checkClip(a, clip);
     if (!fragmented && !own && a === b) return null;
     const guardX = Math.max(1, Math.ceil(a.width / clip.width * 0.75));
     const guardY = Math.max(1, Math.ceil(a.height / clip.height * 0.75));
@@ -953,8 +960,11 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
                 for (const item of savedGroup) restoreStyle(item.entry.prep.el, item.originalStyle, item.normalizedStyle);
                 decoded.clear();
               }
-              // A removed row can move its neighbours out of the regions the batch compared.
-              if (group.some(({ prep }) => !prep.el.isConnected)) {
+              // Even a row outside the batch can move its neighbours out of the regions we compared.
+              if (group.some(({ prep, rect }) => {
+                const now = prep.el.getBoundingClientRect();
+                return !prep.el.isConnected || now.x !== rect.x || now.y !== rect.y || now.width !== rect.width || now.height !== rect.height;
+              })) {
                 prepared.clear();
                 for (const { index } of group) done[index] = 0;
                 single = getPrepared(position);
@@ -998,6 +1008,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
       const checkConnected = () => {
         if (!el.isConnected) throw surfaceDetached;
       };
+      const captures: { data: string; clip: PaintClip }[] = [];
       try {
         showNested = hideNested(nested);
         for (const layer of layers) layer.el.style.setProperty("transition", "none", "important");
@@ -1005,6 +1016,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
         const inlines: ScrollLogicalPosition[] = el.getBoundingClientRect().width > innerWidth ? ["start", "end"] : ["nearest"];
         for (const block of blocks) {
           for (const inline of inlines) {
+            captures.length = 0;
             const scrolledFrom = scrollState();
             el.scrollIntoView({ block, inline, behavior: "instant" });
             // A scroll that moved nothing paints nothing new, so the frames it would wait for are skipped.
@@ -1025,7 +1037,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
             }));
             const sameCorners = async (first: string, second: string) => {
               const [a, b] = await together([pixels(first), pixels(second)] as const);
-              if (a.width !== b.width || a.height !== b.height) throw new Error("squircle-paint screenshots changed size during measurement");
+              checkSameSize(a, b);
               const scaleX = a.width / clip.width;
               const scaleY = a.height / clip.height;
               for (const fragment of fragments) {
@@ -1054,15 +1066,19 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
               }
               return true;
             };
+            const captureCurrent = async () => {
+              checkConnected();
+              const data = await shoot(clip, describe(el));
+              captures.push({ data, clip });
+              checkConnected();
+              return data;
+            };
             const captureFrame = async () => {
-              checkConnected();
-              let previous = await shoot(clip, describe(el));
-              checkConnected();
+              let previous = await captureCurrent();
               if (!composited) return previous;
               for (let frame = 0; frame < 4; frame++) {
                 await nextFrame(2);
-                checkConnected();
-                const current = await shoot(clip, describe(el));
+                const current = await captureCurrent();
                 const stable = current === previous || await sameCorners(previous, current);
                 checkConnected();
                 if (stable) return current;
@@ -1170,6 +1186,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
           });
           for (let attempt = 0; attempt < 2; attempt++) {
             const captureSolo = async (keep: ("before" | "after")[] = []) => {
+              checkConnected();
               // Compare with the surface alone to separate its own shadow or outline from another layer's paint.
               const attribute = "data-ouro-paint-solo";
               const previous = el.getAttribute(attribute);
@@ -1316,6 +1333,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
                 for (const fragment of fragments) {
                   const otherFragments = fragments.filter((other) => other !== fragment).map((other) => other.rect);
                   const result = await differences(current, masked ?? solo!, hidden ?? masked ?? solo!, solo, withoutBadges, badges, clippedBadgeBackground, withoutStrokes, strokes, clip, fragment.rect, fragment.width, fragment.height, fragment.corners, initial.native, clipped, clippedContents, ownBorderImage, otherFragments, fragmented, attributable, restored, withoutEffects, withoutNativePaint, roundedEffects, clippedEffects, withoutLines);
+                  checkConnected();
                   if (result) return { ...result, x: Math.round(result.x + fragment.rect.left - r.left), y: Math.round(result.y + fragment.rect.top - r.top) };
                 }
                 return null;
@@ -1711,6 +1729,14 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
       }
     } catch (error) {
       if (error !== surfaceDetached) throw error;
+      // A redraw can interrupt the comparison that normally validates the screenshots.
+      let first: ImageSize | undefined;
+      for (const { data, clip } of captures) {
+        const image = await pixels(data);
+        first ??= image;
+        checkSameSize(first, image);
+        checkClip(image, clip);
+      }
       continue;
     } finally {
       for (const layer of layers) {

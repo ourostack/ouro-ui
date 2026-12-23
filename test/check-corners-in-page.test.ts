@@ -2433,7 +2433,7 @@ it.each(["before preparation", "during isolation", "during capture"])("drops a r
   }
 }, paintTimeout);
 
-it.each(["first", "last"])("checks a leaking row that moves when the %s batch peer disappears", async (removed) => {
+it.each(["first", "last", "unbatched"])("checks a leaking row that moves when the %s list neighbour disappears", async (removed) => {
   const root = render(`<style>
     .row { position:relative; width:140px; height:80px; margin-bottom:40px; background:#579; border-radius:24px; corner-shape:squircle; }
   </style><div style="display:flex;flex-direction:column">
@@ -2441,15 +2441,70 @@ it.each(["first", "last"])("checks a leaking row that moves when the %s batch pe
   </div>`);
   const leak = root.querySelector("#leak")!;
   leak.insertAdjacentHTML(removed === "first" ? "beforebegin" : "afterend", '<div id="peer" class="row" style="order:-1"></div>');
-  const peer = root.querySelector("#peer")!;
+  const peer = root.querySelector<HTMLElement>("#peer")!;
+  if (removed === "unbatched") {
+    peer.style.boxShadow = "0 2px 4px #0003";
+    leak.insertAdjacentHTML("beforebegin", '<div class="row" style="order:-2"></div>');
+  }
+  const original = peer.getAttribute("style");
   const capture = state.__ouroPaintCapture!;
   state.__ouroPaintCapture = (clip) => {
     peer.remove();
     return capture(clip);
   };
   expect((await findSquirclePaint()).map((issue) => issue.element)).toEqual(["div#leak.row"]);
-  expect(peer.getAttribute("style")).toBe("order:-1");
+  expect(peer.getAttribute("style")).toBe(original);
 }, paintTimeout);
+
+it("drops a fallback row removed while decoding its hidden layer", async () => {
+  const root = render(`<div style="position:relative;width:160px;height:120px;--sq-tl:32px;border-top-left-radius:17.6px">
+    <div style="position:absolute;inset:0;background:#c65"></div>
+  </div>`);
+  const row = root.querySelector("div")!;
+  const original = row.getAttribute("style");
+  const capture = state.__ouroPaintCapture!;
+  let hidden = false;
+  state.__ouroPaintCapture = (clip) => {
+    hidden = row.style.opacity === "0";
+    return capture(clip);
+  };
+  const decode = window.createImageBitmap;
+  const decoding = vi.spyOn(window, "createImageBitmap").mockImplementation((...args) => {
+    if (hidden) row.remove();
+    return decode.apply(window, args);
+  });
+  try {
+    expect(await findSquirclePaint()).toEqual([]);
+    expect(row.isConnected).toBe(false);
+    expect(row.getAttribute("style")).toBe(original);
+  } finally {
+    decoding.mockRestore();
+  }
+}, paintTimeout);
+
+it("rejects an undersized screenshot returned as its row disappears", async () => {
+  const root = render('<div style="width:80px;height:48px;background:#579;border-radius:16px;corner-shape:squircle"></div>');
+  state.__ouroPaintCapture = async () => {
+    root.firstElementChild!.remove();
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 1;
+    return canvas.toDataURL();
+  };
+  await expect(findSquirclePaint()).rejects.toThrow("capture must cover the requested clip");
+});
+
+it("rejects a change in screenshot size when the row disappears during isolation", async () => {
+  const root = render('<div style="width:80px;height:48px;background:#579;border-radius:16px;corner-shape:squircle;box-shadow:0 2px 4px #0003"></div>');
+  const row = root.firstElementChild!;
+  state.__ouroPaintCapture = async (clip) => {
+    const canvas = document.createElement("canvas");
+    if (row.hasAttribute("data-ouro-paint-solo")) row.remove();
+    canvas.width = clip.width - (row.isConnected ? 0 : 1);
+    canvas.height = clip.height;
+    return canvas.toDataURL();
+  };
+  await expect(findSquirclePaint()).rejects.toThrow("screenshots changed size");
+});
 
 it("reports a failed screenshot even if its surface was removed during capture", async () => {
   const root = render('<div id="row" style="width:80px;height:48px;background:#579;border-radius:16px;corner-shape:squircle"></div>');
