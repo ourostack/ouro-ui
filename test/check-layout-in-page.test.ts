@@ -416,6 +416,27 @@ describe("findLayoutIssues: near-miss", () => {
     }
   });
 
+  it("passes a pinned button beside a row the page scrolls past it, and still finds a pinned sidebar beside the page, and the two when neither scrolls", () => {
+    const row = `<div id="row" style="position:absolute;left:10px;top:20px;width:60px;height:30px;background:#cde"></div>`;
+    const tall = '<div style="height:3000px"></div>';
+    render(`${box("search", 74, 20, 60, 30)}${row}${tall}`);
+    expect(found()).toEqual([]);
+    host.innerHTML = `${box("search", 74, 20, 60, 30)}${row}`;
+    expect(found()).toEqual([["div#search and div#row", "4px"]]);
+    host.innerHTML = `${row}<div id="side" style="position:fixed;left:74px;top:0;bottom:0;width:60px;background:#cde"></div>${tall}`;
+    expect(found()).toEqual([["div#row and div#side", "4px"]]);
+  });
+
+  it("passes a pinned button above a wide row the page scrolls sideways past it", () => {
+    render(`${box("search", 20, 54, 60, 30)}<div id="row" style="position:absolute;left:20px;top:20px;width:60px;height:30px;background:#cde"></div><div style="width:6000px;height:10px"></div>`);
+    expect(found()).toEqual([]);
+  });
+
+  it("passes the current tab a hair inside an Ouro tab bar", () => {
+    render(`<div data-ouro="tab-bar"><ul style="position:fixed;left:10px;bottom:10px;display:flex;margin:0;padding:4px;list-style:none;background:#eee"><li><a href="#a" style="display:block;width:80px;height:48px;background:#cde">Home</a></li><li><a href="#b" style="display:block;width:80px;height:48px">Search</a></li></ul></div>`);
+    expect(found()).toEqual([]);
+  });
+
   it("passes surfaces that touch, are a gap apart, overlap or nest, small and unfilled boxes, and the opted out", () => {
     render(`
       ${box("a", 10, 10, 60, 30)}${box("b", 70, 10, 60, 30)}

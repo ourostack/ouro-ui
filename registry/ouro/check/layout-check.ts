@@ -422,8 +422,13 @@ function findLayoutIssues({ cutPx = 2, minScroll = 1, maxScroll = 8, gapMin: gap
     const aScrolls = container !== a && scrollsBetween(a, container, axis);
     const bScrolls = container !== b && scrollsBetween(b, container, axis);
     if ((aScrolls && !bScrolls && floats(b, container)) || (bScrolls && !aScrolls && floats(a, container))) return true;
-    if (!pageScrolls(axis)) return false;
-    return pinsToPage(a, container, axis) !== pinsToPage(b, container, axis);
+    if (pageScrolls(axis)) return pinsToPage(a, container, axis) !== pinsToPage(b, container, axis);
+    // Side by side only where the scroll put them: a pinned button and the row passing it. A pinned bar as long as the
+    // window (a sidebar) is beside the page wherever it scrolls, so its gap is by design.
+    const [other, size, room] = axis === "x" ? (["y", "height", window.innerHeight] as const) : (["x", "width", window.innerWidth] as const);
+    if (!pageScrolls(other)) return false;
+    const [aPins, bPins] = [pinsToPage(a, container, other), pinsToPage(b, container, other)];
+    return aPins !== bPins && rects.get(aPins ? a : b)![size] < room * 0.9;
   };
   const apart = (a: Element, b: Element) => {
     const ra = outsideRect(a, b);
@@ -436,7 +441,7 @@ function findLayoutIssues({ cutPx = 2, minScroll = 1, maxScroll = 8, gapMin: gap
     }
     return 0;
   };
-  const groups = '[role=group], [role=radiogroup], [role=toolbar], [role=tablist], [data-ouro="toggle-group"], [data-ouro="button-group"], [data-ouro="segmented-control"], .ouro-segmented, [data-ouro="tabs"], [data-ouro="radio-group"], [data-ouro="checkbox-group"], [data-ouro="pagination"], [data-ouro="otp-field"], [data-ouro="avatar-group"], [data-ouro="toolbar"]';
+  const groups = '[role=group], [role=radiogroup], [role=toolbar], [role=tablist], [data-ouro="toggle-group"], [data-ouro="button-group"], [data-ouro="segmented-control"], .ouro-segmented, [data-ouro="tabs"], [data-ouro="radio-group"], [data-ouro="checkbox-group"], [data-ouro="pagination"], [data-ouro="otp-field"], [data-ouro="avatar-group"], [data-ouro="toolbar"], [data-ouro="tab-bar"]';
   const sameGroup = (a: Element, b: Element) => {
     const group = a.closest(groups);
     return Boolean(group) && group === b.closest(groups);

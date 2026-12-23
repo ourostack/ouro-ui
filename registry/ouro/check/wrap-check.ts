@@ -12,6 +12,7 @@ import type { PageIssue } from "./size-check.ts";
 //                   words whose last line holds one word alone. A word broken at its hyphen counts on both its lines.
 //                   A word that can't break (an address, a path, an identifier, over 20 characters) isn't one, nor is
 //                   a word in code (code, kbd, samp), which wraps where its characters allow, not where its writer chose.
+//                   Each box of text in the block (a list row's title, its description, its badge) is judged by itself.
 //                   A flex or grid row of items wraps as boxes, not lines, and passes. Text cut short, by a line clamp
 //                   or a box that hides its overflow, ends where a person stops seeing it, not on its last word, and
 //                   passes; every rule reads only the lines a person sees
@@ -58,7 +59,9 @@ function findWrapIssues({ displayPx = 36, tallLines = 5, bigPx = 28, narrowShare
   };
   // The lines the browser drew, top to bottom, each the words on it, inline code and footnote marks included. A word split
   // across lines (at its hyphen) puts a piece on each. A code block and visually hidden text are left out.
-  type Word = { text: string; whole: string; code: boolean; width: number };
+  type Word = { text: string; whole: string; code: boolean; width: number; box: Element };
+  // The box that lays a piece of text out: its nearest ancestor that isn't inline.
+  const boxOf = (el: Element): Element => (/^(inline|contents)$/.test(getComputedStyle(el).display) ? boxOf(el.parentElement!) : el);
   const linesOf = (el: Element) => {
     const rows: { top: number; height: number; words: Word[] }[] = [];
     const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
@@ -66,6 +69,7 @@ function findWrapIssues({ displayPx = 36, tallLines = 5, bigPx = 28, narrowShare
       const parent = node.parentElement!;
       if (parent.closest("pre") || !drawn(parent)) continue;
       const code = !!parent.closest("code, kbd, samp");
+      const holder = boxOf(parent);
       for (const match of (node as Text).data.matchAll(/\S+/g)) {
         const range = document.createRange();
         range.setStart(node, match.index);
@@ -84,7 +88,7 @@ function findWrapIssues({ displayPx = 36, tallLines = 5, bigPx = 28, narrowShare
         }
         for (const [index, box] of boxes.entries()) {
           const row = rows.find((r) => Math.abs(r.top - box.top) < Math.max(r.height, box.height) / 2);
-          const word = { text: pieces[index]!, whole: match[0], code, width: box.width };
+          const word = { text: pieces[index]!, whole: match[0], code, width: box.width, box: holder };
           if (row) row.words.push(word);
           else rows.push({ top: box.top, height: box.height, words: [word] });
         }
@@ -128,11 +132,18 @@ function findWrapIssues({ displayPx = 36, tallLines = 5, bigPx = 28, narrowShare
     const { lines, cut } = linesOf(el);
     if (!lines.length) continue;
     const size = parseFloat(getComputedStyle(el).fontSize);
-    const words = lines.flat().length;
-    const last = lines.at(-1)!;
     // A flex or grid row's items wrap as boxes, such as a row of tags, not as lines of text.
-    const flow = el.children.length < 2 || !/flex|grid/.test(getComputedStyle(el).display);
-    if (flow && !cut && lines.length > 1 && last.length === 1 && words > 3 && breakable(last[0]!)) add(el, "lone-word", `ends on "${last[0]!.text}" alone: ${show(lines)}`);
+    const flows = (box: Element) => box.children.length < 2 || !/flex|grid/.test(getComputedStyle(box).display);
+    const flow = flows(el);
+    // Each box of text in the block is its own text: a row's title, its words and its badge don't end one another.
+    for (const box of new Set(lines.flat().map((word) => word.box))) {
+      const text = box === el ? { lines, cut } : linesOf(box);
+      const own = text.lines.filter((line) => line.some((word) => word.box === box));
+      const last = own.at(-1);
+      if (!flow || !flows(box) || text.cut || own.length < 2 || last!.length > 1 || own.flat().length < 4 || !breakable(last![0]!)) continue;
+      add(el, "lone-word", `ends on "${last![0]!.text}" alone: ${show(own)}`);
+      break;
+    }
     if (el.tagName === "H1" && size >= displayPx && lines.length >= tallLines) add(el, "tall-heading", `${lines.length} lines at ${Math.round(size)}px: ${show(lines)}`);
     if (flow && size >= bigPx && lines.length > 2) {
       // Alone by choice, not by force: the next line's first word would have fit beside it.

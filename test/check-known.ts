@@ -92,12 +92,6 @@ export const knownFindings: KnownFinding[] = [
     reason: "The story holds the display headline to 16ch on purpose, to show it wrap onto two balanced lines.",
   },
   {
-    story: "ItemGroup/InContext",
-    rule: "lone-word",
-    issue: 1955,
-    reason: "The Revoke button sits beside a row's text, centred on it, so the check reads it as a line of its own; the text above it wraps pretty.",
-  },
-  {
     story: "Message/Chat",
     rule: "overlap",
     issue: 1957,
@@ -122,12 +116,6 @@ export const knownFindings: KnownFinding[] = [
     sometimes: true,
   },
   {
-    story: "NavigationRail/LongLabels",
-    rule: "lone-word",
-    issue: 1955,
-    reason: "The label that is longer than two lines is cut with an ellipsis on purpose, so its hidden lines end on a piece of a word; the story shows exactly that.",
-  },
-  {
     story: "Composer/EmojiTokens",
     rule: "near-miss",
     issue: 3286,
@@ -149,13 +137,6 @@ export const knownFindings: KnownFinding[] = [
     reason:
       "Two surfaces in the story sit closer than the minimum gap without touching (a demo's own spacing); which pair of surfaces trips the 1px-to-6px near-miss gap, or whether any does, shifts run to run, so the story shows it only sometimes.",
     sometimes: true,
-  },
-  {
-    story: "TabBar/InContext",
-    rule: "near-miss",
-    issue: 3286,
-    reason:
-      "Two surfaces in the story sit closer than the minimum gap without touching (a demo's own spacing); the story shows exactly that until the demo's spacing is fixed.",
   },
   {
     story: "ThreadLayout/Default",

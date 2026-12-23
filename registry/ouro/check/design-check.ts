@@ -386,6 +386,11 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
     return new DOMRect(left, top, right - left, bottom - top);
   };
   // A layer hidden from readers that takes no presses (a window's corner overlay) draws only its edge, never a box a heading sits below.
+  // A bar pinned to the window, and a heading that scrolls past it, meet at a scroll position, not in the layout.
+  const pinned = (el: Element): boolean => {
+    const { position } = getComputedStyle(el);
+    return position === "fixed" || (position === "sticky" && scrollY > 0) || (el.parentElement !== null && pinned(el.parentElement));
+  };
   const decoration = (el: Element) => el.matches("[aria-hidden=true]") && getComputedStyle(el).pointerEvents === "none";
   const editorSelector = 'textarea, select, input:not([type="hidden"]), [role="textbox"], [contenteditable="true"]';
   const filledByEditor = (frame: Element, editors: Element[]) => {
@@ -412,9 +417,12 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
     const onRow = /flex/.test(ps.display) && !ps.flexDirection.startsWith("column") && [...parent.children].every((c) => c === heading || c.getBoundingClientRect().height <= size * 2.5);
     const row = onRow ? parent : heading;
     const r = onRow ? drawnContent(parent) : drawnRect(heading)!;
+    const pageMoves = document.scrollingElement!.scrollHeight > innerHeight;
+    const rowPinned = pinned(row);
     let worst: { block: Element; gap: number; need: number } | null = null;
     for (const block of blocks) {
       if (block.contains(row) || row.contains(block) || floatingLayer(block)?.contains(row) === false || floatingLayer(row)?.contains(block) === false) continue;
+      if (pageMoves && pinned(block) !== rowPinned) continue;
       const b = drawnRect(block)!;
       const across = Math.min(r.right, b.right) - Math.max(r.left, b.left);
       if (across < Math.min(r.width, b.width) * 0.3 || b.bottom > r.top + 2) continue;
@@ -942,6 +950,8 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
         const separator = lines.some((line) => line.across === across && line.el.parentElement === parent
           && line.el !== first && line.el !== second && line.near >= at - 1 && line.far <= at + gap + 1
           && Math.min(line.to, to) - Math.max(line.from, from) >= 160);
+        // The surface a pane shows at a point, or none where it shows a picture: a photo's edge is its own step.
+        const paneSurface = (hit: Element) => (hit.matches("img, picture, video, canvas") ? null : surfaceOf(hit));
         const samples = [0.25, 0.5, 0.75].flatMap((share) => {
           const along = from + (to - from) * share;
           const [fx, fy] = across ? [along, at - 2] : [at - 2, along];
@@ -950,7 +960,7 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
           const secondHit = document.elementFromPoint(sx, sy);
           if (!firstHit || !secondHit || !first.contains(firstHit) || !second.contains(secondHit)
             || optedOut(firstHit, "pane-edge") || optedOut(secondHit, "pane-edge")) return [];
-          return [{ firstHit, secondHit, firstSurface: surfaceOf(firstHit), secondSurface: surfaceOf(secondHit) }];
+          return [{ firstHit, secondHit, firstSurface: paneSurface(firstHit), secondSurface: paneSurface(secondHit) }];
         });
         if (samples.length < 2) continue;
         const ownsSurface = (hit: Element, pane: Element) => {
@@ -1003,7 +1013,7 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
                 if (!frame.querySelector("h1, h2, h3, h4, h5, h6, [role=heading]")
                   && filledByEditor(frame, [...frame.querySelectorAll(editorSelector)].filter((el) => visibleSet.has(el)))) return false;
               }
-              const [edgeSurface, innerSurface] = [surfaceOf(edgeHit), surfaceOf(innerHit)];
+              const [edgeSurface, innerSurface] = [paneSurface(edgeHit), paneSurface(innerHit)];
               return edgeSurface !== null && innerSurface !== null && colourDistance(edgeSurface, innerSurface) > 12;
             });
             run = changed ? run + 1 : 0;
