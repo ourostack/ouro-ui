@@ -12,9 +12,9 @@ Every Ouro HX component and every core claim, on web, Apple, Android and Windows
 
 Components: Web has 154 of 158, Apple has 34 of 158, Android has 27 of 158, Windows has 30 of 158.[^matrix]
 
-Claims covered: Web 10 of 19, Apple 16 of 19, Android 7 of 19, Windows 7 of 19.[^matrix]
+Claims covered: Web 11 of 20, Apple 17 of 20, Android 7 of 20, Windows 7 of 20.[^matrix]
 
-Gap cells: 423.[^matrix]
+Gap cells: 425.[^matrix]
 
 ### Components
 
@@ -201,6 +201,7 @@ Gap cells: 423.[^matrix]
 | `action.projections-match` | must | action | Covered | Covered | Not yet | Not yet |
 | `action.person-only-refuses` | must | action | Covered | Covered | Not yet | Not yet |
 | `action.consequential-confirms` | must | action | Covered | Covered | Not yet | Not yet |
+| `action.gate-source` | must | action | Covered | Covered | Not yet | Not yet |
 | `action.agent-description` | should | action | Covered | Covered | Not yet | Not yet |
 
 <!-- parity-matrix:end -->
