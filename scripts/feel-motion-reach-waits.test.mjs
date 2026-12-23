@@ -75,21 +75,24 @@ test("the motion sweep holds a control that says it has a popup only once open t
   }
 });
 
-test("the motion sweep waits for a resting tooltip when a capped alike press puts a tooltipped control under the pointer", { timeout: 300_000 }, async () => {
-  const { run, attempt } = await sweep(["CappedTipTakesPlace"]);
-  const capped = attempt("CappedTipTakesPlace", "exercise", "normal");
-  assert.ok(capped, run.output);
-  assert.deepEqual(capped.incomplete, [], JSON.stringify(capped.incomplete));
-  // The fourth alike button is pressed once under the cap; the already-visited Quick button slides into its place at a
-  // shifted sibling index (`:1`, past `GROUP_TIMEOUT`), and its resting tooltip (`button:1⇢div>div:0>div:0`) is waited for and
-  // hovered and pressed in full; as Ouro's tooltip content wrapper it takes no key, and says so.
-  assert.ok((capped.skipped ?? []).some((entry) => entry.includes("alike to the 3 of its kind already exercised in full")), JSON.stringify(capped));
-  const tip = Object.entries(capped.controls).find(([name]) => /button:1⇢div>div:0>div:0$/.test(name));
-  assert.ok(tip && tip[1].hover === 2 && tip[1].click === 3 && tip[1].reversal === 1 && !tip[1].Tab && !tip[1].Enter && !tip[1].Space, JSON.stringify(capped.controls));
-  assert.ok((capped.skipped ?? []).includes(`${tip[0]}: takes no key: a tooltip's content, which no key reaches`), JSON.stringify(capped.skipped));
-  // Its trigger, Quick, keeps every key, counted under the name it was visited by before Add shifted it from `:0` to `:1`.
-  const trigger = capped.controls[tip[0].split("⇢")[0].replace(/button:1$/, "button:0")];
-  assert.ok(trigger?.Tab === 1 && trigger?.Enter === 1 && trigger?.Space === 1, JSON.stringify(capped.controls));
+test("the motion sweep waits for a resting tooltip when a capped alike press puts a tooltipped control under the pointer, at once or once its glide there ends", { timeout: 300_000 }, async () => {
+  const stories = ["CappedTipTakesPlace", "CappedTipGlidesToPlace"];
+  const { run, attempt } = await sweep(stories);
+  for (const story of stories) {
+    const capped = attempt(story, "exercise", "normal");
+    assert.ok(capped, run.output);
+    assert.deepEqual(capped.incomplete, [], JSON.stringify(capped.incomplete));
+    // The fourth alike button is pressed once under the cap; the already-visited Quick button slides into its place at a
+    // shifted sibling index (`:1`, past `GROUP_TIMEOUT`), and its resting tooltip (`button:1⇢div>div:0>div:0`) is waited for and
+    // hovered and pressed in full; as Ouro's tooltip content wrapper it takes no key, and says so.
+    assert.ok((capped.skipped ?? []).some((entry) => entry.includes("alike to the 3 of its kind already exercised in full")), JSON.stringify(capped));
+    const tip = Object.entries(capped.controls).find(([name]) => /button:1⇢div>div:0>div:0$/.test(name));
+    assert.ok(tip && tip[1].hover === 2 && tip[1].click === 3 && tip[1].reversal === 1 && !tip[1].Tab && !tip[1].Enter && !tip[1].Space, JSON.stringify(capped.controls));
+    assert.ok((capped.skipped ?? []).includes(`${tip[0]}: takes no key: a tooltip's content, which no key reaches`), JSON.stringify(capped.skipped));
+    // Its trigger, Quick, keeps every key, counted under the name it was visited by before Add shifted it from `:0` to `:1`.
+    const trigger = capped.controls[tip[0].split("⇢")[0].replace(/button:1$/, "button:0")];
+    assert.ok(trigger?.Tab === 1 && trigger?.Enter === 1 && trigger?.Space === 1, JSON.stringify(capped.controls));
+  }
 });
 
 test("the motion sweep hovers a control in a stack that folds when the pointer leaves by coming back in through the stack", { timeout: 300_000 }, async () => {

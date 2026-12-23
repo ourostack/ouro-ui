@@ -1770,15 +1770,20 @@ function TooltipOnMenuTrigger() {
  * (shifting Quick's sibling index) and a fourth alike button directly to Quick's left. Pressing that fourth alike button
  * (capped to one press under the alike rule) removes it and slides the already-visited Quick button under the resting
  * pointer, where its tooltip opens only after its full `OPEN_DELAY` (as clicking a capped reaction in a reaction bar slides
- * a shifted quick button under the pointer after `GROUP_TIMEOUT` has elapsed).
+ * a shifted quick button under the pointer after `GROUP_TIMEOUT` has elapsed). With `glide`, Quick glides there from well
+ * to the right, as a reaction bar's buttons do, so nothing is under the pointer until the glide ends.
  */
-function CappedTipTakesPlace() {
+function CappedTipTakesPlace({ glide = false }: { glide?: boolean }) {
   const [stage, setStage] = useState<"idle" | "added" | "removed">("idle");
+  const quick = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    if (glide && stage === "removed") quick.current?.animate({ transform: ["translateX(300px)", "none"] }, { duration: 600, easing: "linear" });
+  }, [glide, stage]);
   return (
     <div data-ouro="fixture-reactions" style={{ display: "flex", gap: 8, padding: 48 }}>
       {stage !== "idle" && <span style={{ order: 1 }}>Kept</span>}
       <Tooltip content="Slides under pointer">
-        <button type="button" style={{ order: 3 }}>Quick</button>
+        <button ref={quick} type="button" style={{ order: 3 }}>Quick</button>
       </Tooltip>
       {["One", "Two", "Three"].map((label) => (
         <button key={label} type="button" data-ouro-control="fixture-reactions" data-ouro-part="item" style={{ order: 1 }}>{label}</button>
@@ -2836,6 +2841,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/TooltipOnMenuTrigger": TooltipOnMenuTrigger,
   "feel-reach-fixture/TipTakesPlace": TipTakesPlace,
   "feel-reach-fixture/CappedTipTakesPlace": CappedTipTakesPlace,
+  "feel-reach-fixture/CappedTipGlidesToPlace": () => <CappedTipTakesPlace glide />,
   "feel-reach-fixture/MovesBeforePress": MovesBeforePress,
   "feel-reach-fixture/FoldsWhenLeft": FoldsWhenLeft,
   "feel-reach-fixture/FanSlidesOver": FanSlidesOver,
