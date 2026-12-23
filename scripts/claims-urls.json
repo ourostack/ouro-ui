@@ -311,6 +311,10 @@
     "status": 200,
     "checked": "2026-12-14"
   },
+  "https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.14.0": {
+    "status": 200,
+    "checked": "2026-12-23"
+  },
   "https://github.com/ourostack/ouro-ui-android/blob/e38acea984aa202707f6a0c8ea9c6fd889aabf1f/README.md#L85-L104": {
     "status": 200,
     "checked": "2026-12-14"
@@ -435,10 +439,6 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-apple/blob/b0daca9e47b0d2e6ed44499dc89b52f58e821016/core-provenance.json": {
-    "status": 200,
-    "checked": "2026-12-15"
-  },
   "https://github.com/ourostack/ouro-ui-apple/blob/c9a84aff2ec71b92981d70595df3158f7ba2c4d0/Package.swift#L1-L9": {
     "status": 200,
     "checked": "2026-12-14"
@@ -510,10 +510,6 @@
   "https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.1.0": {
     "status": 200,
     "checked": "2026-12-14"
-  },
-  "https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.13.0": {
-    "status": 200,
-    "checked": "2026-12-15"
   },
   "https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.2.0": {
     "status": 200,
@@ -1166,6 +1162,10 @@
   "https://github.com/ourostack/ouroboros/blob/9969ef6168c6d36eee8473ee91a5dce76e42a568/src/repertoire/deferred-tools.ts#L20-L27": {
     "status": 200,
     "checked": "2026-12-14"
+  },
+  "https://github.com/ourostack/ouro-ui-apple/blob/2a88dcaf8f08dc7bc0cbd1e3d88e962d3b505714/core-provenance.json": {
+    "status": 200,
+    "checked": "2026-12-23"
   },
   "https://github.com/ourostack/ouroboros/blob/9969ef6168c6d36eee8473ee91a5dce76e42a568/src/repertoire/deferred-tools.ts#L51-L74": {
     "status": 200,
