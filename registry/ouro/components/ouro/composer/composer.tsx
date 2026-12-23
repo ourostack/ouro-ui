@@ -1477,12 +1477,13 @@ export function Composer(props: ComposerProps): JSX.Element {
     const warm = richEditorModule();
     return warm ? { Editor: warm.RichEditor } : undefined;
   });
-  const [richRequested, setRichRequested] = useState(false);
+  const [richRequest, setRichRequest] = useState(0);
   const needRich = () => {
     const warm = richEditorModule();
-    // Stryker disable next-line ConditionalExpression: fast path sets the cached module in one render instead of an extra richRequested effect pass.
+    // Stryker disable next-line ConditionalExpression: fast path sets the cached module in one render instead of an extra richRequest effect pass.
     if (warm) return setRich({ Editor: warm.RichEditor });
-    setRichRequested(true);
+    // A second request must wake the effect even if the first fetch failed.
+    setRichRequest((request) => request + 1);
   };
   useEffect(() => {
     // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator,StringLiteral: loading the editor in plain mode changes nothing a person or a test can read, as the box below also needs the rich format.
@@ -1500,7 +1501,7 @@ export function Composer(props: ComposerProps): JSX.Element {
         if (live) setRich({ Editor });
       });
     };
-    if (needsRichNow || richRequested) bind();
+    if (needsRichNow || richRequest > 0) bind();
     else {
       // Wait past the painted frames and settle window before binding Lexical to an idle empty box; any pointer or key interaction binds immediately.
       outer = requestAnimationFrame(() => {
@@ -1519,7 +1520,7 @@ export function Composer(props: ComposerProps): JSX.Element {
       // Stryker disable next-line CallExpression: cancelling the pending idle timer on unmount only stops scheduling an idle bind for a box that is gone.
       clearTimeout(timer);
     };
-  }, [formatMode, rich, needsRichNow, richRequested]);
+  }, [formatMode, rich, needsRichNow, richRequest]);
   const richOn = formatMode === "rich" && clientRender;
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const thumbRef = useRef<HTMLSpanElement | null>(null);

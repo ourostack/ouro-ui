@@ -55,11 +55,11 @@ test("the check sees a module imported both ways, and leaves type-only imports a
 });
 
 function unhandledImports(file, text) {
-  if (!text.includes("void") || !text.includes("import")) return [];
+  if (!text.includes("import")) return [];
   const source = ts.createSourceFile(file, text);
   const found = [];
   const visit = (node) => {
-    if (ts.isVoidExpression(node)) {
+    if (ts.isVoidExpression(node) || ts.isExpressionStatement(node)) {
       let expression = node.expression;
       let handler;
       while (ts.isParenthesizedExpression(expression) || ts.isCallExpression(expression)) {
@@ -91,8 +91,12 @@ test("a discarded import handles rejection on the import itself, not on the code
     'void import("./e").catch(onFailure);',
     'void somethingElse(); // void import("./f");',
     'void (import("./g")).then(use, undefined);',
+    'import("./h");',
+    'import("./i").then(use);',
+    'import("./j").then(use, onFailure);',
+    'const deferred = import("./k");',
   ].join("\n");
-  assert.deepEqual(unhandledImports("example.ts", source), [1, 2, 3, 7]);
+  assert.deepEqual(unhandledImports("example.ts", source), [1, 2, 3, 7, 8, 9]);
 });
 
 test("shipped code handles the rejection of each directly discarded import", () => {
