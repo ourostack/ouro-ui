@@ -1,6 +1,6 @@
 {
   "schema": 3,
-  "generatedAt": "2026-12-23T06:42:58.054Z",
+  "generatedAt": "2026-12-23T06:47:49.796Z",
   "installations": 3,
   "installationsUnread": 0,
   "notUsingOuroUi": 43,
@@ -45,7 +45,9 @@
         }
       ],
       "issue": {
-        "state": "would-open"
+        "state": "opened",
+        "number": 1272,
+        "url": "https://github.com/ourostack/anyhoo/issues/1272"
       }
     },
     {
@@ -330,7 +332,9 @@
         }
       ],
       "issue": {
-        "state": "would-open"
+        "state": "opened",
+        "number": 128,
+        "url": "https://github.com/ourostack/poopalz/issues/128"
       }
     },
     {
@@ -376,7 +380,9 @@
         }
       ],
       "issue": {
-        "state": "would-open"
+        "state": "opened",
+        "number": 566,
+        "url": "https://github.com/spoonjoy/spoonjoy-apple/issues/566"
       }
     },
     {
