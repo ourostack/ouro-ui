@@ -1,19 +1,19 @@
 name: Owed
-# What each repository still owes (scripts/current/owed.mjs): once a day the Ouro Current GitHub App reads the default
+# What each repository still owes (scripts/current/owed.mjs): when it is dispatched, the Ouro Current GitHub App reads the default
 # branch of every repository it can see that uses Ouro UI and runs Ouro check's repository rules there (no iPhone Duo
 # layout, no walked evidence), so no app sets anything up. A repository that does not use Ouro UI, a fork and an
 # archived one are left alone. A repository that owes something gets one issue of its own, updated in place and closed
 # when nothing is owed. It writes issues only while the repository variable OWED_WRITE_ISSUES is "true"; otherwise it
 # reads and says what it would do. It keeps an issue only in the repositories .github/owed-issues.json lists; the
 # others that use Ouro UI are reported in the summary. A run that would open more than three new issues opens none and lists them.
-# Report-only: it fails no build and ends green, and a repository it had to skip is counted and read first next time. A private repository's name,
+# A finding fails nothing: what a repository owes is in its issue and the summary. A sweep that does not finish is not a
+# finding: it fails this run, and no list is published from it. A repository it had to skip is counted and read first next time. A private repository's name,
 # paths and findings go to that repository's issue only; the log, the summary and owed.json on the `adoption-data`
 # branch carry a count of private repositories and nothing else about them.
 # The file is owed-sweep.yml, not owed.yml: a copy of owed.yml that GitHub could not read was on main for a few hours,
 # and a branch cut then fails a run of it on every push while that workflow is enabled. So owed.yml stays disabled.
+# It runs only when dispatched, with no schedule, until the first issues it opens have been read.
 on:
-  schedule:
-    - cron: "37 9 * * *"
   workflow_dispatch:
     inputs:
       dry_run:
@@ -46,8 +46,8 @@ jobs:
         run: |
           gh api "repos/$REPO/contents/owed.json?ref=adoption-data" -H "Accept: application/vnd.github.raw" > "$RUNNER_TEMP/owed-before.json" 2>/dev/null || rm -f "$RUNNER_TEMP/owed-before.json"
       - name: Read what each repository owes
-        # Report-only: a sweep that cannot finish is in the summary, never a red run.
-        continue-on-error: true
+        # The command exits 0 whatever the repositories owe. If it fails or runs out of time the sweep is incomplete,
+        # so this step fails and the list is not published.
         timeout-minutes: 20
         env:
           WRITE: ${{ vars.OWED_WRITE_ISSUES }}
@@ -57,14 +57,14 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$DRY_RUN" = "true" ] || [ "$WRITE" != "true" ]; then set -- --dry-run; echo "Reading only: no issue is written."; fi
-          node scripts/current/owed.mjs --out "$RUNNER_TEMP/owed.json" --previous "$RUNNER_TEMP/owed-before.json" --config .github/owed-issues.json "$@" || echo "::warning::The sweep did not finish; see the log above."
+          node scripts/current/owed.mjs --out "$RUNNER_TEMP/owed.json" --previous "$RUNNER_TEMP/owed-before.json" --config .github/owed-issues.json "$@"
       - name: Publish the public list
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          [ -f "$RUNNER_TEMP/owed.json" ] || { echo "No report was written."; exit 0; }
+          [ -s "$RUNNER_TEMP/owed.json" ] || { echo "::error::The sweep wrote no report, so there is no list to publish."; exit 1; }
           current=$(gh api "repos/$REPO/contents/owed.json?ref=adoption-data" --jq .sha 2>/dev/null || true)
           args=(-X PUT "repos/$REPO/contents/owed.json" -f message="Owed $(date -u +%Y-%m-%dT%H:%MZ)" -f branch=adoption-data -f content="$(base64 < "$RUNNER_TEMP/owed.json" | tr -d '\n')")
           [ -z "$current" ] || args+=(-f sha="$current")
