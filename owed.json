@@ -1,10 +1,12 @@
 {
   "schema": 3,
-  "generatedAt": "2026-12-23T06:47:49.796Z",
+  "generatedAt": "2026-12-23T09:45:31.281Z",
   "installations": 3,
   "installationsUnread": 0,
   "notUsingOuroUi": 43,
-  "held": 0,
+  "held": 4,
+  "unseen": [],
+  "kept": {},
   "skipped": [],
   "repos": [
     {
@@ -45,9 +47,7 @@
         }
       ],
       "issue": {
-        "state": "opened",
-        "number": 1272,
-        "url": "https://github.com/ourostack/anyhoo/issues/1272"
+        "state": "held"
       }
     },
     {
@@ -56,7 +56,7 @@
       "owed": [
         {
           "rule": "no-walk",
-          "element": "The command-line tool (`package.json`)",
+          "element": "The command-line tool `apple-distribution-kit` (`package.json`)",
           "detail": "no ouro-check.json records a walk of this command-line tool"
         },
         {
@@ -80,7 +80,7 @@
         },
         {
           "rule": "no-walk",
-          "element": "The command-line tool (`plugins/desk/mcp/package.json`)",
+          "element": "The command-line tool `desk-mcp` (`plugins/desk/mcp/package.json`)",
           "detail": "no ouro-check.json records a walk of this command-line tool"
         },
         {
@@ -113,7 +113,7 @@
       "owed": [
         {
           "rule": "no-walk",
-          "element": "The command-line tool (`package.json`)",
+          "element": "The command-line tool `flow-review` (`package.json`)",
           "detail": "no ouro-check.json records a walk of this command-line tool"
         },
         {
@@ -132,7 +132,7 @@
       "owed": [
         {
           "rule": "no-walk",
-          "element": "The command-line tool (`package.json`)",
+          "element": "The command-line tool `friends-mcp` (`package.json`)",
           "detail": "no ouro-check.json records a walk of this command-line tool"
         },
         {
@@ -151,7 +151,7 @@
       "owed": [
         {
           "rule": "no-walk",
-          "element": "The command-line tool (`package.json`)",
+          "element": "The command-line tool `hackamore` (`package.json`)",
           "detail": "no ouro-check.json records a walk of this command-line tool"
         },
         {
@@ -197,7 +197,7 @@
         },
         {
           "rule": "no-walk",
-          "element": "The command-line tool (`Package.swift`)",
+          "element": "The command-line tool `OuroMD` (`Package.swift`)",
           "detail": "no ouro-check.json records a walk of this command-line tool"
         }
       ],
@@ -211,7 +211,7 @@
       "owed": [
         {
           "rule": "no-walk",
-          "element": "The command-line tool (`Package.swift`)",
+          "element": "The command-line tool `OuroAppShellUISurfaceProbe` (`Package.swift`)",
           "detail": "no ouro-check.json records a walk of this command-line tool"
         }
       ],
@@ -233,7 +233,7 @@
       "owed": [
         {
           "rule": "no-walk",
-          "element": "The command-line tool (`apple/actions-check/Package.swift`, `rust/ouro-ax/Cargo.toml`)",
+          "element": "The command-line tool `ActionsCheck` (`apple/actions-check/Package.swift`, `rust/ouro-ax/Cargo.toml`)",
           "detail": "no ouro-check.json records a walk of this command-line tool"
         },
         {
@@ -276,7 +276,7 @@
       "owed": [
         {
           "rule": "no-walk",
-          "element": "The command-line tool (`package.json`, `packages/ouro.bot/package.json`, `engine/apps/apple/Package.swift`, `engine/crates/ouro-cli/Cargo.toml`, `engine/crates/ouro-eval/Cargo.toml`, `engine/senses/sense-a2a/Cargo.toml`, `engine/senses/sense-ahp/Cargo.toml`, `engine/senses/sense-imessage/Cargo.toml`, `engine/senses/sense-mail/Cargo.toml`, `engine/senses/sense-teams/Cargo.toml`, `engine/senses/sense-telegram/Cargo.toml`, `engine/senses/sense-voice/Cargo.toml`)",
+          "element": "The command-line tools `cli`, `ouro`, `ouro.bot`, `ouro.bot`, `OuroCompanionApp` (`package.json`, `packages/ouro.bot/package.json`, `engine/apps/apple/Package.swift`, `engine/crates/ouro-cli/Cargo.toml`, `engine/crates/ouro-eval/Cargo.toml`, `engine/senses/sense-a2a/Cargo.toml`, `engine/senses/sense-ahp/Cargo.toml`, `engine/senses/sense-imessage/Cargo.toml`, `engine/senses/sense-mail/Cargo.toml`, `engine/senses/sense-teams/Cargo.toml`, `engine/senses/sense-telegram/Cargo.toml`, `engine/senses/sense-voice/Cargo.toml`; this check cannot tell which of them people outside the repository use, so it names them all)",
           "detail": "no ouro-check.json records a walk of this command-line tool"
         },
         {
@@ -332,9 +332,7 @@
         }
       ],
       "issue": {
-        "state": "opened",
-        "number": 128,
-        "url": "https://github.com/ourostack/poopalz/issues/128"
+        "state": "held"
       }
     },
     {
@@ -343,7 +341,7 @@
       "owed": [
         {
           "rule": "no-walk",
-          "element": "The command-line tool (`package.json`)",
+          "element": "The command-line tool `shepherd` (`package.json`)",
           "detail": "no ouro-check.json records a walk of this command-line tool"
         },
         {
@@ -375,14 +373,12 @@
         },
         {
           "rule": "no-walk",
-          "element": "The command-line tool (`Package.swift`)",
+          "element": "The command-line tools `SpoonjoyNativeDogfood`, `SpoonjoyScenarioVerifier`, `SpoonjoyJourneyRules`, `spoonjoy-reins` (`Package.swift`; this check cannot tell which of them people outside the repository use, so it names them all)",
           "detail": "no ouro-check.json records a walk of this command-line tool"
         }
       ],
       "issue": {
-        "state": "opened",
-        "number": 566,
-        "url": "https://github.com/spoonjoy/spoonjoy-apple/issues/566"
+        "state": "held"
       }
     },
     {
@@ -406,7 +402,7 @@
         }
       ],
       "issue": {
-        "state": "report-only"
+        "state": "held"
       }
     }
   ]
