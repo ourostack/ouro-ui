@@ -92,12 +92,6 @@ export const knownFindings: KnownFinding[] = [
     reason: "The story holds the display headline to 16ch on purpose, to show it wrap onto two balanced lines.",
   },
   {
-    story: "ItemGroup/InContext",
-    rule: "lone-word",
-    issue: 1955,
-    reason: "The Revoke button sits beside a row's text, centred on it, so the check reads it as a line of its own; the text above it wraps pretty.",
-  },
-  {
     story: "Message/Chat",
     rule: "overlap",
     issue: 1957,
@@ -120,12 +114,6 @@ export const knownFindings: KnownFinding[] = [
     reason:
       "The same hover-bar overlap as Message/Chat, sighted on this standalone Message (added after #2177, neither hovered nor focused). It renders its own inline bar, never MessageList's layered one row-hover.ts tracks, so #2177's pointer-position fix could not reach it: a third sighting of the still-open second path, not a stale pointer (#3337, #1957).",
     sometimes: true,
-  },
-  {
-    story: "NavigationRail/LongLabels",
-    rule: "lone-word",
-    issue: 1955,
-    reason: "The label that is longer than two lines is cut with an ellipsis on purpose, so its hidden lines end on a piece of a word; the story shows exactly that.",
   },
   {
     story: "Composer/EmojiTokens",
