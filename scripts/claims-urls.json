@@ -75,10 +75,6 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-apple/blob/72d093ff028f7f6b9967b9ef06b4bce2fe876d83/core-provenance.json": {
-    "status": 200,
-    "checked": "2026-12-23"
-  },
   "https://developer.android.com/jetpack/androidx/releases/appfunctions": {
     "status": 200,
     "checked": "2026-12-14"
@@ -110,10 +106,6 @@
   "https://developer.apple.com/videos/play/wwdc2026/295": {
     "status": 200,
     "checked": "2026-12-14"
-  },
-  "https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.15.0": {
-    "status": 200,
-    "checked": "2026-12-23"
   },
   "https://developer.mozilla.org/en-US/docs/Web/API/BeforeInstallPromptEvent": {
     "status": 200,
@@ -799,6 +791,10 @@
     "status": 200,
     "checked": "2026-12-14"
   },
+  "https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.16.0": {
+    "status": 200,
+    "checked": "2026-12-23"
+  },
   "https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.4.0": {
     "status": 200,
     "checked": "2026-12-14"
@@ -942,6 +938,10 @@
   "https://github.com/ourostack/ouro-ui/blob/51df0c45569fa44d95c41ecea6122fb3ffd43b48/scripts/registry.mts#L437": {
     "status": 200,
     "checked": "2026-12-14"
+  },
+  "https://github.com/ourostack/ouro-ui-apple/blob/a19b89015f29f20086e2dcd1dfc116f0c10dc348/core-provenance.json": {
+    "status": 200,
+    "checked": "2026-12-23"
   },
   "https://github.com/ourostack/ouro-ui/blob/5a09987c3646c43ecee291b3c285752fea737377/scripts/registry.mts#L439": {
     "status": 200,
