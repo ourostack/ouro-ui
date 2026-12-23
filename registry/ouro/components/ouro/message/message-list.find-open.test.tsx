@@ -107,6 +107,26 @@ describe("MessageList find, at the list's opening", () => {
     expect(frames.filter((frame) => frame.newest)).toEqual([]);
   });
 
+  it("opens at the second matching message, with Jump to latest in the tab order and clear of the match on the first visible frame", async () => {
+    const { root, scroller, content } = mount();
+    flushSync(() => root.render(<Chat find={{ query: "lunch", current: 1 }} />));
+    while (getComputedStyle(content()).visibility !== "visible") await new Promise((resolve) => requestAnimationFrame(resolve));
+    expect(showing(scroller(), "m250").whole).toBe(true);
+    expect(showing(scroller(), "m12").any).toBe(false);
+    const jump = scroller().closest('[data-ouro="message-list"]')!.querySelector<HTMLElement>('[data-ouro-part="jump"]')!;
+    expect(jump.tabIndex).toBeGreaterThanOrEqual(0);
+    expect(jump.closest("[inert], [aria-hidden=true]")).toBeNull();
+    const text = document.createTreeWalker(document.getElementById("m250")!, NodeFilter.SHOW_TEXT);
+    while (!text.nextNode()!.textContent!.startsWith("Lunch"));
+    const range = document.createRange();
+    range.setStart(text.currentNode, 0);
+    range.setEnd(text.currentNode, "Lunch".length);
+    const match = range.getBoundingClientRect();
+    const pill = jump.getBoundingClientRect();
+    const apart = Math.max(pill.top - match.bottom, match.top - pill.bottom, pill.left - match.right, match.left - pill.right);
+    expect(apart).toBeGreaterThanOrEqual(8);
+  });
+
   it("never hides the messages of a list without find, or of one with initialAnchor", async () => {
     const plain = mount();
     flushSync(() => plain.root.render(<Chat />));
