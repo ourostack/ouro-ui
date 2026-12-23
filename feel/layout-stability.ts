@@ -67,6 +67,8 @@ interface Snapshot {
   transformers: Map<Element, Set<string>>;
   /** Finite animations that touch more than colours: a colour fade alone never ends a post-settle watch. */
   layoutFiniteAnimated: Set<Element>;
+  /** Each declared move's height including margins, or null when it takes no space in the flow. */
+  declaredMoves: Map<Element, number | null>;
   /** Targets of running or pending border-width animations or transitions. */
   borderAnimated: Set<Element>;
   /** Targets of running or pending border-colour transitions, which fade a border in or out without moving it. */
@@ -1537,8 +1539,16 @@ function snapshot(phase: LayoutPhase): Snapshot {
     const lines: Placed[] = textLines.map((line) => ({ element: line.parent, box: line.box, overlay: line.overlay, fixed: line.fixed }));
     escapes = edgeEscapes([...controls, ...lines], new Set(lines));
   }
+  const declaredMoves = new Map<Element, number | null>();
+  for (const element of document.querySelectorAll("[data-ouro-moving]")) {
+    const box = boxes.get(element);
+    const style = styleOf(element);
+    declaredMoves.set(element, !box || style.position === "absolute" || style.position === "fixed"
+      ? null
+      : box.height + Number.parseFloat(style.marginTop) + Number.parseFloat(style.marginBottom));
+  }
   return {
-    boxes, layouts, visibleBoxes, texts, edges, shifts, inked, splitContainers, splitContent, capsules,
+    boxes, layouts, visibleBoxes, texts, edges, shifts, inked, splitContainers, splitContent, capsules, declaredMoves,
     animated, moving, hidden, finiteAnimated, transforming, transformers, layoutFiniteAnimated, borderAnimated, borderColorAnimated, scroll, focus: focusSample(), scrollers,
     worded, pinned, corners, opacityFades, backgroundFades, rounding, sliding, viewportWidth: document.documentElement.clientWidth,
     visibility, controls, textLines, borders, scrollClips, escapes, skeletons,
@@ -2253,7 +2263,24 @@ function createWatch(hooks: Hooks): LayoutWatch {
 
     // A component that says it is moving (data-ouro-moving) in this frame, as the Composer does while its
     // pinned, clipped box plays its move, is in its own transition, as are the siblings it pushes: their jump is that move's, not a snap after settling.
-    const movingNow = new Set(document.querySelectorAll("[data-ouro-moving]"));
+    const movingNow = after.declaredMoves;
+    // A slow tail can look still for two samples while it is still sizing the wrappers
+    // above it. Follow only the subpixel height change carried unchanged through them.
+    const carriedHeights = new Map<Element, number>();
+    for (const [moving, height] of movingNow) {
+      const previousHeight = before.declaredMoves.get(moving);
+      if (height === null || previousHeight == null) continue;
+      if (!before.layoutFiniteAnimated.has(moving) && !after.layoutFiniteAnimated.has(moving)) continue;
+      // Computed margins serialize as decimal strings; compare them in the box's layout units.
+      const dh = Math.round((height - previousHeight) / LAYOUT_UNIT) * LAYOUT_UNIT;
+      if (!dh || Math.abs(dh) >= POST_SETTLE_SHIFT_PX) continue;
+      for (let parent = moving.parentElement; parent; parent = parent.parentElement) {
+        const was = before.visibleBoxes.get(parent);
+        const now = after.visibleBoxes.get(parent);
+        if (!was || !now || now.y !== was.y || now.height - was.height !== dh) break;
+        carriedHeights.set(parent, dh);
+      }
+    }
     const inOwnMove = (element: Element) => {
       for (let node: Element | null = element; node; node = node.parentElement) {
         if (movingNow.has(node)) return true;
@@ -2331,6 +2358,8 @@ function createWatch(hooks: Hooks): LayoutWatch {
         continue;
       }
       observed.postSettle += 1;
+      const carried = carriedHeights.get(element);
+      if (carried !== undefined) watch.baselineBox = { ...watch.baselineBox, height: watch.baselineBox.height + carried };
       const shiftPx = boxDelta(watch.baselineBox, nowBox);
       if (shiftPx >= POST_SETTLE_SHIFT_PX) {
         record({
