@@ -67,6 +67,8 @@ interface Snapshot {
   transformers: Map<Element, Set<string>>;
   /** Finite animations that touch more than colours: a colour fade alone never ends a post-settle watch. */
   layoutFiniteAnimated: Set<Element>;
+  /** Declared moves, with their in-flow height including margins and whether they animate it. */
+  declaredMoves: Map<Element, { height: number; resizing: boolean } | null>;
   /** Targets of running or pending border-width animations or transitions. */
   borderAnimated: Set<Element>;
   /** Targets of running or pending border-colour transitions, which fade a border in or out without moving it. */
@@ -1243,6 +1245,16 @@ function snapshot(phase: LayoutPhase): Snapshot {
   const backgroundFades = new Set<Element>();
   const rounding = new Set<Element>();
   const sliding = new Set<Element>();
+  const declaredMoves: Snapshot["declaredMoves"] = new Map();
+  for (const element of document.querySelectorAll("[data-ouro-moving]")) {
+    const style = styleOf(element);
+    if (style.position === "absolute" || style.position === "fixed") {
+      declaredMoves.set(element, null);
+    } else {
+      const height = rectOf(element).height + Number.parseFloat(style.marginTop) + Number.parseFloat(style.marginBottom);
+      declaredMoves.set(element, { height, resizing: false });
+    }
+  }
   for (const animation of document.getAnimations()) {
     const isRunning = animation.playState === "running" || animation.pending;
     if ((!isRunning && !staleFinishedTransition(animation)) || !(animation.effect instanceof KeyframeEffect)) continue;
@@ -1283,6 +1295,14 @@ function snapshot(phase: LayoutPhase): Snapshot {
         ? animation instanceof CSSAnimation
         : animatedProperties.some((property) => !/Color$|^--ouro-state$/.test(property));
     if (isLayoutFinite) {
+      // A child that only fades can stretch to match a resizing parent, not the other way round.
+      const move = declaredMoves.get(target);
+      if (move) {
+        // When the engine hides custom properties, only the known inset keyframes prove a resize.
+        const inset = animatedProperties.length === 0 && animation instanceof CSSAnimation && /^ouro-composer-(reveal|conceal)$/.test(animation.animationName);
+        const sizing = animatedProperties.some((property) => /^(height|minHeight|maxHeight|blockSize|minBlockSize|maxBlockSize|margin|marginTop|marginBottom|marginBlock|marginBlockStart|marginBlockEnd|--ouro-composer-inset)$/.test(property));
+        if (inset || sizing) move.resizing = true;
+      }
       layoutFiniteAnimated.add(target);
       if (target.parentElement && target.parentElement !== document.body && target.parentElement !== document.documentElement) {
         layoutFiniteAnimated.add(target.parentElement);
@@ -1538,7 +1558,7 @@ function snapshot(phase: LayoutPhase): Snapshot {
     escapes = edgeEscapes([...controls, ...lines], new Set(lines));
   }
   return {
-    boxes, layouts, visibleBoxes, texts, edges, shifts, inked, splitContainers, splitContent, capsules,
+    boxes, layouts, visibleBoxes, texts, edges, shifts, inked, splitContainers, splitContent, capsules, declaredMoves,
     animated, moving, hidden, finiteAnimated, transforming, transformers, layoutFiniteAnimated, borderAnimated, borderColorAnimated, scroll, focus: focusSample(), scrollers,
     worded, pinned, corners, opacityFades, backgroundFades, rounding, sliding, viewportWidth: document.documentElement.clientWidth,
     visibility, controls, textLines, borders, scrollClips, escapes, skeletons,
@@ -2253,7 +2273,23 @@ function createWatch(hooks: Hooks): LayoutWatch {
 
     // A component that says it is moving (data-ouro-moving) in this frame, as the Composer does while its
     // pinned, clipped box plays its move, is in its own transition, as are the siblings it pushes: their jump is that move's, not a snap after settling.
-    const movingNow = new Set(document.querySelectorAll("[data-ouro-moving]"));
+    const movingNow = after.declaredMoves;
+    // A slow tail can look still for two samples while it is still sizing the wrappers
+    // above it. Follow only the subpixel height change carried unchanged through them.
+    const carriedHeights = new Map<Element, number>();
+    for (const [moving, move] of movingNow) {
+      const prior = before.declaredMoves.get(moving);
+      if (!move || !prior || (!move.resizing && !prior.resizing)) continue;
+      // Computed margins serialize as decimal strings; compare them in the box's layout units.
+      const dh = Math.round((move.height - prior.height) / LAYOUT_UNIT) * LAYOUT_UNIT;
+      if (!dh || Math.abs(dh) >= POST_SETTLE_SHIFT_PX) continue;
+      for (let parent = moving.parentElement; parent; parent = parent.parentElement) {
+        const was = before.visibleBoxes.get(parent);
+        const now = after.visibleBoxes.get(parent);
+        if (!was || !now || now.y !== was.y || now.height - was.height !== dh) break;
+        carriedHeights.set(parent, dh);
+      }
+    }
     const inOwnMove = (element: Element) => {
       for (let node: Element | null = element; node; node = node.parentElement) {
         if (movingNow.has(node)) return true;
@@ -2331,6 +2367,8 @@ function createWatch(hooks: Hooks): LayoutWatch {
         continue;
       }
       observed.postSettle += 1;
+      const carried = carriedHeights.get(element);
+      if (carried !== undefined) watch.baselineBox = { ...watch.baselineBox, height: watch.baselineBox.height + carried };
       const shiftPx = boxDelta(watch.baselineBox, nowBox);
       if (shiftPx >= POST_SETTLE_SHIFT_PX) {
         record({

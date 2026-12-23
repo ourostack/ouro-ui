@@ -1095,6 +1095,90 @@ test("container edge escapes: a control or text line running past the edge its c
   }
 });
 
+test("post-settle snaps: a declared collapse carries its ancestors' height, not a sibling, a width change or a jump on release", async () => {
+  const html = `<style>
+    @property --fade { syntax: "<number>"; inherits: false; initial-value: 1; }
+    @keyframes dim { from { --fade:1 } to { --fade:0.8 } }
+    @property --ouro-composer-inset { syntax: "<length>"; inherits: false; initial-value: 0px; }
+    @keyframes ouro-composer-conceal { from { --ouro-composer-inset:0px } to { --ouro-composer-inset:200px } }
+    body { margin:0 } #wrap { padding:24px } #inner { padding-block:17px }
+    #panel { display:flex; flex-direction:column; padding-bottom:24px }
+    #box { height:239px; opacity:var(--fade) } #sibling { position:absolute; top:0; left:0 }
+  </style>
+  <div id="root"><div id="wrap"><div id="inner"><div id="panel"><div id="box">Message</div></div></div><div id="sibling">Beside</div></div></div>`;
+  for (const engine of [chromium, webkit]) {
+    const browser = await launchBrowser(engine);
+    try {
+      const page = await browser.newPage({ viewport: { width: 900, height: 700 } });
+      const collapse = async (scenario) => {
+        await page.setContent(html);
+        await page.addScriptTag({ content: probeScript });
+        return page.evaluate(async (scenario) => {
+          let advance;
+          const watch = window.ouroFeelLayoutStability({
+            painted: () => new Promise((resolve) => { advance = resolve; }),
+            quietly: (fn) => fn(),
+          });
+          advance();
+          await watch.ready();
+          watch.phase("panel-toggle");
+          const box = document.getElementById("box");
+          box.setAttribute("data-ouro-moving", "shrink");
+          const stretch = scenario === "stretch" || scenario === "custom fade";
+          const fadeOnly = scenario === "fade" || stretch;
+          if (stretch) box.style.height = "100%";
+          if (scenario === "custom fade") box.style.animation = "dim 200ms linear both";
+          if (scenario === "custom collapse") {
+            box.style.marginTop = "calc(0px - var(--ouro-composer-inset))";
+            box.style.animation = "ouro-composer-conceal 200ms linear both";
+          }
+          const move = box.style.animation
+            ? box.getAnimations()[0]
+            : box.animate(fadeOnly ? [{ opacity: 1 }, { opacity: 0.8 }] : [{ marginTop: "0px" }, { marginTop: "-200px" }], { duration: 200, fill: "both" });
+          move.playbackRate = 0;
+          await move.ready;
+          // Two subpixel steps look settled while the last 1.046875px of the collapse is still to come (#6966).
+          for (const inset of [110, 135, 147.25, 147.625, 147.953125, 148.375, 148.75, 149]) {
+            move.currentTime = inset;
+            if (scenario === "fade") box.parentElement.style.paddingTop = `${200 - inset}px`;
+            if (stretch) box.parentElement.style.height = `${239 - inset}px`;
+            if (scenario === "jump" && inset === 149) {
+              document.getElementById("sibling").style.left = "2px";
+              document.getElementById("inner").style.width = "640px";
+            }
+            advance();
+            await Promise.resolve();
+          }
+          if (!fadeOnly) box.style.marginTop = "-149px";
+          move.cancel();
+          box.removeAttribute("data-ouro-moving");
+          if (scenario === "jump") document.getElementById("wrap").style.paddingBottom = "26px";
+          advance();
+          await Promise.resolve();
+          return watch.stop();
+        }, scenario);
+      };
+      for (const scenario of ["clean", "custom collapse"]) {
+        const clean = await collapse(scenario);
+        assert.equal(clean.measures.postSettleSnaps, 0, `${engine.name()} ${scenario} ${JSON.stringify(clean.details.filter((d) => d.measure === "postSettleSnaps"))}`);
+      }
+      const jumped = await collapse("jump");
+      const snaps = jumped.details.filter((d) => d.measure === "postSettleSnaps");
+      const reason = `${engine.name()} ${JSON.stringify(snaps)}`;
+      assert.ok(snaps.some((d) => /#sibling:\d+$/.test(d.element) && d.after.x - d.before.x === 2), reason);
+      assert.ok(snaps.some((d) => d.element.endsWith("#inner:0") && d.after.width === 640), reason);
+      assert.ok(snaps.some((d) => d.element.endsWith("#root:0") && d.before.height === 196 && d.after.height === 198), reason);
+      // A fading child can move or stretch with its parent without causing the resize.
+      for (const scenario of ["fade", "stretch", "custom fade"]) {
+        const unrelated = await collapse(scenario);
+        assert.ok(unrelated.details.some((d) => d.measure === "postSettleSnaps" && d.element.endsWith("#root:0")), `${engine.name()} ${scenario}`);
+      }
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
 test("post-settle snaps: a bounding-box jump or painted border snap within 150ms after a transition finishes or stabilizes is a finding, and a clean settle, a border handoff or a new click is not, in Chromium and WebKit", async () => {
   const baseHtml = (extraCss = "", extraBody = "") => `<style>
     body { margin:0 }
