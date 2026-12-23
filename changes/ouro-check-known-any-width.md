@@ -1,0 +1,1 @@
+- Changed: a finding an Ouro Current update records in `ouro-check.json`'s `known` now passes at every screen width, because a finding that says how large or how far apart things are drawn is recorded by its picture's file or its element, not by one width's numbers; `report.json` gives each finding's name as `knownAs`, and entries recorded before still pass.

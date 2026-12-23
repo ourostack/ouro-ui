@@ -35,7 +35,7 @@ export function liveConfig(base, live) {
 
 /** The reason an update waits when the live check finds gated findings of rules it does not bring in: the first three. */
 function heldFor(tag, existing) {
-  const shown = existing.slice(0, 3).map((finding) => `${finding.rule} on ${finding.page}: ${knownKey(finding.detail)}`);
+  const shown = existing.slice(0, 3).map((finding) => `${finding.rule} on ${finding.page}: ${String(finding.detail).split("; use ")[0]}`);
   const rest = existing.length - shown.length;
   return `held back: the Ouro check of ${tag} finds ${existing.length} ${existing.length === 1 ? "finding" : "findings"} of existing rules on the live site: ${shown.join("; ")}${rest > 0 ? `, and ${rest} more` : ""}.`;
 }
@@ -88,7 +88,7 @@ export async function gateLive({ live, tag, rules, unreadable = [], base, branch
   const found = new Map(rules.map((rule) => [rule, new Set()]));
   const existing = [];
   for (const finding of findings) {
-    if (brings(finding.rule)) found.get(finding.rule).add(knownKey(finding.detail));
+    if (brings(finding.rule)) found.get(finding.rule).add(knownKey(finding));
     else if (finding.gated) existing.push(finding);
   }
   if (existing.length) return held(heldFor(tag, existing));

@@ -8,7 +8,7 @@ import { spawnSync } from "node:child_process";
 import { lintMarkdown, lintPlain } from "../../registry/ouro/lib/ouro/claims-check.mjs";
 import { AGENTS_PATH, BAR, SKILL, SKILL_PATH, withBar } from "./agents.mjs";
 import { BLOB_SETTLE, BRANCH, body, createSources, keepCurrent, keepRepo, main, publicView, title } from "./current.mjs";
-import { checkRulesSection } from "./known.mjs";
+import { checkRulesSection, seedKnown } from "./known.mjs";
 import { appJwt, createGitHub, retryable } from "./github.mjs";
 import { UPDATERS, appleRequirement, findPins, isBehind, isCandidate, takes } from "./pins.mjs";
 import { applyItem, importBase } from "./stylesheet.mjs";
@@ -2111,6 +2111,12 @@ test("an Ouro check rule an update brings in has the findings the pull request's
   await keepRepo(repo.gh, "o/r", RELEASES, sources);
   assert.equal(repo.refs.get(BRANCH), head);
   assert.equal(repo.fileAt(BRANCH, "ouro-check.json"), seeded);
+});
+
+test("an update records a finding by the name its report gives it, so one picture drawn at two widths is one entry", async () => {
+  const at = (size) => ({ findings: [{ rule: "heavy-image", detail: `a 345 KB file of 3164×2828 drawn at ${size}: offer a smaller one`, knownAs: "a 345 KB file of 3164×2828" }] });
+  const seed = await seedKnown({ files: { "scripts/ouro/check/run.ts": '"heavy-image"' }, oldCheck: async () => ['"overlap"'], reports: [at("604×540"), at("272×243")], base: "{}", branch: null });
+  assert.deepEqual(JSON.parse(seed.file).known, { "heavy-image": ["a 345 KB file of 3164×2828"] });
 });
 
 test("a check vendored in a monorepo's package has its findings recorded in that package's ouro-check.json, the one it reads, not the root's", async () => {

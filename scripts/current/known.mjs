@@ -9,8 +9,11 @@
 
 export const CONFIG = "ouro-check.json";
 
-/** What a finding says up to the token to use, as registry/ouro/check/run.ts's knownKey records it. */
-export const knownKey = (detail) => String(detail).split("; use ")[0];
+/**
+ * What "known" records a finding as: the name its report gives it (knownAs, from registry/ouro/check/run.ts's knownKey),
+ * or, in a report from a check that writes none, what it says up to the token to use, as that check reads "known".
+ */
+export const knownKey = ({ knownAs, detail }) => knownAs ?? String(detail).split("; use ")[0];
 
 /** The folders of the vendored Ouro check this update writes to: a check/ folder it changes a file of. */
 const checkFolders = (files) => [...new Set(Object.keys(files).filter((path) => /(^|\/)check\/[^/]+\.ts$/.test(path)).map((path) => path.slice(0, path.lastIndexOf("/") + 1)))];
@@ -93,7 +96,7 @@ export async function seedKnown({ files, oldCheck, reports, base, branch, widene
   const found = new Map();
   for (const finding of reports.flatMap((report) => report?.findings ?? [])) {
     if (!finding?.rule || !brings(finding.rule)) continue;
-    found.set(finding.rule, (found.get(finding.rule) ?? new Set()).add(knownKey(finding.detail)));
+    found.set(finding.rule, (found.get(finding.rule) ?? new Set()).add(knownKey(finding)));
   }
   const seed = recordKnown({ base, branch, found, brings });
   return seed?.file ? seed : null;

@@ -172,6 +172,11 @@ describe("Ouro check", () => {
     // axe runs only at the phone and laptop sizes.
     assert.ok(result.findings.some((f) => f.rule === "axe" && f.width === 390) && result.findings.some((f) => f.rule === "axe" && f.width === 1440));
     assert.equal(result.gated.length, result.findings.length);
+    // An update records a new rule's findings by the widths its run finished, so a finding goes by one name at both widths.
+    const fresh = new Set((JSON.parse(readFileSync(new URL("../../registry/ouro/check/new-rules.json", import.meta.url), "utf8")) as { rule: string }[]).map(({ rule }) => rule));
+    const namesAt = (at: number, f: Finding) => result.findings.filter((g) => g.width === at && g.page === f.page && g.rule === f.rule && g.element === f.element).map((g) => g.knownAs);
+    const renamed = result.findings.filter((f) => fresh.has(f.rule) && namesAt(f.width === 390 ? 1440 : 390, f).length > 0 && !namesAt(f.width === 390 ? 1440 : 390, f).includes(f.knownAs));
+    assert.deepEqual(renamed.map((f) => `${f.rule} at ${f.width}: ${f.element}: ${f.detail}`), []);
     // A swap's finding carries its two controls' HTML, first drawn and at rest, so it explains itself.
     const swap = result.findings.find((f) => f.rule === "first-paint-swap")!.swap!;
     assert.match(swap.gone.first, /^<(button|a)\b/);
@@ -337,7 +342,7 @@ describe("Ouro check", () => {
     const first = await check({ ...options, out: dir("known") });
     const [kept, ...rest] = first.findings.filter((f) => f.rule === "off-theme");
     assert.ok(kept && rest.length > 0);
-    const again = await check({ ...options, out: dir("known"), config: { known: { "off-theme": [knownKey(kept.detail)] } } });
+    const again = await check({ ...options, out: dir("known"), config: { known: { "off-theme": [knownKey(kept)] } } });
     assert.deepEqual(again.findings.filter((f) => !f.gated).map((f) => f.detail), [kept.detail]);
     assert.equal(again.gated.length, first.gated.length - 1);
     // Every finding of a page is reported, past the 40 a page's other rules stop at, so a record of them is complete.
@@ -345,6 +350,35 @@ describe("Ouro check", () => {
     const many = site("known-many", { "index.html": `<!doctype html><html lang="en"><title>Many</title><style>:root { --spacing: 0.25rem; } ${rules}</style><main>${Array.from({ length: 45 }, (_, i) => `<p class="k${i}">Line ${i}</p>`).join("")}</main></html>` });
     const all = await check({ ...options, targets: [many], out: dir("known") });
     assert.equal(all.findings.filter((f) => f.rule === "off-scale").length, 45);
+  });
+
+  test("a finding recorded at one width is known at every other width, and still says the size it is drawn at", async () => {
+    const heavy = readFileSync(join(fixtures, "heavy-image-fail.html"), "utf8");
+    const html = heavy.replace('width="200" height="150"', 'style="width:25vw"').replace("</main>", `<ul style="list-style:none;padding:0"><li style="height:10vw"></li><li>Rye</li></ul></main>`);
+    const folder = site("known-widths", { "index.html": html });
+    const options = { targets: [folder], themes: ["light"], measured: false, chromium, log: quiet };
+    const of = (report: Report, rule: string) => report.findings.filter((f) => f.rule === rule);
+    const phone = await check({ ...options, sizes: [[390, 844]] as [number, number][], out: dir("known-widths") });
+    for (const rule of ["heavy-image", "blank-row"]) {
+      const [first] = of(phone, rule);
+      assert.ok(first?.gated, rule);
+      const others = await check({ ...options, sizes: [[320, 568], [768, 1024]] as [number, number][], out: dir("known-widths"), config: { known: { [rule]: [first.knownAs!] } } });
+      const again = of(others, rule);
+      assert.deepEqual(again.map((f) => [f.width, f.gated]), [[320, false], [768, false]], rule);
+      assert.equal(new Set([first, ...again].map((f) => f.detail)).size, 3, `${rule} says its size at each width`);
+      // What an earlier version recorded, the words with one width's numbers, still passes at that width.
+      const old = await check({ ...options, sizes: [[390, 844]] as [number, number][], out: dir("known-widths"), config: { known: { [rule]: [first.detail] } } });
+      assert.deepEqual(of(old, rule).map((f) => f.gated), [false], rule);
+    }
+  });
+
+  test("knownKey keeps one page-wide finding from passing every page, and one picture from passing another", () => {
+    const key = (rule: string, element: string, detail: string) => knownKey({ rule, element, detail });
+    assert.equal(key("near-miss", "div.a and div.b", "3.4px apart: more than 0"), "div.a and div.b");
+    assert.equal(key("squircle-paint", "page", "could not run at 390×844"), "could not run at 390×844");
+    assert.equal(key("giant-text", "the page's running text", "most of it is drawn at 32px (410 characters); keep"), "most of it is drawn at 32px");
+    assert.notEqual(key("heavy-image", "img", "a 345 KB file of 3164×2828 drawn at 604×540: offer"), key("heavy-image", "img", "a 346 KB file of 3164×2828 drawn at 604×540: offer"));
+    assert.equal(key("off-theme", "p", "#777 is off the theme; use var(--muted)"), "#777 is off the theme");
   });
 
   test("reads the first-run rules in the app's own words from ouro-check.json's firstRun", async () => {
