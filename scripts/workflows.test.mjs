@@ -5517,7 +5517,7 @@ test("The pin workflows push through push-pin-branch.sh: a push refused because 
     const text = workflow(`${name}.yml`);
     assert.match(text, /bash scripts\/push-pin-branch\.sh "\$BRANCH"/, `${name} pushes through the script`);
     const forced = text.match(/git push [^\n]*--force[^\n]*/g) ?? [];
-    assert.deepEqual(forced, name === "docs-pin" ? ['git push -q --force-with-lease="refs/heads/$BRANCH:$HEAD_SHA" origin ":refs/heads/$BRANCH"'] : [], `${name} permits only the head-checked cleanup deletion`);
+    assert.deepEqual(forced, name === "docs-pin" ? ['git push -q --force-with-lease="refs/heads/$BRANCH:$SHA" origin ":refs/heads/$BRANCH" ||', 'git push -q --force-with-lease="refs/heads/$BRANCH:$HEAD_SHA" origin ":refs/heads/$BRANCH"'] : [], `${name} permits only the head-checked deletions: a branch whose pull request never opened, and cleanup`);
     assert.match(text, /steps\.push\.outputs\.queued != 'true'/, `${name} skips its later steps when the push was refused for the queue`);
   }
 });

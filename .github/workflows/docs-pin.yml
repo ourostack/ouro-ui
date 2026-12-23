@@ -421,7 +421,8 @@ jobs:
             # A branch with no pull request is held by every later run, so one this run created is taken back while it still holds
             # this run's commit, once GitHub says no pull request is open on it. The next push to main then pins again.
             if [ -z "$EXPECTED" ] && [ -z "$PREVIOUS" ] && open=$(gh pr list --head "$BRANCH" --state open --json number --jq length) && [ "$open" = 0 ]; then
-              git push -q --force-with-lease="refs/heads/$BRANCH:$SHA" origin ":refs/heads/$BRANCH" || echo "::warning::Could not delete $BRANCH, which has no pull request. Docs pin holds it until someone deletes it."
+              git push -q --force-with-lease="refs/heads/$BRANCH:$SHA" origin ":refs/heads/$BRANCH" ||
+                echo "::warning::Could not delete $BRANCH, which has no pull request. Docs pin holds it until someone deletes it."
             fi
             echo "::error::Could not open or update the pull request after 5 tries."
             exit 1
