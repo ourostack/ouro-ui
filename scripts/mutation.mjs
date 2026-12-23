@@ -93,8 +93,18 @@ const mutableMethods = new Set([
   "setUTCDate", "setUTCFullYear", "setUTCMonth", "setUTCHours", "setUTCMinutes", "setUTCSeconds", "setUTCMilliseconds",
 ]);
 
+/** Whether a string literal sits where Stryker's string mutator leaves it alone, as a JSX attribute's value does (`isValidParent` in its string-literal-mutator.js). */
+function isFixedString({ node, parent }) {
+  if (/^(JSXAttribute|TSLiteralType|TSExternalModuleReference|ExpressionStatement|ObjectMethod|Import.*|Export.*Declaration)$/.test(parent.type)) return true;
+  if (parent.type === "ObjectProperty" || parent.type === "ClassProperty") return parent.key === node;
+  return parent.type === "CallExpression" && (parent.callee.type === "Import" || ["require", "Symbol"].includes(parent.callee.name));
+}
+
 /** Whether a Babel NodePath is one Stryker's mutators directly mutate (excluding Tailwind class strings). */
 function isMutableNode(node) {
+  if (node.isStringLiteral() && isFixedString(node)) return false;
+  // A bare condition (`if (open)`, `while (next)`) is mutated whatever its kind.
+  if (/^(If|For|While|DoWhile)Statement$/.test(node.parent?.type) && node.parent.test === node.node) return true;
   if ((node.isStringLiteral() || node.isTemplateLiteral()) && ignoreReason(node)?.startsWith("Tailwind")) return false;
   if (mutable.has(node.type)) return true;
   if (node.isCallExpression()) {
@@ -350,6 +360,9 @@ export function shardUnits(changed, { read = (path) => readFileSync(join(root, p
       const statements = body.filter(({ loc }) => loc.start.line <= range[1] && loc.end.line >= range[0]);
       // Static imports have no Stryker mutants; their empty shards otherwise dry-run the entire component.
       if (statements.length && statements.every((node) => node.type === "ImportDeclaration" && !node.attributes?.length && !node.assertions?.length)) continue;
+      // Nor has a range with no mutable node wholly in it, such as one JSX attribute's string: its shard would run every test for nothing.
+      const mutable = (lines) => nodesIn(text, path, lines).some(({ counts }) => counts);
+      if (!mutable(range)) continue;
       const parts = path in hangRates
         ? splitRange(text, path, range, HANG_UNIT_MUTANTS, HANG_UNIT_MUTANTS)
         : heavy ? splitSlowRange(text, path, range) : splitRange(text, path, range);
@@ -381,7 +394,7 @@ export function shardUnits(changed, { read = (path) => readFileSync(join(root, p
           continue;
         }
       }
-      for (const { part, mutants } of partUnits) units[`${path}:${part[0]}-${part[1]}`] = { path, range: part, mutants, ...tests };
+      for (const { part, mutants } of partUnits) if (mutable(part)) units[`${path}:${part[0]}-${part[1]}`] = { path, range: part, mutants, ...tests };
       const spanning = parts.length > 1 ? spanningMutants(text, path, range, parts) : null;
       if (spanning !== null && (heavy || path in hangRates) && spanning > HANG_UNIT_MUTANTS) {
         const nodeParts = spanningNodeUnits(text, path, range, parts, HANG_UNIT_MUTANTS);
