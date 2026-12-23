@@ -4880,6 +4880,7 @@ test("Docs pin points main's docs at the newest release through one pull request
   assert.match(pr, /^ {10}PINS_QUERY: \*pin-query$/m);
   assert.match(pr, /^ {10}SHA: \$\{\{ steps\.push\.outputs\.sha \}\}$/m);
   assert.match(pr, /^ {10}EXPECTED: \$\{\{ steps\.queued\.outputs\.number \}\}$/m);
+  assert.match(pr, /^ {10}PREVIOUS: \$\{\{ steps\.queued\.outputs\.head \}\}$/m);
   for (const file of ["core-pin.yml", "kit-pin.yml"]) {
     const env = workflow(file).split("name: Open or update the pull request, and turn auto-merge on\n")[1].split("run:")[0];
     assert.match(env, /GH_TOKEN: \$\{\{ secrets\.DOCS_PIN_TOKEN \|\| steps\.app\.outputs\.token \|\| github\.token \}\}/, `${file} opens its pull request as the person`);
@@ -5052,6 +5053,32 @@ test("Docs pin never arms a pull request whose opener is not the maintainer, eve
     assert.match(result.stdout, /#6661/);
     assert.doesNotMatch(result.calls, /pr (edit|merge|close)/);
     assert.equal((result.calls.match(/gh pr create/g) ?? []).length, !pr && !expected ? 1 : 0);
+  }
+});
+
+test("Docs pin asks again while GitHub still names the head its push replaced, and stops when that lasts or another head appears (#7042)", () => {
+  const script = stepScript(workflow("docs-pin.yml").split("\n  pin:\n")[1], "Open or update the pull request, and turn auto-merge on");
+  const previous = "c".repeat(40);
+  const gh = `gh() {
+  printf 'gh %s\\n' "$*" >&2
+  case "$*" in
+    "pr list"*) echo 7 ;;
+    "api graphql"*) n=$(cat "$LOOKS"); echo $((n + 1)) > "$LOOKS"; if [ "$n" -lt "$STALE" ]; then echo "$OLD"; else echo "$NEW"; fi ;;
+  esac
+}`;
+  for (const { stale, old = previous, looks, updated } of [
+    { stale: 2, looks: 4, updated: true },
+    { stale: 99, looks: 5, updated: false },
+    { stale: 99, old: "b".repeat(40), looks: 1, updated: false },
+  ]) {
+    const dir = scratchDir("ouro-pin-head-");
+    writeFileSync(join(dir, "looks"), "0");
+    const result = runStep(`${gh}\n${script}`, { LOOKS: join(dir, "looks"), STALE: String(stale), OLD: pinReply({ headRefOid: old }), NEW: pinReply(), PREVIOUS: previous, EXPECTED: "7", SHA: docsPinPr.headRefOid, TAG: "v1.3.56", BRANCH: docsPinBranch, GITHUB_REPOSITORY: docsPinRepo, HEAD_RETRY_SECONDS: "0", GITHUB_STEP_SUMMARY: join(dir, "summary.md") });
+    assert.equal(result.status === 0, updated, result.stdout + result.calls);
+    // The settled case reads the pull request once more, before it turns auto-merge on.
+    assert.equal(readFileSync(join(dir, "looks"), "utf8").trim(), String(looks));
+    assert.equal(/gh pr edit 7 .*v1\.3\.56/.test(result.calls), updated, result.calls);
+    assert.equal(/gh pr merge 7 --auto/.test(result.calls), updated, result.calls);
   }
 });
 
