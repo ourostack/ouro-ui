@@ -645,6 +645,35 @@ describe("the classes for a site of plain pages", () => {
   });
 });
 
+describe("the classes for a conversation on a plain page", () => {
+  const talk = (messages: string) =>
+    `<div class="ouro-site"><main class="ouro-page ouro-full-view" style="--ouro-seen-height: 480px"><header class="ouro-full-view-head"><h1>Studio</h1></header><div class="ouro-messages">${messages}</div><form class="ouro-composer"><textarea class="ouro-field" rows="1"></textarea><button class="ouro-button">Send</button></form></main></div>`;
+  const box = (host: HTMLElement, selector: string) => host.querySelector(selector)!.getBoundingClientRect();
+
+  it("fill the height left above a phone's keyboard, with the composer inside it", () => {
+    const host = mount(talk('<p class="ouro-message">Hi</p>'));
+    expect(box(host, "main").height).toBeCloseTo(480, 0);
+    expect(box(host, "form").bottom).toBeLessThanOrEqual(box(host, "main").bottom);
+    expect(box(host, ".ouro-field").height).toBeGreaterThanOrEqual(44);
+    expect(parseFloat(getComputedStyle(host.querySelector(".ouro-field")!).fontSize)).toBeGreaterThanOrEqual(16);
+  });
+
+  it("scroll the messages under the title and the composer, and clear both at each end", () => {
+    const host = mount(talk('<p class="ouro-message">Words</p>'.repeat(40)));
+    const list = host.querySelector(".ouro-messages")!;
+    expect(box(host, ".ouro-message").top).toBeGreaterThanOrEqual(box(host, "header").bottom);
+    list.scrollTop = list.scrollHeight;
+    expect(list.scrollTop).toBeGreaterThan(0);
+    expect(box(host, ".ouro-message:last-child").bottom).toBeLessThanOrEqual(box(host, "form").top);
+  });
+
+  it("put your own messages at the end and the others at the start", () => {
+    const host = mount(talk('<p class="ouro-message" data-from="me">Hi</p><p class="ouro-message" data-from="agent">Hello</p>'));
+    const [mine, theirs] = [...host.querySelectorAll(".ouro-message")].map((el) => el.getBoundingClientRect());
+    expect(mine!.left).toBeGreaterThan(theirs!.right);
+  });
+});
+
 describe("disclosure classes for pages with no script", () => {
   const disclosure =
     '<button id="start">Start</button>' +
