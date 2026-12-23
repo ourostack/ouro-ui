@@ -55,7 +55,7 @@ function fakeGitHub(repos, { issuesStatus = {}, tarballStatus = {}, installation
         }
         const name = /^repos\/(.+)\/issues\?/.exec(path)[1];
         if (issuesStatus[name]) throw fail(issuesStatus[name]);
-        return repos[name].issues ?? [];
+        return (repos[name].issues ?? []).map((issue) => ({ state: "open", ...issue }));
       },
       async get(path) {
         api.paths.push(path);
@@ -71,6 +71,8 @@ function fakeGitHub(repos, { issuesStatus = {}, tarballStatus = {}, installation
         }
         const blob = /^repos\/(.+)\/git\/blobs\/(.+)$/.exec(path);
         if (blob) return { content: Buffer.from(blob[2] === PIN ? PIN_TEXT : (repos[blob[1]].files[blob[2]] ?? "")).toString("base64") };
+        const one = /^repos\/(.+)\/issues\/(\d+)$/.exec(path);
+        if (one) return { closed_by: { login: repos[one[1]].issues.find((issue) => issue.number === Number(one[2])).closedBy } };
         const name = /^repos\/(.+)\/tarball\//.exec(path)[1];
         if (tarballStatus[name]) throw fail(tarballStatus[name]);
         return tarball(repos[name].files);
@@ -155,6 +157,63 @@ test("owed: a repository that owes something gets one issue, opened once, edited
   assert.equal((await keepIssue(done.make(), "o/app", [])).state, "closed");
   assert.deepEqual(done.writes.map(([method, path]) => `${method} ${path}`), ["POST repos/o/app/issues/3/comments", "PATCH repos/o/app/issues/3"]);
   assert.deepEqual(done.writes[1][2], { state: "closed", state_reason: "completed" });
+});
+
+// An issue of the sweep's that someone closed: `by` is who, and `ticked` ticks its first box as a person would.
+const BOT = "ouro-current[bot]";
+const closedIssue = (owed, by, { ticked = false } = {}) => ({ number: 3, title: TITLE, html_url: "https://github.test/3", state: "closed", closedBy: by, body: ticked ? issueBody(owed).replace("- [ ]", "- [x]") : issueBody(owed) });
+
+test("owed: an issue a person closed stays closed while its list is the same, with a box ticked or not, and the report still says what is owed", async () => {
+  const owed = owedOf(files(bare));
+  for (const ticked of [false, true]) {
+    const github = fakeGitHub({ "o/app": { files: bare, issues: [closedIssue(owed, "a-person", { ticked })] } });
+    assert.deepEqual(await keepIssue(github.make(), "o/app", owed), { state: "closed-by-person", number: 3, url: "https://github.test/3" });
+    const { report, lines } = await run(github);
+    assert.deepEqual(github.writes, []);
+    assert.deepEqual(lines, ["o/app: 1 no iPhone Duo layout, 1 no walked evidence; issue closed-by-person https://github.test/3"]);
+    const view = publicView(report);
+    assert.equal(view.repos[0].owed.length, 2);
+    assert.match(summaryOf(view), /1 of them have an issue a person closed\. It stays closed until that repository's list changes\./);
+  }
+  assert.match(issueBody(owed), /^.*\n.*closes when the list is empty\. If you close it yourself, it stays closed until the list changes\.\n/);
+});
+
+test("owed: an issue a person closed is reopened, the same one with the new text, when its list has changed", async () => {
+  const owed = owedOf(files(bare));
+  const github = fakeGitHub({ "o/app": { issues: [closedIssue(owed, "a-person", { ticked: true })] } });
+  assert.deepEqual(await keepIssue(github.make(), "o/app", owed.slice(1)), { state: "reopened", number: 3, url: "https://github.test/3" });
+  assert.deepEqual(github.writes, [["PATCH", "repos/o/app/issues/3", { state: "open", body: issueBody(owed.slice(1)) }]]);
+  assert.equal((await keepIssue(github.make(), "o/app", owed.slice(1), { dryRun: true })).state, "would-reopen");
+});
+
+test("owed: an issue the app closed because nothing was owed is reopened, the same one, when something is owed again", async () => {
+  const owed = owedOf(files(bare));
+  const github = fakeGitHub({ "o/app": { issues: [closedIssue(owed, BOT)] } });
+  assert.deepEqual(await keepIssue(github.make(), "o/app", owed), { state: "reopened", number: 3, url: "https://github.test/3" });
+  assert.deepEqual(github.writes, [["PATCH", "repos/o/app/issues/3", { state: "open", body: issueBody(owed) }]]);
+  // While nothing is owed it stays closed, and an older issue is never used once a newer one exists.
+  assert.equal((await keepIssue(github.make(), "o/app", [])).state, "none");
+  const two = fakeGitHub({ "o/app": { issues: [closedIssue(owed, "a-person"), { number: 1, title: TITLE, body: "old", html_url: "https://github.test/1" }] } });
+  assert.equal((await keepIssue(two.make(), "o/app", owed)).state, "closed-by-person");
+});
+
+test("owed: two runs after a person's close write nothing, where a run each day would otherwise open a copy each day", async () => {
+  const github = fakeGitHub({ "o/app": { files: bare, issues: [closedIssue(owedOf(files(bare)), "a-person")] } });
+  const first = await run(github);
+  const second = await run(github, { previous: publicView(first.report) });
+  assert.deepEqual(github.writes, []);
+  assert.deepEqual([first, second].map(({ report }) => report.repos[0].issue.state), ["closed-by-person", "closed-by-person"]);
+});
+
+test("owed: a box a person ticked is not a changed list, and an edit keeps the tick on a line still owed", async () => {
+  const owed = owedOf(files(bare));
+  const ticked = { number: 3, title: TITLE, html_url: "https://github.test/3", body: issueBody(owed).replace(/- \[ \]/g, "- [x]") };
+  const same = fakeGitHub({ "o/app": { issues: [ticked] } });
+  assert.equal((await keepIssue(same.make(), "o/app", owed)).state, "unchanged");
+  assert.deepEqual(same.writes, []);
+  const fewer = fakeGitHub({ "o/app": { issues: [ticked] } });
+  assert.equal((await keepIssue(fewer.make(), "o/app", owed.slice(1))).state, "updated");
+  assert.deepEqual(fewer.writes[0][2], { body: issueBody(owed.slice(1)).replace("- [ ]", "- [x]") });
 });
 
 test("owed: a repository that owes nothing gets no issue, and neither does any repository on a dry run", async () => {
@@ -277,7 +336,7 @@ test("owed: using Ouro UI means a pin of another repository's release, so a pin 
   await assert.rejects(usesOuroUi(refused, item("o/app")), /boom/);
 });
 
-test("owed: a run that would open more new issues than the limit opens none, names them in the summary, and still edits and closes", async () => {
+test("owed: a run that would open more new issues than the limit opens none, names them in the summary, counts a reopening with them, and still edits and closes", async () => {
   const stale = { number: 3, title: TITLE, body: "old", html_url: "https://github.test/o/known/issues/3" };
   const done = { number: 4, title: TITLE, body: "old", html_url: "https://github.test/o/done/issues/4" };
   const many = Object.fromEntries(Array.from({ length: MAX_NEW }, (_, index) => [`o/app${index}`, { files: bare }]));
@@ -288,6 +347,13 @@ test("owed: a run that would open more new issues than the limit opens none, nam
   assert.ok(lines.includes("o/app0: 1 no iPhone Duo layout, 1 no walked evidence; issue held"));
   const summary = summaryOf(publicView(report));
   assert.match(summary, /\*\*No new issue was opened\.\*\* This run would have opened 4, over the limit of 3 a run.*: o\/app0, o\/app1, o\/app2, o\/more\./);
+
+  // A reopening counts toward the limit like a new issue, and is held with them.
+  const reopening = fakeGitHub({ ...many, "o/back": { files: bare, issues: [closedIssue(owedOf(files(bare)), BOT)] } });
+  const over = await run(reopening);
+  assert.equal(over.report.held, MAX_NEW + 1);
+  assert.deepEqual(reopening.writes, []);
+  assert.equal(over.report.repos.find((repo) => repo.repo === "o/back").issue.state, "held");
 
   // At the limit, each is opened.
   const few = fakeGitHub(many);
