@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Heavy image: fails</title>
+<style>body{font:16px/1.5 system-ui,sans-serif;margin:0;padding:24px}img{display:block;max-width:100%;height:auto}</style>
+<main><h1>The harbour</h1><img id="photo" alt="The harbour at noon" width="200" height="150"></main>
+<script>
+  // A picture with a patch of noise, which no format makes small, written into the page.
+  const canvas = Object.assign(document.createElement("canvas"), { width: 1200, height: 900 });
+  const context = canvas.getContext("2d");
+  const noise = context.createImageData(400, 300);
+  for (let i = 0, seed = 1; i < noise.data.length; i++) noise.data[i] = i % 4 === 3 ? 255 : (seed = (seed * 48271) % 2147483647) % 256;
+  context.fillRect(0, 0, 1200, 900);
+  context.putImageData(noise, 400, 300);
+  document.getElementById("photo").src = canvas.toDataURL();
+</script>

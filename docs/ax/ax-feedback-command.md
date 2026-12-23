@@ -10,8 +10,8 @@ The person's words go as they wrote them, and words shaped like a secret refuse 
 - `{ issues: "<repo url>" }`: the answer is a link to a new issue in that repository, filled in. Nothing leaves the
 computer: the person reads the form and presses Submit, which is their yes.
 - `{ post: "<intake url>", send }`: the feedback goes to the tool's own intake, which other people read, so it takes
-`--why` and `--dry-run`. The preview shows exactly what would go and a token; only `--confirm <token>` sends, and
-only while what would go is still what the preview showed.
+`--why`, which the receipt keeps, and sends when the agent calls it. `--dry-run` shows exactly what would go and a
+token; with `--confirm <token>` it sends only while what would go is still what the preview showed.
 ```
 
 ```sh
@@ -75,8 +75,8 @@ The person's words go as they wrote them, and words shaped like a secret refuse 
 - `{ issues: "<repo url>" }`: the answer is a link to a new issue in that repository, filled in. Nothing leaves the
 computer: the person reads the form and presses Submit, which is their yes.
 - `{ post: "<intake url>", send }`: the feedback goes to the tool's own intake, which other people read, so it takes
-`--why` and `--dry-run`. The preview shows exactly what would go and a token; only `--confirm <token>` sends, and
-only while what would go is still what the preview showed.
+`--why`, which the receipt keeps, and sends when the agent calls it. `--dry-run` shows exactly what would go and a
+token; with `--confirm <token>` it sends only while what would go is still what the preview showed.
 ```
 
 ```ts

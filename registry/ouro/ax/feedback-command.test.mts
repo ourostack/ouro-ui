@@ -50,7 +50,7 @@ test("words shaped like a secret refuse the feedback, naming the fix, and nothin
   assert.equal(sent, 0);
 });
 
-test("an intake gets only what the preview showed: no token, an old token or changed words are refused, and nothing is sent", async () => {
+test("an intake gets what the agent sends, with its reason on the receipt, and a token from a preview sends only those words", async () => {
   const sent: string[] = [];
   let lastError = "none";
   const cli = defineCli({
@@ -62,10 +62,7 @@ test("an intake gets only what the preview showed: no token, an old token or cha
   assert.deepEqual([preview.state, preview.audience.who], ["planned", "the people at feedback.example.com who read notes's feedback"]);
   assert.equal(preview.summary, "Would send this to feedback.example.com, for the people at feedback.example.com who read notes's feedback:\nwatch never ends\n\n---\nnotes 1.2.0\nlastError: none");
   const token = feedbackToken("watch never ends\n\n---\nnotes 1.2.0\nlastError: none");
-  assert.deepEqual(preview.next, [{ command: `notes feedback "watch never ends" --why "Jo asked: tell them" --confirm ${token}`, why: "send exactly this, once the person says yes" }]);
-  const unseen = await run(cli, ["feedback", "watch never ends", "--why", "Jo asked: tell them"]);
-  assert.equal(unseen.code, 2);
-  assert.equal(unseen.err, 'notes: feedback: feedback goes only after the person has seen its preview. Fix: notes feedback "watch never ends" --why "Jo asked: tell them" --dry-run.\n');
+  assert.deepEqual(preview.next, [{ command: `notes feedback "watch never ends" --why "Jo asked: tell them" --confirm ${token}`, why: "send exactly this" }]);
   const changed = await run(cli, ["feedback", "watch never ends, ever", "--why", "Jo asked: tell them", "--confirm", token]);
   assert.match(changed.err, /what would go is not what the preview showed\. Fix: notes feedback "watch never ends, ever" --why "Jo asked: tell them" --dry-run\.\n$/);
   lastError = "watch-timeout";
@@ -75,4 +72,7 @@ test("an intake gets only what the preview showed: no token, an old token or cha
   const done = JSON.parse((await run(cli, ["feedback", "watch never ends", "--why", "Jo asked: tell them", "--confirm", token, "--json"])).out);
   assert.deepEqual([done.state, done.summary, done.receipt.id, done.receipt.why], ["done", "Sent to feedback.example.com, for the people at feedback.example.com who read notes's feedback.", "fb-7", "Jo asked: tell them"]);
   assert.deepEqual(sent, ["watch never ends\n\n---\nnotes 1.2.0\nlastError: none"]);
+  const direct = JSON.parse((await run(cli, ["feedback", "replies arrive twice", "--why", "Jo asked: tell them", "--json"])).out);
+  assert.deepEqual([direct.state, direct.receipt.why], ["done", "Jo asked: tell them"]);
+  assert.deepEqual(sent.at(-1), "replies arrive twice\n\n---\nnotes 1.2.0\nlastError: none");
 });

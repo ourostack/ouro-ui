@@ -1,0 +1,189 @@
+export { findEyeIssues, findIconIssues, togglePlace, toggleMoved };
+
+import type { PageIssue } from "./size-check.ts";
+
+// What a person kept catching by eye, each as a rule. Each function runs in the page (page.evaluate), so nothing in one
+// may close over anything outside it.
+//
+//   covered-control    a control that no scroll brings out from under a fixed or sticky bar: under a bar at the top of the
+//                      screen with the page at its start, or under one at the foot with the page at its end. One that
+//                      scrolls clear passes.
+//   blank-row          a row of a list that keeps its height and draws nothing, beside rows that hold words: content that
+//                      never arrived. A placeholder (a fill, a frame or a busy region) passes.
+//   heading-like-item  a heading in a navigation that is drawn exactly as the links under it (size, weight, colour, case,
+//                      spacing, slant), so it reads as one more thing to press. A heading that is a link passes.
+//   heavy-image        a picture whose file is over `heavyBytes` and holds over `heavyPixels` times the pixels it is drawn
+//                      with at the screen's density: a phone waits for detail it can't show.
+//   bad-icon           an icon the page names (a favicon, a home-screen icon, or one in its manifest) that doesn't load,
+//                      isn't square, so it is drawn squashed or between bars, or, on a home screen, has clear corners, which a phone fills
+//                      itself, or art that just touches its edge on a plain ground (art cropped by the edge passes)
+//   moves-under-press  a checkbox, switch, radio or toggle button that is somewhere else once it is pressed, as when a line
+//                      that counts what is checked appears above the list. The runner presses the controls inp lists.
+//
+// An element opts out with data-ouro-allow="<rule id>" and a reason in data-ouro-allow-why, as the other rules do.
+
+interface EyeOptions {
+  heavyBytes?: number;
+  heavyPixels?: number;
+}
+
+function findEyeIssues({ heavyBytes = 300_000, heavyPixels = 4 }: EyeOptions = {}): PageIssue[] {
+  const issues: PageIssue[] = [];
+  const counter = window as unknown as { __ouroCheckRef?: number };
+  const describe = (el: Element) => {
+    const words = (el.getAttribute("aria-label") ?? (el as HTMLElement).innerText ?? "").trim().replace(/\s+/g, " ");
+    return `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ""}${el.classList.length ? `.${[...el.classList].slice(0, 3).join(".")}` : ""}${words ? ` "${words.slice(0, 40)}${words.length > 40 ? "…" : ""}"` : ""}`;
+  };
+  const optedOut = (el: Element, rule: string) => {
+    for (let n: Element | null = el; n; n = n.parentElement) {
+      const rules = (n.getAttribute("data-ouro-allow") ?? "").split(/\s+/);
+      if ((rules.includes(rule) || rules.includes("all")) && (n.getAttribute("data-ouro-allow-why") ?? "").trim()) return true;
+    }
+    return false;
+  };
+  const add = (el: Element, rule: string, detail: string) => {
+    if (optedOut(el, rule)) return;
+    counter.__ouroCheckRef = (counter.__ouroCheckRef ?? 0) + 1;
+    const ref = `e${counter.__ouroCheckRef}`;
+    el.setAttribute("data-ouro-check-ref", `${el.getAttribute("data-ouro-check-ref") ?? ""} ${ref}`.trim());
+    issues.push({ ref, rule, element: describe(el), detail });
+  };
+  const drawn = (el: Element) => el.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && !el.closest('[inert], [aria-hidden="true"]');
+
+  // covered-control: hit-tested at the page's start and at its end, where the page can go no further.
+  const barOver = (el: Element) => {
+    for (let n: Element | null = el; n; n = n.parentElement) if (/fixed|sticky/.test(getComputedStyle(n).position)) return n;
+    return null;
+  };
+  const was = { top: scrollY, left: scrollX, behavior: "instant" as const };
+  const controls = [...document.body.querySelectorAll("a[href], button, input:not([type=hidden]), select, textarea, summary, [role=button], [role=link], [role=tab], [role=switch], [role=checkbox]")].filter((el) => drawn(el) && !barOver(el));
+  const covered = new Set<Element>();
+  for (const end of [false, true]) {
+    scrollTo({ top: end ? document.documentElement.scrollHeight : 0, left: 0, behavior: "instant" });
+    for (const el of controls) {
+      const box = el.getBoundingClientRect();
+      const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+      if (covered.has(el) || box.width < 2 || box.height < 2) continue;
+      const hit = document.elementFromPoint(x, y);
+      const bar = hit && !el.contains(hit) && !hit.contains(el) ? barOver(hit) : null;
+      // A dialog, a menu, a list of suggestions, a scrim or a sidebar the height of the screen covers the page on purpose.
+      if (!bar || hit!.closest("dialog, [role=dialog], [role=alertdialog], [role=menu], [role=listbox], [role=tooltip], [popover]") || bar.getBoundingClientRect().height > innerHeight / 2 || y > innerHeight / 2 !== end) continue;
+      covered.add(el);
+      add(el, "covered-control", `under ${describe(bar)} with the page at its ${end ? "end" : "start"}, so no scroll brings it out: leave the bar's height clear there`);
+    }
+  }
+  scrollTo(was);
+
+  const paints = (el: Element) => {
+    const style = getComputedStyle(el);
+    const fill = !/^rgba\(.*, 0\)$|^transparent$/.test(style.backgroundColor);
+    return fill || style.backgroundImage !== "none" || parseFloat(style.borderTopWidth) > 0 || ["::before", "::after"].some((part) => !/^(none|normal|"")$/.test(getComputedStyle(el, part).content));
+  };
+  for (const row of document.body.querySelectorAll("li, [role=listitem], [role=option], [role=row]")) {
+    const box = row.getBoundingClientRect();
+    if (box.height < 24 || box.width < 40 || row.textContent!.trim() || !drawn(row) || row.closest("[aria-busy=true]")) continue;
+    if (![...row.parentElement!.children].some((other) => other.tagName === row.tagName && other.textContent!.trim())) continue;
+    if (row.querySelector("img, svg, canvas, video, iframe, input, button, select, textarea, hr, [role=progressbar], [aria-label]") || [row, ...row.querySelectorAll("*")].some(paints)) continue;
+    add(row, "blank-row", `keeps ${Math.round(box.height)}px of the list and draws nothing, beside rows that hold words: show what it holds, say why it can't, or leave it out`);
+  }
+
+  const look = (el: Element) => {
+    const s = getComputedStyle(el);
+    return [s.fontSize, s.fontWeight, s.color, s.textTransform, s.letterSpacing, s.fontStyle, s.fontFamily, s.opacity].join("|");
+  };
+  for (const heading of document.body.querySelectorAll("nav :is(h2, h3, h4, h5, h6, [role=heading]), [role=navigation] :is(h2, h3, h4, h5, h6, [role=heading])")) {
+    if (heading.closest("a, button") || heading.querySelector("a, button") || !drawn(heading)) continue;
+    let group = heading.parentElement!;
+    while (!group.querySelector("a[href]") && !group.matches("nav, [role=navigation]")) group = group.parentElement!;
+    const link = [...group.querySelectorAll("a[href]:not([aria-current])")].find((a) => drawn(a) && Boolean(heading.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING));
+    if (link && look(link) === look(heading)) add(heading, "heading-like-item", `drawn exactly as ${describe(link)}, so it reads as one more link: give it a weight, a size or a colour of its own`);
+  }
+
+  const bytes = new Map((performance.getEntriesByType("resource") as PerformanceResourceTiming[]).map((entry) => [entry.name, entry.encodedBodySize]));
+  for (const img of document.images) {
+    // A picture written into the page has no request to read: its own text is its size, a third larger than its bytes.
+    const size = bytes.get(img.currentSrc) ?? (img.currentSrc.startsWith("data:") ? img.currentSrc.length * 0.75 : 0);
+    const needed = img.clientWidth * img.clientHeight * devicePixelRatio ** 2;
+    const has = img.naturalWidth * img.naturalHeight;
+    if (size <= heavyBytes || !needed || has <= heavyPixels * needed || !drawn(img)) continue;
+    add(img, "heavy-image", `a ${Math.round(size / 1000)} KB file of ${img.naturalWidth}×${img.naturalHeight} drawn at ${img.clientWidth}×${img.clientHeight}: offer a smaller one with srcset and sizes`);
+  }
+  return issues;
+}
+
+/** bad-icon, from the pixels of the icons the page names. */
+async function findIconIssues(): Promise<PageIssue[]> {
+  const icons: { href: string; what: string; home: boolean }[] = [];
+  for (const link of document.querySelectorAll<HTMLLinkElement>("link[rel~=icon][href], link[rel=apple-touch-icon][href]")) {
+    const home = link.rel === "apple-touch-icon";
+    icons.push({ href: link.href, what: home ? "the home-screen icon" : "the tab's icon", home });
+  }
+  const manifest = document.querySelector<HTMLLinkElement>("link[rel=manifest][href]");
+  if (manifest) {
+    const { icons: listed = [] } = (await fetch(manifest.href).then((answer) => answer.json()).catch(() => ({}))) as { icons?: { src: string }[] };
+    for (const { src } of listed) if (URL.canParse(src, manifest.href)) icons.push({ href: new URL(src, manifest.href).href, what: "the manifest's icon", home: false });
+  }
+  const issues: PageIssue[] = [];
+  const seen = new Set<string>();
+  for (const { href, what, home } of icons) {
+    const file = href.startsWith("data:") ? "data:" : new URL(href).pathname;
+    const add = (detail: string) => issues.push({ ref: "", rule: "bad-icon", element: `${what}, ${file}`, detail });
+    if (seen.has(href + what)) continue;
+    seen.add(href + what);
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.src = href;
+    if (!(await img.decode().then(() => true, () => false))) {
+      add("doesn't load as a picture: publish the file, or take its link out");
+      continue;
+    }
+    const { naturalWidth: width, naturalHeight: height } = img;
+    if (Math.max(width, height) > Math.min(width, height) * 1.1) {
+      add(`${width}×${height}, so it is drawn squashed or between bars: make it square`);
+      continue;
+    }
+    if (!home) continue;
+    const side = 90;
+    const context = Object.assign(document.createElement("canvas"), { width: side, height: side }).getContext("2d")!;
+    context.drawImage(img, 0, 0, side, side);
+    const { data } = context.getImageData(0, 0, side, side);
+    const at = (x: number, y: number) => [...data.slice((y * side + x) * 4, (y * side + x) * 4 + 4)];
+    const corners = [at(0, 0), at(side - 1, 0), at(0, side - 1), at(side - 1, side - 1)];
+    const ground = corners[0]!;
+    const unlike = (pixel: number[]) => pixel.some((value, i) => Math.abs(value - ground[i]!) > 24);
+    if (corners.some((pixel) => pixel[3]! < 250)) add("clear in its corners, which a phone fills in black or white: draw its ground to every edge");
+    else if (!corners.some(unlike)) {
+      // Art that crosses a long stretch of an edge is cropped there on purpose; art that only touches one has no margin.
+      let edge = side;
+      const crossed = [0, 0, 0, 0];
+      for (let y = 0; y < side; y++) {
+        for (let x = 0; x < side; x++) {
+          if (!unlike(at(x, y))) continue;
+          const to = [x, y, side - 1 - x, side - 1 - y];
+          edge = Math.min(edge, ...to);
+          to.forEach((distance, i) => { if (!distance) crossed[i]!++; });
+        }
+      }
+      if (edge < side * 0.04 && Math.max(...crossed) < side * 0.15) add("its art runs to the edge of a plain ground: leave a margin round it, as the icons beside it have");
+    }
+  }
+  return issues;
+}
+
+/** Where a checkbox, switch, radio or toggle button is, from the page's top left; null for any other control, one that is gone, or one behind an open modal. */
+function togglePlace(ref: string): { x: number; y: number } | null {
+  const el = document.querySelector(`[data-ouro-check-ref~="${ref}"]`);
+  if (!el?.matches("input[type=checkbox], input[type=radio], [role=checkbox], [role=switch], [role=radio], [aria-pressed]")) return null;
+  if (document.querySelector("dialog:modal, [aria-modal=true]")) return null;
+  const box = el.getBoundingClientRect();
+  return box.width ? { x: box.x + scrollX, y: box.y + scrollY } : null;
+}
+
+/** moves-under-press, from a toggle's place before its press and after it. */
+function toggleMoved(before: { x: number; y: number } | null, after: { x: number; y: number } | null): { rule: string; element: string; detail: string }[] {
+  if (!before || !after) return [];
+  const [x, y] = [Math.round(after.x - before.x), Math.round(after.y - before.y)];
+  if (Math.abs(x) <= 2 && Math.abs(y) <= 2) return [];
+  const way = [y && `${Math.abs(y)}px ${y > 0 ? "down" : "up"}`, x && `${Math.abs(x)}px ${x > 0 ? "right" : "left"}`].filter(Boolean).join(" and ");
+  return [{ rule: "moves-under-press", element: "itself", detail: `moves ${way} when it is pressed, out from under the pointer: keep the room for what the press adds` }];
+}
