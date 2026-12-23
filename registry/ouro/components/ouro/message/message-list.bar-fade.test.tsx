@@ -172,14 +172,16 @@ describe("MessageList bar fade", () => {
       }
     });
     watch.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-entering"] });
+    const fade = watchFade();
     try {
       await shown("m0");
+      expect(held).toEqual([true]);
+      await expect.poll(() => bar()!.hasAttribute("data-entering")).toBe(false);
+      await expect.poll(() => fade.seen).toEqual(["opacity"]);
     } finally {
+      fade.stop();
       watch.disconnect();
     }
-    expect(held).toEqual([true]);
-    await expect.poll(() => bar()!.hasAttribute("data-entering")).toBe(false);
-    await expect.poll(() => bar()!.getAnimations().map((animation) => (animation as CSSTransition).transitionProperty)).toEqual(["opacity"]);
   });
 
   it("keeps the same bar, unfaded, when the pointer comes back during the exit", async () => {
