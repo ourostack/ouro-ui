@@ -6,7 +6,7 @@
 // writes, and `--verdict` on that report exits 1 for it, which is how the workflow fails its run after publishing.
 import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { clearTimeout, setTimeout } from "node:timers";
 import { fileURLToPath } from "node:url";
@@ -380,13 +380,39 @@ export function readList(path) {
   return { issuesIn: issues, skip };
 }
 
+/**
+ * The last run's published report, from its file: what the sweep goes by for the issues it wrote (`kept`) and the
+ * repositories it skipped (`skipped`). A report from before either was recorded has neither, and is read as it is.
+ * Anything else (no file, text that is not JSON, a `kept` or `skipped` of another shape) throws, saying what is wrong,
+ * so a run never writes from a record it could not read.
+ */
+export function readPrevious(path) {
+  const bad = (what) => new Error(`${path}: ${what}, so the sweep does not run`);
+  let report;
+  try {
+    report = JSON.parse(readFileSync(path, "utf8"));
+  } catch (error) {
+    throw bad(error.code === "ENOENT" ? "the last run's report is missing" : "the last run's report is not JSON");
+  }
+  if (!report || typeof report !== "object" || Array.isArray(report)) throw bad("the last run's report is not an object");
+  const { kept = {}, skipped = [] } = report;
+  if (!kept || typeof kept !== "object" || Array.isArray(kept)) throw bad("its `kept` is not an object");
+  for (const [repo, entry] of Object.entries(kept)) {
+    const fine = /^[\w.-]+\/[\w.-]+$/.test(repo) && entry && typeof entry === "object" && Number.isInteger(entry.number) && entry.number > 0 && typeof entry.list === "string";
+    if (!fine) throw bad(`its \`kept\` entry for ${JSON.stringify(repo)} is not an issue number and the list written there`);
+  }
+  if (!Array.isArray(skipped) || skipped.some((entry) => !entry || !Number.isInteger(entry.id) || !Number.isInteger(entry.runs))) throw bad("its `skipped` is not a list of repository ids and run counts");
+  return report;
+}
+
 export async function main(argv = process.argv.slice(2), env = process.env, { makeGitHub = createGitHub, log = console.log, limitMs = REPO_LIMIT_MS } = {}) {
-  const args = { out: null, only: null, dryRun: false, previous: null, config: null, verdict: null };
+  const args = { out: null, only: null, dryRun: false, previous: null, noPrevious: false, config: null, verdict: null };
   for (let index = 0; index < argv.length; index += 1) {
     if (argv[index] === "--out") args.out = resolve(argv[++index]);
     else if (argv[index] === "--dry-run") args.dryRun = true;
     else if (argv[index] === "--only") args.only = argv[++index].split(",");
     else if (argv[index] === "--previous") args.previous = resolve(argv[++index]);
+    else if (argv[index] === "--no-previous") args.noPrevious = true;
     else if (argv[index] === "--config") args.config = resolve(argv[++index]);
     else if (argv[index] === "--verdict") args.verdict = resolve(argv[++index]);
     else throw new Error(`unknown argument ${argv[index]}`);
@@ -401,13 +427,11 @@ export async function main(argv = process.argv.slice(2), env = process.env, { ma
   if (!args.config && !args.dryRun) throw new Error("give --config <the list of where an issue may be kept>, or --dry-run to read only");
   const list = args.config ? readList(args.config) : {};
   if (!env.OURO_CURRENT_APP_ID || !env.OURO_CURRENT_PRIVATE_KEY) throw new Error("set OURO_CURRENT_APP_ID and OURO_CURRENT_PRIVATE_KEY (the app's ID and private key)");
-  // The last run's published file, for the repositories it skipped and what it wrote; a missing or unreadable one means none.
-  let previous = null;
-  try {
-    if (args.previous && existsSync(args.previous)) previous = JSON.parse(readFileSync(args.previous, "utf8"));
-  } catch {
-    previous = null;
-  }
+  // The last run's published report is the sweep's memory of what it wrote. A writing run says which it has: the
+  // report (--previous) or none yet (--no-previous). A report that cannot be read stops the run before any request.
+  if (args.previous && args.noPrevious) throw new Error("give --previous <the last run's report> or --no-previous, not both");
+  if (!args.previous && !args.noPrevious && !args.dryRun) throw new Error("give --previous <the last run's report>, or --no-previous when none is published yet, or --dry-run to read only");
+  const previous = args.previous ? readPrevious(args.previous) : null;
   const report = await sweep({ appId: env.OURO_CURRENT_APP_ID, privateKey: env.OURO_CURRENT_PRIVATE_KEY, makeGitHub, only: args.only, dryRun: args.dryRun, log, previous, limitMs, ...list });
   const view = publicView(report);
   if (args.out) {

@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { URL } from "node:url";
 import { tarball } from "./fake-github.mjs";
-import { MAX_NEW, TITLE, incompleteOf, issueBody, keepIssue, lineOf, listMark, main, owedOf, publicView, summaryOf, sweep, usesOuroUi } from "./owed.mjs";
+import { MAX_NEW, TITLE, incompleteOf, issueBody, keepIssue, lineOf, listMark, main, owedOf, publicView, readPrevious, summaryOf, sweep, usesOuroUi } from "./owed.mjs";
 
 const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048, privateKeyEncoding: { type: "pkcs8", format: "pem" }, publicKeyEncoding: { type: "spki", format: "pem" } });
 
@@ -517,7 +517,7 @@ test("owed: the workflow's list names the app repositories where an issue is kep
   writeFileSync(config, JSON.stringify({ issues: ["o/app"], skip: ["o/tool"] }));
   const github = fakeGitHub({ "o/app": { files: bare }, "o/tool": { files: bare }, "o/site": { files: bare } });
   const lines = [];
-  assert.equal(await main(["--config", config], { OURO_CURRENT_APP_ID: "1", OURO_CURRENT_PRIVATE_KEY: privateKey }, { makeGitHub: github.make, log: (line) => lines.push(line) }), 0);
+  assert.equal(await main(["--config", config, "--no-previous"], { OURO_CURRENT_APP_ID: "1", OURO_CURRENT_PRIVATE_KEY: privateKey }, { makeGitHub: github.make, log: (line) => lines.push(line) }), 0);
   assert.deepEqual(lines.map((line) => line.replace(/ https.*/, "").split("; ")[1]), ["issue opened", "issue report-only"]);
   rmSync(dir, { recursive: true, force: true });
 });
@@ -545,7 +545,7 @@ test("owed: a list that is missing, is not JSON, has no issues, is no list, or h
       if (text !== null) writeFileSync(config, text);
       for (const more of [[], ["--dry-run"]]) {
         const github = fakeGitHub({ "o/app": { files: bare } });
-        await assert.rejects(main(["--config", config, "--out", join(dir, "owed.json"), ...more], KEYS, { makeGitHub: github.make, log: () => {} }), message);
+        await assert.rejects(main(["--config", config, "--no-previous", "--out", join(dir, "owed.json"), ...more], KEYS, { makeGitHub: github.make, log: () => {} }), message);
         assert.deepEqual([github.paths, github.writes, existsSync(join(dir, "owed.json"))], [[], [], false], String(text));
       }
     }
@@ -567,7 +567,7 @@ async function verdictOf(repos, options = {}, { names = Object.keys(repos) } = {
     const github = fakeGitHub(repos, options);
     const [config, out, summary] = ["list.json", "owed.json", "summary.md"].map((name) => join(dir, name));
     writeFileSync(config, JSON.stringify({ issues: names }));
-    assert.equal(await main(["--config", config, "--out", out], { ...KEYS, GITHUB_STEP_SUMMARY: summary }, { makeGitHub: github.make, log: () => {}, limitMs: 20 }), 0);
+    assert.equal(await main(["--config", config, "--no-previous", "--out", out], { ...KEYS, GITHUB_STEP_SUMMARY: summary }, { makeGitHub: github.make, log: () => {}, limitMs: 20 }), 0);
     const errors = [];
     const code = await main(["--verdict", out], {}, { log: (line) => errors.push(line) });
     return { code, errors, summary: readFileSync(summary, "utf8"), view: JSON.parse(readFileSync(out, "utf8")), writes: github.writes };
@@ -638,22 +638,124 @@ const stepScript = (name) => {
   return step.slice(step.indexOf("        run: |\n") + "        run: |\n".length).replace(/^ {10}/gm, "");
 };
 // Runs a step's script with stand-ins for the commands it calls, each recording that it was called.
-const runStep = (script, commands, env = {}) => {
+const runStep = (script, commands, env = {}, files = {}) => {
   const dir = scratchDir("owed-step-");
+  for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, name), text);
   for (const [name, body] of Object.entries(commands)) writeFileSync(join(dir, name), `#!/bin/sh\necho ${name} >> "${dir}/called"\n${body}\n`, { mode: 0o755 });
-  const result = spawnSync("bash", ["-c", script], { env: { PATH: `${dir}:${process.env.PATH}`, RUNNER_TEMP: dir, REPO: "o/r", ...env }, encoding: "utf8" });
+  const result = spawnSync("bash", ["-c", script], { env: { PATH: `${dir}:${process.env.PATH}`, RUNNER_TEMP: dir, GITHUB_OUTPUT: join(dir, "outputs"), REPO: "o/r", ...env }, encoding: "utf8" });
+  const outputs = existsSync(join(dir, "outputs")) ? readFileSync(join(dir, "outputs"), "utf8") : "";
   const called = existsSync(join(dir, "called")) ? readFileSync(join(dir, "called"), "utf8").trim().split("\n") : [];
   rmSync(dir, { recursive: true, force: true });
-  return { status: result.status, output: result.stdout + result.stderr, called };
+  return { status: result.status, output: result.stdout + result.stderr, called, outputs };
 };
 
 test("owed: the workflow fails its run, before the list is published, when the sweep command fails", () => {
   const sweepStep = stepScript("Read what each repository owes");
-  assert.equal(runStep(sweepStep, { node: "exit 1" }, { DRY_RUN: "true", WRITE: "" }).status, 1);
-  const fine = runStep(sweepStep, { node: 'echo "$@"' }, { DRY_RUN: "false", WRITE: "" });
+  assert.equal(runStep(sweepStep, { node: "exit 1" }, { DRY_RUN: "true", WRITE: "", BEFORE: "no" }).status, 1);
+  const fine = runStep(sweepStep, { node: 'echo "$@"' }, { DRY_RUN: "false", WRITE: "", BEFORE: "no" });
   assert.equal(fine.status, 0);
   assert.match(fine.output, /Reading only: no issue is written\.\n.* --dry-run\n$/);
-  assert.doesNotMatch(runStep(sweepStep, { node: 'echo "$@"' }, { DRY_RUN: "false", WRITE: "true" }).output, /--dry-run/);
+  assert.doesNotMatch(runStep(sweepStep, { node: 'echo "$@"' }, { DRY_RUN: "false", WRITE: "true", BEFORE: "no" }).output, /--dry-run/);
+});
+
+test("owed: the workflow goes on from a 404 for the last run's list, saying that none is published, and stops before the sweep on any other failure, an empty answer, or a step that did not say which", () => {
+  const workflow = readFileSync(new URL("../../.github/workflows/owed-sweep.yml", import.meta.url), "utf8");
+  assert.ok(workflow.indexOf("      - name: Fetch the last run's list\n        ") < workflow.indexOf("      - name: Read what each repository owes\n"));
+  assert.match(workflow, /\n {8}id: before\n/);
+  assert.match(workflow, /\n {10}BEFORE: \$\{\{ steps\.before\.outputs\.found \}\}\n/);
+  const fetch = stepScript("Fetch the last run's list");
+  const sweepStep = stepScript("Read what each repository owes");
+  const write = { DRY_RUN: "false", WRITE: "true" };
+  const missing = runStep(fetch, { gh: 'echo "{\\"message\\":\\"Not Found\\"}"; echo "gh: Not Found (HTTP 404)" >&2; exit 1' });
+  assert.deepEqual([missing.status, missing.outputs, missing.called], [0, "found=no\n", ["gh"]]);
+  const none = runStep(sweepStep, { node: 'echo "$@"' }, { ...write, BEFORE: "no" });
+  assert.equal(none.status, 0);
+  assert.match(none.output, / --no-previous /);
+  assert.doesNotMatch(none.output, /--previous \S|--dry-run/);
+  const found = runStep(fetch, { gh: 'echo "{\\"schema\\":3}"' });
+  assert.deepEqual([found.status, found.outputs], [0, "found=yes\n"]);
+  assert.match(runStep(sweepStep, { node: 'echo "$@"' }, { ...write, BEFORE: "yes" }).output, / --previous \S+\/owed-before\.json --config /);
+  // Anything but a 404 says nothing to the next step, which then never starts the sweep.
+  for (const gh of ['echo "gh: Server Error (HTTP 500)" >&2; exit 1', 'echo "gh: Forbidden (HTTP 403)" >&2; exit 1', "exit 1", "exit 0"]) {
+    const failed = runStep(fetch, { gh });
+    assert.deepEqual([failed.status, failed.outputs], [1, ""], gh);
+    assert.match(failed.output, /::error::The last run's list (could not be fetched|came back empty), so the sweep does not run\./, gh);
+  }
+  for (const BEFORE of ["", "maybe"]) {
+    const unsaid = runStep(sweepStep, { node: 'echo "$@"' }, { ...write, BEFORE });
+    assert.deepEqual([unsaid.status, unsaid.called], [1, []], BEFORE);
+    assert.match(unsaid.output, /::error::The step before did not say whether a list is published/);
+  }
+});
+
+test("owed: a last report that is missing, is not JSON, is no object, or has a kept or skipped of another shape makes no request and fails, and so does a writing run that names neither a report nor none, while a report from before kept was recorded is read", async () => {
+  const dir = scratchDir("owed-previous-");
+  const [config, before, out] = ["list.json", "before.json", "owed.json"].map((name) => join(dir, name));
+  writeFileSync(config, JSON.stringify({ issues: ["o/app"] }));
+  const cases = [
+    [null, /the last run's report is missing, so the sweep does not run/],
+    ["", /the last run's report is not JSON/],
+    ['{"message":"Server Error"', /the last run's report is not JSON/],
+    ["[]", /the last run's report is not an object/],
+    ["null", /the last run's report is not an object/],
+    ['{"kept":[]}', /its `kept` is not an object/],
+    ['{"kept":"o/app"}', /its `kept` is not an object/],
+    ['{"kept":{"o/app":3}}', /its `kept` entry for "o\/app" is not an issue number and the list written there/],
+    ['{"kept":{"o/app":{"number":"3","list":"0"}}}', /its `kept` entry for "o\/app"/],
+    ['{"kept":{"o/app":{"number":3}}}', /its `kept` entry for "o\/app"/],
+    ['{"kept":{"app":{"number":3,"list":"0"}}}', /its `kept` entry for "app"/],
+    ['{"skipped":{}}', /its `skipped` is not a list of repository ids and run counts/],
+    ['{"skipped":[{"id":"7","runs":1}]}', /its `skipped` is not a list/],
+  ];
+  try {
+    for (const [text, message] of cases) {
+      rmSync(before, { force: true });
+      if (text !== null) writeFileSync(before, text);
+      for (const more of [[], ["--dry-run"]]) {
+        const github = fakeGitHub({ "o/app": { files: bare } });
+        await assert.rejects(main(["--config", config, "--previous", before, "--out", out, ...more], KEYS, { makeGitHub: github.make, log: () => {} }), message);
+        assert.deepEqual([github.paths, github.writes, existsSync(out)], [[], [], false], String(text));
+      }
+    }
+    // A writing run says which it has: a report, or none yet. A dry run may go on without saying.
+    const quiet = { log: () => {} };
+    const unsaid = fakeGitHub({ "o/app": { files: bare } });
+    await assert.rejects(main(["--config", config], KEYS, { makeGitHub: unsaid.make, ...quiet }), /give --previous <the last run's report>, or --no-previous when none is published yet/);
+    await assert.rejects(main(["--config", config, "--previous", before, "--no-previous"], KEYS, { makeGitHub: unsaid.make, ...quiet }), /not both/);
+    assert.deepEqual([unsaid.paths, unsaid.writes], [[], []]);
+    assert.equal(await main(["--config", config, "--dry-run"], KEYS, { makeGitHub: unsaid.make, ...quiet }), 0);
+    assert.deepEqual(unsaid.writes, []);
+    // The report published before `kept` was recorded has none, and the run goes on from it.
+    writeFileSync(before, JSON.stringify({ schema: 3, held: 0, skipped: [], repos: [{ repo: "o/app", state: "read", owed: [], issue: { state: "report-only" } }] }));
+    const older = fakeGitHub({ "o/app": { files: bare } });
+    assert.equal(await main(["--config", config, "--previous", before, "--out", out], KEYS, { makeGitHub: older.make, ...quiet }), 0);
+    assert.deepEqual(older.writes.map(([method, path]) => `${method} ${path}`), ["POST repos/o/app/issues"]);
+    // And the report this run wrote is one the next run reads.
+    const next = fakeGitHub({ "o/app": { files: bare } });
+    assert.equal(await main(["--config", config, "--previous", out, "--dry-run"], KEYS, { makeGitHub: next.make, ...quiet }), 0);
+    assert.deepEqual(Object.keys(readPrevious(out).kept), ["o/app"]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("owed: the workflow publishes a new file only when the lookup of the published one is a 404, replaces it by its sha, and publishes nothing when the lookup fails another way or has no sha", () => {
+  const publish = stepScript("Publish the public list");
+  const gh = (lookup) => ({ gh: `case "$*" in *PUT*) echo "PUT $*" >&2 ;; *) ${lookup} ;; esac` });
+  const report = { "owed.json": "{}\n" };
+  const fresh = runStep(publish, gh('echo "gh: Not Found (HTTP 404)" >&2; exit 1'), {}, report);
+  assert.deepEqual([fresh.status, fresh.called], [0, ["gh", "gh"]]);
+  assert.match(fresh.output, /PUT api -X PUT repos\/o\/r\/contents\/owed\.json /);
+  assert.doesNotMatch(fresh.output, /sha=/);
+  const replaced = runStep(publish, gh("echo abc123"), {}, report);
+  assert.equal(replaced.status, 0);
+  assert.match(replaced.output, /PUT .* -f sha=abc123\n/);
+  for (const lookup of ['echo "gh: Server Error (HTTP 500)" >&2; exit 1', "exit 1", "exit 0"]) {
+    const failed = runStep(publish, gh(lookup), {}, report);
+    assert.deepEqual([failed.status, failed.called], [1, ["gh"]], lookup);
+    assert.match(failed.output, /::error::The published list (could not be looked up, so nothing is published|has no sha, so it is not replaced)\./, lookup);
+    assert.doesNotMatch(failed.output, /PUT/, lookup);
+  }
 });
 
 test("owed: the workflow's last step fails the run for work the sweep could not do, after the list is published, and no step is allowed to fail quietly", () => {
