@@ -196,8 +196,8 @@ export async function usesOuroUi(gh, item) {
     } catch {
       continue; // a file of that name that is not a pin file
     }
-    // A repository never follows itself.
-    if (pins.some((pin) => REPOS[pin.follows] !== item.full_name)) return true;
+    // A repository never follows itself, and a Desk pin is not Ouro UI.
+    if (pins.some((pin) => REPOS[pin.follows] && REPOS[pin.follows] !== item.full_name)) return true;
   }
   return false;
 }

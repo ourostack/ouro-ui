@@ -155,7 +155,9 @@ const namedButUnread = {
     "scripts/check/check-rules.test.mts docs/index.html": "a page the test writes into its own scratch site",
   },
   installs: {},
-  "install-current": {},
+  "install-current": {
+    "scripts/current/pins.mjs plugins/desk": "a folder in ourostack/desk, read over the API, not one of this repository",
+  },
   heavy: {},
   browser: {
     "registry/ouro/lib/ouro/claims.test.ts scripts/agent-usability/runs/2026-10-15/results.md": "a claim source the test parses as text",
