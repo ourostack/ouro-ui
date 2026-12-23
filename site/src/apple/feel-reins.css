@@ -29,6 +29,7 @@
   }
   .feel-check {
     display: grid;
+    align-content: start;
     gap: calc(var(--spacing) * 1);
     padding-block: calc(var(--spacing) * 3);
     border-top: 1px solid var(--apple-hairline);
@@ -537,6 +538,16 @@
     }
     .feel-principles {
       grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    /* A last promise with no neighbour lays its own checks out in the two columns. */
+    .feel-principle:last-child:nth-child(odd) {
+      grid-column: 1 / -1;
+    }
+    .feel-principle:last-child:nth-child(odd) .feel-checks {
+      display: grid;
+      max-width: none;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: calc(var(--spacing) * 10);
     }
     .feel-duel-pair {
       grid-template-columns: minmax(0, 1fr);

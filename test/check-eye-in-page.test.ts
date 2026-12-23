@@ -1,17 +1,20 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { findEyeIssues, findIconIssues, toggleMoved, togglePlace } from "@/registry/ouro/check/eye-check";
+import { page } from "vitest/browser";
+import { findEyeIssues, findIconIssues, toggleMoved, togglePlace, toggleStill, watchToggle } from "@/registry/ouro/check/eye-check";
 
 // Ouro check's rules for what people kept catching by eye, in a real browser: what fails, the near misses that pass, and
 // the opt-outs. scripts/check/check.test.mts runs the whole check on their fixture pages.
 
 const state = window as unknown as { __ouroCheckRef?: number };
 let added: Element[] = [];
+const size = [innerWidth, innerHeight] as const;
 
 afterEach(() => {
   for (const el of added) el.remove();
   added = [];
   delete state.__ouroCheckRef;
   scrollTo(0, 0);
+  return page.viewport(...size);
 });
 
 function render(html: string): HTMLDivElement {
@@ -204,5 +207,137 @@ describe("togglePlace and toggleMoved: moves-under-press", () => {
     expect([toggleMoved(null, place), toggleMoved(place, null)]).toEqual([[], []]);
     host.querySelector("dialog")!.showModal();
     expect(togglePlace("e2")).toBeNull();
+  });
+});
+
+describe("findEyeIssues: uneven-rows", () => {
+  const long = "Olive oil, the good bottle, with a little more kept back to finish the plate, and a spoonful for the salad";
+  const rows = (style: string, words = ["Lemon", "Salt", long, "Parsley", "Pasta water"]) => `<ul style="list-style:none;margin:0;padding:0;width:300px">${words.map((word) => `<li style="${style}">${word}</li>`).join("")}</ul>`;
+
+  it("finds the row whose second line fills a set height, and says how many more", () => {
+    render(rows("min-height:64px;display:flex;align-items:center"));
+    const [found, ...rest] = of("uneven-rows");
+    expect(rest).toEqual([]);
+    expect(found!.element).toContain("Olive oil");
+    expect(found!.detail).toMatch(/^\d+px from the row above it, where this list's rows are \d+px apart \(and 1 more\): give every row the same padding/);
+  });
+
+  it("finds one row set apart from an even list", () => {
+    render(rows("padding:8px 0", ["Lemon", "Salt", "Oil", "Parsley", "Water"]).replace(">Water", ` id="far"><span style="display:block;height:60px"></span>Water`));
+    expect(of("uneven-rows").map(({ detail }) => detail.includes("more)"))).toEqual([false]);
+  });
+
+  it("passes even padding, a short list, rows side by side, a divider, a line held open and rows whose extra words are cut off or read only aloud", () => {
+    for (const html of [
+      rows("padding:12px 0"),
+      rows("min-height:64px;display:flex;align-items:center", ["Lemon", long, "Salt"]),
+      rows("display:inline-block;width:30%;vertical-align:top"),
+      rows("height:24px;overflow:hidden;margin-bottom:20px"),
+      rows("padding:12px 0", ["Lemon", "Salt", `Oil<span style="position:absolute;width:1px;height:1px;overflow:hidden">${long}</span>`, "Parsley", "Water"]),
+      rows("padding:8px 0", ["Lemon", "Salt", "Oil", "Parsley", "Water"]).replace("</li>", '</li><li role="separator" style="height:40px"></li>'),
+      rows("padding:8px 0", ["Lemon<p style='margin:0'>\u00a0</p>", "Salt", "Oil", "Parsley", "Water"]),
+    ]) {
+      const host = render(html);
+      expect(of("uneven-rows"), html).toEqual([]);
+      host.remove();
+    }
+  });
+});
+
+describe("findEyeIssues: unused-width", () => {
+  const words = "Small tools for people who cook, write and sail, and for the agents who help them. Each one starts with something that annoyed me for a week.";
+  const layout = (section: string, beside = "") => `<header style="display:flex;justify-content:space-between"><b>Workshop</b><b>Contact</b></header><main>${section}${beside}</main>`;
+
+  it("finds a section that stops short of the page's width with nothing beside it, on a wide screen only", async () => {
+    render(layout(`<section><p style="max-width:500px">${words}</p></section>`));
+    expect(of("unused-width")).toEqual([]);
+    await page.viewport(1440, 900);
+    const [found, ...rest] = of("unused-width");
+    expect(rest).toEqual([]);
+    expect(found!.detail).toMatch(/^uses \d+px of the \d+px the page fills, with nothing beside it: set its heading or a picture beside its words/);
+  });
+
+  it("passes a full section, one with a line across it, a picture or a form beside it, a centred one, an article's column and a page that is narrow throughout", async () => {
+    await page.viewport(1440, 900);
+    const narrow = (style = "", inside = "") => `<section style="${style}"><p style="max-width:500px">${words}</p>${inside}</section>`;
+    for (const html of [
+      layout(`<section><p>${words} ${words}</p></section>`),
+      layout(narrow("", `<div style="border-top:1px solid"></div>`)),
+      layout(narrow("position:relative", `<img alt="" src="data:," style="visibility:hidden;position:absolute;left:700px;top:0;width:500px;height:80px">`)),
+      `<header style="display:flex;justify-content:space-between"><b>Workshop</b><b>Contact</b></header><main style="display:flex;gap:80px">${narrow()}<form><input aria-label="Email" style="height:80px"></form></main>`,
+      layout(narrow("margin-left:450px")),
+      layout(`<article>${narrow()}</article>`),
+      layout(narrow().replace(words, "Short")),
+      `<main>${narrow()}</main>`,
+    ]) {
+      const host = render(html);
+      expect(of("unused-width"), html).toEqual([]);
+      host.remove();
+    }
+  });
+});
+
+describe("findEyeIssues: idle-card", () => {
+  const words = "The parts a screen is made of, with their motion and their focus done.";
+  const card = (style: string, inside = words) => `<div style="${style}">${inside}</div>`;
+
+  it("finds framed and raised boxes together that hold words and nothing to press", () => {
+    render(`<div>${card("border:1px solid")}${card("border:1px solid")}</div><div>${card("box-shadow:0 1px 4px gray")}${card("box-shadow:0 1px 4px gray")}${card("box-shadow:0 1px 4px gray")}</div>`);
+    expect(of("idle-card").map(({ detail }) => detail.split(":")[0])).toEqual(["one of 2 boxes that hold words and nothing to press", "one of 3 boxes that hold words and nothing to press"]);
+  });
+
+  it("passes open items, one box alone, boxes that open something or hold a picture, short labels, a conversation and a notice", () => {
+    const framed = "border:1px solid";
+    for (const html of [
+      card("border-top:1px solid") + card("border-top:1px solid"),
+      card(framed),
+      card(framed, `${words} <a href="#more">More</a>`).repeat(2),
+      card(framed, `${words} <svg></svg>`).repeat(2),
+      `<a href="#x">${card(framed).repeat(2)}</a>`,
+      card(framed, "Your laptop").repeat(2),
+      card(framed) + "<p>And then?</p>" + card(framed),
+      `<div role="status">${card(framed).repeat(2)}</div>`,
+    ]) {
+      const host = render(`<div>${html}</div>`);
+      expect(of("idle-card"), html).toEqual([]);
+      host.remove();
+    }
+  });
+});
+
+describe("watchToggle and toggleStill: still-toggle", () => {
+  const press = async (html: string, change: (el: HTMLElement) => void = (el) => el.click()) => {
+    const host = render(html);
+    const el = host.querySelector<HTMLElement>("[data-ouro-check-ref]")!;
+    getComputedStyle(el).opacity;
+    watchToggle("e1");
+    change(el);
+    for (let frame = 0; frame < 12; frame++) await new Promise(requestAnimationFrame);
+    host.remove();
+    return toggleStill().map(({ rule }) => rule);
+  };
+  const flip = `onclick="this.setAttribute('aria-checked', this.getAttribute('aria-checked') !== 'true')"`;
+  const box = (inside = "", attributes = flip) => `<button role="checkbox" aria-checked="false" data-ouro-check-ref="e1" ${attributes}>${inside}Lemon</button>`;
+
+  it("finds a drawn checkbox that changes at once, whether a role or a hidden input, and one whose only motion is its press", async () => {
+    expect(await press(box())).toEqual(["still-toggle"]);
+    expect(await press(`<label><input type="checkbox" style="opacity:0" data-ouro-check-ref="e1"><span>Salt</span></label>`)).toEqual(["still-toggle"]);
+    expect(await press(`<span><input type="checkbox" style="appearance:none" data-ouro-check-ref="e1"></span>`)).toEqual(["still-toggle"]);
+    expect(await press(`<style>.scales{transition:scale 40ms}.scales[aria-checked=true]{scale:0.9}</style>${box("", `class="scales" ${flip}`)}`)).toEqual(["still-toggle"]);
+  });
+
+  it("passes a mark that fades, a script that moves it, a press that changes nothing, the browser's own box, a plain button and a page that never had one", async () => {
+    expect(await press(`<style>.mark{opacity:0;transition:opacity 40ms}[aria-checked=true] .mark{opacity:1}</style>${box('<i class="mark">✓</i>')}`)).toEqual([]);
+    expect(await press(box("<i>✓</i>"), (el) => {
+      el.click();
+      let frame = 0;
+      const step = () => { el.querySelector("i")!.style.opacity = String(frame / 8); if (frame++ < 8) requestAnimationFrame(step); };
+      step();
+    })).toEqual([]);
+    expect(await press(box("", ""))).toEqual([]);
+    expect(await press(`<input type="checkbox" data-ouro-check-ref="e1">`)).toEqual([]);
+    expect(await press(`<button data-ouro-check-ref="e1">Add</button>`)).toEqual([]);
+    watchToggle("e9");
+    expect(toggleStill()).toEqual([]);
   });
 });

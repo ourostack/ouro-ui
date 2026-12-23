@@ -223,6 +223,22 @@
     "summary": "A checkbox, switch, radio or toggle button that is somewhere else once it is pressed."
   },
   {
+    "rule": "still-toggle",
+    "summary": "A checkbox or switch the page draws itself that changes with nothing moving; fade or draw its mark."
+  },
+  {
+    "rule": "uneven-rows",
+    "summary": "A row that sits well nearer or further from the next than its list's other rows do; give every row the same padding."
+  },
+  {
+    "rule": "unused-width",
+    "summary": "On a wide screen, a section that stops short of 60% of the width the page fills, with nothing beside it."
+  },
+  {
+    "rule": "idle-card",
+    "summary": "Two or more framed boxes together that hold words and nothing to press; a box says press me."
+  },
+  {
     "rule": "leaked-value",
     "widened": "an error by its own name, such as CancellationError or \"TypeError: …\"",
     "summary": "A value the program meant for itself, shown to a person."

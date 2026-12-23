@@ -35,11 +35,6 @@
   .part-band-grid > * {
     min-width: 0;
   }
-  .part-band-head {
-    display: grid;
-    gap: calc(var(--spacing) * 4);
-    max-width: 46rem;
-  }
   .part-lede {
     display: grid;
     gap: calc(var(--spacing) * 3);

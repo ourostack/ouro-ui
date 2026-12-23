@@ -33,7 +33,7 @@ import { findHardCornerIssues } from "./rounded-check.ts";
 import { waitForChange, watchLoop } from "./watch.ts";
 import { findInteractionIssues } from "./interaction-check.ts";
 import { findDeadZones, markReveals, movedSince, revealLayout } from "./reach-check.ts";
-import { findEyeIssues, findIconIssues, toggleMoved, togglePlace } from "./eye-check.ts";
+import { findEyeIssues, findIconIssues, toggleMoved, togglePlace, toggleStill, watchToggle } from "./eye-check.ts";
 import { findFirstRunIssues, type FirstRunOptions } from "./first-run-check.ts";
 import { quietPipes, runCli, defineCli, defineCommand, parse, toArgv, type Cli, type CommandDef, type FlagSpec, type Input, BASE_EXIT_CODES, defineExitCodes, FINDINGS_EXIT_CODE, DEFAULT_OUTCOME_EXITS, outcome, type Outcome, AxError, commandLine, didYouMean, isAxError } from "./run.kit.mts";
 import { findWrapIssues, readHeroArt, type HeroArt } from "./wrap-check.ts";
@@ -395,6 +395,10 @@ const LABELS: Record<string, string> = {
   "heavy-image": "oversized picture file",
   "bad-icon": "broken or badly drawn icon",
   "moves-under-press": "moves when pressed",
+  "still-toggle": "checkbox with no motion",
+  "uneven-rows": "uneven rows",
+  "unused-width": "unused width",
+  "idle-card": "boxes with nothing to press",
   "dismissable-step": "dismissable required step",
   "empty-modal": "empty modal",
   "signed-out-empty": "empty while signed out",
@@ -497,6 +501,10 @@ const HINTS: Record<string, string> = {
   "heavy-image": "publish sizes of the picture and let the browser choose with srcset and sizes",
   "bad-icon": "publish a square file for each icon the page links; a home-screen icon is opaque to its corners, with a margin round its art",
   "moves-under-press": "keep room for what the press adds (a count, a message) before it is pressed, or add it below the control",
+  "still-toggle": "let the mark fade or draw in over --ouro-duration-fast, as Ouro's Checkbox and Switch do",
+  "uneven-rows": "give every row the same padding above and below, and let its words set its height",
+  "unused-width": "set the heading or a picture beside the words, use columns, or widen the layout; don't only stretch the prose",
+  "idle-card": "take off the border and shadow and part the items with space, or make each box a link to what it names",
   "blank-pane": "show what is coming while it comes: a named progress state (Spinner or Progress with a label, or words such as \"Getting your messages…\"), or the way to get it",
   "dismissable-step": "put a required step on the page (AuthLayout), not in a Dialog or Sheet; or draw the way forward behind it (its progress, or Sign in) before it can be put away",
   "empty-modal": "put the content in the dialog (what it opens for), or show a Spinner or Skeleton with a name while it loads; if there is nothing to show, don't open it, or say why in words that explain, with a way forward",
@@ -968,11 +976,12 @@ const measuresFor = (config: Gate, page: string): Measure[] =>
 // Whether a finding fails the check: every one does unless the config waives its rule ("*" for every rule) on a page
 // glob it matches. blurry-image is never waived: a picture too small for where it is drawn always fails.
 const UNWAIVABLE = ["blurry-image"];
-// The rules whose finding says how large or how far apart things are drawn, which changes with the screen's width.
+// The rules whose finding says how large or how far apart things are drawn, which changes with the screen's width, or says
+// the same words of everything it finds.
 const DRAWN = new Set([
-  "blank-row", "corners-nest", "count-badge", "doubled-line", "edge-gutter", "hard-corner", "near-miss", "nested-frame", "narrow-text", "off-centre-ink", "off-centre-text",
+  "blank-row", "corners-nest", "count-badge", "doubled-line", "edge-gutter", "hard-corner", "idle-card", "moves-under-press", "near-miss", "nested-frame", "narrow-text", "off-centre-ink", "off-centre-text",
   "off-pivot", "person-shape", "squircle-missing", "squircle-paint", "linked-card-dead-zone", "popup-first-frame", "empty-panel", "panel-clip", "panel-off-screen",
-  "wrapped-short-line", "backtrack", "dropped-frames", "jump", "off-curve", "opacity-step", "overshoot", "text-rewrap",
+  "still-toggle", "uneven-rows", "unused-width", "wrapped-short-line", "backtrack", "dropped-frames", "jump", "off-curve", "opacity-step", "overshoot", "text-rewrap",
 ]);
 // The measures the window's width moves in a finding whose other words say which one it is: a picture's drawn size, a
 // stretched box's room on each side of its words, and how many characters a page shows. With its drawn size in the key,
@@ -1419,13 +1428,14 @@ async function check(options: CheckOptions): Promise<CheckResult> {
           /* node:coverage enable */
         } else {
           const place = await page.evaluate(togglePlace, ref);
+          await page.evaluate(watchToggle, ref);
           const longestFrameMs = await measureMotion(async () => {
             await page.evaluate(resetMotion);
             await page.mouse.click(point.x, point.y);
             await page.waitForTimeout(400);
             return (await page.evaluate(readMotion)).longestFrameMs;
           });
-          faults.push(...toggleMoved(place, await page.evaluate(togglePlace, ref)), ...(await page.evaluate(findOffPivot)));
+          faults.push(...toggleMoved(place, await page.evaluate(togglePlace, ref)), ...(await page.evaluate(toggleStill)), ...(await page.evaluate(findOffPivot)));
           if (longestFrameMs > TRANSITION_LIMITS.frameMs && longestFrameMs <= budgets.inp) faults.push({ rule: "dropped-frames", element: "the page", detail: `its longest frame took ${longestFrameMs} ms after the press (keep to ${TRANSITION_LIMITS.frameMs} ms; a press slower than the ${budgets.inp} ms input budget is the inp rule's)`, value: longestFrameMs, budget: TRANSITION_LIMITS.frameMs, unit: "ms" });
         }
         for (const fault of faults) {
