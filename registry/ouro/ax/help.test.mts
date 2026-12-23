@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { defineCli, defineCommand, findCommand, usageOf } from "#ouro-ax/ax-command.ts";
+import { defineCli, defineCommand, findCommand, parse, usageOf } from "#ouro-ax/ax-command.ts";
 import { exampleCli as cli } from "#ouro-ax/example-cli.ts";
 import { helpJson, renderCommand, renderOverview, wrap } from "#ouro-ax/help.ts";
 
@@ -229,6 +229,14 @@ test("a default command that reaches other people is listed under their heading,
   const hidden = defineCli({ name: "t", about: [], command: defineCommand({ ...post, effect: "private", hidden: true, why: "none" }), commands: [merge] });
   assert.doesNotMatch(renderOverview(hidden), /Posts it\./);
   assert.equal(helpJson(hidden).commands[0]!.single, true);
+});
+
+test("a shared flag a command describes itself is shown once, in the command's words, and an unknown --dry-run is never answered with the real act", () => {
+  const c = defineCli({ name: "t", about: ["t"], globalFlags: { as: { type: "string", description: "See the docs." } }, commands: [defineCommand({ name: "join", summary: "Join.", effect: "private", flags: { as: { type: "string", description: "The name to show." } } })] });
+  const help = renderCommand(c, c.commands[0]!);
+  assert.match(help, /t join \[--as <as>\]\n {2}--as <as> +The name to show\./);
+  assert.doesNotMatch(help, /See the docs|Also takes/);
+  assert.throws(() => parse(c, ["join", "--dry-run"]), /^AxError: join: there is no --dry-run; its flags are --as\. Fix: t join --help\.$/);
 });
 
 test("every command's help lists the tool's global flags, so a shared flag is not learned from another command", () => {
