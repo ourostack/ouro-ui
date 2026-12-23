@@ -83,9 +83,94 @@ test("a call runs the definition; a bad call is refused before it runs, with the
   assert.equal(bad.structuredContent?.error?.code, "needs-why");
   assert.match(bad.content[0]!.text, /^notes: post: .* Fix: \{"room":"abc123","text":"hi","why":"<who asked you, and what they said>"\}\.$/);
   const thrown = await call("note", { room: "zzz", text: "x" });
-  assert.equal(thrown.structuredContent?.error?.fix, "notes rooms");
+  assert.equal(thrown.structuredContent?.error?.fix, "call rooms with {}");
+  // An argument under a name the tool does not have keeps its value in the fix, under the one required name left out.
+  const renamed = await call("post", { room: "abc123", message: "hi", why: "Jo asked" });
+  assert.equal(renamed.structuredContent?.error?.fix, '{"room":"abc123","why":"Jo asked","text":"hi"}');
+  assert.equal((await call("post", { message: "hi", why: "Jo asked" })).structuredContent?.error?.fix, '{"why":"Jo asked"}');
   const unknown = await call("rooms_list", {});
   assert.equal(unknown.structuredContent?.error?.fix, "rooms");
+});
+
+test("over MCP a fix and a next step name the tool to call and its arguments, in the text and in the data, and the agent's next call can be that call", async () => {
+  type Step = { command: string; call: { tool: string; arguments: Record<string, unknown> } };
+  // A fix a command wrote as a command line.
+  const lost = await call("read", { room: "Design sync" });
+  assert.equal(lost.content[0]!.text, 'notes: room: there is no room "Design sync". Fix: call rooms with {}.');
+  const fix = lost.structuredContent!.error as unknown as { fix: string; message: string; call: Step["call"] };
+  assert.deepEqual(fix.call, { tool: "rooms", arguments: {} });
+  assert.match(fix.message, /Fix: call rooms with \{\}\.$/);
+  assert.match((await call(fix.call.tool, fix.call.arguments)).content[0]!.text, /^\[abc123\] Design sync$/);
+  // A next step in an outcome, and in a command's own text.
+  const posted = await call("post", { room: "abc123", text: "Running late", why: "Jo asked" });
+  const next = (posted.structuredContent as unknown as { next: Step[] }).next[0]!;
+  assert.deepEqual(next.call, { tool: "watch", arguments: { room: ["abc123"], cursor: "1", timeout: "2m" } });
+  assert.equal(next.command, 'call watch with {"room":["abc123"],"timeout":"2m","cursor":"1"}');
+  assert.match(posted.content[0]!.text, /\nNext: call watch with \{"room":\["abc123"\],"timeout":"2m","cursor":"1"\} {2}\(wait for a reply\)$/);
+  assert.doesNotMatch(posted.content[0]!.text, /notes watch/);
+  const read = await call("read", { room: "abc123" });
+  assert.match(read.content[0]!.text, /\nNext: call watch with \{"room":\["abc123"\],"timeout":"2m","cursor":"1"\} {2}\(wait for the next message\)$/);
+  // The agent follows the next step as it is given: the wait runs, and how to resume it is a call too.
+  const waited = await call(next.call.tool, { ...next.call.arguments, timeout: "10ms" });
+  assert.equal(waited.isError, false);
+  const resume = (waited.structuredContent as unknown as { resume: Step }).resume;
+  assert.deepEqual(resume.call, { tool: "watch", arguments: { room: ["abc123"], cursor: "1", timeout: "10ms" } });
+  assert.match(waited.content[0]!.text, /\nResume: call watch with /);
+});
+
+test("over MCP a refused outcome's fix and a person's resume step are calls, and a step that is no command of this server, or one that does not parse, stays as written", async () => {
+  // An outcome's error as --json carries it, with the message beside the fix.
+  const off = { code: "off", exit: 2, thing: "send", problem: "nothing is chosen", fix: "t list --limit 5", message: "send: nothing is chosen. Fix: t list --limit 5." };
+  const t = defineCli({
+    name: "t",
+    about: ["t"],
+    commands: [
+      defineCommand({ name: "list", summary: "L.", effect: "private", readOnly: true, flags: { limit: { type: "number", description: "At most this many." } }, run: () => ["a"] }),
+      defineCommand({ name: "tail", summary: "Streams.", effect: "private", readOnly: true, streams: true }),
+      defineCommand({
+        name: "send",
+        summary: "S.",
+        effect: "others",
+        run: () => outcome({ action: "send", state: "refused", summary: "No.", error: off }),
+      }),
+      defineCommand({
+        name: "pay",
+        summary: "P.",
+        effect: "others",
+        run: () =>
+          outcome({
+            action: "pay",
+            state: "needs-human",
+            summary: "A person approves it.",
+            human: { reason: "the bank asks the person to approve this payment in its own app", resume: { command: "t list", why: "see it once approved" } },
+            next: [
+              { command: "t list --limit 5", why: "a longer command that begins with another" },
+              { command: "t tail", why: "a command that is no tool" },
+              { command: "t list --nope", why: "a command that does not parse" },
+              { command: "open the bank's app", why: "no command of this tool" },
+              { command: "t help list", why: "help is no tool" },
+            ],
+          }),
+      }),
+      defineCommand({ name: "plain", summary: "P.", effect: "private", readOnly: true, run: () => ({ next: "soon", resume: null, human: null, error: null }) }),
+      defineCommand({ name: "odd", summary: "O.", effect: "private", readOnly: true, run: () => ({ next: ["soon", { command: 1 }] }) }),
+    ],
+  });
+  const h = createMcpHandler({ cli: t });
+  const tc = async (name: string, args: object = { why: "x" }) => ((await h({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } })) as { result: { content: { text: string }[]; structuredContent: Record<string, unknown> } }).result;
+  const refused = await tc("send");
+  assert.equal(refused.content[0]!.text, 't: send: nothing is chosen. Fix: call list with {"limit":5}.');
+  assert.deepEqual(refused.structuredContent["error"], { code: "off", exit: 2, thing: "send", problem: "nothing is chosen", fix: 'call list with {"limit":5}', call: { tool: "list", arguments: { limit: 5 } }, message: 'send: nothing is chosen. Fix: call list with {"limit":5}.' });
+  const paid = await tc("pay");
+  assert.match(paid.content[0]!.text, /Then: call list with \{\}\n/);
+  assert.match(paid.content[0]!.text, /\nNext: call list with \{"limit":5\} {2}\(/);
+  assert.deepEqual((paid.structuredContent["human"] as { resume: unknown }).resume, { command: "call list with {}", why: "see it once approved", call: { tool: "list", arguments: {} } });
+  assert.deepEqual(
+    (paid.structuredContent["next"] as { command: string }[]).map((n) => n.command),
+    ['call list with {"limit":5}', "t tail", "t list --nope", "open the bank's app", "t help list"],
+  );
+  assert.deepEqual((await tc("plain", {})).structuredContent, { next: "soon", resume: null, human: null, error: null });
+  assert.deepEqual((await tc("odd", {})).structuredContent, { next: ["soon", { command: 1 }] });
 });
 
 test("an outcome comes back as its text and data; a refused one is a tool error; dry-run calls the plan", async () => {
@@ -185,7 +270,7 @@ test("a self-scoped tool refuses another agent's item as a tool error, before ru
     const answer = async (args: unknown) => ((await h({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "unfollow", arguments: args } })) as { result: { content: { text: string }[]; isError: boolean } }).result;
     const refused = await answer({ listener: "research-agent", agent: "inbox-agent" });
     assert.deepEqual(refused.isError, true);
-    assert.equal(refused.content[0]!.text, "call: unfollow: that one is research-agent's, and you are inbox-agent; only research-agent or the person may do it. Do it on your own instead. Fix: call unfollow inbox-agent --agent inbox-agent.");
+    assert.equal(refused.content[0]!.text, `call: unfollow: that one is research-agent's, and you are inbox-agent; only research-agent or the person may do it. Do it on your own instead. Fix: call unfollow with {"listener":"inbox-agent","agent":"inbox-agent"}.`);
     assert.equal((await answer({ listener: "inbox-agent", agent: "inbox-agent" })).isError, false);
   }
   assert.deepEqual(mcpTools({ cli: t })[0]!.inputSchema.required, ["listener", "agent"]);

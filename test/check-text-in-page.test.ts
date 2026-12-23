@@ -121,6 +121,22 @@ describe("findTextIssues: leaked-value", () => {
     ]);
   });
 
+  it("finds an error by its own name", () => {
+    expect(
+      details("leaked-value", ["CancellationError", "TypeError: x is not a function", "Couldn't load: CancellationError()", "Error Domain=NSURLErrorDomain Code=-999", "The operation couldn't be completed. (Swift.CancellationError error 1.)"]),
+    ).toEqual([
+      `shows an error's own name: "CancellationError"`,
+      `shows an error's own name: "TypeError"`,
+      `shows an error's own name: "CancellationError"`,
+      `shows an error's own name: "Error Domain="`,
+      `shows an error's own name: "Swift.CancellationError error 1.)"`,
+    ]);
+  });
+
+  it("passes an error a sentence names", () => {
+    expect(details("leaked-value", ["Reading it throws a TypeError.", "Network Error", "Error: try again", "An error (404)"])).toEqual([]);
+  });
+
   it("finds undefined and null where a value goes: alone, after a label, twice, after a greeting, beside a number", () => {
     expect(
       details("leaked-value", ["undefined", "(null)", "Owner: null", "size=undefined", "undefined undefined", "Hello, undefined!", "Due $null", "undefined%", "3 null", "null 4", "#undefined"]),
