@@ -200,6 +200,21 @@ describe("useFindHighlights", () => {
     expect(reserveJumpRoom).not.toHaveBeenCalled();
   });
 
+  it("reserves the jump pill's room for a match already in view only where the list goes on more than two pixels below", async () => {
+    const scrollTo = vi.spyOn(HTMLElement.prototype, "scrollTo").mockImplementation(() => undefined);
+    vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(300);
+    vi.spyOn(Element.prototype, "scrollTop", "get").mockReturnValue(100);
+    const height = vi.spyOn(Element.prototype, "scrollHeight", "get");
+    const reserveJumpRoom = vi.fn();
+    height.mockReturnValue(402);
+    await mount({ query: "last", current: 0, roomy: true, reserveJumpRoom });
+    expect(reserveJumpRoom).not.toHaveBeenCalled();
+    height.mockReturnValue(403);
+    await mount({ query: "last", current: 0, roomy: true, reserveJumpRoom });
+    expect(reserveJumpRoom).toHaveBeenCalledExactlyOnceWith(true);
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+
   it("keeps owing the scroll to a match that was not drawn until it is in view, then stops owing it", async () => {
     const scrollTo = vi.spyOn(HTMLElement.prototype, "scrollTo").mockImplementation(() => undefined);
     const { root } = await mount({ query: "last", current: 0, tall: true, hideLast: true });

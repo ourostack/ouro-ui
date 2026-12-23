@@ -1680,15 +1680,18 @@ export function MessageList(props: MessageListProps): JSX.Element {
   // brings the match itself into view. Read once, as the list opens, and the same on the server and in a client that has the
   // code already, so the first range does not depend on whether the code is here. The message is known by its slot's key, not by
   // an id, which it may lack and another row's may equal.
-  const [opening] = useState(() => {
+  const [matchKey, setMatchKey] = useState(() => {
     if (find === undefined) return undefined;
     // Stryker disable next-line ConditionalExpression: every reader below takes initialAnchor first, so this only spares the search.
     if (initialAnchor !== undefined) return undefined;
     const spec = { query: find.query, fold: find.fold, locale: find.locale };
     return locateMatch(findInMessages(all.map((child, index) => ({ key: keys[index]!, text: messageText(child) })), spec), find.current ?? 0)?.key;
   });
-  // For the observer set up once below; it never changes.
-  const openingKey = useRef(opening);
+  // For the observer set up once below. A switch clears it: another conversation may reuse the key, and opens at its newest.
+  const matchKeyFor = useRef(matchKey);
+  useLayoutEffect(() => {
+    matchKeyFor.current = matchKey;
+  });
   // How many messages each child drawn holds: a child that starts the conversation holds none. Read here, before the
   // keyboard's own effect, so a Message's position and the list's size are already right in its first render, from the
   // counts the last sync found; the keyboard's marks below write nothing more for a row these did not change.
@@ -1848,7 +1851,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       const from = Math.min(indexes.get(String(edge.drawn))!, drawnBefore < 0 ? /* istanbul ignore next @preserve -- the edge's key was drawn, so drawnBefore is never negative */ Infinity : drawnBefore);
       range = [from, Math.min(last, from + windowAbove)];
     } else {
-      const anchorIdx = initialAnchor !== undefined ? childNamed(all, keys, initialAnchor) : (indexes.get(opening!) ?? -1);
+      const anchorIdx = initialAnchor !== undefined ? childNamed(all, keys, initialAnchor) : (indexes.get(matchKey!) ?? -1);
       range = firstRange(keys.length, sizeOf, anchorIdx, firstView);
     }
     const kept: (number | undefined)[] = [last, indexes.get(focusKey!), reach === null ? undefined : indexes.get(reach.key)];
@@ -2048,6 +2051,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // Another conversation opens at its newest, not where the one before was drawn.
       setDrewWhole(false);
       setBand(null);
+      setMatchKey(undefined);
       // The next opens at its newest, with no jump to offer and no focus kept on a message of the one before.
       setFocusKey(null);
       // Stryker disable next-line BooleanLiteral: the switch count key remounts JumpToLatest/JumpRoom in the same commit before the browser draws.
@@ -2510,7 +2514,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
         const slot = [...content.querySelectorAll(`:scope > [${SLOT}]`)].find((node) => named(node.getAttribute(SLOT)!));
         return slot && topItems(slot)[0];
       };
-      if (!id) return inSlot((key) => key === openingKey.current);
+      if (!id) return inSlot((key) => key === matchKeyFor.current);
       return topItems(content).find((item) => item.id === id) ?? inSlot((key) => keyIs(key, id));
     };
     // Scrolls the message to the middle of the view, or its top to the top when it is taller. Whether that asked for the end or
