@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { URL } from "node:url";
 import { tarball } from "./fake-github.mjs";
-import { MAX_NEW, TITLE, incompleteOf, issueBody, keepIssue, lineOf, main, owedOf, publicView, summaryOf, sweep, usesOuroUi } from "./owed.mjs";
+import { MAX_NEW, TITLE, incompleteOf, issueBody, keepIssue, lineOf, listMark, main, owedOf, publicView, summaryOf, sweep, usesOuroUi } from "./owed.mjs";
 
 const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048, privateKeyEncoding: { type: "pkcs8", format: "pem" }, publicKeyEncoding: { type: "spki", format: "pem" } });
 
@@ -221,6 +221,105 @@ test("owed: a box a person ticked is not a changed list, and an edit keeps the t
   assert.deepEqual(fewer.writes[0][2], { body: issueBody(owed.slice(1)).replace("- [ ]", "- [x]") });
 });
 
+// Two ways a person can change the sweep's issue so that one of its two signs is gone: a new title, or the marker cut from the text.
+const MARKER = "<!-- ouro-check-owed -->\n";
+const EDITS = { "a new title": (issue) => ({ ...issue, title: "Walks we owe (mine)" }), "the marker removed": (issue) => ({ ...issue, body: issue.body.replace(MARKER, "") }) };
+
+test("owed: an open issue a person retitled, or cut the marker from, is the one that is edited, with no second issue, and it keeps the person's title", async () => {
+  const owed = owedOf(files(bare));
+  for (const [what, edit] of Object.entries(EDITS)) {
+    const issue = edit({ number: 3, title: TITLE, html_url: "https://github.test/3", body: issueBody(owed) });
+    const github = fakeGitHub({ "o/app": { issues: [issue] } });
+    assert.deepEqual(await keepIssue(github.make(), "o/app", owed.slice(1)), { state: "updated", number: 3, url: "https://github.test/3" }, what);
+    assert.deepEqual(github.writes, [["PATCH", "repos/o/app/issues/3", { body: issueBody(owed.slice(1)) }]], what);
+    // Nothing to change is still no write, and with nothing owed it is this issue that is closed.
+    if (what === "a new title") assert.equal((await keepIssue(fakeGitHub({ "o/app": { issues: [issue] } }).make(), "o/app", owed)).state, "unchanged");
+    const done = fakeGitHub({ "o/app": { issues: [issue] } });
+    assert.equal((await keepIssue(done.make(), "o/app", [])).state, "closed", what);
+    assert.deepEqual(done.writes.map(([method, path]) => `${method} ${path}`), ["PATCH repos/o/app/issues/3", "POST repos/o/app/issues/3/comments"], what);
+  }
+});
+
+test("owed: an issue a person retitled, or cut the marker from, and then closed stays closed over two runs while the findings are the same, and is reopened under their title when the findings change", async () => {
+  const owed = owedOf(files(bare));
+  for (const [what, edit] of Object.entries(EDITS)) {
+    const issue = edit(closedIssue(owed, "a-person"));
+    const github = fakeGitHub({ "o/app": { files: bare, issues: [issue] } });
+    const first = await run(github);
+    const second = await run(github, { previous: publicView(first.report) });
+    assert.deepEqual([github.writes, first.report.repos[0].issue.state, second.report.repos[0].issue.state], [[], "closed-by-person", "closed-by-person"], what);
+    const changed = fakeGitHub({ "o/app": { issues: [issue] } });
+    assert.equal((await keepIssue(changed.make(), "o/app", owed.slice(1))).state, "reopened", what);
+    assert.deepEqual(changed.writes, [["PATCH", "repos/o/app/issues/3", { state: "open", body: issueBody(owed.slice(1)) }]], what);
+  }
+});
+
+test("owed: an issue with both its title and its marker changed is still found by the number the last run recorded, and without that record a new one would open", async () => {
+  const owed = owedOf(files(bare));
+  const both = Object.values(EDITS).reduce((issue, edit) => edit(issue), closedIssue(owed, "a-person"));
+  const github = fakeGitHub({ "o/app": { files: bare, issues: [both] } });
+  const { report } = await run(github, { previous: { kept: { "o/app": { number: 3, list: listMark(owed) } } } });
+  assert.deepEqual([github.writes, report.repos[0].issue.state], [[], "closed-by-person"]);
+  assert.equal((await run(fakeGitHub({ "o/app": { files: bare, issues: [both] } }), { dryRun: true })).report.repos[0].issue.state, "would-open");
+});
+
+test("owed: an issue whose finding lines a person edited and then closed stays closed, because the list the sweep last wrote is what it is compared with, and it is reopened when the real findings change", async () => {
+  const owed = owedOf(files(bare));
+  const edited = { ...closedIssue(owed, "a-person"), body: issueBody(owed).replace(/^- \[ \] .*$/m, "- [x] done, see the wiki") };
+  // The run before wrote this list, and its record is published with the report.
+  const opened = await run(fakeGitHub({ "o/app": { files: bare } }));
+  const record = publicView(opened.report);
+  assert.deepEqual(record.kept, { "o/app": { number: 7, list: listMark(owed) } });
+  const previous = { kept: { "o/app": { number: 3, list: record.kept["o/app"].list } } };
+  const github = fakeGitHub({ "o/app": { files: bare, issues: [edited] } });
+  const first = await run(github, { previous });
+  const second = await run(github, { previous: publicView(first.report) });
+  assert.deepEqual([github.writes, first.report.repos[0].issue.state, second.report.repos[0].issue.state], [[], "closed-by-person", "closed-by-person"]);
+  // With no record the text is all there is to go by, and it is kept from then on, so a later edit changes nothing.
+  const unrecorded = fakeGitHub({ "o/app": { files: bare, issues: [closedIssue(owed, "a-person")] } });
+  const seen = publicView((await run(unrecorded)).report);
+  assert.deepEqual(seen.kept, { "o/app": { number: 3, list: listMark(owed) } });
+  // The real findings change: the same issue is reopened, and the record moves to the new list.
+  const fewer = { "project.yml": bare["project.yml"], "ouro-check.json": walked["ouro-check.json"] };
+  const now = owedOf(files(fewer));
+  assert.notEqual(listMark(now), listMark(owed));
+  const changed = fakeGitHub({ "o/app": { files: fewer, issues: [edited] } });
+  const after = await run(changed, { previous: publicView(second.report) });
+  assert.deepEqual(changed.writes.map(([method, path, body]) => [method, path, body.state]), [["PATCH", "repos/o/app/issues/3", "open"]]);
+  assert.deepEqual(publicView(after.report).kept, { "o/app": { number: 3, list: listMark(now) } });
+});
+
+test("owed: a reopening that fails is tried again on the next run, and the record of what was last written does not move until it works", async () => {
+  const owed = owedOf(files(bare));
+  const repos = { "o/app": { files: bare, issues: [closedIssue(owed.slice(1), "a-person")] } };
+  const previous = { kept: { "o/app": { number: 3, list: listMark(owed.slice(1)) } } };
+  const failing = fakeGitHub(repos, { writeStatus: { "PATCH repos/o/app/issues/3": 502 } });
+  const first = await run(failing, { previous });
+  assert.deepEqual(first.report.repos[0].issue, { state: "failed", status: 502, action: "reopen", number: 3, url: "https://github.test/3" });
+  const view = publicView(first.report);
+  assert.deepEqual(view.kept, previous.kept);
+  assert.deepEqual(incompleteOf(view), ["o/app: its issue https://github.test/3 could not be reopened (502)"]);
+  const working = fakeGitHub(repos);
+  const second = await run(working, { previous: view });
+  assert.equal(second.report.repos[0].issue.state, "reopened");
+  assert.deepEqual(working.writes.map(([method, path]) => `${method} ${path}`), ["PATCH repos/o/app/issues/3"]);
+  assert.deepEqual(publicView(second.report).kept, { "o/app": { number: 3, list: listMark(owed) } });
+  // A repository this run could not read keeps its record too, and one the list no longer names loses it.
+  const unread = await run(fakeGitHub(repos, { tarballStatus: { "o/app": 500 } }), { previous });
+  assert.deepEqual(publicView(unread.report).kept, previous.kept);
+  assert.deepEqual(publicView((await run(fakeGitHub(repos), { previous, issuesIn: [] })).report).kept, {});
+});
+
+test("owed: when an issue is closed and only the comment saying why fails, the report says the comment failed, not the close", async () => {
+  const open = { number: 3, title: TITLE, html_url: "https://github.test/3", body: "old" };
+  const { code, errors, summary, view } = await verdictOf({ "o/done": { files: walked, issues: [open] } }, { writeStatus: { "POST repos/o/done/issues/3/comments": 500 } });
+  assert.equal(code, 1);
+  assert.deepEqual(view.repos[0].issue, { state: "closed", number: 3, url: "https://github.test/3", comment: "failed", status: 500 });
+  assert.deepEqual(errors, ["::error::o/done: its issue https://github.test/3 was closed, and the comment saying why could not be posted (500); no run tries that comment again"]);
+  assert.match(summary, /- o\/done: its issue https:\/\/github\.test\/3 was closed, and the comment saying why could not be posted \(500\)/);
+  assert.doesNotMatch(summary, /could not be closed/);
+});
+
 test("owed: a repository that owes nothing gets no issue, and neither does any repository on a dry run", async () => {
   const github = fakeGitHub({ "o/fine": { files: walked }, "o/old": { files: bare, archived: true } });
   const { report, lines } = await run(github);
@@ -261,13 +360,13 @@ test("owed: where the app may not write issues the repository is still read, and
 // A run with the invented repository beside public ones, after a run whose list carried its number.
 async function hiddenRun(hidden) {
   const github = fakeGitHub({ [SECRET]: { files: bare, id: SECRET_ID, ...hidden }, "o/app": { files: bare, id: 1 }, "o/broken": { files: bare, id: 2 } }, { tarballStatus: { "o/broken": 404 } });
-  const { report, lines } = await run(github, { previous: { skipped: [{ id: SECRET_ID, runs: 4 }] } });
+  const { report, lines } = await run(github, { previous: { skipped: [{ id: SECRET_ID, runs: 4 }], kept: { [SECRET]: { number: SECRET_ID, list: "0" } } } });
   const view = publicView(report);
   const out = [lines.join("\n"), JSON.stringify(report), JSON.stringify(view), summaryOf(view)].join("\n");
   for (const secret of ["hidden-owner", "secret-app", String(SECRET_ID)]) assert.equal(out.includes(secret), false, secret);
   assert.deepEqual(github.paths.filter((path) => path.includes("hidden-owner")), []);
   assert.deepEqual(lines, ["o/broken: could not be read (404)", "o/app: 1 no iPhone Duo layout, 1 no walked evidence; issue opened https://github.test/repos/o/app/issues/7"]);
-  assert.deepEqual({ ...view, repos: view.repos.map((repo) => repo.repo) }, { schema: 3, generatedAt: "2026-12-22T20:00:00.000Z", installations: 1, installationsUnread: 0, notUsingOuroUi: 0, held: 0, unseen: [], skipped: [{ id: 2, runs: 1 }], repos: ["o/app", "o/broken"] });
+  assert.deepEqual({ ...view, repos: view.repos.map((repo) => repo.repo) }, { schema: 3, generatedAt: "2026-12-22T20:00:00.000Z", installations: 1, installationsUnread: 0, notUsingOuroUi: 0, held: 0, unseen: [], kept: { "o/app": { number: 7, list: listMark(owedOf(files(bare))) } }, skipped: [{ id: 2, runs: 1 }], repos: ["o/app", "o/broken"] });
   assert.deepEqual(github.writes.map(([method, path]) => `${method} ${path}`), ["POST repos/o/app/issues"]);
   assert.match(out, /2 public repositories use Ouro UI and were read\. 1 owe something\./);
 }

@@ -5,6 +5,7 @@
 // closed when nothing is owed. What a repository owes fails nothing. Work the sweep could not do is in the report it
 // writes, and `--verdict` on that report exits 1 for it, which is how the workflow fails its run after publishing.
 import { Buffer } from "node:buffer";
+import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { clearTimeout, setTimeout } from "node:timers";
@@ -91,16 +92,23 @@ const withTicks = (body, old) => {
   return body.replace(/^- \[ \] (.*)$/gm, (line, text) => (ticked.has(text) ? `- [x] ${text}` : line));
 };
 
+// A short mark of a list of findings, so the published record of what the sweep last wrote stays small.
+const markOf = (list) => createHash("sha256").update(list).digest("hex").slice(0, 16);
+/** The mark of what a repository owes: the finding lines the sweep writes for it. */
+export const listMark = (owed) => markOf(listOf(issueBody(owed)));
+
 /**
- * The app's newest issue in a repository, open or closed, if any: a repository has one issue from the sweep, ever. A
- * closed one says whether the app closed it (`byApp`). `denied` when the app may not read issues there (or the
- * repository has none).
+ * The app's one issue in a repository, open or closed, if any. It is the app's own issue whose number the last run
+ * recorded (`known`), or else the newest of the app's issues that has the sweep's marker in its text or the sweep's
+ * title: a person may change the title, the text or both, and it is still found. A closed one says whether the app
+ * closed it (`byApp`). `denied` when the app may not read issues there (or the repository has none).
  */
-export async function findIssue(gh, repo) {
+export async function findIssue(gh, repo, known = null) {
   try {
-    const newest = (await gh.all(`repos/${repo}/issues?state=all&creator=${encodeURIComponent(APP)}`)).find((issue) => !issue.pull_request && issue.title === TITLE);
-    if (newest?.state !== "closed") return { issue: newest ?? null };
-    return { issue: { ...newest, byApp: (await gh.get(`repos/${repo}/issues/${newest.number}`)).closed_by?.login === APP } };
+    const mine = (await gh.all(`repos/${repo}/issues?state=all&creator=${encodeURIComponent(APP)}`)).filter((issue) => !issue.pull_request);
+    const found = mine.find((issue) => issue.number === known) ?? mine.find((issue) => (issue.body ?? "").includes(MARK) || issue.title === TITLE);
+    if (found?.state !== "closed") return { issue: found ?? null };
+    return { issue: { ...found, byApp: (await gh.get(`repos/${repo}/issues/${found.number}`)).closed_by?.login === APP } };
   } catch (error) {
     if (denied(error)) return { denied: error.status };
     throw error;
@@ -110,14 +118,16 @@ export async function findIssue(gh, repo) {
 /**
  * What the issue needs: nothing, opening, an edit because the text changed, closing because nothing is owed, or
  * reopening. A closed issue is reopened when the app closed it and something is owed again, or when a person closed it
- * and the list of findings has changed since. A person's close of an unchanged list stands (`closed-by-person`).
+ * and the findings have changed since. A person's close of unchanged findings stands (`closed-by-person`). "Changed"
+ * is against `wrote`, the mark of the list the sweep itself last wrote there, so a person's edit of the text is not a
+ * change; the issue's own text is read only when no run has recorded one.
  */
-export function planOf(owed, issue) {
+export function planOf(owed, issue, wrote = null) {
   const shut = issue?.state === "closed";
   if (!owed.length) return issue && !shut ? "close" : "none";
   if (!issue) return "open";
   const body = issueBody(owed);
-  if (shut) return issue.byApp || listOf(issue.body) !== listOf(body) ? "reopen" : "closed-by-person";
+  if (shut) return issue.byApp || (wrote ?? markOf(listOf(issue.body))) !== listMark(owed) ? "reopen" : "closed-by-person";
   return unticked(issue.body) === body.trim() ? "unchanged" : "update";
 }
 
@@ -125,12 +135,13 @@ export function planOf(owed, issue) {
  * Keeps a repository's one issue in step with what it owes: opened when something is owed and there is none, edited
  * when the text changed, closed when nothing is owed, reopened as {@link planOf} says. `denied` says the app may not
  * write issues there (or the repository has none), with GitHub's status. With `hold` an issue is neither opened nor
- * reopened (`held`); with `dryRun` nothing is written, and the state says what would be (`would-open`).
+ * reopened (`held`); with `dryRun` nothing is written, and the state says what would be (`would-open`). The title
+ * is set only when the issue is opened, so one a person renamed keeps its name.
  */
-export async function keepIssue(gh, repo, owed, { found = null, hold = false, dryRun = false } = {}) {
+export async function keepIssue(gh, repo, owed, { found = null, hold = false, dryRun = false, wrote = null } = {}) {
   const { issue, denied: status } = found ?? (await findIssue(gh, repo));
   if (status) return { state: "denied", status, action: "read" };
-  const plan = planOf(owed, issue);
+  const plan = planOf(owed, issue, wrote);
   const where = issue ? { number: issue.number, url: issue.html_url } : {};
   if (plan === "none" || plan === "unchanged" || plan === "closed-by-person") return { state: plan, ...where };
   if ((plan === "open" || plan === "reopen") && hold) return { state: "held", ...where };
@@ -139,7 +150,11 @@ export async function keepIssue(gh, repo, owed, { found = null, hold = false, dr
     if (plan === "close") {
       // Closed first: if the comment then fails, the next run has nothing left to do and adds no second comment.
       await gh.patch(`repos/${repo}/issues/${issue.number}`, { state: "closed", state_reason: "completed" });
-      await gh.post(`repos/${repo}/issues/${issue.number}/comments`, { body: "Nothing is owed any more: every surface here has a walk on record, and the iPhone app lays out for iPhone Duo." });
+      try {
+        await gh.post(`repos/${repo}/issues/${issue.number}/comments`, { body: "Nothing is owed any more: every surface here has a walk on record, and the iPhone app lays out for iPhone Duo." });
+      } catch (error) {
+        return { state: "closed", ...where, comment: "failed", status: error.status ?? null };
+      }
       return { state: "closed", ...where };
     }
     if (plan === "open") {
@@ -184,11 +199,11 @@ export async function usesOuroUi(gh, item) {
 }
 
 /** One repository, read only: whether it uses Ouro UI, and if so what its default branch owes and its open issue. */
-export async function readRepo(gh, item) {
+export async function readRepo(gh, item, known = null) {
   const base = { id: item.id ?? null, repo: item.full_name };
   if (!(await usesOuroUi(gh, item))) return { ...base, state: "unused", owed: [], issue: { state: "none" } };
   const files = readTarball(await gh.get(`repos/${item.full_name}/tarball/${encodeURIComponent(item.default_branch)}`, { raw: true }));
-  return { ...base, state: "read", owed: owedOf(files), found: await findIssue(gh, item.full_name) };
+  return { ...base, state: "read", owed: owedOf(files), found: await findIssue(gh, item.full_name, known) };
 }
 
 const within = (ms, work) => {
@@ -210,6 +225,10 @@ export async function sweep({ appId, privateKey, makeGitHub = createGitHub, only
   const app = () => makeGitHub({ token: appJwt(appId, privateKey, now().getTime()), scheme: "Bearer" });
   const installations = await app().all("app/installations");
   const before = new Map((previous?.skipped ?? []).map((entry) => [entry.id, entry.runs]));
+  // What the sweep last wrote in each repository: its issue's number and the mark of its list. An entry changes only
+  // when this run finds or writes the issue, so a repository this run cannot read keeps its record. Only a repository
+  // the list names has one, so the published record names nothing the list does not.
+  const kept = Object.fromEntries(Object.entries(previous?.kept ?? {}).filter(([repo]) => issuesIn.includes(repo)));
   const repos = [];
   const read = [];
   const seen = new Set();
@@ -233,7 +252,7 @@ export async function sweep({ appId, privateKey, makeGitHub = createGitHub, only
     for (const item of mine) {
       let swept;
       try {
-        swept = await within(limitMs, readRepo(gh, item));
+        swept = await within(limitMs, readRepo(gh, item, kept[item.full_name]?.number ?? null));
       } catch (error) {
         swept = { id: item.id ?? null, repo: item.full_name, state: "failed", status: error.status ?? null, owed: [], issue: { state: "none" } };
       }
@@ -251,19 +270,22 @@ export async function sweep({ appId, privateKey, makeGitHub = createGitHub, only
   }
   // Where an issue may be kept (.github/owed-issues.json); anywhere else the repository is reported and left alone.
   const mayWrite = (repo) => issuesIn.includes(repo);
-  const fresh = read.filter(({ swept }) => mayWrite(swept.repo) && !swept.found.denied && ["open", "reopen"].includes(planOf(swept.owed, swept.found.issue))).length;
+  const fresh = read.filter(({ swept }) => mayWrite(swept.repo) && !swept.found.denied && ["open", "reopen"].includes(planOf(swept.owed, swept.found.issue, kept[swept.repo]?.list))).length;
   const hold = fresh > MAX_NEW;
   for (const { gh, swept } of read) {
     const { found, ...rest } = swept;
     try {
-      rest.issue = mayWrite(rest.repo) ? await keepIssue(gh, rest.repo, rest.owed, { found, hold, dryRun }) : { state: "report-only" };
+      rest.issue = mayWrite(rest.repo) ? await keepIssue(gh, rest.repo, rest.owed, { found, hold, dryRun, wrote: kept[rest.repo]?.list }) : { state: "report-only" };
     } catch (error) {
       rest.issue = { state: "failed", status: error.status ?? null, action: error.action ?? "read", ...error.where };
     }
+    // The issue now says what is owed today; or it was found with no record yet, and its text is the list to go by.
+    if (["opened", "updated", "reopened", "unchanged", "closed"].includes(rest.issue.state)) kept[rest.repo] = { number: rest.issue.number, list: listMark(rest.owed) };
+    else if (mayWrite(rest.repo) && found.issue && !kept[rest.repo]) kept[rest.repo] = { number: found.issue.number, list: markOf(listOf(found.issue.body)) };
     repos.push(rest);
     log(lineOf(rest));
   }
-  return { schema: 3, generatedAt: now().toISOString(), installations: installations.length, installationsUnread: unread, notUsingOuroUi: left, held: hold ? fresh : 0, unseen: only ? [] : issuesIn.filter((repo) => !seen.has(repo)), repos };
+  return { schema: 3, generatedAt: now().toISOString(), installations: installations.length, installationsUnread: unread, notUsingOuroUi: left, held: hold ? fresh : 0, unseen: only ? [] : issuesIn.filter((repo) => !seen.has(repo)), kept, repos };
 }
 
 /** One log line for a repository. */
@@ -283,6 +305,7 @@ export function publicView(report) {
     notUsingOuroUi: report.notUsingOuroUi,
     held: report.held,
     unseen: report.unseen,
+    kept: report.kept,
     skipped: report.repos.filter((repo) => repo.state === "failed").map((repo) => ({ id: repo.id, runs: repo.runs })),
     repos: report.repos.map((repo) => ({ repo: repo.repo, state: repo.state, ...(repo.state === "failed" ? { status: repo.status } : {}), owed: repo.owed, issue: repo.issue })).sort((a, b) => a.repo.localeCompare(b.repo)),
   };
@@ -302,6 +325,7 @@ export function incompleteOf(view) {
     const where = repo.issue.url ? ` ${repo.issue.url}` : "";
     if (repo.state === "failed") lines.push(`${repo.repo}: could not be read (${repo.status ?? "error"})`);
     else if (repo.issue.state === "failed" || repo.issue.state === "denied") lines.push(`${repo.repo}: its issue${where} could not be ${DOING[repo.issue.action]} (${repo.issue.status ?? "error"})`);
+    else if (repo.issue.comment === "failed") lines.push(`${repo.repo}: its issue${where} was closed, and the comment saying why could not be posted (${repo.issue.status ?? "error"}); no run tries that comment again`);
     else if (repo.issue.state === "held") lines.push(`${repo.repo}: its issue${where} was not opened, held by the limit of ${MAX_NEW} a run`);
   }
   return lines;
@@ -377,7 +401,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, { ma
   if (!args.config && !args.dryRun) throw new Error("give --config <the list of where an issue may be kept>, or --dry-run to read only");
   const list = args.config ? readList(args.config) : {};
   if (!env.OURO_CURRENT_APP_ID || !env.OURO_CURRENT_PRIVATE_KEY) throw new Error("set OURO_CURRENT_APP_ID and OURO_CURRENT_PRIVATE_KEY (the app's ID and private key)");
-  // The last run's published file, for the repositories it skipped; a missing or unreadable one means none.
+  // The last run's published file, for the repositories it skipped and what it wrote; a missing or unreadable one means none.
   let previous = null;
   try {
     if (args.previous && existsSync(args.previous)) previous = JSON.parse(readFileSync(args.previous, "utf8"));
