@@ -147,11 +147,13 @@ it("points at the owner again to bring back a trigger that mounts only while it 
       drop = () => setShown(false);
     });
     return (
-      <div data-ouro="message" style={{ position: "relative", height: 80 }} onPointerMove={() => setShown(true)}>
+      <div data-ouro="message" style={{ position: "relative", height: 80 }} onPointerMove={() => setShown(true)} onPointerLeave={() => setShown(false)}>
         {shown ? (
-          <Tooltip content="Liked by Ana">
-            <button type="button">Like, 1</button>
-          </Tooltip>
+          <div data-ouro="toolbar" style={{ paddingInlineStart: 40 }}>
+            <Tooltip content="Liked by Ana">
+              <button type="button">Like, 1</button>
+            </Tooltip>
+          </div>
         ) : null}
       </div>
     );
@@ -255,26 +257,30 @@ it("keeps a Select open when the pointer release arrives after Base UI's 400ms o
   }
 });
 
-it("recovers a detached hover trigger whose replacement mounts on the next frame instead of hovering a detached node (#6565)", async () => {
+async function scanReplacedTrigger(when: "next frame" | "under pointer") {
   await page.viewport(390, 844);
+  const entered = vi.fn();
   let replace: (() => void) | undefined;
+  let remount: (() => void) | undefined;
   const Replaced = () => {
     const [generation, setGeneration] = useState(0);
     const [mounted, setMounted] = useState(true);
     useEffect(() => {
       replace = () => {
         flushSync(() => setMounted(false));
-        requestAnimationFrame(() => {
+        const mount = () => {
           setGeneration(1);
           setMounted(true);
-        });
+        };
+        if (when === "next frame") requestAnimationFrame(mount);
+        else remount = mount;
       };
     }, []);
     return (
       <div key={generation} data-ouro="combobox" style={{ position: "relative", height: 80 }}>
         {mounted ? (
           <Tooltip content="Clear search">
-            <button type="button">Clear search</button>
+            <button type="button" onPointerEnter={() => entered(generation)}>Clear search</button>
           </Tooltip>
         ) : null}
       </div>
@@ -282,22 +288,36 @@ it("recovers a detached hover trigger whose replacement mounts on the next frame
   };
   const originalHover = userEvent.hover;
   let replaced = false;
-  const hover = vi.spyOn(userEvent, "hover").mockImplementation((...args) => {
+  const hover = vi.spyOn(userEvent, "hover").mockImplementation(async (...args) => {
     const [target, options] = args;
     if (!options?.force && target instanceof HTMLButtonElement && !replaced) {
       replaced = true;
       replace?.();
     }
-    return originalHover.apply(userEvent, args);
+    await originalHover.apply(userEvent, args);
+    // Replace the empty owner under the pointer before the scan can inspect the new button.
+    if (options?.force && target instanceof HTMLDivElement && remount) {
+      flushSync(remount);
+      remount = undefined;
+    }
   });
   try {
     const { phases, text } = await scanStoryViolations("Combobox/SearchWithChips", Replaced);
     expect(replaced).toBe(true);
+    expect(entered).toHaveBeenCalledWith(1);
     expect(phases).toContain('with the tooltip of "Clear search" open');
     expect(text).toBe("");
   } finally {
     hover.mockRestore();
   }
+}
+
+it("recovers a detached hover trigger whose replacement mounts on the next frame instead of hovering a detached node (#6565)", async () => {
+  await scanReplacedTrigger("next frame");
+});
+
+it("enters the replacement tooltip trigger when its owner remounts under the pointer (#6954)", async () => {
+  await scanReplacedTrigger("under pointer");
 });
 
 it("lists the tooltips to open once a closing list has left the page, since a multiple Combobox empties its text, and drops its clear button, only then (#7016)", async () => {
