@@ -42,17 +42,23 @@ struct CookStep: View {
     var body: some View {
         OuroFoldReader { posture, _ in
             switch posture {
-            case .tabletop(let split):  // half-open, standing like a small laptop
+            // Half-open,
+            // like a laptop
+            case .tabletop(let split):
                 VStack(spacing: split.fold.height) {
                     Step().frame(height: split.first.height)
                     Controls().frame(height: split.second.height)
                 }
-            case .book(let split):      // open wide, like a book   
+            // Open wide,
+            // like a book
+            case .book(let split):
                 HStack(spacing: split.fold.width) {
                     Ingredients().frame(width: split.first.width)
                     Step().frame(width: split.second.width)
                 }
-            default:                    // closed, or a plain phone
+            // Closed or a
+            // plain phone
+            default:
                 OnePage()
             }
         }
@@ -133,10 +139,10 @@ export default function AppleStart(): JSX.Element {
           <CodeBlock code={FOLD_LAYOUT} label="1. Read the fold" copy />
           <p className="apple-fine">
             <code>OuroFoldReader</code> hands your screen its posture and the panes on both sides of the fold, so nothing to tap or read sits on the crease.{" "}
-            {claim("On a phone that doesn't fold the posture is .single, and the same screen draws as one page.", {
+            {claim("On a phone that doesn't fold the posture is `.single`, and the same screen draws as one page.", {
               source: { spec: "https://github.com/ourostack/ouro-ui-apple/blob/29d041d01bbba2088fb8990a42d617bb31745eaa/Sources/OuroHX/Fold/OuroFoldReader.swift#L3-L4" },
               verify: [{ urlOk: "https://github.com/ourostack/ouro-ui-apple/blob/29d041d01bbba2088fb8990a42d617bb31745eaa/Sources/OuroHX/Fold/OuroFoldReader.swift#L3-L4" }],
-            })}
+            }).split("`").map((part, index) => index % 2 ? <code key={index}>{part}</code> : part)}
           </p>
           <CodeBlock code={DUO_TEST} label="2. Fold it in a UI test" copy />
           <p className="apple-fine">
