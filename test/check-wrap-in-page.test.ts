@@ -94,6 +94,14 @@ describe("findWrapIssues: lone-word in a row of boxes", () => {
       <p style="${mono(16, "15ch")}">aaaa bbbb cccc dddd <span style="display:inline-block">chip</span></p>`);
     expect(of("lone-word")).toEqual([]);
   });
+
+  it("reads a word held whole in its own box as a word of the line around it", () => {
+    const held = (word: string) => `<p style="${mono(16, "15ch")}">aaaa bbbb cccc dddd <span style="display:inline-block">${word}</span></p>`;
+    render(held("eeee-ffff-gggg"));
+    expect(of("lone-word").map(({ detail }) => detail)).toEqual(['ends on "eeee-ffff-gggg" alone: aaaa bbbb cccc / dddd / eeee-ffff-gggg']);
+    host.innerHTML = held("eeee-ffff-gggg-hhhh-iiii");
+    expect(of("lone-word")).toEqual([]);
+  });
 });
 
 describe("findWrapIssues: tall-heading", () => {
