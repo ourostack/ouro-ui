@@ -1,13 +1,13 @@
 {
   "schema": 2,
-  "generatedAt": "2026-12-23T01:42:18.163Z",
+  "generatedAt": "2026-12-23T05:36:21.402Z",
   "installations": 3,
-  "notUsingOuroUi": 76,
+  "notUsingOuroUi": 75,
   "held": 0,
   "privateHeld": 0,
   "skipped": [],
-  "privateRepos": 0,
-  "privateReposOwing": 0,
+  "privateRepos": 1,
+  "privateReposOwing": 1,
   "privateIssuesDenied": 0,
   "privateFailed": 0,
   "repos": [
@@ -22,7 +22,13 @@
     {
       "repo": "arimendelow/mendelow.me",
       "state": "read",
-      "owed": [],
+      "owed": [
+        {
+          "rule": "no-walk",
+          "element": "The site in the repository's root",
+          "detail": "no ouro-check.json records a walk of this site"
+        }
+      ],
       "issue": {
         "state": "report-only"
       }
@@ -33,12 +39,12 @@
       "owed": [
         {
           "rule": "no-walk",
-          "element": "app (project.yml)",
+          "element": "The app (`project.yml`)",
           "detail": "no ouro-check.json records a walk of this app"
         },
         {
           "rule": "no-walk",
-          "element": "site (docs/index.html, docs/privacy/index.html, docs/support/index.html)",
+          "element": "The site in `docs`",
           "detail": "no ouro-check.json records a walk of this site"
         }
       ],
@@ -52,12 +58,12 @@
       "owed": [
         {
           "rule": "no-walk",
-          "element": "command-line tool (package.json)",
+          "element": "The command-line tool (`package.json`)",
           "detail": "no ouro-check.json records a walk of this command-line tool"
         },
         {
           "rule": "no-walk",
-          "element": "MCP server (src/ouro-ax/mcp.ts)",
+          "element": "The MCP server (`src/ouro-ax/mcp.ts`)",
           "detail": "no ouro-check.json records a walk of this MCP server"
         }
       ],
@@ -71,17 +77,17 @@
       "owed": [
         {
           "rule": "no-walk",
-          "element": "site (hosted/cloudflare/wrangler.jsonc, evals/worlds/principle-moments/measure-not-eyeball/desk/site/index.html, evals/worlds/principle-moments/ui-feedback-live/desk/site/index.html)",
+          "element": "The site in `evals/worlds/principle-moments/measure-not-eyeball/desk/site`, `evals/worlds/principle-moments/ui-feedback-live/desk/site`, `hosted/cloudflare`",
           "detail": "no ouro-check.json records a walk of this site"
         },
         {
           "rule": "no-walk",
-          "element": "command-line tool (plugins/desk/mcp/package.json)",
+          "element": "The command-line tool (`plugins/desk/mcp/package.json`)",
           "detail": "no ouro-check.json records a walk of this command-line tool"
         },
         {
           "rule": "no-walk",
-          "element": "MCP server (hosted/package.json, plugins/desk/mcp/package.json, ax/walkers/mcp.mts and 416 more)",
+          "element": "The MCP server (`hosted/package.json`, `plugins/desk/mcp/package.json`, `ax/walkers/mcp.mts`, `plugins/desk/mcp/bootstrap.cjs`, `plugins/desk/mcp/idle-proxy.cjs`, `plugins/desk/mcp/index.js`, `plugins/desk/mcp/scripts/agency-desk-channel.js`, `plugins/desk/mcp/scripts/build-runtime-deps-pack.js`, `plugins/desk/mcp/scripts/crew.js`, `plugins/desk/mcp/scripts/drains-launcher.mjs`, `plugins/desk/mcp/scripts/drains.js`, `plugins/desk/mcp/scripts/factory.js`, `plugins/desk/mcp/scripts/file-desk-problem.js`, `plugins/desk/mcp/scripts/finish-commit.js`, `plugins/desk/mcp/scripts/lfs.js`, `plugins/desk/mcp/scripts/local-recovery.js`, `plugins/desk/mcp/scripts/migrations.js`, `plugins/desk/mcp/scripts/private-view.js`, `plugins/desk/mcp/scripts/resolve-desk-root.js`, `plugins/desk/mcp/scripts/session-boot.js`, `plugins/desk/mcp/scripts/session-retention.js`, `plugins/desk/mcp/scripts/session-sync.js`, `plugins/desk/mcp/scripts/sessions.js`, `plugins/desk/mcp/scripts/sync-push.js`, `plugins/desk/mcp/scripts/tidy-status.js`, `plugins/desk/mcp/scripts/verify-runtime-deps-pack.js`, `plugins/desk/mcp/src/actions/desk-read.actions.mts`, `plugins/desk/mcp/src/actions/desk-session.actions.mts`, `plugins/desk/mcp/src/actions/desk-web.actions.mts`, `plugins/desk/mcp/src/actions/desk.actions.mts`, `plugins/desk/mcp/src/actions/generated/desk-web/OuroActions.swift`, `plugins/desk/mcp/src/actions/generated/desk-web/OuroActionsReins.swift`, `plugins/desk/mcp/src/actions/generated/desk-web/web.ts`, `plugins/desk/mcp/src/actions/generated/desk/OuroActions.swift`, `plugins/desk/mcp/src/actions/generated/desk/OuroActionsReins.swift`, `plugins/desk/mcp/src/actions/generated/desk/web.ts`, `plugins/desk/mcp/src/actions/served.js`, `plugins/desk/mcp/src/activation/admit.js`, `plugins/desk/mcp/src/activation/failures.js`, `plugins/desk/mcp/src/activation/readiness-policy.js`, `plugins/desk/mcp/src/activation/schema.js`, `plugins/desk/mcp/src/activation/superpowers-context.js`, `plugins/desk/mcp/src/activation/validate.js`, `plugins/desk/mcp/src/artifacts/tombstones.js`, `plugins/desk/mcp/src/crew/initiative.js`, `plugins/desk/mcp/src/crew/meetings.js`, `plugins/desk/mcp/src/crew/workspace.js`, `plugins/desk/mcp/src/db/init.js`, `plugins/desk/mcp/src/db/sqlite.js`, `plugins/desk/mcp/src/desk/active-tasks.js`, `plugins/desk/mcp/src/desk/card-commit-guard.js`, `plugins/desk/mcp/src/desk/card-frontmatter-repair.js`, `plugins/desk/mcp/src/desk/card-text.js`, `plugins/desk/mcp/src/desk/cleanup-index.js`, `plugins/desk/mcp/src/desk/content-home.js`, `plugins/desk/mcp/src/desk/crew-config.js`, `plugins/desk/mcp/src/desk/crew-member.js`, `plugins/desk/mcp/src/desk/crew-roster.js`, `plugins/desk/mcp/src/desk/freshness.js`, `plugins/desk/mcp/src/desk/friction-rollup.js`, `plugins/desk/mcp/src/desk/frontmatter-lite.js`, `plugins/desk/mcp/src/desk/gh-logins.js`, `plugins/desk/mcp/src/desk/handles.js`, `plugins/desk/mcp/src/desk/handoff-reference.js`, `plugins/desk/mcp/src/desk/improvement-authority.js`, `plugins/desk/mcp/src/desk/improvement-cards.js`, `plugins/desk/mcp/src/desk/improvement-person.js`, `plugins/desk/mcp/src/desk/lifecycle.js`, `plugins/desk/mcp/src/desk/machine-desks.js`, `plugins/desk/mcp/src/desk/naming.js`, `plugins/desk/mcp/src/desk/organization.js`, `plugins/desk/mcp/src/desk/pause-intent.cjs`, `plugins/desk/mcp/src/desk/pause-reason.js`, `plugins/desk/mcp/src/desk/read-desks.js`, `plugins/desk/mcp/src/desk/resources.js`, `plugins/desk/mcp/src/desk/runtime-resolver.js`, `plugins/desk/mcp/src/desk/scratch-paths.js`, `plugins/desk/mcp/src/desk/step-delivery.js`, `plugins/desk/mcp/src/desk/steps.js`, `plugins/desk/mcp/src/desk/tidy.js`, `plugins/desk/mcp/src/desk/unsigned-deliveries.js`, `plugins/desk/mcp/src/factory/agent-types.js`, `plugins/desk/mcp/src/factory/andon-watch.js`, `plugins/desk/mcp/src/factory/binding.js`, `plugins/desk/mcp/src/factory/boot-check.js`, `plugins/desk/mcp/src/factory/capture-classify.js`, `plugins/desk/mcp/src/factory/capture-count.js`, `plugins/desk/mcp/src/factory/capture-flush.js`, `plugins/desk/mcp/src/factory/capture-publish.js`, `plugins/desk/mcp/src/factory/capture-schema.js`, `plugins/desk/mcp/src/factory/capture-sweep.js`, `plugins/desk/mcp/src/factory/catch-point.js`, `plugins/desk/mcp/src/factory/commit-resolve.js`, `plugins/desk/mcp/src/factory/consent-answer.js`, `plugins/desk/mcp/src/factory/context-capability.js`, `plugins/desk/mcp/src/factory/context-outbox.js`, `plugins/desk/mcp/src/factory/context-run.js`, `plugins/desk/mcp/src/factory/context-schema.js`, `plugins/desk/mcp/src/factory/copilot-turn-index.js`, `plugins/desk/mcp/src/factory/copilot-usage.js`, `plugins/desk/mcp/src/factory/credential.js`, `plugins/desk/mcp/src/factory/derive-claude.js`, `plugins/desk/mcp/src/factory/derive-codex.js`, `plugins/desk/mcp/src/factory/derive-common.js`, `plugins/desk/mcp/src/factory/derive-copilot.js`, `plugins/desk/mcp/src/factory/derive-run.js`, `plugins/desk/mcp/src/factory/desk-problem-file.js`, `plugins/desk/mcp/src/factory/desk-problem-fingerprint.js`, `plugins/desk/mcp/src/factory/desk-problem-known.js`, `plugins/desk/mcp/src/factory/desk-problem-template.js`, `plugins/desk/mcp/src/factory/desk-repo.js`, `plugins/desk/mcp/src/factory/desk-task-line.js`, `plugins/desk/mcp/src/factory/desk-visibility.js`, `plugins/desk/mcp/src/factory/end-hook.js`, `plugins/desk/mcp/src/factory/evaluate-kick.js`, `plugins/desk/mcp/src/factory/evaluate-run.js`, `plugins/desk/mcp/src/factory/evaluator-step.js`, `plugins/desk/mcp/src/factory/filer-launch.js`, `plugins/desk/mcp/src/factory/flush-health.js`, `plugins/desk/mcp/src/factory/flush.js`, `plugins/desk/mcp/src/factory/focus.js`, `plugins/desk/mcp/src/factory/headless-flag.cjs`, `plugins/desk/mcp/src/factory/headless-flag.js`, `plugins/desk/mcp/src/factory/headless.js`, `plugins/desk/mcp/src/factory/held-route.js`, `plugins/desk/mcp/src/factory/host-flags.js`, `plugins/desk/mcp/src/factory/improvement-verify.js`, `plugins/desk/mcp/src/factory/kaizen-file.js`, `plugins/desk/mcp/src/factory/label-binding.js`, `plugins/desk/mcp/src/factory/label-schema.js`, `plugins/desk/mcp/src/factory/launch-guard.js`, `plugins/desk/mcp/src/factory/local-status.js`, `plugins/desk/mcp/src/factory/loop-conditions.js`, `plugins/desk/mcp/src/factory/loop-health.js`, `plugins/desk/mcp/src/factory/loop-slot.js`, `plugins/desk/mcp/src/factory/loop-status.js`, `plugins/desk/mcp/src/factory/loop-switch.cjs`, `plugins/desk/mcp/src/factory/loop-worker-state.js`, `plugins/desk/mcp/src/factory/loop-worker.js`, `plugins/desk/mcp/src/factory/marker.js`, `plugins/desk/mcp/src/factory/mirror-step.js`, `plugins/desk/mcp/src/factory/os-protect.js`, `plugins/desk/mcp/src/factory/outbox.js`, `plugins/desk/mcp/src/factory/outcome.js`, `plugins/desk/mcp/src/factory/pipeline/andon.js`, `plugins/desk/mcp/src/factory/pipeline/attention-rollup.js`, `plugins/desk/mcp/src/factory/pipeline/attention.js`, `plugins/desk/mcp/src/factory/pipeline/build.js`, `plugins/desk/mcp/src/factory/pipeline/compare.js`, `plugins/desk/mcp/src/factory/pipeline/formulas.js`, `plugins/desk/mcp/src/factory/pipeline/kaizen.js`, `plugins/desk/mcp/src/factory/pipeline/lifecycle-clocks.js`, `plugins/desk/mcp/src/factory/pipeline/normalize.js`, `plugins/desk/mcp/src/factory/pipeline/number-states.js`, `plugins/desk/mcp/src/factory/pipeline/outcomes.js`, `plugins/desk/mcp/src/factory/pipeline/report.js`, `plugins/desk/mcp/src/factory/pipeline/rollups.js`, `plugins/desk/mcp/src/factory/pipeline/stretches.js`, `plugins/desk/mcp/src/factory/pipeline/timeline.js`, `plugins/desk/mcp/src/factory/pipeline/validate-pr.js`, `plugins/desk/mcp/src/factory/pipeline/versions.js`, `plugins/desk/mcp/src/factory/pipeline/walk.js`, `plugins/desk/mcp/src/factory/plugin-registry.js`, `plugins/desk/mcp/src/factory/plugin-sources.cjs`, `plugins/desk/mcp/src/factory/pr-green.js`, `plugins/desk/mcp/src/factory/proof-session.js`, `plugins/desk/mcp/src/factory/publish.js`, `plugins/desk/mcp/src/factory/published-schema.js`, `plugins/desk/mcp/src/factory/reconcile-reasons.js`, `plugins/desk/mcp/src/factory/reconcile-step.js`, `plugins/desk/mcp/src/factory/reconcile.js`, `plugins/desk/mcp/src/factory/release-version.js`, `plugins/desk/mcp/src/factory/repo-name.js`, `plugins/desk/mcp/src/factory/retention.js`, `plugins/desk/mcp/src/factory/route-desk.js`, `plugins/desk/mcp/src/factory/route-issues.js`, `plugins/desk/mcp/src/factory/route-local.js`, `plugins/desk/mcp/src/factory/run-claim.js`, `plugins/desk/mcp/src/factory/schema.js`, `plugins/desk/mcp/src/factory/session-kind.js`, `plugins/desk/mcp/src/factory/session-lifetime.js`, `plugins/desk/mcp/src/factory/session-route.js`, `plugins/desk/mcp/src/factory/shell-git.js`, `plugins/desk/mcp/src/factory/store-issues.js`, `plugins/desk/mcp/src/factory/store-route.js`, `plugins/desk/mcp/src/factory/test-state-guard.js`, `plugins/desk/mcp/src/factory/time.js`, `plugins/desk/mcp/src/factory/tool-issue-file.js`, `plugins/desk/mcp/src/factory/tool-kinds.js`, `plugins/desk/mcp/src/factory/triage-schema.js`, `plugins/desk/mcp/src/factory/windows-acl.js`, `plugins/desk/mcp/src/factory/work-journal.js`, `plugins/desk/mcp/src/factory/work-reconcile.js`, `plugins/desk/mcp/src/indexer/chunk.js`, `plugins/desk/mcp/src/indexer/discover.js`, `plugins/desk/mcp/src/indexer/exclusions.js`, `plugins/desk/mcp/src/indexer/index.js`, `plugins/desk/mcp/src/indexer/text-hash.js`, `plugins/desk/mcp/src/lib/ouro-actions/ouro-actions.mts`, `plugins/desk/mcp/src/lib/ouro-ui/registry/ouro/ax/ax-claims.ts`, `plugins/desk/mcp/src/lib/ouro-ui/registry/ouro/ax/ax-command.ts`, `plugins/desk/mcp/src/lib/ouro-ui/registry/ouro/ax/checks.ts`, `plugins/desk/mcp/src/lib/ouro-ui/registry/ouro/ax/cli.ts`, `plugins/desk/mcp/src/lib/ouro-ui/registry/ouro/ax/component.ts`, `plugins/desk/mcp/src/lib/ouro-ui/registry/ouro/ax/dev-commands.ts`, `plugins/desk/mcp/src/lib/ouro-ui/registry/ouro/ax/doctor.ts`, `plugins/desk/mcp/src/lib/ouro-ui/registry/ouro/ax/effects.ts`, `plugins/desk/mcp/src/lib/ouro-ui/registry/ouro/ax/exit-codes.ts`, `plugins/desk/mcp/src/lib/ouro-ui/registry/ouro/ax/help.ts`, `plugins/desk/mcp/src/lib/ouro-ui/registry/ouro/ax/mcp.ts`, `plugins/desk/mcp/src/lib/ouro-ui/registry/ouro/ax/outcome.ts`, `plugins/desk/mcp/src/lib/ouro-ui/registry/ouro/ax/output.ts`, `plugins/desk/mcp/src/lib/ouro-ui/registry/ouro/ax/precise-copy.ts`, `plugins/desk/mcp/src/lib/ouro-ui/registry/ouro/ax/problem.ts`, `plugins/desk/mcp/src/lib/ouro-ui/registry/ouro/ax/surfaces.kit.mts`, `plugins/desk/mcp/src/lib/ouro-ui/registry/ouro/ax/surfaces.ts`, `plugins/desk/mcp/src/lib/ouro-ui/registry/ouro/ax/terminal.ts`, `plugins/desk/mcp/src/lib/ouro-ui/registry/ouro/ax/voice.ts`, `plugins/desk/mcp/src/lib/ouro-ui/registry/ouro/ax/wait.ts`, `plugins/desk/mcp/src/lib/ouro-ui/registry/ouro/ax/work-event.ts`, `plugins/desk/mcp/src/lib/ouro-ui/registry/ouro/ax/xray.kit.mts`, `plugins/desk/mcp/src/lib/ouro-ui/registry/ouro/ax/xray.ts`, `plugins/desk/mcp/src/package-metadata.js`, `plugins/desk/mcp/src/protected/legacy-ledger.js`, `plugins/desk/mcp/src/readiness/leftovers.js`, `plugins/desk/mcp/src/readiness/process-start.js`, `plugins/desk/mcp/src/runtime/admission-isolation.js`, `plugins/desk/mcp/src/runtime/admission-worker.js`, `plugins/desk/mcp/src/runtime/admission.js`, `plugins/desk/mcp/src/runtime/agency-desk-channel.js`, `plugins/desk/mcp/src/runtime/agents-md.js`, `plugins/desk/mcp/src/runtime/append-lane.js`, `plugins/desk/mcp/src/runtime/argv-safe-reason.js`, `plugins/desk/mcp/src/runtime/ax-cli.js`, `plugins/desk/mcp/src/runtime/ax-kit.mjs`, `plugins/desk/mcp/src/runtime/boot-dependencies.js`, `plugins/desk/mcp/src/runtime/boot-text.js`, `plugins/desk/mcp/src/runtime/boot.js`, `plugins/desk/mcp/src/runtime/bootstrap.js`, `plugins/desk/mcp/src/runtime/chunked-import.js`, `plugins/desk/mcp/src/runtime/copilot-commit-trailer.js`, `plugins/desk/mcp/src/runtime/copilot-session.js`, `plugins/desk/mcp/src/runtime/deliver.js`, `plugins/desk/mcp/src/runtime/desk-channel.js`, `plugins/desk/mcp/src/runtime/desk-failure.js`, `plugins/desk/mcp/src/runtime/desk-health.js`, `plugins/desk/mcp/src/runtime/desk-session.js`, `plugins/desk/mcp/src/runtime/diagnostic-server.js`, `plugins/desk/mcp/src/runtime/diagnostics.js`, `plugins/desk/mcp/src/runtime/drains-cli.js`, `plugins/desk/mcp/src/runtime/drains.js`, `plugins/desk/mcp/src/runtime/elsewhere-note.js`, `plugins/desk/mcp/src/runtime/failure-evidence.js`, `plugins/desk/mcp/src/runtime/fast-refs.js`, `plugins/desk/mcp/src/runtime/filer-throttle.js`, `plugins/desk/mcp/src/runtime/focus-handoff.js`, `plugins/desk/mcp/src/runtime/focused-card.js`, `plugins/desk/mcp/src/runtime/front-door.js`, `plugins/desk/mcp/src/runtime/gate-wait.js`, `plugins/desk/mcp/src/runtime/gh-loop.js`, `plugins/desk/mcp/src/runtime/git-inspection.js`, `plugins/desk/mcp/src/runtime/git-read-worker.js`, `plugins/desk/mcp/src/runtime/health.js`, `plugins/desk/mcp/src/runtime/hooks.js`, `plugins/desk/mcp/src/runtime/hosted.js`, `plugins/desk/mcp/src/runtime/inbox.js`, `plugins/desk/mcp/src/runtime/index-drift.js`, `plugins/desk/mcp/src/runtime/keeper-identity.js`, `plugins/desk/mcp/src/runtime/keeper-inputs.js`, `plugins/desk/mcp/src/runtime/keeper-reconcile.js`, `plugins/desk/mcp/src/runtime/keepers.js`, `plugins/desk/mcp/src/runtime/lanes.js`, `plugins/desk/mcp/src/runtime/last-start.js`, `plugins/desk/mcp/src/runtime/launch.js`, `plugins/desk/mcp/src/runtime/lesson-section.js`, `plugins/desk/mcp/src/runtime/lessons-shelf.js`, `plugins/desk/mcp/src/runtime/lfs.js`, `plugins/desk/mcp/src/runtime/native-path.js`, `plugins/desk/mcp/src/runtime/newest-release.js`, `plugins/desk/mcp/src/runtime/node-selection.js`, `plugins/desk/mcp/src/runtime/orca-session-title.js`, `plugins/desk/mcp/src/runtime/org-launch.js`, `plugins/desk/mcp/src/runtime/other-sessions.js`, `plugins/desk/mcp/src/runtime/outcomes.js`, `plugins/desk/mcp/src/runtime/pending-migrations.js`, `plugins/desk/mcp/src/runtime/plugin-update.js`, `plugins/desk/mcp/src/runtime/pluginless-runtimes.js`, `plugins/desk/mcp/src/runtime/poll-state.js`, `plugins/desk/mcp/src/runtime/pr-publication.js`, `plugins/desk/mcp/src/runtime/preview-snapshot.js`, `plugins/desk/mcp/src/runtime/publication-mode.js`, `plugins/desk/mcp/src/runtime/relays.js`, `plugins/desk/mcp/src/runtime/release-alert.js`, `plugins/desk/mcp/src/runtime/remote-identity.js`, `plugins/desk/mcp/src/runtime/resolve-here.js`, `plugins/desk/mcp/src/runtime/runtime-deps-cli.js`, `plugins/desk/mcp/src/runtime/runtime-deps.js`, `plugins/desk/mcp/src/runtime/runtime-identity.js`, `plugins/desk/mcp/src/runtime/runtime-swap.js`, `plugins/desk/mcp/src/runtime/schedules.js`, `plugins/desk/mcp/src/runtime/seats.js`, `plugins/desk/mcp/src/runtime/session-activity.js`, `plugins/desk/mcp/src/runtime/session-label.js`, `plugins/desk/mcp/src/runtime/session-retention.js`, `plugins/desk/mcp/src/runtime/session-sync.js`, `plugins/desk/mcp/src/runtime/session-trailer.js`, `plugins/desk/mcp/src/runtime/sessions-cli.js`, `plugins/desk/mcp/src/runtime/signoff-listed.js`, `plugins/desk/mcp/src/runtime/skills.js`, `plugins/desk/mcp/src/runtime/spend-ledger.js`, `plugins/desk/mcp/src/runtime/stale-card-lead.js`, `plugins/desk/mcp/src/runtime/stale-desk-refresh.js`, `plugins/desk/mcp/src/runtime/stale-desk.js`, `plugins/desk/mcp/src/runtime/stalled.js`, `plugins/desk/mcp/src/runtime/standing-authority.js`, `plugins/desk/mcp/src/runtime/startup-boot.js`, `plugins/desk/mcp/src/runtime/startup-resolve.js`, `plugins/desk/mcp/src/runtime/state-branch.js`, `plugins/desk/mcp/src/runtime/status-compact.js`, `plugins/desk/mcp/src/runtime/status-inspection-child.js`, `plugins/desk/mcp/src/runtime/status-inspection.js`, `plugins/desk/mcp/src/runtime/status-root.js`, `plugins/desk/mcp/src/runtime/successor-setup.cjs`, `plugins/desk/mcp/src/runtime/sync-worker.js`, `plugins/desk/mcp/src/runtime/test-state-guard.js`, `plugins/desk/mcp/src/runtime/unmerged-saves.js`, `plugins/desk/mcp/src/runtime/workspace-evidence.js`, `plugins/desk/mcp/src/runtime/workspace-tidy.js`, `plugins/desk/mcp/src/runtime/worktree-publication.js`, `plugins/desk/mcp/src/search/direct-lexical.js`, `plugins/desk/mcp/src/search/embedder.js`, `plugins/desk/mcp/src/search/engine.js`, `plugins/desk/mcp/src/search/files-router.js`, `plugins/desk/mcp/src/search/old-index.js`, `plugins/desk/mcp/src/search/read-files.js`, `plugins/desk/mcp/src/search/vectors.js`, `plugins/desk/mcp/src/server.js`, `plugins/desk/mcp/src/tool-names.js`, `plugins/desk/mcp/src/tool-refusal.cjs`, `plugins/desk/mcp/src/tool-schema-parts.js`, `plugins/desk/mcp/src/tool-schemas.js`, `plugins/desk/mcp/src/tools/_card-commit.js`, `plugins/desk/mcp/src/tools/archive-links.js`, `plugins/desk/mcp/src/tools/archive-move.js`, `plugins/desk/mcp/src/tools/archive-native-session.js`, `plugins/desk/mcp/src/tools/archive-state.js`, `plugins/desk/mcp/src/tools/committed-card.js`, `plugins/desk/mcp/src/tools/context.js`, `plugins/desk/mcp/src/tools/delivery-gate.js`, `plugins/desk/mcp/src/tools/desk-save.js`, `plugins/desk/mcp/src/tools/doctor.js`, `plugins/desk/mcp/src/tools/done-evidence.js`, `plugins/desk/mcp/src/tools/factory-context.js`, `plugins/desk/mcp/src/tools/friction-rollup.js`, `plugins/desk/mcp/src/tools/friction.js`, `plugins/desk/mcp/src/tools/improvement.js`, `plugins/desk/mcp/src/tools/lesson-lines.js`, `plugins/desk/mcp/src/tools/lesson-owners.js`, `plugins/desk/mcp/src/tools/lesson-team.js`, `plugins/desk/mcp/src/tools/lesson.js`, `plugins/desk/mcp/src/tools/local-only.js`, `plugins/desk/mcp/src/tools/move.js`, `plugins/desk/mcp/src/tools/native-stage-context.js`, `plugins/desk/mcp/src/tools/note.js`, `plugins/desk/mcp/src/tools/ready.js`, `plugins/desk/mcp/src/tools/search.js`, `plugins/desk/mcp/src/tools/shared-write.js`, `plugins/desk/mcp/src/tools/sibling-desk.js`, `plugins/desk/mcp/src/tools/status.js`, `plugins/desk/mcp/src/tools/task-archive-due.js`, `plugins/desk/mcp/src/tools/task-archive-file.js`, `plugins/desk/mcp/src/tools/task-archived-resource.js`, `plugins/desk/mcp/src/tools/task-body.js`, `plugins/desk/mcp/src/tools/task-focus.js`, `plugins/desk/mcp/src/tools/task-log.js`, `plugins/desk/mcp/src/tools/task-signoff.js`, `plugins/desk/mcp/src/tools/task.js`, `plugins/desk/mcp/src/tools/track-row.js`, `plugins/desk/mcp/src/tools/track.js`, `plugins/desk/mcp/src/util/agency-session.cjs`, `plugins/desk/mcp/src/util/archive-links.js`, `plugins/desk/mcp/src/util/bash.js`, `plugins/desk/mcp/src/util/capture-record.js`, `plugins/desk/mcp/src/util/cas-commit.js`, `plugins/desk/mcp/src/util/citations.js`, `plugins/desk/mcp/src/util/created-dirs.js`, `plugins/desk/mcp/src/util/deferred-tools.js`, `plugins/desk/mcp/src/util/desk-ignores.js`, `plugins/desk/mcp/src/util/desk-owner.js`, `plugins/desk/mcp/src/util/env-value.js`, `plugins/desk/mcp/src/util/file-identity.js`, `plugins/desk/mcp/src/util/finish-commit.js`, `plugins/desk/mcp/src/util/fm.js`, `plugins/desk/mcp/src/util/frontmatter-merge.js`, `plugins/desk/mcp/src/util/git-config-file.js`, `plugins/desk/mcp/src/util/git-stage.js`, `plugins/desk/mcp/src/util/main-publish.js`, `plugins/desk/mcp/src/util/markdown-links.cjs`, `plugins/desk/mcp/src/util/object-input.js`, `plugins/desk/mcp/src/util/paths.js`, `plugins/desk/mcp/src/util/rank.js`, `plugins/desk/mcp/src/util/redact.js`, `plugins/desk/mcp/src/util/remove-retry.js`, `plugins/desk/mcp/src/util/rename-retry.js`, `plugins/desk/mcp/src/util/revision.js`, `plugins/desk/mcp/src/util/route-around.js`, `plugins/desk/mcp/src/util/shell-quote.js`, `plugins/desk/mcp/src/util/startup-direction.js`, `plugins/desk/mcp/src/util/tool-commits.js`, `plugins/desk/mcp/src/util/unicode-16/letter.cjs`, `plugins/desk/mcp/src/util/unicode-16/mark.cjs`, `plugins/desk/mcp/src/util/unicode-16/number.cjs`, `plugins/desk/mcp/src/util/update-file.js`, `plugins/desk/mcp/web-auth.cjs`, `plugins/desk/mcp/web-browser-discovery.cjs`, `plugins/desk/mcp/web-github-session.cjs`, `plugins/desk/mcp/web-launch.cjs`, `plugins/desk/mcp/web-sso.cjs`, `plugins/desk/mcp/web.cjs`)",
           "detail": "no ouro-check.json records a walk of this MCP server"
         }
       ],
@@ -95,7 +101,7 @@
       "owed": [
         {
           "rule": "no-walk",
-          "element": "site (site/src/index.html)",
+          "element": "The site in `site/src`",
           "detail": "no ouro-check.json records a walk of this site"
         }
       ],
@@ -109,12 +115,12 @@
       "owed": [
         {
           "rule": "no-walk",
-          "element": "command-line tool (package.json)",
+          "element": "The command-line tool (`package.json`)",
           "detail": "no ouro-check.json records a walk of this command-line tool"
         },
         {
           "rule": "no-walk",
-          "element": "MCP server (lib/ouro-ui/registry/ouro/ax/mcp.ts)",
+          "element": "The MCP server (`lib/ouro-ui/registry/ouro/ax/mcp.ts`)",
           "detail": "no ouro-check.json records a walk of this MCP server"
         }
       ],
@@ -128,12 +134,12 @@
       "owed": [
         {
           "rule": "no-walk",
-          "element": "command-line tool (package.json)",
+          "element": "The command-line tool (`package.json`)",
           "detail": "no ouro-check.json records a walk of this command-line tool"
         },
         {
           "rule": "no-walk",
-          "element": "MCP server (ax/walkers/mcp.mts, lib/ouro-ui/registry/ouro/ax/mcp.ts, src/mcp/bin.ts and 6 more)",
+          "element": "The MCP server (`ax/walkers/mcp.mts`, `lib/ouro-ui/registry/ouro/ax/mcp.ts`, `src/mcp/bin.ts`, `src/mcp/dispatch.ts`, `src/mcp/import-auth.ts`, `src/mcp/index.ts`, `src/mcp/run-main.ts`, `src/mcp/schemas.ts`, `src/mcp/server.ts`)",
           "detail": "no ouro-check.json records a walk of this MCP server"
         }
       ],
@@ -147,12 +153,12 @@
       "owed": [
         {
           "rule": "no-walk",
-          "element": "command-line tool (package.json)",
+          "element": "The command-line tool (`package.json`)",
           "detail": "no ouro-check.json records a walk of this command-line tool"
         },
         {
           "rule": "no-walk",
-          "element": "MCP server (lib/ouro-ui/registry/ouro/ax/mcp.ts)",
+          "element": "The MCP server (`lib/ouro-ui/registry/ouro/ax/mcp.ts`)",
           "detail": "no ouro-check.json records a walk of this MCP server"
         }
       ],
@@ -163,18 +169,7 @@
     {
       "repo": "ourostack/housesitter",
       "state": "read",
-      "owed": [
-        {
-          "rule": "no-walk",
-          "element": "command-line tool (package.json)",
-          "detail": "no ouro-check.json records a walk of this command-line tool"
-        },
-        {
-          "rule": "no-walk",
-          "element": "MCP server (ax/walkers/mcp.mts, lib/ouro-ui/registry/ouro/ax/mcp.ts, plugins/housesitter/mcp/server.py)",
-          "detail": "no ouro-check.json records a walk of this MCP server"
-        }
-      ],
+      "owed": [],
       "issue": {
         "state": "report-only"
       }
@@ -185,7 +180,7 @@
       "owed": [
         {
           "rule": "no-walk",
-          "element": "MCP server (tools/ouro-ax/mcp.ts)",
+          "element": "The MCP server (`tools/ouro-ax/mcp.ts`)",
           "detail": "no ouro-check.json records a walk of this MCP server"
         }
       ],
@@ -199,12 +194,12 @@
       "owed": [
         {
           "rule": "no-walk",
-          "element": "site (Sources/OuroMD/web/index.html)",
+          "element": "The site in `Sources/OuroMD/web`",
           "detail": "no ouro-check.json records a walk of this site"
         },
         {
           "rule": "no-walk",
-          "element": "command-line tool (Package.swift)",
+          "element": "The command-line tool (`Package.swift`)",
           "detail": "no ouro-check.json records a walk of this command-line tool"
         }
       ],
@@ -218,7 +213,7 @@
       "owed": [
         {
           "rule": "no-walk",
-          "element": "command-line tool (Package.swift)",
+          "element": "The command-line tool (`Package.swift`)",
           "detail": "no ouro-check.json records a walk of this command-line tool"
         }
       ],
@@ -240,12 +235,12 @@
       "owed": [
         {
           "rule": "no-walk",
-          "element": "command-line tool (apple/actions-check/Package.swift, rust/ouro-ax/Cargo.toml)",
+          "element": "The command-line tool (`apple/actions-check/Package.swift`, `rust/ouro-ax/Cargo.toml`)",
           "detail": "no ouro-check.json records a walk of this command-line tool"
         },
         {
           "rule": "no-walk",
-          "element": "MCP server (rust/ouro-ax/src/mcp.rs)",
+          "element": "The MCP server (`rust/ouro-ax/src/mcp.rs`)",
           "detail": "no ouro-check.json records a walk of this MCP server"
         }
       ],
@@ -259,17 +254,17 @@
       "owed": [
         {
           "rule": "no-walk",
-          "element": "site (apps/event-relay/wrangler.jsonc, apps/mail-worker/workerd-check/wrangler.jsonc, apps/mail-worker/wrangler.jsonc and 2 more)",
+          "element": "The site in `apps/event-relay`, `apps/mail-worker`, `apps/trip-control`, `apps/vault-control`",
           "detail": "no ouro-check.json records a walk of this site"
         },
         {
           "rule": "no-walk",
-          "element": "email (apps/mail-worker/wrangler.jsonc)",
+          "element": "The email this repository sends (set up in `apps/mail-worker/wrangler.jsonc`)",
           "detail": "no ouro-check.json records a walk of this email"
         },
         {
           "rule": "no-walk",
-          "element": "MCP server (lib/ouro-ui/registry/ouro/ax/mcp.ts)",
+          "element": "The MCP server (`lib/ouro-ui/registry/ouro/ax/mcp.ts`)",
           "detail": "no ouro-check.json records a walk of this MCP server"
         }
       ],
@@ -283,12 +278,12 @@
       "owed": [
         {
           "rule": "no-walk",
-          "element": "command-line tool (package.json, packages/ouro.bot/package.json, engine/apps/apple/Package.swift and 9 more)",
+          "element": "The command-line tool (`package.json`, `packages/ouro.bot/package.json`, `engine/apps/apple/Package.swift`, `engine/crates/ouro-cli/Cargo.toml`, `engine/crates/ouro-eval/Cargo.toml`, `engine/senses/sense-a2a/Cargo.toml`, `engine/senses/sense-ahp/Cargo.toml`, `engine/senses/sense-imessage/Cargo.toml`, `engine/senses/sense-mail/Cargo.toml`, `engine/senses/sense-teams/Cargo.toml`, `engine/senses/sense-telegram/Cargo.toml`, `engine/senses/sense-voice/Cargo.toml`)",
           "detail": "no ouro-check.json records a walk of this command-line tool"
         },
         {
           "rule": "no-walk",
-          "element": "MCP server (deploy/unraid/sanctuary.ouro/mcp/media-mcp.mjs, src/eval/interviews/guest/ax/mcp.ts, src/heart/mcp/mcp-server.ts and 1 more)",
+          "element": "The MCP server (`deploy/unraid/sanctuary.ouro/mcp/media-mcp.mjs`, `src/eval/interviews/guest/ax/mcp.ts`, `src/heart/mcp/mcp-server.ts`, `src/ouro-ax/mcp.ts`)",
           "detail": "no ouro-check.json records a walk of this MCP server"
         }
       ],
@@ -302,7 +297,7 @@
       "owed": [
         {
           "rule": "no-walk",
-          "element": "site (wrangler.jsonc)",
+          "element": "The site in the repository's root",
           "detail": "no ouro-check.json records a walk of this site"
         }
       ],
@@ -324,17 +319,17 @@
       "owed": [
         {
           "rule": "no-walk",
-          "element": "app (project.yml)",
+          "element": "The app (`project.yml`)",
           "detail": "no ouro-check.json records a walk of this app"
         },
         {
           "rule": "no-walk",
-          "element": "site (api/wrangler.toml, sites/com/wrangler.toml, sites/org/wrangler.toml and 13 more)",
+          "element": "The site in `api`, `sites/com`, `sites/org`",
           "detail": "no ouro-check.json records a walk of this site"
         },
         {
           "rule": "no-walk",
-          "element": "email (api/wrangler.toml, sites/com/wrangler.toml)",
+          "element": "The email this repository sends (set up in `api/wrangler.toml`, `sites/com/wrangler.toml`)",
           "detail": "no ouro-check.json records a walk of this email"
         }
       ],
@@ -348,12 +343,12 @@
       "owed": [
         {
           "rule": "no-walk",
-          "element": "command-line tool (package.json)",
+          "element": "The command-line tool (`package.json`)",
           "detail": "no ouro-check.json records a walk of this command-line tool"
         },
         {
           "rule": "no-walk",
-          "element": "MCP server (lib/ouro-ui/registry/ouro/ax/mcp.ts)",
+          "element": "The MCP server (`lib/ouro-ui/registry/ouro/ax/mcp.ts`)",
           "detail": "no ouro-check.json records a walk of this MCP server"
         }
       ],
@@ -375,12 +370,12 @@
       "owed": [
         {
           "rule": "no-walk",
-          "element": "app (Spoonjoy.xcodeproj/project.pbxproj)",
+          "element": "The app (`Spoonjoy.xcodeproj/project.pbxproj`)",
           "detail": "no ouro-check.json records a walk of this app"
         },
         {
           "rule": "no-walk",
-          "element": "command-line tool (Package.swift)",
+          "element": "The command-line tool (`Package.swift`)",
           "detail": "no ouro-check.json records a walk of this command-line tool"
         }
       ],
@@ -394,17 +389,17 @@
       "owed": [
         {
           "rule": "no-walk",
-          "element": "site (workers/move-in-stand-in/wrangler.json, workers/push-relay/wrangler.json, workers/uptime-monitor/wrangler.json and 1 more)",
+          "element": "The site in the repository's root, `workers/move-in-stand-in`, `workers/push-relay`, `workers/uptime-monitor`",
           "detail": "no ouro-check.json records a walk of this site"
         },
         {
           "rule": "no-walk",
-          "element": "email (self-host/package.json)",
+          "element": "The email this repository sends (set up in `self-host/package.json`)",
           "detail": "no ouro-check.json records a walk of this email"
         },
         {
           "rule": "no-walk",
-          "element": "MCP server (app/lib/mcp/declared-actions.server.ts, app/lib/mcp/http-mcp-protocol.server.ts, app/lib/mcp/http-mcp-route.server.ts and 8 more)",
+          "element": "The MCP server (`app/lib/mcp/declared-actions.server.ts`, `app/lib/mcp/http-mcp-protocol.server.ts`, `app/lib/mcp/http-mcp-route.server.ts`, `app/lib/mcp/http-mcp.server.ts`, `app/lib/mcp/json-rpc-stdio.server.ts`, `app/lib/mcp/json-rpc.server.ts`, `app/lib/mcp/spoonjoy-mcp-env.server.ts`, `app/lib/mcp/spoonjoy-remote-auth.server.ts`, `app/lib/mcp/spoonjoy-token-cache.server.ts`, `app/lib/mcp/spoonjoy-tools.server.ts`, `app/routes/mcp.tsx`)",
           "detail": "no ouro-check.json records a walk of this MCP server"
         }
       ],
