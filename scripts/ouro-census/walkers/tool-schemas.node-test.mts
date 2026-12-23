@@ -229,6 +229,54 @@ test("a tool the census can't name that asks for approval is unwalked under both
   deepEqual(unwalked.map((g) => [g.id, g.kind]), [["tool:src/b.ts#no name", "tool"], ["approval:src/b.ts#no name", "approval"]]);
 });
 
+const resolvers = join(fixtures, "tools-resolvers");
+const dropReason = async (fn: string) => (await walk({ handlers: [], droppedApprovals: [`src/a.ts#${fn}`] }, resolvers)).approvalDrops![0]!.reason;
+
+test("a dropped approvals resolver is proved to name no tool when only each tool's own definition decides", async () => {
+  const { approvalDrops, errors, doors } = await walk({ handlers: [], droppedApprovals: ["generic", "always", "loops"].map((fn) => `src/a.ts#${fn}`) }, resolvers);
+  deepEqual(errors, []);
+  deepEqual(approvalDrops, ["generic", "always", "loops"].map((fn) => ({ spec: `src/a.ts#${fn}`, reason: null })));
+  // The tool's own prompt is still a door.
+  deepEqual(doors.filter((d) => d.kind === "approval").map((d) => d.id), ["approval:restart_box"]);
+  equal((await walk({}, root)).approvalDrops, undefined);
+});
+
+test("a dropped approvals resolver that names a tool, is gone or holds what the census can't read isn't proved", async () => {
+  const reasons: Record<string, string> = {
+    direct: 'it names the tool restart_box',
+    secondParameter: 'it names the tool restart_box',
+    throughHelper: 'it names the tool restart_box',
+    constant: "it uses the tool's name other than to find its definition: name === RESTART",
+    alias: "it uses the tool's name other than to find its definition: n = name",
+    loose: "it uses the tool's name other than to find its definition: name == \"restart_\" + \"box\"",
+    prefix: "it passes a literal to name.startsWith",
+    regex: "the census can't read /^restart_/",
+    template: "it uses the tool's name other than to find its definition: name",
+    importedList: "it uses the tool's name other than to find its definition: IMPORTED.has(name)",
+    importedHelper: "the census can't follow helper, which isn't one function in the same file",
+    importedCheck: "the census can't follow helper, which isn't one function in the same file",
+    table: "the census can't read ctx[name]",
+    runtimeList: "it uses the tool's name other than to find its definition: ctx.granted.has(name)",
+    literalToMethod: "it passes a literal to ctx.granted.has",
+    definitionName: "it reads a definition's name: find(name)?.tool.function.name",
+    destructuredName: "it reads a definition's name: name: n",
+    spreadCall: "the census can't read its parameter ...names: string[]",
+    spreadArgument: "the census can't read ...rest",
+    destructured: "the census can't tell which parameter is the tool's name",
+    noParameters: "the census can't tell which parameter is the tool's name",
+    inlineCall: "the census can't follow (a: unknown) => a, which isn't one function in the same file",
+    membership: "it looks the tool up without reading its approvalPolicy",
+    twoLists: "it looks the tool up in more than one list",
+    pickedTool: "the census can't read the list [tools[0]!]",
+    shadowed: "it reads RESTART, which isn't its own",
+    twice: "more than one function in the file has that name",
+    gone: "no function has that name now",
+  };
+  deepEqual(Object.fromEntries(await Promise.all(Object.keys(reasons).map(async (fn) => [fn, await dropReason(fn)]))), reasons);
+  const { approvalDrops } = await walk({ handlers: [], droppedApprovals: ["src/gone.ts#classify", "no-hash"] }, resolvers);
+  deepEqual(approvalDrops, [{ spec: "src/gone.ts#classify", reason: "no function has that name now" }, { spec: "no-hash", reason: "it isn't <file>#<function>" }]);
+});
+
 const tricks2 = join(fixtures, "tools-tricks2");
 const walkTricks2 = () =>
   walk({ handlers: [], passthrough: ["src/a.ts#mcpSchema"], reshape: ["src/a.ts#reshapeIt", "src/a.ts#reshapeLoop"], approvals: ["src/a.ts#resolver"] }, tricks2);

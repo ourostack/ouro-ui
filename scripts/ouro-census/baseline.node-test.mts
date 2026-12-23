@@ -1,6 +1,6 @@
 import { test } from "node:test";
-import { deepEqual, ok } from "node:assert/strict";
-import { checkBaseline, checkSources, checkWalkers } from "./baseline.mts";
+import { deepEqual, equal, ok } from "node:assert/strict";
+import { checkBaseline, checkSources, droppedApprovals, checkWalkers } from "./baseline.mts";
 
 const kinds = ["mcp"];
 const noBase = { baseline: ["mcp:ask"], hasConfig: true };
@@ -104,6 +104,37 @@ test("a tool source's passthrough and approvals are part of what can't be remove
   deepEqual(checkSources([{ ...tools, approvals: [] }], [tools]), [
     "tool-schemas dist src passthrough src/m.ts#schema approvals src/t.ts#classify: a walker source on the base branch is missing here. Fix: restore it in ax/census.config.json; removing a source makes its doors vanish from the count.",
   ]);
+});
+
+test("an approvals resolver may be dropped only with proof it names no tool; nothing else about the source loosens", () => {
+  const tools = { walker: "tool-schemas", module: "dist", source: "src", handlers: ["src/d.ts"], cards: "src/cards.ts", passthrough: ["src/m.ts#schema"], approvals: ["src/t.ts#classify", "src/t.ts#other"] };
+  const other = { walker: "mcp-schemas", module: "dist/a.js", source: "src/a.ts" };
+  const dropped = { ...tools, approvals: ["src/t.ts#other"] };
+  const missing = "tool-schemas dist src cards src/cards.ts passthrough src/m.ts#schema approvals src/t.ts#classify approvals src/t.ts#other: a walker source on the base branch is missing here. Fix: restore it in ax/census.config.json; removing a source makes its doors vanish from the count.";
+  deepEqual(droppedApprovals([other, dropped], [tools, other]), [{ source: 1, specs: ["src/t.ts#classify"] }]);
+  deepEqual(droppedApprovals([dropped], null), []);
+  deepEqual(droppedApprovals([tools], [tools]), []);
+  const proof = (reason: string | null, source = 0) => [{ source, spec: "src/t.ts#classify", reason }];
+  deepEqual(checkSources([dropped], [tools], proof(null)), []);
+  deepEqual(checkSources([dropped], [tools]), [missing]);
+  // A proof made for another source's walk says nothing about this one.
+  deepEqual(checkSources([dropped], [tools], proof(null, 1)), [missing]);
+  deepEqual(checkSources([dropped], [tools], proof("it names the tool shell")), [
+    `${missing} approvals src/t.ts#classify can't be dropped: it names the tool shell. The census lets one go only when it can read, in this branch's code, that the function is still there and names no tool.`,
+  ]);
+  // Every dropped resolver needs its own proof.
+  deepEqual(checkSources([{ ...tools, approvals: [] }], [tools], proof(null)), [missing]);
+  // The rest of the source is still held to the base.
+  for (const change of [{ source: "src/a" }, { cards: "src/b.ts" }, { passthrough: ["src/m.ts#other"] }, { reshape: ["src/r.ts#flat"] }, { approvals: ["src/t.ts#new"] }]) {
+    const mine = { ...dropped, ...change };
+    deepEqual(droppedApprovals([mine], [tools]), [], JSON.stringify(change));
+    deepEqual(checkSources([mine], [tools], proof(null)), [missing], JSON.stringify(change));
+  }
+  equal(checkSources([{ ...dropped, handlers: ["src/d.ts", "src/all.ts"] }], [tools], proof(null)).length, 1);
+  // Only a tool-schemas resolver finds doors by the names it compares; a declared-tools gate stays.
+  const declared = { walker: "declared-tools", module: "mcp/shop.cjs", source: "mcp/tools.json", server: "shop", approvals: ["src/g.ts#gate"] };
+  deepEqual(droppedApprovals([{ ...declared, approvals: [] }], [declared]), []);
+  equal(checkSources([{ ...declared, approvals: [] }], [declared]).length, 1);
 });
 
 test("declaring a passthrough's sources tightens it, so the base's passthrough is kept; adding a source loosens it (#6071)", () => {

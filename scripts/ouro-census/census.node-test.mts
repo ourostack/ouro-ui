@@ -404,6 +404,35 @@ test("a walker source the base has and this branch lacks fails", async () => {
   }
 });
 
+test("a pull request may drop an approvals resolver that names no tool any more, and only that one", async () => {
+  const dir = scratch();
+  try {
+    const at = join(here, "walkers/fixtures/tools-resolvers");
+    const gaps = baselineFile(dir, ["tool:restart_box", "tool:list_box", "approval:restart_box"]);
+    const config = (name: string, approvals: string[]) => {
+      const path = join(dir, name);
+      writeFileSync(path, JSON.stringify({ product: "harness", sources: [{ walker: "tool-schemas", module: "built", source: "src", ...(approvals.length ? { approvals } : {}) }], groups: [] }));
+      return path;
+    };
+    const census = async (mine: string[], base: string[] | null) => {
+      const { err, io } = capture();
+      const code = await run({ argv: ["--config", config("mine.json", mine), "--baseline", gaps, "--base-baseline", base ? gaps : "none", "--base-config", base ? config("base.json", base) : "absent"], io, root: at });
+      return { code, err: err.join("\n") };
+    };
+    deepEqual(await census([], ["src/a.ts#generic"]), { code: 0, err: "" });
+    // Main has no base config, so the config the pull request left passes there too.
+    deepEqual(await census([], null), { code: 0, err: "" });
+    ok((await census(["src/a.ts#generic"], ["src/a.ts#generic"])).err.includes("compares no tool name. Fix: remove it from the config."));
+    for (const [fn, reason] of [["direct", "it names the tool restart_box"], ["importedList", "it uses the tool's name"], ["gone", "no function has that name now"]] as const) {
+      const { code, err } = await census([], [`src/a.ts#${fn}`]);
+      equal(code, 1);
+      ok(err.includes("a walker source on the base branch is missing here.") && err.includes(`approvals src/a.ts#${fn} can't be dropped: ${reason}`), err);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("a malformed card is weak, not a crash, and the report names the repository", async () => {
   const dir = scratch();
   try {
