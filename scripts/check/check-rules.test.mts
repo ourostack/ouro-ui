@@ -6,12 +6,36 @@ import { join } from "node:path";
 import { describe, test } from "node:test";
 
 import { chromium } from "playwright";
-import { blank, BUDGETS, caption, check, goTo, summary, transportIssues, type Report } from "../../registry/ouro/check/run.ts";
+import { blank, BUDGETS, caption, check, goTo, isKnown, knownKey, summary, transportIssues, type Report } from "../../registry/ouro/check/run.ts";
+import { knownKey as seededKey } from "../current/known.mjs";
 
 import { globToRegExp, listPages, serve } from "../../registry/ouro/check/serve.ts";
 import { dir, fixtures, page, quiet, site, two } from "./kit.mts";
 
 // Part of Ouro check's Node side tests; scripts/check.test.mjs runs every file here under Node's coverage.
+
+describe("Ouro check's known findings", () => {
+  const heavy = (w: number, h: number) => `a 412 KB file of 1600×1430 drawn at ${w}×${h}: offer a smaller one with srcset and sizes`;
+  const uneven = (left: number, right: number) => `its words sit ${(right - left).toFixed(1)}px nearer its left edge (${left.toFixed(1)}px of room on the left, ${right.toFixed(1)}px on the right, by their text): give it the same padding on both sides`;
+
+  test("keys one picture, or one stretched chip, the same at every width, as the check and an update's seeding both write it", () => {
+    for (const key of [knownKey, seededKey]) {
+      assert.equal(key(heavy(604, 540)), key(heavy(272, 243)));
+      assert.equal(key(uneven(12, 18)), key(uneven(40, 46)));
+      assert.notEqual(key(heavy(604, 540)), key(heavy(604, 540).replace("412 KB", "98 KB")), "another file is another finding");
+      assert.notEqual(key(uneven(12, 18)), key(uneven(12, 20)), "a different lean is another finding");
+    }
+    for (const detail of [heavy(604, 540), uneven(12, 18), "under the bar with the page at its end; use 1rem"]) assert.equal(seededKey(detail), knownKey(detail));
+  });
+
+  test("knows a finding at a new width from an entry recorded with its drawn size, and not another picture", () => {
+    const config = { known: { "heavy-image": [heavy(604, 540)] } };
+    assert.ok(isKnown(config, "heavy-image", heavy(272, 243)));
+    assert.ok(isKnown({ known: { "heavy-image": [knownKey(heavy(840, 751))] } }, "heavy-image", heavy(272, 243)));
+    assert.ok(!isKnown(config, "heavy-image", heavy(272, 243).replace("412 KB", "98 KB")));
+    assert.ok(!isKnown(config, "blurry-image", heavy(272, 243)));
+  });
+});
 
 describe("Ouro check going to a page", () => {
   // A page whose goto loses to an about:blank navigation still landing, for the first `lost` tries.

@@ -966,11 +966,18 @@ const measuresFor = (config: Gate, page: string): Measure[] =>
 // Whether a finding fails the check: every one does unless the config waives its rule ("*" for every rule) on a page
 // glob it matches. blurry-image is never waived: a picture too small for where it is drawn always fails.
 const UNWAIVABLE = ["blurry-image"];
-// A finding as "known" records it: what it says up to the token to use, which a change to the theme's values can move.
-export const knownKey = (detail: string) => detail.split("; use ")[0]!;
+// A finding as "known" records it: what it says up to the token to use, which a change to the theme's values can move,
+// less the measures the window's width moves (a picture's drawn size, a stretched box's room on each side of its words),
+// so one finding has one key at every width. With its drawn size in the key, one heavy picture was a new finding at each
+// width a site's run checked (ouroboros-website#939).
+const WIDTH_MEASURES = [/ drawn at \d+×\d+/g, / \([\d.]+px of room on the left, [\d.]+px on the right, by their text\)/g];
+export const knownKey = (detail: string) => WIDTH_MEASURES.reduce((key, measure) => key.replace(measure, ""), detail.split("; use ")[0]!);
+// Whether ouro-check.json knows a finding. An entry is read as knownKey reads it, so one recorded with the measures in
+// it, as keys were written before, still matches the finding at any width.
+export const isKnown = (config: Pick<Gate, "known">, rule: string, detail: string) => (config.known?.[rule] ?? []).some((entry) => knownKey(entry) === knownKey(detail));
 const isGated = (config: Gate, page: string, rule: string, detail = "") =>
   UNWAIVABLE.includes(rule) ||
-  (!(config.known?.[rule] ?? []).includes(knownKey(detail)) &&
+  (!isKnown(config, rule, detail) &&
     !Object.entries(config.waive ?? {}).some(([glob, rules]) => Boolean(rules[rule] ?? rules["*"]) && globToRegExp(glob.startsWith("/") ? glob : `/${glob}`).test(page)));
 
 // What the config lets pass, for the report to list: every waiver with its reason, and the findings it knows of, by rule.
