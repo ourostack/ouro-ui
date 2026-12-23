@@ -122,15 +122,15 @@ export function TableFrame(props: TableFrameProps): JSX.Element {
   const { caption, hideCaption, striped, dense, stickyHeader, sortedLabel = sortedLabelDefault, children, className, tableRef, ...rest } = props;
   return (
     <TableContext.Provider value={{ dense: Boolean(dense), striped: Boolean(striped), stickyHeader: Boolean(stickyHeader), sortedLabel }}>
-      <div {...rest} data-ouro="table" className={cn("flex min-w-0 flex-col gap-3", className)}>
+      <div data-slot="table-container" {...rest} data-ouro="table" className={cn("flex min-w-0 flex-col gap-3", className)}>
         {!hideCaption && (
-          <div aria-hidden data-table-caption="" className="text-sm font-medium text-muted-foreground">
+          <div aria-hidden data-slot="table-caption-heading" data-table-caption="" className="text-sm font-medium text-muted-foreground">
             {caption}
           </div>
         )}
         <ScrollArea orientation="both" label={caption} className="min-h-0 flex-1 overflow-visible">
-          <table ref={tableRef} className="relative w-full border-separate border-spacing-0 text-base text-foreground pointer-fine:text-sm">
-            <caption className="sr-only">{caption}</caption>
+          <table ref={tableRef} data-slot="table" className="relative w-full border-separate border-spacing-0 text-base text-foreground pointer-fine:text-sm">
+            <caption data-slot="table-caption" className="sr-only">{caption}</caption>
             {children}
           </table>
         </ScrollArea>
@@ -360,6 +360,7 @@ export function TableRow(props: TableRowProps): JSX.Element {
   return (
     <RowContext.Provider value={{ section: kind, href: linked ? href : undefined, external: Boolean(external), externalLabel, claim: {} }}>
       <tr
+        data-slot="table-row"
         {...rest}
         ref={merged}
         // A click anywhere on a linked row opens its link, though a sticky cell keeps the link's layer to itself.
@@ -467,10 +468,11 @@ export function TableHead(props: TableHeadProps): JSX.Element {
       : /* istanbul ignore next @preserve -- production only */ undefined,
   );
   const direction = directionOf(sorted);
-  const label = hideHeader ? <span className="sr-only">{children}</span> : children;
+  const label = hideHeader ? <span data-slot="table-head-hidden-label" className="sr-only">{children}</span> : children;
   const icon = (onSort || direction) && (
     <svg
       aria-hidden="true"
+      data-slot="table-sort-icon"
       data-sort-icon={direction ?? "none"}
       viewBox="0 0 16 16"
       fill="none"
@@ -485,6 +487,7 @@ export function TableHead(props: TableHeadProps): JSX.Element {
   );
   return (
     <th
+      data-slot="table-head"
       scope="col"
       aria-sort={direction}
       {...rest}
@@ -504,6 +507,7 @@ export function TableHead(props: TableHeadProps): JSX.Element {
       {onSort ? (
         <button
           type="button"
+          data-slot="table-sort"
           data-ouro-control="table"
           data-ouro-part="sort"
           // An end-aligned column keeps its name over its numbers, with the arrow before it.
@@ -514,13 +518,13 @@ export function TableHead(props: TableHeadProps): JSX.Element {
             onSort(next);
           }}
         >
-          <span className="min-w-0">{label}</span>
+          <span data-slot="table-sort-label" className="min-w-0">{label}</span>
           {icon}
         </button>
       ) : (
         <>
           {label}
-          {icon && <span className="ms-1.5 inline-flex align-middle">{icon}</span>}
+          {icon && <span data-slot="table-sort-indicator" className="ms-1.5 inline-flex align-middle">{icon}</span>}
         </>
       )}
     </th>
@@ -590,7 +594,7 @@ export function TableCell(props: TableCellProps): JSX.Element {
         >
           {children}
           {row.external && (
-            <span data-external-label="" className="sr-only">
+            <span data-slot="table-external-label" data-external-label="" className="sr-only">
               {" "}
               {row.externalLabel}
             </span>

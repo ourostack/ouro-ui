@@ -140,8 +140,9 @@ export function ThreadLayout(props: ThreadLayoutProps): JSX.Element {
   // The conversation's display is set only by the container query, and its layout by the element
   // inside it, so no element has a display utility and a display variant at once.
   return (
-    <div data-ouro="thread-layout" className={cn("@container flex h-full min-h-0 w-full", className)}>
+    <div data-slot="thread-layout" data-ouro="thread-layout" className={cn("@container flex h-full min-h-0 w-full", className)}>
       <div
+        data-slot="thread-layout-conversation"
         ref={pane}
         role="region"
         aria-label={conversationLabel}
@@ -154,10 +155,10 @@ export function ThreadLayout(props: ThreadLayoutProps): JSX.Element {
         )}
         onFocus={remember}
       >
-        <div className={cn("flex h-full min-h-0 min-w-0 flex-col", open && "@lg:pe-5")}>{conversation}</div>
+        <div data-slot="thread-layout-conversation-body" className={cn("flex h-full min-h-0 min-w-0 flex-col", open && "@lg:pe-5")}>{conversation}</div>
       </div>
       {open && (
-        <div ref={threadBox} className="flex h-full min-h-0 w-full min-w-0 flex-col @lg:max-w-ouro-80">
+        <div data-slot="thread-layout-thread" ref={threadBox} className="flex h-full min-h-0 w-full min-w-0 flex-col @lg:max-w-ouro-80">
           {thread}
         </div>
       )}

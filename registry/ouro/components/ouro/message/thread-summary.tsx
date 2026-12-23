@@ -175,6 +175,7 @@ export function ThreadSummary(props: ThreadSummaryProps): JSX.Element {
   const faces = replied && repliers !== undefined && repliers.length > 0;
   return (
     <div
+      data-slot="thread-summary"
       {...rest}
       data-ouro="thread-summary"
       // Stryker disable next-line StringLiteral: styles and tests read only whether the attribute is there, never its value.
@@ -213,7 +214,7 @@ export function ThreadSummary(props: ThreadSummaryProps): JSX.Element {
         {shown}
       </Button>
       {replied && lastReply !== undefined && (
-        <time dateTime={lastReplyDateTime} className="text-xs text-muted-foreground [[data-ouro=message-list]_&]:text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))] tabular-nums">
+        <time data-slot="thread-summary-time" dateTime={lastReplyDateTime} className="text-xs text-muted-foreground [[data-ouro=message-list]_&]:text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))] tabular-nums">
           {lastReplyLabel(lastReply)}
         </time>
       )}

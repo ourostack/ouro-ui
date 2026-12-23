@@ -250,19 +250,19 @@ export function Attachment(props: AttachmentProps): JSX.Element {
       ) : icon === undefined || icon === null || icon === false ? (
         <FileIcon kind={kind} />
       ) : (
-        <span aria-hidden="true" data-ouro-attachment-icon={kind} className="flex size-ouro-5 shrink-0 items-center justify-center text-muted-foreground [&_svg]:size-ouro-5">
+        <span data-slot="attachment-icon" aria-hidden="true" data-ouro-attachment-icon={kind} className="flex size-ouro-5 shrink-0 items-center justify-center text-muted-foreground [&_svg]:size-ouro-5">
           {icon}
         </span>
       )}
       {/* With preview, the picture is the visual; the name and size still read to screen readers. */}
       <span data-slot="attachment-body" className={cn("flex min-w-0 flex-1 flex-col", hasPreview && "sr-only")}>
-        <span data-ouro-attachment-name="" title={name} className="truncate font-medium">
+        <span data-slot="attachment-name" data-ouro-attachment-name="" title={name} className="truncate font-medium">
           {name}
         </span>
         {/* A space, so the link's name reads "menu.pdf 2 kB" or "budget.xlsx Spreadsheet". */}
-        <span className="sr-only"> </span>
+        <span data-slot="attachment-space" className="sr-only"> </span>
         {validSize(size) ? (
-          <span data-ouro-attachment-size="" className="truncate text-xs text-muted-foreground tabular-nums">
+          <span data-slot="attachment-size" data-ouro-attachment-size="" className="truncate text-xs text-muted-foreground tabular-nums">
             {formatSize(size)}
           </span>
         ) : (
@@ -279,6 +279,7 @@ export function Attachment(props: AttachmentProps): JSX.Element {
   const merged = useMergedRef(ref, useFocusHandoff<HTMLDivElement>());
   return (
     <div
+      data-slot="attachment"
       {...rest}
       ref={merged}
       data-ouro="attachment"
@@ -290,6 +291,7 @@ export function Attachment(props: AttachmentProps): JSX.Element {
     >
       {href !== undefined ? (
         <a
+          data-slot="attachment-link"
           href={href}
           download={download || undefined}
           data-ouro-control="attachment"
@@ -308,14 +310,22 @@ export function Attachment(props: AttachmentProps): JSX.Element {
           {body}
         </a>
       ) : onOpen ? (
-        <button type="button" data-ouro-control="attachment" data-ouro-part="open" onClick={onOpen} className={cn(inner, openableClass, "m-0 cursor-pointer border-0 bg-transparent text-start font-[inherit]", focusRing)}>
+        <button
+          data-slot="attachment-open"
+          type="button"
+          data-ouro-control="attachment"
+          data-ouro-part="open"
+          onClick={onOpen}
+          className={cn(inner, openableClass, "m-0 cursor-pointer border-0 bg-transparent text-start font-[inherit]", focusRing)}
+        >
           {body}
         </button>
       ) : (
-        <span className={inner}>{body}</span>
+        <span data-slot="attachment-static" className={inner}>{body}</span>
       )}
       {onRemove && (
         <button
+          data-slot="attachment-remove"
           type="button"
           aria-label={removeLabel(name)}
           data-ouro-control="attachment"
@@ -331,7 +341,7 @@ export function Attachment(props: AttachmentProps): JSX.Element {
               : "relative rounded-ouro-md bg-transparent pointer-fine:me-(--ouro-gap-min) pointer-fine:size-ouro-7 pointer-fine:hover:bg-accent pointer-fine:hover:text-accent-foreground",
           )}
         >
-          <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" className="size-ouro-4">
+          <svg data-slot="attachment-remove-icon" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" className="size-ouro-4">
             <path d="M4 4l8 8M12 4l-8 8" />
           </svg>
         </button>
@@ -376,6 +386,7 @@ const kindToneClass: Readonly<Record<AttachmentKind, string>> = {
 function FileIcon({ kind }: { kind: AttachmentKind }): JSX.Element {
   return (
     <svg
+      data-slot="attachment-file-icon"
       aria-hidden="true"
       data-ouro-attachment-icon={kind}
       viewBox="0 0 20 20"
