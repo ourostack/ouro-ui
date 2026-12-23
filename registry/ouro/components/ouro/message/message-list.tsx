@@ -1687,10 +1687,10 @@ export function MessageList(props: MessageListProps): JSX.Element {
     if (initialAnchor !== undefined) return undefined;
     const spec = { query: find.query, fold: find.fold, locale: find.locale };
     const target = locateMatch(findInMessages(all.map((child, index) => ({ key: keys[index]!, text: messageText(child) })), spec), find.current ?? 0);
-    const index = target == null ? -1 : keys.indexOf(target.key);
-    if (target == null || index < 0) return undefined;
-    const id = (all[index] as { props?: { id?: unknown } }).props?.id;
-    return { index, key: target.key, id: typeof id === "string" && id !== "" ? id : undefined };
+    if (!target) return undefined;
+    const index = keys.indexOf(target.key);
+    const id = (all[index] as { props?: { id?: string } }).props?.id;
+    return { index, key: target.key, id: id || undefined };
   });
   const findOpening = useRef(opening);
   useLayoutEffect(() => {
