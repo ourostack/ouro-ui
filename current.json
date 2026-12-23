@@ -1,11 +1,11 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-23T21:05:53.392Z",
+  "generatedAt": "2026-12-23T21:15:58.840Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
-      "tag": "v1.3.1349",
-      "url": "https://github.com/ourostack/ouro-ui/releases/tag/v1.3.1349"
+      "tag": "v1.3.1350",
+      "url": "https://github.com/ourostack/ouro-ui/releases/tag/v1.3.1350"
     },
     "core": {
       "name": "Ouro UI core",
@@ -14,8 +14,8 @@
     },
     "apple": {
       "name": "Ouro UI for Apple",
-      "tag": "v1.15.0",
-      "url": "https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.15.0"
+      "tag": "v1.16.0",
+      "url": "https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.16.0"
     },
     "windows": {
       "name": "Ouro UI for Windows",
@@ -39,7 +39,7 @@
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
           "current": "v1.3.1348",
-          "latest": "v1.3.1349",
+          "latest": "v1.3.1350",
           "behind": true
         }
       ],
@@ -50,17 +50,20 @@
     },
     {
       "repo": "arimendelow/mendelow.me",
-      "state": "current",
+      "state": "pr",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
           "current": "v1.3.1349",
-          "latest": "v1.3.1349",
-          "behind": false
+          "latest": "v1.3.1350",
+          "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 734,
+        "url": "https://github.com/arimendelow/mendelow.me/pull/734"
+      }
     },
     {
       "repo": "ourostack/anyhoo",
@@ -70,22 +73,22 @@
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
           "current": "v1.3.1348",
-          "latest": "v1.3.1349",
+          "latest": "v1.3.1350",
           "behind": true
         },
         {
           "file": "Packages/GatefoldCloud/Package.resolved",
           "follows": "apple",
           "current": "1.15.0",
-          "latest": "v1.15.0",
-          "behind": false
+          "latest": "v1.16.0",
+          "behind": true
         },
         {
           "file": "project.yml",
           "follows": "apple",
           "current": "1.15.0",
-          "latest": "v1.15.0",
-          "behind": false
+          "latest": "v1.16.0",
+          "behind": true
         },
         {
           "file": "tools/ouro-actions/dist-manifest.json",
@@ -102,7 +105,7 @@
     },
     {
       "repo": "ourostack/apple-distribution-kit",
-      "state": "current",
+      "state": "pr",
       "pins": [
         {
           "file": "tools/ouro-actions/dist-manifest.json",
@@ -116,11 +119,14 @@
           "follows": "web",
           "current": "commit aa42124",
           "label": "the 23 Dec build",
-          "latest": "v1.3.1349",
-          "behind": false
+          "latest": "v1.3.1350",
+          "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 977,
+        "url": "https://github.com/ourostack/apple-distribution-kit/pull/977"
+      }
     },
     {
       "repo": "ourostack/desk",
@@ -136,50 +142,53 @@
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit 0a907c7",
+          "current": "commit aa42124",
           "label": "the 23 Dec build",
-          "latest": "v1.3.1349",
+          "latest": "v1.3.1350",
           "behind": true
         },
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit 0a907c7",
+          "current": "commit aa42124",
           "label": "the 23 Dec build",
-          "latest": "v1.3.1349",
+          "latest": "v1.3.1350",
           "behind": true
         }
       ],
       "pr": {
-        "number": 3162,
-        "url": "https://github.com/ourostack/desk/pull/3162"
+        "number": 3163,
+        "url": "https://github.com/ourostack/desk/pull/3163"
       }
     },
     {
       "repo": "ourostack/factory",
-      "state": "current",
+      "state": "pr",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
           "current": "v1.3.1349",
-          "latest": "v1.3.1349",
-          "behind": false
+          "latest": "v1.3.1350",
+          "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 2102,
+        "url": "https://github.com/ourostack/factory/pull/2102"
+      }
     },
     {
       "repo": "ourostack/flow-review",
-      "state": "current",
+      "state": "pr",
       "pins": [
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
           "current": "commit aa42124",
           "label": "the 23 Dec build",
-          "latest": "v1.3.1349",
-          "behind": false
+          "latest": "v1.3.1350",
+          "behind": true
         },
         {
           "file": "upstream-sources.lock.json",
@@ -190,11 +199,14 @@
           "behind": false
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 1045,
+        "url": "https://github.com/ourostack/flow-review/pull/1045"
+      }
     },
     {
       "repo": "ourostack/friends",
-      "state": "current",
+      "state": "pr",
       "pins": [
         {
           "file": "tools/ouro-actions/dist-manifest.json",
@@ -208,15 +220,18 @@
           "follows": "web",
           "current": "commit aa42124",
           "label": "the 23 Dec build",
-          "latest": "v1.3.1349",
-          "behind": false
+          "latest": "v1.3.1350",
+          "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 997,
+        "url": "https://github.com/ourostack/friends/pull/997"
+      }
     },
     {
       "repo": "ourostack/hackamore",
-      "state": "current",
+      "state": "pr",
       "pins": [
         {
           "file": "tools/ouro-actions/dist-manifest.json",
@@ -230,15 +245,18 @@
           "follows": "web",
           "current": "commit aa42124",
           "label": "the 23 Dec build",
-          "latest": "v1.3.1349",
-          "behind": false
+          "latest": "v1.3.1350",
+          "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 1099,
+        "url": "https://github.com/ourostack/hackamore/pull/1099"
+      }
     },
     {
       "repo": "ourostack/housesitter",
-      "state": "current",
+      "state": "pr",
       "pins": [
         {
           "file": "tools/ouro-actions/dist-manifest.json",
@@ -252,11 +270,14 @@
           "follows": "web",
           "current": "commit aa42124",
           "label": "the 23 Dec build",
-          "latest": "v1.3.1349",
-          "behind": false
+          "latest": "v1.3.1350",
+          "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 1465,
+        "url": "https://github.com/ourostack/housesitter/pull/1465"
+      }
     },
     {
       "repo": "ourostack/ouro-current-fixture-android",
@@ -302,21 +323,21 @@
     },
     {
       "repo": "ourostack/ouro-md",
-      "state": "current",
+      "state": "pr",
       "pins": [
         {
           "file": "Package.resolved",
           "follows": "apple",
           "current": "1.15.0",
-          "latest": "v1.15.0",
-          "behind": false
+          "latest": "v1.16.0",
+          "behind": true
         },
         {
           "file": "Package.swift",
           "follows": "apple",
           "current": "1.15.0",
-          "latest": "v1.15.0",
-          "behind": false
+          "latest": "v1.16.0",
+          "behind": true
         },
         {
           "file": "tools/ouro-actions/dist-manifest.json",
@@ -326,11 +347,14 @@
           "behind": false
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 278,
+        "url": "https://github.com/ourostack/ouro-md/pull/278"
+      }
     },
     {
       "repo": "ourostack/ouro-work-substrate",
-      "state": "current",
+      "state": "pr",
       "pins": [
         {
           "file": "tools/ouro-actions/dist-manifest.json",
@@ -344,8 +368,8 @@
           "follows": "web",
           "current": "commit aa42124",
           "label": "the 23 Dec build",
-          "latest": "v1.3.1349",
-          "behind": false
+          "latest": "v1.3.1350",
+          "behind": true
         },
         {
           "file": "upstream-sources.lock.json",
@@ -356,7 +380,10 @@
           "behind": false
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 1107,
+        "url": "https://github.com/ourostack/ouro-work-substrate/pull/1107"
+      }
     },
     {
       "repo": "ourostack/ouroboros",
@@ -388,7 +415,7 @@
           "follows": "web",
           "current": "commit 0a907c7",
           "label": "the 23 Dec build",
-          "latest": "v1.3.1349",
+          "latest": "v1.3.1350",
           "behind": true
         }
       ],
@@ -399,17 +426,20 @@
     },
     {
       "repo": "ourostack/ouroboros-website",
-      "state": "current",
+      "state": "pr",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
           "current": "v1.3.1349",
-          "latest": "v1.3.1349",
-          "behind": false
+          "latest": "v1.3.1350",
+          "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 976,
+        "url": "https://github.com/ourostack/ouroboros-website/pull/976"
+      }
     },
     {
       "repo": "ourostack/ourostack.github.io",
@@ -419,7 +449,7 @@
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
           "current": "v1.3.1347",
-          "latest": "v1.3.1349",
+          "latest": "v1.3.1350",
           "behind": true
         }
       ],
@@ -436,15 +466,15 @@
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
           "current": "v1.3.1347",
-          "latest": "v1.3.1349",
+          "latest": "v1.3.1350",
           "behind": true
         },
         {
           "file": "project.yml",
           "follows": "apple",
           "current": "1.15.0",
-          "latest": "v1.15.0",
-          "behind": false
+          "latest": "v1.16.0",
+          "behind": true
         }
       ],
       "pr": {
@@ -454,7 +484,7 @@
     },
     {
       "repo": "ourostack/shepherd",
-      "state": "current",
+      "state": "pr",
       "pins": [
         {
           "file": "tools/ouro-actions/dist-manifest.json",
@@ -468,11 +498,14 @@
           "follows": "web",
           "current": "commit aa42124",
           "label": "the 23 Dec build",
-          "latest": "v1.3.1349",
-          "behind": false
+          "latest": "v1.3.1350",
+          "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 1233,
+        "url": "https://github.com/ourostack/shepherd/pull/1233"
+      }
     },
     {
       "repo": "ourostack/theonlywaytocook",
@@ -482,7 +515,7 @@
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
           "current": "v1.3.1347",
-          "latest": "v1.3.1349",
+          "latest": "v1.3.1350",
           "behind": true
         }
       ],
@@ -499,7 +532,7 @@
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
           "current": "v1.3.1347",
-          "latest": "v1.3.1349",
+          "latest": "v1.3.1350",
           "behind": true
         },
         {
