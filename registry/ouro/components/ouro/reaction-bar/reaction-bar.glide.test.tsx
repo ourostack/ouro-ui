@@ -45,12 +45,17 @@ async function press(reduced: boolean) {
   const boxes = () => [...host!.querySelectorAll<HTMLElement>('[data-ouro="reaction-bar"] > button')].map((button) => button.getBoundingClientRect());
   const frames: DOMRect[][] = [boxes()];
   const quick = host.querySelector<HTMLElement>('[data-ouro-part="quick"]')!;
+  // The glides are held from their start and set to each 60 Hz frame's time, so a slow frame on the machine cannot stretch a step.
+  const animate = Element.prototype.animate;
+  const spy = vi.spyOn(Element.prototype, "animate").mockImplementation(function (this: Element, ...args) {
+    const animation = animate.apply(this, args);
+    animation.pause();
+    return animation;
+  });
   await act(async () => quick.click());
-  frames.push(boxes());
-  // The glides are held and set to each 60 Hz frame's time, so a slow frame on the machine cannot stretch a step.
+  spy.mockRestore();
   const held = [...host.querySelectorAll<HTMLElement>("[data-glide]")].flatMap(glides);
-  for (const glide of held) glide.pause();
-  for (let frame = 1; frame <= 30; frame++) {
+  for (let frame = 0; frame <= 30; frame++) {
     for (const glide of held) glide.currentTime = (frame * 1000) / 60;
     frames.push(boxes());
   }

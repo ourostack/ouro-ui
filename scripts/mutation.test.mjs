@@ -693,8 +693,8 @@ test("splitRange cuts a long range into parts of about the given mutants, only w
   // Nothing is cut before a part holds that many mutants.
   assert.deepEqual(splitRange(text, "f.tsx", [1, 10], 100), [[1, 10]]);
   assert.deepEqual(splitRange(text, "f.tsx", [1, 10], 5), [[1, 9], [10, 10]]);
-  // A node that runs past the range's own end is not mutated, so it does not hold a cut back.
-  assert.deepEqual(splitRange(text, "f.tsx", [1, 6], 1), [[1, 3], [4, 6]]);
+  // A node that runs past the range's own end is not mutated, so it does not hold a cut back; its bare condition on line 5 is.
+  assert.deepEqual(splitRange(text, "f.tsx", [1, 6], 1), [[1, 3], [4, 5], [6, 6]]);
   // Stryker deletes a whole call, and a call over several lines holds no mutable node of its own.
   const call = ["function f(a) {", "  warn(", '    "first",', '    "second",', "  );", '  return a && "x";', "}"].join("\n");
   assert.deepEqual(splitRange(call, "f.tsx", [2, 6], 1), [[2, 5], [6, 6]]);
@@ -716,11 +716,8 @@ test("shardUnits drops static-import-only ranges but keeps runtime code on the s
   });
   assert.deepEqual(
     Object.values(units).map(({ range }) => range.join("-")).sort(),
-    // Line 5's two sibling statements (the "./other" import and the enabled declaration) and line 6's
-    // arrow function and the dynamic import nested inside it (import("./next")) are each their own
-    // node unit (chunkNodes's flat preorder chunking, one node at a time) once a line holds more than
-    // one mutant, each unit's own Stryker scope being that node's exact location (unitMutateRanges).
-    ["5-5", "5-5", "6-6", "6-6"],
+    // Only the enabled declaration on line 5 and the arrow function on line 6: Stryker mutates no import's path.
+    ["5-5", "6-6"],
   );
 });
 
@@ -739,11 +736,42 @@ test("shardUnits skips comment-only changes without mistaking multiline strings 
     "  return false;",
     "}",
   ].join("\n");
-  const units = shardUnits({ [file]: [[1, 1], [2, 3], [4, 4], [6, 6], [9, 9], [10, 10]] }, {
+  const units = shardUnits({ [file]: [[1, 1], [2, 3], [4, 4], [5, 7], [9, 9], [10, 10]] }, {
     read: () => text,
     testsFor: () => ({ own: ["cn.test.ts"], wider: ["button.test.tsx"] }),
   });
-  assert.deepEqual(Object.keys(units), [`${file}:4-4`, `${file}:6-6`, `${file}:10-10`]);
+  assert.deepEqual(Object.keys(units), [`${file}:4-4`, `${file}:5-7`, `${file}:10-10`]);
+});
+
+test("shardUnits gives a range Stryker mutates nothing in no shard, as a JSX attribute's string, and still counts the string beside it", () => {
+  const file = "registry/ouro/lib/ouro/touch-target.tsx";
+  const text = ["export const Target = () => (", "  <span", '    data-slot="touch-target"', '    title={"Save"}', "  />", ");"].join("\n");
+  const units = shardUnits({ [file]: [[3, 3], [4, 4]] }, { read: () => text, testsFor: () => ({ own: ["touch-target.test.tsx"], wider: [] }) });
+  assert.deepEqual(Object.entries(units).map(([id, { mutants }]) => [id, mutants]), [[`${file}:4-4`, 1]]);
+  assert.equal(estimateMutants(text, file, [[1, 6]]), 2);
+});
+
+test("every line range the real Stryker instrumenter mutates in the runtime source keeps a shard", async () => {
+  const { Instrumenter } = await import("@stryker-mutator/instrumenter");
+  const instrumenter = new Instrumenter({ debug() {}, info() {}, isDebugEnabled: () => false, trace() {}, warn() {}, error() {} });
+  const root = join(import.meta.dirname, "..");
+  const files = spawnSync("git", ["ls-files", "registry/ouro/components/ouro", "registry/ouro/lib/ouro"], { cwd: root, encoding: "utf8" }).stdout.split("\n").filter(runtimeSource);
+  const lost = [];
+  let seen = 0;
+  for (const path of files) {
+    const content = readFileSync(join(root, path), "utf8");
+    // Every node shardUnits counts; it keeps a range that holds one whole.
+    const nodes = nodeUnits(content, path, [1, content.split("\n").length]).flatMap((unit) => unit.nodes);
+    const { mutants } = await instrumenter.instrument([{ name: path, mutate: true, content }], { plugins: ["typescript", "jsx"], excludedMutations: [], ignorers: [{ shouldIgnore: ignoreReason }] });
+    for (const { location, status, mutatorName } of mutants) {
+      if (status === "Ignored") continue;
+      seen += 1;
+      const [first, last] = [location.start.line + 1, location.end.line + 1];
+      if (!nodes.some(({ start, end }) => start.line >= first && end.line <= last)) lost.push(`${path}:${first}-${last} ${mutatorName}`);
+    }
+  }
+  assert.ok(seen > 1000, `the instrumenter made ${seen} mutants`);
+  assert.deepEqual(lost, []);
 });
 
 test("shardUnits makes each changed range of runtime source a unit of its own, with its file's tests, so one large file's mutants can spread across shards", () => {

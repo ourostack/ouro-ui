@@ -67,10 +67,6 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-core/blob/c570a2eb2675a2a8926a9af0a84baa5836ee73cd/parity.json": {
-    "status": 200,
-    "checked": "2026-12-18"
-  },
   "https://developer.android.com/ai/appfunctions": {
     "status": 200,
     "checked": "2026-12-14"
@@ -735,6 +731,10 @@
     "status": 200,
     "checked": "2026-12-14"
   },
+  "https://github.com/ourostack/ouro-ui-core/blob/a20283e1b25a7bf67679ef417efaff5a1b864141/parity.json": {
+    "status": 200,
+    "checked": "2026-12-23"
+  },
   "https://github.com/ourostack/ouro-ui-windows/blob/2138b3d29b89e335857da610ae05eab99511faa1/docs/person-check.md": {
     "status": 200,
     "checked": "2026-12-14"
@@ -974,10 +974,6 @@
   "https://github.com/ourostack/ouro-ui/issues/1778": {
     "status": 200,
     "checked": "2026-12-14"
-  },
-  "https://github.com/ourostack/ouro-ui-core/releases/tag/v1.15.4": {
-    "status": 200,
-    "checked": "2026-12-18"
   },
   "https://github.com/ourostack/ouro-ui/issues/2085": {
     "status": 200,
@@ -1382,6 +1378,10 @@
   "https://www.unicode.org/reports/tr51/#Diversity": {
     "status": 200,
     "checked": "2026-12-14"
+  },
+  "https://github.com/ourostack/ouro-ui-core/releases/tag/v1.16.0": {
+    "status": 200,
+    "checked": "2026-12-23"
   },
   "https://www.w3.org/TR/CSP3/#directive-script-src": {
     "status": 200,
