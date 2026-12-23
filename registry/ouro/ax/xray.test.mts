@@ -620,6 +620,7 @@ test("in-turn tools: function definitions, a declared effect, a when line, a con
   assert.deepEqual(by("tools.effect-declared"), [["read_note", "pass"], ["send_note", "pass"], ["poke", "fail"], ["wave", "pass"]]);
   assert.deepEqual(by("tools.when-line"), [["read_note", "pass"], ["send_note", "pass"], ["poke", "pass"], ["wave", "pass"]]);
   assert.deepEqual(by("tools.consequential-confirms"), [["send_note", "pass"], ["wave", "fail"]]);
+  assert.deepEqual(by("tools.approval-source"), [["send_note", "pass"], ["poke", "fail"], ["wave", "fail"]]);
   assert.deepEqual(by("tools.bad-call-teaches"), [["read_note", "pass"], ["send_note", "pass"], ["poke", "fail"], ["wave", "fail"]]);
   assert.deepEqual(by("tools.typed-outcome"), [["read_note", "pass"], ["send_note", "pass"], ["poke", "pass"], ["wave", "fail"], ["ax_xray_no_such_tool", "pass"]]);
   assert.deepEqual(by("tools.unknown-tool"), [["ax_xray_no_such_tool", "pass"]]);
@@ -764,6 +765,14 @@ test("the calling components' twins conform: each twin is listed with its effect
   assert.equal(noUi.results.some((r) => r.claim.startsWith("ui.")), false);
 });
 
+test("a call tool whose gates link no source fails cli.gate-source for each, and the sourced one passes", async () => {
+  const report = await call("call-nosource", "nosource", { inventory: callInventory("call-nosource", []) });
+  const missing = "help --json links no source for who asked for this gate: add one, or remove the gate";
+  assert.deepEqual(failingNotes(report, "cli.gate-source"), ["switch Recording", "person-only unmute", "person-only camera", "person-only share", "person-only captions on", "person-only join", "person-only unfollow-all", "unfollow (scope: self)"].map((g) => `${g}: ${missing}`));
+  const good = await call("call-sourced", "", { inventory: callInventory("call-sourced", []) });
+  assert.deepEqual(verdicts(good, "cli.gate-source"), Array(8).fill("pass"));
+});
+
 test("a call tool that breaks the component claims fails each, with what it saw", async () => {
   const ui = [
     ...callUi,
@@ -870,7 +879,7 @@ test("a listening read's follow, fields and cursor: ignored, missing, no lines, 
   assert.deepEqual(failingNotes(strange, "ui.listening-needs-yes").map((n) => n.replace(/^.*?\): /, "")), [
     "outcome in state done, not needs-human",
     "the outcome also carries lines",
-    'needs-human without a resume command help lists (call sit-in m1 --why "<who asked you, and what they said>")',
+    'needs-human without a resume command help lists (call sit-in m1 --why "<reason and requester, if any>")',
     "the outcome also carries human.lines",
     "the outcome also carries target.name",
     "the outcome also carries next[].at, next[].speaker, next[].text, next[]",

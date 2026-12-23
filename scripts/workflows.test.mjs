@@ -6154,3 +6154,18 @@ test("CI artifact uploads retry transient transfer errors through ./.github/acti
   assert.equal((check.match(/uses: actions\/upload-artifact@[0-9a-f]{40} # v\d+\.\d+\.\d+/g)?.length ?? 0), 4);
   assert.equal((check.match(/^ {8}overwrite: true$/gm)?.length ?? 0), 2);
 });
+
+// A plain YAML value ends its key at ": ", so a one-line `run:` with a colon and a space in it (a header such as
+// "Accept: …") is no workflow at all: GitHub fails a run of it on every push, and nothing else reads the file as YAML.
+const brokenRunLines = (text) =>
+  text.split("\n").flatMap((line, index) => {
+    const value = /^\s*(?:- )?run: (.*)$/.exec(line)?.[1] ?? "";
+    return /^[|>"']/.test(value) || !/: | #/.test(value) ? [] : [index + 1];
+  });
+
+test("no workflow or action has a one-line run whose colon or hash YAML reads as its own, which GitHub refuses to run", () => {
+  assert.deepEqual(brokenRunLines('      - run: gh api x -H "Accept: application/json" > out\n        run: echo ok\n        run: |\n          echo "a: b"\n      - run: echo a #b\n        run: "echo a: b"'), [1, 5]);
+  const broken = [...rawWorkflows, ...actions].flatMap(({ file, text }) => brokenRunLines(text).map((line) => `${file}:${line}`));
+  assert.deepEqual(broken, [], "Write the command under `run: |` on its own line.");
+});
+

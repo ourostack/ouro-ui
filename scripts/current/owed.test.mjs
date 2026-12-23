@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
 import { generateKeyPairSync } from "node:crypto";
-import { readFileSync, rmSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { scratchDir } from "../scratch.mjs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { URL } from "node:url";
 import { tarball } from "./fake-github.mjs";
 import { MAX_NEW, TITLE, issueBody, keepIssue, lineOf, main, owedOf, publicView, summaryOf, sweep, usesOuroUi } from "./owed.mjs";
 
@@ -295,3 +296,29 @@ test("owed: an issue that cannot be written is recorded for its repository, and 
   const { report } = await run(github);
   assert.deepEqual(report.repos.map((repo) => [repo.repo, repo.issue.state]), [["o/app", "failed"], ["o/other", "opened"]]);
 });
+
+test("owed: an issue is kept only in the repositories the list names, the others that use Ouro UI are reported in the summary, and a skipped one is not read", async () => {
+  const github = fakeGitHub({ "o/app": { files: bare }, "o/tool": { files: bare }, "o/fixture": { files: bare } });
+  const { report } = await run(github, { issuesIn: ["o/app"], skip: ["o/fixture"] });
+  assert.deepEqual(github.writes.map(([method, path]) => `${method} ${path}`), ["POST repos/o/app/issues"]);
+  assert.deepEqual(report.repos.map((repo) => [repo.repo, repo.issue.state]), [["o/app", "opened"], ["o/tool", "report-only"]]);
+  assert.deepEqual(github.asked, ["o/app", "o/tool"]);
+  const summary = summaryOf(publicView(report));
+  assert.match(summary, /\| o\/tool \| 1 \| 1 \| report-only \|/);
+  assert.match(summary, /1 of them are reported here only/);
+});
+
+test("owed: the workflow's list names the app repositories where an issue is kept and the fixtures it skips, and the command reads it", async () => {
+  const list = JSON.parse(readFileSync(new URL("../../.github/owed-issues.json", import.meta.url), "utf8"));
+  assert.deepEqual(list.issues, ["ourostack/poopalz", "ourostack/anyhoo", "spoonjoy/spoonjoy-apple"]);
+  assert.deepEqual(list.skip, ["ourostack/ouro-current-fixture-android", "ourostack/ouro-current-fixture-windows"]);
+  const dir = scratchDir("owed-list-");
+  const config = join(dir, "list.json");
+  writeFileSync(config, JSON.stringify({ issues: ["o/app"], skip: ["o/tool"] }));
+  const github = fakeGitHub({ "o/app": { files: bare }, "o/tool": { files: bare }, "o/site": { files: bare } });
+  const lines = [];
+  assert.equal(await main(["--config", config], { OURO_CURRENT_APP_ID: "1", OURO_CURRENT_PRIVATE_KEY: privateKey }, { makeGitHub: github.make, log: (line) => lines.push(line) }), 0);
+  assert.deepEqual(lines.map((line) => line.replace(/ https.*/, "").split("; ")[1]), ["issue opened", "issue report-only"]);
+  rmSync(dir, { recursive: true, force: true });
+});
+
