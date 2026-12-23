@@ -122,22 +122,34 @@ ref=${3:-$(git -C "$root" rev-parse HEAD)}
 shadcn=(npx --yes shadcn@4.21.1)
 [ -z "${SHADCN_VERSION:-}" ] || shadcn=(npx --yes "shadcn@$SHADCN_VERSION")
 
-# An npm install that shadcn runs inside an add can fail on the registry alone: the packument fetch times out or ends
-# early and npm reports a version it never read (`storybook@undefined`, ERESOLVE, #5665) or the network error itself.
-# This reruns the add once or twice for that failure only, with a warning each time; any other failure stays red.
-# Usage: shadcn_add <shadcn add arguments>...
-shadcn_add() {
-  local log attempt=0 delays=(5 15)
+# An npm install that shadcn runs can fail on the registry alone: the packument fetch times out or ends early and npm
+# reports a version it never read (`storybook@undefined`, ERESOLVE, #5665) or the network error itself, with an exit code
+# that varies (1, or 152 for a dropped connection, #7014). This reruns the command up to twice for that failure only, with
+# a warning each time; any other failure stays red. An init that failed there has already written components.json, and the
+# next would stop to ask about overwriting it, --yes or not, so the rerun starts without the file.
+# Usage: retrying_npm <init or add> <the whole shadcn command>...
+retrying_npm() {
+  local kind=$1 log attempt=0 delays=(5 15)
+  shift
   log=$(mktemp)
-  while ! "${shadcn[@]}" add --yes "$@" 2>&1 | tee "$log"; do
-    grep -q 'Command failed with exit code 1: npm install' "$log" || { rm -f "$log"; return 1; }
-    grep -Eq 'ETIMEDOUT|ECONNRESET|EAI_AGAIN|ENOTFOUND|socket hang up|other side closed|@undefined' "$log" || { rm -f "$log"; return 1; }
-    [ "$attempt" -lt "${#delays[@]}" ] || { rm -f "$log"; return 1; }
-    echo "::warning::npm could not read the registry during shadcn add (attempt $((attempt + 1)) of $((${#delays[@]} + 1)) failed); retrying the same add in ${delays[$attempt]}s"
+  while ! "$@" 2>&1 | tee "$log"; do
+    if ! grep -Eq 'Command failed with exit code [0-9]+: npm install' "$log" ||
+      ! grep -Eq 'ETIMEDOUT|ECONNRESET|EAI_AGAIN|ENOTFOUND|socket hang up|other side closed|@undefined' "$log" ||
+      [ "$attempt" -ge "${#delays[@]}" ]; then rm -f "$log"; return 1; fi
+    echo "::warning::npm could not read the registry during shadcn $kind (attempt $((attempt + 1)) of $((${#delays[@]} + 1)) failed); retrying the same $kind in ${delays[$attempt]}s"
     sleep "${delays[$attempt]}"
+    [ "$kind" != init ] || rm -f components.json
     attempt=$((attempt + 1))
   done
   rm -f "$log"
+}
+# Usage: shadcn_add <shadcn add arguments>...
+shadcn_add() { retrying_npm add "${shadcn[@]}" add --yes "$@"; }
+# Usage: shadcn_init [shadcn package spec, or else the pinned CLI], in an app with no components.json
+shadcn_init() {
+  local cli=("${shadcn[@]}")
+  [ -z "${1:-}" ] || cli=(npx --yes "$1")
+  retrying_npm init "${cli[@]}" init --base base --preset "$preset" --yes --no-monorepo
 }
 # The README's init uses --preset nova. OURO_PRESET runs the same test with another of
 # shadcn's presets (CI runs vega too), so the docs can say which presets are verified.
@@ -192,7 +204,7 @@ if [ "$variant" = next ]; then
   # create-next-app accepts the empty folder made above.
   "${create_next_app[@]}" "$app" --ts --tailwind --app --src-dir --import-alias "@/*" --use-npm --disable-git --yes
   cd "$app"
-  "${shadcn[@]}" init --base base --preset "$preset" --yes --no-monorepo
+  shadcn_init
   node -e 'if (require("./components.json").rsc !== true) throw new Error("shadcn init did not set rsc: true")'
   echo "::endgroup::"
 
@@ -360,7 +372,7 @@ if [ "$variant" = github ]; then
   cp -R "$harness/test/install-fixture/." "$app/"
   cd "$app"
   npm install --no-audit --no-fund
-  npx --yes "$tag_shadcn" init --base base --preset "$preset" --yes --no-monorepo
+  shadcn_init "$tag_shadcn"
   echo "::endgroup::"
   echo "::group::Every component in $tag from GitHub at that tag"
   # shellcheck disable=SC2207 # item names have no spaces
@@ -426,7 +438,7 @@ if [ "$variant" = current ]; then
   cp -R "$harness/test/install-fixture/." "$app/"
   cd "$app"
   npm install --no-audit --no-fund
-  npx --yes "$tag_shadcn" init --base base --preset "$preset" --yes --no-monorepo
+  shadcn_init "$tag_shadcn"
   # shellcheck disable=SC2207 # item names have no spaces
   released=($(node -e 'for (const item of require(process.argv[1]).items) if (item.type === "registry:ui") console.log(item.name)' "$harness/registry.json"))
   [ "${#released[@]}" -gt 0 ] || { echo "$from's registry.json lists no component"; exit 1; }
@@ -526,7 +538,7 @@ echo "::group::Fixture app"
 cp -R "$root/test/install-fixture/." "$app/"
 cd "$app"
 npm install --no-audit --no-fund
-"${shadcn[@]}" init --base base --preset "$preset" --yes --no-monorepo
+shadcn_init
 echo "::endgroup::"
 
 
@@ -677,7 +689,7 @@ if [ "$variant" = upgrade ]; then
   cd "$layout"
   to_app_layout
   npm install --no-audit --no-fund
-  "${shadcn[@]}" init --base base --preset "$preset" --yes --no-monorepo
+  shadcn_init
   node -e 'const c = require("./components.json"); if (!c.tailwind.css.startsWith("app/")) throw new Error(`components.json css is ${c.tailwind.css}`)'
   echo "::endgroup::"
 
