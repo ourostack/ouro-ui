@@ -686,9 +686,10 @@ jobs:
           else
             dispatched_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
             gh workflow run pages.yml --ref "$TAG"
-            # GitHub can list the dispatched run minutes late: wait for a dispatch run for this tag created at or after the dispatch, every 10 seconds, up to 5 minutes.
+            # GitHub can list a run minutes late. Share the listing budget with any replacement.
+            list_limit=${LIST_TRIES:-30}
             run=0
-            for i in $(seq "${LIST_TRIES:-30}"); do
+            for i in $(seq "$list_limit"); do
               run=$(gh run list --workflow pages.yml --event workflow_dispatch --commit "$tag_sha" --created ">=$dispatched_at" --limit 1 --json databaseId --jq '.[0].databaseId // 0')
               [ "$run" != 0 ] && break
               echo "Waiting for the dispatched Pages run to be listed (check $i)."
@@ -696,6 +697,7 @@ jobs:
             done
             [ "$run" != 0 ] || { echo "::error::Pages did not start. Run it by hand: gh workflow run pages.yml --ref $TAG"; exit 1; }
             echo "Pages run $run was dispatched at $dispatched_at."
+            cancelled=
             while true; do
               gh run watch "$run" --interval 30 || true
               # gh run watch ends early when the API errors (a 502 mid-watch), with the run still going: wait for its conclusion.
@@ -708,10 +710,20 @@ jobs:
               case "$conclusion" in
                 success) break ;;
                 cancelled)
-                  # GitHub keeps one pending run per concurrency group, so a newer push Pages run for main (with a fresh SHA)
-                  # or another dispatch for this tag cancels this one while it waits. Follow that replacing run until it finishes.
-                  replacement=$(gh run list --workflow pages.yml --limit 10 --json databaseId,event,headSha --jq "[.[] | select(.databaseId > $run and (.event == \"push\" or .headSha == \"$tag_sha\"))][0].databaseId // 0")
-                  [ "$replacement" != 0 ] || { echo "::error::Pages run $run was cancelled, and no newer Pages run replaced it. Run it by hand: gh workflow run pages.yml --ref $TAG"; exit 1; }
+                  # A push after publication can already be deploying the tag when its dispatch is cancelled.
+                  # Never follow a cancelled run back to itself, even if the list still shows it running.
+                  cancelled="${cancelled:+$cancelled,}$run"
+                  replacement=0
+                  while [ "$i" -lt "$list_limit" ]; do
+                    i=$((i + 1))
+                    replacement=$(gh run list --workflow pages.yml --created ">=$published" --limit 10 --json databaseId,event,headSha,conclusion --jq "
+                      [.[] | select(.event == \"push\" or .headSha == \"$tag_sha\")
+                           | select((.conclusion // \"\") == \"\" or .conclusion == \"success\")
+                           | select(.databaseId as \$id | [$cancelled] | index(\$id) == null)][0].databaseId // 0")
+                    [ "$replacement" != 0 ] && break
+                    if [ "$i" -lt "$list_limit" ]; then sleep "${LIST_SECONDS:-10}"; fi
+                  done
+                  [ "$replacement" != 0 ] || { echo "::error::Pages run $run was cancelled, and no eligible Pages run replaced it. Run it by hand: gh workflow run pages.yml --ref $TAG"; exit 1; }
                   echo "::notice::Pages run $run was replaced by Pages run $replacement, so the namespace check waits for that deploy."
                   run="$replacement"
                   ;;

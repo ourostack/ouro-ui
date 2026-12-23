@@ -1881,16 +1881,21 @@ test("a release checks last that Pages serves the tag's @ouro namespace byte for
   assert.doesNotMatch(deploy, /--exit-status/, "the dispatched run's conclusion decides, not gh run watch's exit status");
 });
 
-/** Runs "Deploy Pages and check the namespace it serves" with stand-ins for gh and node: the dispatched Pages run ends as `conclusion`, and a newer replacing push run exists when `newer`. */
-function runDeployStep(conclusion, newer, emptyReads = 0, listedAfter = 0, pagesRun = "") {
+/** Runs the Pages step with a tag dispatch, an optional replacement and a stand-in for live verification. */
+function runDeployStep(conclusion, replacement, emptyReads = 0, listedAfter = 0, pagesRun = "") {
   mkdirSync(join(root, ".tmp"), { recursive: true });
   const dir = mkdtempSync(join(root, ".tmp", "ci-pages-"));
   const log = join(dir, "calls.log");
   const head = execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
   const tagSha = "1".repeat(40);
-  const runs = newer
-    ? JSON.stringify([{ databaseId: 101, event: "push", headSha: "2".repeat(40) }, { databaseId: 100, event: "workflow_dispatch", headSha: tagSha }])
-    : JSON.stringify([{ databaseId: 100, event: "workflow_dispatch", headSha: tagSha }, { databaseId: 99, event: "push", headSha: head }]);
+  const runs = [
+    { databaseId: 103, event: "workflow_dispatch", headSha: head, conclusion: "success" },
+    { databaseId: 102, event: "push", headSha: head, conclusion: "cancelled" },
+    ...(["newer", "delayed"].includes(replacement) ? [{ databaseId: 101, event: "push", headSha: "2".repeat(40), conclusion: "" }] : []),
+    // The list can lag behind the individual run's cancellation.
+    { databaseId: 100, event: "workflow_dispatch", headSha: tagSha, conclusion: "" },
+    ...(replacement === "earlier" ? [{ databaseId: 99, event: "push", headSha: head, conclusion: "" }] : []),
+  ];
   const doneList = pagesRun === "tag"
     ? JSON.stringify([{ databaseId: 77, event: "workflow_dispatch", headSha: tagSha }])
     : pagesRun === "push-after"
@@ -1907,10 +1912,12 @@ function runDeployStep(conclusion, newer, emptyReads = 0, listedAfter = 0, pages
     "workflow run pages.yml --ref v9.9.9") : > "$DIR/dispatched" ;;
     "release view"*) echo '{"publishedAt":"2026-12-02T19:51:18Z"}' | jq -r "\${@: -1}" ;;
     *"--status success --created >=2026-12-02T19:51:18Z"*) printf '%s' "$DONE_LIST" | jq -r "\${@: -1}" ;;
-    "run view 101 "*) echo '{"conclusion":"success"}' | jq -r "\${@: -1}" ;;
+    "run view 101 "*|"run view 99 "*) echo '{"conclusion":"success"}' | jq -r "\${@: -1}" ;;
     "run view 100 "*) n=$(( $(cat "$DIR/views" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$DIR/views"; if [ "$n" -le "\${EMPTY_READS:-0}" ]; then exit 1; fi; printf '{"conclusion":"%s"}' "$CONCLUSION" | jq -r "\${@: -1}" ;;
     *"--event workflow_dispatch --commit $TAG_SHA"*) case "$*" in *'--created >='*) ;; *) echo "list not filtered by dispatch time" >&2; exit 2 ;; esac; n=$(( $(cat "$DIR/lists" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$DIR/lists"; if [ -f "$DIR/dispatched" ] && [ "$n" -gt "\${LISTED_AFTER:-0}" ]; then echo '[{"databaseId":100}]'; else echo '[]'; fi | jq -r "\${@: -1}" ;;
-    *"--json databaseId,event,headSha"*) printf '%s' "$RUNS" | jq -r "\${@: -1}" ;;
+    *"--json databaseId,event,headSha"*)
+      n=$(( $(cat "$DIR/replacements" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$DIR/replacements"
+      if [ "$REPLACEMENT" = delayed ] && [ "$n" -lt 3 ]; then echo '[]'; else printf '%s' "$RUNS"; fi | jq -r "\${@: -1}" ;;
   esac
 }
 node() { printf 'node %s\\n' "$*" >> "$LOG"; }`;
@@ -1918,7 +1925,7 @@ node() { printf 'node %s\\n' "$*" >> "$LOG"; }`;
     const result = spawnSync("bash", ["-e", "-o", "pipefail", "-c", `${stub}\n${releaseStep("Deploy Pages and check the namespace it serves")}`], {
       cwd: root,
       encoding: "utf8",
-      env: sandboxEnv({ DIR: dir, LOG: log, GITHUB_REPOSITORY: "ourostack/ouro-ui", TAG: "v9.9.9", TAG_SHA: tagSha, CONCLUSION: conclusion, RUNS: runs, DONE_LIST: doneList, EMPTY_READS: String(emptyReads), LISTED_AFTER: String(listedAfter), LIST_TRIES: "6", LIST_SECONDS: "0", POLL_SECONDS: "0" }),
+      env: sandboxEnv({ DIR: dir, LOG: log, GITHUB_REPOSITORY: "ourostack/ouro-ui", TAG: "v9.9.9", TAG_SHA: tagSha, CONCLUSION: conclusion, RUNS: JSON.stringify(runs), REPLACEMENT: replacement || "", DONE_LIST: doneList, EMPTY_READS: String(emptyReads), LISTED_AFTER: String(listedAfter), LIST_TRIES: "6", LIST_SECONDS: "0", POLL_SECONDS: "0" }),
     });
     return { status: result.status, output: result.stdout + result.stderr, calls: existsSync(log) ? readFileSync(log, "utf8") : "" };
   } finally {
@@ -1931,12 +1938,29 @@ test("a release's Pages step lets the namespace check decide when a newer Pages 
   assert.equal(deployed.status, 0, deployed.output);
   assert.match(deployed.calls, /^gh workflow run pages\.yml --ref v9\.9\.9$/m);
   assert.match(deployed.calls, /^node scripts\/public-registry\.mjs verify-live v9\.9\.9 --wait 900$/m);
-  const replaced = runDeployStep("cancelled", true);
+  const replaced = runDeployStep("cancelled", "newer");
   assert.equal(replaced.status, 0, replaced.output);
   assert.match(replaced.output, /::notice::Pages run 100 was replaced by Pages run 101/);
   assert.match(replaced.calls, /^gh run watch 101 --interval 30$/m);
   assert.ok(replaced.calls.indexOf("gh run watch 101 --interval 30") < replaced.calls.indexOf("node scripts/public-registry.mjs verify-live"));
   assert.match(replaced.calls, /^node scripts\/public-registry\.mjs verify-live v9\.9\.9 --wait 900$/m);
+});
+
+test("a cancelled Pages dispatch follows a post-publication push that started earlier or was listed late", () => {
+  for (const [mode, id] of [["earlier", 99], ["delayed", 101]]) {
+    const result = runDeployStep("cancelled", mode);
+    assert.equal(result.status, 0, `${mode}: ${result.output}`);
+    assert.match(result.calls, /gh run list --workflow pages\.yml --created >=2026-12-02T19:51:18Z /);
+    const watch = result.calls.indexOf(`gh run watch ${id} --interval 30`);
+    assert.ok(watch >= 0 && result.calls.indexOf("node scripts/public-registry.mjs verify-live v9.9.9 --wait 900") > watch, result.calls);
+  }
+});
+
+test("a cancelled Pages dispatch shares its listing budget with replacement lookup and rejects a main dispatch", () => {
+  const result = runDeployStep("cancelled", false, 0, 2);
+  assert.equal(result.status, 1, result.output);
+  assert.equal(result.calls.match(/^gh run list .*--json databaseId,event,headSha/gm)?.length, 3, result.calls);
+  assert.doesNotMatch(result.calls, /gh run watch (102|103)|verify-live/);
 });
 
 test("a release's Pages step waits for the conclusion when gh run watch ended early, as when the API answered 502 mid-watch", () => {
@@ -1974,12 +1998,12 @@ test("a release's Pages step does not count a main workflow_dispatch run on the 
   assert.match(result.calls, /^node scripts\/public-registry\.mjs verify-live v9\.9\.9 --wait 900$/m);
 });
 
-test("a release's Pages step fails when the dispatched Pages run failed, or was cancelled with no newer run", () => {
-  for (const [conclusion, newer, message] of [
-    ["failure", false, /::error::Pages run 100 ended failure\. Run it by hand: gh workflow run pages\.yml --ref v9\.9\.9/],
-    ["cancelled", false, /::error::Pages run 100 was cancelled, and no newer Pages run replaced it\. Run it by hand: gh workflow run pages\.yml --ref v9\.9\.9/],
+test("a release's Pages step fails when the dispatched Pages run failed, or was cancelled with no eligible run", () => {
+  for (const [conclusion, message] of [
+    ["failure", /::error::Pages run 100 ended failure\. Run it by hand: gh workflow run pages\.yml --ref v9\.9\.9/],
+    ["cancelled", /::error::Pages run 100 was cancelled, and no eligible Pages run replaced it\. Run it by hand: gh workflow run pages\.yml --ref v9\.9\.9/],
   ]) {
-    const result = runDeployStep(conclusion, newer);
+    const result = runDeployStep(conclusion, false);
     assert.equal(result.status, 1, result.output);
     assert.match(result.output, message);
     assert.doesNotMatch(result.calls, /verify-live/);
