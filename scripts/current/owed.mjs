@@ -34,19 +34,35 @@ const folders = (places) => {
   return [...(all.includes("") ? ["the repository's root"] : []), ...top.map((folder) => `\`${folder}\``)].join(", ");
 };
 const paths = (places) => places.map((file) => `\`${file}\``).join(", ");
+// The command-line tools a manifest builds, by the name a person types: a Swift package's executable targets, or an
+// npm package's `bin`. Another manifest names none here, and the issue gives its path alone.
+const toolsIn = (file, text) => {
+  if (file.endsWith("Package.swift")) return [...text.matchAll(/\.executableTarget\(\s*name:\s*"([^"]+)"/g)].map((match) => match[1]);
+  if (!file.endsWith("package.json")) return [];
+  try {
+    const { name, bin } = JSON.parse(text);
+    return typeof bin === "string" ? [String(name ?? "").replace(/^@[^/]+\//, "")].filter(Boolean) : Object.keys(bin ?? {});
+  } catch {
+    return [];
+  }
+};
 // A surface in words a newcomer can act on, naming all of its files or folders: the issue has room the check's line does not.
 const SURFACE = {
   app: (places) => `The app (${paths(places)})`,
   site: (places) => `The site in ${folders(places)}`,
   email: (places) => `The email this repository sends (set up in ${paths(places)})`,
-  cli: (places) => `The command-line tool (${paths(places)})`,
+  cli: (places, read) => {
+    const tools = places.flatMap((file) => toolsIn(file, read(file)));
+    if (tools.length < 2) return `The command-line tool${tools.length ? ` \`${tools[0]}\`` : ""} (${paths(places)})`;
+    return `The command-line tools ${tools.map((tool) => `\`${tool}\``).join(", ")} (${paths(places)}; this check cannot tell which of them people outside the repository use, so it names them all)`;
+  },
   mcp: (places) => `The MCP server (${paths(places)})`,
 };
 
 /** What a repository owes, from its tracked files (a Map of path to bytes): each finding with its rule's fix, a surface named by all of its files. */
 export function owedOf(files) {
   const repo = { files: [...files.keys()], read: (file) => files.get(file)?.toString("utf8") ?? "" };
-  const names = new Map(repositorySurfaces(repo).map(({ surface, element, places }) => [element, SURFACE[surface](places)]));
+  const names = new Map(repositorySurfaces(repo).map(({ surface, element, places }) => [element, SURFACE[surface](places, repo.read)]));
   return repositoryIssues(repo).map(({ rule, element, detail }) => ({ rule, element: rule === "no-walk" ? names.get(element) : element, detail }));
 }
 

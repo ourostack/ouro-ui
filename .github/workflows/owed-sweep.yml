@@ -1,5 +1,5 @@
 name: Owed
-# What each repository still owes (scripts/current/owed.mjs): when it is dispatched, the Ouro Current GitHub App reads the default
+# What each repository still owes (scripts/current/owed.mjs): once a day and when it is dispatched, the Ouro Current GitHub App reads the default
 # branch of every public repository it can see that uses Ouro UI and runs Ouro check's repository rules there (no iPhone Duo
 # layout, no walked evidence), so no app sets anything up. A repository that does not use Ouro UI, a fork and an
 # archived one are left alone. A repository that owes something gets one issue of its own, updated in place and closed
@@ -11,8 +11,11 @@ name: Owed
 # never asked about, so nothing of it is in the log, the summary or owed.json on the `adoption-data` branch.
 # The file is owed-sweep.yml, not owed.yml: a copy of owed.yml that GitHub could not read was on main for a few hours,
 # and a branch cut then fails a run of it on every push while that workflow is enabled. So owed.yml stays disabled.
-# It runs only when dispatched, with no schedule, until the first issues it opens have been read.
+# It runs once a day and when dispatched. The daily run is what updates an issue as its list changes and closes it when
+# the list is empty, and it does that only while OWED_WRITE_ISSUES is "true".
 on:
+  schedule:
+    - cron: "23 9 * * *"
   workflow_dispatch:
     inputs:
       dry_run:

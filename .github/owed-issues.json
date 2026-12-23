@@ -3,7 +3,8 @@
   "issues": [
     "ourostack/poopalz",
     "ourostack/anyhoo",
-    "spoonjoy/spoonjoy-apple"
+    "spoonjoy/spoonjoy-apple",
+    "spoonjoy/spoonjoy-v2"
   ],
   "skip": [
     "ourostack/ouro-current-fixture-android",

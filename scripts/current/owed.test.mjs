@@ -117,14 +117,20 @@ test("owed: the issue lists each finding under its rule with the fix once, and n
 
 test("owed: the issue names a surface in plain words with all of its files or folders, and its fix says who to go through it as, how many, and what proof to keep", () => {
   const wrangler = 'send_email = [{ name = "MAIL" }]';
-  const many = { "api/wrangler.toml": wrangler, "sites/com/wrangler.toml": "", "sites/com/index.html": "", "sites/org/index.html": "", "sites/net/index.html": "", "sites/net/about/index.html": "", "index.html": "", "tool/package.json": '{"bin":"x.js"}', "src/mcp/server.ts": "" };
+  const many = { "api/wrangler.toml": wrangler, "sites/com/wrangler.toml": "", "sites/com/index.html": "", "sites/org/index.html": "", "sites/net/index.html": "", "sites/net/about/index.html": "", "index.html": "", "tool/package.json": '{"name":"@o/tool","bin":"x.js"}', "src/mcp/server.ts": "" };
   const owed = owedOf(files(many));
   assert.deepEqual(owed.map((item) => item.element), [
     "The site in the repository's root, `api`, `sites/com`, `sites/net`, `sites/org`",
     "The email this repository sends (set up in `api/wrangler.toml`)",
-    "The command-line tool (`tool/package.json`)",
+    "The command-line tool `tool` (`tool/package.json`)",
     "The MCP server (`src/mcp/server.ts`)",
   ]);
+  // A package that builds several tools names each, since nothing in it says which one ships.
+  const swift = '.executableTarget(name: "AppVerifier", dependencies: []),\n.executableTarget(\n  name: "app-reins")';
+  const tools = (record) => owedOf(files(record)).map((item) => item.element);
+  assert.deepEqual(tools({ "Package.swift": swift }), ["The command-line tools `AppVerifier`, `app-reins` (`Package.swift`; this check cannot tell which of them people outside the repository use, so it names them all)"]);
+  assert.deepEqual(tools({ "package.json": '{"bin":{"a":"a.js"}}' }), ["The command-line tool `a` (`package.json`)"]);
+  assert.deepEqual(tools({ "package.json": '{"bin":"a.js"}', "Cargo.toml": "[[bin]]" }), ["The command-line tool (`package.json`, `Cargo.toml`)"]);
   const body = issueBody(owed);
   assert.doesNotMatch(body, / more\b|seats/);
   assert.match(body, /Fix: go through it as each person or agent who will meet it, such as a first-time user, someone invited, someone using VoiceOver, or an agent calling it\. The check asks for at least three of them\. Draft at least three versions of its main words and keep the best\. Then use it for real and keep the proof: pictures of a screen, or a transcript of an agent doing a real job with a command-line tool or MCP server\. Record that under `walks` in `ouro-check\.json`\. The entry's shape: https:\/\/ui\.ouroboros\.bot\/docs\/guardrails\/#walked-evidence\n/);
@@ -334,7 +340,7 @@ test("owed: an issue is kept only in the repositories the list names, the others
 
 test("owed: the workflow's list names the app repositories where an issue is kept and the fixtures it skips, and the command reads it", async () => {
   const list = JSON.parse(readFileSync(new URL("../../.github/owed-issues.json", import.meta.url), "utf8"));
-  assert.deepEqual(list.issues, ["ourostack/poopalz", "ourostack/anyhoo", "spoonjoy/spoonjoy-apple"]);
+  assert.deepEqual(list.issues, ["ourostack/poopalz", "ourostack/anyhoo", "spoonjoy/spoonjoy-apple", "spoonjoy/spoonjoy-v2"]);
   assert.deepEqual(list.skip, ["ourostack/ouro-current-fixture-android", "ourostack/ouro-current-fixture-windows"]);
   const dir = scratchDir("owed-list-");
   const config = join(dir, "list.json");
@@ -372,14 +378,14 @@ test("owed: the workflow fails its run, before the list is published, when the s
   assert.doesNotMatch(runStep(sweepStep, { node: 'echo "$@"' }, { DRY_RUN: "false", WRITE: "true" }).output, /--dry-run/);
 });
 
-test("owed: the workflow fails its run and publishes nothing when the sweep wrote no report, and it runs only when dispatched", () => {
+test("owed: the workflow fails its run and publishes nothing when the sweep wrote no report, and it runs once a day and when dispatched, never for a push or a pull request", () => {
   const publish = stepScript("Publish the public list");
   const none = runStep(publish, { gh: "exit 0" });
   assert.equal(none.status, 1);
   assert.match(none.output, /::error::The sweep wrote no report/);
   assert.deepEqual(none.called, []);
   const workflow = readFileSync(new URL("../../.github/workflows/owed-sweep.yml", import.meta.url), "utf8");
-  assert.match(workflow, /\non:\n {2}workflow_dispatch:\n/);
-  assert.doesNotMatch(workflow, /\n {2}schedule:|\n {2}push:|\n {2}pull_request/);
+  assert.match(workflow, /\non:\n {2}schedule:\n {4}- cron: "\d+ \d+ \* \* \*"\n {2}workflow_dispatch:\n/);
+  assert.doesNotMatch(workflow, /\n {2}push:|\n {2}pull_request/);
 });
 
