@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-23T00:47:04.104Z",
+  "generatedAt": "2026-12-23T01:01:29.241Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -379,15 +379,15 @@
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit 31caf8e",
+          "current": "commit c232a40",
           "label": "the 22 Dec build",
           "latest": "v1.3.1325",
           "behind": true
         }
       ],
       "pr": {
-        "number": 3107,
-        "url": "https://github.com/ourostack/ouroboros/pull/3107"
+        "number": 3124,
+        "url": "https://github.com/ourostack/ouroboros/pull/3124"
       }
     },
     {
@@ -409,20 +409,17 @@
     },
     {
       "repo": "ourostack/ourostack.github.io",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.1323",
+          "current": "v1.3.1325",
           "latest": "v1.3.1325",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 6,
-        "url": "https://github.com/ourostack/ourostack.github.io/pull/6"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/poopalz",
@@ -472,20 +469,17 @@
     },
     {
       "repo": "ourostack/theonlywaytocook",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.1323",
+          "current": "v1.3.1325",
           "latest": "v1.3.1325",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 8,
-        "url": "https://github.com/ourostack/theonlywaytocook/pull/8"
-      }
+      "pr": null
     },
     {
       "repo": "spoonjoy/spoonjoy-apple",
