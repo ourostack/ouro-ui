@@ -195,9 +195,9 @@ function passingOpeners(host: HTMLElement): (PassingOpener & { key: string })[] 
               const take = async (replacement: HTMLElement) => {
                 target = replacement;
                 target.scrollIntoView({ block: "nearest", inline: "nearest" });
-                // A replacement that mounted under a stationary pointer matches :hover without firing pointerenter in Chromium;
-                // park first so the unforced hover below crosses into it cleanly (#6565).
-                if (target.matches(":hover")) await parkPointer();
+                // A new owner can mount under the pointer before :hover matches. Leave first so
+                // Chromium sends pointerenter, but don't leave a live owner holding a bar open.
+                if (!owner?.isConnected || target.matches(":hover")) await parkPointer();
               };
               const existing = (owner && findIn(owner)) ?? findIn(host);
               if (existing) {
