@@ -235,6 +235,7 @@ describe("findEyeIssues: uneven-rows", () => {
       rows("height:24px;overflow:hidden;margin-bottom:20px"),
       rows("padding:12px 0", ["Lemon", "Salt", `Oil<span style="position:absolute;width:1px;height:1px;overflow:hidden">${long}</span>`, "Parsley", "Water"]),
       rows("padding:8px 0", ["Lemon", "Salt", "Oil", "Parsley", "Water"]).replace("</li>", '</li><li role="separator" style="height:40px"></li>'),
+      rows("padding:4px 0", ["", "height:80px;transform:scaleY(0.4)", "", ""].map((style) => `<img alt="" src="data:," style="display:block;width:40px;height:80px;${style}">Pal`)),
       rows("padding:8px 0", ["Lemon<p style='margin:0'>\u00a0</p>", "Salt", "Oil", "Parsley", "Water"]),
     ]) {
       const host = render(html);
@@ -309,7 +310,8 @@ describe("watchToggle and toggleStill: still-toggle", () => {
   const press = async (html: string, change: (el: HTMLElement) => void = (el) => el.click()) => {
     const host = render(html);
     const el = host.querySelector<HTMLElement>("[data-ouro-check-ref]")!;
-    getComputedStyle(el).opacity;
+    // A transition starts only from a style the page has drawn.
+    el.getAnimations({ subtree: true });
     watchToggle("e1");
     change(el);
     for (let frame = 0; frame < 12; frame++) await new Promise(requestAnimationFrame);

@@ -102,7 +102,12 @@ function findEyeIssues({ heavyBytes = 300_000, heavyPixels = 4, usedShare = 0.6 
   const PICTURES = "img, svg, canvas, video, iframe";
   const CONTROLS = "input, select, textarea, button, table, pre";
   const partsOf = (el: Element, media: string) => {
-    const boxes = [...el.querySelectorAll(media)].map((part) => ({ part, box: part.getBoundingClientRect() }));
+    // A picture turned or scaled in place keeps the room it was laid out with.
+    const boxes = [...el.querySelectorAll<HTMLElement>(media)].map((part) => {
+      const box = part.getBoundingClientRect();
+      const [width, height] = part.offsetWidth ? [part.offsetWidth, part.offsetHeight] : [box.width, box.height];
+      return { part: part as Element, box: new DOMRect(box.x + (box.width - width) / 2, box.y + (box.height - height) / 2, width, height) };
+    });
     const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
     const range = document.createRange();
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -114,7 +119,7 @@ function findEyeIssues({ heavyBytes = 300_000, heavyPixels = 4, usedShare = 0.6 
     return boxes.flatMap(({ part, box }) => {
       if (!part.checkVisibility(part.matches(PICTURES) ? {} : { visibilityProperty: true, opacityProperty: true })) return [];
       let { left, right, top, bottom } = box;
-      for (let n: Element | null = part; n && n !== document.body; n = n.parentElement) {
+      for (let n = part.matches(PICTURES) ? part.parentElement : part; n && n !== document.body; n = n.parentElement) {
         if (getComputedStyle(n).overflow === "visible") continue;
         const clip = n.getBoundingClientRect();
         [left, right, top, bottom] = [Math.max(left, clip.left), Math.min(right, clip.right), Math.max(top, clip.top), Math.min(bottom, clip.bottom)];
