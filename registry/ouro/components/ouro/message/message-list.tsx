@@ -10,6 +10,7 @@ import { OLDER_CHUNK, SLOT, canTransitionScrollBand, isFlingKick, isPurePrepend,
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { announce as speak } from "@/registry/ouro/lib/ouro/announce";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
+import { findInMessages, locateMatch, messageText } from "@/registry/ouro/lib/ouro/find-messages";
 import { hasLazyType } from "@/registry/ouro/lib/ouro/server-element";
 import { halveShown } from "@/registry/ouro/lib/ouro/halve";
 import { createRowLayer, RowLayerContext, type RowLayer } from "@/registry/ouro/lib/ouro/row-hover";
@@ -1674,6 +1675,23 @@ export function MessageList(props: MessageListProps): JSX.Element {
   if (!windowed && top !== edge.first) setEdge({ first: top, drawn: all.findIndex((child) => keyOf(child) === edge.drawn) > OLDER_CHUNK ? edge.drawn : top });
   const shown = windowed ? all : all.slice(Math.max(0, all.findIndex((child) => keyOf(child) === edge.drawn)));
   const keys = useMemo(() => all.map((child, index) => String(keyOf(child) ?? index)), [all]);
+  // A find opened before its code is here still opens at its match: the message the find's current match lies in is where the
+  // list opens, so the first thing drawn when the hold ends is that message, not the newest. The find's own scroll then only
+  // brings the match itself into view. Read once, as the list opens, and the same on the server and in a client that has the
+  // code already, so the first range does not depend on whether the code is here. The message is known by its slot's key, not by
+  // an id, which it may lack and another row's may equal.
+  const [matchKey, setMatchKey] = useState(() => {
+    if (find === undefined) return undefined;
+    // Stryker disable next-line ConditionalExpression: every reader below takes initialAnchor first, so this only spares the search.
+    if (initialAnchor !== undefined) return undefined;
+    const spec = { query: find.query, fold: find.fold, locale: find.locale };
+    return locateMatch(findInMessages(all.map((child, index) => ({ key: keys[index]!, text: messageText(child) })), spec), find.current ?? 0)?.key;
+  });
+  // For the observer set up once below. A switch clears it: another conversation may reuse the key, and opens at its newest.
+  const matchKeyFor = useRef(matchKey);
+  useLayoutEffect(() => {
+    matchKeyFor.current = matchKey;
+  });
   // How many messages each child drawn holds: a child that starts the conversation holds none. Read here, before the
   // keyboard's own effect, so a Message's position and the list's size are already right in its first render, from the
   // counts the last sync found; the keyboard's marks below write nothing more for a row these did not change.
@@ -1833,7 +1851,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       const from = Math.min(indexes.get(String(edge.drawn))!, drawnBefore < 0 ? /* istanbul ignore next @preserve -- the edge's key was drawn, so drawnBefore is never negative */ Infinity : drawnBefore);
       range = [from, Math.min(last, from + windowAbove)];
     } else {
-      const anchorIdx = initialAnchor === undefined ? -1 : childNamed(all, keys, initialAnchor);
+      const anchorIdx = initialAnchor !== undefined ? childNamed(all, keys, initialAnchor) : (indexes.get(matchKey!) ?? -1);
       range = firstRange(keys.length, sizeOf, anchorIdx, firstView);
     }
     const kept: (number | undefined)[] = [last, indexes.get(focusKey!), reach === null ? undefined : indexes.get(reach.key)];
@@ -2033,6 +2051,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // Another conversation opens at its newest, not where the one before was drawn.
       setDrewWhole(false);
       setBand(null);
+      setMatchKey(undefined);
       // The next opens at its newest, with no jump to offer and no focus kept on a message of the one before.
       setFocusKey(null);
       // Stryker disable next-line BooleanLiteral: the switch count key remounts JumpToLatest/JumpRoom in the same commit before the browser draws.
@@ -2491,12 +2510,12 @@ export function MessageList(props: MessageListProps): JSX.Element {
     // The message `initialAnchor` names, if the list draws it: by id, else the first message of the child with that key.
     const anchored = (): HTMLElement | undefined => {
       const id = anchorFor.current;
-      if (!id) return undefined;
-      const keyed = (name: string) => {
-        const slot = [...content.querySelectorAll(`:scope > [${SLOT}]`)].find((node) => keyIs(node.getAttribute(SLOT)!, name));
+      const inSlot = (named: (key: string) => boolean) => {
+        const slot = [...content.querySelectorAll(`:scope > [${SLOT}]`)].find((node) => named(node.getAttribute(SLOT)!));
         return slot && topItems(slot)[0];
       };
-      return topItems(content).find((item) => item.id === id) ?? keyed(id);
+      if (!id) return inSlot((key) => key === matchKeyFor.current);
+      return topItems(content).find((item) => item.id === id) ?? inSlot((key) => keyIs(key, id));
     };
     // Scrolls the message to the middle of the view, or its top to the top when it is taller. Whether that asked for the end or
     // beyond it, so the list was clamped there and sits at its end.

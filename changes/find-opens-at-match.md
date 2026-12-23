@@ -1,0 +1,1 @@
+- Fixed: a list opened with `find` whose code arrives after the hold now opens at the match's message instead of at the end of the list.

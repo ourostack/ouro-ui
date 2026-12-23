@@ -14,10 +14,10 @@ afterEach(async () => {
 });
 
 // A conversation with "lunch" in two messages, the first far above its newest and the second a little above it.
-function Chat({ find, from = 0, initialAnchor }: { find?: MessageListFind; from?: number; initialAnchor?: string }) {
+function Chat({ conversation, count = 300, find, from = 0, initialAnchor }: { conversation?: string; count?: number; find?: MessageListFind; from?: number; initialAnchor?: string }) {
   return (
-    <MessageList label="Chat" style={{ height: 240 }} find={find} initialAnchor={initialAnchor}>
-      {Array.from({ length: 300 }, (_, at) => {
+    <MessageList label="Chat" style={{ height: 240 }} conversation={conversation} find={find} initialAnchor={initialAnchor}>
+      {Array.from({ length: count }, (_, at) => {
         const index = from + at;
         return (
           <Message key={index} id={`m${index}`} variant="chat" role={index % 2 ? "user" : "assistant"} name={index % 2 ? "You" : "Ana"}>
@@ -107,6 +107,55 @@ describe("MessageList find, at the list's opening", () => {
     expect(frames.filter((frame) => frame.newest)).toEqual([]);
   });
 
+  it("opens at the second matching message, with Jump to latest drawn, in the tab order and clear of the match, on the first visible frame and once it settles", async () => {
+    const { root, scroller, content } = mount();
+    flushSync(() => root.render(<Chat find={{ query: "lunch", current: 1 }} />));
+    while (getComputedStyle(content()).visibility !== "visible") await new Promise((resolve) => requestAnimationFrame(resolve));
+    const check = () => {
+      expect(showing(scroller(), "m250").whole).toBe(true);
+      expect(showing(scroller(), "m12").any).toBe(false);
+      const jump = scroller().closest('[data-ouro="message-list"]')!.querySelector<HTMLElement>('[data-ouro-part="jump"]')!;
+      expect(jump.checkVisibility({ visibilityProperty: true, opacityProperty: true })).toBe(true);
+      expect(jump.tabIndex).toBeGreaterThanOrEqual(0);
+      expect(jump.closest("[inert], [aria-hidden=true]")).toBeNull();
+      const text = document.createTreeWalker(document.getElementById("m250")!, NodeFilter.SHOW_TEXT);
+      while (!text.nextNode()!.textContent!.startsWith("Lunch"));
+      const range = document.createRange();
+      range.setStart(text.currentNode, 0);
+      range.setEnd(text.currentNode, "Lunch".length);
+      const match = range.getBoundingClientRect();
+      const pill = jump.getBoundingClientRect();
+      // A box with no size would pass the distance below wherever it was.
+      for (const box of [pill, match]) expect(Math.min(box.width, box.height)).toBeGreaterThan(0);
+      expect(Math.max(pill.top - match.bottom, match.top - pill.bottom, pill.left - match.right, match.left - pill.right)).toBeGreaterThanOrEqual(8);
+    };
+    check();
+    // Settled: the find's scroll is no longer owed, and the list has stayed in one place for ten frames.
+    let [still, last] = [0, NaN];
+    while (still < 10) {
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      still = !scroller().hasAttribute(scrollOwed) && scroller().scrollTop === last ? still + 1 : 0;
+      last = scroller().scrollTop;
+    }
+    check();
+  });
+
+  it.each([
+    ["long, so it draws only its newest", 280],
+    ["short, so it draws every message", 18],
+  ])("opens the next conversation at its newest message when it reuses the key of the message a find opened at, and is %s", async (_, count) => {
+    const { root, scroller, content } = mount();
+    flushSync(() => root.render(<Chat conversation="mara" find={{ query: "lunch", current: 0 }} />));
+    while (getComputedStyle(content()).visibility !== "visible") await new Promise((resolve) => requestAnimationFrame(resolve));
+    await expect.poll(() => showing(scroller(), "m12").whole).toBe(true);
+    flushSync(() => root.render(<Chat conversation="theo" count={count} />));
+    const newest = `m${count - 1}`;
+    expect(showing(scroller(), newest).whole).toBe(true);
+    for (let frame = 0; frame < 5; frame += 1) await new Promise((resolve) => requestAnimationFrame(resolve));
+    expect(showing(scroller(), newest).whole).toBe(true);
+    expect(showing(scroller(), "m12").any).toBe(false);
+  });
+
   it("never hides the messages of a list without find, or of one with initialAnchor", async () => {
     const plain = mount();
     flushSync(() => plain.root.render(<Chat />));
@@ -137,6 +186,17 @@ describe("MessageList find, at the list's opening", () => {
     await expect.poll(() => opacities.length).toBe(1);
     observer.disconnect();
     expect(opacities[0]).toBeLessThan(1);
+  });
+
+  it("shows Jump to latest, at full opacity and in the tab order, once find alone has opened the list on its match", async () => {
+    const opened = mount();
+    flushSync(() => opened.root.render(<Chat find={{ query: "lunch", current: 0 }} />));
+    await expect.poll(() => getComputedStyle(opened.content()).visibility).toBe("visible");
+    const jump = opened.scroller().closest('[data-ouro="message-list"]')!.querySelector<HTMLElement>('[data-ouro-part="jump"]');
+    expect(jump).not.toBeNull();
+    expect(Number(getComputedStyle(jump!).opacity)).toBe(1);
+    expect(jump!.tabIndex).toBeGreaterThanOrEqual(0);
+    expect(jump!.closest("[inert], [aria-hidden=true]")).toBeNull();
   });
 
   it("draws Jump to latest on the first commit when a short non-windowed list opens at initialAnchor away from its end", () => {

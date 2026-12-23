@@ -99,6 +99,8 @@ function useFindHighlights(options: {
     if (move === 0) {
       landedAt.current = view.scrollTop;
       owed.current = false;
+      // A list that opened at its match is already where the scroll would have put it, and still needs the jump pill's room.
+      if (view.scrollHeight - view.clientHeight - view.scrollTop > 2) reserveJumpRoom(true);
       settled.current();
       return;
     }
