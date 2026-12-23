@@ -3,6 +3,7 @@ import { vi } from "vitest";
 import { findAccessibleNameIssues } from "@/registry/ouro/check/accessible-name-check";
 import { findCornerIssues, findFocusRingIssues } from "@/registry/ouro/check/corner-check";
 import { findDesignIssues } from "@/registry/ouro/check/design-check";
+import { findEyeIssues } from "@/registry/ouro/check/eye-check";
 import { findFirstRunIssues } from "@/registry/ouro/check/first-run-check";
 import { findImageFades } from "@/registry/ouro/check/fade-check";
 import { findHiddenAnimations } from "@/registry/ouro/check/animation-check";
@@ -48,6 +49,7 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
       ...(await findWrapIssues({})),
       ...(await findPanelIssues({ clip: false })),
       ...(await findFirstRunIssues()),
+      ...findEyeIssues(),
     ];
   } finally {
     if (holdIntervals) vi.useRealTimers();

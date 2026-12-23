@@ -47,8 +47,11 @@ async function press(reduced: boolean) {
   const quick = host.querySelector<HTMLElement>('[data-ouro-part="quick"]')!;
   await act(async () => quick.click());
   frames.push(boxes());
-  for (let frame = 0; frame < 30; frame++) {
-    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+  // The glides are held and set to each 60 Hz frame's time, so a slow frame on the machine cannot stretch a step.
+  const held = [...host.querySelectorAll<HTMLElement>("[data-glide]")].flatMap(glides);
+  for (const glide of held) glide.pause();
+  for (let frame = 1; frame <= 30; frame++) {
+    for (const glide of held) glide.currentTime = (frame * 1000) / 60;
     frames.push(boxes());
   }
   return frames;

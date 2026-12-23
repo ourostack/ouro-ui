@@ -8,7 +8,7 @@ import type { PageIssue } from "./size-check.ts";
 //
 //   leaked-value   a value the program meant for itself: [object Object], an unfilled template ({{name}}, ${name}), a
 //                  translation key (settings.profile.saveButton), lorem ipsum, a developer's note (TODO:, TODO(, FIXME, XXX:; a bare
-//                  TODO is a board's column), console.log, NaN, and undefined or null where a value goes: alone, after a
+//                  TODO is a board's column), console.log, an error by its own name (CancellationError, "TypeError: …"), NaN, and undefined or null where a value goes: alone, after a
 //                  label ("Owner: null"), twice ("undefined undefined"), after a greeting's comma ("Hello, undefined"),
 //                  or beside a number or a currency ("$null", "undefined%"); in a sentence ("returns null") it is a word
 //   odd-timestamp  a time no person should read: Invalid Date, the Unix epoch (1 January 1970, or 31 December 1969 west
@@ -74,6 +74,7 @@ function findTextIssues(): PageIssue[] {
       ["lorem ipsum", /\blorem ipsum\b/i],
       ["a developer's note", /\b(?:TODO|XXX)[:(]|\bFIXME\b/],
       ["debug output", /\bconsole\.(?:log|debug)\b/],
+      ["an error's own name", /(?:^|[:(] ?)(?:Uncaught )?(?:[A-Z][a-z]+)+(?:Error|Exception)(?=[:(]|\.?$)|\bError Domain=|\([\w.]+ error -?\d+\.\)/],
       ["NaN", /\bNaN\b/],
       ["undefined", slot("undefined")],
       ["null", slot("null")],
