@@ -1093,16 +1093,21 @@ describe("AgentChange", () => {
   });
 
   it("folds the receipt's height away when it is dismissed, and removes it at once under reduced motion", async () => {
+    // Hold removal while the browser folds the receipt, even if the click takes longer than the exit.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     await render(<Pane />);
     const below = () => row("Text size").getBoundingClientRect().top;
     const resting = below();
     await userEvent.click(button("Dismiss")!);
     const fold = document.querySelector<HTMLElement>('[data-slot="agent-change-fold"]')!;
+    expect(fold).not.toBeNull();
     expect(fold.hasAttribute("data-leaving")).toBe(true);
     expect(fold.inert).toBe(true);
     expect(getComputedStyle(fold).transitionProperty).toContain("grid-template-rows");
-    await expect.poll(() => below()).toBeLessThan(resting);
-    await expect.poll(receipt).toBeNull();
+    await Promise.all(fold.getAnimations().map((animation) => animation.finished));
+    expect(below()).toBeLessThan(resting);
+    await act(() => vi.runOnlyPendingTimers());
+    expect(receipt()).toBeNull();
     const done = below();
     expect(done).toBeLessThan(resting);
     await act(async () => roots.splice(0).forEach((root) => root.unmount()));
