@@ -67,8 +67,8 @@ interface Snapshot {
   transformers: Map<Element, Set<string>>;
   /** Finite animations that touch more than colours: a colour fade alone never ends a post-settle watch. */
   layoutFiniteAnimated: Set<Element>;
-  /** Each declared move's height including margins, or null when it takes no space in the flow. */
-  declaredMoves: Map<Element, number | null>;
+  /** Declared moves, with their in-flow height including margins and whether they animate it. */
+  declaredMoves: Map<Element, { height: number; resizing: boolean } | null>;
   /** Targets of running or pending border-width animations or transitions. */
   borderAnimated: Set<Element>;
   /** Targets of running or pending border-colour transitions, which fade a border in or out without moving it. */
@@ -1245,6 +1245,16 @@ function snapshot(phase: LayoutPhase): Snapshot {
   const backgroundFades = new Set<Element>();
   const rounding = new Set<Element>();
   const sliding = new Set<Element>();
+  const declaredMoves: Snapshot["declaredMoves"] = new Map();
+  for (const element of document.querySelectorAll("[data-ouro-moving]")) {
+    const style = styleOf(element);
+    if (style.position === "absolute" || style.position === "fixed") {
+      declaredMoves.set(element, null);
+    } else {
+      const height = rectOf(element).height + Number.parseFloat(style.marginTop) + Number.parseFloat(style.marginBottom);
+      declaredMoves.set(element, { height, resizing: false });
+    }
+  }
   for (const animation of document.getAnimations()) {
     const isRunning = animation.playState === "running" || animation.pending;
     if ((!isRunning && !staleFinishedTransition(animation)) || !(animation.effect instanceof KeyframeEffect)) continue;
@@ -1285,6 +1295,12 @@ function snapshot(phase: LayoutPhase): Snapshot {
         ? animation instanceof CSSAnimation
         : animatedProperties.some((property) => !/Color$|^--ouro-state$/.test(property));
     if (isLayoutFinite) {
+      // A child that only fades can stretch to match a resizing parent, not the other way round.
+      const move = declaredMoves.get(target);
+      if (move && (animatedProperties.length === 0 || animatedProperties.some((property) =>
+        /^(height|minHeight|maxHeight|blockSize|minBlockSize|maxBlockSize|margin|marginTop|marginBottom|marginBlock|marginBlockStart|marginBlockEnd|--ouro-composer-inset)$/.test(property)))) {
+        move.resizing = true;
+      }
       layoutFiniteAnimated.add(target);
       if (target.parentElement && target.parentElement !== document.body && target.parentElement !== document.documentElement) {
         layoutFiniteAnimated.add(target.parentElement);
@@ -1538,14 +1554,6 @@ function snapshot(phase: LayoutPhase): Snapshot {
   if (animated.size === 0) {
     const lines: Placed[] = textLines.map((line) => ({ element: line.parent, box: line.box, overlay: line.overlay, fixed: line.fixed }));
     escapes = edgeEscapes([...controls, ...lines], new Set(lines));
-  }
-  const declaredMoves = new Map<Element, number | null>();
-  for (const element of document.querySelectorAll("[data-ouro-moving]")) {
-    const box = boxes.get(element);
-    const style = styleOf(element);
-    declaredMoves.set(element, !box || style.position === "absolute" || style.position === "fixed"
-      ? null
-      : box.height + Number.parseFloat(style.marginTop) + Number.parseFloat(style.marginBottom));
   }
   return {
     boxes, layouts, visibleBoxes, texts, edges, shifts, inked, splitContainers, splitContent, capsules, declaredMoves,
@@ -2267,12 +2275,11 @@ function createWatch(hooks: Hooks): LayoutWatch {
     // A slow tail can look still for two samples while it is still sizing the wrappers
     // above it. Follow only the subpixel height change carried unchanged through them.
     const carriedHeights = new Map<Element, number>();
-    for (const [moving, height] of movingNow) {
-      const previousHeight = before.declaredMoves.get(moving);
-      if (height === null || previousHeight == null) continue;
-      if (!before.layoutFiniteAnimated.has(moving) && !after.layoutFiniteAnimated.has(moving)) continue;
+    for (const [moving, move] of movingNow) {
+      const prior = before.declaredMoves.get(moving);
+      if (!move || !prior || (!move.resizing && !prior.resizing)) continue;
       // Computed margins serialize as decimal strings; compare them in the box's layout units.
-      const dh = Math.round((height - previousHeight) / LAYOUT_UNIT) * LAYOUT_UNIT;
+      const dh = Math.round((move.height - prior.height) / LAYOUT_UNIT) * LAYOUT_UNIT;
       if (!dh || Math.abs(dh) >= POST_SETTLE_SHIFT_PX) continue;
       for (let parent = moving.parentElement; parent; parent = parent.parentElement) {
         const was = before.visibleBoxes.get(parent);

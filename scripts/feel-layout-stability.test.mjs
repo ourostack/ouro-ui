@@ -1120,14 +1120,16 @@ test("post-settle snaps: a declared collapse carries its ancestors' height, not 
           watch.phase("panel-toggle");
           const box = document.getElementById("box");
           box.setAttribute("data-ouro-moving", "shrink");
-          const fadeOnly = scenario === "fade";
+          const fadeOnly = scenario === "fade" || scenario === "stretch";
+          if (scenario === "stretch") box.style.height = "100%";
           const move = box.animate(fadeOnly ? [{ opacity: 1 }, { opacity: 0.8 }] : [{ marginTop: "0px" }, { marginTop: "-200px" }], { duration: 200, fill: "both" });
           move.playbackRate = 0;
           await move.ready;
           // Two subpixel steps look settled while the last 1.046875px of the collapse is still to come (#6966).
           for (const inset of [110, 135, 147.25, 147.625, 147.953125, 148.375, 148.75, 149]) {
             move.currentTime = inset;
-            if (fadeOnly) box.parentElement.style.paddingTop = `${200 - inset}px`;
+            if (scenario === "fade") box.parentElement.style.paddingTop = `${200 - inset}px`;
+            if (scenario === "stretch") box.parentElement.style.height = `${239 - inset}px`;
             if (scenario === "jump" && inset === 149) {
               document.getElementById("sibling").style.left = "2px";
               document.getElementById("inner").style.width = "640px";
@@ -1152,9 +1154,11 @@ test("post-settle snaps: a declared collapse carries its ancestors' height, not 
       assert.ok(snaps.some((d) => /#sibling:\d+$/.test(d.element) && d.after.x - d.before.x === 2), reason);
       assert.ok(snaps.some((d) => d.element.endsWith("#inner:0") && d.after.width === 640), reason);
       assert.ok(snaps.some((d) => d.element.endsWith("#root:0") && d.before.height === 196 && d.after.height === 198), reason);
-      // A fading child rides along when its parent's padding changes. It did not resize the parent.
-      const unrelated = await collapse("fade");
-      assert.ok(unrelated.details.some((d) => d.measure === "postSettleSnaps" && d.element.endsWith("#root:0")), engine.name());
+      // A fading child can move or stretch with its parent without causing the resize.
+      for (const scenario of ["fade", "stretch"]) {
+        const unrelated = await collapse(scenario);
+        assert.ok(unrelated.details.some((d) => d.measure === "postSettleSnaps" && d.element.endsWith("#root:0")), `${engine.name()} ${scenario}`);
+      }
     } finally {
       await browser.close();
     }
