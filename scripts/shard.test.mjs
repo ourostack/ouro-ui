@@ -154,8 +154,8 @@ test("refresh reads every timing report under a folder, keeping the longer time 
 test("every script test file the runner finds runs in exactly one scripts shard, and the shards run nothing else", () => {
   const found = scriptTestFiles();
   const cli = (...args) => spawnSync(process.execPath, [join(root, "scripts/shard.mjs"), ...args], { cwd: root, encoding: "utf8" }).stdout.trim().split("\n");
-  // CI runs three script shards side by side; scripts-browser runs the files that drive a browser.
-  const ran = [cli("scripts", "1/3"), cli("scripts", "2/3"), cli("scripts", "3/3"), cli("scripts-browser")].flat();
+  const shards = (kind, count) => Array.from({ length: count }, (_, index) => cli(kind, `${index + 1}/${count}`)).flat();
+  const ran = [...shards("scripts", 3), ...shards("scripts-browser", 4)];
   // Sorted and compared whole, so a file in two shards, or a file no shard runs, fails. The files that run as their own jobs are the only ones left out.
   assert.deepEqual([...ran, ...ownJobs].sort(), found);
 });
