@@ -11,7 +11,7 @@
  * as the page's main button (ouro-button), a quieter one beside it (ouro-button-secondary), buttons
  * in a row (ouro-button-row) and a text field (ouro-field). ouro-full-view is a view as tall as the
  * window, for a conversation: its title (ouro-full-view-head) and its composer (ouro-composer) float
- * over the messages (ouro-messages, ouro-message, ouro-message-note).
+ * over the messages (ouro-messages, ouro-messages-log, ouro-message, ouro-message-note).
  *
  * Add it once, after ouro-base, only if your app has such markup: an app built from Ouro UI's
  * components needs none of it.
@@ -296,17 +296,20 @@
     flex-direction: column;
     gap: 0.5rem;
     box-sizing: border-box;
-    padding: calc(var(--ouro-full-view-head, 0px) + 0.75rem) var(--ouro-page-inset, 1.25rem) calc(6rem + env(safe-area-inset-bottom, 0px));
+    padding: calc(var(--ouro-full-view-head, 0px) + 0.75rem) var(--ouro-page-inset, 1.25rem) max(0.75rem, env(safe-area-inset-bottom, 0px));
     overflow-y: auto;
     overscroll-behavior: contain;
     outline: none;
   }
-  .ouro-messages > * {
+  .ouro-messages-log {
+    display: flex;
+    flex-direction: column;
     flex-shrink: 0;
-    margin: 0;
-  }
-  .ouro-messages > :first-child {
+    gap: 0.5rem;
     margin-block-start: auto;
+  }
+  .ouro-messages-log > * {
+    margin: 0;
   }
   .ouro-message {
     align-self: flex-start;
@@ -338,12 +341,14 @@
     line-height: 1.4;
     text-align: center;
   }
+  /* The last thing in ouro-messages, so the messages always end above it, however tall it grows, and pass under it on the way. */
   .ouro-composer {
-    position: absolute;
-    inset-inline: calc(var(--ouro-page-inset, 1.25rem) - 0.5rem);
-    inset-block-end: max(0.75rem, env(safe-area-inset-bottom, 0px));
+    position: sticky;
+    inset-block-end: 0;
     z-index: 1;
     display: flex;
+    flex-shrink: 0;
+    margin-inline: -0.5rem;
     align-items: flex-end;
     gap: 0.5rem;
     padding: 0.5rem;

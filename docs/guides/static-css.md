@@ -57,7 +57,7 @@ Start a new site with [the plain HTML start](installing.md#plain-html), which ha
 - `ouro-lede`: the sentence under the title. `ouro-sr-only`: words only a screen reader reads, such as the label of a field that has a placeholder. `ouro-button`: a link or button that is the page's main action.
 - `ouro-button-secondary`: beside `ouro-button`, for a quieter action. `ouro-button-row`: buttons in a row, which wraps. `ouro-field`: a text field, large enough that a phone does not zoom in on it.
 - `ouro-full-view`: on `main`, a view as tall as the window. Its title sits in `ouro-full-view-head`. For a phone's keyboard, set `--ouro-seen-height` on the root to `visualViewport.height` as it changes.
-- `ouro-messages`: the conversation in that view. An `ouro-message` is one message; `data-from="me"` puts yours at the end. `ouro-message-note` is a line from nobody, such as a date. `ouro-composer` holds the field and its button, over the messages.
+- `ouro-messages`: the conversation in that view, which scrolls. It holds `ouro-messages-log`, for the messages, then `ouro-composer`. An `ouro-message` is one message; `data-from="me"` puts yours at the end. `ouro-message-note` is a line from nobody, such as a date. `ouro-composer` holds the field and its button; the messages pass under it and end above it.
 
 Give the site its brand by setting the theme's tokens in one `:root` rule after these files, after `ouro-theme.css`:
 

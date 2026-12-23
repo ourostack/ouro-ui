@@ -647,7 +647,7 @@ describe("the classes for a site of plain pages", () => {
 
 describe("the classes for a conversation on a plain page", () => {
   const talk = (messages: string) =>
-    `<div class="ouro-site"><main class="ouro-page ouro-full-view" style="--ouro-seen-height: 480px"><header class="ouro-full-view-head"><h1>Studio</h1></header><div class="ouro-messages">${messages}</div><form class="ouro-composer"><textarea class="ouro-field" rows="1"></textarea><button class="ouro-button">Send</button></form></main></div>`;
+    `<div class="ouro-site"><main class="ouro-page ouro-full-view" style="--ouro-seen-height: 480px"><header class="ouro-full-view-head"><h1>Studio</h1></header><div class="ouro-messages"><div class="ouro-messages-log">${messages}</div><form class="ouro-composer"><textarea class="ouro-field" rows="4"></textarea><button class="ouro-button">Send</button></form></div></main></div>`;
   const box = (host: HTMLElement, selector: string) => host.querySelector(selector)!.getBoundingClientRect();
 
   it("fill the height left above a phone's keyboard, with the composer inside it", () => {
