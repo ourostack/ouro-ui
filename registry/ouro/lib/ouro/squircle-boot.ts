@@ -9,7 +9,7 @@ export { bootSquircle };
  * bootSquircle();
  */
 function bootSquircle(): void {
-  if (typeof CSS !== "undefined" && CSS.supports && !CSS.supports("corner-shape", "squircle")) {
+  if (globalThis.CSS?.supports?.("corner-shape", "squircle") === false) {
     // After the first frames have laid out, on a one-shot size report of the root, so the watcher's reads stay off the launch style pass.
     requestAnimationFrame(() =>
       requestAnimationFrame(() => {
