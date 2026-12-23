@@ -11,7 +11,9 @@ import { BASE_SOURCE, THEME_ITEMS, applyItem, baseImport, basePath, hasItem, imp
 import { SQUIRCLE_ITEM, buildConfigs, namesSquircles, wireSquircles } from "./squircle.mjs";
 
 export const REPOS = { web: "ourostack/ouro-ui", core: "ourostack/ouro-ui-core", apple: "ourostack/ouro-ui-apple", windows: "ourostack/ouro-ui-windows", android: "ourostack/ouro-ui-android" };
-export const NAMES = { web: "Ouro UI", core: "Ouro UI core", apple: "Ouro UI for Apple", windows: "Ouro UI for Windows", android: "Ouro UI for Android" };
+export const NAMES = { web: "Ouro UI", core: "Ouro UI core", apple: "Ouro UI for Apple", windows: "Ouro UI for Windows", android: "Ouro UI for Android", desk: "Desk" };
+/** Desk, whose plugin ourostack/ouroboros ships from the release its `desk.lock.json` pins. It takes Ouro UI itself, so it is no part of REPOS. */
+export const DESK = { repo: "ourostack/desk", branch: "release", path: "plugins/desk" };
 
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const bare = (version) => String(version ?? "").replace(/^v/, "");
@@ -191,6 +193,9 @@ export function findPins(path, text) {
       const follows = Object.keys(REPOS).find((key) => REPOS[key] === source.repository);
       if (follows && source.commit && Array.isArray(source.files)) pins.push({ kind: "vendor-lock", file: path, follows, current: `commit ${source.commit.slice(0, 7)}`, commit: source.commit, source: source.id });
     }
+  } else if (base === "desk.lock.json") {
+    const data = JSON.parse(text);
+    if (data.repository === DESK.repo && data.branch === DESK.branch && data.path === DESK.path && data.commit) pins.push({ kind: "desk-lock", file: path, follows: "desk", current: `v${bare(data.version)}`, commit: data.commit });
   } else if (base === "Package.swift") {
     for (const match of text.matchAll(SWIFT_MANIFEST)) pins.push({ kind: "swiftpm", file: path, follows: "apple", current: match[2] });
   } else if (base === "Package.resolved") {
@@ -215,14 +220,17 @@ export function findPins(path, text) {
 export const isCandidate = (path) =>
   !/(^|\/)(node_modules|\.build|DerivedData|Pods|vendor\/bundle)\//.test(path) &&
   !/(^|\/)(bin|obj|\.gradle|build)\//.test(path) &&
-  (/(^|\/)(ouro-hx-installed\.json|upstream-sources\.lock\.json|dist-manifest\.json|Package\.swift|Package\.resolved|project\.yml|project\.pbxproj)$/.test(path) ||
+  (/(^|\/)(ouro-hx-installed\.json|upstream-sources\.lock\.json|desk\.lock\.json|dist-manifest\.json|Package\.swift|Package\.resolved|project\.yml|project\.pbxproj)$/.test(path) ||
     NUGET_FILE.test(path) ||
     GRADLE_FILE.test(path) ||
     /(^|\/)ouro-ui-core\/pin\.json$/.test(path) ||
     /^\.github\/workflows\/[^/]+\.ya?ml$/.test(path));
 
-/** Whether a pin is behind the release it follows. A vendored commit is behind unless it is the release's commit. */
-export const isBehind = (pin, release) => (pin.kind === "vendor-lock" ? pin.commit !== release.sha : bare(pin.current) !== bare(release.tag));
+/**
+ * Whether a pin is behind the release it follows. A vendored commit is behind unless it is the release's commit, and a
+ * Desk lock says itself (`behind`), since a pin moved by hand can be past the release Ouro Current moves it to.
+ */
+export const isBehind = (pin, release) => (pin.kind === "desk-lock" ? pin.behind : pin.kind === "vendor-lock" ? pin.commit !== release.sha : bare(pin.current) !== bare(release.tag));
 
 // ---- Updaters: each takes the pin, the file's text, the release, and `ctx` (tarballs, assets, the consumer's files) ----
 
@@ -1509,7 +1517,13 @@ async function updateCoreManifest(pin, text, release, ctx) {
   return { files, notes: [] };
 }
 
+const updateDeskLock = (pin, text, release) => ({
+  files: { [pin.file]: `${JSON.stringify({ ...JSON.parse(text), version: bare(release.tag), commit: release.sha, tree: release.tree }, null, 2)}\n` },
+  notes: [],
+});
+
 export const UPDATERS = {
+  "desk-lock": updateDeskLock,
   "hx-installed": updateHxInstalled,
   "core-pin": updateCorePin,
   "vendor-lock": updateVendorLock,

@@ -18,7 +18,7 @@ import { appJwt, createGitHub } from "./github.mjs";
 import { AGENTS_PATH, agentsBar } from "./agents.mjs";
 import { lowerBaseline } from "./baseline.mjs";
 import { regenerate } from "./generate.mjs";
-import { NAMES, REPOS, UPDATERS, WORKFLOWS_PERMISSION, appleRequirement, asBytes, findPins, hxSquircleBehind, hxStylesheetBehind, isBehind, isCandidate, ourostackPackages, takes } from "./pins.mjs";
+import { DESK, NAMES, REPOS, UPDATERS, WORKFLOWS_PERMISSION, appleRequirement, asBytes, findPins, hxSquircleBehind, hxStylesheetBehind, isBehind, isCandidate, ourostackPackages, takes } from "./pins.mjs";
 import { CONFIG as CHECK_CONFIG, bringsCheck, checkConfigs, checkRulesSection, seedKnown } from "./known.mjs";
 import { CENSUS_ARTIFACT, CENSUS_BASELINE, CENSUS_FILE, carryCensus } from "./census.mjs";
 import { gateLive, liveFor, runLiveCheck } from "./live.mjs";
@@ -41,6 +41,25 @@ export async function latestReleases(gh) {
   return out;
 }
 
+/**
+ * How often a Desk pin moves: to the newest release as of midnight and noon UTC. Desk releases dozens of times a day and
+ * every merge in ouroboros publishes a version, so following each release would publish for little and restart the open
+ * pull request's checks before they end. Half a day leaves another half to fix a failed update before the pin is a day
+ * behind, the most ouroboros allows. Chosen by the harness-small-fixes lane on 2026-12-23, for ouroboros's stopped
+ * v2-alpha.73 release; a judgment, not a measurement.
+ */
+const DESK_EVERY_MS = 12 * 60 * 60 * 1000;
+
+/** The Desk release a pin moves to now, with the Git tree of its plugin. */
+async function deskRelease(gh, now) {
+  const until = new Date(Math.floor(now.getTime() / DESK_EVERY_MS) * DESK_EVERY_MS).toISOString();
+  const [commit] = await gh.get(`repos/${DESK.repo}/commits?sha=${DESK.branch}&until=${until}&per_page=1`);
+  const folder = await gh.get(`repos/${DESK.repo}/contents/${dirname(DESK.path)}?ref=${commit.sha}`);
+  const plugin = await gh.get(`repos/${DESK.repo}/contents/${DESK.path}/plugin.json?ref=${commit.sha}`);
+  const { version } = JSON.parse(Buffer.from(plugin.content, "base64").toString("utf8"));
+  return { repo: DESK.repo, name: NAMES.desk, tag: `v${version}`, sha: commit.sha, tree: folder.find((entry) => entry.path === DESK.path).sha, url: `https://github.com/${DESK.repo}/blob/${commit.sha}/${DESK.path}/CHANGELOG.md` };
+}
+
 /** What a pin is at, in words a person can read: a vendor lock's commit is the day it was built, never its hash. */
 export const pinAt = (pin) => (/^commit [0-9a-f]+$/i.test(pin.current) ? pin.label ?? "an earlier build" : pin.current);
 
@@ -55,7 +74,7 @@ export function body(behind, releases, notes, sections = []) {
   return [
     // Versions and file names stay in code spans: a repository that runs Ouro UI's claims check on pull requests
     // reads a bare version as a claim to cite, and would fail every update.
-    "Ouro Current moves the Ouro UI pins of this repository to the releases below.",
+    "Ouro Current moves the pins of this repository to the releases below.",
     "",
     "| File | Follows | From | To |",
     "|---|---|---|---|",
@@ -225,6 +244,9 @@ export function createSources(publicGh, { unzip = defaultUnzip, liveCheck = runL
         .catch(() => ({ repos: [] }));
       return (await published).repos?.find((item) => item.repo === repo)?.live ?? null;
     },
+    deskRelease: (now) => deskRelease(publicGh, now),
+    /** Whether a Desk commit lacks changes the release has. A comparison's second page leaves out every changed file. */
+    deskLacks: async (commit, release) => (await publicGh.get(`repos/${DESK.repo}/compare/${commit}...${release}?per_page=1&page=2`)).ahead_by > 0,
     /** Several files from one release asset, downloaded once: a Map of path to bytes, without the paths it lacks. */
     async assetFiles(follows, tag, assetName, paths) {
       const zip = await assetZip(follows, tag, assetName);
@@ -438,6 +460,10 @@ export async function keepRepo(gh, repo, releases, sources, { dryRun = false, li
   // A repository never follows itself (Ouro UI's own copy of core's generator follows core, not Ouro UI), and a pin
   // the repository's rules ignore stays where it is.
   const pins = found.pins.filter((pin) => REPOS[pin.follows] !== repo && !isIgnored(rules, pin.file));
+  if (pins.some((pin) => pin.kind === "desk-lock")) {
+    releases = { ...releases, desk: await sources.deskRelease(now()) };
+    for (const pin of pins) if (pin.kind === "desk-lock") pin.behind = await sources.deskLacks(pin.commit, releases.desk.sha);
+  }
   let consumer = null;
   const ctx = {
     ...sources,
@@ -477,7 +503,7 @@ export async function keepRepo(gh, repo, releases, sources, { dryRun = false, li
   if (swiftHolds.length && behind.length === 0) return { ...result, state: "skipped", reason: holdNote(swiftHolds, releases.apple), pr: null };
   if (pins.length === 0 || behind.length === 0) {
     if (existingPr) {
-      await gh.post(`repos/${repo}/issues/${existingPr.number}/comments`, { body: "This repository is already on the newest Ouro UI releases, so this pull request is no longer needed." });
+      await gh.post(`repos/${repo}/issues/${existingPr.number}/comments`, { body: "This repository is already on the newest releases, so this pull request is no longer needed." });
       await gh.patch(`repos/${repo}/pulls/${existingPr.number}`, { state: "closed" });
     }
     return { ...result, state: pins.length === 0 ? "no-pins" : "current", pr: null };

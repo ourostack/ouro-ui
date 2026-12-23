@@ -3,7 +3,7 @@ import snapshot from "./current.json";
 /** One pin Ouro Current found in a repository, and the release it follows. */
 export interface CurrentPin {
   file: string;
-  follows: "web" | "core" | "apple" | "windows" | "android";
+  follows: "web" | "core" | "apple" | "windows" | "android" | "desk";
   current: string;
   /** A vendor lock's commit in words (the day it was built); its hash is never shown. */
   label?: string;

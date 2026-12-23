@@ -338,12 +338,19 @@ jobs:
           GH_TOKEN: ${{ secrets.DOCS_PIN_TOKEN }}
           SHA: ${{ steps.push.outputs.sha }}
           EXPECTED: ${{ steps.queued.outputs.number }}
+          PREVIOUS: ${{ steps.queued.outputs.head }}
           PINS_QUERY: *pin-query
         run: |
           # Queue entry need not move the head. Read both immediately before each write, including retries.
           check_pin() {
-            local result queued
-            result=$(gh api graphql -f query="$PINS_QUERY" -f o="${GITHUB_REPOSITORY%/*}" -f r="${GITHUB_REPOSITORY#*/}" -f branch="$BRANCH")
+            local result queued look
+            # GitHub can go on naming the head this run just replaced for a moment after the push (#7042), so that head, and
+            # no other, is asked about again, up to 5 times with a growing wait.
+            for look in 1 2 3 4 5; do
+              result=$(gh api graphql -f query="$PINS_QUERY" -f o="${GITHUB_REPOSITORY%/*}" -f r="${GITHUB_REPOSITORY#*/}" -f branch="$BRANCH")
+              if [ -z "$PREVIOUS" ] || [ "$PREVIOUS" = "$SHA" ] || [ "$look" = 5 ] || ! jq -e --arg previous "$PREVIOUS" 'any(.data.repository.pullRequests.nodes[]?; .headRefOid == $previous)' <<< "$result" >/dev/null; then break; fi
+              sleep $((look * ${HEAD_RETRY_SECONDS:-3}))
+            done
             if ! queued=$(jq -er --arg repo "$GITHUB_REPOSITORY" --arg branch "$BRANCH" --arg sha "$SHA" --arg number "$number" '
               select(.errors == null) | .data.repository.pullRequests |
               select(.totalCount == 1 and (.nodes | length) == 1) | .nodes[0] |
