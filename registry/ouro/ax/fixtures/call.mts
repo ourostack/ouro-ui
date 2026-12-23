@@ -159,6 +159,7 @@ const cli = defineCli({
     feedbackCommand({ tool: "call", version: "1.0.0", to: { issues: "https://github.com/acme/call" } }),
     ...(faults.has("unmute") ? [defineCommand({ name: "unmute", summary: "Turn the person's microphone on.", effect: "private", run: () => (state.log.push({ verb: "unmute" }), "Unmuted.") })] : []),
   ],
+  switches: { Recording: { reason: "Only the person starts a recording of the call.", how: "with Record in the call's controls", on: () => false, ...source("https://github.com/acme/call/issues/10") } },
   personOnly: {
     ...(faults.has("unmute") ? {} : { unmute: theirs }),
     camera: theirs,
