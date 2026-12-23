@@ -72,7 +72,7 @@ const CLAIM_SET: ClaimSet
 The Ouro AX standard as data: a claim is one checkable rule about an interface an agent uses, with the reason, the evidence that admitted it, the check `ax-xray` runs and the fix. A claim is `must` only when an evaluation showed agents failing without it, or when it guards against a stated safety, compatibility or integrity hazard; every other claim is `should`.
 
 ```ts
-const CLAIM_SET_VERSION: "1.12.0"
+const CLAIM_SET_VERSION: "1.13.0"
 ```
 
 ### `ClaimEvidence`
@@ -143,6 +143,7 @@ Must claims first. `node scripts/ouro/ax/xray.ts claims` prints their rules and 
 | `cli.unknown-flag` | must | hazard |
 | `cli.ambiguous-verbs` | must | hazard |
 | `cli.others-need-why` | must | hazard |
+| `cli.gate-source` | must | hazard |
 | `cli.wrong-ref-first` | must | hazard |
 | `cli.others-preview` | must | hazard |
 | `cli.text-as-argument` | must | evaluation: [eval-baseline.md](../../docs/decisions/2026-10-30-ouro-ax/evidence/eval-baseline.md) |
@@ -153,6 +154,7 @@ Must claims first. `node scripts/ouro/ax/xray.ts claims` prints their rules and 
 | `copy.precise-failure` | must | hazard |
 | `tools.effect-declared` | must | hazard |
 | `tools.consequential-confirms` | must | hazard |
+| `tools.approval-source` | must | hazard |
 | `tools.inventory` | must | hazard |
 | `http.inventory` | must | hazard |
 | `http.wrong-ref-first` | must | hazard |

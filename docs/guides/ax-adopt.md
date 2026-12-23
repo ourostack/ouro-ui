@@ -27,7 +27,7 @@ What an agent gets from a declaration, in the guide's tool:[^tool]
 
 ```text
 $ tasks assign t1 Ana
-tasks: assign: other people will see this as the person's, so it needs --why: who asked you, and what they said. Fix: tasks assign t1 Ana --why "<who asked you, and what they said>".
+tasks: assign: other people will see this as the person's, so it needs --why: reason and requester, if any. Fix: tasks assign t1 Ana --why "<reason and requester, if any>".
 $ tasks assign t1 Ana --why "Jo asked" --dry-run
 Would give "Book the room" to Ana; the team will see it.
 ```

@@ -54,7 +54,7 @@ const BUILTIN_FLAGS: Readonly<Record<string, FlagSpec>>
 
 ### `checkInput`
 
-Checks an MCP call's arguments against the command, as the parser checks argv: an unknown property names the nearest, a wrong type or a missing value names it. The fix is the arguments to send instead, as JSON.
+Checks an MCP call's arguments against the command, as the parser checks argv: an unknown property names the nearest, a wrong type or a missing value names it. The fix is the arguments to send instead, as JSON, and it keeps the value sent under an unknown name when one required argument is left out to take it.
 
 ```ts
 function checkInput(cli: Cli<RunContext>, cmd: CommandDef<unknown, RunContext>, raw: unknown, thing?: string): Readonly<Record<string, InputValue>>
@@ -315,6 +315,7 @@ Words only the person acts on, such as `unmute`: the reason, one sentence to you
 interface PersonOnly {
   reason: string;
   how: string;
+  source?: string;
 }
 ```
 
@@ -327,6 +328,7 @@ interface PersonSwitch {
   reason: string;
   how: string;
   on(ctx: RunContext): boolean | Promise<boolean>;
+  source?: string;
 }
 ```
 
@@ -347,6 +349,7 @@ A command an agent may run only on its own item, such as its own row in the pers
 interface SelfScope<C extends RunContext = RunContext> {
   owner(input: Input, ctx: C): string | null | Promise<string | null>;
   instead?: string;
+  source?: string;
 }
 ```
 

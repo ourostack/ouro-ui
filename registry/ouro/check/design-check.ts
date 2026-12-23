@@ -34,6 +34,10 @@ import type { PageIssue } from "./size-check.ts";
 //   off-centre-ink     a control holding a thing other than words (an icon, a picture, or a typed glyph such as "…")
 //                      whose ink sits more than `inkSlackPx` off the control's middle, across or down: an icon read by
 //                      what its drawing covers, a glyph by where its strokes fall, so a typed "…" on its baseline is low
+//   uneven-padding     a filled or framed box of one line of words and nothing else (a chip, a badge, a button) that
+//                      fits or centres its words, whose words sit more than `padSlackPx` nearer one side than
+//                      the other, as a chip with less padding on its start does. A box with an icon, a picture or a
+//                      dot of its own is left alone, since an icon's side is drawn tighter on purpose
 //   baked-corner       (readCorners) a picture or video whose own pixels draw a corner of another colour, such as a
 //                      screen recording of a window with its dark corner, inside the page's frame
 //   type-scale         more text sizes, or more font weights in running text or in headings, than a type scale holds
@@ -82,6 +86,8 @@ interface DesignOptions {
   fieldSlackPx?: number;
   /** How far, in pixels, the ink of a control's icon, picture or glyph may sit from the control's middle, across or down. */
   inkSlackPx?: number;
+  /** How much nearer, in pixels, a chip's, badge's or button's words may sit to one side than the other. */
+  padSlackPx?: number;
   /** The limit on a page's text sizes and font weights. */
   maxSizes?: number;
   maxWeights?: number;
@@ -120,7 +126,7 @@ interface CornerReading {
   corners: string[];
 }
 
-function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin = 240, headingRoom = 0.5, hugPx = 6, maxSizes = 10, maxWeights = 3, maxShadows = 5, readingPx = 24, cornerShape = CSS.supports("corner-shape", "squircle"), squirclePx = 4, lineGapPx = 6, badgeSlackPx = 0.75, textSlackPx = 2.5, fieldSlackPx = 1.5, legacyCorners = true, inkSlackPx = 1 }: DesignOptions = {}): PageIssue[] {
+function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin = 240, headingRoom = 0.5, hugPx = 6, maxSizes = 10, maxWeights = 3, maxShadows = 5, readingPx = 24, cornerShape = CSS.supports("corner-shape", "squircle"), squirclePx = 4, lineGapPx = 6, badgeSlackPx = 0.75, textSlackPx = 2.5, fieldSlackPx = 1.5, legacyCorners = true, inkSlackPx = 1, padSlackPx = 2 }: DesignOptions = {}): PageIssue[] {
   const issues: PageIssue[] = [];
   const counter = window as unknown as { __ouroCheckRef?: number };
   const ref = (el: Element) => {
@@ -1246,6 +1252,55 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
     }
   }
 
+  // uneven-padding: a filled or framed box holding one line of words and nothing else (a chip, a badge, a button) whose
+  // words sit nearer one side than the other, read by their text's box. Only a box that fits its words or centres them is
+  // judged: one that starts its words at an edge leaves the rest empty on purpose. An icon, a picture, a control or a
+  // drawn box inside leaves it alone, since an icon's side is drawn tighter on purpose.
+  const boxDisplays = /^(block|flow-root|flex|grid|inline-block|inline-flex|inline-grid)$/;
+  const inner = "svg, img, canvas, video, picture, input, select, textarea, button, [role=img]";
+  for (const el of visible as HTMLElement[]) {
+    if (el.matches("svg, img, canvas, video, picture, input, select, textarea, [role=img], main") || !filled(el) || optedOut(el, "uneven-padding")) continue;
+    const s = getComputedStyle(el);
+    const b = el.getBoundingClientRect();
+    // Read across: offsetWidth and offsetHeight are whole pixels, and a control's height rounds by 2% or more.
+    const scale = b.width / el.offsetWidth;
+    if (!boxDisplays.test(s.display) || b.height > 48 * scale || el.scrollWidth > el.clientWidth + 1) continue;
+    const inside = [...el.querySelectorAll("*")].filter((n) => visibleSet.has(n));
+    if (inside.some((n) => n.matches(inner) || filled(n))) continue;
+    if ([el, ...inside].some((n) => ["::before", "::after"].some((pseudo) => !/^(none|normal)$/.test(getComputedStyle(n, pseudo).content)))) continue;
+    let ink: { left: number; right: number; textLeft: number; textRight: number; top: number } | null = null;
+    let lines = false;
+    const texts = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let n = texts.nextNode() as Text | null; n; n = texts.nextNode() as Text | null) {
+      const text = n.textContent!.trim();
+      if (!text || !(n.parentElement === el || visibleSet.has(n.parentElement!))) continue;
+      const range = document.createRange();
+      const start = n.textContent!.indexOf(text);
+      range.setStart(n, start);
+      range.setEnd(n, start + text.length);
+      const rects = [...range.getClientRects()];
+      const line = range.getBoundingClientRect();
+      if (rects.some((r) => Math.abs(r.top - rects[0]!.top) > 2) || (ink && Math.abs(line.top - ink.top) > 2)) lines = true;
+      // The words' own box on the page, less the letter-spacing after the last letter. A canvas measure of their ink
+      // needs the canvas to find the page's font, which it silently doesn't when it can't, so bearings are left to the slack.
+      const tracking = getComputedStyle(n.parentElement!).letterSpacing;
+      const [left, right] = [line.left, line.right - (tracking === "normal" ? 0 : px(tracking)) * scale];
+      ink = ink
+        ? { left: Math.min(ink.left, left), right: Math.max(ink.right, right), textLeft: Math.min(ink.textLeft, line.left), textRight: Math.max(ink.textRight, line.right), top: ink.top }
+        : { left, right, textLeft: line.left, textRight: line.right, top: line.top };
+    }
+    const found = ink as { left: number; right: number; textLeft: number; textRight: number; top: number } | null;
+    if (!found || lines) continue;
+    const free = el.clientWidth - px(s.paddingLeft) - px(s.paddingRight) - (found.textRight - found.textLeft) / scale;
+    const centred = /flex|grid/.test(s.display) ? /center/.test(s.justifyContent) : s.textAlign === "center";
+    if (free > 1 && !centred) continue;
+    const gapLeft = (found.left - b.left) / scale - px(s.borderLeftWidth);
+    const gapRight = (b.right - found.right) / scale - px(s.borderRightWidth);
+    if (Math.abs(gapLeft - gapRight) > padSlackPx) {
+      issues.push({ ref: ref(el), rule: "uneven-padding", element: `${describe(el)}${quoted(el)}`, detail: `its words sit ${Math.abs(gapLeft - gapRight).toFixed(1)}px nearer its ${gapLeft < gapRight ? "left" : "right"} edge (${gapLeft.toFixed(1)}px of room on the left, ${gapRight.toFixed(1)}px on the right, by their text): give it the same padding on both sides` });
+    }
+  }
+
   // type-scale and shadow-scale: what the page draws, counted once. Text an element opts out of with a reason (hand
   // lettering, say) is art, so it is left out of the size and weight counts; the rest of the page is still counted.
   const texts = visible.filter((el) => hasText(el) && !optedOut(el, "type-scale"));
@@ -1508,8 +1563,11 @@ async function readCorners(readings: CornerReading[]): Promise<PageIssue[]> {
       for (let c = 1; c <= reach; c++) {
         const [k, a, d] = [at(x + dx * c, y + dy * c), at(x + dx * edge, y + dy * c), at(x + dx * c, y + dy * edge)];
         if (far(a, d) >= 40) continue;
-        // Past the media's own edge colour, a shape set in from the corner, such as a QR code's square, is content.
-        settled = !odd && far(k, a) < 40 && far(a, computed) >= 40 && far(a, tip) >= 40 && !own.some((c) => far(a, c) < 40) ? settled + 1 : 0;
+        // Past the media's own edge colour, a shape set in from the corner, such as a QR code's square, is content. The
+        // edge colour counts once the diagonal is past the frame's curve, where nothing behind the frame shows, or before
+        // that when it differs from what is behind, so a white code on a white page settles too.
+        const past = c > radius * 0.3 + 2 || (far(a, computed) >= 40 && far(a, tip) >= 40);
+        settled = !odd && far(k, a) < 40 && past && !own.some((c) => far(a, c) < 40) ? settled + 1 : 0;
         if (settled >= 4) return null;
         if (odd && far(k, a) < 40 && far(k, d) < 40) {
           if (flat >= 2) return odd;

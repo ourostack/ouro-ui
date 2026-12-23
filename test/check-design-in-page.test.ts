@@ -1664,15 +1664,18 @@ describe("readCorners", () => {
 
   it("passes a picture whose dark shapes sit in from its corners, inside its own margin, such as a QR code", async () => {
     // Poopalz's code as drawn, 224px wide in a 40px curve: 27px of white, then a dark square 47px wide with a 7px line.
-    const code = shot((x, y) => {
-      if (outside(x, y, 40, ALL, 224, 224)) return BLUE;
+    const at = (x: number, y: number) => {
       const [dx, dy] = [Math.min(x, 223 - x) - 27, Math.min(y, 223 - y) - 27];
       const line = Math.min(dx, dy, 46 - dx, 46 - dy);
       return line >= 0 && (line < 7 || line >= 14) && !(x > 112 && y > 112) ? BLACK : WHITE;
-    }, 224, 224);
+    };
+    const code = shot((x, y) => (outside(x, y, 40, ALL, 224, 224) ? BLUE : at(x, y)), 224, 224);
     expect(await readCorners([{ ...reading(code), radius: 40, behind: BLUE }])).toEqual([]);
     // In a frame that draws a red outline of its own, the white margin is still the code's, not the frame's.
     expect(await readCorners([{ ...reading(code, ALL, [RED]), radius: 40, behind: BLUE }])).toEqual([]);
+    // On a white page, as poopalz.com shows it, the margin is the colour behind the frame too: past the curve, it is the code's.
+    const onWhite = shot((x, y) => (outside(x, y, 40, ALL, 224, 224) ? WHITE : at(x, y)), 224, 224);
+    expect(await readCorners([{ ...reading(onWhite), radius: 40, behind: WHITE }])).toEqual([]);
   });
 
   it("passes a corner that shows the page as drawn at its tip, or a colour the frame draws itself, such as its outline or border", async () => {
@@ -2160,6 +2163,51 @@ describe("findDesignIssues: off-centre-ink", () => {
 <p><button aria-label="Profile" style="${BOX}">${DOTS}<img alt="" style="display:none" src="data:image/gif;base64,R0lGODlhAQABAAAAACw="></button></p>
 <p><button aria-label="More" style="${BOX}" data-ouro-allow="off-centre-ink" data-ouro-allow-why="a deliberate baseline mark">…</button></p>`);
     expect(of("off-centre-ink")).toEqual([]);
+  });
+});
+
+describe("findDesignIssues: uneven-padding", () => {
+  const CHIP = "display:inline-block;height:24px;box-sizing:border-box;padding:2px 10px;border:0;background:#dde;color:#111;font:14px/20px system-ui, sans-serif;white-space:nowrap";
+  const named = () => of("uneven-padding").map(({ element }) => element.match(/#([\w-]+)/)?.[1]);
+
+  it("finds a chip, a centred button and a centred row whose words sit nearer one side, by their text", () => {
+    render(`<p><span id="start" style="${CHIP};padding:2px 12px 2px 5px">Beta</span></p>
+<p><span id="end" style="${CHIP};padding:2px 4px 2px 12px;text-transform:uppercase;letter-spacing:0.05em">New</span></p>
+<p><button id="centred" style="${CHIP};width:160px;text-align:center;padding-inline-start:24px">Save</button></p>
+<p><span id="row" style="${CHIP};display:flex;justify-content:center;width:200px;padding-inline-end:30px"><span>Two</span> <span>words</span></span></p>`);
+    expect(named()).toEqual(["start", "end", "centred", "row"]);
+    const [start, end] = of("uneven-padding");
+    expect(start!.detail).toMatch(/^its words sit [\d.]+px nearer its left edge \([\d.]+px of room on the left, [\d.]+px on the right, by their text\): give it the same padding on both sides$/);
+    expect(end!.detail).toMatch(/nearer its right edge/);
+  });
+
+  it("passes even chips, a wide button of a fractional height, words set at an edge, icons, dots, pictures, inner fills, lines, truncation, hidden words, tall and inline boxes and the opted out", () => {
+    render(`<p><span id="even" style="${CHIP}">Beta</span></p>
+<p><span id="tracked" style="${CHIP};text-transform:uppercase;letter-spacing:0.08em;font-size:12px">New</span></p>
+<p><span id="label" style="${CHIP};padding-inline-start:0;background:none">Plain</span></p>
+<p><span id="bar" style="${CHIP};display:block;padding-inline-start:4px">A bar that starts its words at its edge</span></p>
+<p><span id="flexbar" style="${CHIP};display:flex;padding-inline-start:4px">A row that starts its words at its edge</span></p>
+<p><span id="icon" style="${CHIP};padding-inline-start:4px"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><rect width="12" height="12"/></svg> Done</span></p>
+<p><span id="picture" style="${CHIP};padding-inline-start:4px"><img alt="" width="12" height="12" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=="> Ari</span></p>
+<p><span id="dot" class="dot" style="${CHIP};padding-inline-start:4px">Live</span></p>
+<p><span id="keys" style="${CHIP};padding-inline-start:4px">Press <kbd style="background:#888;color:#fff">K</kbd></span></p>
+<p><span id="lines" style="${CHIP};height:auto;white-space:normal;width:60px;padding-inline-start:4px">Two long lines</span></p>
+<p><span id="broken" style="${CHIP};height:auto;padding-inline-start:4px"><span>One</span><br><span>Two</span></span></p>
+<p><span id="cut" style="${CHIP};width:40px;overflow:hidden;padding-inline-start:4px">Truncated words</span></p>
+<p><span id="hidden" style="${CHIP}">Beta<span class="sr-only" style="position:absolute;width:1px;height:1px;overflow:hidden">, a preview</span></span></p>
+<p><button id="fraction" style="${CHIP};width:1200px;height:24.4px;text-align:center">Continue with email</button></p>
+<p><span id="tall" style="${CHIP};height:80px;padding-inline-start:4px">Tall</span></p>
+<p><span id="inline" style="${CHIP};display:inline;padding-inline-start:4px">Inline</span></p>
+<p><span id="empty" style="${CHIP};width:40px"></span></p>
+<p><span id="allowed" style="${CHIP};padding-inline-start:4px" data-ouro-allow="uneven-padding" data-ouro-allow-why="a tab joined to the panel on its left">Tab</span></p>
+<style>.dot::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #c00; }</style>`);
+    expect(named()).toEqual([]);
+  });
+
+  it("allows as much unevenness as padSlackPx", () => {
+    render(`<p><span id="slight" style="${CHIP};padding:2px 12px 2px 6px">Beta</span></p>`);
+    expect(named()).toEqual(["slight"]);
+    expect(of("uneven-padding", { padSlackPx: 8 })).toEqual([]);
   });
 });
 

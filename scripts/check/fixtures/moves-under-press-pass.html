@@ -1,0 +1,8 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Moves under a press: passes</title>
+<style>body{font:16px/1.5 system-ui,sans-serif;margin:0;padding:24px}label{display:flex;gap:12px;align-items:center;min-height:44px}input{width:24px;height:24px;margin:0}</style>
+<main><h1>Shopping</h1><p id="count">0 of 2 in the basket</p><label><input id="milk" type="checkbox" data-ouro-check-press>Milk</label><label><input type="checkbox">Bread</label></main>
+<script>document.getElementById("milk").addEventListener("change", (event) => { document.getElementById("count").textContent = `${event.target.checked ? 1 : 0} of 2 in the basket`; });</script>

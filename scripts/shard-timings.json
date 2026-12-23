@@ -377,6 +377,7 @@
     "ouro-chromium (chromium) test/check-corners-in-page.test.ts": 239152,
     "ouro-chromium (chromium) test/check-decision.test.ts": 545,
     "ouro-chromium (chromium) test/check-design-in-page.test.ts": 31962,
+    "ouro-chromium (chromium) test/check-eye-in-page.test.ts": 20973,
     "ouro-chromium (chromium) test/check-first-run-in-page.test.ts": 1866,
     "ouro-chromium (chromium) test/check-in-page.test.ts": 30066,
     "ouro-chromium (chromium) test/check-interaction-in-page.test.ts": 410,
