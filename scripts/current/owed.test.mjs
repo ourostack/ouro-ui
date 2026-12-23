@@ -99,12 +99,27 @@ test("owed: an iPhone app with no fold layout and no walk owes both, and one wit
 test("owed: the issue lists each finding under its rule with the fix once, and names no commit", () => {
   const body = issueBody(owedOf(files(bare)));
   assert.match(body, /### No iPhone Duo layout\n\n- \[ \] iPhone app \(project\.yml\): /);
-  assert.match(body, /### No walked evidence\n\n- \[ \] app \(project\.yml\): /);
+  assert.match(body, /### No walked evidence\n\n- \[ \] The app \(`project\.yml`\): /);
   assert.equal(body.match(/Fix: /g).length, 2);
   assert.match(body, /apple\/start\/#iphone-duo/);
   assert.match(body, /#walked-evidence/);
   assert.equal(issueBody(owedOf(files(bare))), body);
   assert.doesNotMatch(issueBody([{ rule: "no-walk", element: "site (index.html)", detail: "no walk" }]), /No iPhone Duo layout/);
+});
+
+test("owed: the issue names a surface in plain words with all of its files or folders, and its fix says who to go through it as, how many, and what proof to keep", () => {
+  const wrangler = 'send_email = [{ name = "MAIL" }]';
+  const many = { "api/wrangler.toml": wrangler, "sites/com/wrangler.toml": "", "sites/com/index.html": "", "sites/org/index.html": "", "sites/net/index.html": "", "sites/net/about/index.html": "", "index.html": "", "tool/package.json": '{"bin":"x.js"}', "src/mcp/server.ts": "" };
+  const owed = owedOf(files(many));
+  assert.deepEqual(owed.map((item) => item.element), [
+    "The site in the repository's root, `api`, `sites/com`, `sites/net`, `sites/org`",
+    "The email this repository sends (set up in `api/wrangler.toml`)",
+    "The command-line tool (`tool/package.json`)",
+    "The MCP server (`src/mcp/server.ts`)",
+  ]);
+  const body = issueBody(owed);
+  assert.doesNotMatch(body, / more\b|seats/);
+  assert.match(body, /Fix: go through it as each person or agent who will meet it, such as a first-time user, someone invited, someone using VoiceOver, or an agent calling it\. The check asks for at least three of them\. Draft at least three versions of its main words and keep the best\. Then use it for real and keep the proof: pictures of a screen, or a transcript of an agent doing a real job with a command-line tool or MCP server\. Record that under `walks` in `ouro-check\.json`\. The entry's shape: https:\/\/ui\.ouroboros\.bot\/docs\/guardrails\/#walked-evidence\n/);
 });
 
 test("owed: a repository that owes something gets one issue, opened once, edited when the list changes and closed when nothing is owed", async () => {
