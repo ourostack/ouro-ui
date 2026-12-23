@@ -181,6 +181,33 @@ describe("readHeroArt", () => {
     expect(readHeroArt({ minArea: 50000 })!.element).toBe("img");
   });
 
+  it("leaves out a photo of the thing the page is about, as its structured data names it", async () => {
+    const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+    const about = (data: unknown) => {
+      host?.remove();
+      render(`
+      <script type="application/ld+json">{ not json</script>
+      <script type="application/ld+json">${JSON.stringify(data)}</script>
+      <img alt="Photo of soup" src="${png}" width="500" height="200">`);
+    };
+    const subjects: unknown[] = [
+      { "@type": "Recipe", image: png },
+      { "@type": "Recipe", image: [{ "@type": "ImageObject", url: png }] },
+      { "@graph": [{ "@type": "ItemList", itemListElement: [{ "@type": "ListItem", item: { "@type": ["Recipe", "Thing"], image: { contentUrl: png } } }] }] },
+    ];
+    for (const data of subjects) {
+      about(data);
+      await decoded();
+      expect(readHeroArt(), JSON.stringify(data)).toBeNull();
+    }
+    // The site's or the app's own picture is its art, a picture in another field is not the subject's, and nor is another file.
+    for (const data of [{ "@type": "WebSite", image: png }, { "@type": "MobileApplication", image: png }, { "@type": "Recipe", url: png, image: "https://example.com/other.png" }, { "@type": "Recipe", image: "https://" }, null]) {
+      about(data);
+      await decoded();
+      expect(readHeroArt()?.element, JSON.stringify(data)).toBe('img "Photo of soup"');
+    }
+  });
+
   it("finds nothing without a big picture in view, and leaves out a hidden or allowed one", async () => {
     render(`
       <img alt="Small" src="${svg(100, 100, "red")}" width="100" height="100">
