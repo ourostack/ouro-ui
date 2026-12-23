@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
 import { generateKeyPairSync } from "node:crypto";
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { scratchDir } from "../scratch.mjs";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -335,5 +336,42 @@ test("owed: the workflow's list names the app repositories where an issue is kep
   assert.equal(await main(["--config", config], { OURO_CURRENT_APP_ID: "1", OURO_CURRENT_PRIVATE_KEY: privateKey }, { makeGitHub: github.make, log: (line) => lines.push(line) }), 0);
   assert.deepEqual(lines.map((line) => line.replace(/ https.*/, "").split("; ")[1]), ["issue opened", "issue report-only"]);
   rmSync(dir, { recursive: true, force: true });
+});
+
+// A step's script from the workflow, by the step's name: the lines under its `run: |`.
+const stepScript = (name) => {
+  const text = readFileSync(new URL("../../.github/workflows/owed-sweep.yml", import.meta.url), "utf8");
+  const step = text.slice(text.indexOf(`      - name: ${name}\n`)).split(/\n {6}- /)[0];
+  assert.doesNotMatch(step, /continue-on-error/);
+  return step.slice(step.indexOf("        run: |\n") + "        run: |\n".length).replace(/^ {10}/gm, "");
+};
+// Runs a step's script with stand-ins for the commands it calls, each recording that it was called.
+const runStep = (script, commands, env = {}) => {
+  const dir = scratchDir("owed-step-");
+  for (const [name, body] of Object.entries(commands)) writeFileSync(join(dir, name), `#!/bin/sh\necho ${name} >> "${dir}/called"\n${body}\n`, { mode: 0o755 });
+  const result = spawnSync("bash", ["-c", script], { env: { PATH: `${dir}:${process.env.PATH}`, RUNNER_TEMP: dir, REPO: "o/r", ...env }, encoding: "utf8" });
+  const called = existsSync(join(dir, "called")) ? readFileSync(join(dir, "called"), "utf8").trim().split("\n") : [];
+  rmSync(dir, { recursive: true, force: true });
+  return { status: result.status, output: result.stdout + result.stderr, called };
+};
+
+test("owed: the workflow fails its run, before the list is published, when the sweep command fails", () => {
+  const sweepStep = stepScript("Read what each repository owes");
+  assert.equal(runStep(sweepStep, { node: "exit 1" }, { DRY_RUN: "true", WRITE: "" }).status, 1);
+  const fine = runStep(sweepStep, { node: 'echo "$@"' }, { DRY_RUN: "false", WRITE: "" });
+  assert.equal(fine.status, 0);
+  assert.match(fine.output, /Reading only: no issue is written\.\n.* --dry-run\n$/);
+  assert.doesNotMatch(runStep(sweepStep, { node: 'echo "$@"' }, { DRY_RUN: "false", WRITE: "true" }).output, /--dry-run/);
+});
+
+test("owed: the workflow fails its run and publishes nothing when the sweep wrote no report, and it runs only when dispatched", () => {
+  const publish = stepScript("Publish the public list");
+  const none = runStep(publish, { gh: "exit 0" });
+  assert.equal(none.status, 1);
+  assert.match(none.output, /::error::The sweep wrote no report/);
+  assert.deepEqual(none.called, []);
+  const workflow = readFileSync(new URL("../../.github/workflows/owed-sweep.yml", import.meta.url), "utf8");
+  assert.match(workflow, /\non:\n {2}workflow_dispatch:\n/);
+  assert.doesNotMatch(workflow, /\n {2}schedule:|\n {2}push:|\n {2}pull_request/);
 });
 
