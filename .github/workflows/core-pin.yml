@@ -5,7 +5,7 @@ name: Core pin
 # the same at build time, so the site is current; this keeps main's copy, which GitHub shows, current too. Its own pull
 # request, never Docs pin's, so a core release that breaks a test here can't hold up pointing the docs at a web release.
 # It keeps one pull request open on one branch, force-updating it, and turns auto-merge on. It pushes as Docs pin does: the
-# Ouro Current app's token, else DOCS_PIN_TOKEN, else its own token, whose held runs it approves. It also runs on each push
+# Ouro Merge Keeper app's token, else DOCS_PIN_TOKEN, else its own token, whose held runs it approves. It also runs on each push
 # to main that changes the matrix's data, so a page two pull requests left behind (each rendered on a branch without the
 # other's component) is re-rendered and lands through this pull request, rather than failing Apple release.
 on:
@@ -37,20 +37,22 @@ jobs:
       GH_REPO: ${{ github.repository }}
       BRANCH: docs/point-at-core
     steps:
-      # Fails when the app is not installed here; the job then goes on with DOCS_PIN_TOKEN or its own token.
+      # The app pushes, reads, edits and enqueues, on its own hourly API allowance: every sign-in of arimendelow's shares one, which a
+      # busy hour uses up. DOCS_PIN_TOKEN only opens the pull request, since the squash's author is its opener and main takes no
+      # commit of the app's (scripts/attribution.mjs). If the app can't sign in, the job goes on with DOCS_PIN_TOKEN or its own token.
       - id: app
-        name: Sign in as the Ouro Current app, if it is installed here
+        name: Sign in as the Ouro Merge Keeper app
         continue-on-error: true
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
-          app-id: ${{ vars.OURO_CURRENT_APP_ID }}
-          private-key: ${{ secrets.OURO_CURRENT_PRIVATE_KEY }}
+          client-id: Iv23lieT9cDMxqkJuA11 # Ouro Merge Keeper
+          private-key: ${{ secrets.MERGE_KEEPER_PRIVATE_KEY }}
           permission-contents: write
           permission-pull-requests: write
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
-          token: ${{ secrets.DOCS_PIN_TOKEN || steps.app.outputs.token || github.token }}
+          token: ${{ steps.app.outputs.token || secrets.DOCS_PIN_TOKEN || github.token }}
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
@@ -116,7 +118,8 @@ jobs:
         id: pr
         name: Open or update the pull request, and turn auto-merge on
         env:
-          GH_TOKEN: ${{ secrets.DOCS_PIN_TOKEN || steps.app.outputs.token || github.token }}
+          GH_TOKEN: ${{ steps.app.outputs.token || secrets.DOCS_PIN_TOKEN || github.token }}
+          APP_TOKEN: ${{ steps.app.outputs.token }}
           ARM_TOKEN: ${{ secrets.DOCS_PIN_TOKEN }}
           ISSUE_TOKEN: ${{ github.token }}
           TAG: ${{ steps.pin.outputs.tag }}
@@ -127,27 +130,27 @@ jobs:
           if [ -n "$number" ]; then
             gh pr edit "$number" --title "$title" --body "$body"
           else
-            gh pr create --base main --head "$BRANCH" --title "$title" --body "$body"
+            GH_TOKEN="${ARM_TOKEN:-$GH_TOKEN}" gh pr create --base main --head "$BRANCH" --title "$title" --body "$body"
             number=$(gh pr view "$BRANCH" --json number --jq .number)
           fi
-          # GitHub's squash credits whoever last enqueued the pull request, and the ruleset refuses a bot credit, so the
-          # pin is enqueued with a person's token (DOCS_PIN_TOKEN), never the app's. Without it the pull request stays out of
-          # the queue, and one issue says so.
+          # The squash's author is whoever opened the pull request, and main takes no bot's commit, so DOCS_PIN_TOKEN opens it.
+          # Without that token it stays out of the queue, and one issue says so. The app may enqueue what a person opened: the
+          # squash keeps the person as its author and credits no bot (ourostack/queue-probe#2).
           if [ -z "$ARM_TOKEN" ]; then
             issue_title="Core pin needs a person to enqueue it"
-            issue_body="The Core pin pull request #$number is not in the merge queue: the queue credits whoever enqueues a pull request, and the no-ai-credit-trailer ruleset refuses a bot's credit. Add the DOCS_PIN_TOKEN secret (a token of a person's account with Pull requests read and write on this repository), or enqueue #$number by hand."
+            issue_body="The Core pin pull request #$number is not in the merge queue: its opener becomes the author of the commit on main, which must be a person. Add the DOCS_PIN_TOKEN secret (a token of a person's account with Pull requests read and write on this repository), or enqueue #$number by hand."
             issue=$(GH_TOKEN="$ISSUE_TOKEN" gh issue list --state open --search "\"$issue_title\" in:title" --json number --jq '.[0].number // empty') || issue=""
             if [ -n "$issue" ]; then
               GH_TOKEN="$ISSUE_TOKEN" gh issue edit "$issue" --body "$issue_body" || true
             else
               GH_TOKEN="$ISSUE_TOKEN" gh issue create --title "$issue_title" --body "$issue_body" || true
             fi
-            echo "::warning::DOCS_PIN_TOKEN is not set, so #$number is not enqueued: a bot's enqueue is refused by the ruleset."
+            echo "::warning::DOCS_PIN_TOKEN is not set, so #$number is not enqueued: a bot may not author its commit on main."
             echo "#$number is not in the merge queue: DOCS_PIN_TOKEN is not set." >> "$GITHUB_STEP_SUMMARY"
             echo "number=$number" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          export GH_TOKEN="$ARM_TOKEN"
+          export GH_TOKEN="${APP_TOKEN:-$ARM_TOKEN}"
           # Merge with an explicit message: GitHub's default appends bot Co-authored-by lines, which the ruleset rejects.
           subject=$(gh pr view "$number" --json title,number --jq '"\(.title) (#\(.number))"')
           message=$(gh pr view "$number" --json body --jq .body | tr -d '\r' | grep -v -i -E '^[[:space:]]*[A-Za-z-]+-by[[:space:]]*:.*(\[bot\]|(^|[^A-Za-z0-9])(copilot|claude|anthropic|openai|chatgpt|gpt|codex|gemini|cursor|devin|aider)([^A-Za-z]|$))' || true)

@@ -109,20 +109,22 @@ jobs:
       TAG: ${{ inputs.tag || needs.stale.outputs.tag }}
       BRANCH: docs/maintainer-pin
     steps:
-      # Fails when the app is not installed here; the job then goes on with DOCS_PIN_TOKEN or its own token.
+      # The app pushes, reads, edits and enqueues, on its own hourly API allowance: every sign-in of arimendelow's shares one, which a
+      # busy hour uses up. DOCS_PIN_TOKEN only opens the pull request, since the squash's author is its opener and main takes no
+      # commit of the app's (scripts/attribution.mjs). If the app can't sign in, the job goes on with DOCS_PIN_TOKEN or its own token.
       - id: app
-        name: Sign in as the Ouro Current app, if it is installed here
+        name: Sign in as the Ouro Merge Keeper app
         continue-on-error: true
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
-          app-id: ${{ vars.OURO_CURRENT_APP_ID }}
-          private-key: ${{ secrets.OURO_CURRENT_PRIVATE_KEY }}
+          client-id: Iv23lieT9cDMxqkJuA11 # Ouro Merge Keeper
+          private-key: ${{ secrets.MERGE_KEEPER_PRIVATE_KEY }}
           permission-contents: write
           permission-pull-requests: write
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
-          token: ${{ secrets.DOCS_PIN_TOKEN || steps.app.outputs.token || github.token }}
+          token: ${{ steps.app.outputs.token || secrets.DOCS_PIN_TOKEN || github.token }}
       - id: pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         continue-on-error: true
@@ -214,7 +216,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           ARM_TOKEN: ${{ secrets.DOCS_PIN_TOKEN }}
+          APP_TOKEN: ${{ steps.app.outputs.token }}
+          EXISTING: ${{ steps.pin.outputs.number }}
         run: |
+          # The maintainer already opened this pin, and the app can do the rest.
+          if [ -n "$APP_TOKEN" ] && [ -n "$EXISTING" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           if [ -z "$ARM_TOKEN" ]; then
             reason="DOCS_PIN_TOKEN is not set."
           else
@@ -343,7 +352,8 @@ jobs:
         id: pr
         name: Open or update the pull request, and turn auto-merge on
         env:
-          GH_TOKEN: ${{ secrets.DOCS_PIN_TOKEN }}
+          GH_TOKEN: ${{ steps.app.outputs.token || secrets.DOCS_PIN_TOKEN }}
+          OPEN_TOKEN: ${{ secrets.DOCS_PIN_TOKEN }} # opens it, so the maintainer is the squash's author
           SHA: ${{ steps.push.outputs.sha }}
           EXPECTED: ${{ steps.queued.outputs.number }}
           PREVIOUS: ${{ steps.queued.outputs.head }}
@@ -388,7 +398,7 @@ jobs:
               elif [ -n "$EXPECTED" ]; then
                 echo "::error::Could not find the verified pin #$EXPECTED. Leaving the branch alone."
                 exit 1
-              elif gh pr create --base main --head "$BRANCH" --title "$title" --body "$body" && number=$(gh pr view "$BRANCH" --json number --jq .number) && [ -n "$number" ]; then
+              elif GH_TOKEN="$OPEN_TOKEN" gh pr create --base main --head "$BRANCH" --title "$title" --body "$body" && number=$(gh pr view "$BRANCH" --json number --jq .number) && [ -n "$number" ]; then
                 check_pin
                 break
               fi
