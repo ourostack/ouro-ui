@@ -1,15 +1,11 @@
 {
-  "schema": 2,
-  "generatedAt": "2026-12-23T05:36:21.402Z",
+  "schema": 3,
+  "generatedAt": "2026-12-23T06:42:58.054Z",
   "installations": 3,
-  "notUsingOuroUi": 75,
+  "installationsUnread": 0,
+  "notUsingOuroUi": 43,
   "held": 0,
-  "privateHeld": 0,
   "skipped": [],
-  "privateRepos": 1,
-  "privateReposOwing": 1,
-  "privateIssuesDenied": 0,
-  "privateFailed": 0,
   "repos": [
     {
       "repo": "arimendelow/drift-remote-privacy",
