@@ -2493,6 +2493,26 @@ it("rejects an undersized screenshot returned as its row disappears", async () =
   await expect(findSquirclePaint()).rejects.toThrow("capture must cover the requested clip");
 });
 
+it("validates the restored batch screenshot even when every row leaks and one disappears", async () => {
+  const row = '<div style="position:relative;width:140px;height:80px;margin-bottom:16px;background:#579;border-radius:24px;corner-shape:squircle"><div style="position:absolute;inset:0;background:#c65"></div></div>';
+  const root = render(row + row);
+  const first = root.querySelector("div")!;
+  const original = first.getAttribute("style");
+  const capture = state.__ouroPaintCapture!;
+  let masked = false;
+  state.__ouroPaintCapture = async (clip) => {
+    if (first.style.clipPath) masked = true;
+    else if (masked && first.isConnected) {
+      first.remove();
+      return document.createElement("canvas").toDataURL();
+    }
+    return capture(clip);
+  };
+  await expect(findSquirclePaint()).rejects.toThrow("screenshots changed size");
+  expect(first.isConnected).toBe(false);
+  expect(first.getAttribute("style")).toBe(original);
+}, paintTimeout);
+
 it("rejects a change in screenshot size when the row disappears during isolation", async () => {
   const root = render('<div style="width:80px;height:48px;background:#579;border-radius:16px;corner-shape:squircle;box-shadow:0 2px 4px #0003"></div>');
   const row = root.firstElementChild!;

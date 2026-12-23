@@ -946,7 +946,8 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
                     px >= box.left - 0.5 && px < box.right + 0.5 && py >= box.top - 0.5 && py < box.bottom + 0.5,
                   );
                   const firstDiff = await differences(batchActual, batchMasked, batchMasked, null, null, [], undefined, null, [], union, entry.rect, entry.prep.initial.width, entry.prep.initial.height, entry.corners, entry.prep.initial.native, entry.prep.clipped, entry.prep.clippedContents, false, [], false, ownPoint, null, null, null, [], [], null, entry.clip);
-                  const secondDiff = firstDiff || batchRestored === batchActual ? firstDiff :
+                  // A distinct restored frame still needs validation even if every first comparison leaked.
+                  const secondDiff = batchRestored === batchActual ? firstDiff :
                     await differences(batchRestored, batchMasked, batchMasked, null, null, [], undefined, null, [], union, entry.rect, entry.prep.initial.width, entry.prep.initial.height, entry.corners, entry.prep.initial.native, entry.prep.clipped, entry.prep.clippedContents, false, [], false, ownPoint, null, null, null, [], [], null, entry.clip);
                   if (!firstDiff && !secondDiff) done[entry.index] = 1;
                   else forceSingle[entry.index] = 1;
