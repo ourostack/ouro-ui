@@ -154,14 +154,20 @@ export default function ProofPage(): JSX.Element {
         </p>
       </Section>
 
-      <Section id="company" eyebrow={COMPANY_COPY.eyebrow} title={COMPANY_COPY.title}>
-        <div className="proof-prose">
-          <p>{COMPANY_COPY.body}</p>
-        </div>
-        <p className="proof-more">
-          <Link href={href("/docs/company/")}>{COMPANY_COPY.link}</Link>
-        </p>
-      </Section>
+      <section id="company" aria-labelledby="company-title" className="proof-section">
+        <Container className="site-band-head">
+          <p className="site-eyebrow">{COMPANY_COPY.eyebrow}</p>
+          <h2 id="company-title" className="proof-h2 m-0">
+            {COMPANY_COPY.title}
+          </h2>
+          <div className="site-lede">
+            <p className="m-0">{COMPANY_COPY.body}</p>
+            <p className="mt-4 mb-0">
+              <Link href={href("/docs/company/")}>{COMPANY_COPY.link}</Link>
+            </p>
+          </div>
+        </Container>
+      </section>
 
       <Section id="borrowed" eyebrow={BORROWED_COPY.eyebrow} title={BORROWED_COPY.title}>
         <div className="proof-prose">

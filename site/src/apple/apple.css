@@ -144,11 +144,6 @@
     display: grid;
     gap: var(--apple-gap);
   }
-  .apple-band-head {
-    display: grid;
-    gap: calc(var(--spacing) * 4);
-    max-width: 46rem;
-  }
 
   /* A capture beside what explains it. */
   .apple-pair {

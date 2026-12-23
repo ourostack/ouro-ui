@@ -24,7 +24,7 @@ export function PartBand({ id, eyebrow, title, lede, children, className }: { id
   return (
     <section aria-labelledby={id} className={cn("part-band", className)}>
       <Container className="part-band-grid">
-        <div className="part-band-head">
+        <div className="site-band-head">
           {eyebrow ? <p className="site-eyebrow">{eyebrow}</p> : null}
           <h2 id={id} className="site-h2">
             {title}

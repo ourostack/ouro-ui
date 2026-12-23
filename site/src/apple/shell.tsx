@@ -66,7 +66,7 @@ export function AppleBand({
   return (
     <section aria-labelledby={id} className={cn("apple-band", className)}>
       <Container className="apple-band-grid">
-        <div className="apple-band-head">
+        <div className="site-band-head">
           {eyebrow ? <p className="site-eyebrow">{eyebrow}</p> : null}
           <h2 id={id} className="site-h2">
             {title}

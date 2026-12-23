@@ -1,4 +1,4 @@
-export { findEyeIssues, findIconIssues, togglePlace, toggleMoved };
+export { findEyeIssues, findIconIssues, togglePlace, toggleMoved, toggleStill, watchToggle };
 
 import type { PageIssue } from "./size-check.ts";
 
@@ -20,14 +20,24 @@ import type { PageIssue } from "./size-check.ts";
 //   moves-under-press  a checkbox, switch, radio or toggle button that is somewhere else once it is pressed, as when a line
 //                      that counts what is checked appears above the list. The runner presses the controls inp lists.
 //
+//   still-toggle       a checkbox or switch the page draws itself that changes with no motion at all: no transition or
+//                      animation on it or in its label, and no script moving a part of it. The browser's own passes.
+//   uneven-rows        rows of one list with different room between them: the words of one sit well nearer the next, or well
+//                      further from it, than the list's other rows do, as when a height is set and a second line fills it.
+//   unused-width       on a wide screen, a section whose words and pictures stop short of `usedShare` of the width the page's
+//                      other parts fill, with nothing beside them. An article's column and a centred section pass.
+//   idle-card          two or more boxes side by side or stacked, each framed or raised, that hold words and nothing to
+//                      press: a box says "press me". One notice, a code block, a chart or a table passes.
+//
 // An element opts out with data-ouro-allow="<rule id>" and a reason in data-ouro-allow-why, as the other rules do.
 
 interface EyeOptions {
   heavyBytes?: number;
   heavyPixels?: number;
+  usedShare?: number;
 }
 
-function findEyeIssues({ heavyBytes = 300_000, heavyPixels = 4 }: EyeOptions = {}): PageIssue[] {
+function findEyeIssues({ heavyBytes = 300_000, heavyPixels = 4, usedShare = 0.6 }: EyeOptions = {}): PageIssue[] {
   const issues: PageIssue[] = [];
   const counter = window as unknown as { __ouroCheckRef?: number };
   const describe = (el: Element) => {
@@ -85,6 +95,77 @@ function findEyeIssues({ heavyBytes = 300_000, heavyPixels = 4 }: EyeOptions = {
     if (![...row.parentElement!.children].some((other) => other.tagName === row.tagName && other.textContent!.trim())) continue;
     if (row.querySelector("img, svg, canvas, video, iframe, input, button, select, textarea, hr, [role=progressbar], [aria-label]") || [row, ...row.querySelectorAll("*")].some(paints)) continue;
     add(row, "blank-row", `keeps ${Math.round(box.height)}px of the list and draws nothing, beside rows that hold words: show what it holds, say why it can't, or leave it out`);
+  }
+
+  // What an element shows: each line of its words, each picture and, asked for, each control, cut to the boxes that clip
+  // them and the screen's sides. A picture that is hidden from screen readers, or yet to arrive, still fills its place.
+  const PICTURES = "img, svg, canvas, video, iframe";
+  const CONTROLS = "input, select, textarea, button, table, pre";
+  const partsOf = (el: Element, media: string) => {
+    // A picture turned or scaled in place keeps the room it was laid out with.
+    const boxes = [...el.querySelectorAll<HTMLElement>(media)].map((part) => {
+      const box = part.getBoundingClientRect();
+      const [width, height] = part.offsetWidth ? [part.offsetWidth, part.offsetHeight] : [box.width, box.height];
+      return { part: part as Element, box: new DOMRect(box.x + (box.width - width) / 2, box.y + (box.height - height) / 2, width, height) };
+    });
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    const range = document.createRange();
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      // A no-break space holds its line open for words to come, so it counts.
+      if (/^[ \t\r\n\f]*$/.test(node.textContent!)) continue;
+      range.selectNodeContents(node);
+      for (const box of range.getClientRects()) boxes.push({ part: node.parentElement!, box });
+    }
+    return boxes.flatMap(({ part, box }) => {
+      if (!part.checkVisibility(part.matches(PICTURES) ? {} : { visibilityProperty: true, opacityProperty: true })) return [];
+      let { left, right, top, bottom } = box;
+      for (let n = part.matches(PICTURES) ? part.parentElement : part; n && n !== document.body; n = n.parentElement) {
+        if (getComputedStyle(n).overflow === "visible") continue;
+        const clip = n.getBoundingClientRect();
+        [left, right, top, bottom] = [Math.max(left, clip.left), Math.min(right, clip.right), Math.max(top, clip.top), Math.min(bottom, clip.bottom)];
+      }
+      [left, right] = [Math.max(0, left), Math.min(innerWidth, right)];
+      return right - left > 1 && bottom - top > 1 ? [{ left, right, top, bottom }] : [];
+    });
+  };
+  const around = (boxes: ReturnType<typeof partsOf>) => ({ left: Math.min(...boxes.map((b) => b.left)), right: Math.max(...boxes.map((b) => b.right)), top: Math.min(...boxes.map((b) => b.top)), bottom: Math.max(...boxes.map((b) => b.bottom)) });
+
+  for (const list of document.body.querySelectorAll("ul, ol, dl, [role=list], [role=listbox], [role=group]")) {
+    const rows = [...list.children].filter(drawn).map((el) => ({ el, ink: around(partsOf(el, PICTURES)) })).filter(({ ink }) => ink.bottom > ink.top);
+    if (rows.length < 4 || rows.some(({ el, ink }, i) => el.tagName !== rows[0]!.el.tagName || (i > 0 && ink.top < rows[i - 1]!.ink.bottom))) continue;
+    // A divider between two groups of rows parts them further on purpose.
+    const gaps = rows.slice(1).map(({ el, ink }, i) => ({ el, gap: ink.top - rows[i]!.ink.bottom })).filter(({ el }, i) => el.previousElementSibling === rows[i]!.el);
+    if (gaps.length < 3) continue;
+    const usual = gaps.map(({ gap }) => gap).sort((a, b) => a - b)[Math.floor(gaps.length / 2)]!;
+    const odd = gaps.filter(({ gap }) => Math.abs(gap - usual) > Math.max(6, usual * 0.4));
+    if (odd.length) add(odd[0]!.el, "uneven-rows", `${Math.round(odd[0]!.gap)}px from the row above it, where this list's rows are ${Math.round(usual)}px apart${odd.length > 1 ? ` (and ${odd.length - 1} more)` : ""}: give every row the same padding above and below, not a set height`);
+  }
+
+  if (innerWidth >= 1200) {
+    const parts = partsOf(document.body, `${PICTURES}, ${CONTROLS}`);
+    const page = around(parts);
+    const full = page.right - page.left;
+    for (const section of document.body.querySelectorAll("main section")) {
+      if (full < 900 || section.closest("article, dialog, [role=dialog]") || section.querySelector("section") || !drawn(section) || section.textContent!.trim().length < 120) continue;
+      // A line or a fill across the page uses its width, however short the words on it.
+      const across = [...section.querySelectorAll("*")].filter((el) => drawn(el) && paints(el)).map((el) => el.getBoundingClientRect());
+      const ink = around([...partsOf(section, `${PICTURES}, ${CONTROLS}`), ...across]);
+      const used = ink.right - ink.left;
+      if (used >= full * usedShare || ink.left - page.left > full * 0.15) continue;
+      if (parts.some((part) => part.left >= ink.right && Math.min(part.bottom, ink.bottom) - Math.max(part.top, ink.top) > 8)) continue;
+      add(section, "unused-width", `uses ${Math.round(used)}px of the ${Math.round(full)}px the page fills, with nothing beside it: set its heading or a picture beside its words, or lay it out in columns`);
+    }
+  }
+
+  const boxed = (el: Element) => {
+    const s = getComputedStyle(el);
+    return ["Top", "Right", "Bottom", "Left"].every((side) => parseFloat(s.getPropertyValue(`border-${side.toLowerCase()}-width`)) > 0) || /(^|\) )[^i]*px/.test(s.boxShadow);
+  };
+  const idle = (el: Element) => el.matches("div, li, section, article, aside, p") && drawn(el) && el.textContent!.trim().length >= 60 && boxed(el) && !el.querySelector(`a[href], summary, [tabindex], [role=button], ${PICTURES}, ${CONTROLS}`) && !el.closest("a, button, label, dialog, [role=dialog], [role=alert], [role=status], [role=note], [role=log]");
+  for (const parent of new Set([...document.body.querySelectorAll("div, li, section, article, aside, p")].filter(idle).map((el) => el.parentElement!))) {
+    // A pair side by side in the source: the framed replies of a conversation alternate with the person's own words.
+    const cards = [...parent.children].filter((el) => idle(el) && [el.previousElementSibling, el.nextElementSibling].some((other) => other && idle(other)));
+    if (cards.length) add(cards[0]!, "idle-card", `one of ${cards.length} boxes that hold words and nothing to press: take the frame away and let space and headings part them, or make each one open what it names`);
   }
 
   const look = (el: Element) => {
@@ -186,4 +267,31 @@ function toggleMoved(before: { x: number; y: number } | null, after: { x: number
   if (Math.abs(x) <= 2 && Math.abs(y) <= 2) return [];
   const way = [y && `${Math.abs(y)}px ${y > 0 ? "down" : "up"}`, x && `${Math.abs(x)}px ${x > 0 ? "right" : "left"}`].filter(Boolean).join(" and ");
   return [{ rule: "moves-under-press", element: "itself", detail: `moves ${way} when it is pressed, out from under the pointer: keep the room for what the press adds` }];
+}
+
+/** still-toggle, before the press: watches a checkbox or switch the page draws itself for any motion its change starts. */
+function watchToggle(ref: string): void {
+  const el = document.querySelector(`[data-ouro-check-ref~="${ref}"]`);
+  const held = window as unknown as { __ouroToggle?: () => boolean };
+  delete held.__ouroToggle;
+  if (!el?.matches("input[type=checkbox], [role=checkbox], [role=switch]") || (el.matches("input") && getComputedStyle(el).appearance !== "none" && getComputedStyle(el).opacity !== "0" && el.getBoundingClientRect().width > 4)) return;
+  const area = el.closest("label") ?? (el.matches("input") ? el.parentElement! : el);
+  const state = () => (el as HTMLInputElement).checked ?? el.getAttribute("aria-checked");
+  const before = state();
+  let moved = false;
+  const frames = new Set<number>();
+  // A press scale comes back on its own whatever the control does, so the control's own transform is no sign of its change.
+  const saw = (event: Event) => {
+    const { target, propertyName, pseudoElement } = event as TransitionEvent;
+    if (state() !== before && !((target as Element).contains(el) && !pseudoElement && /^(transform|scale|translate)$/.test(propertyName))) moved = true;
+  };
+  for (const type of ["transitionrun", "animationstart"]) area.addEventListener(type, saw);
+  new MutationObserver(() => frames.add(document.timeline.currentTime as number)).observe(area, { attributes: true, subtree: true });
+  held.__ouroToggle = () => state() !== before && !moved && frames.size < 4;
+}
+
+/** still-toggle, after the press: whether the watched control changed with nothing moving. */
+function toggleStill(): { rule: string; element: string; detail: string }[] {
+  if (!(window as unknown as { __ouroToggle?: () => boolean }).__ouroToggle?.()) return [];
+  return [{ rule: "still-toggle", element: "itself", detail: "changes in one frame with nothing moving: fade or draw its mark, or slide its thumb, over a duration token" }];
 }

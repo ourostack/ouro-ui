@@ -1,0 +1,8 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Still toggle: fails</title>
+<style>body{font:16px/1.5 system-ui,sans-serif;margin:0;padding:24px}button{display:flex;gap:12px;align-items:center;min-height:44px;font:inherit;background:none;border:0;padding:0;color:inherit}.box{display:grid;place-items:center;width:24px;height:24px;box-sizing:border-box;border:2px solid #555;border-radius:6px}</style>
+<main><h1>Zest the lemon</h1><button type="button" id="lemon" role="checkbox" aria-checked="false" data-ouro-check-press><span class="box" aria-hidden="true"></span>1 lemon</button></main>
+<script>document.getElementById("lemon").addEventListener("click", ({ currentTarget: box }) => { const on = box.getAttribute("aria-checked") !== "true"; box.setAttribute("aria-checked", on); box.firstElementChild.textContent = on ? "✓" : ""; });</script>

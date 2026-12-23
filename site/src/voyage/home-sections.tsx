@@ -19,23 +19,27 @@ const spelled = (n: number) => WORDS[n] ?? String(n);
 export function Flywheel(): JSX.Element {
   return (
     <section aria-labelledby="site-flywheel-title" className="border-t border-border/70 py-20 lg:py-28" data-site-flywheel="">
-      <Container>
-        <p className="site-eyebrow">{FLYWHEEL.eyebrow}</p>
-        <h2 id="site-flywheel-title" className="site-h2 mt-4">
-          {FLYWHEEL.title}
-        </h2>
-        <p className="site-lede mt-5 mb-0 max-w-(--measure-lede-wide)">
-          {FLYWHEEL.body}{" "}
-          <Link href={href(FLYWHEEL.feel.href)} tone="secondary" inline>
-            {FLYWHEEL.feel.label}
-          </Link>
-        </p>
-        <p className="mt-5 mb-0 max-w-(--measure-lede-wide) text-muted-foreground">
-          {FLYWHEEL.under}{" "}
-          <Link href={href(FLYWHEEL.adoption.href)} tone="secondary" inline>
-            {FLYWHEEL.adoption.label}
-          </Link>
-        </p>
+      <Container className="grid gap-x-16 gap-y-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+        <div>
+          <p className="site-eyebrow">{FLYWHEEL.eyebrow}</p>
+          <h2 id="site-flywheel-title" className="site-h2 mt-4">
+            {FLYWHEEL.title}
+          </h2>
+        </div>
+        <div>
+          <p className="site-lede m-0">
+            {FLYWHEEL.body}{" "}
+            <Link href={href(FLYWHEEL.feel.href)} tone="secondary" inline>
+              {FLYWHEEL.feel.label}
+            </Link>
+          </p>
+          <p className="mt-5 mb-0 text-muted-foreground">
+            {FLYWHEEL.under}{" "}
+            <Link href={href(FLYWHEEL.adoption.href)} tone="secondary" inline>
+              {FLYWHEEL.adoption.label}
+            </Link>
+          </p>
+        </div>
       </Container>
     </section>
   );
@@ -101,14 +105,9 @@ export function Evidence(): JSX.Element {
   return (
     <section aria-label="Evidence" className="border-y border-border/70 py-6" data-site-evidence="">
       <Container>
-        <ul className="m-0 flex list-none flex-wrap gap-x-6 gap-y-2 p-0 text-sm">
-          {EVIDENCE.map((item, index) => (
+        <ul className="m-0 grid list-none gap-x-8 gap-y-2 p-0 text-sm sm:grid-cols-2 lg:grid-cols-4">
+          {EVIDENCE.map((item) => (
             <li key={item.href}>
-              {index > 0 ? (
-                <span aria-hidden="true" className="me-6 text-muted-foreground">
-                  ·
-                </span>
-              ) : null}
               <Link href={item.href.startsWith("/") ? href(item.href) : item.href} tone="secondary" inline>
                 {item.text}
               </Link>
