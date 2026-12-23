@@ -1199,6 +1199,10 @@ const calls = {
     if (!point || holds(element, point.x, point.y) || lands(element, point.x, point.y)) return { x: 0, y: 0 };
     return point;
   },
+  /** Waits, up to 1.5 s, for what a press set moving to end, so the page is where it comes to rest. */
+  async arrived() {
+    await settleRunning();
+  },
   /**
    * After a press, waits for the tooltip of a trigger the press put under the resting pointer in place of the control
    * pressed (a composer's Send, off once its message has gone, saying why): up to `delay`, its open delay, and `REST_MS`
