@@ -54,8 +54,8 @@ test("an overview line too long for the width wraps its summary under itself", (
 
 test("a command's help is generated from its definition, and an others command says so first", () => {
   const text = renderCommand(cli, findCommand(cli, ["post"])!.command);
-  assert.match(text, /^Other people see these: run it only when a human asked you to, with --why\./);
-  assert.match(text, /\nDefinition\n {2}notes post <room> <text\.\.\.>\|- --why "<who asked you, and what they said>" \[--dry-run\] \[--tone\n {4}plain\|markdown\]\n {2}<room> {26}The room's short id\. "notes rooms" lists them\.\n/);
+  assert.match(text, /^Other people see these: record the reason with --why\./);
+  assert.match(text, /\nDefinition\n {2}notes post <room> <text\.\.\.>\|- --why "<reason and requester, if any>" \[--dry-run\] \[--tone\n {4}plain\|markdown\]\n {2}<room> {26}The room's short id\. "notes rooms" lists them\.\n/);
   assert.match(text, /\n {2}--dry-run {23}Show what it would do and who would see it, and do nothing\.\n/);
   assert.match(text, /\n {2}--tone plain\|markdown {11}How the text is formatted\.\n/);
   assert.match(text, /\nExamples\n {2}notes post abc123/);
@@ -133,7 +133,7 @@ test("a one-command tool's overview and command help name the tool and its usage
   assert.deepEqual(helpJson(images).commands[0], { ...helpJson(images).commands[0], usage: "ouro-images <folder> [--out <out>]", single: true });
   assert.equal("single" in helpJson(cli).commands[0]!, false);
   const poster = defineCli({ name: "ouro-post", about: ["p"], command: defineCommand({ name: "post", summary: "Post.", effect: "others", why: "required", run: () => 1 }) });
-  assert.match(renderOverview(poster, { othersNote: " (asked only)", footer: ["Footer."] }), /^p\n\nOther people see these \(asked only\)\n {2}--why "<who asked you, and what they said>" \[--dry-run\]\n {34}Post\.\n\nFooter\.\n$/);
+  assert.match(renderOverview(poster, { othersNote: " (asked only)", footer: ["Footer."] }), /^p\n\nOther people see these \(asked only\)\n {2}--why "<reason and requester, if any>" \[--dry-run\]\n {34}Post\.\n\nFooter\.\n$/);
 });
 
 test("a default shows in usage as [<name>=<value>], on its flag's line as (default: 90), and in help JSON's input schema, typed", () => {
@@ -216,7 +216,7 @@ test("a default command is listed in the overview under its own heading, with it
     [
       ["check", "t <target...> [--pages <pages>] [--ready <ready>...]", true],
       ["merge", "t merge <dir...>", false],
-      ["post", 't post --why "<who asked you, and what they said>" [--dry-run]', false],
+      ["post", 't post --why "<reason and requester, if any>" [--dry-run]', false],
     ],
   );
 });

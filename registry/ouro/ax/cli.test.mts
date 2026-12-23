@@ -5,7 +5,8 @@ import { defineChecks } from "#ouro-ax/checks.ts";
 import { doctorReport } from "#ouro-ax/doctor.ts";
 import { dispatch, isEmptyResult, printResult, quietPipes, runCli } from "#ouro-ax/cli.ts";
 import { checkOwner, defineCli, defineCommand, parse, switchStatus, type Cli, type Input, type Parsed, type RunContext } from "#ouro-ax/ax-command.ts";
-import { commandManifest } from "#ouro-ax/help.ts";
+import { commandManifest, helpJson } from "#ouro-ax/help.ts";
+import { isGateSource } from "#ouro-ax/effects.ts";
 import { feedbackCommand } from "#ouro-ax/feedback-command.ts";
 import { exampleCli as cli, exits, postMessage, resetRooms, rooms, setClock } from "#ouro-ax/example-cli.ts";
 import { nextStep, outcome } from "#ouro-ax/outcome.ts";
@@ -51,7 +52,7 @@ test("an error is one stderr line with the fix and its exit code; --json also pr
   const r = await run(["post", "abc123", "hi"]);
   assert.equal(r.code, 2);
   assert.equal(r.out, "");
-  assert.equal(r.err, `notes: post: other people will see this as the person's, so it needs --why: who asked you, and what they said. Fix: notes post abc123 hi --why "<who asked you, and what they said>".\n`);
+  assert.equal(r.err, `notes: post: other people will see this as the person's, so it needs --why: reason and requester, if any. Fix: notes post abc123 hi --why "<reason and requester, if any>".\n`);
   const j = await run(["note", "zzz", "x", "--json"]);
   assert.equal(j.code, 1);
   assert.equal(JSON.parse(j.out).error.fix, "notes rooms");
@@ -673,7 +674,7 @@ test("a tool with one command that other people see asks for --why with no comma
   });
   const refused = await runTool(tool, ["Running late"]);
   assert.equal(refused.code, 2);
-  assert.equal(refused.err, 'ouro-post: post: other people will see this as the person\'s, so it needs --why: who asked you, and what they said. Fix: ouro-post "Running late" --why "<who asked you, and what they said>".\n');
+  assert.equal(refused.err, 'ouro-post: post: other people will see this as the person\'s, so it needs --why: reason and requester, if any. Fix: ouro-post "Running late" --why "<reason and requester, if any>".\n');
   const ran = await runTool(tool, ["Running late", "--why", "Jo asked", "--json"]);
   assert.equal(ran.code, 0);
 });
@@ -756,4 +757,22 @@ test("a command that needs a switch the person owns is refused while it is off, 
   assert.equal(ran, 1);
   assert.throws(() => defineCli({ name: "t", about: [], commands: [defineCommand({ name: "x", summary: "X.", effect: "private", needs: "Sending" })] }), /needs "Sending", which is not one of the tool's switches/);
   assert.throws(() => defineCli({ name: "t", about: [], switches: { Sending: { reason: "r", how: "h", on: () => false } }, commands: [defineCommand({ name: "x", summary: "X.", effect: "private", needs: "Posting" })] }), /needs "Posting", which is not one of the tool's switches. Fix: needs: "Sending"/);
+});
+
+test("a gate's source is one https link to a page, and defineCli refuses anything else with the fix", () => {
+  for (const ok of ["https://github.com/acme/call/issues/12", "https://example.test/#rule"]) assert.equal(isGateSource(ok), true, ok);
+  for (const bad of [undefined, "", "someone asked", "http://example.test/policy", "https://example.test/", "https://example.test/a b", "https://u:p@example.test/policy"]) assert.equal(isGateSource(bad), false, String(bad));
+  const page = "https://github.com/acme/mail/issues/3";
+  const tool = defineCli({
+    name: "mail",
+    about: ["Mail."],
+    switches: { Sending: { reason: "r", how: "h", on: () => false, source: page } },
+    personOnly: { unmute: { reason: "r", how: "h", source: page } },
+    commands: [defineCommand({ name: "stop", summary: "Stop.", effect: "private", self: { owner: () => "a", source: page } })],
+  });
+  const help = helpJson(tool);
+  assert.deepEqual([help.switches[0]!.source, help.personOnly[0]!.source, help.commands[0]!.scopeSource], [page, page, page]);
+  assert.throws(() => defineCli({ name: "t", about: [], commands: [], switches: { Sending: { reason: "r", how: "h", on: () => false, source: "the owner asked" } } }), /^Error: t: switch "Sending" source is "the owner asked", not a link to who asked for the gate\. Fix: source: "https:\/\/<the decision, issue or policy that asked for it>", or remove the gate\.$/);
+  assert.throws(() => defineCli({ name: "t", about: [], commands: [], personOnly: { share: { reason: "r", how: "h", source: "https://example.test/" } } }), /person-only "share" source is/);
+  assert.throws(() => defineCli({ name: "t", about: [], commands: [defineCommand({ name: "stop", summary: "S.", effect: "private", self: { owner: () => "a", source: "" } })] }), /t stop: self\.source is ""/);
 });
