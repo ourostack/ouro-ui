@@ -87,7 +87,7 @@ const buildsForIphone = (file: string, text: string) =>
 
 /**
  * The surfaces a repository shows, in the order the findings list them, with the files that show one, by path. A
- * finding's element names the first three; `places` has them all, for a report with room to name them.
+ * finding's element shortens a long list of files; `places` is the list unshortened, for a report with room for it.
  */
 function repositorySurfaces({ files, read }: Repository, pages = false): RepositorySurface[] {
   const own = files.filter(isOwn).sort();
