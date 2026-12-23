@@ -1297,9 +1297,11 @@ function snapshot(phase: LayoutPhase): Snapshot {
     if (isLayoutFinite) {
       // A child that only fades can stretch to match a resizing parent, not the other way round.
       const move = declaredMoves.get(target);
-      if (move && (animatedProperties.length === 0 || animatedProperties.some((property) =>
-        /^(height|minHeight|maxHeight|blockSize|minBlockSize|maxBlockSize|margin|marginTop|marginBottom|marginBlock|marginBlockStart|marginBlockEnd|--ouro-composer-inset)$/.test(property)))) {
-        move.resizing = true;
+      if (move) {
+        // When the engine hides custom properties, only the known inset keyframes prove a resize.
+        const inset = animatedProperties.length === 0 && animation instanceof CSSAnimation && /^ouro-composer-(reveal|conceal)$/.test(animation.animationName);
+        const sizing = animatedProperties.some((property) => /^(height|minHeight|maxHeight|blockSize|minBlockSize|maxBlockSize|margin|marginTop|marginBottom|marginBlock|marginBlockStart|marginBlockEnd|--ouro-composer-inset)$/.test(property));
+        if (inset || sizing) move.resizing = true;
       }
       layoutFiniteAnimated.add(target);
       if (target.parentElement && target.parentElement !== document.body && target.parentElement !== document.documentElement) {
