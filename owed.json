@@ -1,0 +1,416 @@
+{
+  "schema": 2,
+  "generatedAt": "2026-12-23T01:42:18.163Z",
+  "installations": 3,
+  "notUsingOuroUi": 76,
+  "held": 0,
+  "privateHeld": 0,
+  "skipped": [],
+  "privateRepos": 0,
+  "privateReposOwing": 0,
+  "privateIssuesDenied": 0,
+  "privateFailed": 0,
+  "repos": [
+    {
+      "repo": "arimendelow/drift-remote-privacy",
+      "state": "read",
+      "owed": [],
+      "issue": {
+        "state": "report-only"
+      }
+    },
+    {
+      "repo": "arimendelow/mendelow.me",
+      "state": "read",
+      "owed": [],
+      "issue": {
+        "state": "report-only"
+      }
+    },
+    {
+      "repo": "ourostack/anyhoo",
+      "state": "read",
+      "owed": [
+        {
+          "rule": "no-walk",
+          "element": "app (project.yml)",
+          "detail": "no ouro-check.json records a walk of this app"
+        },
+        {
+          "rule": "no-walk",
+          "element": "site (docs/index.html, docs/privacy/index.html, docs/support/index.html)",
+          "detail": "no ouro-check.json records a walk of this site"
+        }
+      ],
+      "issue": {
+        "state": "would-open"
+      }
+    },
+    {
+      "repo": "ourostack/apple-distribution-kit",
+      "state": "read",
+      "owed": [
+        {
+          "rule": "no-walk",
+          "element": "command-line tool (package.json)",
+          "detail": "no ouro-check.json records a walk of this command-line tool"
+        },
+        {
+          "rule": "no-walk",
+          "element": "MCP server (src/ouro-ax/mcp.ts)",
+          "detail": "no ouro-check.json records a walk of this MCP server"
+        }
+      ],
+      "issue": {
+        "state": "report-only"
+      }
+    },
+    {
+      "repo": "ourostack/desk",
+      "state": "read",
+      "owed": [
+        {
+          "rule": "no-walk",
+          "element": "site (hosted/cloudflare/wrangler.jsonc, evals/worlds/principle-moments/measure-not-eyeball/desk/site/index.html, evals/worlds/principle-moments/ui-feedback-live/desk/site/index.html)",
+          "detail": "no ouro-check.json records a walk of this site"
+        },
+        {
+          "rule": "no-walk",
+          "element": "command-line tool (plugins/desk/mcp/package.json)",
+          "detail": "no ouro-check.json records a walk of this command-line tool"
+        },
+        {
+          "rule": "no-walk",
+          "element": "MCP server (hosted/package.json, plugins/desk/mcp/package.json, ax/walkers/mcp.mts and 416 more)",
+          "detail": "no ouro-check.json records a walk of this MCP server"
+        }
+      ],
+      "issue": {
+        "state": "report-only"
+      }
+    },
+    {
+      "repo": "ourostack/factory",
+      "state": "read",
+      "owed": [
+        {
+          "rule": "no-walk",
+          "element": "site (site/src/index.html)",
+          "detail": "no ouro-check.json records a walk of this site"
+        }
+      ],
+      "issue": {
+        "state": "report-only"
+      }
+    },
+    {
+      "repo": "ourostack/flow-review",
+      "state": "read",
+      "owed": [
+        {
+          "rule": "no-walk",
+          "element": "command-line tool (package.json)",
+          "detail": "no ouro-check.json records a walk of this command-line tool"
+        },
+        {
+          "rule": "no-walk",
+          "element": "MCP server (lib/ouro-ui/registry/ouro/ax/mcp.ts)",
+          "detail": "no ouro-check.json records a walk of this MCP server"
+        }
+      ],
+      "issue": {
+        "state": "report-only"
+      }
+    },
+    {
+      "repo": "ourostack/friends",
+      "state": "read",
+      "owed": [
+        {
+          "rule": "no-walk",
+          "element": "command-line tool (package.json)",
+          "detail": "no ouro-check.json records a walk of this command-line tool"
+        },
+        {
+          "rule": "no-walk",
+          "element": "MCP server (ax/walkers/mcp.mts, lib/ouro-ui/registry/ouro/ax/mcp.ts, src/mcp/bin.ts and 6 more)",
+          "detail": "no ouro-check.json records a walk of this MCP server"
+        }
+      ],
+      "issue": {
+        "state": "report-only"
+      }
+    },
+    {
+      "repo": "ourostack/hackamore",
+      "state": "read",
+      "owed": [
+        {
+          "rule": "no-walk",
+          "element": "command-line tool (package.json)",
+          "detail": "no ouro-check.json records a walk of this command-line tool"
+        },
+        {
+          "rule": "no-walk",
+          "element": "MCP server (lib/ouro-ui/registry/ouro/ax/mcp.ts)",
+          "detail": "no ouro-check.json records a walk of this MCP server"
+        }
+      ],
+      "issue": {
+        "state": "report-only"
+      }
+    },
+    {
+      "repo": "ourostack/housesitter",
+      "state": "read",
+      "owed": [
+        {
+          "rule": "no-walk",
+          "element": "command-line tool (package.json)",
+          "detail": "no ouro-check.json records a walk of this command-line tool"
+        },
+        {
+          "rule": "no-walk",
+          "element": "MCP server (ax/walkers/mcp.mts, lib/ouro-ui/registry/ouro/ax/mcp.ts, plugins/housesitter/mcp/server.py)",
+          "detail": "no ouro-check.json records a walk of this MCP server"
+        }
+      ],
+      "issue": {
+        "state": "report-only"
+      }
+    },
+    {
+      "repo": "ourostack/m365crawl",
+      "state": "read",
+      "owed": [
+        {
+          "rule": "no-walk",
+          "element": "MCP server (tools/ouro-ax/mcp.ts)",
+          "detail": "no ouro-check.json records a walk of this MCP server"
+        }
+      ],
+      "issue": {
+        "state": "report-only"
+      }
+    },
+    {
+      "repo": "ourostack/ouro-md",
+      "state": "read",
+      "owed": [
+        {
+          "rule": "no-walk",
+          "element": "site (Sources/OuroMD/web/index.html)",
+          "detail": "no ouro-check.json records a walk of this site"
+        },
+        {
+          "rule": "no-walk",
+          "element": "command-line tool (Package.swift)",
+          "detail": "no ouro-check.json records a walk of this command-line tool"
+        }
+      ],
+      "issue": {
+        "state": "report-only"
+      }
+    },
+    {
+      "repo": "ourostack/ouro-native-apple-app-shell",
+      "state": "read",
+      "owed": [
+        {
+          "rule": "no-walk",
+          "element": "command-line tool (Package.swift)",
+          "detail": "no ouro-check.json records a walk of this command-line tool"
+        }
+      ],
+      "issue": {
+        "state": "report-only"
+      }
+    },
+    {
+      "repo": "ourostack/ouro-ui",
+      "state": "read",
+      "owed": [],
+      "issue": {
+        "state": "report-only"
+      }
+    },
+    {
+      "repo": "ourostack/ouro-ui-core",
+      "state": "read",
+      "owed": [
+        {
+          "rule": "no-walk",
+          "element": "command-line tool (apple/actions-check/Package.swift, rust/ouro-ax/Cargo.toml)",
+          "detail": "no ouro-check.json records a walk of this command-line tool"
+        },
+        {
+          "rule": "no-walk",
+          "element": "MCP server (rust/ouro-ax/src/mcp.rs)",
+          "detail": "no ouro-check.json records a walk of this MCP server"
+        }
+      ],
+      "issue": {
+        "state": "report-only"
+      }
+    },
+    {
+      "repo": "ourostack/ouro-work-substrate",
+      "state": "read",
+      "owed": [
+        {
+          "rule": "no-walk",
+          "element": "site (apps/event-relay/wrangler.jsonc, apps/mail-worker/workerd-check/wrangler.jsonc, apps/mail-worker/wrangler.jsonc and 2 more)",
+          "detail": "no ouro-check.json records a walk of this site"
+        },
+        {
+          "rule": "no-walk",
+          "element": "email (apps/mail-worker/wrangler.jsonc)",
+          "detail": "no ouro-check.json records a walk of this email"
+        },
+        {
+          "rule": "no-walk",
+          "element": "MCP server (lib/ouro-ui/registry/ouro/ax/mcp.ts)",
+          "detail": "no ouro-check.json records a walk of this MCP server"
+        }
+      ],
+      "issue": {
+        "state": "report-only"
+      }
+    },
+    {
+      "repo": "ourostack/ouroboros",
+      "state": "read",
+      "owed": [
+        {
+          "rule": "no-walk",
+          "element": "command-line tool (package.json, packages/ouro.bot/package.json, engine/apps/apple/Package.swift and 9 more)",
+          "detail": "no ouro-check.json records a walk of this command-line tool"
+        },
+        {
+          "rule": "no-walk",
+          "element": "MCP server (deploy/unraid/sanctuary.ouro/mcp/media-mcp.mjs, src/eval/interviews/guest/ax/mcp.ts, src/heart/mcp/mcp-server.ts and 1 more)",
+          "detail": "no ouro-check.json records a walk of this MCP server"
+        }
+      ],
+      "issue": {
+        "state": "report-only"
+      }
+    },
+    {
+      "repo": "ourostack/ouroboros-website",
+      "state": "read",
+      "owed": [
+        {
+          "rule": "no-walk",
+          "element": "site (wrangler.jsonc)",
+          "detail": "no ouro-check.json records a walk of this site"
+        }
+      ],
+      "issue": {
+        "state": "report-only"
+      }
+    },
+    {
+      "repo": "ourostack/ourostack.github.io",
+      "state": "read",
+      "owed": [],
+      "issue": {
+        "state": "report-only"
+      }
+    },
+    {
+      "repo": "ourostack/poopalz",
+      "state": "read",
+      "owed": [
+        {
+          "rule": "no-walk",
+          "element": "app (project.yml)",
+          "detail": "no ouro-check.json records a walk of this app"
+        },
+        {
+          "rule": "no-walk",
+          "element": "site (api/wrangler.toml, sites/com/wrangler.toml, sites/org/wrangler.toml and 13 more)",
+          "detail": "no ouro-check.json records a walk of this site"
+        },
+        {
+          "rule": "no-walk",
+          "element": "email (api/wrangler.toml, sites/com/wrangler.toml)",
+          "detail": "no ouro-check.json records a walk of this email"
+        }
+      ],
+      "issue": {
+        "state": "would-open"
+      }
+    },
+    {
+      "repo": "ourostack/shepherd",
+      "state": "read",
+      "owed": [
+        {
+          "rule": "no-walk",
+          "element": "command-line tool (package.json)",
+          "detail": "no ouro-check.json records a walk of this command-line tool"
+        },
+        {
+          "rule": "no-walk",
+          "element": "MCP server (lib/ouro-ui/registry/ouro/ax/mcp.ts)",
+          "detail": "no ouro-check.json records a walk of this MCP server"
+        }
+      ],
+      "issue": {
+        "state": "report-only"
+      }
+    },
+    {
+      "repo": "ourostack/theonlywaytocook",
+      "state": "read",
+      "owed": [],
+      "issue": {
+        "state": "report-only"
+      }
+    },
+    {
+      "repo": "spoonjoy/spoonjoy-apple",
+      "state": "read",
+      "owed": [
+        {
+          "rule": "no-walk",
+          "element": "app (Spoonjoy.xcodeproj/project.pbxproj)",
+          "detail": "no ouro-check.json records a walk of this app"
+        },
+        {
+          "rule": "no-walk",
+          "element": "command-line tool (Package.swift)",
+          "detail": "no ouro-check.json records a walk of this command-line tool"
+        }
+      ],
+      "issue": {
+        "state": "would-open"
+      }
+    },
+    {
+      "repo": "spoonjoy/spoonjoy-v2",
+      "state": "read",
+      "owed": [
+        {
+          "rule": "no-walk",
+          "element": "site (workers/move-in-stand-in/wrangler.json, workers/push-relay/wrangler.json, workers/uptime-monitor/wrangler.json and 1 more)",
+          "detail": "no ouro-check.json records a walk of this site"
+        },
+        {
+          "rule": "no-walk",
+          "element": "email (self-host/package.json)",
+          "detail": "no ouro-check.json records a walk of this email"
+        },
+        {
+          "rule": "no-walk",
+          "element": "MCP server (app/lib/mcp/declared-actions.server.ts, app/lib/mcp/http-mcp-protocol.server.ts, app/lib/mcp/http-mcp-route.server.ts and 8 more)",
+          "detail": "no ouro-check.json records a walk of this MCP server"
+        }
+      ],
+      "issue": {
+        "state": "report-only"
+      }
+    }
+  ]
+}
