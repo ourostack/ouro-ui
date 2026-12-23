@@ -44,6 +44,7 @@ export const scoped = [
     reason: "Ouro check's Node coverage runner, merger and artifact downloader, which check-node and check-node-merge run",
   },
   { pattern: /^\.github\/live-sites\.json$/, tiers: [], components: false, reason: "the live sites the daily Ouro check opens, which only its workflow and its Node script test read" },
+  { pattern: /^\.github\/owed-issues\.json$/, tiers: [], components: false, reason: "where the Owed sweep keeps an issue, which only its workflow and its Node script test read (scripts/current/owed.test.mjs)" },
   { pattern: /^\.github\/main-red-signatures\.json$/, tiers: [], components: false, reason: "the filed main-red coverage entries, which only the report-signatures job and its Node script test read" },
   {
     pattern: /^scripts\/current\/stylesheet\.mjs$/,

@@ -146,7 +146,7 @@ const within = (ms, work) => {
  * case none is opened. `log` gets one line a repository that uses Ouro UI: a public one by name with its counts, a
  * private one as "a private repository" with nothing else, and a failure of a private one with its status alone.
  */
-export async function sweep({ appId, privateKey, makeGitHub = createGitHub, only = null, dryRun = false, now = () => new Date(), log = console.log, previous = null, limitMs = REPO_LIMIT_MS } = {}) {
+export async function sweep({ appId, privateKey, makeGitHub = createGitHub, only = null, dryRun = false, now = () => new Date(), log = console.log, previous = null, limitMs = REPO_LIMIT_MS, issuesIn = null, skip = [] } = {}) {
   const app = () => makeGitHub({ token: appJwt(appId, privateKey, now().getTime()), scheme: "Bearer" });
   const installations = await app().all("app/installations");
   const before = new Map((previous?.skipped ?? []).map((entry) => [entry.id, entry.runs]));
@@ -165,7 +165,7 @@ export async function sweep({ appId, privateKey, makeGitHub = createGitHub, only
       repos.push({ id: null, repo: null, private: true, state: "failed", owed: [], issue: { state: "none" } });
       continue;
     }
-    const mine = list.filter((item) => !item.archived && !item.fork && (!only || only.includes(item.full_name)));
+    const mine = list.filter((item) => !item.archived && !item.fork && !skip.includes(item.full_name) && (!only || only.includes(item.full_name)));
     // The ones the last run skipped come first, so one slow repository cannot be missed run after run.
     mine.sort((a, b) => Number(before.has(b.id)) - Number(before.has(a.id)));
     for (const item of mine) {
@@ -186,12 +186,14 @@ export async function sweep({ appId, privateKey, makeGitHub = createGitHub, only
       } else read.push({ gh, swept });
     }
   }
-  const fresh = read.filter(({ swept }) => !swept.found.denied && planOf(swept.owed, swept.found.open) === "open").length;
+  // Where an issue may be kept (.github/owed-issues.json); anywhere else the repository is reported and left alone.
+  const mayWrite = (repo) => !issuesIn || issuesIn.includes(repo);
+  const fresh = read.filter(({ swept }) => mayWrite(swept.repo) && !swept.found.denied && planOf(swept.owed, swept.found.open) === "open").length;
   const hold = fresh > MAX_NEW;
   for (const { gh, swept } of read) {
     const { found, ...rest } = swept;
     try {
-      rest.issue = await keepIssue(gh, rest.repo, rest.owed, { found, hold, dryRun });
+      rest.issue = mayWrite(rest.repo) ? await keepIssue(gh, rest.repo, rest.owed, { found, hold, dryRun }) : { state: "report-only" };
     } catch (error) {
       rest.issue = { state: "failed", status: error.status ?? null };
     }
@@ -241,6 +243,8 @@ export function summaryOf(view) {
     lines.push(`**No new issue was opened.** This run would have opened ${view.held}, over the limit of ${MAX_NEW} a run, which is there so a wrong scope cannot spread: ${[...held, ...(view.privateHeld ? [`${view.privateHeld} private`] : [])].join(", ")}. Check the list, then open them a few at a time with \`--only\`.`, "");
   }
   if (owing.length) lines.push("| Repository | No iPhone Duo layout | No walked evidence | Issue |", "|---|---|---|---|", ...owing.map((repo) => `| ${repo.repo} | ${repo.owed.filter((item) => item.rule === "no-duo-layout").length} | ${repo.owed.filter((item) => item.rule === "no-walk").length} | ${repo.issue.url ?? repo.issue.state} |`), "");
+  const reported = view.repos.filter((repo) => repo.owed.length && repo.issue.state === "report-only").length;
+  if (reported) lines.push(`${reported} of them are reported here only: an issue is kept just in the repositories \`.github/owed-issues.json\` lists.`, "");
   const deniedCount = view.repos.filter((repo) => repo.issue.state === "denied").length + view.privateIssuesDenied;
   if (deniedCount) lines.push(`The app could not write an issue in ${deniedCount} repositories: it lacks the Issues permission there, or the repository has issues turned off.`, "");
   const failed = view.repos.filter((repo) => repo.state === "failed").length + view.privateFailed;
@@ -250,12 +254,13 @@ export function summaryOf(view) {
 }
 
 export async function main(argv = process.argv.slice(2), env = process.env, { makeGitHub = createGitHub, log = console.log } = {}) {
-  const args = { out: null, only: null, dryRun: false, previous: null };
+  const args = { out: null, only: null, dryRun: false, previous: null, config: null };
   for (let index = 0; index < argv.length; index += 1) {
     if (argv[index] === "--out") args.out = resolve(argv[++index]);
     else if (argv[index] === "--dry-run") args.dryRun = true;
     else if (argv[index] === "--only") args.only = argv[++index].split(",");
     else if (argv[index] === "--previous") args.previous = resolve(argv[++index]);
+    else if (argv[index] === "--config") args.config = resolve(argv[++index]);
     else throw new Error(`unknown argument ${argv[index]}`);
   }
   if (!env.OURO_CURRENT_APP_ID || !env.OURO_CURRENT_PRIVATE_KEY) throw new Error("set OURO_CURRENT_APP_ID and OURO_CURRENT_PRIVATE_KEY (the app's ID and private key)");
@@ -266,7 +271,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, { ma
   } catch {
     previous = null;
   }
-  const report = await sweep({ appId: env.OURO_CURRENT_APP_ID, privateKey: env.OURO_CURRENT_PRIVATE_KEY, makeGitHub, only: args.only, dryRun: args.dryRun, log, previous });
+  const report = await sweep({ appId: env.OURO_CURRENT_APP_ID, privateKey: env.OURO_CURRENT_PRIVATE_KEY, makeGitHub, only: args.only, dryRun: args.dryRun, log, previous, ...(args.config ? (({ issues, skip }) => ({ issuesIn: issues, skip }))(JSON.parse(readFileSync(args.config, "utf8"))) : {}) });
   const view = publicView(report);
   if (args.out) {
     mkdirSync(dirname(args.out), { recursive: true });
