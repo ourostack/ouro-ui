@@ -186,7 +186,8 @@ describe("Item", () => {
       />,
     );
     const actions = item.querySelector<HTMLElement>("[data-item-actions]")!;
-    const [edit, remove] = [...actions.querySelectorAll("button")] as [HTMLElement, HTMLElement];
+    const edit = page.getByRole("button", { name: "Edit" }).element();
+    const remove = page.getByRole("button", { name: "Delete" }).element();
     actions.style.transition = "none";
     for (const opacity of ["", "0.5", "1"]) {
       actions.style.opacity = opacity;
