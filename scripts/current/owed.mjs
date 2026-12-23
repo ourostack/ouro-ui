@@ -106,7 +106,10 @@ export const listMark = (owed) => markOf(listOf(issueBody(owed)));
 export async function findIssue(gh, repo, known = null) {
   try {
     const mine = (await gh.all(`repos/${repo}/issues?state=all&creator=${encodeURIComponent(APP)}`)).filter((issue) => !issue.pull_request);
-    const found = mine.find((issue) => issue.number === known) ?? mine.find((issue) => (issue.body ?? "").includes(MARK) || issue.title === TITLE);
+    const recorded = known === null ? undefined : mine.find((issue) => issue.number === known);
+    // A number on record that the list does not have: the lookup cannot be trusted, so nothing is decided from it.
+    if (known !== null && !recorded) return { missing: known };
+    const found = recorded ?? mine.find((issue) => (issue.body ?? "").includes(MARK) || issue.title === TITLE);
     if (found?.state !== "closed") return { issue: found ?? null };
     return { issue: { ...found, byApp: (await gh.get(`repos/${repo}/issues/${found.number}`)).closed_by?.login === APP } };
   } catch (error) {
@@ -139,8 +142,9 @@ export function planOf(owed, issue, wrote = null) {
  * is set only when the issue is opened, so one a person renamed keeps its name.
  */
 export async function keepIssue(gh, repo, owed, { found = null, hold = false, dryRun = false, wrote = null } = {}) {
-  const { issue, denied: status } = found ?? (await findIssue(gh, repo));
+  const { issue, denied: status, missing } = found ?? (await findIssue(gh, repo));
   if (status) return { state: "denied", status, action: "read" };
+  if (missing) return { state: "missing", number: missing };
   const plan = planOf(owed, issue, wrote);
   const where = issue ? { number: issue.number, url: issue.html_url } : {};
   if (plan === "none" || plan === "unchanged" || plan === "closed-by-person") return { state: plan, ...where };
@@ -199,11 +203,11 @@ export async function usesOuroUi(gh, item) {
 }
 
 /** One repository, read only: whether it uses Ouro UI, and if so what its default branch owes and its open issue. */
-export async function readRepo(gh, item, known = null) {
+export async function readRepo(gh, item, known = null, reader = null) {
   const base = { id: item.id ?? null, repo: item.full_name };
   if (!(await usesOuroUi(gh, item))) return { ...base, state: "unused", owed: [], issue: { state: "none" } };
   const files = readTarball(await gh.get(`repos/${item.full_name}/tarball/${encodeURIComponent(item.default_branch)}`, { raw: true }));
-  return { ...base, state: "read", owed: owedOf(files), found: await findIssue(gh, item.full_name, known) };
+  return { ...base, state: "read", owed: owedOf(files), found: reader ? await findIssue(reader, item.full_name, known) : { issue: null } };
 }
 
 const within = (ms, work) => {
@@ -221,7 +225,11 @@ const within = (ms, work) => {
  * than {@link MAX_NEW} would be new or reopened, in which case none is. An issue is written only in a repository
  * `issuesIn` names, so with no list nothing is written anywhere. `log` gets one line a repository that uses Ouro UI.
  */
-export async function sweep({ appId, privateKey, makeGitHub = createGitHub, only = null, dryRun = false, now = () => new Date(), log = console.log, previous = null, limitMs = REPO_LIMIT_MS, issuesIn = [], skip = [] } = {}) {
+export async function sweep({ appId, privateKey, makeGitHub = createGitHub, only = null, dryRun = false, now = () => new Date(), log = console.log, previous = null, limitMs = REPO_LIMIT_MS, issuesIn = [], skip = [], known = {}, readToken = null } = {}) {
+  // Issues are read with the workflow's own token, not the app's: the app has no Issues permission, and GitHub then
+  // answers its list with the issues left out and no error. The app's token is used only to read code and to write.
+  if (issuesIn.length && !readToken) throw new Error("give readToken (the workflow's own token, with issues: read): the app's token cannot list issues, so no issue is written without it");
+  const reader = issuesIn.length ? makeGitHub({ token: readToken }) : null;
   const app = () => makeGitHub({ token: appJwt(appId, privateKey, now().getTime()), scheme: "Bearer" });
   const installations = await app().all("app/installations");
   const before = new Map((previous?.skipped ?? []).map((entry) => [entry.id, entry.runs]));
@@ -252,7 +260,9 @@ export async function sweep({ appId, privateKey, makeGitHub = createGitHub, only
     for (const item of mine) {
       let swept;
       try {
-        swept = await within(limitMs, readRepo(gh, item, kept[item.full_name]?.number ?? null));
+        // The number the last run recorded, or else the one the list gives for an issue opened before there was a record.
+        const number = kept[item.full_name]?.number ?? known[item.full_name] ?? null;
+        swept = await within(limitMs, readRepo(gh, item, number, issuesIn.includes(item.full_name) ? reader : null));
       } catch (error) {
         swept = { id: item.id ?? null, repo: item.full_name, state: "failed", status: error.status ?? null, owed: [], issue: { state: "none" } };
       }
@@ -270,7 +280,7 @@ export async function sweep({ appId, privateKey, makeGitHub = createGitHub, only
   }
   // Where an issue may be kept (.github/owed-issues.json); anywhere else the repository is reported and left alone.
   const mayWrite = (repo) => issuesIn.includes(repo);
-  const fresh = read.filter(({ swept }) => mayWrite(swept.repo) && !swept.found.denied && ["open", "reopen"].includes(planOf(swept.owed, swept.found.issue, kept[swept.repo]?.list))).length;
+  const fresh = read.filter(({ swept }) => mayWrite(swept.repo) && !swept.found.denied && !swept.found.missing && ["open", "reopen"].includes(planOf(swept.owed, swept.found.issue, kept[swept.repo]?.list))).length;
   const hold = fresh > MAX_NEW;
   for (const { gh, swept } of read) {
     const { found, ...rest } = swept;
@@ -326,6 +336,7 @@ export function incompleteOf(view) {
     if (repo.state === "failed") lines.push(`${repo.repo}: could not be read (${repo.status ?? "error"})`);
     else if (repo.issue.state === "failed" || repo.issue.state === "denied") lines.push(`${repo.repo}: its issue${where} could not be ${DOING[repo.issue.action]} (${repo.issue.status ?? "error"})`);
     else if (repo.issue.comment === "failed") lines.push(`${repo.repo}: its issue${where} was closed, and the comment saying why could not be posted (${repo.issue.status ?? "error"}); no run tries that comment again`);
+    else if (repo.issue.state === "missing") lines.push(`${repo.repo}: issue #${repo.issue.number} is on record as its issue, and the lookup did not find it, so nothing was written there and no other issue was opened`);
     else if (repo.issue.state === "held") lines.push(`${repo.repo}: its issue${where} was not opened, held by the limit of ${MAX_NEW} a run`);
   }
   return lines;
@@ -369,7 +380,7 @@ export function readList(path) {
     throw bad(error.code === "ENOENT" ? "the file is missing" : "it is not JSON");
   }
   if (!list || typeof list !== "object" || Array.isArray(list)) throw bad("it is not an object");
-  const { issues, skip = [] } = list;
+  const { issues, skip = [], known = {} } = list;
   for (const [key, names] of Object.entries({ issues, skip })) {
     if (!Array.isArray(names)) throw bad(`\`${key}\` is not a list`);
     const odd = names.find((name) => typeof name !== "string" || !/^[\w.-]+\/[\w.-]+$/.test(name));
@@ -377,7 +388,13 @@ export function readList(path) {
   }
   const both = issues.find((name) => skip.includes(name));
   if (both) throw bad(`${both} is in both \`issues\` and \`skip\``);
-  return { issuesIn: issues, skip };
+  // `known`: the number of an issue the sweep opened before it kept a record, so the first run with a record looks for it.
+  if (!known || typeof known !== "object" || Array.isArray(known)) throw bad("`known` is not an object");
+  for (const [repo, number] of Object.entries(known)) {
+    if (!issues.includes(repo)) throw bad(`\`known\` names ${JSON.stringify(repo)}, which is not in \`issues\``);
+    if (!Number.isInteger(number) || number < 1) throw bad(`\`known\` has ${JSON.stringify(number)} for ${repo}, which is not an issue number`);
+  }
+  return { issuesIn: issues, skip, known };
 }
 
 /**
@@ -427,12 +444,13 @@ export async function main(argv = process.argv.slice(2), env = process.env, { ma
   if (!args.config && !args.dryRun) throw new Error("give --config <the list of where an issue may be kept>, or --dry-run to read only");
   const list = args.config ? readList(args.config) : {};
   if (!env.OURO_CURRENT_APP_ID || !env.OURO_CURRENT_PRIVATE_KEY) throw new Error("set OURO_CURRENT_APP_ID and OURO_CURRENT_PRIVATE_KEY (the app's ID and private key)");
+  if (list.issuesIn?.length && !env.OWED_READ_TOKEN) throw new Error("set OWED_READ_TOKEN (the workflow's own token, with issues: read): the app's token cannot list issues, so no issue is written without it");
   // The last run's published report is the sweep's memory of what it wrote. A writing run says which it has: the
   // report (--previous) or none yet (--no-previous). A report that cannot be read stops the run before any request.
   if (args.previous && args.noPrevious) throw new Error("give --previous <the last run's report> or --no-previous, not both");
   if (!args.previous && !args.noPrevious && !args.dryRun) throw new Error("give --previous <the last run's report>, or --no-previous when none is published yet, or --dry-run to read only");
   const previous = args.previous ? readPrevious(args.previous) : null;
-  const report = await sweep({ appId: env.OURO_CURRENT_APP_ID, privateKey: env.OURO_CURRENT_PRIVATE_KEY, makeGitHub, only: args.only, dryRun: args.dryRun, log, previous, limitMs, ...list });
+  const report = await sweep({ appId: env.OURO_CURRENT_APP_ID, privateKey: env.OURO_CURRENT_PRIVATE_KEY, makeGitHub, only: args.only, dryRun: args.dryRun, log, previous, limitMs, readToken: env.OWED_READ_TOKEN ?? null, ...list });
   const view = publicView(report);
   if (args.out) {
     mkdirSync(dirname(args.out), { recursive: true });
