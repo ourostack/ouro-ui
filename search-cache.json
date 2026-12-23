@@ -1,8 +1,8 @@
 {
   "spoonjoy/spoonjoy-v2": {
     "components/ouro/": {
-      "commit": "ab7afc5a099e15c9839dc997c44b1e83a4e38e62",
-      "at": "2026-12-23T09:17:43.288Z",
+      "commit": "90e6e925146055f8cd7b5f9930d18c725fc4d5ce",
+      "at": "2026-12-23T10:14:50.925Z",
       "total": 674,
       "paths": [
         "app/components/ouro/inspector/inspector.stories.tsx",
@@ -105,27 +105,6 @@
         "app/components/ouro/timer/timer-tray.stories.tsx",
         "app/components/ouro/file-field/file-field.tsx",
         "app/components/ouro/image-field/image-field.tsx"
-      ]
-    },
-    "\"ouro-ui-core\"": {
-      "commit": "ab7afc5a099e15c9839dc997c44b1e83a4e38e62",
-      "at": "2026-12-23T09:18:08.679Z",
-      "total": 14,
-      "paths": [
-        "README.md",
-        "tools/ouro-actions/README.md",
-        "scripts/sync-sj-tokens.mjs",
-        "actions/spoonjoy.actions.mts",
-        "app/styles/sj-tokens.css",
-        "app/styles/tailwind.css",
-        "app/lib/ouro/a2ui-core.ts",
-        "claims-urls.json",
-        "tools/ouro-actions/actions.claims.json",
-        "test/styles/theme-css.ts",
-        "test/styles/sj-token-parity.test.ts",
-        "test/scripts/sync-sj-tokens.test.ts",
-        "test/components/recipe/CoverPlaceholder.test.tsx",
-        "test/lib/mcp/declared-actions.server.test.ts"
       ]
     }
   },
@@ -236,6 +215,39 @@
       "total": 1,
       "paths": [
         "Tests/SpoonjoyCoreTests/XrayExpectationTests.swift"
+      ]
+    }
+  },
+  "ourostack/anyhoo": {
+    "OuroButton": {
+      "commit": "c67fcbc559c0f1413d1dedcbb660ff82e37a527e",
+      "at": "2026-12-23T10:25:36.908Z",
+      "total": 4,
+      "paths": [
+        "Gatefold/Design/OuroTheme+Gatefold.swift",
+        "Gatefold/Catalogs/CatalogViews.swift",
+        "Gatefold/Library/LibraryView.swift",
+        "scripts/app-store/test/gatefold_listing_test.rb"
+      ]
+    },
+    "OuroToast": {
+      "commit": "c67fcbc559c0f1413d1dedcbb660ff82e37a527e",
+      "at": "2026-12-23T10:27:43.900Z",
+      "total": 2,
+      "paths": [
+        "Gatefold/App/GatefoldApp.swift",
+        "Gatefold/Library/LibraryView.swift"
+      ]
+    },
+    "OuroBanner": {
+      "commit": "c67fcbc559c0f1413d1dedcbb660ff82e37a527e",
+      "at": "2026-12-23T10:27:50.353Z",
+      "total": 4,
+      "paths": [
+        "Gatefold/Design/OuroTheme+Gatefold.swift",
+        "GatefoldUITests/SyncSafetyUITests.swift",
+        "Gatefold/Catalogs/CatalogViews.swift",
+        "Gatefold/Library/LibraryView.swift"
       ]
     }
   },
