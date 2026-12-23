@@ -54,6 +54,27 @@ describe("Ouro UI for Apple", () => {
     expect(kit.releaseUrl).toBe(`https://github.com/ourostack/ouro-ui-apple/releases/tag/v${kit.release}`);
   });
 
+  it("shows the iPhone Duo fold explanations without scrolling sideways on a phone", async ({ onTestFinished }) => {
+    onTestFinished(() => page.viewport(1100, 900));
+    await page.viewport(320, 740);
+    const host = await renderPage("/apple/start/");
+    const section = host.querySelector('[aria-labelledby="iphone-duo"]')!;
+    const example = section.querySelector("pre")!;
+    const text = example.querySelector("code")!.firstChild!;
+    const comments = [...text.textContent!.matchAll(/\/\/[^\n]+/g)];
+    const explanations = comments.map(([line]) => line).join(" ");
+    for (const word of ["laptop", "book", "phone"]) expect(explanations).toContain(word);
+    await document.fonts.ready;
+    const right = example.getBoundingClientRect().right - parseFloat(getComputedStyle(example).paddingRight);
+    const range = document.createRange();
+    for (const match of comments) {
+      range.setStart(text, match.index);
+      range.setEnd(text, match.index + match[0].length);
+      expect.soft(range.getBoundingClientRect().right, match[0]).toBeLessThanOrEqual(right);
+    }
+    expect([...section.querySelectorAll("p code")].map((el) => el.textContent)).toContain(".single");
+  });
+
   it("shows web and Apple parity from core's claim files, gaps included", async () => {
     await renderPage("/apple/");
     const rows = componentRows(componentClaims);
