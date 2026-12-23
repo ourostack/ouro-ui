@@ -34,6 +34,28 @@ describe("Ouro check's known findings", () => {
     assert.ok(!isKnown(config, { rule: "heavy-image", element: "img", detail: heavy(272, 243).replace("412 KB", "98 KB") }));
     assert.ok(!isKnown(config, { rule: "blurry-image", element: "img", detail: heavy(272, 243) }));
   });
+
+  // A recipe's rows recorded 23px apart where the others are 12px, and the same rows after a change.
+  const rows = (gap: number, width: number) => ({ rule: "uneven-rows", element: 'li "Salt (1 tsp)"', detail: `${gap}px from the row above it, where this list's rows are 12px apart: give every row the same padding`, width });
+
+  test("fails a known finding that gets worse at a width it was recorded at, and passes it unchanged, better or at a new width", () => {
+    const config = { known: { "uneven-rows": [knownKey(rows(23, 390)), knownKey(rows(31, 1440))] } };
+    assert.deepEqual(config.known["uneven-rows"], ['li "Salt (1 tsp)" (11 at 390px)', 'li "Salt (1 tsp)" (19 at 1440px)']);
+    const known = (gap: number, width: number) => isKnown(config, rows(gap, width));
+    assert.deepEqual([known(23, 390), known(18, 390), known(24, 390), known(31, 1440), known(40, 768)], [true, true, true, true, true]);
+    assert.deepEqual([known(31, 390), known(40, 1440), known(0, 390)], [false, false, true]);
+    assert.ok(!isKnown(config, { ...rows(23, 390), element: 'li "Salt' }), "another row is another finding");
+    assert.ok(isKnown({ known: { "uneven-rows": ['li "Salt (1 tsp)"'] } }, rows(40, 390)), "an entry with no size passes any");
+  });
+
+  test("reads less as worse for a gap or a margin, and the larger of two offsets", () => {
+    const near = (gap: number) => ({ rule: "near-miss", element: "a and b", detail: `${gap}px apart: more than 0 and under the 8px minimum gap`, width: 390 });
+    const ink = (detail: string) => ({ rule: "off-centre-ink", element: "button", detail: `its ink sits ${detail} of its middle`, width: 390 });
+    assert.deepEqual([6, 7, 3].map((gap) => isKnown({ known: { "near-miss": [knownKey(near(6))] } }, near(gap))), [true, true, false]);
+    const config = { known: { "off-centre-ink": [knownKey(ink("2.0px high and 4.0px to the left"))] } };
+    assert.ok(isKnown(config, ink("4.0px high")));
+    assert.ok(!isKnown(config, ink("9.0px to the right")));
+  });
 });
 
 describe("Ouro check going to a page", () => {

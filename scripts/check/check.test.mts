@@ -172,10 +172,11 @@ describe("Ouro check", () => {
     // axe runs only at the phone and laptop sizes.
     assert.ok(result.findings.some((f) => f.rule === "axe" && f.width === 390) && result.findings.some((f) => f.rule === "axe" && f.width === 1440));
     assert.equal(result.gated.length, result.findings.length);
-    // An update records a new rule's findings by the widths its run finished, so a finding goes by one name at both widths.
+    // An update records a new rule's findings by the widths its run finished, so a finding goes by one name at both widths, less its size there.
     const fresh = new Set((JSON.parse(readFileSync(new URL("../../registry/ouro/check/new-rules.json", import.meta.url), "utf8")) as { rule: string }[]).map(({ rule }) => rule));
-    const namesAt = (at: number, f: Finding) => result.findings.filter((g) => g.width === at && g.page === f.page && g.rule === f.rule && g.element === f.element).map((g) => g.knownAs);
-    const renamed = result.findings.filter((f) => fresh.has(f.rule) && namesAt(f.width === 390 ? 1440 : 390, f).length > 0 && !namesAt(f.width === 390 ? 1440 : 390, f).includes(f.knownAs));
+    const name = ({ knownAs = "", width }: Finding) => knownAs.replace(new RegExp(` \\([\\d.]+ at ${width}px\\)$`), "");
+    const namesAt = (at: number, f: Finding) => result.findings.filter((g) => g.width === at && g.page === f.page && g.rule === f.rule && g.element === f.element).map(name);
+    const renamed = result.findings.filter((f) => fresh.has(f.rule) && namesAt(f.width === 390 ? 1440 : 390, f).length > 0 && !namesAt(f.width === 390 ? 1440 : 390, f).includes(name(f)));
     assert.deepEqual(renamed.map((f) => `${f.rule} at ${f.width}: ${f.element}: ${f.detail}`), []);
     // A swap's finding carries its two controls' HTML, first drawn and at rest, so it explains itself.
     const swap = result.findings.find((f) => f.rule === "first-paint-swap")!.swap!;
