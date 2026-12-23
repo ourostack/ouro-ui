@@ -282,7 +282,7 @@ function watchToggle(ref: string): void {
   const frames = new Set<number>();
   // A press scale comes back on its own whatever the control does, so the control's own transform is no sign of its change.
   const saw = (event: Event) => {
-    const { target, propertyName = "", pseudoElement } = event as TransitionEvent;
+    const { target, propertyName, pseudoElement } = event as TransitionEvent;
     if (state() !== before && !((target as Element).contains(el) && !pseudoElement && /^(transform|scale|translate)$/.test(propertyName))) moved = true;
   };
   for (const type of ["transitionrun", "animationstart"]) area.addEventListener(type, saw);

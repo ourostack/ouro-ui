@@ -330,6 +330,7 @@ describe("watchToggle and toggleStill: still-toggle", () => {
 
   it("passes a mark that fades, a script that moves it, a press that changes nothing, the browser's own box, a plain button and a page that never had one", async () => {
     expect(await press(`<style>.mark{opacity:0;transition:opacity 40ms}[aria-checked=true] .mark{opacity:1}</style>${box('<i class="mark">✓</i>')}`)).toEqual([]);
+    expect(await press(`<style>@keyframes draw{from{opacity:0}}[aria-checked=true] .mark{animation:draw 40ms}</style>${box('<i class="mark">✓</i>')}`)).toEqual([]);
     expect(await press(box("<i>✓</i>"), (el) => {
       el.click();
       let frame = 0;

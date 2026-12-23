@@ -193,7 +193,7 @@ export default function AppleStart(): JSX.Element {
       <AppleBand
         id="xray"
         eyebrow="In CI"
-        title="Let CI do the X-raying."
+        title={"Let CI do the\u00a0X-raying."}
         lede={<p>Build your app for the Simulator, then run the X-ray on it. Its exit code fails the job when a claim you care about slips.</p>}
       >
         <div className="apple-steps">
