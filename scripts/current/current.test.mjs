@@ -1576,6 +1576,38 @@ test("a core manifest a lock vendors is the lock's, a repository never follows i
   assert.deepEqual(own.plan.files, ["scripts/ouro-actions/dist-manifest.json"]);
 });
 
+test("a Desk pin moves to the newest release as of the last midnight or noon UTC, stays there between them, and never moves back", async () => {
+  // Desk's release branch, oldest first: one release the evening before, one before noon and one after.
+  const at = (hour) => new Date(Date.UTC(2026, 11, 23, hour)).toISOString();
+  const desk = [-2, 11, 13].map((hour, n) => ({ sha: String(n).padStart(40, "0"), at: at(hour), version: `3.2.${n}` }));
+  const publicGh = {
+    get: async (path) => {
+      const until = /^repos\/ourostack\/desk\/commits\?sha=release&until=([^&]+)&per_page=1$/.exec(path)?.[1];
+      if (until) return desk.filter((release) => release.at <= until).slice(-1);
+      const [, from, to] = /compare\/(\d+)\.\.\.(\d+)\?/.exec(path) ?? [];
+      if (from) return { ahead_by: Math.max(0, desk.findIndex((r) => r.sha === to) - desk.findIndex((r) => r.sha === from)) };
+      const sha = /\?ref=(\d+)$/.exec(path)[1];
+      if (path.includes("/contents/plugins?")) return [{ path: "plugins/crew", sha: "crew" }, { path: "plugins/desk", sha: `tree-${sha}` }];
+      return { content: Buffer.from(JSON.stringify({ version: desk.find((r) => r.sha === sha).version })).toString("base64") };
+    },
+  };
+  const lock = (n) => ({ repository: "ourostack/desk", branch: "release", path: "plugins/desk", version: desk[n].version, commit: desk[n].sha, tree: `tree-${desk[n].sha}` });
+  const file = "engine/crates/ouro-daemon/desk.lock.json";
+  const keep = async (repo, hour) => keepRepo(repo.gh, "o/r", RELEASES, createSources(publicGh), { now: () => new Date(at(hour)) });
+
+  const repo = fakeRepo({ [file]: JSON.stringify(lock(0)), ".github/ouro-current.json": JSON.stringify({ changelog: { path: "changes/{versionSlug}.md", text: "Update to {releases}.\n" } }) });
+  assert.equal((await keep(repo, 11)).state, "current", "the 11:00 release waits for noon");
+  assert.equal((await keep(repo, 14)).state, "pr");
+  assert.equal(repo.pulls[0].title, "Update to Desk v3.2.1");
+  assert.equal(repo.fileAt(BRANCH, file), `${JSON.stringify(lock(1), null, 2)}\n`);
+  assert.equal(repo.fileAt(BRANCH, "changes/3-2-1.md"), "Update to Desk v3.2.1.\n");
+  assert.deepEqual(lintMarkdown(repo.pulls[0].body, { file: "pull request body" }), []);
+  assert.equal((await keep(repo, 23)).pr.pushed, false, "the 13:00 release waits for midnight");
+
+  assert.equal((await keep(fakeRepo({ [file]: JSON.stringify(lock(2)) }), 14)).state, "current", "a pin moved by hand past noon's release stays");
+  assert.deepEqual(findPins(file, JSON.stringify({ ...lock(0), repository: "someone/desk" })), []);
+});
+
 test("a dry run reports a repository that fails and goes on to the next, then exits nonzero", async () => {
   const repo = fakeRepo({ "Package.swift": SWIFT });
   const ok = (data) => ({ status: 200, headers: new Map(), text: async () => JSON.stringify(data) });
