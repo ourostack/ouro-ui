@@ -1,9 +1,9 @@
-import { useLayoutEffect, useState } from "react";
+import { createRef, useLayoutEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 import { Message } from "@/registry/ouro/components/ouro/message/message";
-import { MessageList } from "@/registry/ouro/components/ouro/message/message-list";
+import { MessageList, type MessageListActions } from "@/registry/ouro/components/ouro/message/message-list";
 
 const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 
@@ -41,6 +41,84 @@ const spyPlaceReads = () => {
   });
   return { placed, restore: () => spy.mockRestore() };
 };
+
+const openingList = (windowing: boolean, count = 40, actionsRef?: React.RefObject<MessageListActions | null>) => (
+  <MessageList label="Conversation" actionsRef={actionsRef} windowing={windowing} springy={false} style={{ height: 300, width: 360 }}>
+    {Array.from({ length: count }, (_, id) => (
+      <Message key={id} id={`m${id}`} role="assistant" name="Ana" style={{ height: 80 }}>
+        {`Message ${id}`}
+      </Message>
+    ))}
+  </MessageList>
+);
+
+it("handles a reader move coalesced with the opening scroll before the first frame", async () => {
+  const { root, host } = mountHost();
+  flushSync(() => root.render(openingList(false)));
+  const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+  expect(scroller.scrollTop).toBeGreaterThan(800);
+  const seen = new Promise<void>((done) => scroller.addEventListener("scroll", () => done(), { once: true }));
+  scroller.scrollTop = 800;
+  await seen;
+  await frame();
+  expect(scroller.scrollTop).toBe(800);
+  const stop = scroller.querySelector<HTMLElement>('article[tabindex="0"]')!;
+  const before = stop.getBoundingClientRect().top;
+  expect(before).toBeGreaterThanOrEqual(scroller.getBoundingClientRect().top);
+  expect(stop.getBoundingClientRect().bottom).toBeLessThanOrEqual(scroller.getBoundingClientRect().bottom);
+  flushSync(() => root.render(openingList(false, 41)));
+  await frame();
+  expect(scroller.scrollTop).toBe(800);
+  expect(stop.getBoundingClientRect().top).toBe(before);
+});
+
+it("takes fresh anchors after a jump to the newest message, even though the list wrote the scroll", async () => {
+  const { root, host } = mountHost();
+  const actions = createRef<MessageListActions>();
+  flushSync(() => root.render(openingList(false, 40, actions)));
+  const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+  const nextScroll = () => new Promise<void>((done) => scroller.addEventListener("scroll", () => done(), { once: true }));
+  await frame();
+  await frame();
+  const up = nextScroll();
+  scroller.scrollTop = 400;
+  await up;
+  const back = nextScroll();
+  actions.current!.jumpToNewest();
+  await back;
+  actions.current!.stay();
+  const newest = host.querySelector<HTMLElement>("#m39")!;
+  const before = newest.getBoundingClientRect().top;
+  host.querySelector<HTMLElement>("#m32")!.style.height = "180px";
+  actions.current!.holdPlace();
+  expect(newest.getBoundingClientRect().top).toBe(before);
+});
+
+it.each([false, true])("holds the reader's place when two messages change height by opposite amounts before the opening scroll is reported, windowing %s", async (windowing) => {
+  const { root, host } = mountHost();
+  const actions = createRef<MessageListActions>();
+  flushSync(() => root.render(openingList(windowing, 40, actions)));
+  const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+  const message = (id: string) => host.querySelector<HTMLElement>(`#${id}`)!;
+  const opened = scroller.scrollTop;
+  const height = scroller.scrollHeight;
+  // The list's height, and so its scroll position, stays the same, but every message between the two has moved.
+  // They move up, so a hold that missed it would stop short of the end rather than be cut off there.
+  message("m36").style.height = "50px";
+  message("m39").style.height = "110px";
+  const moved = await new Promise<{ before: number[]; after: number[] }>((done) =>
+    scroller.addEventListener("scroll", () => {
+      const tops = () => ["m37", "m38", "m39"].map((id) => message(id).getBoundingClientRect().top);
+      actions.current!.stay();
+      const before = tops();
+      message("m30").style.height = "180px";
+      actions.current!.holdPlace();
+      done({ before, after: tops() });
+    }, { once: true }));
+  expect(scroller.scrollHeight).toBe(height + 100);
+  expect(scroller.scrollTop).toBe(opened + 100);
+  expect(moved.after).toEqual(moved.before);
+});
 
 it("takes its first Tab stop without reading the layout in the commit that mounts it, and settles it in the frame", async () => {
   const { host, root } = mountHost();
