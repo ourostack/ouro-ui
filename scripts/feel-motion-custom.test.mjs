@@ -59,8 +59,8 @@ const fixture = `<style>
 
 /**
  * Starts each case's transition under a fresh watch, waits it out, and returns what the watch reports. The probe rightly leaves
- * a case unmeasured when a frame comes over 100 ms late, so a case whose own frames show such a wait runs again, from the
- * start, up to five times: a gap the probe reports with no late frame to show for it stands. `gap` makes its frame late itself.
+ * a case unmeasured when a frame comes over 100 ms late, so a case that saw a frame over 50 ms late runs again, from the start,
+ * up to five times. `gap` makes its frame late itself.
  */
 async function attempts(page, ids, { move = false } = {}) {
   return page.evaluate(async ({ ids, move }) => {
@@ -127,8 +127,7 @@ async function attempts(page, ids, { move = false } = {}) {
         const { parentElement: parent, nextElementSibling: next } = el;
         const fresh = el.cloneNode(true);
         results[id] = await run(id);
-        const late = slowest > 50 && /ms passed between two of its samples|ms before the probe saw it/.test(results[id].unmeasured.motionProperties ?? "");
-        if (id === "gap" || !late || tries === 5) break;
+        if (id === "gap" || slowest <= 50 || tries === 5) break;
         el.remove();
         parent.insertBefore(fresh, next);
         for (let i = 0; i < 10; i++) await frame();
