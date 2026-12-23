@@ -1485,6 +1485,8 @@ async function check(options: CheckOptions): Promise<CheckResult> {
   const panelRules: ((options: Record<string, never>) => PageIssue[])[] = config.corners === "rounded" ? [findPanelIssues, findHardCornerIssues] : [findPanelIssues];
   const judgePanels = async (page: Page, target: Target, opener: string, width: number, height: number, theme: string, panelsSeen: Set<string>) => {
     let found = 0;
+    // A panel still sliding in, on a slow page or a busy machine, is not where it rests.
+    await settle(page);
     const panelIssues = [...judgeAccessibleNames(await page.evaluate(collectAccessibleNames))];
     for (const rule of panelRules) panelIssues.push(...(await page.evaluate(rule, {})));
     for (const issue of panelIssues) {
