@@ -69,13 +69,13 @@ export const Playground: Story = {
 export const Reasons: Story = {
   render: () => (
     <Surface>
-      <AttentionCard reason="Mentioned you" title="Trail crew" from="Grace Hopper" time="8:15">
+      <AttentionCard reason="Mentioned you" title="Trail crew" from="Grace Hopper" time="8:15" onOpen={() => {}}>
         Can you bring the spare map? The ridge path is closed past the second bridge.
       </AttentionCard>
-      <AttentionCard reason="Asked you" tone="warning" title="Design review" from="Ana Lind" time="9:41">
+      <AttentionCard reason="Asked you" tone="warning" title="Design review" from="Ana Lind" time="9:41" onOpen={() => {}}>
         Can you look at the second draft before noon?
       </AttentionCard>
-      <AttentionCard reason="Waiting on you" tone="secondary" title="Garden club" from="Alan Turing" time="Tue">
+      <AttentionCard reason="Waiting on you" tone="secondary" title="Garden club" from="Alan Turing" time="Tue" onOpen={() => {}}>
         Are you still bringing tomato seedlings on Sunday?
       </AttentionCard>
     </Surface>
