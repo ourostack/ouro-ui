@@ -9,6 +9,8 @@ name: Owed
 # Report-only: it fails no build and ends green, and a repository it had to skip is counted and read first next time. A private repository's name,
 # paths and findings go to that repository's issue only; the log, the summary and owed.json on the `adoption-data`
 # branch carry a count of private repositories and nothing else about them.
+# The file is owed-sweep.yml, not owed.yml: a copy of owed.yml that GitHub could not read was on main for a few hours,
+# and a branch cut then fails a run of it on every push while that workflow is enabled. So owed.yml stays disabled.
 on:
   schedule:
     - cron: "37 9 * * *"
