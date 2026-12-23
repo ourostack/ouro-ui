@@ -27,6 +27,7 @@ const walked = {
 const files = (record) => new Map(Object.entries(record).map(([path, text]) => [path, Buffer.from(text)]));
 
 const SECRET = "hidden-owner/secret-app";
+const SECRET_ID = 71003;
 
 // The file that says a repository uses Ouro UI: the components it installed, at a release.
 const PIN = "ouro-hx-installed.json";
@@ -34,7 +35,8 @@ const PIN_TEXT = JSON.stringify({ tag: "v1.0.0", files: {} });
 
 /**
  * A GitHub in memory: repositories by name, each with its files and issues, and every write recorded. A repository
- * uses Ouro UI unless it is `plain`; `slow` never answers, and `empty` has no branch.
+ * uses Ouro UI unless it is `plain`; `slow` never answers, and `empty` has no branch. A repository is public unless
+ * it is `private`, and `unsaid` leaves its visibility out of the list. `paths` holds every request's path.
  */
 function fakeGitHub(repos, { issuesStatus = {}, tarballStatus = {}, installationStatus = null } = {}) {
   const writes = [];
@@ -42,18 +44,21 @@ function fakeGitHub(repos, { issuesStatus = {}, tarballStatus = {}, installation
   const api = {
     writes,
     asked: [],
+    paths: [],
     make: () => ({
       async all(path) {
+        api.paths.push(path);
         if (path === "app/installations") return [{ id: 1, account: { login: "o" } }];
         if (path === "installation/repositories") {
           if (installationStatus) throw fail(installationStatus);
-          return Object.entries(repos).map(([full_name, repo], index) => ({ id: repo.id ?? index + 1, full_name, private: Boolean(repo.private), archived: Boolean(repo.archived), fork: Boolean(repo.fork), default_branch: "main" }));
+          return Object.entries(repos).map(([full_name, repo], index) => ({ id: repo.id ?? index + 1, full_name, ...(repo.unsaid ? {} : { private: Boolean(repo.private) }), archived: Boolean(repo.archived), fork: Boolean(repo.fork), default_branch: "main" }));
         }
         const name = /^repos\/(.+)\/issues\?/.exec(path)[1];
         if (issuesStatus[name]) throw fail(issuesStatus[name]);
         return repos[name].issues ?? [];
       },
       async get(path) {
+        api.paths.push(path);
         const tree = /^repos\/(.+)\/git\/trees\//.exec(path);
         if (tree) {
           const repo = repos[tree[1]];
@@ -71,6 +76,7 @@ function fakeGitHub(repos, { issuesStatus = {}, tarballStatus = {}, installation
         return tarball(repos[name].files);
       },
       async post(path, body) {
+        api.paths.push(path);
         if (path.startsWith("app/installations/")) {
           if (installationStatus === "token") throw fail(500);
           return { token: "t" };
@@ -79,6 +85,7 @@ function fakeGitHub(repos, { issuesStatus = {}, tarballStatus = {}, installation
         return { number: 7, html_url: `https://github.test/${path}/7` };
       },
       async patch(path, body) {
+        api.paths.push(path);
         writes.push(["PATCH", path, body]);
         return {};
       },
@@ -181,28 +188,29 @@ test("owed: where the app may not write issues the repository is still read, and
   await assert.rejects(keepIssue(gh, "o/app", []), /boom/);
 });
 
-test("owed: a private repository's name, paths and findings reach no log line, no published file and no summary, and its list goes to its own issue", async () => {
-  const github = fakeGitHub({ [SECRET]: { files: bare, private: true }, "hidden-owner/broken": { files: bare, private: true }, "o/app": { files: bare }, "o/broken": { files: bare } }, { tarballStatus: { "hidden-owner/broken": 500, "o/broken": 404 } });
-  const { report, lines } = await run(github);
+// A run with the invented repository beside public ones, after a run whose list carried its number.
+async function hiddenRun(hidden) {
+  const github = fakeGitHub({ [SECRET]: { files: bare, id: SECRET_ID, ...hidden }, "o/app": { files: bare, id: 1 }, "o/broken": { files: bare, id: 2 } }, { tarballStatus: { "o/broken": 404 } });
+  const { report, lines } = await run(github, { previous: { skipped: [{ id: SECRET_ID, runs: 4 }] } });
   const view = publicView(report);
-  const out = [lines.join("\n"), JSON.stringify(view), summaryOf(view)].join("\n");
-  for (const secret of ["hidden-owner", "secret-app", "hidden-owner/broken", "refused"]) assert.equal(out.includes(secret), false, secret);
-  assert.doesNotMatch(lines.filter((line) => line.startsWith("a private")).join("\n"), /project\.yml|Duo|walk/);
-  assert.deepEqual(lines, ["a private repository: could not be read (500)", "o/broken: could not be read (404)", "a private repository: read", "o/app: 1 no iPhone Duo layout, 1 no walked evidence; issue opened https://github.test/repos/o/app/issues/7"]);
-  assert.deepEqual({ ...view, repos: view.repos.map((repo) => repo.repo) }, { schema: 2, generatedAt: "2026-12-22T20:00:00.000Z", installations: 1, notUsingOuroUi: 0, held: 0, privateHeld: 0, skipped: view.skipped, privateRepos: 2, privateReposOwing: 1, privateIssuesDenied: 0, privateFailed: 1, repos: ["o/app", "o/broken"] });
-  // The private repository's own issue carries its list.
-  assert.deepEqual(github.writes.map(([method, path]) => `${method} ${path}`), [`POST repos/${SECRET}/issues`, "POST repos/o/app/issues"]);
-  assert.match(summaryOf(view), /2 public and 2 private repositories use Ouro UI and were read\. 1 public and 1 private owe something\./);
-  assert.match(summaryOf(view), /\| o\/app \| 1 \| 1 \| https:\/\/github\.test\/repos\/o\/app\/issues\/7 \|/);
-  assert.match(summaryOf(view), /2 repositories were skipped: they could not be read, or took too long\./);
-});
+  const out = [lines.join("\n"), JSON.stringify(report), JSON.stringify(view), summaryOf(view)].join("\n");
+  for (const secret of ["hidden-owner", "secret-app", String(SECRET_ID)]) assert.equal(out.includes(secret), false, secret);
+  assert.deepEqual(github.paths.filter((path) => path.includes("hidden-owner")), []);
+  assert.deepEqual(lines, ["o/broken: could not be read (404)", "o/app: 1 no iPhone Duo layout, 1 no walked evidence; issue opened https://github.test/repos/o/app/issues/7"]);
+  assert.deepEqual({ ...view, repos: view.repos.map((repo) => repo.repo) }, { schema: 3, generatedAt: "2026-12-22T20:00:00.000Z", installations: 1, installationsUnread: 0, notUsingOuroUi: 0, held: 0, skipped: [{ id: 2, runs: 1 }], repos: ["o/app", "o/broken"] });
+  assert.deepEqual(github.writes.map(([method, path]) => `${method} ${path}`), ["POST repos/o/app/issues"]);
+  assert.match(out, /2 public repositories use Ouro UI and were read\. 1 owe something\./);
+}
+test("owed: a repository that is not public, whose read would fail, is never asked about, and its name and number reach no log line, no published list and no summary", () => hiddenRun({ private: true, treeStatus: 500 }));
+test("owed: a repository that is not public, whose read would never answer, is never asked about, and its name and number reach no log line, no published list and no summary", () => hiddenRun({ private: true, slow: true }));
+test("owed: a repository GitHub gives no visibility for is never asked about, and its name and number reach no log line, no published list and no summary", () => hiddenRun({ unsaid: true }));
 
-test("owed: the summary counts the repositories whose issue was denied, private ones included, and a quiet run says only the counts", async () => {
-  const { report } = await run(fakeGitHub({ [SECRET]: { files: bare, private: true }, "o/app": { files: bare } }, { issuesStatus: { [SECRET]: 403, "o/app": 403 } }));
+test("owed: the summary counts the repositories whose issue was denied, and a quiet run says only the counts", async () => {
+  const { report } = await run(fakeGitHub({ "o/tool": { files: bare }, "o/app": { files: bare } }, { issuesStatus: { "o/tool": 403, "o/app": 403 } }));
   const text = summaryOf(publicView(report));
   assert.match(text, /could not write an issue in 2 repositories/);
   assert.match(text, /\| o\/app \| 1 \| 1 \| denied \|/);
-  assert.equal(lineOf(report.repos.find((repo) => !repo.private)), "o/app: 1 no iPhone Duo layout, 1 no walked evidence; issue denied (403)");
+  assert.equal(lineOf(report.repos.find((repo) => repo.repo === "o/app")), "o/app: 1 no iPhone Duo layout, 1 no walked evidence; issue denied (403)");
   const quiet = summaryOf(publicView((await run(fakeGitHub({ "o/fine": { files: walked } }))).report));
   assert.doesNotMatch(quiet, /\| Repository|could not/);
 });
@@ -212,7 +220,8 @@ test("owed: an installation that cannot be read is counted without a name, and t
     const { report, lines } = await run(fakeGitHub({ "o/app": { files: bare } }, { installationStatus }));
     assert.equal(lines.length, 1);
     assert.match(lines[0], /^an installation could not be read: (500|error)$/);
-    assert.equal(publicView(report).privateFailed, 1);
+    assert.deepEqual(report.repos, []);
+    assert.match(summaryOf(publicView(report)), /1 of the app's installations could not be read/);
   }
 });
 
@@ -262,18 +271,17 @@ test("owed: using Ouro UI means a pin of another repository's release, so a pin 
   await assert.rejects(usesOuroUi(refused, item("o/app")), /boom/);
 });
 
-test("owed: a run that would open more new issues than the limit opens none, names the public ones in the summary and counts the private ones, and still edits and closes", async () => {
+test("owed: a run that would open more new issues than the limit opens none, names them in the summary, and still edits and closes", async () => {
   const stale = { number: 3, title: TITLE, body: "old", html_url: "https://github.test/o/known/issues/3" };
   const done = { number: 4, title: TITLE, body: "old", html_url: "https://github.test/o/done/issues/4" };
   const many = Object.fromEntries(Array.from({ length: MAX_NEW }, (_, index) => [`o/app${index}`, { files: bare }]));
-  const github = fakeGitHub({ ...many, [SECRET]: { files: bare, private: true }, "o/known": { files: bare, issues: [stale] }, "o/done": { files: walked, issues: [done] } });
+  const github = fakeGitHub({ ...many, "o/more": { files: bare }, "o/known": { files: bare, issues: [stale] }, "o/done": { files: walked, issues: [done] } });
   const { report, lines } = await run(github);
   assert.deepEqual(github.writes.map(([method, path]) => `${method} ${path}`), ["PATCH repos/o/known/issues/3", "POST repos/o/done/issues/4/comments", "PATCH repos/o/done/issues/4"]);
   assert.equal(report.held, MAX_NEW + 1);
   assert.ok(lines.includes("o/app0: 1 no iPhone Duo layout, 1 no walked evidence; issue held"));
   const summary = summaryOf(publicView(report));
-  assert.match(summary, /\*\*No new issue was opened\.\*\* This run would have opened 4, over the limit of 3 a run.*: o\/app0, o\/app1, o\/app2, 1 private\./);
-  assert.ok(!summary.includes(SECRET) && !lines.join("\n").includes(SECRET));
+  assert.match(summary, /\*\*No new issue was opened\.\*\* This run would have opened 4, over the limit of 3 a run.*: o\/app0, o\/app1, o\/app2, o\/more\./);
 
   // At the limit, each is opened.
   const few = fakeGitHub(many);
