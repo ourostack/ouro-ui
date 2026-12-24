@@ -8,7 +8,8 @@ name: Docs pin
 # On each push to main, the stale job checks the docs' tag literals (scripts/latest-release.mjs check) and whether the
 # pull request is still open. The pin job runs when a literal names another tag than ouro.latestRelease (main went red on
 # one, #2344), and when the pull request is open, so it is regenerated on the main it merges into and its CI reruns, with
-# auto-merge waiting for it. A refresh uses the tag in the pull request's package.json, since main's still names the release
+# auto-merge waiting for it. It also runs when no pull request is open and a newer release is out than main names, so a pin that
+# failed to open is tried again on the next push. A refresh uses the tag in the pull request's package.json, since main's still names the release
 # the pull request replaces. A pin that changes nothing can close only the maintainer's unqueued pull request.
 # Before it changes or closes anything, it holds a pin it cannot verify as the maintainer's: a bot's, a queued one, one from
 # another repository, more than one, or the branch with no pull request, and stops when it cannot read who owns the branch
@@ -79,6 +80,7 @@ jobs:
       - id: check
         name: Compare the docs' tags with the release to point them at
         env:
+          GH_TOKEN: ${{ github.token }}
           REFRESH: ${{ steps.refresh.outputs.refresh }}
           PR_TAG: ${{ steps.refresh.outputs.tag }}
         run: |
@@ -87,6 +89,15 @@ jobs:
             tag="$PR_TAG"
           else
             tag=$(node scripts/latest-release.mjs)
+            # Release starts a pin once. If that run failed before its pull request opened, main still names the old release and
+            # nothing else would start another, so a newer published release is pinned from here.
+            if ! newest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name); then
+              echo "::warning::Could not read the newest release, so only the docs' own tags are checked."
+            elif [[ "$newest" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && "$newest" != "$tag" && "$(printf '%s\n' "$tag" "$newest" | sort -V | tail -n 1)" = "$newest" ]]; then
+              echo "::notice::main names $tag, and $newest is out with no pin pull request open."
+              printf 'tag=%s\nstale=true\n' "$newest" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
           fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           if node scripts/latest-release.mjs check; then
@@ -109,20 +120,22 @@ jobs:
       TAG: ${{ inputs.tag || needs.stale.outputs.tag }}
       BRANCH: docs/maintainer-pin
     steps:
-      # Fails when the app is not installed here; the job then goes on with DOCS_PIN_TOKEN or its own token.
+      # The app pushes, reads, edits and enqueues, on its own hourly API allowance: every sign-in of arimendelow's shares one, which a
+      # busy hour uses up. DOCS_PIN_TOKEN only opens the pull request, since the squash's author is its opener and main takes no
+      # commit of the app's (scripts/attribution.mjs). If the app can't sign in, the job goes on with DOCS_PIN_TOKEN or its own token.
       - id: app
-        name: Sign in as the Ouro Current app, if it is installed here
+        name: Sign in as the Ouro Merge Keeper app
         continue-on-error: true
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
-          app-id: ${{ vars.OURO_CURRENT_APP_ID }}
-          private-key: ${{ secrets.OURO_CURRENT_PRIVATE_KEY }}
+          client-id: Iv23lieT9cDMxqkJuA11 # Ouro Merge Keeper
+          private-key: ${{ secrets.MERGE_KEEPER_PRIVATE_KEY }}
           permission-contents: write
           permission-pull-requests: write
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
-          token: ${{ secrets.DOCS_PIN_TOKEN || steps.app.outputs.token || github.token }}
+          token: ${{ steps.app.outputs.token || secrets.DOCS_PIN_TOKEN || github.token }}
       - id: pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         continue-on-error: true
@@ -214,7 +227,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           ARM_TOKEN: ${{ secrets.DOCS_PIN_TOKEN }}
+          APP_TOKEN: ${{ steps.app.outputs.token }}
+          EXISTING: ${{ steps.pin.outputs.number }}
         run: |
+          # The maintainer already opened this pin, and the app can do the rest.
+          if [ -n "$APP_TOKEN" ] && [ -n "$EXISTING" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           if [ -z "$ARM_TOKEN" ]; then
             reason="DOCS_PIN_TOKEN is not set."
           else
@@ -343,7 +363,8 @@ jobs:
         id: pr
         name: Open or update the pull request, and turn auto-merge on
         env:
-          GH_TOKEN: ${{ secrets.DOCS_PIN_TOKEN }}
+          GH_TOKEN: ${{ steps.app.outputs.token || secrets.DOCS_PIN_TOKEN }}
+          OPEN_TOKEN: ${{ secrets.DOCS_PIN_TOKEN }} # opens it, so the maintainer is the squash's author
           SHA: ${{ steps.push.outputs.sha }}
           EXPECTED: ${{ steps.queued.outputs.number }}
           PREVIOUS: ${{ steps.queued.outputs.head }}
@@ -388,7 +409,7 @@ jobs:
               elif [ -n "$EXPECTED" ]; then
                 echo "::error::Could not find the verified pin #$EXPECTED. Leaving the branch alone."
                 exit 1
-              elif gh pr create --base main --head "$BRANCH" --title "$title" --body "$body" && number=$(gh pr view "$BRANCH" --json number --jq .number) && [ -n "$number" ]; then
+              elif GH_TOKEN="$OPEN_TOKEN" gh pr create --base main --head "$BRANCH" --title "$title" --body "$body" && number=$(gh pr view "$BRANCH" --json number --jq .number) && [ -n "$number" ]; then
                 check_pin
                 break
               fi
@@ -396,7 +417,16 @@ jobs:
             number=""
             if [ "$try" -lt 5 ]; then sleep $((try * ${PR_RETRY_SECONDS:-10})); fi
           done
-          [ -n "$number" ] || { echo "::error::Could not open or update the pull request after 5 tries."; exit 1; }
+          if [ -z "$number" ]; then
+            # A branch with no pull request is held by every later run, so one this run created is taken back while it still holds
+            # this run's commit, once GitHub says no pull request is open on it. The next push to main then pins again.
+            if [ -z "$EXPECTED" ] && [ -z "$PREVIOUS" ] && open=$(gh pr list --head "$BRANCH" --state open --json number --jq length) && [ "$open" = 0 ]; then
+              git push -q --force-with-lease="refs/heads/$BRANCH:$SHA" origin ":refs/heads/$BRANCH" ||
+                echo "::warning::Could not delete $BRANCH, which has no pull request. Docs pin holds it until someone deletes it."
+            fi
+            echo "::error::Could not open or update the pull request after 5 tries."
+            exit 1
+          fi
           # Merge with an explicit message: GitHub's default appends bot Co-authored-by lines, which the ruleset rejects.
           subject=$(gh pr view "$number" --json title,number --jq '"\(.title) (#\(.number))"')
           message=$(gh pr view "$number" --json body --jq .body | tr -d '\r' | grep -v -i -E '^[[:space:]]*[A-Za-z-]+-by[[:space:]]*:.*(\[bot\]|(^|[^A-Za-z0-9])(copilot|claude|anthropic|openai|chatgpt|gpt|codex|gemini|cursor|devin|aider)([^A-Za-z]|$))' || true)

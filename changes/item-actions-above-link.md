@@ -1,0 +1,1 @@
+- Fixed: [A press on a linked Item's `revealActions` while they fade in reaches the action instead of opening the row](registry/ouro/components/ouro/item/item.test.tsx "verify:testExists(registry/ouro/components/ouro/item/item.test.tsx::Item > keeps revealActions' actions above the row's link while they fade in, and the room between them the link's, with chevron %s)").

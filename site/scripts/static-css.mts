@@ -65,6 +65,7 @@ export function plainClasses(css: string): { classes: string[]; rest: string } {
         const inner = node.nodes?.flatMap((child) => (child.type === "rule" && ours(child) ? [rule(child.selector, lines(child), "  ")] : [])) ?? [];
         if (inner.length > 0) classes.push(`@media ${node.params} {\n${inner.join("\n")}\n}`);
       }
+      if (node.type === "atrule" && node.name === "keyframes") classes.push(formatKeyframes(node.toString()));
     });
     layer.remove();
   });
@@ -164,6 +165,7 @@ export function plainCss(css: string): string {
       "segmented choices (.ouro-segmented, .ouro-segment) and options (.ouro-option). Load it after",
       "ouro-base.css and a theme. For a site of plain pages: its type and spacing (.ouro-site), header and",
       "footer (.ouro-site-head, .ouro-site-foot), lead paragraph (.ouro-lede) and main button (.ouro-button).",
+      "For a phone app's page: cards of rows (.ouro-grouped, .ouro-list) and views that slide (.ouro-slide).",
       ...MODES,
       `From registry/ouro/theme/ouro-plain.css. ${GENERATED}`,
       LICENSE,
