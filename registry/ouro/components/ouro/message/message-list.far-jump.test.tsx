@@ -580,10 +580,10 @@ it("draws the rows a reader's scroll exposed up to the view's height, and the ro
   const exposed = () => count() - drawn;
   flushSync(() => frames.step());
   await act(async () => frames.step(16));
-  const c = exposed();
+  // Four rows reach the view's height exactly (100px a row in a 400px view): one fewer stops at the row that reaches it. They
+  // commit in a transition, a task or more after the frame, so wait for them with the frames held.
+  await expect.poll(exposed).toBeGreaterThanOrEqual(4);
   frames.release();
-  // Four rows reach the view's height exactly (100px a row in a 400px view): one fewer stops at the row that reaches it. A row the drip draws in a later frame may add one.
-  expect(c).toBeGreaterThanOrEqual(4);
 });
 
 it("draws one row of those a reader's scroll exposed when the first is taller than the view", async () => {
