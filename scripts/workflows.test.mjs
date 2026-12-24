@@ -3857,11 +3857,37 @@ test("the site's end-to-end specs run against the build served as GitHub Pages s
     assert.equal(project.use.ignoreHTTPSErrors, true, project.name);
   }
   const server = main.webServer.find((entry) => entry.url === "https://127.0.0.1:4179/");
-  assert.equal(server.command, "pnpm site:build && node site/scripts/serve-pages.mjs 4179");
+  assert.equal(server.command, "pnpm site:build && echo site:build complete 1>&2 && node site/scripts/serve-pages.mjs 4179 1>&2");
   assert.equal(server.ignoreHTTPSErrors, true);
   assert.match(readFileSync(join(root, "site/scripts/serve-pages.mjs"), "utf8"), /createSecureServer\(/);
   // Each site browser opens the voyage pages once before any spec (site/e2e/warm-up.ts).
   assert.equal(main.globalSetup, "./site/e2e/warm-up.ts");
+
+  // Exercise Playwright's own log channel with a tiny build and the real Pages server, without opening a browser.
+  const app = scratchDir("ouro-site-startup-");
+  mkdirSync(join(app, "site/scripts"), { recursive: true });
+  for (const file of ["serve-pages.mjs", "pages-bodies.mjs"]) copyFileSync(join(root, "site/scripts", file), join(app, "site/scripts", file));
+  writeFileSync(join(app, "pnpm"), '#!/bin/sh\nset -e\n[ "$*" = site:build ]\necho bundle-chatter\nmkdir site/dist\necho built > site/dist/index.html\n', { mode: 0o755 });
+  const socket = createServer();
+  await new Promise((resolve) => socket.listen(0, "127.0.0.1", resolve));
+  const { port } = socket.address();
+  await new Promise((resolve) => socket.close(resolve));
+  const webServer = { ...server, command: server.command.replace("4179", port), url: server.url.replace("4179", port) };
+  writeFileSync(join(app, "playwright.config.mjs"), `export default ${JSON.stringify({ webServer })};`);
+  writeFileSync(join(app, "site/startup.spec.mjs"), `import { test, expect } from "${import.meta.resolve("@playwright/test")}";
+    test("the site answers", async ({ request }) => {
+      const response = await request.get("${webServer.url}", { ignoreHTTPSErrors: true });
+      expect((await response.text()).trim()).toBe("built");
+    });`);
+  const env = sandboxEnv({ DEBUG: "", FORCE_COLOR: "0" }, [app]);
+  delete env.NODE_TEST_CONTEXT;
+  const run = spawnSync(process.execPath, [join(root, "node_modules/@playwright/test/cli.js"), "test", "--reporter=list", "site/startup.spec.mjs"], { cwd: app, encoding: "utf8", env });
+  assert.equal(run.status, 0, run.stderr + run.stdout);
+  assert.doesNotMatch(run.stderr + run.stdout, /bundle-chatter/);
+  assert.deepEqual(run.stderr.split(/\r?\n/).filter((line) => /site:build complete|Serving site\/dist/.test(line)), [
+    "[WebServer] site:build complete",
+    `[WebServer] Serving site/dist over HTTP/2 at ${webServer.url}`,
+  ]);
 });
 
 test("the main Playwright config never runs a screen-reader spec, and the screen-reader config runs only those, one at a time", async () => {
