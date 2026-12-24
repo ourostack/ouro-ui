@@ -10,14 +10,17 @@
 //   branch, as update-branch makes, or of its own pull request into main, as the queue makes. Merge Keeper, which queues
 //   pull requests, may author only a merge that GitHub commits and that adds nothing its parents lack;
 // - is committed by anyone but the maintainer or GitHub (noreply@github.com, which commits the merge
-//   queue's commits and the web editor's), or, for a bump or a revert a bot authors, by anyone but GitHub;
+//   queue's commits and the web editor's) or, for its own clean merges, Ouro Current; a bump or a revert a bot
+//   authors, by anyone but GitHub;
+// - is a bump or a revert a bot authors, on a pull request that bot did not open: Git lets anyone write any name on a
+//   commit, so a copy with a bot's name passes the rules above. PR_AUTHOR, from GitHub, says who opened it;
 // - carries AI attribution in its message: a `*-by:` trailer (Co-authored-by, Assisted-by, ...)
 //   naming an AI tool or any [bot], a "generated with/by" line naming an AI tool, or the robot
 //   emoji's "Generated with" footer. Every match ignores case.
 //
 // It never passes a range it could not read: a missing or unknown commit, or an empty range, fails.
 //
-// On a pull request CI also sets PR_TITLE and PR_BODY, which are judged too: the title lands in the queue's merge commit.
+// On a pull request CI also sets PR_AUTHOR, and PR_TITLE and PR_BODY, which are judged too: the title lands in the queue's merge commit.
 //
 //   node scripts/attribution.mjs <base> <head>   checks the commits in base..head
 import { execFileSync } from "node:child_process";
@@ -70,7 +73,7 @@ export const REWORD = `remove the line from the pull request's commit messages: 
  * The problems with these commits (`{ sha, authorName, authorEmail, committerName, committerEmail, message }`),
  * each `{ sha, field, problem, fix }`.
  */
-export function problems(commits, { branch = false } = {}) {
+export function problems(commits, { branch = false, prAuthor } = {}) {
   const found = [];
   for (const commit of commits) {
     const report = (field, problem, fix) => found.push({ sha: commit.sha, field, problem, fix });
@@ -79,13 +82,15 @@ export function problems(commits, { branch = false } = {}) {
     const stray = files.filter((file) => !DEPENDENCY_FILES.test(file));
     if (dependabot && !commit.botMerge && (files.length === 0 || stray.length > 0)) report("files", files.length === 0 ? "Dependabot's commit changes no file the check could read" : `Dependabot may change only dependency files (package.json, pnpm-lock.yaml, workflows and actions), not ${stray.join(", ")}`, REAUTHOR);
     const current = commit.authorEmail.toLowerCase() === OURO_CURRENT;
-    const revert = current && REVERT_SUBJECT.test(commit.message);
+    // Git lists no files for a merge, so a merge titled as a revert is not one.
+    const revert = current && REVERT_SUBJECT.test(commit.message) && files.length > 0;
     const botMerge = current && commit.botMerge === true;
     const keeperMerge = commit.authorEmail.toLowerCase() === MERGE_KEEPER && commit.committerEmail.toLowerCase() === GITHUB && commit.botMerge === true;
     if (!AUTHORS.includes(commit.authorEmail.toLowerCase()) && !revert && !botMerge && !keeperMerge) report("author", `${commit.authorName} <${commit.authorEmail}> may not author here (only ${AUTHORS.join(" or ")}, or ${OURO_CURRENT} for a revert, or a merge of main or of its own pull request that adds nothing, or ${MERGE_KEEPER} for a merge GitHub commits that adds nothing)`, REAUTHOR);
     // GitHub commits a bot's own work, so anyone else committing it has amended it or copied its name.
     const committers = botMerge ? [...COMMITTERS, OURO_CURRENT] : current || (dependabot && !commit.botMerge) ? [GITHUB] : COMMITTERS;
     if (!committers.includes(commit.committerEmail.toLowerCase())) report("committer", `${commit.committerName} <${commit.committerEmail}> may not commit here (only ${committers.join(", ")})`, REAUTHOR);
+    if (prAuthor !== undefined && (current || dependabot) && !commit.botMerge && !commit.authorEmail.toLowerCase().includes(`+${prAuthor.toLowerCase()}@`)) report("author", `${commit.authorName} <${commit.authorEmail}> may author only on a pull request it opened, and ${prAuthor || "an unknown author"} opened this one`, REAUTHOR);
     // A line is read with its hidden characters removed and as spaces. NEL is a line terminator and a hidden character at once, so a message is read split at it and, when it holds one, again whole.
     const read = (raw, field) => {
       for (const line of [raw.replace(INVISIBLE, ""), raw.replace(FILLER, " ").replace(INVISIBLE, "")]) {
@@ -203,7 +208,7 @@ export function main([base, head] = [], { git = runGit, log = console.log, actio
   }
   // A pull request always has a title; the merge queue's event has none, so the workflow's expression leaves it empty.
   const text = Boolean(env.PR_TITLE);
-  const found = problems(commits, { branch: text });
+  const found = problems(commits, { branch: text, prAuthor: text ? (env.PR_AUTHOR ?? "") : undefined });
   if (text) found.push(...textProblems(env.PR_TITLE, env.PR_BODY ?? ""));
   for (const { sha, field, problem, fix } of found) log(`${prefix}attribution: commit ${sha.slice(0, 12)}, ${field}: ${problem}. Fix: ${fix}`);
   if (found.length === 0) log(`attribution: ${base}..${head} holds ${commits.length} commit${commits.length === 1 ? "" : "s"}, with no AI attribution, each by someone who may write it.`);

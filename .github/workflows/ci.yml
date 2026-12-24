@@ -1733,7 +1733,7 @@ jobs:
           retention-days: 14
   attribution:
     # No AI attribution reaches main (AGENTS.md): every commit a pull request adds, and every merge
-    # commit the merge queue makes of them, is the maintainer's, release.yml's, GitHub's or a bot's the
+    # commit the merge queue makes of them, is the maintainer's, GitHub's or a bot's the
     # check limits, and credits no AI tool (scripts/attribution.mjs). It installs
     # nothing, and fails when it cannot read the range. Part of the ci check.
     needs: [plan]
@@ -1794,6 +1794,7 @@ jobs:
           # The title lands in the merge commit, so it is judged with the commits.
           PR_TITLE: ${{ github.event.pull_request.title }}
           PR_BODY: ${{ github.event.pull_request.body }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
           HEAD_REF: ${{ github.head_ref }}
           QUEUE_BASE: ${{ github.event.merge_group.base_sha }}
           QUEUE_HEAD: ${{ github.event.merge_group.head_sha }}

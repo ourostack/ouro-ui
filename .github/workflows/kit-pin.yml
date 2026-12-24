@@ -158,7 +158,7 @@ jobs:
             exit 0
           fi
           export GH_TOKEN="${APP_TOKEN:-$ARM_TOKEN}"
-          # Merge with an explicit message: GitHub's default appends bot Co-authored-by lines, which the ruleset rejects.
+          # Merge with an explicit message, without any line that credits a bot: the ruleset rejects those.
           subject=$(gh pr view "$number" --json title,number --jq '"\(.title) (#\(.number))"')
           message=$(gh pr view "$number" --json body --jq .body | tr -d '\r' | grep -v -i -E '^[[:space:]]*[A-Za-z-]+-by[[:space:]]*:.*(\[bot\]|(^|[^A-Za-z0-9])(copilot|claude|anthropic|openai|chatgpt|gpt|codex|gemini|cursor|devin|aider)([^A-Za-z]|$))' || true)
           # GitHub can answer a request to turn auto-merge on with a server error, most often on a pull request it has just

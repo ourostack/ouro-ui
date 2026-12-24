@@ -229,16 +229,39 @@ test("attribution passes Dependabot's dependency-bump commit, and only that", ()
 });
 
 test("attribution passes the project's own app as the author of a revert, and of nothing else", () => {
-  const revert = (fields = {}) => commit({ authorName: "ouro-current[bot]", authorEmail: OURO_CURRENT, message: 'Revert "Screen-reader lane: a spec (#9)"\n\nThis reverts commit ' + "b".repeat(40) + ".", ...fields });
+  const revert = (fields = {}) => commit({ authorName: "ouro-current[bot]", authorEmail: OURO_CURRENT, message: 'Revert "Screen-reader lane: a spec (#9)"\n\nThis reverts commit ' + "b".repeat(40) + ".", files: ["a.ts"], ...fields });
   assert.deepEqual(problems([revert(), revert({ message: 'Revert "Screen-reader lane: a spec (#9)" (#10)' })]), []);
   // Any other commit of the app's fails, and so does a revert GitHub did not commit.
   assert.deepEqual(fieldsOf([revert({ message: "Button: a fix (#1)" })]), ["author"]);
   assert.deepEqual(fieldsOf([revert({ message: 'Fix: Revert "x"' })]), ["author"]);
   for (const committerEmail of [OURO_CURRENT, MAINTAINER.email]) assert.deepEqual(fieldsOf([revert({ committerEmail })]), ["committer"]);
+  // Git lists no files for a merge, so a merge titled as a revert, which can add anything, fails.
+  assert.deepEqual(fieldsOf([revert({ files: [], botMerge: false })]), ["author"]);
   // A revert still may not carry an AI credit.
   assert.deepEqual(fieldsOf([revert({ message: 'Revert "x"\n\nCo-authored-by: Copilot <198982749+Copilot@users.noreply.github.com>' })]), ["message line 3"]);
   // Nobody else gets the exemption.
   assert.deepEqual(fieldsOf([commit({ authorEmail: "198982749+Copilot@users.noreply.github.com", message: 'Revert "x"' })]), ["author"]);
+});
+
+test("attribution refuses a bot's bump or revert on a pull request the bot did not open, whoever the commit says committed it", () => {
+  const bots = [
+    ["dependabot[bot]", commit({ authorName: "dependabot[bot]", authorEmail: DEPENDABOT, files: ["package.json"], message: "chore(deps): bump" })],
+    ["ouro-current[bot]", commit({ authorName: "ouro-current[bot]", authorEmail: OURO_CURRENT, files: ["a.ts"], message: 'Revert "x"' })],
+  ];
+  for (const [bot, made] of bots) {
+    const on = (prAuthor, fields = {}) => problems([{ ...made, ...fields }], { branch: true, prAuthor }).map(({ field }) => field);
+    assert.deepEqual(on(bot), [], bot);
+    // GitHub's address as committer proves nothing, since anyone can write it; an opener the job could not read is no bot.
+    for (const opener of ["arimendelow", ""]) assert.deepEqual(on(opener), ["author"], `${bot} on ${opener}'s`);
+    // Its merge that adds nothing, such as main into a person's branch, passes there.
+    assert.deepEqual(on("arimendelow", { message: "Merge branch main", files: [], botMerge: true }), []);
+  }
+  // The job says who opened the pull request, from GitHub's event.
+  const git = (args) => (!args.includes("log") ? "x" : `\x00${"a".repeat(40)}\x00dependabot[bot]\x00${DEPENDABOT}\x00GitHub\x00${GITHUB}\x00chore(deps): bump\x00\npackage.json\n`);
+  const status = (author) => main(["b", "h"], { git, log: () => {}, actions: false, pause: () => {}, env: { PR_TITLE: "t", PR_AUTHOR: author } });
+  assert.deepEqual([status("dependabot[bot]"), status("arimendelow")], [0, 1]);
+  const job = readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8").split("\n  attribution:\n")[1].split(/\n  [a-z-]+:\n/)[0];
+  assert.match(job, /PR_AUTHOR: \$\{\{ github\.event\.pull_request\.user\.login \}\}/);
 });
 
 test("attribution reads a message split by any line terminator, so no separator hides an AI credit", () => {
