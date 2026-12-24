@@ -512,12 +512,7 @@ const FINGER = { pointerType: "touch" } as ReactPointerEvent<HTMLDivElement>;
  */
 function ToastRegion(props: ComponentProps<"div">): JSX.Element {
   const { toasts } = Toast.useToastManager();
-  const held = useRef(false);
-  const letGo = () => {
-    if (!held.current) return;
-    held.current = false;
-    props.onPointerUp!(FINGER);
-  };
+  const letGo = () => props.onPointerUp!(FINGER);
   // A toast that leaves the page with focus in it sends no blur.
   useEffect(() => {
     if (toasts.length === 0 || !document.activeElement?.closest('[data-ouro="toaster"]')) letGo();
@@ -529,7 +524,6 @@ function ToastRegion(props: ComponentProps<"div">): JSX.Element {
         // Tab past the last toast lands on Base UI's guard in here, which has sent focus back to the page by now.
         if (!event.currentTarget.contains(document.activeElement)) return;
         rememberEntry(event);
-        held.current = true;
         props.onMouseEnter!(event as never);
         props.onPointerDown!(FINGER);
         props.onFocus!(event);
