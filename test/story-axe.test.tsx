@@ -260,6 +260,26 @@ it("keeps a Select open when the pointer release arrives after Base UI's 400ms o
 async function scanReplacedTrigger(when: "next frame" | "under pointer") {
   await page.viewport(390, 844);
   const entered = vi.fn();
+  // A completed Playwright hover doesn't say whether the replacement received an entry or opened and closed again.
+  const events: string[] = [];
+  const start = performance.now();
+  const note = (what: string) => events.push(`${Math.round(performance.now() - start)}ms ${what}`);
+  const opened = new MutationObserver((changes) => {
+    for (const change of changes) note(change.oldValue === null ? "data-popup-open added" : "data-popup-open removed");
+  });
+  const watch = new AbortController();
+  const pointer = (event: PointerEvent) => {
+    const from = event.relatedTarget instanceof Element ? ` related=${event.relatedTarget.localName}` : "";
+    note(`${event.type} at ${Math.round(event.clientX)},${Math.round(event.clientY)}${from}`);
+  };
+  const replacement = (button: HTMLButtonElement | null) => {
+    if (!button) return;
+    note("replacement mounted");
+    opened.observe(button, { attributes: true, attributeFilter: ["data-popup-open"], attributeOldValue: true });
+    for (const kind of ["pointerover", "pointerenter", "pointermove", "pointerout", "pointerleave"] as const) {
+      button.addEventListener(kind, pointer, { signal: watch.signal });
+    }
+  };
   let replace: (() => void) | undefined;
   let remount: (() => void) | undefined;
   const Replaced = () => {
@@ -280,7 +300,17 @@ async function scanReplacedTrigger(when: "next frame" | "under pointer") {
       <div key={generation} data-ouro="combobox" style={{ position: "relative", height: 80 }}>
         {mounted ? (
           <Tooltip content="Clear search">
-            <button type="button" onPointerEnter={() => entered(generation)}>Clear search</button>
+            <button
+              type="button"
+              ref={generation === 1 ? replacement : undefined}
+              onPointerEnter={() => {
+                note(`React enter ${generation}`);
+                entered(generation);
+              }}
+              onPointerLeave={() => note(`React leave ${generation}`)}
+            >
+              Clear search
+            </button>
           </Tooltip>
         ) : null}
       </div>
@@ -307,7 +337,12 @@ async function scanReplacedTrigger(when: "next frame" | "under pointer") {
     expect(entered).toHaveBeenCalledWith(1);
     expect(phases).toContain('with the tooltip of "Clear search" open');
     expect(text).toBe("");
+  } catch (error) {
+    if (error instanceof Error) error.message += `\nClear search (${when}): ${events.join(" | ")}`;
+    throw error;
   } finally {
+    watch.abort();
+    opened.disconnect();
     hover.mockRestore();
   }
 }
