@@ -554,15 +554,15 @@ it("draws a reader's scroll that leaves a drawn row in view as the view first, t
   await expect.poll(exposed).toBeGreaterThanOrEqual(12);
 });
 
-it("draws the rows a reader's scroll exposed up to the view's height, and the row that reaches it", async () => {
-  const scroller = await open(undefined, 400, false, undefined, undefined, 84);
-  for (let top = 300; top <= 3000; top += 300) {
+async function firstScrollSlice(rowHeight: number, walkTo: number, outside: number) {
+  const scroller = await open(undefined, 400, false, undefined, undefined, rowHeight);
+  for (let top = 300; top <= walkTo; top += 300) {
     scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: 700 }));
     flushSync(() => jump(scroller, top));
     await expect.poll(() => [...scroller.querySelectorAll("[data-ouro=message]")].some((row) => row.getBoundingClientRect().bottom >= scroller.getBoundingClientRect().bottom)).toBe(true);
   }
   flushSync(() => jump(scroller, 0));
-  await expect.poll(() => scroller.querySelector("#m0") !== null && outsideView(scroller).length > 3).toBe(true);
+  await expect.poll(() => scroller.querySelector("#m0") !== null && outsideView(scroller).length > outside).toBe(true);
   const count = () => scroller.querySelectorAll("[data-ouro=message]").length;
   // The rows the walk back left drawing settle before the count is taken, so the count is the scroll's alone.
   let steady = 0;
@@ -575,47 +575,27 @@ it("draws the rows a reader's scroll exposed up to the view's height, and the ro
   }).toBe(true);
   const drawn = count();
   const frames = holdFrames();
-  scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: 700 }));
-  flushSync(() => jump(scroller, scroller.scrollTop + 700));
-  const exposed = () => count() - drawn;
-  flushSync(() => frames.step());
-  await act(async () => frames.step(16));
-  const c = exposed();
-  frames.release();
-  // Four rows reach the view's height exactly (100px a row in a 400px view): one fewer stops at the row that reaches it. A row the drip draws in a later frame may add one.
-  expect(c).toBeGreaterThanOrEqual(4);
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: 700 }));
+    flushSync(() => jump(scroller, scroller.scrollTop + 700));
+    // The frame queues the draw as a task. A second frame can run before that task in WebKit (#7074).
+    flushSync(() => frames.step());
+    await act(() => vi.advanceTimersByTime(0));
+    return count() - drawn;
+  } finally {
+    vi.useRealTimers();
+    frames.release();
+  }
+}
+
+it("draws the rows a reader's scroll exposed up to the view's height, and the row that reaches it", async () => {
+  // Four rows reach the view's height exactly (100px a row in a 400px view).
+  expect(await firstScrollSlice(84, 3000, 3)).toBe(4);
 });
 
 it("draws one row of those a reader's scroll exposed when the first is taller than the view", async () => {
-  const scroller = await open(undefined, 400, false, undefined, undefined, 484);
-  for (let top = 300; top <= 9000; top += 300) {
-    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: 700 }));
-    flushSync(() => jump(scroller, top));
-    await expect.poll(() => [...scroller.querySelectorAll("[data-ouro=message]")].some((row) => row.getBoundingClientRect().bottom >= scroller.getBoundingClientRect().bottom)).toBe(true);
-  }
-  flushSync(() => jump(scroller, 0));
-  await expect.poll(() => scroller.querySelector("#m0") !== null && outsideView(scroller).length > 0).toBe(true);
-  const count = () => scroller.querySelectorAll("[data-ouro=message]").length;
-  // The rows the walk back left drawing settle before the count is taken, so the count is the scroll's alone.
-  let steady = 0;
-  let last = -1;
-  await expect.poll(async () => {
-    await new Promise((resolve) => requestAnimationFrame(resolve));
-    steady = count() === last ? steady + 1 : 0;
-    last = count();
-    return steady >= 5;
-  }).toBe(true);
-  const drawn = count();
-  const frames = holdFrames();
-  scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: 700 }));
-  flushSync(() => jump(scroller, scroller.scrollTop + 700));
-  const exposed = () => count() - drawn;
-  flushSync(() => frames.step());
-  await act(async () => frames.step(16));
-  const c = exposed();
-  frames.release();
-  // The first row is taller than the view and still draws, none fewer.
-  expect(c).toBeGreaterThanOrEqual(1);
+  expect(await firstScrollSlice(484, 9000, 0)).toBe(1);
 });
 
 it("keeps the reader's place when deleting trailing rows reveals an existing unmounted user message, while still following newly sent user messages", async () => {
