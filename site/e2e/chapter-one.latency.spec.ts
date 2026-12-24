@@ -127,7 +127,10 @@ const BASELINE_MEDIAN: Record<(typeof CHAPTER_ONE_CONTROLS)[number], number> = {
   launch: 80,
   "articles-code": 72,
   name: 24,
-  trade: 28,
+  // Chosen for a 72 ms ceiling, not the highest of six medians. Since Base UI 1.10 a Select's open state is in a store
+  // React commits at once, so the next paint this times has the list in it as well as the pressed button. On this
+  // control at 4× the list shows about 10 ms sooner than under 1.9, and the first paint about 45 ms later (#7090).
+  trade: 36,
   oath: 40,
   sign: 72,
   "signed-next": 48,
