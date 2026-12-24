@@ -81,7 +81,7 @@ test("a site's issue opens on the first finding, comments on what is new, and cl
   const run = "https://run";
   const first = fakeGh([]);
   assert.equal(report(SITE, [finding("edge-gutter")], run, first.gh), "https://github.com/o/r/issues/1");
-  assert.deepEqual(first.calls.map((call) => call.slice(0, 6)), [["label", "create", "ouro-check", "--force"], ["issue", "create", "--title", titleOf(SITE), "--label", "ouro-check"]]);
+  assert.deepEqual(first.calls.map((call) => call.slice(0, 6)), [["label", "create", "ouro-check"], ["issue", "create", "--title", titleOf(SITE), "--label", "ouro-check"]]);
 
   const open = (state = "OPEN") => fakeGh([{ number: 7, title: titleOf(SITE), state, body: issueBody(SITE, [finding("edge-gutter")], run) }]);
   const same = open();

@@ -139,7 +139,11 @@ export function report(site, findings, run, gh) {
   }
   const body = issueBody(site, findings, run);
   if (!issue) {
-    gh("label", "create", LABEL, "--force");
+    try {
+      gh("label", "create", LABEL);
+    } catch {
+      // The repository has the label already.
+    }
     return gh("issue", "create", "--title", title, "--label", LABEL, "--body", body).trim();
   }
   const number = String(issue.number);
@@ -188,17 +192,17 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   } else if (command === "look" && second) {
     for (const site of readSites()) {
       const out = join(first, nameOf(site).replace(/\W+/g, "-"));
-      // A repository with no ouro-check.json is checked with no waivers.
-      write(`${out}.json`, site, (await get(`https://raw.githubusercontent.com/${site.repo}/HEAD/${site.config ?? "ouro-check.json"}`))?.html);
-      const { status } = spawnSync(process.execPath, ["registry/ouro/check/check.ts", ...lookAt(site), "--sizes", "390x844", "--themes", "light", "--config", `${out}.json`, "--out", out], { stdio: "inherit" });
-      const findings = readFindings(join(out, "report.json"), status);
-      if (findings === null) process.exitCode = 1;
       let line;
       try {
+        // A repository with no ouro-check.json is checked with no waivers.
+        write(`${out}.json`, site, (await get(`https://raw.githubusercontent.com/${site.repo}/HEAD/${site.config ?? "ouro-check.json"}`))?.html);
+        const { status } = spawnSync(process.execPath, ["registry/ouro/check/check.ts", ...lookAt(site), "--sizes", "390x844", "--themes", "light", "--config", `${out}.json`, "--out", out], { stdio: "inherit" });
+        const findings = readFindings(join(out, "report.json"), status);
+        if (findings === null) process.exitCode = 1;
         line = report(site, findings, second, run("gh"));
       } catch (error) {
         process.exitCode = 1;
-        line = `${nameOf(site)}: its issue could not be updated: ${error.message}`;
+        line = `${nameOf(site)}: its look failed: ${error.message}`;
       }
       console.log(line);
       appendFileSync(process.env.GITHUB_STEP_SUMMARY, `- ${line}\n`);
