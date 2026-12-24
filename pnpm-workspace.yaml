@@ -2,3 +2,7 @@
 # root package's dependencies, so it is not listed here.
 packages:
   - "."
+
+minimumReleaseAge: 10080
+minimumReleaseAgeExclude:
+  - minimatch@11.0.22 # https://github.com/ourostack/ouro-ui/pull/7070

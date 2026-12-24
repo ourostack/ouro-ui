@@ -290,6 +290,11 @@ jobs:
               echo "::warning title=Merge queue planning::Could not resolve merge_group base $QUEUE_BASE; running the full suite."
             fi
           fi
+      - name: Check the age of new lockfile entries
+        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+        env:
+          BASE: ${{ github.event.merge_group.base_sha || 'HEAD^1' }}
+        run: node scripts/lockfile-age.mjs "$BASE"
       - id: plan
         name: Plan the tests
         env:

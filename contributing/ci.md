@@ -25,6 +25,17 @@ How Ouro UI's CI decides a pull request: the required `ci` check and its jobs, t
 
 [^docs-page-css]: scripts/size-budget.mjs; site/e2e/catalog.spec.ts verify:testExists(scripts/size-budget.test.mjs::fresh-main catches a demo-only CSS breach and counts each docs page's linked and inline CSS like the catalog) verify:fileLine(.github/workflows/ci.yml, /node scripts\/size-budget\.mjs site\/dist/)
 
+## Lockfile release age
+
+Use the pnpm version in `package.json` to update the root lockfile. Give new direct and transitive versions seven days to reach package mirrors. `minimumReleaseAge` sets that floor in minutes. The CI plan checks new `packages` entries against npm's publication times on pull requests and in the merge queue, even for a lockfile prepared elsewhere.[^lock-age] To check locally, run `node scripts/lockfile-age.mjs origin/main` from a branch based on current main.
+
+For an urgent security update, add the exact `package@version` to `minimumReleaseAgeExclude` in `pnpm-workspace.yaml`, with the GitHub advisory or fix pull request URL in a trailing `#` comment. Quote scoped names. Don't exempt a range, a whole package or a scope. Remove the entry once the version is old enough.[^lock-exception] Keep the separate npm and npx cutoff for fresh installs unchanged.
+
+If a mirror still lacks a locked version, use [preflight on another machine](testing.md#preflight). An exception permits a version; it cannot make a mirror serve it.
+
+[^lock-age]: pnpm-workspace.yaml; scripts/lockfile-age.mjs; .github/workflows/ci.yml verify:fileLine(pnpm-workspace.yaml, /^minimumReleaseAge: 10080$/) verify:testExists(scripts/lockfile-registry.test.mjs::lock age checks new transitive versions even in a frozen lock and accepts the exact seven-day boundary) verify:testExists(scripts/workflows.test.mjs::the plan checks new lock entries against the pull request parent or the merge group base)
+[^lock-exception]: scripts/lockfile-age.mjs verify:testExists(scripts/lockfile-registry.test.mjs::lock age exempts only an exact locked version with a security reference)
+
 ## Headroom
 
 - On a pull request into main the plan lists the files the change touches (`changed`), the browser shards pass them as `HEADROOM_CHANGED`, and only tests in those files can fail the headroom check, so a test the change leaves alone cannot turn an unrelated pull request red. On main, in the merge queue and on a schedule a breach stays green: the reporter adds a `::warning` annotation for it, the shards upload the list, and `headroom-report.yml` opens or comments on one issue, "Headroom breaches on main", while the exemptions, the stale check and the ratchet are unchanged. A new check lands report-only on main first, and turns blocking only after a day of main runs shows it quiet, the way required checks go workflow-first. Judging a test over half only on a repeat run was weighed and left out: it would let a test that is slow on a quiet run through.
