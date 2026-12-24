@@ -1,15 +1,9 @@
 import { Component, Suspense, useEffect, useLayoutEffect, useRef, useSyncExternalStore, type JSX, type ReactNode, type RefObject } from "react";
+import { moduleLoadFailed } from "@/registry/ouro/lib/ouro/lazy-import";
 import { pageDemos as demos } from "../docs/demos";
 import { href } from "../routes";
 
-/**
- * Whether an error is the browser failing to load a module, as an example's chunk fails once a deploy has replaced it
- * under an open page. Chromium, WebKit and Firefox each word it their own way, always as a TypeError.
- */
-export function moduleLoadFailed(error: unknown): boolean {
-  return error instanceof TypeError &&
-    /^(Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module)\b/.test(error.message);
-}
+export { moduleLoadFailed };
 
 type BoundaryState = { failed: boolean; reason: string; stale: boolean };
 

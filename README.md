@@ -727,6 +727,7 @@ Helpers, one item per file in `lib/ouro`, each installed with the components tha
 `lib-keep-focus-clear`,
 `lib-key-shortcuts`,
 `lib-last-input`,
+`lib-lazy-import`,
 `lib-mcp-app`,
 `lib-measure-interaction`,
 `lib-merge-trigger-props`,
