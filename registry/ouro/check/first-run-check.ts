@@ -138,8 +138,14 @@ function findFirstRunIssues({
   const pictures = "img[alt]:not([alt='']), svg[aria-label]:not([aria-label='']), [role=img][aria-label]:not([aria-label='']), canvas, video, iframe";
   const closing = /^(close|dismiss|cancel|×|✕|x)$/i;
   const dialogs = [...document.querySelectorAll("dialog[open], [role=dialog], [role=alertdialog], [aria-modal=true]")].filter((el) => drawn(el) && !el.matches("[popover]:not(:popover-open)"));
+  // Another dialog lies over its middle: an older toast in a stack, which shows none of its words until the stack opens.
+  const covered = (dialog: Element) => {
+    const r = dialog.getBoundingClientRect();
+    const over = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return dialogs.some((other) => other !== dialog && other.contains(over));
+  };
   for (const dialog of dialogs) {
-    if (optedOut(dialog, "empty-modal") || dialogs.some((inner) => inner !== dialog && dialog.contains(inner)) || (dialog === pane && !holds(dialog))) continue;
+    if (optedOut(dialog, "empty-modal") || dialogs.some((inner) => inner !== dialog && dialog.contains(inner)) || ((dialog === pane || covered(dialog)) && !holds(dialog))) continue;
     const named = (dialog.getAttribute("aria-labelledby") ?? "").split(/\s+/).map((id) => (id ? document.getElementById(id) : null));
     const chrome = [...dialog.querySelectorAll("h1, h2, h3, h4, h5, h6, [role=heading], [data-ouro-part=title], [data-ouro-part=close], [data-ouro-part=description]")];
     for (const el of dialog.querySelectorAll("button, [role=button]")) if (closing.test(nameOf(el))) chrome.push(el);

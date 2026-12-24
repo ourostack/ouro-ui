@@ -205,4 +205,14 @@ describe("findFirstRunIssues: empty-modal", () => {
     expect(cases.flatMap((html) => rules(html))).toEqual([]);
     expect(rules(modal("<p>Zilch</p>"), { fallback: "^zilch$" })).toEqual(["empty-modal"]);
   });
+
+  it("passes a toast folded behind another, and finds one that shows nothing with none in front, or shows only its title", () => {
+    const toast = (name: string, opacity: number, top: number, body = "<p>Find it in your cookbook.</p>") =>
+      `<div role="dialog" aria-label="${name}" style="position:fixed;left:0;top:${top}px;width:200px;height:80px;background:white"><div style="opacity:${opacity}"><h2 style="margin:0">${name}</h2>${body}</div></div>`;
+    const page = "<main><p>Inbox</p></main>";
+    expect(rules(`${page}${toast("Older", 0, 0)}${toast("Newer", 1, 10)}`)).toEqual([]);
+    expect(rules(`${page}${toast("Older", 0, 0)}${toast("Newer", 1, 100)}`)).toEqual(["empty-modal"]);
+    expect(rules(`${page}${toast("Older", 1, 0, "")}${toast("Newer", 1, 10)}`)).toEqual(["empty-modal"]);
+    expect(rules(`${page}${toast("Newer", 0, 0)}`)).toEqual(["empty-modal"]);
+  });
 });
