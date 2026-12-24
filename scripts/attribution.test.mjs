@@ -340,7 +340,7 @@ test("attribution sees through the vertical tab, form feed and NEL hidden in a c
   }
 });
 
-test("on a pull request attribution judges the title, the body and every branch commit's message, since the queue's merge brings them all to main", () => {
+test("on a pull request attribution judges the title, the body and every commit message, since the queue brings them all to main", () => {
   const forced = commit({ message: "Fix\n\nCo-authored-by: copilot-swe-agent[bot] <198982749+Copilot@users.noreply.github.com>" });
   const clean = commit({ message: "Fix\n\nSession: 9af7ad68" });
   assert.deepEqual(problems([clean], { branch: true }), []);
