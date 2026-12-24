@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { lintMarkdown, lintPlain } from "../../registry/ouro/lib/ouro/claims-check.mjs";
 import { AGENTS_PATH, BAR, SKILL, SKILL_PATH, withBar } from "./agents.mjs";
-import { BLOB_SETTLE, BRANCH, body, createSources, keepCurrent, keepRepo, main, publicView, title } from "./current.mjs";
+import { armDependabot, BLOB_SETTLE, BRANCH, body, createSources, keepCurrent, keepRepo, main, publicView, title } from "./current.mjs";
 import { checkRulesSection, seedKnown } from "./known.mjs";
 import { appJwt, createGitHub, retryable } from "./github.mjs";
 import { UPDATERS, appleRequirement, findPins, isBehind, isCandidate, takes } from "./pins.mjs";
@@ -2096,6 +2096,7 @@ test("every installation runs, a failing repository is reported while the rest g
     if (path === "repos/o/secret/git/ref/heads/main") return ok({ object: { sha: "s" } });
     if (path.startsWith("repos/o/secret/git/trees/")) return ok({ sha: "t", tree: [] });
     if (path.startsWith("repos/o/secret/pulls")) return ok([]);
+    if (path === "graphql") return ok({ data: { repository: { pullRequests: { nodes: [] } } } });
     throw new Error(`no ${path}`);
   };
   const lines = [];
@@ -2108,6 +2109,40 @@ test("every installation runs, a failing repository is reported while the rest g
   const view = publicView({ ...report, repos: [...report.repos, { repo: "o/secret2", private: true, state: "pr", pins: [] }] });
   assert.equal(view.privateRepos, 3);
   assert.ok(!JSON.stringify(view).includes("secret"));
+});
+
+test("Dependabot's pull requests labelled merge-when-green get auto-merge, and nothing else does", async () => {
+  const pr = (number, more = {}) => ({
+    node_id: `PR${number}`, number, title: `Bump ${number}`, isDraft: false, isInMergeQueue: false, author: { login: "dependabot" }, autoMergeRequest: null,
+    commits: { nodes: [{ commit: { committedDate: "2026-12-24T02:00:00Z" } }] }, timelineItems: { nodes: [] }, ...more,
+  });
+  const removed = (...times) => ({ timelineItems: { nodes: times.map((createdAt) => ({ createdAt })) } });
+  const armed = [];
+  const gh = {
+    graphql: async (query, variables) => {
+      if (query.includes("enablePullRequestAutoMerge")) {
+        if (variables.id === "PR9") throw new Error("Pull request is in clean status");
+        return armed.push(variables);
+      }
+      assert.match(query, /states: OPEN, labels: \["merge-when-green"\]/);
+      assert.deepEqual(variables, { owner: "o", name: "r" });
+      return { repository: { pullRequests: { nodes: [
+        pr(1),
+        pr(2, { author: { login: "someone" } }),
+        pr(3, { author: null }),
+        pr(4, { isDraft: true }),
+        pr(5, { isInMergeQueue: true }),
+        pr(6, { autoMergeRequest: { enabledAt: "2026-12-24T02:01:00Z" } }),
+        pr(7, removed("2026-12-24T03:00:00Z", "2026-12-24T04:00:00Z")),
+        pr(8, removed("2026-12-24T01:00:00Z", "2026-12-24T04:00:00Z")),
+        pr(9),
+      ] } } };
+    },
+  };
+  assert.deepEqual(await armDependabot(gh, "o/r"), ["#1 from Dependabot: auto-merge on", "#8 from Dependabot: auto-merge on", "#9 from Dependabot: auto-merge off: Pull request is in clean status"]);
+  // The message is given, so GitHub's own, which credits the bot, is never used.
+  assert.deepEqual(armed[0], { id: "PR1", method: "SQUASH", headline: "Bump 1 (#1)", body: "" });
+  assert.deepEqual(await armDependabot({ graphql: () => assert.fail("ourostack has its own job") }, "ourostack/desk"), []);
 });
 
 test("a run longer than the app's JWT lives still reads every installation, because each request signs in again", async () => {
