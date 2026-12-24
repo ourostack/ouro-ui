@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-24T01:28:30.322Z",
+  "generatedAt": "2026-12-24T01:57:35.693Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -61,14 +61,14 @@
     },
     {
       "repo": "ourostack/anyhoo",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.1353",
+          "current": "v1.3.1354",
           "latest": "v1.3.1354",
-          "behind": true
+          "behind": false
         },
         {
           "file": "project.yml",
@@ -85,10 +85,7 @@
           "behind": false
         }
       ],
-      "pr": {
-        "number": 1314,
-        "url": "https://github.com/ourostack/anyhoo/pull/1314"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/apple-distribution-kit",
@@ -114,8 +111,15 @@
     },
     {
       "repo": "ourostack/desk",
-      "state": "current",
+      "state": "pr",
       "pins": [
+        {
+          "file": ".github/ouro-hx-installed.json",
+          "follows": "web",
+          "current": "v1.3.1352",
+          "latest": "v1.3.1354",
+          "behind": true
+        },
         {
           "file": "plugins/desk/mcp/src/lib/ouro-actions/dist-manifest.json",
           "follows": "core",
@@ -140,7 +144,10 @@
           "behind": false
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 3189,
+        "url": "https://github.com/ourostack/desk/pull/3189"
+      }
     },
     {
       "repo": "ourostack/factory",
@@ -400,20 +407,17 @@
     },
     {
       "repo": "ourostack/ourostack.github.io",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.1352",
+          "current": "v1.3.1354",
           "latest": "v1.3.1354",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 20,
-        "url": "https://github.com/ourostack/ourostack.github.io/pull/20"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/poopalz",
@@ -463,20 +467,17 @@
     },
     {
       "repo": "ourostack/theonlywaytocook",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.1352",
+          "current": "v1.3.1354",
           "latest": "v1.3.1354",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 23,
-        "url": "https://github.com/ourostack/theonlywaytocook/pull/23"
-      }
+      "pr": null
     },
     {
       "repo": "spoonjoy/spoonjoy-v2",
