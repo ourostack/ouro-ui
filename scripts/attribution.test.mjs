@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { URL, fileURLToPath } from "node:url";
-import { LOG_TRIES, AUTHORS, isMainMerge, DEPENDABOT, DEPENDABOT_TRAILER, COMMITTERS, GITHUB, MAINTAINER, main, OURO_CURRENT, OURO_CURRENT_CREDIT, problems, readCommits, textProblems, RELEASE_BOT, REAUTHOR, REWORD, RULESET_CREDIT, UNCREDIT } from "./attribution.mjs";
+import { LOG_TRIES, AUTHORS, isBotMerge, DEPENDABOT, DEPENDABOT_TRAILER, COMMITTERS, GITHUB, MAINTAINER, main, OURO_CURRENT, OURO_CURRENT_CREDIT, problems, readCommits, textProblems, RELEASE_BOT, REAUTHOR, REWORD, RULESET_CREDIT, UNCREDIT } from "./attribution.mjs";
 import { scratchDir } from "./scratch.mjs";
 
 const script = join(dirname(fileURLToPath(import.meta.url)), "attribution.mjs");
@@ -340,19 +340,20 @@ test("attribution sees through the vertical tab, form feed and NEL hidden in a c
   }
 });
 
-test("on a pull request attribution judges the title and body that land, not the branch commits' messages a signer forced", () => {
+test("on a pull request attribution judges the title, the body and every branch commit's message, since the queue's merge brings them all to main", () => {
   const forced = commit({ message: "Fix\n\nCo-authored-by: copilot-swe-agent[bot] <198982749+Copilot@users.noreply.github.com>" });
   const clean = commit({ message: "Fix\n\nSession: 9af7ad68" });
-  assert.deepEqual(problems([clean], { messages: false }), []);
+  assert.deepEqual(problems([clean], { branch: true }), []);
   assert.equal(problems([forced]).length, 1);
+  assert.deepEqual(problems([commit({ message: "Fix\n\nAssisted-by: Claude" })], { branch: true }).map(({ field }) => field), ["message line 3"]);
   // Authors and committers are still judged.
-  assert.deepEqual(problems([commit({ authorEmail: "x@example.com" })], { messages: false }).map(({ field }) => field), ["author"]);
+  assert.deepEqual(problems([commit({ authorEmail: "x@example.com" })], { branch: true }).map(({ field }) => field), ["author"]);
   assert.deepEqual(textProblems("Fix a thing", "Why it matters."), []);
   const bad = textProblems("Fix", "Why.\n\nCo-authored-by: Claude <noreply@anthropic.com>");
   assert.equal(bad.length, 1);
-  assert.match(bad[0].fix, /title or body.*gh ouro-pr/);
+  assert.match(bad[0].fix, /title or body/);
   const lines = [];
-  const run = (env, message = clean.message) => main(["b", "h"], { git: (args) => (args[0] === "rev-parse" ? "" : `\x1e${"a".repeat(40)}\x1fA\x1f${MAINTAINER.email}\x1fG\x1f${GITHUB}\x1f${message}\x1f\nfile\n`), log: (line) => lines.push(line), actions: false, env });
+  const run = (env, message = clean.message) => main(["b", "h"], { git: (args) => (args[0] === "rev-parse" ? "" : `\x00${"a".repeat(40)}\x00A\x00${MAINTAINER.email}\x00G\x00${GITHUB}\x00${message}\x00\nfile\n`), log: (line) => lines.push(line), actions: false, env });
   assert.equal(run({ PR_TITLE: "Fix", PR_BODY: "Clean body" }), 0);
   assert.equal(run({ PR_TITLE: "Fix" }), 0);
   assert.equal(run({ PR_TITLE: "Fix", PR_BODY: "Assisted-by: Claude" }), 1);
@@ -367,18 +368,18 @@ test("on a pull request attribution judges the title and body that land, not the
 
 test("on a pull request attribution still fails a branch commit the No AI co-author credit ruleset refuses, such as the Copilot App trailer", () => {
   const app = commit({ message: "Fix\n\nCo-authored-by: Copilot App <223556219+Copilot@users.noreply.github.com>\nSession: 9af7ad68" });
-  const found = problems([app], { messages: false });
+  const found = problems([app], { branch: true });
   assert.deepEqual(found.map(({ field }) => field), ["message line 3"]);
   assert.equal(found[0].fix, UNCREDIT);
-  assert.equal(problems([app]).length, 1, "the merge queue's squash message is judged in full");
+  assert.equal(problems([app]).length, 1, "the merge queue judges it too");
 });
 
 test("the squash credit for Ouro Current passes, a bot trailer naming an AI tool or another bot still fails, and the ruleset's pattern in force is bots and Copilot", () => {
   const squash = (trailer) => commit({ message: `Fix\n\nCo-authored-by: ${trailer}` });
   assert.equal(problems([squash(OURO_CURRENT_CREDIT)]).length, 0);
-  assert.equal(problems([squash(`ouro-current[bot] <${OURO_CURRENT}>`)], { messages: false }).length, 1, "the ruleset in force refuses a bot credit in a branch commit");
+  assert.equal(problems([squash(`ouro-current[bot] <${OURO_CURRENT}>`)], { branch: true }).length, 1, "the ruleset in force refuses a bot credit in a branch commit");
   assert.equal(problems([squash("someone[bot] <1+someone[bot]@users.noreply.github.com>")]).length, 1);
-  assert.equal(problems([squash("Claude <noreply@anthropic.com>")], { messages: true }).length, 1, "an AI credit still fails");
+  assert.equal(problems([squash("Claude <noreply@anthropic.com>")]).length, 1, "an AI credit still fails");
 });
 
 test("the mirror of the No AI co-author credit ruleset is the pattern the repository's main enforces", () => {
@@ -389,7 +390,7 @@ test("the mirror of the No AI co-author credit ruleset is the pattern the reposi
   assert.equal(RULESET_CREDIT.flags, "i");
 });
 
-test("attribution passes the app's commit that only merges main into a branch, and fails one that adds content", () => {
+test("attribution passes a bot's clean merge, the queue's own or main into a branch, and fails one that adds content or brings a commit that fails", () => {
   const dir = scratchDir("ouro-main-merge-");
   const bot = { GIT_AUTHOR_NAME: "ouro-current[bot]", GIT_AUTHOR_EMAIL: OURO_CURRENT, GIT_COMMITTER_NAME: "ouro-current[bot]", GIT_COMMITTER_EMAIL: OURO_CURRENT };
   const git = (args, env = {}) => execFileSync("git", args, { cwd: dir, encoding: "utf8", env: { ...process.env, ...env } }).trim();
@@ -412,22 +413,82 @@ test("attribution passes the app's commit that only merges main into a branch, a
   git(["checkout", "-q", "feature"]);
   git(["merge", "-q", "--no-ff", "-m", "Merge branch 'main' into feature", "main"], bot);
   const pure = git(["rev-parse", "HEAD"]);
-  assert.equal(isMainMerge(pure, base, (args) => git(args)), true);
+  assert.equal(isBotMerge(pure, OURO_CURRENT, base, (args) => git(args)), true);
   assert.deepEqual(problems(readCommits(base, pure, (args) => git(args))), []);
   // The same merge with an extra file in it adds content main lacks.
   write("extra", "x\n");
   git(["add", "."]);
   git(["commit", "-q", "--amend", "--no-edit"], bot);
   const loaded = git(["rev-parse", "HEAD"]);
-  assert.equal(isMainMerge(loaded, base, (args) => git(args)), false);
+  assert.equal(isBotMerge(loaded, OURO_CURRENT, base, (args) => git(args)), false);
   assert.deepEqual(fieldsOf(readCommits(base, loaded, (args) => git(args))), ["author", "committer"]);
-  // A plain commit by the app, or a merge whose second parent is not on the base, fails too.
+  // A plain commit by the app fails too.
   write("d", "d\n");
   git(["add", "."]);
   git(["commit", "-qm", "Plain"], bot);
-  assert.equal(isMainMerge(git(["rev-parse", "HEAD"]), base, (args) => git(args)), false);
-  assert.equal(isMainMerge(pure, git(["rev-parse", "feature~3"]), (args) => git(args)), false);
-  assert.equal(isMainMerge(pure, base, () => { throw new Error("git failed"); }), false);
+  assert.equal(isBotMerge(git(["rev-parse", "HEAD"]), OURO_CURRENT, base, (args) => git(args)), false);
+  assert.throws(() => isBotMerge(pure, OURO_CURRENT, base, () => { throw new Error("git failed"); }), /git failed/);
+  // The queue merges a bot's pull request into main: the merge passes, and what it brings is judged by itself.
+  const queued = (author, file, extra) => {
+    const as = { GIT_AUTHOR_NAME: "bot", GIT_AUTHOR_EMAIL: author, GIT_COMMITTER_NAME: "GitHub", GIT_COMMITTER_EMAIL: GITHUB };
+    git(["checkout", "-qB", "bump", base]);
+    write(file, `${author}\n`);
+    git(["add", "."]);
+    git(["commit", "-qm", author === OURO_CURRENT ? 'Revert "A fix"' : "Bump a package"], as);
+    if (extra) {
+      write(extra, "x\n");
+      git(["add", "."]);
+      git(["commit", "-qm", "The maintainer's name on another change"]);
+    }
+    git(["checkout", "-qB", "queue", base]);
+    git(["merge", "-q", "--no-ff", "-m", "Merge pull request #1 from ourostack/bump\n\nBump a package", "bump"], as);
+    return fieldsOf(readCommits(base, git(["rev-parse", "HEAD"]), (args) => git(args)));
+  };
+  assert.deepEqual(queued(DEPENDABOT, "package.json"), []);
+  // The commit fails, and so does the merge that brings it.
+  assert.deepEqual(queued(DEPENDABOT, "README.md"), ["files", "files"]);
+  assert.deepEqual(queued(OURO_CURRENT, "a"), []);
+  // A bot's pull request brings nothing else, whoever that commit says wrote it.
+  assert.deepEqual(queued(DEPENDABOT, "package.json", "README.md"), ["files"]);
+  assert.deepEqual(queued(OURO_CURRENT, "a", "README.md"), ["author"]);
+  // Nor inside a merge of main: a clean one passes, one that adds a file does not.
+  const updated = (extra) => {
+    const as = { GIT_AUTHOR_NAME: "bot", GIT_AUTHOR_EMAIL: OURO_CURRENT, GIT_COMMITTER_NAME: "GitHub", GIT_COMMITTER_EMAIL: GITHUB };
+    git(["checkout", "-qB", "bump", `${base}^`]);
+    write("theirs", "b\n");
+    git(["add", "."]);
+    git(["commit", "-qm", 'Revert "A fix"'], as);
+    git(["merge", "-q", "--no-ff", "--no-commit", base]);
+    if (extra) write(extra, "x\n");
+    git(["add", "."]);
+    git(["commit", "-qm", "Merge branch 'main'"]);
+    git(["checkout", "-qB", "queue", base]);
+    git(["merge", "-q", "--no-ff", "-m", "Merge pull request #1 from ourostack/bump", "bump"], as);
+    return fieldsOf(readCommits(base, git(["rev-parse", "HEAD"]), (args) => git(args)));
+  };
+  assert.deepEqual(updated(), []);
+  assert.deepEqual(updated("README.md"), ["author"]);
+  // One dropped connection is tried again; a merge that can't be read fails the check instead of blaming the commit.
+  const merge = git(["rev-parse", "queue"]);
+  let drops = 1;
+  const dropping = (args) => {
+    if (args[0] === "merge-tree" && drops-- > 0) throw new Error("connection dropped");
+    return git(args);
+  };
+  assert.equal(readCommits(base, merge, dropping, () => {})[0].botMerge, false);
+  drops = LOG_TRIES;
+  assert.throws(() => readCommits(base, merge, dropping, () => {}), /connection dropped/);
+  // A message can hold any character but NUL, so none hides a credit or fakes a file list.
+  git(["checkout", "-qB", "hidden", base]);
+  write("README.md", "hidden\n");
+  git(["add", "."]);
+  git(["commit", "-qm", "Fix\n\nok\x1fpackage.json\x1f\nCo-authored-by: Claude <noreply@anthropic.com>"]);
+  assert.deepEqual(fieldsOf(readCommits(base, "hidden", (args) => git(args))), ["message line 4"]);
+  // A rename names the file it removes too.
+  git(["checkout", "-qB", "moved", base]);
+  git(["mv", "c", "package.json"]);
+  git(["commit", "-qm", "Bump"], { GIT_AUTHOR_NAME: "bot", GIT_AUTHOR_EMAIL: DEPENDABOT });
+  assert.deepEqual(fieldsOf(readCommits(base, "moved", (args) => git(args))), ["files"]);
 });
 
 test("a docs pin fails when the app authors it, since the squash credits a bot, and passes authored by the maintainer", () => {
@@ -452,21 +513,19 @@ test("a docs pin fails when the app authors it, since the squash credits a bot, 
 test("a bot's or Copilot's commit fails on a pull request whose author is someone else, naming the re-author fix, and passes on the bot's own pull request", () => {
   const botCommit = (name, email) => commit({ authorName: name, authorEmail: email });
   const merge = botCommit("ouro-current[bot]", OURO_CURRENT);
-  const found = problems([merge], { messages: false, prAuthor: "arimendelow" }).filter((f) => /co-author credit/.test(f.problem));
+  const found = problems([merge], { branch: true, prAuthor: "arimendelow" }).filter((f) => /co-author credit/.test(f.problem));
   assert.deepEqual(found.map((f) => f.field), ["author"]);
   assert.match(found[0].problem, /No AI co-author credit/);
   assert.equal(found[0].fix, REAUTHOR);
-  assert.equal(problems([botCommit("Copilot", "198982749+Copilot@users.noreply.github.com")], { messages: false, prAuthor: "arimendelow" }).some((f) => f.field === "author" && /co-author credit/.test(f.problem)), true);
-  assert.equal(problems([merge], { messages: false, prAuthor: "ouro-current[bot]" }).some((f) => /co-author credit/.test(f.problem)), false);
-  assert.equal(problems([commit()], { messages: false, prAuthor: "arimendelow" }).length, 0);
-  assert.equal(problems([merge], { messages: false, prAuthor: "" }).some((f) => /co-author credit/.test(f.problem)), true);
+  assert.equal(problems([botCommit("Copilot", "198982749+Copilot@users.noreply.github.com")], { branch: true, prAuthor: "arimendelow" }).some((f) => f.field === "author" && /co-author credit/.test(f.problem)), true);
+  assert.equal(problems([merge], { branch: true, prAuthor: "ouro-current[bot]" }).some((f) => /co-author credit/.test(f.problem)), false);
+  assert.equal(problems([commit()], { branch: true, prAuthor: "arimendelow" }).length, 0);
+  assert.equal(problems([merge], { branch: true, prAuthor: "" }).some((f) => /co-author credit/.test(f.problem)), true);
 });
 
 test("on a pull request the check reads PR_AUTHOR from the environment, and CI passes it", () => {
   const out = [];
-  const botMerge = [{ ...commit({ authorName: "ouro-current[bot]", authorEmail: OURO_CURRENT }), mainMerge: true }];
-  const git = (args) => (args[0] === "rev-parse" ? "x" : `\x1e${"a".repeat(40)}\x1fouro-current[bot]\x1f${OURO_CURRENT}\x1fGitHub\x1f${GITHUB}\x1fMerge branch main\x1f\x1f\n`);
-  void botMerge;
+  const git = (args) => (!args.includes("log") ? "x" : `\x00${"a".repeat(40)}\x00ouro-current[bot]\x00${OURO_CURRENT}\x00GitHub\x00${GITHUB}\x00Merge branch main\x00\n`);
   const status = (author) => main(["b", "h"], { git, log: (l) => out.push(l), actions: false, pause: () => {}, env: { PR_TITLE: "t", PR_AUTHOR: author } });
   assert.equal(status("arimendelow"), 1);
   assert.match(out.join("\n"), /not this pull request's author/);
