@@ -6037,7 +6037,7 @@ test("rerun-guard.yml starts on CI going in_progress (requested never fires for 
   );
   // No checkout of untrusted code: the script is fetched from the default branch and run, never built from the triggering ref.
   assert.doesNotMatch(guard, /actions\/checkout/);
-  assert.match(guard, /curl[^\n]*raw\.githubusercontent\.com\/\$\{\{ github\.repository \}\}\/main\/scripts\/rerun-guard\.mjs/);
+  assert.match(guard, /curl[^\n]*raw\.githubusercontent\.com\/\$\{\{ github\.repository \}\}\/main\/scripts\/\{rerun-guard,api-reserve\}\.mjs" -o "\$RUNNER_TEMP\/#1\.mjs"/, "the guard and the module it imports");
   assert.match(guard, /RUN_ID: \$\{\{ github\.event\.workflow_run\.id \}\}/);
   assert.match(guard, /RUN_ATTEMPT: \$\{\{ github\.event\.workflow_run\.run_attempt \}\}/);
   assert.match(guard, /RUN_URL: \$\{\{ github\.event\.workflow_run\.html_url \}\}/);

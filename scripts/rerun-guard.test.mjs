@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { URL } from "node:url";
-import { alreadyFiled, guardComment, guardMarker, hasFiledCause, ISSUE_NUMBER, mentionsRun, postComment, readComments, RELEASE_RESERVE, ReserveYieldError, sinceFor, verdict } from "./rerun-guard.mjs";
+import { RELEASE_RESERVE } from "./api-reserve.mjs";
+import { alreadyFiled, guardComment, guardMarker, hasFiledCause, ISSUE_NUMBER, mentionsRun, postComment, readComments, ReserveYieldError, sinceFor, verdict } from "./rerun-guard.mjs";
 
 test("mentionsRun finds the bare run id word-bounded, and inside its run URL, but not a longer number that contains it", () => {
   assert.ok(mentionsRun("run 45207607524 on b43be0ac8", "45207607524"));
@@ -59,6 +60,7 @@ test("readComments pages through every comment, and postComment sends the body a
   const page = (bodies) => ({ ok: true, json: async () => bodies.map((body) => ({ body })) });
   const calls = [];
   const paged = async (url) => {
+    if (!url.includes("/issues/")) throw new Error("the calls left cannot be read, which stops nothing");
     calls.push(url);
     const n = Number(new URL(url).searchParams.get("page"));
     return n === 1 ? page(Array.from({ length: 100 }, (_, i) => `c${i}`)) : page(["c100"]);
@@ -91,7 +93,7 @@ test("readComments narrows to the run's lifetime with since= and yields before e
   const seen = [];
   const bodies = await readComments({
     fetch: async (url) => {
-      seen.push(url);
+      if (url.includes("/issues/")) seen.push(url);
       return { ok: true, headers: new Map([["x-ratelimit-remaining", "800"]]), json: async () => [{ body: "recent" }] };
     },
     repository: "o/r",
@@ -102,17 +104,12 @@ test("readComments narrows to the run's lifetime with since= and yields before e
   assert.deepEqual(bodies, ["recent"]);
   assert.equal(new URL(seen[0]).searchParams.get("since"), "2026-12-16T11:55:00Z");
 
-  // Stops before fetching page 2 when remaining core calls drop below RELEASE_RESERVE.
-  let pages = 0;
+  // Reads no page when either of GitHub's counts is below RELEASE_RESERVE (scripts/api-reserve.mjs).
   await assert.rejects(
     readComments({
-      fetch: async () => {
-        pages += 1;
-        return {
-          ok: true,
-          headers: new Map([["x-ratelimit-remaining", String(RELEASE_RESERVE - 1)]]),
-          json: async () => Array.from({ length: 100 }, (_, i) => ({ body: `c${i}` })),
-        };
+      fetch: async (url) => {
+        assert.ok(!url.includes("/issues/"));
+        return { ok: true, headers: new Map([["x-ratelimit-remaining", String(RELEASE_RESERVE - 1)]]), json: async () => ({ resources: { core: { remaining: 800 } } }) };
       },
       repository: "o/r",
       token: "t",
@@ -120,5 +117,4 @@ test("readComments narrows to the run's lifetime with since= and yields before e
     }),
     ReserveYieldError,
   );
-  assert.equal(pages, 1);
 });
