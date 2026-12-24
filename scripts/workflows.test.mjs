@@ -2551,7 +2551,7 @@ test("the design shards check the dist the site-build job builds from the same t
   const treeName = /run: echo "name=site-dist-\$\(git rev-parse 'HEAD\^\{tree\}'\)" >> "\$GITHUB_OUTPUT"/;
   assert.match(jobs["site-build"], treeName);
   assert.match(jobs.design, treeName);
-  assert.match(jobs["site-build"], /- run: pnpm site:build\n {6}- name: Omit git-tracked brand art[^\n]*\n {8}run: rm -rf site\/dist\/brand\n {6}- id: tree\n/);
+  assert.match(jobs["site-build"], /- run: pnpm site:build\n[^]*? {6}- name: Brand audit of the built site\n[^]*? {6}- name: Omit git-tracked brand art[^\n]*\n {8}run: rm -rf site\/dist\/brand\n {6}- id: tree\n/);
   assert.match(jobs["site-build"], /uses: \.\/\.github\/actions\/upload-artifact\n {8}with:\n {10}name: \$\{\{ steps\.tree\.outputs\.name \}\}\n {10}path: site\/dist\n/);
   assert.match(jobs.design, /download-artifact@[^\n]+\n {8}with:\n {10}name: \$\{\{ steps\.tree\.outputs\.name \}\}\n {10}path: site\/dist\n {6}- name: Restore git-tracked brand art[^\n]*\n {8}run: cp -al site\/public\/brand site\/dist\/brand\n/);
   assert.doesNotMatch(jobs.design, /site:build/);
