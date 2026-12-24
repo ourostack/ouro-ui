@@ -678,7 +678,7 @@ describe("Field for the controls built on it", () => {
       </FieldOwnerContext.Provider>,
     );
     const rest = host.querySelector('[data-testid="frame"] > [data-testid="rest"]')!;
-    expect(host.querySelector('[data-testid="frame"] > label')!.textContent).toBe("Servings");
+    expect(host.querySelector('[data-testid="frame"] > [data-ouro-label]')!.textContent).toBe("Servings");
     expect(rest.contains(host.querySelector("input"))).toBe(true);
     expect(rest.textContent).toBe("For the whole recipe");
   });
