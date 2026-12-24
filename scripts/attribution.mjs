@@ -8,7 +8,8 @@
 //   dependency files (DEPENDENCY_FILES) and may carry its own Signed-off-by trailer, or the project's own app, Ouro Current,
 //   whose commit may only be GitHub's revert of a pull request (REVERT_SUBJECT), as screen-reader-revert.yml
 //   opens it. Either may also author a merge that adds nothing its parents lack (isBotMerge): of main into a
-//   branch, as update-branch makes, or of its own pull request into main, as the queue makes;
+//   branch, as update-branch makes, or of its own pull request into main, as the queue makes. Merge Keeper, which queues
+//   pull requests, may author only a merge that GitHub commits and that adds nothing its parents lack;
 // - is committed by anyone but those two or GitHub (noreply@github.com, which commits the merge
 //   queue's commits and the web editor's);
 // - carries AI attribution in its message: a `*-by:` trailer (Co-authored-by, Assisted-by, ...)
@@ -40,6 +41,8 @@ export const DEPENDENCY_FILES = /^(?:package\.json|pnpm-lock\.yaml|\.github\/(?:
 export const AUTHORS = [MAINTAINER.email, RELEASE_BOT, DEPENDABOT];
 /** The project's own app, Ouro Current: it authors the revert pull requests screen-reader-revert.yml opens, and only those. */
 export const OURO_CURRENT = "357084126+ouro-current[bot]@users.noreply.github.com";
+/** The app that queues pull requests: GitHub writes the merge commit of a queued pull request in the name of whoever queued it. It authors those merges, and only those. */
+export const MERGE_KEEPER = "372926578+ouro-merge-keeper[bot]@users.noreply.github.com";
 /** A revert's subject as GitHub writes it, for a commit and for its squash: `Revert "<the reverted pull request's title>"`. */
 export const REVERT_SUBJECT = /^Revert "/;
 /** The trailer GitHub adds to the squash of a pull request release.yml opened: no AI, so the one bot a trailer may name. */
@@ -92,7 +95,8 @@ export function problems(commits, { branch = false, prAuthor } = {}) {
     const current = commit.authorEmail.toLowerCase() === OURO_CURRENT;
     const revert = current && REVERT_SUBJECT.test(commit.message);
     const botMerge = current && commit.botMerge === true;
-    if (!AUTHORS.includes(commit.authorEmail.toLowerCase()) && !revert && !botMerge) report("author", `${commit.authorName} <${commit.authorEmail}> may not author here (only ${AUTHORS.join(" or ")}, or ${OURO_CURRENT} for a revert, or a merge of main or of its own pull request that adds nothing; a pin is authored by the maintainer, since the squash credits a bot author)`, REAUTHOR);
+    const keeperMerge = commit.authorEmail.toLowerCase() === MERGE_KEEPER && commit.committerEmail.toLowerCase() === GITHUB && commit.botMerge === true;
+    if (!AUTHORS.includes(commit.authorEmail.toLowerCase()) && !revert && !botMerge && !keeperMerge) report("author", `${commit.authorName} <${commit.authorEmail}> may not author here (only ${AUTHORS.join(" or ")}, or ${OURO_CURRENT} for a revert, or a merge of main or of its own pull request that adds nothing, or ${MERGE_KEEPER} for a merge GitHub commits that adds nothing; a pin is authored by the maintainer, since the squash credits a bot author)`, REAUTHOR);
     if (!COMMITTERS.includes(commit.committerEmail.toLowerCase()) && !(botMerge && commit.committerEmail.toLowerCase() === OURO_CURRENT)) report("committer", `${commit.committerName} <${commit.committerEmail}> may not commit here (only ${COMMITTERS.join(", ")})`, REAUTHOR);
     // A line is read with its hidden characters removed and as spaces. NEL is a line terminator and a hidden character at once, so a message is read split at it and, when it holds one, again whole.
     const read = (raw, field) => {
@@ -127,7 +131,8 @@ const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 
 /**
  * Whether a bot's commit is a merge it may make: two parents and a tree equal to their clean merge, bringing main into a
  * branch (its second parent is on the base), or bringing the bot's own pull request: Dependabot's changes dependency files
- * alone, and Ouro Current's holds only its own commits, which are judged one by one, and clean merges of main.
+ * alone, and Ouro Current's holds only its own commits, which are judged one by one, and clean merges of main. Merge Keeper
+ * may merge anything, since what the merge brings is judged one by one.
  */
 export function isBotMerge(sha, author, base, git = runGit) {
   // Git exits 1 to say no: a conflict, or not an ancestor. Anything else is a failure to read, which the caller sees.
@@ -147,7 +152,7 @@ export function isBotMerge(sha, author, base, git = runGit) {
   };
   const bringsMain = (parents) => parents !== null && ask(["merge-base", "--is-ancestor", parents[1], base]) !== null;
   const parents = cleanParents(sha);
-  if (!parents || bringsMain(parents)) return parents !== null;
+  if (!parents || author === MERGE_KEEPER || bringsMain(parents)) return parents !== null;
   const [first, second] = parents;
   const lines = (args) => git(args).split("\n").filter(Boolean);
   if (author === DEPENDABOT) return lines(["diff", "--name-only", "--no-renames", first, sha]).every((file) => DEPENDENCY_FILES.test(file));
@@ -189,7 +194,7 @@ export function readCommits(base, head, git = runGit, pause = sleep) {
   if (commits.length === 0) throw new Error(`${base}..${head} holds no commits, so there is nothing that could pass.`);
   for (const commit of commits) {
     const author = commit.authorEmail.toLowerCase();
-    if ([OURO_CURRENT, DEPENDABOT].includes(author)) commit.botMerge = isBotMerge(commit.sha, author, base, again);
+    if ([OURO_CURRENT, DEPENDABOT, MERGE_KEEPER].includes(author)) commit.botMerge = isBotMerge(commit.sha, author, base, again);
   }
   return commits;
 }
@@ -216,7 +221,7 @@ export function main([base, head] = [], { git = runGit, log = console.log, actio
   const found = problems(commits, { branch: text, prAuthor: text ? (env.PR_AUTHOR ?? "") : undefined });
   if (text) found.push(...textProblems(env.PR_TITLE, env.PR_BODY ?? ""));
   for (const { sha, field, problem, fix } of found) log(`${prefix}attribution: commit ${sha.slice(0, 12)}, ${field}: ${problem}. Fix: ${fix}`);
-  if (found.length === 0) log(`attribution: ${base}..${head} holds ${commits.length} commit${commits.length === 1 ? "" : "s"}, with no AI attribution, all written by the maintainer, release.yml, Dependabot (dependency files only) or GitHub.`);
+  if (found.length === 0) log(`attribution: ${base}..${head} holds ${commits.length} commit${commits.length === 1 ? "" : "s"}, with no AI attribution, each by someone who may write it.`);
   return found.length === 0 ? 0 : 1;
 }
 

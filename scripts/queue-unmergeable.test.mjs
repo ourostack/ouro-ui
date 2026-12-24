@@ -76,7 +76,7 @@ test("the workflow runs every 10 minutes by hand or schedule, one run at a time,
   assert.match(text, /COMMENT_TOKEN: \$\{\{ secrets\.GITHUB_TOKEN \}\}/);
 });
 
-test("comments are posted with COMMENT_TOKEN when it is set, since the pushing app token cannot comment", () => {
+test("comments are posted with COMMENT_TOKEN when it is set", () => {
   assert.equal(commentEnv({ GH_TOKEN: "app", COMMENT_TOKEN: "actions" }).GH_TOKEN, "actions");
   assert.equal(commentEnv({ GH_TOKEN: "app" }).GH_TOKEN, "app");
 });
