@@ -612,10 +612,10 @@ it("draws one row of those a reader's scroll exposed when the first is taller th
   const exposed = () => count() - drawn;
   flushSync(() => frames.step());
   await act(async () => frames.step(16));
-  const c = exposed();
+  // The first row is taller than the view and still draws. It commits in a transition, a task or more after the frame, so wait
+  // for it with the frames held: a list that needs another frame to draw it still fails.
+  await expect.poll(exposed).toBeGreaterThanOrEqual(1);
   frames.release();
-  // The first row is taller than the view and still draws, none fewer.
-  expect(c).toBeGreaterThanOrEqual(1);
 });
 
 it("keeps the reader's place when deleting trailing rows reveals an existing unmounted user message, while still following newly sent user messages", async () => {
