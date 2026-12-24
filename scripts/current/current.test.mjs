@@ -2099,6 +2099,7 @@ test("every installation runs, a failing repository is reported while the rest g
     if (path.startsWith("repos/o/secret/pulls")) return ok([]);
     if (path === "graphql") {
       const { variables } = JSON.parse(init.body);
+      if (variables.id === "secret") return ok({ errors: [{ message: "o refused o/secret" }] });
       if (variables.id) return ok({ data: { armed: armed.push(variables.id) } });
       if (variables.name === "hidden") return ok({ errors: [{ message: "o/hidden is not readable" }] });
       return ok({ data: { repository: { rules: null, pullRequests: { nodes: [{ node_id: variables.name, number: 7, title: "Bump", author: { login: "dependabot" }, commits: { nodes: [{ commit: {} }] }, timelineItems: { nodes: [] } }] } } } });
@@ -2111,8 +2112,8 @@ test("every installation runs, a failing repository is reported while the rest g
   assert.match(report.repos[0].error, /500/);
   assert.ok(!lines.join("\n").includes("o/secret"), "the public log never names a private repository");
   assert.ok(!lines.join("\n").includes("hidden"), "a private repository's failure is explained without its name");
-  assert.deepEqual(armed, ["broken", "secret"], "Dependabot's pull requests are armed even where the update failed");
-  assert.ok(lines.includes("o/broken: #7 from Dependabot: auto-merge on") && lines.includes("a private repository: #7 from Dependabot: auto-merge on"));
+  assert.deepEqual(armed, ["broken"], "Dependabot's pull requests are armed even where the update failed");
+  assert.ok(lines.includes("o/broken: #7 from Dependabot: auto-merge on") && lines.includes("a private repository: #7 from Dependabot: auto-merge off"));
   assert.match(lines.join("\n"), /::warning::a private repository: could not turn on auto-merge for Dependabot/);
   assert.match(lines.join("\n"), /a private repository: failed: GET repos\/<repo>: 422 Update is not a fast forward for <repo>/);
   const view = publicView({ ...report, repos: [...report.repos, { repo: "o/secret2", private: true, state: "pr", pins: [] }] });

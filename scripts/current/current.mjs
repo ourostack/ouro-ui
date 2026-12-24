@@ -761,7 +761,7 @@ export async function keepCurrent({ appId, privateKey, makeGitHub = createGitHub
       }
       // On its own, so that a failure here is never reported as a failed update, nor the other way round.
       try {
-        for (const line of await armDependabot(gh, item.full_name)) log(`${item.private ? "a private repository" : item.full_name}: ${line}`);
+        for (const line of await armDependabot(gh, item.full_name)) log(item.private ? `a private repository: ${line.replace(/ off: .*/s, " off")}` : `${item.full_name}: ${line}`);
       } catch (error) {
         log(`::warning::${item.private ? "a private repository" : item.full_name}: could not turn on auto-merge for Dependabot: ${item.private ? privateReason(error, item.full_name) : error.message}`);
       }
