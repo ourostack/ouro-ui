@@ -45,7 +45,7 @@ describe("ouro-check agent plugin", () => {
   });
 
   test("fetches the newest release's check with check.sh, and names only options Ouro check has", () => {
-    assert.match(skill, /^curl -fsSL https:\/\/ui\.ouroboros\.bot\/check\.sh \| bash -s -- https:\/\/example\.com\//m);
+    assert.match(skill, /^curl -fsSL https:\/\/ui\.ouroboros\.bot\/check\.sh \| bash -s -- dist /m);
     assert.ok(existsSync(join(root, "site", "public", "check.sh")));
     const help = spawnSync(process.execPath, [join(root, "registry", "ouro", "check", "check.ts"), "--help"], { encoding: "utf8" });
     assert.equal(help.status, 0, help.stderr);

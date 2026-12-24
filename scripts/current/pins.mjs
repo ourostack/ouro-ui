@@ -1053,12 +1053,11 @@ async function updateHxInstalled(pin, text, release, ctx) {
   if (gone.length) notes.push(`Keeps what the registry no longer has: ${list(gone)}.`);
   if (dropped.length) notes.push(`Deletes what the release no longer ships: ${list(dropped)}.`);
   for (const { path, at } of stillNamed) notes.push(`Keeps \`${path}\`, which the release no longer ships, because ${listAnd(at)} still ${one(at, "names", "name")} it. Change ${one(at, "that line", "those lines")}, and the next update deletes it.`);
-  // The rules this release adds, whether or not the app vendors Ouro check: a live-checked app gates on them (live.mjs).
   const brought = newCheckRules(previous, next, record.tag, release);
   // A repository that vendors Ouro check lists them in its pull request, and is told when it cannot read them.
   const vendored = installed.some((path) => CHECK_INSTALLED.test(path));
   if (vendored) notes.push(...brought.notes);
-  return { files: out, notes, checkRules: vendored ? brought.rules : [], newRules: brought };
+  return { files: out, notes, checkRules: vendored ? brought.rules : [] };
 }
 
 /** Where the ouro-check item's files sit in an app: `scripts/ouro/check/` now, `lib/ouro/check/` before it moved. */
@@ -1350,7 +1349,7 @@ async function updateVendorLock(pin, text, release, ctx) {
   // The entry added above resolves the vendored files' `#ouro-ax/*`; otherwise the pull request says what is missing.
   if (Object.keys(axFix.files).length === 0) notes.push(...(await unresolvedAxImports(source.files, files, ctx)));
   notes.push(...brought.notes);
-  return { files, notes, checkRules: brought.rules, newRules: brought };
+  return { files, notes, checkRules: brought.rules };
 }
 
 /** A source file of Ouro check, which a lock that vendors it follows the release's new-rules.json for. */

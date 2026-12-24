@@ -19,9 +19,8 @@ import { AGENTS_PATH, agentsBar } from "./agents.mjs";
 import { lowerBaseline } from "./baseline.mjs";
 import { regenerate } from "./generate.mjs";
 import { DESK, NAMES, REPOS, UPDATERS, WORKFLOWS_PERMISSION, appleRequirement, asBytes, findPins, hxSquircleBehind, hxStylesheetBehind, isBehind, isCandidate, ourostackPackages, takes } from "./pins.mjs";
-import { CONFIG as CHECK_CONFIG, bringsCheck, checkConfigs, checkRulesSection, seedKnown } from "./known.mjs";
+import { bringsCheck, checkConfigs, checkRulesSection, seedKnown } from "./known.mjs";
 import { CENSUS_ARTIFACT, CENSUS_BASELINE, CENSUS_FILE, carryCensus } from "./census.mjs";
-import { gateLive, liveFor, runLiveCheck } from "./live.mjs";
 import { RULES_PATH, applyRules, isIgnored, reviewTeam } from "./rules.mjs";
 import { readTarball } from "./tar.mjs";
 import { listJobsAsync } from "../run-jobs.mjs";
@@ -95,10 +94,9 @@ export function body(behind, releases, notes, sections = []) {
 export const FULL_RUN = "ouro-current-full-run";
 
 /** Downloads and caches what the updaters read: release tarballs, release assets, and the consumer's own files. */
-export function createSources(publicGh, { unzip = defaultUnzip, liveCheck = runLiveCheck } = {}) {
+export function createSources(publicGh, { unzip = defaultUnzip } = {}) {
   const tarballs = new Map();
   const zips = new Map();
-  let published = null;
   const assetZip = (follows, tag, assetName) => {
     const key = `${follows}@${tag}/${assetName}`;
     if (!zips.has(key)) {
@@ -227,22 +225,6 @@ export function createSources(publicGh, { unzip = defaultUnzip, liveCheck = runL
         }
       }
       return false;
-    },
-    /**
-     * Ouro check run against a repository's live site at a release (live.mjs): { findings }, or a throw when it cannot
-     * run. Only an update of a live-checked repository that brings a rule calls it.
-     */
-    liveCheck,
-    /**
-     * A repository's live check record from the last run, as the published current.json (adoption-data) holds it, or
-     * null: none when the file cannot be read, so the check runs rather than being held back on a guess.
-     */
-    async publishedLive(repo) {
-      published ??= publicGh
-        .get(`repos/${REPOS.web}/contents/current.json?ref=adoption-data`)
-        .then((file) => JSON.parse(Buffer.from(file.content, "base64").toString("utf8")))
-        .catch(() => ({ repos: [] }));
-      return (await published).repos?.find((item) => item.repo === repo)?.live ?? null;
     },
     deskRelease: (now) => deskRelease(publicGh, now),
     /** Whether a Desk commit lacks changes the release has. A comparison's second page leaves out every changed file. */
@@ -437,7 +419,7 @@ const workflowNote = (paths) =>
   `Leaves ${paths.map((path) => `\`${path}\``).join(", ")} alone: ${WORKFLOWS_PERMISSION}. Keep the Ouro UI version in a file the workflow reads at run time, such as \`.github/ouro-hx-installed.json\`.`;
 
 /** One repository: current, or updated through the bot's one pull request. */
-export async function keepRepo(gh, repo, releases, sources, { dryRun = false, live = liveFor(repo), now = () => new Date(), fetchImpl = null } = {}) {
+export async function keepRepo(gh, repo, releases, sources, { dryRun = false, now = () => new Date(), fetchImpl = null } = {}) {
   const info = await gh.get(`repos/${repo}`);
   const base = info.default_branch;
   const head = (await gh.get(`repos/${repo}/git/ref/heads/${encodeURIComponent(base)}`)).object.sha;
@@ -511,10 +493,8 @@ export async function keepRepo(gh, repo, releases, sources, { dryRun = false, li
   // Each file's pins apply in turn to its text, so two pins in one file (two vendored sources) both land.
   const files = {};
   const notes = swiftHolds.length ? [holdNote(swiftHolds, releases.apple)] : [];
-  // The Ouro check rules the release adds, which the body lists under their own heading, after the notes. A live-checked
-  // repository lists every rule its release brings (`brought`), vendored Ouro check or not; the others only those it vendors.
+  // The Ouro check rules the release adds to a check the app vendors, which the body lists under their own heading, after the notes.
   const checkRules = [];
-  const brought = { rules: [], notes: [] };
   const heldPins = new Set();
   for (const pin of behind) {
     const text = typeof files[pin.file] === "string" ? files[pin.file] : texts[pin.file];
@@ -525,8 +505,6 @@ export async function keepRepo(gh, repo, releases, sources, { dryRun = false, li
     Object.assign(files, update.files);
     notes.push(...update.notes);
     checkRules.push(...(update.checkRules ?? []));
-    brought.rules.push(...(update.newRules?.rules ?? []));
-    brought.notes.push(...(update.newRules?.notes ?? []));
   }
   // Every pin held back: nothing to propose, not even what the repository's rules ask of a change.
   if (heldPins.size === behind.length) return { ...result, state: "skipped", reason: [...new Set(notes)].join(" "), pr: null };
@@ -539,7 +517,6 @@ export async function keepRepo(gh, repo, releases, sources, { dryRun = false, li
   const linted = await lowerBaseline(files, ctx);
   Object.assign(files, linted.files);
   notes.push(...linted.notes);
-  const named = live ? brought.rules : checkRules;
   // GitHub lets an app write under .github/workflows/ only with the `workflows` permission, which Ouro Current does not
   // ask for: it would need every installation approved again, and give the app write access to every repository's CI.
   // A pin there is left alone and said so; the repository keeps the version in a file its workflow reads instead.
@@ -574,9 +551,7 @@ export async function keepRepo(gh, repo, releases, sources, { dryRun = false, li
   }
   if (review) notes.push(`Auto-merge is off: this repository asks \`${info.owner.login}/${review}\` to review the update.`);
   if (dryRun) {
-    // A live check runs when the update is written, not here: a dry run reads only what the write would read.
-    const liveNote = live && brought.rules.length ? [`The Ouro check of ${releases.web.tag} runs against the live site when this update is written: a finding of a rule it does not bring in holds the update back.`] : [];
-    return { ...result, state: "would-update", pr: null, plan: { title: name, files: Object.keys(files).sort(), notes: [...notes, ...liveNote], sections: [checkRulesSection(named, null, checkConfigs(files)[0])].filter(Boolean) } };
+    return { ...result, state: "would-update", pr: null, plan: { title: name, files: Object.keys(files).sort(), notes, sections: [checkRulesSection(checkRules, null, checkConfigs(files)[0])].filter(Boolean) } };
   }
   const existing = await branchState(gh, repo, base);
   // The pull request open when this run began may have merged or closed since (GitHub deletes a merged pull request's
@@ -599,29 +574,10 @@ export async function keepRepo(gh, repo, releases, sources, { dryRun = false, li
     return { ...result, state: "pr", pr: { number: existingPr.number, url: existingPr.html_url, title: existingPr.title, autoMerge: Boolean(existingPr.auto_merge), note: "held: its last push still has checks running, so this release waits for them to finish", pushed: false, held: true } };
   }
   // An Ouro check rule this update brings in: the findings the pull request's own checks reported for it are recorded as
-  // known, so they pass and a new one fails (known.mjs). The run after the one that brought the rule writes them. A
-  // live-checked repository has its findings checked on its live site instead, before anything is written (live.mjs).
+  // known, so they pass and a new one fails (known.mjs). The run after the one that brought the rule writes them.
   let seed = null;
-  const seeding = !live && Boolean(existing?.ours && sources.ciReports && bringsCheck(files));
-  if (live && (brought.rules.length || brought.notes.length)) {
-    // The update's branch records its findings only when it is Ouro Current's and for this release: an earlier run's
-    // check of another release says nothing about this one.
-    const sameRelease = Boolean(existing?.ours) && (existing.moves.includes(` to ${releases.web.tag}.`) || existing.moves.includes(` to ${releases.web.tag};`));
-    const gate = await gateLive({
-      live,
-      tag: releases.web.tag,
-      rules: brought.rules.map((rule) => rule.rule),
-      unreadable: brought.notes,
-      base: await read(CHECK_CONFIG),
-      branch: sameRelease ? await readAt(existing.sha, CHECK_CONFIG) : null,
-      liveCheck: sources.liveCheck,
-      previous: async () => sources.publishedLive?.(repo) ?? null,
-      now: now(),
-    });
-    if (gate.held) return { ...result, state: "skipped", reason: gate.held, pr: null, ...(gate.live ? { live: gate.live } : {}) };
-    seed = gate.seed ? { ...gate.seed, path: CHECK_CONFIG } : null;
-    if (seed?.file) files[CHECK_CONFIG] = seed.file;
-  } else if (seeding) {
+  const seeding = Boolean(existing?.ours && sources.ciReports && bringsCheck(files));
+  if (seeding) {
     const reports = await sources.ciReports(gh, repo, existing.sha);
     // Each check's own ouro-check.json, the one it reads where it runs: a package's in a monorepo, not the root's.
     for (const path of checkConfigs(files)) {
@@ -634,7 +590,7 @@ export async function keepRepo(gh, repo, releases, sources, { dryRun = false, li
         reports,
         base: await read(path),
         branch: await readAt(existing.sha, path),
-        widened: named.filter((rule) => rule.widened).map((rule) => rule.rule),
+        widened: checkRules.filter((rule) => rule.widened).map((rule) => rule.rule),
       });
       if (!one) continue;
       files[path] = one.file;
@@ -696,7 +652,7 @@ export async function keepRepo(gh, repo, releases, sources, { dryRun = false, li
       }
     }
   }
-  const text = body(behind, releases, notes, [checkRulesSection(named, seed, checkConfigs(files)[0])].filter(Boolean));
+  const text = body(behind, releases, notes, [checkRulesSection(checkRules, seed, checkConfigs(files)[0])].filter(Boolean));
   let pr = existingPr;
   if (pr) {
     if (pr.title !== name || pr.body !== text) pr = await gh.patch(`repos/${repo}/pulls/${pr.number}`, { title: name, body: text });
@@ -805,7 +761,7 @@ export function publicView(report) {
     privateRepos: report.repos.length - shown.length,
     repos: shown
       .filter((repo) => repo.state !== "no-pins")
-      .map((repo) => ({ repo: repo.repo, state: repo.state, pins: repo.pins.map(({ file, follows, current, label, latest, behind }) => ({ file, follows, current, ...(label ? { label } : {}), latest, behind })), pr: repo.pr ? { number: repo.pr.number, url: repo.pr.url } : null, ...(repo.live ? { live: repo.live } : {}) }))
+      .map((repo) => ({ repo: repo.repo, state: repo.state, pins: repo.pins.map(({ file, follows, current, label, latest, behind }) => ({ file, follows, current, ...(label ? { label } : {}), latest, behind })), pr: repo.pr ? { number: repo.pr.number, url: repo.pr.url } : null }))
       .sort((a, b) => a.repo.localeCompare(b.repo)),
   };
 }

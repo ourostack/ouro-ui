@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { ALIKE, configFor, findPages, issueBody, MISSING, nameOf, pageOf, plan, readFindings, readSites, report, SHARE, titleOf } from "./live-sites.mjs";
+import { ALIKE, configFor, findPages, issueBody, lookAt, MISSING, nameOf, pageOf, readFindings, readSites, report, titleOf } from "./live-sites.mjs";
 import { scratchDir } from "./scratch.mjs";
 
 const SITE = { url: "https://a.example/", repo: "o/a" };
@@ -23,7 +23,7 @@ test("every live site is listed once, over https, with the repository its fixes 
   }
 });
 
-test("a site's pages are its start, its entry's, its sitemap's and those its pages link to, each once, and a wrong address", async () => {
+test("a site's pages are its start, its sitemap's and those its pages link to, each once, and a wrong address", async () => {
   const get = web({
     "https://a.example/": links("/one", "two/", "/one#part", "/one/", "https://other.example/", "mailto:x", "/file.pdf", "http://[", "/in", "/out", "/old/", "/gone/"),
     "https://a.example/sitemap.xml": "<url><loc>https://a.example/mapped</loc></url>",
@@ -34,26 +34,20 @@ test("a site's pages are its start, its entry's, its sitemap's and those its pag
     "https://a.example/gone/": '<meta http-equiv="refresh" content="0; url=https://other.example/">',
     "https://a.example/two/": { to: "https://a.example/two" },
   });
-  assert.deepEqual(await findPages({ ...SITE, pages: ["/hidden"] }, { get, others: [SITE] }), [
-    "https://a.example/", "https://a.example/hidden", "https://a.example/mapped", "https://a.example/one", "https://a.example/two/", "https://a.example/deep.html", "https://a.example/login", "https://a.example/new",
+  assert.deepEqual(await findPages(SITE, { get }), [
+    "https://a.example/", "https://a.example/mapped", "https://a.example/one", "https://a.example/two/", "https://a.example/deep.html", "https://a.example/login", "https://a.example/new",
     `https://a.example/${MISSING}`,
   ]);
 });
 
-test("a site leaves out the paths it skips, another site inside it, and more than a few pages of one kind", async () => {
-  const posts = Array.from({ length: ALIKE + 3 }, (_, i) => `/posts/${i}`);
-  const get = web({ "https://a.example/": links("/people/ann", "/app/x", ...posts) });
-  const site = { ...SITE, pages: ["/people/me"], skip: ["/people/"] };
-  const pages = await findPages(site, { get, others: [site, { url: "https://a.example/app/" }] });
-  assert.deepEqual(pages.filter((page) => !page.includes("/posts/")), ["https://a.example/", "https://a.example/people/me", `https://a.example/${MISSING}`]);
-  assert.equal(pages.filter((page) => page.includes("/posts/")).length, ALIKE);
+test("no more than a few pages of one kind are checked, and none outside the site's own folder", async () => {
+  const get = web({ "https://a.example/": links(...Array.from({ length: ALIKE + 3 }, (_, i) => `/posts/${i}`)) });
+  assert.equal((await findPages(SITE, { get })).filter((page) => page.includes("/posts/")).length, ALIKE);
   assert.equal(pageOf("/elsewhere", "https://a.example/app/", { url: "https://a.example/app/" }), null);
 });
 
-test("the plan gives a job at most SHARE pages, and each share a name of its own", async () => {
-  const get = web({ "https://a.example/": links(...Array.from({ length: SHARE }, (_, i) => `/p${i}`)) });
-  const { include } = await plan({ get, sites: [SITE] });
-  assert.deepEqual(include.map((share) => [share.site, share.id, share.targets.split(" ").length]), [["a.example", "a-example-1", SHARE], ["a.example", "a-example-2", 2]]);
+test("a look at a live site opens its home page and a wrong address, and nothing else", () => {
+  assert.deepEqual(lookAt(SITE), ["https://a.example/", `https://a.example/${MISSING}`]);
 });
 
 test("a site is checked with its own waivers, on its own paths, and the wrong address may answer 404", () => {
@@ -62,6 +56,7 @@ test("a site is checked with its own waivers, on its own paths, and the wrong ad
   assert.deepEqual(Object.keys(own), ["**", "/x", `/${MISSING}`]);
   const nested = configFor({ url: "https://o.github.io/app/" }, text).waive;
   assert.deepEqual(Object.keys(nested), ["**", "/app/x", `/app/${MISSING}`, "/"]);
+  assert.deepEqual(Object.keys(configFor({ url: "https://o.github.io/app/" }, JSON.stringify({ waive: { "/app/x": { overlap: "why" } } })).waive), ["/app/x", `/app/${MISSING}`, "/"], "a key that already has the folder keeps it");
   assert.deepEqual(Object.keys(nested["/"]), ["https"]);
   assert.deepEqual(Object.keys(configFor(SITE, undefined).waive), [`/${MISSING}`]);
 });
@@ -118,17 +113,15 @@ test("an issue names each rule once with a finding to start from, and mentions n
   assert.doesNotMatch(body, /@\w/);
 });
 
-test("a site's findings are its shares' gated ones, and none at all when a share sent no report", () => {
-  const folder = scratchDir("live-sites-");
-  const put = (id, findings) => {
-    mkdirSync(join(folder, `report-live-${id}`));
-    writeFileSync(join(folder, `report-live-${id}`, "report.json"), JSON.stringify({ findings }));
-  };
-  put("a-1", [finding("overlap"), { ...finding("axe"), gated: false }]);
-  put("a-2", [finding("edge-gutter")]);
-  put("b-1", []);
-  const include = [{ site: "a", id: "a-1" }, { site: "a", id: "a-2" }, { site: "b", id: "b-1" }, { site: "b", id: "b-2" }];
-  const found = Object.fromEntries(readFindings(include, folder));
-  assert.deepEqual(found.a.map((item) => item.rule), ["overlap", "edge-gutter"]);
-  assert.equal(found.b, null);
+test("a seeded page's new id each run is no news: its folder's pages share one line", () => {
+  const { gh, calls } = fakeGh([{ number: 7, title: titleOf(SITE), state: "OPEN", body: issueBody(SITE, [finding("overlap", "http://localhost:8787/recipes/ab1/edit")], "https://run") }]);
+  assert.match(report(SITE, [finding("overlap", "http://localhost:8787/recipes/zz9/edit")], "https://run", gh), /1 findings, 0 new/);
+  assert.deepEqual(calls.map((call) => call[1]), ["edit"]);
+});
+
+test("a check's findings are its report's gated ones, and null when it wrote no report", () => {
+  const file = join(scratchDir("live-sites-"), "report.json");
+  assert.equal(readFindings(file), null);
+  writeFileSync(file, JSON.stringify({ findings: [finding("overlap"), { ...finding("axe"), gated: false }] }));
+  assert.deepEqual(readFindings(file).map((item) => item.rule), ["overlap"]);
 });

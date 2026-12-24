@@ -1916,6 +1916,20 @@ jobs:
         timeout-minutes: 5
         run: pnpm i --frozen-lockfile
       - run: pnpm site:build
+      # Every page's art, icons and link previews against the brand, on the build, so the hourly brand audit needs only
+      # the live home page. The audit is the one at the commit the site's art was copied from.
+      - name: Brand audit of the built site
+        run: |
+          ref=$(node -p 'JSON.parse(require("fs").readFileSync("site/public/brand/storybook/provenance.json", "utf8")).origin.match(/@(\w+)/)[1]')
+          brand="$RUNNER_TEMP/brand"
+          scripts/retry.sh sh -c 'rm -rf "$1" && git clone -q --filter=blob:none --sparse --no-checkout https://github.com/ourostack/.github "$1" && git -C "$1" sparse-checkout set brand/tools && git -C "$1" checkout -q "$2"' _ "$brand" "$ref"
+          node --input-type=module -e '
+            import { spawn } from "node:child_process";
+            import { serve } from "./registry/ouro/check/serve.ts";
+            const site = await serve("site/dist");
+            const audit = spawn(process.execPath, [process.argv[1], "--only", "site:ui.ouroboros.bot", "--origin", site.origin, "--dist", "site/dist", "--format", "text"], { stdio: "inherit" });
+            audit.on("close", (code) => process.exit(code ?? 1));
+          ' "$brand/brand/tools/audit.mjs"
       - name: Omit git-tracked brand art from artifact (restored from site/public/brand in each shard)
         run: rm -rf site/dist/brand
       - id: tree
