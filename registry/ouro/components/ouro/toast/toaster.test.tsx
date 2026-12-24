@@ -1568,6 +1568,29 @@ describe("pausing", () => {
     return item;
   }
 
+  it("folds and goes on counting for a pointer that passes, after a toast left the page with focus in it", async () => {
+    await render(<Toaster />);
+    await show("First", { duration: Infinity });
+    await act(async () => {
+      const dismiss = toastNamed("First")!.querySelector<HTMLButtonElement>('[data-ouro-part="close"]')!;
+      dismiss.focus();
+      dismiss.click();
+    });
+    await gone("First");
+    await moveMouseAway();
+    try {
+      const item = await showOnFakeClock("Next");
+      await userEvent.hover(item);
+      await until(() => viewport()!.hasAttribute("data-expanded"), true);
+      await moveMouseAway();
+      await until(() => viewport()!.hasAttribute("data-expanded"), false);
+      await advance(3000);
+      await gone("Next");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("pauses while the pointer is over the toasts, and resumes after", async () => {
     await render(
       <>

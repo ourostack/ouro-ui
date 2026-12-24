@@ -472,12 +472,10 @@ function mountViewport(viewport: HTMLElement | null): (() => void) | undefined {
   window.addEventListener("resize", read);
   // A modal hides the rest of the page from screen readers, all but its live regions (Base UI's markOthers),
   // and so the toasts beside the announcer. They stay in reach, with their buttons, while it is open.
-  const reach = new MutationObserver(() => {
+  new MutationObserver(() => {
     for (const item of viewport.querySelectorAll('[data-ouro="toast"][aria-hidden]')) item.removeAttribute("aria-hidden");
-  });
-  reach.observe(viewport, { subtree: true, attributeFilter: ["aria-hidden"] });
+  }).observe(viewport, { subtree: true, attributeFilter: ["aria-hidden"] });
   return () => {
-    reach.disconnect();
     const frame = edgeFrames.get(viewport);
     // Stryker disable next-line ConditionalExpression: cancelAnimationFrame(undefined) is a no-op when no frame is queued.
     if (frame !== undefined) {
@@ -511,11 +509,10 @@ const FINGER = { pointerType: "touch" } as ReactPointerEvent<HTMLDivElement>;
  * @claim "The page sees no event of any of it" registry/ouro/components/ouro/toast/toaster.test.tsx verify:testExists(registry/ouro/components/ouro/toast/toaster.test.tsx::toast() > tells nothing outside the toasts that a pointer came or went when focus fans the stack out and folds it)
  */
 function ToastRegion(props: ComponentProps<"div">): JSX.Element {
-  const { toasts } = Toast.useToastManager();
   const letGo = () => props.onPointerUp!(FINGER);
   // A toast that leaves the page with focus in it sends no blur.
   useEffect(() => {
-    if (toasts.length === 0 || !document.activeElement?.closest('[data-ouro="toaster"]')) letGo();
+    if (!document.activeElement!.closest('[data-ouro="toaster"]')) letGo();
   });
   return (
     <div

@@ -121,15 +121,16 @@ describe("SheetFrame finalFocus", () => {
     expect(inner()!.contains(document.activeElement)).toBe(true);
   });
 
+  const inner = (
+    <SheetFrame key="inner" title="Inner" closeLabel="Close" side="bottom" open onOpenChange={() => {}}>
+      Inner body
+    </SheetFrame>
+  );
   it.each([
-    ["the sheet unmounts", "Body"],
-    [
-      "the sheet unmounts with a dialog open inside it",
-      <SheetFrame key="inner" title="Inner" closeLabel="Close" side="bottom" open onOpenChange={() => {}}>
-        Inner body
-      </SheetFrame>,
-    ],
-  ])("returns focus to finalFocus when %s while it is open", async (_case, body) => {
+    ["the sheet unmounts", "Body", false],
+    ["the sheet unmounts with a dialog open inside it", inner, false],
+    ["a keepMounted sheet unmounts with a dialog open inside it", inner, true],
+  ])("returns focus to finalFocus when %s while it is open", async (_case, body, keepMounted) => {
     const outside = createRef<HTMLButtonElement>();
     function Example({ open }: { open: boolean }) {
       return (
@@ -138,7 +139,7 @@ describe("SheetFrame finalFocus", () => {
             Outside
           </button>
           {open && (
-            <SheetFrame title="Filters" closeLabel="Close" side="bottom" open onOpenChange={() => {}} finalFocus={outside}>
+            <SheetFrame title="Filters" closeLabel="Close" side="bottom" keepMounted={keepMounted} open onOpenChange={() => {}} finalFocus={outside}>
               {body}
             </SheetFrame>
           )}
