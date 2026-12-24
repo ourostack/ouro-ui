@@ -9,6 +9,7 @@ import type { MessageAction } from "@/registry/ouro/components/ouro/message/mess
 import { Tooltip } from "@/registry/ouro/components/ouro/tooltip/tooltip";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { ariaKeyShortcuts } from "@/registry/ouro/lib/ouro/key-shortcuts";
+import { lazyImport } from "@/registry/ouro/lib/ouro/lazy-import";
 import { useRowHover, type RowLayer, type RowMenuAt } from "@/registry/ouro/lib/ouro/row-hover";
 import { usePlatform } from "@/registry/ouro/lib/ouro/use-platform";
 import { rubberband, spring, type SpringHandle } from "@/registry/ouro/lib/ouro/spring";
@@ -39,9 +40,8 @@ const MENU_KEY = " menu";
 type MenuModule = typeof import("@/registry/ouro/components/ouro/menu/menu-lazy");
 
 // Menu's code, loaded once, as the first bar with a menu mounts, so a press opens the menu at once.
-let menuModule: Promise<MenuModule> | undefined;
 let menuLoaded: MenuModule | undefined;
-const loadMenu = () => (menuModule ??= import("@/registry/ouro/components/ouro/menu/menu-lazy").then((module) => (menuLoaded = module)));
+const loadMenu = lazyImport(() => import("@/registry/ouro/components/ouro/menu/menu-lazy"), (module) => (menuLoaded = module));
 
 /**
  * What a message in a `MessageList` gives the list's one action bar and menu, in place of drawing its own.
@@ -222,7 +222,7 @@ export function MessageActionBar({
   // Menu, once this bar's menu button has been pressed: until then the button stands alone.
   const [M, setM] = useState<MenuModule | undefined>(undefined);
   const openMenu = () =>
-    void loadMenu().then((Loaded) => {
+    void loadMenu((Loaded) => {
       setM(() => Loaded);
       setMenuOpen(true);
     });
@@ -419,7 +419,7 @@ export function MessageBarLayer({ scroller, layer }: { scroller: RefObject<HTMLE
     };
     // Loaded already (the bar's first showing loads it), it opens within this event, before the next frame.
     if (menuLoaded) flushSync(() => open(menuLoaded!));
-    else void loadMenu().then(open);
+    else void loadMenu(open);
   };
   const fromRow = (row: HTMLElement, at: RowMenuAt) => {
     const data = layer.get(row)!;

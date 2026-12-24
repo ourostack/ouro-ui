@@ -4,7 +4,7 @@ import { Children, cloneElement, Component, isValidElement, memo, startTransitio
 import type { HTMLAttributes, JSX, Key, KeyboardEvent, ReactNode, Ref } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { Message, type MessageProps } from "@/registry/ouro/components/ouro/message/message";
-import type { MessageBarData, MessageBarLayer, MessageTimeSlide, MessageTimeSlideHandle } from "@/registry/ouro/components/ouro/message/message-parts";
+import type { MessageBarData, MessageTimeSlideHandle } from "@/registry/ouro/components/ouro/message/message-parts";
 import type { MessageFindLayer } from "@/registry/ouro/components/ouro/message/message-list-parts";
 import { OLDER_CHUNK, SLOT, canTransitionScrollBand, isFlingKick, isPurePrepend, isSteadyBandHit, isTailAppend, items, paceBand, pastEnd, plainTextWithoutLayout, readTop, scrollFeedback, topItems, writeTop, type ScrollPayment } from "@/registry/ouro/components/ouro/message/message-list-styles";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
@@ -13,6 +13,7 @@ import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { findInMessages, locateMatch, messageText } from "@/registry/ouro/lib/ouro/find-messages";
 import { hasLazyType } from "@/registry/ouro/lib/ouro/server-element";
 import { halveShown } from "@/registry/ouro/lib/ouro/halve";
+import { lazyImport } from "@/registry/ouro/lib/ouro/lazy-import";
 import { createRowLayer, RowLayerContext, type RowLayer } from "@/registry/ouro/lib/ouro/row-hover";
 import { useMergedRef } from "@/registry/ouro/lib/ouro/refs";
 import { navigationKey } from "@/registry/ouro/lib/ouro/navigation-key";
@@ -789,22 +790,16 @@ const shifts = new WeakMap<Element, number>();
 
 // The list's one action bar and menu, loaded with the first message that has actions.
 // Once it has loaded, a list that mounts later starts with it, rather than getting it a commit after its first.
-let layerModule: Promise<typeof MessageBarLayer> | undefined;
-let loadedLayer: typeof MessageBarLayer | undefined;
-// Slide to see times, in the same chunk: there by the time the layer is.
-let LoadedSlide: typeof MessageTimeSlide | undefined;
-const loadLayer = () =>
-  (layerModule ??= import("@/registry/ouro/components/ouro/message/message-parts").then((module) => ((LoadedSlide = module.MessageTimeSlide), (loadedLayer = module.MessageBarLayer))));
+let loadedParts: typeof import("@/registry/ouro/components/ouro/message/message-parts") | undefined;
+const loadLayer = lazyImport(() => import("@/registry/ouro/components/ouro/message/message-parts"), (module) => (loadedParts = module));
 // Fetched as the list's code loads, not at the first row with a bar: a first list then draws the layer's host with its first
 // frame, where waiting for a row added it a frame or more after the first.
 // Stryker disable next-line ConditionalExpression,StringLiteral: in a browser, true runs the same, as does comparing with "" (typeof is never ""); false never fetches, as the === mutant does, which message-list.preload.test.tsx fails.
 /* istanbul ignore else @preserve -- a server render has no document, and the tests run in a browser */ if (typeof document !== "undefined") void loadLayer();
 
 // The find layer and its marks, loaded with the first list that has `find`, so a list without it adds none of that code.
-let findPromise: Promise<typeof MessageFindLayer> | undefined;
 let findLoaded: typeof MessageFindLayer | undefined;
-const loadFind = () =>
-  (findPromise ??= import("@/registry/ouro/components/ouro/message/message-list-parts").then((module) => (findLoaded = module.MessageFindLayer)));
+const loadFind = lazyImport(() => import("@/registry/ouro/components/ouro/message/message-list-parts"), (module) => (findLoaded = module.MessageFindLayer));
 
 
 /** A child's key, from `Children.toArray`, or null for one that is not an element. */
@@ -1562,22 +1557,15 @@ export function MessageList(props: MessageListProps): JSX.Element {
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
   // One action bar and one menu for every message, rather than one each: the messages give the layer what to show.
-  const [Layer, setLayer] = useState<typeof MessageBarLayer | undefined>(() => loadedLayer);
-  const [layer] = useState(() =>
-    createRowLayer<MessageBarData>(
-      /* istanbul ignore next @preserve -- module-level preload races first mount; whichever branch loses the race is unreachable in a single module instance */
-      // Stryker disable next-line ConditionalExpression,ArrowFunction,LogicalOperator: fast-path skipping the loadLayer().then() microtask once the module-level preload has resolved; both paths settle Layer to the same loadedLayer.
-      () => (loadedLayer ? setLayer((cur: typeof MessageBarLayer | undefined) => cur ?? loadedLayer) : void loadLayer().then((Loaded) => setLayer(() => Loaded))),
-    ),
-  );
-  // The slide to see times needs no pointer over a message first; a list drawn before its chunk arrived picks it up when it does.
-  // Stryker disable next-line ArrowFunction: starting without the loaded slide only defers it a render; the effect below sets it before a press can come.
-  const [Slide, setSlide] = useState(() => LoadedSlide);
-  useEffect(
-    () => void loadLayer().then(() => setSlide(() => LoadedSlide)),
-    // Stryker disable next-line ArrayDeclaration: no dependency and a constant one both run the effect once, after the first render.
-    [],
-  );
+  const [parts, setParts] = useState(loadedParts);
+  const [needsBar, setNeedsBar] = useState(loadedParts !== undefined);
+  const [layer] = useState(() => createRowLayer<MessageBarData>(() => setNeedsBar(true)));
+  // Both controls come from the same chunk. A new row can request it again after an interrupted load.
+  useEffect(() => {
+    if (!parts) void loadLayer(setParts);
+  }, [parts, children, needsBar]);
+  const Layer = needsBar ? parts?.MessageBarLayer : undefined;
+  const Slide = parts?.MessageTimeSlide;
   // Whether the view follows new content: whether it was at the bottom before the content changed.
   const pinned = useRef(true);
   const showJumpRef = useRef(false);
@@ -1704,11 +1692,6 @@ export function MessageList(props: MessageListProps): JSX.Element {
   // Stryker disable next-line ArrowFunction: starting empty only delays the layer by the effect below, which loads it at once.
   const [findModule, setFindModule] = useState<typeof MessageFindLayer | undefined>(() => findLoaded);
   const [findMarks, setFindMarks] = useState<string>();
-  useEffect(() => {
-    if (!hasFind) return;
-    // Stryker disable next-line ConditionalExpression: asking again for a module already held returns the cached promise and changes nothing a page can see.
-    if (!findModule) void loadFind().then((layer) => setFindModule(() => layer));
-  }, [hasFind, findModule]);
   const FindLayer = hasFind ? findModule : undefined;
   // A find opens at its match, which the find layer scrolls to once its code is here: until it says that scroll has come
   // (or that there is no match), the list's first scroll is still to come, so its scroll thumb waits rather than showing
@@ -1719,6 +1702,15 @@ export function MessageList(props: MessageListProps): JSX.Element {
   const [findSettled, setFindSettled] = useState(false);
   const [findTaken, setFindTaken] = useState<string | null>(null);
   const findKey = hasFind ? `${find.query}\0${find.current}` : null;
+  useEffect(() => {
+    if (findKey === null) return;
+    // Stryker disable next-line ConditionalExpression: asking again for a module already held returns the cached promise and changes nothing a page can see.
+    if (!findModule) void loadFind().then((layer) => {
+      if (layer) setFindModule(() => layer);
+      // No layer will settle the pending scroll. A new query can ask for the code again.
+      else setFindSettled(true);
+    });
+  }, [findKey, findModule]);
   useLayoutEffect(() => {
     if (!hasFind || findSettled) return;
     const scroller = scrollerRef.current!;

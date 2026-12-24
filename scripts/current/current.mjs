@@ -422,6 +422,9 @@ const workflowNote = (paths) =>
 export async function keepRepo(gh, repo, releases, sources, { dryRun = false, now = () => new Date(), fetchImpl = null } = {}) {
   const info = await gh.get(`repos/${repo}`);
   const base = info.default_branch;
+  // Look first: a merge during the pin reads would otherwise leave us with the old base and no
+  // open pull request to recheck before writing its replacement (#7062).
+  let existingPr = dryRun ? null : await openPr(gh, repo, info.owner.login);
   const head = (await gh.get(`repos/${repo}/git/ref/heads/${encodeURIComponent(base)}`)).object.sha;
   const found = await readPins(gh, repo, head);
   const { texts, blobs, treeSha } = found;
@@ -481,10 +484,10 @@ export async function keepRepo(gh, repo, releases, sources, { dryRun = false, no
   if (swiftHolds.length) behind = behind.filter((pin) => pin.follows !== "apple");
   for (const pin of pins) if (pin.kind === "vendor-lock") pin.label = (await sources.buildName?.(pin.follows, pin.commit)) ?? "an earlier build";
   const result = { repo, private: Boolean(info.private), pins: pins.map((pin) => ({ kind: pin.kind, file: pin.file, follows: pin.follows, current: pin.current, label: pin.label, latest: releases[pin.follows].tag, behind: behind.includes(pin) })) };
-  const existingPr = dryRun ? null : await openPr(gh, repo, info.owner.login);
   if (swiftHolds.length && behind.length === 0) return { ...result, state: "skipped", reason: holdNote(swiftHolds, releases.apple), pr: null };
   if (pins.length === 0 || behind.length === 0) {
-    if (existingPr) {
+    // The pull request itself may be what brought the base up to date.
+    if (existingPr && (await gh.get(`repos/${repo}/pulls/${existingPr.number}`)).state === "open") {
       await gh.post(`repos/${repo}/issues/${existingPr.number}/comments`, { body: "This repository is already on the newest releases, so this pull request is no longer needed." });
       await gh.patch(`repos/${repo}/pulls/${existingPr.number}`, { state: "closed" });
     }
@@ -558,8 +561,11 @@ export async function keepRepo(gh, repo, releases, sources, { dryRun = false, no
   // branch): main as this run read it is from before that, so nothing is written, neither a branch on the old main nor
   // a title on the merged pull request, and the next run starts from the new main (#1840).
   if (existingPr) {
-    const now = await gh.get(`repos/${repo}/pulls/${existingPr.number}`);
-    if (now.state !== "open") return { ...result, state: "skipped", reason: `#${existingPr.number} ${now.merged ? "merged" : "closed"} while this run read the repository, so the next run starts from the new main.`, pr: null };
+    existingPr = await gh.get(`repos/${repo}/pulls/${existingPr.number}`);
+    if (existingPr.state !== "open") return { ...result, state: "skipped", reason: `#${existingPr.number} ${existingPr.merged ? "merged" : "closed"} while this run read the repository, so the next run starts from the new main.`, pr: null };
+  } else if (existing) {
+    // Someone may have reopened the pull request while we read the pins.
+    existingPr = await openPr(gh, repo, info.owner.login);
   }
   // Someone pushed to the open pull request's branch (a fix its checks needed): as Dependabot does, leave it to them
   // rather than force-push their work away. Closing the pull request or deleting the branch hands it back.

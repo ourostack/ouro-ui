@@ -343,6 +343,27 @@ describe("Composer rich mode, its box before the editor binds", () => {
     expect([box.value, ...caret(box)]).toEqual(["", 0, 0]);
   });
 
+  it("binds on a second editor request after a failed press and replays the queued HTML paste", async () => {
+    const seen: string[] = [];
+    const box = boxOf(draw({ onValueChange: (value) => void seen.push(value) }));
+    const runner = Reflect.get(window, "__vitest_browser_runner__");
+    const load = vi.spyOn(runner, "wrapDynamicImport").mockRejectedValueOnce(new TypeError("Importing a module script failed."));
+    try {
+      await act(async () => void box.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })));
+      expect(load).toHaveBeenCalled();
+      expect(bound(box)).toBe(false);
+    } finally {
+      load.mockRestore();
+    }
+    box.focus();
+    const data = new DataTransfer();
+    data.setData("text/plain", "Kept");
+    data.setData("text/html", "<b>Kept</b>");
+    await act(async () => void box.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true })));
+    await expect.poll(() => seen.at(-1)).toBe("**Kept**");
+    expect(bound(box)).toBe(true);
+  });
+
   it("takes a plain paste, a pasteText callback, and ⌘⇧V with HTML as plain text at once", async () => {
     const seen: string[] = [];
     const box = boxOf(draw({ defaultValue: "ab", onValueChange: (value) => void seen.push(value) }));

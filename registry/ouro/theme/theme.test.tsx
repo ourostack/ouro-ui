@@ -674,6 +674,38 @@ describe("the classes for a conversation on a plain page", () => {
   });
 });
 
+describe("the classes for a phone app on a plain page", () => {
+  const row = (words: string) => `<button class="ouro-list-row ouro-row"><span class="ouro-list-words"><span>${words}</span><span>Awake</span></span><svg width="8" height="14"></svg></button>`;
+  const list = (rows: string) => `<div class="ouro-site ouro-grouped" style="width: 320px"><div class="ouro-list">${rows}</div></div>`;
+
+  it("give each row a thumb's height, and cut a long name short before its chevron", () => {
+    const host = mount(list(row("Studio") + row("A Mac with a name far too long for the width of a phone, however it is held")));
+    for (const el of host.querySelectorAll(".ouro-list-row")) {
+      const box = el.getBoundingClientRect();
+      const chevron = el.querySelector("svg")!.getBoundingClientRect();
+      expect(box.height).toBeGreaterThanOrEqual(44);
+      expect(chevron.right).toBeLessThanOrEqual(box.right - 16 + 0.5);
+      expect(el.querySelector(".ouro-list-words")!.getBoundingClientRect().right).toBeLessThanOrEqual(chevron.left);
+    }
+  });
+
+  it("set the cards apart from the ground in light and in dark, and hide an empty one", () => {
+    const host = mount(list(row("Studio")) + `<div class="dark">${list(row("Studio"))}</div><div class="ouro-list"></div>`);
+    for (const ground of host.querySelectorAll(".ouro-grouped")) expect(getComputedStyle(ground).backgroundColor).not.toBe(getComputedStyle(ground.querySelector(".ouro-list")!).backgroundColor);
+    expect(host.querySelector(".ouro-list:empty")!.getBoundingClientRect().height).toBe(0);
+  });
+
+  it("keep the title in the middle, whatever its length, with Back a thumb wide", () => {
+    for (const title of ["Studio", "A Mac with a name far too long for the width of a phone, however it is held"]) {
+      const host = mount(`<div class="ouro-site"><main class="ouro-page ouro-full-view"><header class="ouro-full-view-head"><button class="ouro-back" aria-label="Back"></button><h1>${title}</h1></header></main></div>`);
+      const head = host.querySelector("header")!.getBoundingClientRect();
+      const box = host.querySelector("h1")!.getBoundingClientRect();
+      expect((box.left + box.right) / 2).toBeCloseTo((head.left + head.right) / 2, 0);
+      expect(host.querySelector("button")!.getBoundingClientRect().width).toBeGreaterThanOrEqual(44);
+    }
+  });
+});
+
 describe("disclosure classes for pages with no script", () => {
   const disclosure =
     '<button id="start">Start</button>' +

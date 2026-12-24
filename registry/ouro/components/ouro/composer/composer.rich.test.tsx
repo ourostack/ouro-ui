@@ -5,7 +5,7 @@ import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { Composer, type ComposerEditor } from "@/registry/ouro/components/ouro/composer/composer";
-import { forgetRichEditor, preloadRichEditor } from "@/registry/ouro/components/ouro/composer/composer-styles";
+import { forgetRichEditor, preloadRichEditor, richEditorModule } from "@/registry/ouro/components/ouro/composer/composer-styles";
 import type { EmojiCatalogue, EmojiItem } from "@/registry/ouro/components/ouro/emoji/emoji";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
@@ -207,6 +207,17 @@ describe("Composer rich mode", () => {
     }
     expect(host.querySelector("textarea")).toBeNull();
     expect(focusMoves).toBe(1);
+  });
+
+  it("forgets an interrupted rich editor preload and binds the editor on the next request", async () => {
+    forgetRichEditor();
+    const runner = Reflect.get(window, "__vitest_browser_runner__");
+    const load = vi.spyOn(runner, "wrapDynamicImport").mockRejectedValueOnce(new TypeError("Importing a module script failed."));
+    await expect(preloadRichEditor()).resolves.toBeUndefined();
+    expect(richEditorModule()).toBeUndefined();
+    load.mockRestore();
+    const { editor } = await render(rich({ defaultValue: "Kept" }));
+    expect(editor.textContent).toBe("Kept");
   });
 
   it("loads the editor once however often preloadRichEditor() is called", async () => {

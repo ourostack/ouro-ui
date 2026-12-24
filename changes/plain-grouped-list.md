@@ -1,0 +1,1 @@
+- New: a plain page can be laid out as a phone app. `ouro-plain.css` has cards of rows on a quieter ground (`ouro-grouped`, `ouro-list`, `ouro-list-row`, `ouro-list-words`, `ouro-list-note`), a Back button that centres the title (`ouro-back`), and views that slide in and out (`ouro-slide`).

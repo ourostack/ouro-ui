@@ -58,6 +58,8 @@ Start a new site with [the plain HTML start](installing.md#plain-html), which ha
 - `ouro-button-secondary`: beside `ouro-button`, for a quieter action. `ouro-button-row`: buttons in a row, which wraps. `ouro-field`: a text field, large enough that a phone does not zoom in on it.
 - `ouro-full-view`: on `main`, a view as tall as the window. Its title sits in `ouro-full-view-head`. For a phone's keyboard, set `--ouro-seen-height` on the root to `visualViewport.height` as it changes.
 - `ouro-messages`: the conversation in that view, which scrolls. It holds `ouro-messages-log`, for the messages, then `ouro-composer`. An `ouro-message` is one message; `data-from="me"` puts yours at the end. `ouro-message-note` is a line from nobody, such as a date. `ouro-composer` holds the field and its button; the messages pass under it and end above it.
+- `ouro-grouped`: beside `ouro-site` on `<body>`, for a phone app's page: cards on a quieter ground. `ouro-list` is a card of rows. An `ouro-list-row` can start with a picture; next comes `ouro-list-words` (a name and one line under it) or a `<dt>`, and last a `<dd>` or a chevron. A row that opens something is a button or a link with `ouro-row` and `ouro-focus-ring-inset` too. `ouro-list-note` is the small print under a list. A view that stands on `--background` instead, such as a conversation, sets `--ouro-ground: var(--background)`, which its title's bar takes.
+- `ouro-back`: Back, first in `ouro-full-view-head`; the title then sits in the middle. `ouro-slide` on `<html>`: views slide in and out. Set `data-ouro-way` there to `in` or `out`, then change the view in `document.startViewTransition`.
 
 Give the site its brand by setting the theme's tokens in one `:root` rule after these files, after `ouro-theme.css`:
 
