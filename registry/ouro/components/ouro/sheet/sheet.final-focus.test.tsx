@@ -115,8 +115,9 @@ describe("SheetFrame finalFocus", () => {
     const inner = () => [...document.querySelectorAll('[role="dialog"]')].find((dialog) => dialog.textContent!.includes("Inner body"));
     await expect.poll(() => inner()?.contains(document.activeElement)).toBe(true);
     await act(async () => root!.render(example(false)));
-    await expect.poll(() => document.querySelectorAll('[role="dialog"][data-open]').length).toBe(1);
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    // Base UI asks where focus goes once the sheet has slid away, as it hides it.
+    const outer = [...document.querySelectorAll<HTMLElement>('[role="dialog"]')].find((dialog) => dialog !== inner())!;
+    await expect.poll(() => outer.hidden).toBe(true);
     expect(inner()!.contains(document.activeElement)).toBe(true);
   });
 
