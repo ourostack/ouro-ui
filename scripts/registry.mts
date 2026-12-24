@@ -197,6 +197,7 @@ export const toolingMinimum: Record<string, string> = {
   "@playwright/test": "1.58.1",
   storybook: "10.2.10",
   "@storybook/react-vite": "10.2.10",
+  vite: "8.3.2",
   // audit and the census check it when they run.
   "axe-core": axeMinimum,
 };
