@@ -46,7 +46,11 @@ const squircleCapture: BrowserCommand<[PaintClip]> = async (ctx, clip) => {
 };
 
 const squircleHostScroll: BrowserCommand<[{ y: number | null }]> = async (ctx, { y }) => {
-  if (y !== null) await ctx.page.evaluate((top) => window.scrollTo({ top, behavior: "instant" }), y);
+  // Vitest's frame fills its page exactly, so the page needs room to scroll by.
+  if (y !== null) await ctx.page.evaluate((top) => {
+    document.documentElement.style.minHeight = top ? `calc(100vh + ${top}px)` : "";
+    window.scrollTo({ top, behavior: "instant" });
+  }, y);
   const scroll = await ctx.page.evaluate(() => scrollY);
   const bounds = await (await (await ctx.frame()).frameElement()).boundingBox();
   if (!bounds) throw new Error("The test frame has no visible bounds.");
