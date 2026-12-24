@@ -36,7 +36,7 @@ async function chunks(probe) {
 // (https://github.com/ourostack/ouro-ui/actions/runs/51523246601/job/159231817937). The range keeps "about
 // 16 KB" true: the ceiling fails a change that brings a charting library back, and the floor one that makes the
 // docs' figure stale by shrinking it.
-const [FLOOR, CEILING] = [13_000, 16_070];
+const [FLOOR, CEILING] = [14_000, 16_070];
 
 test("a chart drawn with type adds about 16 KB gzip to an app's build, with no recharts in any chunk", async () => {
   const built = await chunks("chart-weight-probe.ts");
