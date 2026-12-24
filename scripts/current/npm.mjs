@@ -38,11 +38,20 @@ function resolutions(lock, text) {
 
 // The registry publishes stable caret ranges. Keep an app's newer resolution, including an
 // exact pin, rather than replacing it with the release's lower bound.
-function satisfies(version, wanted) {
+function satisfies(version, wanted, floorOnly) {
   if (!version || !/^\d+\.\d+\.\d+$/.test(version) || isAfter(wanted, version)) return false;
+  if (floorOnly) return true;
   const [major, minor] = wanted.split(".");
   if (major !== "0") return version.startsWith(`${major}.`);
   return minor !== "0" ? version.startsWith(`0.${minor}.`) : version === wanted;
+}
+
+// Never regenerate a lock as a different project. The app's build approval list does not
+// affect a lock-only install, but workspace catalogs, patches and resolution settings do.
+function customResolution(consumer, dir) {
+  const workspace = consumer.get(`${dir}pnpm-workspace.yaml`)?.toString("utf8") ?? "";
+  const npmrc = consumer.get(`${dir}.npmrc`)?.toString("utf8") ?? "";
+  return /^(?!allowBuilds:)[^\s#]/m.test(workspace) || /^\s*(?:auto-install-peers|legacy-peer-deps|resolution-mode|exclude-links-from-lockfile)\s*=/m.test(npmrc) || consumer.has(`${dir}.pnpmfile.cjs`);
 }
 
 async function resolveLock(lock, pkg, text, consumer, dir, exec = run) {
@@ -64,7 +73,9 @@ async function resolveLock(lock, pkg, text, consumer, dir, exec = run) {
     await writeFile(join(cwd, "package.json"), JSON.stringify(pkg));
     await writeFile(join(cwd, lock), text);
     await exec("npm", args, { cwd, env, timeout: 90_000 });
-    return await readFile(join(cwd, lock), "utf8");
+    const updated = await readFile(join(cwd, lock), "utf8");
+    if (lock === "pnpm-lock.yaml" && text.split(/^importers:/m)[0] !== updated.split(/^importers:/m)[0]) return null;
+    return updated;
   } catch (error) {
     // Don't copy package-manager output or private registry details to a pull request.
     if (error.code || error.killed) return null;
@@ -76,7 +87,12 @@ async function resolveLock(lock, pkg, text, consumer, dir, exec = run) {
 
 /** Move a web install's npm requirements and lock together, or leave a precise repair in the PR. */
 export async function updatePackages(registry, wanted, dir, consumer, files, notes, exec) {
-  const requests = new Set((registry.items ?? []).filter((item) => wanted.has(item.name)).flatMap((item) => item.dependencies ?? []));
+  const requests = new Set();
+  for (const item of registry.items ?? []) {
+    if (!wanted.has(item.name)) continue;
+    for (const dependency of item.dependencies ?? []) requests.add(dependency);
+    for (const [name, minimum] of Object.entries(item.meta?.requires ?? {})) requests.add(`${name}@${minimum}`);
+  }
   if (!requests.size) return false;
   const path = `${dir}package.json`;
   const text = (files[path] ?? consumer.get(path))?.toString("utf8");
@@ -88,27 +104,28 @@ export async function updatePackages(registry, wanted, dir, consumer, files, not
   const before = lock && consumer.get(dir + lock).toString("utf8");
   const versions = lock && resolutions(lock, before);
   const moves = [];
-  let canWrite = Boolean(text && versions && locks[lock] === manager && !pkg.workspaces);
+  let canWrite = Boolean(text && versions && locks[lock] === manager && !pkg.workspaces && !customResolution(consumer, dir));
   for (const request of requests) {
-    const match = /^((?:@[\w.-]+\/)?[\w.-]+)@\^(\d+\.\d+\.\d+)$/.exec(request);
+    const match = /^((?:@[\w.-]+\/)?[\w.-]+)@(\^|>=)(\d+\.\d+\.\d+)$/.exec(request);
     if (!match) throw new Error(`Unexpected Ouro UI registry dependency: ${request}`);
-    const [, name, minimum] = match;
-    const group = groups.find((key) => Object.hasOwn(pkg[key] ?? {}, name)) ?? "dependencies";
+    const [, name, operator, minimum] = match;
+    const floorOnly = operator === ">=";
+    const group = groups.find((key) => Object.hasOwn(pkg[key] ?? {}, name)) ?? (floorOnly ? "devDependencies" : "dependencies");
     const declared = pkg[group]?.[name];
     const [, prefix = "^", base] = range.exec(declared) ?? [];
     const version = versions?.get(name);
-    if (declared && satisfies(versions ? version : base, minimum)) continue;
+    if (declared && satisfies(version, minimum, floorOnly)) continue;
     if ((declared && (!base || isAfter(base, minimum))) || (version && isAfter(version, minimum))) canWrite = false;
     const spec = `${prefix}${minimum}`;
     (pkg[group] ??= {})[name] = spec;
     const flag = group === "devDependencies" ? " -D" : group === "optionalDependencies" ? " -O" : "";
-    moves.push({ name, minimum, command: `${manager} ${manager === "npm" ? "install" : "add"}${flag} ${name}@${spec}` });
+    moves.push({ name, minimum, floorOnly, command: `${manager} ${manager === "npm" ? "install" : "add"}${flag} ${name}@${spec}` });
   }
   if (!moves.length) return false;
   if (canWrite) {
     const next = await resolveLock(lock, pkg, before, consumer, dir, exec);
     const resolved = next && resolutions(lock, next);
-    if (resolved && moves.every(({ name, minimum }) => satisfies(resolved.get(name), minimum))) {
+    if (resolved && moves.every(({ name, minimum, floorOnly }) => satisfies(resolved.get(name), minimum, floorOnly))) {
       const indent = /^([ \t]+)"/m.exec(text)?.[1];
       files[path] = JSON.stringify(pkg, null, indent) + (text.endsWith("\n") ? "\n" : "");
       files[dir + lock] = next;

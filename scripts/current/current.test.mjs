@@ -236,21 +236,24 @@ test("Ouro HX adds the items an updated item now depends on, as the CLI follows 
   assert.ok(update.notes.some((note) => note.includes("app/lib/ouro/use-platform.ts")));
 });
 
-function dependencyApp(extra, dir = "") {
+function dependencyApp(extra, dir = "", tooling = {}) {
   const path = `${dir}src/components/ouro/menu/menu.tsx`;
   const source = "registry/ouro/components/ouro/menu/menu.tsx";
   const tarball = async (_, tag) => {
     const current = tag === RELEASES.web.tag;
     const items = [
       { name: "menu", registryDependencies: ["lib-direction"], files: [{ path: source, target: "@components/ouro/menu/menu.tsx" }] },
-      { name: "lib-direction", dependencies: [`@base-ui/react@^${current ? "1.10.0" : "1.9.0"}`] },
+      { name: "lib-direction", dependencies: [`@base-ui/react@^${current ? "1.10.0" : "1.9.0"}`], ...tooling },
       { name: "chart", dependencies: ["recharts@^3.10.1"] },
     ];
-    return new Map([["registry.json", Buffer.from(JSON.stringify({ items }))], [source, Buffer.from(current ? "new menu" : "old menu")]]);
+    return new Map([
+      ["registry.json", Buffer.from(JSON.stringify({ items }))],
+      [source, Buffer.from(current ? "new menu" : "old menu")],
+      ["registry/ouro/ax/xray.ts", Buffer.from('import "#ouro-ax/xray.ts";')],
+    ]);
   };
   const repo = fakeRepo({
     ".github/ouro-hx-installed.json": JSON.stringify({ tag: "v1.3.117", files: { [path]: sha256("old menu") } }),
-    [`${dir}components.json`]: "{}",
     [`${dir}package.json`]: JSON.stringify({ dependencies: { "@base-ui/react": "^1.9.0" } }),
     [path]: "old menu",
     ...extra,
@@ -272,6 +275,7 @@ test("Ouro HX moves a dependency and its npm lock with the installed item, keepi
   const { repo, tarball, path } = dependencyApp({
     "package.json": JSON.stringify(pkg, null, 2),
     "package-lock.json": JSON.stringify(lock, null, 2),
+    "upstream-sources.lock.json": JSON.stringify({ sources: [{ id: "ax", repository: "ourostack/ouro-ui", commit: "old", files: [{ sourcePath: "registry/ouro/ax/xray.ts", generatedPath: "lib/ax/xray.ts", sha256: "old" }] }] }),
     ".github/ouro-current.json": JSON.stringify({ version: ["package.json", "package-lock.json"].map((path) => ({ path, pattern: '^  "version": "([^"]+)"' })) }),
   });
   const exec = (cmd, args, options) => promisify(execFile)(cmd, args, { ...options, env: { ...options.env, npm_config_registry: `http://127.0.0.1:${server.address().port}/`, npm_config_fetch_retries: "0" } });
@@ -279,6 +283,7 @@ test("Ouro HX moves a dependency and its npm lock with the installed item, keepi
   assert.equal(repo.fileAt(BRANCH, path), "new menu");
   const updated = JSON.parse(repo.fileAt(BRANCH, "package.json"));
   assert.deepEqual(updated.dependencies, { "@base-ui/react": "^1.10.0" });
+  assert.deepEqual(updated.imports, { "#ouro-ax/*": "./lib/ax/*" });
   const resolved = JSON.parse(repo.fileAt(BRANCH, "package-lock.json"));
   assert.equal(resolved.packages["node_modules/@base-ui/react"].version, "1.10.0");
   assert.deepEqual(resolved.packages[""].dependencies, updated.dependencies);
@@ -292,6 +297,7 @@ test("Ouro HX checks the app's pnpm importer, not another copy of the package, a
   const manifest = { name: "web", packageManager: "pnpm@10.28.1", devDependencies: { "@base-ui/react": "^1.9.0" }, pnpm: { patchedDependencies: { "other@1.0.0": "patches/other.patch" } } };
   const { repo, tarball } = dependencyApp({
     "package.json": "{}",
+    "web/components.json": "{}",
     "web/package.json": JSON.stringify(manifest),
     "web/patches/other.patch": "patch",
     "web/pnpm-lock.yaml": lock("1.9.0"),
@@ -335,11 +341,41 @@ test("Ouro HX leaves a compatible locked package alone and names the repair when
 });
 
 test("Ouro HX names the workspace manager and package folder when the lock belongs to the workspace", async () => {
-  const { repo, tarball } = dependencyApp({ "pnpm-lock.yaml": "shared" }, "apps/web/");
+  const { repo, tarball } = dependencyApp({
+    "apps/web/package.json": JSON.stringify({ dependencies: { "@base-ui/react": "^1.10.0" } }),
+    "pnpm-lock.yaml": "importers:\n  apps/web:\n    dependencies:\n      '@base-ui/react':\n        specifier: ^1.10.0\n        version: 1.9.0\n",
+  }, "apps/web/");
   const result = await keepRepo(repo.gh, "o/r", RELEASES, { tarball });
   assert.equal(result.pr.autoMerge, false);
-  assert.equal(repo.fileAt(BRANCH, "pnpm-lock.yaml"), "shared");
+  assert.match(repo.fileAt(BRANCH, "pnpm-lock.yaml"), /version: 1\.9\.0/);
   assert.match(repo.pulls[0].body, /`pnpm add @base-ui\/react@\^1\.10\.0` in `apps\/web\/`/);
+});
+
+test("Ouro HX checks the nearest app without components.json and holds a lock whose settings it cannot preserve", async () => {
+  const lock = "lockfileVersion: '9.0'\n\nimporters:\n  .:\n    dependencies:\n      '@base-ui/react':\n        specifier: ^1.9.0\n        version: 1.9.0\n";
+  const { repo, tarball } = dependencyApp({
+    "package.json": JSON.stringify({ dependencies: { "@base-ui/react": "^1.11.0" } }),
+    "package-lock.json": JSON.stringify({ packages: { "node_modules/@base-ui/react": { version: "1.11.0" } } }),
+    "web/pnpm-lock.yaml": lock,
+    "web/pnpm-workspace.yaml": "patchedDependencies:\n  other: patches/other.patch\n",
+  }, "web/");
+  let ran = false;
+  const result = await keepRepo(repo.gh, "o/r", RELEASES, { tarball, exec: async () => { ran = true; } });
+  assert.equal(result.pr.autoMerge, false);
+  assert.match(repo.pulls[0].body, /`pnpm add @base-ui\/react@\^1\.10\.0` in `web\/`/);
+  assert.equal(ran, false);
+});
+
+test("Ouro HX checks the minimum of installed test tooling without downgrading a newer major", async () => {
+  for (const version of ["4.0.0", "5.0.0"]) {
+    const { repo, tarball } = dependencyApp({
+      "package.json": JSON.stringify({ dependencies: { "@base-ui/react": "^1.10.0" }, devDependencies: { vitest: `^${version}` } }),
+      "package-lock.json": JSON.stringify({ packages: { "node_modules/@base-ui/react": { version: "1.10.0" }, "node_modules/vitest": { version } } }),
+    }, "", { devDependencies: ["vitest"], meta: { requires: { vitest: ">=4.1.11" } } });
+    const result = await keepRepo(repo.gh, "o/r", RELEASES, { tarball, exec: async () => {} });
+    assert.equal(result.pr.autoMerge, version === "5.0.0");
+    if (version === "4.0.0") assert.match(repo.pulls[0].body, /npm install -D vitest@\^4\.1\.11/);
+  }
 });
 
 test("Ouro HX keeps each file where the install record has it, as a site keeps Ouro check apart from its components", async () => {

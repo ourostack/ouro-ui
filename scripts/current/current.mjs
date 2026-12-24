@@ -529,14 +529,25 @@ export async function keepRepo(gh, repo, releases, sources, { dryRun = false, no
   const checkRules = [];
   const heldPins = new Set();
   let manualPackages = false;
+  // HX and a vendor lock can both edit the same manifest. Only pin updaters see these
+  // edits; the later comparisons against the default branch still need its original bytes.
+  const packages = new Map();
+  const pinContext = {
+    ...ctx,
+    consumerFile: async (path) => packages.get(path) ?? ctx.consumerFile(path),
+    consumerFiles: async () => new Map([...(await ctx.consumerFiles()), ...packages]),
+  };
   for (const pin of behind) {
     const text = typeof files[pin.file] === "string" ? files[pin.file] : texts[pin.file];
-    const update = await UPDATERS[pin.kind](pin, text, releases[pin.follows], ctx);
+    const update = await UPDATERS[pin.kind](pin, text, releases[pin.follows], pinContext);
     // An updater that holds its pin back whole (an Ouro HX release the app's build cannot draw yet: #3488) moves nothing,
     // and its note says why.
     if (update.held) heldPins.add(pin);
     if (update.manualPackages) manualPackages = true;
     Object.assign(files, update.files);
+    for (const [path, value] of Object.entries(update.files)) {
+      if (value !== null && /(^|\/)(package(-lock)?\.json|pnpm-lock\.yaml)$/.test(path)) packages.set(path, asBytes(value));
+    }
     notes.push(...update.notes);
     checkRules.push(...(update.checkRules ?? []));
   }
