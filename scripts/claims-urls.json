@@ -179,10 +179,6 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-apple/blob/a2355e504f68eb0fc378b1c203035e3692435e0f/core-provenance.json": {
-    "status": 200,
-    "checked": "2026-12-24"
-  },
   "https://en.wikipedia.org/wiki/Octopus": {
     "status": 200,
     "checked": "2026-12-14"
@@ -1267,6 +1263,10 @@
     "status": 200,
     "checked": "2026-12-14"
   },
+  "https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.18.0": {
+    "status": 200,
+    "checked": "2026-12-24"
+  },
   "https://tailwindcss.com/docs/margin#adding-space-between-children": {
     "status": 200,
     "checked": "2026-12-14"
@@ -1407,13 +1407,13 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.17.0": {
-    "status": 200,
-    "checked": "2026-12-24"
-  },
   "https://www.w3.org/TR/html-aria/#el-input-password": {
     "status": 200,
     "checked": "2026-12-14"
+  },
+  "https://github.com/ourostack/ouro-ui-apple/blob/954f490b64cab6b40cb11a4d76bd4ce3151dea95/core-provenance.json": {
+    "status": 200,
+    "checked": "2026-12-24"
   },
   "https://www.w3.org/WAI/WCAG22/Understanding/animation-from-interactions.html": {
     "status": 200,
