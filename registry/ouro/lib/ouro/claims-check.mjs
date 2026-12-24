@@ -1463,8 +1463,9 @@ async function readStdin() {
   return Buffer.concat(chunks).toString("utf8");
 }
 
-/** The titles Dependabot writes: a bump of a package or a group, then the folders and updates it covers. */
-const DEPENDABOT_TITLE = /^(?:build|chore|ci)?(?:\(deps(?:-dev)?\))?:? ?bump (?:\S+ from \S+ to \S+|the \S+ group)(?: in \/\S*)?(?: in the \S+ group)?(?: across \d+ director(?:y|ies))?(?: with \d+ updates?)?$/i;
+/** The usual titles Dependabot writes: a package from one version to another, a group, or packages by name, and the folders they are in. */
+const DEPENDABOT_TITLE =
+  /^(?:(?:build|chore|ci)?(?:\(deps(?:-dev)?\))?: ?)?bump (?:\S+ from \S+ to \S+(?: in \/\S*)?(?: in the \S+ group)?(?: across \d+ director(?:y|ies))?|the \S+ group(?: in \/\S*)?(?: across \d+ director(?:y|ies))?(?: with \d+ updates?)?|@?[\w./-]+(?:, @?[\w./-]+)*,? and @?[\w./-]+(?: in \/\S*)?)$/i;
 
 /** Runs a command (check, lint, show, ratchet) in `root`; returns the exit code. */
 export async function main(argv, { root: defaultRoot = process.cwd(), hooks = {}, guide = "the claim docs" } = {}) {
@@ -1505,9 +1506,9 @@ export async function main(argv, { root: defaultRoot = process.cwd(), hooks = {}
           return 2;
         }
       }
-      // PR_AUTHOR comes from GitHub, so nobody else can claim the name. Dependabot's body quotes its upstream's release
-      // notes, which aren't your words, and its own titles state versions and counts; any other title of its is linted.
-      const dependabot = process.env.PR_AUTHOR === "dependabot[bot]";
+      // CI sets PR_AUTHOR from the event. Dependabot's body quotes its upstream's release notes, which aren't your words,
+      // and its usual titles state versions and counts; any other title, and text passed as an option, is linted.
+      const dependabot = process.env.PR_AUTHOR === "dependabot[bot]" && !flag("--title") && !flag("--body-file");
       if (dependabot) body = "";
       if (!dependabot || !DEPENDABOT_TITLE.test(title)) failures.push(...readMarkdown(title.replace(/^#+\s*/, ""), { file: "pull request title", verbs }).findings);
       // The Copilot app's self-reported scores sit between these markers; they are not the pull request's claims.

@@ -768,9 +768,11 @@ test("the lint command lints only the title of a Dependabot pull request, whose 
   // The title is still ours to check, and nobody else's body is skipped.
   assert.equal(run("dependabot[bot]", "Build(deps): bump ourostack/flow-review from 0.3.0 to 0.5.3", quoted).status, 0);
   assert.equal(run("dependabot[bot]", "Bump actions/checkout from 5.1.0 to 7.0.1", quoted).status, 0);
-  for (const grouped of ["Bump parse5 from 7.3.0 to 8.1.1 in /deploy/eval/u/tools in the security group across 1 directory", "Bump the security group across 2 directories with 3 updates", "Bump the minor-and-patch group with 9 updates", "Bump the security group in /api with 2 updates"]) assert.equal(run("dependabot[bot]", grouped, quoted).status, 0, grouped);
+  for (const grouped of ["Bump parse5 from 7.3.0 to 8.1.1 in /deploy/eval/u/tools in the security group across 1 directory", "Bump the security group across 2 directories with 3 updates", "Bump the minor-and-patch group with 9 updates", "Bump the security group in /api with 2 updates", "Bump vitest and @vitest/coverage-v8", "chore(deps): bump @babel/core, storybook and vite8 in /site"]) assert.equal(run("dependabot[bot]", grouped, quoted).status, 0, grouped);
   assert.equal(run("dependabot[bot]", "Bump actions/checkout from 5.1.0 to 7.0.1 and make every test pass", quoted).status, 1);
   assert.equal(run("dependabot[bot]", "Bump the security group with 3 updates and make every test pass", quoted).status, 1);
+  const passed = spawnSync(process.execPath, [script, "lint", "--pr", "--title", bump], { encoding: "utf8", cwd: repo, env: { ...process.env, PR_AUTHOR: "dependabot[bot]", PR_BODY: "" } });
+  assert.equal(passed.status, 1, "a title passed as an option is linted, whoever PR_AUTHOR names");
   const title = run("dependabot[bot]", "Every test passes now.", quoted);
   assert.equal(title.status, 1);
   assert.match(title.stderr, /pull request title:1: "Every test passes now\." makes a universal claim/);
