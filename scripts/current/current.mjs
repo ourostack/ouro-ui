@@ -69,7 +69,7 @@ export function title(behind, releases) {
   return `Update to ${names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0]}`;
 }
 
-export function body(behind, releases, notes, sections = []) {
+export function body(behind, releases, notes, sections = [], manualPackages = false) {
   const rows = behind.map((pin) => `| \`${pin.file}\` | ${NAMES[pin.follows]} | ${/^commit [0-9a-f]+$/i.test(pin.current) ? pinAt(pin) : `\`${pin.current}\``} | [\`${releases[pin.follows].tag}\`](${releases[pin.follows].url}) |`);
   return [
     // Versions and file names stay in code spans: a repository that runs Ouro UI's claims check on pull requests
@@ -82,7 +82,7 @@ export function body(behind, releases, notes, sections = []) {
     "",
     ...(notes.length ? [...new Set(notes)].map((note) => `- ${note}`).concat("") : []),
     ...sections.flatMap((section) => [section, ""]),
-    "Your checks decide: this pull request merges itself when they pass. A newer release updates this same pull request. The release notes say what changed: https://github.com/ourostack/ouro-ui/blob/main/UPGRADING.md",
+    (manualPackages ? "Auto-merge is off until the package update is resolved." : "Your checks decide: this pull request merges itself when they pass.") + " A newer release updates this same pull request. The release notes say what changed: https://github.com/ourostack/ouro-ui/blob/main/UPGRADING.md",
     "",
     "<!-- ouro-current -->",
   ].join("\n");
@@ -528,12 +528,14 @@ export async function keepRepo(gh, repo, releases, sources, { dryRun = false, no
   // The Ouro check rules the release adds to a check the app vendors, which the body lists under their own heading, after the notes.
   const checkRules = [];
   const heldPins = new Set();
+  let manualPackages = false;
   for (const pin of behind) {
     const text = typeof files[pin.file] === "string" ? files[pin.file] : texts[pin.file];
     const update = await UPDATERS[pin.kind](pin, text, releases[pin.follows], ctx);
     // An updater that holds its pin back whole (an Ouro HX release the app's build cannot draw yet: #3488) moves nothing,
     // and its note says why.
     if (update.held) heldPins.add(pin);
+    if (update.manualPackages) manualPackages = true;
     Object.assign(files, update.files);
     notes.push(...update.notes);
     checkRules.push(...(update.checkRules ?? []));
@@ -568,7 +570,8 @@ export async function keepRepo(gh, repo, releases, sources, { dryRun = false, no
   };
   const published = async (name, version) => (await (fetchImpl ?? globalThis.fetch)(`https://registry.npmjs.org/${name.replace("/", "%2F")}/${version}`)).ok;
   const newest = [...new Set(behind.map((pin) => pin.follows))].sort().map((follows) => `${NAMES[follows]} ${releases[follows].tag}`);
-  const asked = await applyRules(rules, { read, latestRelease, published, releases: newest.join(" and "), newest: releases[behind[0].follows].tag });
+  const readUpdated = async (path) => path in files ? files[path]?.toString("utf8") ?? null : read(path);
+  const asked = await applyRules(rules, { read: readUpdated, latestRelease, published, releases: newest.join(" and "), newest: releases[behind[0].follows].tag });
   Object.assign(files, asked.files);
   notes.push(...asked.notes);
   // Two pins that vendor the same generator say the same thing once.
@@ -649,7 +652,8 @@ export async function keepRepo(gh, repo, releases, sources, { dryRun = false, no
   // Auto-merge left on from the last push lets a merge queue take the pull request in the same second as this push,
   // and GitHub then started no \`pull_request\` checks for it (ourostack/m365crawl#366, 07:45Z). It is turned off
   // before the push and on again after it, as for a new pull request.
-  const disarmed = commit.changed && existing && existingPr?.auto_merge ? await disarm(gh, existingPr) : false;
+  const disarmed = (commit.changed || manualPackages) && existing && existingPr?.auto_merge ? await disarm(gh, existingPr) : false;
+  if (manualPackages && existingPr?.auto_merge && !disarmed) throw new Error(`#${existingPr.number} needs a package update and GitHub would not turn off auto-merge`);
   if (commit.changed) {
     try {
       if (existing) await gh.patch(`repos/${repo}/git/refs/heads/${BRANCH}`, { sha: commit.sha, force: true });
@@ -663,7 +667,7 @@ export async function keepRepo(gh, repo, releases, sources, { dryRun = false, no
       // GitHub keeps the branch of a pull request in a merge queue as it is: the queued update merges, or leaves the
       // queue, and the next run brings it up to date (ourostack/ouro-ui#1809).
       if (!(existing && existingPr && error.status === 422 && /merge queue/i.test(error.message))) throw error;
-      if (disarmed && !review) await autoMerge(gh, existingPr, moves);
+      if (disarmed && !review && !manualPackages) await autoMerge(gh, existingPr, moves);
       return { ...result, state: "pr", pr: { number: existingPr.number, url: existingPr.html_url, title: existingPr.title, autoMerge: Boolean(existingPr.auto_merge), note: "in the merge queue, so left as it is until it merges or leaves the queue", pushed: false } };
     }
   }
@@ -687,7 +691,7 @@ export async function keepRepo(gh, repo, releases, sources, { dryRun = false, no
       }
     }
   }
-  const text = body(behind, releases, notes, [checkRulesSection(checkRules, seed, checkConfigs(files)[0])].filter(Boolean));
+  const text = body(behind, releases, notes, [checkRulesSection(checkRules, seed, checkConfigs(files)[0])].filter(Boolean), manualPackages);
   let pr = existingPr;
   if (pr) {
     if (pr.title !== name || pr.body !== text) pr = await gh.patch(`repos/${repo}/pulls/${pr.number}`, { title: name, body: text });
@@ -722,6 +726,7 @@ export async function keepRepo(gh, repo, releases, sources, { dryRun = false, no
     }
     return { ...result, state: "pr", pr: { number: pr.number, url: pr.html_url, title: name, autoMerge: false, note, pushed: commit.changed, review: team, ...(fullRun ? { fullRun } : {}) } };
   }
+  if (manualPackages) return { ...result, state: "pr", pr: { number: pr.number, url: pr.html_url, title: name, autoMerge: false, note: "package update needed", pushed: commit.changed } };
   const merge = await autoMerge(gh, pr, moves);
   return { ...result, state: "pr", pr: { number: pr.number, url: pr.html_url, title: name, autoMerge: merge.on, note: merge.note, pushed: commit.changed, ...(fullRun ? { fullRun } : {}) } };
 }
