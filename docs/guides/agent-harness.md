@@ -41,3 +41,21 @@ In Ouroboros, [the cap](https://github.com/ourostack/ouroboros/blob/9969ef6168c6
 An agent that talks to several people should not offer one of them the tools it keeps for another. Work out per turn who the sender is to the agent (their trust, whether they are admitted, what they may ask for) and advertise only the tools that relationship allows. Then check again when a tool runs, because the relationship can change during a turn, and refuse with a code when it no longer allows the call.
 
 In Ouroboros, a turn carries a [relationship capability envelope](https://github.com/ourostack/ouroboros/blob/9969ef6168c6d36eee8473ee91a5dce76e42a568/src/repertoire/tools-base.ts#L218-L226 "verify:urlOk(https://github.com/ourostack/ouroboros/blob/9969ef6168c6d36eee8473ee91a5dce76e42a568/src/repertoire/tools-base.ts#L218-L226)") whose advertised tool names narrow the list, and [every call is authorized again](https://github.com/ourostack/ouroboros/blob/9969ef6168c6d36eee8473ee91a5dce76e42a568/src/repertoire/tools.ts#L432-L441 "verify:urlOk(https://github.com/ourostack/ouroboros/blob/9969ef6168c6d36eee8473ee91a5dce76e42a568/src/repertoire/tools.ts#L432-L441)") before its handler runs.
+
+## 7. An answer goes where the question was written
+
+People use threads to keep parallel conversations apart: a reply inside one is part of that topic, and the main chat is for the rest. An agent that answers a thread in the main chat, or folds several threads into one message, makes the person untangle it. Let the agent choose, and give it what the choice takes:
+
+- **Show where a message was written.** Head it with its own id and the message it answers. When messages share a turn, or join one already running, an agent that sees only the newest id has no way to answer the others in place.[^places]
+- **Say where plain text lands.** If the model's final text goes to the main chat, say so in the standing instructions, with the call that answers in a thread. Don't describe that call as a rare exception: the model believes it.[^places]
+- **Keep a threaded answer whole.** When a long answer is split or carries files, send the rest to the thread too.
+
+Don't thread by default to get this: an ordinary message gets an ordinary answer, and the agent can tell when a topic has moved on.
+
+Test it by running the agent, because a lint of the wording can't tell what a model will do with it. Give it made-up chats and pass where its messages landed to [`misplacedReplies`](../ax/ax-flows.md), as in [the evaluation](ax-eval.md). Cover a reply in a thread, an ordinary message, two threads in one turn, a second thread that arrives mid-turn, a thread and the main chat together, a topic that has moved on, and a group.
+
+In Ouroboros, threaded messages were answered in place in 0 of 50 runs before these changes and 100 of 100 after.[^threaded] Ordinary, group and closing messages stayed right in 70 of 70.[^ordinary]
+
+[^places]: evidence:docs/guides/evidence/2026-12-24-answer-where-asked.txt verify:fileLine(docs/guides/evidence/2026-12-24-answer-where-asked.txt, /no longer calls them a rare exception, the instructions say that final text goes to the main chat, and each message that shares a turn shows its own id/)
+[^threaded]: evidence:docs/guides/evidence/2026-12-24-answer-where-asked.txt verify:fileLine(docs/guides/evidence/2026-12-24-answer-where-asked.txt, /Threaded messages, 10 cases \| 0\/50 \| 100\/100/)
+[^ordinary]: evidence:docs/guides/evidence/2026-12-24-answer-where-asked.txt verify:fileLine(docs/guides/evidence/2026-12-24-answer-where-asked.txt, /closing messages, 7 cases \| 35\/35 \| 70\/70/)

@@ -244,6 +244,21 @@ type Match = string | number | boolean | null | { re: string } | { oneOf: readon
 function matches(value: unknown, m: Match): boolean
 ```
 
+### `misplacedReplies`
+
+The messages an agent did not answer where they were written, read from where its own messages landed: `want` is the thread (or `main`, the chat itself) and `got` is every place that topic was answered, empty when nowhere. An answer lands in a thread when it answers any message of that thread, and one message about two threads is misplaced for one of them. Run it over real runs of made-up chats: no lint of a tool's description can tell what an agent will do with it.
+
+```ts
+function misplacedReplies(asked: readonly ChatAsk[], sent: readonly ChatSend[]): { id: string; want: string; got: string[]; }[]
+```
+
+Example:
+
+```ts
+misplacedReplies([{ id: "m2", thread: "m1", topic: /tacos/i }], [{ text: "Tacos at 7" }]);
+// [{ id: "m2", want: "m1", got: ["main"] }]
+```
+
 ### `Mock`
 
 A started mock: where its API and control port are, what the CLI's calls need in their environment, and how to stop it.
