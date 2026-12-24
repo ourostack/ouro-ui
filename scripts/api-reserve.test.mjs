@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { checkReserve, RELEASE_RESERVE } from "./api-reserve.mjs";
 
 const unreadable = { ok: true, remaining: null, limit: null, reset: null, unreadable: true };
-const down = { ok: false, status: 502, headers: new Headers(), json: async () => ({ message: "Bad Gateway" }) };
+const down = { ok: false, status: 502, headers: new Map(), json: async () => ({ message: "Bad Gateway" }) };
 
 /** checkReserve against a GitHub whose `/rate_limit` says `shown` and whose runs request's headers say `spent`; null is a 502. */
 const check = (shown, spent, options) =>
@@ -13,7 +13,7 @@ const check = (shown, spent, options) =>
     fetch: async (url) => {
       if (url === "https://api.github.com/rate_limit") return shown === null ? down : { ok: true, json: async () => ({ resources: { core: { remaining: shown, limit: 1000, reset: 111 } } }) };
       assert.equal(url, "https://api.github.com/repos/o/r/actions/runs?per_page=1");
-      return spent === null ? down : { ok: spent > 0, headers: new Headers({ "x-ratelimit-remaining": spent, "x-ratelimit-limit": 1000, "x-ratelimit-reset": 222 }) };
+      return spent === null ? down : { ok: spent > 0, headers: new Map([["x-ratelimit-remaining", String(spent)], ["x-ratelimit-limit", "1000"], ["x-ratelimit-reset", "222"]]) };
     },
     ...options,
   });
