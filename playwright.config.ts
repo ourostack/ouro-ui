@@ -25,7 +25,8 @@ const webServer = [
           // whose own requests failed ("WebKit encountered an internal error") or whose HTML arrived
           // still compressed (probe run 41191679257: 9 such runs of the 320 px reflow loop in 80 under
           // Vite preview, 1 in 160 served this way).
-          command: "pnpm site:build && node site/scripts/serve-pages.mjs 4179",
+          // Playwright shows stderr. Keep the build's stdout quiet, then surface its success and the server's listen callback.
+          command: "pnpm site:build && echo site:build complete 1>&2 && node site/scripts/serve-pages.mjs 4179 1>&2",
           url: SITE,
           ignoreHTTPSErrors: true,
           reuseExistingServer: false,
