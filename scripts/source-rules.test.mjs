@@ -152,7 +152,7 @@ test("leadingComment finds a header and a first export's JSDoc, and nothing afte
 });
 
 test("no registry file has a comment before its first statement, which the shadcn CLI drops on install", () => {
-  const files = tracked("registry/**/*.ts", "registry/**/*.tsx");
+  const files = tracked("registry/**/*.ts", "registry/**/*.tsx", "registry/ouro/lib/**/*.mjs");
   assert.ok(files.length > 40);
   const problems = files
     .map(read)
