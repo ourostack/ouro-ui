@@ -1,11 +1,1 @@
-[
-  {
-    "project": "voiceover",
-    "file": "registry/ouro/e2e/screen-reader/menu-bar.sr.spec.ts",
-    "title": "MenuBar opens File from the keyboard on its first item, reads the next item, and returns to File on Escape",
-    "issue": "https://github.com/ourostack/ouro-ui/issues/3895",
-    "owner": "arimendelow",
-    "quarantinedAt": "2026-12-24T13:19:50Z",
-    "cause": "Tab focused File, but the VoiceOver test captured no announcement. Whether speech or capture failed is unresolved."
-  }
-]
+[]
