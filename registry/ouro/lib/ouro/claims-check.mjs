@@ -1,3 +1,12 @@
+import { Buffer } from "node:buffer";
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { join, relative } from "node:path";
+import { pathToFileURL } from "node:url";
+import ts from "typescript";
+import { parseClaimCheck, parseClaimSource } from "./claims.ts";
+
 // The claims checker (lib-claims): every factual sentence on every surface carries its
 // primary source and a machine check. Run it from your app's root with Node 22.18 or later:
 //
@@ -22,14 +31,6 @@
 // reads the URL cache, which `--network` refreshes; a link only a pull request or a draft cites
 // is fetched each time instead. claims.config.json at the root sets the
 // surfaces, the exemptions and the required jobs and checks (docs: claim, in Ouro UI's docs).
-import { Buffer } from "node:buffer";
-import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
-import { existsSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
-import { join, relative } from "node:path";
-import { pathToFileURL } from "node:url";
-import ts from "typescript";
-import { parseClaimCheck, parseClaimSource } from "./claims.ts";
 
 // ---------------------------------------------------------------------------------------
 // Configuration
