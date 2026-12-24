@@ -390,24 +390,28 @@ async function disarm(gh, pr) {
 }
 
 /**
- * Turns on auto-merge for Dependabot's open pull requests labelled `merge-when-green`, the label a repository's dependabot.yml
- * gives them, and returns a line for each. One a merge queue has rejected twice since its last push is left alone, or it would
- * go round for ever. ourostack's own repositories have a job for this already (ourostack/.github tools/rearm-merges).
+ * Turns on auto-merge for Dependabot's open pull requests labelled `merge-when-green`, and returns a line for each. It leaves
+ * alone one a person took out of auto-merge or the queue, one the queue has rejected twice since its last commit, which would
+ * otherwise go round for ever, and every one in a repository that names a review team. ourostack's own repositories have a job
+ * for this already (ourostack/.github tools/rearm-merges).
  */
 export async function armDependabot(gh, repo) {
   const [owner, name] = repo.split("/");
   if (owner === "ourostack") return [];
   const { repository } = await gh.graphql(
-    `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { pullRequests(states: OPEN, labels: ["merge-when-green"], first: 50) { nodes {
+    `query($owner: String!, $name: String!, $rules: String!) { repository(owner: $owner, name: $name) { rules: object(expression: $rules) { ... on Blob { text } } pullRequests(states: OPEN, labels: ["merge-when-green"], first: 50) { nodes {
       node_id: id number title isDraft isInMergeQueue author { login } autoMergeRequest { enabledAt } commits(last: 1) { nodes { commit { committedDate } } }
-      timelineItems(last: 2, itemTypes: [REMOVED_FROM_MERGE_QUEUE_EVENT]) { nodes { ... on RemovedFromMergeQueueEvent { createdAt } } } } } } }`,
-    { owner, name },
+      timelineItems(last: 20, itemTypes: [REMOVED_FROM_MERGE_QUEUE_EVENT, AUTO_MERGE_DISABLED_EVENT]) { nodes { ... on RemovedFromMergeQueueEvent { createdAt reason } ... on AutoMergeDisabledEvent { reasonCode } } } } } } }`,
+    { owner, name, rules: `HEAD:${RULES_PATH}` },
   );
+  if (reviewTeam(JSON.parse(repository.rules?.text ?? "null"), owner)) return [];
   const lines = [];
   for (const pr of repository.pullRequests.nodes) {
-    const rejections = pr.timelineItems.nodes.filter(({ createdAt }) => createdAt > pr.commits.nodes[0].commit.committedDate).length;
-    if (pr.author?.login !== "dependabot" || pr.isDraft || pr.isInMergeQueue || pr.autoMergeRequest || rejections > 1) continue;
-    const merge = await autoMerge(gh, pr, "");
+    if (pr.author?.login !== "dependabot" || pr.isDraft || pr.isInMergeQueue || pr.autoMergeRequest) continue;
+    const events = pr.timelineItems.nodes;
+    const stopped = events.some((event) => event.reason === "manual" || event.reasonCode === "manually_disabled");
+    const rejections = events.filter(({ createdAt }) => createdAt > pr.commits.nodes[0].commit.committedDate).length;
+    const merge = stopped ? { note: "someone turned it off" } : rejections > 1 ? { note: "the merge queue rejected it twice" } : await autoMerge(gh, pr, "");
     lines.push(`#${pr.number} from Dependabot: auto-merge ${merge.on ? "on" : `off: ${merge.note}`}`);
   }
   return lines;
@@ -751,10 +755,15 @@ export async function keepCurrent({ appId, privateKey, makeGitHub = createGitHub
         const kept = await keepRepo(gh, item.full_name, releases, sources, { now });
         if (!item.private) log(`${item.full_name}: ${kept.state}${kept.reason ? `: ${kept.reason}` : ""}${kept.pr ? ` ${kept.pr.url}` : ""}`);
         repos.push(kept);
-        for (const line of await armDependabot(gh, item.full_name)) if (!item.private) log(`${item.full_name}: ${line}`);
       } catch (error) {
         log(`${item.private ? "a private repository" : item.full_name}: failed: ${item.private ? privateReason(error, item.full_name) : error.message}`);
         repos.push({ repo: item.full_name, private: Boolean(item.private), state: "failed", error: error.message, reason: item.private ? privateReason(error, item.full_name) : null, pins: [] });
+      }
+      // On its own, so that a failure here is never reported as a failed update, nor the other way round.
+      try {
+        for (const line of await armDependabot(gh, item.full_name)) log(`${item.private ? "a private repository" : item.full_name}: ${line}`);
+      } catch (error) {
+        log(`::warning::${item.private ? "a private repository" : item.full_name}: could not turn on auto-merge for Dependabot: ${item.private ? privateReason(error, item.full_name) : error.message}`);
       }
     }
   }
