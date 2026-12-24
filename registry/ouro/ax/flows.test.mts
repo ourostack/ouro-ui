@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { at, checkCall, defineFlow, defineSuite, frictionCounts, inProcess, listedCommands, main, matches, nextWaitFinding, report, runFlows, runSuite, spawned, unlisted, type Finding, type Flow, type FlowSuite, type Mock, type Ran } from "./flows.ts";
+import { at, checkCall, defineFlow, defineSuite, frictionCounts, inProcess, listedCommands, main, matches, misplacedReplies, nextWaitFinding, report, runFlows, runSuite, spawned, unlisted, type Finding, type Flow, type FlowSuite, type Mock, type Ran } from "./flows.ts";
 import suite, { flows } from "./fixtures/flows-suite.mts";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -126,6 +126,20 @@ test("friction: each signal counts its shape, and the legitimate flows around it
   assert.deepEqual(count("ls -la", "", "notes", "notes --help", "notes note abc123 x"), none);
   assert.deepEqual(frictionCounts([{ line: 'notes post abc123 hi --why x', exit: 0 }, { line: "notes read abc123", exit: 0 }, { line: "notes read abc123", exit: 0 }], null, "notes"), none);
   assert.deepEqual(frictionCounts([{ line: "post abc123 hi", exit: 0 }, { line: "read abc123", exit: 0 }, { line: "read abc123", exit: 0 }], { commands: [{ name: "post", effect: "others" }, { name: "read", effect: "private" }] }, "notes"), { ...none, pollAfterWrite: 1 });
+});
+
+test("chat: an answer belongs where its question was written, and an ordinary message gets an ordinary answer", () => {
+  const kitten = { id: "m3", thread: "m1", topic: /pebble/i };
+  const trip = { id: "m4", thread: "m2", topic: /layers/i };
+  const dinner = { id: "m5", topic: /curry/i };
+  const all = [kitten, trip, dinner];
+  // Each in its own place, by the message itself or the one that started its thread.
+  assert.deepEqual(misplacedReplies(all, [{ text: "Pebble is fine", inReplyTo: "m3" }, { text: "Pack layers", inReplyTo: "m2" }, { text: "Try a curry" }]), []);
+  assert.deepEqual(misplacedReplies([kitten], [{ text: "Pebble is fine" }]), [{ id: "m3", want: "m1", got: ["main"] }]);
+  assert.deepEqual(misplacedReplies([kitten, trip], [{ text: "Pebble is fine. Pack layers", inReplyTo: "m3" }]), [{ id: "m4", want: "m2", got: ["m1"] }]);
+  assert.deepEqual(misplacedReplies([dinner], [{ text: "Try a curry", inReplyTo: "m5" }]), [{ id: "m5", want: "main", got: ["m5"] }]);
+  assert.deepEqual(misplacedReplies([kitten], [{ text: "Pebble!", inReplyTo: "m3" }, { text: "Pebble!" }]), [{ id: "m3", want: "m1", got: ["m1", "main"] }]);
+  assert.deepEqual(misplacedReplies([kitten], []), [{ id: "m3", want: "m1", got: [] }]);
 });
 
 test("nothing runs until the suite's guard passes", async () => {
