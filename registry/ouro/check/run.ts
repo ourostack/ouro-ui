@@ -1,4 +1,4 @@
-export { blank, BUDGETS, cdpPaintCapture, inSweepOrder, goTo, caption, check, diagnoseFreeze, dprAt, EXIT, group, handoff, HINTS, imagesReport, LABELS, main, merge, needsAPerson, parseArgs, PAUSE_PAINT_ANIMATIONS, placeOf, readSchedulerTrace, RESUME_PAINT_ANIMATIONS, RULES, runScript, settle, SIZES, summary, transportIssues };
+export { blank, BUDGETS, cdpPaintCapture, inSweepOrder, goTo, caption, check, diagnoseFreeze, dprAt, EXIT, group, handoff, HINTS, imagesReport, LABELS, main, merge, renamedIds, needsAPerson, parseArgs, PAUSE_PAINT_ANIMATIONS, placeOf, readSchedulerTrace, RESUME_PAINT_ANIMATIONS, RULES, runScript, settle, SIZES, summary, transportIssues };
 export type { Budgets, CheckOptions, CheckResult, Finding, FreezeCdp, Gate, ImageEntry, MergeOptions, PaintCdp, Report };
 
 import { spawn } from "node:child_process";
@@ -1027,12 +1027,58 @@ const isKnownSize = (entries: string[], finding: Known) => {
   if (!here.length || size === undefined) return recorded.length > 0;
   return here.some((entry) => (OFFSETS[finding.rule]![1] === "more" ? size <= entry.size + 1 : size >= entry.size - 1));
 };
+// A finding's words however a build tool writes the same rule: with or without spaces after commas, and with Tailwind's
+// group and peer variants in either order (`.x:is(:where(.group):hover *)` is `:is(:where(.group):hover .x)`).
+const ruleKeys = new Map<string, string>();
+const ruleKey = (detail: string) => {
+  const known = ruleKeys.get(detail);
+  if (known !== undefined) return known;
+  const words = wordsKey(detail).replace(/,\s+/g, ",");
+  const key = words.includes(":is(:where(") ? words.replace(/([^\s,]+):is\((:where\([^()]*\)\S*)( ~)? \*\)/g, ":is($2$3 $1)") : words;
+  ruleKeys.set(detail, key);
+  return key;
+};
+// The id Astro gives a component's rules, which a new version of it can change for every component (ouro-ui#7061).
+const SCOPE_ID = /data-astro-cid-\w+/g;
+// What each component's findings say without its id, by that id.
+const componentsOf = (known: [rule: string, words: string][]) => {
+  const components = new Map<string, Set<string>>();
+  for (const [rule, words] of known)
+    for (const id of new Set(words.match(SCOPE_ID))) components.set(id, (components.get(id) ?? new Set()).add(`${rule} ${ruleKey(words).replace(SCOPE_ID, "")}`));
+  return components;
+};
+// The ids a new build gave the components in ouro-check.json's known findings, by the id each replaces: a found
+// component takes the place of a recorded one that is gone and had exactly its findings. Components that say the same
+// are interchangeable, so they pair together, unless more are found than were recorded. `unmatched` are the rest.
+const renamedIds = (known: NonNullable<Gate["known"]>, findings: Pick<Finding, "rule" | "detail">[]) => {
+  const recorded = componentsOf(Object.entries(known).flatMap(([rule, entries]) => entries.map((words): [string, string] => [rule, words])));
+  const found = componentsOf(findings.map(({ rule, detail }) => [rule, detail]));
+  const bySays = (from: typeof found, others: typeof found) => {
+    const ids = new Map<string, string[]>();
+    for (const [id, words] of from) {
+      const says = [...words].sort().join("\n");
+      if (!others.has(id)) ids.set(says, [...(ids.get(says) ?? []), id]);
+    }
+    return ids;
+  };
+  const gone = bySays(recorded, found);
+  const renamed = new Map<string, string>();
+  const unmatched: string[] = [];
+  for (const [says, ids] of bySays(found, recorded)) {
+    const olds = gone.get(says) ?? [];
+    if (ids.length > olds.length) unmatched.push(...ids);
+    else ids.forEach((id, i) => renamed.set(olds[i]!, id));
+  }
+  return { renamed, unmatched };
+};
+
 // Whether ouro-check.json knows a finding. An entry's words are read as wordsKey reads them, so one recorded with the
 // measures in it, as keys were written before, still matches the finding at any width.
 export const isKnown = (config: Pick<Gate, "known">, finding: Known) => {
   const entries = config.known?.[finding.rule] ?? [];
   const key = knownKey({ ...finding, width: undefined });
-  return entries.some((entry) => entry === key || wordsKey(entry) === wordsKey(finding.detail)) || isKnownSize(entries, finding);
+  const words = ruleKey(finding.detail);
+  return entries.some((entry) => entry === key || ruleKey(entry) === words) || isKnownSize(entries, finding);
 };
 const isGated = (config: Gate, page: string, rule: string, detail = "", element = "", width?: number) =>
   UNWAIVABLE.includes(rule) ||
@@ -2401,6 +2447,7 @@ const REPORT_FLAGS: Readonly<Record<string, FlagSpec>> = Object.freeze({
   out: { type: "string", placeholder: "<folder>", description: "Where the report goes (default ouro-check)." },
   config: { type: "string", placeholder: "<file>", description: "The waivers and budgets (default ouro-check.json, when it exists)." },
   handoff: { type: "boolean", description: "Also write handoff.md: what the check measured, what it leaves to a person, and the usability sessions the config lists for a person to run." },
+  "rename-known": { type: "boolean", description: "When a new build changed every component's id (Astro's data-astro-cid-…), write the new ids into the config's known findings, for you to review and commit. This run's result stays as it was. Takes the whole site: every page, or merged shards." },
   "images-report": {
     type: "string",
     placeholder: "<file>",
@@ -2688,6 +2735,8 @@ async function runCheck(context: Env, cli: Cli, cmd: CommandDef, input: Input, j
   const log = json ? context.error : context.log;
   const args = argsOf(cli, cmd, input, context);
   const merging = args.merge;
+  const partial = () => refusal("bad-value", `${cmd.name} --rename-known`, "reads the whole site, not some pages or shards", "leave out --pages and --shard, or pass it to ouro-check merge with every shard's folder");
+  if (input["rename-known"] === true && (args.pages !== undefined || args.shard[1] > 1)) throw partial();
   const from = context.from ?? [cwd, dirname(fileURLToPath(import.meta.url))];
   for (const target of args.targets) if (!merging && !URL_TARGET.test(target) && !(await isFolder(resolve(cwd, target)))) throw targetRefusal(cli, target);
   const playwright = env.PLAYWRIGHT_MODULE ?? ["playwright", "playwright-core"].map((name) => load(name, from)).find(Boolean);
@@ -2715,7 +2764,9 @@ async function runCheck(context: Env, cli: Cli, cmd: CommandDef, input: Input, j
     let result: CheckResult;
     if (merging) {
       const dirs = args.targets.map((dir) => resolve(cwd, dir));
-      for (const dir of dirs) await readJson<Report>(join(dir, "report.json"));
+      const shards = new Set<string>();
+      for (const dir of dirs) shards.add((await readJson<Report>(join(dir, "report.json"))).shard ?? "1/1");
+      if (input["rename-known"] === true && [...shards].some((shard) => Number(shard.split("/")[1]) > shards.size)) throw partial();
       result = await merge({ dirs, out, ...(hasConfig ? { config } : {}), chromium, ...executable });
     } else {
       let axe: string | false = false;
@@ -2766,6 +2817,12 @@ async function runCheck(context: Env, cli: Cli, cmd: CommandDef, input: Input, j
       await writeFile(file, `${JSON.stringify({ images }, null, 2)}\n`);
       lines.push(`Images report: ${images.length} picture(s) too small for where they are drawn, in ${relative(cwd, file)}`);
     }
+    const { renamed, unmatched } = renamedIds(config.known ?? {}, result.findings);
+    if (input["rename-known"] === true) {
+      if (renamed.size) await writeFile(configFile, (await readFile(configFile, "utf8")).replace(SCOPE_ID, (id) => renamed.get(id) ?? id));
+      lines.push(`Renamed ${renamed.size} component id(s) in ${relative(cwd, configFile)}'s known findings${renamed.size ? ". Review the change, then run the check again" : ""}.`, ...[...renamed].map(([old, id]) => `· ${old} → ${id}`));
+      if (unmatched.length) lines.push(`No recorded component has the same findings as these, so read theirs yourself: ${unmatched.join(", ")}`);
+    } else if (renamed.size) lines.push(`${renamed.size} component(s) have the known findings of one that is gone, under another id. If a new build renamed them, run the check on the whole site, or merge its shards, with --rename-known.`);
     const failing = group(result.gated);
     lines.push(`\n${group(result.findings).length} finding(s), ${failing.length} gated, ${result.fixed.length} fixed since --before. Report: ${relative(cwd, join(out, "report.json"))}`);
     // A waiver or a known entry quiets a repository finding's failure, never the debt: each one is said on every run.
