@@ -3,7 +3,8 @@
 // out and the exact version it names is not yet: a cutoff inside that window picks the parent and cannot find the child
 // ("No matching version found for <name>@<version> with a date before <cutoff>"), because npm filters each package by date and
 // never backtracks. So on that error, and only on it, the cutoff steps back an hour, past the window, and the command runs
-// again: a resolution error writes nothing first. At most 6 steps, each logged with the package that forced it; any other
+// again: a resolution error writes nothing first. With npm_config_prefer_offline npm trusts a cached version list of any age, so a
+// version newer than the cache looks unpublished too: the command first runs again at the same cutoff, asking the registry. At most 6 steps, each logged with the package that forced it; any other
 // failure is the command's own. The stepped cutoff is kept in OURO_NPM_BEFORE_FILE when set, so the run's later commands start
 // from it and resolve against one cutoff.
 //
@@ -42,13 +43,19 @@ export function startingCutoff(env, file) {
 }
 
 /**
- * Runs `run(before)` (a promise of `{ status, output }`), stepping the cutoff back an hour while it fails only because a package
- * was published after it, at most MAX_STEPS times; `log` names each step. Returns the last status and the cutoff it ran at.
+ * Runs `run(before, online)` (a promise of `{ status, output }`), stepping the cutoff back an hour while it fails only because a package
+ * was published after it, at most MAX_STEPS times; with `cached`, it first asks the registry at the same cutoff. `log` names each step. Returns the last status and the cutoff it ran at.
  */
-export async function withCutoff(before, run, log = console.error) {
+export async function withCutoff(before, run, log = console.error, cached = false) {
   let cutoff = before;
+  let online = false;
   for (let step = 0; ; step++) {
-    const { status, output } = await run(cutoff);
+    let { status, output } = await run(cutoff, online);
+    if (cached && !online && status !== 0 && cutoff && tooNew(output)) {
+      online = true;
+      log(`::notice title=npm cutoff::${tooNew(output)} is not in the cached version lists: npm asks the registry.`);
+      ({ status, output } = await run(cutoff, online));
+    }
     const missing = status === 0 || !cutoff ? undefined : tooNew(output);
     if (!missing) return { status, before: cutoff };
     if (step === MAX_STEPS) {
@@ -76,10 +83,10 @@ function realBinary(name, shims) {
   throw new Error(`no ${name} on the PATH after ${shims}`);
 }
 
-/** Runs the real binary with `before` as npm's cutoff, passing its output through and keeping the last of it. */
-function runOnce(binary, args, before) {
+/** Runs the real binary with `before` as npm's cutoff, checking cached version lists with the registry when `online`, passing its output through and keeping the last of it. */
+function runOnce(binary, args, before, online) {
   return new Promise((done) => {
-    const env = { ...process.env, ...(before ? { npm_config_before: before } : {}) };
+    const env = { ...process.env, ...(before ? { npm_config_before: before } : {}), ...(online ? { npm_config_prefer_offline: "false", npm_config_prefer_online: "true" } : {}) };
     const child = spawn(binary, args, { stdio: ["inherit", "pipe", "pipe"], env });
     let output = "";
     const keep = (chunk) => (output = (output + chunk).slice(-65_536));
@@ -94,7 +101,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const shims = join(dirname(fileURLToPath(import.meta.url)), "npm-cutoff");
   const file = process.env.OURO_NPM_BEFORE_FILE;
   const binary = realBinary(name, shims);
-  const { status, before } = await withCutoff(startingCutoff(process.env, file), (cutoff) => runOnce(binary, args, cutoff));
+  const { status, before } = await withCutoff(startingCutoff(process.env, file), (cutoff, online) => runOnce(binary, args, cutoff, online), console.error, process.env.npm_config_prefer_offline === "true");
   if (file && before && before !== process.env.npm_config_before) writeFileSync(file, `${before}\n`);
   process.exit(status);
 }

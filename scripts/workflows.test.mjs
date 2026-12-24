@@ -3351,7 +3351,7 @@ test("install-test.sh splits and narrows only the shipped tests, from OURO_SHARD
   const { files: mine, specs: mySpecs } = installShare(shipped.slice(0, 4), specs.slice(0, 3), { index: 2, count: 2 });
   assert.ok(mine.length > 0 && mySpecs.length > 0);
   const escaped = (paths) => paths.join(" ").replace(/[.]/g, "\\.");
-  assert.match(shard.stdout, new RegExp(`^npx vitest run --maxWorkers=1 ${escaped(mine)}$`, "m"));
+  assert.match(shard.stdout, new RegExp(`^npx vitest run --maxWorkers=3 ${escaped(mine)}$`, "m"));
   assert.match(shard.stdout, new RegExp(`^npx playwright test --fully-parallel --reporter=list ${escaped(mySpecs)}$`, "m"));
   const empty = run({ OURO_SHARD: "2/2" });
   assert.equal(empty.status, 1);
@@ -3406,7 +3406,7 @@ test("install-test.sh splits and narrows only the shipped tests, from OURO_SHARD
   // In CI a shard's run adds the stall reporter, so a hang in the installed app fails in minutes and names what hung (#671).
   const watched = run({ CI: "1", OURO_SYSTEM_PACKAGES: "image", OURO_SHARD: "2/2" }, [...shipped, ...specs]);
   assert.equal(watched.status, 0, watched.stderr);
-  assert.match(watched.stdout, new RegExp(`^npx vitest run --maxWorkers=1 --reporter=default --reporter=${escaped([join(root, "scripts/stall-reporter-default.mts")])} --reporter=${escaped([join(root, "scripts/quarantine-reporter.mts")])} ${escaped(mine)}$`, "m"));
+  assert.match(watched.stdout, new RegExp(`^npx vitest run --maxWorkers=3 --reporter=default --reporter=${escaped([join(root, "scripts/stall-reporter-default.mts")])} --reporter=${escaped([join(root, "scripts/quarantine-reporter.mts")])} ${escaped(mine)}$`, "m"));
   assert.doesNotMatch(all.stdout + shard.stdout, /stall-reporter/);
   const reducedFiles = ["src/components/ouro/checkbox/checkbox.test.tsx", "src/components/ouro/checkbox/checkbox.touch.test.tsx", "src/components/ouro/button/button.test.tsx"];
   const reducedSpecs = ["e2e/ouro/checkbox.spec.ts", "e2e/ouro/checkbox-group.spec.ts", "e2e/ouro/button.spec.ts"];
@@ -3420,7 +3420,7 @@ test("install-test.sh splits and narrows only the shipped tests, from OURO_SHARD
     assert.equal(some.status, 0, some.stderr);
     assert.doesNotMatch(some.stdout, /--shard=/);
     if (share.files.length > 0) {
-      assert.match(some.stdout, new RegExp(`^npx vitest run --maxWorkers=1 --passWithNoTests ${escaped(share.files)}$`, "m"));
+      assert.match(some.stdout, new RegExp(`^npx vitest run --maxWorkers=3 --passWithNoTests ${escaped(share.files)}$`, "m"));
       seenFiles.push(...share.files);
     } else {
       assert.doesNotMatch(some.stdout, /^npx vitest run/m);
@@ -3528,7 +3528,7 @@ test("motion coverage runs beside the ci check, over the partitions the browser 
   }
 });
 
-test("browser shards and mutation runs use two test files at a time, and other runs keep Vitest's default", () => {
+test("browser shards share four tabs, mutation runs use two, and other runs keep Vitest's default", () => {
   // vitest.config.ts reads the shard from its process's arguments and the suite from the environment, so each case loads it afresh.
   const configUrl = new URL("../vitest.config.ts", import.meta.url).href;
   const maxWorkers = (args, env = {}) => {
@@ -3538,8 +3538,8 @@ test("browser shards and mutation runs use two test files at a time, and other r
     assert.equal(run.status, 0, run.stderr);
     return JSON.parse(run.stdout.trim().split("\n").at(-1));
   };
-  assert.equal(maxWorkers(["--shard=3/6"]), 2);
-  assert.equal(maxWorkers(["--shard", "7/16"]), 2);
+  assert.equal(maxWorkers(["--shard=3/6"]), 4);
+  assert.equal(maxWorkers(["--shard", "7/16"]), 4);
   assert.equal(maxWorkers([]), null);
   assert.equal(maxWorkers(["--shard=1/3"], { OURO_THEMES: "1" }), null);
   assert.equal(maxWorkers(["--shard=1/3"], { OURO_CONFORMANCE: "1" }), null);

@@ -44,11 +44,10 @@ const mutationCommands = { ouroMutant: () => (globalThis as { __ouroMutant?: str
 // measures part of the coverage, so the thresholds apply where CI merges them
 // (scripts/coverage-merge.mjs), and the sliced suites read the shard (test/slice.ts).
 const shard = shardArgument(process.argv);
-// Vitest gives each browser project its own pool of tabs, as many as the CPUs less one, and runs
-// the four projects side by side: on CI's four-CPU runner, twelve test files at once, while this
-// one process spends its first 40 or so seconds transforming and instrumenting the registry. Two
-// tabs a project gave the heaviest tests a quarter more headroom under the 15s timeout in the same
-// wall clock (issue #545); one tab a project made the shards two minutes slower.
+// The browser projects run side by side and share `maxWorkers` tabs (since Vitest 5.0.5; before, each
+// project had that many to itself). Four gives Chromium and WebKit two each once the short projects end.
+// Two a project gave the heaviest tests a quarter more headroom under the 15s timeout in the same wall
+// clock as more (issue #545); one a project made the shards two minutes slower.
 const browserShard = shard !== null && !themes && !conformance && !mutation;
 
 // The repository as its own app: app.css compiles the registry source with Tailwind,
@@ -128,8 +127,8 @@ export default defineConfig({
   },
   test: {
     passWithNoTests: true,
-    // Mutation runs the same browser files without a shard; give their frames the same headroom.
-    ...(browserShard || mutation ? { maxWorkers: 2 } : {}),
+    // Mutation runs the same browser files one project at a time; give their frames the same headroom.
+    ...(browserShard ? { maxWorkers: 4 } : mutation ? { maxWorkers: 2 } : {}),
     // A pull request's reduced run (scripts/test-impact.mjs) names the component folders whose
     // stories the shared suites in test/ render; unset, they render every story (test/stories.tsx).
     // The host's platform, for the rules that depend on how text wraps: a host's fonts break lines differently, so the story

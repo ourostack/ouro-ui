@@ -154,7 +154,7 @@ shadcn_init() {
 # The README's init uses --preset nova. OURO_PRESET runs the same test with another of
 # shadcn's presets (CI runs vega too), so the docs can say which presets are verified.
 preset=${OURO_PRESET:-nova}
-vitest=(npx --yes vitest@5.0.3)
+vitest=(npx --yes vitest@5.0.5)
 create_next_app=(npx --yes create-next-app@16.3.8)
 # Every component's runtime item (type registry:ui), in registry order, from this commit's registry.json. The github
 # variant reads the release tag's own instead, so it needs neither this commit's generated registry.json nor the
@@ -1108,15 +1108,11 @@ while [ -n "${CI:-}" ] && pgrep -x 'apt-get|apt|dpkg' > /dev/null; do sleep 2; d
 
 echo "::group::Shipped Vitest browser tests"
 npx playwright install ${deps[@]+"${deps[@]}"} chromium webkit
-# Vitest gives each browser project its own pool of workers, and runs the shipped app's three
-# (ouro-chromium, ouro-webkit, ouro-touch) side by side, so the cap here multiplies by three: at two
-# workers a project, that is six browser tabs open at once on the runner's four vCPUs (#3314's
-# screenshot-timeout hangs). #917 raised this from one to two, reasoning the type check and build
-# finish before it so the tests and their browsers have the runner to themselves; that is true of
-# the total, not of each project's own pool. One worker a project (#623) keeps three tabs within
-# the four vCPUs, with one left for this process.
+# The shipped app's three browser projects (ouro-chromium, ouro-webkit, ouro-touch) run side by side and share these workers
+# (since Vitest 5.0.5; before, each project had that many to itself). Three tabs stay within the runner's four vCPUs, with
+# one left for this process: six hung screenshots (#3314), and one made the shards run past their limit.
 workers=()
-[ -z "${OURO_SHARD:-}" ] || workers=(--maxWorkers=1)
+[ -z "${OURO_SHARD:-}" ] || workers=(--maxWorkers=3)
 # In CI a shard's run also fails a stall in minutes, naming the tests in flight, as the repository's own shards do: a hang
 # outside a test body otherwise runs silently to the job's limit (#671). Only where this tree has the reporter.
 stall=()
