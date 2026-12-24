@@ -6,7 +6,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { URL, fileURLToPath } from "node:url";
-import { FAMILY_CANONICAL, familyDriftAction, fetchFamily } from "./family-drift.mjs";
+import { FAMILY_CANONICAL, familyDriftAction, familySourceUnavailable, fetchFamily } from "./family-drift.mjs";
 
 // The approved Ouro HX logo files the site serves (site/public/brand/): byte-identical copies of the
 // approved artwork, listed with their checksums in provenance.json. A file that is not listed, or
@@ -183,7 +183,7 @@ test("the family links are byte-identical to the canonical brand/family.json, wh
     return;
   }
   // GitHub's own trouble (rate limits, outages) is out of reach too; a missing file is not.
-  if (response.status === 429 || response.status >= 500) {
+  if (familySourceUnavailable(response.status)) {
     if (strict) assert.fail(`${FAMILY_CANONICAL} is out of reach: HTTP ${response.status}`);
     t.skip(`the canonical file is out of reach: HTTP ${response.status}`);
     return;
