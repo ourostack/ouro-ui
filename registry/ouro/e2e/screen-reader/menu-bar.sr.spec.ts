@@ -1,7 +1,7 @@
 import { expect } from "@playwright/test";
 import { inOneSentence } from "./phrases";
 import { pressTab } from "../ouro/story";
-import { heard, onOlderMacOS, said, startReading, test } from "./screen-reader";
+import { heard, heardOrDescribed, onOlderMacOS, said, startReading, test } from "./screen-reader";
 import { storyIds } from "./stories";
 
 test.use({ storyId: storyIds.menuBar });
@@ -21,7 +21,8 @@ test("MenuBar opens File from the keyboard on its first item, reads the next ite
       bar.before(before);
     });
     await page.getByRole("button", { name: "Before the bar" }).focus();
-    await heard(sr, () => pressTab(page), (phrase) => inOneSentence(phrase, /\bfile\b/i), '"File", the bar\'s first menu, reached by Tab');
+    // Focus reaches File within 30 to 100 ms and VoiceOver now and then says nothing at all for it (ourostack/ouro-ui#3895).
+    await heardOrDescribed(sr, () => pressTab(page), (phrase) => inOneSentence(phrase, /\bfile\b/i), (phrase) => inOneSentence(phrase, /\bfile\b/i), '"File", the bar\'s first menu, reached by Tab', { finding: "ourostack/ouro-ui#3895", silentOnly: true });
   } else {
     await heard(sr, () => file.focus(), (phrase) => inOneSentence(phrase, /\bfile\b/i), '"File", the bar\'s first menu');
   }

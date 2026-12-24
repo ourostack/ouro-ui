@@ -313,7 +313,7 @@ test("a miss lists what VoiceOver said, so a wrong state it said fails instead o
   assert.equal(hint.some((phrase) => inOneSentence(phrase, CHECKED) || UNCHECKED.test(phrase)), false);
 });
 
-test("the describe fallback is the Checkbox and Checklist toggles' (#118) and the Dialog opening's (#119) alone, once each", () => {
+test("the describe fallback is the Checkbox and Checklist toggles' (#118), the Dialog opening's (#119) and the MenuBar's Tab to File (#3895) alone, once each", () => {
   const dir = join(import.meta.dirname, "../registry/ouro/e2e/screen-reader");
   const uses = Object.fromEntries(
     readdirSync(dir)
@@ -321,7 +321,7 @@ test("the describe fallback is the Checkbox and Checklist toggles' (#118) and th
       .map((file) => [file, (readFileSync(join(dir, file), "utf8").match(/heardOrDescribed\(/g) ?? []).length])
       .filter(([, count]) => count > 0),
   );
-  assert.deepEqual(uses, { "checkbox.sr.spec.ts": 1, "checklist.sr.spec.ts": 1, "dialog.sr.spec.ts": 1 });
+  assert.deepEqual(uses, { "checkbox.sr.spec.ts": 1, "checklist.sr.spec.ts": 1, "dialog.sr.spec.ts": 1, "menu-bar.sr.spec.ts": 1 });
   // The Menu's opening is only logged on macOS 15's VoiceOver, and must be read everywhere else (#1721).
   const menuSpec = readFileSync(join(dir, "menu.sr.spec.ts"), "utf8");
   assert.match(menuSpec, /if \(onOlderMacOS\(\)\) \{\n {4}await said\(sr, open,/);
@@ -343,6 +343,13 @@ test("the describe fallback is the Checkbox and Checklist toggles' (#118) and th
   // The Dialog's is its opening step, which describes the focus's container, not the closing one.
   assert.match(dialog, /heardOrDescribed\(sr, \(\) => page\.keyboard\.press\("Enter"\)[^\n]*from: "container"/);
   assert.doesNotMatch(checklist, /from: "container"/);
+  // The MenuBar's falls back for silence alone: a wrong announcement ("Edit") before a right description still fails (#3895).
+  const menuBar = readFileSync(join(dir, "menu-bar.sr.spec.ts"), "utf8");
+  assert.match(menuBar, /finding: "ourostack\/ouro-ui#3895", silentOnly: true/);
+  const helpers = readFileSync(join(dir, "screen-reader.ts"), "utf8");
+  assert.match(helpers, /if \(silentOnly && saidInMiss\(error\.message\)\.length > 0\) throw error;/);
+  assert.deepEqual(saidInMiss('[sr] no utterance matched "File"; heard: "Edit"'), ["Edit"]);
+  assert.deepEqual(saidInMiss('[sr] no utterance matched "File"; heard: nothing'), []);
   const guide = readFileSync(join(import.meta.dirname, "../docs/guides/screen-reader-lane.md"), "utf8");
   assert.match(guide, /ourostack\/ouro-ui#118/);
   assert.match(guide, /ourostack\/ouro-ui#119/);

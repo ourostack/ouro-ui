@@ -390,7 +390,7 @@ export async function heardOrDescribed(
   matches: (phrase: string) => boolean,
   described: (phrase: string) => boolean,
   what: string,
-  { finding, from = "focus", contradicts, olderMacOS = false }: { finding: string; from?: "focus" | "container"; contradicts?: (phrase: string) => boolean; olderMacOS?: boolean },
+  { finding, from = "focus", contradicts, olderMacOS = false, silentOnly = false }: { finding: string; from?: "focus" | "container"; contradicts?: (phrase: string) => boolean; olderMacOS?: boolean; silentOnly?: boolean },
 ): Promise<string> {
   if (!isVoiceOver(sr) || (olderMacOS && !onOlderMacOS())) return heard(sr, action, matches, what);
   try {
@@ -398,6 +398,8 @@ export async function heardOrDescribed(
   } catch (error) {
     if (!(error instanceof Error) || !missedPhrase(error.message)) throw error;
     if (contradicts && saidInMiss(error.message).some(contradicts)) throw error;
+    // For a step where only silence is known: any other speech, a wrong announcement, still fails.
+    if (silentOnly && saidInMiss(error.message).length > 0) throw error;
     const description = from === "container" ? await describesContainer(sr, described, `${what}, described`) : await describesFocus(sr, described, `${what}, described`);
     const spoke = error.message.slice(error.message.indexOf("; heard: ") + "; heard: ".length);
     console.log(`[sr] finding: ${finding}: VoiceOver did not announce ${what} (it said: ${spoke}); described, the ${from === "container" ? "focus's container" : "focus"} is "${description}"`);
