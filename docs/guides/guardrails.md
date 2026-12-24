@@ -540,13 +540,24 @@ jobs:
           merge: "true"
 ```
 
-A site with no Node project needs no copy of the check.[^check-anywhere] With no `scripts/ouro/check/check.ts` there, the action runs the release `.github/ouro-hx-installed.json` names, which Ouro Current moves, or else the newest.[^check-anywhere] The same check runs from any folder with one command, on a built folder or an address:[^check-anywhere]
+A site with no Node project needs no copy of the check.[^check-anywhere] With no `scripts/ouro/check/check.ts` there, the action runs the release `.github/ouro-hx-installed.json` names, which Ouro Current moves, or else the newest.[^check-anywhere] The same check runs from any folder with one command, on a built folder or a local server's address:[^check-anywhere]
 
 ```sh
 curl -fsSL https://ui.ouroboros.bot/check.sh | bash -s -- public
 ```
 
-Ouro UI also checks each live site in [`live-sites.json`](https://github.com/ourostack/ouro-ui/blob/main/.github/live-sites.json) once a day, and keeps one issue per site, labelled `ouro-check`, which closes itself when the site is clean.[^live-sites] Add a site by adding its address there.
+An app that is served rather than built to a folder is checked inside the job too: start it there, and with `crawl` set the action finds its pages from its address.[^check-crawl] A run opens every page once per size and theme, so point it at a build and not at the live site, which would get all of those requests.[^check-crawl-load] With `issue` set, a scheduled run keeps one issue labelled `ouro-check` in place of failing.[^check-crawl]
+
+```yaml
+      # Start the app on port 8787 first.
+      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.1354
+        with:
+          targets: http://localhost:8787/
+          crawl: "true"
+          issue: My app
+```
+
+What only a deployed site can show, such as its HTTPS answers or a file that never deployed, Ouro UI looks for once a day: it opens the home page and a wrong address of each site in [`live-sites.json`](https://github.com/ourostack/ouro-ui/blob/main/.github/live-sites.json), and keeps one issue per site, which closes when the site is clean.[^live-sites] Add a site by adding its address there.
 
 ### Pictures end on a hard edge
 
@@ -1066,4 +1077,6 @@ It needs `sudo -n`, as a GitHub-hosted Mac has, and one difference stays: WebKit
 [^check-watch]: scripts/check/check-watch.test.mts verify:testExists(scripts/check/check-watch.test.mts::Ouro check watch > watch reruns a running server's page and prints only the findings a run opened and closed, headless) verify:testExists(scripts/check/check-watch.test.mts::Ouro check watch > waitForChange resolves on a clock, and a quiet 300 ms after a file changes) verify:testExists(scripts/check/check-command.test.mts::Ouro check's command > reads every option, and refuses what it cannot run)
 [^check-accessible-name]: test:scripts/check/check-accessible-name.test.mts::accessible-name vendored from core > matches core.json's SHA-256 pins byte for byte and passes every core conformance case; test:scripts/check/check-accessible-name.test.mts::Ouro check: accessible-name > reports empty, multi-line, symbol-only, machine-id and mismatched names on controls and pictures, and passes valid ones; test:scripts/check/check-accessible-name.test.mts::Ouro check: accessible-name > judges controls inside a popup the walk opens; test:test/check-accessible-name-in-page.test.ts::findAccessibleNameIssues: controls and pictures > checks meaningful pictures and skips decorative or unrendered ones verify:testExists(scripts/check/check-accessible-name.test.mts::accessible-name vendored from core > matches core.json's SHA-256 pins byte for byte and passes every core conformance case) verify:testExists(scripts/check/check-accessible-name.test.mts::Ouro check: accessible-name > reports empty, multi-line, symbol-only, machine-id and mismatched names on controls and pictures, and passes valid ones) verify:testExists(scripts/check/check-accessible-name.test.mts::Ouro check: accessible-name > judges controls inside a popup the walk opens) verify:testExists(test/check-accessible-name-in-page.test.ts::findAccessibleNameIssues: controls and pictures > checks meaningful pictures and skips decorative or unrendered ones)
 [^check-anywhere]: test:scripts/site-start.test.mjs::check.sh fetches the release the site's record names, once, and runs it on what it is given verify:testExists(scripts/site-start.test.mjs::check.sh fetches the release the site's record names, once, and runs it on what it is given) verify:testExists(scripts/workflows.test.mjs::the check action runs the caller's own copy of Ouro check, and without one the release check.sh fetches)
-[^live-sites]: .github/workflows/live-sites.yml; scripts/live-sites.mjs verify:testExists(scripts/live-sites.test.mjs::a site's issue opens on the first finding, comments on what is new, and closes when the site is clean) verify:testExists(scripts/workflows.test.mjs::Live sites checks the listed sites daily, reads their own waivers, and only its report may write issues)
+[^live-sites]: .github/workflows/live-sites.yml; scripts/live-sites.mjs verify:testExists(scripts/live-sites.test.mjs::a site's issue opens on the first finding, comments on what is new, and closes when the site is clean) verify:testExists(scripts/workflows.test.mjs::Live sites looks at the listed sites daily and never crawls one) verify:testExists(scripts/live-sites.test.mjs::a look at a live site opens its home page and a wrong address, and nothing else)
+[^check-crawl]: .github/actions/check/action.yml; scripts/live-sites.mjs verify:testExists(scripts/workflows.test.mjs::the check action finds a served app's pages, and keeps an issue in place of failing on findings) verify:testExists(scripts/live-sites.test.mjs::a site's pages are its start, its sitemap's and those its pages link to, each once, and a wrong address)
+[^check-crawl-load]: registry/ouro/check/run.ts verify:testExists(scripts/check/check.test.mts::Ouro check > finds each rule on its fail page and nothing on any pass page, with a report, a contact sheet and close-ups)

@@ -1095,7 +1095,6 @@
     "scripts/cross-kit/table.test.mjs": 6,
     "scripts/cross-kit/web-cases.test.mjs": 24,
     "scripts/current/current.test.mjs": 2619,
-    "scripts/current/live.test.mjs": 96,
     "scripts/current/squircle.test.mjs": 81,
     "scripts/design-pages.test.mjs": 55,
     "scripts/dev-strip.test.mjs": 375,

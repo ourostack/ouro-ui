@@ -2551,7 +2551,7 @@ test("the design shards check the dist the site-build job builds from the same t
   const treeName = /run: echo "name=site-dist-\$\(git rev-parse 'HEAD\^\{tree\}'\)" >> "\$GITHUB_OUTPUT"/;
   assert.match(jobs["site-build"], treeName);
   assert.match(jobs.design, treeName);
-  assert.match(jobs["site-build"], /- run: pnpm site:build\n {6}- name: Omit git-tracked brand art[^\n]*\n {8}run: rm -rf site\/dist\/brand\n {6}- id: tree\n/);
+  assert.match(jobs["site-build"], /- run: pnpm site:build\n[^]*? {6}- name: Brand audit of the built site\n[^]*? {6}- name: Omit git-tracked brand art[^\n]*\n {8}run: rm -rf site\/dist\/brand\n {6}- id: tree\n/);
   assert.match(jobs["site-build"], /uses: \.\/\.github\/actions\/upload-artifact\n {8}with:\n {10}name: \$\{\{ steps\.tree\.outputs\.name \}\}\n {10}path: site\/dist\n/);
   assert.match(jobs.design, /download-artifact@[^\n]+\n {8}with:\n {10}name: \$\{\{ steps\.tree\.outputs\.name \}\}\n {10}path: site\/dist\n {6}- name: Restore git-tracked brand art[^\n]*\n {8}run: cp -al site\/public\/brand site\/dist\/brand\n/);
   assert.doesNotMatch(jobs.design, /site:build/);
@@ -5931,18 +5931,17 @@ test("fresh-main starts with the run, waits on nothing but the plan, and runs on
   assert.match(block, /^ {4}if: \$\{\{ !cancelled\(\) && github\.event_name == 'pull_request' \}\}$/m);
 });
 
-test("Live sites checks the listed sites daily, reads their own waivers, and only its report may write issues", () => {
+test("Live sites looks at the listed sites daily and never crawls one", () => {
   const text = readFileSync(join(dir, "live-sites.yml"), "utf8");
   assert.match(text, /^on:\n {2}schedule:\n {4}- cron: "\d+ \d+ \* \* \*"\n {2}workflow_dispatch:\n\npermissions: \{\}$/m);
-  const [, check, report] = text.split(/^ {2}(?:check|report):$/m);
-  assert.match(check, /live-sites\.mjs config "\$SITE" "\$RUNNER_TEMP\/ouro-check\.json"/);
-  // A finding is the issue's to tell, so it never fails the run.
-  assert.match(check, /uses: \.\/\.github\/actions\/check\n {8}continue-on-error: true/);
-  assert.match(report, /^ {6}issues: write$/m);
-  assert.equal(text.match(/issues: write/g).length, 1);
-  // The report finds each share's findings by the artifact name the check gave it.
-  assert.match(check, /artifact: live-\$\{\{ matrix\.id \}\}/);
-  assert.match(report, /pattern: report-live-\*/);
+  assert.deepEqual(text.match(/live-sites\.mjs \w+ /g), ["live-sites.mjs look "]);
+});
+
+test("the check action finds a served app's pages, and keeps an issue in place of failing on findings", () => {
+  const check = readFileSync(join(actionsDir, "check", "action.yml"), "utf8");
+  assert.match(check, /if \[ "\$CRAWL" = true \]; then[^]*?live-sites\.mjs" pages "\$TARGETS" "\$RUNNER_TEMP\/ouro-check-crawl\.json" "\$CONFIG"/);
+  assert.match(check, /- if: inputs\.issue != ''\n[^]*?live-sites\.mjs" issue "\$ISSUE" "\$REPORT" "\$CODE" "\$RUN_URL"/);
+  assert.match(check, /if \[ "\$CODE" = 3 \] && \[ -n "\$ISSUE" \]; then exit 0; fi/);
 });
 
 test("the check action runs the caller's own copy of Ouro check, and without one the release check.sh fetches", () => {

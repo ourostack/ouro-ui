@@ -48,7 +48,7 @@ const parse = (text) => {
  * that its check ran and found none. `file` is the new text, or null when nothing changes; `counts` is how many each
  * rule has afterwards. null when base is not a readable config.
  */
-export function recordKnown({ base, branch, found, brings }) {
+function recordKnown({ base, branch, found, brings }) {
   const config = parse(base);
   if (config === null) return null;
   const all = new Map(found);
@@ -66,13 +66,6 @@ export function recordKnown({ base, branch, found, brings }) {
   }
   return { file: changed ? `${JSON.stringify({ ...config, known }, null, 2)}\n` : null, counts: Object.fromEntries([...all.keys()].map((rule) => [rule, known[rule].length])) };
 }
-
-/** Whether a branch's ouro-check.json already lists known findings for every rule given, empty lists included. */
-export function recordsEvery(branch, rules) {
-  const known = parse(branch)?.known ?? {};
-  return rules.every((rule) => Array.isArray(known[rule]));
-}
-
 
 /**
  * ouro-check.json with the findings of the rules this update brings in recorded as known, and how many each rule has;
@@ -121,7 +114,7 @@ export function checkRulesSection(listed, seed, config = CONFIG) {
   const recorded = (rule) => {
     const count = seed?.counts?.[rule];
     if (count === undefined) return `The findings this app already has are recorded in \`${file}\`'s \`known\` once this pull request's checks report them: they pass, and a new one fails.`;
-    if (count === 0) return "This app's live site has no finding of it, so none is recorded: a new one fails.";
+    if (count === 0) return "This app has no finding of it, so none is recorded: a new one fails.";
     return `\`${count}\` findings this app already has are recorded in \`${file}\`'s \`known\`: they pass, and a new one fails.`;
   };
   const cited = [...rules.values()].filter((rule) => rule.summary);
