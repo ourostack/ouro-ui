@@ -132,7 +132,7 @@ const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 
  * Whether a bot's commit is a merge it may make: two parents and a tree equal to their clean merge, bringing main into a
  * branch (its second parent is on the base), or bringing the bot's own pull request: Dependabot's changes dependency files
  * alone, and Ouro Current's holds only its own commits, which are judged one by one, and clean merges of main. Merge Keeper
- * merges any pull request it queued, whose commits are judged one by one.
+ * may merge anything, since what the merge brings is judged one by one.
  */
 export function isBotMerge(sha, author, base, git = runGit) {
   // Git exits 1 to say no: a conflict, or not an ancestor. Anything else is a failure to read, which the caller sees.
@@ -221,7 +221,7 @@ export function main([base, head] = [], { git = runGit, log = console.log, actio
   const found = problems(commits, { branch: text, prAuthor: text ? (env.PR_AUTHOR ?? "") : undefined });
   if (text) found.push(...textProblems(env.PR_TITLE, env.PR_BODY ?? ""));
   for (const { sha, field, problem, fix } of found) log(`${prefix}attribution: commit ${sha.slice(0, 12)}, ${field}: ${problem}. Fix: ${fix}`);
-  if (found.length === 0) log(`attribution: ${base}..${head} holds ${commits.length} commit${commits.length === 1 ? "" : "s"}, with no AI attribution, all written by the maintainer, release.yml, Dependabot (dependency files only) or GitHub.`);
+  if (found.length === 0) log(`attribution: ${base}..${head} holds ${commits.length} commit${commits.length === 1 ? "" : "s"}, with no AI attribution, each by someone who may write it.`);
   return found.length === 0 ? 0 : 1;
 }
 

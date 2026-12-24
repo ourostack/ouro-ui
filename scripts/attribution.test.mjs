@@ -452,8 +452,8 @@ test("attribution passes a bot's clean merge, the queue's own or main into a bra
   assert.deepEqual(queued(DEPENDABOT, "package.json", "README.md"), ["files"]);
   assert.deepEqual(queued(OURO_CURRENT, "a", "README.md"), ["author"]);
   // GitHub writes the merge in the name of whoever queued the pull request, so Merge Keeper authors merges of anyone's.
+  const keeper = { GIT_AUTHOR_NAME: "ouro-merge-keeper[bot]", GIT_AUTHOR_EMAIL: MERGE_KEEPER, GIT_COMMITTER_NAME: "GitHub", GIT_COMMITTER_EMAIL: GITHUB };
   const kept = ({ file = "registry/x", author = MAINTAINER.email, committer = GITHUB, extra } = {}) => {
-    const keeper = { GIT_AUTHOR_NAME: "ouro-merge-keeper[bot]", GIT_AUTHOR_EMAIL: MERGE_KEEPER, GIT_COMMITTER_NAME: "GitHub", GIT_COMMITTER_EMAIL: committer };
     git(["checkout", "-qB", "bump", base]);
     mkdirSync(dirname(join(dir, file)), { recursive: true });
     write(file, "x\n");
@@ -463,7 +463,7 @@ test("attribution passes a bot's clean merge, the queue's own or main into a bra
     git(["merge", "-q", "--no-ff", "--no-commit", "bump"], { GIT_MERGE_VERBOSITY: "0" });
     if (extra) write(extra, "x\n");
     git(["add", "."]);
-    git(["commit", "-qm", "Merge pull request #1 from ourostack/bump"], keeper);
+    git(["commit", "-qm", "Merge pull request #1 from ourostack/bump"], { ...keeper, GIT_COMMITTER_EMAIL: committer });
     return fieldsOf(readCommits(base, git(["rev-parse", "HEAD"]), (args) => git(args)));
   };
   assert.deepEqual(kept(), []);
@@ -475,11 +475,27 @@ test("attribution passes a bot's clean merge, the queue's own or main into a bra
   assert.deepEqual(kept({ extra: "README.md" }), ["author"]);
   assert.deepEqual(kept({ committer: MAINTAINER.email }), ["author"]);
   assert.deepEqual(kept({ committer: MERGE_KEEPER }), ["author", "committer"]);
+  // Nor may it merge three parents, or settle a conflict.
+  const tip = (branch, file) => {
+    git(["checkout", "-qB", branch, base]);
+    write(file, `${branch}\n`);
+    git(["add", "."]);
+    git(["commit", "-qm", branch]);
+    return git(["rev-parse", "HEAD"]);
+  };
+  const mergeOf = (tree, ...parents) => git(["commit-tree", tree, ...parents.flatMap((parent) => ["-p", parent]), "-m", "Merge"], keeper);
+  const [one, two, clash] = [tip("one", "one"), tip("two", "two"), tip("clash", "one")];
+  assert.deepEqual(fieldsOf(readCommits(base, mergeOf(git(["merge-tree", "--write-tree", one, two]), one, two), (args) => git(args))), []);
+  assert.deepEqual(fieldsOf(readCommits(base, mergeOf(git(["merge-tree", "--write-tree", one, two]), one, two, base), (args) => git(args))), ["author"]);
+  assert.deepEqual(fieldsOf(readCommits(base, mergeOf(`${one}^{tree}`, one, clash), (args) => git(args))), ["author"]);
+  const marked = spawnSync("git", ["merge-tree", "--write-tree", one, clash], { cwd: dir, encoding: "utf8" });
+  assert.equal(marked.status, 1);
+  assert.deepEqual(fieldsOf(readCommits(base, mergeOf(marked.stdout.split("\n")[0], one, clash), (args) => git(args))), ["author"]);
   // An ordinary commit by it fails.
   git(["checkout", "-qB", "bump", base]);
   write("d", "d\n");
   git(["add", "."]);
-  git(["commit", "-qm", "Plain"], { GIT_AUTHOR_NAME: "ouro-merge-keeper[bot]", GIT_AUTHOR_EMAIL: MERGE_KEEPER, GIT_COMMITTER_NAME: "GitHub", GIT_COMMITTER_EMAIL: GITHUB });
+  git(["commit", "-qm", "Plain"], keeper);
   assert.deepEqual(fieldsOf(readCommits(base, "bump", (args) => git(args))), ["author"]);
   // Nor inside a merge of main: a clean one passes, one that adds a file does not.
   const updated = (extra) => {
