@@ -1047,12 +1047,9 @@ const componentsOf = (known: [rule: string, words: string][]) => {
     for (const id of new Set(words.match(SCOPE_ID))) components.set(id, (components.get(id) ?? new Set()).add(`${rule} ${ruleKey(words).replace(SCOPE_ID, "")}`));
   return components;
 };
-/**
- * The ids a new build gave the components in ouro-check.json's known findings, by the id each replaces: a found
- * component takes the place of a recorded one that is no longer found and had exactly its findings. Components that
- * say the same are interchangeable, so they pair together, unless more are found than were recorded. `unmatched` are
- * the found ids that fit none, whose findings a person reads.
- */
+// The ids a new build gave the components in ouro-check.json's known findings, by the id each replaces: a found
+// component takes the place of a recorded one that is gone and had exactly its findings. Components that say the same
+// are interchangeable, so they pair together, unless more are found than were recorded. `unmatched` are the rest.
 const renamedIds = (known: NonNullable<Gate["known"]>, findings: Pick<Finding, "rule" | "detail">[]) => {
   const recorded = componentsOf(Object.entries(known).flatMap(([rule, entries]) => entries.map((words): [string, string] => [rule, words])));
   const found = componentsOf(findings.map(({ rule, detail }) => [rule, detail]));
