@@ -2,6 +2,56 @@
 
 The test suites and lanes beyond a component's own tests: the conformance matrix, mutation testing, ratchets, subset coverage, the README steps, links, the story-wide tests, screenshot baselines, Vitest projects, end-to-end specs, the screen-reader lane and the custom browser commands. Moved out of AGENTS.md, which keeps the rules an agent acts on and links here.
 
+## Preflight
+
+If you can't install the locked packages, use a trusted machine that can install them and publish with `gh ouro-pr`. A green run there on the **exact commit** counts for the [checks before pushing and opening a pull request](../AGENTS.md#workflow). Keep the lockfile, review and CI requirements unchanged. Don't push a probe first: [dispatching CI](../.github/workflows/ci.yml) alone doesn't lint the proposed title and body.[^preflight-text]
+
+On the original machine, commit the change on your feature branch. Put the proposed title in `title.txt` and the body in `body.md` in a new directory outside the checkout. From the repository root, with `packet` set to that directory:
+
+```sh
+set -eu
+test -z "$(git status --porcelain)"
+git rev-parse HEAD
+git branch --show-current > "$packet/branch"
+git bundle create "$packet/change.bundle" origin/main..HEAD
+```
+
+Transfer the directory privately. On the checking machine, use a fresh clone of this repository with `origin/main` and access to the [release tags](../site/scripts/proof.mts). Set `packet` to the received directory's absolute path and `expected` to the full commit ID printed on the original machine. Run from the clone's root:
+
+```sh
+set -eu
+git bundle verify "$packet/change.bundle"
+git fetch --no-tags "$packet/change.bundle" HEAD
+test "$(git rev-parse FETCH_HEAD)" = "$expected"
+git switch -c "$(cat "$packet/branch")" FETCH_HEAD
+git merge-base origin/main HEAD
+pnpm install --frozen-lockfile
+pnpm claims:check
+title=$(cat "$packet/title.txt")
+pnpm claims:lint --pr --title "$title" --body-file "$packet/body.md"
+```
+
+Run the affected tests here too. For a visible change, install Chromium if needed (`pnpm exec playwright install chromium`), build the site and run [Ouro check](../docs/guides/guardrails.md) on every affected page. Replace the [Item example](https://github.com/ourostack/ouro-ui/pull/7031) with the changed path or a quoted glob covering the pages. On a shared Mac, prefix the `node` command with `bash scripts/local-test-gate.sh` and run one page at a time, with a separate output directory for each.[^preflight-pages]
+
+```sh
+pnpm site:build
+node registry/ouro/check/check.ts site/dist --config .github/ouro-check.json \
+  --pages '/docs/item/' --out .tmp/item-check
+```
+
+Stop on any failure. Check that each output directory's `report.json` lists the intended pages and that `scanned.ready` equals `scanned.visits` with nonzero visits.[^preflight-coverage] Keep the commit ID, results and page reports together. Finish the [beauty gate](../docs/guides/design-craft.md#the-beauty-gate) for visible changes. If the commit changes, repeat the checks; if only the text changes, reload the title and lint the new text again.
+
+Publish from the checking clone with the same title and body, so the pre-push hook and `gh ouro-pr` can run there:
+
+```sh
+test "$(git rev-parse HEAD)" = "$expected" && test -z "$(git status --porcelain)" &&
+  gh ouro-pr --base main --title "$title" --body-file "$packet/body.md"
+```
+
+[^preflight-text]: .github/workflows/claims.yml; .github/workflows/ci.yml verify:fileLine(.github/workflows/claims.yml, /types: \[opened, edited, synchronize, reopened\]/) verify:fileLine(.github/workflows/claims.yml, /pnpm claims:lint --pr/)
+[^preflight-pages]: scripts/local-test-gate.sh; registry/ouro/check/run.ts verify:fileLine(scripts/local-test-gate.sh, /lane.sh" browser/) verify:fileLine(registry/ouro/check/run.ts, /writeFile\(join\(out, "report.json"\)/)
+[^preflight-coverage]: registry/ouro/check/run.ts verify:fileLine(registry/ouro/check/run.ts, /report.scanned = coverageOf/) verify:fileLine(registry/ouro/check/run.ts, /No pages to check in/)
+
 ## Conformance matrix
 
 - Conformance matrix (`pnpm conformance`, `test/conformance/`, CI's sharded `conformance` job; [docs/guides/conformance.md](../docs/guides/conformance.md)): every story, with nothing to opt into, through the checks that replace recurring review findings.[^conformance-matrix] After every action a person can take in it (a press, a character typed, an arrow key, Escape for each popup), focus is on an element still in the page and shown, and no live region announces the same text twice; its server HTML (UTC, en-US) hydrates in America/Los_Angeles with de-DE and Asia/Tokyo with ja-JP with no recoverable error or attribute mismatch; in a right-to-left page nothing sticks out of the viewport sideways; and under forced colours every box a person presses, types into, drags or scrolls keeps an edge, an on state looks unlike off, and keyboard focus shows; at a compact `--spacing` each icon keeps its size and a control stays 4px taller than its icon (`density.test.tsx`).[^conformance-matrix] A story states what a check cannot see in `parameters.conformance` (`focusExit` by the control's markers and name, `announces`, `clientOnly`, each with its reason), and a declaration that is no longer true fails; a pull request that adds an exemption (one of those, or a `scripts/physical-allowed.json` class) names it in its description with why (`scripts/conformance-exemptions.mjs`, the Conformance exemptions workflow).[^conformance-exemptions] Run one check or one component's stories while you work (`pnpm conformance test/conformance/rtl.test.tsx`, `pnpm conformance -t "Tabs/"`); `OURO_STORIES` and `OURO_CONFORMANCE_SHARD=<index>/<count>` select stories as CI does. Components hand focus on when a press removes them (`useFocusHandoff`, `lib/ouro/focus-handoff.ts`), keep a control that becomes unavailable where it is focusable (`aria-disabled`), read the time zone, locale, clock and randomness only after hydration (`useSyncExternalStore` with a server snapshot), use logical sides (`start-*`, `ms-*`, `pe-*`, `border-s`, `rounded-e`, `text-start`; `physicalUtilities` in `scripts/source-rules.mjs` fails on a physical one that `scripts/physical-allowed.json` does not list with its reason), and draw edges, states and focus that forced colours keep (`forced-colors:border forced-colors:border-solid`, `forced-colors:data-pressed:bg-[Highlight] forced-colors:data-pressed:text-[HighlightText]`, outlines rather than box shadows).
