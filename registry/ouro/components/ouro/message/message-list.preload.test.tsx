@@ -1,3 +1,4 @@
+import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vitest";
 import { Message } from "@/registry/ouro/components/ouro/message/message";
@@ -10,6 +11,48 @@ describe("MessageList's bar layer code", () => {
     expect(MessageList).toBeTypeOf("function");
     const fetched = () => performance.getEntriesByType("resource").some((entry) => /\/components\/ouro\/message\/message-parts\.tsx/.test(entry.name));
     await expect.poll(fetched).toBe(true);
+  });
+
+  it("defers the bar for a cold list without actions but mounts a warm list's portal before its first hover", async () => {
+    const host = document.body.appendChild(document.createElement("div"));
+    const root = createRoot(host);
+    const parts = await import("@/registry/ouro/components/ouro/message/message-parts");
+    const path = "./message-list.tsx?cold-portal";
+    const copy = import(/* @vite-ignore */ path);
+    const runner = Reflect.get(window, "__vitest_browser_runner__");
+    let release!: (module: typeof parts) => void;
+    const held = new Promise<typeof parts>((resolve) => { release = resolve; });
+    const load = vi.spyOn(runner, "wrapDynamicImport").mockReturnValue(held);
+    // React adds a wheel listener to the detached bar portal as soon as a list mounts it.
+    const added = vi.spyOn(EventTarget.prototype, "addEventListener");
+    const mountedBar = () => added.mock.contexts.some((target, index) =>
+      added.mock.calls[index]![0] === "wheel" && target instanceof HTMLSpanElement && !target.isConnected,
+    );
+    try {
+      const { MessageList: List }: typeof import("./message-list") = await copy;
+      const list = (key: string) => (
+        <List key={key} label="Chat" style={{ height: 240 }}>
+          <Message role="assistant" name="Ana" variant="chat" time="9:00">Hello</Message>
+        </List>
+      );
+      await act(async () => root.render(list("cold")));
+      expect(load).toHaveBeenCalled();
+      load.mockRestore();
+      await act(async () => release(parts));
+      const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+      scroller.dispatchEvent(new WheelEvent("wheel", { deltaX: 40, bubbles: true }));
+      expect(host.querySelector<HTMLElement>("[data-ouro-message-list-content]")!.style.transform).not.toBe("");
+      expect(mountedBar()).toBe(false);
+      added.mockClear();
+      flushSync(() => root.render(list("warm")));
+      expect(mountedBar()).toBe(true);
+    } finally {
+      added.mockRestore();
+      load.mockRestore();
+      release(parts);
+      await act(async () => root.unmount());
+      host.remove();
+    }
   });
 
   it.each([false, true])("restores the shared bar and time slide after an interrupted load, actions initially %s", async (actions) => {
