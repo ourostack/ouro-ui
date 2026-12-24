@@ -543,6 +543,7 @@ function ToastRegion(props: ComponentProps<"div">): JSX.Element {
       }}
       // From a press Base UI notes where focus was, to send it back there as the pressed toast closes.
       // Here focus goes on to the next toast (`toastHandoff`), and focus, not the finger, holds the stack.
+      // Focus that came in by F6 can still go back where F6 took it from.
       onPointerDown={undefined}
       onPointerUp={undefined}
       onPointerCancel={undefined}

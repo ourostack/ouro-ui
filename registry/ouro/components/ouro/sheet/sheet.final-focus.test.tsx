@@ -96,6 +96,30 @@ describe("SheetFrame finalFocus", () => {
     await expect.poll(() => document.querySelector('[role="dialog"]')!.contains(document.activeElement)).toBe(true);
   });
 
+  it("leaves focus in a dialog still open inside a sheet that closes and stays mounted", async () => {
+    const outside = createRef<HTMLButtonElement>();
+    const example = (open: boolean) => (
+      <>
+        <button ref={outside} type="button">
+          Outside
+        </button>
+        <SheetFrame title="Filters" closeLabel="Close" side="bottom" keepMounted open={open} onOpenChange={() => {}} finalFocus={outside}>
+          <SheetFrame title="Discard changes?" closeLabel="Close" side="bottom" open onOpenChange={() => {}}>
+            Inner body
+          </SheetFrame>
+        </SheetFrame>
+      </>
+    );
+    root = createRoot(document.body.appendChild(document.createElement("div")));
+    await act(async () => root!.render(example(true)));
+    const inner = () => [...document.querySelectorAll('[role="dialog"]')].find((dialog) => dialog.textContent!.includes("Inner body"));
+    await expect.poll(() => inner()?.contains(document.activeElement)).toBe(true);
+    await act(async () => root!.render(example(false)));
+    await expect.poll(() => document.querySelectorAll('[role="dialog"][data-open]').length).toBe(1);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(inner()!.contains(document.activeElement)).toBe(true);
+  });
+
   it.each([
     ["the sheet unmounts", "Body"],
     [

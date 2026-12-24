@@ -412,7 +412,8 @@ export function SheetFrame({
             ref={popup}
             className={className}
             data-ouro-presentation={presentation}
-            {...(finalFocus ? { finalFocus: typeof finalFocus === "object" ? () => returnFocusTo(finalFocus.current, popup.current) : finalFocus } : {})}
+            // A sheet that stays mounted as it closes leaves a dialog opened inside it on the page.
+            {...(finalFocus ? { finalFocus: typeof finalFocus === "object" ? () => returnFocusTo(finalFocus.current, keepMounted && !popup.current!.hasAttribute("data-open") ? null : popup.current) : finalFocus } : {})}
             initialFocus={initialFocus}
           >
             {side === "bottom" && <SheetHandle />}
