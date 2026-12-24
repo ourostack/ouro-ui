@@ -3,14 +3,13 @@
 // the merge queue, over what the queue will put on main (merge_group base_sha..head_sha): those commits
 // and the merge commit GitHub writes for each pull request, as its author. It fails on any commit that:
 //
-// - is authored by anyone but the maintainer, release.yml's github-actions[bot], which authors
-//   the "Prepare main for the next release" commits, or Dependabot, whose commit may change only
+// - is authored by anyone but the maintainer or Dependabot, whose commit may change only
 //   dependency files (DEPENDENCY_FILES) and may carry its own Signed-off-by trailer, or the project's own app, Ouro Current,
 //   whose commit may only be GitHub's revert of a pull request (REVERT_SUBJECT), as screen-reader-revert.yml
 //   opens it. Either may also author a merge that adds nothing its parents lack (isBotMerge): of main into a
 //   branch, as update-branch makes, or of its own pull request into main, as the queue makes. Merge Keeper, which queues
 //   pull requests, may author only a merge that GitHub commits and that adds nothing its parents lack;
-// - is committed by anyone but those two or GitHub (noreply@github.com, which commits the merge
+// - is committed by anyone but the maintainer or GitHub (noreply@github.com, which commits the merge
 //   queue's commits and the web editor's);
 // - carries AI attribution in its message: a `*-by:` trailer (Co-authored-by, Assisted-by, ...)
 //   naming an AI tool or any [bot], a "generated with/by" line naming an AI tool, or the robot
@@ -26,8 +25,6 @@ import { fileURLToPath } from "node:url";
 
 /** The only person who commits to this repository. */
 export const MAINTAINER = { name: "Ari Mendelow", email: "16390116+arimendelow@users.noreply.github.com" };
-/** release.yml's identity: it authors and commits the pull request that prepares main after a release. */
-export const RELEASE_BOT = "41898282+github-actions[bot]@users.noreply.github.com";
 /** GitHub, which commits the merge queue's commits. */
 export const GITHUB = "noreply@github.com";
 /** Dependabot: it authors dependency-bump commits, and only those. */
@@ -36,14 +33,14 @@ export const DEPENDABOT = "49699333+dependabot[bot]@users.noreply.github.com";
 export const DEPENDABOT_TRAILER = "dependabot[bot] <support@github.com>";
 /** What a Dependabot commit may change: manifests, the lockfile and the workflows and actions it pins. */
 export const DEPENDENCY_FILES = /^(?:package\.json|pnpm-lock\.yaml|\.github\/(?:workflows|actions)\/.+)$/;
-export const AUTHORS = [MAINTAINER.email, RELEASE_BOT, DEPENDABOT];
+export const AUTHORS = [MAINTAINER.email, DEPENDABOT];
 /** The project's own app, Ouro Current: it authors the revert pull requests screen-reader-revert.yml opens, and only those. */
 export const OURO_CURRENT = "357084126+ouro-current[bot]@users.noreply.github.com";
 /** The app that queues pull requests: GitHub writes the merge commit of a queued pull request in the name of whoever queued it. It authors those merges, and only those. */
 export const MERGE_KEEPER = "372926578+ouro-merge-keeper[bot]@users.noreply.github.com";
 /** A revert's subject as GitHub writes it: `Revert "<the reverted pull request's title>"`. */
 export const REVERT_SUBJECT = /^Revert "/;
-export const COMMITTERS = [MAINTAINER.email, RELEASE_BOT, GITHUB];
+export const COMMITTERS = [MAINTAINER.email, GITHUB];
 
 const tools = "copilot|claude|anthropic|openai|chatgpt|gpt|codex|gemini|cursor|devin|aider";
 /** An AI tool's name as a word of its own (`copilot-swe-agent`, `198982749+Copilot@…`, `noreply@anthropic.com`), or any bot. */

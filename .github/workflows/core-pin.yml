@@ -38,8 +38,7 @@ jobs:
       BRANCH: docs/point-at-core
     steps:
       # The app pushes, reads, edits and enqueues, on its own hourly API allowance: every sign-in of arimendelow's shares one, which a
-      # busy hour uses up. DOCS_PIN_TOKEN only opens the pull request, since the merge commit's author is its opener and main takes no
-      # commit of the app's (scripts/attribution.mjs). If the app can't sign in, the job goes on with DOCS_PIN_TOKEN or its own token.
+      # busy hour uses up. DOCS_PIN_TOKEN only opens the pull request, in the maintainer's name. If the app can't sign in, the job goes on with DOCS_PIN_TOKEN or its own token.
       - id: app
         name: Sign in as the Ouro Merge Keeper app
         continue-on-error: true
@@ -133,19 +132,17 @@ jobs:
             GH_TOKEN="${ARM_TOKEN:-$GH_TOKEN}" gh pr create --base main --head "$BRANCH" --title "$title" --body "$body"
             number=$(gh pr view "$BRANCH" --json number --jq .number)
           fi
-          # The merge commit's author is whoever opened the pull request, and main takes no bot's commit, so DOCS_PIN_TOKEN opens it.
-          # Without that token it stays out of the queue, and one issue says so. The app may enqueue what a person opened: the
-          # merge commit keeps the person as its author (ourostack/queue-probe#2).
+          # DOCS_PIN_TOKEN opens it, in the maintainer's name. Without that token it stays out of the queue, and one issue says so.
           if [ -z "$ARM_TOKEN" ]; then
             issue_title="Core pin needs a person to enqueue it"
-            issue_body="The Core pin pull request #$number is not in the merge queue: its opener becomes the author of the commit on main, which must be a person. Add the DOCS_PIN_TOKEN secret (a token of a person's account with Pull requests read and write on this repository), or enqueue #$number by hand."
+            issue_body="The Core pin pull request #$number is not in the merge queue: it needs the maintainer's token to open it. Add the DOCS_PIN_TOKEN secret (a token of a person's account with Pull requests read and write on this repository), or enqueue #$number by hand."
             issue=$(GH_TOKEN="$ISSUE_TOKEN" gh issue list --state open --search "\"$issue_title\" in:title" --json number --jq '.[0].number // empty') || issue=""
             if [ -n "$issue" ]; then
               GH_TOKEN="$ISSUE_TOKEN" gh issue edit "$issue" --body "$issue_body" || true
             else
               GH_TOKEN="$ISSUE_TOKEN" gh issue create --title "$issue_title" --body "$issue_body" || true
             fi
-            echo "::warning::DOCS_PIN_TOKEN is not set, so #$number is not enqueued: a bot may not author its commit on main."
+            echo "::warning::DOCS_PIN_TOKEN is not set, so #$number is not enqueued."
             echo "#$number is not in the merge queue: DOCS_PIN_TOKEN is not set." >> "$GITHUB_STEP_SUMMARY"
             echo "number=$number" >> "$GITHUB_OUTPUT"
             exit 0
