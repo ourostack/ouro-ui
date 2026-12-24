@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-24T08:56:37.818Z",
+  "generatedAt": "2026-12-24T09:27:15.007Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -430,7 +430,7 @@
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.1357",
+          "current": "v1.3.1358",
           "latest": "v1.3.1359",
           "behind": true
         },
@@ -443,8 +443,8 @@
         }
       ],
       "pr": {
-        "number": 165,
-        "url": "https://github.com/ourostack/poopalz/pull/165"
+        "number": 168,
+        "url": "https://github.com/ourostack/poopalz/pull/168"
       }
     },
     {
