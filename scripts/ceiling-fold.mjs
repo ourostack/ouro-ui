@@ -15,7 +15,7 @@ const cssKind = { home: "voyage", nautilus: "voyage", docs: "docs", "docs-demo":
  */
 export const targets = {};
 for (const name of ["home", "nautilus"]) targets[`${name} initial JavaScript, gzip bytes`] = { file: catalog, scope: /^const MEASURED = /, key: "voyage", margin: 512 };
-targets["docs initial JavaScript, gzip bytes"] = { file: catalog, scope: /^const MEASURED = /, key: "docs" };
+targets["docs initial JavaScript, gzip bytes"] = { file: catalog, scope: /^const MEASURED = /, key: "docs", margin: 512 };
 for (const [name, kind] of Object.entries(cssKind)) targets[`${name} CSS, gzip bytes`] = { file: catalog, scope: /^const CSS_CEILINGS = /, key: kind };
 targets["docs-shell CSS, gzip bytes"] = { file: catalog, scope: /^const CSS_CEILINGS = /, key: "docsShell" };
 for (const pattern of ["dashboard-page", "list-detail-page", "settings-page"]) {

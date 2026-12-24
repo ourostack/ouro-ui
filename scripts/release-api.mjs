@@ -51,6 +51,25 @@ export function rateLimitExhausted(limits) {
   return null;
 }
 
+/**
+ * What `/rate_limit` shows, read with `gh(args)`, with GitHub's other core count in place of `core` when
+ * that one is lower. GitHub keeps two for one token, with different reset times, and which one it enforces
+ * is not known (scripts/api-reserve.mjs); an Actions runs request's headers have shown the other. Throws
+ * when a count it needs cannot be read, so a call is never cleared on one count alone.
+ */
+export async function readLimits(gh, repo = process.env.GITHUB_REPOSITORY) {
+  const shown = await gh(["api", "rate_limit"]);
+  if (shown.status !== 0) throw new Error(String(shown.stderr) || `exit ${shown.status}`);
+  const limits = JSON.parse(String(shown.stdout));
+  if (rateLimitExhausted(limits)) return limits;
+  // `--include` prints a refusal's headers too, so the exit status does not matter.
+  const head = String((await gh(["api", "--include", `repos/${repo}/actions/runs?per_page=1`])).stdout);
+  const [remaining, reset] = ["remaining", "reset"].map((name) => Number.parseInt(head.match(new RegExp(`^x-ratelimit-${name}: *(\\d+)`, "im"))?.[1], 10));
+  if (Number.isNaN(remaining)) throw new Error("no x-ratelimit-remaining header");
+  if (remaining < limits.resources.core.remaining) limits.resources.core = { remaining, reset };
+  return limits;
+}
+
 /** Seconds to sleep until `resetEpoch` (+ buffer); defaults to 60 s if GitHub gave no reset epoch. */
 export function waitSecondsFor(resetEpoch, nowMs = Date.now()) {
   if (typeof resetEpoch !== "number" || !Number.isFinite(resetEpoch)) return 60;
@@ -159,11 +178,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const result = await withReleaseApi({
     args,
     run: (argv) => runBinary(binary, argv),
-    readRateLimit: async () => {
-      const response = await runBinary(binary, ["api", "rate_limit"]);
-      if (response.status !== 0) throw new Error(response.stderr.toString("utf8") || `exit ${response.status}`);
-      return JSON.parse(response.stdout.toString("utf8"));
-    },
+    readRateLimit: () => readLimits((argv) => runBinary(binary, argv)),
     maxWaitSeconds,
   });
   if (result.stdout.length > 0) process.stdout.write(result.stdout);

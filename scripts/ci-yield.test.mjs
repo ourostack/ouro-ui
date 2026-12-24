@@ -24,10 +24,11 @@ const job = (status, created = 0, labels = ["ubuntu-24.04"]) => ({ status, creat
 const run = (id, status = "in_progress", created = 0) => ({ id, status, created_at: at(created) });
 
 /** A fake gh: answers the runs list and each run's jobs from `pages`, a function of the read's index, with headers. */
-function fakeGh(pages, { left = 900 } = {}) {
+function fakeGh(pages, { left = 900, shown = 900 } = {}) {
   const calls = [];
   let reads = 0;
   const gh = (args) => {
+    if (args[1] === "rate_limit") return `${shown}\n`;
     calls.push(args.join(" "));
     const url = args.at(-1);
     const list = !url.includes("/jobs?");
@@ -180,8 +181,11 @@ test("it fails open: a rate limit, few requests left, or repeated failed reads s
   const first = await drive(limited.gh);
   assert.equal(first.result, "rate-limited");
   assert.deepEqual(first.waits, []);
-  const low = fakeGh(() => ({ runs: [run(7)], jobs: { 7: [job("queued")] } }), { left: RESERVE - 1 });
-  assert.equal((await drive(low.gh)).result, "rate-limited");
+  // GitHub keeps two counts of the requests left: either one running low is enough.
+  for (const counts of [{ left: RESERVE - 1 }, { shown: RESERVE - 1 }]) {
+    const low = fakeGh(() => ({ runs: [run(7)], jobs: { 7: [job("queued")] } }), counts);
+    assert.equal((await drive(low.gh)).result, "rate-limited");
+  }
   const broken = fakeGh(() => ({ fail: "gh: Server Error (HTTP 502)" }));
   const third = await drive(broken.gh);
   assert.equal(third.result, "errors");

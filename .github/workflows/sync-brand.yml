@@ -26,7 +26,7 @@ jobs:
     steps:
       - id: app
         name: Sign in as the Ouro Merge Keeper app
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: Iv23lieT9cDMxqkJuA11 # Ouro Merge Keeper: who queues a pull request authors its merge commit, and the attribution check lets this app
           private-key: ${{ secrets.MERGE_KEEPER_PRIVATE_KEY }}
@@ -98,14 +98,14 @@ jobs:
           if [ -n "$number" ]; then
             gh pr edit "$number" --title "$title" --body "$body"
           else
-            # A squash is authored by whoever opened the pull request, so the maintainer's token opens it, as in core-pin.yml.
+            # The maintainer's token opens it, as in core-pin.yml.
             GH_TOKEN="$OPEN_TOKEN" gh pr create --base main --head "$BRANCH" --title "$title" --body "$body"
             number=$(gh pr view "$BRANCH" --json number --jq .number)
           fi
-          # Merge with an explicit message: GitHub's default appends bot Co-authored-by lines, which the ruleset rejects.
+          # Merge with an explicit message, without any line that credits a bot: the ruleset rejects those.
           subject=$(gh pr view "$number" --json title,number --jq '"\(.title) (#\(.number))"')
           message=$(gh pr view "$number" --json body --jq .body | tr -d '\r' | grep -v -i -E '^[[:space:]]*[A-Za-z-]+-by[[:space:]]*:.*(\[bot\]|(^|[^A-Za-z0-9])(copilot|claude|anthropic|openai|chatgpt|gpt|codex|gemini|cursor|devin|aider)([^A-Za-z]|$))' || true)
-          if ! gh pr merge "$number" --auto --squash --subject "$subject" --body "$message"; then
+          if ! gh pr merge "$number" --auto --merge --subject "$subject" --body "$message"; then
             [ "$(gh pr view "$number" --json state --jq .state)" = MERGED ] || { echo "::error::Could not turn auto-merge on for #$number."; exit 1; }
           fi
           echo "Auto-merge is on for #$number." >> "$GITHUB_STEP_SUMMARY"

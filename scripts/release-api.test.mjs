@@ -8,6 +8,7 @@ import {
   isAmbiguousReleaseNotFound,
   isRateLimitText,
   rateLimitExhausted,
+  readLimits,
   waitSecondsFor,
   withReleaseApi,
 } from "./release-api.mjs";
@@ -120,6 +121,20 @@ test("an unverified or unwaited 'release not found' never echoes 'release not fo
   assert.equal(tooLong.status, 1);
   assert.doesNotMatch(tooLong.stderr.toString("utf8"), /release not found/i);
   assert.match(tooLong.stderr.toString("utf8"), /rate limit exhausted/);
+});
+
+test("readLimits goes by the lower of GitHub's two core counts, with its reset, and throws when it cannot read the second", async () => {
+  const gh = (core, runs) => async (args) => {
+    if (args[1] === "rate_limit") return { status: 0, stdout: JSON.stringify({ resources: { core, graphql: { remaining: 5000, reset: 9 } } }), stderr: "" };
+    assert.deepEqual(args, ["api", "--include", "repos/o/r/actions/runs?per_page=1"]);
+    return runs;
+  };
+  const refused = { status: 1, stdout: "HTTP/2.0 403 Forbidden\r\nX-Ratelimit-Remaining: 0\r\nX-Ratelimit-Reset: 222\r\n\r\n{}", stderr: "HTTP 403" };
+  assert.deepEqual(rateLimitExhausted(await readLimits(gh({ remaining: 900, reset: 111 }, refused), "o/r")), { resource: "core", reset: 222 });
+  assert.deepEqual(rateLimitExhausted(await readLimits(gh({ remaining: 0, reset: 111 }, refused), "o/r")), { resource: "core", reset: 111 });
+  const plenty = { status: 0, stdout: "HTTP/2.0 200 OK\nX-Ratelimit-Remaining: 950\nX-Ratelimit-Reset: 222\n\n{}", stderr: "" };
+  assert.deepEqual((await readLimits(gh({ remaining: 900, reset: 111 }, plenty), "o/r")).resources.core, { remaining: 900, reset: 111 });
+  await assert.rejects(readLimits(gh({ remaining: 900, reset: 111 }, { status: 1, stdout: "", stderr: "HTTP 502" }), "o/r"), /no x-ratelimit-remaining/);
 });
 
 test("non-rate-limit gh errors return immediately with zero retries and helpers classify accurately", async () => {

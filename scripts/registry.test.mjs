@@ -516,10 +516,10 @@ test("Ouro AX items depend on the ax items they import", () => {
 });
 
 test("npm dependencies are pinned to the ranges this repository tests", () => {
-  assert.deepEqual(item("dialog").dependencies, ["@base-ui/react@^1.9.0"]);
+  assert.deepEqual(item("dialog").dependencies, ["@base-ui/react@^1.10.0"]);
   assert.equal(item("button").dependencies, undefined);
   // OuroProvider groups tooltips with Base UI's Tooltip.Provider.
-  assert.deepEqual(item("lib-ouro-provider").dependencies, ["@base-ui/react@^1.9.0"]);
+  assert.deepEqual(item("lib-ouro-provider").dependencies, ["@base-ui/react@^1.10.0"]);
   for (const entry of registry.items) {
     assert.ok(!(entry.dependencies ?? []).some((dep) => dep.startsWith("hyperellipse")), `${entry.name} installs hyperellipse from npm`);
   }
@@ -539,7 +539,7 @@ test("npm dependencies are pinned to the ranges this repository tests", () => {
 
 test("no shipped item depends on an animation or gesture library, scoped or not, and a look-alike name is not one (MC-16)", () => {
   assert.deepEqual(
-    animationDependencies({ dependencies: ["framer-motion@^11.0.0", "@react-spring/web@^9.7.0", "motion@^12.0.0", "gsap@^3.12.0", "@use-gesture/react@^10.3.0", "@base-ui/react@^1.9.0", "motion-utils-free@^1.0.0", "clsx@^2.1.1"] }),
+    animationDependencies({ dependencies: ["framer-motion@^11.0.0", "@react-spring/web@^9.7.0", "motion@^12.0.0", "gsap@^3.12.0", "@use-gesture/react@^10.3.0", "@base-ui/react@^1.10.0", "motion-utils-free@^1.0.0", "clsx@^2.1.1"] }),
     ["framer-motion@^11.0.0", "@react-spring/web@^9.7.0", "motion@^12.0.0", "gsap@^3.12.0", "@use-gesture/react@^10.3.0"],
   );
   assert.deepEqual(animationDependencies({}), []);

@@ -7,7 +7,7 @@ name: Screen-reader revert
 # - A first failure reruns the failed jobs once; the rerun's end starts this again, and only a second failure counts.
 # - Only the first red commit is reverted: the commit before it must have passed the lane. A later commit's failure that
 #   follows a red one is the earlier commit's, and that commit's own run decides.
-# - The revert is GitHub's own (revertPullRequest) of the pull request squash-merged as the commit, opened by the Ouro
+# - The revert is GitHub's own (revertPullRequest) of the pull request merged as the commit, opened by the Ouro
 #   Current app so its checks run, labelled red-main-fix and set to merge on green. One open revert of it is enough.
 # It runs no code from the repository and mentions no one.
 on:
@@ -63,7 +63,7 @@ jobs:
           echo "The lane failed twice on $SHA after passing on $parent: reverting #$pr." | tee -a "$GITHUB_STEP_SUMMARY"
       - id: app
         if: steps.decide.outputs.pr != ''
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           app-id: ${{ vars.OURO_CURRENT_APP_ID }}
           private-key: ${{ secrets.OURO_CURRENT_PRIVATE_KEY }}
@@ -80,5 +80,5 @@ jobs:
           body="The screen-reader lane failed twice on $SHA, the commit #$PR made, after passing on the commit before: $RUN_URL. This reverts #$PR so the next release has the lane green again (screen-reader-revert.yml)."
           revert=$(gh api graphql -f query='mutation($id: ID!, $body: String!) { revertPullRequest(input: { pullRequestId: $id, body: $body }) { revertPullRequest { number } } }' -f id="$id" -f body="$body" --jq .data.revertPullRequest.revertPullRequest.number)
           gh pr edit "$revert" --add-label red-main-fix
-          gh pr merge "$revert" --auto --squash
+          gh pr merge "$revert" --auto --merge
           echo "Opened #$revert, which reverts #$PR and merges on green." | tee -a "$GITHUB_STEP_SUMMARY"

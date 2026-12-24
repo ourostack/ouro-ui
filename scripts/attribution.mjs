@@ -3,22 +3,24 @@
 // the merge queue, over what the queue will put on main (merge_group base_sha..head_sha): those commits
 // and the merge commit GitHub writes for each pull request, as its author. It fails on any commit that:
 //
-// - is authored by anyone but the maintainer, release.yml's github-actions[bot], which authors
-//   the "Prepare main for the next release" commits, or Dependabot, whose commit may change only
+// - is authored by anyone but the maintainer or Dependabot, whose commit may change only
 //   dependency files (DEPENDENCY_FILES) and may carry its own Signed-off-by trailer, or the project's own app, Ouro Current,
 //   whose commit may only be GitHub's revert of a pull request (REVERT_SUBJECT), as screen-reader-revert.yml
 //   opens it. Either may also author a merge that adds nothing its parents lack (isBotMerge): of main into a
 //   branch, as update-branch makes, or of its own pull request into main, as the queue makes. Merge Keeper, which queues
 //   pull requests, may author only a merge that GitHub commits and that adds nothing its parents lack;
-// - is committed by anyone but those two or GitHub (noreply@github.com, which commits the merge
-//   queue's commits and the web editor's);
+// - is committed by anyone but the maintainer or GitHub (noreply@github.com, which commits the merge
+//   queue's commits and the web editor's) or, for its own clean merges, Ouro Current; a bump or a revert a bot
+//   authors, by anyone but GitHub;
+// - is a bump or a revert a bot authors, on a pull request that bot did not open: Git lets anyone write any name on a
+//   commit, so a copy with a bot's name passes the rules above. PR_AUTHOR, from GitHub, says who opened it;
 // - carries AI attribution in its message: a `*-by:` trailer (Co-authored-by, Assisted-by, ...)
-//   naming an AI tool or any [bot] but release.yml's, a "generated with/by" line naming an AI tool, or the robot
+//   naming an AI tool or any [bot], a "generated with/by" line naming an AI tool, or the robot
 //   emoji's "Generated with" footer. Every match ignores case.
 //
 // It never passes a range it could not read: a missing or unknown commit, or an empty range, fails.
 //
-// On a pull request CI also sets PR_TITLE and PR_BODY, which are judged too: the title lands in the queue's merge commit.
+// On a pull request CI also sets PR_AUTHOR, and PR_TITLE and PR_BODY, which are judged too: the title lands in the queue's merge commit.
 //
 //   node scripts/attribution.mjs <base> <head>   checks the commits in base..head
 import { execFileSync } from "node:child_process";
@@ -26,37 +28,29 @@ import { fileURLToPath } from "node:url";
 
 /** The only person who commits to this repository. */
 export const MAINTAINER = { name: "Ari Mendelow", email: "16390116+arimendelow@users.noreply.github.com" };
-/** release.yml's identity: it authors and commits the pull request that prepares main after a release. */
-export const RELEASE_BOT = "41898282+github-actions[bot]@users.noreply.github.com";
 /** GitHub, which commits the merge queue's commits. */
 export const GITHUB = "noreply@github.com";
 /** Dependabot: it authors dependency-bump commits, and only those. */
 export const DEPENDABOT = "49699333+dependabot[bot]@users.noreply.github.com";
-/** The only trailer a bot may carry besides release.yml's: Dependabot's own sign-off. */
+/** The one trailer that may name a bot: Dependabot's own sign-off. */
 export const DEPENDABOT_TRAILER = "dependabot[bot] <support@github.com>";
-/** The credit GitHub's squash adds for Dependabot, the author of a bump pull request's commits. */
-export const DEPENDABOT_CREDIT = `dependabot[bot] <${DEPENDABOT}>`;
 /** What a Dependabot commit may change: manifests, the lockfile and the workflows and actions it pins. */
 export const DEPENDENCY_FILES = /^(?:package\.json|pnpm-lock\.yaml|\.github\/(?:workflows|actions)\/.+)$/;
-export const AUTHORS = [MAINTAINER.email, RELEASE_BOT, DEPENDABOT];
+export const AUTHORS = [MAINTAINER.email, DEPENDABOT];
 /** The project's own app, Ouro Current: it authors the revert pull requests screen-reader-revert.yml opens, and only those. */
 export const OURO_CURRENT = "357084126+ouro-current[bot]@users.noreply.github.com";
 /** The app that queues pull requests: GitHub writes the merge commit of a queued pull request in the name of whoever queued it. It authors those merges, and only those. */
 export const MERGE_KEEPER = "372926578+ouro-merge-keeper[bot]@users.noreply.github.com";
-/** A revert's subject as GitHub writes it, for a commit and for its squash: `Revert "<the reverted pull request's title>"`. */
+/** A revert's subject as GitHub writes it: `Revert "<the reverted pull request's title>"`. */
 export const REVERT_SUBJECT = /^Revert "/;
-/** The trailer GitHub adds to the squash of a pull request release.yml opened: no AI, so the one bot a trailer may name. */
-export const RELEASE_BOT_TRAILER = `github-actions[bot] <${RELEASE_BOT}>`;
-/** The credit GitHub's squash adds for the project's own app, whose merge-of-main and pin commits the check already limits. */
-export const OURO_CURRENT_CREDIT = `ouro-current[bot] <${OURO_CURRENT}>`;
-export const COMMITTERS = [MAINTAINER.email, RELEASE_BOT, GITHUB];
+export const COMMITTERS = [MAINTAINER.email, GITHUB];
 
 const tools = "copilot|claude|anthropic|openai|chatgpt|gpt|codex|gemini|cursor|devin|aider";
 /** An AI tool's name as a word of its own (`copilot-swe-agent`, `198982749+Copilot@…`, `noreply@anthropic.com`), or any bot. */
 const AI_OR_BOT = new RegExp(String.raw`(?<![a-z0-9])(?:${tools})(?![a-z])|\[bot\]`, "i");
 /** A named AI tool anywhere after "generated with/by", or AI itself right after it ("Generated by an AI"). */
 const AI_TOOL = new RegExp(String.raw`(?<![a-z0-9])(?:${tools})(?![a-z])|^\s+(?:an?\s+)?(?:ai|llm)(?![a-z])`, "i");
-/** A trailer, also as the squash message bullets a one-line commit message (`* Co-authored-by: …`). */
+/** A trailer, also as a list item (`* Co-authored-by: …`). */
 const TRAILER = /^[\s*>-]*([a-z][a-z-]*-by)\s*:\s*(.+)$/i;
 /** Every line terminator, so no separator hides a trailer from the checks that read a line. */
 const LINE_TERMINATOR = /\r\n|[\n\r\u2028\u2029\u0085]/;
@@ -66,8 +60,6 @@ const INVISIBLE = /[\p{Default_Ignorable_Code_Point}\p{Cf}\u2800]|(?![\t\n\r])\p
 const FILLER = INVISIBLE;
 /** The "No AI co-author credit" ruleset's pattern for a commit message, as the ruleset writes it. */
 export const RULESET_CREDIT = /co-authored-by:[^\n]*(\[bot\]|copilot)/i;
-/** What the ruleset's pattern refuses in a credit, read in a commit author's name and email. */
-const AUTHOR_CREDIT = /\[bot\]|copilot/i;
 const GENERATED = /(?<![a-z])generated\s+(?:with|by)(?![a-z])(.*)$/i;
 const ROBOT_FOOTER = /🤖.*(?<![a-z])generated(?![a-z])/iu;
 
@@ -76,8 +68,6 @@ const identity = `GIT_AUTHOR_NAME="${MAINTAINER.name}" GIT_AUTHOR_EMAIL=${MAINTA
 export const REAUTHOR = `re-author the pull request's commits, and set this worktree's identity so its merge commits carry it too (git config extensions.worktreeConfig true once, or bash scripts/lane.sh identity): git config --worktree user.name "${MAINTAINER.name}" and git config --worktree user.email ${MAINTAINER.email}. Re-author with: ${identity} git rebase origin/main --exec 'git commit --amend --no-edit --reset-author', then git push --force-with-lease.`;
 /** How to drop a line from a pull request's commit messages. */
 export const REWORD = `remove the line from the pull request's commit messages: git rebase -i origin/main, mark each commit that has it "reword" and delete the line, then git push --force-with-lease.`;
-/** How to drop a credit: GitHub also writes one into the squash for every commit author other than the pull request's. */
-export const UNCREDIT = `remove the line from the pull request's commit messages (git rebase -i origin/main, "reword"), and re-author its commits, since the squash credits every other commit author: ${identity} git rebase origin/main --exec 'git commit --amend --no-edit --reset-author'; then git push --force-with-lease.`;
 
 /**
  * The problems with these commits (`{ sha, authorName, authorEmail, committerName, committerEmail, message }`),
@@ -86,35 +76,35 @@ export const UNCREDIT = `remove the line from the pull request's commit messages
 export function problems(commits, { branch = false, prAuthor } = {}) {
   const found = [];
   for (const commit of commits) {
-    const report = (field, problem, fix) => found.push({ sha: commit.sha, field, problem, fix });
+    const report = (field, problem, fix, rest) => found.push({ sha: commit.sha, field, problem, fix, ...rest });
     const dependabot = commit.authorEmail.toLowerCase() === DEPENDABOT;
     const files = commit.files ?? [];
-    const bump = dependabot && files.length > 0 && files.every((file) => DEPENDENCY_FILES.test(file));
     const stray = files.filter((file) => !DEPENDENCY_FILES.test(file));
     if (dependabot && !commit.botMerge && (files.length === 0 || stray.length > 0)) report("files", files.length === 0 ? "Dependabot's commit changes no file the check could read" : `Dependabot may change only dependency files (package.json, pnpm-lock.yaml, workflows and actions), not ${stray.join(", ")}`, REAUTHOR);
     const current = commit.authorEmail.toLowerCase() === OURO_CURRENT;
-    const revert = current && REVERT_SUBJECT.test(commit.message);
+    // Git lists no files for a merge, so a merge titled as a revert is not one.
+    const revert = current && REVERT_SUBJECT.test(commit.message) && files.length > 0;
     const botMerge = current && commit.botMerge === true;
     const keeperMerge = commit.authorEmail.toLowerCase() === MERGE_KEEPER && commit.committerEmail.toLowerCase() === GITHUB && commit.botMerge === true;
-    if (!AUTHORS.includes(commit.authorEmail.toLowerCase()) && !revert && !botMerge && !keeperMerge) report("author", `${commit.authorName} <${commit.authorEmail}> may not author here (only ${AUTHORS.join(" or ")}, or ${OURO_CURRENT} for a revert, or a merge of main or of its own pull request that adds nothing, or ${MERGE_KEEPER} for a merge GitHub commits that adds nothing; a pin is authored by the maintainer, since the squash credits a bot author)`, REAUTHOR);
-    if (!COMMITTERS.includes(commit.committerEmail.toLowerCase()) && !(botMerge && commit.committerEmail.toLowerCase() === OURO_CURRENT)) report("committer", `${commit.committerName} <${commit.committerEmail}> may not commit here (only ${COMMITTERS.join(", ")})`, REAUTHOR);
+    if (!AUTHORS.includes(commit.authorEmail.toLowerCase()) && !revert && !botMerge && !keeperMerge) report("author", `${commit.authorName} <${commit.authorEmail}> may not author here (only ${AUTHORS.join(" or ")}, or ${OURO_CURRENT} for a revert, or a merge of main or of its own pull request that adds nothing, or ${MERGE_KEEPER} for a merge GitHub commits that adds nothing)`, REAUTHOR);
+    // GitHub commits a bot's own work, so anyone else committing it has amended it or copied its name.
+    const committers = botMerge ? [...COMMITTERS, OURO_CURRENT] : current || (dependabot && !commit.botMerge) ? [GITHUB] : COMMITTERS;
+    if (!committers.includes(commit.committerEmail.toLowerCase())) report("committer", `${commit.committerName} <${commit.committerEmail}> may not commit here (only ${committers.join(", ")})`, REAUTHOR);
+    if (prAuthor !== undefined && (current || dependabot) && !commit.botMerge && !commit.authorEmail.toLowerCase().includes(`+${prAuthor.toLowerCase()}@`)) report("author", `${commit.authorName} <${commit.authorEmail}> may author only on a pull request it opened, and ${prAuthor || "an unknown author"} opened this one`, REAUTHOR, { copied: true });
     // A line is read with its hidden characters removed and as spaces. NEL is a line terminator and a hidden character at once, so a message is read split at it and, when it holds one, again whole.
     const read = (raw, field) => {
       for (const line of [raw.replace(INVISIBLE, ""), raw.replace(FILLER, " ").replace(INVISIBLE, "")]) {
         const trailer = line.match(TRAILER);
-        const own = (bump && trailer?.[1].toLowerCase() === "co-authored-by" && trailer[2].trim().toLowerCase() === DEPENDABOT_CREDIT) || (trailer && [RELEASE_BOT_TRAILER, DEPENDABOT_TRAILER, OURO_CURRENT_CREDIT].includes(trailer[2].trim().toLowerCase()));
-        if (trailer && !own && AI_OR_BOT.test(trailer[2])) return report(field, `"${raw.trim()}" credits an AI tool or a bot`, UNCREDIT);
+        const own = trailer?.[2].trim().toLowerCase() === DEPENDABOT_TRAILER;
+        if (trailer && !own && AI_OR_BOT.test(trailer[2])) return report(field, `"${raw.trim()}" credits an AI tool or a bot`, REWORD);
         const generated = line.match(GENERATED);
         if ((generated && AI_TOOL.test(generated[1])) || ROBOT_FOOTER.test(line)) return report(field, `"${raw.trim()}" says an AI tool wrote it`, REWORD);
       }
     };
-    // GitHub's squash credits every commit author but the pull request's, and the ruleset refuses a bot's credit, which sinks the whole merge group instead of this pull request.
-    const sameAuthor = prAuthor !== undefined && prAuthor !== "" && (commit.authorName.toLowerCase() === prAuthor.toLowerCase() || commit.authorEmail.toLowerCase().includes(`+${prAuthor.toLowerCase()}@`));
-    if (prAuthor !== undefined && AUTHOR_CREDIT.test(`${commit.authorName} <${commit.authorEmail}>`) && !sameAuthor) report("author", `${commit.authorName} <${commit.authorEmail}> is a bot or Copilot and not this pull request's author, so the squash would add a Co-authored-by line the "No AI co-author credit" ruleset refuses and drop the merge group`, REAUTHOR);
     const before = found.length;
     commit.message.split(LINE_TERMINATOR).forEach((raw, index) => {
-      // The repository's "No AI co-author credit" ruleset refuses these lines in a branch commit, a credit this check allows included.
-      if (branch && RULESET_CREDIT.test(raw)) report(`message line ${index + 1}`, `"${raw.trim()}" credits an AI tool or a bot, which the "No AI co-author credit" ruleset refuses`, UNCREDIT);
+      // The repository's "No AI co-author credit" ruleset refuses these lines in a branch commit.
+      if (branch && RULESET_CREDIT.test(raw)) report(`message line ${index + 1}`, `"${raw.trim()}" credits an AI tool or a bot, which the "No AI co-author credit" ruleset refuses`, REWORD);
       else read(raw, `message line ${index + 1}`);
     });
     if (found.length === before && commit.message.includes("\u0085")) commit.message.split(/\r\n|[\n\r\u2028\u2029]/).forEach((raw, index) => read(raw, `message line ${index + 1}`));
@@ -206,7 +196,7 @@ export const textProblems = (title, body) =>
     fix: "edit the pull request's title or body to remove the line",
   }));
 
-/** Checks base..head, printing each problem; returns the exit status. */
+/** Checks base..head, printing each problem; returns the exit status: 2 for a bot's commit on another's pull request, which the merge queue, not told who opened it, would pass. */
 export function main([base, head] = [], { git = runGit, log = console.log, actions = Boolean(process.env.GITHUB_ACTIONS), env = process.env, pause = sleep } = {}) {
   const prefix = actions ? "::error::" : "";
   let commits;
@@ -222,7 +212,7 @@ export function main([base, head] = [], { git = runGit, log = console.log, actio
   if (text) found.push(...textProblems(env.PR_TITLE, env.PR_BODY ?? ""));
   for (const { sha, field, problem, fix } of found) log(`${prefix}attribution: commit ${sha.slice(0, 12)}, ${field}: ${problem}. Fix: ${fix}`);
   if (found.length === 0) log(`attribution: ${base}..${head} holds ${commits.length} commit${commits.length === 1 ? "" : "s"}, with no AI attribution, each by someone who may write it.`);
-  return found.length === 0 ? 0 : 1;
+  return found.some(({ copied }) => copied) ? 2 : Math.min(found.length, 1);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) process.exitCode = main(process.argv.slice(2));

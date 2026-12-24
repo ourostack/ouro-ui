@@ -5,7 +5,7 @@ The guardrail kits hold an app to Ouro UI. The **census** (`ouro-census`) measur
 Add them from the same place and release tag as your components:
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ouro-census#v1.3.1357 ourostack/ouro-ui/ouro-source-rules#v1.3.1357
+npx shadcn@latest add ourostack/ouro-ui/ouro-census#v1.3.1359 ourostack/ouro-ui/ouro-source-rules#v1.3.1359
 ```
 
 `ouro-census` installs `e2e/ouro-census/` and names `@playwright/test` and `axe-core` as devDependencies. `ouro-source-rules` installs `scripts/ouro-source-rules.mjs` and names `typescript` and `postcss`. Like the test kit, they carry no version, so the CLI installs a package only when your app lacks it.[^kit-versions] The census reads names with axe-core and needs 4.13.0 or later: on an older one it throws before it loads axe into the page, naming the version it found.[^census-axe]
@@ -355,9 +355,11 @@ From a fresh install an app goes to sign-in and then to the app, and whatever th
 | Rule | What it finds |
 | --- | --- |
 | `blank-pane` | The pane a person looks at (the open modal dialog, else the `main` landmark, else the page) draws nothing to read, nothing to press and no named progress: a progressbar, a busy region with a name (a Skeleton's), a status region with words, or words that end in "…" or start "Loading", "Signing", "Getting" and the like.[^check-blank-pane] An empty `main` that collapses to no height is still the pane, and an unnamed control that is off, a hidden word or a picture with empty `alt` holds nothing; words hidden only from assistive tech (`aria-hidden`) still count, as a person sees them.[^check-blank-pane-near] |
-| `empty-modal` | An open dialog (`dialog[open]`, `role` dialog or alertdialog, `aria-modal`) whose body holds nothing beyond its title and close control, or only fallback words such as "No updates yet" or "Coming soon": a What's new that opens onto its fallback.[^check-empty-modal] A picture, a control, named progress or any other words pass; a dialog that draws nothing at all is `blank-pane`'s.[^check-empty-modal] |
+| `empty-modal` | An open dialog (`dialog[open]`, `role` dialog or alertdialog, `aria-modal`) whose body holds nothing beyond its title and close control, or only fallback words such as "No updates yet" or "Coming soon": a What's new that opens onto its fallback.[^check-empty-modal] A picture, a control, named progress or any other words pass; a dialog that draws nothing at all is `blank-pane`'s, and a dialog behind another that shows nothing, as an older toast does until its stack opens, is judged on what it holds.[^check-empty-modal] |
 | `dismissable-step` | An open modal dialog (every modal dialog takes Escape) over a page that would strand the person once it goes: behind it the `main` landmark is blank, or, signed out, offers no way to sign in and no progress.[^check-dismissable-step] A required step (sign-in, a first-run setup) belongs on the page, with `AuthLayout`, not in a `Dialog` or `Sheet`, which a person can put away with Escape.[^check-dialog-escape] |
 | `signed-out-empty` | A signed-out page that shows the empty state a signed-in person would see: an Ouro `Empty`, or a heading, paragraph or status that says there is nothing ("All caught up", "No messages yet"), which tells a signed-out person nothing is wrong.[^check-signed-out-empty] Signed out, show the way in instead: an `Empty` that holds it (a Sign in control, or progress) passes.[^check-signed-out-way-in] |
+
+For a toast, the title is the message. `empty-modal` counts it as content even when the toast is folded behind another, so `toast("Link copied")` needs no description or action.[^check-toast-message]
 
 An app says where the person is signed out with `data-ouro-session="signed-out"` (or `"signed-in"`) on any element, its shell's root being the place; an element is judged by the nearest marker around it, else by the page's one signed-out marker.[^check-session] The rules read English words by default; an app gives its own in `ouro-check.json`'s `firstRun`, each a regular expression's source read without case, which replaces Ouro's:[^check-first-run-words]
 
@@ -426,7 +428,7 @@ A new rule can start without failing a build: waive it on all pages, with the re
 Add it, build your app, run it on the built folder (or on URLs), and fix what it reports:
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ouro-check#v1.3.1357
+npx shadcn@latest add ourostack/ouro-ui/ouro-check#v1.3.1359
 node scripts/ouro/check/check.ts dist
 ```
 
@@ -525,7 +527,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # Check out, install and build first.
-      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.1357
+      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.1359
         with:
           targets: dist
           shard: ${{ matrix.shard }}/4
@@ -535,7 +537,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # Check out and install first.
-      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.1357
+      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.1359
         with:
           merge: "true"
 ```
@@ -550,7 +552,7 @@ An app that is served rather than built to a folder is checked inside the job to
 
 ```yaml
       # Start the app on port 8787 first.
-      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.1357
+      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.1359
         with:
           targets: http://localhost:8787/
           crawl: "true"
@@ -574,7 +576,7 @@ It reads `.css`, `.scss`, `.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`, 
 A `blurry-image` finding means the screen draws a picture larger than its file. `ouro-images` writes each raster picture in a folder as AVIF and WebP at each of 320, 640, 960, 1280, 1920, 2560, 3840 and 5120 pixels wide that is narrower than the picture, and at its own width, with `images.json` listing the srcset of each.[^images] `images.json` records what each picture's files were made from, its bytes and the options, so a second run writes only what changed, and a new `--quality` writes them all again.[^images-kept] It turns a photo upright as its EXIF orientation says, and leaves out an animated picture, which would lose its frames; serve that one as it is.[^images-upright]
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ouro-images#v1.3.1357
+npx shadcn@latest add ourostack/ouro-ui/ouro-images#v1.3.1359
 node scripts/ouro/images/images.ts pictures --out public/images --base /images/
 ```
 
@@ -651,6 +653,7 @@ A finding of either rule is waived or listed as known in `ouro-check.json` like 
 
 A waived or known finding of either rule stops failing the check, and a check of pages still lists it at the end of its output under "Still owed by this repository", with the fix.[^repo-owed-output] An app that runs no Ouro check is read too: once a day and when it is dispatched, the Owed workflow runs the same two rules on the default branch of a public repository that uses Ouro UI, among those the Ouro Current app can see, and leaves alone one that does not, a fork and an archived one.[^repo-owed-scope] Another repository that uses Ouro UI is listed in the run's summary and gets no issue, and one the file names under `skip` is not read.[^repo-owed-list] A repository that owes something and is named in `.github/owed-issues.json` gets an issue, "Ouro check: what this repository still owes", edited as the list changes and closed when it is empty.[^repo-owed-issue] A repository has that one issue and never a second: one a person closes stays closed until the list changes, and is then reopened, as is one the sweep closed once something is owed again.[^repo-owed-one] The issue is still found after a person renames it or edits its text, and it keeps their title.[^repo-owed-found] The sweep reads issues with the workflow's own token, because the app has no Issues permission and its list comes back with the issues left out.[^repo-owed-reader] When the record names an issue and the lookup does not find it, the sweep writes nothing in that repository and its run fails.[^repo-owed-missing] A run that would open more than three new issues opens none and lists them in its summary, so a wrong scope cannot spread.[^repo-owed-cap] What a repository owes fails no build, and a sweep that does not finish fails its own run before a list is published.[^repo-owed-green] A sweep that finishes with work it could not do (an installation or a repository it could not read, an issue it could not write, an issue held by the limit) publishes its list, then fails its run and names what is left.[^repo-owed-incomplete] When `.github/owed-issues.json` is missing or wrong, the run stops before it asks GitHub anything.[^repo-owed-valid] The published list is also the sweep's record of the issues it wrote, so a run that cannot fetch or read the last one stops before the sweep, and only a 404 counts as none published yet.[^repo-owed-record] A repository the run had to skip is counted in the summary and read first on the next run.[^repo-owed-skipped] A repository that is not public is never read, so nothing of it is in the log, the summary or the published list.[^repo-owed-private]
 
+[^check-toast-message]: test:test/check-first-run-in-page.test.ts::findFirstRunIssues: empty-modal > counts a toast's message as content in front and folded behind another toast verify:testExists(test/check-first-run-in-page.test.ts::findFirstRunIssues: empty-modal > counts a toast's message as content in front and folded behind another toast) verify:testExists(test/check-first-run-in-page.test.ts::findFirstRunIssues: empty-modal > reports a blank toast or a hidden message even behind another toast)
 [^repo-owed-output]: test:scripts/check/check-repository.test.mts::Ouro check's repository rules > a check of pages run from a repository's root reports its repository findings in the same report, once, in the first shard, and a waiver holds them verify:testExists(scripts/check/check-repository.test.mts::Ouro check's repository rules > a check of pages run from a repository's root reports its repository findings in the same report, once, in the first shard, and a waiver holds them)
 [^repo-owed-issue]: scripts/current/owed.mjs; .github/workflows/owed-sweep.yml verify:testExists(scripts/current/owed.test.mjs::owed: a repository that owes something gets one issue, opened once, edited when the list changes and closed when nothing is owed) verify:fileLine(.github/workflows/owed-sweep.yml, /node scripts\/current\/owed\.mjs/)
 [^repo-owed-scope]: scripts/current/owed.mjs verify:testExists(scripts/current/owed.test.mjs::owed: a repository the app can see that does not use Ouro UI gets no issue and no line, and neither does a fork, an archived one or an empty one)
@@ -736,7 +739,7 @@ A walk with fewer than three seats, fewer than three candidates for a piece of c
 [Ouro Feel](https://github.com/ourostack/ouro-ui/blob/main/feel/README.md) measures how a scrolling list feels while real input moves it: the reader's row jumping, blank frames, late frames and how long a wheel waits to move it. Its probe is `ouro-feel-probe`, one plain script the page runs first, before its own scripts.[^feel-probe]
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ouro-feel-probe#v1.3.1357
+npx shadcn@latest add ourostack/ouro-ui/ouro-feel-probe#v1.3.1359
 ```
 
 It installs `scripts/ouro/feel/ouro-feel-probe.js`. Put it first in the page's `<head>`, or inject it into your web view before the page loads, then call `window.ouroFeel.watch` from your own cases and `window.ouroFeel.stop` for the counts.
@@ -998,7 +1001,7 @@ It needs `sudo -n`, as a GitHub-hosted Mac has, and one difference stays: WebKit
 [^check-text-error]: test:test/check-text-in-page.test.ts::findTextIssues: leaked-value > finds an error by its own name verify:testExists(test/check-text-in-page.test.ts::findTextIssues: leaked-value > finds an error by its own name)
 [^check-blank-pane]: test:test/check-first-run-in-page.test.ts::findFirstRunIssues: blank-pane > passes a pane with words, a picture, a control or named progress, however small verify:testExists(test/check-first-run-in-page.test.ts::findFirstRunIssues: blank-pane > passes a pane with words, a picture, a control or named progress, however small) verify:testExists(test/check-first-run-in-page.test.ts::findFirstRunIssues: blank-pane > judges the page when no main landmark is there to see, and the open modal dialog over everything else)
 [^check-blank-pane-near]: test:test/check-first-run-in-page.test.ts::findFirstRunIssues: blank-pane > finds a main landmark that draws nothing, though it collapses to no height, and names it the same at every size verify:testExists(test/check-first-run-in-page.test.ts::findFirstRunIssues: blank-pane > finds a main landmark that draws nothing, though it collapses to no height, and names it the same at every size) verify:testExists(test/check-first-run-in-page.test.ts::findFirstRunIssues: blank-pane > does not count what a person can't use or read: an unnamed control that is off, an unnamed busy region, an empty status, a hidden word)
-[^check-empty-modal]: test:test/check-first-run-in-page.test.ts::findFirstRunIssues: empty-modal > finds a dialog with only its title and close control, and one that shows only fallback words verify:testExists(test/check-first-run-in-page.test.ts::findFirstRunIssues: empty-modal > finds a dialog with only its title and close control, and one that shows only fallback words) verify:testExists(test/check-first-run-in-page.test.ts::findFirstRunIssues: empty-modal > passes a dialog with words, a control, a picture or named progress, and takes the app's own fallback words)
+[^check-empty-modal]: test:test/check-first-run-in-page.test.ts::findFirstRunIssues: empty-modal > finds a dialog with only its title and close control, and one that shows only fallback words verify:testExists(test/check-first-run-in-page.test.ts::findFirstRunIssues: empty-modal > finds a dialog with only its title and close control, and one that shows only fallback words) verify:testExists(test/check-first-run-in-page.test.ts::findFirstRunIssues: empty-modal > passes a dialog with words, a control, a picture or named progress, and takes the app's own fallback words) verify:testExists(test/check-first-run-in-page.test.ts::findFirstRunIssues: empty-modal > judges a dialog behind another that shows nothing on what it holds, and any other on what it shows)
 [^check-dismissable-step]: test:test/check-first-run-in-page.test.ts::findFirstRunIssues: dismissable-step > finds a modal dialog that Escape or its close button puts away onto a blank page verify:testExists(test/check-first-run-in-page.test.ts::findFirstRunIssues: dismissable-step > finds a modal dialog that Escape or its close button puts away onto a blank page) verify:testExists(test/check-first-run-in-page.test.ts::findFirstRunIssues: dismissable-step > finds one that puts a signed-out person onto a page with no way to sign in, and passes one with a way in or progress)
 [^check-signed-out-empty]: test:test/check-first-run-in-page.test.ts::findFirstRunIssues: signed-out-empty > finds an Ouro Empty or words that say there is nothing, on a signed-out page, once per empty state verify:testExists(test/check-first-run-in-page.test.ts::findFirstRunIssues: signed-out-empty > finds an Ouro Empty or words that say there is nothing, on a signed-out page, once per empty state)
 [^check-signed-out-way-in]: test:test/check-first-run-in-page.test.ts::findFirstRunIssues: signed-out-empty > passes the way in, an empty state no one sees, words that only mention nothing and an allowed one, and takes the app's own words verify:testExists(test/check-first-run-in-page.test.ts::findFirstRunIssues: signed-out-empty > passes the way in, an empty state no one sees, words that only mention nothing and an allowed one, and takes the app's own words)

@@ -16,6 +16,7 @@ import type { PageIssue } from "./size-check.ts";
 //   empty-modal        an open dialog (dialog[open], role dialog or alertdialog, aria-modal) whose body holds nothing beyond
 //                      its chrome (a title, a close control), or only fallback words ("No updates yet", "Coming soon"):
 //                      a What's new that opens onto its fallback. A modal that draws nothing at all is blank-pane's
+//                      A dialog behind another that shows nothing, as an older toast in a stack, is judged on what it holds
 //   signed-out-empty   a signed-out page (data-ouro-session="signed-out" on it or around it, or `signedOut`) that shows
 //                      the empty state a signed-in person would see: an Ouro Empty, or words that say there is nothing
 //                      ("All caught up", "No messages yet"), which tell a signed-out person nothing is wrong
@@ -68,19 +69,19 @@ function findFirstRunIssues({
     const classes = [...el.classList].slice(0, 3);
     return `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ""}${classes.length ? `.${classes.join(".")}` : ""}${w ? ` "${w.slice(0, 40)}${w.length > 40 ? "…" : ""}"` : ""}`;
   };
-  const shown = (el: Element) => {
+  const shown = (el: Element, foldedContent?: Element | null) => {
     for (let n: Element | null = el; n && n !== document.documentElement; n = n.parentElement) {
       const s = getComputedStyle(n);
-      if (s.display === "none" || s.visibility === "hidden" || Number(s.opacity) <= 0.05) return false;
+      if (s.display === "none" || s.visibility === "hidden" || (n !== foldedContent && Number(s.opacity) <= 0.05)) return false;
     }
     return true;
   };
   // Drawn: on the page with a size, not hidden by itself or an ancestor. What is hidden from assistive tech only (inert,
   // aria-hidden, as behind an open modal or a name drawn beside its label) still counts: these rules judge what a person sees.
-  const drawn = (el: Element) => {
+  const drawn = (el: Element, foldedContent?: Element | null) => {
     if (el.closest("[hidden], template")) return false;
     const r = el.getBoundingClientRect();
-    return r.width > 1 && r.height > 1 && shown(el);
+    return r.width > 1 && r.height > 1 && shown(el, foldedContent);
   };
   const fallbackWords = new RegExp(fallback, "i");
   const progressWords = new RegExp(progress, "i");
@@ -113,7 +114,7 @@ function findFirstRunIssues({
   };
   // A landmark that is there even when it holds nothing: an empty main collapses to no height, and is still the pane.
   const present = (el: Element) => !el.closest("[hidden], template") && shown(el);
-  const modals = [...document.querySelectorAll("dialog:modal, [role=dialog][aria-modal=true], [role=alertdialog][aria-modal=true]")].filter(drawn);
+  const modals = [...document.querySelectorAll("dialog:modal, [role=dialog][aria-modal=true], [role=alertdialog][aria-modal=true]")].filter((el) => drawn(el));
   const top = modals.at(-1) ?? null;
   const main = [...document.querySelectorAll("main, [role=main]")].find(present) ?? document.body;
   const pane = top ?? main;
@@ -138,15 +139,28 @@ function findFirstRunIssues({
   const pictures = "img[alt]:not([alt='']), svg[aria-label]:not([aria-label='']), [role=img][aria-label]:not([aria-label='']), canvas, video, iframe";
   const closing = /^(close|dismiss|cancel|×|✕|x)$/i;
   const dialogs = [...document.querySelectorAll("dialog[open], [role=dialog], [role=alertdialog], [aria-modal=true]")].filter((el) => drawn(el) && !el.matches("[popover]:not(:popover-open)"));
+  // Another dialog lies over its middle.
+  const covered = (dialog: Element) => {
+    const r = dialog.getBoundingClientRect();
+    const over = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return dialogs.some((other) => other !== dialog && other.contains(over));
+  };
   for (const dialog of dialogs) {
     if (optedOut(dialog, "empty-modal") || dialogs.some((inner) => inner !== dialog && dialog.contains(inner)) || (dialog === pane && !holds(dialog))) continue;
+    // A dialog behind another that shows nothing, as an older toast until its stack opens: judge what it holds, hidden or not.
+    const folded = !holds(dialog) && covered(dialog);
     const named = (dialog.getAttribute("aria-labelledby") ?? "").split(/\s+/).map((id) => (id ? document.getElementById(id) : null));
+    // A toast's title is its message. Only the folded stack's content wrapper may hide it until the stack opens.
+    if (dialog.matches('[data-ouro="toast"]')) {
+      const message = dialog.querySelector("[data-ouro-toast-title]");
+      if (message && words(message) && drawn(message, message.closest('[data-slot="toaster-content"][data-behind]:not([data-expanded])'))) continue;
+    }
     const chrome = [...dialog.querySelectorAll("h1, h2, h3, h4, h5, h6, [role=heading], [data-ouro-part=title], [data-ouro-part=close], [data-ouro-part=description]")];
     for (const el of dialog.querySelectorAll("button, [role=button]")) if (closing.test(nameOf(el))) chrome.push(el);
     for (const el of named) if (el && dialog.contains(el)) chrome.push(el);
     // The words a title or description holds are not content; a description is the dialog's own lead-in, not its body.
     const inChrome = (el: Element) => chrome.some((c) => c.contains(el));
-    const body = [dialog, ...dialog.querySelectorAll("*")].filter((el) => !inChrome(el) && drawn(el));
+    const body = [dialog, ...dialog.querySelectorAll("*:not(style, script, template)")].filter((el) => !inChrome(el) && (folded || drawn(el)));
     const content = body.filter((el) => isProgress(el) || isControl(el) || ownWords(el) !== "" || el.matches(pictures));
     const real = content.filter((el) => !(ownWords(el) && !isControl(el) && !isProgress(el) && fallbackWords.test(ownWords(el)) && !el.matches(pictures)));
     if (real.length) continue;

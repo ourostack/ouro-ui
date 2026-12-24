@@ -34,7 +34,7 @@ jobs:
           persist-credentials: false
           # A pull request's merge commit and the base it merges into, or a push and the commit before it.
           fetch-depth: 2
-      # The measure reads the components, lib, the theme, app.css, its own files and the fallback the tests force. A dispatch and every push to main run it (a push's single squash commit can reach a corner through a file this filter does not name, and a skip reports green), and so does a diff that cannot be read.
+      # The measure reads the components, lib, the theme, app.css, its own files and the fallback the tests force. A dispatch and every push to main run it (a push's merge commit can reach a corner through a file this filter does not name, and a skip reports green), and so does a diff that cannot be read.
       - id: reach
         name: Can the change reach a corner?
         env:
