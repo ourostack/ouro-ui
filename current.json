@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-24T06:36:24.035Z",
+  "generatedAt": "2026-12-24T06:56:32.483Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -231,6 +231,13 @@
       "repo": "ourostack/housesitter",
       "state": "current",
       "pins": [
+        {
+          "file": "app/project.yml",
+          "follows": "apple",
+          "current": "1.17.0",
+          "latest": "v1.17.0",
+          "behind": false
+        },
         {
           "file": "tools/ouro-actions/dist-manifest.json",
           "follows": "core",
