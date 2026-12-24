@@ -68,19 +68,19 @@ function findFirstRunIssues({
     const classes = [...el.classList].slice(0, 3);
     return `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ""}${classes.length ? `.${classes.join(".")}` : ""}${w ? ` "${w.slice(0, 40)}${w.length > 40 ? "…" : ""}"` : ""}`;
   };
-  const shown = (el: Element) => {
+  const shown = (el: Element, foldedContent?: Element | null) => {
     for (let n: Element | null = el; n && n !== document.documentElement; n = n.parentElement) {
       const s = getComputedStyle(n);
-      if (s.display === "none" || s.visibility === "hidden" || Number(s.opacity) <= 0.05) return false;
+      if (s.display === "none" || s.visibility === "hidden" || (n !== foldedContent && Number(s.opacity) <= 0.05)) return false;
     }
     return true;
   };
   // Drawn: on the page with a size, not hidden by itself or an ancestor. What is hidden from assistive tech only (inert,
   // aria-hidden, as behind an open modal or a name drawn beside its label) still counts: these rules judge what a person sees.
-  const drawn = (el: Element) => {
+  const drawn = (el: Element, foldedContent?: Element | null) => {
     if (el.closest("[hidden], template")) return false;
     const r = el.getBoundingClientRect();
-    return r.width > 1 && r.height > 1 && shown(el);
+    return r.width > 1 && r.height > 1 && shown(el, foldedContent);
   };
   const fallbackWords = new RegExp(fallback, "i");
   const progressWords = new RegExp(progress, "i");
@@ -113,7 +113,7 @@ function findFirstRunIssues({
   };
   // A landmark that is there even when it holds nothing: an empty main collapses to no height, and is still the pane.
   const present = (el: Element) => !el.closest("[hidden], template") && shown(el);
-  const modals = [...document.querySelectorAll("dialog:modal, [role=dialog][aria-modal=true], [role=alertdialog][aria-modal=true]")].filter(drawn);
+  const modals = [...document.querySelectorAll("dialog:modal, [role=dialog][aria-modal=true], [role=alertdialog][aria-modal=true]")].filter((el) => drawn(el));
   const top = modals.at(-1) ?? null;
   const main = [...document.querySelectorAll("main, [role=main]")].find(present) ?? document.body;
   const pane = top ?? main;
@@ -141,6 +141,11 @@ function findFirstRunIssues({
   for (const dialog of dialogs) {
     if (optedOut(dialog, "empty-modal") || dialogs.some((inner) => inner !== dialog && dialog.contains(inner)) || (dialog === pane && !holds(dialog))) continue;
     const named = (dialog.getAttribute("aria-labelledby") ?? "").split(/\s+/).map((id) => (id ? document.getElementById(id) : null));
+    // A toast's title is its message. Only the folded stack's content wrapper may hide it until the stack opens.
+    if (dialog.matches('[data-ouro="toast"]')) {
+      const message = dialog.querySelector("[data-ouro-toast-title]");
+      if (message && words(message) && drawn(message, message.closest('[data-slot="toaster-content"][data-behind]:not([data-expanded])'))) continue;
+    }
     const chrome = [...dialog.querySelectorAll("h1, h2, h3, h4, h5, h6, [role=heading], [data-ouro-part=title], [data-ouro-part=close], [data-ouro-part=description]")];
     for (const el of dialog.querySelectorAll("button, [role=button]")) if (closing.test(nameOf(el))) chrome.push(el);
     for (const el of named) if (el && dialog.contains(el)) chrome.push(el);

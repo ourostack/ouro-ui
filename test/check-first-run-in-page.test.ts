@@ -1,5 +1,10 @@
+import { createElement } from "react";
+import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import { findFirstRunIssues, type FirstRunOptions } from "@/registry/ouro/check/first-run-check";
+import { Toaster } from "@/registry/ouro/components/ouro/toast/toaster";
+import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { toast } from "@/registry/ouro/lib/ouro/toast";
 
 // Ouro check's first-run rules (blank-pane, dismissable-step and signed-out-empty) in a real browser: the pages a first
 // run strands a person on, the near misses that pass, and the opt-outs. scripts/check/check.test.mts runs the whole
@@ -183,6 +188,35 @@ describe("findFirstRunIssues: the app's own words", () => {
 
 describe("findFirstRunIssues: empty-modal", () => {
   const modal = (inner: string, attrs = "") => `<main><p>Inbox</p></main><div role="dialog" aria-modal="true" aria-labelledby="t" ${attrs}><h2 id="t">What's new</h2><button aria-label="Close">×</button>${inner}</div>`;
+
+  it("counts a toast's message as content in front and folded behind another toast", async () => {
+    const root = createRoot(render(""));
+    try {
+      await act(() => root.render(createElement(Toaster)));
+      await act(() => {
+        toast("Link copied", { duration: Infinity });
+        toast("Could not save", { duration: Infinity, tone: "destructive" });
+      });
+      const items = () => [...document.querySelectorAll('[data-ouro="toast"]')];
+      await expect.poll(() => items().map((item) => getComputedStyle(item).opacity)).toEqual(["1", "1"]);
+      await expect.poll(() => items().map((item) => getComputedStyle(item.querySelector('[data-slot="toaster-content"]')!).opacity)).toEqual(["1", "0"]);
+      expect(issues()).toEqual([]);
+    } finally {
+      await act(() => {
+        toast.dismiss();
+        root.unmount();
+      });
+    }
+  });
+
+  it("reports a blank toast or a hidden message even behind another toast", () => {
+    const item = (message: string, attrs = "") => `<main>Inbox</main><div role="dialog" data-ouro="toast" aria-labelledby="t"><div data-slot="toaster-content" ${attrs}><div id="t" data-ouro-toast-title>${message}</div><button data-ouro-part="close">Dismiss</button></div></div>`;
+    const folded = 'data-behind style="opacity:0"';
+    expect(rules(item(" "))).toEqual(["empty-modal"]);
+    expect(rules(item(" ", folded))).toEqual(["empty-modal"]);
+    expect(rules(item("<span hidden>Link copied</span>", folded))).toEqual(["empty-modal"]);
+    expect(rules(item("Link copied", `${folded} data-expanded`))).toEqual(["empty-modal"]);
+  });
 
   it("finds a dialog with only its title and close control, and one that shows only fallback words", () => {
     render(modal(""));
