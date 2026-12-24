@@ -49,12 +49,41 @@ test("strict family verification waits out a 429 and reads the new bytes from th
   assert.notEqual(requests[0].signal, requests[1].signal);
 });
 
+test("strict family verification shares one retry limit between server errors and throttling", async (t) => {
+  for (const last of [200, 503]) {
+    const statuses = [503, 429, last];
+    const waits = [];
+    const messages = [];
+    const log = t.mock.method(console, "log", (message) => messages.push(message));
+    const response = await fetchFamily({
+      strict: true,
+      fetch: async () => {
+        assert.ok(statuses.length, "unexpected extra request");
+        const status = statuses.shift();
+        const headers = status === 503 ? { "retry-after": "12" } : {};
+        return new globalThis.Response(status === 200 ? "recovered\n" : "busy", { status, headers });
+      },
+      sleep: async (ms) => waits.push(ms),
+    });
+    log.mock.restore();
+    assert.deepEqual(statuses, []);
+    assert.deepEqual(waits, [12_000, 10_000]);
+    assert.match(messages[0], /HTTP 503/);
+    assert.match(messages[1], /HTTP 429/);
+    assert.equal(response.status, last);
+    assert.equal(await response.text(), last === 200 ? "recovered\n" : "busy");
+  }
+});
+
 test("family verification returns persistent throttling, missing files and non-strict refusals to the caller", async () => {
   for (const [strict, status, headers, expected] of [
     [true, 429, {}, [5000, 10_000]],
     [true, 429, { "retry-after": "900" }, []],
+    [true, 503, { "retry-after": "900" }, []],
+    [true, 500, {}, [5000, 10_000]],
     [true, 404, {}, []],
     [false, 429, {}, []],
+    [false, 503, {}, []],
   ]) {
     const waits = [];
     const response = await fetchFamily({
