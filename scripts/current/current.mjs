@@ -282,17 +282,17 @@ export async function readPins(gh, repo, sha) {
   return { pins: pins.filter((pin) => !(pin.kind === "core-manifest" && locked.has(pin.file))), texts, blobs, treeSha: tree.sha, truncated: Boolean(tree.truncated) };
 }
 
-// Pauses before each new try at a tree whose blob GitHub does not yet read back, in milliseconds.
-export const BLOB_SETTLE = { delays: [1000, 3000, 8000] };
+// A new blob (#4719) or tree (#7104) may not be readable by the next Git request yet.
+export const GIT_OBJECT_SETTLE = { delays: [1000, 3000, 8000] };
 
-// A blob made a moment ago can be refused as "not a valid blob" until GitHub reads it back (#4719).
-async function postTree(gh, repo, baseTree, entries) {
+async function postGitObject(gh, path, body, missingObject) {
   for (let attempt = 0; ; attempt++) {
     try {
-      return await gh.post(`repos/${repo}/git/trees`, { base_tree: baseTree, tree: entries });
+      return await gh.post(path, body);
     } catch (error) {
-      if (error.status !== 422 || !/not a valid blob/i.test(error.message) || attempt >= BLOB_SETTLE.delays.length) throw error;
-      await new Promise((settle) => globalThis.setTimeout(settle, BLOB_SETTLE.delays[attempt]));
+      const delay = GIT_OBJECT_SETTLE.delays[attempt];
+      if (error.status !== 422 || !missingObject.test(error.message) || delay === undefined) throw error;
+      await new Promise((settle) => globalThis.setTimeout(settle, delay));
     }
   }
 }
@@ -308,9 +308,9 @@ async function commitFiles(gh, repo, parent, baseTree, files, message, existing)
     const blob = await gh.post(`repos/${repo}/git/blobs`, { content: asBytes(value).toString("base64"), encoding: "base64" });
     entries.push({ path, mode: "100644", type: "blob", sha: blob.sha });
   }
-  const tree = await postTree(gh, repo, baseTree, entries);
+  const tree = await postGitObject(gh, `repos/${repo}/git/trees`, { base_tree: baseTree, tree: entries }, /not a valid blob/i);
   if (existing && existing.tree === tree.sha && existing.parent === parent) return { sha: existing.sha, changed: false };
-  const commit = await gh.post(`repos/${repo}/git/commits`, { message, tree: tree.sha, parents: [parent] });
+  const commit = await postGitObject(gh, `repos/${repo}/git/commits`, { message, tree: tree.sha, parents: [parent] }, /\bTree SHA does not exist\b/i);
   return { sha: commit.sha, changed: true };
 }
 
