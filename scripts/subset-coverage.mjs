@@ -76,15 +76,15 @@ export function shardSets(chosen, { index, count }) {
   return chosen.filter((set, position) => (known.has(setKey(set)) ? mine.has(setKey(set)) : (position % count) + 1 === index));
 }
 
-/** The worker cap per browser project in CI/sharded subset runs: matches vitest.config.ts's browserShard cap (#545), avoiding 9-10 concurrent renderers on 4-vCPU runners (#4739). */
-export const SUBSET_MAX_WORKERS = 2;
+/** The tabs the browser projects share in CI/sharded subset runs, two for each engine: vitest.config.ts's browserShard cap (#545), avoiding 9-10 concurrent renderers on 4-vCPU runners (#4739). */
+export const SUBSET_MAX_WORKERS = 4;
 
 /** Default CI step budget for StallReporter when running under ci.yml's 660 s watchdog (#4739). */
 export const SUBSET_WATCHDOG_BUDGET_MS = 660_000;
 
 /**
- * Vitest arguments for one subset coverage run. Sharded and CI runs cap browser workers per project
- * (`--maxWorkers=2`), and CI runs attach `stall-reporter-default.mts` so a hung browser tab names
+ * Vitest arguments for one subset coverage run. Sharded and CI runs cap the browser workers
+ * (`--maxWorkers`), and CI runs attach `stall-reporter-default.mts` so a hung browser tab names
  * the test in flight before the 660 s watchdog kills the process group (#4739).
  */
 export function vitestArgs(runtime, tests, { root: repoRoot = root, ci = false, shard = null } = {}) {

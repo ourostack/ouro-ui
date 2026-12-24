@@ -82,11 +82,11 @@ test("subset coverage caps browser workers in sharded/CI runs and attaches Stall
   assert.ok(!local.some((arg) => arg.includes("stall-reporter-default.mts")), "local unsharded runs omit StallReporter");
 
   const sharded = vitestArgs(["registry/a.tsx"], ["registry/a.test.tsx"], { root: "/repo", ci: false, shard: { index: 2, count: 5 } });
-  assert.ok(sharded.includes(`--maxWorkers=${SUBSET_MAX_WORKERS}`), "sharded runs cap browser workers per project");
+  assert.ok(sharded.includes(`--maxWorkers=${SUBSET_MAX_WORKERS}`), "sharded runs cap browser workers");
   assert.ok(!sharded.some((arg) => arg.includes("stall-reporter-default.mts")), "non-CI sharded runs omit StallReporter");
 
   const ci = vitestArgs(["registry/a.tsx"], ["registry/a.test.tsx"], { root: "/repo", ci: true, shard: { index: 2, count: 5 } });
-  assert.ok(ci.includes(`--maxWorkers=${SUBSET_MAX_WORKERS}`), "CI runs cap browser workers per project");
+  assert.ok(ci.includes(`--maxWorkers=${SUBSET_MAX_WORKERS}`), "CI runs cap browser workers");
   assert.ok(ci.includes("--reporter=default"));
   assert.ok(ci.includes("--reporter=/repo/scripts/stall-reporter-default.mts"));
 });

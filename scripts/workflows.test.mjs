@@ -3525,7 +3525,7 @@ test("motion coverage runs beside the ci check, over the partitions the browser 
   }
 });
 
-test("browser shards and mutation runs use two test files at a time, and other runs keep Vitest's default", () => {
+test("browser shards share four tabs, mutation runs use two, and other runs keep Vitest's default", () => {
   // vitest.config.ts reads the shard from its process's arguments and the suite from the environment, so each case loads it afresh.
   const configUrl = new URL("../vitest.config.ts", import.meta.url).href;
   const maxWorkers = (args, env = {}) => {
@@ -3535,8 +3535,8 @@ test("browser shards and mutation runs use two test files at a time, and other r
     assert.equal(run.status, 0, run.stderr);
     return JSON.parse(run.stdout.trim().split("\n").at(-1));
   };
-  assert.equal(maxWorkers(["--shard=3/6"]), 2);
-  assert.equal(maxWorkers(["--shard", "7/16"]), 2);
+  assert.equal(maxWorkers(["--shard=3/6"]), 4);
+  assert.equal(maxWorkers(["--shard", "7/16"]), 4);
   assert.equal(maxWorkers([]), null);
   assert.equal(maxWorkers(["--shard=1/3"], { OURO_THEMES: "1" }), null);
   assert.equal(maxWorkers(["--shard=1/3"], { OURO_CONFORMANCE: "1" }), null);
