@@ -550,7 +550,7 @@ An app that is served rather than built to a folder is checked inside the job to
 
 ```yaml
       # Start the app on port 8787 first.
-      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.1352
+      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.1354
         with:
           targets: http://localhost:8787/
           crawl: "true"
