@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-24T11:05:04.588Z",
+  "generatedAt": "2026-12-24T11:26:59.788Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -64,14 +64,14 @@
     },
     {
       "repo": "ourostack/anyhoo",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.1359",
+          "current": "v1.3.1360",
           "latest": "v1.3.1360",
-          "behind": true
+          "behind": false
         },
         {
           "file": "project.yml",
@@ -88,10 +88,7 @@
           "behind": false
         }
       ],
-      "pr": {
-        "number": 1323,
-        "url": "https://github.com/ourostack/anyhoo/pull/1323"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/apple-distribution-kit",
@@ -117,14 +114,14 @@
     },
     {
       "repo": "ourostack/desk",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.1359",
+          "current": "v1.3.1360",
           "latest": "v1.3.1360",
-          "behind": true
+          "behind": false
         },
         {
           "file": "plugins/desk/mcp/src/lib/ouro-actions/dist-manifest.json",
@@ -136,24 +133,21 @@
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit bb60f08",
+          "current": "commit 4b6cba4",
           "label": "the 24 Dec build",
           "latest": "v1.3.1360",
-          "behind": true
+          "behind": false
         },
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit bb60f08",
+          "current": "commit 4b6cba4",
           "label": "the 24 Dec build",
           "latest": "v1.3.1360",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 3257,
-        "url": "https://github.com/ourostack/desk/pull/3257"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/factory",
