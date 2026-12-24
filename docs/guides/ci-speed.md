@@ -49,7 +49,7 @@ gh run list -R ourostack/ouro-ui --event merge_group -L 30 --json databaseId,con
 
 - **Cancel a stale `merge_group` run** whose queue entry is gone, so it stops holding runners.
 - **Keep generated files out of commits.** Queue entries that regenerate the same file conflict, and the later one is dropped. Generate it on install or in CI instead, as the control and motion matrices are.[^matrices]
-- **Rebase a stacked pull request after its base squash-merges.** Its branch still carries the base's old commits: `git rebase --onto origin/main <old-base> <branch>`, then retarget it to main.
+- **Retarget a stacked pull request to main after its base merges.** The queue merges with a merge commit, which keeps the base's commits.
 - **Skip the install test or heavy tier only on proof.** The plan job skips one only when every changed file is one it never reads, such as a change fragment; any doubt runs it, since a skipped required check counts as passing.[^installs-queue]
 
 ## Read a latency failure

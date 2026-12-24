@@ -47,8 +47,7 @@ jobs:
       BRANCH: docs/point-at-${{ matrix.kit }}
     steps:
       # The app pushes, reads, edits and enqueues, on its own hourly API allowance: every sign-in of arimendelow's shares one, which a
-      # busy hour uses up. DOCS_PIN_TOKEN only opens the pull request, since the squash's author is its opener and main takes no
-      # commit of the app's (scripts/attribution.mjs). If the app can't sign in, the job goes on with DOCS_PIN_TOKEN or its own token.
+      # busy hour uses up. DOCS_PIN_TOKEN only opens the pull request, in the maintainer's name. If the app can't sign in, the job goes on with DOCS_PIN_TOKEN or its own token.
       - id: app
         name: Sign in as the Ouro Merge Keeper app
         continue-on-error: true
@@ -109,7 +108,7 @@ jobs:
         env:
           TAG: ${{ steps.check.outputs.tag }}
         run: |
-          # Author the commit as the maintainer, never a bot: the queue's squash credits a bot author, which the ruleset refuses (see scripts/pin-author.sh).
+          # Author the commit as the maintainer with scripts/pin-author.sh, never a bot: the attribution check refuses a bot's pin.
           bash scripts/pin-author.sh
           git switch -q -c "$BRANCH"
           git add -A
@@ -143,32 +142,30 @@ jobs:
             GH_TOKEN="${ARM_TOKEN:-$GH_TOKEN}" gh pr create --base main --head "$BRANCH" --title "$title" --body "$body"
             number=$(gh pr view "$BRANCH" --json number --jq .number)
           fi
-          # The squash's author is whoever opened the pull request, and main takes no bot's commit, so DOCS_PIN_TOKEN opens it.
-          # Without that token it stays out of the queue, and one issue says so. The app may enqueue what a person opened: the
-          # squash keeps the person as its author and credits no bot (ourostack/queue-probe#2).
+          # DOCS_PIN_TOKEN opens it, in the maintainer's name. Without that token it stays out of the queue, and one issue says so.
           if [ -z "$ARM_TOKEN" ]; then
             issue_title="Kit pin needs a person to enqueue it"
-            issue_body="The Kit pin pull request #$number is not in the merge queue: its opener becomes the author of the commit on main, which must be a person. Add the DOCS_PIN_TOKEN secret (a token of a person's account with Pull requests read and write on this repository), or enqueue #$number by hand."
+            issue_body="The Kit pin pull request #$number is not in the merge queue: it needs the maintainer's token to open it. Add the DOCS_PIN_TOKEN secret (a token of a person's account with Pull requests read and write on this repository), or enqueue #$number by hand."
             issue=$(GH_TOKEN="$ISSUE_TOKEN" gh issue list --state open --search "\"$issue_title\" in:title" --json number --jq '.[0].number // empty') || issue=""
             if [ -n "$issue" ]; then
               GH_TOKEN="$ISSUE_TOKEN" gh issue edit "$issue" --body "$issue_body" || true
             else
               GH_TOKEN="$ISSUE_TOKEN" gh issue create --title "$issue_title" --body "$issue_body" || true
             fi
-            echo "::warning::DOCS_PIN_TOKEN is not set, so #$number is not enqueued: a bot may not author its commit on main."
+            echo "::warning::DOCS_PIN_TOKEN is not set, so #$number is not enqueued."
             echo "#$number is not in the merge queue: DOCS_PIN_TOKEN is not set." >> "$GITHUB_STEP_SUMMARY"
             echo "number=$number" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           export GH_TOKEN="${APP_TOKEN:-$ARM_TOKEN}"
-          # Merge with an explicit message: GitHub's default appends bot Co-authored-by lines, which the ruleset rejects.
+          # Merge with an explicit message, without any line that credits a bot: the ruleset rejects those.
           subject=$(gh pr view "$number" --json title,number --jq '"\(.title) (#\(.number))"')
           message=$(gh pr view "$number" --json body --jq .body | tr -d '\r' | grep -v -i -E '^[[:space:]]*[A-Za-z-]+-by[[:space:]]*:.*(\[bot\]|(^|[^A-Za-z0-9])(copilot|claude|anthropic|openai|chatgpt|gpt|codex|gemini|cursor|devin|aider)([^A-Za-z]|$))' || true)
           # GitHub can answer a request to turn auto-merge on with a server error, most often on a pull request it has just
           # opened, and sometimes turns it on all the same: each try checks whether it is on, or merged, before another.
           on=""
           for try in 1 2 3 4 5; do
-            if gh pr merge "$number" --auto --squash --subject "$subject" --body "$message"; then on=1; break; fi
+            if gh pr merge "$number" --auto --merge --subject "$subject" --body "$message"; then on=1; break; fi
             state=$(gh pr view "$number" --json state,autoMergeRequest --jq 'if .state == "MERGED" or .autoMergeRequest != null then "on" else "off" end') || state=""
             if [ "$state" = on ]; then on=1; break; fi
             if [ "$try" -lt 5 ]; then sleep "${MERGE_RETRY_SECONDS:-15}"; fi

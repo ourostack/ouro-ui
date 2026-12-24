@@ -3830,7 +3830,7 @@ test("the screen-reader lane runs after the tag, and a commit that breaks it twi
   const revert = stepScript(text, "Revert the pull request, and merge the revert on green");
   assert.match(revert, /revertPullRequest\(input: \{ pullRequestId: \$id, body: \$body \}\)/);
   assert.match(revert, /gh pr edit "\$revert" --add-label red-main-fix\n/);
-  assert.match(revert, /gh pr merge "\$revert" --auto --squash\n/);
+  assert.match(revert, /gh pr merge "\$revert" --auto --merge\n/);
   assert.doesNotMatch(text, /@(?![0-9a-f]{40}\b)[a-z]|--reviewer|--assignee|gh pr comment|gh issue comment/i, "it mentions and asks no one (an action pinned by its commit hash is not a mention)");
   assert.match(text, /GH_TOKEN: \$\{\{ steps\.app\.outputs\.token \}\}/, "the Ouro Current app opens the revert, so its checks run");
 });
@@ -4908,7 +4908,7 @@ test("Docs pin points main's docs at the newest release through one pull request
   assert.match(open, /gh pr list --head "\$BRANCH" --base main --state open/);
   assert.match(open, /gh pr edit "\$number" --title "\$title"/);
   assert.match(open, /GH_TOKEN="\$OPEN_TOKEN" gh pr create --base main --head "\$BRANCH"/);
-  assert.match(open, /gh pr merge "\$number" --auto --squash --subject "\$subject" --body "\$message" --match-head-commit "\$SHA"/);
+  assert.match(open, /gh pr merge "\$number" --auto --merge --subject "\$subject" --body "\$message" --match-head-commit "\$SHA"/);
 });
 
 test("Core pin points main's Platforms pages at core's newest release through its own pull request, never Docs pin's, and turns auto-merge on", () => {
@@ -4924,7 +4924,7 @@ test("Core pin points main's Platforms pages at core's newest release through it
     ["node scripts/platform-versions.mjs --write || code=$?", "node scripts/parity-matrix.mjs --render"],
   );
   const open = stepScript(pin, "Open or update the pull request, and turn auto-merge on");
-  assert.match(open, /gh pr merge "\$number" --auto --squash --subject "\$subject" --body "\$message"/);
+  assert.match(open, /gh pr merge "\$number" --auto --merge --subject "\$subject" --body "\$message"/);
   assert.doesNotMatch(workflow("docs-pin.yml"), /platform-versions/, "a core release that breaks a test must not hold up Docs pin's pull request");
 });
 
@@ -4950,7 +4950,7 @@ test("Kit pin runs one job per sibling kit, each on its own branch and concurren
   assert.match(stepScript(pin, "Pin the release and move the statements of the old one"), /^ *if \[ "\$code" = 0 \]; then node scripts\/parity-matrix\.mjs --write --kit "\$KIT" \|\| code=\$\?; fi$/m, "each kit's job records its own kit, and only it");
   const open = stepScript(pin, "Open or update the pull request, and turn auto-merge on");
   assert.match(open, /verify:urlOk\(https:\/\/github\.com\/ourostack\/ouro-ui-\$KIT\/releases\/tag\/\$TAG\) verify:equals\(scripts\/parity-data\/versions\.json#\$KIT\.tag\)=\$TAG/);
-  assert.match(open, /gh pr merge "\$number" --auto --squash --subject "\$subject" --body "\$message"/);
+  assert.match(open, /gh pr merge "\$number" --auto --merge --subject "\$subject" --body "\$message"/);
 });
 
 test("Kit pin pushes a kit's branch only when main has moved since its last push, so an hourly run does not restart CI", () => {
@@ -5157,7 +5157,7 @@ for (const [file, who] of [["core-pin.yml", "Core pin"], ["kit-pin.yml", "Kit pi
   const pin = workflow(file).split("\n  pin:\n")[1];
   const script = stepScript(pin, "Open or update the pull request, and turn auto-merge on");
   assert.match(script, /export GH_TOKEN="\$\{APP_TOKEN:-\$ARM_TOKEN\}"/);
-  assert.match(script, /GH_TOKEN="\$\{ARM_TOKEN:-\$GH_TOKEN\}" gh pr create /, "the maintainer opens it, so the app never authors the squash");
+  assert.match(script, /GH_TOKEN="\$\{ARM_TOKEN:-\$GH_TOKEN\}" gh pr create /, "the maintainer opens it");
   assert.match(pin, /ARM_TOKEN: \$\{\{ secrets\.DOCS_PIN_TOKEN \}\}/);
   const run = (armToken, openIssue, appToken = "") => {
     const dir = scratchDir("ouro-docs-pin-arm-");
@@ -5167,9 +5167,9 @@ for (const [file, who] of [["core-pin.yml", "Core pin"], ["kit-pin.yml", "Kit pi
   };
   const armed = run("person", "");
   assert.equal(armed.status, 0, armed.stdout);
-  assert.match(armed.calls, /^gh\[person\] pr merge 7 --auto --squash/m);
+  assert.match(armed.calls, /^gh\[person\] pr merge 7 --auto --merge/m);
   assert.doesNotMatch(armed.calls, /^gh\[app\] pr merge|issue create/m);
-  assert.match(run("person", "", "app").calls, /^gh\[app\] pr merge 7 --auto --squash/m);
+  assert.match(run("person", "", "app").calls, /^gh\[app\] pr merge 7 --auto --merge/m);
   const closed = run("", "");
   assert.equal(closed.status, 0, closed.stdout);
   assert.doesNotMatch(closed.calls, /pr merge/);
@@ -5633,7 +5633,7 @@ test("Docs pin reuses its open pull request and turns auto-merge on for it", () 
   const calls = readFileSync(join(dir, "gh.log"), "utf8");
   assert.match(calls, /^gh pr edit 7 --title Point the docs at a release /m);
   assert.doesNotMatch(calls, /gh pr create/);
-  assert.ok(calls.includes(`gh pr merge 7 --auto --squash --subject  --body  --match-head-commit ${docsPinPr.headRefOid} [person]`), calls);
+  assert.ok(calls.includes(`gh pr merge 7 --auto --merge --subject  --body  --match-head-commit ${docsPinPr.headRefOid} [person]`), calls);
   assert.match(readFileSync(join(dir, "summary.md"), "utf8"), /Auto-merge is on for #7/);
 });
 
