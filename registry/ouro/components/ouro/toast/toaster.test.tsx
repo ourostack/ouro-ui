@@ -1281,7 +1281,7 @@ describe("toast()", () => {
       await until(() => viewport()!.hasAttribute("data-expanded"), true);
       await act(async () => page.getByRole("button", { name: "Before" }).element().focus());
       await until(() => viewport()!.hasAttribute("data-expanded"), false);
-      expect(outside).toEqual({ enter: 0, leave: 0, page: ["mouseout within the toasts", "mouseout within the toasts"] });
+      expect(outside).toEqual({ enter: 0, leave: 0, page: [] });
     } finally {
       for (const type of ["mouseover", "mouseout", "mousemove"]) document.removeEventListener(type, count);
     }

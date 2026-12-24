@@ -1,6 +1,6 @@
 "use client";
 
-import type { JSX, ReactElement, ReactNode, RefObject } from "react";
+import { useRef, type JSX, type ReactElement, type ReactNode, type RefObject } from "react";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { checkOpenMode, type TriggerOrOpen } from "@/registry/ouro/lib/ouro/open-mode";
 import { returnFocusTo } from "@/registry/ouro/lib/ouro/return-focus";
@@ -389,6 +389,7 @@ export function SheetFrame({
   keepMounted,
   onOpenChangeComplete,
 }: SheetFrameProps): JSX.Element {
+  const popup = useRef<HTMLDivElement>(null);
   // A non-modal sheet keeps its header row, which its close button sits in, even with the title hidden.
   const showHeader = !hideTitle || description !== undefined || actions !== undefined || !modal;
   const titleNode = <SheetTitle visuallyHidden={hideTitle} style={actions !== undefined ? { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } : undefined}>{title}</SheetTitle>;
@@ -408,9 +409,10 @@ export function SheetFrame({
         {modal ? <SheetBackdrop /> : scrim && <SheetScrim />}
         <SheetViewport>
           <SheetPopupUnchecked
+            ref={popup}
             className={className}
             data-ouro-presentation={presentation}
-            {...(finalFocus ? { finalFocus: typeof finalFocus === "object" ? () => returnFocusTo(finalFocus.current) : finalFocus } : {})}
+            {...(finalFocus ? { finalFocus: typeof finalFocus === "object" ? () => returnFocusTo(finalFocus.current, popup.current) : finalFocus } : {})}
             initialFocus={initialFocus}
           >
             {side === "bottom" && <SheetHandle />}
