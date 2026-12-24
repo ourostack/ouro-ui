@@ -1772,6 +1772,18 @@ test("a repository's own rules ride along: its version moves past its latest rel
   assert.equal(plain.fileAt(BRANCH, "README.md"), readme);
 });
 
+function duringBaseRead(repo, change, when = "after") {
+  return {
+    ...repo.gh,
+    get: async (path, options) => {
+      if (path !== "repos/o/r/git/ref/heads/main") return repo.gh.get(path, options);
+      const old = when === "after" ? await repo.gh.get(path, options) : null;
+      change();
+      return old ?? repo.gh.get(path, options);
+    },
+  };
+}
+
 test("a pull request someone else pushed to is left to them, never force-pushed over", async () => {
   const repo = fakeRepo({ "Package.swift": SWIFT, "test.mjs": "assert(tag === '0.6.0')" });
   const first = await keepRepo(repo.gh, "o/r", RELEASES, {});
@@ -1787,6 +1799,12 @@ test("a pull request someone else pushed to is left to them, never force-pushed 
   assert.equal(again.pr.edited, true);
   assert.equal(repo.refs.get(BRANCH), fix.sha, "the branch keeps the hand-pushed fix");
   assert.equal(repo.fileAt(BRANCH, "test.mjs"), "assert(tag)");
+
+  repo.pulls[0].state = "closed";
+  const reopened = duringBaseRead(repo, () => { repo.pulls[0].state = "open"; });
+  const kept = await keepRepo(reopened, "o/r", newer, {});
+  assert.equal(repo.refs.get(BRANCH), fix.sha, "reopening during the read protects the same fix");
+  assert.equal(kept.pr.edited, true);
 });
 
 test("a release held while the last push's checks still run moves the pull request once, after they finish (#3573)", async () => {
@@ -1858,17 +1876,11 @@ for (const when of ["before", "after"]) {
     const repo = fakeRepo({ "Package.swift": SWIFT });
     await keepRepo(repo.gh, "o/r", RELEASES, {});
     const start = repo.calls.length;
-    const gh = {
-      ...repo.gh,
-      get: async (path, options) => {
-        if (path !== "repos/o/r/git/ref/heads/main" || repo.pulls[0].merged) return repo.gh.get(path, options);
-        const old = when === "after" ? await repo.gh.get(path, options) : null;
-        repo.setMain({ "Package.swift": repo.fileAt(BRANCH, "Package.swift") });
-        Object.assign(repo.pulls[0], { state: "closed", merged: true });
-        repo.refs.delete(BRANCH);
-        return old ?? repo.gh.get(path, options);
-      },
-    };
+    const gh = duringBaseRead(repo, () => {
+      repo.setMain({ "Package.swift": repo.fileAt(BRANCH, "Package.swift") });
+      Object.assign(repo.pulls[0], { state: "closed", merged: true });
+      repo.refs.delete(BRANCH);
+    }, when);
     const raced = await keepRepo(gh, "o/r", RELEASES, {});
     assert.equal(raced.state, when === "after" ? "skipped" : "current");
     if (when === "after") assert.match(raced.reason, /#1 merged/);
@@ -1995,6 +2007,15 @@ test("a repository that adds a review team has its armed update pull request dis
   assert.equal(repo.pulls[0].auto_merge, null);
   assert.equal(repo.calls.filter((call) => call.startsWith("arm ")).length, 1);
   assert.deepEqual(repo.pulls[0].requested_teams, [{ slug: "design-system" }]);
+});
+
+test("a review stays required when someone enables auto-merge while Ouro Current reads the pins (#7062)", async () => {
+  const repo = fakeRepo({ "Package.swift": SWIFT, ".github/ouro-current.json": JSON.stringify({ review: { team: "design-system" } }) });
+  await keepRepo(repo.gh, "o/r", RELEASES, {});
+  const gh = duringBaseRead(repo, () => { repo.pulls[0].auto_merge = { merge_method: "squash" }; });
+  const result = await keepRepo(gh, "o/r", RELEASES, {});
+  assert.equal(result.pr.autoMerge, false);
+  assert.equal(repo.pulls[0].auto_merge, null);
 });
 
 test("a review team GitHub will not take is named in the result, the update still opens, and the next run asks again (#2296)", async () => {

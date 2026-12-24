@@ -442,7 +442,7 @@ export async function keepRepo(gh, repo, releases, sources, { dryRun = false, li
   const base = info.default_branch;
   // Look first: a merge during the pin reads would otherwise leave us with the old base and no
   // open pull request to recheck before writing its replacement (#7062).
-  const existingPr = dryRun ? null : await openPr(gh, repo, info.owner.login);
+  let existingPr = dryRun ? null : await openPr(gh, repo, info.owner.login);
   const head = (await gh.get(`repos/${repo}/git/ref/heads/${encodeURIComponent(base)}`)).object.sha;
   const found = await readPins(gh, repo, head);
   const { texts, blobs, treeSha } = found;
@@ -586,8 +586,11 @@ export async function keepRepo(gh, repo, releases, sources, { dryRun = false, li
   // branch): main as this run read it is from before that, so nothing is written, neither a branch on the old main nor
   // a title on the merged pull request, and the next run starts from the new main (#1840).
   if (existingPr) {
-    const now = await gh.get(`repos/${repo}/pulls/${existingPr.number}`);
-    if (now.state !== "open") return { ...result, state: "skipped", reason: `#${existingPr.number} ${now.merged ? "merged" : "closed"} while this run read the repository, so the next run starts from the new main.`, pr: null };
+    existingPr = await gh.get(`repos/${repo}/pulls/${existingPr.number}`);
+    if (existingPr.state !== "open") return { ...result, state: "skipped", reason: `#${existingPr.number} ${existingPr.merged ? "merged" : "closed"} while this run read the repository, so the next run starts from the new main.`, pr: null };
+  } else if (existing) {
+    // Someone may have reopened the pull request while we read the pins.
+    existingPr = await openPr(gh, repo, info.owner.login);
   }
   // Someone pushed to the open pull request's branch (a fix its checks needed): as Dependabot does, leave it to them
   // rather than force-push their work away. Closing the pull request or deleting the branch hands it back.
