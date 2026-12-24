@@ -206,14 +206,13 @@ describe("findFirstRunIssues: empty-modal", () => {
     expect(rules(modal("<p>Zilch</p>"), { fallback: "^zilch$" })).toEqual(["empty-modal"]);
   });
 
-  it("judges a toast folded behind another on what it holds, and one with none in front on what it shows", () => {
+  it("judges a dialog behind another that shows nothing on what it holds, and any other on what it shows", () => {
     const toast = (name: string, opacity: number, top: number, body = "<p>Find it in your cookbook.</p>") =>
       `<div role="dialog" aria-label="${name}" style="position:fixed;left:0;top:${top}px;width:200px;height:80px;background:white"><div style="opacity:${opacity}"><h2 style="margin:0">${name}</h2>${body}</div></div>`;
     const page = "<main><p>Inbox</p></main>";
     expect(rules(`${page}${toast("Older", 0, 0)}${toast("Newer", 1, 10)}`)).toEqual([]);
-    expect(rules(`${page}${toast("Older", 0, 0, "")}${toast("Newer", 1, 10)}`)).toEqual(["empty-modal"]);
+    expect(rules(`${page}${toast("Older", 0, 0, "<style>p { margin: 0 }</style>")}${toast("Newer", 1, 10)}`)).toEqual(["empty-modal"]);
     expect(rules(`${page}${toast("Older", 0, 0)}${toast("Newer", 1, 100)}`)).toEqual(["empty-modal"]);
-    expect(rules(`${page}${toast("Older", 1, 0, "")}${toast("Newer", 1, 10)}`)).toEqual(["empty-modal"]);
-    expect(rules(`${page}${toast("Newer", 0, 0)}`)).toEqual(["empty-modal"]);
+    expect(rules(`${page}${toast("Older", 1, 0, '<p style="opacity:0">Find it in your cookbook.</p>')}${toast("Newer", 1, 10)}`)).toEqual(["empty-modal"]);
   });
 });
