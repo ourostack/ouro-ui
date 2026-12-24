@@ -219,7 +219,8 @@ module.exports = { chromium: { launch: async (options) => {
     assert.doesNotMatch(crash.out, /downloading/);
   });
 
-  test("passes --use-mock-keychain and --password-store=basic to Chromium via both the CLI and programmatic check(), and leaves WebKit without Chromium flags", async () => {
+  // Coloured (LCD) smoothing moves with the layers around the text, which squircle-paint read as a box painting over its neighbour (mendelow.me#749).
+  test("passes --use-mock-keychain, --password-store=basic and --disable-lcd-text to Chromium via both the CLI and programmatic check(), and leaves WebKit without Chromium flags", async () => {
     const spyFolder = dir("keychain-spy");
     const logFile = join(spyFolder, "calls.json");
     writeFileSync(
@@ -243,6 +244,7 @@ module.exports = {
     assert.equal(cliChromiumCall.engine, "chromium");
     assert.ok(cliChromiumCall.args?.includes("--use-mock-keychain"), JSON.stringify(cliChromiumCall));
     assert.ok(cliChromiumCall.args?.includes("--password-store=basic"), JSON.stringify(cliChromiumCall));
+    assert.ok(cliChromiumCall.args?.includes("--disable-lcd-text"), JSON.stringify(cliChromiumCall));
 
     const cliWebkit = await run([folder, ...fast, "--no-axe", "--engine", "webkit", "--out", "kc-cli-webkit"], { env: { PLAYWRIGHT_MODULE: join(spyFolder, "index.js") } });
     assert.equal(cliWebkit.code, 1);
@@ -262,7 +264,7 @@ module.exports = {
       check({ targets: [folder], out: dir("kc-direct"), sizes: [[390, 844]], themes: ["light"], chromium: directChromium as never, log: () => {} }),
       /spy-stop/,
     );
-    assert.deepEqual(directCalls, [["--use-mock-keychain", "--password-store=basic"]]);
+    assert.deepEqual(directCalls, [["--use-mock-keychain", "--password-store=basic", "--disable-lcd-text"]]);
   });
 
   test("keeps a report in the sweep's order, size then theme then page, whichever page of those checked at once finishes first", () => {
