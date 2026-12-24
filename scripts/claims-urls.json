@@ -179,6 +179,10 @@
     "status": 200,
     "checked": "2026-12-14"
   },
+  "https://github.com/ourostack/ouro-ui-apple/blob/a2355e504f68eb0fc378b1c203035e3692435e0f/core-provenance.json": {
+    "status": 200,
+    "checked": "2026-12-24"
+  },
   "https://en.wikipedia.org/wiki/Octopus": {
     "status": 200,
     "checked": "2026-12-14"
@@ -791,10 +795,6 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.16.0": {
-    "status": 200,
-    "checked": "2026-12-23"
-  },
   "https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.4.0": {
     "status": 200,
     "checked": "2026-12-14"
@@ -938,10 +938,6 @@
   "https://github.com/ourostack/ouro-ui/blob/51df0c45569fa44d95c41ecea6122fb3ffd43b48/scripts/registry.mts#L437": {
     "status": 200,
     "checked": "2026-12-14"
-  },
-  "https://github.com/ourostack/ouro-ui-apple/blob/a19b89015f29f20086e2dcd1dfc116f0c10dc348/core-provenance.json": {
-    "status": 200,
-    "checked": "2026-12-23"
   },
   "https://github.com/ourostack/ouro-ui/blob/5a09987c3646c43ecee291b3c285752fea737377/scripts/registry.mts#L439": {
     "status": 200,
@@ -1410,6 +1406,10 @@
   "https://www.w3.org/TR/event-timing/": {
     "status": 200,
     "checked": "2026-12-14"
+  },
+  "https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.17.0": {
+    "status": 200,
+    "checked": "2026-12-24"
   },
   "https://www.w3.org/TR/html-aria/#el-input-password": {
     "status": 200,
