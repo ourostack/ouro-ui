@@ -1,8 +1,7 @@
 // An UNMERGEABLE merge queue entry stalls every entry behind it until a lane rebases it
 // (.github/workflows/queue-unmergeable.yml runs this every 10 minutes). One entry per run: dequeue it, check with
 // `git merge-tree` whether main merges into it cleanly, and when it does, merge main into its branch locally, authored and
-// committed as the pull request's author (a bot-authored commit makes the squash add a Co-authored-by line the org ruleset
-// refuses, which drops the whole merge group), pushed with the app token, and re-arm
+// committed as the pull request's author, pushed with the app token, and re-arm
 // auto-merge only once the update succeeded and GitHub reports the pull request MERGEABLE. Otherwise it stays
 // disarmed, and on a conflict its author is pinged once with the conflicting files. Each action is logged on #2469.
 //
@@ -232,7 +231,7 @@ export function run(repo) {
     }
     const result = outcome({ verdict, updated, mergeable, checks });
     if (result === "rearmed") {
-      gh(["api", "graphql", "-f", `query=mutation($id:ID!){enablePullRequestAutoMerge(input:{pullRequestId:$id,mergeMethod:SQUASH}){clientMutationId}}`, "-F", `id=${id}`]);
+      gh(["api", "graphql", "-f", `query=mutation($id:ID!){enablePullRequestAutoMerge(input:{pullRequestId:$id,mergeMethod:MERGE}){clientMutationId}}`, "-F", `id=${id}`]);
     } else if (result === "conflict") {
       comment(repo, number, conflictComment({ author: author?.login ?? "author", paths }));
     }
