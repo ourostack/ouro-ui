@@ -115,6 +115,9 @@ export function restoreConfig(dir: string, record: ArmRecord): string[] {
   const kept = join(dir, agentConfigDir);
   const list = join(kept, "changed.json");
   const before: string[] = existsSync(list) ? JSON.parse(readFileSync(list, "utf8")) : [];
+  // A saved run is committed without its lockfile (.gitignore), so a missing one isn't the agent's edit.
+  const lockfile = "package-lock.json";
+  if (lockfile in record.configFiles && !existsSync(join(dir, lockfile))) writeFileSync(join(dir, lockfile), record.configFiles[lockfile]!);
   const now = changedConfig(dir, record.config);
   if (now.length > 0) {
     mkdirSync(kept, { recursive: true });
