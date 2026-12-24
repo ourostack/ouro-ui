@@ -67,6 +67,8 @@ interface Snapshot {
   transformers: Map<Element, Set<string>>;
   /** Finite animations that touch more than colours: a colour fade alone never ends a post-settle watch. */
   layoutFiniteAnimated: Set<Element>;
+  /** The toggled panel's grid transition, sampled alongside the boxes it moves. */
+  panelRow: { transition: CSSTransition; progress: number; height: number } | undefined;
   /** Declared moves, with their in-flow height including margins and whether they animate it. */
   declaredMoves: Map<Element, { height: number; resizing: boolean } | null>;
   /** Targets of running or pending border-width animations or transitions. */
@@ -1046,7 +1048,7 @@ function hasScrollBoundary(
   }
   return false;
 }
-function snapshot(phase: LayoutPhase): Snapshot {
+function snapshot(phase: LayoutPhase, intended: Element | undefined): Snapshot {
   const boxes = new Map<Element, Box>();
   const layouts = new Map<Element, Box | null>();
   const visibleBoxes = new Map<Element, Box>();
@@ -1199,6 +1201,7 @@ function snapshot(phase: LayoutPhase): Snapshot {
   const transforming = new Set<Element>(document.querySelectorAll("[data-starting-style]"));
   const transformers = new Map<Element, Set<string>>();
   const layoutFiniteAnimated = new Set<Element>();
+  let panelRow: Snapshot["panelRow"];
   const borderAnimated = new Set<Element>();
   const borderColorAnimated = new Set<Element>();
   const scroll = new Map<Element | Window, [number, number]>([[window, [window.scrollX, window.scrollY]]]);
@@ -1324,6 +1327,16 @@ function snapshot(phase: LayoutPhase): Snapshot {
     const travelled = timing.progress == null ? null : reversed ? 1 - timing.progress : timing.progress;
     // Only a toggle's own first painted frame, and only for an animation that starts at once: boot and a delayed start keep their suppression.
     const unstarted = phase === "panel-toggle" && animation.pending && travelled === 0 && timing.delay === 0;
+    if (
+      phase === "panel-toggle" && target === intended && animation instanceof CSSTransition &&
+      animation.transitionProperty === "grid-template-rows" && animation.playState === "running" && timing.progress != null
+    ) {
+      // A padding or border change alongside the row is a separate movement.
+      const style = styleOf(target);
+      const height = rectOf(target).height - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)
+        - parseFloat(style.borderTopWidth) - parseFloat(style.borderBottomWidth);
+      panelRow = { transition: animation, progress: timing.progress, height };
+    }
     if (isGeometry) {
       const mark = (element: Element) => {
         animated.add(element);
@@ -1559,7 +1572,7 @@ function snapshot(phase: LayoutPhase): Snapshot {
   }
   return {
     boxes, layouts, visibleBoxes, texts, edges, shifts, inked, splitContainers, splitContent, capsules, declaredMoves,
-    animated, moving, hidden, finiteAnimated, transforming, transformers, layoutFiniteAnimated, borderAnimated, borderColorAnimated, scroll, focus: focusSample(), scrollers,
+    animated, moving, hidden, finiteAnimated, transforming, transformers, layoutFiniteAnimated, panelRow, borderAnimated, borderColorAnimated, scroll, focus: focusSample(), scrollers,
     worded, pinned, corners, opacityFades, backgroundFades, rounding, sliding, viewportWidth: document.documentElement.clientWidth,
     visibility, controls, textLines, borders, scrollClips, escapes, skeletons,
   };
@@ -2347,6 +2360,13 @@ function createWatch(hooks: Hooks): LayoutWatch {
       return false;
     };
 
+    // Two identical samples can start a watch mid-collapse. Follow only the height the same
+    // advancing grid row passes to a wrapper or to the position of a following row.
+    const rowDh = before.panelRow && after.panelRow && before.panelRow.transition === after.panelRow.transition &&
+      before.panelRow.progress !== after.panelRow.progress
+      ? after.panelRow.height - before.panelRow.height
+      : 0;
+
     // 1. Evaluate active post-settle watch windows before opening new ones.
     for (const [element, watch] of postSettleWatches) {
       if (atMs > watch.untilMs || hasAnimatedAncestor(element, after.layoutFiniteAnimated)) {
@@ -2369,6 +2389,14 @@ function createWatch(hooks: Hooks): LayoutWatch {
       observed.postSettle += 1;
       const carried = carriedHeights.get(element);
       if (carried !== undefined) watch.baselineBox = { ...watch.baselineBox, height: watch.baselineBox.height + carried };
+      if (rowDh && intended) {
+        const was = before.visibleBoxes.get(element);
+        if (was && carried === undefined && nowBox.height - was.height === rowDh && element.contains(intended)) {
+          watch.baselineBox = { ...watch.baselineBox, height: watch.baselineBox.height + rowDh };
+        } else if (was && nowBox.y - was.y === rowDh && (intended.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING)) {
+          watch.baselineBox = { ...watch.baselineBox, y: watch.baselineBox.y + rowDh };
+        }
+      }
       const shiftPx = boxDelta(watch.baselineBox, nowBox);
       if (shiftPx >= POST_SETTLE_SHIFT_PX) {
         record({
@@ -2621,18 +2649,19 @@ function createWatch(hooks: Hooks): LayoutWatch {
     return phaseFrames[name] > 0 && suppressedFrames[name] === phaseFrames[name];
   }
 
+  const readSnapshot = () => hooks.quietly(() => snapshot(phase, intended));
   async function sampleLoop(): Promise<void> {
     await hooks.painted();
     if (!active) {
       readyResolve();
       return;
     }
-    update(hooks.quietly(() => snapshot(phase)), performance.now() - started);
+    update(readSnapshot(), performance.now() - started);
     readyResolve();
     while (active) {
       await hooks.painted();
       if (!active) break;
-      const current = hooks.quietly(() => snapshot(phase));
+      const current = readSnapshot();
       update(current, performance.now() - started);
     }
   }
@@ -2651,7 +2680,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
       endedTransitions.clear();
       if (previous !== undefined) {
         prevPrev = undefined;
-        previous = hooks.quietly(() => snapshot(phase));
+        previous = readSnapshot();
         for (const [element, state] of previous.visibility) {
           if (isClearlyVisible(state)) transientTrack.set(element, { status: "visible", beforeBox: state.visible });
         }

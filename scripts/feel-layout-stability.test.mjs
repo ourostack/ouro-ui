@@ -1095,6 +1095,84 @@ test("container edge escapes: a control or text line running past the edge its c
   }
 });
 
+test("post-settle snaps: the next heading follows a closing grid row through repeated samples but still reports independent and late jumps", async () => {
+  const browser = await launchBrowser(chromium);
+  try {
+    const page = await browser.newPage({ viewport: { width: 900, height: 700 } });
+    const title = (text) => `<h3><button>${text}<svg width="16" height="16"><path d="m4 6 4 4 4-4"/></svg></button></h3>`;
+    const close = async (scenario) => {
+      await page.setContent(`<style>
+        body, h3 { margin:0 } #wrap { padding:24px } #card { display:grid; padding:24px; border:1px solid; max-width:510px }
+        #list > div { border-bottom:1px solid } h3, button, #answer, #open { height:44px } button { width:100% }
+        #panel { display:grid; grid-template-rows:1fr; transition:grid-template-rows 200ms cubic-bezier(0.23,1,0.32,1) }
+        #clip { min-height:0; overflow:hidden }
+      </style>
+      <div id="root"><div id="wrap"><div id="card"><div id="list">
+        <div><h3>First</h3><div id="panel"><div id="clip"><div id="answer">Answer</div></div></div></div>
+        <div>${title("Second")}</div>
+        <div id="third">${title("Third")}<div id="open"><div><div><p style="margin:0">Another answer</p></div></div></div></div>
+      </div></div></div></div>`);
+      await page.addScriptTag({ content: probeScript });
+      return page.evaluate(async (scenario) => {
+        let advance;
+        const watch = window.ouroFeelLayoutStability({
+          painted: () => new Promise((resolve) => { advance = resolve; }),
+          quietly: (fn) => fn(),
+        });
+        advance();
+        await watch.ready();
+        const panel = document.getElementById("panel");
+        const root = document.getElementById("root");
+        const heading = document.querySelector("#third h3");
+        watch.phase("panel-toggle", panel);
+        panel.style.gridTemplateRows = "0fr";
+        const row = panel.getAnimations()[0];
+        row.playbackRate = 0;
+        await row.ready;
+        const frames = [];
+        // Two unchanged samples mid-close look settled to the script-motion detector (#7121).
+        for (const time of [0, 33.3, 66.75, 66.75, 66.75, 83.3, 100, 116.7, 133.3, 150, 166.7, 183.3, 200]) {
+          row.currentTime = time;
+          if (scenario === "held" && time === 83.3) {
+            row.currentTime = 66.75;
+            document.getElementById("answer").style.height = "88px";
+          }
+          if (scenario === "padding" && time === 133.3) panel.style.paddingBottom = "2px";
+          if (scenario === "during" && time === 100) {
+            root.style.width = "880px";
+            heading.style.transform = "translateY(-2px)";
+          }
+          frames.push([panel.getBoundingClientRect().height, root.getBoundingClientRect().height, heading.getBoundingClientRect().y, row.playState]);
+          advance();
+          await Promise.resolve();
+        }
+        row.playbackRate = 1;
+        row.finish();
+        if (scenario === "after") heading.style.transform = "translateY(2px)";
+        advance();
+        await Promise.resolve();
+        return { frames, result: watch.stop() };
+      }, scenario);
+    };
+    const clean = await close("clean");
+    assert.deepEqual(clean.frames[4], [5.390625, 282.390625, 144.390625, "running"]);
+    assert.deepEqual(clean.frames[9], [0.109375, 277.109375, 139.109375, "running"]);
+    const snaps = ({ result }) => result.details.filter((d) => d.measure === "postSettleSnaps");
+    assert.equal(clean.result.measures.postSettleSnaps, 0, JSON.stringify(snaps(clean)));
+    const during = snaps(await close("during"));
+    assert.ok(during.some((d) => d.element.endsWith("#root:0") && d.after.width === 880), JSON.stringify(during));
+    assert.ok(during.some((d) => d.element.endsWith("#third:2>h3:0")), JSON.stringify(during));
+    for (const scenario of ["held", "padding"]) {
+      const resized = snaps(await close(scenario));
+      assert.ok(resized.some((d) => d.element.endsWith("#root:0") && d.after.height > d.before.height), `${scenario} ${JSON.stringify(resized)}`);
+    }
+    const after = snaps(await close("after"));
+    assert.ok(after.some((d) => d.element.endsWith("#third:2>h3:0") && d.valuePx === 2), JSON.stringify(after));
+  } finally {
+    await browser.close();
+  }
+});
+
 test("post-settle snaps: a declared collapse carries its ancestors' height, not a sibling, a width change or a jump on release", async () => {
   const html = `<style>
     @property --fade { syntax: "<number>"; inherits: false; initial-value: 1; }
