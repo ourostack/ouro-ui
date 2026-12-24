@@ -56,6 +56,6 @@ Test it by running the agent, because a lint of the wording can't tell what a mo
 
 In Ouroboros, threaded messages were answered in place in 0 of 50 runs before these changes and 100 of 100 after.[^threaded] Ordinary, group and closing messages stayed right in 70 of 70.[^ordinary]
 
-[^places]: evidence:docs/guides/evidence/2026-12-24-answer-where-asked.md verify:fileLine(docs/guides/evidence/2026-12-24-answer-where-asked.md, /no longer calls them a rare exception, the instructions say that final text goes to the main chat, and each message that shares a turn shows its own id/)
-[^threaded]: evidence:docs/guides/evidence/2026-12-24-answer-where-asked.md verify:fileLine(docs/guides/evidence/2026-12-24-answer-where-asked.md, /Threaded messages, 10 cases \| 0\/50 \| 100\/100/)
-[^ordinary]: evidence:docs/guides/evidence/2026-12-24-answer-where-asked.md verify:fileLine(docs/guides/evidence/2026-12-24-answer-where-asked.md, /closing messages, 7 cases \| 35\/35 \| 70\/70/)
+[^places]: evidence:docs/guides/evidence/2026-12-24-answer-where-asked.txt verify:fileLine(docs/guides/evidence/2026-12-24-answer-where-asked.txt, /no longer calls them a rare exception, the instructions say that final text goes to the main chat, and each message that shares a turn shows its own id/)
+[^threaded]: evidence:docs/guides/evidence/2026-12-24-answer-where-asked.txt verify:fileLine(docs/guides/evidence/2026-12-24-answer-where-asked.txt, /Threaded messages, 10 cases \| 0\/50 \| 100\/100/)
+[^ordinary]: evidence:docs/guides/evidence/2026-12-24-answer-where-asked.txt verify:fileLine(docs/guides/evidence/2026-12-24-answer-where-asked.txt, /closing messages, 7 cases \| 35\/35 \| 70\/70/)
