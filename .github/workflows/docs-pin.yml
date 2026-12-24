@@ -8,7 +8,8 @@ name: Docs pin
 # On each push to main, the stale job checks the docs' tag literals (scripts/latest-release.mjs check) and whether the
 # pull request is still open. The pin job runs when a literal names another tag than ouro.latestRelease (main went red on
 # one, #2344), and when the pull request is open, so it is regenerated on the main it merges into and its CI reruns, with
-# auto-merge waiting for it. A refresh uses the tag in the pull request's package.json, since main's still names the release
+# auto-merge waiting for it. It also runs when no pull request is open and a newer release is out than main names, so a pin that
+# failed to open is tried again on the next push. A refresh uses the tag in the pull request's package.json, since main's still names the release
 # the pull request replaces. A pin that changes nothing can close only the maintainer's unqueued pull request.
 # Before it changes or closes anything, it holds a pin it cannot verify as the maintainer's: a bot's, a queued one, one from
 # another repository, more than one, or the branch with no pull request, and stops when it cannot read who owns the branch
@@ -79,6 +80,7 @@ jobs:
       - id: check
         name: Compare the docs' tags with the release to point them at
         env:
+          GH_TOKEN: ${{ github.token }}
           REFRESH: ${{ steps.refresh.outputs.refresh }}
           PR_TAG: ${{ steps.refresh.outputs.tag }}
         run: |
@@ -87,6 +89,15 @@ jobs:
             tag="$PR_TAG"
           else
             tag=$(node scripts/latest-release.mjs)
+            # Release starts a pin once. If that run failed before its pull request opened, main still names the old release and
+            # nothing else would start another, so a newer published release is pinned from here.
+            if ! newest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name); then
+              echo "::warning::Could not read the newest release, so only the docs' own tags are checked."
+            elif [[ "$newest" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && "$newest" != "$tag" && "$(printf '%s\n' "$tag" "$newest" | sort -V | tail -n 1)" = "$newest" ]]; then
+              echo "::notice::main names $tag, and $newest is out with no pin pull request open."
+              printf 'tag=%s\nstale=true\n' "$newest" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
           fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           if node scripts/latest-release.mjs check; then
@@ -406,7 +417,16 @@ jobs:
             number=""
             if [ "$try" -lt 5 ]; then sleep $((try * ${PR_RETRY_SECONDS:-10})); fi
           done
-          [ -n "$number" ] || { echo "::error::Could not open or update the pull request after 5 tries."; exit 1; }
+          if [ -z "$number" ]; then
+            # A branch with no pull request is held by every later run, so one this run created is taken back while it still holds
+            # this run's commit, once GitHub says no pull request is open on it. The next push to main then pins again.
+            if [ -z "$EXPECTED" ] && [ -z "$PREVIOUS" ] && open=$(gh pr list --head "$BRANCH" --state open --json number --jq length) && [ "$open" = 0 ]; then
+              git push -q --force-with-lease="refs/heads/$BRANCH:$SHA" origin ":refs/heads/$BRANCH" ||
+                echo "::warning::Could not delete $BRANCH, which has no pull request. Docs pin holds it until someone deletes it."
+            fi
+            echo "::error::Could not open or update the pull request after 5 tries."
+            exit 1
+          fi
           # Merge with an explicit message: GitHub's default appends bot Co-authored-by lines, which the ruleset rejects.
           subject=$(gh pr view "$number" --json title,number --jq '"\(.title) (#\(.number))"')
           message=$(gh pr view "$number" --json body --jq .body | tr -d '\r' | grep -v -i -E '^[[:space:]]*[A-Za-z-]+-by[[:space:]]*:.*(\[bot\]|(^|[^A-Za-z0-9])(copilot|claude|anthropic|openai|chatgpt|gpt|codex|gemini|cursor|devin|aider)([^A-Za-z]|$))' || true)
