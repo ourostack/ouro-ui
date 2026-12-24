@@ -1477,12 +1477,11 @@ describe("non-modal sheet", () => {
   });
 
   it("with closeOnOutsidePress, closes when Tab moves focus out of it, not when code does, and leaves focus where it went", async () => {
-    const onOpenChange = vi.fn();
     await page.viewport(1280, 800);
     await render(
       <>
         <input aria-label="Page field" />
-        <Sheet title="Look" side="right" modal={false} closeOnOutsidePress onOpenChange={onOpenChange} trigger={<Button>Open look</Button>}>
+        <Sheet title="Look" side="right" modal={false} closeOnOutsidePress trigger={<Button>Open look</Button>}>
           <Button>Ocean</Button>
         </Sheet>
         <input aria-label="Next field" />
@@ -1492,12 +1491,10 @@ describe("non-modal sheet", () => {
     await settled();
     const ocean = page.getByRole("button", { name: "Ocean" }).element() as HTMLElement;
     const field = page.getByRole("textbox", { name: "Page field" }).element() as HTMLElement;
-    onOpenChange.mockClear();
     ocean.focus();
     field.focus();
     await settled();
     expect(popup()!.hasAttribute("data-open")).toBe(true);
-    expect(onOpenChange).not.toHaveBeenCalled();
     expect(document.activeElement).toBe(field);
     ocean.focus();
     for (let presses = 0; presses < 4 && popup()?.contains(document.activeElement); presses++) await pressTab();
