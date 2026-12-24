@@ -2580,6 +2580,22 @@ test("a version the npm registry already serves starts the next version, though 
   assert.deepEqual(JSON.parse(waiting.fileAt(BRANCH, "changelog.json")).versions[0], { version: "0.1.0-alpha.1293", changes: ["Waiting.", "Uses Ouro UI for Apple v0.9.0."] });
 });
 
+test("a version that is already tagged starts the next version, in a repository that releases by tagging (ourostack/shepherd#1276)", async () => {
+  const rules = { version: [{ path: "package.json", pattern: '^  "version": "([^"]+)"' }] };
+  const pkg = '{\n  "name": "@acme/app",\n  "version": "0.22.39"\n}\n';
+  const start = { "Package.swift": SWIFT, ".github/ouro-current.json": JSON.stringify(rules), "package.json": pkg };
+  for (const tag of ["v0.22.39", "0.22.39"]) {
+    const out = fakeRepo(start, { latestRelease: "v0.22.0", tags: [tag] });
+    await keepRepo(out.gh, "o/r", RELEASES, {});
+    assert.equal(out.fileAt(BRANCH, "package.json"), pkg.replace("0.22.39", "0.22.40"), tag);
+    assert.match(out.pulls[0].body, /moves to `0\.22\.40`, after `0\.22\.39`, which is already tagged/);
+  }
+  // A version nobody has tagged yet is a bump waiting to ship, and stays.
+  const waiting = fakeRepo(start, { latestRelease: "v0.22.0", tags: ["v0.22.38"] });
+  await keepRepo(waiting.gh, "o/r", RELEASES, {});
+  assert.equal(waiting.fileAt(BRANCH, "package.json"), pkg);
+});
+
 test("an update pull request with only merges of main on top of Ouro Current's commit is still Ouro Current's, and moves to the newest release (ourostack/ouroboros#1389)", async () => {
   const repo = fakeRepo({ "Package.swift": SWIFT, "README.md": "# App\n" });
   const first = await keepRepo(repo.gh, "o/r", RELEASES, {});

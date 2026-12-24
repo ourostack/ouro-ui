@@ -579,10 +579,21 @@ export async function keepRepo(gh, repo, releases, sources, { dryRun = false, no
       throw error;
     }
   };
+  const tagged = async (version) => {
+    for (const tag of [`v${version}`, version]) {
+      try {
+        await gh.get(`repos/${repo}/git/ref/tags/${encodeURIComponent(tag)}`);
+        return true;
+      } catch (error) {
+        if (error.status !== 404) throw error;
+      }
+    }
+    return false;
+  };
   const published = async (name, version) => (await (fetchImpl ?? globalThis.fetch)(`https://registry.npmjs.org/${name.replace("/", "%2F")}/${version}`)).ok;
   const newest = [...new Set(behind.map((pin) => pin.follows))].sort().map((follows) => `${NAMES[follows]} ${releases[follows].tag}`);
   const readUpdated = async (path) => path in files ? files[path]?.toString("utf8") ?? null : read(path);
-  const asked = await applyRules(rules, { read: readUpdated, latestRelease, published, releases: newest.join(" and "), newest: releases[behind[0].follows].tag });
+  const asked = await applyRules(rules, { read: readUpdated, latestRelease, tagged, published, releases: newest.join(" and "), newest: releases[behind[0].follows].tag });
   Object.assign(files, asked.files);
   notes.push(...asked.notes);
   // Two pins that vendor the same generator say the same thing once.

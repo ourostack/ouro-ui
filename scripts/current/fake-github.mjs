@@ -38,7 +38,7 @@ export function tarball(files) {
 
 // ---- A GitHub in memory: one repository, its refs, commits, trees, blobs and pull requests ----------------
 
-export function fakeRepo(files, { mergeMethods = ["SQUASH"], latestRelease = null, name = "o/r", queued = () => false, dispatch = 204, review = 201, disarmFails = false, lostCreate = false } = {}) {
+export function fakeRepo(files, { mergeMethods = ["SQUASH"], latestRelease = null, tags = [], name = "o/r", queued = () => false, dispatch = 204, review = 201, disarmFails = false, lostCreate = false } = {}) {
   let next = 1;
   const id = () => `${(next++).toString(16).padStart(40, "0")}`;
   const blobs = new Map();
@@ -126,6 +126,10 @@ export function fakeRepo(files, { mergeMethods = ["SQUASH"], latestRelease = nul
     if ((match = /^repos\/o\/r\/tarball\/(.+)$/.exec(path)) && method === "GET") {
       const at = [...trees.get(commits.get(match[1]).tree)].map(([p, s]) => [p, blobs.get(s).toString("utf8")]);
       return { status: 200, headers: new Map(), arrayBuffer: async () => tarball(Object.fromEntries(at)) };
+    }
+    if ((match = /^repos\/o\/r\/git\/ref\/tags\/(.+)$/.exec(path)) && method === "GET") {
+      const tag = decodeURIComponent(match[1]);
+      return tags.includes(tag) ? ok({ ref: `refs/tags/${tag}` }) : missing();
     }
     if (path === "repos/o/r/releases/latest") return latestRelease ? ok({ tag_name: latestRelease }) : missing();
     if (path.startsWith("repos/o/r/pulls?state=open")) return ok(pulls.filter((pr) => pr.state === "open"));
