@@ -440,6 +440,9 @@ const workflowNote = (paths) =>
 export async function keepRepo(gh, repo, releases, sources, { dryRun = false, live = liveFor(repo), now = () => new Date(), fetchImpl = null } = {}) {
   const info = await gh.get(`repos/${repo}`);
   const base = info.default_branch;
+  // Look first: a merge during the pin reads would otherwise leave us with the old base and no
+  // open pull request to recheck before writing its replacement (#7062).
+  const existingPr = dryRun ? null : await openPr(gh, repo, info.owner.login);
   const head = (await gh.get(`repos/${repo}/git/ref/heads/${encodeURIComponent(base)}`)).object.sha;
   const found = await readPins(gh, repo, head);
   const { texts, blobs, treeSha } = found;
@@ -499,10 +502,10 @@ export async function keepRepo(gh, repo, releases, sources, { dryRun = false, li
   if (swiftHolds.length) behind = behind.filter((pin) => pin.follows !== "apple");
   for (const pin of pins) if (pin.kind === "vendor-lock") pin.label = (await sources.buildName?.(pin.follows, pin.commit)) ?? "an earlier build";
   const result = { repo, private: Boolean(info.private), pins: pins.map((pin) => ({ kind: pin.kind, file: pin.file, follows: pin.follows, current: pin.current, label: pin.label, latest: releases[pin.follows].tag, behind: behind.includes(pin) })) };
-  const existingPr = dryRun ? null : await openPr(gh, repo, info.owner.login);
   if (swiftHolds.length && behind.length === 0) return { ...result, state: "skipped", reason: holdNote(swiftHolds, releases.apple), pr: null };
   if (pins.length === 0 || behind.length === 0) {
-    if (existingPr) {
+    // The pull request itself may be what brought the base up to date.
+    if (existingPr && (await gh.get(`repos/${repo}/pulls/${existingPr.number}`)).state === "open") {
       await gh.post(`repos/${repo}/issues/${existingPr.number}/comments`, { body: "This repository is already on the newest releases, so this pull request is no longer needed." });
       await gh.patch(`repos/${repo}/pulls/${existingPr.number}`, { state: "closed" });
     }

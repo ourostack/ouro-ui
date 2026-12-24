@@ -1853,6 +1853,32 @@ test("a push to an update pull request with auto-merge on turns it off first and
   assert.deepEqual(repo.calls.slice(quiet).filter((call) => call.startsWith("disarm")), []);
 });
 
+for (const when of ["before", "after"]) {
+  test(`Ouro Current writes nothing when the update merges just ${when} it reads main (#7062)`, async () => {
+    const repo = fakeRepo({ "Package.swift": SWIFT });
+    await keepRepo(repo.gh, "o/r", RELEASES, {});
+    const start = repo.calls.length;
+    const gh = {
+      ...repo.gh,
+      get: async (path, options) => {
+        if (path !== "repos/o/r/git/ref/heads/main" || repo.pulls[0].merged) return repo.gh.get(path, options);
+        const old = when === "after" ? await repo.gh.get(path, options) : null;
+        repo.setMain({ "Package.swift": repo.fileAt(BRANCH, "Package.swift") });
+        Object.assign(repo.pulls[0], { state: "closed", merged: true });
+        repo.refs.delete(BRANCH);
+        return old ?? repo.gh.get(path, options);
+      },
+    };
+    const raced = await keepRepo(gh, "o/r", RELEASES, {});
+    assert.equal(raced.state, when === "after" ? "skipped" : "current");
+    if (when === "after") assert.match(raced.reason, /#1 merged/);
+    assert.equal(repo.refs.has(BRANCH), false);
+    assert.equal(repo.pulls.length, 1);
+    assert.deepEqual(repo.calls.slice(start).filter((call) => !call.startsWith("GET ")), []);
+    assert.equal((await keepRepo(repo.gh, "o/r", RELEASES, {})).state, "current");
+  });
+}
+
 test("a run that overlaps the update pull request's merge writes nothing: no branch on the old main, no title on the merged pull request (#1840)", async () => {
   const repo = fakeRepo({ "Package.swift": SWIFT });
   const first = await keepRepo(repo.gh, "o/r", RELEASES, {});
