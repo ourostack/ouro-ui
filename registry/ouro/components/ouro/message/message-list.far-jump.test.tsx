@@ -594,6 +594,22 @@ it("draws the rows a reader's scroll exposed up to the view's height, and the ro
   expect(await firstScrollSlice(84, 3000, 3)).toBe(4);
 });
 
+it("keeps spring rounding from drawing an extra row at the overscan edge", async () => {
+  // The first row places the whole band. Its transformed box can round in opposite directions before and after the scroll.
+  const read = Element.prototype.getBoundingClientRect;
+  const spy = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    const box = read.call(this);
+    if (this.id === "m0") box.y += box.bottom < 0 ? -0.001 : 0.001;
+    return box;
+  });
+  try {
+    expect(await firstScrollSlice(84, 3000, 3)).toBe(4);
+    expect(document.getElementById("m19")).toBeNull();
+  } finally {
+    spy.mockRestore();
+  }
+});
+
 it("draws one row of those a reader's scroll exposed when the first is taller than the view", async () => {
   expect(await firstScrollSlice(484, 9000, 0)).toBe(1);
 });

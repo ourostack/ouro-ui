@@ -3617,8 +3617,11 @@ export function MessageList(props: MessageListProps): JSX.Element {
           sum += each;
           return at;
         });
+        // Removing a spring from a transformed box can leave a rounding error. Keep the band's origin on the layout
+        // grid so remeasuring it after a slice cannot pull another row across the overscan edge (#7074).
+        const placedTop = Math.round(placed[1].top * 64) / 64;
         // Stryker disable next-line ConditionalExpression,EqualityOperator: a gap more or less moves the band's edges by the gap, against an overscan fifty times it.
-        const shift = placed[1].top - (near > 0 ? measured.gap : 0) - sums[near]!;
+        const shift = placedTop - (near > 0 ? measured.gap : 0) - sums[near]!;
         // Stryker disable next-line ArithmeticOperator: the shift is the content's 16px padding, which moves the band's edges by twice that against an 800px overscan.
         const starts = sums.map((at) => at + shift);
         geometry = { starts, extents };
