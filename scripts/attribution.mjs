@@ -76,7 +76,7 @@ export const REWORD = `remove the line from the pull request's commit messages: 
 export function problems(commits, { branch = false, prAuthor } = {}) {
   const found = [];
   for (const commit of commits) {
-    const report = (field, problem, fix) => found.push({ sha: commit.sha, field, problem, fix });
+    const report = (field, problem, fix, rest) => found.push({ sha: commit.sha, field, problem, fix, ...rest });
     const dependabot = commit.authorEmail.toLowerCase() === DEPENDABOT;
     const files = commit.files ?? [];
     const stray = files.filter((file) => !DEPENDENCY_FILES.test(file));
@@ -90,7 +90,7 @@ export function problems(commits, { branch = false, prAuthor } = {}) {
     // GitHub commits a bot's own work, so anyone else committing it has amended it or copied its name.
     const committers = botMerge ? [...COMMITTERS, OURO_CURRENT] : current || (dependabot && !commit.botMerge) ? [GITHUB] : COMMITTERS;
     if (!committers.includes(commit.committerEmail.toLowerCase())) report("committer", `${commit.committerName} <${commit.committerEmail}> may not commit here (only ${committers.join(", ")})`, REAUTHOR);
-    if (prAuthor !== undefined && (current || dependabot) && !commit.botMerge && !commit.authorEmail.toLowerCase().includes(`+${prAuthor.toLowerCase()}@`)) report("author", `${commit.authorName} <${commit.authorEmail}> may author only on a pull request it opened, and ${prAuthor || "an unknown author"} opened this one`, REAUTHOR);
+    if (prAuthor !== undefined && (current || dependabot) && !commit.botMerge && !commit.authorEmail.toLowerCase().includes(`+${prAuthor.toLowerCase()}@`)) report("author", `${commit.authorName} <${commit.authorEmail}> may author only on a pull request it opened, and ${prAuthor || "an unknown author"} opened this one`, REAUTHOR, { copied: true });
     // A line is read with its hidden characters removed and as spaces. NEL is a line terminator and a hidden character at once, so a message is read split at it and, when it holds one, again whole.
     const read = (raw, field) => {
       for (const line of [raw.replace(INVISIBLE, ""), raw.replace(FILLER, " ").replace(INVISIBLE, "")]) {
@@ -196,7 +196,7 @@ export const textProblems = (title, body) =>
     fix: "edit the pull request's title or body to remove the line",
   }));
 
-/** Checks base..head, printing each problem; returns the exit status. */
+/** Checks base..head, printing each problem; returns the exit status: 2 for a bot's commit on another's pull request, which the merge queue, not told who opened it, would pass. */
 export function main([base, head] = [], { git = runGit, log = console.log, actions = Boolean(process.env.GITHUB_ACTIONS), env = process.env, pause = sleep } = {}) {
   const prefix = actions ? "::error::" : "";
   let commits;
@@ -212,7 +212,7 @@ export function main([base, head] = [], { git = runGit, log = console.log, actio
   if (text) found.push(...textProblems(env.PR_TITLE, env.PR_BODY ?? ""));
   for (const { sha, field, problem, fix } of found) log(`${prefix}attribution: commit ${sha.slice(0, 12)}, ${field}: ${problem}. Fix: ${fix}`);
   if (found.length === 0) log(`attribution: ${base}..${head} holds ${commits.length} commit${commits.length === 1 ? "" : "s"}, with no AI attribution, each by someone who may write it.`);
-  return found.length === 0 ? 0 : 1;
+  return found.some(({ copied }) => copied) ? 2 : Math.min(found.length, 1);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) process.exitCode = main(process.argv.slice(2));

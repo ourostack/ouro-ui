@@ -1803,10 +1803,11 @@ jobs:
             # The pull request's own commits: what its head adds to the base branch as it stands now. A coding agent's
             # branch (copilot/*) is the agent's working copy: its commits are squashed to the maintainer's before it
             # queues, and the merge queue's check below fails anything that would still credit an AI tool, so here a
-            # finding warns, and the agent's run goes on to the tests it needs to see.
+            # finding warns, and the agent's run goes on to the tests it needs to see. A bot's commit on a pull request the
+            # bot did not open (exit 2) fails here too, since the queue can't tell.
             pull_request)
               case "$HEAD_REF" in
-                copilot/*) node scripts/attribution.mjs "origin/$BASE_REF" "$PR_HEAD" || echo "::warning title=Agent branch::These commits credit an AI tool. Squash them to the maintainer's before this pull request queues; the merge queue fails them otherwise." ;;
+                copilot/*) node scripts/attribution.mjs "origin/$BASE_REF" "$PR_HEAD" || { [ $? -eq 1 ] && echo "::warning title=Agent branch::These commits credit an AI tool. Squash them to the maintainer's before this pull request queues; the merge queue fails them otherwise."; } ;;
                 *) node scripts/attribution.mjs "origin/$BASE_REF" "$PR_HEAD" ;;
               esac ;;
             # The commits the queue will put on main.

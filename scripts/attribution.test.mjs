@@ -259,8 +259,11 @@ test("attribution refuses a bot's bump or revert on a pull request the bot did n
   // The job says who opened the pull request, from GitHub's event.
   const git = (args) => (!args.includes("log") ? "x" : `\x00${"a".repeat(40)}\x00dependabot[bot]\x00${DEPENDABOT}\x00GitHub\x00${GITHUB}\x00chore(deps): bump\x00\npackage.json\n`);
   const status = (author) => main(["b", "h"], { git, log: () => {}, actions: false, pause: () => {}, env: { PR_TITLE: "t", PR_AUTHOR: author } });
-  assert.deepEqual([status("dependabot[bot]"), status("arimendelow")], [0, 1]);
+  assert.deepEqual([status("dependabot[bot]"), status("arimendelow")], [0, 2]);
   const job = readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8").split("\n  attribution:\n")[1].split(/\n  [a-z-]+:\n/)[0];
+  // An agent's branch only warns of an AI credit (1), and fails on this (2).
+  const step = job.split("  copilot/*) ")[1].split(" ;;\n")[0].replace(/node scripts\/attribution\.mjs "[^"]*" "[^"]*"/, "(exit $FOUND)");
+  assert.deepEqual(["0", "1", "2"].map((FOUND) => spawnSync("bash", ["-ec", step], { env: { ...process.env, FOUND } }).status === 0), [true, true, false]);
   assert.match(job, /PR_AUTHOR: \$\{\{ github\.event\.pull_request\.user\.login \}\}/);
 });
 
