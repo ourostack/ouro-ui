@@ -4,7 +4,8 @@ name: Live sites
 # only the deployed site can show: its HTTPS answers, a file that never deployed, its page at a wrong address. Every page
 # at every size is checked on a build, in each site's own CI (.github/actions/check). Each site has one issue labelled
 # ouro-check: opened or reopened when the look finds something, kept up to date, and closed when the site is clean
-# (scripts/live-sites.mjs). The run ends green on findings: the issue is the report.
+# (scripts/live-sites.mjs). The run ends green on findings: the issue is the report. It ends red when a
+# site could not be checked or its issue could not be updated.
 on:
   schedule:
     - cron: "11 8 * * *"
@@ -36,15 +37,13 @@ jobs:
       - run: scripts/retry.sh pnpm exec playwright install $BROWSERS
         env:
           BROWSERS: chromium
-      - shell: bash # with pipefail, so tee does not hide a failed report
-        env:
+      - env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           mkdir -p "$RUNNER_TEMP/live"
-          node scripts/live-sites.mjs look "$RUNNER_TEMP/live" "$RUN_URL" | tee "$RUNNER_TEMP/look.log"
-          grep '^- ' "$RUNNER_TEMP/look.log" >> "$GITHUB_STEP_SUMMARY"
+          node scripts/live-sites.mjs look "$RUNNER_TEMP/live" "$RUN_URL"
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { readFileSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { ALIKE, configFor, findPages, issueBody, lookAt, MISSING, nameOf, pageOf, readFindings, readSites, report, titleOf } from "./live-sites.mjs";
 import { scratchDir } from "./scratch.mjs";
 
@@ -26,7 +30,7 @@ test("every live site is listed once, over https, with the repository its fixes 
 test("a site's pages are its start, its sitemap's and those its pages link to, each once, and a wrong address", async () => {
   const get = web({
     "https://a.example/": links("/one", "two/", "/one#part", "/one/", "https://other.example/", "mailto:x", "/file.pdf", "http://[", "/in", "/out", "/old/", "/gone/"),
-    "https://a.example/sitemap.xml": "<url><loc>https://a.example/mapped</loc></url>",
+    "https://a.example/sitemap.xml": "<url><loc>https://deployed.example/mapped</loc></url>",
     "https://a.example/one": links("/deep.html"),
     "https://a.example/in": { to: "https://a.example/login" },
     "https://a.example/out": { to: "https://other.example/" },
@@ -77,7 +81,7 @@ test("a site's issue opens on the first finding, comments on what is new, and cl
   const run = "https://run";
   const first = fakeGh([]);
   assert.equal(report(SITE, [finding("edge-gutter")], run, first.gh), "https://github.com/o/r/issues/1");
-  assert.deepEqual(first.calls.map((call) => call.slice(0, 6)), [["issue", "create", "--title", titleOf(SITE), "--label", "ouro-check"]]);
+  assert.deepEqual(first.calls.map((call) => call.slice(0, 6)), [["label", "create", "ouro-check", "--force"], ["issue", "create", "--title", titleOf(SITE), "--label", "ouro-check"]]);
 
   const open = (state = "OPEN") => fakeGh([{ number: 7, title: titleOf(SITE), state, body: issueBody(SITE, [finding("edge-gutter")], run) }]);
   const same = open();
@@ -119,9 +123,45 @@ test("a seeded page's new id each run is no news: its folder's pages share one l
   assert.deepEqual(calls.map((call) => call[1]), ["edit"]);
 });
 
-test("a check's findings are its report's gated ones, and null when it wrote no report", () => {
+test("a check's findings are its report's gated ones, and null when it could not finish", () => {
   const file = join(scratchDir("live-sites-"), "report.json");
-  assert.equal(readFindings(file), null);
+  assert.equal(readFindings(file, 0), null, "no report");
   writeFileSync(file, JSON.stringify({ findings: [finding("overlap"), { ...finding("axe"), gated: false }] }));
-  assert.deepEqual(readFindings(file).map((item) => item.rule), ["overlap"]);
+  assert.deepEqual(readFindings(file, 3).map((item) => item.rule), ["overlap"]);
+  assert.equal(readFindings(file, 1), null, "a report written before the check failed");
+  assert.equal(readFindings(file, null), null, "a check that was killed");
+});
+
+/** `live-sites.mjs pages` against servers of this process: what it printed, and the config it wrote. */
+const pagesOf = async (address, ...waivers) => {
+  const config = join(scratchDir("live-sites-"), "config.json");
+  const child = spawn(process.execPath, [fileURLToPath(new URL("live-sites.mjs", import.meta.url)), "pages", address, config, ...waivers], { cwd: scratchDir("live-sites-") });
+  let out = "";
+  child.stdout.on("data", (text) => (out += text));
+  const [code] = await once(child, "close");
+  return { code, pages: out.trim().split(" "), config: JSON.parse(readFileSync(config, "utf8")) };
+};
+const serve = async (t, answer) => {
+  const seen = [];
+  const server = createServer((request, response) => (seen.push(request.url), answer(request, response))).listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => server.close());
+  return { address: `http://127.0.0.1:${server.address().port}`, seen };
+};
+
+test("a crawl follows a redirect on its own address, takes the waivers file it is given, and reads an address without its last slash", async (t) => {
+  const { address } = await serve(t, (request, response) => (request.url === "/app/" ? response.writeHead(302, { location: "/app/home" }).end() : request.url === "/app/home" ? response.end("hi") : response.writeHead(404).end()));
+  const waivers = join(scratchDir("live-sites-"), "own.json");
+  writeFileSync(waivers, JSON.stringify({ waive: { "**": { overlap: "why" } } }));
+  const { code, pages, config } = await pagesOf(`${address}/app`, waivers);
+  assert.equal(code, 0);
+  assert.deepEqual(pages, [`${address}/app/home`, `${address}/app/${MISSING}`]);
+  assert.deepEqual(config.waive["**"], { overlap: "why" });
+});
+
+test("a crawl never follows a build to its live site, and fails when that leaves no page to check", async (t) => {
+  const live = await serve(t, (_, response) => response.end("live"));
+  const { address } = await serve(t, (_, response) => response.writeHead(301, { location: `${live.address}/` }).end());
+  assert.equal((await pagesOf(address)).code, 1);
+  assert.deepEqual(live.seen, []);
 });

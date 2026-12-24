@@ -16,14 +16,14 @@ inputs:
   crawl:
     description: >-
       Set to "true" for an app that is served rather than built to a folder: targets is its one address inside the job,
-      such as http://localhost:8787/, and the check opens the pages its sitemap and links lead to, with ouro-check.json's
-      waivers.
+      such as http://localhost:8787/, and the check opens the pages its sitemap and links lead to, with the config's
+      waivers. It judges those pages alone: the rules about the repository itself, such as no-walk, run on a built folder.
     default: "false"
   issue:
     description: >-
       What to call the app in the one issue labelled ouro-check that a scheduled run keeps: opened on a finding, kept up
       to date, closed when there is none. The issue is then the report, so findings don't fail the step. Needs the job's
-      `issues: write`. Empty for no issue.
+      `issues: write`. With shards, set it on the merge job only. Empty for no issue.
     default: ""
   pages:
     description: Only the built folders' pages this glob matches, such as "docs/**"; commas separate several globs.
@@ -118,8 +118,8 @@ runs:
         SHARDS: ${{ steps.name.outputs.shards }}
       run: |
         if [ "$CRAWL" = true ]; then
+          TARGETS=$(node "$GITHUB_ACTION_PATH/../../../scripts/live-sites.mjs" pages "$TARGETS" "$RUNNER_TEMP/ouro-check-crawl.json" "$CONFIG")
           CONFIG="$RUNNER_TEMP/ouro-check-crawl.json"
-          TARGETS=$(node "$GITHUB_ACTION_PATH/../../../scripts/live-sites.mjs" pages "$TARGETS" "$CONFIG")
           tr ' ' '\n' <<< "$TARGETS"
         fi
         set +e
@@ -186,8 +186,9 @@ runs:
         GH_REPO: ${{ github.repository }}
         ISSUE: ${{ inputs.issue }}
         REPORT: ${{ steps.name.outputs.out }}/report.json
+        CODE: ${{ steps.check.outputs.code }}
         RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-      run: node "$GITHUB_ACTION_PATH/../../../scripts/live-sites.mjs" issue "$ISSUE" "$REPORT" "$RUN_URL" | tee -a "$GITHUB_STEP_SUMMARY"
+      run: node "$GITHUB_ACTION_PATH/../../../scripts/live-sites.mjs" issue "$ISSUE" "$REPORT" "$CODE" "$RUN_URL" | tee -a "$GITHUB_STEP_SUMMARY"
     - shell: bash
       env:
         CODE: ${{ steps.check.outputs.code }}

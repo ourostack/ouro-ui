@@ -5896,8 +5896,8 @@ test("Live sites looks at the listed sites daily and never crawls one", () => {
 
 test("the check action finds a served app's pages, and keeps an issue in place of failing on findings", () => {
   const check = readFileSync(join(actionsDir, "check", "action.yml"), "utf8");
-  assert.match(check, /if \[ "\$CRAWL" = true \]; then[^]*?live-sites\.mjs" pages "\$TARGETS" "\$CONFIG"/);
-  assert.match(check, /- if: inputs\.issue != ''\n[^]*?live-sites\.mjs" issue "\$ISSUE" "\$REPORT" "\$RUN_URL"/);
+  assert.match(check, /if \[ "\$CRAWL" = true \]; then[^]*?live-sites\.mjs" pages "\$TARGETS" "\$RUNNER_TEMP\/ouro-check-crawl\.json" "\$CONFIG"/);
+  assert.match(check, /- if: inputs\.issue != ''\n[^]*?live-sites\.mjs" issue "\$ISSUE" "\$REPORT" "\$CODE" "\$RUN_URL"/);
   assert.match(check, /if \[ "\$CODE" = 3 \] && \[ -n "\$ISSUE" \]; then exit 0; fi/);
 });
 
