@@ -23,8 +23,8 @@ jobs:
         continue-on-error: true
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
-          app-id: ${{ vars.OURO_CURRENT_APP_ID }}
-          private-key: ${{ secrets.OURO_CURRENT_PRIVATE_KEY }}
+          client-id: Iv23lieT9cDMxqkJuA11 # Ouro Merge Keeper: who queues a pull request authors its merge commit, and the attribution check lets this app
+          private-key: ${{ secrets.MERGE_KEEPER_PRIVATE_KEY }}
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0

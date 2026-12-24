@@ -5,8 +5,8 @@ name: Sync brand art
 # one branch and turns auto-merge on, so it merges once the checks main's ruleset requires pass, and Pages then
 # deploys main. The brand audit in ourostack/.github shows site:ui.ouroboros.bot as pending, not stale, for 90 minutes
 # after a brand merge, so its main stays green while this runs.
-# The branch is pushed, and the pull request opened, as the Ouro Current GitHub App (a token from OURO_CURRENT_APP_ID and
-# OURO_CURRENT_PRIVATE_KEY), so a push starts CI at once and the merge starts Pages, as in docs-pin.yml.
+# The branch is pushed, and the pull request opened, as the Ouro Merge Keeper GitHub App (a token from
+# MERGE_KEEPER_PRIVATE_KEY), so a push starts CI at once and the merge starts Pages, as in docs-pin.yml.
 on:
   schedule:
     - cron: "*/10 * * * *"
@@ -26,11 +26,11 @@ jobs:
       BRANCH: brand/sync-storybook
     steps:
       - id: app
-        name: Sign in as the Ouro Current app
+        name: Sign in as the Ouro Merge Keeper app
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
-          app-id: ${{ vars.OURO_CURRENT_APP_ID }}
-          private-key: ${{ secrets.OURO_CURRENT_PRIVATE_KEY }}
+          client-id: Iv23lieT9cDMxqkJuA11 # Ouro Merge Keeper: who queues a pull request authors its merge commit, and the attribution check lets this app
+          private-key: ${{ secrets.MERGE_KEEPER_PRIVATE_KEY }}
           permission-contents: write
           permission-pull-requests: write
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -88,8 +88,7 @@ jobs:
         run: |
           brand=$(gh api repos/ourostack/.github/commits/main --jq '.sha[0:7]')
           title="Sync the brand files with ourostack/.github@$brand"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          bash scripts/pin-author.sh
           git switch -q -c "$BRANCH"
           git add site/public/brand/storybook site/public/plan-ship site/public/eggs site/public/crew site/src/family.json
           git commit -q -m "$title"
