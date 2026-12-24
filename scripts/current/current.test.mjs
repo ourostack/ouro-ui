@@ -9,7 +9,7 @@ import { dirname, join } from "node:path";
 import { execFile, spawnSync } from "node:child_process";
 import { lintMarkdown, lintPlain } from "../../registry/ouro/lib/ouro/claims-check.mjs";
 import { AGENTS_PATH, BAR, SKILL, SKILL_PATH, withBar } from "./agents.mjs";
-import { armDependabot, BLOB_SETTLE, BRANCH, body, createSources, keepCurrent, keepRepo, main, publicView, title } from "./current.mjs";
+import { armDependabot, BRANCH, body, createSources, GIT_OBJECT_SETTLE, keepCurrent, keepRepo, main, publicView, title } from "./current.mjs";
 import { checkRulesSection, seedKnown } from "./known.mjs";
 import { appJwt, createGitHub, retryable } from "./github.mjs";
 import { UPDATERS, appleRequirement, findPins, isBehind, isCandidate, takes } from "./pins.mjs";
@@ -2859,7 +2859,14 @@ test("an update brings the bar into AGENTS.md and the skill it points at, and mo
   assert.equal(without.fileAt(BRANCH, SKILL_PATH), undefined, "nor the skill");
 });
 
-test("a tree refused for a blob GitHub has not yet read back is tried again, and any other 422 is not (#4719)", async () => {
+function skipSettleDelays(t) {
+  const saved = GIT_OBJECT_SETTLE.delays;
+  GIT_OBJECT_SETTLE.delays = saved.map(() => 0);
+  t.after(() => { GIT_OBJECT_SETTLE.delays = saved; });
+}
+
+test("a tree refused for a blob GitHub has not yet read back is tried again, and any other 422 is not (#4719)", async (t) => {
+  skipSettleDelays(t);
   const app = themeFixture({ tag: "v1.3.248" });
   const releases = { ...RELEASES, web: { ...RELEASES.web, tag: "v1.3.248" } };
   const run = async (message) => {
@@ -2872,13 +2879,48 @@ test("a tree refused for a blob GitHub has not yet read back is tried again, and
     };
     return keepRepo(repo.gh, "o/r", releases, { tarball: app.tarball });
   };
-  const saved = BLOB_SETTLE.delays;
-  BLOB_SETTLE.delays = [0, 0, 0];
-  try {
-    assert.equal((await run('POST git/trees: 422 {"message":"tree.sha abc is not a valid blob"}')).state, "pr");
-    await assert.rejects(() => run("POST git/trees: 422 Invalid tree"), /Invalid tree/);
-  } finally {
-    BLOB_SETTLE.delays = saved;
+  assert.equal((await run('POST git/trees: 422 {"message":"tree.sha abc is not a valid blob"}')).state, "pr");
+  await assert.rejects(() => run("POST git/trees: 422 Invalid tree"), /Invalid tree/);
+});
+
+test("Ouro Current retries a commit whose new tree GitHub cannot yet read, without rebuilding the tree or repeating the push", async (t) => {
+  skipSettleDelays(t);
+  const repo = fakeRepo({ "Package.swift": SWIFT });
+  const commits = [];
+  const gh = createGitHub({
+    token: "t",
+    fetch: async (url, options) => {
+      if (options.method === "POST" && url.endsWith("/git/commits")) {
+        commits.push(JSON.parse(options.body));
+        if (commits.length <= 2) return { status: 422, text: async () => '{"message":"Tree SHA does not exist","status":"422"}' };
+      }
+      return repo.fetch(url, options);
+    },
+  });
+  const result = await keepRepo(gh, "o/r", RELEASES, {});
+  assert.equal(result.state, "pr");
+  assert.equal(repo.fileAt(BRANCH, "Package.swift"), SWIFT.replace("0.6.0", "0.9.0"));
+  assert.deepEqual(commits, [commits[0], commits[0], commits[0]]);
+  assert.equal(repo.calls.filter((call) => call === "POST repos/o/r/git/trees").length, 1);
+  assert.equal(repo.calls.filter((call) => call === "POST repos/o/r/git/refs").length, 1);
+});
+
+test("Ouro Current stops at a persistent missing tree or another commit refusal without publishing a branch", async (t) => {
+  skipSettleDelays(t);
+  for (const [status, message, attempts] of [[422, "Tree SHA does not exist", 4], [422, "Invalid parent", 1], [403, "Tree SHA does not exist", 1]]) {
+    const repo = fakeRepo({ "Package.swift": SWIFT });
+    const post = repo.gh.post;
+    let calls = 0;
+    const refusal = Object.assign(new Error(message), { status });
+    repo.gh.post = async (path, input) => {
+      if (path !== "repos/o/r/git/commits") return post(path, input);
+      calls++;
+      throw refusal;
+    };
+    await assert.rejects(keepRepo(repo.gh, "o/r", RELEASES, {}), (error) => error === refusal);
+    assert.equal(calls, attempts, `${status} ${message}`);
+    assert.equal(repo.refs.has(BRANCH), false);
+    assert.equal(repo.pulls.length, 0);
   }
 });
 
