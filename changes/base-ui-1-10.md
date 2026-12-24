@@ -1,0 +1,1 @@
+- Changed: the `@base-ui/react` range is `^1.10.0`.

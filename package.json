@@ -61,7 +61,7 @@
     "claims:show": "node scripts/claims.mjs show"
   },
   "dependencies": {
-    "@base-ui/react": "^1.9.0",
+    "@base-ui/react": "^1.10.0",
     "@lexical/code-core": "^0.53.0",
     "@lexical/history": "^0.53.0",
     "@lexical/link": "^0.53.0",
@@ -127,7 +127,7 @@
       "typed-rest-client>qs": "^6.16.1"
     },
     "patchedDependencies": {
-      "@base-ui/react@1.9.0": "patches/@base-ui__react@1.9.0.patch"
+      "@base-ui/react@1.10.0": "patches/@base-ui__react@1.10.0.patch"
     }
   }
 }
