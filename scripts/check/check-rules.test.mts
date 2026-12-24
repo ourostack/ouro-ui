@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { describe, test } from "node:test";
 
 import { chromium } from "playwright";
-import { blank, BUDGETS, caption, check, goTo, isKnown, knownKey, summary, transportIssues, type Report } from "../../registry/ouro/check/run.ts";
+import { blank, BUDGETS, caption, check, goTo, isKnown, knownKey, renamedIds, summary, transportIssues, type Report } from "../../registry/ouro/check/run.ts";
 
 import { globToRegExp, listPages, serve } from "../../registry/ouro/check/serve.ts";
 import { dir, fixtures, page, quiet, site, two } from "./kit.mts";
@@ -46,6 +46,42 @@ describe("Ouro check's known findings", () => {
     assert.deepEqual([known(31, 390), known(40, 1440), known(0, 390)], [false, false, true]);
     assert.ok(!isKnown(config, { ...rows(23, 390), element: 'li "Salt' }), "another row is another finding");
     assert.ok(isKnown({ known: { "uneven-rows": ['li "Salt (1 tsp)"'] } }, rows(40, 390)), "an entry with no size passes any");
+  });
+
+  test("knows a rule whatever the spaces after its commas or the order of its group and peer variants", () => {
+    const colour = (detail: string) => ({ rule: "off-theme", element: "a", detail: `${detail}, a fixed colour` });
+    const same = (before: string, after: string) => isKnown({ known: { "off-theme": [knownKey(colour(before))] } }, colour(after));
+    assert.ok(same(".a sets color: color-mix(in srgb,var(--amber) 60%,transparent)", ".a sets color: color-mix(in srgb, var(--amber) 60%, transparent)"));
+    assert.ok(!same(".a sets color: color-mix(in srgb,var(--amber) 60%,transparent)", ".a sets color: color-mix(in srgb, var(--amber) 50%, transparent)"));
+    assert.ok(same(".hover\\:x:is(:where(.group):hover *) sets color: red", ":is(:where(.group):hover .hover\\:x) sets color: red"));
+    assert.ok(same(".on\\:x:is(:where(.peer):checked ~ *) sets color: red", ":is(:where(.peer):checked ~ .on\\:x) sets color: red"));
+    assert.ok(!same(".hover\\:x:is(:where(.group):hover *) sets color: red", ":is(:where(.group):focus .hover\\:x) sets color: red"));
+  });
+
+  // Components' rules as a build writes them, by the id it gives each: two cards that say the same, and a nav.
+  const scoped = (id: string, words: string) => ({ rule: "off-scale", element: "div", detail: `.${words.replace(" ", `[data-astro-cid-${id}] sets `)}, a fixed spacing; use --spacing` });
+  const card = (id: string) => scoped(id, "card gap: 7px");
+  const nav = (id: string) => [scoped(id, "nav gap: 5px"), scoped(id, "nav padding: 9px")];
+  const listed = (...findings: ReturnType<typeof scoped>[]) => ({ "off-scale": findings.map(knownKey) });
+  const pairs = (known: Record<string, string[]>, ...findings: ReturnType<typeof scoped>[]) => {
+    const { renamed, unmatched } = renamedIds(known, findings);
+    const short = (id: string) => id.replace("data-astro-cid-", "");
+    return [[...renamed].map((ids) => ids.map(short).join(" ")).join(", "), unmatched.map(short).join(" ")];
+  };
+
+  test("a finding under another component's id is not known, on any page, until the list is renamed", () => {
+    assert.ok(!isKnown({ known: listed(card("a1")) }, card("b1")));
+  });
+
+  test("pairs each new component id with the one whose findings it has, and names any it can't tell", () => {
+    const known = listed(card("a1"), card("a2"), ...nav("a3"));
+    assert.deepEqual(pairs(known, card("b1"), card("b2"), ...nav("b3")), ["a1 b1, a2 b2, a3 b3", ""]);
+    assert.deepEqual(pairs(known, card("a1"), card("a2"), ...nav("b3")), ["a3 b3", ""], "a second run finishes a rename");
+    assert.deepEqual(pairs(known, card("b1"), card("b2"), card("b4")), ["", "b1 b2 b4"], "one card more than were recorded");
+    assert.deepEqual(pairs(known, card("a1"), card("a2"), card("b1")), ["", "b1"], "a new card beside the recorded two");
+    assert.deepEqual(pairs(known, scoped("b1", "card gap: 8px"), scoped("b2", "row gap: 7px")), ["", "b1 b2"], "another value, another class");
+    assert.deepEqual(pairs(known, nav("b3")[0]!), ["", "b3"], "only some of the nav's findings, so it takes none of its entries");
+    assert.deepEqual(pairs(known, ...nav("b3"), scoped("b3", "nav margin: 3px")), ["", "b3"], "a finding more than were recorded");
   });
 
   test("reads less as worse for a gap or a margin, and the larger of two offsets", () => {

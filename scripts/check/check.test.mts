@@ -10,7 +10,7 @@ import { BUDGETS, check, knownKey, merge, RULES, type Finding, type Gate, type R
 import { fragmentFocusScript } from "../../registry/ouro/lib/ouro/fragment-focus-script.ts";
 
 
-import { axe, browser, dir, fixtures, page, quiet, site, spots, steady, two } from "./kit.mts";
+import { axe, browser, dir, fixtures, page, quiet, run, site, spots, steady, two } from "./kit.mts";
 
 // Part of Ouro check's Node side tests; scripts/check.test.mjs runs every file here under Node's coverage.
 
@@ -351,6 +351,29 @@ describe("Ouro check", () => {
     const many = site("known-many", { "index.html": `<!doctype html><html lang="en"><title>Many</title><style>:root { --spacing: 0.25rem; } ${rules}</style><main>${Array.from({ length: 45 }, (_, i) => `<p class="k${i}">Line ${i}</p>`).join("")}</main></html>` });
     const all = await check({ ...options, targets: [many], out: dir("known") });
     assert.equal(all.findings.filter((f) => f.rule === "off-scale").length, 45);
+  });
+
+  test("--rename-known writes a new build's component ids into the known findings, once, and leaves that run failing", async () => {
+    const built = (id: string) => site("built", { "index.html": `<!doctype html><html lang="en"><title>Built</title><style>:root { --spacing: 0.25rem; } .does[data-astro-cid-${id}] { padding: 17px; }</style><main><p class="does" data-astro-cid-${id}>Line</p></main></html>` });
+    const cwd = dir("rename");
+    const file = join(cwd, "ouro-check.json");
+    const flags = ["--sizes", "1440x900", "--themes", "light", "--no-axe", "--no-measured", "--config", "ouro-check.json"];
+    const gated = () => (JSON.parse(readFileSync(join(cwd, "ouro-check/report.json"), "utf8")) as Report).findings.filter((f) => f.rule === "off-scale" && f.gated).length;
+    const known = (id: string) => `{ "known": { "off-scale": [".does[data-astro-cid-${id}] sets padding: 17px, a fixed spacing"] } }\n`;
+    writeFileSync(file, known("lo5sges7"));
+    const rebuilt = built("xx5lwln7");
+    assert.match((await run([rebuilt, ...flags], { cwd })).out, /1 component\(s\) have the known findings of one that is gone.*--rename-known/);
+    assert.equal(readFileSync(file, "utf8"), known("lo5sges7"));
+    assert.match((await run(["merge", "ouro-check", "--out", "ouro-check", "--rename-known"], { cwd })).out, /Renamed 1 component id\(s\) in ouro-check\.json's known findings\. Review.*\n· data-astro-cid-lo5sges7 → data-astro-cid-xx5lwln7/);
+    assert.equal(readFileSync(file, "utf8"), known("xx5lwln7"));
+    assert.equal(gated(), 1);
+    assert.match((await run([rebuilt, ...flags, "--rename-known"], { cwd })).out, /Renamed 0 component id\(s\) in ouro-check\.json's known findings\./);
+    assert.equal(gated(), 0);
+    for (const part of [["--pages", "/"], ["--shard", "1/2"]]) assert.match((await run([rebuilt, ...part, "--rename-known"], { cwd })).err, /reads the whole site/);
+    await run([rebuilt, ...flags, "--shard", "1/2", "--out", "half"], { cwd });
+    assert.match((await run(["merge", "half", "--rename-known"], { cwd })).err, /reads the whole site/);
+    writeFileSync(file, known("lo5sges7").replace("17px", "18px"));
+    assert.match((await run([rebuilt, ...flags, "--rename-known"], { cwd })).out, /read theirs yourself: data-astro-cid-xx5lwln7/);
   });
 
   test("a finding recorded at one width is known at every other width, and still says the size it is drawn at", async () => {
