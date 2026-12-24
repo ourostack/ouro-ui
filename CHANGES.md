@@ -1,0 +1,3 @@
+# Changes in this release
+
+- Fixed: [PageHeader moves actions below the heading before they split a title word in a narrow pane on a wide screen](registry/ouro/components/ouro/page-header/page-header.test.tsx "verify:testExists(registry/ouro/components/ouro/page-header/page-header.test.tsx::PageHeader > moves actions below the heading before a title word splits in a narrow pane on a wide screen)"). [A word wider than the pane still wraps inside it](registry/ouro/components/ouro/page-header/page-header.test.tsx "verify:testExists(registry/ouro/components/ouro/page-header/page-header.test.tsx::PageHeader > breaks a title word wider than the whole pane without pushing the actions outside)").
