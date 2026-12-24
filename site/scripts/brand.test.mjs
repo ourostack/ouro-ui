@@ -1,4 +1,3 @@
-/* global fetch, AbortSignal */
 import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
 import { execFileSync } from "node:child_process";
@@ -7,7 +6,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { URL, fileURLToPath } from "node:url";
-import { familyDriftAction } from "./family-drift.mjs";
+import { FAMILY_CANONICAL, familyDriftAction, fetchFamily } from "./family-drift.mjs";
 
 // The approved Ouro HX logo files the site serves (site/public/brand/): byte-identical copies of the
 // approved artwork, listed with their checksums in provenance.json. A file that is not listed, or
@@ -138,7 +137,6 @@ test("every link-preview card is a 1200x630 JPEG", async () => {
 // every Ouro site's family bar and footer show. The shared list may grow without requiring unrelated pull requests to
 // update a frozen copy of its entries.
 const familyCopy = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/family.json"), "utf8");
-const FAMILY_CANONICAL = "https://raw.githubusercontent.com/ourostack/.github/main/brand/family.json";
 
 const family = JSON.parse(familyCopy);
 
@@ -178,7 +176,7 @@ test("the family links are byte-identical to the canonical brand/family.json, wh
 
   let response;
   try {
-    response = await fetch(FAMILY_CANONICAL, { signal: AbortSignal.timeout(15_000) });
+    response = await fetchFamily({ strict });
   } catch (error) {
     if (strict) assert.fail(`the canonical file is out of reach: ${error.message}`);
     t.skip(`the canonical file is out of reach: ${error.message}`);
