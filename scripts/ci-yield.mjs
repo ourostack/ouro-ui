@@ -28,7 +28,7 @@
 import { execFileSync } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { rateLimited, requestsLeft } from "./ci-fail-fast.mjs";
+import { rateLimited, requestsLeft, shownLeft } from "./ci-fail-fast.mjs";
 import { JOBS_PER_PAGE } from "./run-jobs.mjs";
 
 export { JOBS_PER_PAGE };
@@ -166,6 +166,8 @@ export async function yieldToQueue({ gh, repo, queuedMs = null, wait = sleep, no
   for (;;) {
     let found = null;
     try {
+      const left = shownLeft(gh);
+      if (left !== null && left < RESERVE) throw new RateLimit(`${left} requests are left this hour`);
       found = findWaiting(gh, repo, now());
       failures = 0;
     } catch (error) {

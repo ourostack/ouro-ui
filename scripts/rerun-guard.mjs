@@ -15,11 +15,10 @@
 //   node scripts/rerun-guard.mjs   needs GH_TOKEN, GITHUB_REPOSITORY, RUN_ID, RUN_ATTEMPT, RUN_URL; RUN_ACTOR is optional.
 import { appendFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { checkReserve, RELEASE_RESERVE } from "./api-reserve.mjs";
 
 /** The issue this guard reads and comments on: the infra flake log. */
 export const ISSUE_NUMBER = 2469;
-/** Calls kept in reserve for Release out of GITHUB_TOKEN's 1,000 req/hr pool (kept inline: rerun-guard.yml curls this file alone). */
-export const RELEASE_RESERVE = 250;
 /** Five minutes of clock-skew cushion before the triggering run's created_at when narrowing #2469's comments with `since=`. */
 const SINCE_CUSHION_MS = 5 * 60_000;
 
@@ -38,13 +37,6 @@ export class ReserveYieldError extends Error {
     this.remaining = remaining;
     this.reserve = reserve;
   }
-}
-
-function headerRemaining(headers) {
-  const raw = typeof headers?.get === "function" ? headers.get("x-ratelimit-remaining") : headers?.["x-ratelimit-remaining"];
-  if (raw === null || raw === undefined || raw === "") return null;
-  const value = Number(raw);
-  return Number.isFinite(value) ? value : null;
 }
 
 /** A line that files a signature, as #2469's existing comments already do: "Signature:", bold or not, case-insensitive. */
@@ -83,20 +75,20 @@ export function guardComment({ runId, attempt, runUrl, actor }) {
 
 /**
  * Comments on `issue` (paginated, 100 at a time), optionally narrowed with `since=` so #2469's full
- * history is not paginated on every rerun (#5189). Throws `ReserveYieldError` if remaining core
- * quota falls below `reserve` so polling never starves Release, and throws when a page cannot be read.
+ * history is not paginated on every rerun (#5189). Throws `ReserveYieldError` before
+ * reading any when fewer than `reserve` core calls are left, and throws when a page cannot be read.
  */
 export async function readComments({ fetch = globalThis.fetch, repository, token, issue, since, reserve = RELEASE_RESERVE }) {
+  const { ok, remaining } = await checkReserve({ fetch, token, repo: repository, reserve });
+  if (!ok) throw new ReserveYieldError(remaining, reserve);
   const headers = { accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28", ...(token ? { authorization: `Bearer ${token}` } : {}) };
   const bodies = [];
   const sinceQuery = since ? `&since=${encodeURIComponent(since)}` : "";
   for (let page = 1; ; page += 1) {
     const response = await fetch(`https://api.github.com/repos/${repository}/issues/${issue}/comments?per_page=100&page=${page}${sinceQuery}`, { headers });
     if (!response.ok) throw new Error(`${response.status} ${await response.text()}`);
-    const remaining = headerRemaining(response.headers);
     const batch = await response.json();
     bodies.push(...batch.map((comment) => comment.body ?? ""));
-    if (remaining !== null && remaining < reserve) throw new ReserveYieldError(remaining, reserve);
     if (batch.length < 100) return bodies;
   }
 }

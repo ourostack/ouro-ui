@@ -119,10 +119,11 @@ const nodeOf = ({ id, attempt, jobs: jobsOf }, failedFirst = 100) => {
  * (`{ id, attempt, jobs }`, or an Error to throw); the GraphQL read is answered from those runs,
  * and throws a run's `jobs` when that is an Error.
  */
-const fakeGh = (rounds, cancel = null, queuedNow = () => 0, points = 900, mainSelf = "own", quarantine = "[]") => {
+const fakeGh = (rounds, cancel = null, queuedNow = () => 0, points = 900, mainSelf = "own", quarantine = "[]", shown = 900) => {
   const calls = [];
   let round = -1;
   const gh = (args) => {
+    if (args[1] === "rate_limit") return `${shown}\n`;
     calls.push(args);
     const url = args.at(-1);
     if (args.includes("POST")) {
@@ -318,6 +319,10 @@ test("it stops watching, with a warning and nothing cancelled, once the API rate
   const low = swept(points.gh);
   assert.equal(await low.done, "rate-limited");
   assert.equal(points.calls.filter((call) => call.includes("POST")).length, 0);
+  // So does the count /rate_limit shows, when it is the lower of GitHub's two; one it cannot read stops nothing.
+  const red = [[open(7, [job("checks", "completed", "failure")])], []];
+  assert.equal(await swept(fakeGh(red, null, () => 0, 900, "own", "[]", RESERVE - 1).gh).done, "rate-limited");
+  assert.equal(await swept(fakeGh(red, null, () => 0, 900, "own", "[]", "").gh).done, "idle");
   // Another failure is tried again, and requests to spare go on.
   assert.equal(rateLimited("gh: Server Error (HTTP 502)"), false);
   assert.equal(rateLimited("Retry-After: 60"), true);
