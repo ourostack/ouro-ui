@@ -10,7 +10,7 @@
 //   branch, as update-branch makes, or of its own pull request into main, as the queue makes. Merge Keeper, which queues
 //   pull requests, may author only a merge that GitHub commits and that adds nothing its parents lack;
 // - is committed by anyone but the maintainer or GitHub (noreply@github.com, which commits the merge
-//   queue's commits and the web editor's);
+//   queue's commits and the web editor's), or, for a bump or a revert a bot authors, by anyone but GitHub;
 // - carries AI attribution in its message: a `*-by:` trailer (Co-authored-by, Assisted-by, ...)
 //   naming an AI tool or any [bot], a "generated with/by" line naming an AI tool, or the robot
 //   emoji's "Generated with" footer. Every match ignores case.
@@ -83,7 +83,9 @@ export function problems(commits, { branch = false } = {}) {
     const botMerge = current && commit.botMerge === true;
     const keeperMerge = commit.authorEmail.toLowerCase() === MERGE_KEEPER && commit.committerEmail.toLowerCase() === GITHUB && commit.botMerge === true;
     if (!AUTHORS.includes(commit.authorEmail.toLowerCase()) && !revert && !botMerge && !keeperMerge) report("author", `${commit.authorName} <${commit.authorEmail}> may not author here (only ${AUTHORS.join(" or ")}, or ${OURO_CURRENT} for a revert, or a merge of main or of its own pull request that adds nothing, or ${MERGE_KEEPER} for a merge GitHub commits that adds nothing)`, REAUTHOR);
-    if (!COMMITTERS.includes(commit.committerEmail.toLowerCase()) && !(botMerge && commit.committerEmail.toLowerCase() === OURO_CURRENT)) report("committer", `${commit.committerName} <${commit.committerEmail}> may not commit here (only ${COMMITTERS.join(", ")})`, REAUTHOR);
+    // GitHub commits a bot's own work, so anyone else committing it has amended it or copied its name.
+    const committers = botMerge ? [...COMMITTERS, OURO_CURRENT] : current || (dependabot && !commit.botMerge) ? [GITHUB] : COMMITTERS;
+    if (!committers.includes(commit.committerEmail.toLowerCase())) report("committer", `${commit.committerName} <${commit.committerEmail}> may not commit here (only ${committers.join(", ")})`, REAUTHOR);
     // A line is read with its hidden characters removed and as spaces. NEL is a line terminator and a hidden character at once, so a message is read split at it and, when it holds one, again whole.
     const read = (raw, field) => {
       for (const line of [raw.replace(INVISIBLE, ""), raw.replace(FILLER, " ").replace(INVISIBLE, "")]) {

@@ -222,8 +222,8 @@ test("attribution passes Dependabot's dependency-bump commit, and only that", ()
   assert.deepEqual(fieldsOf([bump({ message: "chore(deps): bump\n\nCo-authored-by: Copilot <198982749+Copilot@users.noreply.github.com>" })]), ["message line 3"]);
   assert.deepEqual(fieldsOf([bump({ message: "chore(deps): bump\n\nSigned-off-by: Claude <noreply@anthropic.com>" })]), ["message line 3"]);
   assert.deepEqual(fieldsOf([bump({ message: "chore(deps): bump\n\nGenerated with Claude Code" })]), ["message line 3"]);
-  // Dependabot may not commit: only GitHub or the maintainer do.
-  assert.deepEqual(fieldsOf([bump({ committerName: "dependabot[bot]", committerEmail: DEPENDABOT })]), ["committer"]);
+  // GitHub commits it, so one committed by Dependabot or the maintainer was amended or copied.
+  for (const committerEmail of [DEPENDABOT, MAINTAINER.email]) assert.deepEqual(fieldsOf([bump({ committerEmail })]), ["committer"]);
   // Nobody else gets the exemption.
   assert.deepEqual(fieldsOf([commit({ authorEmail: "198982749+Copilot@users.noreply.github.com", files: ["package.json"] })]), ["author"]);
 });
@@ -231,10 +231,10 @@ test("attribution passes Dependabot's dependency-bump commit, and only that", ()
 test("attribution passes the project's own app as the author of a revert, and of nothing else", () => {
   const revert = (fields = {}) => commit({ authorName: "ouro-current[bot]", authorEmail: OURO_CURRENT, message: 'Revert "Screen-reader lane: a spec (#9)"\n\nThis reverts commit ' + "b".repeat(40) + ".", ...fields });
   assert.deepEqual(problems([revert(), revert({ message: 'Revert "Screen-reader lane: a spec (#9)" (#10)' })]), []);
-  // Any other commit of the app's fails, and the app may not commit.
+  // Any other commit of the app's fails, and so does a revert GitHub did not commit.
   assert.deepEqual(fieldsOf([revert({ message: "Button: a fix (#1)" })]), ["author"]);
   assert.deepEqual(fieldsOf([revert({ message: 'Fix: Revert "x"' })]), ["author"]);
-  assert.deepEqual(fieldsOf([revert({ committerName: "ouro-current[bot]", committerEmail: OURO_CURRENT })]), ["committer"]);
+  for (const committerEmail of [OURO_CURRENT, MAINTAINER.email]) assert.deepEqual(fieldsOf([revert({ committerEmail })]), ["committer"]);
   // A revert still may not carry an AI credit.
   assert.deepEqual(fieldsOf([revert({ message: 'Revert "x"\n\nCo-authored-by: Copilot <198982749+Copilot@users.noreply.github.com>' })]), ["message line 3"]);
   // Nobody else gets the exemption.
@@ -489,7 +489,7 @@ test("attribution passes a bot's clean merge, the queue's own or main into a bra
   // A rename names the file it removes too.
   git(["checkout", "-qB", "moved", base]);
   git(["mv", "c", "package.json"]);
-  git(["commit", "-qm", "Bump"], { GIT_AUTHOR_NAME: "bot", GIT_AUTHOR_EMAIL: DEPENDABOT });
+  git(["commit", "-qm", "Bump"], { GIT_AUTHOR_NAME: "bot", GIT_AUTHOR_EMAIL: DEPENDABOT, GIT_COMMITTER_NAME: "GitHub", GIT_COMMITTER_EMAIL: GITHUB });
   assert.deepEqual(fieldsOf(readCommits(base, "moved", (args) => git(args))), ["files"]);
 });
 
