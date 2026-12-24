@@ -141,6 +141,16 @@ export const requestsLeft = (headers) => {
   return match ? Number(match[1]) : null;
 };
 
+/** The core requests left that `/rate_limit` shows (a free read), or null. A runs response's headers can carry GitHub's other core count (scripts/api-reserve.mjs), so a watcher minds both. */
+export const shownLeft = (gh) => {
+  try {
+    const left = Number.parseInt(gh(["api", "rate_limit", "--jq", ".resources.core.remaining"]), 10);
+    return Number.isNaN(left) ? null : left;
+  } catch {
+    return null;
+  }
+};
+
 class RateLimit extends Error {}
 
 /**
@@ -193,8 +203,8 @@ function readChecks(gh, runs) {
 function openRuns(gh, repo) {
   const output = gh(["api", "--include", `repos/${repo}/actions/workflows/ci.yml/runs?status=in_progress&per_page=100`]);
   const at = output.search(/\r?\n\r?\n/);
-  const left = requestsLeft(output.slice(0, at));
-  if (left !== null && left < RESERVE) throw new RateLimit(`${left} requests are left this hour`);
+  const left = Math.min(requestsLeft(output.slice(0, at)) ?? Infinity, shownLeft(gh) ?? Infinity);
+  if (left < RESERVE) throw new RateLimit(`${left} requests are left this hour`);
   return JSON.parse(output.slice(at).trim())
     .workflow_runs.filter((run) => WATCHED_EVENTS.includes(run.event ?? "pull_request"))
     .map((run) => ({ id: run.id, attempt: run.run_attempt, node: run.node_id, started: run.run_started_at, event: run.event ?? "pull_request" }));
