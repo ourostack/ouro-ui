@@ -526,15 +526,15 @@ function ToastRegion(props: ComponentProps<"div">): JSX.Element {
         rememberEntry(event);
         props.onMouseEnter!(event as never);
         props.onPointerDown!(FINGER);
-        props.onFocus!(event);
       }}
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) {
           if (!event.currentTarget.matches(":hover")) props.onMouseLeave!(event as never);
           letGo();
         }
-        props.onBlur!(event);
       }}
+      // Base UI's own note of keyboard focus would hold the stack a second time, and a press of Enter sets it.
+      onClick={undefined}
       // From a press Base UI notes where focus was, to send it back there as the pressed toast closes.
       // Here focus goes on to the next toast (`toastHandoff`), and focus, not the finger, holds the stack.
       // Focus that came in by F6 can still go back where F6 took it from.

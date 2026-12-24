@@ -1187,6 +1187,10 @@ describe("toast()", () => {
     watch.observe(viewport()!, { attributes: true, attributeFilter: ["data-expanded"] });
     await act(async () => dismiss("Newer").focus());
     await elapse(200);
+    // A key moves focus outside React's batch, so a fold between the two toasts would reach the page.
+    await pressTab();
+    expect(toastNamed("Older")!.contains(document.activeElement)).toBe(true);
+    await elapse(200);
     watch.disconnect();
     expect(folds).toEqual([]);
     await userEvent.hover(toastNamed("Newer")!);
