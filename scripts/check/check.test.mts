@@ -359,7 +359,7 @@ describe("Ouro check", () => {
     const file = join(cwd, "ouro-check.json");
     const flags = ["--sizes", "1440x900", "--themes", "light", "--no-axe", "--no-measured", "--config", "ouro-check.json"];
     const gated = () => (JSON.parse(readFileSync(join(cwd, "ouro-check/report.json"), "utf8")) as Report).findings.filter((f) => f.rule === "off-scale" && f.gated).length;
-    const known = (id: string) => `{ "known": { "off-scale": [".does[data-astro-cid-${id}] sets padding: 17px, a fixed spacing"] } }\n`;
+    const known = (id: string) => `{ "known": { "off-scale": [".does[data-astro-cid-${id}] sets padding: 17px, a fixed spacing", ".gone[data-astro-cid-c9d8e7f6] sets gap: 3px, a fixed spacing"] } }\n`;
     writeFileSync(file, known("lo5sges7"));
     const rebuilt = built("xx5lwln7");
     assert.match((await run([rebuilt, ...flags], { cwd })).out, /1 component\(s\) have the known findings of one that is gone.*--rename-known/);
