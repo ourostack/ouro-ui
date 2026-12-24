@@ -168,7 +168,7 @@ describe("ContextMeter", () => {
 
   it("writes its counts in the reader's locale once hydrated, and in en-US before", async () => {
     const format = vi.spyOn(Intl, "NumberFormat");
-    renderToString(<ContextMeter used={48000} limit={200000} />);
+    expect(renderToString(<ContextMeter used={48000} limit={200000} />)).toContain("48K of 200K tokens (24%)");
     expect(format.mock.calls.length).toBeGreaterThan(0);
     expect(format.mock.calls.every((call) => call[0] === "en-US")).toBe(true);
     format.mockClear();

@@ -1516,6 +1516,36 @@ describe("keyboard", () => {
     expect(undo).toHaveBeenCalledTimes(1);
     await gone("A");
   });
+
+  it.each([
+    ["past the last one", false],
+    ["before the first one", true],
+  ])("folds the stack and goes on counting when Tab leaves the toasts %s after F6", async (_end, shift) => {
+    await render(
+      <>
+        <button type="button">Before</button>
+        <Toaster />
+      </>,
+    );
+    const before = page.getByRole("button", { name: "Before" });
+    await userEvent.click(before);
+    await moveMouseAway();
+    await show("Older", { duration: Infinity });
+    fakeClock();
+    await act(async () => {
+      toast("Newer", { duration: 3000 });
+    });
+    await until(() => showing("Newer"), true);
+    await userEvent.keyboard("{F6}");
+    await until(() => viewport()!.hasAttribute("data-expanded"), true);
+    await pressTab();
+    expect(toastNamed("Newer")!.contains(document.activeElement)).toBe(true);
+    for (let presses = 0; presses < 12 && viewport()!.contains(document.activeElement); presses++) await pressTab({ shift });
+    expect(document.activeElement).toBe(before.element());
+    await until(() => viewport()!.hasAttribute("data-expanded"), false);
+    await advance(3000);
+    await gone("Newer");
+  });
 });
 
 describe("pausing", () => {

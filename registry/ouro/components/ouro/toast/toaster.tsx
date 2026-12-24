@@ -501,10 +501,11 @@ const FINGER = { pointerType: "touch" } as ReactPointerEvent<HTMLDivElement>;
  * keyboard focus (`:focus-visible`), so a screen reader that moves focus to a toast behind the
  * front one, or a script, would leave it covered and fading out while it is read. So focus holds
  * the stack as a finger resting on it does: a pointer that passes over and away folds nothing.
- * Focus that leaves the toasts lets go, and folds the stack unless the pointer is over it; focus
- * moving on to another toast changes nothing. The page sees no event of any of it.
+ * Focus that leaves the toasts, by Tab past either end too, lets go, and folds the stack unless the
+ * pointer is over it; focus moving on to another toast changes nothing. The page sees no event of any of it.
  *
  * @claim "Focus in the toasts fans the stack out" registry/ouro/components/ouro/toast/toaster.test.tsx verify:testExists(registry/ouro/components/ouro/toast/toaster.test.tsx::toast() > fans the stack out and waits while focus is in a toast though no key moved it there, as a screen reader moves it, and folds it when focus leaves)
+ * @claim "by Tab past either end too" registry/ouro/components/ouro/toast/toaster.test.tsx verify:testExists(registry/ouro/components/ouro/toast/toaster.test.tsx::keyboard > folds the stack and goes on counting when Tab leaves the toasts %s after F6)
  * @claim "a pointer that passes over and away folds nothing" registry/ouro/components/ouro/toast/toaster.test.tsx verify:testExists(registry/ouro/components/ouro/toast/toaster.test.tsx::toast() > keeps the stack fanned out and waiting while focus is in a toast and a pointer passes over and away)
  * @claim "focus moving on to another toast changes nothing" registry/ouro/components/ouro/toast/toaster.test.tsx verify:testExists(registry/ouro/components/ouro/toast/toaster.test.tsx::toast() > keeps the stack fanned out while focus moves from toast to toast, and while the pointer is over it after focus leaves)
  * @claim "The page sees no event of any of it" registry/ouro/components/ouro/toast/toaster.test.tsx verify:testExists(registry/ouro/components/ouro/toast/toaster.test.tsx::toast() > tells nothing outside the toasts that a pointer came or went when focus fans the stack out and folds it)
@@ -519,15 +520,14 @@ function ToastRegion(props: ComponentProps<"div">): JSX.Element {
   };
   // A toast that leaves the page with focus in it sends no blur.
   useEffect(() => {
-    if (toasts.length === 0) letGo();
+    if (toasts.length === 0 || !document.activeElement?.closest('[data-ouro="toaster"]')) letGo();
   });
-  const lift = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (!held.current) props.onPointerUp!(event);
-  };
   return (
     <div
       {...props}
       onFocus={(event) => {
+        // Tab past the last toast lands on Base UI's guard in here, which has sent focus back to the page by now.
+        if (!event.currentTarget.contains(document.activeElement)) return;
         rememberEntry(event);
         held.current = true;
         props.onMouseEnter!(event as never);
@@ -541,13 +541,11 @@ function ToastRegion(props: ComponentProps<"div">): JSX.Element {
         }
         props.onBlur!(event);
       }}
-      onPointerDown={(event) => {
-        // From a mouse or a pen Base UI only notes where focus was, to send it back there as the pressed
-        // toast closes. Here focus goes on to the next toast (`toastHandoff`).
-        if (event.pointerType === "touch") props.onPointerDown!(event);
-      }}
-      onPointerUp={lift}
-      onPointerCancel={lift}
+      // From a press Base UI notes where focus was, to send it back there as the pressed toast closes.
+      // Here focus goes on to the next toast (`toastHandoff`), and focus, not the finger, holds the stack.
+      onPointerDown={undefined}
+      onPointerUp={undefined}
+      onPointerCancel={undefined}
     />
   );
 }
