@@ -7,6 +7,7 @@
 import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
 import { dirname, posix } from "node:path";
+import { updatePackages } from "./npm.mjs";
 import { BASE_SOURCE, THEME_ITEMS, applyItem, baseImport, basePath, hasItem, importBase } from "./stylesheet.mjs";
 import { SQUIRCLE_ITEM, buildConfigs, namesSquircles, wireSquircles } from "./squircle.mjs";
 
@@ -362,19 +363,21 @@ function looseJson(text) {
 }
 
 /**
- * The app's `components.json`, as the CLI finds it: in the folder it runs in, which holds the installed files (a
+ * The app's configuration, as the CLI finds it: in the folder it runs in, which holds the installed files (a
  * package in a monorepo, `packages/web/`, or the repository's root). The folder that holds the most of them wins.
  */
-export function findComponentsJson(consumer, installed) {
+function findConfig(consumer, installed, name) {
   let best = null;
   for (const path of consumer.keys()) {
-    if (posix.basename(path) !== "components.json") continue;
+    if (posix.basename(path) !== name) continue;
     const dir = posix.dirname(path) === "." ? "" : `${posix.dirname(path)}/`;
     const holds = installed.filter((file) => file.startsWith(dir)).length;
     if (holds > 0 && (!best || holds > best.holds || (holds === best.holds && dir.length > best.dir.length))) best = { dir, holds, json: JSON.parse(consumer.get(path).toString("utf8")) };
   }
   return best;
 }
+
+export const findComponentsJson = (consumer, installed) => findConfig(consumer, installed, "components.json");
 
 /**
  * Where the app's own aliases put a registry alias (`@lib` at `src/lib/` when components.json says `@/lib` and the
@@ -1057,7 +1060,9 @@ async function updateHxInstalled(pin, text, release, ctx) {
   // A repository that vendors Ouro check lists them in its pull request, and is told when it cannot read them.
   const vendored = installed.some((path) => CHECK_INSTALLED.test(path));
   if (vendored) notes.push(...brought.notes);
-  return { files: out, notes, checkRules: vendored ? brought.rules : [] };
+  const dir = found?.dir ?? findConfig(consumer, installed, "package.json")?.dir ?? "";
+  const manualPackages = await updatePackages(JSON.parse(next.get("registry.json")), wanted, dir, consumer, out, notes, ctx.exec);
+  return { files: out, notes, checkRules: vendored ? brought.rules : [], manualPackages };
 }
 
 /** Where the ouro-check item's files sit in an app: `scripts/ouro/check/` now, `lib/ouro/check/` before it moved. */
