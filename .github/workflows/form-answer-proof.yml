@@ -42,7 +42,7 @@ jobs:
         run: pnpm i --frozen-lockfile
       # A pull request, a merge-queue entry and a push to main run the proof only when the change can
       # reach it: CI's plan selects form, link or radio-group, or runs everything for a path the proof
-      # loads (scripts/form-answer-impact.mjs; HEAD^1 is the base of a merge commit and of a squash).
+      # loads (scripts/form-answer-impact.mjs; HEAD^1 is the base of a merge commit).
       # Otherwise the job passes here, before the fixture, the browsers and the tests.
       - id: impact
         name: Does the change reach the proof?
