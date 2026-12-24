@@ -39,6 +39,20 @@ test("a cutoff inside a family's publish window fails as npm does, and stepping 
   assert.deepEqual(logged, ["::notice title=npm cutoff::@typescript-eslint/types@8.75.0 was published after the cutoff 2026-12-07T17:07:52Z, while a package that names it was out before it: npm resolves again as of 2026-12-07T16:07:52Z (#5129)."]);
 });
 
+test("a version missing only from the cached version lists is found by asking the registry, at the same cutoff", async () => {
+  const missing = { status: 1, output: "npm error notarget No matching version found for a@1.0.1 with a date before x.\n" };
+  const ran = [];
+  const run = async (before, online) => (ran.push([before, online]), online ? { status: 0, output: "added\n" } : missing);
+  assert.deepEqual(await withCutoff(failingCutoff, run, () => {}, true), { status: 0, before: failingCutoff });
+  assert.deepEqual(ran, [[failingCutoff, false], [failingCutoff, true]]);
+
+  // Missing from the registry at that cutoff too: the cutoff steps back, still asking the registry.
+  ran.length = 0;
+  const tooYoung = async (before, online) => (ran.push([before, online]), ran.length < 3 ? missing : { status: 0, output: "added\n" });
+  assert.deepEqual(await withCutoff(failingCutoff, tooYoung, () => {}, true), { status: 0, before: "2026-12-07T16:07:52Z" });
+  assert.deepEqual(ran, [[failingCutoff, false], [failingCutoff, true], ["2026-12-07T16:07:52Z", true]]);
+});
+
 test("any other failure is the command's own: no step back, its status kept", async () => {
   for (const output of ["npm error code E404\nnpm error 404 Not Found - GET https://registry.npmjs.org/nope\n", "npm error code ECONNRESET\n"]) {
     const ran = [];
