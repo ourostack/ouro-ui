@@ -26,10 +26,10 @@ npx shadcn@latest add ourostack/ouro-ui/ouro-check#<release>
 node scripts/ouro/check/check.ts dist --sizes 390x844,1440x900,3840x2160
 ```
 
-Anywhere else, such as a site you don't own or one with no Node project, one command fetches the newest release's check and runs it on a folder or an address:[^latest]
+Anywhere else, such as a site you don't own or one with no Node project, one command fetches the newest release's check and runs it on the built folder, or on the address your local server gives:[^latest]
 
 ```sh
-curl -fsSL https://ui.ouroboros.bot/check.sh | bash -s -- https://example.com/ https://example.com/about/ --sizes 390x844,1440x900,3840x2160
+curl -fsSL https://ui.ouroboros.bot/check.sh | bash -s -- dist --sizes 390x844,1440x900,3840x2160
 ```
 
 An app whose views have no address (an open chat, a call, a tab) is checked in them by listing the presses that reach each one under `states` in `ouro-check.json`, as Playwright selectors, then passing `--config ouro-check.json`.[^check-states] Each state is checked as a page of its own, named after the page and the state.[^check-states] A press that finds nothing shows up as the state's page not loading, so fix the selector first. List only presses that change what the page shows, and point the check at made-up data:

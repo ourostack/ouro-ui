@@ -3,7 +3,7 @@
 #
 #   curl -fsSL https://ui.ouroboros.bot/check.sh | bash -s -- public
 #   curl -fsSL https://ui.ouroboros.bot/check.sh | bash -s -- public --pages "/45/"
-#   curl -fsSL https://ui.ouroboros.bot/check.sh | bash -s -- https://example.com/
+#   curl -fsSL https://ui.ouroboros.bot/check.sh | bash -s -- http://localhost:3000/
 #
 # The arguments are check.ts's own: built folders or URLs, then options (--help lists them). The
 # release is OURO_TAG, else the one .github/ouro-hx-installed.json records here, else the newest.

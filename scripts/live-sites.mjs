@@ -1,21 +1,22 @@
-// The daily Ouro check of the live sites in .github/live-sites.json (.github/workflows/live-sites.yml), so a page nobody
-// has touched in weeks is still looked at. A site needs only its address: this finds its pages from its sitemap and its
-// links. Each site has one issue, opened when the check finds something, kept up to date, and closed when it is clean.
+// Finds a served site's pages for Ouro check, and keeps one issue with what the check found. The check action
+// (.github/actions/check) runs the first two on a build served inside CI, where a site is crawled at every size:
 //
-//   node scripts/live-sites.mjs plan                        the workflow's matrix, one entry per share of a site's pages
-//   node scripts/live-sites.mjs config <site> <file>        the site's own ouro-check.json, its waivers moved onto its paths
-//   node scripts/live-sites.mjs report <plan file> <folder> <run url>   each site's issue, from the shares' reports in the folder
+//   node scripts/live-sites.mjs pages <address> <config file> [waivers file]   the pages, and the check's config with the site's waivers
+//   node scripts/live-sites.mjs issue <name> <report.json> <exit code> <run url>   the issue, from the check's report
+//
+// Live sites (.github/workflows/live-sites.yml) opens the deployed sites in .github/live-sites.json, and only for what a
+// build can't show: the host's HTTPS answers, a file that never deployed, the page at a wrong address. That is two pages
+// at one size each.
+//
+//   node scripts/live-sites.mjs look <folder> <run url>
 /* global AbortSignal, fetch, URL */
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { liveConfig } from "./current/live.mjs";
 
 /** The label Slugger and the site's own lane watch. */
 export const LABEL = "ouro-check";
-/** Pages one job checks; the plan gives a bigger site more jobs. */
-export const SHARE = 10;
 /** Pages with the same folder (recipes, posts) that are checked: they are the same layout with other words. */
 export const ALIKE = 8;
 /** An address no site has, so the page a person sees at a wrong address is checked too. */
@@ -25,7 +26,7 @@ const REFRESH = /<meta\s+http-equiv="refresh"\s+content="[^"]*?url=([^"]+)"/i;
 
 export const readSites = () => JSON.parse(readFileSync(new URL("../.github/live-sites.json", import.meta.url), "utf8")).sites;
 
-/** What names a site in the matrix, its artifacts and its issue: its address without the scheme. */
+/** What names a site in its issue and its folder: its address without the scheme. */
 export const nameOf = (site) => site.url.replace(/^https:\/\/|\/$/g, "");
 export const titleOf = (site) => `Ouro check: ${nameOf(site)}`;
 
@@ -43,18 +44,15 @@ export function pageOf(href, from, site) {
   return url.origin + url.pathname;
 }
 
-/** The site's pages: the start, those its entry names, its sitemap's, and those its pages link to, breadth first. */
-export async function findPages(site, { get, others = readSites() }) {
-  // A site inside another (ourostack.github.io/factory/) is checked under its own name.
-  const nested = others.filter((other) => other.url !== site.url && other.url.startsWith(site.url));
+/** The site's pages: the start, its sitemap's, and those its pages link to, breadth first, and a wrong address. */
+export async function findPages(site, { get }) {
   const pages = new Set();
   const elsewhere = new Set();
   const alike = new Map();
   const queue = [];
-  let skipping = [];
   const add = (href, from) => {
     const page = pageOf(href, from, site);
-    if (!page || pages.has(page) || pages.size >= LIMIT || skipping.some((path) => page.startsWith(path)) || nested.some((other) => page.startsWith(other.url))) return;
+    if (!page || pages.has(page) || pages.size >= LIMIT) return;
     // /docs and /docs/ are one page.
     if (pages.has(page.endsWith("/") ? page.slice(0, -1) : `${page}/`)) return;
     const folder = page.replace(/\/$/, "").replace(/[^/]*$/, "");
@@ -66,10 +64,8 @@ export async function findPages(site, { get, others = readSites() }) {
     queue.push(page);
   };
   add(site.url, site.url);
-  for (const page of site.pages ?? []) add(page, site.url);
-  // People's own pages: their names stay out of a public issue. An entry's `pages` are still checked.
-  skipping = (site.skip ?? []).map((path) => new URL(path, site.url).href);
-  for (const [, address] of ((await get(new URL("sitemap.xml", site.url).href))?.html ?? "").matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/g)) add(address, site.url);
+  // A build's sitemap names the address it deploys to, so only the paths count.
+  for (const [, address] of ((await get(new URL("sitemap.xml", site.url).href))?.html ?? "").matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/g)) add(address.replace(/^https?:\/\/[^/]+/, ""), site.url);
   while (queue.length > 0) {
     const page = queue.shift();
     const answer = await get(page);
@@ -86,31 +82,24 @@ export async function findPages(site, { get, others = readSites() }) {
   return [...pages, site.url + MISSING].filter((page) => !elsewhere.has(page));
 }
 
-/** The workflow's matrix: each site's pages, SHARE to a job. */
-export async function plan({ get, sites = readSites() }) {
-  const include = [];
-  for (const site of sites) {
-    const pages = await findPages(site, { get, others: sites });
-    for (let start = 0; start < pages.length; start += SHARE) {
-      include.push({ site: nameOf(site), id: `${nameOf(site).replace(/\W+/g, "-")}-${start / SHARE + 1}`, targets: pages.slice(start, start + SHARE).join(" ") });
-    }
-  }
-  return { include };
-}
-
-/** The site's own ouro-check.json as the live check reads it, with the missing page's status let pass. */
+/** The site's own ouro-check.json with its page keys on the address's paths, and the wrong address's status let pass. */
 export function configFor(site, text) {
   const prefix = new URL(site.url).pathname.replace(/\/$/, "");
   const missing = { "http-error": "An address the site doesn't have, opened on purpose to check the page a person sees there." };
   // GitHub Pages' own host answers plain HTTP and sends no HSTS, which no repository can set.
   const host = new URL(site.url).hostname.endsWith(".github.io") ? { https: "This is GitHub Pages' host, which the repository can't configure." } : null;
-  return liveConfig(text, { prefix, hostWaive: { [`${prefix}/${MISSING}`]: missing, ...(host && { "/": host }) } });
+  const config = text ? JSON.parse(text) : {};
+  const moved = Object.fromEntries(Object.entries(config.waive ?? {}).map(([key, rules]) => [key.startsWith("/") && !key.startsWith(`${prefix}/`) ? `${prefix}${key}` : key, rules]));
+  return { ...config, waive: { ...moved, [`${prefix}/${MISSING}`]: missing, ...(host && { "/": host }) } };
 }
 
 const cell = (text) => String(text).replace(/\s+/g, " ").replaceAll("|", "\\|").replace(/@(?=\w)/g, "@\u200b");
 
-/** What an issue tells its next reader the last run found: each rule on each page, so a new one is news and a repeat is not. */
-const keysOf = (findings) => [...new Set(findings.map((finding) => `${finding.rule} ${finding.page}`))].sort();
+/** A page's path, with one name for the pages of a folder: a seeded row's id is new each run, and the layout is the same. */
+const routeOf = (page) => page.replace(/^https?:\/\/[^/]+/, "").replace(/^(\/[^/]+)\/[^/]+/, "$1/*");
+
+/** What an issue tells its next reader the last run found: each rule on each route, so a new one is news and a repeat is not. */
+const keysOf = (findings) => [...new Set(findings.map((finding) => `${finding.rule} ${routeOf(finding.page)}`))].sort();
 
 /** The issue's text: a line per rule, the worst first, with one finding of each to start from. */
 export function issueBody(site, findings, run) {
@@ -120,15 +109,15 @@ export function issueBody(site, findings, run) {
     const pages = new Set(found.map((finding) => finding.page));
     return `| \`${rule}\` | ${found.length} | ${pages.size} | \`${cell(first.page)}\` at ${first.width}×${first.height} ${first.theme}: ${cell(first.element)}: ${cell(first.detail)} |`;
   });
-  return `The daily Ouro check of ${site.url} finds ${findings.length === 1 ? "1 thing" : `${findings.length} things`} to fix in ${site.repo}. [The run](${run}) has the pictures.
+  return `The Ouro check of ${site.url} finds ${findings.length === 1 ? "1 thing" : `${findings.length} things`} to fix in ${site.repo}. [The run](${run}) has the pictures.
 
 | Rule | Findings | Pages | One of them |
 | --- | ---: | ---: | --- |
 ${rows.join("\n")}
 
-Fix each in the shared layer it comes from (a token, the page's column, a component), then check the page before you open a pull request: \`curl -fsSL https://ui.ouroboros.bot/check.sh | bash -s -- <folder or address>\`. [What each rule means](https://ui.ouroboros.bot/docs/guardrails/#the-screen-check).
+Fix each in the shared layer it comes from (a token, the page's column, a component), then check your build of the page before you open a pull request: \`curl -fsSL https://ui.ouroboros.bot/check.sh | bash -s -- <built folder or localhost address>\`. [What each rule means](https://ui.ouroboros.bot/docs/guardrails/#the-screen-check).
 
-This issue is kept up to date each day and closes itself when the site is clean.
+Each run brings this issue up to date and closes it when the site is clean.
 
 <!-- ouro-check ${JSON.stringify(keysOf(findings))} -->
 `;
@@ -149,7 +138,14 @@ export function report(site, findings, run, gh) {
     return `${nameOf(site)}: clean`;
   }
   const body = issueBody(site, findings, run);
-  if (!issue) return gh("issue", "create", "--title", title, "--label", LABEL, "--body", body).trim();
+  if (!issue) {
+    try {
+      gh("label", "create", LABEL);
+    } catch {
+      // The repository has the label already.
+    }
+    return gh("issue", "create", "--title", title, "--label", LABEL, "--body", body).trim();
+  }
   const number = String(issue.number);
   gh("issue", "edit", number, "--body", body);
   const seen = seenIn(issue.body);
@@ -159,14 +155,11 @@ export function report(site, findings, run, gh) {
   return `${nameOf(site)}: issue #${number}, ${findings.length} findings, ${fresh.length} new`;
 }
 
-/** Each site's gated findings from its shares' reports (`report-live-<id>/report.json`), or null when a share has none. */
-export function readFindings(include, folder) {
-  return Map.groupBy(include, (share) => share.site).entries().map(([name, shares]) => {
-    const files = shares.map((share) => join(folder, `report-live-${share.id}`, "report.json"));
-    const findings = files.every((file) => existsSync(file)) ? files.flatMap((file) => JSON.parse(readFileSync(file, "utf8")).findings.filter((finding) => finding.gated)) : null;
-    return [name, findings];
-  }).toArray();
-}
+/** The check's gated findings, or null when it could not finish: it can write its report first, without the pages it never judged. */
+export const readFindings = (file, code) => ([0, 3].includes(code) && existsSync(file) ? JSON.parse(readFileSync(file, "utf8")).findings.filter((finding) => finding.gated) : null);
+
+/** The addresses a look at a live site opens. */
+export const lookAt = (site) => [site.url, site.url + MISSING];
 
 /* node:coverage disable */
 const run = (command) => (...args) => {
@@ -174,25 +167,48 @@ const run = (command) => (...args) => {
   if (status !== 0) throw new Error(`${command} ${args.slice(0, 3).join(" ")}: ${stderr}`);
   return stdout;
 };
-const get = async (url) => {
-  const response = await fetch(url, { signal: AbortSignal.timeout(20_000) }).catch(() => null);
-  return response?.ok ? { url: response.url, html: await response.text() } : null;
+/** An address's answer, redirects followed only on its own origin: a build that sends people to its live site must not take the crawl there. */
+const get = async (url, hops = 5) => {
+  const response = await fetch(url, { redirect: "manual", signal: AbortSignal.timeout(20_000) }).catch(() => null);
+  const to = response?.status >= 300 && response.status < 400 && response.headers.get("location");
+  if (to) {
+    const next = new URL(to, url);
+    return next.origin !== new URL(url).origin ? { url: next.href, html: "" } : hops > 0 ? get(next.href, hops - 1) : null;
+  }
+  return response?.ok ? { url, html: await response.text() } : null;
 };
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const [command, first, second, link] = process.argv.slice(2);
-  const siteOf = (name) => readSites().find((item) => nameOf(item) === name);
-  if (command === "plan") console.log(JSON.stringify(await plan({ get })));
-  else if (command === "config" && siteOf(first)) {
-    const site = siteOf(first);
-    // A repository with no ouro-check.json is checked with no waivers.
-    const text = await get(`https://raw.githubusercontent.com/${site.repo}/HEAD/${site.config ?? "ouro-check.json"}`);
-    writeFileSync(second, `${JSON.stringify(configFor(site, text?.html), null, 2)}\n`);
-  } else if (command === "report" && link) {
-    const { include } = JSON.parse(readFileSync(first, "utf8"));
-    for (const [name, findings] of readFindings(include, second)) console.log(`- ${report(siteOf(name), findings, link, run("gh"))}`);
+  const [command, first, second, third, fourth] = process.argv.slice(2);
+  const write = (file, site, text) => writeFileSync(file, `${JSON.stringify(configFor(site, text), null, 2)}\n`);
+  if (command === "pages" && second) {
+    const site = { url: new URL(first).href.replace(/\/?$/, "/") };
+    write(second, site, third || existsSync("ouro-check.json") ? readFileSync(third || "ouro-check.json", "utf8") : undefined);
+    const pages = await findPages(site, { get });
+    if (pages.length === 1) throw new Error(`${site.url} sends people to another address, so there is no page here to check. Start the app with this address as its own.`);
+    console.log(pages.join(" "));
+  } else if (command === "issue" && fourth) {
+    console.log(report({ url: first, repo: process.env.GH_REPO }, readFindings(second, Number(third)), fourth, run("gh")));
+  } else if (command === "look" && second) {
+    for (const site of readSites()) {
+      const out = join(first, nameOf(site).replace(/\W+/g, "-"));
+      let line;
+      try {
+        // A repository with no ouro-check.json is checked with no waivers.
+        write(`${out}.json`, site, (await get(`https://raw.githubusercontent.com/${site.repo}/HEAD/${site.config ?? "ouro-check.json"}`))?.html);
+        const { status } = spawnSync(process.execPath, ["registry/ouro/check/check.ts", ...lookAt(site), "--sizes", "390x844", "--themes", "light", "--config", `${out}.json`, "--out", out], { stdio: "inherit" });
+        const findings = readFindings(join(out, "report.json"), status);
+        if (findings === null) process.exitCode = 1;
+        line = report(site, findings, second, run("gh"));
+      } catch (error) {
+        process.exitCode = 1;
+        line = `${nameOf(site)}: its look failed: ${error.message}`;
+      }
+      console.log(line);
+      appendFileSync(process.env.GITHUB_STEP_SUMMARY, `- ${line}\n`);
+    }
   } else {
-    console.error("usage: live-sites.mjs plan | config <site> <file> | report <plan file> <folder> <run url>");
+    console.error("usage: live-sites.mjs pages <address> <config file> [waivers file] | issue <name> <report.json> <exit code> <run url> | look <folder> <run url>");
     process.exit(2);
   }
 }
