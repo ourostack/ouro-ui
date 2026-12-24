@@ -1,10 +1,9 @@
 // Release API reserve (#5189): non-release polling and reporting workflows share the repository's
-// 1,000 req/hr GITHUB_TOKEN budget with Release. Checking `/rate_limit` (which costs 0 quota) lets
-// lower-priority workflows yield once core remaining calls drop below RELEASE_RESERVE, so Release
-// is never starved.
+// 1,000 req/hr GITHUB_TOKEN budget with Release. Lower-priority workflows yield once the core calls
+// left drop below RELEASE_RESERVE, so Release is never starved.
 //
 //   node scripts/api-reserve.mjs [--reserve <n>] [--label <workflow>]
-//       reads GH_TOKEN (or GITHUB_TOKEN), writes ok=true|false, remaining=<n> and limit=<n> to
+//       reads GH_TOKEN (or GITHUB_TOKEN) and GITHUB_REPOSITORY, writes ok=true|false, remaining=<n> and limit=<n> to
 //       $GITHUB_OUTPUT, and appends one budget line to $GITHUB_STEP_SUMMARY when set.
 import { appendFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -13,38 +12,31 @@ import { fileURLToPath } from "node:url";
 export const RELEASE_RESERVE = 250;
 
 /**
- * Reads `x-ratelimit-remaining` from a Response's headers, or null when absent or non-numeric.
+ * Compares `reserve` with the core calls left. GitHub keeps two `core` counts for one token, with
+ * different reset times: `/rate_limit` shows one and an Actions runs request's headers have shown the
+ * other. Which one GitHub enforces is not known, so the lower decides. Reading them costs one call.
+ * Returns `{ ok, remaining, limit, reset, unreadable }`. One readable count is enough; with neither it
+ * fails open (`ok: true, unreadable: true`), so a transient blip does not silently disable reporting.
  */
-export function parseRemaining(headers) {
-  const raw = typeof headers?.get === "function" ? headers.get("x-ratelimit-remaining") : headers?.["x-ratelimit-remaining"];
-  if (raw === null || raw === undefined || raw === "") return null;
-  const value = Number(raw);
-  return Number.isFinite(value) ? value : null;
-}
-
-/**
- * Checks GitHub's `/rate_limit` endpoint (which does not consume core quota) against `reserve`.
- * Returns `{ ok, remaining, limit, reset, unreadable }`. Fails open (`ok: true, unreadable: true`)
- * when GitHub cannot be read so a transient blip does not silently disable reporting.
- */
-export async function checkReserve({ fetch = globalThis.fetch, token, reserve = RELEASE_RESERVE } = {}) {
+export async function checkReserve({ fetch = globalThis.fetch, token, repo = process.env.GITHUB_REPOSITORY, reserve = RELEASE_RESERVE } = {}) {
   const headers = {
     accept: "application/vnd.github+json",
     "x-github-api-version": "2022-11-28",
     ...(token ? { authorization: `Bearer ${token}` } : {}),
   };
-  try {
-    const response = await fetch("https://api.github.com/rate_limit", { headers });
-    if (!response.ok) return { ok: true, remaining: null, limit: null, reset: null, unreadable: true };
-    const body = await response.json();
-    const core = body?.resources?.core;
-    if (!core || typeof core.remaining !== "number") return { ok: true, remaining: null, limit: null, reset: null, unreadable: true };
-    const limit = typeof core.limit === "number" ? core.limit : null;
-    const reset = typeof core.reset === "number" ? core.reset : null;
-    return { ok: core.remaining >= reserve, remaining: core.remaining, limit, reset, unreadable: false };
-  } catch {
-    return { ok: true, remaining: null, limit: null, reset: null, unreadable: true };
-  }
+  const read = async (path, count) => count(await fetch(`https://api.github.com/${path}`, { headers }));
+  const answers = await Promise.allSettled([
+    read("rate_limit", async (response) => (await response.json()).resources.core),
+    // A refusal's headers carry the count too, so the status does not matter.
+    read(`repos/${repo}/actions/runs?per_page=1`, (response) => {
+      const header = (name) => Number.parseInt(response.headers.get(`x-ratelimit-${name}`), 10);
+      return { remaining: header("remaining"), limit: header("limit"), reset: header("reset") };
+    }),
+  ]);
+  const counts = answers.map((answer) => answer.value).filter((count) => Number.isFinite(count?.remaining));
+  if (counts.length === 0) return { ok: true, remaining: null, limit: null, reset: null, unreadable: true };
+  const { remaining, limit, reset } = counts.reduce((low, count) => (count.remaining < low.remaining ? count : low));
+  return { ok: remaining >= reserve, remaining, limit, reset, unreadable: false };
 }
 
 /* istanbul ignore next @preserve -- CLI entrypoint */
@@ -65,7 +57,7 @@ async function main(argv) {
   }
   const summary = process.env.GITHUB_STEP_SUMMARY;
   if (status.unreadable) {
-    console.log(`${label}: could not read /rate_limit; proceeding (fail-open).`);
+    console.log(`${label}: could not read the calls left; proceeding (fail-open).`);
     return 0;
   }
   const resetIso = status.reset ? new Date(status.reset * 1000).toISOString() : "unknown";
