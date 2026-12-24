@@ -7,6 +7,9 @@ _site/
 .DS_Store
 *.log
 **/__screenshots__/**/__diff_output__/
+# The arm's record in arms/<arm>.json holds its lockfile, and the scorer writes it back (scripts/agent-usability/workspace.mts).
+# A committed copy raises a security alert for each old package in it.
+/scripts/agent-usability/runs/**/package-lock.json
 # Baselines come from Linux CI (visual-baselines.yml); local runs on other systems stay local.
 **/__screenshots__/**/*-darwin.png
 **/__screenshots__/**/*-win32.png

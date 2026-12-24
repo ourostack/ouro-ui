@@ -9,7 +9,7 @@ import { acceptanceItems, screens } from "./screens.mts";
 import { score } from "./score.mts";
 import { newFindings } from "./static.mts";
 import { resultsTable } from "./table.mts";
-import { armManifest, armRecordPath, changedConfig, collect, configHashes, createWorkspace } from "./workspace.mts";
+import { armManifest, armRecordPath, changedConfig, collect, configHashes, createWorkspace, restoreConfig } from "./workspace.mts";
 import { fixture, here, root, scratch } from "./score-fixture.mjs";
 
 // The scorer's baselines, formula, prompt, specs and results table. Its scores of each screen are
@@ -119,6 +119,17 @@ test("config files are compared by their settings, whatever the key order, and a
   writeFileSync(join(dir, "tsconfig.extra.json"), "{}");
   writeFileSync(join(dir, "vite.config.ts"), `${readFileSync(join(dir, "vite.config.ts"), "utf8")}\n// changed\n`);
   assert.deepEqual(changedConfig(dir, recorded), ["tsconfig.extra.json", "vite.config.ts"]);
+});
+
+test("a saved run gets its lockfile back from the arm's record", () => {
+  const runs = join(here, "runs/2026-10-15");
+  for (const arm of arms) {
+    const record = JSON.parse(readFileSync(join(runs, "arms", `${arm}.json`), "utf8"));
+    const dir = join(scratch, `saved-run-${arm}`);
+    for (const path of Object.keys(record.config)) if (path !== "package-lock.json") cpSync(join(runs, arm, "app-shell/1", path), join(dir, path));
+    assert.deepEqual(restoreConfig(dir, record), [], "a lockfile that isn't there is not the agent's edit");
+    assert.equal(readFileSync(join(dir, "package-lock.json"), "utf8"), record.configFiles["package-lock.json"]);
+  }
 });
 
 test("the formula adds each part's share, and gives nothing when no check that exercises the task passes", () => {

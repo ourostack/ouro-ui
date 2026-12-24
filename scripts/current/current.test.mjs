@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { lintMarkdown, lintPlain } from "../../registry/ouro/lib/ouro/claims-check.mjs";
 import { AGENTS_PATH, BAR, SKILL, SKILL_PATH, withBar } from "./agents.mjs";
-import { BLOB_SETTLE, BRANCH, body, createSources, keepCurrent, keepRepo, main, publicView, title } from "./current.mjs";
+import { armDependabot, BLOB_SETTLE, BRANCH, body, createSources, keepCurrent, keepRepo, main, publicView, title } from "./current.mjs";
 import { checkRulesSection, seedKnown } from "./known.mjs";
 import { appJwt, createGitHub, retryable } from "./github.mjs";
 import { UPDATERS, appleRequirement, findPins, isBehind, isCandidate, takes } from "./pins.mjs";
@@ -2083,7 +2083,8 @@ test("the app signs in with a JWT its public key verifies", () => {
 test("every installation runs, a failing repository is reported while the rest go on, and a private one is never named in public", async () => {
   const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048, privateKeyEncoding: { type: "pkcs1", format: "pem" }, publicKeyEncoding: { type: "spki", format: "pem" } });
   const ok = (data) => ({ status: 200, headers: new Map(), text: async () => JSON.stringify(data) });
-  const fetch = async (url) => {
+  const armed = [];
+  const fetch = async (url, init) => {
     const path = url.replace("https://api.github.com/", "");
     if (/releases\/latest$/.test(path)) return ok({ tag_name: "v9.9.9", html_url: "https://example.test/r" });
     if (/\/commits\//.test(path)) return ok({ sha: "a".repeat(40) });
@@ -2096,6 +2097,13 @@ test("every installation runs, a failing repository is reported while the rest g
     if (path === "repos/o/secret/git/ref/heads/main") return ok({ object: { sha: "s" } });
     if (path.startsWith("repos/o/secret/git/trees/")) return ok({ sha: "t", tree: [] });
     if (path.startsWith("repos/o/secret/pulls")) return ok([]);
+    if (path === "graphql") {
+      const { variables } = JSON.parse(init.body);
+      if (variables.id === "secret") return ok({ errors: [{ message: "o refused o/secret" }] });
+      if (variables.id) return ok({ data: { armed: armed.push(variables.id) } });
+      if (variables.name === "hidden") return ok({ errors: [{ message: "o/hidden is not readable" }] });
+      return ok({ data: { repository: { rules: null, pullRequests: { nodes: [{ node_id: variables.name, number: 7, title: "Bump", author: { login: "dependabot" }, commits: { nodes: [{ commit: {} }] }, timelineItems: { nodes: [] } }] } } } });
+    }
     throw new Error(`no ${path}`);
   };
   const lines = [];
@@ -2104,10 +2112,61 @@ test("every installation runs, a failing repository is reported while the rest g
   assert.match(report.repos[0].error, /500/);
   assert.ok(!lines.join("\n").includes("o/secret"), "the public log never names a private repository");
   assert.ok(!lines.join("\n").includes("hidden"), "a private repository's failure is explained without its name");
+  assert.deepEqual(armed, ["broken"], "Dependabot's pull requests are armed even where the update failed");
+  assert.ok(lines.includes("o/broken: #7 from Dependabot: auto-merge on") && lines.includes("a private repository: #7 from Dependabot: auto-merge off"));
+  assert.match(lines.join("\n"), /::warning::a private repository: could not turn on auto-merge for Dependabot/);
   assert.match(lines.join("\n"), /a private repository: failed: GET repos\/<repo>: 422 Update is not a fast forward for <repo>/);
   const view = publicView({ ...report, repos: [...report.repos, { repo: "o/secret2", private: true, state: "pr", pins: [] }] });
   assert.equal(view.privateRepos, 3);
   assert.ok(!JSON.stringify(view).includes("secret"));
+});
+
+test("Dependabot's pull requests labelled merge-when-green get auto-merge, and nothing else does", async () => {
+  const pr = (number, more = {}) => ({
+    node_id: `PR${number}`, number, title: `Bump ${number}`, isDraft: false, isInMergeQueue: false, author: { login: "dependabot" }, autoMergeRequest: null,
+    commits: { nodes: [{ commit: { committedDate: "2026-12-24T02:00:00Z" } }] }, timelineItems: { nodes: [] }, ...more,
+  });
+  const events = (...nodes) => ({ timelineItems: { nodes } });
+  const removed = (...times) => events(...times.map((createdAt) => ({ createdAt, reason: "failed_checks" })));
+  const armed = [];
+  let rules = null;
+  const gh = {
+    graphql: async (query, variables) => {
+      if (query.includes("enablePullRequestAutoMerge")) {
+        if (variables.id === "PR9") throw new Error("Pull request is in clean status");
+        return armed.push(variables);
+      }
+      assert.match(query, /states: OPEN, labels: \["merge-when-green"\]/);
+      assert.deepEqual(variables, { owner: "o", name: "r", rules: "HEAD:.github/ouro-current.json" });
+      return { repository: { rules, pullRequests: { nodes: [
+        pr(1),
+        pr(2, { author: { login: "someone" } }),
+        pr(3, { author: null }),
+        pr(4, { isDraft: true }),
+        pr(5, { isInMergeQueue: true }),
+        pr(6, { autoMergeRequest: { enabledAt: "2026-12-24T02:01:00Z" } }),
+        pr(7, removed("2026-12-24T03:00:00Z", "2026-12-24T04:00:00Z")),
+        pr(8, removed("2026-12-24T01:00:00Z", "2026-12-24T04:00:00Z")),
+        pr(9),
+        pr(10, events({ createdAt: "2026-12-24T01:00:00Z", reason: "manual" })),
+        pr(11, events({ reasonCode: "manually_disabled" })),
+      ] } } };
+    },
+  };
+  const expected = [
+    "#1 from Dependabot: auto-merge on",
+    "#7 from Dependabot: auto-merge off: the merge queue rejected it twice",
+    "#8 from Dependabot: auto-merge on",
+    "#9 from Dependabot: auto-merge off: Pull request is in clean status",
+    "#10 from Dependabot: auto-merge off: someone turned it off",
+    "#11 from Dependabot: auto-merge off: someone turned it off",
+  ];
+  assert.deepEqual(await armDependabot(gh, "o/r"), expected);
+  assert.deepEqual(armed.map(({ id }) => id), ["PR1", "PR8"]);
+  assert.deepEqual(armed[0], { id: "PR1", method: "SQUASH", headline: "Bump 1 (#1)", body: "" });
+  rules = { text: JSON.stringify({ review: { team: "design" } }) };
+  assert.deepEqual(await armDependabot(gh, "o/r"), [], "a repository that names a review team decides for itself");
+  assert.deepEqual(await armDependabot({ graphql: () => assert.fail("ourostack has its own job") }, "ourostack/desk"), []);
 });
 
 test("a run longer than the app's JWT lives still reads every installation, because each request signs in again", async () => {

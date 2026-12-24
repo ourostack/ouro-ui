@@ -2667,8 +2667,11 @@ test("the attribution job fails a pull request whose title, body or commits name
   const pull = run({ EVENT: "pull_request", BASE_REF: "main", PR_HEAD: "abc", PR_TITLE: "t", PR_BODY: "b" });
   assert.equal(pull.status, 0, pull.calls);
   // The title and body reach node through a pipe: a writer slower than the reader still passes.
-  const late = runStep(`curl() { :; }\nprintf() { [ "$1" != '%s\\n\\n%s\\n' ] || sleep 0.2; builtin printf "$@"; }\n${script}`, { RUNNER_TEMP: "/tmp", EVENT: "pull_request", BASE_REF: "main", PR_HEAD: "abc", PR_TITLE: "t", PR_BODY: "b" });
+  const late = runStep(`curl() { :; }\nprintf() { [ "$1" != '%s\\n\\n%s\\n\\n%s\\n' ] || sleep 0.2; builtin printf "$@"; }\n${script}`, { RUNNER_TEMP: "/tmp", EVENT: "pull_request", BASE_REF: "main", PR_HEAD: "abc", PR_TITLE: "t", PR_BODY: "b" });
   assert.equal(late.status, 0, late.calls);
+  // The branch's name is read with them, because the queue's merge commit carries it.
+  assert.match(block, /^ {10}HEAD_REF: \$\{\{ github\.head_ref \}\}$/m);
+  assert.match(script, /printf '%s\\n\\n%s\\n\\n%s\\n' "\$PR_TITLE" "\$HEAD_REF" "\$PR_BODY" \| node/);
   assert.match(pull.calls, /CALL curl .*raw\.githubusercontent\.com\/ourostack\/\.github\/main\/tools\/internal-names\/check\.mjs$/m);
   assert.match(pull.calls, /CALL curl .*\/tools\/internal-names\/hashes\.txt$/m);
   assert.match(pull.calls, /^CALL node \/tmp\/internal-names\/check\.mjs --text$/m);
@@ -2686,7 +2689,7 @@ test("the attribution job fails a pull request whose title, body or commits name
   assert.match(claims, /node "\$guard\/check\.mjs" --text/);
 });
 
-test("the ci check requires the attribution job, which checks a pull request's commits and the merge queue's squash commits with git alone", () => {
+test("the ci check requires the attribution job, which checks a pull request's commits and the merge queue's commits with git alone", () => {
   const jobs = ciJobs();
   const block = jobs.attribution;
   assert.ok(jobs.ci.match(/^ {4}needs: \[([^\]]*)\]$/m)[1].split(", ").includes("attribution"));

@@ -5,7 +5,7 @@ The guardrail kits hold an app to Ouro UI. The **census** (`ouro-census`) measur
 Add them from the same place and release tag as your components:
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ouro-census#v1.3.1354 ourostack/ouro-ui/ouro-source-rules#v1.3.1354
+npx shadcn@latest add ourostack/ouro-ui/ouro-census#v1.3.1355 ourostack/ouro-ui/ouro-source-rules#v1.3.1355
 ```
 
 `ouro-census` installs `e2e/ouro-census/` and names `@playwright/test` and `axe-core` as devDependencies. `ouro-source-rules` installs `scripts/ouro-source-rules.mjs` and names `typescript` and `postcss`. Like the test kit, they carry no version, so the CLI installs a package only when your app lacks it.[^kit-versions] The census reads names with axe-core and needs 4.13.0 or later: on an older one it throws before it loads axe into the page, naming the version it found.[^census-axe]
@@ -421,12 +421,12 @@ Each page and state loads afresh in a browser context of its own, so what one sa
 
 `first-content` is measured again on a second load when its first load is over budget. It is reported only when both loads are over, at the lower of the two, so one slow load on a busy runner fails no gate.[^check-first-content] `layout-shift` reads one load of each page at each size, and `inp` a few presses, so a result just over its budget can be the runner rather than the page.[^check-measured] Check a borderline `layout-shift` or `inp` finding before you fix it: run the check on that page again, or raise `pressRepeat`. A finding well over its budget, or one that shows at several sizes, is the page.[^check-measured]
 
-A new rule can start without failing a build: waive it on all pages, with the reason, and remove the waiver once its findings are fixed.[^check-shard] When an Ouro Current update brings in a rule, it records the findings the app already has for it in `ouro-check.json`'s `known`, by what each says up to the token to use: they are reported and pass, and a new finding of that rule fails.[^check-known] A finding that gives a drawn size or distance is recorded by its picture's file or its element, so it passes at every width.[^check-known-widths] A layout finding's size is recorded for each width too, and one that gets worse there fails.[^check-known-worse] Move them onto the theme in a pull request of their own, and remove each from `known` as it goes. This repository's own site does that while its off-scale rule settles.[^check-site]
+A new rule can start without failing a build: waive it on all pages, with the reason, and remove the waiver once its findings are fixed.[^check-shard] When an Ouro Current update brings in a rule, it records the findings the app already has for it in `ouro-check.json`'s `known`, by what each says up to the token to use: they are reported and pass, and a new finding of that rule fails.[^check-known] A finding that gives a drawn size or distance is recorded by its picture's file or its element, so it passes at every width.[^check-known-widths] A layout finding's size is recorded for each width too, and one that gets worse there fails.[^check-known-worse] When a new version of a build tool changes the ids it gives your components (Astro's `data-astro-cid-…`), their recorded findings fail as new. Run the check on the whole site, or merge its shards, with `--rename-known`: it writes the new id into `known` for each component whose findings are exactly the same, lists each pair for you to review, and names any it can't match.[^check-known-rename] Move them onto the theme in a pull request of their own, and remove each from `known` as it goes. This repository's own site does that while its off-scale rule settles.[^check-site]
 
 Add it, build your app, run it on the built folder (or on URLs), and fix what it reports:
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ouro-check#v1.3.1354
+npx shadcn@latest add ourostack/ouro-ui/ouro-check#v1.3.1355
 node scripts/ouro/check/check.ts dist
 ```
 
@@ -525,7 +525,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # Check out, install and build first.
-      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.1354
+      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.1355
         with:
           targets: dist
           shard: ${{ matrix.shard }}/4
@@ -535,7 +535,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # Check out and install first.
-      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.1354
+      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.1355
         with:
           merge: "true"
 ```
@@ -550,7 +550,7 @@ An app that is served rather than built to a folder is checked inside the job to
 
 ```yaml
       # Start the app on port 8787 first.
-      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.1354
+      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.1355
         with:
           targets: http://localhost:8787/
           crawl: "true"
@@ -574,7 +574,7 @@ It reads `.css`, `.scss`, `.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`, 
 A `blurry-image` finding means the screen draws a picture larger than its file. `ouro-images` writes each raster picture in a folder as AVIF and WebP at each of 320, 640, 960, 1280, 1920, 2560, 3840 and 5120 pixels wide that is narrower than the picture, and at its own width, with `images.json` listing the srcset of each.[^images] `images.json` records what each picture's files were made from, its bytes and the options, so a second run writes only what changed, and a new `--quality` writes them all again.[^images-kept] It turns a photo upright as its EXIF orientation says, and leaves out an animated picture, which would lose its frames; serve that one as it is.[^images-upright]
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ouro-images#v1.3.1354
+npx shadcn@latest add ourostack/ouro-ui/ouro-images#v1.3.1355
 node scripts/ouro/images/images.ts pictures --out public/images --base /images/
 ```
 
@@ -736,7 +736,7 @@ A walk with fewer than three seats, fewer than three candidates for a piece of c
 [Ouro Feel](https://github.com/ourostack/ouro-ui/blob/main/feel/README.md) measures how a scrolling list feels while real input moves it: the reader's row jumping, blank frames, late frames and how long a wheel waits to move it. Its probe is `ouro-feel-probe`, one plain script the page runs first, before its own scripts.[^feel-probe]
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ouro-feel-probe#v1.3.1354
+npx shadcn@latest add ourostack/ouro-ui/ouro-feel-probe#v1.3.1355
 ```
 
 It installs `scripts/ouro/feel/ouro-feel-probe.js`. Put it first in the page's `<head>`, or inject it into your web view before the page loads, then call `window.ouroFeel.watch` from your own cases and `window.ouroFeel.stop` for the counts.
@@ -1039,6 +1039,7 @@ It needs `sudo -n`, as a GitHub-hosted Mac has, and one difference stays: WebKit
 [^check-token-own]: test:test/check-token-in-page.test.ts::findOffThemeIssues: what an app writes past the theme in other ways > counts the app's own variable the theme is built from, or that holds a theme value, as the theme's, and judges a fallback by its variable verify:testExists(test/check-token-in-page.test.ts::findOffThemeIssues: what an app writes past the theme in other ways > counts the app's own variable the theme is built from, or that holds a theme value, as the theme's, and judges a fallback by its variable)
 [^check-known]: test:scripts/check/check.test.mts::Ouro check > passes a finding ouro-check.json knows, as an update seeds it for a rule it brings, and still fails another of that rule; test:scripts/current/current.test.mjs::an Ouro check rule an update brings in has the findings the pull request's checks reported recorded as known, the run after, and kept while the next checks run verify:testExists(scripts/check/check.test.mts::Ouro check > passes a finding ouro-check.json knows, as an update seeds it for a rule it brings, and still fails another of that rule) verify:testExists(scripts/current/current.test.mjs::an Ouro check rule an update brings in has the findings the pull request's checks reported recorded as known, the run after, and kept while the next checks run)
 [^check-known-worse]: test:scripts/check/check-rules.test.mts::Ouro check's known findings > fails a known finding that gets worse at a width it was recorded at, and passes it unchanged, better or at a new width verify:testExists(scripts/check/check-rules.test.mts::Ouro check's known findings > fails a known finding that gets worse at a width it was recorded at, and passes it unchanged, better or at a new width)
+[^check-known-rename]: test:scripts/check/check.test.mts::Ouro check > --rename-known writes a new build's component ids into the known findings, once, and leaves that run failing; test:scripts/check/check-rules.test.mts::Ouro check's known findings > pairs each new component id with the one whose findings it has, and names any it can't tell verify:testExists(scripts/check/check.test.mts::Ouro check > --rename-known writes a new build's component ids into the known findings, once, and leaves that run failing)
 [^check-known-widths]: test:scripts/check/check.test.mts::Ouro check > a finding recorded at one width is known at every other width, and still says the size it is drawn at verify:testExists(scripts/check/check.test.mts::Ouro check > a finding recorded at one width is known at every other width, and still says the size it is drawn at)
 [^check-swap-html]: test:test/check-measure.test.ts::findLoadingIssues: first-paint-swap > reports a control a later frame drew over the place of one the first frame drew, with no input, once; test:test/check-measure.test.ts::findLoadingIssues: first-paint-swap > gives a gone control's HTML at rest when it is still in the page but hidden, and cuts long HTML at 500 characters verify:testExists(test/check-measure.test.ts::findLoadingIssues: first-paint-swap > reports a control a later frame drew over the place of one the first frame drew, with no input, once) verify:testExists(test/check-measure.test.ts::findLoadingIssues: first-paint-swap > gives a gone control's HTML at rest when it is still in the page but hidden, and cuts long HTML at 500 characters)
 [^first-run-session]: test:scripts/check/first-run-session.test.mts::first-run harness: the session's path to signed in and synced > goes from the sign-in page to synced through the app's own steps, keeping a picture and a tree of each state verify:testExists(scripts/check/first-run-session.test.mts::first-run harness: the session's path to signed in and synced > goes from the sign-in page to synced through the app's own steps, keeping a picture and a tree of each state) verify:testExists(scripts/check/first-run-session.test.mts::first-run harness: a detour's whole session, and the report > runs a detour from opening the app, at the checkpoints it names, and writes gate.json) verify:testExists(scripts/check/first-run-session.test.mts::first-run harness: signed out > judges each space, the menu bar item and the account button while signed out)

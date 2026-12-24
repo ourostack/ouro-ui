@@ -1732,10 +1732,9 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
   attribution:
-    # No AI attribution reaches main (AGENTS.md): every commit a pull request adds, and every squash
-    # commit the merge queue builds from them (the commits it puts on main, whose messages carry a
-    # Co-authored-by for each commit author other than the pull request's), is the maintainer's,
-    # release.yml's or GitHub's, and credits no AI tool (scripts/attribution.mjs). It installs
+    # No AI attribution reaches main (AGENTS.md): every commit a pull request adds, and every merge
+    # commit the merge queue makes of them, is the maintainer's, release.yml's, GitHub's or a bot's the
+    # check limits, and credits no AI tool (scripts/attribution.mjs). It installs
     # nothing, and fails when it cannot read the range. Part of the ci check.
     needs: [plan]
     if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' }}
@@ -1792,7 +1791,7 @@ jobs:
           EVENT: ${{ github.event_name }}
           BASE_REF: ${{ github.base_ref }}
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
-          # The message that lands when the merge passes its own, so it is judged in place of the branch commits' messages.
+          # The title lands in the merge commit, so it is judged with the commits.
           PR_TITLE: ${{ github.event.pull_request.title }}
           PR_BODY: ${{ github.event.pull_request.body }}
           PR_AUTHOR: ${{ github.event.pull_request.user.login }}
@@ -1810,7 +1809,7 @@ jobs:
                 copilot/*) node scripts/attribution.mjs "origin/$BASE_REF" "$PR_HEAD" || echo "::warning title=Agent branch::These commits credit an AI tool. Squash them to the maintainer's before this pull request queues; the merge queue fails them otherwise." ;;
                 *) node scripts/attribution.mjs "origin/$BASE_REF" "$PR_HEAD" ;;
               esac ;;
-            # The squash commits the queue will put on main.
+            # The commits the queue will put on main.
             merge_group) node scripts/attribution.mjs "$QUEUE_BASE" "$QUEUE_HEAD" ;;
             # A push to main and a dispatched run add no commit the queue did not check.
             *) echo "::notice::No commits to check on $EVENT: the pull request and the merge queue checked them." ;;
@@ -1826,6 +1825,8 @@ jobs:
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
           PR_TITLE: ${{ github.event.pull_request.title }}
           PR_BODY: ${{ github.event.pull_request.body }}
+          # The merge commit's title names the branch.
+          HEAD_REF: ${{ github.head_ref }}
           QUEUE_BASE: ${{ github.event.merge_group.base_sha }}
           QUEUE_HEAD: ${{ github.event.merge_group.head_sha }}
         run: |
@@ -1838,7 +1839,7 @@ jobs:
           status=0
           case "$EVENT" in
             pull_request)
-              printf '%s\n\n%s\n' "$PR_TITLE" "$PR_BODY" | node "$guard/check.mjs" --text || status=1
+              printf '%s\n\n%s\n\n%s\n' "$PR_TITLE" "$HEAD_REF" "$PR_BODY" | node "$guard/check.mjs" --text || status=1
               node "$guard/check.mjs" "origin/$BASE_REF..$PR_HEAD" || status=1 ;;
             merge_group) node "$guard/check.mjs" "$QUEUE_BASE..$QUEUE_HEAD" || status=1 ;;
           esac

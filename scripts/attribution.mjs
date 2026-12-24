@@ -1,29 +1,23 @@
 // Keeps AI attribution off main (AGENTS.md: never add AI attribution). CI's attribution job, part of
 // the required ci check, runs it over a pull request's commits (its base branch..its head) and, in
-// the merge queue, over the squash commits the queue will put on main (merge_group base_sha..head_sha),
-// whose messages GitHub writes from the commits' messages plus a Co-authored-by trailer for every
-// commit author other than the pull request's. It fails on any commit that:
+// the merge queue, over what the queue will put on main (merge_group base_sha..head_sha): those commits
+// and the merge commit GitHub writes for each pull request, as its author. It fails on any commit that:
 //
 // - is authored by anyone but the maintainer, release.yml's github-actions[bot], which authors
 //   the "Prepare main for the next release" commits, or Dependabot, whose commit may change only
-//   dependency files (DEPENDENCY_FILES), may carry its own Signed-off-by trailer, and, as the squash's
-//   author, its own Co-authored-by trailer (DEPENDABOT_CREDIT), or the project's own app, Ouro Current,
+//   dependency files (DEPENDENCY_FILES) and may carry its own Signed-off-by trailer, or the project's own app, Ouro Current,
 //   whose commit may only be GitHub's revert of a pull request (REVERT_SUBJECT), as screen-reader-revert.yml
-//   opens it, or whose commit only merges main into a pull request's branch (queue-unmergeable.yml's update-branch):
-//   two parents, the second already on the base, and a tree equal to the clean merge of its parents, so it adds nothing main lacks;
+//   opens it. Either may also author a merge that adds nothing its parents lack (isBotMerge): of main into a
+//   branch, as update-branch makes, or of its own pull request into main, as the queue makes;
 // - is committed by anyone but those two or GitHub (noreply@github.com, which commits the merge
-//   queue's squash commits and the web editor's);
+//   queue's commits and the web editor's);
 // - carries AI attribution in its message: a `*-by:` trailer (Co-authored-by, Assisted-by, ...)
 //   naming an AI tool or any [bot] but release.yml's, a "generated with/by" line naming an AI tool, or the robot
 //   emoji's "Generated with" footer. Every match ignores case.
 //
 // It never passes a range it could not read: a missing or unknown commit, or an empty range, fails.
 //
-// On a pull request CI also sets PR_TITLE and PR_BODY: GitHub copies the co-author trailers a cloud session's
-// commit signer forces onto branch commits into the squash commit unless the merge passes its own message (gh ouro-pr
-// does, and so does Desk's merge-when-green relay), so the commits' authors and committers are judged, their
-// messages only for the co-author lines the repository's "No AI co-author credit" ruleset refuses, and the pull request's title and body in full, as the message that lands. The merge queue's squash
-// commits, and any run without PR_TITLE, are judged in full. A commit authored by a bot or Copilot fails unless the pull request's own author (PR_AUTHOR) is that bot: the squash credits every other commit author, and the ruleset refuses a bot's credit.
+// On a pull request CI also sets PR_TITLE and PR_BODY, which are judged too: the title lands in the queue's merge commit.
 //
 //   node scripts/attribution.mjs <base> <head>   checks the commits in base..head
 import { execFileSync } from "node:child_process";
@@ -33,7 +27,7 @@ import { fileURLToPath } from "node:url";
 export const MAINTAINER = { name: "Ari Mendelow", email: "16390116+arimendelow@users.noreply.github.com" };
 /** release.yml's identity: it authors and commits the pull request that prepares main after a release. */
 export const RELEASE_BOT = "41898282+github-actions[bot]@users.noreply.github.com";
-/** GitHub, which commits the merge queue's squash commits. */
+/** GitHub, which commits the merge queue's commits. */
 export const GITHUB = "noreply@github.com";
 /** Dependabot: it authors dependency-bump commits, and only those. */
 export const DEPENDABOT = "49699333+dependabot[bot]@users.noreply.github.com";
@@ -86,7 +80,7 @@ export const UNCREDIT = `remove the line from the pull request's commit messages
  * The problems with these commits (`{ sha, authorName, authorEmail, committerName, committerEmail, message }`),
  * each `{ sha, field, problem, fix }`.
  */
-export function problems(commits, { messages = true, prAuthor } = {}) {
+export function problems(commits, { branch = false, prAuthor } = {}) {
   const found = [];
   for (const commit of commits) {
     const report = (field, problem, fix) => found.push({ sha: commit.sha, field, problem, fix });
@@ -94,12 +88,12 @@ export function problems(commits, { messages = true, prAuthor } = {}) {
     const files = commit.files ?? [];
     const bump = dependabot && files.length > 0 && files.every((file) => DEPENDENCY_FILES.test(file));
     const stray = files.filter((file) => !DEPENDENCY_FILES.test(file));
-    if (dependabot && (files.length === 0 || stray.length > 0)) report("files", files.length === 0 ? "Dependabot's commit changes no file the check could read" : `Dependabot may change only dependency files (package.json, pnpm-lock.yaml, workflows and actions), not ${stray.join(", ")}`, REAUTHOR);
+    if (dependabot && !commit.botMerge && (files.length === 0 || stray.length > 0)) report("files", files.length === 0 ? "Dependabot's commit changes no file the check could read" : `Dependabot may change only dependency files (package.json, pnpm-lock.yaml, workflows and actions), not ${stray.join(", ")}`, REAUTHOR);
     const current = commit.authorEmail.toLowerCase() === OURO_CURRENT;
     const revert = current && REVERT_SUBJECT.test(commit.message);
-    const mainMerge = current && commit.mainMerge === true;
-    if (!AUTHORS.includes(commit.authorEmail.toLowerCase()) && !revert && !mainMerge) report("author", `${commit.authorName} <${commit.authorEmail}> may not author here (only ${AUTHORS.join(" or ")}, or ${OURO_CURRENT} for a revert or a merge of main that adds nothing main lacks; a pin is authored by the maintainer, since the squash credits a bot author)`, REAUTHOR);
-    if (!COMMITTERS.includes(commit.committerEmail.toLowerCase()) && !(mainMerge && commit.committerEmail.toLowerCase() === OURO_CURRENT)) report("committer", `${commit.committerName} <${commit.committerEmail}> may not commit here (only ${COMMITTERS.join(", ")})`, REAUTHOR);
+    const botMerge = current && commit.botMerge === true;
+    if (!AUTHORS.includes(commit.authorEmail.toLowerCase()) && !revert && !botMerge) report("author", `${commit.authorName} <${commit.authorEmail}> may not author here (only ${AUTHORS.join(" or ")}, or ${OURO_CURRENT} for a revert, or a merge of main or of its own pull request that adds nothing; a pin is authored by the maintainer, since the squash credits a bot author)`, REAUTHOR);
+    if (!COMMITTERS.includes(commit.committerEmail.toLowerCase()) && !(botMerge && commit.committerEmail.toLowerCase() === OURO_CURRENT)) report("committer", `${commit.committerName} <${commit.committerEmail}> may not commit here (only ${COMMITTERS.join(", ")})`, REAUTHOR);
     // A line is read with its hidden characters removed and as spaces. NEL is a line terminator and a hidden character at once, so a message is read split at it and, when it holds one, again whole.
     const read = (raw, field) => {
       for (const line of [raw.replace(INVISIBLE, ""), raw.replace(FILLER, " ").replace(INVISIBLE, "")]) {
@@ -113,15 +107,12 @@ export function problems(commits, { messages = true, prAuthor } = {}) {
     // GitHub's squash credits every commit author but the pull request's, and the ruleset refuses a bot's credit, which sinks the whole merge group instead of this pull request.
     const sameAuthor = prAuthor !== undefined && prAuthor !== "" && (commit.authorName.toLowerCase() === prAuthor.toLowerCase() || commit.authorEmail.toLowerCase().includes(`+${prAuthor.toLowerCase()}@`));
     if (prAuthor !== undefined && AUTHOR_CREDIT.test(`${commit.authorName} <${commit.authorEmail}>`) && !sameAuthor) report("author", `${commit.authorName} <${commit.authorEmail}> is a bot or Copilot and not this pull request's author, so the squash would add a Co-authored-by line the "No AI co-author credit" ruleset refuses and drop the merge group`, REAUTHOR);
-    if (!messages) {
-      // The repository's "No AI co-author credit" ruleset refuses these lines in a branch commit whatever lands in the squash.
-      commit.message.split(LINE_TERMINATOR).forEach((raw, index) => {
-        if (RULESET_CREDIT.test(raw)) report(`message line ${index + 1}`, `"${raw.trim()}" credits an AI tool or a bot, which the "No AI co-author credit" ruleset refuses`, UNCREDIT);
-      });
-      continue;
-    }
     const before = found.length;
-    commit.message.split(LINE_TERMINATOR).forEach((raw, index) => read(raw, `message line ${index + 1}`));
+    commit.message.split(LINE_TERMINATOR).forEach((raw, index) => {
+      // The repository's "No AI co-author credit" ruleset refuses these lines in a branch commit, a credit this check allows included.
+      if (branch && RULESET_CREDIT.test(raw)) report(`message line ${index + 1}`, `"${raw.trim()}" credits an AI tool or a bot, which the "No AI co-author credit" ruleset refuses`, UNCREDIT);
+      else read(raw, `message line ${index + 1}`);
+    });
     if (found.length === before && commit.message.includes("\u0085")) commit.message.split(/\r\n|[\n\r\u2028\u2029]/).forEach((raw, index) => read(raw, `message line ${index + 1}`));
   }
   return found;
@@ -133,17 +124,37 @@ const runGit = (args) => execFileSync("git", args, { encoding: "utf8", stdio: ["
 export const LOG_TRIES = 3;
 const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
-/** Whether a commit only merges the base into a branch: two parents, the second an ancestor of the base, and a tree equal to the clean merge of its parents. Any git failure says no. */
-export function isMainMerge(sha, base, git = runGit) {
-  try {
-    const parents = git(["rev-list", "--parents", "-n", "1", sha]).trim().split(/\s+/).slice(1);
-    if (parents.length !== 2) return false;
-    git(["merge-base", "--is-ancestor", parents[1], base]);
-    const merged = git(["merge-tree", "--write-tree", parents[0], parents[1]]).split("\n")[0].trim();
-    return merged !== "" && merged === git(["rev-parse", `${sha}^{tree}`]).trim();
-  } catch {
-    return false;
-  }
+/**
+ * Whether a bot's commit is a merge it may make: two parents and a tree equal to their clean merge, bringing main into a
+ * branch (its second parent is on the base), or bringing the bot's own pull request: Dependabot's changes dependency files
+ * alone, and Ouro Current's holds only its own commits, which are judged one by one, and clean merges of main.
+ */
+export function isBotMerge(sha, author, base, git = runGit) {
+  // Git exits 1 to say no: a conflict, or not an ancestor. Anything else is a failure to read, which the caller sees.
+  const ask = (args) => {
+    try {
+      return git(args);
+    } catch (error) {
+      if (error.status === 1) return null;
+      throw error;
+    }
+  };
+  const cleanParents = (merge) => {
+    const [first, second, ...more] = git(["rev-list", "--parents", "-n", "1", merge]).trim().split(/\s+/).slice(1);
+    if (!second || more.length > 0) return null;
+    const tree = ask(["merge-tree", "--write-tree", first, second])?.split("\n")[0].trim();
+    return tree === git(["rev-parse", `${merge}^{tree}`]).trim() ? [first, second] : null;
+  };
+  const bringsMain = (parents) => parents !== null && ask(["merge-base", "--is-ancestor", parents[1], base]) !== null;
+  const parents = cleanParents(sha);
+  if (!parents || bringsMain(parents)) return parents !== null;
+  const [first, second] = parents;
+  const lines = (args) => git(args).split("\n").filter(Boolean);
+  if (author === DEPENDABOT) return lines(["diff", "--name-only", "--no-renames", first, sha]).every((file) => DEPENDENCY_FILES.test(file));
+  return (
+    lines(["log", "--no-merges", "--format=%ae", `${first}..${second}`]).every((email) => email.toLowerCase() === author) &&
+    lines(["rev-list", "--merges", `${first}..${second}`]).every((merge) => bringsMain(cleanParents(merge)))
+  );
 }
 
 /** The commits in base..head, newest first. Throws when either end is missing or unknown, or the range is empty. */
@@ -157,36 +168,37 @@ export function readCommits(base, head, git = runGit, pause = sleep) {
     }
   }
   // A failed read is tried again: each try fetches what the last one did not finish, and the last failure is the one thrown.
-  let log;
-  for (let attempt = 1; ; attempt++) {
-    try {
-      log = git(["-c", "log.showSignature=false", "log", "--name-only", "--format=%x1e%H%x1f%an%x1f%ae%x1f%cn%x1f%ce%x1f%B%x1f", `${base}..${head}`]);
-      break;
-    } catch (error) {
-      if (attempt >= LOG_TRIES) throw error;
-      pause(attempt * 5000);
+  const again = (args) => {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return git(args);
+      } catch (error) {
+        if (error.status === 1) throw error;
+        if (attempt >= LOG_TRIES) throw error;
+        pause(attempt * 5000);
+      }
     }
+  };
+  // NUL separates the fields, because a commit message can hold any other character.
+  const fields = again(["-c", "log.showSignature=false", "log", "--name-only", "--no-renames", "--format=%x00%H%x00%an%x00%ae%x00%cn%x00%ce%x00%B%x00", `${base}..${head}`]).split("\0").slice(1);
+  const commits = [];
+  for (let at = 0; at < fields.length; at += 7) {
+    const [sha, authorName, authorEmail, committerName, committerEmail, message, names] = fields.slice(at, at + 7);
+    commits.push({ sha, authorName, authorEmail, committerName, committerEmail, message: message.trimEnd(), files: names.split("\n").filter(Boolean) });
   }
-  const commits = log
-    .split("\x1e")
-    .map((record) => record.replace(/^\n/, ""))
-    .filter(Boolean)
-    .map((record) => {
-      const [sha, authorName, authorEmail, committerName, committerEmail, message, names] = record.split("\x1f");
-      return { sha, authorName, authorEmail, committerName, committerEmail, message: message.trimEnd(), files: names.split("\n").filter(Boolean) };
-    });
   if (commits.length === 0) throw new Error(`${base}..${head} holds no commits, so there is nothing that could pass.`);
-  for (const commit of commits) if (commit.authorEmail.toLowerCase() === OURO_CURRENT) {
-    commit.mainMerge = isMainMerge(commit.sha, base, git);
+  for (const commit of commits) {
+    const author = commit.authorEmail.toLowerCase();
+    if ([OURO_CURRENT, DEPENDABOT].includes(author)) commit.botMerge = isBotMerge(commit.sha, author, base, again);
   }
   return commits;
 }
 
-/** The pull request's title and body, judged as the one message that lands when the merge passes its own. */
+/** The pull request's title and body, judged as a message: the title lands in the merge commit. */
 export const textProblems = (title, body) =>
   problems([{ sha: "pull request", authorName: MAINTAINER.name, authorEmail: MAINTAINER.email, committerName: MAINTAINER.name, committerEmail: MAINTAINER.email, message: `${title}\n\n${body}` }]).map((found) => ({
     ...found,
-    fix: "edit the pull request's title or body to remove the line, then merge with gh ouro-pr, which passes them as the commit message",
+    fix: "edit the pull request's title or body to remove the line",
   }));
 
 /** Checks base..head, printing each problem; returns the exit status. */
@@ -201,7 +213,7 @@ export function main([base, head] = [], { git = runGit, log = console.log, actio
   }
   // A pull request always has a title; the merge queue's event has none, so the workflow's expression leaves it empty.
   const text = Boolean(env.PR_TITLE);
-  const found = problems(commits, { messages: !text, prAuthor: text ? (env.PR_AUTHOR ?? "") : undefined });
+  const found = problems(commits, { branch: text, prAuthor: text ? (env.PR_AUTHOR ?? "") : undefined });
   if (text) found.push(...textProblems(env.PR_TITLE, env.PR_BODY ?? ""));
   for (const { sha, field, problem, fix } of found) log(`${prefix}attribution: commit ${sha.slice(0, 12)}, ${field}: ${problem}. Fix: ${fix}`);
   if (found.length === 0) log(`attribution: ${base}..${head} holds ${commits.length} commit${commits.length === 1 ? "" : "s"}, with no AI attribution, all written by the maintainer, release.yml, Dependabot (dependency files only) or GitHub.`);

@@ -7,7 +7,8 @@
 //   GH_TOKEN=… node scripts/current/current.mjs --with-token --only owner/repo   # the same pull request, opened with that token
 //
 // It never pushes to a default branch, never touches a branch other than its own, and never merges anything itself:
-// the repository's own checks and auto-merge decide.
+// the repository's own checks and auto-merge decide. Outside ourostack it also turns on auto-merge for Dependabot's
+// pull requests labelled `merge-when-green`.
 import { Buffer } from "node:buffer";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
@@ -388,6 +389,34 @@ async function disarm(gh, pr) {
   }
 }
 
+/**
+ * Turns on auto-merge for Dependabot's open pull requests labelled `merge-when-green`, and returns a line for each. It leaves
+ * alone one a person took out of auto-merge or the queue, one the queue has rejected twice since its last commit, which would
+ * otherwise go round for ever, and every one in a repository that names a review team. ourostack's own repositories have a job
+ * for this already (ourostack/.github tools/rearm-merges).
+ */
+export async function armDependabot(gh, repo) {
+  const [owner, name] = repo.split("/");
+  if (owner === "ourostack") return [];
+  const { repository } = await gh.graphql(
+    `query($owner: String!, $name: String!, $rules: String!) { repository(owner: $owner, name: $name) { rules: object(expression: $rules) { ... on Blob { text } } pullRequests(states: OPEN, labels: ["merge-when-green"], first: 50) { nodes {
+      node_id: id number title isDraft isInMergeQueue author { login } autoMergeRequest { enabledAt } commits(last: 1) { nodes { commit { committedDate } } }
+      timelineItems(last: 20, itemTypes: [REMOVED_FROM_MERGE_QUEUE_EVENT, AUTO_MERGE_DISABLED_EVENT]) { nodes { ... on RemovedFromMergeQueueEvent { createdAt reason } ... on AutoMergeDisabledEvent { reasonCode } } } } } } }`,
+    { owner, name, rules: `HEAD:${RULES_PATH}` },
+  );
+  if (reviewTeam(JSON.parse(repository.rules?.text ?? "null"), owner)) return [];
+  const lines = [];
+  for (const pr of repository.pullRequests.nodes) {
+    if (pr.author?.login !== "dependabot" || pr.isDraft || pr.isInMergeQueue || pr.autoMergeRequest) continue;
+    const events = pr.timelineItems.nodes;
+    const stopped = events.some((event) => event.reason === "manual" || event.reasonCode === "manually_disabled");
+    const rejections = events.filter(({ createdAt }) => createdAt > pr.commits.nodes[0].commit.committedDate).length;
+    const merge = stopped ? { note: "someone turned it off" } : rejections > 1 ? { note: "the merge queue rejected it twice" } : await autoMerge(gh, pr, "");
+    lines.push(`#${pr.number} from Dependabot: auto-merge ${merge.on ? "on" : `off: ${merge.note}`}`);
+  }
+  return lines;
+}
+
 /** The ourostack packages a repository resolves whose manifest, at that revision, does not take ouro-ui-apple's release. */
 async function appleHolds(gh, pins, texts, release) {
   const out = [];
@@ -729,6 +758,12 @@ export async function keepCurrent({ appId, privateKey, makeGitHub = createGitHub
       } catch (error) {
         log(`${item.private ? "a private repository" : item.full_name}: failed: ${item.private ? privateReason(error, item.full_name) : error.message}`);
         repos.push({ repo: item.full_name, private: Boolean(item.private), state: "failed", error: error.message, reason: item.private ? privateReason(error, item.full_name) : null, pins: [] });
+      }
+      // On its own, so that a failure here is never reported as a failed update, nor the other way round.
+      try {
+        for (const line of await armDependabot(gh, item.full_name)) log(item.private ? `a private repository: ${line.replace(/ off: .*/s, " off")}` : `${item.full_name}: ${line}`);
+      } catch (error) {
+        log(`::warning::${item.private ? "a private repository" : item.full_name}: could not turn on auto-merge for Dependabot: ${item.private ? privateReason(error, item.full_name) : error.message}`);
       }
     }
   }
