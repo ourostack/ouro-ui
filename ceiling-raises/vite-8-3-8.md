@@ -1,0 +1,1 @@
+ceiling-raise: settings-page JavaScript +194 [Vite 8.3.8's bundler writes the same source a little larger](package.json "verify:fileLine(package.json, /\"vite\": \"8\.3\.8\"/)"), from 115,884 bytes on main at fa408112a to 116,078, as CI measured both ([job](https://github.com/ourostack/ouro-ui/actions/runs/51519148737/job/159218964910)).

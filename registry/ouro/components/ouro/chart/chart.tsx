@@ -37,7 +37,7 @@ let recharts: RechartsParts | undefined;
  * `ChartLegend` name this function, so an app that draws its charts with `type` alone leaves it and Recharts out of
  * its build.
  *
- * @claim "so an app that draws its charts" scripts/chart-weight.test.mjs verify:testExists(scripts/chart-weight.test.mjs::a chart drawn with type adds about 15 KB gzip to an app's build, with no recharts in any chunk)
+ * @claim "so an app that draws its charts" scripts/chart-weight.test.mjs verify:testExists(scripts/chart-weight.test.mjs::a chart drawn with type adds about 16 KB gzip to an app's build, with no recharts in any chunk)
  */
 function loadRecharts(): Promise<RechartsParts> {
   return (rechartsLoading ??= import("recharts").then(({ Legend, Tooltip }) => (recharts = { Legend, Tooltip })));
@@ -287,7 +287,7 @@ function chartWarnings(props: ChartProps<Record<string, unknown>>, series: Serie
  * `isAnimationActive={false}`.
  *
  * With `type`, Chart draws the plot as its own SVG and never loads recharts: it adds about
- * 15 KB gzip to an app's production build (Vite, React aside), all of it with the page. The
+ * 16 KB gzip to an app's production build (Vite, React aside), all of it with the page. The
  * plot draws before the first paint of a client render, in the room its box keeps. In server
  * HTML the box is there but empty, and the plot draws as the page hydrates.
  *
@@ -321,7 +321,7 @@ function chartWarnings(props: ChartProps<Record<string, unknown>>, series: Serie
  * @claim "Colors come from the theme's `--chart-1`" https://www.w3.org/TR/WCAG22/#non-text-contrast verify:urlOk(https://www.w3.org/TR/WCAG22/#non-text-contrast)
  * @claim "Each series is labeled in a" registry/ouro/components/ouro/chart/chart.test.tsx verify:testExists(registry/ouro/components/ouro/chart/chart.test.tsx::Chart > labels each series in a legend with a marker shape, so color is not the only cue)
  * @claim "Each series is labeled in a" registry/ouro/components/ouro/chart/chart.test.tsx verify:testExists(registry/ouro/components/ouro/chart/chart.test.tsx::Chart > gives five series five marker shapes)
- * @claim "With `type`, Chart draws the plot" scripts/chart-weight.test.mjs verify:testExists(scripts/chart-weight.test.mjs::a chart drawn with type adds about 15 KB gzip to an app's build, with no recharts in any chunk)
+ * @claim "With `type`, Chart draws the plot" scripts/chart-weight.test.mjs verify:testExists(scripts/chart-weight.test.mjs::a chart drawn with type adds about 16 KB gzip to an app's build, with no recharts in any chunk)
  * @claim "With `type`, Chart draws the plot" registry/ouro/components/ouro/chart/chart.load.test.tsx verify:testExists(registry/ouro/components/ouro/chart/chart.load.test.tsx::draws a chart with type without ever importing recharts)
  * @claim "With `type`, Chart draws the plot" site/e2e/patterns.latency.spec.ts verify:testExists(site/e2e/patterns.latency.spec.ts::dashboard-page paints its frame, the chart's title and its plot together, and never loads Recharts)
  * @claim "In server HTML the box is" registry/ouro/components/ouro/chart/chart.test.tsx verify:testExists(registry/ouro/components/ouro/chart/chart.test.tsx::Chart > renders its title, summary and table in server HTML and hydrates without a warning)

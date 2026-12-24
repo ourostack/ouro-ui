@@ -197,6 +197,8 @@ export const toolingMinimum: Record<string, string> = {
   "@playwright/test": "1.58.1",
   storybook: "10.2.10",
   "@storybook/react-vite": "10.2.10",
+  // The version this repository tested with before 8.3.8, whose fixes are to Vite itself: an app updates Vite on its own.
+  vite: "8.3.2",
   // audit and the census check it when they run.
   "axe-core": axeMinimum,
 };
