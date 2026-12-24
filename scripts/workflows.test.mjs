@@ -2198,6 +2198,12 @@ test("the plan's merge commit has its base: the checkout fetches the merge commi
   assert.match(ciJobs().plan, /- uses: actions\/checkout@[0-9a-f]{40} # v[\d.]+\n {8}with:\n {10}persist-credentials: false\n(?: {10}#.*\n)* {10}fetch-depth: 2\n/);
 });
 
+test("the plan checks new lock entries against the pull request parent or the merge group base", () => {
+  const { plan } = ciJobs();
+  assert.match(plan, /if: github\.event_name == 'pull_request' \|\| github\.event_name == 'merge_group'\n +env:\n +BASE: \$\{\{ github\.event\.merge_group\.base_sha \|\| 'HEAD\^1' \}\}\n +run: node scripts\/lockfile-age\.mjs "\$BASE"/);
+  assert.ok(plan.indexOf("Base commit for planning") < plan.indexOf("node scripts/lockfile-age.mjs"));
+});
+
 test("a push to main whose tree already passed runs only install-github", () => {
   const jobs = ciJobs();
   assert.match(jobs.plan, /^ {6}- id: tested\n {8}name: Has this tree already passed\?\n {8}if: github\.event_name == 'push' && github\.ref == 'refs\/heads\/main'\n {8}timeout-minutes: 5\n {8}continue-on-error: true\n/m);
