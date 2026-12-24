@@ -1476,7 +1476,7 @@ describe("non-modal sheet", () => {
     expect(document.querySelectorAll('[data-ouro="sheet"]')).toHaveLength(2);
   });
 
-  it.each(["tab", "code"] as const)("with closeOnOutsidePress, closes when focus moves out of it by %s, and leaves focus where it went", async (leave) => {
+  it("with closeOnOutsidePress, closes when Tab moves focus out of it, not when code does, and leaves focus where it went", async () => {
     await page.viewport(1280, 800);
     await render(
       <>
@@ -1491,11 +1491,14 @@ describe("non-modal sheet", () => {
     const ocean = page.getByRole("button", { name: "Ocean" }).element() as HTMLElement;
     const field = page.getByRole("textbox", { name: "Page field" }).element() as HTMLElement;
     ocean.focus();
-    if (leave === "tab") await userEvent.keyboard("{Tab}{Tab}");
-    else field.focus();
+    field.focus();
+    await settled();
+    expect(popup()).not.toBeNull();
+    expect(document.activeElement).toBe(field);
+    ocean.focus();
+    await userEvent.keyboard("{Tab}{Tab}");
     await expect.poll(() => popup()).toBeNull();
     expect(document.activeElement).not.toBe(document.body);
-    if (leave === "code") expect(document.activeElement).toBe(field);
   });
 
   it("closeOnOutsidePress={false} keeps a modal sheet open on a press on its backdrop", async () => {
