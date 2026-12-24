@@ -133,7 +133,7 @@ function readQueue(repo) {
   return data.data.repository.mergeQueue?.entries.nodes ?? [];
 }
 
-// Comments go out on COMMENT_TOKEN when it is set: the app token that pushes has no issues permission (403, run 45873164491).
+// Comments go out on COMMENT_TOKEN when it is set, so they come from github-actions[bot].
 const comment = (repo, number, body) =>
   execFileSync("gh", ["api", "-X", "POST", `repos/${repo}/issues/${number}/comments`, "-f", `body=${body}`], {
     encoding: "utf8",

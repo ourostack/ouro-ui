@@ -5,8 +5,7 @@ name: Sync brand art
 # one branch and turns auto-merge on, so it merges once the checks main's ruleset requires pass, and Pages then
 # deploys main. The brand audit in ourostack/.github shows site:ui.ouroboros.bot as pending, not stale, for 90 minutes
 # after a brand merge, so its main stays green while this runs.
-# The branch is pushed, and the pull request opened, as the Ouro Merge Keeper GitHub App (a token from
-# MERGE_KEEPER_PRIVATE_KEY), so a push starts CI at once and the merge starts Pages, as in docs-pin.yml.
+# The branch is pushed as the Ouro Merge Keeper GitHub App (a token from MERGE_KEEPER_PRIVATE_KEY), so a push starts CI at once and the merge starts Pages, as in docs-pin.yml.
 on:
   schedule:
     - cron: "*/10 * * * *"
@@ -85,6 +84,7 @@ jobs:
         name: Open or update the pull request, and turn auto-merge on
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
+          OPEN_TOKEN: ${{ secrets.DOCS_PIN_TOKEN }}
         run: |
           brand=$(gh api repos/ourostack/.github/commits/main --jq '.sha[0:7]')
           title="Sync the brand files with ourostack/.github@$brand"
@@ -98,7 +98,8 @@ jobs:
           if [ -n "$number" ]; then
             gh pr edit "$number" --title "$title" --body "$body"
           else
-            gh pr create --base main --head "$BRANCH" --title "$title" --body "$body"
+            # A squash is authored by whoever opened the pull request, so the maintainer's token opens it, as in core-pin.yml.
+            GH_TOKEN="$OPEN_TOKEN" gh pr create --base main --head "$BRANCH" --title "$title" --body "$body"
             number=$(gh pr view "$BRANCH" --json number --jq .number)
           fi
           # Merge with an explicit message: GitHub's default appends bot Co-authored-by lines, which the ruleset rejects.
