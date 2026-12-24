@@ -1,39 +1,41 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { checkReserve, parseRemaining, RELEASE_RESERVE } from "./api-reserve.mjs";
+import { checkReserve, RELEASE_RESERVE } from "./api-reserve.mjs";
 
-test("checkReserve yields below RELEASE_RESERVE, passes at or above it, and fails open when unreadable (#5189)", async () => {
-  const reply = (remaining, limit = 1000, reset = 1_700_003_600) => async () => ({
-    ok: true,
-    json: async () => ({ resources: { core: { remaining, limit, reset } } }),
-  });
+const unreadable = { ok: true, remaining: null, limit: null, reset: null, unreadable: true };
+const down = { ok: false, status: 502, headers: new Headers(), json: async () => ({ message: "Bad Gateway" }) };
 
-  const low = await checkReserve({ fetch: reply(RELEASE_RESERVE - 1), token: "t" });
-  assert.deepEqual(low, { ok: false, remaining: RELEASE_RESERVE - 1, limit: 1000, reset: 1_700_003_600, unreadable: false });
-
-  const exact = await checkReserve({ fetch: reply(RELEASE_RESERVE), token: "t" });
-  assert.equal(exact.ok, true);
-  assert.equal(exact.remaining, RELEASE_RESERVE);
-
-  const custom = await checkReserve({ fetch: reply(90), token: "t", reserve: 100 });
-  assert.equal(custom.ok, false);
-
-  const down = await checkReserve({ fetch: async () => ({ ok: false, status: 502 }), token: "t" });
-  assert.deepEqual(down, { ok: true, remaining: null, limit: null, reset: null, unreadable: true });
-
-  const threw = await checkReserve({
-    fetch: async () => {
-      throw new Error("network");
-    },
+/** checkReserve against a GitHub whose `/rate_limit` says `shown` and whose runs request's headers say `spent`; null is a 502. */
+const check = (shown, spent, options) =>
+  checkReserve({
     token: "t",
+    repo: "o/r",
+    fetch: async (url) => {
+      if (url === "https://api.github.com/rate_limit") return shown === null ? down : { ok: true, json: async () => ({ resources: { core: { remaining: shown, limit: 1000, reset: 111 } } }) };
+      assert.equal(url, "https://api.github.com/repos/o/r/actions/runs?per_page=1");
+      return spent === null ? down : { ok: spent > 0, headers: new Headers({ "x-ratelimit-remaining": spent, "x-ratelimit-limit": 1000, "x-ratelimit-reset": 222 }) };
+    },
+    ...options,
   });
-  assert.equal(threw.ok, true);
-  assert.equal(threw.unreadable, true);
+
+test("checkReserve yields below the reserve and passes at or above it (#5189)", async () => {
+  assert.equal((await check(RELEASE_RESERVE - 1, RELEASE_RESERVE - 1)).ok, false);
+  assert.equal((await check(RELEASE_RESERVE, RELEASE_RESERVE)).ok, true);
+  assert.equal((await check(90, 90, { reserve: 100 })).ok, false);
 });
 
-test("parseRemaining reads numeric x-ratelimit-remaining from Headers or plain objects", () => {
-  assert.equal(parseRemaining(new Map([["x-ratelimit-remaining", "249"]])), 249);
-  assert.equal(parseRemaining({ "x-ratelimit-remaining": "0" }), 0);
-  assert.equal(parseRemaining({}), null);
-  assert.equal(parseRemaining({ "x-ratelimit-remaining": "" }), null);
+test("checkReserve goes by the lower of GitHub's two counts, with that count's reset, whichever it is", async () => {
+  assert.deepEqual(await check(978, 200), { ok: false, remaining: 200, limit: 1000, reset: 222, unreadable: false });
+  assert.deepEqual(await check(200, 978), { ok: false, remaining: 200, limit: 1000, reset: 111, unreadable: false });
+  assert.equal((await check(978, 0)).ok, false, "a refused request's headers still count");
+});
+
+test("checkReserve goes by the one count it can read, and fails open when it can read neither", async () => {
+  assert.equal((await check(200, null)).remaining, 200);
+  assert.equal((await check(null, 200)).remaining, 200);
+  assert.deepEqual(await check(null, null), unreadable);
+  const offline = async () => {
+    throw new Error("network");
+  };
+  assert.deepEqual(await check(0, 0, { fetch: offline }), unreadable);
 });
