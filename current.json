@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-24T01:57:35.693Z",
+  "generatedAt": "2026-12-24T02:30:22.642Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -29,7 +29,7 @@
     }
   },
   "installations": 3,
-  "privateRepos": 34,
+  "privateRepos": 35,
   "repos": [
     {
       "repo": "arimendelow/drift-remote-privacy",
@@ -111,14 +111,14 @@
     },
     {
       "repo": "ourostack/desk",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.1352",
+          "current": "v1.3.1354",
           "latest": "v1.3.1354",
-          "behind": true
+          "behind": false
         },
         {
           "file": "plugins/desk/mcp/src/lib/ouro-actions/dist-manifest.json",
@@ -144,10 +144,7 @@
           "behind": false
         }
       ],
-      "pr": {
-        "number": 3189,
-        "url": "https://github.com/ourostack/desk/pull/3189"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/factory",
@@ -366,9 +363,9 @@
         {
           "file": "engine/crates/ouro-daemon/desk.lock.json",
           "follows": "desk",
-          "current": "v3.2.1456",
+          "current": "v3.2.1464",
           "latest": "v3.2.1464",
-          "behind": true
+          "behind": false
         },
         {
           "file": "tools/ouro-actions/dist-manifest.json",
@@ -387,8 +384,8 @@
         }
       ],
       "pr": {
-        "number": 3316,
-        "url": "https://github.com/ourostack/ouroboros/pull/3316"
+        "number": 3336,
+        "url": "https://github.com/ourostack/ouroboros/pull/3336"
       }
     },
     {
@@ -421,14 +418,14 @@
     },
     {
       "repo": "ourostack/poopalz",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.1353",
+          "current": "v1.3.1354",
           "latest": "v1.3.1354",
-          "behind": true
+          "behind": false
         },
         {
           "file": "project.yml",
@@ -438,10 +435,7 @@
           "behind": false
         }
       ],
-      "pr": {
-        "number": 158,
-        "url": "https://github.com/ourostack/poopalz/pull/158"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/shepherd",
@@ -486,7 +480,7 @@
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.1352",
+          "current": "v1.3.1353",
           "latest": "v1.3.1354",
           "behind": true
         },
@@ -499,8 +493,8 @@
         }
       ],
       "pr": {
-        "number": 1299,
-        "url": "https://github.com/spoonjoy/spoonjoy-v2/pull/1299"
+        "number": 1300,
+        "url": "https://github.com/spoonjoy/spoonjoy-v2/pull/1300"
       }
     }
   ]
