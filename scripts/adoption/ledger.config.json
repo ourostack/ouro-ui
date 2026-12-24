@@ -979,7 +979,7 @@
       "id": "butler",
       "name": "Butler",
       "kind": "agent and CLIs",
-      "repo": "arimendelow/sanctuary.ouro",
+      "repo": "arimendelow/butler.ouro",
       "privateRepo": true,
       "scopeNote": "A private repository, so the public ledger can't read it yet. It is counted, so Confirmed can't skip it, and stays unmeasured until its CI publishes a census summary the ledger can read.",
       "pins": [],
@@ -992,6 +992,7 @@
         "reason": "The Butler's agent and CLIs are in a private repository; its census will count them."
       },
       "giveBackTerms": [
+        "butler.ouro",
         "sanctuary.ouro"
       ],
       "runsAgents": true,
