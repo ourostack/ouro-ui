@@ -33,9 +33,9 @@ async function useTheTools(client) {
   const rooms = await client.callTool({ name: "rooms", arguments: {} });
   assert.equal(rooms.isError, false);
   assert.match(rooms.content[0].text, /Design sync/);
-  const refused = await client.callTool({ name: "post", arguments: { room: "abc123", text: "hi" } });
+  const refused = await client.callTool({ name: "post", arguments: { room: "abc123" } });
   assert.equal(refused.isError, true);
-  assert.equal(refused.structuredContent.error.code, "needs-why");
+  assert.equal(refused.structuredContent.error.code, "missing-arg");
   assert.match(refused.content[0].text, /Fix: /);
 }
 

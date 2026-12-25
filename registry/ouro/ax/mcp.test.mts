@@ -71,17 +71,17 @@ test("initialize, ping and tools/list: one tool per command, schema and effect a
   const post = tools.find((t) => t.name === "post")!;
   assert.deepEqual(post.annotations, { title: "notes post", readOnlyHint: false, destructiveHint: true, openWorldHint: true });
   assert.match(post.description, /record the reason with "why"/);
-  assert.deepEqual(post.inputSchema.required, ["room", "text", "why"]);
+  assert.deepEqual(post.inputSchema.required, ["room", "text"]);
 });
 
 test("a call runs the definition; a bad call is refused before it runs, with the arguments to send instead", async () => {
   const ok = await call("post", { room: "abc123", text: "Running late", why: "Keep the room up to date" });
   assert.equal(ok.isError, false);
   assert.match(ok.content[0]!.text, /Posted to "Design sync"/);
-  const bad = await call("post", { room: "abc123", text: "hi" });
+  const bad = await call("post", { room: "abc123" });
   assert.equal(bad.isError, true);
-  assert.equal(bad.structuredContent?.error?.code, "needs-why");
-  assert.match(bad.content[0]!.text, /^notes: post: .* Fix: \{"room":"abc123","text":"hi","why":"<reason and requester, if any>"\}\.$/);
+  assert.equal(bad.structuredContent?.error?.code, "missing-arg");
+  assert.match(bad.content[0]!.text, /^notes: post: .* Fix: \{"room":"abc123","text":"<text>"\}\.$/);
   const thrown = await call("note", { room: "zzz", text: "x" });
   assert.equal(thrown.structuredContent?.error?.fix, "call rooms with {}");
   // An argument under a name the tool does not have keeps its value in the fix, under the one required name left out.
@@ -240,6 +240,7 @@ test("odd messages and calls: no params, no version, a name that is not text, a 
   assert.match((await answer(thrown, { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: 3 } })).result?.content[0]!.text ?? "", /tools\/call: there is no tool ""\. Fix: rooms, read, note, post, watch, feedback\./);
   assert.deepEqual(await thrown(null), { jsonrpc: "2.0", id: null, error: { code: -32600, message: "Invalid Request: expected a JSON-RPC 2.0 message with a method." } });
   assert.equal(mcpTools({ cli: defineCli({ name: "p", about: ["p"], commands: [defineCommand({ name: "go", summary: "Go.", effect: "private" })] }) })[0]!.description, "Go. Only you see these.");
+  assert.equal(mcpTools({ cli: defineCli({ name: "p", about: ["p"], commands: [defineCommand({ name: "ring", summary: "Ring.", effect: "others", why: "none" })] }) })[0]!.description, "Ring. Other people see these.");
   let out = "";
   await serveMcp({ cli, input: ["\n", new TextEncoder().encode(`${JSON.stringify({ jsonrpc: "2.0", id: 9, method: "ping" })}\n`)], output: { write: (s) => (out += s) } });
   assert.deepEqual(JSON.parse(out.trim()), { jsonrpc: "2.0", id: 9, result: {} });
@@ -334,7 +335,7 @@ test("2026-07-28: server/discover names the versions, the capabilities and the s
   assert.deepEqual(listed.result?.["_meta"], { [SERVER_INFO]: { name: "notes", version: "1.2.3" } });
   const called = await ask(h, "tools/call", { name: "rooms", arguments: {}, _meta: MODERN });
   assert.deepEqual([called.result?.["resultType"], called.result?.["isError"], called.result?.["_meta"]], ["complete", false, { [SERVER_INFO]: { name: "notes", version: "1.2.3" } }]);
-  const refused = await ask(h, "tools/call", { name: "post", arguments: { room: "abc123", text: "hi" }, _meta: MODERN });
+  const refused = await ask(h, "tools/call", { name: "post", arguments: { room: "abc123" }, _meta: MODERN });
   assert.deepEqual([refused.result?.["resultType"], refused.result?.["isError"]], ["complete", true]);
   assert.equal((await ask(h, "server/discover", { _meta: { ...MODERN, "io.modelcontextprotocol/clientInfo": undefined } })).result?.["resultType"], "complete");
 });

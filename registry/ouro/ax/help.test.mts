@@ -55,11 +55,18 @@ test("an overview line too long for the width wraps its summary under itself", (
 test("a command's help is generated from its definition, and an others command says so first", () => {
   const text = renderCommand(cli, findCommand(cli, ["post"])!.command);
   assert.match(text, /^Other people see these: record the reason with --why\./);
-  assert.match(text, /\nDefinition\n {2}notes post <room> <text\.\.\.>\|- --why "<reason and requester, if any>" \[--dry-run\] \[--tone\n {4}plain\|markdown\]\n {2}<room> {26}The room's short id\. "notes rooms" lists them\.\n/);
+  assert.match(text, /\nDefinition\n {2}notes post <room> <text\.\.\.>\|- \[--why "<reason and requester, if any>"\]\s+\[--dry-run\]\s+\[--tone\s+plain\|markdown\]\n {2}<room> {26}The room's short id\. "notes rooms" lists them\.\n/);
   assert.match(text, /\n {2}--dry-run {23}Show what it would do and who would see it, and do nothing\.\n/);
   assert.match(text, /\n {2}--tone plain\|markdown {11}How the text is formatted\.\n/);
   assert.match(text, /\nExamples\n {2}notes post abc123/);
   assert.ok(text.split("\n").every((l) => l.length <= 100));
+});
+
+test("a command other people see that takes no --why is never told to record a reason", () => {
+  const quiet = defineCli({ name: "t", about: [], commands: [defineCommand({ name: "ring", summary: "Rings the bell.", effect: "others", why: "none" })] });
+  const text = renderCommand(quiet, quiet.commands[0]!);
+  assert.match(text, /^Other people see these\.\n/);
+  assert.ok(!text.includes("--why"));
 });
 
 test("help --json marks only a protocol command, with protocol: true", () => {
@@ -76,7 +83,7 @@ test("help --json is the manifest: effect, who sees it, whether it reads, why, s
   const j = helpJson(cli);
   const post = j.commands.find((c) => c.name === "post")!;
   assert.equal(post.whoSees, "Other people see these");
-  assert.equal(post.needsWhy, true);
+  assert.equal(post.needsWhy, false);
   assert.equal(j.commands.find((c) => c.name === "rooms")!.readOnly, true);
   assert.deepEqual(j.exitCodes.map((e) => e.code), [0, 1, 2, 3]);
   assert.deepEqual(Object.keys(j.errorShape.error), ["code", "exit", "thing", "problem", "fix", "message"]);
@@ -132,8 +139,8 @@ test("a one-command tool's overview and command help name the tool and its usage
   assert.match(renderCommand(images, images.commands[0]!), /^ouro-images: Write each picture at the sizes the site uses\.\n\nDefinition\n {2}ouro-images <folder> \[--out <out>\]\n/);
   assert.deepEqual(helpJson(images).commands[0], { ...helpJson(images).commands[0], usage: "ouro-images <folder> [--out <out>]", single: true });
   assert.equal("single" in helpJson(cli).commands[0]!, false);
-  const poster = defineCli({ name: "ouro-post", about: ["p"], command: defineCommand({ name: "post", summary: "Post.", effect: "others", why: "required", run: () => 1 }) });
-  assert.match(renderOverview(poster, { othersNote: " (asked only)", footer: ["Footer."] }), /^p\n\nOther people see these \(asked only\)\n {2}--why "<reason and requester, if any>" \[--dry-run\]\n {34}Post\.\n\nFooter\.\n$/);
+  const poster = defineCli({ name: "ouro-post", about: ["p"], command: defineCommand({ name: "post", summary: "Post.", effect: "others", run: () => 1 }) });
+  assert.match(renderOverview(poster, { othersNote: " (asked only)", footer: ["Footer."] }), /^p\n\nOther people see these \(asked only\)\n {2}\[--why "<reason and requester, if any>"\] \[--dry-run\]\n {34}Post\.\n\nFooter\.\n$/);
 });
 
 test("a default shows in usage as [<name>=<value>], on its flag's line as (default: 90), and in help JSON's input schema, typed", () => {
@@ -186,7 +193,7 @@ test("a default command is listed in the overview under its own heading, with it
     run: (input) => input,
   });
   const merge = defineCommand({ name: "merge", summary: "Joins the out folders of a sharded run.", effect: "private", args: [{ name: "dir", description: "An out folder.", rest: "list", required: true }], run: () => null });
-  const post = defineCommand({ name: "post", summary: "Posts it.", effect: "others", why: "required", run: () => null });
+  const post = defineCommand({ name: "post", summary: "Posts it.", effect: "others", run: () => null });
   const tool = defineCli({ name: "t", about: ["t: checks pages."], command: check, commands: [merge, post] });
   assert.equal(
     renderOverview(tool),
@@ -216,14 +223,14 @@ test("a default command is listed in the overview under its own heading, with it
     [
       ["check", "t <target...> [--pages <pages>] [--ready <ready>...]", true],
       ["merge", "t merge <dir...>", false],
-      ["post", 't post --why "<reason and requester, if any>" [--dry-run]', false],
+      ["post", 't post [--why "<reason and requester, if any>"] [--dry-run]', false],
     ],
   );
 });
 
 test("a default command that reaches other people is listed under their heading, and a hidden one only in help --json", () => {
   const merge = defineCommand({ name: "merge", summary: "Merges.", effect: "private", run: () => null });
-  const post = defineCommand({ name: "post", summary: "Posts it.", effect: "others", why: "required", run: () => null });
+  const post = defineCommand({ name: "post", summary: "Posts it.", effect: "others", run: () => null });
   const reaching = renderOverview(defineCli({ name: "t", about: [], command: post, commands: [merge] }));
   assert.ok(reaching.indexOf("Only you see these") < reaching.indexOf("  merge") && reaching.indexOf("  merge") < reaching.indexOf("Other people see these") && reaching.indexOf("Other people see these") < reaching.indexOf("Posts it."));
   const hidden = defineCli({ name: "t", about: [], command: defineCommand({ ...post, effect: "private", hidden: true, why: "none" }), commands: [merge] });

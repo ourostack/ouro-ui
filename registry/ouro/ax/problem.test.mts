@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { AxError, commandLine, didYouMean, errorJson, errorLine, errorMessage } from "#ouro-ax/problem.ts";
 
-const shape = { code: "needs-why", exit: 2, thing: "send", problem: "needs --why.", fix: 'tool send abc "hi" --why "<who asked>"' };
+const shape = { code: "missing-flag", exit: 2, thing: "send", problem: "needs --why.", fix: 'tool send abc "hi" --why "<who asked>"' };
 
 test("the line is <tool>: <thing>: <problem>. Fix: <exact code>.", () => {
   assert.equal(errorLine("tool", shape), 'tool: send: needs --why. Fix: tool send abc "hi" --why "<who asked>".');

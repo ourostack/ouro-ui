@@ -229,7 +229,7 @@ Checks an outcome's meaning, not only its shape:
 - `done` never rests on a postcondition that failed; one not checked is a warning.
 - `refused` and `failed` carry an error and never claim the effect holds.
 - `queued` and `uncertain` carry a receipt and a next step, and `uncertain` cannot claim to know.
-- an effect other people see carries a receipt with a why, unless nothing happened, and an audience that is not only you.
+- an effect other people see carries a receipt, unless nothing happened, and an audience that is not only you.
 - `needs-human` carries the reason and the step that resumes.
 - a next step is an exact command with its why.
 

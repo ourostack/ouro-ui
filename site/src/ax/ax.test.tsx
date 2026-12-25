@@ -145,11 +145,11 @@ describe("Ouro AX page", () => {
     expect(svg.innerHTML).toContain("var(--duo-eye, #2ec4b6)");
   });
 
-  it("lets the visitor be the agent: a post without --why is refused, and a wait ends when someone in the room replies", async () => {
+  it("lets the visitor be the agent: a post without --why goes through and says so, and a wait ends when someone in the room replies", async () => {
     await renderPage("/ax/");
     const log = page.getByRole("log", { name: "What you, the agent, see" });
     await page.getByRole("button", { name: "Post without a reason" }).click();
-    await expect.poll(() => log.element().textContent).toMatch(/so it needs --why/);
+    await expect.poll(() => log.element().textContent).toMatch(/no reason given/);
     await page.getByRole("button", { name: "Post it" }).click();
     await expect.poll(() => log.element().textContent).toMatch(/Checked: read the room's last message back\./);
     await expect.poll(() => page.getByTestId("ax-room").element().textContent).toMatch(new RegExp(`${CAST.person.full} Back soon`));

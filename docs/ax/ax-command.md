@@ -119,7 +119,7 @@ interface CommandDef<R = unknown, C extends RunContext = RunContext> {
   effect: Effect;
   needs?: string;
   readOnly?: boolean;
-  why?: "required" | "optional" | "none";
+  why?: "optional" | "none";
   args?: readonly ArgSpec[];
   flags?: Readonly<Record<string, FlagSpec>>;
   examples?: readonly string[];
@@ -177,7 +177,7 @@ function findCommand(cli: Pick<Cli<RunContext>, "defaultCommand" | "commands">, 
 
 ### `flagsOf`
 
-The flags a command takes: the built-ins, the tool's, --why where asked for, --dry-run on an "others" command, then its own; a command's own flag replaces a generated one of the same name, except a self-scoped command's `--agent`, which the owner check needs.
+The flags a command takes: the built-ins, the tool's, --why where it takes one, --dry-run on an "others" command, then its own; a command's own flag replaces a generated one of the same name, except a self-scoped command's `--agent`, which the owner check needs.
 
 ```ts
 function flagsOf(cli: Pick<Cli<RunContext>, "globalFlags">, cmd: CommandDef<unknown, RunContext>): Record<string, FlagSpec>
@@ -289,7 +289,7 @@ interface Meaning {
 
 ### `parse`
 
-Parses argv against the definitions. Throws an AxError (exit "usage") whose fix is the corrected command line: an unknown flag names the nearest one, a missing argument shows where it goes and where to get it, a missing --why is appended, an ambiguous word lists each meaning's command.
+Parses argv against the definitions. Throws an AxError (exit "usage") whose fix is the corrected command line: an unknown flag names the nearest one, a missing argument shows where it goes and where to get it, and an ambiguous word lists each meaning's command.
 
 ```ts
 function parse(cli: Cli<RunContext>, argv: readonly string[]): Parsed | HelpAsked

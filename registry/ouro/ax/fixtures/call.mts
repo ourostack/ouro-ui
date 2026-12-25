@@ -10,6 +10,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { quietPipes, runCli } from "#ouro-ax/cli.ts";
 import { defineCli, defineCommand, type CommandDef, type Input } from "#ouro-ax/ax-command.ts";
+import { whyIn } from "#ouro-ax/effects.ts";
 import { AxError } from "#ouro-ax/problem.ts";
 import { nextStep, outcome } from "#ouro-ax/outcome.ts";
 import { feedbackCommand } from "#ouro-ax/feedback-command.ts";
@@ -80,14 +81,14 @@ function others(name: string, summary: string, doing: string, done: string, chan
     name,
     summary,
     effect: faults.has("effect") && name === "mute" ? "private" : "others",
-    why: "required",
+    why: "optional",
     args: [meetingArg],
     examples: [`call ${name} m1 --why "Jo asked"`],
     plan: (i) => outcome({ action: name, effect: "others", audience: everyone, state: "planned", summary: `${doing} in "${meeting(i["meeting"]).title}"; everyone in "Design sync" will see it.` }),
     run: (i) => {
       const m = meeting(i["meeting"]);
       change();
-      return outcome({ action: name, effect: "others", audience: everyone, state: "done", summary: `${done} in "${m.title}".`, postcondition: { checked: true, holds: true, how: "read the call's state back" }, receipt: { id: `${name}-${m.ref}`, at: new Date().toISOString(), by: "agent", why: String(i["why"]) } });
+      return outcome({ action: name, effect: "others", audience: everyone, state: "done", summary: `${done} in "${m.title}".`, postcondition: { checked: true, holds: true, how: "read the call's state back" }, receipt: { id: `${name}-${m.ref}`, at: new Date().toISOString(), by: "agent", why: whyIn(i) } });
     },
   });
 }
@@ -125,7 +126,7 @@ const cli = defineCli({
       },
     }),
     defineCommand({
-      name: "follow", summary: "Follow a meeting the person asked you to sit in on, to read what people say.", effect: "private", why: "required", args: [meetingArg], examples: ['call follow m1 --why "Jo asked"'],
+      name: "follow", summary: "Follow a meeting the person asked you to sit in on, to read what people say.", effect: "private", why: "optional", args: [meetingArg], examples: ['call follow m1 --why "Jo asked"'],
       run: (i) => {
         const m = meeting(i["meeting"]);
         if (faults.has("follow")) throw new AxError({ code: "no-follow", exit: 1, thing: "follow", problem: "the call's capture is not running", fix: null });

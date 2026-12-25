@@ -193,12 +193,9 @@ export function OuroAx(): JSX.Element {
           <Transcript label={"What your agent sees"} steps={TRANSCRIPTS.late} />
         </div>
         <p className="mt-4 mb-0 text-sm text-muted-foreground">
-          {claim("The agent's first try is refused in one line that names the fix, and nothing reaches the room until it says who asked.", {
-            source: [{ test: "registry/ouro/ax/ax-command.test.mts::every refusal names the exact command to run instead" }, { test: "site/src/ax/ax.test.tsx::Ouro AX page > every transcript is what the kit's example tool prints, run through the kit" }],
-            verify: [
-              { testExists: "registry/ouro/ax/ax-command.test.mts::every refusal names the exact command to run instead" },
-              { testExists: "site/src/ax/ax.test.tsx::Ouro AX page > every transcript is what the kit's example tool prints, run through the kit" },
-            ],
+          {claim("The agent posts in one call, and the answer says who saw it and what was checked.", {
+            source: { test: "site/src/ax/ax.test.tsx::Ouro AX page > every transcript is what the kit's example tool prints, run through the kit" },
+            verify: { testExists: "site/src/ax/ax.test.tsx::Ouro AX page > every transcript is what the kit's example tool prints, run through the kit" },
           })}
         </p>
         <h3 className="site-h3 mt-14">Written from where agents went wrong</h3>

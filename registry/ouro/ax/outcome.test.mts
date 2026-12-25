@@ -70,7 +70,7 @@ test("the rules: done, queued, uncertain, refused, failed, needs-human, planned 
   assert.deepEqual(unchecked.warnings, ["done without an independent check: say what it rests on in postcondition.how"]);
   assert.ok(validateOutcome(sent({ error: { ...err, message: "m" } })).errors.includes("done carries an error"));
   for (const state of ["queued", "uncertain"] as const) {
-    assert.deepEqual(validateOutcome(sent({ state, postcondition: { checked: false, holds: null, how: "not yet" }, receipt: null, next: [] })).errors, [`${state} needs a receipt, so the request can be found again`, `${state} needs a next step`, "an effect other people see needs a receipt with a why"]);
+    assert.deepEqual(validateOutcome(sent({ state, postcondition: { checked: false, holds: null, how: "not yet" }, receipt: null, next: [] })).errors, [`${state} needs a receipt, so the request can be found again`, `${state} needs a next step`]);
   }
   assert.deepEqual(validateOutcome(sent({ state: "uncertain" })).errors, ["uncertain, but the postcondition claims to know"]);
   for (const state of ["refused", "failed"] as const) {
@@ -84,7 +84,8 @@ test("the rules: done, queued, uncertain, refused, failed, needs-human, planned 
   assert.ok(validateOutcome(sent({ state: "needs-human", human: { reason: "Only the person turns writes on.", resume: look } })).ok);
   assert.deepEqual(validateOutcome(sent({ state: "planned" })).errors, ["planned, but the postcondition says the effect holds"]);
   assert.ok(validateOutcome(sent({ state: "planned", receipt: null, postcondition: { checked: false, holds: null, how: "a plan" } })).ok);
-  assert.deepEqual(validateOutcome(sent({ receipt: { ...receipt, why: " " } })).errors, ["an effect other people see needs a receipt with a why"]);
+  assert.deepEqual(validateOutcome(sent({ receipt: null })).errors, ["an effect other people see needs a receipt"]);
+  assert.ok(validateOutcome(sent({ receipt: { ...receipt, why: null } })).ok);
 });
 
 test("outcomeExit: a refusal's own exit, else the state's name in the tool's table", () => {

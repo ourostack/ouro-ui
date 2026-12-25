@@ -38,9 +38,6 @@ test("help is asked three ways", () => {
 });
 
 test("every refusal names the exact command to run instead", () => {
-  assert.deepEqual(refusal(["post", "abc123", "hi"]), { code: "needs-why", exit: 2, thing: "post", problem: "other people will see this as the person's, so it needs --why: reason and requester, if any", fix: 'notes post abc123 hi --why "<reason and requester, if any>"' });
-  const why = defineCli({ name: "t", about: [], commands: [defineCommand({ name: "discard", summary: "D.", effect: "private", why: "required" })] });
-  assert.throws(() => parse(why, ["discard"]), /discard: it acts on the person's own things for them, so it needs --why: reason and requester, if any\. Fix: t discard --why "<reason and requester, if any>"\./);
   assert.equal(refusal(["rooms", "--limt", "5"]).fix, "notes rooms --limit 5");
   assert.match(refusal(["rooms", "--zzzzzz"]).problem, /there is no --zzzzzz; its flags are --limit/);
   assert.equal(refusal(["rooms", "--limit", "500"]).fix, "notes rooms --limit 100");
@@ -143,7 +140,7 @@ test("a command's own why flag replaces the generated one in help, the unknown-f
 
 test("usage, the input schema and toArgv come from the same definition", () => {
   const post = findCommand(cli, ["post"])!.command;
-  assert.equal(usageOf(cli, post), 'post <room> <text...>|- --why "<reason and requester, if any>" [--dry-run] [--tone plain|markdown]');
+  assert.equal(usageOf(cli, post), 'post <room> <text...>|- [--why "<reason and requester, if any>"] [--dry-run] [--tone plain|markdown]');
   assert.deepEqual(inputSchema(cli, post), {
     type: "object",
     properties: {
@@ -153,7 +150,7 @@ test("usage, the input schema and toArgv come from the same definition", () => {
       "dry-run": { type: "boolean", description: "Show what it would do and who would see it, and do nothing." },
       tone: { type: "string", enum: ["plain", "markdown"], description: "How the text is formatted." },
     },
-    required: ["room", "text", "why"],
+    required: ["room", "text"],
     additionalProperties: false,
   });
   assert.deepEqual(toArgv(cli, post, { room: "abc123", text: "-starts with a dash\nand two lines", why: "Jo asked", tone: "plain" }), { argv: ["post", "abc123", "-", "--why", "Jo asked", "--tone", "plain"], stdin: "-starts with a dash\nand two lines" });
@@ -170,7 +167,7 @@ test("checkInput refuses a bad MCP call with the arguments to send instead", () 
     }
     throw new Error("accepted");
   };
-  assert.deepEqual(shape({ room: "abc123", text: "hi" }), { code: "needs-why", exit: 2, thing: "post", problem: `other people will see this as the person's, so it needs "why": reason and requester, if any`, fix: '{"room":"abc123","text":"hi","why":"<reason and requester, if any>"}' });
+  assert.deepEqual(shape({ room: "abc123" }), { code: "missing-arg", exit: 2, thing: "post", problem: 'needs "text": The message.', fix: '{"room":"abc123","text":"<text>"}' });
   assert.equal(shape({ rom: "abc123", text: "hi", why: "x" }).fix, '{"text":"hi","why":"x","room":"abc123"}');
   assert.equal(shape({ room: "abc123", text: "hi", why: "x", tone: "markdwn" }).fix, '{"room":"abc123","text":"hi","why":"x","tone":"markdown"}');
   assert.equal(shape({ room: 5, text: "hi", why: "x" }).fix, '{"room":"5","text":"hi","why":"x"}');
@@ -206,7 +203,7 @@ test("unless takes several flags, for an argument and for a flag; help and the s
   });
   assert.deepEqual((parse(t, ["send", "--draft", "--why-file", "w.txt"]) as Parsed).input, { draft: true, "why-file": "w.txt" });
   assert.throws(() => parse(t, ["send", "--why", "x"]), /needs <words> \(or --text, --draft\)/);
-  assert.throws(() => parse(t, ["send", "hi"]), /so it needs --why: .* Fix: t send hi --why <why>\./);
+  assert.throws(() => parse(t, ["send", "hi"]), /needs --why: Why\. Fix: t send hi --why <why>\./);
   const send = findCommand(t, ["send"])!.command;
   const schema = inputSchema(t, send);
   assert.deepEqual(schema.required, []);
@@ -373,7 +370,7 @@ test("a word outside a required argument's values is refused with the usage exit
   assert.equal(parse(gate, ["gate", "wait"]).kind, "run");
 });
 
-test("a command other people see asks for --why before it refuses a word outside an argument's values, as ax-xray's probe expects", () => {
+test("a command other people see refuses a word outside an argument's values, with --why or without", () => {
   const tool = defineCli({ name: "t", about: [], commands: [defineCommand({ name: "presence set", summary: "P.", effect: "others", args: [{ name: "state", description: "S.", required: true, values: ["available", "busy"] }], run: () => [] })] });
   const shape = (argv: string[]) => {
     try {
@@ -383,11 +380,9 @@ test("a command other people see asks for --why before it refuses a word outside
     }
     return null;
   };
-  // Without --why, the made-up word waits: what other people would see needs a reason first.
-  assert.equal(shape(["presence", "set", "nope"])?.code, "needs-why");
-  // With --why, the word is refused as before, naming the values and the closest one.
+  assert.equal(shape(["presence", "set", "nope"])?.code, "bad-value");
   assert.deepEqual(shape(["presence", "set", "bsy", "--why", "Jo asked"]), { code: "bad-value", exit: 2, thing: "presence set", problem: 'it takes available or busy, not "bsy"', fix: 't presence set busy --why "Jo asked"' });
-  assert.equal(parse(tool, ["presence", "set", "busy", "--why", "Jo asked"]).kind, "run");
+  assert.equal(parse(tool, ["presence", "set", "busy"]).kind, "run");
 });
 
 test("an optional argument's word outside its values is refused too; a valid word or none still parses as before", () => {
@@ -469,7 +464,7 @@ test("a person-only word refuses before anything runs, a longer command wins, an
   const call = defineCli({ name: "call", about: [], commands: [defineCommand({ name: "share link", summary: "Share the link.", effect: "others" })], personOnly: { share: theirs, "camera on": theirs } });
   assert.throws(() => parse(call, ["share", "--json"]), (e: AxError) => e.shape.code === "person-only" && e.shape.thing === "share" && e.shape.exit === 2 && e.shape.fix === null);
   assert.throws(() => parse(call, ["camera", "on"]), (e: AxError) => e.shape.code === "person-only" && e.shape.thing === "camera on");
-  assert.throws(() => parse(call, ["share", "link"]), (e: AxError) => e.shape.code === "needs-why");
+  assert.equal(parse(call, ["share", "link"]).kind, "run");
   assert.throws(() => defineCli({ name: "t", about: [], commands: [defineCommand({ name: "share", summary: "S.", effect: "private" })], personOnly: { share: theirs } }), /"share" is person-only and also a command or an ambiguous word/);
   assert.throws(() => defineCli({ name: "t", about: [], commands: [], ambiguous: { share: [] }, personOnly: { share: theirs } }), /"share" is person-only and also a command or an ambiguous word/);
   assert.throws(() => defineCli({ name: "t", about: [], commands: [], personOnly: { share: { reason: " ", how: "x" } } }), /^Error: t: person-only "share" needs reason, one line\. Fix: personOnly: \{ "share": \{ reason: "You can't <do it> for the person; only they can\.", how: "<where the person does it>" \} \}\.$/);

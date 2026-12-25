@@ -2,7 +2,7 @@
 
 # ax-effects
 
-Effect classes: a command either touches only the person's own space ("private") or reaches other people ("others"). Help groups commands under those headings, an "others" command needs `--why` and previews its audience before it acts, and its result says who can see it. `readOnly` marks reads, which change nothing.
+Effect classes: a command either touches only the person's own space ("private") or reaches other people ("others"). Help groups commands under those headings, an "others" command takes `--why`, a reason its receipt keeps, and previews its audience, and its result says who can see it. `readOnly` marks reads, which change nothing.
 
 ```sh
 npx shadcn@latest add ourostack/ouro-ui/ax-effects#v1.3.1374
@@ -75,7 +75,7 @@ const DRY_RUN_FLAG: "dry-run"
 
 ### `Effect`
 
-Effect classes: a command either touches only the person's own space ("private") or reaches other people ("others"). Help groups commands under those headings, an "others" command needs `--why` and previews its audience before it acts, and its result says who can see it. `readOnly` marks reads, which change nothing.
+Effect classes: a command either touches only the person's own space ("private") or reaches other people ("others"). Help groups commands under those headings, an "others" command takes `--why`, a reason its receipt keeps, and previews its audience, and its result says who can see it. `readOnly` marks reads, which change nothing.
 
 ```ts
 type Effect = "private" | "others";
@@ -146,4 +146,12 @@ const WHY_FLAG: "why"
 
 ```ts
 const WHY_PLACEHOLDER: "<reason and requester, if any>"
+```
+
+### `whyIn`
+
+The reason a call gave, for its receipt, or null when it is blank or left out.
+
+```ts
+const whyIn: (input: Readonly<Record<string, unknown>>) => string | null
 ```

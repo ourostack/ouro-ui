@@ -6,7 +6,7 @@ import { doctorReport } from "#ouro-ax/doctor.ts";
 import { dispatch, isEmptyResult, printResult, quietPipes, runCli } from "#ouro-ax/cli.ts";
 import { checkOwner, defineCli, defineCommand, parse, switchStatus, type Cli, type Input, type Parsed, type RunContext } from "#ouro-ax/ax-command.ts";
 import { commandManifest, helpJson } from "#ouro-ax/help.ts";
-import { isGateSource } from "#ouro-ax/effects.ts";
+import { isGateSource, whyIn } from "#ouro-ax/effects.ts";
 import { feedbackCommand } from "#ouro-ax/feedback-command.ts";
 import { exampleCli as cli, exits, postMessage, resetRooms, rooms, setClock } from "#ouro-ax/example-cli.ts";
 import { nextStep, outcome } from "#ouro-ax/outcome.ts";
@@ -49,10 +49,10 @@ test("messages and receipts carry the clock's time: a fixed one in tests, the re
 });
 
 test("an error is one stderr line with the fix and its exit code; --json also prints the error shape", async () => {
-  const r = await run(["post", "abc123", "hi"]);
+  const r = await run(["rooms", "--limt", "5"]);
   assert.equal(r.code, 2);
   assert.equal(r.out, "");
-  assert.equal(r.err, `notes: post: other people will see this as the person's, so it needs --why: reason and requester, if any. Fix: notes post abc123 hi --why "<reason and requester, if any>".\n`);
+  assert.match(r.err, /^notes: rooms.*Fix: notes rooms --limit 5\.\n$/);
   const j = await run(["note", "zzz", "x", "--json"]);
   assert.equal(j.code, 1);
   assert.equal(JSON.parse(j.out).error.fix, "notes rooms");
@@ -659,7 +659,7 @@ test("help answers for a one-command tool as for any tool: the overview, and hel
   assert.deepEqual(await runTool(tool, ["help", "images"]), { code: 2, out: "", err: 'ouro-images: help: there is no help for "images". Fix: ouro-images --help.\n' });
 });
 
-test("a tool with one command that other people see asks for --why with no command word in the fix", async () => {
+test("a tool with one command that other people see runs without --why, and its receipt says no reason was given", async () => {
   const tool = defineCli({
     name: "ouro-post",
     about: ["Posts a line for the team."],
@@ -669,14 +669,15 @@ test("a tool with one command that other people see asks for --why with no comma
       effect: "others",
       examples: ['ouro-post "Running late" --why "Jo asked"'],
       args: [{ name: "text", description: "The line.", required: true }],
-      run: (i) => i,
+      run: (i) =>
+        outcome({ action: "post", state: "done", summary: "Posted.", effect: "others", audience: { only: false, who: "the team" }, postcondition: { checked: true, holds: true, how: "read it back" }, receipt: { id: "p1", at: "2026-12-25T00:00:00.000Z", by: "agent", why: whyIn(i) } }),
     }),
   });
-  const refused = await runTool(tool, ["Running late"]);
-  assert.equal(refused.code, 2);
-  assert.equal(refused.err, 'ouro-post: post: other people will see this as the person\'s, so it needs --why: reason and requester, if any. Fix: ouro-post "Running late" --why "<reason and requester, if any>".\n');
-  const ran = await runTool(tool, ["Running late", "--why", "Jo asked", "--json"]);
+  const ran = await runTool(tool, ["Running late"]);
   assert.equal(ran.code, 0);
+  assert.match(ran.out, /^Posted\.\n[^]*Receipt: p1 \(seen by the team; no reason given\)/);
+  const reasoned = await runTool(tool, ["Running late", "--why", "Jo asked", "--json"]);
+  assert.equal(JSON.parse(reasoned.out).receipt.why, "Jo asked");
 });
 
 test("a tool with a default command runs it for a bare target, and a command word runs that command", async () => {
