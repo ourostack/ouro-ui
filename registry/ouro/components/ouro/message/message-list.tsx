@@ -684,6 +684,12 @@ function averageOf(heights: ReadonlyMap<string, number>): number {
   return sum / heights.size;
 }
 
+// A spring can round the transformed box's height as well as its position. Keep both on the layout grid
+// so remeasuring a row cannot pull another one across the overscan edge (#7074, #7150).
+function layoutPixels(value: number): number {
+  return Math.round(value * 64) / 64;
+}
+
 /**
  * Where a slot's child sits, from the top of its first box's margin to the bottom of its last one's, in viewport pixels
  * (less the springs): a slot draws no box of its own (`display: contents`). One with nothing drawn has no size.
@@ -696,7 +702,8 @@ function extentOf(slot: Element): { top: number; size: number } {
   const first = parts[0]!;
   const last = parts.at(-1)!;
   const top = boxOf(first).top - parseFloat(getComputedStyle(first).marginTop);
-  return { top, size: boxOf(last).bottom + parseFloat(getComputedStyle(last).marginBottom) - top };
+  const bottom = boxOf(last).bottom + parseFloat(getComputedStyle(last).marginBottom);
+  return { top, size: layoutPixels(bottom - top) };
 }
 
 /**
@@ -3366,7 +3373,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       const prevMargin = prev?.parentElement === content ? parseFloat(prev.style.marginTop) : 0;
       const prevPad = paddedRef.current;
       const height = parseFloat(getComputedStyle(content).height) - prevPad - prevMargin;
-      const short = Math.round((Math.ceil(height) - height) * 64) / 64;
+      const short = layoutPixels(Math.ceil(height) - height);
       // Stryker disable next-line ConditionalExpression,EqualityOperator: layout heights are whole 1/64ths, so the gap to the next pixel is at most 63/64 and never reaches 1.
       const next = first && scroller.scrollHeight > scroller.clientHeight && short < 1 ? short : 0;
       const usePad = next > 0 && first!.hasAttribute(SLOT);
@@ -3617,9 +3624,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
           sum += each;
           return at;
         });
-        // Removing a spring from a transformed box can leave a rounding error. Keep the band's origin on the layout
-        // grid so remeasuring it after a slice cannot pull another row across the overscan edge (#7074).
-        const placedTop = Math.round(placed[1].top * 64) / 64;
+        const placedTop = layoutPixels(placed[1].top);
         // Stryker disable next-line ConditionalExpression,EqualityOperator: a gap more or less moves the band's edges by the gap, against an overscan fifty times it.
         const shift = placedTop - (near > 0 ? measured.gap : 0) - sums[near]!;
         // Stryker disable next-line ArithmeticOperator: the shift is the content's 16px padding, which moves the band's edges by twice that against an 800px overscan.
