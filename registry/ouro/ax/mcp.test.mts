@@ -335,7 +335,7 @@ test("2026-07-28: server/discover names the versions, the capabilities and the s
   assert.deepEqual(listed.result?.["_meta"], { [SERVER_INFO]: { name: "notes", version: "1.2.3" } });
   const called = await ask(h, "tools/call", { name: "rooms", arguments: {}, _meta: MODERN });
   assert.deepEqual([called.result?.["resultType"], called.result?.["isError"], called.result?.["_meta"]], ["complete", false, { [SERVER_INFO]: { name: "notes", version: "1.2.3" } }]);
-  const refused = await ask(h, "tools/call", { name: "post", arguments: { room: "abc123", text: "hi" }, _meta: MODERN });
+  const refused = await ask(h, "tools/call", { name: "post", arguments: { room: "abc123" }, _meta: MODERN });
   assert.deepEqual([refused.result?.["resultType"], refused.result?.["isError"]], ["complete", true]);
   assert.equal((await ask(h, "server/discover", { _meta: { ...MODERN, "io.modelcontextprotocol/clientInfo": undefined } })).result?.["resultType"], "complete");
 });
