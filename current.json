@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-25T20:35:50.769Z",
+  "generatedAt": "2026-12-25T20:55:42.474Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -33,20 +33,17 @@
   "repos": [
     {
       "repo": "arimendelow/drift-remote-privacy",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.1378",
+          "current": "v1.3.1379",
           "latest": "v1.3.1379",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 42,
-        "url": "https://github.com/arimendelow/drift-remote-privacy/pull/42"
-      }
+      "pr": null
     },
     {
       "repo": "arimendelow/mendelow.me",
@@ -64,14 +61,14 @@
     },
     {
       "repo": "ourostack/anyhoo",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.1378",
+          "current": "v1.3.1379",
           "latest": "v1.3.1379",
-          "behind": true
+          "behind": false
         },
         {
           "file": "project.yml",
@@ -88,10 +85,7 @@
           "behind": false
         }
       ],
-      "pr": {
-        "number": 1392,
-        "url": "https://github.com/ourostack/anyhoo/pull/1392"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/apple-distribution-kit",
@@ -117,14 +111,14 @@
     },
     {
       "repo": "ourostack/desk",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.1378",
+          "current": "v1.3.1379",
           "latest": "v1.3.1379",
-          "behind": true
+          "behind": false
         },
         {
           "file": "plugins/desk/mcp/src/lib/ouro-actions/dist-manifest.json",
@@ -136,24 +130,21 @@
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit ebfbddd",
+          "current": "commit dcd3cef",
           "label": "the 25 Dec build",
           "latest": "v1.3.1379",
-          "behind": true
+          "behind": false
         },
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit ebfbddd",
+          "current": "commit dcd3cef",
           "label": "the 25 Dec build",
           "latest": "v1.3.1379",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 3478,
-        "url": "https://github.com/ourostack/desk/pull/3478"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/drift",
@@ -384,7 +375,7 @@
     },
     {
       "repo": "ourostack/ouroboros",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "engine/apps/windows/OuroCompanion.WinUI/OuroCompanion.WinUI.csproj",
@@ -410,16 +401,13 @@
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit 1099650",
+          "current": "commit dcd3cef",
           "label": "the 25 Dec build",
           "latest": "v1.3.1379",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 3755,
-        "url": "https://github.com/ourostack/ouroboros/pull/3755"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/ouroboros-website",
@@ -456,7 +444,7 @@
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.1375",
+          "current": "v1.3.1378",
           "latest": "v1.3.1379",
           "behind": true
         },
@@ -469,8 +457,8 @@
         }
       ],
       "pr": {
-        "number": 222,
-        "url": "https://github.com/ourostack/poopalz/pull/222"
+        "number": 223,
+        "url": "https://github.com/ourostack/poopalz/pull/223"
       }
     },
     {
