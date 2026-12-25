@@ -595,7 +595,7 @@ function nextWordAfter(age: number): number {
 /**
  * The agent read of a view: the stable, versioned JSON an agent reads through the status spot's `status` read and a
  * CLI status command prints, so a person, the window and an agent see one truth. It carries no callbacks, and the
- * item's action only by id, which only the person presses.
+ * item's action only by id: the app declares who may take it.
  *
  * Use `portholeView` instead for everything the window shows, such as the open spot's lines.
  *

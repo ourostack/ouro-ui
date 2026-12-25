@@ -204,8 +204,8 @@ const arrows: readonly string[] = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowD
  * With reduced motion it jumps straight to its corner: no spring, no lift and no rubberband.
  *
  * Its agent side, `snapPipAx` in `snap-pip-styles.ts`, declares no reads and one action, `move`,
- * which an agent may take too. Whether to offer hiding it
- * to an agent is the app's, so the app declares a `hide` action, not SnapPiP.
+ * which the person or an agent may take. Whether to offer hiding it to an agent is the app's, so the
+ * app declares a `hide` action, not SnapPiP.
  *
  * Use `Popover` or `HoverCard` instead for an overlay anchored to a control, `Resizable` for a
  * split layout the person sizes, and `Sheet` for a side panel.

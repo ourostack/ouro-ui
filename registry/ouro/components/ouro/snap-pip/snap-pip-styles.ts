@@ -192,7 +192,7 @@ export const HINT_DELAY = 600;
 
 /**
  * SnapPiP's agent side, declared with Ouro AX's `defineComponentAx`. It declares no reads, and one
- * action, `move`, which an agent may take too, as when the picture covers what they are working on. The
+ * action, `move`, which the person or an agent may take, as when it covers something. The
  * picture carries `data-ax-action="move"`.
  *
  * @example
