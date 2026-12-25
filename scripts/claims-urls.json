@@ -515,6 +515,10 @@
     "status": 200,
     "checked": "2026-12-14"
   },
+  "https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.19.0": {
+    "status": 200,
+    "checked": "2026-12-25"
+  },
   "https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.5.0": {
     "status": 200,
     "checked": "2026-12-14"
@@ -886,6 +890,10 @@
   "https://github.com/ourostack/ouro-ui/actions/runs/49082750647/job/150981399666": {
     "status": 200,
     "checked": "2026-12-14"
+  },
+  "https://github.com/ourostack/ouro-ui-apple/blob/304917a78512d76ba712a6397b6b7a2739c265ad/core-provenance.json": {
+    "status": 200,
+    "checked": "2026-12-25"
   },
   "https://github.com/ourostack/ouro-ui/actions/runs/49089516094/job/151005519016": {
     "status": 200,
@@ -1267,10 +1275,6 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.18.0": {
-    "status": 200,
-    "checked": "2026-12-24"
-  },
   "https://tailwindcss.com/docs/margin#adding-space-between-children": {
     "status": 200,
     "checked": "2026-12-14"
@@ -1414,10 +1418,6 @@
   "https://www.w3.org/TR/html-aria/#el-input-password": {
     "status": 200,
     "checked": "2026-12-14"
-  },
-  "https://github.com/ourostack/ouro-ui-apple/blob/954f490b64cab6b40cb11a4d76bd4ce3151dea95/core-provenance.json": {
-    "status": 200,
-    "checked": "2026-12-24"
   },
   "https://www.w3.org/WAI/WCAG22/Understanding/animation-from-interactions.html": {
     "status": 200,
