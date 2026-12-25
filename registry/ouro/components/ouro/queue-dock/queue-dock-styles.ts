@@ -57,7 +57,7 @@ function shortText(text: string): string {
  */
 const dockClass =
   "box-border grid min-w-0 gap-1 rounded-ouro-xl border border-solid border-border bg-background px-3 py-2 text-base sm:pointer-fine:text-sm " +
-  "forced-colors:border-[CanvasText] ouro-arrive ouro-arrive-rise";
+  "forced-colors:border-[CanvasText] ouro-arrive ouro-fade motion-safe:ouro-rise";
 
 /** @internal */
 const listClass = "@container -m-1 grid max-h-60 min-w-0 list-none gap-1 overflow-y-auto p-1";
@@ -70,7 +70,7 @@ const listClass = "@container -m-1 grid max-h-60 min-w-0 list-none gap-1 overflo
  */
 const itemClass =
   "grid min-w-0 grid-cols-1 items-center gap-x-2 @sm:grid-cols-[minmax(0,1fr)_auto] " +
-  "ouro-arrive ouro-queue-fade";
+  "ouro-arrive ouro-fade";
 
 /**
  * A message's buttons. Under the message, in a narrow dock, they shift back by a button's padding, so the first label
