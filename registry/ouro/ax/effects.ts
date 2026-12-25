@@ -30,7 +30,7 @@ const ONLY_YOU: Audience = Object.freeze({ only: true, who: "only you" });
 const WHY_FLAG = "why";
 const WHY_PLACEHOLDER = "<reason and requester, if any>";
 
-/** The reason a call gave, for its receipt, or null when it gave none. */
+/** The reason a call gave, for its receipt, or null when it is blank or left out. */
 const whyIn = (input: Readonly<Record<string, unknown>>): string | null => {
   const why = input[WHY_FLAG];
   return typeof why === "string" && why.trim() ? why : null;
