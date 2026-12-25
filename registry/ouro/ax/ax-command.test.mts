@@ -203,7 +203,7 @@ test("unless takes several flags, for an argument and for a flag; help and the s
   });
   assert.deepEqual((parse(t, ["send", "--draft", "--why-file", "w.txt"]) as Parsed).input, { draft: true, "why-file": "w.txt" });
   assert.throws(() => parse(t, ["send", "--why", "x"]), /needs <words> \(or --text, --draft\)/);
-  assert.throws(() => parse(t, ["send", "hi"]), /so it needs --why: .* Fix: t send hi --why <why>\./);
+  assert.throws(() => parse(t, ["send", "hi"]), /needs --why: Why\. Fix: t send hi --why <why>\./);
   const send = findCommand(t, ["send"])!.command;
   const schema = inputSchema(t, send);
   assert.deepEqual(schema.required, []);
