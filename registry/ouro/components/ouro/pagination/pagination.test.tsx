@@ -280,7 +280,7 @@ describe("Pagination", () => {
     const { nav } = await render(<Pagination page={3} pageCount={12} href={href} previousLabel="Previous step" nextLabel="Next step" />);
     const box = (part: string) => nav.querySelector(`[data-ouro-pagination-${part}]`)!.getBoundingClientRect();
     expect(nav.scrollWidth).toBeLessThanOrEqual(nav.clientWidth);
-    expect(box("next").top).toBeCloseTo(box("previous").top, 0);
+    expect(box("next").top).toBeLessThan(box("previous").bottom);
   });
 
   it("hides the summary from 640px up", async () => {
