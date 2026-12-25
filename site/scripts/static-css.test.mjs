@@ -48,9 +48,9 @@ test("ouro-base keeps every value of ouro-base.css, turns @theme inline into :ro
   assert.deepEqual(split.utilities, utilities);
   assert.deepEqual(
     split.keyframes.map((text) => /@keyframes\s+([\w-]+)/.exec(text)[1]),
-    ["ouro-fade-s", "ouro-fade-e", "ouro-spin", "ouro-composer-reveal", "ouro-composer-conceal", "ouro-composer-toolbar-in", "ouro-composer-fade-in", "ouro-pulse", "ouro-progress", "ouro-skeleton-breathe", "ouro-hero-rise", "ouro-hero-fade", "ouro-queue-rise", "ouro-moment-arrive"],
+    ["ouro-fade-s", "ouro-fade-e", "ouro-spin", "ouro-composer-reveal", "ouro-composer-conceal", "ouro-composer-toolbar-in", "ouro-composer-fade-in", "ouro-pulse", "ouro-progress", "ouro-skeleton-breathe", "ouro-hero-rise", "ouro-hero-fade", "ouro-queue-fade", "ouro-queue-rise", "ouro-moment-arrive"],
   );
-  assert.deepEqual(split.properties, ['@property --ouro-fade-s {\n  syntax: "<length>";\n  inherits: false;\n  initial-value: 0px;\n}', '@property --ouro-fade-e {\n  syntax: "<length>";\n  inherits: false;\n  initial-value: 0px;\n}', '@property --ouro-state {\n  syntax: "<percentage>";\n  inherits: false;\n  initial-value: 0%;\n}', '@property --ouro-composer-inset {\n  syntax: "<length>";\n  inherits: false;\n  initial-value: 0;\n}']);
+  assert.deepEqual(split.properties, ['@property --ouro-fade-s {\n  syntax: "<length>";\n  inherits: false;\n  initial-value: 0px;\n}', '@property --ouro-fade-e {\n  syntax: "<length>";\n  inherits: false;\n  initial-value: 0px;\n}', '@property --ouro-state {\n  syntax: "<percentage>";\n  inherits: false;\n  initial-value: 0%;\n}', '@property --ouro-composer-inset {\n  syntax: "<length>";\n  inherits: false;\n  initial-value: 0;\n}', '@property --ouro-queue-opacity {\n  syntax: "<number>";\n  inherits: false;\n  initial-value: 1;\n}']);
   for (const property of split.properties) assert.ok(outputs["ouro-base.css"].includes(property), "ouro-base.css carries the registered properties");
   const css = outputs["ouro-base.css"];
   const root = parseBlocks(css.replace(/@media[^{]*\{[\s\S]*?\n\}/g, "").replace(/@(?:supports|container)[^{]*\{[\s\S]*?\n\}/g, "").replace(/@keyframes[\s\S]*$/, "")).find((block) => block.selector === ":root");

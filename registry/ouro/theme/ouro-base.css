@@ -805,15 +805,19 @@
   .ouro-arrive {
     animation: ouro-composer-fade-in var(--ouro-duration-base) var(--ouro-ease-out) backwards;
   }
+  .ouro-queue-fade,
   .ouro-arrive-rise {
-    animation-name: ouro-queue-rise;
+    opacity: var(--ouro-queue-opacity);
+    animation-name: ouro-queue-fade;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .ouro-arrive-rise {
+      animation-name: ouro-queue-rise;
+    }
   }
   @media (prefers-reduced-motion: reduce) {
     .ouro-arrive {
       animation-duration: var(--ouro-duration-fast);
-    }
-    .ouro-arrive-rise {
-      animation-name: ouro-composer-fade-in;
     }
   }
 }
@@ -870,10 +874,21 @@
   }
 }
 
-/* A queued message's dock and rows arrive: the dock rises 8px while it fades in, a row only fades; reduced motion only fades. */
+/* When a busy frame straddles the end of a composited fade, WebKit can show the first sample again.
+   A registered opacity keeps the dock's rise and each row's fade sampled through the last frame. */
+@property --ouro-queue-opacity {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 1;
+}
+@keyframes ouro-queue-fade {
+  from {
+    --ouro-queue-opacity: 0;
+  }
+}
 @keyframes ouro-queue-rise {
   from {
-    opacity: 0;
+    --ouro-queue-opacity: 0;
     transform: translateY(0.5rem);
   }
 }

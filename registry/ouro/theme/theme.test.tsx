@@ -909,7 +909,7 @@ describe("arrival classes", () => {
     try {
       const fast = parseDuration(root.getPropertyValue("--ouro-duration-fast"));
       expect(read("ouro-arrive")).toEqual({ name: "ouro-composer-fade-in", duration: fast, easing: easeOut });
-      expect(read("ouro-arrive ouro-arrive-rise")).toEqual({ name: "ouro-composer-fade-in", duration: fast, easing: easeOut });
+      expect(read("ouro-arrive ouro-arrive-rise")).toEqual({ name: "ouro-queue-fade", duration: fast, easing: easeOut });
     } finally {
       await commands.emulateMedia({ reducedMotion: "no-preference" });
     }

@@ -70,7 +70,7 @@ const listClass = "@container -m-1 grid max-h-60 min-w-0 list-none gap-1 overflo
  */
 const itemClass =
   "grid min-w-0 grid-cols-1 items-center gap-x-2 @sm:grid-cols-[minmax(0,1fr)_auto] " +
-  "ouro-arrive";
+  "ouro-arrive ouro-queue-fade";
 
 /**
  * A message's buttons. Under the message, in a narrow dock, they shift back by a button's padding, so the first label
