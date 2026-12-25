@@ -1,22 +1,21 @@
 import { defineComponentAx } from "@/registry/ouro/ax/component";
 import type { PortholeState } from "@/registry/ouro/lib/ouro/porthole-view";
 
-const PERSON_ONLY = "You can't change what the status spot shows; only the person opens or dismisses it.";
-
 /**
- * Porthole's agent side: one read, `status`, the JSON `portholeStatus` gives, and Porthole's own actions (expand,
- * collapse and dismiss), each person-only. An agent reads the status spot; it never adds, removes or changes what it
- * shows. The shown item's action belongs to the service, not to Porthole: its button carries the item action's id
- * (`data-ax-action="restart"`), so the app declares that action, person-only, in its own agent side. Bind the read to
- * the app's status command with `bindAx`, and name in `refuseAs` the words an agent might try for the actions.
+ * Porthole's agent side: one read, `status`, the JSON `portholeStatus` gives, and Porthole's own actions. An
+ * agent may expand and collapse the spot, by a command that presses the control marked with the action's id. Dismiss
+ * is the person's: it says they have seen the news. The shown item's action belongs to the service, not to Porthole: its button carries the item action's id
+ * (`data-ax-action="restart"`), so the app declares that action in its own agent side. Bind the read and the agent's
+ * actions to the app's commands with `bindAx`, and name in `refuseAs` the words an agent might try for dismiss.
  *
  * @example
  * const ui = bindAx(portholeAx, {
  *   reads: { status: "app status --json" },
- *   refuseAs: { expand: "app status open", collapse: "app status close", dismiss: "app status dismiss" },
+ *   actions: { expand: "app status open", collapse: "app status close" },
+ *   refuseAs: { dismiss: "app status dismiss" },
  * });
- * @claim "collapse and dismiss), each person-only" registry/ouro/components/ouro/porthole/porthole.test.tsx verify:testExists(registry/ouro/components/ouro/porthole/porthole.test.tsx::Porthole agent side > declares one status read and only person-only actions, each rendered on its control)
- * @claim "it never adds, removes or" registry/ouro/components/ouro/porthole/porthole.test.tsx verify:testExists(registry/ouro/components/ouro/porthole/porthole.test.tsx::Porthole agent side > declares one status read and only person-only actions, each rendered on its control)
+ * @claim "agent may expand and collapse the spot" registry/ouro/components/ouro/porthole/porthole.test.tsx verify:testExists(registry/ouro/components/ouro/porthole/porthole.test.tsx::Porthole agent side > declares one status read, opening and closing for an agent and dismissing as the person's, each on its control)
+ * @claim "Dismiss is the person's" registry/ouro/components/ouro/porthole/porthole.test.tsx verify:testExists(registry/ouro/components/ouro/porthole/porthole.test.tsx::Porthole agent side > declares one status read, opening and closing for an agent and dismissing as the person's, each on its control)
  */
 export const portholeAx = defineComponentAx({
   component: "Porthole",
@@ -29,9 +28,9 @@ export const portholeAx = defineComponentAx({
     },
   ],
   actions: [
-    { id: "expand", summary: "Open the status spot's detail lines.", effect: "private", personOnly: PERSON_ONLY },
-    { id: "collapse", summary: "Close the status spot's detail lines.", effect: "private", personOnly: PERSON_ONLY },
-    { id: "dismiss", summary: "Dismiss news the person has seen, such as Updated to version 2.4.", effect: "private", personOnly: PERSON_ONLY },
+    { id: "expand", summary: "Open the status spot's detail lines.", effect: "private", agent: true },
+    { id: "collapse", summary: "Close the status spot's detail lines.", effect: "private", agent: true },
+    { id: "dismiss", summary: "Dismiss news the person has seen, such as Updated to version 2.4.", effect: "private", personOnly: "You can't dismiss news for the person; only they can say they have seen it." },
   ],
 });
 

@@ -1620,11 +1620,11 @@ describe("SnapPiP", () => {
     frames!.step(16);
   });
 
-  it("declares no agent reads and one move only the person makes, on the picture", async () => {
+  it("declares no agent reads and one move an agent may make too, on the picture", async () => {
     expect(snapPipAx).toEqual({
       component: "SnapPiP",
       reads: [],
-      actions: [{ id: "move", summary: "Move the person's own picture to another corner.", effect: "private", personOnly: "You can't move the person's own picture; only they can." }],
+      actions: [{ id: "move", summary: "Move the person's own picture to another corner.", effect: "private", agent: true }],
     });
     const element = await render(self());
     expectAxRendered(snapPipAx, element.parentElement!);
