@@ -180,16 +180,18 @@ A fresh agent asked "what's new for me?" by a consuming app often reaches for se
 
 A surface that drives a browser for an agent meets pages that try to open a desktop app. Zoom, Teams, Slack, Figma and Spotify point the page at an app address such as `zoomus:` and offer a web option for when that fails. The page asked for the app, not the agent, so hold the launch, say what the page wants, and let the agent choose:
 
-- Name the app and the site that asked for it.
-- Give the page's own web option, found by its role and name ("Join from browser", "Continue in browser"), with the command that presses it.
-- Give the command that opens the app. When the agent runs it, open the app and say so. If your surface can't open apps, say that, and give the app address so the agent can open it another way.
-- Let the held launch look to the page like an app that is not installed. Pages with a timer fallback then take their web path on their own; say so in the reply when one does.
+- Until the agent chooses, open nothing and press nothing, and hold each new launch the same way. A read, such as a snapshot, reports a held launch too.
+- Name the app and the site that asked for it, and give the app address. For an address you don't know, give its scheme as the name.
+- Give the page's own web option, found by its role and name ("Join from browser", "Continue in browser"), with the command that presses it. A download, a desktop-app or a "switch browsers" control is not the web option. If the page has none, say so.
+- Give the command that opens this address in the app. When the agent runs it, open the app and say so. If your surface can't open apps, say that, so the agent can open the address another way.
+- Say in the reply's `summary` that a launch is held, and put the commands in its own `next`, where the text reply shows them too.
+- Let the held launch look to the page like an app that is not installed. Pages with a timer fallback then take their web path on their own; say so in the reply when one does, and leave out the web step.
 
 ```json
-{ "appLaunch": { "app": "zoomus", "by": "zoom.us", "state": "held", "address": "zoomus://zoom.us/join?confno=123",
-  "note": "zoom.us wants to open Zoom. Nothing has opened yet.",
+{ "summary": "Opened the meeting page. zoom.us wants to open Zoom; nothing has opened yet.",
+  "appLaunch": { "app": "Zoom", "by": "zoom.us", "address": "zoomus://zoom.us/join?confno=123" },
   "next": [{ "command": "browser click e14", "why": "stay in the browser with the page's \"Join from browser\"" },
-           { "command": "browser open-app zoomus", "why": "open the meeting in the Zoom app" }] } }
+           { "command": "browser open-app 'zoomus://zoom.us/join?confno=123'", "why": "open the meeting in the Zoom app" }] }
 ```
 
 ## Check the words of a tool without the kit
