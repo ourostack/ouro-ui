@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-25T18:29:16.520Z",
+  "generatedAt": "2026-12-25T18:57:56.823Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -179,15 +179,15 @@
     },
     {
       "repo": "ourostack/flow-review",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit 1377ff2",
+          "current": "commit ce09536",
           "label": "the 25 Dec build",
           "latest": "v1.3.1375",
-          "behind": true
+          "behind": false
         },
         {
           "file": "upstream-sources.lock.json",
@@ -198,10 +198,7 @@
           "behind": false
         }
       ],
-      "pr": {
-        "number": 1072,
-        "url": "https://github.com/ourostack/flow-review/pull/1072"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/friends",
@@ -453,7 +450,7 @@
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.1372",
+          "current": "v1.3.1373",
           "latest": "v1.3.1375",
           "behind": true
         },
@@ -466,8 +463,8 @@
         }
       ],
       "pr": {
-        "number": 216,
-        "url": "https://github.com/ourostack/poopalz/pull/216"
+        "number": 220,
+        "url": "https://github.com/ourostack/poopalz/pull/220"
       }
     },
     {
