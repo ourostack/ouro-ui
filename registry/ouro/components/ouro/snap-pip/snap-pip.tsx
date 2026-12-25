@@ -204,8 +204,8 @@ const arrows: readonly string[] = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowD
  * With reduced motion it jumps straight to its corner: no spring, no lift and no rubberband.
  *
  * Its agent side, `snapPipAx` in `snap-pip-styles.ts`, declares no reads and one action, `move`,
- * which only the person takes: where their own picture sits is theirs. Whether to offer hiding it
- * to an agent is the app's, so the app declares a `hide` action, not SnapPiP.
+ * which the person or an agent may take. Whether to offer hiding it to an agent is the app's, so the
+ * app declares a `hide` action, not SnapPiP.
  *
  * Use `Popover` or `HoverCard` instead for an overlay anchored to a control, `Resizable` for a
  * split layout the person sizes, and `Sheet` for a side panel.
@@ -228,7 +228,7 @@ const arrows: readonly string[] = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowD
  * @claim "Double-click it, or press Option-Return," registry/ouro/components/ouro/snap-pip/snap-pip.test.tsx verify:testExists(registry/ouro/components/ouro/snap-pip/snap-pip.test.tsx::SnapPiP > toggles small and large on a double-click or Option-Return, controlled or not)
  * @claim "Pass `onCollapsedChange` and it" registry/ouro/components/ouro/snap-pip/snap-pip.test.tsx verify:testExists(registry/ouro/components/ouro/snap-pip/snap-pip.test.tsx::SnapPiP > hides to a Show button with the Hide button or Escape, keeps its content and focus, and shows again)
  * @claim "With reduced motion it jumps straight" registry/ouro/components/ouro/snap-pip/snap-pip.test.tsx verify:testExists(registry/ouro/components/ouro/snap-pip/snap-pip.test.tsx::SnapPiP > jumps to its corner with reduced motion, with no lift and no rubberband)
- * @claim "Its agent side, `snapPipAx` in `snap-pip-styles.ts`," registry/ouro/components/ouro/snap-pip/snap-pip.test.tsx verify:testExists(registry/ouro/components/ouro/snap-pip/snap-pip.test.tsx::SnapPiP > declares no agent reads and one move only the person makes, on the picture)
+ * @claim "Its agent side, `snapPipAx` in `snap-pip-styles.ts`," registry/ouro/components/ouro/snap-pip/snap-pip.test.tsx verify:testExists(registry/ouro/components/ouro/snap-pip/snap-pip.test.tsx::SnapPiP > declares no agent reads and one move an agent may make too, on the picture)
  * @group Layout
  * @see https://ui.ouroboros.bot/docs/snap-pip
  *

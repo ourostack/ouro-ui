@@ -508,8 +508,10 @@ function splitTop(value: string, separator: RegExp): string[] {
 function intersect(a: Box, b: Box): Box | null {
   const x = Math.max(a.x, b.x);
   const y = Math.max(a.y, b.y);
-  const right = Math.min(a.x + a.width, b.x + b.width);
-  const bottom = Math.min(a.y + a.height, b.y + b.height);
+  // A clip on one axis runs from -Infinity for Infinity on the other, and adding those is NaN.
+  const end = (start: number, size: number) => (size === Infinity ? Infinity : start + size);
+  const right = Math.min(end(a.x, a.width), end(b.x, b.width));
+  const bottom = Math.min(end(a.y, a.height), end(b.y, b.height));
   return right > x && bottom > y ? { x, y, width: right - x, height: bottom - y } : null;
 }
 
@@ -2367,6 +2369,11 @@ function createWatch(hooks: Hooks): LayoutWatch {
       ? after.panelRow.height - before.panelRow.height
       : 0;
 
+    // Nobody sees a box's own edges change while it is off screen or fully clipped, as a virtual list's spacer is above the fold.
+    // Out of view at both ends only: one that enters or leaves is still compared.
+    const outOfView = (element: Element, from: Snapshot) =>
+      from.visibility.get(element)?.inViewport === false && after.visibility.get(element)?.inViewport === false;
+
     // 1. Evaluate active post-settle watch windows before opening new ones.
     for (const [element, watch] of postSettleWatches) {
       if (atMs > watch.untilMs || hasAnimatedAncestor(element, after.layoutFiniteAnimated)) {
@@ -2386,7 +2393,6 @@ function createWatch(hooks: Hooks): LayoutWatch {
         watch.baselineSnapshot = after;
         continue;
       }
-      observed.postSettle += 1;
       const carried = carriedHeights.get(element);
       if (carried !== undefined) watch.baselineBox = { ...watch.baselineBox, height: watch.baselineBox.height + carried };
       if (rowDh && intended) {
@@ -2397,6 +2403,8 @@ function createWatch(hooks: Hooks): LayoutWatch {
           watch.baselineBox = { ...watch.baselineBox, y: watch.baselineBox.y + rowDh };
         }
       }
+      if (outOfView(element, watch.baselineSnapshot)) continue;
+      observed.postSettle += 1;
       const shiftPx = boxDelta(watch.baselineBox, nowBox);
       if (shiftPx >= POST_SETTLE_SHIFT_PX) {
         record({
@@ -2433,7 +2441,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
         const nowBox = after.visibleBoxes.get(member);
         const wasBorders = before.borders.get(member);
         const nowBorders = after.borders.get(member);
-        if (wasBox && nowBox && wasBorders && nowBorders) {
+        if (wasBox && nowBox && wasBorders && nowBorders && !outOfView(member, before)) {
           if (alreadyStable && before.finiteAnimated.has(target)) {
             observed.postSettle += 1;
             const shiftPx = boxDelta(wasBox, nowBox);
@@ -2762,7 +2770,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
         } else if (measure === "containerEdgeEscapes" && seen === 0) {
           unmeasured[measure] = "no visible control or text line was seen at rest inside a box that draws an edge";
         } else if (measure === "postSettleSnaps" && seen === 0) {
-          unmeasured[measure] = "no element finished a transition or stabilized after motion with post-settle frames to compare";
+          unmeasured[measure] = "no element finished a transition or stabilized after motion with post-settle frames in view to compare";
         } else if (measure === "fadeMaskedJumps" && seen === 0) {
           unmeasured[measure] = "no element was seen in two frames in a row while its opacity was transitioning without a geometry or transform animation";
         } else if (measure === "unframedScrollClips" && seen === 0) {

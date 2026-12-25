@@ -1,9 +1,10 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState, type FocusEvent, type JSX, type ReactNode, type Ref } from "react";
+import { useLayoutEffect, useRef, type FocusEvent, type JSX, type ReactNode, type Ref } from "react";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { RouterLink } from "@/registry/ouro/lib/ouro/router-link";
+import { watchRowFade } from "@/registry/ouro/lib/ouro/row-fade";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import { TouchTarget } from "@/registry/ouro/lib/ouro/touch-target";
 import { familyBarClass, familyBarLinkClass, familyHeadingClass, familyScrollerClass, familyWarnings } from "@/registry/ouro/components/ouro/family-bar/family-bar-styles";
@@ -131,33 +132,11 @@ export function FamilyBar(props: FamilyBarProps): JSX.Element {
   );
 
   const scroller = useRef<HTMLDivElement>(null);
-  const [before, setBefore] = useState(false);
-  const [more, setMore] = useState(false);
-  // Measure both ends with the existing resize and scroll listeners; scrollLeft is negative in a right-to-left row.
-  useLayoutEffect(() => {
-    const row = scroller.current!;
-    // Script has taken over from the stylesheet's scroll-driven fade.
-    row.dataset.ouroMeasured = "";
-    const measure = () => {
-      const offset = Math.abs(row.scrollLeft);
-      setBefore(offset > 1);
-      // Stryker disable next-line EqualityOperator: 1px allows for rounding at the row's end.
-      setMore(row.scrollWidth - row.clientWidth - offset > 1);
-    };
-    row.addEventListener("scroll", measure);
-    const observer = new ResizeObserver(measure);
-    observer.observe(row);
-    observer.observe(row.lastElementChild!);
-    // Stryker disable next-line BlockStatement: a listener or an observer left behind measures a row React has removed, and sets nothing.
-    return () => {
-      // Stryker disable next-line StringLiteral,CallExpression: a listener left behind on a removed row never hears a scroll.
-      row.removeEventListener("scroll", measure);
-      // Stryker disable next-line CallExpression: a detached row and list never resize; disconnecting frees the observer.
-      observer.disconnect();
-    };
-  },
-  // Stryker disable next-line ArrayDeclaration: equivalent; any constant dependency list runs this effect once, on mount.
-  []);
+  useLayoutEffect(
+    () => watchRowFade(scroller.current!, [scroller.current!.lastElementChild!]),
+    // Stryker disable next-line ArrayDeclaration: equivalent; any constant dependency list runs this effect once, on mount.
+    [],
+  );
   // Before paint, so the row never shows the current site's link out of view first; a link already in view, and a row
   // that fits, stay where they are.
   useLayoutEffect(() => {
@@ -180,7 +159,7 @@ export function FamilyBar(props: FamilyBarProps): JSX.Element {
           {brand}
         </div>
       )}
-      <div ref={scroller} data-ouro-family-row="" data-before={before || undefined} data-more={more || undefined} className={familyScrollerClass}>
+      <div ref={scroller} data-ouro-family-row="" className={familyScrollerClass}>
         {heading !== null && (
           // The nav's name says it already; read twice, it would be noise.
           <span aria-hidden="true" data-ouro-family-heading="" data-slot="family-bar-heading" className={familyHeadingClass}>

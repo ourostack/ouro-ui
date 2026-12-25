@@ -8,13 +8,13 @@ Every Ouro HX component and every core claim, on web, Apple, Android and Windows
 
 | | Web | Apple | Android | Windows |
 |---|---|---|---|---|
-| Kit | this repository | [ourostack/ouro-ui-apple v1.18.0](https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.18.0 "verify:equals(scripts/parity-data/platforms.json#apple.tag)=v1.18.0") | [ourostack/ouro-ui-android v0.12.1](https://github.com/ourostack/ouro-ui-android/releases/tag/v0.12.1 "verify:equals(scripts/parity-data/platforms.json#android.tag)=v0.12.1") | [ourostack/ouro-ui-windows v0.12.1](https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.12.1 "verify:equals(scripts/parity-data/platforms.json#windows.tag)=v0.12.1") |
+| Kit | this repository | [ourostack/ouro-ui-apple v1.19.0](https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.19.0 "verify:equals(scripts/parity-data/platforms.json#apple.tag)=v1.19.0") | [ourostack/ouro-ui-android v0.12.1](https://github.com/ourostack/ouro-ui-android/releases/tag/v0.12.1 "verify:equals(scripts/parity-data/platforms.json#android.tag)=v0.12.1") | [ourostack/ouro-ui-windows v0.12.1](https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.12.1 "verify:equals(scripts/parity-data/platforms.json#windows.tag)=v0.12.1") |
 
-Components: Web has 154 of 158, Apple has 34 of 158, Android has 27 of 158, Windows has 30 of 158.[^matrix]
+Components: Web has 154 of 158, Apple has 35 of 158, Android has 27 of 158, Windows has 30 of 158.[^matrix]
 
 Claims covered: Web 11 of 20, Apple 17 of 20, Android 7 of 20, Windows 7 of 20.[^matrix]
 
-Gap cells: 425.[^matrix]
+Gap cells: 424.[^matrix]
 
 ### Components
 
@@ -166,7 +166,7 @@ Gap cells: 425.[^matrix]
 | [queue-dock](https://ui.ouroboros.bot/docs/queue-dock/) | `queue-dock` | Not yet | Not yet | Not yet |
 | [subagent-thread](https://ui.ouroboros.bot/docs/subagent-thread/) | `subagent-thread` | Not yet | Not yet | Not yet |
 | [todo-list](https://ui.ouroboros.bot/docs/todo-list/) | `todo-list` | Not yet | Not yet | Not yet |
-| [markdown](https://ui.ouroboros.bot/docs/markdown/) | `markdown` | Not yet | Not yet | Not yet |
+| [markdown](https://ui.ouroboros.bot/docs/markdown/) | `markdown` | `OuroMarkdown` | Not yet | Not yet |
 | [pane-header](https://ui.ouroboros.bot/docs/pane-header/) | `pane-header` | Not yet | Not yet | Not yet |
 | [agent-change](https://ui.ouroboros.bot/docs/agent-change/) | `agent-change` | Not yet | Not yet | Not yet |
 | [context-meter](https://ui.ouroboros.bot/docs/context-meter/) | `context-meter` | Not yet | Not yet | Not yet |

@@ -3,4 +3,4 @@ import { InstallPrompt } from "@/registry/ouro/components/ouro/install-prompt/in
 
 export const installPrompt01 = <InstallPrompt open />;
 export const installPrompt02 = <InstallPrompt onAccept={() => {}} />;
-export const installPromptOk01 = <InstallPrompt title="Take your notes offline" installLabel="Install" remindAfterDays={7} onInstall={() => {}} className="mt-6" />;
+export const installPromptOk01 = <InstallPrompt title="Take your notes offline" installLabel="Install" remindAfterDays={7} size="md" onInstall={() => {}} className="mt-6" />;
