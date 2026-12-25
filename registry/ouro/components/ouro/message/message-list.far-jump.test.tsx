@@ -573,7 +573,8 @@ async function firstScrollSlice(rowHeight: number, walkTo: number, outside: numb
     last = count();
     return steady >= 5;
   }).toBe(true);
-  const drawn = count();
+  const ids = () => [...scroller.querySelectorAll("[data-ouro=message]")].map((row) => row.id);
+  const drawn = ids();
   const frames = holdFrames();
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   try {
@@ -581,8 +582,10 @@ async function firstScrollSlice(rowHeight: number, walkTo: number, outside: numb
     flushSync(() => jump(scroller, scroller.scrollTop + 700));
     // The frame queues the draw as a task. A second frame can run before that task in WebKit (#7074).
     flushSync(() => frames.step());
+    expect(ids()).toEqual(drawn);
     await act(() => vi.advanceTimersByTime(0));
-    return count() - drawn;
+    const after = ids();
+    return { added: after.length - drawn.length, mounted: after.filter((id) => !drawn.includes(id)) };
   } finally {
     vi.useRealTimers();
     frames.release();
@@ -591,27 +594,40 @@ async function firstScrollSlice(rowHeight: number, walkTo: number, outside: numb
 
 it("draws the rows a reader's scroll exposed up to the view's height, and the row that reaches it", async () => {
   // Four rows reach the view's height exactly (100px a row in a 400px view).
-  expect(await firstScrollSlice(84, 3000, 3)).toBe(4);
+  expect(await firstScrollSlice(84, 3000, 3)).toEqual({ added: 4, mounted: ["m12", "m13", "m14", "m15"] });
 });
 
-it("keeps spring rounding from drawing an extra row at the overscan edge", async () => {
-  // The first row places the whole band. Its transformed box can round in opposite directions before and after the scroll.
+async function checkRoundedFirstRow(round: (box: DOMRect) => void) {
   const read = Element.prototype.getBoundingClientRect;
   const spy = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
     const box = read.call(this);
-    if (this.id === "m0") box.y += box.bottom < 0 ? -0.001 : 0.001;
+    if (this.id === "m0") round(box);
     return box;
   });
   try {
-    expect(await firstScrollSlice(84, 3000, 3)).toBe(4);
+    expect(await firstScrollSlice(84, 3000, 3)).toEqual({ added: 4, mounted: ["m12", "m13", "m14", "m15"] });
     expect(document.getElementById("m19")).toBeNull();
   } finally {
     spy.mockRestore();
   }
+}
+
+it("keeps spring rounding from drawing an extra row at the overscan edge", async () => {
+  // The first row places the whole band. Its transformed box can round in opposite directions before and after the scroll.
+  await checkRoundedFirstRow((box) => {
+    box.y += box.bottom < 0 ? -0.001 : 0.001;
+  });
+});
+
+it("keeps the first scroll slice contiguous when a spring rounds a row's height down", async () => {
+  await checkRoundedFirstRow((box) => {
+    // Chromium reported this height for the same 84px row after it scrolled above the view (#7150).
+    if (box.bottom < 0) box.height = 83.99993896484375;
+  });
 });
 
 it("draws one row of those a reader's scroll exposed when the first is taller than the view", async () => {
-  expect(await firstScrollSlice(484, 9000, 0)).toBe(1);
+  expect(await firstScrollSlice(484, 9000, 0)).toEqual({ added: 1, mounted: ["m3"] });
 });
 
 it("keeps the reader's place when deleting trailing rows reveals an existing unmounted user message, while still following newly sent user messages", async () => {
