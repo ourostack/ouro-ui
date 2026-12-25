@@ -281,7 +281,7 @@ test("Current shares the real Git reply only for shadcn's exact released tag loo
   assert.equal(readFileSync(env.CALLS, "utf8").split("\n").filter((call) => call === args.join(" ")).length, 5);
 });
 
-test("after a dropped source the next Current add resolves the release live again", () => {
+function currentAdd(npx, env = {}) {
   const dir = scratchDir("current-add-");
   const root = fileURLToPath(new URL("../", import.meta.url));
   const script = readFileSync(`${root}scripts/install-test.sh`, "utf8");
@@ -299,20 +299,65 @@ set -eu
 for i in 1 2; do
   git ls-remote --symref -- https://github.com/ourostack/ouro-ui.git refs/heads/v1.2.3 'refs/tags/v1.2.3^{}' refs/tags/v1.2.3 v1.2.3
 done
-if [ ! -f "$CALLS.once" ]; then
-  touch "$CALLS.once"
-  echo 'RegistrySourceFileError: could not fetch from raw.githubusercontent.com'
-  exit 1
-fi\n`, { mode: 0o755 });
+${npx}\n`, { mode: 0o755 });
   const result = spawnSync("bash", ["-c", `set -euo pipefail
 sleep() { :; }
 variant=current; from=v1.2.3; tag_shadcn=shadcn@4.21.1; addresses=("ourostack/ouro-ui/ouro-base#$from")
 ${retry}
 ${add}
-test "$(command -v git)" = "$registry/git"`], { encoding: "utf8", env: sandboxEnv({ root, registry: dir, CALLS: `${dir}/calls` }, [dir]) });
+test "$(command -v git)" = "$registry/git"`], { encoding: "utf8", env: sandboxEnv({ root, registry: dir, CALLS: `${dir}/calls`, ...env }, [dir]) });
+  return { result, calls: readFileSync(`${dir}/calls`, "utf8") };
+}
+
+test("after a dropped source the next Current add resolves the release live again", () => {
+  const { result, calls } = currentAdd(`if [ ! -f "$CALLS.once" ]; then
+  touch "$CALLS.once"
+  echo 'RegistrySourceFileError: could not fetch from raw.githubusercontent.com'
+  exit 1
+fi`);
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.match(result.stdout, /retrying the same add/);
-  assert.equal(readFileSync(`${dir}/calls`, "utf8"), "lookup\nlookup\n");
+  assert.equal(calls, "lookup\nlookup\n");
+});
+
+test("Current retries a source error only for a final 5xx on the same file and commit in this add", () => {
+  const path = "registry/ouro/lib/ouro/native-button.tsx";
+  const url = `https://raw.githubusercontent.com/ourostack/ouro-ui/${"b".repeat(40)}/${path}`;
+  const failure = `RegistrySourceFileError: Failed to read GitHub source file "${path}" from ourostack/ouro-ui#v1.2.3.`;
+  const run = (reads, next = "pass", message = failure) => currentAdd(`
+if [ -f "$CALLS.once" ]; then
+  if [ "$NEXT" = pass ]; then exit 0; fi
+  if [ "$NEXT" = missing ]; then READS="404 ${url}"; fi
+  if [ "$NEXT" = empty ]; then READS=""; fi
+fi
+touch "$CALLS.once"
+echo 'raw-fetch-retry: /ourostack/ouro-ui/${"b".repeat(40)}/${path} failed (HTTP 503); try 4 of 4 in 4s'
+if [ -n "\${OURO_FETCH_LOG:-}" ]; then printf '%s\\n' "$READS" >> "$OURO_FETCH_LOG"; fi
+echo "$MESSAGE"
+exit 1`, { READS: reads, NEXT: next, MESSAGE: message });
+
+  const recovered = run(`503 ${url}`);
+  assert.equal(recovered.result.status, 0, recovered.result.stdout + recovered.result.stderr);
+  assert.ok(recovered.result.stdout.includes(`Final raw read of ${path}: 503`));
+  assert.equal(recovered.calls, "lookup\nlookup\n");
+  for (const [reads, message] of [
+    [""],
+    [`404 ${url}`],
+    [`503 ${url}\n404 ${url}`],
+    [`503 ${url}.other`],
+    [`503 ${url.replace("b".repeat(40), "a".repeat(40))}`],
+    [`503 ${url}`, failure.replace("v1.2.3", "v1.2.4")],
+    [`503 ${url}`, "npm install failed"],
+  ]) {
+    const { result, calls } = run(reads, "pass", message);
+    assert.equal(result.status, 1, reads);
+    assert.equal(calls, "lookup\n", reads);
+  }
+  for (const next of ["empty", "missing", "persistent"]) {
+    const { result, calls } = run(`503 ${url}`, next);
+    assert.equal(result.status, 1, next);
+    assert.equal(calls, "lookup\n".repeat(next === "persistent" ? 3 : 2), next);
+  }
 });
 
 test("every shadcn add from GitHub in the install test goes through add_retrying_raw_fetch", () => {

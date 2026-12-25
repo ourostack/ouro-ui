@@ -281,8 +281,17 @@ fi
 # A dropped raw fetch as shadcn reports it: a component file it could not fetch, or the root registry.json
 # whose body ended early ("TypeError: terminated"). A missing file reports a 404 instead, and fails at once.
 raw_fetch_dropped() {
-  { grep -q 'RegistrySourceFileError' "$1" && grep -q 'could not fetch from raw.githubusercontent.com' "$1"; } ||
-    { grep -q 'Failed to read source registry file at' "$1" && grep -Eq 'TypeError: (terminated|fetch failed)|ECONNRESET|ETIMEDOUT|other side closed|socket hang up' "$1"; }
+  if grep -q 'RegistrySourceFileError' "$1" && grep -q 'could not fetch from raw.githubusercontent.com' "$1"; then return 0; fi
+  if grep -q 'Failed to read source registry file at' "$1" && grep -Eq 'TypeError: (terminated|fetch failed)|ECONNRESET|ETIMEDOUT|other side closed|socket hang up' "$1"; then return 0; fi
+
+  # Shadcn can omit the HTTP status. A retry notice alone says nothing about the final read.
+  [ "${variant:-}" = current ] && [ -n "$2" ] && [ -s "$OURO_FETCH_LOG" ] || return 1
+  grep -Fxq "RegistrySourceFileError: Failed to read GitHub source file \"$2\" from ourostack/ouro-ui#$OURO_CURRENT_TAG." "$1" || return 1
+  local status
+  status=$(awk -v url="https://raw.githubusercontent.com/ourostack/ouro-ui/$OURO_CURRENT_SHA/$2" '$2 == url { last = $1 } END { print last }' "$OURO_FETCH_LOG") || return 1
+  [ -n "$status" ] || return 1
+  echo "Final raw read of $2: $status"
+  [[ "$status" == 5[0-9][0-9] ]]
 }
 
 # shadcn add fetches each file, the root registry.json included, from raw.githubusercontent.com, and a fetch
@@ -296,10 +305,12 @@ add_retrying_raw_fetch() {
   local pin=$1 log="$registry/add.log" attempt=0 delays=(5 15) file
   local preload="$root/scripts/raw-fetch-retry-preload.mjs"
   shift
-  while ! NODE_OPTIONS="${NODE_OPTIONS:+$NODE_OPTIONS }--import=$preload" npx --yes "$pin" add --yes "$@" 2>&1 | tee "$log"; do
-    raw_fetch_dropped "$log" || return 1
-    [ "$attempt" -lt "${#delays[@]}" ] || return 1
+  while :; do
+    if [ "${variant:-}" = current ]; then local -x OURO_FETCH_LOG="$registry/current-fetches.$attempt"; fi
+    if NODE_OPTIONS="${NODE_OPTIONS:+$NODE_OPTIONS }--import=$preload" npx --yes "$pin" add --yes "$@" 2>&1 | tee "$log"; then return 0; fi
     file=$(sed -n -e 's/.*Failed to read GitHub source file "\([^"]*\)".*/\1/p' -e 's/.*Failed to read source registry file at \([^ ]*\)\..*/\1/p' "$log" | head -n 1)
+    raw_fetch_dropped "$log" "$file" || return 1
+    [ "$attempt" -lt "${#delays[@]}" ] || return 1
     echo "::warning::shadcn could not fetch ${file:-a file} from raw.githubusercontent.com (attempt $((attempt + 1)) of $((${#delays[@]} + 1)) failed); retrying the same add in ${delays[$attempt]}s"
     sleep "${delays[$attempt]}"
     attempt=$((attempt + 1))
