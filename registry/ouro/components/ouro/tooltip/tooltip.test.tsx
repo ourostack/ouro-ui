@@ -883,19 +883,24 @@ describe("Tooltip delay group", () => {
     ago.mockRestore();
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     try {
+      // Each event commits before the next line, and nothing polls: a poll would move the held clock on, and the usual delay
+      // could then open the second and clear the pending close itself.
+      const pointer = (type: "pointerover" | "pointerout") =>
+        act(async () => two!.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType: "mouse" })));
       // On and off the second before its tooltip opens, so only the close its leave asked for is pending.
-      await userEvent.hover(two!);
+      await pointer("pointerover");
+      await pointer("pointerout");
       expect(two!.hasAttribute("data-popup-open")).toBe(false);
-      await userEvent.unhover(two!);
+      expect(vi.getTimerCount()).toBe(1);
       // The first shows by keyboard, so the second opens at once as the pointer returns.
       await pressTab();
       expect(one!.hasAttribute("data-popup-open")).toBe(true);
-      await userEvent.hover(two!);
-      await expect.poll(() => two!.hasAttribute("data-popup-open")).toBe(true);
+      await pointer("pointerover");
+      expect(two!.hasAttribute("data-popup-open")).toBe(true);
       await act(async () => vi.advanceTimersByTime(1000));
       expect(two!.hasAttribute("data-popup-open")).toBe(true);
       // A real leave still closes it.
-      await userEvent.unhover(two!);
+      await pointer("pointerout");
       await act(async () => vi.advanceTimersByTime(1000));
       expect(two!.hasAttribute("data-popup-open")).toBe(false);
     } finally {
