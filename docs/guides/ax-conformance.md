@@ -30,7 +30,7 @@ By default, without that proof it runs the reads and skips every call other peop
 
 ### Check a file-backed MCP server
 
-For a stdio server that uses a local test database, name the file variable with `--mock-file`. Start the server directly. Pass its database through `--env`, not an assignment inside `--mcp`, so the guard and server receive the same setting.[^mock-file]
+For a stdio server that uses a local test database, name the file variable with `--mock-file`. Give `--mcp` just the executable, or an interpreter and a script, without extra arguments. Pass the database through `--env` so the guard and server receive the same setting.[^mock-file]
 
 ```sh
 node scripts/ouro/ax/xray.ts --mcp "node server.mjs" \

@@ -188,7 +188,7 @@ test("without proof of a mock, nothing other people see is called, and it does n
 
 test("checkSafety accepts an executable stub inside the home or the repository, with a guard", async () => {
   const names = async (over: Partial<XrayOptions>, guard: boolean) => (await checkSafety(base({ mock: undefined, ...over }), guard)).checks.filter((c) => !c.ok).map((c) => `${c.name}: ${c.note}`);
-  const stub = join(home, "bin", "workiq-stub");
+  const stub = join(home, "bin", "workiq-stub.cmd");
   mkdirSync(dirname(stub), { recursive: true });
   writeFileSync(stub, "#!/bin/sh\necho stub\n");
   chmodSync(stub, 0o755);
@@ -196,7 +196,7 @@ test("checkSafety accepts an executable stub inside the home or the repository, 
   assert.match((await names({ env: { M365CRAWL_WORKIQ_BIN: stub } }, false))[0]!, /^mock identity: no proof the target is a mock/);
   const outside = mkdtempSync(join(tmpdir(), "ax-stub-"));
   try {
-    const elsewhere = join(outside, "workiq-stub");
+    const elsewhere = join(outside, "workiq-stub.cmd");
     writeFileSync(elsewhere, "#!/bin/sh\n");
     chmodSync(elsewhere, 0o755);
     assert.match((await names({ env: { M365CRAWL_WORKIQ_BIN: elsewhere } }, true))[0]!, /^stub: .* is outside the X-ray's home and the repository/);
@@ -212,6 +212,21 @@ test("checkSafety accepts an executable stub inside the home or the repository, 
   const stubNames = async (over: Partial<XrayOptions>) => (await names(over, true)).filter((n) => n.startsWith("stub:"));
   assert.deepEqual(await stubNames({ home: undefined, env: { M365CRAWL_WORKIQ_BIN: stub } }), []);
   assert.deepEqual(await stubNames({ home: join(scratch, "no-such-home"), env: { M365CRAWL_WORKIQ_BIN: stub } }), []);
+});
+
+test("a Windows data file does not count as an executable stub even when access allows execution", async () => {
+  const db = join(home, "data.db");
+  writeFileSync(db, "synthetic");
+  chmodSync(db, 0o755);
+  const platform = process.platform;
+  try {
+    Object.defineProperty(process, "platform", { value: "win32" });
+    const plain = await checkSafety(base({ env: { DB: db }, mock: undefined }), true);
+    assert.equal(plain.ok, false);
+    assert.ok(!plain.checks.some((c) => c.name === "stub"));
+  } finally {
+    Object.defineProperty(process, "platform", { value: platform });
+  }
 });
 
 test("checkSafety fails closed: a remote address, the real home, a credential, a wrong or missing mock", async () => {
@@ -268,10 +283,12 @@ test("file-backed MCP proof refuses ambiguous targets, unsafe homes and files ou
   const opts = base({ mcp: fixture("mcp-server.mjs"), guard: "node -e 0", mock: undefined, mockFile: "DB", env: { DB: db } });
   const check = (over: Partial<XrayOptions>) => checkSafety({ ...opts, ...over }, true, realpathSync(db));
   assert.equal((await check({})).ok, true);
+  assert.equal((await check({ mcp: "./test-server" })).ok, true);
   assert.equal((await checkSafety(opts, true)).ok, false);
   for (const over of [
     { cli: "notes" }, { tools: "other" }, { http: mockUrl }, { mcp: undefined }, { mock: `${mockUrl}/ mock=true` },
     { mcp: "  " }, { mcp: "env DB=other node server.mjs" }, { mcp: "node server.mjs DB=other" }, { guard: undefined }, { home: undefined }, { home: homedir() },
+    { mcp: "node server.mjs --db other.db" }, { mcp: "server --db=other.db" }, { mcp: "node --version" }, { mcp: 'node ""' },
     { home: join(scratch, "absent") }, { mockFile: "not a name" }, { env: {} }, { env: { DB: db, HOME: home } },
     { env: { DB: db, USERPROFILE: home } }, { env: { DB: db, GH_TOKEN: "fixture" } }, { env: { DB: db, API: "https://example.com" } },
   ]) assert.equal((await check(over)).ok, false, JSON.stringify(over));

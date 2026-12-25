@@ -536,6 +536,8 @@ const at = (value: unknown, path: string): unknown => path.split(".").reduce<unk
 
 /** Whether a path is an existing executable file: the only kind of --env value the X-ray takes as a stub. */
 const isExecutableFileSync = (path: string): boolean => {
+  // Windows treats X_OK as an existence check, including for ordinary data files.
+  if (process.platform === "win32" && !/\.(?:exe|com|cmd|bat)$/i.test(path)) return false;
   try {
     accessSync(path, constants.X_OK);
     return statSync(path).isFile();
@@ -565,10 +567,10 @@ function insideRoots(real: string, roots: readonly string[]): boolean {
 /** Only the adopter's guard can attest which database the server uses. A file in --env alone proves nothing. */
 function mockFileProblem(opts: XrayOptions, name: string, guardPath?: string): string | null {
   if (!opts.mcp || opts.cli || opts.http || opts.tools || opts.mock || !opts.guard) return "use --mock-file with --mcp and --guard only, without --mock";
-  const argv = splitCommand(opts.mcp);
-  const wrapper = /^(?:env|sh|bash|zsh|cmd|powershell|pwsh|npm|pnpm|yarn|npx|cross-env|dotenv)(?:\.exe|\.cmd)?$/i;
-  if (!argv.length || wrapper.test(basename(argv[0]!)) || argv.some((word) => /^\w+=|:\/\//.test(word))) {
-    return "launch the MCP server directly and set its database with --env, not in the command";
+  const [program, script, extra] = splitCommand(opts.mcp);
+  const interpreter = /^(?:node|tsx|python(?:3)?|ruby|bun)(?:\.exe)?$/i;
+  if (!program || extra !== undefined || (script !== undefined && (!interpreter.test(basename(program)) || !script || script.startsWith("-")))) {
+    return "use --mcp with just the server executable or an interpreter and script, such as --mcp \"node server.mjs\"; set the database with --env";
   }
   if (!/^[A-Za-z_]\w*$/.test(name) || !Object.hasOwn(opts.env, name)) return "name the file variable, for example --mock-file DATABASE_URL --env DATABASE_URL=file:///tmp/xray/test.db";
   if (Object.keys(opts.env).some((key) => CREDENTIAL.test(key))) return "remove credential variables from --env";
