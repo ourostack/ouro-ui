@@ -182,7 +182,7 @@ A surface that drives a browser for an agent meets pages that try to open a desk
 
 - Until the agent chooses, open nothing and press nothing, and hold each new launch the same way. A read, such as a snapshot, reports a held launch too.
 - Name the app and the site that asked for it, and give the app address. For an address you don't know, give its scheme as the name.
-- Give the page's own web option, found by its role and name ("Join from browser", "Continue in browser"), with the command that presses it. A download, a desktop-app or a "switch browsers" control is not the web option. If the page has none, say so.
+- Give the page's own web option, found by its role and name ("Join from browser", "Continue in browser"), with the command that presses it. A download, a desktop-app or a "switch browsers" control is not the web option. If you find only those, say so.
 - Give the command that opens this address in the app. When the agent runs it, open the app and say so. If your surface can't open apps, say that, so the agent can open the address another way.
 - Say in the reply's `summary` that a launch is held, and put the commands in its own `next`, where the text reply shows them too.
 - Let the held launch look to the page like an app that is not installed. Pages with a timer fallback then take their web path on their own; say so in the reply when one does, and leave out the web step.
