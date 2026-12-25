@@ -68,6 +68,60 @@ v010_app src`], { env, cwd: dir, encoding: "utf8" });
   assert.equal(readFileSync(env.GITHUB_STEP_SUMMARY, "utf8").match(/exit 0 in \d+ ms/g)?.length, 2);
 });
 
+test("the v0.1.0 add is retried only when the last read of the file it lost was a 5xx, in that attempt", () => {
+  const path = "registry/ouro/components/ouro/dialog/dialog.stories.tsx";
+  const url = `https://raw.githubusercontent.com/ourostack/ouro-ui/6a5b2b8e6799774683ce90d854e9fc7b9e008b3d/${path}`;
+  const script = readFileSync(`${root}scripts/install-test.sh`, "utf8");
+  const retry = script.slice(script.indexOf("raw_fetch_dropped() {"), script.indexOf('\nif [ "$variant" = github ]; then'));
+  const upgrade = script.slice(script.indexOf("  v010_app() {"), script.indexOf("  # After an upgrade:"));
+  // One entry per add, in order over both layouts: "ok", or the raw reads a failed add logged.
+  const run = (...adds) => {
+    const env = fixture("exit 0");
+    const dir = env.registry;
+    delete env.OURO_UPGRADE_GIT;
+    adds.forEach((reads, i) => writeFileSync(`${dir}/add.${i + 1}`, reads === "ok" ? "ok\n" : reads.map((read) => `${read}\n`).join("")));
+    writeFileSync(`${dir}/npx`, `#!/bin/bash
+set -eu
+[ "\${3:-}" = add ] || exit 0
+echo add >> "$registry/calls"
+reads="$registry/add.$(($(wc -l < "$registry/calls")))"
+if [ "$(cat "$reads")" = ok ]; then exit 0; fi
+cat "$reads" >> "$OURO_FETCH_LOG"
+echo 'raw-fetch-retry: ${new URL(url).pathname} failed (HTTP 503); try 4 of 4 in 4s'
+echo 'RegistrySourceFileError: Failed to read GitHub source file "${path}" from ourostack/ouro-ui#v0.1.0.'
+exit 1\n`, { mode: 0o755 });
+    const result = spawnSync("bash", ["-c", `set -euo pipefail
+shadcn=(npx --yes shadcn@fixture)
+sleep() { :; }
+cp() { :; }
+to_app_layout() { :; }
+ls() { printf 'button\\ndialog\\nsheet\\n'; }
+${retry}
+${upgrade}
+v010_app app
+v010_app src`], { env, cwd: dir, encoding: "utf8" });
+    return { status: result.status, out: result.stdout + result.stderr, adds: readFileSync(`${dir}/calls`, "utf8").trim().split("\n").length };
+  };
+
+  const recovered = run([`503 ${url}`], "ok", [`503 ${url}`], "ok");
+  assert.equal(recovered.status, 0, recovered.out);
+  assert.equal(recovered.adds, 4);
+  assert.ok(recovered.out.includes(`Final raw read of ${path}: 503`), recovered.out);
+  for (const [name, adds] of [
+    ["no evidence", [[]]],
+    ["a 503 and then a 404", [[`503 ${url}`, `404 ${url}`]]],
+    ["another path", [[`503 ${url}.other`]]],
+    ["another commit", [[`503 ${url.replace("6a5b2b8e", "00000000")}`]]],
+    ["evidence only from the attempt before", [[`503 ${url}`], []]],
+    ["evidence only from the other layout", [[`503 ${url}`], "ok", []]],
+    ["a 503 on every attempt", [[`503 ${url}`], [`503 ${url}`], [`503 ${url}`]]],
+  ]) {
+    const result = run(...adds);
+    assert.equal(result.status, 1, `${name}: ${result.out}`);
+    assert.equal(result.adds, adds.length, name);
+  }
+});
+
 for (const stop of ["deadline", "caller", "owner exit", "Git exit"]) {
   test(`upgrade Git releases a helper holding both pipes on ${stop}`, { timeout: 25_000 }, async () => {
     const env = fixture(`trap '' TERM INT HUP
