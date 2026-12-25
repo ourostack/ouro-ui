@@ -1173,6 +1173,85 @@ test("post-settle snaps: the next heading follows a closing grid row through rep
   }
 });
 
+test("post-settle snaps: a box out of view before and after is not compared, and one in view at either end still is", async () => {
+  // The spacer's place in the feed, which clips it, and what each case changes there or on the visible row beside it.
+  const above = { top: "-800px", height: "400px" };
+  const cases = [
+    ["a spacer resized above the screen", above, { spacer: { height: "240px" } }, null],
+    ["a border drawn above the screen", above, { spacer: { borderTop: "2px solid" } }, null],
+    ["a spacer resized where the feed clips it", { top: "-100px", height: "80px" }, { spacer: { height: "40px" } }, null],
+    ["a visible row that moves with it", above, { spacer: { height: "240px" }, row: { top: "110px" } }, ["row", "box"]],
+    ["a visible row that moves in a feed that clips sideways only", above, { row: { top: "110px" } }, ["row", "box"], { overflow: "clip visible" }],
+    ["a border drawn on a visible row", above, { row: { borderTop: "2px solid" } }, ["row", "border"]],
+    ["a partly clipped spacer resized", { top: "-400px", height: "410px" }, { spacer: { height: "430px" } }, ["spacer", "box"]],
+    ["a spacer that leaves", { top: "-390px", height: "400px" }, { spacer: { top: "-800px" } }, ["spacer", "box"]],
+    ["a spacer that enters", above, { spacer: { top: "-390px" } }, ["spacer", "box"]],
+  ];
+  for (const engine of [chromium, webkit]) {
+    const browser = await launchBrowser(engine);
+    try {
+      const page = await browser.newPage({ viewport: { width: 800, height: 600 } });
+      const run = async (start, change, moment, { alone = false, feed = {} } = {}) => {
+        await page.setContent(`<style>
+          body { margin:0 } #feed { position:absolute; top:200px; left:0; width:400px; height:300px; overflow:hidden }
+          #feed > div { position:absolute; left:0; width:300px; box-sizing:border-box } #mover { top:20px; height:40px } #row { top:100px; height:40px }
+        </style><div id="feed"><div id="spacer"></div><div id="mover">Loading</div>${alone ? "" : '<div id="row">Hello</div>'}</div>`);
+        await page.addScriptTag({ content: probeScript });
+        return page.evaluate(async ({ start, change, moment, alone, feed }) => {
+          const apply = (styles) => {
+            for (const [id, style] of Object.entries(styles)) Object.assign(document.getElementById(id).style, style);
+          };
+          apply({ feed, spacer: start, ...(alone ? { mover: { top: "-300px" } } : {}) });
+          let advance;
+          const watch = window.ouroFeelLayoutStability({
+            painted: () => new Promise((resolve) => { advance = resolve; }),
+            quietly: (fn) => fn(),
+          });
+          const sample = async () => {
+            advance();
+            await Promise.resolve();
+            await Promise.resolve();
+          };
+          advance();
+          await watch.ready();
+          const fade = document.getElementById("mover").animate({ opacity: [0.5, 1] }, 200);
+          fade.playbackRate = 0;
+          await fade.ready;
+          for (let i = 0; i < 3; i++) await sample();
+          fade.playbackRate = 1;
+          fade.finish();
+          if (moment === "as it settles") apply(change);
+          await sample();
+          if (moment === "just after") apply(change);
+          await sample();
+          return watch.stop();
+        }, { start, change, moment, alone, feed });
+      };
+      for (const moment of ["as it settles", "just after"]) {
+        for (const [name, start, change, expected, feed] of cases) {
+          const result = await run(start, change, moment, { feed });
+          const found = result.details.filter((d) => d.measure === "postSettleSnaps");
+          const label = `${engine.name()} ${name}, ${moment}: ${JSON.stringify(found)}`;
+          assert.equal(result.unmeasured?.postSettleSnaps, undefined, label);
+          if (!expected) {
+            assert.equal(result.measures.postSettleSnaps, 0, label);
+            continue;
+          }
+          const [id, kind] = expected;
+          assert.ok(found.length > 0 && found.every((d) => d.element.includes(`#${id}:`)), label);
+          assert.ok(found.some((d) => d.measurement === `post-settle-${kind}-snap`), label);
+        }
+        // With nothing in view to compare, it says so instead of reporting a zero.
+        const alone = await run(above, { spacer: { height: "240px" } }, moment, { alone: true });
+        assert.equal(alone.measures.postSettleSnaps, undefined, `${engine.name()} ${moment}`);
+        assert.match(alone.unmeasured.postSettleSnaps, /in view/, `${engine.name()} ${moment}`);
+      }
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
 test("post-settle snaps: a declared collapse carries its ancestors' height, not a sibling, a width change or a jump on release", async () => {
   const html = `<style>
     @property --fade { syntax: "<number>"; inherits: false; initial-value: 1; }
