@@ -81,6 +81,7 @@ function others(name: string, summary: string, doing: string, done: string, chan
     name,
     summary,
     effect: faults.has("effect") && name === "mute" ? "private" : "others",
+    why: "optional",
     args: [meetingArg],
     examples: [`call ${name} m1 --why "Jo asked"`],
     plan: (i) => outcome({ action: name, effect: "others", audience: everyone, state: "planned", summary: `${doing} in "${meeting(i["meeting"]).title}"; everyone in "Design sync" will see it.` }),
