@@ -1,6 +1,7 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { appendFileSync, chmodSync, existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { createServer, type Server } from "node:http";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -809,14 +810,14 @@ test("a tool a closed pipe ends with SIGPIPE, as a native binary is, still has i
   assert.deepEqual(closed, []);
 });
 
-const callCommands = ["meetings", "participants", "captions", "events", "follow", "agents", "unfollow", "pin", "mute", "leave", "raise-hand", "lower-hand", "feedback"];
+const callCommands = ["meetings", "participants", "captions", "events", "follow", "agents", "unfollow", "unfollow-all", "pin", "mute", "leave", "raise-hand", "lower-hand", "feedback"];
 const callInventory = (name: string, ui: unknown[] = callUi, cli: string[] = callCommands) => {
   const path = join(scratch, `${name}.json`);
   writeFileSync(path, JSON.stringify({ cli, ui }));
   return path;
 };
 const call = (name: string, faults: string, over: Partial<XrayOptions> = {}) =>
-  xray(base({ cli: fixture("call.mts"), name: "call", env: { CALL_STATE: join(scratch, `${name}-state.json`), CALL_FAULTS: faults }, state: ["state"], samples: { listener: "research-agent" }, inventory: over.inventory ?? callInventory(name), ...over }));
+  xray(base({ cli: fixture("call.mts"), name: "call", env: { CALL_STATE: join(scratch, `${name}-state.json`), CALL_FAULTS: faults }, state: ["state"], inventory: over.inventory ?? callInventory(name), ...over }));
 const failingNotes = (report: Report, claim: string) => report.results.filter((r) => r.claim === claim && r.verdict === "fail").map((r) => `${r.surface}: ${r.note}`);
 
 test("the calling components' twins conform: each twin is listed with its effect, person-only words refuse, and listening reads wait for a follow", async () => {
@@ -825,12 +826,7 @@ test("the calling components' twins conform: each twin is listed with its effect
   assert.deepEqual(failing, []);
   assert.equal(report.conformant, true);
   assert.deepEqual(report.inventory.surfaces, ["cli", "ui"]);
-  for (const id of ["ui.twin-exists", "ui.twin-effect-matches", "ui.person-only-refuses", "ui.self-scope-refuses", "ui.listening-needs-yes", "ui.read-fields", "cli.listening-push-filtered", "cli.listening-cursor"]) assert.equal(holds(report, id), true, id);
-  // The stop twin, run as an agent that owns nothing on research-agent's row, is refused and changes nothing.
-  assert.deepEqual(report.results.filter((r) => r.claim === "ui.self-scope-refuses").map((r) => `${r.verdict} ${r.surface}: ${r.note}`), [
-    "pass AgentPresence action stop: call: unfollow: that one is research-agent's, and you are stranger-agent; only research-agent or the person may do it. Do it on your own instead. Fix: call unfollow m1 stranger-agent --agent stranger-agent.",
-  ]);
-  assert.deepEqual(JSON.parse(readFileSync(join(scratch, "call-good-state.json"), "utf8")).listening.map((l: { agent: string }) => l.agent), ["inbox-agent", "research-agent"]);
+  for (const id of ["ui.twin-exists", "ui.twin-effect-matches", "ui.person-only-refuses", "ui.listening-needs-yes", "ui.read-fields", "cli.listening-push-filtered", "cli.listening-cursor"]) assert.equal(holds(report, id), true, id);
   assert.deepEqual(verdicts(report, "ui.listening-needs-yes"), ["pass", "pass"]);
   assert.deepEqual(report.effects.map((e) => e.note), ["the person's yes, on the mock: followed, to read what people say"]);
   assert.deepEqual(JSON.parse(readFileSync(join(scratch, "call-good-state.json"), "utf8")).follows, ["m1"]);
@@ -845,12 +841,25 @@ test("the calling components' twins conform: each twin is listed with its effect
   assert.equal(noUi.results.some((r) => r.claim.startsWith("ui.")), false);
 });
 
+test("the call tool stops any agent's listening, and says whose, that the person asked for it and how it starts again", () => {
+  const env = { ...process.env, CALL_STATE: join(scratch, "call-stop-state.json") };
+  const run = (...args: string[]) => execFileSync(process.execPath, [join(here, "fixtures", "call.mts"), ...args], { env, encoding: "utf8" });
+  const note = 'stopped listening in "Design sync". The person asked for that listening, so tell them; they start it again from the app.\n';
+  const listening = () => (JSON.parse(run("agents", "m1", "--json")) as { agent: string }[]).map((l) => l.agent);
+  assert.equal(run("unfollow", "m1", "research-agent"), `research-agent ${note}`);
+  assert.deepEqual(listening(), ["inbox-agent"]);
+  assert.throws(() => execFileSync(process.execPath, [join(here, "fixtures", "call.mts"), "unfollow-all", "m9"], { env, stdio: "pipe" }));
+  assert.deepEqual(listening(), ["inbox-agent"]);
+  assert.equal(run("unfollow-all", "m1"), `inbox-agent ${note}`);
+  assert.deepEqual(listening(), []);
+});
+
 test("a call tool whose gates link no source fails cli.gate-source for each, and the sourced one passes", async () => {
   const report = await call("call-nosource", "nosource", { inventory: callInventory("call-nosource", []) });
   const missing = "help --json links no source for who asked for this gate: add one, or remove the gate";
-  assert.deepEqual(failingNotes(report, "cli.gate-source"), ["switch Recording", "person-only unmute", "person-only camera", "person-only share", "person-only captions on", "person-only join", "person-only unfollow-all", "unfollow (scope: self)"].map((g) => `${g}: ${missing}`));
+  assert.deepEqual(failingNotes(report, "cli.gate-source"), ["switch Recording", "person-only unmute", "person-only camera", "person-only share", "person-only captions on", "person-only join"].map((g) => `${g}: ${missing}`));
   const good = await call("call-sourced", "", { inventory: callInventory("call-sourced", []) });
-  assert.deepEqual(verdicts(good, "cli.gate-source"), Array(8).fill("pass"));
+  assert.deepEqual(verdicts(good, "cli.gate-source"), Array(6).fill("pass"));
 });
 
 test("a call tool that breaks the component claims fails each, with what it saw", async () => {
@@ -885,37 +894,6 @@ test("a call tool that breaks the component claims fails each, with what it saw"
   assert.equal(verdictOf(report, "ui.read-fields", "MediaTile read bare"), "pass");
   assert.deepEqual(verdicts(report, "cli.listening-cursor"), ["skip"]);
   assert.equal(report.conformant, false);
-});
-
-test("a self-scoped twin that does not check the owner fails ui.self-scope-refuses, with what it saw", async () => {
-  const ui = [
-    ...callUi,
-    { component: "Roster", kind: "action", id: "drop", effect: "private", twin: "call unfollow <meeting> <listener>", scope: "self" },
-    { component: "Roster", kind: "action", id: "kick", effect: "private", twin: "call kick <listener> --agent <me>", scope: "self" },
-    { component: "Roster", kind: "action", id: "leave-room", effect: "private", twin: "call unfollow <room> <listener> --agent <me>", scope: "self" },
-  ];
-  // Each run has its own state file, so the three run side by side.
-  const [report, unsafe, stateless] = await Promise.all([
-    call("call-owner", "owner", { inventory: callInventory("call-owner", ui) }),
-    call("call-owner-unsafe", "", { mock: undefined }),
-    call("call-owner-stateless", "", { state: [], inventory: callInventory("call-owner-stateless", [...callUi, ui.at(-1)]) }),
-  ]);
-  const result = (surface: string) => report.results.find((r) => r.claim === "ui.self-scope-refuses" && r.surface === surface)!;
-  // Any agent's call acts on research-agent's row: help gives the command no scope, and the state changes.
-  assert.equal(result("AgentPresence action stop").verdict, "fail");
-  assert.match(result("AgentPresence action stop").note, /^`call unfollow` does not check the owner: help --json gives it no scope: "self"; `call unfollow m1 research-agent --agent stranger-agent`, as stranger-agent, who owns nothing → exit 0: it did not refuse; the state changed: /);
-  assert.deepEqual(report.effects.filter((e) => e.surface.endsWith("(as stranger-agent)")).map((e) => e.surface), ["call unfollow m1 research-agent --agent stranger-agent (as stranger-agent)"]);
-  // A twin that does not say who is calling fails before it runs; its run refuses only because the row is gone.
-  assert.match(result("Roster action drop").note, /^its twin does not say who is calling \(--agent <me>\), so it cannot tell the caller's own item from another's; `call unfollow` does not check the owner: help --json gives it no scope: "self"; exit 1, not the usage code 2$/);
-  assert.deepEqual([result("Roster action kick").verdict, result("Roster action kick").note], ["skip", "the twin is no command (ui.twin-exists)"]);
-  assert.deepEqual([result("Roster action leave-room").verdict, result("Roster action leave-room").note], ["fail", '`call unfollow` does not check the owner: help --json gives it no scope: "self"']);
-  assert.equal(report.conformant, false);
-  // Unproven as a mock, nothing scoped runs.
-  assert.match(unsafe.results.find((r) => r.claim === "ui.self-scope-refuses")!.note, /^not run: the target is not proven a mock/);
-  assert.deepEqual(JSON.parse(readFileSync(join(scratch, "call-owner-unsafe-state.json"), "utf8")).listening.length, 2);
-  // Without a state command, unchanged state cannot be shown, so these rows skip rather than pass.
-  assert.equal(verdictOf(stateless, "ui.self-scope-refuses", "Roster action leave-room"), "skip");
-  assert.equal(verdictOf(stateless, "ui.self-scope-refuses", "AgentPresence action stop"), "skip");
 });
 
 test("a listening read's follow, fields and cursor: ignored, missing, no lines, a follow that fails, no sample, no mock, no help", async () => {
@@ -1059,7 +1037,7 @@ test("a tool with one command conforms: its reads take the folder with no comman
 });
 
 test("the optional words come last and are bracketed, and each default is the schema's string of the word's values", () => {
-  const check = (usage: string[], inputSchema: unknown = null) => wordProblems({ name: "tasks", protocol: false, words: ["tasks"], effect: "private", readOnly: true, usage, scope: null, inputSchema });
+  const check = (usage: string[], inputSchema: unknown = null) => wordProblems({ name: "tasks", protocol: false, words: ["tasks"], effect: "private", readOnly: true, usage, inputSchema });
   const sizes = { type: "object", properties: { folder: { type: "string" }, set: { type: "string", enum: ["web", "print"], default: "web" }, quality: { type: "number", default: 80 } }, required: ["folder"] };
   // Passing: in order, each optional word bracketed, its default shown as the schema gives it; a flag is no word.
   assert.deepEqual(check(["tasks <folder> [<set>=web] [--quality <N>]"], sizes), { words: 2, problems: [] });
@@ -1070,7 +1048,7 @@ test("the optional words come last and are bracketed, and each default is the sc
   assert.deepEqual(check(["tasks <title>"]), { words: 1, problems: [] });
   assert.deepEqual(check(["tasks [<limit>]"]), { words: 1, problems: [] });
   // Failing: each with its fix.
-  const refused = (usage: string[], inputSchema: unknown) => wordProblems({ name: "tasks", protocol: false, words: ["tasks"], effect: "private", readOnly: true, usage, scope: null, inputSchema }).problems;
+  const refused = (usage: string[], inputSchema: unknown) => wordProblems({ name: "tasks", protocol: false, words: ["tasks"], effect: "private", readOnly: true, usage, inputSchema }).problems;
   assert.deepEqual(refused(["tasks [<limit>] <title>"], { properties: { limit: { type: "string" }, title: { type: "string" } }, required: ["title"] }), ["tasks: <limit> is optional but comes before <title>, which is required. Fix: put <title> before <limit>."]);
   assert.deepEqual(refused(["tasks [<limit>] <title>"], undefined), ["tasks: <limit> is optional but comes before <title>, which is required. Fix: put <title> before <limit>."]);
   assert.deepEqual(refused(["tasks [<title>]"], { properties: { title: { type: "string" } }, required: ["title"] }), ["tasks: <title> is required, but its usage brackets it. Fix: write <title> without brackets."]);
@@ -1085,7 +1063,7 @@ test("the optional words come last and are bracketed, and each default is the sc
 });
 
 test("an optional word stays bare where another form of the command leaves it out, and fails where no form does", () => {
-  const command = (name: string, usage: string[], inputSchema: unknown) => wordProblems({ name, protocol: false, words: [name], effect: "private", readOnly: true, usage, scope: null, inputSchema });
+  const command = (name: string, usage: string[], inputSchema: unknown) => wordProblems({ name, protocol: false, words: [name], effect: "private", readOnly: true, usage, inputSchema });
   const place = { type: "string" };
   const message = { type: "string" };
   // A `| --flag` alternative in the same usage line: --clear is how quote is given without <message>.
@@ -1100,7 +1078,7 @@ test("an optional word stays bare where another form of the command leaves it ou
 });
 
 test("a `|` choice inside one bracketed group is one optional word, not a required word after the first alternative", () => {
-  const command = (usage: string) => wordProblems({ name: "rehearse", protocol: false, words: ["rehearse"], effect: "private", readOnly: true, usage: [usage], scope: null, inputSchema: undefined });
+  const command = (usage: string) => wordProblems({ name: "rehearse", protocol: false, words: ["rehearse"], effect: "private", readOnly: true, usage: [usage], inputSchema: undefined });
   // <dmg or zip> sits in the same [...] group as <version>, reached through a `|` alternative: it is optional too, not a
   // separate bare word that comes after an optional one.
   assert.deepEqual(command("rehearse [<version> | latest | <dmg or zip>] [--engine <path>] [--service <dir>] [--unattended]"), { words: 2, problems: [] });
@@ -1132,7 +1110,7 @@ test("ourostack/desk: --app records the app in target.app.name, and leaves targe
 // A state command broken on purpose (CALL_STATE_MODE in fixtures/call.mts), run through the call mock.
 const stateCall = (name: string, mode: string, state: string[], timeoutMs = 20_000, faults = "", inventory?: string) =>
   call(name, faults, { env: { CALL_STATE: join(scratch, `${name}-state.json`), CALL_FAULTS: faults, CALL_STATE_MODE: mode }, state, timeoutMs, conformance: true, ...(inventory ? { inventory } : {}) });
-const stateClaims = ["cli.reads-stay-reads", "cli.refusals-change-nothing", "cli.others-preview", "ui.person-only-refuses", "ui.self-scope-refuses"];
+const stateClaims = ["cli.reads-stay-reads", "cli.refusals-change-nothing", "cli.others-preview", "ui.person-only-refuses"];
 // Each state claim's distinct verdicts, with the run's conformance and how many effects it reported.
 const summary = (r: Report) => ({
   ...Object.fromEntries(stateClaims.map((c) => [c, [...new Set(r.results.filter((x) => x.claim === c).map((x) => x.verdict))].sort().join("+")])),
@@ -1140,7 +1118,7 @@ const summary = (r: Report) => ({
   conformant: r.conformant,
   effects: r.effects.length,
 });
-const all = (v: string, conformant: boolean) => ({ "cli.reads-stay-reads": v, "cli.refusals-change-nothing": v, "cli.others-preview": v, "ui.person-only-refuses": v, "ui.self-scope-refuses": v, wholeRun: v, conformant, effects: 1 });
+const all = (v: string, conformant: boolean) => ({ "cli.reads-stay-reads": v, "cli.refusals-change-nothing": v, "cli.others-preview": v, "ui.person-only-refuses": v, wholeRun: v, conformant, effects: 1 });
 const skipNotes = (r: Report) => [...new Set(r.results.filter((x) => stateClaims.includes(x.claim) && x.verdict === "skip").map((x) => x.note.replace(/^.*?(?=the state|no --state)/, "")))];
 
 const unavailable: [string, string, string[], number | undefined, RegExp][] = [

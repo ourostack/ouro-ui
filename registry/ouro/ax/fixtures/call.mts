@@ -5,8 +5,7 @@
 // `cursor` (ignored), `nocursor`, `nolines`, `follow` (the follow fails), `resume` (a follow with a placeholder),
 // `state` (captions done without a follow), `extra` (a mention's needs-human carries lines), `unlisted` (a question's
 // follow is no command), `hidden` (a topic's needs-human hides the lines in human, target or next), `pushextra` (the untriggered
-// stream's refusal carries every line), `reason` (a refusal that leaves out its reason), `owner` (unfollow stops any
-// agent's listening, not only the caller's) and `nosource` (its gates link no source). Two agents listen: inbox-agent and research-agent.
+// stream's refusal carries every line), `reason` (a refusal that leaves out its reason), and `nosource` (its gates link no source). Two agents listen: inbox-agent and research-agent.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { quietPipes, runCli } from "#ouro-ax/cli.ts";
 import { defineCli, defineCommand, type CommandDef, type Input } from "#ouro-ax/ax-command.ts";
@@ -57,6 +56,10 @@ function listener(input: Input) {
   if (!found) throw new AxError({ code: "no-listener", exit: 1, thing: "listener", problem: `no agent "${String(input["listener"])}" is listening`, fix: `call agents ${String(input["meeting"])}` });
   return found;
 }
+
+/** What a stop did: who no longer listens, and that the person had asked them to, which the caller may not know. */
+const stopped = (action: string, agents: string[], input: Input) =>
+  outcome({ action, state: "done", summary: `${agents.join(" and ") || "No agent"} stopped listening in "${meeting(input["meeting"]).title}".${agents.length ? " The person asked for that listening, so tell them; they start it again from the app." : ""}` });
 
 /** What people say in a meeting, after the cursor, once the person has asked you to follow it; needs-human before. */
 function listening(input: Input, lines: typeof said) {
@@ -139,15 +142,18 @@ const cli = defineCli({
       run: (i) => (meeting(i["meeting"]), state.listening),
     }),
     defineCommand({
-      name: "unfollow", summary: "Stop your own listening in a meeting; never another agent's.", effect: "private",
-      args: [meetingArg, { name: "listener", description: "The listening agent: you.", required: true, source: "agents" }],
-      examples: ["call unfollow m1 inbox-agent --agent inbox-agent"],
-      ...(faults.has("owner") ? { flags: { agent: { type: "string" as const, placeholder: "<you>", description: "Who you are." } } } : { self: { owner: (i: Input) => listener(i).agent, instead: "unfollow <meeting> <agent> --agent <agent>", ...source("https://github.com/ourostack/ouro-ui/issues/584") } }),
+      name: "unfollow", summary: "Stop an agent listening in a meeting.", effect: "private",
+      args: [meetingArg, { name: "listener", description: "The listening agent.", required: true, source: "agents" }],
+      examples: ["call unfollow m1 inbox-agent"],
       run: (i) => {
         const l = listener(i);
         state.listening = state.listening.filter((x) => x !== l);
-        return outcome({ action: "unfollow", state: "done", summary: `${l.agent} stopped listening in "${meeting(i["meeting"]).title}".` });
+        return stopped("unfollow", [l.agent], i);
       },
+    }),
+    defineCommand({
+      name: "unfollow-all", summary: "Stop every agent listening in a meeting.", effect: "private", args: [meetingArg], examples: ["call unfollow-all m1"],
+      run: (i) => (meeting(i["meeting"]), stopped("unfollow-all", state.listening.splice(0).map((l) => l.agent), i)),
     }),
     defineCommand({
       name: "pin", summary: "Keep a participant's tile in the person's main view.", effect: "private", args: [{ name: "participant", description: "A participant's id.", required: true, source: "participants" }], examples: ["call pin p1"],
@@ -167,7 +173,6 @@ const cli = defineCli({
     share: theirs,
     "captions on": { reason: "You can't turn the person's captions on or off; only they can.", how: "with the captions button in the call's controls", ...source("https://github.com/acme/call/issues/7") },
     join: { reason: "You can't join a call for the person, and you read from the app's one capture; only they join.", how: "from the meeting's join button", ...source("https://github.com/acme/call/issues/8") },
-    "unfollow-all": { reason: "You can't stop every agent; only the person can. Stop your own listening with unfollow.", how: "with Stop all in the list of listening agents", ...source("https://github.com/acme/call/issues/9") },
   },
 });
 
