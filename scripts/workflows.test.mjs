@@ -2890,6 +2890,52 @@ test("ci-budget reads the sweep timings only when the sweeps ran, so a run that 
   for (const step of steps) assert.match(step, /if: \$\{\{ needs\.e2e\.result == 'success' && needs\.plan\.outputs\.tested != 'true' && needs\.plan\.outputs\.heavy != 'skip' \}\}/);
 });
 
+test("ci-budget skips the upload before checkout and keeps this attempt's timings even when the budget fails", () => {
+  const block = ciJobs()["ci-budget"];
+  const upload = block.split("\n      - ").find((step) => step.includes("uses: ./.github/actions/upload-artifact"));
+  const condition = upload.match(/^if: (.+)$/m)[1];
+  const context = (path, cancelled = false) => ({ cancelled: () => cancelled, steps: { timings: { outputs: { path } } } });
+  const ready = (path, cancelled) => evaluate(condition, context(path, cancelled));
+  const fresh = "This pull request merged with the newest main";
+  const guard = stepBlock(block, fresh).match(/^ {8}if: (.+)$/m)[1].replace("needs.fresh-main", "needs.fresh");
+  assert.equal(evaluate(guard, { needs: { fresh: { result: "failure" } } }), true);
+  assert.doesNotMatch(stepBlock(block, fresh), /continue-on-error/);
+  assert.equal(spawnSync("bash", ["-e", "-c", stepScript(block, fresh)], { env: sandboxEnv() }).status, 1);
+  assert.equal(ready(""), false, "fresh-main failed before checkout or measurement");
+
+  const measure = stepBlock(block, "Critical path");
+  assert.match(measure, /^ {8}id: timings$/m);
+  assert.doesNotMatch(measure, /continue-on-error/);
+  const scratch = scratchDir("ouro-ci-timings-");
+  const action = join(scratch, ".github/actions/upload-artifact/action.yml");
+  const output = join(scratch, "output");
+  const script = `node() {
+    [[ "$1" == scripts/ci-budget.mjs && "$2" == --out ]] || return 42
+    if [[ "$WRITE" == true ]]; then echo '{}' > "$3"; fi
+    return "$STATUS"
+  }
+  ${stepScript(measure, "Critical path")}`;
+  const run = (status, write = true) => {
+    writeFileSync(output, "");
+    const env = sandboxEnv({ RUNNER_TEMP: scratch, GITHUB_OUTPUT: output, STATUS: String(status), WRITE: String(write) });
+    const result = spawnSync("bash", ["-e", "-c", script], { cwd: scratch, encoding: "utf8", env });
+    assert.equal(result.status, status, result.stderr);
+    return readFileSync(output, "utf8").match(/^path=(.+)$/m)?.[1] ?? "";
+  };
+  assert.equal(ready(run(0)), false, "no local action");
+  mkdirSync(dirname(action), { recursive: true });
+  copyFileSync(join(root, ".github/actions/upload-artifact/action.yml"), action);
+  for (const status of [0, 1]) {
+    const path = run(status);
+    assert.equal(ready(path), true);
+    assert.equal(ready(path, true), false, "cancelled after measurement");
+    assert.equal(evaluate(upload.match(/^ {10}path: (.+)$/m)[1], context(path)), path);
+    assert.equal(readFileSync(path, "utf8"), "{}\n");
+  }
+  assert.equal(ready(run(0, false)), false, "nothing to upload on a report-only run without timings");
+  assert.equal(ready(run(2, false)), false, "a failed measurement must not upload an earlier attempt's file");
+});
+
 for (const [job, step, env] of [
   ["e2e-shard", "End-to-end specs", { FULL: "true", SHARD: "1/3" }],
   ["sweep-shard", "Sweep specs", { SHARD: "1/14" }],
@@ -6312,7 +6358,7 @@ test("CI artifact uploads retry transient transfer errors through ./.github/acti
   // ci-budget uses sparse-checkout, so every checkout attempt must include the composite upload action.
   const rawCi = readFileSync(join(dir, "ci.yml"), "utf8");
   const rawBudget = rawCi.slice(rawCi.indexOf("\n  ci-budget:\n"), rawCi.indexOf("\n  tree-proof:\n"));
-  assert.equal((rawBudget.match(/\.github\/actions\/upload-artifact\/action\.yml/g)?.length ?? 0), 3);
+  assert.equal((rawBudget.match(/^ {12}\.github\/actions\/upload-artifact\/action\.yml$/gm)?.length ?? 0), 3);
 
   const upload = readFileSync(join(actionsDir, "upload-artifact", "action.yml"), "utf8");
   assert.equal((upload.match(/uses: actions\/upload-artifact@[0-9a-f]{40} # v\d+\.\d+\.\d+/g)?.length ?? 0), 3);
