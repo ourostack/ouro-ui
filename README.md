@@ -711,6 +711,7 @@ Helpers, one item per file in `lib/ouro`, each installed with the components tha
 `lib-feedback`,
 `lib-find-messages`,
 `lib-find-text`,
+`lib-first-character`,
 `lib-floating`,
 `lib-focus-handoff`,
 `lib-fold-nav-placement`,
