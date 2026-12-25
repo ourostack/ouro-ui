@@ -192,12 +192,12 @@ export const HINT_DELAY = 600;
 
 /**
  * SnapPiP's agent side, declared with Ouro AX's `defineComponentAx`. It declares no reads, and one
- * action, `move`, which only the person takes: where their own picture sits is theirs. The picture
- * carries `data-ax-action="move"`.
+ * action, `move`, which an agent may take too, as when the picture covers what they are working on. The
+ * picture carries `data-ax-action="move"`.
  *
  * @example
  * snapPipAx.actions[0].id; // "move"
- * @claim "It declares no reads, and one" registry/ouro/components/ouro/snap-pip/snap-pip.test.tsx verify:testExists(registry/ouro/components/ouro/snap-pip/snap-pip.test.tsx::SnapPiP > declares no agent reads and one move only the person makes, on the picture)
+ * @claim "It declares no reads, and one" registry/ouro/components/ouro/snap-pip/snap-pip.test.tsx verify:testExists(registry/ouro/components/ouro/snap-pip/snap-pip.test.tsx::SnapPiP > declares no agent reads and one move an agent may make too, on the picture)
  */
 export const snapPipAx = defineComponentAx({
   component: "SnapPiP",
@@ -207,7 +207,7 @@ export const snapPipAx = defineComponentAx({
       id: "move",
       summary: "Move the person's own picture to another corner.",
       effect: "private",
-      personOnly: "You can't move the person's own picture; only they can.",
+      agent: true,
     },
   ],
 });

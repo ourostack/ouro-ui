@@ -192,14 +192,14 @@ describe("UpdateSurface", () => {
     expect(text).toContain('<UpdateSurface state="notChecked" appName="Tandem">');
   });
 
-  it("declares check for an agent and download, relaunch and go-back as the person's, each on its button", async () => {
+  it("declares check, download, relaunch and go-back for an agent, each on its button", async () => {
     const view = await render(<UpdateSurface {...base} state="failed" onCheck={() => {}} onDownload={() => {}} onRelaunch={() => {}} onGoBack={() => {}} back={{ version: "1.2" }} />);
     expectAxRendered(updateSurfaceAx, view.host, { ids: ["check", "go-back"] });
     await view.rerender(<UpdateSurface {...base} state="updateAvailable" onDownload={() => {}} />);
     expectAxRendered(updateSurfaceAx, view.host, { ids: ["download"] });
     await view.rerender(<UpdateSurface {...base} state="readyToRelaunch" onRelaunch={() => {}} />);
     expectAxRendered(updateSurfaceAx, view.host, { ids: ["relaunch"] });
-    expect(updateSurfaceAx.actions.map((a) => [a.id, "personOnly" in a])).toEqual([["check", false], ["download", true], ["relaunch", true], ["go-back", true]]);
+    expect(updateSurfaceAx.actions.map((a) => [a.id, a.agent])).toEqual([["check", true], ["download", true], ["relaunch", true], ["go-back", true]]);
   });
 
   it("describes each state as data for an agent, with the actions the surface offers", () => {

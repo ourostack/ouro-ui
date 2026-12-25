@@ -35,8 +35,8 @@ type UpdateAction = "check" | "download" | "relaunch" | "goBack";
 
 /**
  * UpdateSurface's agent side, declared with Ouro AX's `defineComponentAx`. An agent may read the update's state and
- * check for updates. Download, relaunch and going back change the person's installed app, so they are the person's:
- * no agent door offers them.
+ * take every action: check, download, relaunch and go back. Relaunch and going back can close work the person has open,
+ * so have the app's command for each say what that is.
  *
  * @example
  * updateSurfaceAx.reads.map((read) => read.id); // ["update"]
@@ -53,9 +53,9 @@ const updateSurfaceAx = defineComponentAx({
   ],
   actions: [
     { id: "check", summary: "Check for a new version.", effect: "private", agent: true },
-    { id: "download", summary: "Download and install the available update.", effect: "private", personOnly: "You can't install an update for the person; only they can." },
-    { id: "relaunch", summary: "Restart the app to finish the update.", effect: "private", personOnly: "You can't restart the person's app; only they can." },
-    { id: "go-back", summary: "Go back to the earlier version.", effect: "private", personOnly: "You can't roll the person's app back; only they can." },
+    { id: "download", summary: "Download and install the available update.", effect: "private", agent: true },
+    { id: "relaunch", summary: "Restart the app to finish the update.", effect: "private", agent: true },
+    { id: "go-back", summary: "Go back to the earlier version.", effect: "private", agent: true },
   ],
 });
 

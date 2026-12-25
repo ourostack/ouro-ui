@@ -1276,7 +1276,7 @@ describe("Porthole timing", () => {
 });
 
 describe("Porthole agent side", () => {
-  it("declares one status read and only person-only actions, each rendered on its control", async () => {
+  it("declares one status read, opening and closing for an agent and dismissing as the person's, each on its control", async () => {
     expect(portholeAx.component).toBe("Porthole");
     expect(portholeAx.reads.map((read) => [read.id, read.consent])).toEqual([["status", "none"]]);
     expect(portholeAx.reads[0]!.summary).toMatch(/^What the status spot shows and why: /);
@@ -1287,15 +1287,14 @@ describe("Porthole agent side", () => {
     ]);
     expect(portholeAx.reads[0]!.fields).toEqual(["asOf", "state", "headline", "fresh", "alive", "heartbeatAt", "heartbeatAgeMs", "areas", "priority", "shown"]);
     expect(portholeAx.actions.map((action) => action.id)).toEqual(["expand", "collapse", "dismiss"]);
-    for (const action of portholeAx.actions) {
-      expect(action.agent).toBeUndefined();
-      expect(action.personOnly).toMatch(/^You can't .+; only (the person|they) .+\.$/);
-      expect(action.effect).toBe("private");
-    }
-    const refuseAs = { expand: "app status open", collapse: "app status close", dismiss: "app status dismiss" };
-    expect(() => bindAx(portholeAx, { reads: { status: "app status --json" }, actions: { dismiss: "app status dismiss" }, refuseAs })).toThrow(/it is the person's, so it has no twin/);
-    const entries = bindAx(portholeAx, { reads: { status: "app status --json" }, refuseAs });
-    expect(entries.filter((entry) => entry.kind === "action").every((entry) => entry.personOnly !== undefined && entry.twin === undefined)).toBe(true);
+    expect(portholeAx.actions.map((action) => action.effect)).toEqual(["private", "private", "private"]);
+    expect(portholeAx.actions.map((action) => action.agent)).toEqual([true, true, undefined]);
+    expect(portholeAx.actions[2]!.personOnly).toBe("You can't dismiss news for the person; only they can say they have seen it.");
+    const actions = { expand: "app status open", collapse: "app status close" };
+    const refuseAs = { dismiss: "app status dismiss" };
+    expect(() => bindAx(portholeAx, { reads: { status: "app status --json" }, actions: { ...actions, dismiss: "app status dismiss" }, refuseAs })).toThrow(/it is the person's, so it has no twin/);
+    const entries = bindAx(portholeAx, { reads: { status: "app status --json" }, actions, refuseAs });
+    expect(entries.filter((entry) => entry.kind === "action").map((entry) => entry.twin)).toEqual(["app status open", "app status close", undefined]);
     const both = item("update", "action", { action: { id: "restart", label: "Restart" }, dismissable: true });
     const view = await render(base(fixed([both]), { onAction: () => {}, onDismiss: () => {} }));
     expectAxRendered(portholeAx, view.host, { ids: ["expand", "dismiss"] });
