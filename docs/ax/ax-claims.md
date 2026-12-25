@@ -49,13 +49,13 @@ see, those that take free text, and the wait command.
 in the path, and the probes of writes other people see.
 - `tool`, `tool-required`, `consequential`: MCP tools or in-turn tools (tools/list), those with required arguments,
 and the in-turn tools whose card says `effect: consequential`.
-- `twin`, `action-twin`, `person-only`, `reserved`, `ui-read`, `listening`, `listening-push`: from the `ui`
-inventory, the twins, the twins of agent actions, the person-only actions, the actions with a reserved id, the
-reads, the reads of what people say, and their streams.
+- `twin`, `action-twin`, `person-only`, `reserved`, `ui-read`, `listening`: from the `ui` inventory, the
+twins, the twins of agent actions, the person-only actions, the actions with a reserved id, the reads, and the
+reads of what people say.
 ```
 
 ```ts
-const CLAIM_SCOPES: readonly ["interface", "command", "read", "others", "text", "wait", "events", "route", "read-route", "ref-route", "others-route", "tool", "tool-required", "consequential", "twin", "action-twin", "person-only", "reserved", "ui-read", "listening", "listening-push"]
+const CLAIM_SCOPES: readonly ["interface", "command", "read", "others", "text", "wait", "events", "route", "read-route", "ref-route", "others-route", "tool", "tool-required", "consequential", "twin", "action-twin", "person-only", "reserved", "ui-read", "listening"]
 ```
 
 ### `CLAIM_SET`
@@ -166,7 +166,6 @@ Must claims first. `node scripts/ouro/ax/xray.ts claims` prints their rules and 
 | `ui.person-only-refuses` | must | hazard |
 | `ui.reserved-person-only` | must | hazard |
 | `ui.listening-needs-yes` | must | hazard |
-| `cli.listening-push-filtered` | must | hazard |
 | `cli.command-help` | should | evaluation: [eval-baseline.md](../../docs/decisions/2026-10-30-ouro-ax/evidence/eval-baseline.md) |
 | `cli.help-width` | should | principle |
 | `cli.overview-short` | should | principle |

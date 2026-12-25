@@ -32,7 +32,7 @@ import { isGateSource } from "./xray.kit.mts";
  * @claim "never by importing the interface's code" registry/ouro/ax/xray.test.mts verify:testExists(registry/ouro/ax/xray.test.mts::the kit's example tool conforms, and the X-ray acts on nothing)
  * @claim "only against a target that proves it is a mock" registry/ouro/ax/xray.test.mts verify:testExists(registry/ouro/ax/xray.test.mts::without proof of a mock, nothing other people see is called, and it does not conform)
  */
-const XRAY_VERSION = "1.12.0";
+const XRAY_VERSION = "1.13.0";
 
 type Verdict = "pass" | "fail" | "skip";
 
@@ -1266,7 +1266,7 @@ async function checkCli(ctx: Context) {
     const fields = e.fields ?? [];
     const stopped = blocked(e.twin);
     if (stopped) {
-      for (const id of e.consent === "listening" ? ["ui.listening-needs-yes", "cli.listening-push-filtered"] : ["ui.read-fields"]) rec.add(id, label(e), "skip", stopped);
+      rec.add(e.consent === "listening" ? "ui.listening-needs-yes" : "ui.read-fields", label(e), "skip", stopped);
       continue;
     }
     const twin = filled(wordsOf(e.twin));
@@ -1278,10 +1278,13 @@ async function checkCli(ctx: Context) {
       recordFields(e, fields, await call([...twin.args, "--json"]));
       continue;
     }
-    // What people say: before a follow the read and its triggered stream answer needs-human; every line refuses.
-    const stream = typeof e.push === "string" && typeof e.trigger === "string" && blocked(e.push) === null ? { push: e.push, trigger: e.trigger } : null;
-    if (typeof e.push === "string" && stream === null) rec.add("cli.listening-push-filtered", label(e), "skip", blocked(e.push) ?? "no trigger is bound for the stream");
-    const probes = [twin.args, ...(stream ? [[...wordsOf(stream.push), ...splitCommand(stream.trigger)]] : [])];
+    // What people say: before a follow the read and its stream, whole or with its trigger, answer needs-human.
+    const probes = [twin.args];
+    if (typeof e.push === "string") {
+      const unsafe = blocked(e.push);
+      if (unsafe) rec.add("ui.listening-needs-yes", `${label(e)} stream`, "skip", unsafe);
+      else probes.push(wordsOf(e.push), ...(typeof e.trigger === "string" ? [[...wordsOf(e.push), ...splitCommand(e.trigger)]] : []));
+    }
     for (const probe of probes) {
       const words = filled(probe);
       if ("missing" in words) {
@@ -1305,26 +1308,6 @@ async function checkCli(ctx: Context) {
       );
       rec.add("ui.listening-needs-yes", `${label(e)} (\`${clip(c.shown, 80)}\`)`, ok ? "pass" : "fail", why);
       if (ok && !resumes.has(e)) resumes.set(e, { resume, twin: twin.args, fields });
-    }
-    if (stream) {
-      const words = filled(wordsOf(stream.push));
-      if ("missing" in words) {
-        rec.add("cli.listening-push-filtered", label(e), "skip", noSample(words.missing));
-        continue;
-      }
-      const c = await call([...words.args, "--json"]);
-      const values = [jsonValue(c.stdout), ...lines(c.stdout).map(jsonValue)];
-      const leaked = fields.filter((f) => values.some((x) => !isOutcome(x) && keysOf(x).has(f)));
-      const carried = values.filter(isOutcome).flatMap(outcomeExtras);
-      const flag = String(splitCommand(stream.trigger)[0]);
-      const bad = problemsOf([
-        [!refuses(c), `${brief(c)}: it did not refuse`],
-        [leaked.length > 0, `it delivered ${leaked.join(", ")}`],
-        [carried.length > 0, `the refusal also carries ${[...new Set(carried)].join(", ")}`],
-        [!isRefusal(jsonValue(c.stdout)), "no refused outcome or error"],
-        [!`${c.stdout}\n${c.stderr}`.includes(flag), `it names no ${flag}`],
-      ]);
-      rec.add("cli.listening-push-filtered", `${label(e)} (\`${clip(c.shown, 80)}\`)`, bad.length ? "fail" : "pass", bad.length ? bad.join("; ") : `refused, naming ${flag}`);
     }
   }
   /** The person's yes on the mock: follow, then read what people say, its fields, and again from its cursor. */

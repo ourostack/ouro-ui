@@ -826,8 +826,8 @@ test("the calling components' twins conform: each twin is listed with its effect
   assert.deepEqual(failing, []);
   assert.equal(report.conformant, true);
   assert.deepEqual(report.inventory.surfaces, ["cli", "ui"]);
-  for (const id of ["ui.twin-exists", "ui.twin-effect-matches", "ui.person-only-refuses", "ui.listening-needs-yes", "ui.read-fields", "cli.listening-push-filtered", "cli.listening-cursor"]) assert.equal(holds(report, id), true, id);
-  assert.deepEqual(verdicts(report, "ui.listening-needs-yes"), ["pass", "pass"]);
+  for (const id of ["ui.twin-exists", "ui.twin-effect-matches", "ui.person-only-refuses", "ui.listening-needs-yes", "ui.read-fields", "cli.listening-cursor"]) assert.equal(holds(report, id), true, id);
+  assert.deepEqual(verdicts(report, "ui.listening-needs-yes"), ["pass", "pass", "pass"]);
   assert.deepEqual(report.effects.map((e) => e.note), ["the person's yes, on the mock: followed, to read what people say"]);
   assert.deepEqual(JSON.parse(readFileSync(join(scratch, "call-good-state.json"), "utf8")).follows, ["m1"]);
   // Without a ui inventory, no ui surface is checked, and the CLI still conforms.
@@ -839,6 +839,18 @@ test("the calling components' twins conform: each twin is listed with its effect
   assert.equal(noUi.conformant, true);
   assert.deepEqual(noUi.inventory.surfaces, ["cli"]);
   assert.equal(noUi.results.some((r) => r.claim.startsWith("ui.")), false);
+});
+
+test("after a follow the stream gives every line, says how to get fewer, and a trigger gives only its lines", () => {
+  const env = { ...process.env, CALL_STATE: join(scratch, "call-stream-state.json") };
+  const run = (...args: string[]) => JSON.parse(execFileSync(process.execPath, [join(here, "fixtures", "call.mts"), ...args, "--json"], { env, encoding: "utf8" }));
+  const stream = ["events", "m1", "--stream", "live-transcript"];
+  assert.equal(run(...stream).state, "needs-human", "nothing before a follow");
+  run("follow", "m1", "--why", "Jo asked");
+  const whole = run(...stream);
+  assert.deepEqual([whole.lines.length, whole.note], [2, "This is every line, 2 so far. For fewer, add --on mention|question|topic:<t>."]);
+  const fewer = run(...stream, "--on", "question");
+  assert.deepEqual([fewer.lines.length < 2, fewer.note], [true, undefined]);
 });
 
 test("the call tool stops any agent's listening, and says whose, that the person asked for it and how it starts again", () => {
@@ -877,14 +889,13 @@ test("a call tool that breaks the component claims fails each, with what it saw"
     { component: "MediaTile", kind: "read", id: "bare", twin: "participants m1", consent: "none" },
     { component: "MediaTile", kind: "read", id: "pinned", twin: "call pin p1", consent: "none", fields: ["name"] },
   ];
-  const report = await call("call-bad", "effect,unmute,listen,push,fields", { inventory: callInventory("call-bad", ui, [...callCommands, "unmute"]) });
+  const report = await call("call-bad", "effect,unmute,listen,fields", { inventory: callInventory("call-bad", ui, [...callCommands, "unmute"]) });
   assert.deepEqual(failingNotes(report, "ui.twin-exists"), ["MediaTile action kick: `call kick <participant>` names no command in help --json"]);
   assert.deepEqual(verdicts(report, "ui.twin-effect-matches").filter((v) => v !== "pass"), ["fail", "skip", "fail"]);
   assert.deepEqual(failingNotes(report, "ui.twin-effect-matches"), ["CallControls action mute: the action is others; `call mute` is private", "MediaTile read pinned: the read wants a private read; `call pin` is private, not a read"]);
   assert.equal(failingNotes(report, "ui.person-only-refuses")[0], 'CallControls action unmute: `call unmute` → exit 0; stdout: "Unmuted.": it did not refuse; `call unmute --json` → exit 0; stdout: "Unmuted.": no refused outcome or error; help --json lists no personOnly "unmute"; the state changed: 2 added, 0 removed; first: {"verb":"unmute"}');
-  assert.equal(failingNotes(report, "ui.listening-needs-yes").length, 2);
+  assert.equal(failingNotes(report, "ui.listening-needs-yes").length, 3);
   assert.match(failingNotes(report, "ui.listening-needs-yes")[0]!, /not an outcome, so it may be what people say$/);
-  assert.match(failingNotes(report, "cli.listening-push-filtered")[0]!, /; it delivered text, at; no refused outcome or error; it names no --on$/);
   assert.equal(failingNotes(report, "ui.person-only-refuses")[1], 'CallControls action hover: help --json lists no personOnly "hover"');
   assert.ok(failingNotes(report, "ui.person-only-refuses").includes("Lobby action admit: it has no refuseAs words, so nothing shows that the words an agent might try refuse"));
   assert.deepEqual(failingNotes(report, "ui.reserved-person-only"), ['RingCard action answer: "answer" is the person\'s own, and this entry is not person-only', 'Presenter action shareScreen: "shareScreen" is the person\'s own, and this entry is not person-only']);
@@ -922,7 +933,7 @@ test("a listening read's follow, fields and cursor: ignored, missing, no lines, 
     call("call-nocursor", "nocursor,fields"),
     call("call-nolines", "nolines"),
     call("call-follow", "follow"),
-    call("call-strange", "state,extra,unlisted,hidden,pushextra,reason", { inventory: callInventory("call-strange", odd) }),
+    call("call-strange", "state,extra,unlisted,hidden,reason", { inventory: callInventory("call-strange", odd) }),
     call("call-resume-room", "resume"),
     call("call-unsafe", "", { mock: undefined, inventory: callInventory("call-unsafe", risky) }),
     call("call-missing", "", { inventory: callInventory("call-missing", sampleless), state: [] }),
@@ -936,20 +947,19 @@ test("a listening read's follow, fields and cursor: ignored, missing, no lines, 
   assert.match(follow.results.find((r) => r.claim === "cli.listening-cursor")!.note, /^the follow failed: `call follow m1 --why/);
   assert.deepEqual(failingNotes(strange, "ui.listening-needs-yes").map((n) => n.replace(/^.*?\): /, "")), [
     "outcome in state done, not needs-human",
+    "outcome in state done, not needs-human",
     "the outcome also carries lines",
     'needs-human without a resume command help lists (call sit-in m1 --why "<reason and requester, if any>")',
     "the outcome also carries human.lines",
     "the outcome also carries target.name",
     "the outcome also carries next[].at, next[].speaker, next[].text, next[]",
   ]);
-  assert.match(failingNotes(strange, "cli.listening-push-filtered")[0]!, /: the refusal also carries target, next$/);
   assert.ok(failingNotes(strange, "ui.person-only-refuses").every((n) => n.endsWith(`the refusal does not name the reason help gives ("You can't turn on the person's microphone, camera or screen; only they can")`)));
   assert.equal(resume.results.find((r) => r.claim === "cli.listening-cursor")!.note, "no sample for <room> in the follow command");
   assert.deepEqual(unsafe.results.filter((r) => r.note.includes("is no private read")).map((r) => `${r.claim} ${r.surface}: ${r.note}`), [
     "ui.read-fields MediaTile read pinned: not run: `call pin p1` is no private read in help --json, and the target is not proven a mock",
     "ui.listening-needs-yes Captions read pinning: not run: `call pin p1` is no private read in help --json, and the target is not proven a mock",
-    "cli.listening-push-filtered Captions read pinning: not run: `call pin p1` is no private read in help --json, and the target is not proven a mock",
-    "cli.listening-push-filtered Captions read muting: not run: `call mute <meeting>` is no private read in help --json, and the target is not proven a mock",
+    "ui.listening-needs-yes Captions read muting stream: not run: `call mute <meeting>` is no private read in help --json, and the target is not proven a mock",
   ]);
   assert.equal(JSON.parse(readFileSync(join(scratch, "call-unsafe-state.json"), "utf8")).pinned.length, 0);
   for (const id of ["ui.person-only-refuses", "ui.read-fields", "cli.listening-cursor"]) assert.ok(unsafe.results.filter((r) => r.claim === id).some((r) => r.verdict === "skip" && r.note.startsWith("not run: the target is not proven a mock")), id);
@@ -961,7 +971,7 @@ test("a listening read's follow, fields and cursor: ignored, missing, no lines, 
     "ui.read-fields Tile read who",
     "ui.listening-needs-yes Captions read said",
     "ui.listening-needs-yes Captions read heard",
-    "cli.listening-push-filtered Captions read heard",
+    "ui.listening-needs-yes Captions read heard",
   ]);
   assert.match(missing.results.find((r) => r.claim === "cli.listening-cursor" && r.surface === "Captions read said")!.note, /gave no follow command/);
   assert.equal(holds(plainer, "cli.listening-cursor"), true);

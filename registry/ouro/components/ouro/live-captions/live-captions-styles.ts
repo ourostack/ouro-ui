@@ -161,7 +161,7 @@ const unavailableClass = "absolute inset-x-0 bottom-0 text-white forced-colors:t
  * LiveCaptions' agent side, declared with Ouro AX's `defineComponentAx`. Its one read, `captions`, is what people say (the
  * speaker and words from `lines`, and `at`, when they were said, from the app's caption feed), which
  * an agent may read only while the person has asked it to follow the meeting (`consent:
- * "listening"`), and only through a filtered watch (`push: "filtered"`). It declares no actions:
+ * "listening"`), whole or filtered by a words trigger (`push: "filtered"`). It declares no actions:
  * turning captions on and off is declared once, in a calling app's own controls.
  *
  * @example
