@@ -21,12 +21,27 @@ node scripts/ouro/ax/xray.ts --cli "node bin/tool.mjs" --home .xray-home --mock 
 
 Before it calls anything other people see, even a call that must be refused, the X-ray needs proof that the target is a mock, and it fails closed:[^safety]
 
-- every address it can see (`--http`, the `--mock` address, an `--env` value that is a URL) is loopback;[^safety]
+- every address it can see (`--http`, the `--mock` address, an HTTP or HTTPS URL in `--env`) is loopback;[^safety]
 - `--home <dir>` is an isolated home, not the real one or a folder that holds it;[^safety]
 - the target says it is a mock: `--mock "<loopback url> <key>=<value>"` (the mock of the first adopter, the app Ouro AX was first measured on, answers `GET /api/state` with `"mock": true`), or your own `--guard "<command>"`, which must exit 0 before anything runs;[^safety]
 - no credential reaches it: it builds the checked program's environment from `PATH`, `LANG`, `TERM`, `TZ` and `TMPDIR`, the isolated `HOME`, and the `--env` values, and refuses an `--env` whose name looks like a token, secret, password or key.[^safety]
 
-Without that proof it runs the reads and skips every call other people would see, and the report says which proof was missing.[^conformance]
+By default, without that proof it runs the reads and skips every call other people would see, and the report says which proof was missing.[^conformance]
+
+### Check a file-backed MCP server
+
+For a stdio server that uses a local test database, name the file variable with `--mock-file`. Give `--mcp` just the executable, or an interpreter and a script, without extra arguments. Pass the database through `--env` so the guard and server receive the same setting.[^mock-file]
+
+```sh
+node scripts/ouro/ax/xray.ts --mcp "node server.mjs" \
+  --home "$PWD/.xray-home" --mock-file DATABASE_URL \
+  --env "DATABASE_URL=file:$PWD/.xray-home/test.db" \
+  --guard "node scripts/check-test-db.mjs"
+```
+
+Create a fresh home and seed the database with synthetic data first. In your guard, use the server's own configuration to open the database read-only. Check a marker unique to the fixture and reject any live backend. Print only the real absolute path of the file the database opened. Don't just echo the environment variable.
+
+The X-ray compares that answer with the file in `--env`. Use an absolute path or local `file:` URL, not `file:./test.db`. The file must exist inside the isolated home or the working repository. A missing file, a link outside those folders or a different guard answer stops the check before the server starts. Use this option with `--mcp` alone, without `--mock` or another target.[^mock-file]
 
 ## The inventory: coverage you can trust
 
@@ -84,6 +99,7 @@ Each failing check names the call it made and what came back, then the claim's f
 [^cli]: test:registry/ouro/ax/xray.test.mts::the kit's example tool conforms, and the X-ray acts on nothing; test:registry/ouro/ax/xray.test.mts::a CLI that breaks the claims fails them, each with what it saw verify:testExists(registry/ouro/ax/xray.test.mts::the kit's example tool conforms, and the X-ray acts on nothing) verify:testExists(registry/ouro/ax/xray.test.mts::a CLI that breaks the claims fails them, each with what it saw)
 [^http]: test:registry/ouro/ax/xray.test.mts::an HTTP API: JSON, one error shape, an index, errors that teach, refusals that change nothing, its inventory verify:testExists(registry/ouro/ax/xray.test.mts::an HTTP API: JSON, one error shape, an index, errors that teach, refusals that change nothing, its inventory)
 [^mcp]: test:registry/ouro/ax/xray.test.mts::an MCP server: listed tools, annotations, a bad call refused naming the argument, an unknown tool, its inventory verify:testExists(registry/ouro/ax/xray.test.mts::an MCP server: listed tools, annotations, a bad call refused naming the argument, an unknown tool, its inventory)
+[^mock-file]: registry/ouro/ax/xray.ts verify:testExists(registry/ouro/ax/xray.test.mts::a guarded file-backed MCP exercises the write tool only when the guard confirms the same fixture) verify:testExists(registry/ouro/ax/xray.test.mts::file-backed MCP proof refuses ambiguous targets, unsafe homes and files outside the fixture roots)
 [^tools]: test:registry/ouro/ax/xray.test.mts::in-turn tools: function definitions, a declared effect, a when line, a confirm question, bad calls refused with a typed outcome, an unknown tool, the inventory verify:testExists(registry/ouro/ax/xray.test.mts::in-turn tools: function definitions, a declared effect, a when line, a confirm question, bad calls refused with a typed outcome, an unknown tool, the inventory)
 [^exit]: test:registry/ouro/ax/xray.test.mts::the command: claims, help, usage errors with the fix, exit codes, written reports verify:testExists(registry/ouro/ax/xray.test.mts::the command: claims, help, usage errors with the fix, exit codes, written reports)
 [^report]: test:registry/ouro/ax/xray.test.mts::the reports: Markdown and HTML list every claim and surface verify:testExists(registry/ouro/ax/xray.test.mts::the reports: Markdown and HTML list every claim and surface)

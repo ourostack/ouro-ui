@@ -39,10 +39,10 @@ interface CheckResult {
 
 ### `checkSafety`
 
-Whether the X-ray may call what other people see, failing closed: every address it can see is loopback, the home is isolated, the target proves it is a mock (`--mock "<url> <key>=<value>"`, or the adopter's `--guard`, which already passed), and no credential is passed to it. Any missing proof refuses those checks and says why.
+Whether the X-ray may call what other people see, failing closed: the target is local, the home is isolated, the target proves it is a mock and no credential is passed to it. For a file-backed MCP server, pass the real path printed by the guard as `guardPath`. Any missing proof refuses those checks and says why.
 
 ```ts
-function checkSafety(opts: XrayOptions, guardPassed: boolean): Promise<Safety>
+function checkSafety(opts: XrayOptions, guardPassed: boolean, guardPath?: string | undefined): Promise<Safety>
 ```
 
 ### `claimSetHash`
@@ -262,7 +262,7 @@ node xray.ts --cli "<command>" [--http <url> --routes <manifest.json>] [--mcp "<
 In-turn tools are the tools a harness gives a model inside a turn. `--tools` runs a command that serves them over stdio, one JSON-RPC message a line: `tools/list` answers `{ tools: [{ type: "function", function: { name, description, parameters }, ax: { effect, when, errors: [{ code, means, fix }], confirm? } }], errors? }`, where the top-level `errors` are the cards of the dispatcher's shared codes, and `tools/call` (`{ name, arguments }`) answers the call's typed outcome, `{ state, text, code? }`: `state` is an ax-outcome state, `text` is what the model reads, and `code` is the error card's code when it was not done.
 
 ```ts
-const XRAY_VERSION: "1.9.0"
+const XRAY_VERSION: "1.10.0"
 ```
 
 ### `XrayOptions`
@@ -278,6 +278,7 @@ interface XrayOptions {
   env: Record<string, string>;
   guard?: string | undefined;
   mock?: string | undefined;
+  mockFile?: string | undefined;
   home?: string | undefined;
   inventory?: string | undefined;
   events?: string | undefined;

@@ -2,11 +2,14 @@
 // A tiny stdio MCP server for xray.test.mts: `look` holds every MCP claim; `poke` has no annotations and runs a call
 // that is missing its required argument instead of refusing it. $MCP_MODE picks a broken variant: "noinit" refuses to
 // initialize, "notools" lists no tools array, "loose" has tools without a description or schema, runs unknown tools,
-// and writes a line that is not JSON-RPC first, "modern" speaks only MCP 2026-07-28: it answers server/discover and
+// and writes a line that is not JSON-RPC first, "file" reads the refusal from a synthetic fixture,
+// "modern" speaks only MCP 2026-07-28: it answers server/discover and
 // requests that carry the version in _meta, and refuses initialize, "stream" lists three tools whose descriptions
 // promise a stream this transport (one reply per call) can never give, and three that only name a stream as a thing
 // (friends' channel_caps lists streaming among a channel's capabilities, friends#286).
+import { readFileSync } from "node:fs";
 import readline from "node:readline";
+import { URL } from "node:url";
 
 const mode = process.env.MCP_MODE ?? "";
 const TOOLS =
@@ -50,6 +53,10 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
     const { name, arguments: a = {} } = m.params ?? {};
     if (mode === "loose") return send({ id: m.id, result: name === "bare" ? {} : { content: [{ type: "image" }] } });
     if (name === "look") return a.room ? send({ id: m.id, result: { content: [{ type: "text", text: "[]" }] } }) : send({ id: m.id, result: { isError: true, content: [{ type: "text", text: "look needs room: a room id from rooms" }] } });
+    if (name === "poke" && mode === "file") {
+      const text = readFileSync(new URL(process.env.DATABASE_URL), "utf8");
+      return send({ id: m.id, result: { isError: true, content: [{ type: "text", text }] } });
+    }
     if (name === "poke") return send({ id: m.id, result: { content: [{ type: "text", text: "poked undefined" }] } });
     if (name === "tail") return send({ id: m.id, result: { content: [{ type: "text", text: "[]" }] } });
     return send({ id: m.id, error: { code: -32602, message: `no tool ${name}; tools/list lists them: look, poke` } });
