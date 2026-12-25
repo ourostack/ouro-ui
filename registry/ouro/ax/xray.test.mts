@@ -878,7 +878,7 @@ test("a call tool whose gates link no source fails cli.gate-source for each, and
   const missing = "help --json links no source for whose decision this gate is: add one, or remove the gate";
   assert.deepEqual(failingNotes(report, "cli.gate-source"), ["switch Recording", "person-only unmute", "person-only camera", "person-only share", "person-only join"].map((g) => `${g}: ${missing}`));
   const good = await call("call-sourced", "", { inventory: callInventory("call-sourced", []) });
-  assert.deepEqual(verdicts(good, "cli.gate-source"), Array(6).fill("pass"));
+  assert.deepEqual(verdicts(good, "cli.gate-source"), Array(5).fill("pass"));
 });
 
 test("a call tool that breaks the component claims fails each, with what it saw", async () => {
