@@ -6,7 +6,7 @@ import { Toaster } from "@/registry/ouro/components/ouro/toast/toaster";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { toast } from "@/registry/ouro/lib/ouro/toast";
 
-// Ouro check's first-run rules (blank-pane, dismissable-step and signed-out-empty) in a real browser: the pages a first
+// Ouro check's first-run rules (blank-pane, dismissable-step, signed-out-empty and opens-unasked) in a real browser: the pages a first
 // run strands a person on, the near misses that pass, and the opt-outs. scripts/check/check.test.mts runs the whole
 // check on their fixture pages.
 
@@ -248,5 +248,38 @@ describe("findFirstRunIssues: empty-modal", () => {
     expect(rules(`${page}${toast("Older", 0, 0, "<style>p { margin: 0 }</style>")}${toast("Newer", 1, 10)}`)).toEqual(["empty-modal"]);
     expect(rules(`${page}${toast("Older", 0, 0)}${toast("Newer", 1, 100)}`)).toEqual(["empty-modal"]);
     expect(rules(`${page}${toast("Older", 1, 0, '<p style="opacity:0">Find it in your cookbook.</p>')}${toast("Newer", 1, 10)}`)).toEqual(["empty-modal"]);
+  });
+});
+
+describe("findFirstRunIssues: opens-unasked", () => {
+  const main = `<main><h1>Kitchen</h1><p>Your recipes.</p></main>`;
+  const news = (attrs: string, style = "position:fixed;inset:20px") => `<div aria-label="What's new" style="${style}" ${attrs}><p>Search is faster.</p><button>Got it</button></div>`;
+  const unasked = (html: string) => rules(html, { nothingPressed: true }).filter((rule) => rule === "opens-unasked");
+
+  it("finds a modal, a sheet and a dialog that is not modal, open over a page nobody pressed, once each", () => {
+    render(`${main}${news('role="dialog" aria-modal="true"')}`);
+    expect(issues({ nothingPressed: true })).toEqual([["opens-unasked", `div "What's new"`, "it opened over the page with nothing clicked, tapped or typed"]]);
+    expect(unasked(`${main}<div style="position:fixed;inset:0">${news('role="alertdialog" aria-modal="true"', "margin:20px")}</div>`)).toEqual(["opens-unasked"]);
+    expect(unasked(`${main}${news('role="dialog"', "position:absolute;bottom:0;height:80px")}`)).toEqual(["opens-unasked"]);
+    render(main);
+    const native = document.createElement("dialog");
+    native.innerHTML = "<p>Search is faster.</p><button>Got it</button>";
+    host!.append(native);
+    native.showModal();
+    expect(issues({ nothingPressed: true }).map(([rule]) => rule)).toEqual(["opens-unasked"]);
+    native.close();
+  });
+
+  it("passes a toast, a dialog in the page's flow, one that holds the page, a hidden one, an allowed one and any page that was pressed", () => {
+    const modal = 'role="dialog" aria-modal="true"';
+    const cases = [
+      `${main}${news('role="dialog" data-ouro="toast"')}`,
+      `${main}${news(modal, "margin:20px")}`,
+      `<div style="position:fixed;inset:0" role="dialog" aria-label="Setup">${main}</div>`,
+      `${main}${news(modal, "position:fixed;inset:20px;visibility:hidden")}`,
+      `${main}${news(`${modal} data-ouro-allow="opens-unasked" data-ouro-allow-why="The address names this dialog"`)}`,
+    ];
+    expect(cases.map(unasked)).toEqual(cases.map(() => []));
+    expect(rules(`${main}${news(modal)}`)).toEqual([]);
   });
 });
