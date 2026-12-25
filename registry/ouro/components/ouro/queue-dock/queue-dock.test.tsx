@@ -2,12 +2,13 @@ import { useState, type ReactNode } from "react";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import { commands, page, userEvent } from "vitest/browser";
 import { expectAxRendered } from "@/registry/ouro/ax/component";
 import { QueueDock, type QueuedMessage } from "@/registry/ouro/components/ouro/queue-dock/queue-dock";
 import { queueDockAx, shortText } from "@/registry/ouro/components/ouro/queue-dock/queue-dock-styles";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { watchAnnouncements } from "@/registry/ouro/lib/ouro/testing/announcements";
+import { parseDuration } from "@/registry/ouro/lib/ouro/testing/motion";
 
 const roots: Root[] = [];
 let mounted: Element[] = [];
@@ -66,6 +67,102 @@ function Dock({ items: initial = queued, edit = true }: { items?: QueuedMessage[
 }
 
 describe("QueueDock", () => {
+  it("keeps the dock and Send now in place from the last frame of arrival through animationend", async () => {
+    let arrival!: Animation;
+    const watch = (node: HTMLElement | null) => {
+      if (node) arrival = node.getAnimations()[0]!;
+    };
+    const view = await render(<QueueDock ref={watch} items={queued} onSendNow={() => {}} onRemove={() => {}} />);
+    const dock = view.dock!;
+    const row = view.parts("item")[0]!;
+    const button = view.buttons("send-now")[0]!;
+    await arrival.ready;
+    const duration = Number(arrival.effect!.getComputedTiming().duration);
+    const read = () => ({
+      top: button.getBoundingClientRect().top,
+      opacity: Number(getComputedStyle(dock).opacity) * Number(getComputedStyle(row).opacity),
+    });
+    const channel = new MessageChannel();
+    try {
+      let previous = read();
+      while (arrival.playState === "running") {
+        await new Promise(requestAnimationFrame);
+        // A busy frame crosses the end on the compositor's clock. Seeking skips WebKit's stale frame.
+        const last = Number(arrival.currentTime) >= duration * 0.85;
+        if (last) {
+          const end = Number(arrival.startTime) + duration;
+          while (performance.now() <= end) { /* hold the rendering turn */ }
+        }
+        // A task posted from the frame reads what was painted before the next tick delivers animationend.
+        await new Promise<void>((resolve) => {
+          channel.port1.onmessage = () => resolve();
+          channel.port2.postMessage(null);
+        });
+        const painted = read();
+        expect(painted.top).toBeLessThanOrEqual(previous.top);
+        expect(painted.opacity).toBeGreaterThanOrEqual(previous.opacity);
+        previous = painted;
+        if (last) break;
+      }
+      await expect.poll(() => dock.getAnimations({ subtree: true }).length).toBe(0);
+      expect(read().top).toBeLessThanOrEqual(previous.top);
+      expect(read().opacity).toBe(1);
+    } finally {
+      channel.port1.close();
+      channel.port2.close();
+    }
+  });
+
+  it("accepts Send now during the rise or reduced-motion fade and releases each arrival separately", async () => {
+    for (const reduced of [false, true]) {
+      await commands.emulateMedia({ reducedMotion: reduced ? "reduce" : "no-preference" });
+      try {
+        await expect.poll(() => matchMedia("(prefers-reduced-motion: reduce)").matches).toBe(reduced);
+        const send = vi.fn();
+        const hold = (node: HTMLElement | null) => {
+          node?.getAnimations({ subtree: true }).forEach((animation) => animation.pause());
+        };
+        const view = await render(<QueueDock ref={hold} items={queued} onSendNow={send} onRemove={() => {}} />);
+        const dock = view.dock!;
+        const rows = view.parts("item");
+        const arrivals = [dock, ...rows].map((part) => part.getAnimations()[0]!);
+        await Promise.all(arrivals.map((animation) => animation.ready));
+        const duration = parseDuration(getComputedStyle(dock).getPropertyValue(reduced ? "--ouro-duration-fast" : "--ouro-duration-base"));
+        for (const animation of arrivals) {
+          expect(animation.effect!.getComputedTiming().duration).toBe(duration);
+          animation.currentTime = 0;
+        }
+        const button = view.buttons("send-now")[0]!;
+        const positions = () => [dock, button].map((part) => part.getBoundingClientRect().top);
+        const start = positions();
+        const opacity = () => [dock, ...rows].map((part) => getComputedStyle(part).opacity);
+        expect(opacity()).toEqual(["0", "0", "0"]);
+        for (const animation of arrivals) animation.currentTime = duration / 2;
+        const middle = positions();
+        for (const alpha of opacity()) {
+          expect(Number(alpha)).toBeGreaterThan(0);
+          expect(Number(alpha)).toBeLessThan(1);
+        }
+        button.click();
+        expect(send).toHaveBeenCalledWith("q1");
+        // A row finishing first must not release the dock's own arrival.
+        arrivals.pop()!.finish();
+        await expect.poll(() => rows[1]!.getAnimations().length).toBe(0);
+        expect(positions()).toEqual(middle);
+        for (const animation of arrivals) animation.finish();
+        await expect.poll(() => dock.getAnimations({ subtree: true }).length).toBe(0);
+        const end = positions();
+        const rise = reduced ? 0 : parseFloat(getComputedStyle(document.documentElement).fontSize) / 2;
+        expect(start.map((top, index) => top - end[index]!)).toEqual([rise, rise]);
+        expect(opacity()).toEqual(["1", "1", "1"]);
+        if (reduced) expect(middle).toEqual(end);
+        else expect(middle[1]).toBeGreaterThan(end[1]!);
+      } finally {
+        await commands.emulateMedia({ reducedMotion: "no-preference" });
+      }
+    }
+  });
+
   it("lists each message in full, in order, with Edit, Send now and Remove named by its start", async () => {
     const onEdit = vi.fn();
     const onSendNow = vi.fn();
