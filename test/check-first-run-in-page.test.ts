@@ -261,6 +261,10 @@ describe("findFirstRunIssues: opens-unasked", () => {
     expect(issues({ nothingPressed: true })).toEqual([["opens-unasked", `div "What's new"`, "it opened over the page with nothing clicked, tapped or typed"]]);
     expect(unasked(`${main}<div style="position:fixed;inset:0">${news('role="alertdialog" aria-modal="true"', "margin:20px")}</div>`)).toEqual(["opens-unasked"]);
     expect(unasked(`${main}${news('role="dialog"', "position:absolute;bottom:0;height:80px")}`)).toEqual(["opens-unasked"]);
+    // A dialog inside another came up with it; two that lie side by side came up on their own.
+    const outer = (inner: string) => `<div role="dialog" aria-modal="true" aria-label="News" style="position:fixed;inset:0"><p>Search is faster.</p>${inner}</div>`;
+    expect(unasked(`${main}${outer(news('role="dialog"'))}`)).toEqual(["opens-unasked"]);
+    expect(unasked(`${main}${outer("")}${news('role="dialog"')}`)).toEqual(["opens-unasked", "opens-unasked"]);
     render(main);
     const native = document.createElement("dialog");
     native.innerHTML = "<p>Search is faster.</p><button>Got it</button>";
