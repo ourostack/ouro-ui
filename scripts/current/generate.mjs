@@ -10,7 +10,7 @@ import { join, posix } from "node:path";
 import { promisify } from "node:util";
 
 const run = promisify(execFile);
-const GENERATOR = /(^|\/)ouro-actions\.mts$/;
+export const GENERATOR = /(^|\/)ouro-actions\.mts$/;
 /** The other ouro-actions generators, such as ouro-actions-tools.mts, which import the main one. */
 const SIBLING = /(^|\/)ouro-actions-[\w-]+\.mts$/;
 /**

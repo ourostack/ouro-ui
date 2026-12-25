@@ -20,7 +20,9 @@
 //   newest release's tag without the `v`, {versionSlug} the same with dashes for dots (`1-3-204`), for a repository
 //   whose fragment names allow only letters, digits and dashes (ourostack/gatefold's changelog.d/). With "json": "versions", the path is instead a JSON changelog whose
 //   `versions` array starts with the newest version (ourostack/ouroboros's changelog.json): the text is added to the
-//   entry for the app's version, which is put first when it is not there yet.
+//   entry for the app's version, which is put first when it is not there yet. With "paths" (written as in ignore), only
+//   the releases whose update changes a file there are told, and an update that changes none adds nothing: an app whose
+//   repository also holds its website doesn't tell its testers about the website's stylesheets (ourostack/anyhoo#1317).
 // ignore: pin files to leave alone, each a path or a folder ending in `/`.
 // review: `{ "team": "<slug>" }` (or `"<organisation>/<slug>"`) leaves auto-merge off and asks that team to review the
 //   update pull request, for a repository whose governance wants a person to approve each change.
@@ -53,7 +55,7 @@ const fill = (template, values) => template.replace(/\{(\w+)\}/g, (all, key) => 
  * The files a repository's rules add to the update: its version moved past its latest published release, and its
  * changelog fragment. `read(path)` gives a file's text at the base commit (null when absent), `latestRelease()` the
  * repository's latest published release tag (null when it has none), and `tagged(version)` whether it has a tag for that
- * version.
+ * version. `releases` is what the changelog tells, empty when it has nothing to tell.
  */
 export async function applyRules(rules, { read, latestRelease, tagged = async () => false, published = async () => false, releases, newest }) {
   const files = {};
@@ -94,7 +96,7 @@ export async function applyRules(rules, { read, latestRelease, tagged = async ()
       notes.push(`The app's version moves to \`${next}\`, after ${already}, as this repository asks of a change to the app.`);
     }
   }
-  if (rules.changelog?.path && typeof rules.changelog.text === "string") {
+  if (releases && rules.changelog?.path && typeof rules.changelog.text === "string") {
     const values = { releases, version: String(newest).replace(/^v/, ""), versionSlug: String(newest).replace(/^v/, "").replace(/[^A-Za-z0-9]+/g, "-").toLowerCase() };
     const path = fill(rules.changelog.path, values);
     const text = fill(rules.changelog.text, values);
@@ -125,10 +127,10 @@ export async function applyRules(rules, { read, latestRelease, tagged = async ()
  * Whether the repository's rules leave a pin file alone (`"ignore": ["scripts/agent-benchmark/vendor/"]`): a path, or
  * a folder ending in `/` and everything under it. A copy pinned on purpose, such as a benchmark's, stays where it is.
  */
-export function isIgnored(rules, path) {
-  if (!Array.isArray(rules?.ignore)) return false;
-  return rules.ignore.some((entry) => typeof entry === "string" && (entry === path || (entry.endsWith("/") && path.startsWith(entry))));
-}
+export const isIgnored = (rules, path) => isUnder(rules?.ignore, path);
+
+/** Whether one of `entries`, each a path or a folder ending in `/`, is `path` or holds it. */
+export const isUnder = (entries, path) => Array.isArray(entries) && entries.some((entry) => typeof entry === "string" && (entry === path || (entry.endsWith("/") && path.startsWith(entry))));
 
 /**
  * The team a repository's rules ask to review every update (`"review": { "team": "acme/design-system" }`), as the slug
