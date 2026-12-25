@@ -1,0 +1,8 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Opens unasked: passes</title>
+<style>body{font:16px/1.5 system-ui,sans-serif;margin:0;padding:16px;color:#111;background:#fff}main{display:block;max-width:36rem;margin:0 auto}h1{margin:0 0 16px}h2{font-size:20px;margin:0 0 8px}p{margin:0 0 16px}button{font:inherit;padding:8px 16px;border:1px solid #767676;border-radius:8px;background:#fff;color:#111}button:focus-visible{outline:2px solid #2459d6;outline-offset:2px}dialog{max-width:20rem;padding:16px;border:1px solid #767676;border-radius:12px;color:#111;background:#fff}</style>
+<main><h1>Kitchen</h1><p>Your recipes.</p><button id="ask">What's new</button></main><dialog aria-labelledby="t"><h2 id="t">What's new</h2><p>Search is faster, and replies keep their place.</p><form method="dialog"><button>Got it</button></form></dialog>
+<script>const news = document.querySelector("dialog"); document.getElementById("ask").addEventListener("click", () => news.showModal());</script>

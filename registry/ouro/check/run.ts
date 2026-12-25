@@ -402,6 +402,7 @@ const LABELS: Record<string, string> = {
   "dismissable-step": "dismissable required step",
   "empty-modal": "empty modal",
   "signed-out-empty": "empty while signed out",
+  "opens-unasked": "opens by itself",
   "lone-word": "lone last word",
   "tall-heading": "tall heading",
   "one-word-line": "one-word line",
@@ -508,6 +509,7 @@ const HINTS: Record<string, string> = {
   "blank-pane": "show what is coming while it comes: a named progress state (Spinner or Progress with a label, or words such as \"Getting your messages…\"), or the way to get it",
   "dismissable-step": "put a required step on the page (AuthLayout), not in a Dialog or Sheet; or draw the way forward behind it (its progress, or Sign in) before it can be put away",
   "empty-modal": "put the content in the dialog (what it opens for), or show a Spinner or Skeleton with a name while it loads; if there is nothing to show, don't open it, or say why in words that explain, with a way forward",
+  "opens-unasked": "open it from the control that asks for it, and put the words on the page at the moment a person would ask; where the page's own address names the dialog, opt it out with data-ouro-allow and say so in data-ouro-allow-why",
   "signed-out-empty": "signed out, replace the empty state with the way in: say the person is signed out and offer Sign in",
   "lone-word": "wrap it with text-wrap: pretty (balance for a heading or centred text), or keep a short phrase together",
   "tall-heading": "say it in fewer words, or draw it a step smaller on this screen",
@@ -1912,7 +1914,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
         panelsSeen.add(JSON.stringify([target.site, target.page, width, height, theme, issue.rule, issue.element]));
         shown.push(issue);
       }
-      shown.push(...(await page.evaluate(findFirstRunIssues, config.firstRun ?? {})));
+      shown.push(...(await page.evaluate(findFirstRunIssues, { ...config.firstRun, nothingPressed: !target.steps?.length })));
       shown.push(...(await page.evaluate(findEyeIssues, {})));
       // Last, as it scrolls the window to each linked card to hit-test it, and puts the scroll back.
       shown.push(...(await page.evaluate(findDeadZones)));

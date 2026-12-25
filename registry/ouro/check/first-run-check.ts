@@ -20,6 +20,9 @@ import type { PageIssue } from "./size-check.ts";
 //   signed-out-empty   a signed-out page (data-ouro-session="signed-out" on it or around it, or `signedOut`) that shows
 //                      the empty state a signed-in person would see: an Ouro Empty, or words that say there is nothing
 //                      ("All caught up", "No messages yet"), which tell a signed-out person nothing is wrong
+//   opens-unasked      with `nothingPressed`, a dialog, sheet or modal that is open over the page although nobody pressed
+//                      anything: it answers a question nobody has asked yet. Not a toast, a dialog in the page's own flow,
+//                      or one that holds the main landmark, which is the page
 //
 // An element opts out of a rule with data-ouro-allow="<rule ids>" and a reason in data-ouro-allow-why, as the other rules
 // do. `element` names the element the same way at every size; `detail` says what was read.
@@ -35,6 +38,8 @@ interface FirstRunOptions {
   fallback?: string;
   /** Words that name progress, beyond a progressbar or a busy region, as a regular expression's source, read without case. */
   progress?: string;
+  /** Nothing has been clicked, tapped or typed since the page opened, so whatever is open over it opened by itself. */
+  nothingPressed?: boolean;
 }
 
 function findFirstRunIssues({
@@ -43,6 +48,7 @@ function findFirstRunIssues({
   empty = "^(all caught up|inbox zero|nothing (here|new|to show|unread)( yet)?|no (chats|messages|conversations|activity|meetings|results|items|notifications|files|posts)( yet)?)\\b",
   fallback = "^(nothing (here|new|to show|to see)( yet)?|no (updates|news|changes|content|items|results|notes|announcements|releases)( (available|to show))?( yet)?|(content )?(is )?(unavailable|not available)|coming soon|n/a|none|tbd|placeholder|lorem ipsum)\\b",
   progress = "(…|\\.\\.\\.)$|^(loading|signing|starting|getting|connecting|syncing|reading|preparing|setting up)\\b",
+  nothingPressed = false,
 }: FirstRunOptions = {}): PageIssue[] {
   const issues: PageIssue[] = [];
   const counter = window as unknown as { __ouroCheckRef?: number };
@@ -167,6 +173,20 @@ function findFirstRunIssues({
     const said = tidy(content.map((el) => ownWords(el)).join(" "));
     const detail = said ? `its body says only "${said.slice(0, 60)}", a fallback, and shows nothing else` : "it holds only its title and close control, with nothing to read or press";
     issues.push({ ref: ref(dialog), rule: "empty-modal", element: describe(dialog), detail });
+  }
+
+  // opens-unasked: over the page means in the top layer (a modal <dialog>, an open popover) or taken out of the page's flow,
+  // itself or by a box around it. A dialog drawn in the flow is part of the page, as a demo of one is.
+  if (nothingPressed) {
+    const over = (el: Element) => {
+      if (el.matches(":modal, :popover-open")) return true;
+      for (let n: Element | null = el; n && n !== document.body; n = n.parentElement) if (/^(fixed|absolute)$/.test(getComputedStyle(n).position)) return true;
+      return false;
+    };
+    for (const dialog of dialogs) {
+      if (dialog.matches('[data-ouro="toast"]') || dialog.contains(main) || dialogs.some((outer) => outer !== dialog && outer.contains(dialog)) || !over(dialog) || optedOut(dialog, "opens-unasked")) continue;
+      issues.push({ ref: ref(dialog), rule: "opens-unasked", element: describe(dialog), detail: "it opened over the page with nothing clicked, tapped or typed" });
+    }
   }
 
   // Only a page that is signed out somewhere reads its headings and paragraphs, so a signed-in page pays nothing here.

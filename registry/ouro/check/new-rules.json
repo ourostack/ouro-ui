@@ -250,5 +250,9 @@
   {
     "rule": "no-walk",
     "summary": "An app, site, email, command-line tool or MCP server that no ouro-check.json records a walk of: three seats, three candidates for each piece of copy with one chosen, and screenshots or an agent's transcript. Found by reading the repository the check runs in."
+  },
+  {
+    "rule": "opens-unasked",
+    "summary": "A dialog, sheet or modal open over a page nobody has clicked, tapped or typed on; open it from the control that asks for it."
   }
 ]
