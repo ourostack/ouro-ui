@@ -3,8 +3,8 @@ import type { PortholeState } from "@/registry/ouro/lib/ouro/porthole-view";
 
 /**
  * Porthole's agent side: one read, `status`, the JSON `portholeStatus` gives, and Porthole's own actions. An
- * agent may expand and collapse the spot, by a command that presses the control marked with the action's id. Dismiss is the person's: it says they have seen the news. The shown item's
- * action belongs to the service, not to Porthole: its button carries the item action's id
+ * agent may expand and collapse the spot, by a command that presses the control marked with the action's id. Dismiss
+ * is the person's: it says they have seen the news. The shown item's action belongs to the service, not to Porthole: its button carries the item action's id
  * (`data-ax-action="restart"`), so the app declares that action in its own agent side. Bind the read and the agent's
  * actions to the app's commands with `bindAx`, and name in `refuseAs` the words an agent might try for dismiss.
  *

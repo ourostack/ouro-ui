@@ -36,7 +36,7 @@ type UpdateAction = "check" | "download" | "relaunch" | "goBack";
 /**
  * UpdateSurface's agent side, declared with Ouro AX's `defineComponentAx`. An agent may read the update's state,
  * check for an update, download it, relaunch and go back. Relaunching and going back restart the app, so have the
- * app's command for each say what will close.
+ * app's commands for them say what will close.
  *
  * @example
  * updateSurfaceAx.reads.map((read) => read.id); // ["update"]
