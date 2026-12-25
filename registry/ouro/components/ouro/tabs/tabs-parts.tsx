@@ -33,6 +33,7 @@ const TabsContext = createContext(false);
  * and a row that fits is left alone.
  */
 function bringIntoRow(list: HTMLElement, tab: Element): void {
+  // Stryker disable next-line EqualityOperator: a row exactly as wide as its tabs has nowhere to scroll, so going on moves nothing.
   if (list.scrollWidth <= list.clientWidth) return;
   const fade = parseFloat(getComputedStyle(list).scrollPaddingLeft) || 0;
   const row = list.getBoundingClientRect();

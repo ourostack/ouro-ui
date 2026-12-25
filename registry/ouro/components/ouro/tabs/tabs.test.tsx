@@ -1099,11 +1099,23 @@ describe("Tabs as links", () => {
       </TabsRoot>
     );
     const padding: string[] = [];
-    for (const node of [parts(false), parts(true), parts(false, "vertical")]) {
+    const pages = [{ value: "all", label: "All", href: "/all" }];
+    for (const node of [parts(false), parts(true), parts(false, "vertical"), <Tabs label="Pages" items={pages} currentPath="/all" orientation="vertical" />]) {
       const { host } = await render(node);
-      padding.push(getComputedStyle(host.querySelector('[role="tablist"]')!).scrollPaddingLeft);
+      padding.push(getComputedStyle(host.querySelector('[data-slot="tabs-list"]')!).scrollPaddingLeft);
     }
-    expect(padding).toEqual(["48px", "auto", "auto"]);
+    expect(padding).toEqual(["48px", "auto", "auto", "auto"]);
+  });
+
+  it.each(["links", "tabs"] as const)("marks a row's cut end when more %s are added to it", async (kind) => {
+    const many = Array.from({ length: 10 }, (_, index) => ({ value: `s${index}`, label: `Section ${index + 1}`, ...(kind === "links" ? { href: `/s/${index}` } : { content: "Panel" }) }));
+    const row = (count: number) => <div style={{ width: 320 }}><Tabs label="Sections" items={many.slice(0, count)} {...(kind === "links" ? { currentPath: "/s/0" } : {})} /></div>;
+    const { host, rerender } = await render(row(1));
+    const list = host.querySelector<HTMLElement>('[data-slot="tabs-list"]')!;
+    await act(async () => new Promise((frame) => requestAnimationFrame(() => requestAnimationFrame(frame))));
+    expect(list.hasAttribute("data-more")).toBe(false);
+    await rerender(row(10));
+    await expect.poll(() => list.hasAttribute("data-more")).toBe(true);
   });
 
   it("places a row of links once, and stops watching the row when the links go", async () => {
