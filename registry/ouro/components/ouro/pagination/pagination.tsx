@@ -137,9 +137,11 @@ const currentCell =
   "aria-[current=page]:bg-secondary aria-[current=page]:text-secondary-foreground " +
   "forced-colors:aria-[current=page]:forced-color-adjust-none forced-colors:aria-[current=page]:bg-[Highlight] forced-colors:aria-[current=page]:text-[HighlightText]";
 const off = "cursor-not-allowed opacity-50";
-// On a phone, Previous, the summary and Next take the width of their words while there is room, wrap their
-// words when there is less, and take a second line when even that does not fit, as at a large text size.
-const phoneItem = "max-sm:max-w-max max-sm:grow max-sm:basis-[min-content]";
+// Previous, the summary and Next take the width of their words while there is room and wrap their words when
+// there is less. On a phone they take a second line when even that does not fit, as at a large text size.
+const wordItem = "max-w-max grow basis-0";
+// The room left on a phone's line goes before the summary and Next, so Next ends its line.
+const endItem = wordItem + " ms-auto sm:ms-0";
 
 function fill(template: string, page: number, pageCount?: number): string {
   const filled = template.replaceAll("{page}", String(page));
@@ -405,7 +407,7 @@ export function Pagination(props: PaginationProps): JSX.Element {
   return (
     <nav data-slot="pagination" ref={navigationRef} data-ouro="pagination" aria-label={label} className={cn("min-w-0", className)}>
       <ul data-slot="pagination-content" ref={listRef} className="m-0 flex list-none items-center justify-between gap-1 p-0 max-sm:flex-wrap sm:justify-center">
-        <li data-slot="pagination-item" className={cn(phoneItem, "max-sm:me-auto")}>
+        <li data-slot="pagination-item" className={wordItem}>
           {control(
             page - 1,
             page > 1,
@@ -418,7 +420,7 @@ export function Pagination(props: PaginationProps): JSX.Element {
           )}
         </li>
         {pageCount !== undefined && (
-        <li data-slot="pagination-item" className={cn(phoneItem, "max-sm:mx-auto", fits && "sm:hidden")}>
+        <li data-slot="pagination-item" className={cn(endItem, fits && "sm:hidden")}>
           <span data-slot="pagination-summary" data-ouro-pagination-summary="" aria-current="page" className="px-2 text-base leading-5 text-muted-foreground tabular-nums">
             {fill(summaryLabel, page, pageCount)}
           </span>
@@ -443,7 +445,7 @@ export function Pagination(props: PaginationProps): JSX.Element {
             </li>
           ),
         )}
-        <li data-slot="pagination-item" className={cn(phoneItem, "max-sm:ms-auto")}>
+        <li data-slot="pagination-item" className={endItem}>
           {control(
             page + 1,
             hasNext,

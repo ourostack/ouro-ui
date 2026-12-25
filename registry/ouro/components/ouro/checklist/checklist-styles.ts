@@ -160,9 +160,8 @@ const textPlainClass = "min-w-[min(6rem,100%-3rem)]";
 /** Checking softens the label and the value as the strike crosses them; unchecking returns them at once. */
 const softens =
   "text-foreground group-data-checked/row:text-muted-foreground " +
-  "motion-safe:[transition:color_var(--ouro-duration-fast)_ease] " +
-  "motion-safe:group-data-checked/row:[transition:color_var(--ouro-duration-draw)_ease_calc(var(--ouro-duration-fast)*2)] " +
-  "motion-reduce:[transition:color_var(--ouro-duration-fast)_ease]";
+  "[transition:color_var(--ouro-duration-fast)_ease] " +
+  "motion-safe:group-data-checked/row:[transition:color_var(--ouro-duration-draw)_ease_calc(var(--ouro-duration-fast)*2)]";
 
 /** The label's text, as wide as its words so the strike ends where they do. @internal */
 const labelClass = "relative w-fit max-w-full text-base leading-6 sm:pointer-fine:text-sm sm:pointer-fine:leading-5 [overflow-wrap:anywhere] " + softens;
@@ -177,7 +176,7 @@ const labelClass = "relative w-fit max-w-full text-base leading-6 sm:pointer-fin
  */
 const strikeClass =
   "pointer-events-none absolute inset-0 " +
-  "[background-image:linear-gradient(transparent_calc(50%_-_0.75px),currentColor_calc(50%_-_0.75px)_calc(50%_+_0.75px),transparent_calc(50%_+_0.75px))] [background-size:100%_1lh] [background-repeat:repeat-y] " + // gradient-ok: a hard-stop line the strike draws, no blend
+  "[background-image:linear-gradient(transparent_calc(50%_-_0.75px),currentColor_calc(50%_-_0.75px)_calc(50%_+_0.75px),transparent_calc(50%_+_0.75px))] [background-size:100%_1lh] " + // gradient-ok: a hard-stop line the strike draws, no blend
   "origin-left rtl:origin-right [scale:0_1] group-data-checked/row:[scale:1] " +
   "motion-safe:[transition:scale_var(--ouro-duration-fast)_var(--ouro-ease-out)] " +
   "motion-safe:group-data-checked/row:[transition:scale_var(--ouro-duration-draw)_var(--ouro-ease-out)_calc(var(--ouro-duration-fast)*2)] " +
