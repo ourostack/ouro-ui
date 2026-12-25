@@ -274,6 +274,30 @@ describe("findFirstRunIssues: opens-unasked", () => {
     native.close();
   });
 
+  const offer = (attrs = "", style = "position:fixed;bottom:20px;width:300px", put = "Not now") =>
+    `<div id="offer" style="${style}" ${attrs}><div><p>Install Spoonjoy</p><button>${put}</button><button>Install</button></div></div>`;
+
+  it("finds a card that floats over the page with a button to put it away, once", () => {
+    render(`${main}${offer()}`);
+    expect(issues({ nothingPressed: true })).toEqual([["opens-unasked", 'div#offer "Install Spoonjoy Not now Install"', "it floats over the page until somebody puts it away, with nothing clicked, tapped or typed"]]);
+    expect(unasked(`${main}${offer("", undefined, "Close")}`)).toEqual(["opens-unasked"]);
+    expect(unasked(`${main}<div style="position:fixed;inset:0">${offer()}</div>`)).toEqual(["opens-unasked"]);
+  });
+
+  it("passes a card in the page, a bar with nothing to put it away, one that says how something went, one with the way around and an allowed one", () => {
+    const cases = [
+      `${main}${offer("", "margin:20px")}`,
+      `${main}<div style="position:fixed;bottom:0"><button>Search</button></div>`,
+      `${main}${offer('role="status"')}`,
+      `${main}<div style="position:fixed;left:0"><nav><a href="#k">Kitchen</a></nav><button>Close</button></div>`,
+      `<div style="position:fixed;inset:0">${main}<button>Close</button></div>`,
+      `${main}${offer("", "position:fixed;visibility:hidden")}`,
+      `${main}${offer('data-ouro-allow="opens-unasked" data-ouro-allow-why="The law asks for this notice"')}`,
+    ];
+    expect(cases.map(unasked)).toEqual(cases.map(() => []));
+    expect(rules(`${main}${offer()}`)).toEqual([]);
+  });
+
   it("passes a toast, a dialog in the page's flow, one that holds the page, a hidden one, an allowed one and any page that was pressed", () => {
     const modal = 'role="dialog" aria-modal="true"';
     const cases = [
