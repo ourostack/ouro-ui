@@ -1090,6 +1090,8 @@ describe("Tabs as links", () => {
   });
 
   it("fades a row of tabs with panels too, but not a column or a sticky row", async () => {
+    // A column becomes a row on a phone.
+    await page.viewport(1280, 800);
     const parts = (sticky: boolean, orientation: "horizontal" | "vertical" = "horizontal") => (
       <TabsRoot defaultValue="a" orientation={orientation}>
         <TabsList aria-label="Parts" sticky={sticky}>
