@@ -1,17 +1,38 @@
 name: See released fixes working
 # After a release, one open issue lists the fixes in it, for an agent who made none of them to try. A run of its own, so it
-# can't hold up a release. The tool and its tests: ourostack/.github's tools/see-it-working.
+# can't hold up a release. The tool is ourostack/.github's tools/see-it-working. Other repositories call its reusable workflow
+# at main; this one pins every action to a commit (scripts/workflows.test.mjs), so it checks out the tool.
 on:
   workflow_run:
     workflows: [Release]
     types: [completed]
   workflow_dispatch:
 permissions: {}
+concurrency:
+  group: see-it-working
+  cancel-in-progress: false
 jobs:
   list:
-    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && !contains('pull_request merge_group', github.event.workflow_run.event))
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     permissions:
       contents: read
       issues: write
       pull-requests: read
-    uses: ourostack/.github/.github/workflows/see-it-working-reusable.yml@main
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          repository: ourostack/.github
+          ref: main
+          sparse-checkout: tools/see-it-working
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: ""
+      - name: List the fixes
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node tools/see-it-working/see-it-working.mjs 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
