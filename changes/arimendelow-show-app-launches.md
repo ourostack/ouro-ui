@@ -1,0 +1,1 @@
+- The Ouro AX guide's section on a page that asks to open a desktop app now says to hold the page's launch and offer the agent both ways on: the page's web option, and a command that opens the app. It used to say to refuse the app.
