@@ -21,8 +21,9 @@ import type { PageIssue } from "./size-check.ts";
 //                      the empty state a signed-in person would see: an Ouro Empty, or words that say there is nothing
 //                      ("All caught up", "No messages yet"), which tell a signed-out person nothing is wrong
 //   opens-unasked      with `nothingPressed`, a dialog, sheet or modal that is open over the page although nobody pressed
-//                      anything: it answers a question nobody has asked yet. Not a toast, a dialog in the page's own flow,
-//                      or one that holds the main landmark, which is the page
+//                      anything, or a card that floats over it with a button to put it away: it answers a question nobody
+//                      has asked yet. Not a toast, a dialog in the page's own flow, one that holds the main landmark, which
+//                      is the page, or a bar that is always there, which has nothing to put it away
 //
 // An element opts out of a rule with data-ouro-allow="<rule ids>" and a reason in data-ouro-allow-why, as the other rules
 // do. `element` names the element the same way at every size; `detail` says what was read.
@@ -186,6 +187,19 @@ function findFirstRunIssues({
     for (const dialog of dialogs) {
       if (dialog.matches('[data-ouro="toast"]') || dialog.contains(main) || dialogs.some((outer) => outer !== dialog && outer.contains(dialog)) || !over(dialog) || optedOut(dialog, "opens-unasked")) continue;
       issues.push({ ref: ref(dialog), rule: "opens-unasked", element: describe(dialog), detail: "it opened over the page with nothing clicked, tapped or typed" });
+    }
+    // A card with no dialog role, such as an offer to install the app: what a button that puts it away floats in.
+    const putAway = /^(close|dismiss|not now|no,? thanks|(maybe )?later|got it|skip|×|✕|x)$/i;
+    const cards = new Set<Element>();
+    for (const button of document.querySelectorAll("button, [role=button]")) {
+      if (!putAway.test(nameOf(button)) || !drawn(button)) continue;
+      let card: Element | null = null;
+      for (let n = button.parentElement; n && n !== document.body; n = n.parentElement) if (getComputedStyle(n).position === "fixed") card = n;
+      if (card) cards.add(card);
+    }
+    for (const card of cards) {
+      if (dialogs.some((dialog) => dialog.contains(card) || card.contains(dialog)) || card.contains(main) || card.closest("[role=status], [role=alert], [aria-live]") || card.querySelector("nav, [role=navigation], [role=toolbar]") || optedOut(card, "opens-unasked")) continue;
+      issues.push({ ref: ref(card), rule: "opens-unasked", element: describe(card), detail: "it floats over the page until somebody puts it away, with nothing clicked, tapped or typed" });
     }
   }
 

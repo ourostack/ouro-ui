@@ -253,6 +253,7 @@
   },
   {
     "rule": "opens-unasked",
+    "widened": "a card that floats over the page with a button to put it away, such as an offer to install the app",
     "summary": "A dialog, sheet or modal open over a page nobody has clicked, tapped or typed on; open it from the control that asks for it."
   }
 ]
