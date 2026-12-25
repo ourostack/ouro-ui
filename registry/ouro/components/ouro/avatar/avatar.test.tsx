@@ -222,6 +222,7 @@ describe("Avatar", () => {
     ["  grace   hopper ", "GH"],
     ["Émile Zola", "ÉZ"],
     ["😀 Smile", "😀S"],
+    ["🇮🇹 Ana 👩‍🍳", "🇮🇹👩‍🍳"],
     ["", ""],
   ])("derives initials from %j as %j", async (name, initials) => {
     const { avatar } = await render(<Avatar name={name} />);
