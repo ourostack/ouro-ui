@@ -15,7 +15,7 @@ token; with `--confirm <token>` it sends only while what would go is still what 
 ```
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ax-feedback-command#v1.3.1374
+npx shadcn@latest add ourostack/ouro-ui/ax-feedback-command#v1.3.1376
 ```
 
 It installs `lib/ouro/ax/feedback-command.ts`, with `ax-command`, `ax-exit-codes`, `ax-outcome`, `ax-problem`, `ax-redact`. Its tests are `ax-feedback-command-tests`. Every item runs on Node 22.18 or later as it is copied: the files import each other as `./<file>.ts`. The [Ouro AX guide](../guides/ax.md) shows how they fit together.
