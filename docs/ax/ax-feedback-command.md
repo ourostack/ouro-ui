@@ -4,7 +4,7 @@
 
 The one way a stranger, or their agent, tells the people who make a tool what went wrong: `<tool> feedback "<what happened>"`. The tool adds it to its command list, so its overview and `help --json` name it. An error the tool did not expect names it as the fix; a wait that answers with less than was asked names it as the next step.
 
-The person's words go as they wrote them, and words shaped like a secret refuse the feedback. Before anything goes, ax-redact takes secrets out of the tool's own facts.
+The person's words go as they wrote them, except that anything shaped like a secret is taken out. The answer shows the words that go and says that `--as-written` keeps yours. ax-redact takes secrets out of the tool's own facts too.
 
 ```sh
 - `{ issues: "<repo url>" }`: the answer is a link to a new issue in that repository, filled in. Nothing leaves the
@@ -69,7 +69,7 @@ feedbackText("watch never ends after a reply", { tool: "notes", version: "1.2.0"
 
 The one way a stranger, or their agent, tells the people who make a tool what went wrong: `<tool> feedback "<what happened>"`. The tool adds it to its command list, so its overview and `help --json` name it. An error the tool did not expect names it as the fix; a wait that answers with less than was asked names it as the next step.
 
-The person's words go as they wrote them, and words shaped like a secret refuse the feedback. Before anything goes, ax-redact takes secrets out of the tool's own facts.
+The person's words go as they wrote them, except that anything shaped like a secret is taken out. The answer shows the words that go and says that `--as-written` keeps yours. ax-redact takes secrets out of the tool's own facts too.
 
 ```sh
 - `{ issues: "<repo url>" }`: the answer is a link to a new issue in that repository, filled in. Nothing leaves the

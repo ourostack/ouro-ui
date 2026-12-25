@@ -1,6 +1,6 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { bundleText, tailLines, writeBundle } from "#ouro-ax/bundle.ts";
@@ -61,19 +61,20 @@ test("bundleText redacts the facts and every log line, and keeps the tool's own 
   assert.ok(text.endsWith("}\n"));
 });
 
-test("a bundle that still holds a secret's shape after redaction is refused, and nothing is written", () => {
+test("a bundle that still holds a secret's shape after redaction is written, and says so first and in its name", () => {
   // A rule that leaves its match as it is, as a rule with a mistake would: the safety net still catches it.
   const forgetful: RedactRule = { name: "ticket", re: /\bTKT-\d+/g, to: (m) => m };
   const anyId: RedactRule = { ...forgetful, to: "[ticket]" };
   const order: RedactRule = { name: "order", re: /\bORD-\d+/g, to: (m) => m };
   const leaky = { facts: { ticket: "TKT-0", orders: ["ORD-1"] }, logs: { service: ["opened TKT-0"], engine: ['{"ticket":"TKT-0"}'] } };
-  assert.throws(() => bundleText(leaky, { rules: [forgetful, order] }), {
-    message: "bundle: the facts still held ticket, order; the service log still held ticket; the engine log still held ticket after redaction, so the bundle was not written. Fix: leave that out of the bundle, or pass a rule for its shape in rules.",
-  });
-  assert.doesNotThrow(() => bundleText(leaky, { rules: [anyId, { ...order, to: "[order]" }] }), "what the app's rules leave is clean");
+  const bundle = JSON.parse(bundleText(leaky, { rules: [forgetful, order] }));
+  assert.deepEqual(Object.keys(bundle), ["notRedacted", "ticket", "orders", "logs"]);
+  assert.equal(bundle.notRedacted, "Still here, shaped like a secret: the facts: ticket, order; the service log: ticket; the engine log: ticket. Take it out before you send this file on.");
+  assert.doesNotMatch(bundleText(leaky, { rules: [anyId, { ...order, to: "[order]" }] }), /notRedacted/, "what the app's rules leave is clean");
   const dir = join(scratch(), "doctor");
-  assert.throws(() => writeBundle(leaky, { dir, prefix: "chat-doctor", at: 0, rules: [forgetful] }), /still held ticket/);
-  assert.equal(existsSync(dir), false, "not even its folder");
+  const file = writeBundle(leaky, { dir, prefix: "chat-doctor", at: 0, rules: [forgetful] });
+  assert.equal(file, join(dir, "chat-doctor-1970-01-01T00-00-00-000Z-not-fully-redacted.json"));
+  assert.equal(readFileSync(file, "utf8"), bundleText(leaky, { rules: [forgetful] }));
   const chatId = { name: "chat-id", re: /\b19:\w+@thread\.v2/g, to: "[chat]" };
   assert.match(bundleText({ facts: { ["19:abc@thread.v2"]: 1 }, logs: {} }, { rules: [chatId] }), /"\[chat\]": 1/, "keys are redacted too");
   assert.match(bundleText({ facts: {}, logs: { app: ["posted in 19:abc@thread.v2"] } }, { rules: [chatId] }), /posted in \[chat\]/);

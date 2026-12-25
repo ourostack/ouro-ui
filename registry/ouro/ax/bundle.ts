@@ -9,10 +9,11 @@ import { isPersonKey, isSecretKey, leaks, redactEntries, redactLine, redactText,
 /**
  * A diagnostics bundle: one JSON file a doctor writes for an agent to read or attach, the agent's version of a desktop
  * app's "get logs" menu item. Every string in it is redacted first (ax-redact), and the whole text is checked for
- * anything shaped like a token, an id or an address before a byte is written: a leak refuses the bundle.
+ * anything shaped like a token, an id or an address. A bundle that still holds one says so first, under `notRedacted`,
+ * and its file's name ends in `not-fully-redacted`, for whoever would send it on.
  *
  * @claim "Every string in it is redacted first" registry/ouro/ax/bundle.test.mts verify:testExists(registry/ouro/ax/bundle.test.mts::bundleText redacts the facts and every log line, and keeps the tool's own words)
- * @claim "a leak refuses the bundle" registry/ouro/ax/bundle.test.mts verify:testExists(registry/ouro/ax/bundle.test.mts::a bundle that still holds a secret's shape after redaction is refused, and nothing is written)
+ * @claim "A bundle that still holds one says so first" registry/ouro/ax/bundle.test.mts verify:testExists(registry/ouro/ax/bundle.test.mts::a bundle that still holds a secret's shape after redaction is written, and says so first and in its name)
  * @example
  * const file = writeBundle(
  *   { facts: { tool: "notes doctor", verdict: report.verdict, rows: report.rows }, logs: { service: tailLines(logFile, 300) } },
@@ -66,26 +67,29 @@ function stringsOf(v: unknown): string[] {
 }
 
 /**
- * The bundle's text, redacted. Throws, naming the shapes, when anything shaped like a secret is left, such as an email
- * address used as a key.
+ * The bundle's text, redacted. When anything shaped like a secret is left, `notRedacted` comes first and names the shapes;
+ * a rule for that shape in `rules` takes it out.
  *
- * @claim "Throws, naming the shapes, when anything shaped like a secret is left" registry/ouro/ax/bundle.test.mts verify:testExists(registry/ouro/ax/bundle.test.mts::a bundle that still holds a secret's shape after redaction is refused, and nothing is written)
+ * @claim "`notRedacted` comes first and names the shapes" registry/ouro/ax/bundle.test.mts verify:testExists(registry/ouro/ax/bundle.test.mts::a bundle that still holds a secret's shape after redaction is written, and says so first and in its name)
  * @example
  * const text = bundleText({ facts: { verdict: "failed" }, logs: { service: ["signed in as jordan@contoso.com"] } });
  * // logs.service is ["signed in as [email]"]
  */
 function bundleText(parts: BundleParts, opts: BundleOptions = {}): string {
+  return redactBundle(parts, opts).text;
+}
+
+/** The bundle's text, and whether anything shaped like a secret is left in it. */
+function redactBundle(parts: BundleParts, opts: BundleOptions): { text: string; left: boolean } {
   const facts = redactEntries(parts.facts, (x, k) => textDeep(x, opts, k), opts);
   const logs = Object.fromEntries(Object.entries(parts.logs).map(([source, lines]) => [source, lines.map((line) => redactLine(line, opts))]));
   // Each part is read unescaped: in the JSON text a Windows path's backslashes are doubled, and no rule would see it.
   const left = [["the facts", stringsOf(facts)] as const, ...Object.entries(logs).map(([source, lines]) => [`the ${source} log`, lines.flatMap((line) => stringsOf(tryJson(line)))] as const)]
     .map(([part, strings]) => [part, leaks(strings.join("\n"), opts)] as const)
     .filter(([, shapes]) => shapes.length);
-  if (left.length) {
-    const said = left.map(([part, shapes]) => `${part} still held ${shapes.join(", ")}`).join("; ");
-    throw new Error(`bundle: ${said} after redaction, so the bundle was not written. Fix: leave that out of the bundle, or pass a rule for its shape in rules.`);
-  }
-  return `${JSON.stringify({ ...facts, logs }, null, 2)}\n`;
+  const said = left.map(([part, shapes]) => `${part}: ${shapes.join(", ")}`).join("; ");
+  const note = left.length ? { notRedacted: `Still here, shaped like a secret: ${said}. Take it out before you send this file on.` } : {};
+  return { text: `${JSON.stringify({ ...note, ...facts, ...note, logs }, null, 2)}\n`, left: left.length > 0 };
 }
 
 /** A JSON line as its value, so its strings are read unescaped; any other line as it is. */
@@ -98,19 +102,19 @@ function tryJson(line: string): unknown {
 }
 
 /**
- * Writes the bundle into `dir` as `<prefix>-<time>.json`, readable by this user only, never over an existing file,
- * and returns its path for the tool to print.
+ * Writes the bundle into `dir` as `<prefix>-<time>.json`, or `<prefix>-<time>-not-fully-redacted.json`, readable by
+ * this user only, never over an existing file, and returns its path for the tool to print.
  *
  * @claim "readable by this user only, never over an existing file" registry/ouro/ax/bundle.test.mts verify:testExists(registry/ouro/ax/bundle.test.mts::writeBundle writes a redacted file only this user can read, named by its time, and never over another)
  * @example
  * const file = writeBundle(parts, { dir: logsDir, prefix: "notes-doctor", at: Date.now(), home: os.homedir() });
- * stdout.write(`Bundle (redacted), for an agent to read or attach:\n  ${file}\n`);
+ * stdout.write(`Bundle, for an agent to read or attach:\n  ${file}\n`);
  */
 function writeBundle(parts: BundleParts, { dir, prefix, at, ...opts }: BundleOptions & { dir: string; prefix: string; at: number }): string {
-  const text = bundleText(parts, opts);
+  const { text, left } = redactBundle(parts, opts);
   const { fs, join } = node();
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const file = join(dir, `${prefix}-${new Date(at).toISOString().replace(/[:.]/g, "-")}.json`);
+  const file = join(dir, `${prefix}-${new Date(at).toISOString().replace(/[:.]/g, "-")}${left ? "-not-fully-redacted" : ""}.json`);
   fs.writeFileSync(file, text, { mode: 0o600, flag: "wx" });
   return file;
 }

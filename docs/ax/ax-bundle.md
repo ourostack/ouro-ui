@@ -2,7 +2,7 @@
 
 # ax-bundle
 
-A diagnostics bundle: one JSON file a doctor writes for an agent to read or attach, the agent's version of a desktop app's "get logs" menu item. Every string in it is redacted first (ax-redact), and the whole text is checked for anything shaped like a token, an id or an address before a byte is written: a leak refuses the bundle.
+A diagnostics bundle: one JSON file a doctor writes for an agent to read or attach, the agent's version of a desktop app's "get logs" menu item. Every string in it is redacted first (ax-redact), and the whole text is checked for anything shaped like a token, an id or an address. A bundle that still holds one says so first, under `notRedacted`, and its file's name ends in `not-fully-redacted`, for whoever would send it on.
 
 ```sh
 npx shadcn@latest add ourostack/ouro-ui/ax-bundle#v1.3.1374
@@ -22,7 +22,7 @@ type BundleOptions = RedactOptions;
 
 ### `BundleParts`
 
-A diagnostics bundle: one JSON file a doctor writes for an agent to read or attach, the agent's version of a desktop app's "get logs" menu item. Every string in it is redacted first (ax-redact), and the whole text is checked for anything shaped like a token, an id or an address before a byte is written: a leak refuses the bundle.
+A diagnostics bundle: one JSON file a doctor writes for an agent to read or attach, the agent's version of a desktop app's "get logs" menu item. Every string in it is redacted first (ax-redact), and the whole text is checked for anything shaped like a token, an id or an address. A bundle that still holds one says so first, under `notRedacted`, and its file's name ends in `not-fully-redacted`, for whoever would send it on.
 
 ```ts
 interface BundleParts {
@@ -42,7 +42,7 @@ const file = writeBundle(
 
 ### `bundleText`
 
-The bundle's text, redacted. Throws, naming the shapes, when anything shaped like a secret is left, such as an email address used as a key.
+The bundle's text, redacted. When anything shaped like a secret is left, `notRedacted` comes first and names the shapes; a rule for that shape in `rules` takes it out.
 
 ```ts
 function bundleText(parts: BundleParts, opts?: RedactOptions): string
@@ -71,7 +71,7 @@ tailLines(`${logsDir}/service.log`, 300); // the service log's last 300 lines
 
 ### `writeBundle`
 
-Writes the bundle into `dir` as `<prefix>-<time>.json`, readable by this user only, never over an existing file, and returns its path for the tool to print.
+Writes the bundle into `dir` as `<prefix>-<time>.json`, or `<prefix>-<time>-not-fully-redacted.json`, readable by this user only, never over an existing file, and returns its path for the tool to print.
 
 ```ts
 function writeBundle(parts: BundleParts, { dir, prefix, at, ...opts }: RedactOptions & { dir: string; prefix: string; at: number; }): string
@@ -81,5 +81,5 @@ Example:
 
 ```ts
 const file = writeBundle(parts, { dir: logsDir, prefix: "notes-doctor", at: Date.now(), home: os.homedir() });
-stdout.write(`Bundle (redacted), for an agent to read or attach:\n  ${file}\n`);
+stdout.write(`Bundle, for an agent to read or attach:\n  ${file}\n`);
 ```
