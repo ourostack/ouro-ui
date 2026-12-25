@@ -275,6 +275,14 @@ describe("Pagination", () => {
     }
   });
 
+  it("wraps the labels' words before it takes a second line, at the usual text size on a small phone", async () => {
+    await page.viewport(320, 700);
+    const { nav } = await render(<Pagination page={3} pageCount={12} href={href} previousLabel="Previous step" nextLabel="Next step" />);
+    const box = (part: string) => nav.querySelector(`[data-ouro-pagination-${part}]`)!.getBoundingClientRect();
+    expect(nav.scrollWidth).toBeLessThanOrEqual(nav.clientWidth);
+    expect(box("next").top).toBeCloseTo(box("previous").top, 0);
+  });
+
   it("hides the summary from 640px up", async () => {
     const { nav } = await render(<Pagination page={3} pageCount={12} href={href} />);
     expect(getComputedStyle(nav.querySelector<HTMLElement>("[data-ouro-pagination-summary]")!.closest("li")!).display).toBe("none");
