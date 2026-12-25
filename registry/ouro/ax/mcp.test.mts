@@ -71,17 +71,17 @@ test("initialize, ping and tools/list: one tool per command, schema and effect a
   const post = tools.find((t) => t.name === "post")!;
   assert.deepEqual(post.annotations, { title: "notes post", readOnlyHint: false, destructiveHint: true, openWorldHint: true });
   assert.match(post.description, /record the reason with "why"/);
-  assert.deepEqual(post.inputSchema.required, ["room", "text", "why"]);
+  assert.deepEqual(post.inputSchema.required, ["room", "text"]);
 });
 
 test("a call runs the definition; a bad call is refused before it runs, with the arguments to send instead", async () => {
   const ok = await call("post", { room: "abc123", text: "Running late", why: "Keep the room up to date" });
   assert.equal(ok.isError, false);
   assert.match(ok.content[0]!.text, /Posted to "Design sync"/);
-  const bad = await call("post", { room: "abc123", text: "hi" });
+  const bad = await call("post", { room: "abc123" });
   assert.equal(bad.isError, true);
-  assert.equal(bad.structuredContent?.error?.code, "needs-why");
-  assert.match(bad.content[0]!.text, /^notes: post: .* Fix: \{"room":"abc123","text":"hi","why":"<reason and requester, if any>"\}\.$/);
+  assert.equal(bad.structuredContent?.error?.code, "missing-arg");
+  assert.match(bad.content[0]!.text, /^notes: post: .* Fix: \{"room":"abc123","text":"<text>"\}\.$/);
   const thrown = await call("note", { room: "zzz", text: "x" });
   assert.equal(thrown.structuredContent?.error?.fix, "call rooms with {}");
   // An argument under a name the tool does not have keeps its value in the fix, under the one required name left out.

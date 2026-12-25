@@ -14,7 +14,7 @@ test("each missing piece is one line with its fix, and loose commands are counte
     name: "t",
     about: ["t"],
     commands: [
-      defineCommand({ name: "send", summary: "", effect: "others", why: "optional", readOnly: true, args: [{ name: "to", description: "" }], flags: { x: { type: "boolean", description: "" } } }),
+      defineCommand({ name: "send", summary: "", effect: "others", readOnly: true, args: [{ name: "to", description: "" }], flags: { x: { type: "boolean", description: "" } } }),
       defineCommand({ name: "old", summary: "Old.", effect: "private", loose: true }),
     ],
   });
@@ -23,7 +23,6 @@ test("each missing piece is one line with its fix, and loose commands are counte
   assert.deepEqual(r.problems, [
     't send: has no summary. Fix: summary: "<what it does, in one line>".',
     't send: has no example. Fix: examples: ["t send ..."].',
-    't send: reaches other people without a required --why. Fix: drop why: "optional".',
     't send: reaches other people with no preview for --dry-run. Fix: plan: (input) => outcome({ state: "planned", ... }).',
     't send: is a read that other people see. Fix: effect: "private", or drop readOnly.',
     't send: <to> has no description. Fix: { name: "to", description: "<what it is>" }.',

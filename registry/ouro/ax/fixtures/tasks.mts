@@ -1,5 +1,6 @@
 import { quietPipes, runCli } from "#ouro-ax/cli.ts";
 import { defineCli, defineCommand } from "#ouro-ax/ax-command.ts";
+import { whyIn } from "#ouro-ax/effects.ts";
 import { AxError } from "#ouro-ax/problem.ts";
 import { outcome } from "#ouro-ax/outcome.ts";
 import { feedbackCommand } from "#ouro-ax/feedback-command.ts";
@@ -24,7 +25,7 @@ const cli = defineCli({
       run: (i) => {
         const t = task(i["task"]);
         t.owner = String(i["person"]);
-        return outcome({ action: "assign", effect: "others", audience: team, state: "done", summary: `Gave "${t.title}" to ${t.owner}.`, postcondition: { checked: true, holds: tasks.get(String(i["task"]))?.owner === t.owner, how: "read the task back" }, receipt: { id: `a-${String(i["task"])}`, at: new Date().toISOString(), by: "agent", why: String(i["why"]) } });
+        return outcome({ action: "assign", effect: "others", audience: team, state: "done", summary: `Gave "${t.title}" to ${t.owner}.`, postcondition: { checked: true, holds: tasks.get(String(i["task"]))?.owner === t.owner, how: "read the task back" }, receipt: { id: `a-${String(i["task"])}`, at: new Date().toISOString(), by: "agent", why: whyIn(i) } });
       },
     }),
     feedbackCommand({ tool: "tasks", version: "1.0.0", to: { issues: "https://github.com/acme/tasks" } }),

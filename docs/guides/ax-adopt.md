@@ -26,8 +26,8 @@ Write a `defineCommand` for one command: its name, a one-line summary, who sees 
 What an agent gets from a declaration, in the guide's tool:[^tool]
 
 ```text
-$ tasks assign t1 Ana
-tasks: assign: other people will see this as the person's, so it needs --why: reason and requester, if any. Fix: tasks assign t1 Ana --why "<reason and requester, if any>".
+$ tasks assign t1
+tasks: assign: needs <person>. Fix: tasks assign t1 <person>.
 $ tasks assign t1 Ana --why "Jo asked" --dry-run
 Would give "Book the room" to Ana; the team will see it.
 ```
@@ -92,7 +92,7 @@ Give fresh agents real tasks against your mock, with only your CLI allowed, and 
 - **A receipt is only as useful as the read that can find it again.** Give a receipt's id the exact shape one of your own read commands takes as an argument, and test the round trip: write, then read with the id the write returned.
 - **Put "what's new" in a read, not a side channel.** An agent asks the same question a person does, what changed since I last looked, so answer it from an unread count or a last-seen point in the read itself, not from a separate notification surface it has to poll.
 - **Say whose "now" a date is in.** Wherever a result reads "today" or "this week", name the time zone it is reckoned in; an agent and the person reading its output may not share one.
-- **An effect's one-line summary should say what changes, not only that something does.** An `others` command already needs a required `--why` and a `--dry-run` preview,[^others] so put what changes and who sees it in the summary itself, rather than making an agent run the preview just to find out.
+- **An effect's one-line summary should say what changes, not only that something does.** An `others` command already takes `--why` and has a `--dry-run` preview,[^others] so put what changes and who sees it in the summary itself, rather than making an agent run the preview just to find out.
 - **An agent-facing doc leads with the agent's part.** In a guide a person and an agent both read, put the CLI's own commands and examples first and the narrative after: an agent reads start to finish once and stops at the first answer it needs.
 
 [^node]: test:scripts/ax.test.mjs::the Ouro AX tests pass and cover every line, branch and function of Ouro AX verify:testExists(scripts/ax.test.mjs::the Ouro AX tests pass and cover every line, branch and function of Ouro AX)

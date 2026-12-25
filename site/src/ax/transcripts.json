@@ -11,11 +11,6 @@
   ],
   "late": [
     {
-      "command": "notes post abc123 \"Running late, start without me\"",
-      "output": "notes: post: other people will see this as the person's, so it needs --why: reason and requester, if any. Fix: notes post abc123 \"Running late, start without me\" --why \"<reason and requester, if any>\".",
-      "refused": true
-    },
-    {
       "command": "notes post abc123 \"Running late, start without me\" --why \"{person.full} asked: tell Design sync I'm running late\"",
       "output": "Posted to \"Design sync\". Everyone in it can see it.\nChecked: read the room's last message back.\nReceipt: m1 (seen by everyone in \"Design sync\")\nNext: notes watch abc123 --cursor 1 --timeout 2m  (wait for a reply)"
     }

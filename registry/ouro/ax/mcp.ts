@@ -180,7 +180,7 @@ function createMcpHandler(options: McpOptions): (message: unknown) => Promise<Re
     return { content: [{ type: "text", text: errorLine(cli.name, shape) }], structuredContent: { error: { ...errorJson(shape).error, ...(call ? { call } : {}) } }, isError: true };
   };
   const serverInfo = { name: cli.name, version: options.version ?? "0.0.0" };
-  const instructions = [...cli.about, `Tools under "${cli.headings.private}" touch only the person's own space; tools under "${cli.headings.others}" reach other people and need "${WHY_FLAG}". Every error has a fix: the arguments to send instead, or the tool to call with its arguments. A next step is a call too.`].join(" ");
+  const instructions = [...cli.about, `Tools under "${cli.headings.private}" touch only the person's own space; tools under "${cli.headings.others}" reach other people, and their receipt keeps the reason you give as "${WHY_FLAG}". Every error has a fix: the arguments to send instead, or the tool to call with its arguments. A next step is a call too.`].join(" ");
   // A client that opened with initialize is an older one: its later requests carry no _meta.
   let initialized = false;
   const inFlight = new Map<unknown, { cancelled: boolean }>();

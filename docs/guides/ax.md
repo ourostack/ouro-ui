@@ -2,7 +2,7 @@
 
 Ouro AX is for the interfaces agents use: a CLI, an HTTP API or an MCP server. Ouro HX gives a person's screen its components; Ouro AX gives an agent's interface a standard, a kit that meets it and an X-ray that checks it ([decision record](../decisions/2026-10-30-ouro-ax.md)).
 
-- **The standard** (`ax-claims`) is a list of checkable claims, such as "an unknown flag fails before anything runs" or "a command other people see refuses to run without `--why`". A claim is `must` when an agent evaluation showed agents failing without it, or when it guards against a stated hazard; the others are `should` ([the claims](ax-standard.md)).
+- **The standard** (`ax-claims`) is a list of checkable claims, such as "an unknown flag fails before anything runs" or "a command other people see has a preview that acts on nothing". A claim is `must` when an agent evaluation showed agents failing without it, or when it guards against a stated hazard; the others are `should` ([the claims](ax-standard.md)).
 - **The kit** builds an interface that meets the standard from one definition per command.
 - **The X-ray** (`ax-xray`) checks any interface against the claims from outside, whether the kit built it or not ([the X-ray](ax-conformance.md)).
 
@@ -25,6 +25,7 @@ This tool has a read and an action other people see. The kit gives it the rest:
 ```ts
 import { quietPipes, runCli } from "#ouro-ax/cli.ts";
 import { defineCli, defineCommand } from "#ouro-ax/ax-command.ts";
+import { whyIn } from "#ouro-ax/effects.ts";
 import { AxError } from "#ouro-ax/problem.ts";
 import { outcome } from "#ouro-ax/outcome.ts";
 import { feedbackCommand } from "#ouro-ax/feedback-command.ts";
@@ -49,7 +50,7 @@ const cli = defineCli({
       run: (i) => {
         const t = task(i["task"]);
         t.owner = String(i["person"]);
-        return outcome({ action: "assign", effect: "others", audience: team, state: "done", summary: `Gave "${t.title}" to ${t.owner}.`, postcondition: { checked: true, holds: tasks.get(String(i["task"]))?.owner === t.owner, how: "read the task back" }, receipt: { id: `a-${String(i["task"])}`, at: new Date().toISOString(), by: "agent", why: String(i["why"]) } });
+        return outcome({ action: "assign", effect: "others", audience: team, state: "done", summary: `Gave "${t.title}" to ${t.owner}.`, postcondition: { checked: true, holds: tasks.get(String(i["task"]))?.owner === t.owner, how: "read the task back" }, receipt: { id: `a-${String(i["task"])}`, at: new Date().toISOString(), by: "agent", why: whyIn(i) } });
       },
     }),
     feedbackCommand({ tool: "tasks", version: "1.0.0", to: { issues: "https://github.com/acme/tasks" } }),
@@ -62,8 +63,8 @@ process.exitCode = await runCli(cli, process.argv.slice(2), process);
 What the agent gets, from that definition alone:[^tool]
 
 ```text
-$ tasks assign t1 Ana
-tasks: assign: other people will see this as the person's, so it needs --why: reason and requester, if any. Fix: tasks assign t1 Ana --why "<reason and requester, if any>".
+$ tasks assign t1
+tasks: assign: needs <person>. Fix: tasks assign t1 <person>.
 $ tasks assign t9 Ana --why "Jo asked"
 tasks: task: there is no task "t9". Fix: tasks list.
 $ tasks assign t1 Ana --why "Jo asked" --dry-run
@@ -75,7 +76,7 @@ Receipt: a-t1 (seen by the team)
 ```
 
 - `--help` lists the commands under "Only you see these" and "Other people see these"; `help --json` gives the same as data, with the commands' input schemas.
-- A command other people see takes `--why` and `--dry-run`. The dry run calls `plan()` and never `run()`.[^dry-run]
+- A command other people see takes `--why` and `--dry-run`. It runs without `--why` too, and its receipt then says "no reason given".[^no-why] The dry run calls `plan()` and never `run()`.[^dry-run]
 - A refusal is one line that ends with `Fix:` and the command to run instead, and exits with the usage code.
 - `--json` prints the outcome: its state, who can see it, the postcondition the tool checked, the receipt (which names who else sees an effect other people see) and the next commands.
 
@@ -371,6 +372,7 @@ Declare one command at a time. A command declared `loose` passes its flags throu
 [^node]: test:scripts/ax.test.mjs::the Ouro AX tests pass and cover every line, branch and function of Ouro AX verify:testExists(scripts/ax.test.mjs::the Ouro AX tests pass and cover every line, branch and function of Ouro AX)
 [^deps]: test:scripts/registry.test.mjs::Ouro AX items depend on the ax items they import verify:testExists(scripts/registry.test.mjs::Ouro AX items depend on the ax items they import)
 [^tool]: test:scripts/ax.test.mjs::the guide shows the tasks tool as it is, and the answers it gives; test:registry/ouro/ax/xray.test.mts::the guide's tool conforms verify:testExists(scripts/ax.test.mjs::the guide shows the tasks tool as it is, and the answers it gives) verify:testExists(registry/ouro/ax/xray.test.mts::the guide's tool conforms)
+[^no-why]: test:registry/ouro/ax/cli.test.mts::a tool with one command that other people see runs without --why, and its receipt says no reason was given verify:testExists(registry/ouro/ax/cli.test.mts::a tool with one command that other people see runs without --why, and its receipt says no reason was given)
 [^dry-run]: test:registry/ouro/ax/cli.test.mts::--dry-run runs the plan, never run(): a planned outcome, exit 0, nothing posted verify:testExists(registry/ouro/ax/cli.test.mts::--dry-run runs the plan, never run(): a planned outcome, exit 0, nothing posted)
 [^outcome-exit]: test:registry/ouro/ax/outcome.test.mts::outcomeExit: a refusal's own exit, else the state's name in the tool's table verify:testExists(registry/ouro/ax/outcome.test.mts::outcomeExit: a refusal's own exit, else the state's name in the tool's table)
 [^data-exit]: test:registry/ouro/ax/cli.test.mts::a data result exits with the code its command names in the tool's table, and --json prints the data unchanged verify:testExists(registry/ouro/ax/cli.test.mts::a data result exits with the code its command names in the tool's table, and --json prints the data unchanged)

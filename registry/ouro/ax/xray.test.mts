@@ -179,8 +179,8 @@ test("without proof of a mock, nothing other people see is called, and it does n
   const calls = join(scratch, "unsafe-calls.jsonl");
   const report = await xray(base({ cli: fixture("bad-cli.mjs"), name: "bad", env: { FIXTURE_CALLS: calls }, mock: undefined, home: undefined }));
   assert.equal(report.safety.ok, false);
-  assert.deepEqual(verdicts(report, "cli.others-need-why"), ["skip"]);
-  assert.match(report.results.find((r) => r.claim === "cli.others-need-why")!.note, /not run: the target is not proven a mock \(loopback: no address to check/);
+  assert.deepEqual(verdicts(report, "cli.wrong-ref-first"), ["skip"]);
+  assert.match(report.results.find((r) => r.claim === "cli.wrong-ref-first")!.note, /not run: the target is not proven a mock \(loopback: no address to check/);
   assert.ok(!readFileSync(calls, "utf8").split("\n").some((l) => l.startsWith('["send"') && !l.includes("--help")));
   assert.equal(report.conformant, false);
   assert.match(renderText(report), /Calls to what other people see: not made/);
@@ -314,7 +314,7 @@ test("a CLI that breaks the claims fails them, each with what it saw", async () 
   const calls = join(scratch, "bad-calls.jsonl");
   const state = join(scratch, "bad-state.txt");
   const report = await xray(base({ cli: fixture("bad-cli.mjs"), name: "bad", env: { FIXTURE_CALLS: calls, FIXTURE_STATE: state, TARGET: "http://127.0.0.1:9" }, state: ["count"] }));
-  for (const id of ["cli.plain-pipe", "cli.check-verdict", "cli.exit-codes", "cli.read-json", "cli.unknown-command", "cli.unknown-flag", "cli.flag-suggest", "cli.ambiguous-verbs", "cli.others-need-why", "cli.wrong-ref-first", "cli.others-preview", "cli.one-line-error", "cli.error-teaches", "cli.no-stack-trace", "cli.help-width", "cli.reads-stay-reads"]) {
+  for (const id of ["cli.plain-pipe", "cli.check-verdict", "cli.exit-codes", "cli.read-json", "cli.unknown-command", "cli.unknown-flag", "cli.flag-suggest", "cli.ambiguous-verbs", "cli.wrong-ref-first", "cli.others-preview", "cli.one-line-error", "cli.error-teaches", "cli.no-stack-trace", "cli.help-width", "cli.reads-stay-reads"]) {
     assert.equal(holds(report, id), false, id);
   }
   assert.ok(report.results.find((r) => r.claim === "cli.unknown-flag")!.note.includes("ignored"));
@@ -372,13 +372,13 @@ test("an HTTP API: JSON, one error shape, an index, errors that teach, refusals 
   const inventory = join(scratch, "http-inventory.json");
   writeFileSync(inventory, JSON.stringify({ http: [...apiRoutes, "GET /api/gone"] }));
   const report = await xray(base({ http: apiUrl, routes: manifest, inventory, name: "rooms" }));
-  for (const id of ["http.index", "http.others-need-why", "http.reads-stay-reads", "http.refusals-change-nothing"]) assert.equal(holds(report, id), true, id);
+  for (const id of ["http.index", "http.reads-stay-reads", "http.refusals-change-nothing"]) assert.equal(holds(report, id), true, id);
   assert.equal(holds(report, "http.unknown-route"), false, "not found says nothing");
   assert.equal(holds(report, "http.json"), false, "an HTML error page");
   assert.deepEqual(verdicts(report, "http.wrong-ref-first").sort(), ["fail", "pass"]);
   assert.deepEqual(report.results.filter((r) => r.claim === "http.inventory").map((r) => r.surface), ["GET /api/gone", "GET /api/rooms?q="]);
   const unsafe = await xray(base({ http: apiUrl, routes: manifest, mock: undefined }));
-  assert.deepEqual(verdicts(unsafe, "http.others-need-why"), ["skip"]);
+  assert.equal(unsafe.results.find((r) => r.claim === "http.wrong-ref-first" && r.surface.startsWith("POST"))?.verdict, "skip");
   const unstable = join(scratch, "routes-unstable.json");
   writeFileSync(unstable, JSON.stringify({ routes: ["GET /api/rooms"] }));
   const bare = await xray(base({ http: `${apiUrl}/`, routes: unstable }));
@@ -642,12 +642,12 @@ test("a CLI with no help JSON: commands and exit codes from the overview, a long
   assert.doesNotMatch(nousage.results.find((r) => r.claim === "cli.unknown-command")!.note, /usage exit code/);
 });
 
-test("an HTTP API whose reads write, whose writes need no why, and whose answers are not JSON", async () => {
+test("an HTTP API whose reads write, whose write takes a made-up target, and whose answers are not JSON", async () => {
   apiLog = [];
   const manifest = join(scratch, "routes2.json");
   writeFileSync(manifest, JSON.stringify({ base: "/api2", routes: ["GET /api2/rooms", "GET /api2/plain", "GET /api2/text", "GET /api2/x/{id}"], state: ["/api2/log", "GET /api2/text"], others: [{ route: "POST /api2/act" }] }));
   const report = await xray(base({ http: apiUrl, routes: manifest }));
-  assert.deepEqual(["http.unknown-route", "http.reads-stay-reads", "http.others-need-why", "http.refusals-change-nothing"].map((id) => report.results.find((r) => r.claim === id)?.verdict), ["pass", "fail", "fail", "fail"]);
+  assert.deepEqual(["http.unknown-route", "http.reads-stay-reads", "http.refusals-change-nothing"].map((id) => report.results.find((r) => r.claim === id)?.verdict), ["pass", "fail", "fail"]);
   assert.deepEqual(report.results.filter((r) => r.claim === "http.json").map((r) => r.verdict), ["pass", "fail", "fail", "pass"]);
   assert.deepEqual(report.results.filter((r) => r.claim === "http.wrong-ref-first").map((r) => [r.surface, r.verdict]), [["GET /api2/x/{id}", "pass"], ["POST /api2/act", "fail"]]);
   const ticking = join(scratch, "routes4.json");

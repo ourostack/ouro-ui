@@ -2,7 +2,7 @@
 
 # ax-lint
 
-The kit's check of a tool's declarations: what an agent needs from every declared command (a summary, an example, described arguments and flags, `--why` and a preview where other people see it, help that fits the width), and, against the tool's own command inventory, that every command it registers runs through its declaration.
+The kit's check of a tool's declarations: what an agent needs from every declared command (a summary, an example, described arguments and flags, a preview where other people see it, help that fits the width), and, against the tool's own command inventory, that every command it registers runs through its declaration.
 
 ```sh
 npx shadcn@latest add ourostack/ouro-ui/ax-lint#v1.3.1374
@@ -20,7 +20,7 @@ function lintCli(cli: Cli<RunContext>, options?: LintOptions): LintReport
 
 ### `LintOptions`
 
-The kit's check of a tool's declarations: what an agent needs from every declared command (a summary, an example, described arguments and flags, `--why` and a preview where other people see it, help that fits the width), and, against the tool's own command inventory, that every command it registers runs through its declaration.
+The kit's check of a tool's declarations: what an agent needs from every declared command (a summary, an example, described arguments and flags, a preview where other people see it, help that fits the width), and, against the tool's own command inventory, that every command it registers runs through its declaration.
 
 ```ts
 interface LintOptions {
