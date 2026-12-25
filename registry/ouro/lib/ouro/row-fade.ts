@@ -5,7 +5,7 @@ export { watchRowFade };
  * at its start and `data-more` at its end, kept right as the row scrolls and as it or `contents` change size. It takes
  * over from the fade the stylesheet draws before script runs. Returns what stops it.
  *
- * It reads the row's place only once the browser has laid it out, so starting it never forces a layout.
+ * The first reading waits for the browser's own layout, which the observer reports.
  *
  * Internal: Ouro UI components use it; apps don't need to.
  *

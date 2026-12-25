@@ -28,8 +28,8 @@ import {
 const TabsContext = createContext(false);
 
 /**
- * Scrolls the row the least that shows all of `tab`, clear of the fade at either end (the row's scroll padding; a sticky
- * row has neither). Nothing moves when it already shows.
+ * Scrolls the row until `tab` is in view and clear of the fades,
+ * whose depth is the row's scroll padding. Nothing moves when it already shows.
  */
 function bringIntoRow(list: HTMLElement, tab: Element): void {
   const fade = parseFloat(getComputedStyle(list).scrollPaddingLeft) || 0;

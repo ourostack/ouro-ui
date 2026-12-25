@@ -73,7 +73,7 @@ const listClass =
   "rtl:data-[orientation=vertical]:shadow-[inset_1px_0_0_0_var(--border)]";
 
 /**
- * A row's fade over an end that hides more tabs, which `watchRowFade` marks. A sticky row takes no fade: its fill would fade with it and show the panel beneath.
+ * A row's fade over an end that hides more tabs, which `watchRowFade` marks. A sticky row is left unfaded: its fill would fade with it and show the panel beneath.
  *
  * @internal
  */
