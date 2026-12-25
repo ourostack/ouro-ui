@@ -70,6 +70,7 @@ function listening(input: Input, lines: typeof said) {
     if (faults.has("hidden") && input["on"] === "topic:launch") return { ...waiting, human: { ...waiting.human!, lines: said } };
     if (faults.has("hidden") && input["on"] === "topic:people") return { ...waiting, target: { kind: "meeting", id: m.ref, name: said } };
     if (faults.has("hidden") && input["on"] === "topic:next") return { ...waiting, next: [said[0], "every line"] };
+    if (faults.has("hidden") && input["on"] === "topic:whole") return { ...waiting, target: said, next: "every line" };
     return faults.has("extra") && input["on"] === "mention" ? { ...waiting, lines: [] } : waiting;
   }
   const after = (faults.has("nolines") ? [] : lines).filter((l) => faults.has("cursor") || typeof input["cursor"] !== "string" || Number(l.at) > Number(input["cursor"]));
@@ -121,7 +122,8 @@ const cli = defineCli({
         const m = meeting(i["meeting"]);
         if (i["stream"] !== "live-transcript") return { events: [{ ref: "e1", kind: "started" }] };
         const heard = listening(i, said.filter((l) => i["on"] === undefined || l.text.includes("?")));
-        return i["on"] === undefined && "lines" in heard ? { note: `This is every line, ${heard.lines.length} so far. For fewer, add --on mention|question|topic:<t>.`, ...heard } : heard;
+        const lines = "lines" in heard ? heard.lines : undefined;
+        return i["on"] === undefined && lines ? { note: `This is every line, ${lines.length} so far. For fewer, add --on mention|question|topic:<t>.`, ...heard } : heard;
       },
     }),
     defineCommand({

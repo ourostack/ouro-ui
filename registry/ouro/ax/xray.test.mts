@@ -850,7 +850,7 @@ test("after a follow the stream gives every line, says how to get fewer, and a t
   const whole = run(...stream);
   assert.deepEqual([whole.lines.length, whole.note], [2, "This is every line, 2 so far. For fewer, add --on mention|question|topic:<t>."]);
   const fewer = run(...stream, "--on", "question");
-  assert.deepEqual([fewer.lines.length < 2, fewer.note], [true, undefined]);
+  assert.deepEqual([fewer.lines.length, fewer.note], [1, undefined]);
 });
 
 test("the call tool stops any agent's listening, and says whose, that the person asked for it and how it starts again", () => {
@@ -868,7 +868,7 @@ test("the call tool stops any agent's listening, and says whose, that the person
 
 test("a call tool whose gates link no source fails cli.gate-source for each, and the sourced one passes", async () => {
   const report = await call("call-nosource", "nosource", { inventory: callInventory("call-nosource", []) });
-  const missing = "help --json links no source for who asked for this gate: add one, or remove the gate";
+  const missing = "help --json links no source for whose decision this gate is: add one, or remove the gate";
   assert.deepEqual(failingNotes(report, "cli.gate-source"), ["switch Recording", "person-only unmute", "person-only camera", "person-only share", "person-only captions on", "person-only join"].map((g) => `${g}: ${missing}`));
   const good = await call("call-sourced", "", { inventory: callInventory("call-sourced", []) });
   assert.deepEqual(verdicts(good, "cli.gate-source"), Array(6).fill("pass"));
@@ -911,7 +911,7 @@ test("a listening read's follow, fields and cursor: ignored, missing, no lines, 
   const odd = [
     ...callUi,
     { component: "Captions", kind: "read", id: "questions", twin: "call events <meeting> --stream live-transcript --on question", consent: "listening", fields: ["text"] },
-    ...["launch", "people", "next"].map((t) => ({ component: "Captions", kind: "read", id: t, twin: `call events <meeting> --stream live-transcript --on topic:${t}`, consent: "listening", fields: ["text"] })),
+    ...["launch", "people", "next", "whole"].map((t) => ({ component: "Captions", kind: "read", id: t, twin: `call events <meeting> --stream live-transcript --on topic:${t}`, consent: "listening", fields: ["text"] })),
   ];
   const risky = [
     ...callUi,
@@ -953,6 +953,7 @@ test("a listening read's follow, fields and cursor: ignored, missing, no lines, 
     "the outcome also carries human.lines",
     "the outcome also carries target.name",
     "the outcome also carries next[].at, next[].speaker, next[].text, next[]",
+    "the outcome also carries target, next",
   ]);
   assert.ok(failingNotes(strange, "ui.person-only-refuses").every((n) => n.endsWith(`the refusal does not name the reason help gives ("You can't turn on the person's microphone, camera or screen; only they can")`)));
   assert.equal(resume.results.find((r) => r.claim === "cli.listening-cursor")!.note, "no sample for <room> in the follow command");

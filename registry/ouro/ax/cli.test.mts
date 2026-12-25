@@ -708,6 +708,6 @@ test("a gate's source is one https link to a page, and defineCli refuses anythin
   });
   const help = helpJson(tool);
   assert.deepEqual([help.switches[0]!.source, help.personOnly[0]!.source], [page, page]);
-  assert.throws(() => defineCli({ name: "t", about: [], commands: [], switches: { Sending: { reason: "r", how: "h", on: () => false, source: "the owner asked" } } }), /^Error: t: switch "Sending" source is "the owner asked", not a link to who asked for the gate\. Fix: source: "https:\/\/<the decision, issue or policy that asked for it>", or remove the gate\.$/);
+  assert.throws(() => defineCli({ name: "t", about: [], commands: [], switches: { Sending: { reason: "r", how: "h", on: () => false, source: "the owner asked" } } }), /^Error: t: switch "Sending" source is "the owner asked", not a link to whose decision the gate is\. Fix: source: "https:\/\/<the person's decision or the platform's policy>", or remove the gate\.$/);
   assert.throws(() => defineCli({ name: "t", about: [], commands: [], personOnly: { share: { reason: "r", how: "h", source: "https://example.test/" } } }), /person-only "share" source is/);
 });

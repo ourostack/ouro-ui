@@ -100,7 +100,7 @@ interface EffectHeadings {
 
 ### `isGateSource`
 
-Whether a gate's `source` links to who asked for it: one HTTPS address of a specific page (a decision record, an issue, a provider's policy), not a bare host and not a sentence.
+Whether a gate's `source` links to whose decision it is: one HTTPS address of a specific page (a decision record, an issue, a provider's policy), not a bare host and not a sentence.
 
 ```ts
 function isGateSource(value: unknown): value is string

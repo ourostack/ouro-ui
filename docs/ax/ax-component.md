@@ -182,7 +182,7 @@ type ReadConsent = (typeof READ_CONSENTS)[number];
 
 ### `ReadTwin`
 
-A read's twin: the read command, or, for a read with `push: "filtered"`, the read, the stream of every line (`push`) and the words trigger that picks fewer (`trigger`, such as `--on mention`).
+A read's twin: the read command, or, for a read with `push: "filtered"`, the read, the whole stream (`push`) and the words trigger that picks fewer (`trigger`, such as `--on mention`).
 
 ```ts
 type ReadTwin = string | { read: string; push: string; trigger: string };

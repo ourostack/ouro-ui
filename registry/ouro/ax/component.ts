@@ -220,7 +220,7 @@ interface ComponentAx {
 }
 
 /**
- * A read's twin: the read command, or, for a read with `push: "filtered"`, the read, the stream of every line
+ * A read's twin: the read command, or, for a read with `push: "filtered"`, the read, the whole stream
  * (`push`) and the words trigger that picks fewer (`trigger`, such as `--on mention`).
  */
 type ReadTwin = string | { read: string; push: string; trigger: string };
@@ -355,7 +355,7 @@ function bindAx(ax: ComponentAx, bindings: AxBindings): UiEntry[] {
     if (!oneLine(read)) throw fail(thing, "it has no twin", `reads: { "${r.id}": "<the CLI read that gives ${r.fields.join(", ")}>" }`);
     const push = typeof twin === "object" ? twin.push : undefined;
     const trigger = typeof twin === "object" ? twin.trigger : undefined;
-    if (r.push === "filtered" && (!oneLine(push) || !oneLine(trigger))) throw fail(thing, "it streams, but its stream or trigger is not bound", `reads: { "${r.id}": { read: "${read}", push: "<the stream of every line>", trigger: "<the words trigger, such as --on mention>" } }`);
+    if (r.push === "filtered" && (!oneLine(push) || !oneLine(trigger))) throw fail(thing, "it streams, but its stream or trigger is not bound", `reads: { "${r.id}": { read: "${read}", push: "<the whole stream>", trigger: "<the words trigger, such as --on mention>" } }`);
     if (r.push === undefined && push !== undefined) throw fail(thing, "a stream is bound, but the read does not declare push", 'add push: "filtered" to the read');
     entries.push({ component: ax.component, kind: "read", id: r.id, twin: read, consent: r.consent, fields: [...r.fields], ...(push === undefined ? {} : { push, trigger: trigger! }) });
   }

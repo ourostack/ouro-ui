@@ -412,8 +412,7 @@ const problemsOf = (pairs: readonly (readonly [boolean, string])[]) => pairs.fil
 // The first problem whose condition holds, or the note when none does.
 const firstOf = (pairs: readonly (readonly [boolean, string])[], note: string) => (pairs.find(([bad]) => bad) ?? [false, note])[1];
 // The keys of an outcome envelope and of its objects, by path (`next[]` for each next step); every other key holds a
-// scalar. A listening read's needs-human answer, or a refused stream, carries nothing else, so what people say cannot
-// hide in it.
+// scalar. A listening read's needs-human answer carries nothing else, so what people say cannot hide in it.
 const OUTCOME_SHAPE: Readonly<Record<string, readonly string[]>> = {
   "": ["ax", "action", "effect", "audience", "target", "state", "summary", "postcondition", "receipt", "next", "error", "human"],
   audience: ["only", "who"],
@@ -798,7 +797,7 @@ async function checkCli(ctx: Context) {
     }
   } else rec.add("cli.help-effects", "help", "fail", "no help JSON, so no command says who sees it");
 
-  // Gates that stop the agent (a switch only the person turns on, a person-only word) link to who asked for them.
+  // Gates that stop the agent (a switch only the person turns on, a person-only word) link to whose decision they are.
   if (help) {
     const listed = (key: string) => [at(help, key)].flat().filter(isRecord);
     const gates = [
@@ -806,7 +805,7 @@ async function checkCli(ctx: Context) {
       ...listed("personOnly").map((p) => ({ what: `person-only ${String(p["name"])}`, source: p["source"] })),
     ];
     if (!gates.length) rec.add("cli.gate-source", "help", "pass", "no switch or person-only word stops the agent");
-    for (const g of gates) rec.add("cli.gate-source", g.what, isGateSource(g.source) ? "pass" : "fail", isGateSource(g.source) ? clip(g.source, 120) : "help --json links no source for who asked for this gate: add one, or remove the gate");
+    for (const g of gates) rec.add("cli.gate-source", g.what, isGateSource(g.source) ? "pass" : "fail", isGateSource(g.source) ? clip(g.source, 120) : "help --json links no source for whose decision this gate is: add one, or remove the gate");
   }
 
   // Words: the required ones first, optional ones bracketed in usage with their defaults as the schema types them.
