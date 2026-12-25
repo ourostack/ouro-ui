@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-25T07:55:45.191Z",
+  "generatedAt": "2026-12-25T08:29:55.601Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -436,14 +436,14 @@
     },
     {
       "repo": "ourostack/poopalz",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.1370",
+          "current": "v1.3.1372",
           "latest": "v1.3.1372",
-          "behind": true
+          "behind": false
         },
         {
           "file": "project.yml",
@@ -453,10 +453,7 @@
           "behind": false
         }
       ],
-      "pr": {
-        "number": 201,
-        "url": "https://github.com/ourostack/poopalz/pull/201"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/shepherd",
@@ -496,14 +493,14 @@
     },
     {
       "repo": "spoonjoy/spoonjoy-v2",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.1370",
+          "current": "v1.3.1372",
           "latest": "v1.3.1372",
-          "behind": true
+          "behind": false
         },
         {
           "file": "vendor/ouro-ui-core/pin.json",
@@ -513,10 +510,7 @@
           "behind": false
         }
       ],
-      "pr": {
-        "number": 1362,
-        "url": "https://github.com/spoonjoy/spoonjoy-v2/pull/1362"
-      }
+      "pr": null
     }
   ]
 }
