@@ -1108,7 +1108,7 @@ async function checkCli(ctx: Context) {
     // Every reference is made up, even where a sample exists, so the call must be refused.
     const bogus = target.map((w) => fill(w, () => undefined));
     const pre = stateBefore ? await snapshot() : null;
-    const why = [...cmd.usage, helpText[cmd.name] ?? ""].some((text) => /--why\b/.test(text)) ? ["--why", WHY] : [];
+    const why = [...cmd.usage, helpText[cmd.name]!].some((text) => /--why\b/.test(text)) ? ["--why", WHY] : [];
     const wrong = await call([...head, ...bogus, ...why], input);
     const wrongOk = wrong.code !== 0 && !wrong.timedOut && teaches(wrong.stderr);
     rec.add("cli.wrong-ref-first", cmd.name, wrongOk ? "pass" : "fail", brief(wrong));

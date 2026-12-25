@@ -4,7 +4,7 @@ export type { McpCall, McpCallResult, McpOptions, McpTool, McpToolCall };
 // The export list comes first because the shadcn CLI drops comments before a file's
 // first statement, which would take the JSDoc below with it.
 
-import { checkInput, checkOwner, checkSwitch, exampleArgv, inputSchema, invocation, parse, type Cli, type CommandDef, type Input } from "./ax-command.ts";
+import { checkInput, checkOwner, checkSwitch, exampleArgv, flagsOf, inputSchema, invocation, parse, type Cli, type CommandDef, type Input } from "./ax-command.ts";
 import { DRY_RUN_FLAG, WHY_FLAG, WHY_PLACEHOLDER, effectAnnotations } from "./effects.ts";
 import { didYouMean, errorJson, errorLine, isAxError, type AxError, type AxErrorShape } from "./problem.ts";
 import { commandManifest } from "./help.ts";
@@ -83,7 +83,7 @@ function mcpTools(options: McpOptions): McpTool[] {
   const { cli } = options;
   return toolsOf(options).map((cmd) => {
     const m = commandManifest(cli, cmd);
-    const who = cmd.effect === "others" ? `${cli.headings.others}: record the reason with "${WHY_FLAG}" (${WHY_PLACEHOLDER.slice(1, -1)}).` : `${cli.headings.private}${cmd.readOnly ? "; it changes nothing" : ""}.`;
+    const who = cmd.effect === "others" ? `${cli.headings.others}${WHY_FLAG in flagsOf(cli, cmd) ? `: record the reason with "${WHY_FLAG}" (${WHY_PLACEHOLDER.slice(1, -1)})` : ""}.` : `${cli.headings.private}${cmd.readOnly ? "; it changes nothing" : ""}.`;
     return {
       name: toolName(cli, cmd),
       title: invocation(cli, cmd),

@@ -72,6 +72,9 @@ test("an intake gets what the agent sends, with its reason on the receipt, and a
   const done = JSON.parse((await run(cli, ["feedback", "watch never ends", "--why", "Jo asked: tell them", "--confirm", token, "--json"])).out);
   assert.deepEqual([done.state, done.summary, done.receipt.id, done.receipt.why], ["done", "Sent to feedback.example.com, for the people at feedback.example.com who read notes's feedback.", "fb-7", "Jo asked: tell them"]);
   assert.deepEqual(sent, ["watch never ends\n\n---\nnotes 1.2.0\nlastError: none"]);
+  const bare = JSON.parse((await run(cli, ["feedback", "the list is empty", "--dry-run", "--json"])).out);
+  assert.match(bare.next[0].command, /^notes feedback "the list is empty" --confirm \S+$/);
+  assert.equal(JSON.parse((await run(cli, ["feedback", "the list is empty", "--json"])).out).receipt.why, null);
   const direct = JSON.parse((await run(cli, ["feedback", "replies arrive twice", "--why", "Jo asked: tell them", "--json"])).out);
   assert.deepEqual([direct.state, direct.receipt.why], ["done", "Jo asked: tell them"]);
   assert.deepEqual(sent.at(-1), "replies arrive twice\n\n---\nnotes 1.2.0\nlastError: none");

@@ -62,6 +62,13 @@ test("a command's help is generated from its definition, and an others command s
   assert.ok(text.split("\n").every((l) => l.length <= 100));
 });
 
+test("a command other people see that takes no --why is never told to record a reason", () => {
+  const quiet = defineCli({ name: "t", about: [], commands: [defineCommand({ name: "ring", summary: "Rings the bell.", effect: "others", why: "none" })] });
+  const text = renderCommand(quiet, quiet.commands[0]!);
+  assert.match(text, /^Other people see these\.\n/);
+  assert.ok(!text.includes("--why"));
+});
+
 test("help --json marks only a protocol command, with protocol: true", () => {
   const c = defineCli({ name: "proto", about: ["proto"], commands: [
     defineCommand({ name: "relay", summary: "Serve a request.", effect: "others", protocol: true }),

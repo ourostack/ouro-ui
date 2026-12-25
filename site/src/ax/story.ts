@@ -77,7 +77,7 @@ export const MORNING: Beat[] = [
     title: "Tell Design sync I'm running late.",
     seen: LATE_SEEN,
     steps: TRANSCRIPTS.late,
-    why: claim("The message goes in as an argument, not piped in. That is one of two rules we wrote from where agents in our runs went wrong, and together they took the same agent from 5 of 10 runs to 10 of 10. The refusal that names its fix already held before them, and agents recovered from it.", {
+    why: claim("The message goes in as an argument, not piped in. That is one of two rules we wrote from where agents in our runs went wrong, and together they took the same agent from 5 of 10 runs to 10 of 10. Refusals already named their fix before them, and agents recovered from those.", {
       source: [{ evidence: "docs/decisions/2026-10-30-ouro-ax/evidence/xray-probe.md" }, { test: "registry/ouro/ax/ax-command.test.mts::every refusal names the exact command to run instead" }],
       verify: [
         { fileLine: "docs/decisions/2026-10-30-ouro-ax/evidence/xray-probe.md", pattern: "Standard 0\\.2 adds them as `cli\\.text-as-argument` and `cli\\.wait-on-refs`" },

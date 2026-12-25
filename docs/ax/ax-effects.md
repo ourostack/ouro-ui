@@ -153,5 +153,5 @@ const WHY_PLACEHOLDER: "<reason and requester, if any>"
 The reason a call gave, for its receipt, or null when it gave none.
 
 ```ts
-function whyIn(input: Readonly<Record<string, unknown>>) => string | null
+const whyIn: (input: Readonly<Record<string, unknown>>) => string | null
 ```

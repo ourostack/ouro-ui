@@ -12,7 +12,7 @@ export type { AxErrorBody, AxErrorShape };
  * @claim "tool error all carry" registry/ouro/ax/problem.test.mts verify:testExists(registry/ouro/ax/problem.test.mts::AxError carries the shape, its exit and the same message; errorJson adds the message)
  */
 interface AxErrorShape {
-  /** A stable slug an agent can branch on, such as "unknown-flag", or "missing-arg". */
+  /** A stable slug an agent can branch on, such as "unknown-flag" or "missing-arg". */
   code: string;
   /** The process exit code. */
   exit: number;

@@ -77,7 +77,7 @@ function agentDoor(kind: Kind): { door: string; call: string; refused: boolean }
     door: `MCP tool ${tool.name} (${hints})${confirm ? `\n_meta["ouro.bot/confirm"]: "${confirm}"` : ""}\nCLI: ${cli}`,
     call:
       kind === "consequential"
-        ? `→ ${id}\n… waits for the person. The host asks them:\n  "${confirm}"\nThe CLI takes --why, and previews with --dry-run.`
+        ? `→ ${id}\n… waits for the person. The host asks them:\n  "${confirm}"\nThe CLI wants --why, and previews with --dry-run.`
         : kind === "read"
           ? `→ ${id}\n← the list. Nothing changed.`
           : `→ ${id}\n← the new item's id and name.`,

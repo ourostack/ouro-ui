@@ -33,7 +33,7 @@ const WHY_PLACEHOLDER = "<reason and requester, if any>";
 /** The reason a call gave, for its receipt, or null when it gave none. */
 const whyIn = (input: Readonly<Record<string, unknown>>): string | null => {
   const why = input[WHY_FLAG];
-  return typeof why === "string" ? why : null;
+  return typeof why === "string" && why.trim() ? why : null;
 };
 
 /** The flag that previews an "others" command's effect and audience without acting. */
