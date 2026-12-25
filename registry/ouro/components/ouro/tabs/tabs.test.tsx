@@ -1108,8 +1108,16 @@ describe("Tabs as links", () => {
   });
 
   it.each(["links", "tabs"] as const)("marks a row's cut end when more %s are added to it", async (kind) => {
-    const many = Array.from({ length: 10 }, (_, index) => ({ value: `s${index}`, label: `Section ${index + 1}`, ...(kind === "links" ? { href: `/s/${index}` } : { content: "Panel" }) }));
-    const row = (count: number) => <div style={{ width: 320 }}><Tabs label="Sections" items={many.slice(0, count)} {...(kind === "links" ? { currentPath: "/s/0" } : {})} /></div>;
+    const names = Array.from({ length: 10 }, (_, index) => ({ value: `s${index}`, label: `Section ${index + 1}` }));
+    const row = (count: number) => (
+      <div style={{ width: 320 }}>
+        {kind === "links" ? (
+          <Tabs label="Sections" items={names.slice(0, count).map((name) => ({ ...name, href: `/s/${name.value}` }))} currentPath="/s/s0" />
+        ) : (
+          <Tabs label="Sections" items={names.slice(0, count).map((name) => ({ ...name, content: "Panel" }))} />
+        )}
+      </div>
+    );
     const { host, rerender } = await render(row(1));
     const list = host.querySelector<HTMLElement>('[data-slot="tabs-list"]')!;
     await act(async () => new Promise((frame) => requestAnimationFrame(() => requestAnimationFrame(frame))));
