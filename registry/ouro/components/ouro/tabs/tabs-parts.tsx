@@ -29,9 +29,11 @@ const TabsContext = createContext(false);
 
 /**
  * Scrolls the row until `tab` is in view and clear of the fades,
- * whose depth is the row's scroll padding. Nothing moves when it already shows.
+ * whose depth is the row's scroll padding. Nothing moves when it already shows,
+ * and a row that fits is left alone.
  */
 function bringIntoRow(list: HTMLElement, tab: Element): void {
+  if (list.scrollWidth <= list.clientWidth) return;
   const fade = parseFloat(getComputedStyle(list).scrollPaddingLeft) || 0;
   const row = list.getBoundingClientRect();
   const at = tab.getBoundingClientRect();
