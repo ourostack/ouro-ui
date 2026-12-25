@@ -119,7 +119,7 @@ const cli = defineCli({
         on: { type: "string", placeholder: "mention|question|topic:<t>", description: "Only the lines with a mention of you, a question, or a topic; without it, every line, which can be long." },
       },
       run: (i) => {
-        const m = meeting(i["meeting"]);
+        meeting(i["meeting"]);
         if (i["stream"] !== "live-transcript") return { events: [{ ref: "e1", kind: "started" }] };
         const heard = listening(i, said.filter((l) => i["on"] === undefined || l.text.includes("?")));
         const lines = "lines" in heard ? heard.lines : undefined;
