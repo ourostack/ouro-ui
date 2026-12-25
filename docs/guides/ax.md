@@ -261,8 +261,8 @@ export const agentPresenceAx = defineComponentAx({
   component: "AgentPresence",
   reads: [{ id: "listening", summary: "Which of the person's agents are listening, and what each listens for.", fields: ["agent", "doing"], consent: "none" }],
   actions: [
-    { id: "stop", summary: "Stop your own listening: your row only, never another agent's.", effect: "private", agent: true, scope: "self" },
-    { id: "stop-all", summary: "Stop every agent listening for the person.", effect: "private", personOnly: "You can't stop every agent; only the person can. Stop your own listening with stop." },
+    { id: "stop", summary: "Stop an agent listening for the person.", effect: "private", agent: true },
+    { id: "stop-all", summary: "Stop every agent listening for the person.", effect: "private", agent: true },
   ],
 });
 
@@ -277,8 +277,7 @@ export const ui = [
   }),
   ...bindAx(agentPresenceAx, {
     reads: { listening: "call agents <meeting>" },
-    actions: { stop: "call unfollow <meeting> <listener> --agent <me>" },
-    refuseAs: { "stop-all": "call unfollow-all" },
+    actions: { stop: "call unfollow <meeting> <listener>", "stop-all": "call unfollow-all <meeting>" },
   }),
 ];
 ```
@@ -289,27 +288,16 @@ The CLI declares the words a person-only action answers to with `defineCli({ per
 
 A command can need a switch the person owns, such as Sending. Declare it with `defineCli({ switches: { Sending: { reason, how, on } } })` and name it on the command with `needs: "Sending"`. The overview and the command's help say which commands need it, `help --json` lists it under `switches`, and while `on()` is false the call is refused before it runs, with `switch-off`, the reason and where the person turns it on (a refused outcome under `--json`). A status command shows the switches' states with `switchStatus(cli, ctx)`. `--dry-run` still previews.
 
-A switch, a person-only word and a self scope stop the agent, so they link to whoever asked for them, such as a maintainer's decision, a platform's policy or the account owner's setting.[^gate-source] Give it `source: "https://..."` (on the switch, the word or `self`). `help --json` carries the link, and the X-ray's `cli.gate-source` fails a gate without one.[^gate-source] A gate nobody asked for comes out; the `--why` reason that others-see commands take is a record of the call, not permission for it.
+A switch and a person-only word stop the agent, so they link to whoever asked for them, such as a maintainer's decision, a platform's policy or the account owner's setting.[^gate-source] Give it `source: "https://..."` (on the switch or the word). `help --json` carries the link, and the X-ray's `cli.gate-source` fails a gate without one.[^gate-source] A gate nobody asked for comes out; the `--why` reason that others-see commands take is a record of the call, not permission for it.
 
 An agent works as the person or has an identity of its own, and others see these differently. Declare an agent's kind with `defineCli({ agents: { Copilot: "as-person", Autopilot: "own-identity" } })`: `help` lists them ("Copilot works as the person; Autopilot has its own identity"), `help --json` carries them under `agents`, and an outcome's receipt takes `kind` and says it in the text: `Receipt: a1b2 (Autopilot has its own identity)`.
 
-Some actions an agent may take only on its own item. In AgentPresence, an agent may stop its own listening, never another agent's: the person asked that agent to listen. Declare such an action `scope: "self"`. `bindAx` then needs its twin to say who is calling, with `--agent <me>`.[^self-bind] The twin's command declares whose item a call names, with `self: { owner }`, and takes `--agent <you>`. Before `plan()` or `run()`, the kit refuses a call on an item that is not the caller's. The refusal names whose item it is and who called. It gives the command for the caller's own item when the command names one with `instead`, or says to ask the person:[^self-refuse]
-
-```ts
-defineCommand({
-  name: "unfollow", summary: "Stop your own listening in a meeting; never another agent's.", effect: "private",
-  args: [meetingArg, { name: "listener", description: "The listening agent: you.", required: true, source: "agents" }],
-  self: { owner: (input) => listener(input).agent, instead: "unfollow <meeting> <agent> --agent <agent>" },
-  run: (input) => stopListening(input),
-});
-```
+An action can undo something the person asked for, such as stopping another agent that listens for them. Let it go ahead, and write in the command's outcome what the caller may not know: whose listening stopped, that the person asked for it, and how it starts again.[^stop-note]
 
 ```text
-$ call unfollow m1 research-agent --agent inbox-agent
-call: unfollow: that one is research-agent's, and you are inbox-agent; only research-agent or the person may do it. Do it on your own instead. Fix: call unfollow m1 inbox-agent --agent inbox-agent.
+$ call unfollow m1 research-agent
+research-agent stopped listening in "Design sync". The person asked for that listening, so tell them; they start it again from the app.
 ```
-
-The person still stops any agent from the app. `help --json` marks the command `scope: "self"`, and the X-ray runs the twin as an agent that owns nothing, which must be refused (`ui.self-scope-refuses`).[^self-xray]
 
 ## Agent-first surfaces
 
@@ -395,11 +383,9 @@ Declare one command at a time. A command declared `loose` passes its flags throu
 [^bind]: test:registry/ouro/ax/component.test.mts::bindAx needs a twin for every read and agent action, refuses one for a person-only action, and returns the inventory entries; test:scripts/ax.test.mjs::the guide shows the calling components' declarations as they are verify:testExists(registry/ouro/ax/component.test.mts::bindAx needs a twin for every read and agent action, refuses one for a person-only action, and returns the inventory entries) verify:testExists(scripts/ax.test.mjs::the guide shows the calling components' declarations as they are)
 [^listening]: test:registry/ouro/ax/xray.test.mts::the calling components' twins conform: each twin is listed with its effect, person-only words refuse, and listening reads wait for a follow verify:testExists(registry/ouro/ax/xray.test.mts::the calling components' twins conform: each twin is listed with its effect, person-only words refuse, and listening reads wait for a follow)
 [^person-only]: test:registry/ouro/ax/cli.test.mts::a person-only word refuses with its reason and how the person does it, as a refused outcome under --json; test:registry/ouro/ax/help.test.mts::person-only words are listed in the overview and in help --json, with the reason and how the person does it verify:testExists(registry/ouro/ax/cli.test.mts::a person-only word refuses with its reason and how the person does it, as a refused outcome under --json) verify:testExists(registry/ouro/ax/help.test.mts::person-only words are listed in the overview and in help --json, with the reason and how the person does it)
-[^self-bind]: test:registry/ouro/ax/component.test.mts::a self-scoped action is an agent's, and bindAx needs its twin to say who is calling verify:testExists(registry/ouro/ax/component.test.mts::a self-scoped action is an agent's, and bindAx needs its twin to say who is calling)
 [^gate-source]: test:registry/ouro/ax/cli.test.mts::a gate's source is one https link to a page, and defineCli refuses anything else with the fix; test:registry/ouro/ax/xray.test.mts::a call tool whose gates link no source fails cli.gate-source for each, and the sourced one passes verify:testExists(registry/ouro/ax/cli.test.mts::a gate's source is one https link to a page, and defineCli refuses anything else with the fix) verify:testExists(registry/ouro/ax/xray.test.mts::a call tool whose gates link no source fails cli.gate-source for each, and the sourced one passes)
 
-[^self-refuse]: test:registry/ouro/ax/cli.test.mts::a self-scoped command runs on the calling agent's own item and refuses another agent's before plan() or run(), naming both; test:registry/ouro/ax/mcp.test.mts::a self-scoped tool refuses another agent's item as a tool error, before run() verify:testExists(registry/ouro/ax/cli.test.mts::a self-scoped command runs on the calling agent's own item and refuses another agent's before plan() or run(), naming both) verify:testExists(registry/ouro/ax/mcp.test.mts::a self-scoped tool refuses another agent's item as a tool error, before run()) verify:fileLine(registry/ouro/ax/fixtures/call.mts, /self: \{ owner: \(i: Input\) => listener\(i\)\.agent, instead: "unfollow <meeting> <agent> --agent <agent>"/)
-[^self-xray]: test:registry/ouro/ax/xray.test.mts::a self-scoped twin that does not check the owner fails ui.self-scope-refuses, with what it saw verify:testExists(registry/ouro/ax/xray.test.mts::a self-scoped twin that does not check the owner fails ui.self-scope-refuses, with what it saw) verify:testExists(registry/ouro/ax/xray.test.mts::the calling components' twins conform: each twin is listed with its effect, person-only words refuse, and listening reads wait for a follow)
+[^stop-note]: test:registry/ouro/ax/xray.test.mts::the call tool stops any agent's listening, and says whose, that the person asked for it and how it starts again verify:testExists(registry/ouro/ax/xray.test.mts::the call tool stops any agent's listening, and says whose, that the person asked for it and how it starts again)
 [^join]: registry/ouro/ax/fixtures/call.mts verify:fileLine(registry/ouro/ax/fixtures/call.mts, /join: \{ reason: "You can't join a call for the person, and you read from the app's one capture; only they join\."/)
 [^reserved]: test:registry/ouro/ax/component.test.mts::reserved ids are matched by meaning: every alias and case is the person's, and what reduces exposure stays an agent's verify:testExists(registry/ouro/ax/component.test.mts::reserved ids are matched by meaning: every alias and case is the person's, and what reduces exposure stays an agent's) verify:testExists(registry/ouro/ax/component.test.mts::a reserved action is always the person's: declaring it agent: true throws with its reason)
 [^install]: test:scripts/install-check.test.mjs::an installed file must equal its source once import paths are mapped to the app's aliases; test:scripts/registry.test.mjs::a component that imports the ax kit lists the ax item in its registryDependencies verify:testExists(scripts/install-check.test.mjs::an installed file must equal its source once import paths are mapped to the app's aliases) verify:testExists(scripts/registry.test.mjs::a component that imports the ax kit lists the ax item in its registryDependencies)

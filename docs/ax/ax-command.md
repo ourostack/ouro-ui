@@ -12,14 +12,6 @@ It installs `lib/ouro/ax/ax-command.ts` and `lib/ouro/ax/ax-moved.d.ts`, with `a
 
 ## Exports of ax-command.ts
 
-### `AGENT_FLAG`
-
-The flag a self-scoped command takes: who is calling. The kit compares it with the item's owner, so an agent acts on its own item only.
-
-```ts
-const AGENT_FLAG: FlagSpec
-```
-
 ### `ArgSpec`
 
 ```ts
@@ -58,14 +50,6 @@ Checks an MCP call's arguments against the command, as the parser checks argv: a
 
 ```ts
 function checkInput(cli: Cli<RunContext>, cmd: CommandDef<unknown, RunContext>, raw: unknown, thing?: string): Readonly<Record<string, InputValue>>
-```
-
-### `checkOwner`
-
-Refuses a self-scoped call on an item that is not the calling agent's (`not-yours`, the usage exit): it names whose item it is and who called, and gives the command for the caller's own item (`self.instead`) or says to ask the person. It passes a command without `self`, and the owner's own call. runCli, dispatch and the MCP server call it before plan() or run(); a tool that runs commands its own way calls it too.
-
-```ts
-function checkOwner<C extends RunContext>(cli: Cli<C>, cmd: CommandDef<unknown, C>, input: Readonly<Record<string, InputValue>>, ctx: C) => Promise<void>
 ```
 
 ### `checkSwitch`
@@ -129,7 +113,6 @@ interface CommandDef<R = unknown, C extends RunContext = RunContext> {
   protocol?: boolean;
   summarizes?: boolean;
   loose?: boolean;
-  self?: SelfScope<C>;
   run?(input: Input, ctx: C): R | Promise<R>;
   plan?(input: Input, ctx: C): Outcome | Promise<Outcome>;
   exit?(result: R, input: Input): string;
@@ -177,7 +160,7 @@ function findCommand(cli: Pick<Cli<RunContext>, "defaultCommand" | "commands">, 
 
 ### `flagsOf`
 
-The flags a command takes: the built-ins, the tool's, --why where it takes one, --dry-run on an "others" command, then its own; a command's own flag replaces a generated one of the same name, except a self-scoped command's `--agent`, which the owner check needs.
+The flags a command takes: the built-ins, the tool's, --why where it takes one, --dry-run on an "others" command, then its own; a command's own flag replaces a generated one of the same name.
 
 ```ts
 function flagsOf(cli: Pick<Cli<RunContext>, "globalFlags">, cmd: CommandDef<unknown, RunContext>): Record<string, FlagSpec>
@@ -338,18 +321,6 @@ interface PersonSwitch {
 interface RunContext {
   stdin(): Promise<string>;
   json: boolean;
-}
-```
-
-### `SelfScope`
-
-A command an agent may run only on its own item, such as its own row in the person's list of listening agents (the twin of a component action declared `scope: "self"`). The command takes `--agent <you>`, and the kit asks `owner` whose item the call names, before plan() or run(): when it is not the calling agent's, the call is refused (`not-yours`) and nothing runs. `help --json` marks the command `scope: "self"`.
-
-```ts
-interface SelfScope<C extends RunContext = RunContext> {
-  owner(input: Input, ctx: C): string | null | Promise<string | null>;
-  instead?: string;
-  source?: string;
 }
 ```
 
