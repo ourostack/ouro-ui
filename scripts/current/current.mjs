@@ -18,11 +18,11 @@ import { fileURLToPath } from "node:url";
 import { appJwt, createGitHub } from "./github.mjs";
 import { AGENTS_PATH, agentsBar } from "./agents.mjs";
 import { lowerBaseline } from "./baseline.mjs";
-import { regenerate } from "./generate.mjs";
+import { GENERATOR, regenerate } from "./generate.mjs";
 import { DESK, NAMES, REPOS, UPDATERS, WORKFLOWS_PERMISSION, appleRequirement, asBytes, findPins, hxSquircleBehind, hxStylesheetBehind, isBehind, isCandidate, ourostackPackages, takes } from "./pins.mjs";
 import { bringsCheck, checkConfigs, checkRulesSection, seedKnown } from "./known.mjs";
 import { CENSUS_ARTIFACT, CENSUS_BASELINE, CENSUS_FILE, carryCensus } from "./census.mjs";
-import { RULES_PATH, applyRules, isIgnored, reviewTeam } from "./rules.mjs";
+import { RULES_PATH, applyRules, isIgnored, isUnder, reviewTeam } from "./rules.mjs";
 import { readTarball } from "./tar.mjs";
 import { listJobsAsync } from "../run-jobs.mjs";
 
@@ -528,6 +528,8 @@ export async function keepRepo(gh, repo, releases, sources, { dryRun = false, no
   // The Ouro check rules the release adds to a check the app vendors, which the body lists under their own heading, after the notes.
   const checkRules = [];
   const heldPins = new Set();
+  // The files each followed product's update changes, for a changelog that tells only some of them.
+  const moved = {};
   let manualPackages = false;
   // HX and a vendor lock can both edit the same manifest. Only pin updaters see these
   // edits; the later comparisons against the default branch still need its original bytes.
@@ -545,6 +547,7 @@ export async function keepRepo(gh, repo, releases, sources, { dryRun = false, no
     if (update.held) heldPins.add(pin);
     if (update.manualPackages) manualPackages = true;
     Object.assign(files, update.files);
+    (moved[pin.follows] ??= []).push(...Object.keys(update.files));
     for (const [path, value] of Object.entries(update.files)) {
       if (value !== null && /(^|\/)(package(-lock)?\.json|pnpm-lock\.yaml)$/.test(path)) packages.set(path, asBytes(value));
     }
@@ -557,6 +560,7 @@ export async function keepRepo(gh, repo, releases, sources, { dryRun = false, no
   // A new ouro-actions generator generates the projections again, as the repository runs generate (ouro-ui-core#123).
   const generated = await regenerate(files, ctx);
   Object.assign(files, generated.files);
+  for (const paths of Object.values(moved)) if (paths.some((path) => GENERATOR.test(path))) paths.push(...Object.keys(generated.files));
   notes.push(...generated.notes);
   // Fewer lint hits in what the update vendors lowers the app's oxlint baseline, which its lint holds every count to (spoonjoy-v2#814).
   const linted = await lowerBaseline(files, ctx);
@@ -591,9 +595,10 @@ export async function keepRepo(gh, repo, releases, sources, { dryRun = false, no
     return false;
   };
   const published = async (name, version) => (await (fetchImpl ?? globalThis.fetch)(`https://registry.npmjs.org/${name.replace("/", "%2F")}/${version}`)).ok;
-  const newest = [...new Set(behind.map((pin) => pin.follows))].sort().map((follows) => `${NAMES[follows]} ${releases[follows].tag}`);
+  const told = behind.map((pin) => pin.follows).filter((follows) => !rules?.changelog?.paths || moved[follows].some((path) => isUnder(rules.changelog.paths, path)));
+  const newest = [...new Set(told)].sort().map((follows) => `${NAMES[follows]} ${releases[follows].tag}`);
   const readUpdated = async (path) => path in files ? files[path]?.toString("utf8") ?? null : read(path);
-  const asked = await applyRules(rules, { read: readUpdated, latestRelease, tagged, published, releases: newest.join(" and "), newest: releases[behind[0].follows].tag });
+  const asked = await applyRules(rules, { read: readUpdated, latestRelease, tagged, published, releases: newest.join(" and "), newest: releases[told[0] ?? behind[0].follows].tag });
   Object.assign(files, asked.files);
   notes.push(...asked.notes);
   // Two pins that vendor the same generator say the same thing once.

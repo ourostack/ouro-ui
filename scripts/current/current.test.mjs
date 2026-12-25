@@ -2642,6 +2642,31 @@ test("a fragment name can carry the version with dashes for dots (ourostack/gate
   assert.equal(taken.fileAt(BRANCH, "changelog.d/ouro-ui-0-9-0-2.md"), "---\ntitle: New parts\n---\nUses Ouro UI for Apple v0.9.0.\n");
 });
 
+test("a changelog with paths tells only the releases that change a file there, so a website-only update adds none (ourostack/anyhoo#1317)", async () => {
+  const text = "Now builds with {releases}.\n";
+  const rules = { changelog: { path: "changelog.d/ouro-ui-{versionSlug}.md", text, paths: ["project.yml", "actions/generated/"] } };
+  const record = JSON.stringify({ tag: "v1.3.117", files: { "docs/ouro.css": sha256("old") } });
+  const tarball = async (_, tag) => new Map([
+    ["registry.json", Buffer.from(JSON.stringify({ items: [{ name: "plain", files: [{ path: "ouro.css", target: "docs/ouro.css" }] }] }))],
+    ["ouro.css", Buffer.from(tag === RELEASES.web.tag ? "new" : "old")],
+  ]);
+  const site = { "docs/ouro.css": "old", ".github/ouro-hx-installed.json": record, ".github/ouro-current.json": JSON.stringify(rules) };
+  const fragments = (repo) => [...repo.filesAt(BRANCH)].filter(([path]) => path.startsWith("changelog.d/")).map(([path, bytes]) => [path, String(bytes)]);
+
+  const website = fakeRepo(site);
+  assert.equal((await keepRepo(website.gh, "o/r", RELEASES, { tarball })).state, "pr");
+  assert.deepEqual(fragments(website), []);
+
+  const both = fakeRepo({ ...site, "project.yml": "packages:\n  OuroUIApple:\n    url: https://github.com/ourostack/ouro-ui-apple\n    minorVersion: 0.8.0\n" });
+  await keepRepo(both.gh, "o/r", RELEASES, { tarball });
+  assert.deepEqual(fragments(both), [["changelog.d/ouro-ui-0-9-0.md", "Now builds with Ouro UI for Apple v0.9.0.\n"]]);
+
+  // A new generator reaches the app through what it generates.
+  const actions = fakeRepo(oldActionsApp({ "package.json": JSON.stringify({ scripts: { generate: "node tools/ouro-actions/ouro-actions.mts generate actions/notes.actions.mts actions/generated" } }), ".github/ouro-current.json": JSON.stringify(rules) }));
+  await keepRepo(actions.gh, "o/r", RELEASES, newCore());
+  assert.deepEqual(fragments(actions), [["changelog.d/ouro-ui-0-15-0.md", "Now builds with Ouro UI core v0.15.0.\n"]]);
+});
+
 test("the versions of ouro-ui-apple a Swift manifest takes, as SwiftPM reads them", () => {
   const manifest = (requirement) => `.package(url: "https://github.com/ourostack/ouro-ui-apple.git", ${requirement}),`;
   assert.deepEqual(appleRequirement(manifest('.upToNextMinor(from: "1.0.0")')), { rule: "minor", version: "1.0.0" });

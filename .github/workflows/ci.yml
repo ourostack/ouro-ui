@@ -5051,6 +5051,7 @@ jobs:
         if: ${{ needs.e2e.result == 'success' && needs.plan.outputs.tested != 'true' && needs.plan.outputs.heavy != 'skip' }}
         run: node scripts/waivers.mjs .tmp/sweep-waivers
       - name: Critical path
+        id: timings
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_ID: ${{ github.run_id }}
@@ -5059,12 +5060,20 @@ jobs:
           FULL: ${{ needs.plan.outputs.full != 'false' && needs.plan.outputs.browser != 'false' && needs.plan.outputs.design != 'false' && needs.plan.outputs.design_pages == '' && needs.plan.outputs.feel_gate != 'false' && needs.plan.outputs.feel_gate_stories == '' && needs.plan.outputs.installs != 'skip' && needs.plan.outputs.heavy != 'skip' && needs.plan.outputs.check_node != 'false' }}
           FALLBACK: ${{ needs.ci.outputs.fallback == 'true' }}
           HEAD_REF: ${{ github.head_ref }}
-        run: node scripts/ci-budget.mjs --out "$RUNNER_TEMP/ci-timings.json"
-      - if: ${{ !cancelled() }}
+        run: |
+          timings="$(mktemp -d "$RUNNER_TEMP/ci-budget.XXXXXX")/ci-timings.json"
+          status=0
+          node scripts/ci-budget.mjs --out "$timings" || status=$?
+          # An over-budget run still writes timings. Keep them and fail the check.
+          if [[ -f .github/actions/upload-artifact/action.yml && -s "$timings" ]]; then
+            echo "path=$timings" >> "$GITHUB_OUTPUT"
+          fi
+          exit "$status"
+      - if: ${{ !cancelled() && steps.timings.outputs.path != '' }}
         uses: ./.github/actions/upload-artifact
         with:
           name: ci-timings
-          path: ${{ runner.temp }}/ci-timings.json
+          path: ${{ steps.timings.outputs.path }}
           if-no-files-found: ignore
           retention-days: 90
   tree-proof:
