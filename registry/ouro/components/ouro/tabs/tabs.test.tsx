@@ -1066,6 +1066,45 @@ describe("Tabs as links", () => {
     expect(none.host.querySelector("ul")!.scrollLeft).toBe(0);
   });
 
+  it.each(["ltr", "rtl"] as const)("fades a row's end only while more links are cut off there, and keeps the current link clear of it, in %s", async (dir) => {
+    const many = Array.from({ length: 10 }, (_, index) => ({ value: `s${index}`, label: `Section ${index + 1}`, href: `/s/${index}` }));
+    const row = (width: number, path: string, node?: ReactNode) => (
+      <div dir={dir} style={{ width }}>{node ?? <Tabs label="Sections" items={many} currentPath={path} />}</div>
+    );
+    const { host } = await render(row(320, "/s/4"));
+    const list = host.querySelector<HTMLElement>("ul")!;
+    await expect.poll(() => Math.abs(list.scrollLeft)).toBeGreaterThan(0);
+    const [box, link] = [list.getBoundingClientRect(), host.querySelector('[aria-current="page"]')!.getBoundingClientRect()];
+    expect(link.left).toBeGreaterThanOrEqual(box.left + 47);
+    expect(link.right).toBeLessThanOrEqual(box.right - 47);
+    const fades = (of: HTMLElement) => ["--ouro-fade-s", "--ouro-fade-e"].map((name) => getComputedStyle(of).getPropertyValue(name));
+    const drawn = CSS.supports("animation-timeline: scroll()") ? "48px" : "0px";
+    await expect.poll(() => fades(list)).toEqual([drawn, drawn]);
+    list.scrollLeft = 0;
+    await expect.poll(() => fades(list)).toEqual(["0px", drawn]);
+    list.scrollLeft = (dir === "rtl" ? -1 : 1) * list.scrollWidth;
+    await expect.poll(() => fades(list)).toEqual([drawn, "0px"]);
+    const fits = await render(row(1600, "/s/0"));
+    expect(fades(fits.host.querySelector<HTMLElement>("ul")!)).toEqual(["0px", "0px"]);
+  });
+
+  it("fades a row of tabs with panels too, but not a column or a sticky row", async () => {
+    const parts = (sticky: boolean, orientation: "horizontal" | "vertical" = "horizontal") => (
+      <TabsRoot defaultValue="a" orientation={orientation}>
+        <TabsList aria-label="Parts" sticky={sticky}>
+          <TabsTab value="a">Ingredients</TabsTab>
+        </TabsList>
+        <TabsPanel value="a">Rice</TabsPanel>
+      </TabsRoot>
+    );
+    const padding: string[] = [];
+    for (const node of [parts(false), parts(true), parts(false, "vertical")]) {
+      const { host } = await render(node);
+      padding.push(getComputedStyle(host.querySelector('[role="tablist"]')!).scrollPaddingLeft);
+    }
+    expect(padding).toEqual(["48px", "auto", "auto"]);
+  });
+
   it("places a row of links once, and stops watching the row when the links go", async () => {
     const many = Array.from({ length: 10 }, (_, index) => ({ value: `s${index}`, label: `Section ${index + 1}`, href: `/s/${index}` }));
     const { host } = await render(<div style={{ width: 320 }}><Tabs label="Sections" items={many} currentPath="/s/9" /></div>);
