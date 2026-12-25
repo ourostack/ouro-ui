@@ -753,6 +753,7 @@ Helpers, one item per file in `lib/ouro`, each installed with the components tha
 `lib-return-focus`,
 `lib-router-link`,
 `lib-roving-row`,
+`lib-row-fade`,
 `lib-row-hover`,
 `lib-scroll-header`,
 `lib-scroll-thumb`,

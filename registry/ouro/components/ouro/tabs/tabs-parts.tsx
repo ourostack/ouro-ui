@@ -1,7 +1,7 @@
 "use client";
 
 import { Tabs as BaseTabs } from "@base-ui/react/tabs";
-import { createContext, memo, useContext, useEffect, useRef, type JSX, type ReactNode } from "react";
+import { Children, createContext, memo, useContext, useEffect, useLayoutEffect, useRef, type JSX, type ReactNode } from "react";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { Tooltip } from "@/registry/ouro/components/ouro/tooltip/tooltip";
@@ -10,6 +10,7 @@ import { PageDirection } from "@/registry/ouro/lib/ouro/page-direction";
 import { devThrow } from "@/registry/ouro/lib/ouro/dev";
 import { useMergedRef } from "@/registry/ouro/lib/ouro/refs";
 import { oneText } from "@/registry/ouro/lib/ouro/one-text";
+import { watchRowFade } from "@/registry/ouro/lib/ouro/row-fade";
 import {
   indicatorClass,
   linkListClass,
@@ -211,6 +212,8 @@ export function TabsList({ className, ref, onKeyDownCapture, sticky, ...props }:
   usePartClassName("TabsList", className);
   const own = useRef<HTMLDivElement>(null);
   const merged = useMergedRef(ref, own);
+  const count = Children.count(props.children);
+  useLayoutEffect(() => (sticky ? undefined : watchRowFade(own.current!, own.current!.children)), [sticky, count]);
   // The tabs say when a key moved the selection (the root clears it on a pointer), so switching
   // by key doesn't animate the indicator or the panel.
   return (
@@ -235,6 +238,8 @@ export function TabsList({ className, ref, onKeyDownCapture, sticky, ...props }:
  */
 export function TabsLinkList({ orientation, current, children }: { orientation: TabsOrientation; current: string | undefined; children: ReactNode }): JSX.Element {
   const own = useRef<HTMLUListElement>(null);
+  const count = Children.count(children);
+  useLayoutEffect(() => watchRowFade(own.current!, own.current!.children), [count]);
   // A row that scrolls, on a phone, brings the current page's link into view, as a row of tabs
   // brings the selected tab, without scrolling the page.
   useEffect(() => {

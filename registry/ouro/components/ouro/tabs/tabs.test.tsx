@@ -1077,15 +1077,16 @@ describe("Tabs as links", () => {
     const [box, link] = [list.getBoundingClientRect(), host.querySelector('[aria-current="page"]')!.getBoundingClientRect()];
     expect(link.left).toBeGreaterThanOrEqual(box.left + 47);
     expect(link.right).toBeLessThanOrEqual(box.right - 47);
-    const fades = (of: HTMLElement) => ["--ouro-fade-s", "--ouro-fade-e"].map((name) => getComputedStyle(of).getPropertyValue(name));
-    const drawn = CSS.supports("animation-timeline: scroll()") ? "48px" : "0px";
-    await expect.poll(() => fades(list)).toEqual([drawn, drawn]);
+    const fades = (of: HTMLElement) => ["data-before", "data-more"].map((name) => of.hasAttribute(name));
+    await expect.poll(() => fades(list)).toEqual([true, true]);
+    expect(getComputedStyle(list).maskImage).toContain("linear-gradient");
     list.scrollLeft = 0;
-    await expect.poll(() => fades(list)).toEqual(["0px", drawn]);
+    await expect.poll(() => fades(list)).toEqual([false, true]);
     list.scrollLeft = (dir === "rtl" ? -1 : 1) * list.scrollWidth;
-    await expect.poll(() => fades(list)).toEqual([drawn, "0px"]);
+    await expect.poll(() => fades(list)).toEqual([true, false]);
     const fits = await render(row(1600, "/s/0"));
-    expect(fades(fits.host.querySelector<HTMLElement>("ul")!)).toEqual(["0px", "0px"]);
+    expect(fades(fits.host.querySelector<HTMLElement>("ul")!)).toEqual([false, false]);
+    expect(getComputedStyle(fits.host.querySelector("ul")!).maskImage).toBe("none");
   });
 
   it("fades a row of tabs with panels too, but not a column or a sticky row", async () => {
