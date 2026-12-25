@@ -1,10 +1,10 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
-import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { CLAIM_SET } from "#ouro-ax/ax-claims.ts";
 import { ui as callUi } from "./fixtures/call-components.mts";
 import {
@@ -229,6 +229,68 @@ test("checkSafety fails closed: a remote address, the real home, a credential, a
   assert.match((await names({ mock: `http://127.0.0.1:1/ mock=true` }))[0]!, /^mock identity: http:\/\/127\.0\.0\.1:1\/: /);
   assert.match((await names({ mock: "not-a-url mock=true" }))[0]!, /not loopback: not-a-url/);
   assert.match((await names({ mock: undefined })).at(-1)!, /no proof the target is a mock/);
+});
+
+test("a guarded file-backed MCP exercises the write tool only when the guard confirms the same fixture", async () => {
+  const db = join(home, "synthetic chef.db");
+  writeFileSync(db, "synthetic: poke needs who\n");
+  const url = pathToFileURL(db).href;
+  const guard = join(scratch, "guard.mjs");
+  writeFileSync(guard, `import { readFileSync, realpathSync } from "node:fs";
+const db = new URL(process.env.DATABASE_URL);
+if (!readFileSync(db, "utf8").startsWith("synthetic: ")) process.exit(1);
+console.log(realpathSync(db));`);
+  const args = ["--mcp", fixture("mcp-server.mjs"), "--home", home, "--env", `DATABASE_URL=${url}`, "--env", "MCP_MODE=file", "--guard", `node ${guard}`];
+  const before = await xray(parseArgs(args));
+  assert.deepEqual(verdicts(before, "mcp.bad-call-teaches"), ["pass", "skip"]);
+  const options = parseArgs([...args, "--mock-file", "DATABASE_URL"]);
+  const report = await xray(options);
+  assert.equal(report.safety.ok, true);
+  assert.deepEqual(verdicts(report, "mcp.bad-call-teaches"), ["pass", "pass"]);
+  writeFileSync(db, "synthetic: missing argument");
+  assert.deepEqual(verdicts(await xray(options), "mcp.bad-call-teaches"), ["pass", "fail"]);
+  assert.match(renderText(report), /guard confirmed/);
+  assert.ok(!JSON.stringify(report.safety).includes(db));
+  assert.throws(() => parseArgs([...args, "--mock-file", "DATABASE_URL", "--env", `DATABASE_URL=${url}`]), /set more than once/);
+  const invalid = io();
+  assert.equal(await main([...args.slice(0, 4), "--mock-file", "DATABASE_URL", "--env", "DATABASE_URL=file:./test.db", "--guard", `node ${guard}`], invalid.io), 2);
+  assert.match(invalid.o.err, /absolute local path or file URL/);
+  assert.doesNotMatch(invalid.o.err, /test\.db/);
+  await assert.rejects(xray({ ...options, guard: "node -e 0" }), /guard.*path/);
+  await assert.rejects(xray({ ...options, guard: `node -e "console.log('another.db')"` }), /guard.*path/);
+  writeFileSync(db, "not synthetic");
+  await assert.rejects(xray(options), /guard failed/);
+});
+
+test("file-backed MCP proof refuses ambiguous targets, unsafe homes and files outside the fixture roots", async () => {
+  const db = join(scratch, "test.db");
+  writeFileSync(db, "synthetic");
+  const opts = base({ mcp: fixture("mcp-server.mjs"), guard: "node -e 0", mock: undefined, mockFile: "DB", env: { DB: db } });
+  const check = (over: Partial<XrayOptions>) => checkSafety({ ...opts, ...over }, true, realpathSync(db));
+  assert.equal((await check({})).ok, true);
+  assert.equal((await checkSafety(opts, true)).ok, false);
+  for (const over of [
+    { cli: "notes" }, { tools: "other" }, { http: mockUrl }, { mcp: undefined }, { mock: `${mockUrl}/ mock=true` },
+    { mcp: "  " }, { mcp: "env DB=other node server.mjs" }, { mcp: "node server.mjs DB=other" }, { guard: undefined }, { home: undefined }, { home: homedir() },
+    { home: join(scratch, "absent") }, { mockFile: "not a name" }, { env: {} }, { env: { DB: db, HOME: home } },
+    { env: { DB: db, USERPROFILE: home } }, { env: { DB: db, GH_TOKEN: "fixture" } }, { env: { DB: db, API: "https://example.com" } },
+  ]) assert.equal((await check(over)).ok, false, JSON.stringify(over));
+  assert.equal((await checkSafety(opts, false, db)).ok, false);
+  const outside = mkdtempSync(join(tmpdir(), "ax-file-"));
+  try {
+    const other = join(outside, "outside.db");
+    writeFileSync(other, "other");
+    const alias = join(home, "alias.db");
+    symlinkSync(other, alias);
+    const hard = join(home, "linked.db");
+    linkSync(db, hard);
+    for (const file of [other, alias, hard, home, join(home, "missing"), "file:./test.db", "file://remote/store", "file:///%zz", `${pathToFileURL(db).href}?mode=ro`, "test.db"]) {
+      const result = await checkSafety({ ...opts, env: { DB: file } }, true, existsSync(file) ? realpathSync(file) : file);
+      assert.equal(result.ok, false, file);
+    }
+  } finally {
+    rmSync(outside, { recursive: true, force: true });
+  }
 });
 
 test("a CLI that breaks the claims fails them, each with what it saw", async () => {
