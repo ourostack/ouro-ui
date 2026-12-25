@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { leaks, REDACT_RULES, redactLine, redactText, redactValue, type RedactRule } from "#ouro-ax/redact.ts";
+import { leaks, REDACT_RULES, redactLine, redactShapes, redactText, redactValue, type RedactRule } from "#ouro-ax/redact.ts";
 
 // Secrets are made up and joined at run time, so no scanner mistakes this file for a leak; each has the shape of the real thing.
 const j = (...parts: string[]) => parts.join("");
@@ -80,6 +80,13 @@ test("redactText turns the person's home folder into ~, and runs an app's own ru
   const chatIds: RedactRule = { name: "chat-id", re: /\b19:[A-Za-z0-9_-]+@thread\.v2/g, to: "[chat]" };
   assert.equal(redactText("posted in 19:a1b2c3_d4@thread.v2", { rules: [chatIds] }), "posted in [chat]", "the app's rule wins over the built-in email rule");
   assert.equal(redactText("posted in 19:a1b2c3_d4@thread.v2"), "posted in 19:[email]");
+});
+
+test("redactShapes replaces each shape and keeps everything else a person wrote", () => {
+  const long = `${"word ".repeat(1000)}end`;
+  assert.equal(redactShapes(`it said "try again" for ${SECRETS.email}\n${long}`), `it said "try again" for [email]\n${long}`);
+  const ticket: RedactRule = { name: "ticket", re: /\bTKT-\d+/g, to: "[ticket]" };
+  assert.equal(redactShapes("see TKT-7", { rules: [ticket] }), "see [ticket]");
 });
 
 test("redactValue keeps keys, numbers, times and codes, and drops secrets and what anyone wrote", () => {
@@ -175,6 +182,7 @@ test("leaks names each shape left in a text, an app's own included, and nothing 
   assert.deepEqual(leaks(raw).sort(), ["bearer", "email", "guid", "header", "jwt", "opaque", "private-key", "secret", "secret-colon", "secret-field", "service-token", "url", "user-path", "userinfo"]);
   assert.deepEqual(leaks(redactText(raw)), []);
   assert.deepEqual(leaks(`all clear: 8 checks passed in 0.4s, https://example.com/… and /Users/[user]/Library, ${"abcdefghij".repeat(4)}`), []);
+  assert.deepEqual(leaks("https://example.com?q=jo and https://example.com/"), ["url"], "a query with no path is still an address someone visited");
   assert.deepEqual(leaks("authorization: foo=[redacted]"), ["header"], "a header's value must itself be redacted");
   assert.deepEqual(leaks("password: /Users/[user]"), ["secret-colon"], "a secret whose value is a cleaned path is still a secret");
   const chatIds: RedactRule = { name: "chat-id", re: /\b19:[A-Za-z0-9_-]+@thread\.v2/g, to: "[chat]" };

@@ -2,7 +2,7 @@
 
 # ax-redact
 
-Redaction for a diagnostics bundle: what leaves the computer for an agent to read or attach keeps categories, counts, times, versions and the tool's own words, and drops tokens, cookies, ids, email addresses, paths in a person's home and what anyone wrote. `redactText` replaces each shape, and `leaks` checks that none is left, which ax-bundle checks before it writes.
+Redaction for a diagnostics bundle: what leaves the computer for an agent to read or attach keeps categories, counts, times, versions and the tool's own words, and drops tokens, cookies, ids, email addresses, paths in a person's home and what anyone wrote. `redactText` replaces each shape, and `leaks` checks that none is left, so ax-bundle can say so when one is.
 
 ```sh
 npx shadcn@latest add ourostack/ouro-ui/ax-redact#v1.3.1374
@@ -44,7 +44,7 @@ isSecretKey("state"); // false
 
 ### `leaks`
 
-The shapes still in `text` that must never leave, by name; empty when it is clean. A bundle runs it over its whole text after redaction and refuses to write when it finds any (ax-bundle). An app's own `rules` count too.
+The shapes still in `text`, by name; empty when it is clean. A bundle runs it over its whole text after redaction and says what it finds (ax-bundle). An app's own `rules` count too.
 
 ```ts
 function leaks(text: string, { rules }?: Pick<RedactOptions, "rules">): string[]
@@ -59,7 +59,7 @@ leaks(redactText("token=abc and jordan@contoso.com")); // []
 
 ### `REDACT_RULES`
 
-Each shape that must never leave in a bundle, with what it becomes. Order matters: whole tokens before their parts, and a URL before the email address its sign-in part would look like.
+Each shape that redaction takes out, with what it becomes. Order matters: whole tokens before their parts, and a URL before the email address its sign-in part would look like.
 
 ```ts
 const REDACT_RULES: readonly RedactRule[]
@@ -107,7 +107,7 @@ interface RedactOptions {
 
 ### `RedactRule`
 
-Redaction for a diagnostics bundle: what leaves the computer for an agent to read or attach keeps categories, counts, times, versions and the tool's own words, and drops tokens, cookies, ids, email addresses, paths in a person's home and what anyone wrote. `redactText` replaces each shape, and `leaks` checks that none is left, which ax-bundle checks before it writes.
+Redaction for a diagnostics bundle: what leaves the computer for an agent to read or attach keeps categories, counts, times, versions and the tool's own words, and drops tokens, cookies, ids, email addresses, paths in a person's home and what anyone wrote. `redactText` replaces each shape, and `leaks` checks that none is left, so ax-bundle can say so when one is.
 
 ```ts
 interface RedactRule {
@@ -122,6 +122,20 @@ Example:
 ```ts
 redactText("GET https://api.example.com/v1/me?token=abc Authorization: Bearer eyJhbGciOi.eyJzdWIiOi.c2ln", { home: "/Users/jordan" });
 // "GET https://api.example.com/… Authorization: [redacted]"
+```
+
+### `redactShapes`
+
+What someone wrote, with each shape replaced as in `redactText`, but quoted words and long lines stay.
+
+```ts
+function redactShapes(s: string, { rules }?: Pick<RedactOptions, "rules">): string
+```
+
+Example:
+
+```ts
+redactShapes('it said "try again" for jordan@contoso.com'); // 'it said "try again" for [email]'
 ```
 
 ### `redactText`

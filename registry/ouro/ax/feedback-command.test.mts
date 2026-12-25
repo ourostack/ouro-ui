@@ -18,6 +18,7 @@ test("feedbackText is the person's words, then the tool, its version and its red
   assert.equal(feedbackText("  watch never ends\n", { tool: "notes", version: "1.2.0", facts }), "watch never ends\n\n---\nnotes 1.2.0\nruntime: Node 24\nlastError: watch-timeout, exit 5");
   assert.equal(feedbackText("x", { tool: "notes", version: "1.2.0" }), "x\n\n---\nnotes 1.2.0");
   assert.match(feedbackText("x", { tool: "notes", version: "1", facts: () => ({ log: "GET https://api.example.com/v1/me?token=abc" }) }), /^log: GET https:\/\/api\.example\.com\/…$/m);
+  assert.match(feedbackText("x", { tool: "notes", version: "1", facts: () => ({ token: "hunter2" }) }), /^token: \[redacted\]$/m);
   assert.equal(feedbackToken("same"), feedbackToken("same"));
   assert.notEqual(feedbackToken("same"), feedbackToken("same."));
   assert.match(feedbackToken(""), /^[0-9a-f]{16}$/);
@@ -39,15 +40,27 @@ test("to a repository's issues: a filled-in link the person sends, listed in the
   assert.equal(commandManifest(cli, cli.commands[0]!).effect, "private");
 });
 
-test("words shaped like a secret refuse the feedback, naming the fix, and nothing is sent", async () => {
-  const issues = defineCli({ name: "notes", about: ["notes"], commands: [feedbackCommand({ tool: "notes", version: "1", to: { issues: "https://github.com/acme/notes" } })] });
-  const r = await run(issues, ["feedback", "it broke for jo@example.com"]);
-  assert.equal(r.code, 2);
-  assert.match(r.err, /^notes: feedback: it holds something shaped like .+, which must not leave the computer\. Fix: notes feedback "<what happened, without it>"\.\n$/);
-  let sent = 0;
-  const intake = defineCli({ name: "notes", about: ["notes"], commands: [feedbackCommand({ tool: "notes", version: "1", to: { post: "https://feedback.example.com/notes", send: () => ({ id: `f${++sent}` }) } })] });
-  assert.equal((await run(intake, ["feedback", "it broke for jo@example.com", "--why", "Jo asked", "--dry-run"])).code, 2);
-  assert.equal(sent, 0);
+test("words shaped like a secret are taken out and named, and --as-written keeps them", async () => {
+  const words = 'it said "try again" for jo@example.com';
+  const note = 'Shaped like a secret, so replaced in your words: email. They now read "it said \\"try again\\" for [email]". To keep it, add --as-written. ';
+  const link = async (...more: string[]) => {
+    const issues = defineCli({ name: "notes", about: ["notes"], commands: [feedbackCommand({ tool: "notes", version: "1", to: { issues: "https://github.com/acme/notes" } })] });
+    const [said, url] = (JSON.parse((await run(issues, ["feedback", words, "--json", ...more])).out).summary as string).split("\n");
+    return { said, title: new URL(url!).searchParams.get("title"), body: new URL(url!).searchParams.get("body") };
+  };
+  const kept = await link("--as-written");
+  assert.deepEqual([kept.title, kept.body, kept.said!.startsWith("Made a link")], [words, `${words}\n\n---\nnotes 1`, true]);
+  const redacted = 'it said "try again" for [email]';
+  assert.deepEqual(await link(), { said: note + kept.said, title: redacted, body: `${redacted}\n\n---\nnotes 1` });
+
+  const sent: string[] = [];
+  const intake = defineCli({ name: "notes", about: ["notes"], commands: [feedbackCommand({ tool: "notes", version: "1", to: { post: "https://feedback.example.com/notes", send: (t) => (sent.push(t), { id: "f1" }) } })] });
+  const send = async (...more: string[]) => JSON.parse((await run(intake, ["feedback", "it broke for jo@example.com", "--json", ...more])).out);
+  assert.match((await send("--dry-run")).summary, /^Shaped like a secret, .+ To keep it, add --as-written\. Would send this .+:\nit broke for \[email\]\n/);
+  assert.match((await send("--dry-run", "--as-written")).next[0].command, /^notes feedback "it broke for jo@example\.com" --as-written --confirm \S+$/);
+  assert.match((await send()).summary, /^Shaped like a secret, .+ They now read "it broke for \[email\]"\. To send it again as you wrote it, add --as-written\. Sent to /);
+  assert.match((await send("--as-written")).summary, /^Sent to /);
+  assert.deepEqual(sent, ["it broke for [email]\n\n---\nnotes 1", "it broke for jo@example.com\n\n---\nnotes 1"]);
 });
 
 test("an intake gets what the agent sends, with its reason on the receipt, and a token from a preview sends only those words", async () => {
