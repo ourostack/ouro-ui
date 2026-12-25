@@ -261,6 +261,20 @@ describe("Pagination", () => {
     expect(nav.scrollWidth).toBeLessThanOrEqual(nav.clientWidth);
   });
 
+  it("wraps onto a second line on a phone at twice the text size, with Next at its end", async () => {
+    await page.viewport(390, 844);
+    document.documentElement.style.fontSize = "32px";
+    try {
+      const { nav } = await render(<Pagination page={3} pageCount={12} href={href} previousLabel="Previous step" nextLabel="Next step" />);
+      const box = (part: string) => nav.querySelector(`[data-ouro-pagination-${part}]`)!.getBoundingClientRect();
+      expect(nav.scrollWidth).toBeLessThanOrEqual(nav.clientWidth);
+      expect(box("next").top).toBeGreaterThanOrEqual(box("previous").bottom);
+      expect(box("next").right).toBeCloseTo(nav.getBoundingClientRect().right, 0);
+    } finally {
+      document.documentElement.style.removeProperty("font-size");
+    }
+  });
+
   it("hides the summary from 640px up", async () => {
     const { nav } = await render(<Pagination page={3} pageCount={12} href={href} />);
     expect(getComputedStyle(nav.querySelector<HTMLElement>("[data-ouro-pagination-summary]")!.closest("li")!).display).toBe("none");
