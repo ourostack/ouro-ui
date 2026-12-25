@@ -810,7 +810,7 @@ test("a tool a closed pipe ends with SIGPIPE, as a native binary is, still has i
   assert.deepEqual(closed, []);
 });
 
-const callCommands = ["meetings", "participants", "captions", "events", "follow", "agents", "unfollow", "unfollow-all", "pin", "mute", "leave", "raise-hand", "lower-hand", "feedback"];
+const callCommands = ["meetings", "participants", "captions", "events", "follow", "agents", "unfollow", "unfollow-all", "pin", "show-captions", "mute", "leave", "raise-hand", "lower-hand", "feedback"];
 const callInventory = (name: string, ui: unknown[] = callUi, cli: string[] = callCommands) => {
   const path = join(scratch, `${name}.json`);
   writeFileSync(path, JSON.stringify({ cli, ui }));
@@ -866,10 +866,17 @@ test("the call tool stops any agent's listening, and says whose, that the person
   assert.deepEqual(listening(), []);
 });
 
+test("the call tool turns captions on when an agent asks, and says who sees them", () => {
+  const state = join(scratch, "call-captions-state.json");
+  const out = execFileSync(process.execPath, [join(here, "fixtures", "call.mts"), "show-captions", "m1"], { env: { ...process.env, CALL_STATE: state }, encoding: "utf8" });
+  assert.equal(out.trim(), 'Captions are on in "Design sync". Only the person sees them.');
+  assert.equal(JSON.parse(readFileSync(state, "utf8")).captions, true);
+});
+
 test("a call tool whose gates link no source fails cli.gate-source for each, and the sourced one passes", async () => {
   const report = await call("call-nosource", "nosource", { inventory: callInventory("call-nosource", []) });
   const missing = "help --json links no source for whose decision this gate is: add one, or remove the gate";
-  assert.deepEqual(failingNotes(report, "cli.gate-source"), ["switch Recording", "person-only unmute", "person-only camera", "person-only share", "person-only captions on", "person-only join"].map((g) => `${g}: ${missing}`));
+  assert.deepEqual(failingNotes(report, "cli.gate-source"), ["switch Recording", "person-only unmute", "person-only camera", "person-only share", "person-only join"].map((g) => `${g}: ${missing}`));
   const good = await call("call-sourced", "", { inventory: callInventory("call-sourced", []) });
   assert.deepEqual(verdicts(good, "cli.gate-source"), Array(6).fill("pass"));
 });

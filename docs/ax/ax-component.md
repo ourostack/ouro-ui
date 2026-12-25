@@ -91,8 +91,8 @@ Example:
 const ui = [
   ...bindAx(mediaTileAx, { reads: { participant: "call participants <meeting>" }, actions: { pin: "call pin <participant>" } }),
   ...bindAx(callControlsAx, {
-    actions: { mute: "call mute <meeting>", leave: "call leave <meeting>", "raise-hand": "call raise-hand <meeting>", "lower-hand": "call lower-hand <meeting>" },
-    refuseAs: { unmute: "call unmute", camera: "call camera", share: "call share", captions: "call captions on" },
+    actions: { mute: "call mute <meeting>", leave: "call leave <meeting>", "raise-hand": "call raise-hand <meeting>", "lower-hand": "call lower-hand <meeting>", captions: "call show-captions <meeting>" },
+    refuseAs: { unmute: "call unmute", camera: "call camera", share: "call share" },
   }),
 ];
 writeFileSync("inventory.json", JSON.stringify({ cli: commandNames, ui }));
@@ -136,7 +136,7 @@ const callControlsAx = defineComponentAx({
     { id: "unmute", summary: "Turn the person's microphone on.", effect: "others", personOnly: theirs },
     { id: "camera", summary: "Turn the person's camera on.", effect: "others", personOnly: theirs },
     { id: "share", summary: "Share the person's screen.", effect: "others", personOnly: theirs },
-    { id: "captions", summary: "Turn captions on.", effect: "private", personOnly: "You can't turn the person's captions on or off; only they can." },
+    { id: "captions", summary: "Turn captions on.", effect: "private", agent: true },
   ],
 });
 ```
@@ -158,7 +158,7 @@ expectAxRendered(callControlsAx, document.body);
 
 ### `isReservedPersonOnly`
 
-Whether an action id is reserved for the person, by meaning rather than spelling: `Unmute`, `mic-on`, `share-screen`, `startRecording` and `pick_up` are. So is a bare device or capture (`mic`, `camera`, `video`, `screen`, `transcript`) alone or turned on, started, resumed or enabled, and any toggle of one (`toggle-mic`, `mute-toggle`), since a toggle can turn it on. Admitting is the person's whoever it admits (`admit-all`, `let-in-guest`). A call verb (answer, accept, decline, reject, share, record) is the person's alone or beside a call word (`accept-call`, `record-meeting`), and join only beside one (`join-meeting`), so `answer-message`, `share-link`, `record-note` and `join-channel` stay an agent's. A run-together word is split into the words the matcher knows, so `startsharescreen` reads as `start share screen` and is reserved, while a word it cannot split, such as `sharelink`, is read whole. An id that only reduces what the person exposes (with off, stop, end, disable or mute in it and no on, toggle, resume, start, enable or unmute, such as `mute`, `camera-off` or `stop-share`) is not reserved, but `mute-off` is, since it unmutes. Captions are not reserved: they are the person's own and private, and a component declares its captions action person-only itself. The declaration and the X-ray both ask it.
+Whether an action id is reserved for the person, by meaning rather than spelling: `Unmute`, `mic-on`, `share-screen`, `startRecording` and `pick_up` are. So is a bare device or capture (`mic`, `camera`, `video`, `screen`, `transcript`) alone or turned on, started, resumed or enabled, and any toggle of one (`toggle-mic`, `mute-toggle`), since a toggle can turn it on. Admitting is the person's whoever it admits (`admit-all`, `let-in-guest`). A call verb (answer, accept, decline, reject, share, record) is the person's alone or beside a call word (`accept-call`, `record-meeting`), and join only beside one (`join-meeting`), so `answer-message`, `share-link`, `record-note` and `join-channel` stay an agent's. A run-together word is split into the words the matcher knows, so `startsharescreen` reads as `start share screen` and is reserved, while a word it cannot split, such as `sharelink`, is read whole. An id that only reduces what the person exposes (with off, stop, end, disable or mute in it and no on, toggle, resume, start, enable or unmute, such as `mute`, `camera-off` or `stop-share`) is not reserved, but `mute-off` is, since it unmutes. Captions are not reserved: only the person sees them, so an agent may turn them on. The declaration and the X-ray both ask it.
 
 ```ts
 function isReservedPersonOnly(id: string): boolean

@@ -250,7 +250,7 @@ export const callControlsAx = defineComponentAx({
     { id: "unmute", summary: "Turn the person's microphone on.", effect: "others", personOnly: theirs },
     { id: "camera", summary: "Turn the person's camera on.", effect: "others", personOnly: theirs },
     { id: "share", summary: "Share the person's screen.", effect: "others", personOnly: theirs },
-    { id: "captions", summary: "Turn captions on.", effect: "private", personOnly: "You can't turn the person's captions on or off; only they can." },
+    { id: "captions", summary: "Turn captions on.", effect: "private", agent: true },
   ],
 });
 
@@ -272,8 +272,8 @@ export const agentPresenceAx = defineComponentAx({
 export const ui = [
   ...bindAx(mediaTileAx, { reads: { participant: "call participants <meeting>" }, actions: { pin: "call pin <participant>" } }),
   ...bindAx(callControlsAx, {
-    actions: { mute: "call mute <meeting>", leave: "call leave <meeting>", "raise-hand": "call raise-hand <meeting>", "lower-hand": "call lower-hand <meeting>" },
-    refuseAs: { unmute: "call unmute", camera: "call camera", share: "call share", captions: "call captions on" },
+    actions: { mute: "call mute <meeting>", leave: "call leave <meeting>", "raise-hand": "call raise-hand <meeting>", "lower-hand": "call lower-hand <meeting>", captions: "call show-captions <meeting>" },
+    refuseAs: { unmute: "call unmute", camera: "call camera", share: "call share" },
   }),
   ...bindAx(liveCaptionsAx, {
     reads: { captions: { read: "call captions <meeting>", push: "call events <meeting> --stream live-transcript", trigger: "--on mention" } },
