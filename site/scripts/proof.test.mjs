@@ -162,8 +162,10 @@ cat response
   const tag = "v9.9.8";
   const url = `https://raw.githubusercontent.com/ourostack/ouro-ui/refs/tags/${tag}/registry.json`;
   const registry = JSON.stringify({ version: "9.9.8", items: [{ type: "registry:ui", name: "switch" }] });
-  const env = process.env;
-  process.env = { ...env, PATH: `${bin}:${env.PATH}`, VITEST: "true", GITHUB_ACTIONS: "true", GITHUB_REPOSITORY: "ourostack/ouro-ui" };
+  const env = { PATH: `${bin}:${process.env.PATH}`, VITEST: "true", GITHUB_ACTIONS: "true", GITHUB_REPOSITORY: "ourostack/ouro-ui" };
+  const saved = Object.keys(env).map((name) => [name, process.env[name]]);
+  // Keep Node's native environment binding so executable lookup sees the fixture's PATH too.
+  Object.assign(process.env, env);
   try {
     writeFileSync(join(dir, "origin-url"), "https://github.com/ourostack/ouro-ui.git");
     writeFileSync(join(dir, "response"), registry);
@@ -186,7 +188,10 @@ cat response
     assert.equal(registryAt("v9.9.9", dir), released);
     assert.equal(readFileSync(calls, "utf8"), "fetch\n");
   } finally {
-    process.env = env;
+    for (const [name, value] of saved) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
   }
 });
 
