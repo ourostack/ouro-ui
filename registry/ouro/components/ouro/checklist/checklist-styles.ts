@@ -96,8 +96,8 @@ const hitClass =
   "not-has-data-disabled:pointer-fine:hover:bg-muted/60 not-has-data-disabled:active:bg-muted/60 has-data-disabled:cursor-not-allowed";
 
 /**
- * The hit area's shape in a plain checklist: the box at the top of the label's first line. A value with no room
- * beside a readable label, as at a large text size, goes under it.
+ * The hit area's shape in a plain checklist: the box at the top of the label's first line. A value that
+ * would squeeze the label, as at a large text size, goes under it.
  *
  * @internal
  */
@@ -151,10 +151,10 @@ const roundBoxClass = "mt-0 size-ouro-6 sm:pointer-fine:size-ouro-6 [--ouro-chec
 /** The text column: the label, and the description under it. @internal */
 const textClass = "flex flex-1 flex-col gap-0.5";
 
-/** The text column's least width in an outlined row. @internal */
+/** The text column's width in an outlined row: it gives way to the row's other parts. @internal */
 const textOutlineClass = "min-w-0";
 
-/** The text column's least width beside the value in a plain checklist: 6rem, or the row less its box where that is narrower. @internal */
+/** The text column's width in a plain checklist: it keeps room for whole words, and the value goes under it instead. @internal */
 const textPlainClass = "min-w-[min(6rem,100%-3rem)]";
 
 /** Checking softens the label and the value as the strike crosses them; unchecking returns them at once. */
