@@ -1436,6 +1436,13 @@ describe("Avatar group chats", () => {
     }
   });
 
+  it("draws a member's first character whole, and no initial for a member with no name", async () => {
+    const { avatar } = await render(<Avatar name="Pair" members={[{ name: "🇮🇹 Ana" }, { name: "" }]} size="lg" />);
+    const [ana, unnamed] = slicesOf(avatar);
+    expect(drawn(ana!)).toBe("🇮🇹");
+    expect(unnamed!.hasAttribute("data-ouro-avatar-initials")).toBe(false);
+  });
+
   it("fills the whole avatar with one member", async () => {
     const { avatar } = await render(<Avatar name="Just us" members={[{ name: "Ana Lind" }]} size="lg" />);
     const [slice] = slicesOf(avatar);
