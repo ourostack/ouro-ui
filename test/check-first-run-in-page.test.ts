@@ -275,7 +275,7 @@ describe("findFirstRunIssues: opens-unasked", () => {
   });
 
   const offer = (attrs = "", style = "position:fixed;bottom:20px;width:300px", put = "Not now") =>
-    `<div id="offer" style="${style}" ${attrs}><div><p>Install Spoonjoy</p><button>${put}</button><button>Install</button></div></div>`;
+    `<div id="offer" style="${style}" ${attrs}><div><p>Install Spoonjoy</p><button>${put}</button> <button>Install</button></div></div>`;
 
   it("finds a card that floats over the page with a button to put it away, once", () => {
     render(`${main}${offer()}`);
