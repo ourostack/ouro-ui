@@ -443,7 +443,6 @@ function useImageStatus(src: string | undefined): { status: "idle" | "loading" |
   return { status: "idle", onError };
 }
 
-/** The first letters of the first and last words, each whole, an emoji of several code points too. */
 // An agent with no icon or picture shows this neutral agent shape (a hexagon within a hexagon) in its hue, not an initial.
 // Never a sparkle: that says "AI" for every product alike. An app that has its agent's own mark passes it as `icon`.
 const AGENT_GLYPH: ReactNode = (
