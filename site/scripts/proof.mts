@@ -141,9 +141,26 @@ export function pickInstall(release: string, registry: string): Install {
   return { item, release, count: names.length };
 }
 
+function browserRegistryUrl(tag: string, root: string): string | undefined {
+  if (process.env["VITEST"] !== "true" || process.env["GITHUB_ACTIONS"] !== "true" || process.env["GITHUB_REPOSITORY"] !== "ourostack/ouro-ui" || !/^v\d+\.\d+\.\d+$/.test(tag)) return;
+  const git = (...args: string[]) => execFileSync("git", args, { cwd: root, encoding: "utf8", timeout: 1000 }).trim();
+  if (git("rev-parse", "--is-shallow-repository") !== "true" || git("remote", "get-url", "origin").replace(/\.git$/, "") !== REPO) return;
+  return `https://raw.githubusercontent.com/ourostack/ouro-ui/refs/tags/${tag}/registry.json`;
+}
+
+function readTaggedRegistry(url: string, tag: string, root: string, timeout: number, maxBuffer: number): string {
+  const text = execFileSync("curl", ["--disable", "--fail", "--silent", "--show-error", url], {
+    cwd: root, encoding: "utf8", timeout, maxBuffer, stdio: ["ignore", "pipe", "pipe"],
+  });
+  const registry = JSON.parse(text) as { version?: string; items?: unknown };
+  if (registry.version !== tag.slice(1) || !Array.isArray(registry.items)) throw new Error(`Expected ${tag}'s registry.json at ${url}`);
+  console.log(`Site proof: read ${tag}'s registry.json without fetching the release tree.`);
+  return text;
+}
+
 /**
- * registry.json as it was at a tag, fetching the tag first when this clone (a shallow CI checkout)
- * lacks it. On the release commit for that tag (release.yml), whose registry.json records the
+ * registry.json as it was at a tag. A shallow browser shard needs only the file, not a checkout
+ * of the release. On the release commit for that tag (release.yml), whose registry.json records the
  * tag's version (scripts/registry.mts --release), it is this checkout's own: CI on that commit runs
  * before the tag exists, and has to pass for the tag to be pushed.
  */
@@ -203,6 +220,7 @@ export function registryAt(tag: string, root = repo, retryAfter = 2000, tries = 
     };
     const said = (error: unknown) => String((error as { stderr?: Buffer }).stderr ?? "").trim() || String(error);
     const failures: unknown[] = [];
+    let registryUrl: string | undefined;
     try {
       for (let attempt = 0; attempt < tries; attempt++) {
         if (attempt > 0) {
@@ -210,6 +228,11 @@ export function registryAt(tag: string, root = repo, retryAfter = 2000, tries = 
           clearStaleLock();
         }
         try {
+          // Spend the first attempt on the file alone. The remaining attempts still use Git.
+          if (attempt === 0) {
+            registryUrl = browserRegistryUrl(tag, root);
+            if (registryUrl) return readTaggedRegistry(registryUrl, tag, root, fetchTimeout, maxBuffer);
+          }
           fetch(attempt);
           return show();
         } catch (error) {
@@ -225,7 +248,8 @@ export function registryAt(tag: string, root = repo, retryAfter = 2000, tries = 
     } finally {
       rmSync(logs, { recursive: true, force: true });
     }
-    throw new Error(`git fetch of ${tag} failed ${tries} times, ${retryAfter} ms apart, each within ${fetchTimeout} ms. First: ${said(failures[0])}. Last: ${said(failures.at(-1))}`, { cause: error });
+    const operation = registryUrl ? "registry read" : "git fetch";
+    throw new Error(`${operation} of ${tag} failed ${tries} times, ${retryAfter} ms apart, each within ${fetchTimeout} ms. First: ${said(failures[0])}. Last: ${said(failures.at(-1))}`, { cause: error });
   }
 }
 

@@ -141,6 +141,60 @@ test("a release commit's site build takes the install line from its own registry
   assert.throws(() => registryAt("v9.9.8", dir, 0), /git fetch of v9\.9\.8 failed 3 times, 0 ms apart, each within 16000 ms\. First: .*refs\/tags\/v9\.9\.8.*\. Last: .*refs\/tags\/v9\.9\.8/s);
 });
 
+test("the browser shard reads only the missing tag's registry and spends a failed read inside the fetch limit", () => {
+  const dir = releaseCheckout("9.9.9");
+  const bin = scratchDir("ouro-proof-raw-");
+  const realGit = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
+  const calls = join(bin, "calls");
+  writeFileSync(join(bin, "git"), `#!/bin/sh
+if [ "$*" = "rev-parse --is-shallow-repository" ]; then echo true; exit; fi
+if [ "$*" = "remote get-url origin" ]; then cat origin-url; exit; fi
+for arg in "$@"; do
+  if [ "$arg" = fetch ]; then echo fetch >> "${calls}"; exit 1; fi
+done
+exec "${realGit}" "$@"
+`, { mode: 0o755 });
+  writeFileSync(join(bin, "curl"), `#!/bin/sh
+for arg in "$@"; do url=$arg; done
+echo "$url" >> "${calls}"
+cat response
+`, { mode: 0o755 });
+  const tag = "v9.9.8";
+  const url = `https://raw.githubusercontent.com/ourostack/ouro-ui/refs/tags/${tag}/registry.json`;
+  const registry = JSON.stringify({ version: "9.9.8", items: [{ type: "registry:ui", name: "switch" }] });
+  const env = { PATH: `${bin}:${process.env.PATH}`, VITEST: "true", GITHUB_ACTIONS: "true", GITHUB_REPOSITORY: "ourostack/ouro-ui" };
+  const saved = Object.keys(env).map((name) => [name, process.env[name]]);
+  // Keep Node's native environment binding so executable lookup sees the fixture's PATH too.
+  Object.assign(process.env, env);
+  try {
+    writeFileSync(join(dir, "origin-url"), "https://github.com/ourostack/ouro-ui.git");
+    writeFileSync(join(dir, "response"), registry);
+    assert.equal(registryAt(tag, dir, 0), registry);
+    assert.equal(readFileSync(calls, "utf8"), `${url}\n`);
+    for (const bad of ["", "{", '{"version":"9.9.7","items":[]}', '{"version":"9.9.8"}', '{"version":["9.9.8"],"items":[]}']) {
+      writeFileSync(calls, "");
+      writeFileSync(join(dir, "response"), bad);
+      assert.throws(() => registryAt(tag, dir, 0), /failed 3 times/);
+      assert.equal(readFileSync(calls, "utf8"), `${url}\nfetch\nfetch\n`);
+    }
+    writeFileSync(calls, "");
+    writeFileSync(join(dir, "origin-url"), "https://github.com/other/ouro-ui");
+    assert.throws(() => registryAt(tag, dir, 0, 1), /failed 1 times/);
+    assert.equal(readFileSync(calls, "utf8"), "fetch\n");
+    writeFileSync(join(dir, "origin-url"), "https://github.com/ourostack/ouro-ui");
+    const released = readFileSync(join(dir, "registry.json"), "utf8");
+    execFileSync(realGit, ["tag", "v9.9.9"], { cwd: dir });
+    writeFileSync(join(dir, "registry.json"), '{"items":[]}');
+    assert.equal(registryAt("v9.9.9", dir), released);
+    assert.equal(readFileSync(calls, "utf8"), "fetch\n");
+  } finally {
+    for (const [name, value] of saved) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  }
+});
+
 test("a tag another process fetched while this one's fetch lost the shallow lock is read, not fetched again", () => {
   const dir = releaseCheckout("9.9.9");
   // A stand-in git whose fetch does what the winning process's fetch does (the tag arrives) and then fails as the
