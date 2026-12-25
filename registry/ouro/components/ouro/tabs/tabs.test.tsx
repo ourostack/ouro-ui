@@ -1102,7 +1102,7 @@ describe("Tabs as links", () => {
     );
     const padding: string[] = [];
     const pages = [{ value: "all", label: "All", href: "/all" }];
-    for (const node of [parts(false), parts(true), parts(false, "vertical"), <Tabs label="Pages" items={pages} currentPath="/all" orientation="vertical" />]) {
+    for (const node of [parts(false), parts(true), parts(false, "vertical"), <Tabs key="links" label="Pages" items={pages} currentPath="/all" orientation="vertical" />]) {
       const { host } = await render(node);
       padding.push(getComputedStyle(host.querySelector('[data-slot="tabs-list"]')!).scrollPaddingLeft);
     }
