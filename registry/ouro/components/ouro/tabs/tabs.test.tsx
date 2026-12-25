@@ -1109,6 +1109,24 @@ describe("Tabs as links", () => {
     expect(padding).toEqual(["48px", "auto", "auto", "auto"]);
   });
 
+  it("brings a sticky row's selected tab right up to the row's edge, since it has no fade to clear", async () => {
+    const names = Array.from({ length: 10 }, (_, index) => `s${index}`);
+    const { host } = await render(
+      <div style={{ width: 320 }}>
+        <TabsRoot defaultValue="s5">
+          <TabsList aria-label="Parts" sticky>
+            {names.map((name, index) => <TabsTab key={name} value={name}>{`Section ${index + 1}`}</TabsTab>)}
+          </TabsList>
+          <TabsPanel value="s5">Rice</TabsPanel>
+        </TabsRoot>
+      </div>,
+    );
+    const list = host.querySelector<HTMLElement>('[role="tablist"]')!;
+    await expect.poll(() => list.scrollLeft).toBeGreaterThan(0);
+    const tab = host.querySelector('[role="tab"][aria-selected="true"]')!;
+    expect(Math.abs(tab.getBoundingClientRect().right - list.getBoundingClientRect().right)).toBeLessThanOrEqual(1);
+  });
+
   it.each(["links", "tabs"] as const)("marks a row's cut end when more %s are added to it", async (kind) => {
     const names = Array.from({ length: 10 }, (_, index) => ({ value: `s${index}`, label: `Section ${index + 1}` }));
     const row = (count: number) => (
