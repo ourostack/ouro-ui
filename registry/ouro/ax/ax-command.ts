@@ -1071,7 +1071,7 @@ function checkInput(cli: Cli, cmd: CommandDef, raw: unknown, thing: string = cmd
   for (const key of schema.required) {
     if (Object.hasOwn(input, key)) continue;
     fixed[key] = `<${key}>`;
-    fail("missing-arg", `needs "${key}": ${props[key]?.description ?? ""}`);
+    fail("missing-arg", `needs "${key}": ${String(props[key]!.description)}`);
   }
   for (const a of cmd.args ?? []) {
     const unless = unlessOf(a);
