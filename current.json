@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-26T11:59:04.637Z",
+  "generatedAt": "2026-12-26T12:29:33.483Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -386,7 +386,7 @@
     },
     {
       "repo": "ourostack/ouroboros",
-      "state": "current",
+      "state": "pr",
       "pins": [
         {
           "file": "engine/apps/windows/OuroCompanion.WinUI/OuroCompanion.WinUI.csproj",
@@ -399,8 +399,8 @@
           "file": "engine/crates/ouro-daemon/desk.lock.json",
           "follows": "desk",
           "current": "v3.2.1536",
-          "latest": "v3.2.1536",
-          "behind": false
+          "latest": "v3.2.1559",
+          "behind": true
         },
         {
           "file": "tools/ouro-actions/dist-manifest.json",
@@ -418,7 +418,10 @@
           "behind": false
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 3827,
+        "url": "https://github.com/ourostack/ouroboros/pull/3827"
+      }
     },
     {
       "repo": "ourostack/ouroboros-website",
@@ -450,14 +453,14 @@
     },
     {
       "repo": "ourostack/poopalz",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.1389",
+          "current": "v1.3.1390",
           "latest": "v1.3.1390",
-          "behind": true
+          "behind": false
         },
         {
           "file": "project.yml",
@@ -467,10 +470,7 @@
           "behind": false
         }
       ],
-      "pr": {
-        "number": 246,
-        "url": "https://github.com/ourostack/poopalz/pull/246"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/shepherd",
