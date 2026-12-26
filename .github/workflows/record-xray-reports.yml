@@ -23,8 +23,8 @@ jobs:
           node -e 'require("node:http").createServer((q, r) => { r.writeHead(200, { "content-type": "application/json" }); r.end(JSON.stringify({ mock: true, who: { name: "mock" } })); }).listen(8787, "127.0.0.1")' &
           sleep 1
           echo '{"cli":["list","assign","feedback"]}' > "$RUNNER_TEMP/inv.json"
-          node ../xray.ts --cli "node bad-cli.mjs" --home "$RUNNER_TEMP/home" > "$RUNNER_TEMP/bad.txt" || echo "bad-cli exit $?"
-          node ../xray.ts --cli "node tasks.mts" --home "$RUNNER_TEMP/home" --inventory "$RUNNER_TEMP/inv.json" --conformance --mock "http://127.0.0.1:8787/ mock=true" --sample task=t1 --sample person=Ana --state "list --json" > "$RUNNER_TEMP/tasks.txt" || echo "tasks exit $?"
+          node ../xray.ts --cli "node bad-cli.mjs" --home "$RUNNER_TEMP/home" --md "$RUNNER_TEMP/bad.txt" > /dev/null || echo "bad-cli exit $?"
+          node ../xray.ts --cli "node tasks.mts" --home "$RUNNER_TEMP/home" --inventory "$RUNNER_TEMP/inv.json" --conformance --mock "http://127.0.0.1:8787/ mock=true" --sample task=t1 --sample person=Ana --state "list --json" --md "$RUNNER_TEMP/tasks.txt" > /dev/null || echo "tasks exit $?"
           echo "=====BEGIN bad"; cat "$RUNNER_TEMP/bad.txt"; echo "=====END bad"
           echo "=====BEGIN tasks"; cat "$RUNNER_TEMP/tasks.txt"; echo "=====END tasks"
           kill %1
