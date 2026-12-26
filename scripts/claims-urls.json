@@ -51,6 +51,10 @@
     "status": 200,
     "checked": "2026-12-14"
   },
+  "https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.21.1": {
+    "status": 200,
+    "checked": "2026-12-26"
+  },
   "https://chromium.googlesource.com/chromium/src/+/main/third_party/blink/renderer/platform/widget/input/main_thread_event_queue.cc": {
     "status": 200,
     "checked": "2026-12-14"
@@ -735,10 +739,6 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-apple/blob/15fcbc15e8ec1c546f0eee04361a5278ff9af74f/core-provenance.json": {
-    "status": 200,
-    "checked": "2026-12-26"
-  },
   "https://github.com/ourostack/ouro-ui-windows/blob/5adcd329bc0ed4b0cdebd1e2dc10a77404b9682f/.github/workflows/ci.yml": {
     "status": 200,
     "checked": "2026-12-14"
@@ -867,10 +867,6 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.21.0": {
-    "status": 200,
-    "checked": "2026-12-26"
-  },
   "https://github.com/ourostack/ouro-ui/actions/runs/49040156652/job/150846652464": {
     "status": 200,
     "checked": "2026-12-14"
@@ -898,6 +894,10 @@
   "https://github.com/ourostack/ouro-ui/actions/runs/49089516094/job/151005519016": {
     "status": 200,
     "checked": "2026-12-14"
+  },
+  "https://github.com/ourostack/ouro-ui-apple/blob/9ec683bdfae91b35459fe1eaf868c5a7ccc262b5/core-provenance.json": {
+    "status": 200,
+    "checked": "2026-12-26"
   },
   "https://github.com/ourostack/ouro-ui/actions/runs/49106356179/job/151056073540": {
     "status": 200,
