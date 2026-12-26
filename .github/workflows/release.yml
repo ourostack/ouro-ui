@@ -890,7 +890,7 @@ jobs:
     if: ${{ !cancelled() && (needs.release.outputs.published == 'true' || needs.proven.outputs.published == 'true') }}
     runs-on: ubuntu-latest
     permissions:
-      actions: write # start Released, Docs pin and Ouro Current
+      actions: write # start Released, Docs pin, Ouro Current and See released fixes working
     timeout-minutes: 35
     env:
       GH_TOKEN: ${{ github.token }}
@@ -919,6 +919,10 @@ jobs:
       - name: Start Ouro Current
         run: |
           gh workflow run ouro-current.yml --ref main
+      # See released fixes working (see-it-working.yml) lists this release's fixes for an agent to try.
+      - name: List the fixes to try
+        run: |
+          gh workflow run see-it-working.yml --ref main
   attest:
     # Attaches the tag's registry.json to the release and attests it, so the file an install reads has
     # a signed subject that says which workflow and commit built it. A failure here changes no release.
