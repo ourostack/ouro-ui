@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-26T10:26:49.036Z",
+  "generatedAt": "2026-12-26T10:55:08.622Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -33,20 +33,17 @@
   "repos": [
     {
       "repo": "arimendelow/drift-remote-privacy",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.1389",
+          "current": "v1.3.1390",
           "latest": "v1.3.1390",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 52,
-        "url": "https://github.com/arimendelow/drift-remote-privacy/pull/52"
-      }
+      "pr": null
     },
     {
       "repo": "arimendelow/mendelow.me",
@@ -64,21 +61,21 @@
     },
     {
       "repo": "ourostack/anyhoo",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.1389",
+          "current": "v1.3.1390",
           "latest": "v1.3.1390",
-          "behind": true
+          "behind": false
         },
         {
           "file": "project.yml",
           "follows": "apple",
-          "current": "1.20.0",
+          "current": "1.21.0",
           "latest": "v1.21.0",
-          "behind": true
+          "behind": false
         },
         {
           "file": "tools/ouro-actions/dist-manifest.json",
@@ -88,10 +85,7 @@
           "behind": false
         }
       ],
-      "pr": {
-        "number": 1442,
-        "url": "https://github.com/ourostack/anyhoo/pull/1442"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/apple-distribution-kit",
@@ -154,37 +148,31 @@
     },
     {
       "repo": "ourostack/drift",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.1389",
+          "current": "v1.3.1390",
           "latest": "v1.3.1390",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 23,
-        "url": "https://github.com/ourostack/drift/pull/23"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/drift-remote",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "project.yml",
           "follows": "apple",
-          "current": "1.20.0",
+          "current": "1.21.0",
           "latest": "v1.21.0",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 49,
-        "url": "https://github.com/ourostack/drift-remote/pull/49"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/factory",
@@ -448,20 +436,17 @@
     },
     {
       "repo": "ourostack/ourostack.github.io",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.1389",
+          "current": "v1.3.1390",
           "latest": "v1.3.1390",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 52,
-        "url": "https://github.com/ourostack/ourostack.github.io/pull/52"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/poopalz",
@@ -511,31 +496,28 @@
     },
     {
       "repo": "ourostack/theonlywaytocook",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.1389",
+          "current": "v1.3.1390",
           "latest": "v1.3.1390",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 56,
-        "url": "https://github.com/ourostack/theonlywaytocook/pull/56"
-      }
+      "pr": null
     },
     {
       "repo": "spoonjoy/spoonjoy-v2",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.1389",
+          "current": "v1.3.1390",
           "latest": "v1.3.1390",
-          "behind": true
+          "behind": false
         },
         {
           "file": "vendor/ouro-ui-core/pin.json",
@@ -545,10 +527,7 @@
           "behind": false
         }
       ],
-      "pr": {
-        "number": 1431,
-        "url": "https://github.com/spoonjoy/spoonjoy-v2/pull/1431"
-      }
+      "pr": null
     }
   ]
 }
