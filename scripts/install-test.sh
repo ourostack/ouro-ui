@@ -285,10 +285,10 @@ raw_fetch_dropped() {
   if grep -q 'Failed to read source registry file at' "$1" && grep -Eq 'TypeError: (terminated|fetch failed)|ECONNRESET|ETIMEDOUT|other side closed|socket hang up' "$1"; then return 0; fi
 
   # Shadcn can omit the HTTP status. A retry notice alone says nothing about the final read.
-  [ "${variant:-}" = current ] && [ -n "$2" ] && [ -s "$OURO_FETCH_LOG" ] || return 1
-  grep -Fxq "RegistrySourceFileError: Failed to read GitHub source file \"$2\" from ourostack/ouro-ui#$OURO_CURRENT_TAG." "$1" || return 1
+  [ -n "${OURO_ADD_SHA:-}" ] && [ -n "$2" ] && [ -s "$OURO_FETCH_LOG" ] || return 1
+  grep -Fxq "RegistrySourceFileError: Failed to read GitHub source file \"$2\" from ourostack/ouro-ui#$OURO_ADD_TAG." "$1" || return 1
   local status
-  status=$(awk -v url="https://raw.githubusercontent.com/ourostack/ouro-ui/$OURO_CURRENT_SHA/$2" '$2 == url { last = $1 } END { print last }' "$OURO_FETCH_LOG") || return 1
+  status=$(awk -v url="https://raw.githubusercontent.com/ourostack/ouro-ui/$OURO_ADD_SHA/$2" '$2 == url { last = $1 } END { print last }' "$OURO_FETCH_LOG") || return 1
   [ -n "$status" ] || return 1
   echo "Final raw read of $2: $status"
   [[ "$status" == 5[0-9][0-9] ]]
@@ -300,13 +300,18 @@ raw_fetch_dropped() {
 # file costs one request. This function then reruns the whole add for a failure the preload did not absorb,
 # with a warning each time; any other failure stays red.
 # Every add from GitHub goes through it (scripts/raw-fetch-retry.test.mjs holds that).
+# With OURO_ADD_TAG and OURO_ADD_SHA, the release the addresses name and its commit, each attempt logs its raw
+# reads to its own empty file, which is how raw_fetch_dropped knows what the last read of a file returned.
 # Usage: add_retrying_raw_fetch <shadcn package spec> <address>...
 add_retrying_raw_fetch() {
   local pin=$1 log="$registry/add.log" attempt=0 delays=(5 15) file
   local preload="$root/scripts/raw-fetch-retry-preload.mjs"
   shift
   while :; do
-    if [ "${variant:-}" = current ]; then local -x OURO_FETCH_LOG="$registry/current-fetches.$attempt"; fi
+    if [ -n "${OURO_ADD_SHA:-}" ]; then
+      local -x OURO_FETCH_LOG="$registry/add-fetches.$attempt"
+      : > "$OURO_FETCH_LOG"
+    fi
     if NODE_OPTIONS="${NODE_OPTIONS:+$NODE_OPTIONS }--import=$preload" npx --yes "$pin" add --yes "$@" 2>&1 | tee "$log"; then return 0; fi
     file=$(sed -n -e 's/.*Failed to read GitHub source file "\([^"]*\)".*/\1/p' -e 's/.*Failed to read source registry file at \([^ ]*\)\..*/\1/p' "$log" | head -n 1)
     raw_fetch_dropped "$log" "$file" || return 1
@@ -459,7 +464,8 @@ if [ "$variant" = current ]; then
   current_git=$(command -v git)
   current_sha=$(git -C "$root" rev-parse "refs/tags/$from^{commit}")
   PATH="$root/scripts/current/registry-git:$PATH" OURO_CURRENT_GIT="$current_git" OURO_CURRENT_REFS="$registry/current-refs" \
-    OURO_CURRENT_TAG="$from" OURO_CURRENT_SHA="$current_sha" add_retrying_raw_fetch "$tag_shadcn" "${addresses[@]}"
+    OURO_CURRENT_TAG="$from" OURO_CURRENT_SHA="$current_sha" OURO_ADD_TAG="$from" OURO_ADD_SHA="$current_sha" \
+    add_retrying_raw_fetch "$tag_shadcn" "${addresses[@]}"
   # The install record a product keeps, as Ouro Current reads it: every file the CLI wrote, at $from.
   node "$root/scripts/current/local-update.mjs" "$app" --record "$from"
   css=$(node -e 'console.log(require("./components.json").tailwind.css)')
@@ -650,6 +656,7 @@ if [ "$variant" = upgrade ]; then
     if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then echo "### $1/ v0.1.0 add" >> "$GITHUB_STEP_SUMMARY"; fi
     # Bound only the public ref lookup. A nonzero exit still selects shadcn's own fallback.
     PATH="$root/scripts/upgrade-git:$PATH" OURO_UPGRADE_GIT="$upgrade_git" \
+      OURO_ADD_TAG=v0.1.0 OURO_ADD_SHA=6a5b2b8e6799774683ce90d854e9fc7b9e008b3d \
       add_retrying_raw_fetch "${shadcn[2]}" "ourostack/ouro-ui/dialog#v0.1.0"
     echo "Finished $1/ v0.1.0 add in $((SECONDS - started))s"
     cp -R "$root/test/install-fixture-tests/." .
