@@ -39,7 +39,7 @@ describe("Ouro Current's page", () => {
   });
 
   it("explains when a repository is waiting for its update window", async () => {
-    const repo = { ...SNAPSHOT.repos[0], state: "scheduled", pr: null };
+    const repo = { ...SNAPSHOT.repos[0]!, state: "scheduled", pr: null };
     const host = await renderFixture(<CurrentPage initial={{ ...SNAPSHOT, repos: [repo] }} live={false} />);
     expect(host.querySelector(".current-repo")?.textContent).toContain("waiting for the next update window");
   });

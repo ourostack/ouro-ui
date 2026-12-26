@@ -73,29 +73,24 @@ const pinReleaseIndex = (history, pin) => pin.kind === "vendor-lock"
 
 async function webPinAtOrAhead(pin, target, history, sources) {
   const currentIndex = pinReleaseIndex(history, pin);
-  const targetIndex = releaseIndex(history, target.tag);
+  const targetIndex = target.kind ? pinReleaseIndex(history, target) : releaseIndex(history, target.tag);
   if (currentIndex >= 0 && targetIndex >= 0) return currentIndex <= targetIndex;
-  if (!sources.webCompare) return true;
-  try {
-    const comparison = await sources.webCompare(pin.kind === "vendor-lock" ? pin.commit : pin.current, target.sha);
-    return comparison.status !== "ahead";
-  } catch {
+  const currentTag = currentIndex >= 0 ? history[currentIndex].tag_name : pin.kind === "vendor-lock" ? null : pin.current;
+  const targetTag = targetIndex >= 0 ? history[targetIndex].tag_name : target.kind ? (target.kind === "vendor-lock" ? null : target.current) : target.tag;
+  if (/^v?\d+(?:\.\d+)*$/.test(currentTag ?? "") && /^v?\d+(?:\.\d+)*$/.test(targetTag ?? "")) {
+    const currentParts = currentTag.replace(/^v/, "").split(".").map(BigInt);
+    const targetParts = targetTag.replace(/^v/, "").split(".").map(BigInt);
+    for (let i = 0; i < Math.max(currentParts.length, targetParts.length); i++) {
+      if ((currentParts[i] ?? 0n) !== (targetParts[i] ?? 0n)) return (currentParts[i] ?? 0n) > (targetParts[i] ?? 0n);
+    }
     return true;
   }
-}
-
-async function webPinAdvanced(pin, branchPin, history, sources) {
-  const currentIndex = pinReleaseIndex(history, pin);
-  const branchIndex = pinReleaseIndex(history, branchPin);
-  if (currentIndex >= 0 && branchIndex >= 0) return branchIndex < currentIndex;
   if (!sources.webCompare) return true;
-  try {
-    const currentRef = pin.kind === "vendor-lock" ? pin.commit : pin.current;
-    const branchRef = branchPin.kind === "vendor-lock" ? branchPin.commit : branchPin.current;
-    return (await sources.webCompare(currentRef, branchRef)).status === "ahead";
-  } catch {
-    return true;
-  }
+  const currentRef = pin.kind === "vendor-lock" ? pin.commit : pin.current;
+  const targetRef = target.kind ? (target.kind === "vendor-lock" ? target.commit : target.current) : target.sha;
+  if (currentRef === targetRef) return true;
+  const comparison = await sources.webCompare(currentRef, targetRef);
+  return comparison.ahead_by <= 1;
 }
 
 function coveredWebReleases(pins, target, history) {
@@ -328,8 +323,8 @@ export function createSources(publicGh, { unzip = defaultUnzip } = {}) {
                   pageInfo { hasNextPage endCursor }
                   nodes {
                     __typename
-                    ... on CheckRun { isRequired(pullRequestNumber: $number) conclusion status }
-                    ... on StatusContext { isRequired(pullRequestNumber: $number) state }
+                    ... on CheckRun { isRequired(pullRequestNumber: $number) name startedAt conclusion status checkSuite { app { id } workflowRun { workflow { id } } } }
+                    ... on StatusContext { isRequired(pullRequestNumber: $number) context createdAt state }
                   }
                 }
               }
@@ -348,8 +343,18 @@ export function createSources(publicGh, { unzip = defaultUnzip } = {}) {
             after = contexts?.pageInfo?.hasNextPage ? contexts.pageInfo.endCursor : null;
             if (contexts?.pageInfo?.hasNextPage && !after) throw new Error("Missing check page cursor");
           } while (after);
-          const red = required.some((check) => ["FAILURE", "TIMED_OUT", "STARTUP_FAILURE", "ERROR", "CANCELLED", "ACTION_REQUIRED"].includes(check.conclusion ?? check.state));
-          const pending = required.some((check) =>
+          if (required.some((check) => check.__typename === "CheckRun" && check.status !== "COMPLETED" && !check.startedAt)) return false;
+          const latest = new Map();
+          for (const check of required) {
+            const key = check.__typename === "CheckRun"
+              ? JSON.stringify([check.__typename, check.name, check.checkSuite?.app?.id, check.checkSuite?.workflowRun?.workflow?.id])
+              : JSON.stringify([check.__typename, check.context]);
+            const time = check.startedAt ?? check.createdAt ?? "";
+            if (!latest.has(key) || time > latest.get(key).time || (time === latest.get(key).time && check.__typename === "CheckRun" && check.status !== "COMPLETED")) latest.set(key, { check, time });
+          }
+          const checks = [...latest.values()].map(({ check }) => check);
+          const red = checks.some((check) => ["FAILURE", "TIMED_OUT", "STARTUP_FAILURE", "ERROR", "CANCELLED", "ACTION_REQUIRED"].includes(check.conclusion ?? check.state));
+          const pending = checks.some((check) =>
             check.__typename === "CheckRun" ? check.status !== "COMPLETED" : ["EXPECTED", "PENDING"].includes(check.state),
           );
           return red && !pending;
@@ -648,7 +653,6 @@ export async function keepRepo(gh, repo, releases, sources, { dryRun = false, no
   let history = [];
   let targetReleases = releases;
   let waitingForWebWindow = false;
-  let protectPrWeb = false;
   if (needsWebRelease && !early && !failedChecks && sources.webReleaseHistory && sources.webRelease) {
     history = (await sources.webReleaseHistory())
       .filter((release) => !release.draft && !release.prerelease && release.published_at)
@@ -662,38 +666,32 @@ export async function keepRepo(gh, repo, releases, sources, { dryRun = false, no
     }
   }
   if (waitingForWebWindow && existingPr?.head?.sha) {
-    try {
-      const branchPins = (await readPins(gh, repo, existingPr.head.sha)).pins;
-      const targetIndex = releaseIndex(history, targetReleases.web.tag);
-      let branchTargetTag = null;
-      let branchTargetIndex = Infinity;
-      for (const pin of pins.filter((item) => item.follows === "web" && item.kind !== "workflow-tag")) {
-        const branchPin = branchPins.find((item) => item.file === pin.file && item.follows === pin.follows && item.source === pin.source);
-        if (!branchPin) continue;
-        const branchIndex = pinReleaseIndex(history, branchPin);
-        const currentTag = branchIndex >= 0 ? history[branchIndex].tag_name : null;
-        if (branchIndex >= 0 && targetIndex >= 0 && branchIndex <= targetIndex && await webPinAdvanced(pin, branchPin, history, sources)) {
-          if (branchIndex < branchTargetIndex) {
-            branchTargetIndex = branchIndex;
-            branchTargetTag = currentTag;
-          }
-        } else if (branchIndex < 0 && await webPinAtOrAhead(branchPin, targetReleases.web, history, sources)) {
-          protectPrWeb = true;
+    const branchPins = (await readPins(gh, repo, existingPr.head.sha)).pins;
+    const targetIndex = releaseIndex(history, targetReleases.web.tag);
+    let branchTargetTag = null;
+    let branchTargetIndex = Infinity;
+    for (const pin of pins.filter((item) => item.follows === "web" && item.kind !== "workflow-tag")) {
+      const branchPin = branchPins.find((item) => item.file === pin.file && item.follows === pin.follows && item.source === pin.source);
+      if (!branchPin) continue;
+      const branchIndex = pinReleaseIndex(history, branchPin);
+      const currentTag = branchIndex >= 0 ? history[branchIndex].tag_name : null;
+      if (branchIndex >= 0 && targetIndex >= 0 && branchIndex <= targetIndex && !(await webPinAtOrAhead(pin, branchPin, history, sources))) {
+        if (branchIndex < branchTargetIndex) {
+          branchTargetIndex = branchIndex;
+          branchTargetTag = currentTag;
         }
+      } else if (branchIndex < 0 && await webPinAtOrAhead(branchPin, targetReleases.web, history, sources) && !(await webPinAtOrAhead(pin, branchPin, history, sources))) {
+        throw new Error("Cannot preserve an open web update whose release is outside the release history");
       }
-      if (branchTargetTag) {
-        targetReleases = { ...targetReleases, web: await sources.webRelease(branchTargetTag) };
-        waitingForWebWindow = targetReleases.web.tag !== releases.web.tag;
-      }
-    } catch {
-      protectPrWeb = true;
+    }
+    if (branchTargetTag) {
+      targetReleases = { ...targetReleases, web: await sources.webRelease(branchTargetTag) };
+      waitingForWebWindow = targetReleases.web.tag !== releases.web.tag;
     }
   }
   const webWindowed = waitingForWebWindow;
   const windowedAhead = new Set();
-  if (protectPrWeb) {
-    for (const pin of pins.filter((item) => item.follows === "web" && item.kind !== "workflow-tag" && !item.stylesheet && !item.squircles)) windowedAhead.add(pin);
-  } else if (webWindowed && targetReleases.web.tag !== releases.web.tag) {
+  if (webWindowed && targetReleases.web.tag !== releases.web.tag) {
     for (const pin of pins.filter((item) => item.follows === "web" && item.kind !== "workflow-tag" && !item.stylesheet && !item.squircles)) {
       if (await webPinAtOrAhead(pin, targetReleases.web, history, sources)) windowedAhead.add(pin);
     }
@@ -702,7 +700,7 @@ export async function keepRepo(gh, repo, releases, sources, { dryRun = false, no
   }
   let behind = pins.filter((pin) =>
     pin.stylesheet || pin.squircles ||
-    (isBehind(pin, targetReleases[pin.follows]) && !windowedAhead.has(pin)),
+    (isBehind(pin, pin.kind === "workflow-tag" ? releases.web : targetReleases[pin.follows]) && !windowedAhead.has(pin)),
   );
   // An app that also builds an ourostack package which takes ouro-ui-apple itself (Ouro MD and its app shell) resolves
   // only when both take the same version. Ouro UI for Apple waits until each such package, at the revision the app
@@ -811,7 +809,7 @@ export async function keepRepo(gh, repo, releases, sources, { dryRun = false, no
   const told = behind.map((pin) => pin.follows).filter((follows) => !rules?.changelog?.paths || moved[follows].some((path) => isUnder(rules.changelog.paths, path)));
   const newest = [...new Set(told)].sort().map((follows) => `${NAMES[follows]} ${targetReleases[follows].tag}`);
   const readUpdated = async (path) => path in files ? files[path]?.toString("utf8") ?? null : read(path);
-  const asked = await applyRules(rules, { read: readUpdated, latestRelease, tagged, published, releases: newest.join(" and "), newest: releases[told[0] ?? behind[0].follows].tag });
+  const asked = await applyRules(rules, { read: readUpdated, latestRelease, tagged, published, releases: newest.join(" and "), newest: targetReleases[told[0] ?? behind[0].follows].tag });
   Object.assign(files, asked.files);
   notes.push(...asked.notes);
   // Two pins that vendor the same generator say the same thing once.
@@ -848,7 +846,7 @@ export async function keepRepo(gh, repo, releases, sources, { dryRun = false, no
   // release that keeps coming before the repository's slowest check finishes never gets a run that completes (#3573).
   // The newer release waits; the run after this one, once nothing is still queued or in progress, moves the pull
   // request straight to whatever is newest by then, in one push.
-  if (!failedChecks && existing?.ours && existingPr && sources.ciPending && (await sources.ciPending(gh, repo, existing.sha))) {
+  if (!early && !failedChecks && existing?.ours && existingPr && sources.ciPending && (await sources.ciPending(gh, repo, existing.sha))) {
     return { ...result, state: "pr", pr: { number: existingPr.number, url: existingPr.html_url, title: existingPr.title, autoMerge: Boolean(existingPr.auto_merge), note: "held: its last push still has checks running, so this release waits for them to finish", pushed: false, held: true } };
   }
   // An Ouro check rule this update brings in: the findings the pull request's own checks reported for it are recorded as
