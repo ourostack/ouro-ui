@@ -22,7 +22,7 @@ jobs:
         with:
           persist-credentials: false
           repository: ourostack/.github
-          ref: 29522c554dfa8eeef60c5a72d36383b6211c7060 # see-it-working/v2
+          ref: 518d21e257b35ef47a046c729f77a4ca9212bfef # see-it-working/v3
           sparse-checkout: tools/see-it-working
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
