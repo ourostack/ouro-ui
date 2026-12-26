@@ -12,7 +12,7 @@
 import { Buffer } from "node:buffer";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync, mkdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -1001,7 +1001,7 @@ export async function keepCurrent({ appId, privateKey, makeGitHub = createGitHub
       continue;
     }
     for (const item of list) {
-      if (item.archived || UPSTREAM.has(item.full_name) || (only && !only.includes(item.full_name))) continue;
+      if (item.archived || UPSTREAM.has(item.full_name) || (only && !only.some((name) => name.toLowerCase() === item.full_name.toLowerCase()))) continue;
       requestedEarly.delete(item.full_name.toLowerCase());
       try {
         const kept = await keepRepo(gh, item.full_name, releases, sources, { now, early: early.some((repo) => repo.toLowerCase() === item.full_name.toLowerCase()) });
@@ -1019,7 +1019,7 @@ export async function keepCurrent({ appId, privateKey, makeGitHub = createGitHub
       }
     }
   }
-  for (const repo of requestedEarly) repos.push({ repo, private: false, state: "failed", error: "not found in an Ouro Current installation; install the app on the repository first", pins: [] });
+  for (const repo of requestedEarly) repos.push({ repo, private: true, state: "failed", reason: "not found in an Ouro Current installation; install the app on the repository first", pins: [] });
   return { schema: 1, generatedAt: now().toISOString(), releases, installations: installations.length, repos };
 }
 
@@ -1063,7 +1063,7 @@ export function publicView(report) {
 export function parseEarlyRepositories(value = "") {
   const repos = value.split(",").map((repo) => repo.trim()).filter(Boolean);
   for (const repo of repos) {
-    if (!/^[a-z\d_.-]+\/[a-z\d_.-]+$/i.test(repo)) throw new Error(`invalid repository ${repo}; use owner/repo`);
+    if (!/^[a-z\d_.-]+\/[a-z\d_.-]+$/i.test(repo)) throw new Error("invalid repository input; use owner/repo");
   }
   return [...new Set(repos.map((repo) => repo.toLowerCase()))];
 }
@@ -1078,7 +1078,10 @@ export async function main(argv = process.argv.slice(2), env = process.env, { ma
     else if (argv[index] === "--early") args.early = argv[++index] ?? "";
     else throw new Error(`unknown argument ${argv[index]}`);
   }
-  const early = parseEarlyRepositories(args.early);
+  const eventInput = env.GITHUB_EVENT_NAME === "workflow_dispatch" && env.GITHUB_EVENT_PATH
+    ? JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, "utf8")).inputs?.repositories ?? ""
+    : "";
+  const early = parseEarlyRepositories(args.early || eventInput);
   if (args.withToken) {
     // The same pull request, opened with GH_TOKEN for the repositories named: a repository the app is not installed on
     // yet is kept current by hand with exactly what the app would write.
@@ -1125,8 +1128,8 @@ export async function main(argv = process.argv.slice(2), env = process.env, { ma
     return repos.some((repo) => repo.state === "failed") ? 1 : 0;
   }
   if (!env.OURO_CURRENT_APP_ID || !env.OURO_CURRENT_PRIVATE_KEY) throw new Error("set OURO_CURRENT_APP_ID and OURO_CURRENT_PRIVATE_KEY (the app's ID and private key)");
-  const report = await keepCurrent({ appId: env.OURO_CURRENT_APP_ID, privateKey: env.OURO_CURRENT_PRIVATE_KEY, publicToken: env.GH_TOKEN ?? env.GITHUB_TOKEN ?? null, only: args.only, early });
-  if (args.out) {
+  const report = await keepCurrent({ appId: env.OURO_CURRENT_APP_ID, privateKey: env.OURO_CURRENT_PRIVATE_KEY, publicToken: env.GH_TOKEN ?? env.GITHUB_TOKEN ?? null, only: early.length ? early : args.only, early, makeGitHub, log });
+  if (args.out && !early.length) {
     mkdirSync(dirname(args.out), { recursive: true });
     writeFileSync(args.out, `${JSON.stringify(publicView(report), null, 2)}\n`);
   }

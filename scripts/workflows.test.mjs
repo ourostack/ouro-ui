@@ -5886,8 +5886,9 @@ test("Release starts Ouro Current once it has tagged, since a release its own to
   const current = workflow("ouro-current.yml");
   const on = current.split(/^on:\n/m)[1].split(/^\S/m)[0];
   assert.match(on, /^ {2}workflow_dispatch:\n {4}inputs:\n {6}repositories:\n {8}description: .+\n {8}required: false\n {8}type: string$/m, "a manual run can name repositories for an early update");
-  assert.match(current, /OURO_CURRENT_EARLY: \$\{\{ inputs\.repositories \}\}/, "the input travels through the environment, not shell interpolation");
-  assert.match(current, /current\.mjs --early "\$OURO_CURRENT_EARLY"/, "the script receives the requested repositories");
+  assert.doesNotMatch(current, /OURO_CURRENT_EARLY|--early/, "repository names are read from the event file, never printed in the step's environment or command");
+  assert.match(current, /group: \$\{\{ inputs\.repositories && format\('ouro-current-early-\{0\}', github\.run_id\) \|\| 'ouro-current' \}\}/, "named runs cannot be cancelled by a later full run");
+  assert.match(current, /if: always\(\) && !inputs\.repositories/, "named runs never publish a partial report");
   assert.match(on, /^ {2}schedule:$/m, "core and Apple releases happen elsewhere, so it still runs on a timer");
   assert.doesNotMatch(on, /^ {2}(release|repository_dispatch):/m, "no trigger that nothing sends");
 });

@@ -54,7 +54,7 @@ Ouro Current schedules web-pin updates in staggered windows, coalescing releases
 
 [`.github/workflows/ouro-current.yml`](../../.github/workflows/ouro-current.yml) starts when Release has tagged an Ouro UI release (release.yml starts it with `gh workflow run`, because a release published with the workflow's own token starts no workflow itself),[^release-start] and runs twice an hour for core, Apple, Windows and Android releases. It signs in as the app (a JWT from the private key in `OURO_CURRENT_PRIVATE_KEY`, the app ID in `OURO_CURRENT_APP_ID`), takes a short-lived token for each installation, and keeps every repository that installation can see.[^jwt] A failed GitHub request is tried again.[^retry] A repository that still fails is reported while the others go on, in a dry run too,[^dry-run] and the run opens or comments on one issue, "Ouro Current could not update a repository", which it closes after a clean run.[^failure]
 
-To move a repository's web pins now, run Ouro Current from Actions and enter `owner/repo` in the `repositories` input; separate multiple repositories with commas. The run still publishes the complete `current.json`.
+To move a repository's web pins now, run Ouro Current from Actions and enter `owner/repo` in the `repositories` input; separate multiple repositories with commas. A named run updates only those repositories and leaves `current.json` alone.
 
 The list of who it keeps current is `current.json` on the `adoption-data` branch. For a repository the app is not installed on yet, `--with-token` opens the same pull request with your own token.[^with-token]
 

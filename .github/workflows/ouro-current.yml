@@ -18,7 +18,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: ouro-current
+  group: ${{ inputs.repositories && format('ouro-current-early-{0}', github.run_id) || 'ouro-current' }}
   cancel-in-progress: false
 jobs:
   current:
@@ -41,11 +41,10 @@ jobs:
           OURO_CURRENT_APP_ID: ${{ vars.OURO_CURRENT_APP_ID }}
           OURO_CURRENT_PRIVATE_KEY: ${{ secrets.OURO_CURRENT_PRIVATE_KEY }}
           GH_TOKEN: ${{ github.token }}
-          OURO_CURRENT_EARLY: ${{ inputs.repositories }}
-        run: node scripts/current/current.mjs --early "$OURO_CURRENT_EARLY" --out "$RUNNER_TEMP/current.json"
+        run: node scripts/current/current.mjs --out "$RUNNER_TEMP/current.json"
       - name: Publish who it keeps current
         # hashFiles reads only the workspace, never RUNNER_TEMP, so the step checks for the report itself.
-        if: always()
+        if: always() && !inputs.repositories
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -72,7 +71,7 @@ jobs:
           QUIET_HOURS: 6
         run: scripts/scheduled-failure.sh "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" "Ouro Current could not update a repository" "Ouro Current could not open or update an Ouro UI update pull request; the run's log names each repository and why (a private one is not named)"
       - name: Close the issue once every repository is current or has its pull request
-        if: success()
+        if: success() && !inputs.repositories
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

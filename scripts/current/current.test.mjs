@@ -4,7 +4,7 @@ import { createHash, createVerify, generateKeyPairSync } from "node:crypto";
 import { test } from "node:test";
 import { createServer } from "node:http";
 import { promisify } from "node:util";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { execFile, spawnSync } from "node:child_process";
 import { lintMarkdown, lintPlain } from "../../registry/ouro/lib/ouro/claims-check.mjs";
@@ -1922,6 +1922,30 @@ test("manual early repository names are validated and normalized", () => {
   assert.throws(() => parseEarlyRepositories("owner/app; echo unsafe"), /use owner\/repo/);
 });
 
+test("a named workflow dispatch reads its event file, updates only named repositories, and writes no public report", async () => {
+  const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048, privateKeyEncoding: { type: "pkcs1", format: "pem" } });
+  const repo = fakeRepo({ "README.md": "hello" });
+  const ok = (data) => ({ status: 200, headers: new Map(), text: async () => JSON.stringify(data) });
+  const fetch = async (url, init) => {
+    const path = url.replace("https://api.github.com/", "");
+    if (/releases\/latest$/.test(path)) return ok({ tag_name: "v9", html_url: "https://example.test/r" });
+    if (/^repos\/ourostack\/[^/]+\/commits\//.test(path)) return ok({ sha: "a".repeat(40) });
+    if (path.startsWith("app/installations?")) return ok([{ id: 1, account: { login: "o" } }]);
+    if (path === "app/installations/1/access_tokens") return ok({ token: "inst" });
+    if (path.startsWith("installation/repositories")) return ok({ repositories: [{ full_name: "o/r" }, { full_name: "o/other" }] });
+    if (path === "graphql") return ok({ data: { repository: { rules: null, pullRequests: { nodes: [] } } } });
+    assert.ok(!path.includes("o/other"), "the run leaves other repositories alone");
+    return repo.fetch(url, init);
+  };
+  const dir = scratchDir("current-event-");
+  const event = join(dir, "event.json");
+  const out = join(dir, "current.json");
+  writeFileSync(event, JSON.stringify({ inputs: { repositories: "O/R" } }));
+  const code = await main(["--out", out], { GITHUB_EVENT_NAME: "workflow_dispatch", GITHUB_EVENT_PATH: event, OURO_CURRENT_APP_ID: "1", OURO_CURRENT_PRIVATE_KEY: privateKey }, { makeGitHub: (options) => createGitHub({ ...options, fetch, sleep: async () => {} }), log: () => {} });
+  assert.equal(code, 0);
+  assert.equal(existsSync(out), false);
+});
+
 test("a dry run reports a repository that fails and goes on to the next, then exits nonzero", async () => {
   const repo = fakeRepo({ "Package.swift": SWIFT });
   const ok = (data) => ({ status: 200, headers: new Map(), text: async () => JSON.stringify(data) });
@@ -2433,6 +2457,12 @@ test("every installation runs, a failing repository is reported while the rest g
   const view = publicView({ ...report, repos: [...report.repos, { repo: "o/secret2", private: true, state: "pr", pins: [] }] });
   assert.equal(view.privateRepos, 3);
   assert.ok(!JSON.stringify(view).includes("secret"));
+  const targeted = await keepCurrent({ appId: 1, privateKey, makeGitHub: (options) => createGitHub({ ...options, fetch, sleep: async () => {} }), only: ["O/SECRET", "o/not-installed"], early: ["O/SECRET", "o/not-installed"], log: (line) => lines.push(line), now: () => new Date("2026-11-15T20:00:00Z") });
+  assert.deepEqual(targeted.repos.map((repo) => repo.state), ["no-pins", "failed"]);
+  assert.equal(targeted.repos[1].private, true);
+  assert.equal(publicView(targeted).privateRepos, 2);
+  assert.doesNotMatch(JSON.stringify(publicView(targeted)), /not-installed|secret/);
+  assert.doesNotMatch(lines.join("\n"), /not-installed/);
 });
 
 test("Dependabot's pull requests labelled merge-when-green get auto-merge, and nothing else does", async () => {
