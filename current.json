@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-26T01:56:51.437Z",
+  "generatedAt": "2026-12-26T02:29:57.443Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -404,7 +404,7 @@
         {
           "file": "engine/crates/ouro-daemon/desk.lock.json",
           "follows": "desk",
-          "current": "v3.2.1519",
+          "current": "v3.2.1536",
           "latest": "v3.2.1536",
           "behind": true
         },
@@ -418,15 +418,15 @@
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit bea08a9",
+          "current": "commit 43269bb",
           "label": "the 25 Dec build",
           "latest": "v1.3.1388",
           "behind": true
         }
       ],
       "pr": {
-        "number": 3784,
-        "url": "https://github.com/ourostack/ouroboros/pull/3784"
+        "number": 3799,
+        "url": "https://github.com/ourostack/ouroboros/pull/3799"
       }
     },
     {
@@ -459,14 +459,14 @@
     },
     {
       "repo": "ourostack/poopalz",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.1382",
+          "current": "v1.3.1388",
           "latest": "v1.3.1388",
-          "behind": true
+          "behind": false
         },
         {
           "file": "project.yml",
@@ -476,10 +476,7 @@
           "behind": false
         }
       ],
-      "pr": {
-        "number": 233,
-        "url": "https://github.com/ourostack/poopalz/pull/233"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/shepherd",
@@ -519,27 +516,24 @@
     },
     {
       "repo": "spoonjoy/spoonjoy-v2",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.1384",
+          "current": "v1.3.1388",
           "latest": "v1.3.1388",
-          "behind": true
+          "behind": false
         },
         {
           "file": "vendor/ouro-ui-core/pin.json",
           "follows": "core",
-          "current": "v1.16.0",
+          "current": "v1.17.0",
           "latest": "v1.17.0",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 1408,
-        "url": "https://github.com/spoonjoy/spoonjoy-v2/pull/1408"
-      }
+      "pr": null
     }
   ]
 }
