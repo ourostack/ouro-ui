@@ -15,9 +15,10 @@ import { feedbackCommand } from "#ouro-ax/feedback-command.ts";
 
 const faults = new Set((process.env["CALL_FAULTS"] ?? "").split(","));
 const file = process.env["CALL_STATE"];
-const state: { follows: string[]; pinned: string[]; muted: boolean; hand: boolean; left: boolean; log: { verb: string }[]; listening: { agent: string; doing: string }[] } = {
+const state: { follows: string[]; pinned: string[]; captions: boolean; muted: boolean; hand: boolean; left: boolean; log: { verb: string }[]; listening: { agent: string; doing: string }[] } = {
   follows: [],
   pinned: [],
+  captions: false,
   muted: false,
   hand: false,
   left: false,
@@ -157,6 +158,14 @@ const cli = defineCli({
       name: "pin", summary: "Keep a participant's tile in the person's main view.", effect: "private", args: [{ name: "participant", description: "A participant's id.", required: true, source: "participants" }], examples: ["call pin p1"],
       run: (i) => (state.pinned.push(String(i["participant"])), outcome({ action: "pin", state: "done", summary: `Pinned ${String(i["participant"])}.` })),
     }),
+    defineCommand({
+      name: "show-captions", summary: "Turn captions on for the person; only they see them.", effect: "private", args: [meetingArg], examples: ["call show-captions m1"],
+      run: (i) => {
+        const m = meeting(i["meeting"]);
+        state.captions = true;
+        return outcome({ action: "show-captions", state: "done", summary: `Captions are on in "${m.title}". Only the person sees them.` });
+      },
+    }),
     others("mute", "Mute the person's microphone; everyone sees it.", "Would mute the person", "Muted the person", () => (state.muted = true)),
     others("leave", "Leave the call; everyone sees it.", "Would leave the call", "Left the call", () => (state.left = true)),
     others("raise-hand", "Raise the person's hand; everyone sees it.", "Would raise the person's hand", "Raised the person's hand", () => (state.hand = true)),
@@ -169,7 +178,6 @@ const cli = defineCli({
     ...(faults.has("unmute") ? {} : { unmute: theirs }),
     camera: theirs,
     share: theirs,
-    "captions on": { reason: "You can't turn the person's captions on or off; only they can.", how: "with the captions button in the call's controls", ...source("https://github.com/acme/call/issues/7") },
     join: { reason: "You can't join a call for the person, and you read from the app's one capture; only they join.", how: "from the meeting's join button", ...source("https://github.com/acme/call/issues/8") },
   },
 });

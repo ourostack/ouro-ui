@@ -48,14 +48,14 @@ test("bindAx needs a twin for every read and agent action, refuses one for a per
     { component: "CallControls", kind: "action", id: "unmute", effect: "others", personOnly: "You can't turn on the person's microphone, camera or screen; only they can.", refuseAs: "call unmute" },
     { component: "CallControls", kind: "action", id: "camera", effect: "others", personOnly: "You can't turn on the person's microphone, camera or screen; only they can.", refuseAs: "call camera" },
     { component: "CallControls", kind: "action", id: "share", effect: "others", personOnly: "You can't turn on the person's microphone, camera or screen; only they can.", refuseAs: "call share" },
-    { component: "CallControls", kind: "action", id: "captions", effect: "private", personOnly: "You can't turn the person's captions on or off; only they can.", refuseAs: "call captions on" },
+    { component: "CallControls", kind: "action", id: "captions", effect: "private", twin: "call show-captions <meeting>" },
     { component: "LiveCaptions", kind: "read", id: "captions", twin: "call captions <meeting>", consent: "listening", fields: ["speaker", "text", "at"], push: "call events <meeting> --stream live-transcript", trigger: "--on mention" },
     { component: "AgentPresence", kind: "read", id: "listening", twin: "call agents <meeting>", consent: "none", fields: ["agent", "doing"] },
     { component: "AgentPresence", kind: "action", id: "stop", effect: "private", twin: "call unfollow <meeting> <listener>" },
     { component: "AgentPresence", kind: "action", id: "stop-all", effect: "private", twin: "call unfollow-all <meeting>" },
   ]);
-  const controls = { mute: "call mute <meeting>", leave: "call leave <meeting>", "raise-hand": "call raise-hand <meeting>", "lower-hand": "call lower-hand <meeting>" };
-  const refuseAs = { unmute: "call unmute", camera: "call camera", share: "call share", captions: "call captions on" };
+  const controls = { mute: "call mute <meeting>", leave: "call leave <meeting>", "raise-hand": "call raise-hand <meeting>", "lower-hand": "call lower-hand <meeting>", captions: "call show-captions <meeting>" };
+  const refuseAs = { unmute: "call unmute", camera: "call camera", share: "call share" };
   throwsLine(() => bindAx(callControlsAx, { actions: controls }), 'CallControls action "unmute": a person-only action needs the CLI words an agent might try, which refuse. Fix: refuseAs: { "unmute": "<the CLI words an agent might try>" }.');
   throwsLine(() => bindAx(callControlsAx, { actions: controls, refuseAs: { ...refuseAs, share: "" } }), 'CallControls action "share": a person-only action needs the CLI words an agent might try, which refuse. Fix: refuseAs: { "share": "<the CLI words an agent might try>" }.');
   throwsLine(() => bindAx(callControlsAx, { actions: { mute: "call mute" } }), 'CallControls action "leave": an agent action has no twin. Fix: actions: { "leave": "<the CLI command that does it>" }.');
