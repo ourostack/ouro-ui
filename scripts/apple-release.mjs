@@ -39,7 +39,7 @@ export function statedVersions(read) {
   found.push({ where: "site/src/apple/kit.json release", version: kit.release });
   const url = /releases\/tag\/v(\d+\.\d+\.\d+)$/.exec(kit.releaseUrl);
   found.push({ where: "site/src/apple/kit.json releaseUrl", version: url?.[1] ?? kit.releaseUrl });
-  const line = /from: "(\d+\.\d+\.\d+)"/.exec(kit.packageLine);
+  const line = /exact: "(\d+\.\d+\.\d+)"/.exec(kit.packageLine);
   found.push({ where: "site/src/apple/kit.json packageLine", version: line?.[1] ?? kit.packageLine });
   const platforms = read("docs/platforms/README.md");
   const row = /^\| For Apple \| \[v(\d+\.\d+\.\d+)\]/m.exec(platforms);
@@ -47,7 +47,7 @@ export function statedVersions(read) {
   const apple = read("docs/platforms/apple.md");
   const release = /Release \[v(\d+\.\d+\.\d+)\]/.exec(apple);
   found.push({ where: "docs/platforms/apple.md, Release", version: release?.[1] ?? "(no Release link)" });
-  const install = /from: "(\d+\.\d+\.\d+)"/.exec(apple);
+  const install = /exact: "(\d+\.\d+\.\d+)"/.exec(apple);
   found.push({ where: "docs/platforms/apple.md, the install line", version: install?.[1] ?? "(no install line)" });
   return found;
 }
