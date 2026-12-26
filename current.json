@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-26T04:29:02.299Z",
+  "generatedAt": "2026-12-26T04:56:36.915Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -339,14 +339,14 @@
         {
           "file": "Package.resolved",
           "follows": "apple",
-          "current": "1.18.0",
+          "current": "1.19.0",
           "latest": "v1.20.0",
           "behind": true
         },
         {
           "file": "Package.swift",
           "follows": "apple",
-          "current": "1.18.0",
+          "current": "1.19.0",
           "latest": "v1.20.0",
           "behind": true
         },
@@ -359,8 +359,8 @@
         }
       ],
       "pr": {
-        "number": 288,
-        "url": "https://github.com/ourostack/ouro-md/pull/288"
+        "number": 311,
+        "url": "https://github.com/ourostack/ouro-md/pull/311"
       }
     },
     {
@@ -459,7 +459,7 @@
     },
     {
       "repo": "ourostack/poopalz",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
@@ -471,15 +471,12 @@
         {
           "file": "project.yml",
           "follows": "apple",
-          "current": "1.19.0",
+          "current": "1.20.0",
           "latest": "v1.20.0",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 238,
-        "url": "https://github.com/ourostack/poopalz/pull/238"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/shepherd",
