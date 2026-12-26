@@ -498,8 +498,8 @@
   },
   "ourostack/desk": {
     "defineCommand": {
-      "commit": "352e7d67194830beb8cac38c0ebf692e729c45a9",
-      "at": "2026-12-26T15:23:57.091Z",
+      "commit": "6790981b9f74ca2402635bae7dbd2dcada6a4dc3",
+      "at": "2026-12-26T16:14:50.401Z",
       "total": 26,
       "paths": [
         "plugins/desk/mcp/src/lib/ouro-ui/registry/ouro/ax/ax-command.ts",
@@ -531,8 +531,8 @@
       ]
     },
     "bindAx": {
-      "commit": "352e7d67194830beb8cac38c0ebf692e729c45a9",
-      "at": "2026-12-26T15:24:10.100Z",
+      "commit": "6790981b9f74ca2402635bae7dbd2dcada6a4dc3",
+      "at": "2026-12-26T16:15:03.358Z",
       "total": 5,
       "paths": [
         "plugins/desk/mcp/src/lib/ouro-ui/registry/ouro/ax/component.ts",
@@ -543,8 +543,8 @@
       ]
     },
     "ax-mcp": {
-      "commit": "352e7d67194830beb8cac38c0ebf692e729c45a9",
-      "at": "2026-12-26T15:24:16.522Z",
+      "commit": "6790981b9f74ca2402635bae7dbd2dcada6a4dc3",
+      "at": "2026-12-26T16:18:00.030Z",
       "total": 3,
       "paths": [
         "plugins/desk/mcp/src/lib/ouro-ui/registry/ouro/ax/ax-claims.ts",
@@ -1329,6 +1329,44 @@
       "total": 1,
       "paths": [
         "Sources/OuroAppShellUI/UpdateInstalledConfirmationView.swift"
+      ]
+    }
+  },
+  "ourostack/hackamore": {
+    "defineCommand": {
+      "commit": "ec7d1882d38989a4aea753239641e1830fcad471",
+      "at": "2026-12-26T16:23:42.989Z",
+      "total": 10,
+      "paths": [
+        "lib/ouro-ui/registry/ouro/ax/ax-command.ts",
+        "src/kit.mjs",
+        "lib/ouro-ui/registry/ouro/ax/xray.kit.mts",
+        "lib/ouro-ui/registry/ouro/ax/flows.kit.mts",
+        "lib/ouro-ui/registry/ouro/ax/example-cli.ts",
+        "lib/ouro-ui/registry/ouro/ax/feedback-command.ts",
+        "lib/ouro-ui/registry/ouro/ax/lint.ts",
+        "lib/ouro-ui/registry/ouro/ax/flows.ts",
+        "tools/ouro-actions/ouro-actions.mts",
+        "lib/ouro-ui/registry/ouro/ax/xray.ts"
+      ]
+    },
+    "bindAx": {
+      "commit": "ec7d1882d38989a4aea753239641e1830fcad471",
+      "at": "2026-12-26T16:23:49.117Z",
+      "total": 4,
+      "paths": [
+        "lib/ouro-ui/registry/ouro/ax/component.ts",
+        "actions/generated/web.ts",
+        "tools/ouro-actions/ouro-actions.mts",
+        "lib/ouro-ui/registry/ouro/ax/xray.ts"
+      ]
+    },
+    "ax-mcp": {
+      "commit": "ec7d1882d38989a4aea753239641e1830fcad471",
+      "at": "2026-12-26T16:25:32.291Z",
+      "total": 1,
+      "paths": [
+        "lib/ouro-ui/registry/ouro/ax/ax-claims.ts"
       ]
     }
   }
