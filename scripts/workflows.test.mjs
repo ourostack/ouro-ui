@@ -5873,6 +5873,11 @@ test("Release starts Docs pin once it has tagged, and no job waits for it", () =
   for (const id of ["pages", "finish"]) assert.doesNotMatch(jobs[id], /docs-pin/, id);
 });
 
+test("Release starts the list of fixes to try, which waits for no event GITHUB_TOKEN can't send", () => {
+  assert.match(releaseJobs()["docs-pin"], /gh workflow run see-it-working\.yml --ref main/);
+  assert.doesNotMatch(workflow("see-it-working.yml"), /^ {2}(release|workflow_run):/m);
+});
+
 test("Release starts Ouro Current once it has tagged, since a release its own token publishes starts no workflow", () => {
   // GITHUB_TOKEN's release event starts no other workflow, so ouro-current.yml's own release trigger never fired;
   // workflow_dispatch is the one event that token may start (https://docs.github.com/en/actions/security-for-github-actions/security-guides/automatic-token-authentication#using-the-github_token-in-a-workflow).
