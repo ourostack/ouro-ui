@@ -169,8 +169,10 @@ export function fakeRepo(files, { mergeMethods = ["SQUASH"], latestRelease = nul
         calls.push(`disarm ${pr.number} at ${refs.get(BRANCH)}`);
         pr.autoMerge = null;
         pr.auto_merge = null;
+        pr.turnedOff = { reasonCode: "manually_disabled", actor: { login: "ouro-current" } };
         return ok({ data: { disablePullRequestAutoMerge: { clientMutationId: null } } });
       }
+      if (input.query.includes("timelineItems")) return ok({ data: { node: { timelineItems: { nodes: pr.turnedOff ? [pr.turnedOff] : [] } } } });
       calls.push(`arm ${pr.number} at ${refs.get(BRANCH)}`);
       if (!mergeMethods.includes(input.variables.method)) return ok({ errors: [{ message: `Merge method ${input.variables.method.toLowerCase()} merging is not allowed on this repository` }] });
       pr.autoMerge = input.variables.method;

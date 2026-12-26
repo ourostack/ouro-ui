@@ -69,7 +69,7 @@ export function title(behind, releases) {
   return `Update to ${names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0]}`;
 }
 
-export function body(behind, releases, notes, sections = [], manualPackages = false) {
+export function body(behind, releases, notes, sections = [], manualPackages = false, held = false) {
   const rows = behind.map((pin) => `| \`${pin.file}\` | ${NAMES[pin.follows]} | ${/^commit [0-9a-f]+$/i.test(pin.current) ? pinAt(pin) : `\`${pin.current}\``} | [\`${releases[pin.follows].tag}\`](${releases[pin.follows].url}) |`);
   return [
     // Versions and file names stay in code spans: a repository that runs Ouro UI's claims check on pull requests
@@ -82,7 +82,7 @@ export function body(behind, releases, notes, sections = [], manualPackages = fa
     "",
     ...(notes.length ? [...new Set(notes)].map((note) => `- ${note}`).concat("") : []),
     ...sections.flatMap((section) => [section, ""]),
-    (manualPackages ? "Auto-merge is off until the package update is resolved." : "Your checks decide: this pull request merges itself when they pass.") + " A newer release updates this same pull request. The release notes say what changed: https://github.com/ourostack/ouro-ui/blob/main/UPGRADING.md",
+    (manualPackages ? "Auto-merge is off until the package update is resolved." : held ? "Somebody turned auto-merge off, so this pull request waits until somebody turns it back on or merges it." : "Your checks decide: this pull request merges itself when they pass.") + " A newer release updates this same pull request. The release notes say what changed: https://github.com/ourostack/ouro-ui/blob/main/UPGRADING.md",
     "",
     "<!-- ouro-current -->",
   ].join("\n");
@@ -387,6 +387,19 @@ async function disarm(gh, pr) {
   } catch {
     return false;
   }
+}
+
+/**
+ * Whether somebody other than Ouro Current was the last to turn off a pull request's auto-merge or take it out of the
+ * queue. GitHub gives the app's own turning off, around a push, the same reason, so only the name tells them apart.
+ */
+async function heldBySomeone(gh, pr) {
+  const { node } = await gh.graphql(
+    "query($id: ID!) { node(id: $id) { ... on PullRequest { timelineItems(last: 1, itemTypes: [REMOVED_FROM_MERGE_QUEUE_EVENT, AUTO_MERGE_DISABLED_EVENT]) { nodes { ... on RemovedFromMergeQueueEvent { reason actor { login } } ... on AutoMergeDisabledEvent { reasonCode actor { login } } } } } } }",
+    { id: pr.node_id },
+  );
+  const [last] = node.timelineItems.nodes;
+  return Boolean(last) && (last.reason === "manual" || last.reasonCode === "manually_disabled") && last.actor?.login !== "ouro-current";
 }
 
 /**
@@ -718,7 +731,8 @@ export async function keepRepo(gh, repo, releases, sources, { dryRun = false, no
       }
     }
   }
-  const text = body(behind, releases, notes, [checkRulesSection(checkRules, seed, checkConfigs(files)[0])].filter(Boolean), manualPackages);
+  const leftOff = Boolean(existingPr && !existingPr.auto_merge && !review && !manualPackages && (await heldBySomeone(gh, existingPr)));
+  const text = body(behind, releases, notes, [checkRulesSection(checkRules, seed, checkConfigs(files)[0])].filter(Boolean), manualPackages, leftOff);
   let pr = existingPr;
   if (pr) {
     if (pr.title !== name || pr.body !== text) pr = await gh.patch(`repos/${repo}/pulls/${pr.number}`, { title: name, body: text });
@@ -754,7 +768,7 @@ export async function keepRepo(gh, repo, releases, sources, { dryRun = false, no
     return { ...result, state: "pr", pr: { number: pr.number, url: pr.html_url, title: name, autoMerge: false, note, pushed: commit.changed, review: team, ...(fullRun ? { fullRun } : {}) } };
   }
   if (manualPackages) return { ...result, state: "pr", pr: { number: pr.number, url: pr.html_url, title: name, autoMerge: false, note: "package update needed", pushed: commit.changed } };
-  const merge = await autoMerge(gh, pr, moves);
+  const merge = leftOff ? { on: false, note: "someone turned it off" } : await autoMerge(gh, pr, moves);
   return { ...result, state: "pr", pr: { number: pr.number, url: pr.html_url, title: name, autoMerge: merge.on, note: merge.note, pushed: commit.changed, ...(fullRun ? { fullRun } : {}) } };
 }
 
