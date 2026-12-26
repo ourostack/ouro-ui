@@ -1,11 +1,10 @@
 // A call tool built from the kit, the twin of the calling components (call-components.mts), for the X-ray's tests:
 // `node fixtures/call.mts <args>`. It is a mock: state lives in $CALL_STATE (a JSON file), nobody is in the call, and
 // `state` prints it. $CALL_FAULTS, a comma list, breaks the component claims: `effect` (a private mute), `unmute` (it
-// acts), `listen` (captions without a follow), `push` (every line, untriggered), `fields` (no connection, no speaker),
+// acts), `listen` (captions without a follow), `fields` (no connection, no speaker),
 // `cursor` (ignored), `nocursor`, `nolines`, `follow` (the follow fails), `resume` (a follow with a placeholder),
 // `state` (captions done without a follow), `extra` (a mention's needs-human carries lines), `unlisted` (a question's
-// follow is no command), `hidden` (a topic's needs-human hides the lines in human, target or next), `pushextra` (the untriggered
-// stream's refusal carries every line), `reason` (a refusal that leaves out its reason), and `nosource` (its gates link no source). Two agents listen: inbox-agent and research-agent.
+// follow is no command), `hidden` (a topic's needs-human hides the lines in human, target or next), `reason` (a refusal that leaves out its reason), and `nosource` (its gates link no source). Two agents listen: inbox-agent and research-agent.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { quietPipes, runCli } from "#ouro-ax/cli.ts";
 import { defineCli, defineCommand, type CommandDef, type Input } from "#ouro-ax/ax-command.ts";
@@ -71,6 +70,7 @@ function listening(input: Input, lines: typeof said) {
     if (faults.has("hidden") && input["on"] === "topic:launch") return { ...waiting, human: { ...waiting.human!, lines: said } };
     if (faults.has("hidden") && input["on"] === "topic:people") return { ...waiting, target: { kind: "meeting", id: m.ref, name: said } };
     if (faults.has("hidden") && input["on"] === "topic:next") return { ...waiting, next: [said[0], "every line"] };
+    if (faults.has("hidden") && input["on"] === "topic:whole") return { ...waiting, target: said, next: "every line" };
     return faults.has("extra") && input["on"] === "mention" ? { ...waiting, lines: [] } : waiting;
   }
   const after = (faults.has("nolines") ? [] : lines).filter((l) => faults.has("cursor") || typeof input["cursor"] !== "string" || Number(l.at) > Number(input["cursor"]));
@@ -113,19 +113,17 @@ const cli = defineCli({
       run: (i) => listening(i, said),
     }),
     defineCommand({
-      name: "events", summary: "A meeting's events, or what people say on a trigger.", effect: "private", readOnly: true, args: [meetingArg], examples: ["call events m1 --stream live-transcript --on mention"],
+      name: "events", summary: "A meeting's events, or what people say, live.", effect: "private", readOnly: true, args: [meetingArg], examples: ["call events m1 --stream live-transcript --on mention"],
       flags: {
         stream: { type: "enum", values: ["events", "live-transcript"], description: "Which stream: the meeting's events (the default) or what people say." },
-        on: { type: "string", placeholder: "mention|question|topic:<t>", description: "What people say that you get: a mention of you, a question, or a topic." },
+        on: { type: "string", placeholder: "mention|question|topic:<t>", description: "Only the lines with a mention of you, a question, or a topic; without it, every line, which can be long." },
       },
       run: (i) => {
-        const m = meeting(i["meeting"]);
+        meeting(i["meeting"]);
         if (i["stream"] !== "live-transcript") return { events: [{ ref: "e1", kind: "started" }] };
-        if (i["on"] === undefined && !faults.has("push")) {
-          const refused = outcome({ action: "events", state: "refused", summary: "Every line of a meeting is not a stream.", error: { code: "needs-trigger", exit: 2, thing: "events --stream live-transcript", problem: "what people say comes only on a trigger, never every line", fix: `call events ${m.ref} --stream live-transcript --on mention|question|topic:<t>` } });
-          return faults.has("pushextra") ? { ...refused, target: said, next: "every line" } : refused;
-        }
-        return listening(i, said.filter((l) => i["on"] === undefined || l.text.includes("?")));
+        const heard = listening(i, said.filter((l) => i["on"] === undefined || l.text.includes("?")));
+        const lines = "lines" in heard ? heard.lines : undefined;
+        return i["on"] === undefined && lines ? { note: `This is every line, ${lines.length} so far. For fewer, add --on mention|question|topic:<t>.`, ...heard } : heard;
       },
     }),
     defineCommand({

@@ -152,7 +152,7 @@ function place(track: HTMLElement): Map<string, number> {
  * Its agent side, `liveCaptionsAx` in `live-captions-styles.ts`, declares one read, `captions`
  * (the speaker, the words, and when they were said, which comes from the app's caption feed),
  * which an agent may read only while the person has asked it to follow the meeting (consent
- * `listening`), and only through a filtered watch, never every word pushed. It declares no
+ * `listening`), whole or filtered by a words trigger. It declares no
  * actions: turning captions on and off is the person's, declared once in a calling app's own
  * controls.
  *
