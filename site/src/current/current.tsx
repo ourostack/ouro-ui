@@ -10,13 +10,14 @@ import "./current.css";
 /*
  * /current/: the front door of Ouro Current, our own Dependabot for Ouro UI (scripts/current/). It leads with what it
  * does and one Install button, says plainly what it does and never does, then lists who it keeps current from
- * current.json, which every run of .github/workflows/ouro-current.yml publishes.
+ * current.json, which the full runs of .github/workflows/ouro-current.yml publish.
  */
 
 const README = "https://github.com/ourostack/ouro-ui/tree/main/scripts/current#readme";
 
 const STATE: Record<string, { label: string; tone: "success" | "warning" | "destructive" | "secondary" }> = {
   current: { label: "current", tone: "success" },
+  scheduled: { label: "waiting for the next update window", tone: "secondary" },
   pr: { label: "update open", tone: "warning" },
   failed: { label: "could not update", tone: "destructive" },
 };

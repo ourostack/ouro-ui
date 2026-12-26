@@ -3,19 +3,28 @@ name: Ouro Current
 # tagged, since a release published with GITHUB_TOKEN starts no workflow itself; it also runs every half hour for core,
 # Apple, Windows and Android releases (a release in another repository cannot start this one). The Ouro Current GitHub App walks each repository
 # it is installed on, finds its Ouro UI pin files, and opens or updates one "Update to Ouro UI vX" pull request with
-# auto-merge on. The list of who it keeps current is published as current.json on the `adoption-data` branch, which
+# auto-merge on. Web pins use two staggered windows a day; a manual run can name repositories to move immediately.
+# The list of who it keeps current is published as current.json on the `adoption-data` branch, which
 # https://ui.ouroboros.bot/current/ reads. A repository it could not update opens or comments on one issue here.
 on:
   schedule:
     - cron: "17,47 * * * *"
   workflow_dispatch:
+    inputs:
+      repositories:
+        description: "Comma-separated owner/repo names to update immediately"
+        required: false
+        type: string
 permissions:
   contents: read
 concurrency:
-  group: ouro-current
+  group: ${{ inputs.repositories && format('ouro-current-early-{0}', github.run_id) || 'ouro-current' }}
   cancel-in-progress: false
 jobs:
   current:
+    concurrency:
+      group: ouro-current-writes
+      queue: max
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -38,7 +47,7 @@ jobs:
         run: node scripts/current/current.mjs --out "$RUNNER_TEMP/current.json"
       - name: Publish who it keeps current
         # hashFiles reads only the workspace, never RUNNER_TEMP, so the step checks for the report itself.
-        if: always()
+        if: always() && !inputs.repositories
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -65,7 +74,7 @@ jobs:
           QUIET_HOURS: 6
         run: scripts/scheduled-failure.sh "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" "Ouro Current could not update a repository" "Ouro Current could not open or update an Ouro UI update pull request; the run's log names each repository and why (a private one is not named)"
       - name: Close the issue once every repository is current or has its pull request
-        if: success()
+        if: success() && !inputs.repositories
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
