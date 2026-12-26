@@ -31,6 +31,10 @@
     "status": 200,
     "checked": "2026-12-14"
   },
+  "https://github.com/ourostack/ouro-ui-core/blob/a32fcc0e945fd102c4ec2dbf9d36d9ae4cc0c559/parity.json": {
+    "status": 200,
+    "checked": "2026-12-26"
+  },
   "https://bugs.webkit.org/show_bug.cgi?id=227729": {
     "status": 200,
     "checked": "2026-12-14"
@@ -218,6 +222,10 @@
   "https://github.com/modelcontextprotocol/conformance/blob/96a6f9478b7f2e125cf0360a213383cf57533893/README.md#L79": {
     "status": 200,
     "checked": "2026-12-14"
+  },
+  "https://github.com/ourostack/ouro-ui-core/releases/tag/v1.17.0": {
+    "status": 200,
+    "checked": "2026-12-26"
   },
   "https://github.com/mui/base-ui/blob/47b40521eab921c2756bf9bdb0b0f07fbfdb8c8c/packages/react/src/drawer/virtual-keyboard-provider/DrawerVirtualKeyboardProvider.tsx#L41": {
     "status": 200,
@@ -726,10 +734,6 @@
   "https://github.com/ourostack/ouro-ui-windows/blob/2138b3d29b89e335857da610ae05eab99511faa1/README.md": {
     "status": 200,
     "checked": "2026-12-14"
-  },
-  "https://github.com/ourostack/ouro-ui-core/blob/a20283e1b25a7bf67679ef417efaff5a1b864141/parity.json": {
-    "status": 200,
-    "checked": "2026-12-23"
   },
   "https://github.com/ourostack/ouro-ui-windows/blob/2138b3d29b89e335857da610ae05eab99511faa1/docs/person-check.md": {
     "status": 200,
@@ -1382,10 +1386,6 @@
   "https://www.unicode.org/reports/tr51/#Diversity": {
     "status": 200,
     "checked": "2026-12-14"
-  },
-  "https://github.com/ourostack/ouro-ui-core/releases/tag/v1.16.0": {
-    "status": 200,
-    "checked": "2026-12-23"
   },
   "https://www.w3.org/TR/CSP3/#directive-script-src": {
     "status": 200,
