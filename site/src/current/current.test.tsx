@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { page } from "vitest/browser";
-import { cleanupPage, describeViolations, pageScanTimeout, renderPage, scan, setScheme } from "../../test/render";
+import { cleanupPage, describeViolations, pageScanTimeout, renderFixture, renderPage, scan, setScheme } from "../../test/render";
 import { routes } from "../routes";
+import { CurrentPage } from "./current";
 import { INSTALL_URL, isNewer, SNAPSHOT, stamp } from "./data";
 
 afterEach(async () => {
@@ -35,6 +36,12 @@ describe("Ouro Current's page", () => {
   it("shows a vendor lock's commit as words, never as its hash", async () => {
     const host = await renderPage("/current/");
     expect(host.textContent).not.toMatch(/commit [0-9a-f]{7}/);
+  });
+
+  it("explains when a repository is waiting for its update window", async () => {
+    const repo = { ...SNAPSHOT.repos[0], state: "scheduled", pr: null };
+    const host = await renderFixture(<CurrentPage initial={{ ...SNAPSHOT, repos: [repo] }} live={false} />);
+    expect(host.querySelector(".current-repo")?.textContent).toContain("waiting for the next update window");
   });
 
   it.each(["light", "dark"] as const)("passes the accessibility scan in %s", async (scheme) => {

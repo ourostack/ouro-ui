@@ -129,8 +129,11 @@ export function title(behind, releases) {
   return `Update to ${names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0]}`;
 }
 
-export function body(behind, releases, notes, sections = [], manualPackages = false, coveredWebReleases = []) {
-  const rows = behind.map((pin) => `| \`${pin.file}\` | ${NAMES[pin.follows]} | ${/^commit [0-9a-f]+$/i.test(pin.current) ? pinAt(pin) : `\`${pin.current}\``} | [\`${releases[pin.follows].tag}\`](${releases[pin.follows].url}) |`);
+export function body(behind, releases, notes, sections = [], manualPackages = false, coveredWebReleases = [], latestWeb = releases.web) {
+  const rows = behind.map((pin) => {
+    const release = pin.stylesheet || pin.squircles ? latestWeb : releases[pin.follows];
+    return `| \`${pin.file}\` | ${NAMES[pin.follows]} | ${/^commit [0-9a-f]+$/i.test(pin.current) ? pinAt(pin) : `\`${pin.current}\``} | [\`${release.tag}\`](${release.url}) |`;
+  });
   return [
     // Versions and file names stay in code spans: a repository that runs Ouro UI's claims check on pull requests
     // reads a bare version as a claim to cite, and would fail every update.
@@ -141,8 +144,7 @@ export function body(behind, releases, notes, sections = [], manualPackages = fa
     ...[...new Set(rows)],
     "",
     ...(coveredWebReleases.length ? [`Ouro UI for web releases covered: ${coveredWebReleases.map((release) => `\`${release.tag_name}\``).join(", ")}.`, ""] : []),
-    "To move Ouro UI for web pins now, run `Ouro Current` from Actions with `repositories` set to `owner/repo`.",
-    "",
+    ...(behind.some((pin) => pin.follows === "web") ? ["To move Ouro UI for web pins now, run [Ouro Current](https://github.com/ourostack/ouro-ui/actions/workflows/ouro-current.yml) with `repositories` set to `owner/repo`.", ""] : []),
     ...(notes.length ? [...new Set(notes)].map((note) => `- ${note}`).concat("") : []),
     ...sections.flatMap((section) => [section, ""]),
     (manualPackages ? "Auto-merge is off until the package update is resolved." : "Your checks decide: this pull request merges itself when they pass.") + " A newer release updates this same pull request. The release notes say what changed: https://github.com/ourostack/ouro-ui/blob/main/UPGRADING.md",
@@ -708,7 +710,7 @@ export async function keepRepo(gh, repo, releases, sources, { dryRun = false, no
   const swiftHolds = behind.some((pin) => pin.follows === "apple") ? await appleHolds(gh, pins, texts, releases.apple) : [];
   if (swiftHolds.length) behind = behind.filter((pin) => pin.follows !== "apple");
   for (const pin of pins) if (pin.kind === "vendor-lock") pin.label = (await sources.buildName?.(pin.follows, pin.commit)) ?? "an earlier build";
-  const result = { repo, private: Boolean(info.private), pins: pins.map((pin) => ({ kind: pin.kind, file: pin.file, follows: pin.follows, current: pin.current, label: pin.label, latest: releases[pin.follows].tag, behind: isBehind(pin, releases[pin.follows]) })) };
+  const result = { repo, private: Boolean(info.private), pins: pins.map((pin) => ({ kind: pin.kind, file: pin.file, follows: pin.follows, current: pin.current, label: pin.label, latest: releases[pin.follows].tag, behind: Boolean(pin.stylesheet || pin.squircles || isBehind(pin, releases[pin.follows])) })) };
   if (swiftHolds.length && behind.length === 0) return { ...result, state: "skipped", reason: holdNote(swiftHolds, releases.apple), pr: null };
   if (pins.length === 0 || behind.length === 0) {
     const waitingForWebWindow = webWindowed && pins.some((pin) =>
@@ -749,9 +751,10 @@ export async function keepRepo(gh, repo, releases, sources, { dryRun = false, no
     consumerFile: async (path) => packages.get(path) ?? ctx.consumerFile(path),
     consumerFiles: async () => new Map([...(await ctx.consumerFiles()), ...packages]),
   };
+  const releaseForPin = (pin) => pin.stylesheet || pin.squircles ? releases.web : targetReleases[pin.follows];
   for (const pin of behind) {
     const text = typeof files[pin.file] === "string" ? files[pin.file] : texts[pin.file];
-    const update = await UPDATERS[pin.kind](pin, text, targetReleases[pin.follows], pinContext);
+    const update = await UPDATERS[pin.kind](pin, text, releaseForPin(pin), pinContext);
     // An updater that holds its pin back whole (an Ouro HX release the app's build cannot draw yet: #3488) moves nothing,
     // and its note says why.
     if (update.held) heldPins.add(pin);
@@ -784,7 +787,7 @@ export async function keepRepo(gh, repo, releases, sources, { dryRun = false, no
   if (held.length) notes.push(workflowNote(held));
   if (behind.every((pin) => inWorkflows(pin.file))) return { ...result, state: "skipped", reason: workflowNote(held), pr: null };
   const shown = behind.filter((pin) => !inWorkflows(pin.file));
-  const name = shown.every((pin) => pin.squircles) ? `Draw squircles in WebKit with ${NAMES.web} ${targetReleases.web.tag}` : shown.every((pin) => pin.stylesheet || pin.squircles) ? `Update the stylesheet to ${NAMES.web} ${targetReleases.web.tag}` : title(shown, targetReleases);
+  const name = shown.every((pin) => pin.squircles) ? `Draw squircles in WebKit with ${NAMES.web} ${releases.web.tag}` : shown.every((pin) => pin.stylesheet || pin.squircles) ? `Update the stylesheet to ${NAMES.web} ${releases.web.tag}` : title(shown, targetReleases);
   const latestRelease = async () => {
     try {
       return (await gh.get(`repos/${repo}/releases/latest`)).tag_name ?? null;
@@ -872,7 +875,7 @@ export async function keepRepo(gh, repo, releases, sources, { dryRun = false, no
       seed ??= { ...one, path };
     }
   }
-  const moves = `${MARK.trim()} ${behind.map((pin) => `${pin.file} ${pinAt(pin)} to ${targetReleases[pin.follows].tag}`).join("; ")}.`;
+  const moves = `${MARK.trim()} ${behind.map((pin) => `${pin.file} ${pinAt(pin)} to ${releaseForPin(pin).tag}`).join("; ")}.`;
   // The census the update's own checks recorded, carried into the app's baseline when every change in it is to Ouro's
   // own controls (census.mjs). Only a census of this very update counts: one built on an older main, or bringing
   // another release, measured something else.
@@ -936,7 +939,10 @@ export async function keepRepo(gh, repo, releases, sources, { dryRun = false, no
     }
   }
   const covered = history.length ? coveredWebReleases(behind, targetReleases.web, history) : [];
-  const text = body(behind, targetReleases, notes, [checkRulesSection(checkRules, seed, checkConfigs(files)[0])].filter(Boolean), manualPackages, covered);
+  if (history.length && behind.some((pin) => pin.follows === "web" && pinReleaseIndex(history, pin) < 0)) {
+    notes.push("A previous web pin does not match a recent release, so its covered releases could not be listed.");
+  }
+  const text = body(behind, targetReleases, notes, [checkRulesSection(checkRules, seed, checkConfigs(files)[0])].filter(Boolean), manualPackages, covered, releases.web);
   let pr = existingPr;
   if (pr) {
     if (pr.title !== name || pr.body !== text) pr = await gh.patch(`repos/${repo}/pulls/${pr.number}`, { title: name, body: text });

@@ -17,6 +17,7 @@ const README = "https://github.com/ourostack/ouro-ui/tree/main/scripts/current#r
 
 const STATE: Record<string, { label: string; tone: "success" | "warning" | "destructive" | "secondary" }> = {
   current: { label: "current", tone: "success" },
+  scheduled: { label: "waiting for the next update window", tone: "secondary" },
   pr: { label: "update open", tone: "warning" },
   failed: { label: "could not update", tone: "destructive" },
 };

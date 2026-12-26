@@ -1904,6 +1904,73 @@ test("web release history resolves release tags and commits in one GraphQL reque
   assert.equal(calls, 1);
 });
 
+test("an unknown web commit is not presented as the whole release history", async () => {
+  const history = [
+    webReleaseEntry("v1.3.188", "2026-12-23T12:00:00Z"),
+    webReleaseEntry("v1.3.187", "2026-12-23T11:00:00Z"),
+  ];
+  const lock = webLock("v1.3.100");
+  delete lock.sources[0].release;
+  const repo = fakeRepo({ "upstream-sources.lock.json": JSON.stringify(lock), "lib/ax/cli.ts": "old" });
+  const releases = { ...RELEASES, web: { ...RELEASES.web, tag: history[0].tag_name, sha: history[0].sha } };
+  await keepRepo(repo.gh, "o/r", releases, webSources(history), { early: true });
+  assert.doesNotMatch(repo.pulls[0].body, /releases covered:/);
+  assert.match(repo.pulls[0].body, /covered releases could not be listed/);
+  assert.match(repo.pulls[0].body, /https:\/\/github\.com\/ourostack\/ouro-ui\/actions\/workflows\/ouro-current\.yml/);
+});
+
+test("a merged early web update stays ahead of the window and core still moves while web waits", async () => {
+  const offset = repositoryWindowOffset("o/r");
+  const boundary = windowStart(new Date(Date.UTC(2026, 11, 23, 0) + offset), offset);
+  const history = [
+    webReleaseEntry("v1.3.188", new Date(boundary.getTime() + 60 * 60_000).toISOString()),
+    webReleaseEntry("v1.3.187", new Date(boundary.getTime() + 30 * 60_000).toISOString()),
+    webReleaseEntry("v1.3.186", new Date(boundary.getTime() - 30 * 60_000).toISOString()),
+  ];
+  const releases = { ...RELEASES, web: { ...RELEASES.web, tag: history[0].tag_name, sha: history[0].sha } };
+  const file = "upstream-sources.lock.json";
+  const lock = webLock("v1.3.186");
+  delete lock.sources[0].release;
+  const repo = fakeRepo({ [file]: JSON.stringify(lock, null, 2), "lib/ax/cli.ts": "old" });
+  const now = new Date(boundary.getTime() + 90 * 60_000);
+  const sources = webSources(history);
+  const early = await keepRepo(repo.gh, "o/r", { ...releases, web: { ...releases.web, tag: history[1].tag_name, sha: history[1].sha } }, sources, { now: () => now, early: true });
+  assert.equal(early.state, "pr");
+  repo.setMain({ [file]: repo.fileAt(BRANCH, file), "lib/ax/cli.ts": repo.fileAt(BRANCH, "lib/ax/cli.ts") });
+  repo.pulls[0].state = "closed";
+  repo.refs.delete(BRANCH);
+  const scheduled = await keepRepo(repo.gh, "o/r", releases, sources, { now: () => now });
+  assert.equal(scheduled.state, "scheduled");
+  assert.equal(repo.pulls.length, 1);
+
+  const coreFile = "vendor/ouro-ui-core/pin.json";
+  const corePin = { tag: "v0.13.1", release: "https://github.com/ourostack/ouro-ui-core/releases/tag/v0.13.1", asset: "ouro-ui-core-v0.13.1-dist.zip", path: "web/themes/cookbook.css", sha256: "x" };
+  repo.setMain({ [coreFile]: JSON.stringify(corePin) });
+  const core = await keepRepo(repo.gh, "o/r", releases, { ...sources, assetFile: async () => Buffer.from("css v2") }, { now: () => now });
+  assert.equal(core.state, "pr");
+  assert.equal(JSON.parse(repo.fileAt(BRANCH, coreFile)).tag, RELEASES.core.tag);
+  assert.equal(JSON.parse(repo.fileAt(BRANCH, file)).sources[0].commit, history[1].sha);
+  assert.doesNotMatch(repo.pulls[1].body, /repositories.*owner\/repo/);
+});
+
+test("a stylesheet repair uses the latest web release while another pin waits for its window", async () => {
+  const offset = repositoryWindowOffset("o/r");
+  const boundary = windowStart(new Date(Date.UTC(2026, 11, 23, 0) + offset), offset);
+  const history = [
+    webReleaseEntry("v1.3.248", new Date(boundary.getTime() + 30 * 60_000).toISOString()),
+    webReleaseEntry("v1.3.244", new Date(boundary.getTime() - 30 * 60_000).toISOString()),
+  ];
+  const app = themeFixture({ tag: "v1.3.248" });
+  const lock = webLock("v1.3.244");
+  const repo = fakeRepo({ ...app.files, "upstream-sources.lock.json": JSON.stringify(lock) });
+  const releases = { ...RELEASES, web: { ...RELEASES.web, tag: history[0].tag_name, sha: history[0].sha } };
+  const kept = await keepRepo(repo.gh, "o/r", releases, { ...webSources(history), tarball: app.tarball }, { now: () => new Date(boundary.getTime() + 60 * 60_000) });
+  assert.equal(kept.state, "pr");
+  assert.equal(JSON.parse(repo.fileAt(BRANCH, ".github/ouro-hx-installed.json")).tag, "v1.3.248");
+  assert.equal(kept.pins.find((pin) => pin.kind === "hx-installed").behind, true);
+  assert.match(repo.pulls[0].body, /v1\.3\.248/);
+});
+
 test("repository windows use a stable full-name offset and floor delayed runs to the same window", () => {
   assert.equal(repositoryWindowOffset("ourostack/poopalz"), 250 * 60_000);
   assert.equal(repositoryWindowOffset("ourostack/desk"), 711 * 60_000);
