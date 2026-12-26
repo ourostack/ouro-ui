@@ -50,7 +50,7 @@ describe("Ouro UI for Apple", () => {
     const text = document.body.innerText;
     expect(text).toContain(`Ouro UI for Apple ${kit.release} has twenty components`);
     expect(text).not.toContain("workshop");
-    expect(kit.packageLine).toContain(`from: "${kit.release}"`);
+    expect(kit.packageLine).toContain(`exact: "${kit.release}"`);
     expect(kit.releaseUrl).toBe(`https://github.com/ourostack/ouro-ui-apple/releases/tag/v${kit.release}`);
   });
 

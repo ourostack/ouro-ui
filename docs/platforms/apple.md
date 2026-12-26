@@ -7,7 +7,7 @@ The same colours, motion and manners as this site, in Swift, for iPhone, iPad an
 Release [v1.21.1](https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.21.1) meets core v1.9.0, and v1.2.0 for its A2UI conformance cases: its tokens are core's, byte for byte, and its CI checks the hashes in `core-provenance.json`.[^core] Add it with Swift Package Manager:
 
 ```swift
-.package(url: "https://github.com/ourostack/ouro-ui-apple.git", from: "1.21.1")
+.package(url: "https://github.com/ourostack/ouro-ui-apple.git", exact: "1.21.1")
 ```
 
 Version 0.5.0 adds `OuroA2UI`, which draws agent-composed UI from Ouro HX's A2UI catalog and is proved against all 10 of core v0.7.1's conformance cases.[^a2ui] Version 1.1.0 adds `TextField`, `Checkbox` and `Select` to that catalog, so a person can answer a composed card's fields, with a confirm sheet that shows what will be sent, and `ComposedTree`, which draws a tree that didn't come as A2UI.[^a2ui-1-1] Version 1.2.0 applies an agent's update to a card it already shows, `structuredContent.ouro.update`, with `ComposedSurface(results:catalog:)`, keeping what the person entered except where the update changed it.[^apple-update]
