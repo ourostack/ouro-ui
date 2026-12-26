@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-26T01:29:22.652Z",
+  "generatedAt": "2026-12-26T01:56:51.437Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -29,7 +29,7 @@
     }
   },
   "installations": 3,
-  "privateRepos": 39,
+  "privateRepos": 38,
   "repos": [
     {
       "repo": "arimendelow/drift-remote-privacy",
@@ -114,14 +114,14 @@
     },
     {
       "repo": "ourostack/desk",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.1387",
+          "current": "v1.3.1388",
           "latest": "v1.3.1388",
-          "behind": true
+          "behind": false
         },
         {
           "file": "plugins/desk/mcp/src/lib/ouro-actions/dist-manifest.json",
@@ -133,24 +133,21 @@
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit fb4a8e2",
+          "current": "commit b13aaf6",
           "label": "the 26 Dec build",
           "latest": "v1.3.1388",
-          "behind": true
+          "behind": false
         },
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit fb4a8e2",
+          "current": "commit b13aaf6",
           "label": "the 26 Dec build",
           "latest": "v1.3.1388",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 3539,
-        "url": "https://github.com/ourostack/desk/pull/3539"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/drift",
@@ -161,6 +158,20 @@
           "follows": "web",
           "current": "v1.3.1388",
           "latest": "v1.3.1388",
+          "behind": false
+        }
+      ],
+      "pr": null
+    },
+    {
+      "repo": "ourostack/drift-remote",
+      "state": "current",
+      "pins": [
+        {
+          "file": "project.yml",
+          "follows": "apple",
+          "current": "1.19.0",
+          "latest": "v1.19.0",
           "behind": false
         }
       ],
