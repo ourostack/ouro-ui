@@ -192,7 +192,7 @@ export function findPins(path, text) {
   } else if (base === "upstream-sources.lock.json") {
     for (const source of JSON.parse(text).sources ?? []) {
       const follows = Object.keys(REPOS).find((key) => REPOS[key] === source.repository);
-      if (follows && source.commit && Array.isArray(source.files)) pins.push({ kind: "vendor-lock", file: path, follows, current: `commit ${source.commit.slice(0, 7)}`, commit: source.commit, source: source.id });
+      if (follows && source.commit && Array.isArray(source.files)) pins.push({ kind: "vendor-lock", file: path, follows, current: `commit ${source.commit.slice(0, 7)}`, commit: source.commit, currentRelease: source.release ?? source.tag ?? null, source: source.id });
     }
   } else if (base === "desk.lock.json") {
     const data = JSON.parse(text);

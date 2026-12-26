@@ -9,7 +9,7 @@ import { dirname, join } from "node:path";
 import { execFile, spawnSync } from "node:child_process";
 import { lintMarkdown, lintPlain } from "../../registry/ouro/lib/ouro/claims-check.mjs";
 import { AGENTS_PATH, BAR, SKILL, SKILL_PATH, withBar } from "./agents.mjs";
-import { armDependabot, BRANCH, body, createSources, GIT_OBJECT_SETTLE, keepCurrent, keepRepo, main, publicView, title } from "./current.mjs";
+import { armDependabot, BRANCH, body, createSources, GIT_OBJECT_SETTLE, keepCurrent, keepRepo, main, parseEarlyRepositories, publicView, repositoryWindowOffset, title, windowStart } from "./current.mjs";
 import { checkRulesSection, seedKnown } from "./known.mjs";
 import { appJwt, createGitHub, retryable } from "./github.mjs";
 import { UPDATERS, appleRequirement, findPins, isBehind, isCandidate, takes } from "./pins.mjs";
@@ -1752,6 +1752,132 @@ test("a Desk pin moves to the newest release as of the last midnight or noon UTC
   assert.deepEqual(findPins(file, JSON.stringify({ ...lock(0), repository: "someone/desk" })), []);
 });
 
+const webReleaseEntry = (tag, published_at, flags = {}) => ({
+  tag_name: tag,
+  published_at,
+  html_url: `https://example.test/releases/${tag}`,
+  sha: sha256(tag).slice(0, 40),
+  draft: false,
+  prerelease: false,
+  ...flags,
+});
+
+const webLock = (tag) => ({
+  schemaVersion: 1,
+  sources: [{
+    id: "ax",
+    repository: "ourostack/ouro-ui",
+    release: tag,
+    commit: sha256(tag).slice(0, 40),
+    files: [{ sourcePath: "registry/ouro/ax/cli.ts", generatedPath: "lib/ax/cli.ts", sha256: sha256("old") }],
+  }],
+});
+
+function webSources(history, state = {}) {
+  return {
+    webReleaseHistory: async () => history,
+    webRelease: async (tag) => {
+      const release = history.find((item) => item.tag_name === tag);
+      return { ...release, repo: "ourostack/ouro-ui", name: "Ouro UI", tag, url: release.html_url };
+    },
+    webCompare: async () => ({ status: "ahead" }),
+    tarball: async (_follows, tag) => new Map([["registry/ouro/ax/cli.ts", Buffer.from(tag)]]),
+    ciPending: async () => state.pending ?? false,
+    ciFailed: async () => state.failed ?? false,
+  };
+}
+
+test("web pins coalesce stable releases at staggered windows, preserve an early update, and bypass a failed check", async () => {
+  const offset = repositoryWindowOffset("o/r");
+  const boundary = windowStart(new Date(Date.UTC(2026, 11, 23, 0) + offset), offset);
+  const release = (tag, minutes, flags) => webReleaseEntry(tag, new Date(boundary.getTime() + minutes * 60_000).toISOString(), flags);
+  const history = [
+    release("v1.3.188", 60),
+    release("v1.3.187", 30),
+    release("v1.3.186", -30),
+    release("v1.3.185", -60),
+    release("v1.3.184", -90),
+    release("v1.3.999-alpha.1", -120, { prerelease: true }),
+    release("v1.3.999", -150, { draft: true }),
+  ];
+  const releases = { ...RELEASES, web: { ...RELEASES.web, tag: "v1.3.187", sha: history[1].sha, url: history[1].html_url } };
+  const file = "upstream-sources.lock.json";
+  const repo = fakeRepo({ [file]: JSON.stringify(webLock("v1.3.184"), null, 2), "lib/cli.ts": "old" });
+  const sources = webSources(history);
+  const at = new Date(boundary.getTime() + 30 * 60_000);
+
+  const first = await keepRepo(repo.gh, "o/r", releases, sources, { now: () => at, early: true });
+  assert.equal(first.state, "pr");
+  assert.equal(repo.pulls[0].title, "Update to Ouro UI v1.3.187", "the manual path can bring the newest release forward");
+  assert.match(repo.pulls[0].body, /Ouro UI for web releases covered: `v1\.3\.185`, `v1\.3\.186`, `v1\.3\.187`\./);
+
+  const scheduled = await keepRepo(repo.gh, "o/r", releases, sources, { now: () => at });
+  assert.equal(scheduled.pr.pushed, false, "the next scheduled run does not replace the early target with an older window target");
+  assert.equal(JSON.parse(repo.fileAt(BRANCH, file)).sources[0].release, "v1.3.187");
+
+  sources.ciPending = async () => true;
+  const manualWhilePending = await keepRepo(repo.gh, "o/r", { ...releases, web: { ...releases.web, tag: "v1.3.188", sha: history[0].sha, url: history[0].html_url } }, sources, { now: () => at, early: true });
+  assert.equal(manualWhilePending.pr.held, true, "the manual bypass never interrupts required checks still running");
+  assert.equal(JSON.parse(repo.fileAt(BRANCH, file)).sources[0].release, "v1.3.187");
+
+  sources.ciPending = async () => false;
+  sources.ciFailed = async () => true;
+  const recovered = await keepRepo(repo.gh, "o/r", { ...releases, web: { ...releases.web, tag: "v1.3.188", sha: history[0].sha, url: history[0].html_url } }, sources, { now: () => at });
+  assert.equal(recovered.pr.pushed, true, "a red required check moves the update straight to the newest release");
+  assert.equal(JSON.parse(repo.fileAt(BRANCH, file)).sources[0].release, "v1.3.188");
+});
+
+test("a web update keeps the newest release already in its mixed-pin pull request until the next window", async () => {
+  const offset = repositoryWindowOffset("o/r");
+  const boundary = windowStart(new Date(Date.UTC(2026, 11, 23, 0) + offset), offset);
+  const history = [
+    webReleaseEntry("v1.3.188", new Date(boundary.getTime() + 60 * 60_000).toISOString()),
+    webReleaseEntry("v1.3.187", new Date(boundary.getTime() + 30 * 60_000).toISOString()),
+    webReleaseEntry("v1.3.186", new Date(boundary.getTime() - 30 * 60_000).toISOString()),
+    webReleaseEntry("v1.3.184", new Date(boundary.getTime() - 90 * 60_000).toISOString()),
+  ];
+  const sources = webSources(history);
+  const releases = { ...RELEASES, web: { ...RELEASES.web, tag: "v1.3.188", sha: history[0].sha } };
+  const lock = webLock("v1.3.184");
+  const current = webLock("v1.3.188").sources[0];
+  current.id = "current";
+  current.files[0].generatedPath = "lib/current.ts";
+  lock.sources[0].id = "stale";
+  lock.sources[0].files[0].generatedPath = "lib/stale.ts";
+  lock.sources.push(current);
+  const file = "upstream-sources.lock.json";
+  const repo = fakeRepo({ [file]: JSON.stringify(lock, null, 2), "lib/stale.ts": "old", "lib/current.ts": "current" });
+  const now = new Date(boundary.getTime() + 90 * 60_000);
+
+  const first = await keepRepo(repo.gh, "o/r", releases, sources, { now: () => now });
+  assert.equal(first.pr.pushed, true);
+  assert.equal(JSON.parse(repo.fileAt(BRANCH, file)).sources[0].release, "v1.3.186");
+  assert.equal(JSON.parse(repo.fileAt(BRANCH, file)).sources[1].release, "v1.3.188");
+
+  const next = await keepRepo(repo.gh, "o/r", releases, sources, { now: () => now });
+  assert.equal(next.pr.pushed, false);
+  assert.equal(JSON.parse(repo.fileAt(BRANCH, file)).sources[0].release, "v1.3.186");
+  assert.equal(repo.pulls[0].state, "open");
+});
+
+test("repository windows use a stable full-name offset and floor delayed runs to the same window", () => {
+  assert.equal(repositoryWindowOffset("ourostack/poopalz"), 250 * 60_000);
+  assert.equal(repositoryWindowOffset("ourostack/desk"), 711 * 60_000);
+  assert.equal(repositoryWindowOffset("OuroStack/Poopalz"), repositoryWindowOffset("ourostack/poopalz"));
+  assert.notEqual(repositoryWindowOffset("ourostack/poopalz"), repositoryWindowOffset("ourostack/desk"));
+  const offset = repositoryWindowOffset("ourostack/poopalz");
+  const boundary = windowStart(new Date(Date.UTC(2026, 11, 23, 0) + offset), offset);
+  assert.equal(boundary.toISOString(), new Date(Date.UTC(2026, 11, 23, 0) + offset).toISOString());
+  assert.equal(windowStart(new Date(boundary.getTime() + 30 * 60_000), offset).getTime(), boundary.getTime());
+  assert.equal(windowStart(new Date(boundary.getTime() - 1), offset).getTime(), boundary.getTime() - 12 * 60 * 60 * 1000);
+});
+
+test("manual early repository names are validated and normalized", () => {
+  assert.deepEqual(parseEarlyRepositories("OuroStack/Desk, owner/app,ourostack/desk"), ["ourostack/desk", "owner/app"]);
+  assert.deepEqual(parseEarlyRepositories(""), []);
+  assert.throws(() => parseEarlyRepositories("owner/app; echo unsafe"), /use owner\/repo/);
+});
+
 test("a dry run reports a repository that fails and goes on to the next, then exits nonzero", async () => {
   const repo = fakeRepo({ "Package.swift": SWIFT });
   const ok = (data) => ({ status: 200, headers: new Map(), text: async () => JSON.stringify(data) });
@@ -2509,6 +2635,44 @@ test("ciPending finds a run still queued or in progress on a commit, and reads w
   assert.equal(await sources.ciPending(client, "o/r", "abc"), true, "a run still queued");
   const failing = { get: async () => { throw Object.assign(new Error("no"), { status: 403 }); } };
   assert.equal(await createSources(failing).ciPending(failing, "o/r", "abc"), false, "a repository whose Actions neither token can read is never held on a guess");
+});
+
+test("ciFailed recognizes completed failed required checks, not optional failures or an unfinished required check", async () => {
+  let rollup = {
+    state: "FAILURE",
+    contexts: { nodes: [
+      { __typename: "CheckRun", isRequired: true, status: "COMPLETED", conclusion: "FAILURE" },
+      { __typename: "StatusContext", isRequired: true, state: "SUCCESS" },
+      { __typename: "CheckRun", isRequired: false, status: "COMPLETED", conclusion: "FAILURE" },
+    ] },
+  };
+  const client = { graphql: async () => ({ repository: { object: { statusCheckRollup: rollup } } }) };
+  const sources = createSources(client);
+  assert.equal(await sources.ciFailed(client, "o/r", "abc"), true);
+
+  rollup = { state: "FAILURE", contexts: { nodes: [{ __typename: "CheckRun", isRequired: false, status: "COMPLETED", conclusion: "FAILURE" }] } };
+  assert.equal(await sources.ciFailed(client, "o/r", "abc"), false, "an optional red check does not bypass a window");
+
+  rollup = { state: "FAILURE", contexts: { nodes: [
+    { __typename: "CheckRun", isRequired: true, status: "COMPLETED", conclusion: "FAILURE" },
+    { __typename: "CheckRun", isRequired: true, status: "IN_PROGRESS", conclusion: null },
+  ] } };
+  assert.equal(await sources.ciFailed(client, "o/r", "abc"), false, "all required checks must finish before a red update advances");
+
+  const publicClient = {
+    graphql: async () => ({
+      repository: {
+        object: {
+          statusCheckRollup: {
+            state: "FAILURE",
+            contexts: { nodes: [{ __typename: "StatusContext", isRequired: true, state: "ERROR" }] },
+          },
+        },
+      },
+    }),
+  };
+  const denied = { graphql: async () => { throw new Error("no checks permission"); } };
+  assert.equal(await createSources(publicClient).ciFailed(denied, "o/r", "abc"), true, "the public token is tried when the app cannot read checks");
 });
 
 test("ciReports reads a full run's reports by the commit its artifacts name, and no other commit's", async () => {

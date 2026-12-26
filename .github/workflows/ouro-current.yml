@@ -3,12 +3,18 @@ name: Ouro Current
 # tagged, since a release published with GITHUB_TOKEN starts no workflow itself; it also runs every half hour for core,
 # Apple, Windows and Android releases (a release in another repository cannot start this one). The Ouro Current GitHub App walks each repository
 # it is installed on, finds its Ouro UI pin files, and opens or updates one "Update to Ouro UI vX" pull request with
-# auto-merge on. The list of who it keeps current is published as current.json on the `adoption-data` branch, which
+# auto-merge on. Web pins use two staggered windows a day; a manual run can name repositories to move immediately.
+# The list of who it keeps current is published as current.json on the `adoption-data` branch, which
 # https://ui.ouroboros.bot/current/ reads. A repository it could not update opens or comments on one issue here.
 on:
   schedule:
     - cron: "17,47 * * * *"
   workflow_dispatch:
+    inputs:
+      repositories:
+        description: "Comma-separated owner/repo names to update immediately"
+        required: false
+        type: string
 permissions:
   contents: read
 concurrency:
@@ -35,7 +41,8 @@ jobs:
           OURO_CURRENT_APP_ID: ${{ vars.OURO_CURRENT_APP_ID }}
           OURO_CURRENT_PRIVATE_KEY: ${{ secrets.OURO_CURRENT_PRIVATE_KEY }}
           GH_TOKEN: ${{ github.token }}
-        run: node scripts/current/current.mjs --out "$RUNNER_TEMP/current.json"
+          OURO_CURRENT_EARLY: ${{ inputs.repositories }}
+        run: node scripts/current/current.mjs --early "$OURO_CURRENT_EARLY" --out "$RUNNER_TEMP/current.json"
       - name: Publish who it keeps current
         # hashFiles reads only the workspace, never RUNNER_TEMP, so the step checks for the report itself.
         if: always()

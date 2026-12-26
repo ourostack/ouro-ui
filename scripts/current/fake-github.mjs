@@ -117,6 +117,7 @@ export function fakeRepo(files, { mergeMethods = ["SQUASH"], latestRelease = nul
       // GitHub's answer for the branch of a pull request in a merge queue.
       if (queued()) return { status: 422, headers: new Map(), text: async () => JSON.stringify({ message: "A pull request for this branch has been added to a merge queue. Branches that\nare queued for merging cannot be updated. To modify this branch, dequeue the\nassociated pull request.\n" }) };
       refs.set(match[1], input.sha);
+      for (const pr of pulls) if (pr.head.ref === match[1]) pr.head.sha = input.sha;
       return ok({});
     }
     if ((match = /^repos\/o\/r\/contents\/([^?]+)\?ref=(.+)$/.exec(path)) && method === "GET") {
@@ -136,7 +137,7 @@ export function fakeRepo(files, { mergeMethods = ["SQUASH"], latestRelease = nul
     if (path === "repos/o/r/pulls" && method === "POST") {
       // GitHub's answer to a second request to open a pull request for a head that has one.
       if (pulls.some((item) => item.state === "open")) return { status: 422, headers: new Map(), text: async () => JSON.stringify({ message: "Validation Failed", errors: [{ message: "A pull request already exists for o:ouro-current/update." }] }) };
-      const pr = { number: pulls.length + 1, node_id: `PR${pulls.length + 1}`, html_url: `https://example.test/pull/${pulls.length + 1}`, state: "open", title: input.title, body: input.body, head: input.head, autoMerge: null };
+      const pr = { number: pulls.length + 1, node_id: `PR${pulls.length + 1}`, html_url: `https://example.test/pull/${pulls.length + 1}`, state: "open", title: input.title, body: input.body, head: { ref: input.head, sha: refs.get(input.head), repo: { full_name: name } }, autoMerge: null };
       pulls.push(pr);
       // The pull request opened, but the answer was lost on the way.
       if (lostCreate && pulls.length === 1) return { status: 502, headers: new Map(), text: async () => "Bad Gateway" };

@@ -11,6 +11,7 @@
 // pull requests labelled `merge-when-green`.
 import { Buffer } from "node:buffer";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -48,11 +49,83 @@ export async function latestReleases(gh) {
  * behind, the most ouroboros allows. Chosen by the harness-small-fixes lane on 2026-12-23, for ouroboros's stopped
  * v2-alpha.73 release; a judgment, not a measurement.
  */
-const DESK_EVERY_MS = 12 * 60 * 60 * 1000;
+const RELEASE_WINDOW_MS = 12 * 60 * 60 * 1000;
+
+export function windowStart(now, offset = 0) {
+  const time = now instanceof Date ? now.getTime() : new Date(now).getTime();
+  return new Date(Math.floor((time - offset) / RELEASE_WINDOW_MS) * RELEASE_WINDOW_MS + offset);
+}
+
+export function repositoryWindowOffset(repo) {
+  const hash = createHash("sha256").update(repo.toLowerCase()).digest();
+  return (hash.readUInt32BE(0) % (RELEASE_WINDOW_MS / 60_000)) * 60_000;
+}
+
+const releaseForWindow = (history, at) =>
+  history
+    .filter((release) => !release.draft && !release.prerelease && release.published_at && Date.parse(release.published_at) <= at.getTime())
+    .sort((a, b) => Date.parse(b.published_at) - Date.parse(a.published_at))[0] ?? null;
+
+const releaseIndex = (history, tag) => history.findIndex((release) => release.tag_name.replace(/^v/, "") === String(tag).replace(/^v/, ""));
+
+async function webPinAtOrAhead(pin, target, history, sources) {
+  const currentTag = pin.kind === "vendor-lock" ? pin.currentRelease : pin.current;
+  const currentIndex = currentTag ? releaseIndex(history, currentTag) : -1;
+  const targetIndex = releaseIndex(history, target.tag);
+  if (currentIndex >= 0 && targetIndex >= 0) return currentIndex <= targetIndex;
+  if (!sources.webCompare) return true;
+  try {
+    const comparison = await sources.webCompare(pin.kind === "vendor-lock" ? pin.commit : pin.current, target.sha);
+    return comparison.status !== "ahead";
+  } catch {
+    return true;
+  }
+}
+
+async function webPinAdvanced(pin, branchPin, history, sources) {
+  const currentTag = pin.kind === "vendor-lock" ? pin.currentRelease : pin.current;
+  const branchTag = branchPin.kind === "vendor-lock" ? branchPin.currentRelease : branchPin.current;
+  const currentIndex = currentTag ? releaseIndex(history, currentTag) : -1;
+  const branchIndex = branchTag ? releaseIndex(history, branchTag) : -1;
+  if (currentIndex >= 0 && branchIndex >= 0) return branchIndex < currentIndex;
+  if (!sources.webCompare) return true;
+  try {
+    const currentRef = pin.kind === "vendor-lock" ? pin.commit : pin.current;
+    const branchRef = branchPin.kind === "vendor-lock" ? branchPin.commit : branchPin.current;
+    return (await sources.webCompare(currentRef, branchRef)).status === "ahead";
+  } catch {
+    return true;
+  }
+}
+
+async function coveredWebReleases(pins, target, history, sources) {
+  const targetIndex = releaseIndex(history, target.tag);
+  if (targetIndex < 0) return [];
+  let oldestIndex = targetIndex;
+  for (const pin of pins.filter((item) => item.follows === "web")) {
+    const currentTag = pin.kind === "vendor-lock" ? pin.currentRelease : pin.current;
+    let index = currentTag ? releaseIndex(history, currentTag) : -1;
+    if (index < 0 && sources.webRelease && sources.webCompare) {
+      for (let candidate = targetIndex; candidate < history.length; candidate += 1) {
+        const release = await sources.webRelease(history[candidate].tag_name);
+        const comparison = await sources.webCompare(
+          release.sha,
+          pin.kind === "vendor-lock" ? pin.commit : pin.current,
+        );
+        if (comparison.status === "ahead" || comparison.status === "identical") {
+          index = candidate;
+          break;
+        }
+      }
+    }
+    oldestIndex = Math.max(oldestIndex, index < 0 ? history.length - 1 : index);
+  }
+  return history.slice(targetIndex, oldestIndex).reverse();
+}
 
 /** The Desk release a pin moves to now, with the Git tree of its plugin. */
 async function deskRelease(gh, now) {
-  const until = new Date(Math.floor(now.getTime() / DESK_EVERY_MS) * DESK_EVERY_MS).toISOString();
+  const until = windowStart(now).toISOString();
   const [commit] = await gh.get(`repos/${DESK.repo}/commits?sha=${DESK.branch}&until=${until}&per_page=1`);
   const folder = await gh.get(`repos/${DESK.repo}/contents/${dirname(DESK.path)}?ref=${commit.sha}`);
   const plugin = await gh.get(`repos/${DESK.repo}/contents/${DESK.path}/plugin.json?ref=${commit.sha}`);
@@ -69,7 +142,7 @@ export function title(behind, releases) {
   return `Update to ${names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0]}`;
 }
 
-export function body(behind, releases, notes, sections = [], manualPackages = false) {
+export function body(behind, releases, notes, sections = [], manualPackages = false, coveredWebReleases = []) {
   const rows = behind.map((pin) => `| \`${pin.file}\` | ${NAMES[pin.follows]} | ${/^commit [0-9a-f]+$/i.test(pin.current) ? pinAt(pin) : `\`${pin.current}\``} | [\`${releases[pin.follows].tag}\`](${releases[pin.follows].url}) |`);
   return [
     // Versions and file names stay in code spans: a repository that runs Ouro UI's claims check on pull requests
@@ -79,6 +152,9 @@ export function body(behind, releases, notes, sections = [], manualPackages = fa
     "| File | Follows | From | To |",
     "|---|---|---|---|",
     ...[...new Set(rows)],
+    "",
+    ...(coveredWebReleases.length ? [`Ouro UI for web releases covered: ${coveredWebReleases.map((release) => `\`${release.tag_name}\``).join(", ")}.`, ""] : []),
+    "To move Ouro UI for web pins now, run `Ouro Current` from Actions with `repositories` set to `owner/repo`.",
     "",
     ...(notes.length ? [...new Set(notes)].map((note) => `- ${note}`).concat("") : []),
     ...sections.flatMap((section) => [section, ""]),
@@ -98,6 +174,21 @@ export const FULL_RUN = "ouro-current-full-run";
 export function createSources(publicGh, { unzip = defaultUnzip } = {}) {
   const tarballs = new Map();
   const zips = new Map();
+  const webCommits = new Map();
+  let webHistory;
+  const webReleaseHistory = () => (webHistory ??= publicGh.all(`repos/${REPOS.web}/releases`));
+  const webRelease = async (tag) => {
+    if (!webCommits.has(tag)) {
+      webCommits.set(tag, (async () => {
+        const history = await webReleaseHistory();
+        const release = history.find((item) => item.tag_name === tag);
+        if (!release) throw new Error(`${REPOS.web} has no published release ${tag}`);
+        const commit = await publicGh.get(`repos/${REPOS.web}/commits/${encodeURIComponent(tag)}`);
+        return { ...release, sha: commit.sha };
+      })());
+    }
+    return webCommits.get(tag);
+  };
   const assetZip = (follows, tag, assetName) => {
     const key = `${follows}@${tag}/${assetName}`;
     if (!zips.has(key)) {
@@ -111,6 +202,11 @@ export function createSources(publicGh, { unzip = defaultUnzip } = {}) {
     return zips.get(key);
   };
   return {
+    webReleaseHistory,
+    webRelease,
+    async webCompare(base, head) {
+      return publicGh.get(`repos/${REPOS.web}/compare/${encodeURIComponent(base)}...${encodeURIComponent(head)}?per_page=1`);
+    },
     /** "the 4 Dec build": the day a vendor lock's commit was made, for a person to read; null when it can't be read. */
     async buildName(follows, sha) {
       try {
@@ -223,6 +319,43 @@ export function createSources(publicGh, { unzip = defaultUnzip } = {}) {
           return runs.some((run) => run.status !== "completed");
         } catch {
           // this token may not read the repository's Actions: the next one tries
+        }
+      }
+      return false;
+    },
+    /** Whether every required check is done and at least one has failed, using GitHub's required-check rollup. */
+    async ciFailed(gh, repo, sha) {
+      const [owner, name] = repo.split("/");
+      const query = `query($owner: String!, $name: String!, $oid: GitObjectID!) {
+        repository(owner: $owner, name: $name) {
+          object(oid: $oid) {
+            ... on Commit {
+              statusCheckRollup {
+                state
+                contexts(first: 100) {
+                  nodes {
+                    __typename
+                    ... on CheckRun { isRequired conclusion status }
+                    ... on StatusContext { isRequired state }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }`;
+      for (const client of [gh, publicGh]) {
+        try {
+          const data = await client.graphql(query, { owner, name, oid: sha });
+          const rollup = data.repository?.object?.statusCheckRollup;
+          const required = rollup?.contexts?.nodes?.filter((check) => check.isRequired) ?? [];
+          const red = required.some((check) => ["FAILURE", "TIMED_OUT", "STARTUP_FAILURE", "ERROR"].includes(check.conclusion ?? check.state));
+          const pending = required.some((check) =>
+            check.__typename === "CheckRun" ? check.status !== "COMPLETED" : ["EXPECTED", "PENDING"].includes(check.state),
+          );
+          return rollup?.state === "FAILURE" && red && !pending;
+        } catch {
+          // this token may not read the repository's checks: the next one tries
         }
       }
       return false;
@@ -448,9 +581,10 @@ const workflowNote = (paths) =>
   `Leaves ${paths.map((path) => `\`${path}\``).join(", ")} alone: ${WORKFLOWS_PERMISSION}. Keep the Ouro UI version in a file the workflow reads at run time, such as \`.github/ouro-hx-installed.json\`.`;
 
 /** One repository: current, or updated through the bot's one pull request. */
-export async function keepRepo(gh, repo, releases, sources, { dryRun = false, now = () => new Date(), fetchImpl = null } = {}) {
+export async function keepRepo(gh, repo, releases, sources, { dryRun = false, now = () => new Date(), fetchImpl = null, early = false } = {}) {
   const info = await gh.get(`repos/${repo}`);
   const base = info.default_branch;
+  const instant = now();
   // Look first: a merge during the pin reads would otherwise leave us with the old base and no
   // open pull request to recheck before writing its replacement (#7062).
   let existingPr = dryRun ? null : await openPr(gh, repo, info.owner.login);
@@ -475,7 +609,7 @@ export async function keepRepo(gh, repo, releases, sources, { dryRun = false, no
   // the repository's rules ignore stays where it is.
   const pins = found.pins.filter((pin) => REPOS[pin.follows] !== repo && !isIgnored(rules, pin.file));
   if (pins.some((pin) => pin.kind === "desk-lock")) {
-    releases = { ...releases, desk: await sources.deskRelease(now()) };
+    releases = { ...releases, desk: await sources.deskRelease(instant) };
     for (const pin of pins) if (pin.kind === "desk-lock") pin.behind = await sources.deskLacks(pin.commit, releases.desk.sha);
   }
   let consumer = null;
@@ -505,16 +639,97 @@ export async function keepRepo(gh, repo, releases, sources, { dryRun = false, no
     // Its build lacks the squircleCorners() plugin the release draws squircles in WebKit with (#3488).
     else if (await hxSquircleBehind(pin, texts[pin.file], releases.web, ctx)) pin.squircles = true;
   }
-  let behind = pins.filter((pin) => pin.stylesheet || pin.squircles || isBehind(pin, releases[pin.follows]));
+  const needsWebRelease = pins.some((pin) => pin.follows === "web" && pin.kind !== "workflow-tag" && isBehind(pin, releases.web));
+  const failedChecks = Boolean(
+    needsWebRelease &&
+    existingPr?.head?.sha &&
+    sources.ciFailed &&
+    await sources.ciFailed(gh, repo, existingPr.head.sha),
+  );
+  let history = [];
+  let targetReleases = releases;
+  let windowStartAt = null;
+  let waitingForWebWindow = false;
+  let protectPrWeb = false;
+  if (needsWebRelease && !early && !failedChecks && sources.webReleaseHistory && sources.webRelease) {
+    history = (await sources.webReleaseHistory())
+      .filter((release) => !release.draft && !release.prerelease && release.published_at)
+      .sort((a, b) => Date.parse(b.published_at) - Date.parse(a.published_at));
+    windowStartAt = windowStart(instant, repositoryWindowOffset(repo));
+    const eligible = releaseForWindow(history, windowStartAt);
+    if (!eligible) {
+      waitingForWebWindow = true;
+    } else if (eligible.tag_name !== releases.web.tag) {
+      targetReleases = { ...releases, web: await sources.webRelease(eligible.tag_name) };
+      waitingForWebWindow = true;
+    }
+  }
+  if (waitingForWebWindow && existingPr?.head?.sha) {
+    try {
+      const branchPins = (await readPins(gh, repo, existingPr.head.sha)).pins;
+      const targetIndex = releaseIndex(history, targetReleases.web.tag);
+      let branchTargetTag = null;
+      let branchTargetIndex = Infinity;
+      for (const pin of pins.filter((item) => item.follows === "web" && item.kind !== "workflow-tag")) {
+        const branchPin = branchPins.find((item) => item.file === pin.file && item.follows === pin.follows && item.source === pin.source);
+        if (!branchPin) continue;
+        const currentTag = branchPin.kind === "vendor-lock" ? branchPin.currentRelease : branchPin.current;
+        const branchIndex = currentTag ? releaseIndex(history, currentTag) : -1;
+        if (branchIndex >= 0 && targetIndex >= 0 && branchIndex <= targetIndex && await webPinAdvanced(pin, branchPin, history, sources)) {
+          if (branchIndex < branchTargetIndex) {
+            branchTargetIndex = branchIndex;
+            branchTargetTag = currentTag;
+          }
+        } else if (branchIndex < 0 && await webPinAtOrAhead(branchPin, targetReleases.web, history, sources)) {
+          protectPrWeb = true;
+        }
+      }
+      if (branchTargetTag) {
+        targetReleases = { ...targetReleases, web: await sources.webRelease(branchTargetTag) };
+        waitingForWebWindow = targetReleases.web.tag !== releases.web.tag;
+      }
+    } catch {
+      protectPrWeb = true;
+    }
+  }
+  const webWindowed = waitingForWebWindow;
+  const windowedAhead = new Set();
+  if (protectPrWeb) {
+    for (const pin of pins.filter((item) => item.follows === "web" && item.kind !== "workflow-tag" && !item.stylesheet && !item.squircles)) windowedAhead.add(pin);
+  } else if (webWindowed && targetReleases.web.tag !== releases.web.tag) {
+    for (const pin of pins.filter((item) => item.follows === "web" && item.kind !== "workflow-tag" && !item.stylesheet && !item.squircles)) {
+      if (await webPinAtOrAhead(pin, targetReleases.web, history, sources)) windowedAhead.add(pin);
+    }
+  } else if (webWindowed) {
+    for (const pin of pins.filter((item) => item.follows === "web" && item.kind !== "workflow-tag" && !item.stylesheet && !item.squircles)) windowedAhead.add(pin);
+  }
+  let behind = pins.filter((pin) =>
+    pin.stylesheet || pin.squircles ||
+    (isBehind(pin, targetReleases[pin.follows]) && !windowedAhead.has(pin)),
+  );
   // An app that also builds an ourostack package which takes ouro-ui-apple itself (Ouro MD and its app shell) resolves
   // only when both take the same version. Ouro UI for Apple waits until each such package, at the revision the app
   // resolves, takes the new release: moving the app alone left ouro-md#194 unable to resolve its packages.
   const swiftHolds = behind.some((pin) => pin.follows === "apple") ? await appleHolds(gh, pins, texts, releases.apple) : [];
   if (swiftHolds.length) behind = behind.filter((pin) => pin.follows !== "apple");
   for (const pin of pins) if (pin.kind === "vendor-lock") pin.label = (await sources.buildName?.(pin.follows, pin.commit)) ?? "an earlier build";
-  const result = { repo, private: Boolean(info.private), pins: pins.map((pin) => ({ kind: pin.kind, file: pin.file, follows: pin.follows, current: pin.current, label: pin.label, latest: releases[pin.follows].tag, behind: behind.includes(pin) })) };
+  const result = { repo, private: Boolean(info.private), pins: pins.map((pin) => ({ kind: pin.kind, file: pin.file, follows: pin.follows, current: pin.current, label: pin.label, latest: releases[pin.follows].tag, behind: isBehind(pin, releases[pin.follows]) })) };
   if (swiftHolds.length && behind.length === 0) return { ...result, state: "skipped", reason: holdNote(swiftHolds, releases.apple), pr: null };
   if (pins.length === 0 || behind.length === 0) {
+    const waitingForWebWindow = webWindowed && pins.some((pin) =>
+      pin.follows === "web" &&
+      pin.kind !== "workflow-tag" &&
+      !pin.stylesheet &&
+      !pin.squircles &&
+      isBehind(pin, releases.web) &&
+      !behind.includes(pin),
+    );
+    if (waitingForWebWindow) {
+      if (existingPr && (await gh.get(`repos/${repo}/pulls/${existingPr.number}`)).state === "open") {
+        return { ...result, state: "pr", pr: { number: existingPr.number, url: existingPr.html_url, title: existingPr.title, autoMerge: Boolean(existingPr.auto_merge), note: "the web pin is waiting for its next update window", pushed: false, held: true } };
+      }
+      return { ...result, state: "scheduled", reason: `${NAMES.web} ${releases.web.tag} will be picked up at the next 12-hour window.`, pr: null };
+    }
     // The pull request itself may be what brought the base up to date.
     if (existingPr && (await gh.get(`repos/${repo}/pulls/${existingPr.number}`)).state === "open") {
       await gh.post(`repos/${repo}/issues/${existingPr.number}/comments`, { body: "This repository is already on the newest releases, so this pull request is no longer needed." });
@@ -541,7 +756,7 @@ export async function keepRepo(gh, repo, releases, sources, { dryRun = false, no
   };
   for (const pin of behind) {
     const text = typeof files[pin.file] === "string" ? files[pin.file] : texts[pin.file];
-    const update = await UPDATERS[pin.kind](pin, text, releases[pin.follows], pinContext);
+    const update = await UPDATERS[pin.kind](pin, text, targetReleases[pin.follows], pinContext);
     // An updater that holds its pin back whole (an Ouro HX release the app's build cannot draw yet: #3488) moves nothing,
     // and its note says why.
     if (update.held) heldPins.add(pin);
@@ -574,7 +789,7 @@ export async function keepRepo(gh, repo, releases, sources, { dryRun = false, no
   if (held.length) notes.push(workflowNote(held));
   if (behind.every((pin) => inWorkflows(pin.file))) return { ...result, state: "skipped", reason: workflowNote(held), pr: null };
   const shown = behind.filter((pin) => !inWorkflows(pin.file));
-  const name = shown.every((pin) => pin.squircles) ? `Draw squircles in WebKit with ${NAMES.web} ${releases.web.tag}` : shown.every((pin) => pin.stylesheet || pin.squircles) ? `Update the stylesheet to ${NAMES.web} ${releases.web.tag}` : title(shown, releases);
+  const name = shown.every((pin) => pin.squircles) ? `Draw squircles in WebKit with ${NAMES.web} ${targetReleases.web.tag}` : shown.every((pin) => pin.stylesheet || pin.squircles) ? `Update the stylesheet to ${NAMES.web} ${targetReleases.web.tag}` : title(shown, targetReleases);
   const latestRelease = async () => {
     try {
       return (await gh.get(`repos/${repo}/releases/latest`)).tag_name ?? null;
@@ -596,7 +811,7 @@ export async function keepRepo(gh, repo, releases, sources, { dryRun = false, no
   };
   const published = async (name, version) => (await (fetchImpl ?? globalThis.fetch)(`https://registry.npmjs.org/${name.replace("/", "%2F")}/${version}`)).ok;
   const told = behind.map((pin) => pin.follows).filter((follows) => !rules?.changelog?.paths || moved[follows].some((path) => isUnder(rules.changelog.paths, path)));
-  const newest = [...new Set(told)].sort().map((follows) => `${NAMES[follows]} ${releases[follows].tag}`);
+  const newest = [...new Set(told)].sort().map((follows) => `${NAMES[follows]} ${targetReleases[follows].tag}`);
   const readUpdated = async (path) => path in files ? files[path]?.toString("utf8") ?? null : read(path);
   const asked = await applyRules(rules, { read: readUpdated, latestRelease, tagged, published, releases: newest.join(" and "), newest: releases[told[0] ?? behind[0].follows].tag });
   Object.assign(files, asked.files);
@@ -662,7 +877,7 @@ export async function keepRepo(gh, repo, releases, sources, { dryRun = false, no
       seed ??= { ...one, path };
     }
   }
-  const moves = `${MARK.trim()} ${behind.map((pin) => `${pin.file} ${pinAt(pin)} to ${releases[pin.follows].tag}`).join("; ")}.`;
+  const moves = `${MARK.trim()} ${behind.map((pin) => `${pin.file} ${pinAt(pin)} to ${targetReleases[pin.follows].tag}`).join("; ")}.`;
   // The census the update's own checks recorded, carried into the app's baseline when every change in it is to Ouro's
   // own controls (census.mjs). Only a census of this very update counts: one built on an older main, or bringing
   // another release, measured something else.
@@ -718,7 +933,15 @@ export async function keepRepo(gh, repo, releases, sources, { dryRun = false, no
       }
     }
   }
-  const text = body(behind, releases, notes, [checkRulesSection(checkRules, seed, checkConfigs(files)[0])].filter(Boolean), manualPackages);
+  if (behind.some((pin) => pin.follows === "web") && sources.webReleaseHistory) {
+    if (!history.length) {
+      history = (await sources.webReleaseHistory())
+        .filter((release) => !release.draft && !release.prerelease && release.published_at)
+        .sort((a, b) => Date.parse(b.published_at) - Date.parse(a.published_at));
+    }
+  }
+  const covered = history.length ? await coveredWebReleases(behind, targetReleases.web, history, sources) : [];
+  const text = body(behind, targetReleases, notes, [checkRulesSection(checkRules, seed, checkConfigs(files)[0])].filter(Boolean), manualPackages, covered);
   let pr = existingPr;
   if (pr) {
     if (pr.title !== name || pr.body !== text) pr = await gh.patch(`repos/${repo}/pulls/${pr.number}`, { title: name, body: text });
@@ -762,13 +985,14 @@ export async function keepRepo(gh, repo, releases, sources, { dryRun = false, no
  * Every installation of the app, every repository it can see. A repository that fails is reported, never skipped in
  * silence, and the others still run.
  */
-export async function keepCurrent({ appId, privateKey, makeGitHub = createGitHub, publicToken = null, only = null, now = () => new Date(), log = console.log, unzip } = {}) {
+export async function keepCurrent({ appId, privateKey, makeGitHub = createGitHub, publicToken = null, only = null, early = [], now = () => new Date(), log = console.log, unzip } = {}) {
   const app = () => makeGitHub({ token: appJwt(appId, privateKey, now().getTime()), scheme: "Bearer" });
   const publicGh = makeGitHub({ token: publicToken });
   const releases = await latestReleases(publicGh);
   const sources = createSources(publicGh, { unzip });
   const installations = await app().all("app/installations");
   const repos = [];
+  const requestedEarly = new Set(early.map((repo) => repo.toLowerCase()));
   for (const installation of installations) {
     const owner = installation.account?.login ?? String(installation.id);
     let gh;
@@ -783,8 +1007,9 @@ export async function keepCurrent({ appId, privateKey, makeGitHub = createGitHub
     }
     for (const item of list) {
       if (item.archived || UPSTREAM.has(item.full_name) || (only && !only.includes(item.full_name))) continue;
+      requestedEarly.delete(item.full_name.toLowerCase());
       try {
-        const kept = await keepRepo(gh, item.full_name, releases, sources, { now });
+        const kept = await keepRepo(gh, item.full_name, releases, sources, { now, early: early.some((repo) => repo.toLowerCase() === item.full_name.toLowerCase()) });
         if (!item.private) log(`${item.full_name}: ${kept.state}${kept.reason ? `: ${kept.reason}` : ""}${kept.pr ? ` ${kept.pr.url}` : ""}`);
         repos.push(kept);
       } catch (error) {
@@ -799,6 +1024,7 @@ export async function keepCurrent({ appId, privateKey, makeGitHub = createGitHub
       }
     }
   }
+  for (const repo of requestedEarly) repos.push({ repo, private: false, state: "failed", error: "not found in an Ouro Current installation; install the app on the repository first", pins: [] });
   return { schema: 1, generatedAt: now().toISOString(), releases, installations: installations.length, repos };
 }
 
@@ -839,15 +1065,25 @@ export function publicView(report) {
   };
 }
 
+export function parseEarlyRepositories(value = "") {
+  const repos = value.split(",").map((repo) => repo.trim()).filter(Boolean);
+  for (const repo of repos) {
+    if (!/^[a-z\d_.-]+\/[a-z\d_.-]+$/i.test(repo)) throw new Error(`invalid repository ${repo}; use owner/repo`);
+  }
+  return [...new Set(repos.map((repo) => repo.toLowerCase()))];
+}
+
 export async function main(argv = process.argv.slice(2), env = process.env, { makeGitHub = createGitHub, log = console.log } = {}) {
-  const args = { out: null, only: null, dryRun: false };
+  const args = { out: null, only: null, early: "", dryRun: false };
   for (let index = 0; index < argv.length; index += 1) {
     if (argv[index] === "--out") args.out = resolve(argv[++index]);
     else if (argv[index] === "--dry-run") args.dryRun = true;
     else if (argv[index] === "--with-token") args.withToken = true;
     else if (argv[index] === "--only") args.only = argv[++index].split(",");
+    else if (argv[index] === "--early") args.early = argv[++index] ?? "";
     else throw new Error(`unknown argument ${argv[index]}`);
   }
+  const early = parseEarlyRepositories(args.early);
   if (args.withToken) {
     // The same pull request, opened with GH_TOKEN for the repositories named: a repository the app is not installed on
     // yet is kept current by hand with exactly what the app would write.
@@ -860,7 +1096,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, { ma
     let failed = 0;
     for (const repo of args.only) {
       try {
-        const kept = await keepRepo(gh, repo, releases, sources);
+        const kept = await keepRepo(gh, repo, releases, sources, { early: early.some((name) => name.toLowerCase() === repo.toLowerCase()) });
         log(`${repo}: ${kept.state}${kept.reason ? `: ${kept.reason}` : ""}${kept.pr ? ` ${kept.pr.url}${kept.pr.edited ? ` (${kept.pr.note})` : kept.pr.autoMerge ? " (auto-merge on)" : ` (auto-merge off: ${kept.pr.note})`}` : ""}`);
       } catch (error) {
         failed += 1;
@@ -880,7 +1116,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, { ma
     for (const repo of args.only) {
       let kept;
       try {
-        kept = await keepRepo(gh, repo, releases, sources, { dryRun: true });
+        kept = await keepRepo(gh, repo, releases, sources, { dryRun: true, early: early.some((name) => name.toLowerCase() === repo.toLowerCase()) });
       } catch (error) {
         kept = { repo, state: "failed", error: error.message, pins: [] };
       }
@@ -894,7 +1130,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, { ma
     return repos.some((repo) => repo.state === "failed") ? 1 : 0;
   }
   if (!env.OURO_CURRENT_APP_ID || !env.OURO_CURRENT_PRIVATE_KEY) throw new Error("set OURO_CURRENT_APP_ID and OURO_CURRENT_PRIVATE_KEY (the app's ID and private key)");
-  const report = await keepCurrent({ appId: env.OURO_CURRENT_APP_ID, privateKey: env.OURO_CURRENT_PRIVATE_KEY, publicToken: env.GH_TOKEN ?? env.GITHUB_TOKEN ?? null, only: args.only });
+  const report = await keepCurrent({ appId: env.OURO_CURRENT_APP_ID, privateKey: env.OURO_CURRENT_PRIVATE_KEY, publicToken: env.GH_TOKEN ?? env.GITHUB_TOKEN ?? null, only: args.only, early });
   if (args.out) {
     mkdirSync(dirname(args.out), { recursive: true });
     writeFileSync(args.out, `${JSON.stringify(publicView(report), null, 2)}\n`);
