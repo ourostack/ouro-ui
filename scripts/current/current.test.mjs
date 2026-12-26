@@ -2646,18 +2646,21 @@ test("ciFailed recognizes completed failed required checks, not optional failure
       { __typename: "CheckRun", isRequired: false, status: "COMPLETED", conclusion: "FAILURE" },
     ] },
   };
-  const client = { graphql: async () => ({ repository: { object: { statusCheckRollup: rollup } } }) };
+  const client = { graphql: async (query, variables) => {
+    if (!/isRequired\(pullRequestNumber: \$number\)/.test(query) || variables.number !== 7) throw new Error("A pull request ID or pull request number is required.");
+    return { repository: { object: { statusCheckRollup: rollup } } };
+  } };
   const sources = createSources(client);
-  assert.equal(await sources.ciFailed(client, "o/r", "abc"), true);
+  assert.equal(await sources.ciFailed(client, "o/r", "abc", 7), true);
 
   rollup = { state: "FAILURE", contexts: { nodes: [{ __typename: "CheckRun", isRequired: false, status: "COMPLETED", conclusion: "FAILURE" }] } };
-  assert.equal(await sources.ciFailed(client, "o/r", "abc"), false, "an optional red check does not bypass a window");
+  assert.equal(await sources.ciFailed(client, "o/r", "abc", 7), false, "an optional red check does not bypass a window");
 
   rollup = { state: "FAILURE", contexts: { nodes: [
     { __typename: "CheckRun", isRequired: true, status: "COMPLETED", conclusion: "FAILURE" },
     { __typename: "CheckRun", isRequired: true, status: "IN_PROGRESS", conclusion: null },
   ] } };
-  assert.equal(await sources.ciFailed(client, "o/r", "abc"), false, "all required checks must finish before a red update advances");
+  assert.equal(await sources.ciFailed(client, "o/r", "abc", 7), false, "all required checks must finish before a red update advances");
 
   const publicClient = {
     graphql: async () => ({
@@ -2672,7 +2675,27 @@ test("ciFailed recognizes completed failed required checks, not optional failure
     }),
   };
   const denied = { graphql: async () => { throw new Error("no checks permission"); } };
-  assert.equal(await createSources(publicClient).ciFailed(denied, "o/r", "abc"), true, "the public token is tried when the app cannot read checks");
+  assert.equal(await createSources(publicClient).ciFailed(denied, "o/r", "abc", 7), true, "the public token is tried when the app cannot read checks");
+});
+
+test("ciFailed reads all check pages and treats completed required failures independently of the rollup", async () => {
+  let conclusion = "CANCELLED";
+  let waiting = false;
+  const client = { graphql: async (query, { number, after }) => {
+    assert.match(query, /\.\.\. on CheckRun \{ isRequired\(pullRequestNumber: \$number\)/);
+    assert.match(query, /\.\.\. on StatusContext \{ isRequired\(pullRequestNumber: \$number\)/);
+    assert.equal(number, 7);
+    return { repository: { object: { statusCheckRollup: { state: "PENDING", contexts: after
+      ? { nodes: [{ __typename: "CheckRun", isRequired: true, status: waiting ? "IN_PROGRESS" : "COMPLETED", conclusion }], pageInfo: { hasNextPage: false, endCursor: null } }
+      : { nodes: [{ __typename: "StatusContext", isRequired: false, state: "PENDING" }], pageInfo: { hasNextPage: true, endCursor: "next" } } } } } };
+  } };
+  const sources = createSources(client);
+  for (const value of ["CANCELLED", "ACTION_REQUIRED", "FAILURE"]) {
+    conclusion = value;
+    assert.equal(await sources.ciFailed(client, "o/r", "abc", 7), true);
+  }
+  waiting = true;
+  assert.equal(await sources.ciFailed(client, "o/r", "abc", 7), false);
 });
 
 test("ciReports reads a full run's reports by the commit its artifacts name, and no other commit's", async () => {

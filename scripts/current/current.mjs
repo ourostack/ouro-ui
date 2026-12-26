@@ -324,19 +324,19 @@ export function createSources(publicGh, { unzip = defaultUnzip } = {}) {
       return false;
     },
     /** Whether every required check is done and at least one has failed, using GitHub's required-check rollup. */
-    async ciFailed(gh, repo, sha) {
+    async ciFailed(gh, repo, sha, number) {
       const [owner, name] = repo.split("/");
-      const query = `query($owner: String!, $name: String!, $oid: GitObjectID!) {
+      const query = `query($owner: String!, $name: String!, $oid: GitObjectID!, $number: Int!, $after: String) {
         repository(owner: $owner, name: $name) {
           object(oid: $oid) {
             ... on Commit {
               statusCheckRollup {
-                state
-                contexts(first: 100) {
+                contexts(first: 100, after: $after) {
+                  pageInfo { hasNextPage endCursor }
                   nodes {
                     __typename
-                    ... on CheckRun { isRequired conclusion status }
-                    ... on StatusContext { isRequired state }
+                    ... on CheckRun { isRequired(pullRequestNumber: $number) conclusion status }
+                    ... on StatusContext { isRequired(pullRequestNumber: $number) state }
                   }
                 }
               }
@@ -346,14 +346,20 @@ export function createSources(publicGh, { unzip = defaultUnzip } = {}) {
       }`;
       for (const client of [gh, publicGh]) {
         try {
-          const data = await client.graphql(query, { owner, name, oid: sha });
-          const rollup = data.repository?.object?.statusCheckRollup;
-          const required = rollup?.contexts?.nodes?.filter((check) => check.isRequired) ?? [];
-          const red = required.some((check) => ["FAILURE", "TIMED_OUT", "STARTUP_FAILURE", "ERROR"].includes(check.conclusion ?? check.state));
+          const required = [];
+          let after = null;
+          do {
+            const data = await client.graphql(query, { owner, name, oid: sha, number, after });
+            const contexts = data.repository?.object?.statusCheckRollup?.contexts;
+            required.push(...(contexts?.nodes ?? []).filter((check) => check.isRequired));
+            after = contexts?.pageInfo?.hasNextPage ? contexts.pageInfo.endCursor : null;
+            if (contexts?.pageInfo?.hasNextPage && !after) throw new Error("Missing check page cursor");
+          } while (after);
+          const red = required.some((check) => ["FAILURE", "TIMED_OUT", "STARTUP_FAILURE", "ERROR", "CANCELLED", "ACTION_REQUIRED"].includes(check.conclusion ?? check.state));
           const pending = required.some((check) =>
             check.__typename === "CheckRun" ? check.status !== "COMPLETED" : ["EXPECTED", "PENDING"].includes(check.state),
           );
-          return rollup?.state === "FAILURE" && red && !pending;
+          return red && !pending;
         } catch {
           // this token may not read the repository's checks: the next one tries
         }
@@ -644,19 +650,17 @@ export async function keepRepo(gh, repo, releases, sources, { dryRun = false, no
     needsWebRelease &&
     existingPr?.head?.sha &&
     sources.ciFailed &&
-    await sources.ciFailed(gh, repo, existingPr.head.sha),
+    await sources.ciFailed(gh, repo, existingPr.head.sha, existingPr.number),
   );
   let history = [];
   let targetReleases = releases;
-  let windowStartAt = null;
   let waitingForWebWindow = false;
   let protectPrWeb = false;
   if (needsWebRelease && !early && !failedChecks && sources.webReleaseHistory && sources.webRelease) {
     history = (await sources.webReleaseHistory())
       .filter((release) => !release.draft && !release.prerelease && release.published_at)
       .sort((a, b) => Date.parse(b.published_at) - Date.parse(a.published_at));
-    windowStartAt = windowStart(instant, repositoryWindowOffset(repo));
-    const eligible = releaseForWindow(history, windowStartAt);
+    const eligible = releaseForWindow(history, windowStart(instant, repositoryWindowOffset(repo)));
     if (!eligible) {
       waitingForWebWindow = true;
     } else if (eligible.tag_name !== releases.web.tag) {
@@ -850,7 +854,7 @@ export async function keepRepo(gh, repo, releases, sources, { dryRun = false, no
   // release that keeps coming before the repository's slowest check finishes never gets a run that completes (#3573).
   // The newer release waits; the run after this one, once nothing is still queued or in progress, moves the pull
   // request straight to whatever is newest by then, in one push.
-  if (existing?.ours && existingPr && sources.ciPending && (await sources.ciPending(gh, repo, existing.sha))) {
+  if (!failedChecks && existing?.ours && existingPr && sources.ciPending && (await sources.ciPending(gh, repo, existing.sha))) {
     return { ...result, state: "pr", pr: { number: existingPr.number, url: existingPr.html_url, title: existingPr.title, autoMerge: Boolean(existingPr.auto_merge), note: "held: its last push still has checks running, so this release waits for them to finish", pushed: false, held: true } };
   }
   // An Ouro check rule this update brings in: the findings the pull request's own checks reported for it are recorded as
