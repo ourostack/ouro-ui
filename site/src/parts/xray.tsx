@@ -11,12 +11,14 @@ import { href } from "../paths";
 import { setXray, useXray } from "../voyage/xray-store";
 import { StoryOpener } from "../components/story-world";
 import { Output, PartBand, PartNext } from "./shell";
-import badReport from "@/docs/guides/evidence/part-pages/ax-xray-bad-cli.txt?raw";
-import goodReport from "@/docs/guides/evidence/part-pages/ax-xray-tasks.txt?raw";
+import badReport from "@/docs/guides/evidence/part-pages/ax-xray-bad-cli-2026-12-26.txt?raw";
+import goodReport from "@/docs/guides/evidence/part-pages/ax-xray-tasks-2026-12-26.txt?raw";
 
 /*
  * /xray/: see inside. HX X-ray is the site's own Inspector, turned on over this page; AX X-ray is two real reports,
  * written by registry/ouro/ax/xray.ts against two of its own fixtures (docs/guides/evidence/part-pages/), read here as the tool wrote them.
+ * Each is a dated record: to show newer behaviour, record a new file, then point these imports and the claim below
+ * (its count, sources and patterns) at it.
  */
 
 type Verdict = "holds" | "fails" | "skipped";
@@ -49,7 +51,7 @@ const firstFix = (report: string): string | undefined => /^Fix: (.+)$/m.exec(rep
 const REPORTS = {
   bad: {
     label: "Without the kit",
-    command: 'node scripts/ouro/ax/xray.ts --cli "node bad-cli.mjs"',
+    command: 'node scripts/ouro/ax/xray.ts --cli "node bad-cli.mjs" --home …',
     report: badReport,
   },
   good: {
@@ -236,11 +238,11 @@ export default function XrayPage(): JSX.Element {
               source: { file: "docs/guides/ax-conformance.md" },
               verify: [{ fileLine: "docs/guides/ax-conformance.md", pattern: "\\*\\*A CLI\\*\\* \\(`--cli" }, { fileLine: "docs/guides/ax-conformance.md", pattern: "\\*\\*An MCP server\\*\\* \\(`--mcp" }],
             })}{" "}
-            {claim("Here it is on two of its own test tools: one built without the kit, which holds 2 of its 12 must claims, and the guide's tasks tool, which conforms.", {
-              source: [{ evidence: "docs/guides/evidence/part-pages/ax-xray-bad-cli.txt" }, { evidence: "docs/guides/evidence/part-pages/ax-xray-tasks.txt" }],
+            {claim("Here it is on two of its own test tools: one built without the kit, which holds 3 of its 13 must claims, and the guide's tasks tool, which conforms.", {
+              source: [{ evidence: "docs/guides/evidence/part-pages/ax-xray-bad-cli-2026-12-26.txt" }, { evidence: "docs/guides/evidence/part-pages/ax-xray-tasks-2026-12-26.txt" }],
               verify: [
-                { fileLine: "docs/guides/evidence/part-pages/ax-xray-bad-cli.txt", pattern: "\\(must: 2 of 12\\)" },
-                { fileLine: "docs/guides/evidence/part-pages/ax-xray-tasks.txt", pattern: "^\\*\\*Conforms: every applicable must claim holds" },
+                { fileLine: "docs/guides/evidence/part-pages/ax-xray-bad-cli-2026-12-26.txt", pattern: "\\(must: 3 of 13\\)" },
+                { fileLine: "docs/guides/evidence/part-pages/ax-xray-tasks-2026-12-26.txt", pattern: "^\\*\\*Conforms: every applicable must claim holds" },
               ],
             })}{" "}
             Below is the report as the tool wrote it. <Link href={href("/ax/")}>Meet Ouro AX</Link>.
