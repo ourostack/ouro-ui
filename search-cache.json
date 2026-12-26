@@ -161,123 +161,6 @@
       ]
     }
   },
-  "spoonjoy/spoonjoy-apple": {
-    "OuroButton": {
-      "commit": "3f3873d5bed2cfa35ca9b25d44624a1dd6a406bc",
-      "at": "2026-12-26T12:19:58.396Z",
-      "total": 7,
-      "paths": [
-        "Apps/Spoonjoy/Shared/Views/PendingCoverUploadBanner.swift",
-        "Apps/Spoonjoy/Shared/Views/SearchView.swift",
-        "docs/native-design-language.md",
-        "scripts/validate-design-review.rb",
-        "Apps/Spoonjoy/Shared/Views/KitchenView.swift",
-        "scripts/capture-native-screenshots.sh",
-        "Apps/Spoonjoy/Shared/Components/ScreenshotAccessibilityProofWriter.swift"
-      ]
-    },
-    "OuroToast": {
-      "commit": "3f3873d5bed2cfa35ca9b25d44624a1dd6a406bc",
-      "at": "2026-12-26T12:20:04.864Z",
-      "total": 0,
-      "paths": []
-    },
-    "OuroBanner": {
-      "commit": "3f3873d5bed2cfa35ca9b25d44624a1dd6a406bc",
-      "at": "2026-12-26T12:20:11.383Z",
-      "total": 1,
-      "paths": [
-        "Apps/Spoonjoy/Shared/Views/PendingCoverUploadBanner.swift"
-      ]
-    },
-    "OuroSheet": {
-      "commit": "3f3873d5bed2cfa35ca9b25d44624a1dd6a406bc",
-      "at": "2026-12-26T12:20:17.783Z",
-      "total": 0,
-      "paths": []
-    },
-    "OuroEmptyState": {
-      "commit": "3f3873d5bed2cfa35ca9b25d44624a1dd6a406bc",
-      "at": "2026-12-26T12:20:24.356Z",
-      "total": 9,
-      "paths": [
-        "Apps/Spoonjoy/Shared/Views/SearchView.swift",
-        "Apps/Spoonjoy/Shared/Views/RecipesView.swift",
-        "scripts/check-kitchen-recipe-surfaces.rb",
-        "Apps/Spoonjoy/Shared/Views/ProfileView.swift",
-        "Apps/Spoonjoy/Shared/Views/CookbooksView.swift",
-        "Apps/Spoonjoy/Shared/Views/ShoppingListView.swift",
-        "Apps/Spoonjoy/Shared/Views/SpoonCookLogView.swift",
-        "Tests/SpoonjoyCoreTests/NativeMobileDesignContractTests.swift",
-        "Tests/SpoonjoyCoreTests/KitchenRecipesStructureContractTests.swift"
-      ]
-    },
-    "OuroHX": {
-      "commit": "3f3873d5bed2cfa35ca9b25d44624a1dd6a406bc",
-      "at": "2026-12-26T12:20:30.954Z",
-      "total": 50,
-      "paths": [
-        "Package.swift",
-        "Sources/SpoonjoyCore/Design/KitchenMotion.swift",
-        "Apps/Spoonjoy/Shared/Design/SpoonjoyFonts.swift",
-        "Sources/SpoonjoyCore/Design/KitchenHaptics.swift",
-        "Apps/Spoonjoy/Shared/Components/KitchenCheckMark.swift",
-        "Apps/Spoonjoy/Shared/Design/KitchenMotion+SwiftUI.swift",
-        "Apps/Spoonjoy/Shared/Components/KitchenSafeControls.swift",
-        "Apps/Spoonjoy/Shared/Views/PendingCoverUploadBanner.swift",
-        "scripts/generate-xcode-project.rb",
-        "scripts/check-xcode-project-contract.rb",
-        "Apps/Spoonjoy/Shared/Views/IngredientPasteSheet.swift",
-        "scripts/check-native-web-palette-contract.rb",
-        "Apps/Spoonjoy/Shared/Moderation/ThirdPartyAIConsentSheet.swift",
-        "Spoonjoy.xcodeproj/project.pbxproj",
-        "Apps/Spoonjoy/Shared/Native/SpoonjoyRemindersSender.swift",
-        "Sources/SpoonjoyCore/Design/KitchenTypeRole.swift",
-        "Apps/Spoonjoy/Shared/Design/KitchenTableTheme.swift",
-        "Apps/Spoonjoy/Shared/Views/AddRecipeSheet.swift",
-        "Apps/Spoonjoy/Shared/Views/SearchView.swift",
-        "Apps/Spoonjoy/Shared/Views/RecipesView.swift",
-        "Apps/Spoonjoy/Shared/Views/ProfileView.swift",
-        "Apps/Spoonjoy/Shared/Views/KitchenView.swift",
-        "Apps/Spoonjoy/Shared/AppShell/ServerPickerSheet.swift",
-        "Apps/Spoonjoy/Shared/Views/CaptureDraftView.swift",
-        "Apps/Spoonjoy/Shared/Views/CookModeComponents.swift",
-        "Apps/Spoonjoy/Shared/Components/ReceiptListView.swift",
-        "Apps/Spoonjoy/Shared/Views/SettingsView.swift",
-        "Apps/Spoonjoy/Shared/Views/CookbooksView.swift",
-        "Apps/Spoonjoy/Shared/Views/CookModeView.swift",
-        "Apps/Spoonjoy/Shared/Design/KitchenTableSpread.swift",
-        "Apps/Spoonjoy/Shared/Moderation/ModerationViews.swift",
-        "Apps/Spoonjoy/Shared/Views/SpoonCookLogView.swift",
-        "Apps/Spoonjoy/Shared/Views/AccountDeletionSheet.swift",
-        "Apps/Spoonjoy/Shared/Views/ShoppingListView.swift",
-        "Apps/Spoonjoy/Shared/Views/RecipeEditorView.swift",
-        "Apps/Spoonjoy/Shared/Views/RecipeDetailView.swift",
-        "Apps/Spoonjoy/Shared/Components/KitchenTableLoadingStateView.swift",
-        "Apps/Spoonjoy/Shared/AppShell/SpoonjoyRootView.swift",
-        "Apps/Spoonjoy/Shared/Views/RecipeCoverControlsView.swift",
-        "Apps/Spoonjoy/Shared/Views/NotificationAPNsSettingsView.swift",
-        "Apps/Spoonjoy/Shared/AppShell/PlatformNavigationView.swift",
-        "Apps/Spoonjoy/Journeys/TwoPhones/TwoPhonesJourney.swift",
-        "Tests/SpoonjoyCoreTests/KitchenMotionTests.swift",
-        "Tests/SpoonjoyCoreTests/KitchenHapticsTests.swift",
-        "Tests/SpoonjoyCoreTests/KitchenPaletteOuroTests.swift",
-        "scripts/test/no_design_hex_test.rb",
-        "Tests/SpoonjoyCoreTests/KitchenContrastTests.swift",
-        "Tests/SpoonjoyCoreTests/KitchenFontFilesTests.swift",
-        "Tests/SpoonjoyCoreTests/KitchenTypeRoleTests.swift",
-        "Tests/SpoonjoyCoreTests/KitchenComponentParityTests.swift"
-      ]
-    },
-    "\"import OuroAX\"": {
-      "commit": "3f3873d5bed2cfa35ca9b25d44624a1dd6a406bc",
-      "at": "2026-12-26T12:20:37.366Z",
-      "total": 1,
-      "paths": [
-        "Tests/SpoonjoyCoreTests/XrayExpectationTests.swift"
-      ]
-    }
-  },
   "ourostack/ouro-md": {
     "OuroButton": {
       "commit": "e66d66026a82983354f714331c0e2769a61113a7",
@@ -345,8 +228,8 @@
   },
   "ourostack/anyhoo": {
     "OuroButton": {
-      "commit": "1043587d5b80ab08830a6ec6f1e196b6744e826b",
-      "at": "2026-12-26T12:20:48.439Z",
+      "commit": "aaed4cd1eb637751e94344aa5d8249c8e789a9c2",
+      "at": "2026-12-26T14:15:29.809Z",
       "total": 4,
       "paths": [
         "Gatefold/Design/OuroTheme+Gatefold.swift",
@@ -355,76 +238,17 @@
         "scripts/app-store/test/gatefold_listing_test.rb"
       ]
     },
-    "OuroToast": {
-      "commit": "1043587d5b80ab08830a6ec6f1e196b6744e826b",
-      "at": "2026-12-26T12:20:54.589Z",
-      "total": 2,
-      "paths": [
-        "Gatefold/App/GatefoldApp.swift",
-        "Gatefold/Library/LibraryView.swift"
-      ]
-    },
-    "OuroBanner": {
-      "commit": "1043587d5b80ab08830a6ec6f1e196b6744e826b",
-      "at": "2026-12-26T12:21:09.871Z",
-      "total": 4,
-      "paths": [
-        "Gatefold/Design/OuroTheme+Gatefold.swift",
-        "GatefoldUITests/SyncSafetyUITests.swift",
-        "Gatefold/Library/LibraryView.swift",
-        "Gatefold/Catalogs/CatalogViews.swift"
-      ]
-    },
-    "OuroSheet": {
-      "commit": "1043587d5b80ab08830a6ec6f1e196b6744e826b",
-      "at": "2026-12-26T12:21:16.403Z",
-      "total": 2,
-      "paths": [
-        "Gatefold/Catalogs/CatalogViews.swift",
-        "Gatefold/Library/LibraryView.swift"
-      ]
-    },
-    "OuroEmptyState": {
-      "commit": "1043587d5b80ab08830a6ec6f1e196b6744e826b",
-      "at": "2026-12-26T12:21:22.867Z",
-      "total": 2,
-      "paths": [
-        "Gatefold/Catalogs/CatalogViews.swift",
-        "Gatefold/Library/LibraryView.swift"
-      ]
-    },
-    "OuroHX": {
-      "commit": "1043587d5b80ab08830a6ec6f1e196b6744e826b",
-      "at": "2026-12-26T12:21:29.389Z",
-      "total": 14,
-      "paths": [
-        "GatefoldTests/OuroThemeTests.swift",
-        "Gatefold/Design/OuroTheme+Gatefold.swift",
-        "GatefoldTests/BackPillTests.swift",
-        "Gatefold/Library/AddBooks.swift",
-        "GatefoldTests/CoverCornerTests.swift",
-        "Gatefold/App/GatefoldApp.swift",
-        "Gatefold/Reader/ReaderChrome.swift",
-        "Gatefold/Catalogs/CatalogViews.swift",
-        "Gatefold/Reader/SettingsPanel.swift",
-        "Gatefold/Library/LibraryView.swift",
-        "project.yml",
-        "GatefoldUITests/HitchUITests.swift",
-        "GatefoldUITests/FeelReaderUITests.swift",
-        "Packages/GatefoldCore/Tests/GatefoldCoreTests/CornerStyleTests.swift"
-      ]
-    },
     "\"import OuroAX\"": {
-      "commit": "1043587d5b80ab08830a6ec6f1e196b6744e826b",
-      "at": "2026-12-26T12:21:35.822Z",
+      "commit": "aaed4cd1eb637751e94344aa5d8249c8e789a9c2",
+      "at": "2026-12-26T14:20:15.832Z",
       "total": 0,
       "paths": []
     }
   },
   "ourostack/ouroboros": {
     "components/ouro/": {
-      "commit": "96ec2a5098cfa209028efdc9f8b45781eb2a9632",
-      "at": "2026-12-26T10:22:37.349Z",
+      "commit": "9ca40650317ad127656d81cf996c7ed0a12276ac",
+      "at": "2026-12-26T14:20:23.940Z",
       "total": 4,
       "paths": [
         "deploy/eval/u/build/kit-config.mjs",
@@ -434,8 +258,8 @@
       ]
     },
     "\"ouro-ui-core\"": {
-      "commit": "96ec2a5098cfa209028efdc9f8b45781eb2a9632",
-      "at": "2026-12-26T10:22:43.891Z",
+      "commit": "9ca40650317ad127656d81cf996c7ed0a12276ac",
+      "at": "2026-12-26T14:20:30.439Z",
       "total": 14,
       "paths": [
         "docs/bundle-declared-tools.md",
@@ -455,8 +279,8 @@
       ]
     },
     "defineCommand": {
-      "commit": "96ec2a5098cfa209028efdc9f8b45781eb2a9632",
-      "at": "2026-12-26T10:22:50.343Z",
+      "commit": "9ca40650317ad127656d81cf996c7ed0a12276ac",
+      "at": "2026-12-26T14:20:36.931Z",
       "total": 12,
       "paths": [
         "src/ouro-ax/ax-command.ts",
@@ -472,25 +296,62 @@
         "docs/audits/2026-12-07-owned-dependencies-audit.md",
         "tools/ouro-actions/ouro-actions.mts"
       ]
+    }
+  },
+  "ourostack/desk": {
+    "defineCommand": {
+      "commit": "e77dfd61f3384f1fafb5cce0c144a11588f0ba61",
+      "at": "2026-12-26T14:22:21.337Z",
+      "total": 26,
+      "paths": [
+        "plugins/desk/mcp/src/lib/ouro-ui/registry/ouro/ax/ax-command.ts",
+        "plugins/desk/mcp/scripts/lfs.js",
+        "ax/walkers/cli.mts",
+        "plugins/desk/mcp/src/runtime/runtime-deps-cli.js",
+        "plugins/desk/mcp/scripts/crew.js",
+        "plugins/desk/mcp/scripts/resolve-desk-root.js",
+        "plugins/desk/mcp/src/lib/ouro-ui/registry/ouro/ax/xray.kit.mts",
+        "plugins/desk/mcp/scripts/private-view.js",
+        "plugins/desk/mcp/src/util/finish-commit.js",
+        "plugins/desk/mcp/src/desk/tidy.js",
+        "plugins/desk/mcp/scripts/factory.js",
+        "plugins/desk/mcp/src/runtime/sessions-cli.js",
+        "plugins/desk/mcp/src/runtime/boot.js",
+        "plugins/desk/mcp/src/runtime/session-sync.js",
+        "plugins/desk/mcp/scripts/local-recovery.js",
+        "plugins/desk/mcp/src/runtime/drains-cli.js",
+        "plugins/desk/mcp/src/factory/desk-problem-file.js",
+        "plugins/desk/mcp/src/runtime/sync-worker.js",
+        "plugins/desk/mcp/src/runtime/pending-migrations.js",
+        "plugins/desk/mcp/src/runtime/session-retention.js",
+        "plugins/desk/mcp/src/lib/ouro-actions/ouro-actions.mts",
+        "plugins/desk/mcp/src/lib/ouro-ui/registry/ouro/ax/xray.ts",
+        "tests/ax/fixtures/cli/plug/src/lib/ouro-ui/ax-command.ts",
+        "tests/ax/fixtures/cli/dup/a.js",
+        "tests/ax/fixtures/cli/plug/src/one-cli.js",
+        "tests/ax/fixtures/cli/plug/src/tasks-cli.js"
+      ]
     },
     "bindAx": {
-      "commit": "96ec2a5098cfa209028efdc9f8b45781eb2a9632",
-      "at": "2026-12-26T10:22:56.902Z",
+      "commit": "e77dfd61f3384f1fafb5cce0c144a11588f0ba61",
+      "at": "2026-12-26T14:22:27.441Z",
       "total": 5,
       "paths": [
-        "src/ouro-ax/component.ts",
-        "actions/generated/web.ts",
-        "actions/generated/mailbox/web.ts",
-        "src/ouro-ax/xray.ts",
-        "tools/ouro-actions/ouro-actions.mts"
+        "plugins/desk/mcp/src/lib/ouro-ui/registry/ouro/ax/component.ts",
+        "plugins/desk/mcp/src/actions/generated/desk-web/web.ts",
+        "plugins/desk/mcp/src/actions/generated/desk/web.ts",
+        "plugins/desk/mcp/src/lib/ouro-actions/ouro-actions.mts",
+        "plugins/desk/mcp/src/lib/ouro-ui/registry/ouro/ax/xray.ts"
       ]
     },
     "ax-mcp": {
-      "commit": "96ec2a5098cfa209028efdc9f8b45781eb2a9632",
-      "at": "2026-12-26T10:23:03.445Z",
-      "total": 1,
+      "commit": "e77dfd61f3384f1fafb5cce0c144a11588f0ba61",
+      "at": "2026-12-26T14:22:33.879Z",
+      "total": 3,
       "paths": [
-        "src/ouro-ax/ax-claims.ts"
+        "plugins/desk/mcp/src/lib/ouro-ui/registry/ouro/ax/ax-claims.ts",
+        "xray/report.json",
+        "xray-desk-web/report.json"
       ]
     }
   },
