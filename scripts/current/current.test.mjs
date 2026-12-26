@@ -1860,6 +1860,50 @@ test("a web update keeps the newest release already in its mixed-pin pull reques
   assert.equal(repo.pulls[0].state, "open");
 });
 
+test("commit-only web locks keep their update and follow-up work when core also moves", async () => {
+  const offset = repositoryWindowOffset("o/r");
+  const boundary = windowStart(new Date(Date.UTC(2026, 11, 23, 0) + offset), offset);
+  const history = [
+    webReleaseEntry("v1.3.188", new Date(boundary.getTime() + 60 * 60_000).toISOString()),
+    webReleaseEntry("v1.3.186", new Date(boundary.getTime() - 30 * 60_000).toISOString()),
+    webReleaseEntry("v1.3.184", new Date(boundary.getTime() - 90 * 60_000).toISOString()),
+  ];
+  const releases = { ...RELEASES, web: { ...RELEASES.web, tag: history[0].tag_name, sha: history[0].sha } };
+  const lock = webLock("v1.3.184");
+  delete lock.sources[0].release;
+  const webFile = "upstream-sources.lock.json";
+  const coreFile = "vendor/ouro-ui-core/pin.json";
+  const corePin = { tag: "v0.13.1", release: "https://github.com/ourostack/ouro-ui-core/releases/tag/v0.13.1", asset: "ouro-ui-core-v0.13.1-dist.zip", path: "web/themes/cookbook.css", sha256: "x" };
+  const at = new Date(boundary.getTime() + 90 * 60_000);
+  for (const withCore of [false, true]) {
+    const repo = fakeRepo({ [webFile]: JSON.stringify(lock, null, 2), "lib/ax/cli.ts": "old", ...(withCore ? { [coreFile]: JSON.stringify(corePin) } : {}) });
+    const sources = { ...webSources(history), webCompare: async (base, head) => ({ status: base === head ? "identical" : "ahead" }), assetFile: async () => Buffer.from("css v2") };
+    const first = await keepRepo(repo.gh, "o/r", releases, sources, { now: () => at });
+    assert.equal(first.pr.pushed, true);
+    repo.pulls[0].autoMerge = null;
+    const second = await keepRepo(repo.gh, "o/r", releases, sources, { now: () => at });
+    assert.equal(second.pr.pushed, false);
+    assert.equal(repo.pulls[0].autoMerge, "SQUASH", "normal follow-up rearms the update");
+    assert.equal(JSON.parse(repo.fileAt(BRANCH, webFile)).sources[0].commit, history[1].sha);
+    if (withCore) assert.equal(JSON.parse(repo.fileAt(BRANCH, coreFile)).tag, RELEASES.core.tag);
+  }
+});
+
+test("web release history resolves release tags and commits in one GraphQL request", async () => {
+  let calls = 0;
+  const client = { graphql: async (query) => {
+    calls++;
+    assert.match(query, /tagCommit\s*\{\s*oid\s*\}/);
+    return { repository: { releases: { nodes: [
+      { tagName: "v1", publishedAt: "2026-01-01T00:00:00Z", isDraft: false, isPrerelease: false, tagCommit: { oid: "abc" }, url: "https://example.test/v1" },
+    ] } } };
+  } };
+  const sources = createSources(client);
+  assert.equal((await sources.webReleaseHistory())[0].sha, "abc");
+  assert.equal((await sources.webRelease("v1")).tag, "v1");
+  assert.equal(calls, 1);
+});
+
 test("repository windows use a stable full-name offset and floor delayed runs to the same window", () => {
   assert.equal(repositoryWindowOffset("ourostack/poopalz"), 250 * 60_000);
   assert.equal(repositoryWindowOffset("ourostack/desk"), 711 * 60_000);

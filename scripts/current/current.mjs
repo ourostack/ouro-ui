@@ -67,10 +67,12 @@ const releaseForWindow = (history, at) =>
     .sort((a, b) => Date.parse(b.published_at) - Date.parse(a.published_at))[0] ?? null;
 
 const releaseIndex = (history, tag) => history.findIndex((release) => release.tag_name.replace(/^v/, "") === String(tag).replace(/^v/, ""));
+const pinReleaseIndex = (history, pin) => pin.kind === "vendor-lock"
+  ? history.findIndex((release) => release.sha === pin.commit)
+  : releaseIndex(history, pin.current);
 
 async function webPinAtOrAhead(pin, target, history, sources) {
-  const currentTag = pin.kind === "vendor-lock" ? pin.currentRelease : pin.current;
-  const currentIndex = currentTag ? releaseIndex(history, currentTag) : -1;
+  const currentIndex = pinReleaseIndex(history, pin);
   const targetIndex = releaseIndex(history, target.tag);
   if (currentIndex >= 0 && targetIndex >= 0) return currentIndex <= targetIndex;
   if (!sources.webCompare) return true;
@@ -83,10 +85,8 @@ async function webPinAtOrAhead(pin, target, history, sources) {
 }
 
 async function webPinAdvanced(pin, branchPin, history, sources) {
-  const currentTag = pin.kind === "vendor-lock" ? pin.currentRelease : pin.current;
-  const branchTag = branchPin.kind === "vendor-lock" ? branchPin.currentRelease : branchPin.current;
-  const currentIndex = currentTag ? releaseIndex(history, currentTag) : -1;
-  const branchIndex = branchTag ? releaseIndex(history, branchTag) : -1;
+  const currentIndex = pinReleaseIndex(history, pin);
+  const branchIndex = pinReleaseIndex(history, branchPin);
   if (currentIndex >= 0 && branchIndex >= 0) return branchIndex < currentIndex;
   if (!sources.webCompare) return true;
   try {
@@ -98,27 +98,14 @@ async function webPinAdvanced(pin, branchPin, history, sources) {
   }
 }
 
-async function coveredWebReleases(pins, target, history, sources) {
+function coveredWebReleases(pins, target, history) {
   const targetIndex = releaseIndex(history, target.tag);
   if (targetIndex < 0) return [];
   let oldestIndex = targetIndex;
   for (const pin of pins.filter((item) => item.follows === "web")) {
-    const currentTag = pin.kind === "vendor-lock" ? pin.currentRelease : pin.current;
-    let index = currentTag ? releaseIndex(history, currentTag) : -1;
-    if (index < 0 && sources.webRelease && sources.webCompare) {
-      for (let candidate = targetIndex; candidate < history.length; candidate += 1) {
-        const release = await sources.webRelease(history[candidate].tag_name);
-        const comparison = await sources.webCompare(
-          release.sha,
-          pin.kind === "vendor-lock" ? pin.commit : pin.current,
-        );
-        if (comparison.status === "ahead" || comparison.status === "identical") {
-          index = candidate;
-          break;
-        }
-      }
-    }
-    oldestIndex = Math.max(oldestIndex, index < 0 ? history.length - 1 : index);
+    const index = pinReleaseIndex(history, pin);
+    if (index < 0) return [];
+    oldestIndex = Math.max(oldestIndex, index);
   }
   return history.slice(targetIndex, oldestIndex).reverse();
 }
@@ -174,20 +161,24 @@ export const FULL_RUN = "ouro-current-full-run";
 export function createSources(publicGh, { unzip = defaultUnzip } = {}) {
   const tarballs = new Map();
   const zips = new Map();
-  const webCommits = new Map();
   let webHistory;
-  const webReleaseHistory = () => (webHistory ??= publicGh.all(`repos/${REPOS.web}/releases`));
+  const webReleaseHistory = () => (webHistory ??= (async () => {
+    const data = await publicGh.graphql(`query {
+      repository(owner: "ourostack", name: "ouro-ui") {
+        releases(first: 100, orderBy: {field: CREATED_AT, direction: DESC}) {
+          nodes { tagName publishedAt isDraft isPrerelease tagCommit { oid } url }
+        }
+      }
+    }`, {});
+    return data.repository.releases.nodes.map((release) => ({
+      tag_name: release.tagName, published_at: release.publishedAt, draft: release.isDraft,
+      prerelease: release.isPrerelease, sha: release.tagCommit?.oid, html_url: release.url,
+    })).filter((release) => release.sha);
+  })());
   const webRelease = async (tag) => {
-    if (!webCommits.has(tag)) {
-      webCommits.set(tag, (async () => {
-        const history = await webReleaseHistory();
-        const release = history.find((item) => item.tag_name === tag);
-        if (!release) throw new Error(`${REPOS.web} has no published release ${tag}`);
-        const commit = await publicGh.get(`repos/${REPOS.web}/commits/${encodeURIComponent(tag)}`);
-        return { ...release, sha: commit.sha };
-      })());
-    }
-    return webCommits.get(tag);
+    const release = (await webReleaseHistory()).find((item) => item.tag_name === tag);
+    if (!release) throw new Error(`${REPOS.web} has no published release ${tag}`);
+    return { ...release, repo: REPOS.web, name: NAMES.web, tag, url: release.html_url };
   };
   const assetZip = (follows, tag, assetName) => {
     const key = `${follows}@${tag}/${assetName}`;
@@ -677,8 +668,8 @@ export async function keepRepo(gh, repo, releases, sources, { dryRun = false, no
       for (const pin of pins.filter((item) => item.follows === "web" && item.kind !== "workflow-tag")) {
         const branchPin = branchPins.find((item) => item.file === pin.file && item.follows === pin.follows && item.source === pin.source);
         if (!branchPin) continue;
-        const currentTag = branchPin.kind === "vendor-lock" ? branchPin.currentRelease : branchPin.current;
-        const branchIndex = currentTag ? releaseIndex(history, currentTag) : -1;
+        const branchIndex = pinReleaseIndex(history, branchPin);
+        const currentTag = branchIndex >= 0 ? history[branchIndex].tag_name : null;
         if (branchIndex >= 0 && targetIndex >= 0 && branchIndex <= targetIndex && await webPinAdvanced(pin, branchPin, history, sources)) {
           if (branchIndex < branchTargetIndex) {
             branchTargetIndex = branchIndex;
@@ -944,7 +935,7 @@ export async function keepRepo(gh, repo, releases, sources, { dryRun = false, no
         .sort((a, b) => Date.parse(b.published_at) - Date.parse(a.published_at));
     }
   }
-  const covered = history.length ? await coveredWebReleases(behind, targetReleases.web, history, sources) : [];
+  const covered = history.length ? coveredWebReleases(behind, targetReleases.web, history) : [];
   const text = body(behind, targetReleases, notes, [checkRulesSection(checkRules, seed, checkConfigs(files)[0])].filter(Boolean), manualPackages, covered);
   let pr = existingPr;
   if (pr) {
