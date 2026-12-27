@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 /** The longest pair held together, its space counted: a longer one could be wider than a narrow box. */
 const LONGEST = 24;
 
-/** The fewest words of a text that is held: a shorter one fits on a line. */
+/** How many words a text has to have to be held: a shorter one fits on a line. */
 const FEWEST = 5;
 
 /** The shortest last word held: `text-wrap: pretty` brings a shorter one company by itself at a phone's widths. */

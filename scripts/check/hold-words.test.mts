@@ -72,7 +72,7 @@ describe("Ouro check's hold-words", () => {
     const site = dir("hold-words");
     mkdirSync(join(site, "about"));
     mkdirSync(join(site, "node_modules"));
-    const page = "<p>Now it sees the screen.</p><p>And it runs the tools.</p>";
+    const page = "<p>Now it sees the screen.</p><p>And it runs the terminal.</p>";
     for (const name of ["index.html", "about/index.html", "node_modules/index.html", "notes.txt"]) writeFileSync(join(site, name), page);
     writeFileSync(join(site, "404.html"), "<p>Not found</p>");
     mkdirSync(join(site, "folder.html"));
@@ -82,7 +82,7 @@ describe("Ouro check's hold-words", () => {
     const first = await run(["hold-words", site, join(site, "index.html")]);
     assert.equal(first.code, 0);
     assert.match(first.out, /Held the last two words together in 4 block\(s\) of 2 file\(s\), of 4 read\. Left alone, not UTF-8: .*latin\.html\./);
-    const held = "<p>Now it sees the&nbsp;screen.</p><p>And it runs the&nbsp;tools.</p>";
+    const held = "<p>Now it sees the&nbsp;screen.</p><p>And it runs the&nbsp;terminal.</p>";
     for (const [name, text] of [["index.html", held], ["about/index.html", held], ["node_modules/index.html", page], ["notes.txt", page]] as const) assert.equal(readFileSync(join(site, name), "utf8"), text, name);
     assert.match((await run(["hold-words", site])).out, /in 0 block\(s\) of 0 file\(s\), of 4 read/);
 
