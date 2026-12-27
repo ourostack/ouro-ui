@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-27T19:20:35.015Z",
+  "generatedAt": "2026-12-27T19:32:15.885Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -241,7 +241,7 @@
     },
     {
       "repo": "ourostack/hackamore",
-      "state": "scheduled",
+      "state": "pr",
       "pins": [
         {
           "file": "tools/ouro-actions/dist-manifest.json",
@@ -259,7 +259,10 @@
           "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 1163,
+        "url": "https://github.com/ourostack/hackamore/pull/1163"
+      }
     },
     {
       "repo": "ourostack/housesitter",
@@ -598,7 +601,7 @@
     },
     {
       "repo": "spoonjoy/spoonjoy-v2",
-      "state": "pr",
+      "state": "scheduled",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
@@ -610,15 +613,12 @@
         {
           "file": "vendor/ouro-ui-core/pin.json",
           "follows": "core",
-          "current": "v1.17.9",
+          "current": "v1.17.10",
           "latest": "v1.17.10",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 1552,
-        "url": "https://github.com/spoonjoy/spoonjoy-v2/pull/1552"
-      }
+      "pr": null
     }
   ]
 }
