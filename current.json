@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-27T20:06:24.565Z",
+  "generatedAt": "2026-12-27T20:35:23.086Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -337,7 +337,7 @@
     },
     {
       "repo": "ourostack/ouro-md",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "Package.resolved",
@@ -356,15 +356,12 @@
         {
           "file": "tools/ouro-actions/dist-manifest.json",
           "follows": "core",
-          "current": "v1.17.9",
+          "current": "v1.17.10",
           "latest": "v1.17.10",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 347,
-        "url": "https://github.com/ourostack/ouro-md/pull/347"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/ouro-ui-android",
