@@ -920,6 +920,49 @@ describe("SegmentedControl on a phone at twice the text size", () => {
     expect(rows(r.segments).length).toBeGreaterThan(1);
   });
 
+  it("wraps when its room narrows, and is still wrapped when it shows again after being hidden", async () => {
+    const ui = (width: number) => (
+      <div style={{ width }}>
+        <SegmentedControl label="Units" hideLabel items={units} />
+      </div>
+    );
+    const r = await render(ui(900));
+    await twoFrames();
+    const group = r.root.querySelector<HTMLElement>('[role="radiogroup"]')!;
+    const [height, corner] = [group.offsetHeight, getComputedStyle(group).borderTopLeftRadius];
+    expect(getComputedStyle(r.thumb).opacity).toBe("1");
+    await r.rerender(ui(358));
+    await twoFrames();
+    expect(rows(r.segments)).toHaveLength(2);
+    // The track holds both rows, each as tall as the one it had.
+    expect(group.offsetHeight).toBeGreaterThanOrEqual(height * 2 - 4);
+    expect(group.getBoundingClientRect().bottom).toBeGreaterThan(r.segments[3]!.getBoundingClientRect().bottom);
+    expect(getComputedStyle(group).borderTopLeftRadius).toBe(corner);
+    r.host.style.display = "none";
+    await twoFrames();
+    r.host.style.display = "";
+    expect(rows(r.segments)).toHaveLength(2);
+  });
+
+  it("stays on one row when it is a single pixel over its room, as two rounded widths can be", async () => {
+    // Labels alike, so the track can't give any width up.
+    const alike = ["a", "b", "c"].map((value) => ({ value, label: "Same" }));
+    const ui = (width: number) => (
+      <div style={{ width }}>
+        <SegmentedControl label="Units" hideLabel items={alike} />
+      </div>
+    );
+    const r = await render(ui(900));
+    const group = r.root.querySelector<HTMLElement>('[role="radiogroup"]')!;
+    const natural = group.offsetWidth;
+    await r.rerender(ui(natural - 1));
+    await twoFrames();
+    expect(group.offsetWidth - r.root.clientWidth).toBe(1);
+    expect(rows(r.segments)).toHaveLength(1);
+    await r.rerender(ui(natural - 2));
+    await expect.poll(() => rows(r.segments).length).toBe(2);
+  });
+
   it("wraps when longer labels no longer fit the room it has", async () => {
     const ui = (shown: typeof units) => (
       <div style={{ width: 420 }}>

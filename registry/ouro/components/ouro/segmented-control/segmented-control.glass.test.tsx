@@ -61,6 +61,7 @@ describe("SegmentedControl glass", () => {
     const track = host!.querySelector<HTMLElement>('[role="radiogroup"]')!;
     const height = track.offsetHeight;
     expect(getComputedStyle(track).borderTopLeftRadius).toBe(capsule);
+    expect(track.style.borderRadius).toBe("");
     await act(async () => root!.render(ui(140)));
     await expect.poll(() => Number.parseFloat(getComputedStyle(track).borderTopLeftRadius)).toBe(height / 2);
     expect(track.offsetHeight).toBeGreaterThan(height * 1.5);

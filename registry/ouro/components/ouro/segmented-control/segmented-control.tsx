@@ -14,19 +14,18 @@ import {
   glassGroupClass,
   glassRowsStyle,
   glassWrapGroupClass,
-  glassWrapGroupStyle,
   glassWrapSegmentStyle,
   groupClass,
   iconClass,
   labelClass,
   ownLook,
+  plainWrapGroupClass,
   revealClass,
   rootClass,
   segmentClass,
   thumbAnchorStyle,
   thumbClass,
   wrapGroupClass,
-  wrapGroupStyle,
   wrapSegmentClass,
   wrapSegmentStyle,
 } from "@/registry/ouro/components/ouro/segmented-control/segmented-control-styles";
@@ -336,19 +335,27 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
   // than its room (by more than the pixel two rounded widths can differ), and stay so while the last is on another row.
   const [tight, setTight] = useState(false);
   const wraps = fullWidth || tight;
-  useEffect(() => {
-    const group = thumbRef.current!.parentElement!;
-    const root = group.parentElement!;
-    const observer = new ResizeObserver(() => {
-      const last = group.lastElementChild as HTMLElement;
-      // A hidden control keeps what it had, and is measured again when it shows.
-      if (root.clientWidth) setTight(group.offsetWidth - root.clientWidth > 1 || last.offsetTop > last.offsetHeight);
-    });
-    // The room is the root's width; the group's size changes with its labels.
-    observer.observe(root);
-    observer.observe(group);
-    return () => observer.disconnect();
-  }, []);
+  useEffect(
+    () => {
+      const group = thumbRef.current!.parentElement!;
+      const root = group.parentElement!;
+      const observer = new ResizeObserver(() => {
+        const last = group.lastElementChild as HTMLElement;
+        // Stryker disable next-line EqualityOperator: a first row starts nearer the track's top than its own height, and a later one further
+        const below = last.offsetTop > last.offsetHeight;
+        // A hidden control keeps what it had, and is measured again when it shows.
+        if (root.clientWidth) setTight(below || group.offsetWidth - root.clientWidth > 1);
+      });
+      // The room is the root's width: a group just as wide as its labels keeps its size when the room changes.
+      observer.observe(root);
+      // The group's size changes with its labels.
+      observer.observe(group);
+      // Stryker disable next-line ArrowFunction: an observer left on a group that is gone reports nothing more
+      return () => observer.disconnect();
+    },
+    // Stryker disable next-line ArrayDeclaration: equivalent; any constant dependency list runs this effect once, on mount.
+    [],
+  );
   // Each label shows whole; one wider than the control has nowhere to go and spills out of it, and development says so.
   const spillKey = useRef({});
   useEffect(() => {
@@ -442,8 +449,8 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
         }}
         data-glass={glass ? "" : undefined}
         // Stryker disable next-line ConditionalExpression,LogicalOperator: fullWidth is tested on the plain group; the glass class sets its own look
-        className={cn(groupClass, glass && glassGroupClass, wraps && [wrapGroupClass, glass && glassWrapGroupClass], fullWidth && "w-full")}
-        style={wraps ? (glass ? (tight ? glassRowsStyle : glassWrapGroupStyle) : wrapGroupStyle) : undefined}
+        className={cn(groupClass, glass && glassGroupClass, wraps && [wrapGroupClass, glass ? glassWrapGroupClass : plainWrapGroupClass], fullWidth && "w-full")}
+        style={glass && tight ? glassRowsStyle : undefined}
       >
         <span ref={thumbRef} aria-hidden="true" data-slot="segmented-control-thumb" data-ouro-segment-thumb="" className={thumbClass} style={thumbStyle} />
         {items.map((item) => (

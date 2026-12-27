@@ -5,19 +5,18 @@ export {
   glassGroupClass,
   glassRowsStyle,
   glassWrapGroupClass,
-  glassWrapGroupStyle,
   glassWrapSegmentStyle,
   groupClass,
   iconClass,
   labelClass,
   ownLook,
+  plainWrapGroupClass,
   revealClass,
   rootClass,
   segmentClass,
   thumbAnchorStyle,
   thumbClass,
   wrapGroupClass,
-  wrapGroupStyle,
   wrapSegmentClass,
   wrapSegmentStyle,
 };
@@ -69,12 +68,14 @@ const groupClass =
   "rounded-ouro-control bg-muted forced-colors:border forced-colors:border-solid";
 
 /**
- * The track while its segments may take more rows (see the component's `wraps`). Under forced colours
- * its edge comes out of its padding, so the segments keep their height.
+ * The track while its segments may take more rows (see the component's `wraps`).
  *
  * @internal
  */
-const wrapGroupClass = "flex flex-wrap gap-y-1 forced-colors:p-px";
+const wrapGroupClass = "flex h-auto flex-wrap gap-y-1";
+
+/** The plain track there: its edge under forced colours comes out of its padding, so the segments keep their height. @internal */
+const plainWrapGroupClass = "forced-colors:p-px";
 
 /**
  * A segment there. It takes a new row when its label doesn't fit on this one, and the segments of a
@@ -85,12 +86,11 @@ const wrapGroupClass = "flex flex-wrap gap-y-1 forced-colors:p-px";
 const wrapSegmentClass = "grow basis-0 pointer-coarse:basis-ouro-11";
 
 /**
- * The track's and a segment's sizes there: one row is as tall as the track that doesn't wrap. Inline,
- * which keeps them out of the page's CSS.
+ * A segment's sizes there: one row is as tall as the track that doesn't wrap. Inline, which keeps them
+ * out of the page's CSS.
  *
  * @internal
  */
-const wrapGroupStyle: CSSProperties = { height: "auto", minHeight: "var(--ouro-segmented-h)" };
 const wrapSegmentStyle: CSSProperties = { minWidth: "max-content", minHeight: "calc(var(--ouro-segmented-h) - var(--spacing))" };
 
 /**
@@ -169,12 +169,11 @@ const glassGroupClass =
 const glassWrapGroupClass = "pointer-coarse:gap-y-[10px]";
 
 /**
- * The glass capsule's and its segments' sizes while they may take more rows: the rim comes out of a
- * segment's height, and once there are more rows the corners stay those of one.
+ * A glass segment's sizes there, with the rim out of its height, and the capsule's corners once there
+ * are more rows: those of one row.
  *
  * @internal
  */
 const glassHeight = "var(--ouro-glass-h, calc(var(--spacing) * 10))";
-const glassWrapGroupStyle: CSSProperties = { height: "auto", minHeight: `max(32px, ${glassHeight})` };
-const glassRowsStyle: CSSProperties = { ...glassWrapGroupStyle, borderRadius: `calc(${glassHeight} / 2)` };
-const glassWrapSegmentStyle: CSSProperties = { minWidth: "max-content", minHeight: `calc(${glassHeight} - var(--spacing) - 2px)` };
+const glassRowsStyle: CSSProperties = { borderRadius: `calc(${glassHeight} / 2)` };
+const glassWrapSegmentStyle: CSSProperties = { ...wrapSegmentStyle, minHeight: `calc(${glassHeight} - var(--spacing) - 2px)` };

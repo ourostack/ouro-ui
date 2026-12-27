@@ -610,6 +610,9 @@ describe("Checklist with a value", () => {
       host.style.width = "215px";
       // One line a word: two lines of 48px at most.
       expect(partOf(row("crushed tomatoes"), "label").getBoundingClientRect().height).toBeLessThanOrEqual(97);
+      // The spaces beside the box and the label are those of the usual text size.
+      const hit = getComputedStyle(host.querySelector<HTMLElement>('[data-slot="checklist-hit"]')!);
+      expect([hit.columnGap, hit.paddingInlineStart, hit.paddingInlineEnd]).toEqual(["12px", "8px", "8px"]);
     } finally {
       document.documentElement.style.removeProperty("font-size");
     }
