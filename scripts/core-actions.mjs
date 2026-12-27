@@ -3,13 +3,16 @@
 // here (docs/guides/ax-standalone.md). Core pin (core-pin.yml) runs this, so web keeps up with core's releases (#7272).
 //
 //   node scripts/core-actions.mjs --write   network: when core's newest release changes the generator or its claims, takes both
-//                                           and writes every projection again with them; when it changes neither, writes nothing
+//                                           and its release note, and writes every projection
+//                                           again; when it changes neither, writes nothing
 //
 //   A generator that differs only in its version is no change, or every core release would open a pull request. Exits as
 //   scripts/core-specs.mjs does: 2 when GitHub can't be read, 1 when a copy was edited here or core dropped a file.
+import { Buffer } from "node:buffer";
 import { spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { coreNote } from "./core-note.mjs";
 import { runTaker, sha256 } from "./core-specs.mjs";
 import { REPOS, coreDistAsset } from "./current/pins.mjs";
 
@@ -27,8 +30,8 @@ export const PROJECTIONS = [
 const unstamped = (bytes) => String(bytes).replace(/(ACTIONS_VERSION = ")[\d.]+(?=")/, "$1");
 
 /** What core's release changes here: `files`, a Map of path to bytes, and `problems`, why nothing may be written. */
-export async function takeActions({ tag, read, sources }) {
-  const recorded = JSON.parse(String(read(MANIFEST))).files;
+export async function takeActions({ tag, read, sources, github }) {
+  const { coreTag: before, files: recorded } = JSON.parse(String(read(MANIFEST)));
   const asset = coreDistAsset(tag);
   const inAsset = (from) => from.replace(/^dist\//, "");
   const built = await sources.assetFiles("core", tag, asset, ["dist-manifest.json", ...Object.values(COPIES).map(inAsset)]);
@@ -51,7 +54,17 @@ export async function takeActions({ tag, read, sources }) {
     changed ||= unstamped(here) !== unstamped(bytes);
   }
   if (problems.length || !changed) return { files: new Map(), problems };
-  return { files: files.set(MANIFEST, manifest), problems };
+  files.set(MANIFEST, manifest);
+  const note = await coreNote({
+    github,
+    name: "the ouro-actions generator [apps can download](docs/guides/ax-standalone.md)",
+    path: `${HOME}/ouro-actions.mts`,
+    test: "scripts/ouro-actions.test.mjs::the vendored generator and claim set are the release's, by hash",
+    sources: ["src/actions.mts"],
+    before,
+    after: tag,
+  });
+  return { files: files.set(`changes/core-actions-${tag}.md`, Buffer.from(note)), problems };
 }
 
 /** Writes every projection with the vendored generator, which gets none of the job's tokens. Throws when it refuses one. */

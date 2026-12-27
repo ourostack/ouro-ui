@@ -70,7 +70,7 @@ jobs:
             record: scripts/ouro-actions/dist-manifest.json
             subject: Take core TAG's ouro-actions generator
             title: Take a core release's ouro-actions generator
-            body: Core pin opened this pull request to take the ouro-actions generator from core at TAG and write the projections again with it, with `node scripts/core-actions.mjs --write`.[^core]
+            body: Core pin opened this pull request to take the ouro-actions generator from core at TAG and write the projections again with it, with `node scripts/core-actions.mjs --write`.[^core] The change fragment it adds is its release note.
             red: If a check is red, push web's fix to this branch, or fix the generator in ourostack/ouro-ui-core. Leave the copies as core has them.
             current: The ouro-actions generator on main is already core's newest release's
     runs-on: ubuntu-latest

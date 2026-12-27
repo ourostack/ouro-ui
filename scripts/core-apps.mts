@@ -12,6 +12,7 @@ import { Buffer } from "node:buffer";
 import { posix } from "node:path";
 import { fileURLToPath } from "node:url";
 import { A2UI_MODULES, build, type Core, type Pin } from "./core-bundle.mts";
+import { coreNote } from "./core-note.mjs";
 import { runTaker, sha256 } from "./core-specs.mjs";
 import { REPOS, coreDistAsset } from "./current/pins.mjs";
 
@@ -28,7 +29,7 @@ const NOTES: Record<string, { name: string; test: string }> = {
   "registry/ouro/check/ouro-accessible-name.mts": { name: "Ouro check's `accessible-name` rule", test: "scripts/check/check-accessible-name.test.mts::accessible-name vendored from core > matches core.json's SHA-256 pins byte for byte and passes every core conformance case" },
 };
 
-type Commit = { sha: string; commit: { message: string } };
+type Commit = { sha: string; commit: { message: string; committer: { date: string } } };
 type From = {
   tag: string;
   read: (path: string) => Buffer | null;
@@ -38,17 +39,6 @@ type From = {
 
 const unstamped = (text: string) => text.replace(/^(\/\/ Vendored from \S+ )v[\d.]+(?=:)/m, "$1").replace(/("generator": "ouro-a2ui )[\d.]+(?=")/g, "$1");
 const isCase = (from: string) => /\/(?:cases|updates)\/[^/]+\.json$/.test(from);
-
-/** The titles of core's commits between two releases that changed any of `paths`, newest first, less those at the older one. */
-async function titles(github: From["github"], paths: string[], before: string, after: string): Promise<string[]> {
-  const at = async (path: string, tag: string) => github.get(`repos/${REPOS.core}/commits?path=${encodeURIComponent(path)}&sha=${encodeURIComponent(tag)}&per_page=100`);
-  const found = new Map<string, string>();
-  for (const path of paths) {
-    const old = new Set((await at(path, before)).map((commit) => commit.sha));
-    for (const commit of await at(path, after)) if (!old.has(commit.sha)) found.set(commit.sha, commit.commit.message.split("\n")[0]!);
-  }
-  return [...found.values()];
-}
 
 /** What core's release changes here: `files`, a Map of path to bytes, or null for a case core dropped, and `problems`, why nothing may be written. */
 export async function takeApps({ tag, read, sources, github }: From): Promise<{ files: Map<string, Buffer | null>; problems: string[] }> {
@@ -109,12 +99,10 @@ export async function takeApps({ tag, read, sources, github }: From): Promise<{ 
 
   const lines: string[] = [];
   for (const path of changed.filter((file) => NOTES[file])) {
-    const { name, test } = NOTES[path]!;
     const before = (next.get(path)!.record === A2UI ? a2ui : names).coreTag;
-    const what = (await titles(github, SOURCES[path]!, before, tag)).map((title) => title.replace(/ \(#(\d+)\)$/, ` ([core #$1](https://github.com/${REPOS.core}/pull/$1))`));
-    lines.push(`- Changed: ${name} is [core's newer version](${path} "verify:testExists(${test})")${what.length ? `. In core: ${what.join("; ")}` : ""}.`);
+    lines.push(await coreNote({ github, ...NOTES[path]!, path, sources: SOURCES[path]!, before, after: tag }));
   }
-  if (lines.length) files.set(`changes/core-apps-${tag}.md`, Buffer.from(`${lines.join("\n")}\n`));
+  if (lines.length) files.set(`changes/core-apps-${tag}.md`, Buffer.from(lines.join("")));
   return { files, problems };
 }
 

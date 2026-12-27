@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { takeApps } from "./core-apps.mts";
 import { A2UI_MODULES } from "./core-bundle.mts";
 import { sha256 } from "./core-specs.mjs";
+import { releaseNoteProblems } from "./release-note.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const A2UI = "test/fixtures/a2ui/core.json";
@@ -32,7 +33,7 @@ const messages = { new: "A confirmed press says how it arrived (#264)\n\nMore.",
 const github = {
   get: async (address) => {
     const query = new URL(address, "https://api.github.com/").searchParams;
-    return (commits[query.get("sha")][query.get("path")] ?? []).map((sha) => ({ sha, commit: { message: messages[sha] } }));
+    return (commits[query.get("sha")][query.get("path")] ?? []).map((sha) => ({ sha, commit: { message: messages[sha], committer: { date: "2026-12-27" } } }));
   },
 };
 const release = (changes) => {
@@ -63,8 +64,8 @@ test("a core release that changes the A2UI module brings it joined, names itself
   assert.equal(record.files[BUNDLE].sha256, sha256(files.get(BUNDLE)));
   assert.deepEqual(Object.keys(record.files[BUNDLE].bundled), A2UI_MODULES);
   assert.equal(
-    String(files.get("changes/core-apps-v9.0.0.md")).replace(/\(registry[^"]*"[^"]*"\)/, "(…)"),
-    "- Changed: `a2ui-core` is [core's newer version](…). In core: A confirmed press says how it arrived ([core #264](https://github.com/ourostack/ouro-ui-core/pull/264)).\n",
+    String(files.get("changes/core-apps-v9.0.0.md")).replace(/ "verify:[^"]*"/g, ""),
+    "- Changed: `a2ui-core` is [core's newer version](registry/ouro/lib/ouro/a2ui-core.ts). In core: [A confirmed press says how it arrived](https://github.com/ourostack/ouro-ui-core/pull/264).\n",
   );
 });
 
@@ -92,6 +93,9 @@ test("a conformance case core adds or drops comes and goes with the release, wit
   assert.equal(pins["test/fixtures/a2ui/cases/a-new-case.json"].from, added);
   assert.ok(!("test/fixtures/a2ui/cases/bindings.json" in pins));
   assert.ok(![...files.keys()].some((path) => path.startsWith("changes/")));
+  // The module's text is as it was but for the release it names, so the Release note check asks for no line.
+  assert.notEqual(String(files.get(BUNDLE)), String(read(BUNDLE)));
+  assert.deepEqual(releaseNoteProblems({ files: [...files].map(([path, after]) => ({ path, before: read(path) && String(read(path)), after: after && String(after) })) }), []);
 });
 
 test("a copy of core's app files edited here, or a module core dropped, stops every file and is named", async () => {
