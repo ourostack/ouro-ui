@@ -5,7 +5,6 @@ import { createContext, useContext, type CSSProperties, type JSX } from "react";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { devThrow } from "@/registry/ouro/lib/ouro/dev";
-import { withLastWordsHeld } from "@/registry/ouro/lib/ouro/hold-last-words";
 import {
   floatingAlign,
   floatingHint,
@@ -226,7 +225,7 @@ export function PopoverDescription(props: Omit<BasePopover.Description.Props, "c
   return (
     <BasePopover.Description
       data-slot="popover-description"
-      {...withLastWordsHeld(props)}
+      {...props}
       data-ouro-popover-description=""
       className="m-0 text-sm leading-5 text-pretty text-muted-foreground"
     />

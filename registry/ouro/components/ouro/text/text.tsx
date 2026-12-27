@@ -183,5 +183,5 @@ export function Text(props: TextProps): JSX.Element {
     className,
   );
   const finalStyle = lines !== undefined ? ({ ...style, "--ouro-lines": lines } as CSSProperties) : style;
-  return <Tag {...rest} ref={ref as Ref<HTMLParagraphElement>} data-ouro="text" className={classes} style={finalStyle}>{Tag === "span" || truncate ? children : holdLastWords(children)}</Tag>;
+  return <Tag {...rest} ref={ref as Ref<HTMLParagraphElement>} data-ouro="text" className={classes} style={finalStyle}>{Tag === "span" ? children : holdLastWords(children)}</Tag>;
 }

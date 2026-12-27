@@ -3,6 +3,7 @@
 import { useRef, useState, type JSX, type ReactElement, type ReactNode, type RefObject } from "react";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
+import { holdLastWords } from "@/registry/ouro/lib/ouro/hold-last-words";
 import { devThrow } from "@/registry/ouro/lib/ouro/dev";
 import { floatingAlign, floatingHint, floatingPlacementWarnings, floatingSide, type FloatingAlign, type FloatingSide } from "@/registry/ouro/lib/ouro/floating";
 import { lastInput } from "@/registry/ouro/lib/ouro/last-input";
@@ -361,7 +362,7 @@ export function Popover(props: PopoverProps): JSX.Element {
                 )}
                 {description !== undefined && (
                   <div data-slot="popover-description-wrap" className={cn("min-w-0 wrap-anywhere", hasDescriptionRow ? "col-span-full row-start-2" : "col-start-1 row-start-1 self-center")}>
-                    <PopoverDescription>{description}</PopoverDescription>
+                    <PopoverDescription>{holdLastWords(description)}</PopoverDescription>
                   </div>
                 )}
               </div>

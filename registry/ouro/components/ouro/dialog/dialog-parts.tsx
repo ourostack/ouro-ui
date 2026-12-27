@@ -11,7 +11,6 @@ import { useBackdropAnchor } from "@/registry/ouro/lib/ouro/use-backdrop-anchor"
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import { useKeyboardScrollable } from "@/registry/ouro/lib/ouro/use-keyboard-scrollable";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
-import { withLastWordsHeld } from "@/registry/ouro/lib/ouro/hold-last-words";
 import { holdPageAtPress } from "@/registry/ouro/lib/ouro/page-scroll-hold";
 import { PortalScope } from "@/registry/ouro/lib/ouro/portal-container";
 import { footerClass, iosBackdrop, sheetHint } from "@/registry/ouro/components/ouro/sheet/sheet-styles";
@@ -396,7 +395,7 @@ export function DialogDescription(props: Omit<BaseDialog.Description.Props, "cla
   return (
     <BaseDialog.Description
       data-slot="dialog-description"
-      {...withLastWordsHeld(props)}
+      {...props}
       data-ouro-dialog-description=""
       className="m-0 text-sm leading-5 text-pretty text-muted-foreground"
     />

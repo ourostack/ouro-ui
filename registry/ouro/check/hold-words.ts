@@ -5,13 +5,11 @@ export { holdLastWords };
 // a phone is most long words. It is what Ouro HX's own text does, for a page written or built as HTML. Only that space
 // changes, never a tag, and a second run changes nothing.
 //
-// Left alone: a block of a few words, a short last word, a pair that might be wider than a narrow box, words in code, a break the writer put before the last word, a block that holds other blocks (they are read themselves), and
+// Left alone: a short block, a short last word, a pair that might be wider than a narrow box, words in code, a break the writer put before the last word, a block that holds other blocks (they are read themselves), and
 // what no person reads as text or a script owns (scripts, styles, comments, templates, <pre>, a hydrated island).
 
-const LONGEST = 24;
-const FEWEST = 5;
-// `text-wrap: pretty` brings a shorter last word company by itself at a phone's widths.
-const SHORTEST = 7;
+/** A long last word after one that fits beside it in a narrow box, in a text long enough to wrap on a phone: Ouro HX's own rule (hold-last-words.ts). */
+const HELD = /.{14}\s\S{1,12} \S{7,14}$/;
 
 /** The blocks of text it holds. */
 const TEXT = new Set(["p", "li", "dd", "dt", "figcaption", "blockquote"]);
@@ -25,7 +23,7 @@ const CODE = new Set(["code", "kbd", "samp"]);
 const NAME = /<(\/?)([a-z][^\s/>]*)/iy;
 const SPACE = /[ \t\r\n]/;
 
-/** Where the tag at `from` ends, or a negative number. A > in a quoted attribute, such as class="[&>svg]:size-4", doesn't end it. */
+/** Where the tag at `from` ends, or a negative number. A > in a quoted attribute, such as a Tailwind class for a child, doesn't end it. */
 function tagEnd(html: string, from: number): number {
   for (let i = from; i < html.length; i++) {
     const c = html[i]!;
@@ -59,10 +57,9 @@ function lastSpace({ text, at, broken, code }: Block): [from: number, to: number
   const space = back(last, (c) => SPACE.test(c));
   const before = back(space, (c) => /\S/.test(c));
   if (space === last || before === space || broken > space || code > space) return null;
-  if (/&(?:nbsp|#160|#xa0);/i.test(text.slice(last, end)) || text.trim().split(/\s+/).length < FEWEST) return null;
-  // An entity is one character.
-  const [length, lastLength] = [text.slice(before, end), text.slice(last, end)].map((words) => words.replace(/&#?\w+;/g, "x").replace(/\s+/g, " ").length) as [number, number];
-  if (length > LONGEST || lastLength < SHORTEST) return null;
+  if (/&(?:nbsp|#160|#xa0);/i.test(text.slice(last, end))) return null;
+  // As it is drawn: an entity is one character, and a run of spaces one space.
+  if (!HELD.test(text.slice(0, end).slice(-400).replace(/&#?\w+;/g, "x").replace(/\s+/g, " "))) return null;
   // One run of spaces, with no tag in it.
   const [from, to] = [at[space]!, at[last - 1]! + 1];
   return to - from === last - space ? [from, to] : null;

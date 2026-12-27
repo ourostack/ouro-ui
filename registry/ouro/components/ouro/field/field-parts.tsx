@@ -9,7 +9,6 @@ import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { centerInput } from "@/registry/ouro/lib/ouro/input-center";
 import { useMergedRef } from "@/registry/ouro/lib/ouro/refs";
 import { devThrow } from "@/registry/ouro/lib/ouro/dev";
-import { withLastWordsHeld } from "@/registry/ouro/lib/ouro/hold-last-words";
 import { FieldContext, useField, useFieldOwner, type FieldContextValue } from "@/registry/ouro/lib/ouro/use-field";
 import {
   controlClass,
@@ -130,7 +129,7 @@ export type FieldDescriptionProps = Omit<BaseField.Description.Props, "className
 export function FieldDescription({ className, ...props }: FieldDescriptionProps): JSX.Element {
   useFieldPart("FieldDescription");
   useLayoutClassName("FieldDescription", className);
-  return <BaseField.Description data-slot="field-description" {...withLastWordsHeld(props)} className={cn(descriptionClass, className)} />;
+  return <BaseField.Description data-slot="field-description" {...props} className={cn(descriptionClass, className)} />;
 }
 
 /** Props for {@link FieldError}. `className` is for layout only. */
