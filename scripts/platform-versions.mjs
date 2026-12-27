@@ -222,7 +222,7 @@ function secondRoute(url) {
 
 /**
  * One address's body, retried `attempts` times after a network failure, a server error or a rate limit. When the raw host
- * has answered two tries with a server error, the next asks GitHub's API for the same file (#7230), as the parity checks do.
+ * has answered two tries with a server error, the next asks GitHub's API for the same file (#7230), as scripts/parity-matrix.mjs does.
  */
 async function get(first, { fetch, token, attempts, delayMs }) {
   const second = secondRoute(first);
@@ -232,6 +232,7 @@ async function get(first, { fetch, token, attempts, delayMs }) {
   let last = "";
   for (let attempt = 1; attempt <= attempts; attempt += 1) {
     if (attempt > 1) await delay(delayMs * 2 ** (attempt - 2));
+    if (second && serverErrors === 2) url = second;
     let response;
     try {
       response = await fetch(url, { headers: url === second ? { ...headers, accept: "application/vnd.github.raw+json" } : headers });
@@ -243,7 +244,6 @@ async function get(first, { fetch, token, attempts, delayMs }) {
     last = `${response.status} ${await response.text()}`;
     if (!(response.status >= 500 || response.status === 429 || response.status === 403)) break;
     if (response.status >= 500) serverErrors += 1;
-    if (second && serverErrors === 2) url = second;
   }
   throw new VersionsUnreadable(`${url} could not be read: ${last}`);
 }

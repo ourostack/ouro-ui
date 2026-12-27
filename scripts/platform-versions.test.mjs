@@ -138,6 +138,20 @@ test("core's newest release is read from GitHub with the copies at it: the claim
   assert.equal(JSON.parse(copies["parity.json"].toString("utf8")).webTag, "v1.3.24");
 });
 
+test("with the raw host down, core's parity.json is read from GitHub's API at the same commit (#7230)", async () => {
+  const commit = "c".repeat(40);
+  const answers = fakeGitHub({
+    "https://api.github.com/repos/ourostack/ouro-ui-core/releases/latest": { tag_name: "v0.10.0" },
+    "https://api.github.com/repos/ourostack/ouro-ui-core/commits/v0.10.0": { sha: commit },
+    "https://github.com/ourostack/ouro-ui-core/releases/download/v0.10.0/components.claims.json": '{"claims":[]}',
+    "https://github.com/ourostack/ouro-ui-core/releases/download/v0.10.0/actions.claims.json": '{"claims":[]}',
+    [`https://api.github.com/repos/ourostack/ouro-ui-core/contents/parity.json?ref=${commit}`]: { webTag: "v1.3.24" },
+  });
+  const fetch = async (url, init) => (url.startsWith("https://raw.githubusercontent.com/") ? new globalThis.Response("down", { status: 503 }) : answers(url, init));
+  const { copies } = await gatherCore({ fetch, delayMs: 0 });
+  assert.equal(JSON.parse(copies["parity.json"].toString("utf8")).webTag, "v1.3.24");
+});
+
 test("the pinned Apple release is read from GitHub: its tag's commit and the cores its provenance names", async () => {
   const fetch = fakeGitHub({
     "https://api.github.com/repos/ourostack/ouro-ui-apple/commits/v0.5.1": { sha: "a".repeat(40) },
@@ -210,7 +224,9 @@ test("after two server errors from the raw host, a kit's provenance is read from
 
 test("a missing file, a rate limit or a dropped connection keeps a kit's provenance on the raw host", async () => {
   for (const answers of [[404], [503, 404], [429, 429, 429], [403, 503, 200], [503, 429, 503], [503, 200], ["offline", 503, 200], ["offline", "offline", "offline"]]) {
-    assert.deepEqual((await readProvenance(answers)).urls, answers.map(() => RAW_PROVENANCE), answers.join(", "));
+    const { outcome, urls } = await readProvenance(answers);
+    assert.deepEqual(urls, answers.map(() => RAW_PROVENANCE), answers.join(", "));
+    if (answers.at(-1) !== 200) assert.ok(outcome.message.startsWith(`${RAW_PROVENANCE} could not be read: `), outcome.message);
   }
 });
 
