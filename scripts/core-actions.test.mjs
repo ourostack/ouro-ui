@@ -19,13 +19,15 @@ const release = (generator, claims = committed(`${HOME}/actions.claims.json`)) =
   asset.set("dist-manifest.json", Buffer.from(JSON.stringify({ coreTag: "v9.0.0", files: Object.fromEntries([...asset].map(([path, bytes]) => [`dist/${path}`, sha256(bytes)])) })));
   return { assetFiles: async (follows, tag, name, paths) => new Map(paths.filter((path) => asset.has(path)).map((path) => [path, asset.get(path)])) };
 };
-const take = (sources, read = committed) => takeActions({ tag: "v9.0.0", read, sources });
+const take = (sources, read = committed) => takeActions({ tag: "v9.0.0", read, sources, github });
+const github = { get: async (address) => (address.includes("sha=v9.0.0") ? [{ sha: "abc", commit: { message: "Actions may say when to use them (#9)", committer: { date: "2026-12-27" } } }] : []) };
 const stamped = String(committed(GENERATOR)).replace(/(ACTIONS_VERSION = ")[\d.]+/, (_, start) => `${start}9.0.0`);
 
-test("a core release that changes the ouro-actions generator brings it with its claims and manifest", async () => {
+test("a core release that changes the ouro-actions generator brings it with its claims, manifest and release note", async () => {
   const { files, problems } = await take(release(`${stamped}// new\n`));
   assert.deepEqual(problems, []);
-  assert.deepEqual([...files.keys()].sort(), [`${HOME}/actions.claims.json`, `${HOME}/dist-manifest.json`, GENERATOR]);
+  assert.deepEqual([...files.keys()].sort(), ["changes/core-actions-v9.0.0.md", `${HOME}/actions.claims.json`, `${HOME}/dist-manifest.json`, GENERATOR]);
+  assert.match(String(files.get("changes/core-actions-v9.0.0.md")), /^- Changed: the ouro-actions generator .* In core: \[Actions may say when to use them\]/);
   assert.equal(JSON.parse(files.get(`${HOME}/dist-manifest.json`)).files["dist/actions/ouro-actions.mts"], sha256(files.get(GENERATOR)));
 });
 

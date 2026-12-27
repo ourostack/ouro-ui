@@ -2,6 +2,7 @@
 // lib, a theme stylesheet) must give Release a reason to ship it: a changes/ line, or a
 // `no-release: <reason>` line in the description for a real exception. Release auto releases only
 // when changes/ lists a change the newest release lacks, so a fix without a line never ships.
+// Core's release named in a file vendored from core (scripts/core-bundle.mts) is no change by itself either.
 // A docs pin changes only version literals in those files and ships nothing, so it passes.
 // CI's Release note workflow runs it on each pull request, and again when the description is
 // edited: `BASE_REF=origin/main PR_BODY="…" node scripts/release-note.mjs` (head is HEAD; the base
@@ -37,9 +38,12 @@ function gainsChangeLine({ path, before, after }) {
   return changeLines(after).some((line) => !known.has(line));
 }
 
+/** A file's text without the core release its "Vendored from" line names, which moves with every release Core pin takes. */
+const unstamped = (text) => text?.replace(/^(\/\/ Vendored from ourostack\/ouro-ui-core )v\d+\.\d+\.\d+(?=:)/m, "$1") ?? null;
+
 /** The files apps install whose change is more than version literals. */
 export function shippedChanges(files) {
-  return files.filter(({ path, before, after }) => shippedFile(path) && !onlyVersionLiterals(before, after));
+  return files.filter(({ path, before, after }) => shippedFile(path) && !onlyVersionLiterals(unstamped(before), unstamped(after)));
 }
 
 /** Whether a changes/ file in `files` gains a "- " line, so Release has a change to list. */
