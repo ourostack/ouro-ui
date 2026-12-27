@@ -677,11 +677,18 @@ export async function measure(
 
 /** Holds a control's samples to the budget and its baseline's median ceiling, each times the runner's factor, reporting every sample, pass or fail. */
 export function expectWithinBudget(label: string, samples: readonly number[], baseline: number, factor = 1): void {
+  reported(label, samples, baseline, factor)();
+}
+
+/** Logs a control's figures against its bounds, and returns the check that they are within them. */
+function reported(label: string, samples: readonly number[], baseline: number, factor: number): () => void {
   const { p95, median, report } = summarise(samples, baseline, factor);
   test.info().annotations.push({ type: "latency", description: `${label}: ${report}` });
   console.log(`latency ${label}: ${report}`);
-  expect(p95, `${label} ${report}`).toBeLessThanOrEqual(p95Bound(factor));
-  expect(median, `${label} ${report}`).toBeLessThanOrEqual(medianCeiling(baseline) * factor);
+  return () => {
+    expect(p95, `${label} ${report}`).toBeLessThanOrEqual(p95Bound(factor));
+    expect(median, `${label} ${report}`).toBeLessThanOrEqual(medianCeiling(baseline) * factor);
+  };
 }
 
 /**
@@ -872,6 +879,8 @@ export async function expectPressesWithinBudget(page: Page, label: string, press
     console.log(`latency-thin ${line}`);
     thinMargins.push(`${label} ${p95}/${p95Bound(1)}`);
   }
-  expectWithinBudget(label, result.samples, baseline, result.factor);
-  if (presses.shows) expectWithinBudget(`${label}, until ${presses.shows.selector} shows`, result.shown, presses.shows.baseline, result.factor);
+  // Both are logged before either is judged, so a press over its budget doesn't hide how long the list took.
+  const judges = [reported(label, result.samples, baseline, result.factor)];
+  if (presses.shows) judges.push(reported(`${label}, until ${presses.shows.selector} shows`, result.shown, presses.shows.baseline, result.factor));
+  for (const judge of judges) judge();
 }
