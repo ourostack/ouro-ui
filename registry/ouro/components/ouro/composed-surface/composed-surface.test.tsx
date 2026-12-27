@@ -172,7 +172,7 @@ describe("ComposedSurface", () => {
     // A screen reader's activate: a click with no position and no key.
     await userEvent.click(share);
     await expect.element(confirm).toBeVisible();
-    confirm.element().click();
+    await act(async () => (confirm.element() as HTMLButtonElement).click());
     await expect.poll(() => onPress.mock.calls.map(([press]) => press.origin)).toEqual(["pointer", "keyboard", "assistive-technology"]);
   });
 
