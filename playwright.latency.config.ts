@@ -1,4 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
+import { offlineProxy } from "./scripts/offline-browser.mjs";
 import { latencyServersNeeded } from "./scripts/playwright-servers.mjs";
 
 const servers = latencyServersNeeded();
@@ -52,6 +53,7 @@ export default defineConfig({
   retries: 0,
   forbidOnly: !!process.env["CI"],
   reporter: process.env["CI"] ? [["list"], ["html", { open: "never", outputFolder: "playwright-report/latency" }]] : "list",
+  use: { proxy: offlineProxy },
   projects: [
     { name: "site-latency", testIgnore: /patterns\.latency\.spec\.ts$/, use: { ...devices["Desktop Chrome"], launchOptions: { args: ["--use-mock-keychain", "--password-store=basic"] }, baseURL: "http://127.0.0.1:4179/" } },
     // The page patterns' first paint (site/e2e/patterns.latency.spec.ts), each a production app of its own.

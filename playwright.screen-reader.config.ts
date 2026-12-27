@@ -1,4 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
+import { offlineProxy } from "./scripts/offline-browser.mjs";
 
 // The screen-reader lane (`pnpm test:sr --project <voiceover|nvda>`, .github/workflows/screen-reader-lane.yml,
 // docs/guides/screen-reader-lane.md): registry/ouro/e2e/screen-reader/*.sr.spec.ts with real
@@ -18,7 +19,7 @@ export default defineConfig({
   timeout: 3 * 60_000,
   reportSlowTests: null,
   reporter: process.env["CI"] ? [["list"], ["html", { open: "never", outputFolder: "playwright-report/screen-reader" }]] : "list",
-  use: { baseURL: "http://localhost:6006/", headless: false, trace: "retain-on-failure", screenshot: "only-on-failure" },
+  use: { baseURL: "http://localhost:6006/", headless: false, trace: "retain-on-failure", screenshot: "only-on-failure", proxy: offlineProxy },
   projects: [
     { name: "stories", testMatch: /stories\.sr\.setup\.ts$/ },
     { name: "voiceover", dependencies: ["stories"], use: { ...devices["Desktop Safari"], headless: false } },
