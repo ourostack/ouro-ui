@@ -2618,6 +2618,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
     const turning = () => wheelScrolling || performance.now() - wheelAt < Math.max(WHEEL_REST, 2 * wheelGap) || document.timeline.currentTime === wheelFrame;
     let resting: ReturnType<typeof setTimeout> | undefined;
     let restFrame = 0;
+    const dbg = (what: string) => void ((globalThis as any).__dbg ??= []).push(`${what} real=${Math.round(Date.now() % 1e6)} now=${performance.now()} turning=${turning()} ws=${wheelScrolling} at=${wheelAt} gap=${wheelGap} slack=${slack} top=${scroller.scrollTop} carried=${carriedRef.current} resting=${resting !== undefined} due=${typeof restDue === 'undefined' ? '-' : restDue} ext=${restExtended} tl=${document.timeline.currentTime} wf=${wheelFrame}`);
     // How close to an end, in px, the reader comes before the scroll position takes what is carried: a few frames of a fast wheel.
     const edge = () => scroller.clientHeight / 4;
     // The end the wheel last turned toward: -1 the top, 1 the bottom, 0 either, before it turns.
@@ -2700,6 +2701,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
     // on screen moves. Short of it (the reader scrolled back up, into the space, but not to its very top) the space stays,
     // since letting it go there would move a message they can see.
     const release = () => {
+      dbg('release');
       const top = readTop(scroller) === 0;
       // Stryker disable next-line EqualityOperator: a reader exactly the space's height down lets it go now or at their next scroll, and nothing on screen moves either way.
       if (slack === 0 || turning() || (!top && readTop(scroller) < slack)) return;
@@ -2719,6 +2721,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       if (top) keepAnchor();
     };
     const pay = () => {
+      dbg('pay');
       // Stryker disable next-line CallExpression: a rest left waiting pays nothing once this has paid, and a carry since starts it again.
       clearTimeout(resting);
       resting = undefined;
@@ -2790,6 +2793,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
     // Stryker disable next-line BooleanLiteral: rest() always resets restExtended to false when arming the initial timer before onRestTimer can run.
     let restExtended = false;
     const onRestTimer = () => {
+      dbg('timer');
       resting = undefined;
       const left = restDue - performance.now();
       // Stryker disable next-line EqualityOperator: a timer landing within 1 ms of restDue pays on the next frame either way.
@@ -2800,12 +2804,14 @@ export function MessageList(props: MessageListProps): JSX.Element {
         return;
       }
       restFrame = requestAnimationFrame(() => {
+        dbg('frame');
         // Stryker disable next-line EqualityOperator: a clock reading exactly WHEEL_GAP past the last scroll is the one case the two differ in, and no frame lands on it.
         if (wheelScrolling && performance.now() - scrollAt > WHEEL_GAP) wheelScrolling = false;
         return turning() ? rest() : pay();
       });
     };
     const rest = () => {
+      dbg('rest');
       // Stryker disable next-line CallExpression: a stale restFrame left running still checks turning() and re-arms rest() without paying.
       cancelAnimationFrame(restFrame);
       restDue = performance.now() + WHEEL_REST;
@@ -2823,6 +2829,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       else rest();
     };
     const onWheel = (event: WheelEvent) => {
+      dbg('wheel');
       holdPlace.current!();
       // A new wheel turn supersedes any prior scroll's pending scrollend grace timer and scroll state; a scroll that follows sets wheelScrolling again via wheelStarts, while a wheel turn at an edge with no scroll never leaves wheelScrolling stuck true.
       clearTimeout(ended);
@@ -3094,6 +3101,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // Captured, like the window's listener below, so a nested scroller's scroll reaches it too, and it is none of the list's.
       // Stryker disable next-line ConditionalExpression: not equivalent in intent, but unobservable here; a nested scroll leaves this scroller where its last scroll left it, so every read below (the held place, the end, the bottom, the space, the jump) finds what that scroll already settled, and only the wheel's own marks (when the last scroll came, whether a turn has begun) would differ, until the list's next scroll sets them again.
       if (event.target !== scroller) return;
+      dbg('scroll trusted=' + event.isTrusted);
       scrollAt = performance.now();
       // WebKit can scroll from the position before the write. Put back only the write, not
       // the wheel travel. Process the corrected position as our own scroll in this frame.
@@ -3184,13 +3192,14 @@ export function MessageList(props: MessageListProps): JSX.Element {
     // A loaded machine sends `scrollend` between the parts of one long wheel scroll: the wheel stops counting as turning only
     // once no scroll has followed for the rest, so the carry is not paid into a scroll that goes on.
     const endSoon = () => {
+      dbg('endSoon');
       clearTimeout(ended);
       ended = window.setTimeout(() => ((ended = 0), (wheelScrolling = false), clearJump(), turning() ? rest() : pay()), WHEEL_REST);
     };
     const onScrollEnd = endSoon;
     scroller.addEventListener("scrollend", onScrollEnd);
     // Stryker disable next-line all: toBottom, setShowJump and setJumpRoom never change, so outside a StrictMode remount this runs only when the list unmounts, its scroller and content with it, and nothing reads what it undoes; as with the window's cleanup below, it frees memory only.
-    return () => ((scrollSnapRef.current = null), ["pointerdown", "keydown", "touchstart"].forEach((type) => scroller.removeEventListener(type, onInput, { capture: true })), Reflect.deleteProperty(scroller, "scrollTo"), Reflect.deleteProperty(scroller, "scrollBy"), cancelAnimationFrame(disarm), (held.current = false), scroller.removeEventListener("scrollend", onScrollEnd), clearTimeout(ended), clearTimeout(resting), (resting = undefined), (restDue = 0), cancelAnimationFrame(restFrame), (carriedRef.current = 0), content.style.removeProperty("translate"), content.style.removeProperty("margin-block-start"), follow.disconnect(), moves.disconnect(), scroller.removeEventListener("scroll", onScroll, true), scroller.removeEventListener("wheel", onWheel));
+    return () => (dbg('CLEANUP'), (scrollSnapRef.current = null), ["pointerdown", "keydown", "touchstart"].forEach((type) => scroller.removeEventListener(type, onInput, { capture: true })), Reflect.deleteProperty(scroller, "scrollTo"), Reflect.deleteProperty(scroller, "scrollBy"), cancelAnimationFrame(disarm), (held.current = false), scroller.removeEventListener("scrollend", onScrollEnd), clearTimeout(ended), clearTimeout(resting), (resting = undefined), (restDue = 0), cancelAnimationFrame(restFrame), (carriedRef.current = 0), content.style.removeProperty("translate"), content.style.removeProperty("margin-block-start"), follow.disconnect(), moves.disconnect(), scroller.removeEventListener("scroll", onScroll, true), scroller.removeEventListener("wheel", onWheel));
   },
   // Stryker disable next-line ArrayDeclaration: all three callbacks are stable, so any constant list runs this effect once, as this one does.
   [toBottom, setShowJump, setJumpRoom]);

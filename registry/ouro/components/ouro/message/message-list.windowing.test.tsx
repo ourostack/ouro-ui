@@ -1404,8 +1404,10 @@ describe("MessageList windowing", () => {
       flushSync(() => root.render(<Chat items={items.filter((item) => item.id !== gone)} springy={false} style={style} />));
     });
     deleted.observe(content, { attributes: true, attributeFilter: ["style"] });
+    (globalThis as any).__dbg?.push(`TEST advances space=${content.offsetTop} was=${space} style=${content.getAttribute("style")}`);
     clock.now += 10_000;
-    await expect.poll(() => went).toBe(true);
+    for (let i = 0; i < 60 && !went; i++) await new Promise((resolve) => setTimeout(resolve, 50));
+    if (!went) throw new Error(`STUCK space=${content.offsetTop} style=${content.getAttribute("style")} connected=${content.isConnected} dbg:\n${((globalThis as any).__dbg ?? []).slice(-45).join("\n")}\nEND`);
     await settle(scroller);
     expect(document.getElementById(`m${gone}`)).toBeNull();
     tracing = false;
