@@ -41,7 +41,7 @@ jobs:
       - uses: ./.github/actions/playwright-browsers
         with:
           browsers: chromium webkit
-      - run: npm i -g --no-audit --no-fund @github/copilot@1.0.130
+      - run: npm i -g --no-audit --no-fund @github/copilot@1.0.129
       - name: Review
         continue-on-error: true
         env:
