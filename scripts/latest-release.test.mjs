@@ -116,13 +116,14 @@ test("the release commit names only its own tag: release.yml's release-branch co
   // The generated files main does not commit are staged for the tag, written for this release.
   // (The generators also ask git which of them it tracks: the stand-in answers none, as main does.)
   const adds = readFileSync(join(bin, "calls.log"), "utf8").split("\n").filter((call) => call.startsWith("add "));
-  assert.deepEqual(adds, [`add --force -- ${uncommitted.join(" ")}`, "add --force -- docs/*.md", "add CHANGES.md"]);
+  assert.deepEqual(adds, [`add --force -- ${uncommitted.join(" ")}`, "add --force -- docs/*.md", "add --force -- registry/ouro/*.usage.md registry/ouro/components/ouro/README.md", "add CHANGES.md"]);
   for (const path of uncommitted) assert.ok(existsSync(join(copy, path)), `the release commit has no ${path}`);
   assert.equal(latestRelease(copy), "v9.9.9");
   const docs = ["README.md", "site/public/llms.txt", "package.json", "UPGRADING.md", "registry/ouro/lib/ouro/dev.ts", "registry/ouro/lib/ouro/dev.test.ts", ...tracked("docs/*.md", "site/src/*.ts", "site/src/*.tsx")];
   const stale = docs.flatMap((path) => releaseMismatches(readFileSync(join(copy, path), "utf8"), "v9.9.9").map((problem) => `${path}:${problem}`));
   assert.deepEqual(stale, [], `the release commit still names ${previous}`);
   assert.ok(readFileSync(join(copy, "README.md"), "utf8").includes("ourostack/ouro-ui/dialog#v9.9.9"));
+  assert.ok(readFileSync(join(copy, "registry/ouro/components/ouro/README.md"), "utf8").includes("ourostack/ouro-ui/confirm-dialog#v9.9.9"));
   assert.ok(readFileSync(join(copy, "site/public/llms.txt"), "utf8").includes("ourostack/ouro-ui/dialog#v9.9.9"));
   assert.match(readFileSync(join(copy, "registry.json"), "utf8"), /"ourostack\/ouro-ui\/sheet#v9\.9\.9"/);
   const env = { ...process.env };

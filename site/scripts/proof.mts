@@ -79,7 +79,7 @@ const inWords = (n: number) => WORDS[n] ?? String(n);
 export function deriveProof(files: { registry: string; testProjects: string; vitestConfig: string; themes: string; voyageSpec: string; stage: string }): Proof {
   const ui = (JSON.parse(files.registry) as { items: Array<{ name?: string; type: string; files?: Array<{ path: string }> }> }).items.filter((item) => item.type === "registry:ui");
   const components = ui.length;
-  const typescript = ui.every((item) => (item.files ?? []).length > 0 && item.files!.every((file) => /\.tsx?$/.test(file.path)));
+  const typescript = ui.every((item) => (item.files ?? []).length > 0 && item.files!.every((file) => /\.tsx?$|\.usage\.md$/.test(file.path)));
   const browsers = /browsers = (\[[^\]]*\])/.exec(files.testProjects)?.[1];
   if (!browsers) throw new Error("vitest.ts no longer names its default browsers");
   const engines = [...new Set(JSON.parse(browsers) as string[])];

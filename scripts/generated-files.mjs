@@ -25,11 +25,19 @@ export const uncommitted = [
 ];
 
 /**
- * The generated pages at the top of docs/ (one per export, and parts.md), which main does not commit either: a change to
- * one component's JSDoc edits its page, and two queued pull requests that touch the same one conflict. A git pathspec,
+ * The generated pages at the top of docs/ (one per export, and parts.md) and the usage pages in registry/, which main does not commit either: a change to
+ * one component's JSDoc edits its page, and two queued pull requests that touch the same one conflict. Git pathspecs,
  * because the names come from the components' exports.
  */
-export const uncommittedGlobs = [":(glob)docs/*.md"];
+export const uncommittedGlobs = [
+  ":(glob)docs/*.md",
+  // The usage pages an install brings (scripts/kit-pages.mts), made from the same JSDoc, and their index.
+  ":(glob)registry/ouro/**/*.usage.md",
+  ":(glob)registry/ouro/components/ouro/README.md",
+];
+
+/** Whether main leaves `path`, a registry file, to the release commit to add. */
+export const isUncommitted = (path) => uncommitted.includes(path) || /^registry\/ouro\/(.+\.usage\.md|components\/ouro\/README\.md)$/.test(path);
 
 /** The hand-written llms.txt, whose `## Items` list `pnpm registry` fills in to make site/public/llms.txt. */
 export const llmsSource = "site/llms.txt";

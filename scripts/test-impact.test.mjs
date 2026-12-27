@@ -434,7 +434,7 @@ test("installShards plans one shard for no components and never more than ten", 
   const button = installShards(["button"]);
   assert.ok(button.count >= 1 && button.count <= 10);
   assert.equal(button.list, JSON.stringify(Array.from({ length: button.count }, (_, index) => index + 1)));
-  const all = installShards(readdirSync(join(root, components)));
+  const all = installShards(readdirSync(join(root, components), { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name));
   assert.equal(all.count, 10);
 });
 
