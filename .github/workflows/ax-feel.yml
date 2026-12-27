@@ -1,0 +1,119 @@
+name: AX Feel
+# Every day, fresh agents do real jobs with our agent tools on made-up data, and what got done and where they tripped is
+# scored without a model (scripts/ax-feel/, ourostack/ouro-ui#7309). Models run through GitHub Copilot with the
+# COPILOT_GITHUB_TOKEN repository secret, as agent-benchmark.yml's do.
+# It shows and never blocks: it is no required check, and nothing it finds or fails at turns a run red. Each result goes
+# on the `ax-feel-data` branch as <tool>.json, where the tool's own repository reads it. A result says `blind` when the
+# copy of the tool broken on purpose wasn't caught, and `incomplete` when too many trials never ran.
+on:
+  schedule:
+    - cron: "37 10 * * *"
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "The tool's branch or commit to try. Only main's result is published."
+        default: "main"
+      trials:
+        description: "Trials of each job for each model"
+        default: "3"
+permissions:
+  contents: read
+concurrency:
+  group: ax-feel-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  trial:
+    continue-on-error: true
+    name: ${{ matrix.tool }}
+    runs-on: ubuntu-latest
+    # Up to 70 minutes of this is waiting for GitHub's hourly allowance (signIn in run.mjs).
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { tool: desk, repo: ourostack/desk }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          repository: ${{ matrix.repo }}
+          ref: ${{ inputs.ref || 'main' }}
+          path: tool-under-trial
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: ""
+      - name: Agents do the jobs
+        continue-on-error: true
+        env:
+          COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}
+          TOOL: ${{ matrix.tool }}
+          TRIALS: ${{ inputs.trials || '3' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # In a subshell, so the cutoff is for our own install and not the tool's.
+          (
+            export npm_config_fetch_retries=5 npm_config_before="$(date -u -d '1 day ago' +%Y-%m-%dT%H:%M:%SZ)"
+            export PATH="$GITHUB_WORKSPACE/scripts/npm-cutoff:$PATH" OURO_NPM_BEFORE_FILE="$RUNNER_TEMP/npm-before"
+            npm i --prefix "$RUNNER_TEMP/copilot-sdk" --no-save --no-audit --no-fund @microsoft/copilot-sdk@2.0.16
+          )
+          export OURO_MODEL_REVIEWS_SDK="$RUNNER_TEMP/copilot-sdk"
+          # The tool's code gets a copy without .git: what it wrote to git's config would run here, outside its container.
+          cp -R tool-under-trial "$RUNNER_TEMP/tool-source" && rm -rf "$RUNNER_TEMP/tool-source/.git"
+          node scripts/ax-feel/run.mjs --tool "$TOOL" --source "$RUNNER_TEMP/tool-source" --trials "$TRIALS" \
+            --commit "$(git -C tool-under-trial rev-parse HEAD)" --committed-at "$(git -C tool-under-trial log -1 --format=%cI)" --out "$RUNNER_TEMP/ax-feel"
+          cat "$RUNNER_TEMP/ax-feel/summary.md" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ax-feel-${{ matrix.tool }}
+          path: ${{ runner.temp }}/ax-feel/
+          if-no-files-found: warn
+  # Only this job can write, and it runs none of the tool's code.
+  publish:
+    continue-on-error: true
+    needs: trial
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (inputs.ref || 'main') == 'main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: ax-feel-*
+          path: results
+      - name: Publish each tool's result to the ax-feel-data branch
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! gh api "repos/$REPO/branches/ax-feel-data" >/dev/null 2>&1; then
+            sha=$(gh api "repos/$REPO/git/ref/heads/main" --jq .object.sha)
+            gh api "repos/$REPO/git/refs" -f ref=refs/heads/ax-feel-data -f sha="$sha" >/dev/null
+          fi
+          # A lone artifact is unpacked into results/ itself, and several into a folder each, so look for the files.
+          published=0
+          for file in $(find results -name '*.json' ! -name trials.json); do
+            tool=$(basename "$file" .json)
+            jq --arg run "$RUN_URL" '. + {run: $run}' "$file" | base64 -w0 > content.b64
+            # Only a 404 means the file is new: gh prints a failed lookup's body, which is no sha.
+            if ! current=$(gh api "repos/$REPO/contents/ax-feel/$tool.json?ref=ax-feel-data" --jq .sha 2> sha.err); then
+              grep -q "HTTP 404" sha.err || { cat sha.err >&2; exit 1; }
+              current=""
+            fi
+            jq -n --rawfile content content.b64 --arg message "AX Feel: $tool" --arg sha "$current" \
+              '{message: $message, branch: "ax-feel-data", content: $content} + (if $sha == "" then {} else {sha: $sha} end)' > publish.json
+            gh api -X PUT "repos/$REPO/contents/ax-feel/$tool.json" --input publish.json >/dev/null
+            echo "Published $tool." | tee -a "$GITHUB_STEP_SUMMARY"
+            published=$((published + 1))
+          done
+          [ "$published" -gt 0 ] || { echo "::error::There was no result to publish."; exit 1; }

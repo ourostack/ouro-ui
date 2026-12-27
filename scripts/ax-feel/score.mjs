@@ -1,0 +1,129 @@
+// AX Feel's scorer: what an agent's calls say about the tool it used. It calls no model and keeps no opinion of its own.
+// Trials run on made-up data, so calls and replies are kept word for word.
+import crypto from "node:crypto";
+
+/** The same trip in this many trials of one run is a finding; one alone can be a model's slip (issue #7309, 27 December 2026). */
+export const TRIALS_FOR_A_FINDING = 2;
+
+/** Above this share of trials that never really ran, a run says nothing about its tools (issue #7309, 27 December 2026). */
+export const MAX_NOT_RUN = 0.2;
+
+const parsed = (text) => {
+  try {
+    const value = JSON.parse(text);
+    return value && typeof value === "object" ? value : null;
+  } catch {
+    return null;
+  }
+};
+
+/** A tool's reply as the scorer sees it: `refused` (it answered with an error), `empty` (a look-up found nothing) or `worked`, and the error's code. */
+export function readReply({ isError, text }) {
+  const json = parsed(text);
+  if (isError || json?.status === "error") {
+    // An error with no code is known by its words, without the values that change from call to call.
+    const words = String(json?.message ?? text).split("\n")[0].replace(/["'`][^"'`]*["'`]/g, "…").replace(/\d+/g, "#").slice(0, 120);
+    return { outcome: "refused", code: String(json?.code ?? words) };
+  }
+  if (Array.isArray(json?.results) && json.results.length === 0) return { outcome: "empty", code: String(json.note ?? "no results") };
+  return { outcome: "worked", code: null };
+}
+
+/**
+ * Where an agent tripped, in order: each `refused` or `empty` call, and a call that worked but was `repeated` word
+ * for word straight after. Trying a refused call again is the same trip, not a second one.
+ */
+export function tripsOf(calls) {
+  const trips = [];
+  calls.forEach((call, index) => {
+    if (call.outcome !== "worked") trips.push({ tool: call.name, kind: call.outcome, code: call.code, index });
+    const before = calls[index - 1];
+    if (before?.outcome === "worked" && before.name === call.name && JSON.stringify(before.args) === JSON.stringify(call.args)) trips.push({ tool: call.name, kind: "repeated", code: "same call", index });
+  });
+  return trips;
+}
+
+/** Each tool's first call in a trial: did it work? */
+export function firstCalls(calls) {
+  const first = {};
+  for (const call of calls) first[call.name] ??= call.outcome === "worked";
+  return first;
+}
+
+const fingerprint = (...parts) => crypto.createHash("sha256").update(parts.join("\n")).digest("hex").slice(0, 32);
+
+const clip = (text, length) => (text.length > length ? `${text.slice(0, length)}…` : text);
+
+/** The trips and undone jobs that came up in enough trials to be the tool's fault rather than one agent's slip, most frequent first. */
+export function findingsOf(suite, trials) {
+  const groups = new Map();
+  const add = (key, seed, trial, example) => {
+    const group = groups.get(key) ?? { ...seed, seen: new Set(), jobs: new Set(), models: new Set(), examples: [] };
+    group.seen.add(trial);
+    group.jobs.add(trial.job);
+    group.models.add(trial.model);
+    if (group.examples.length < 3 && !group.examples.some((one) => one.job === example.job && one.got === example.got)) group.examples.push(example);
+    groups.set(key, group);
+  };
+  for (const trial of trials) {
+    for (const trip of trial.trips) {
+      const call = trial.calls[trip.index];
+      add(`${trip.tool}\n${trip.kind}\n${trip.code}`, { tool: trip.tool, kind: trip.kind, code: trip.code }, trial, { job: trial.job, sent: clip(JSON.stringify(call.args), 400), got: clip(call.text, 600) });
+    }
+    if (!trial.done) add(`${trial.job}\nnot done`, { tool: null, kind: "not done", code: trial.job }, trial, { job: trial.job, sent: "", got: clip(`${trial.problems.join("; ")}. The agent said: ${trial.answer}`, 600) });
+  }
+  return [...groups.values()]
+    .filter((group) => group.seen.size >= TRIALS_FOR_A_FINDING)
+    .map(({ seen, jobs, models, ...group }) => ({ id: fingerprint(suite, group.tool ?? "", group.kind, group.code), ...group, trials: seen.size, of: trials.length, jobs: [...jobs], models: [...models] }))
+    .sort((a, b) => b.trials - a.trials);
+}
+
+/** What most of `trials` that never ran said, or nothing. */
+function commonest(trials) {
+  const counts = new Map();
+  for (const { notRun } of trials) counts.set(notRun, (counts.get(notRun) ?? 0) + 1);
+  return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0];
+}
+
+/**
+ * One tool's result. `verdict` is `incomplete` when too many trials never ran, `blind` when no agent was refused for using
+ * `plantedArgument`, the name only the copy broken on purpose lists (so AX Feel is what's broken, and its greens don't
+ * count), and `ran` otherwise. `fault: "tool"` means the trials never ran because the tool's own server wouldn't start.
+ */
+export function resultOf(suite, trials, broken, plantedArgument) {
+  const ran = trials.filter((trial) => !trial.notRun);
+  const brokenRan = broken.filter((trial) => !trial.notRun);
+  const never = [...trials, ...broken].filter((trial) => trial.notRun);
+  const incomplete = ran.length === 0 || brokenRan.length === 0 || never.length / (trials.length + broken.length) > MAX_NOT_RUN;
+  const blind = !brokenRan.some((trial) => trial.calls.some((call) => call.outcome === "refused" && Object.hasOwn(call.args ?? {}, plantedArgument)));
+  const down = never.filter((trial) => trial.toolDown).length > never.length / 2;
+  const tools = {};
+  for (const trial of ran) {
+    for (const [tool, worked] of Object.entries(firstCalls(trial.calls))) {
+      const count = (tools[tool] ??= { trials: 0, firstCallFailed: 0, calls: 0, refused: 0, empty: 0 });
+      count.trials++;
+      if (!worked) count.firstCallFailed++;
+      for (const call of trial.calls.filter((c) => c.name === tool)) {
+        count.calls++;
+        if (call.outcome !== "worked") count[call.outcome]++;
+      }
+    }
+  }
+  return { suite, verdict: incomplete ? "incomplete" : blind ? "blind" : "ran", trials: ran.length, done: ran.filter((trial) => trial.done).length, notRun: never.length, ...(incomplete && never.length ? { why: commonest(never) } : {}), ...(incomplete && down ? { fault: "tool" } : {}), tools, findings: findingsOf(suite, ran), wishes: ran.filter((trial) => trial.wish).map(({ job, model, wish }) => ({ job, model, wish: clip(wish, 800) })) };
+}
+
+/** The result as Markdown, for the job summary. */
+export function summaryOf(result) {
+  const lines = [`## ${result.suite}: ${result.done} of ${result.trials} jobs done, ${result.findings.length} findings (${result.verdict})`, ""];
+  if (result.verdict === "blind") lines.push("The copy broken on purpose wasn't caught, so nothing here counts as a pass.", "");
+  if (result.why) lines.push(`Why it couldn't run: ${result.why}`, "");
+  if (result.notRun) lines.push(`${result.notRun} trials never ran and aren't counted.`, "");
+  lines.push("| Tool | Trials that used it | First call failed | Calls | Refused | Empty |", "| --- | --- | --- | --- | --- | --- |");
+  for (const [tool, c] of Object.entries(result.tools)) lines.push(`| ${tool} | ${c.trials} | ${c.firstCallFailed} | ${c.calls} | ${c.refused} | ${c.empty} |`);
+  for (const finding of result.findings) {
+    lines.push("", `### ${finding.tool ?? "Job"} ${finding.kind}: ${finding.code} (${finding.trials} of ${finding.of} trials)`);
+    for (const example of finding.examples) lines.push("", "````text", `${example.job}: ${example.sent}`, example.got, "````");
+  }
+  if (result.wishes.length) lines.push("", "### What the agents said got in their way (not scored)", "", ...result.wishes.map((w) => `- ${w.job}, ${w.model}: ${w.wish.replace(/\s+/g, " ")}`));
+  return `${lines.join("\n")}\n`;
+}
