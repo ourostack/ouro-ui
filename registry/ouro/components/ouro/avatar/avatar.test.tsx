@@ -535,6 +535,30 @@ describe("Avatar", () => {
     expect((await render(<Avatar name={null} alt="" />)).avatar.getAttribute("aria-hidden")).toBe("true");
     expect(warn).not.toHaveBeenCalled();
   });
+
+  it("draws the icon or initials it was given while the name loads, in every shape", async () => {
+    const icon = <svg data-test-icon="" />;
+    for (const shape of ["circle", "square", "agent"] as const) {
+      const withIcon = (await render(<Avatar name={null} icon={icon} size="lg" shape={shape} />)).avatar;
+      const withInitials = (await render(<Avatar name={null} initials="AL" size="lg" shape={shape === "agent" ? "circle" : shape} />)).avatar;
+      expect(withIcon.querySelector("[data-test-icon]")).not.toBeNull();
+      // The icon takes the size it has beside a name.
+      const named = (await render(<Avatar name="Ana Lind" icon={icon} size="lg" shape={shape} />)).avatar;
+      expect(withIcon.querySelector("[data-test-icon]")!.getBoundingClientRect().width).toBe(named.querySelector("[data-test-icon]")!.getBoundingClientRect().width);
+      expect(withInitials.querySelector("[data-ouro-avatar-initials]")?.getAttribute("data-ouro-avatar-initials")).toBe("AL");
+      for (const avatar of [withIcon, withInitials]) {
+        expect(avatar.querySelector('[data-ouro="skeleton"]')).toBeNull();
+        expect(getComputedStyle(surface(avatar)).backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
+        expect(avatar.getAttribute("aria-label")).toBe("Name loading");
+        expect(avatar.getAttribute("data-name-loading")).toBe("");
+      }
+    }
+    // Nothing given is still the placeholder, and so is a group, whose members wait for its name.
+    for (const node of [<Avatar name={null} icon={null} initials="" />, <Avatar name={null} icon={icon} members={[{ name: "Ana Lind" }, { name: "Ben Ito" }]} />]) {
+      expect((await render(node)).avatar.querySelector('[data-ouro="skeleton"]')).not.toBeNull();
+    }
+    expect(warn).not.toHaveBeenCalled();
+  });
 });
 
 // Colors as the browser resolves them, through a 1px canvas, as in the theme's contrast test.
