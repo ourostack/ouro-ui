@@ -99,10 +99,10 @@ describe("Text", () => {
 
   it("holds its last two words together, but not inside a line of text or on a line it cuts", async () => {
     const texts = async (node: ReactNode) => (await render(node)).el.textContent;
-    expect(await texts(<Text>Braise for three hours.</Text>)).toBe("Braise for three\u00a0hours.");
-    expect(await texts(<Text as="div">Braise for three hours.</Text>)).toBe("Braise for three\u00a0hours.");
-    expect(await texts(<Text as="span">Braise for three hours.</Text>)).toBe("Braise for three hours.");
-    expect(await texts(<Text truncate>Braise for three hours.</Text>)).toBe("Braise for three hours.");
+    expect(await texts(<Text>Braise it for three minutes.</Text>)).toBe("Braise it for three\u00a0minutes.");
+    expect(await texts(<Text as="div">Braise it for three minutes.</Text>)).toBe("Braise it for three\u00a0minutes.");
+    expect(await texts(<Text as="span">Braise it for three minutes.</Text>)).toBe("Braise it for three minutes.");
+    expect(await texts(<Text truncate>Braise it for three minutes.</Text>)).toBe("Braise it for three minutes.");
   });
 
   it("clamps to a number of lines", async () => {

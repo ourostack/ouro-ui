@@ -26,8 +26,8 @@ afterEach(async () => {
   hosts.splice(0).forEach((host) => host.remove());
 });
 
-const words = "Braise it for three hours.";
-const held = "Braise it for three\u00a0hours.";
+const words = "Braise it for three minutes.";
+const held = "Braise it for three\u00a0minutes.";
 
 const descriptions: [name: string, slot: string, node: ReactNode][] = [
   ["AgentHandoff", "agent-handoff-caption", <AgentHandoff label="Hand it over" prompt="Cook the lentils." caption={words} />],
@@ -41,7 +41,7 @@ const descriptions: [name: string, slot: string, node: ReactNode][] = [
   ["ImageField", "image-field-description", <ImageField label="Photo" description={words} />],
   ["Item", "item-description", <Item title="Braise" description={words} />],
   ["PageHeader", "page-header-description", <PageHeader title="Braise" description={words} />],
-  ["Popover", "popover-description", <Popover title="Braise" description={words} trigger={<button type="button">Open</button>} open onOpenChange={() => {}}>Body</Popover>],
+  ["Popover", "popover-description", <Popover title="Braise" description={words} open onOpenChange={() => {}}>Body</Popover>],
   ["Sheet", "sheet-description", <Sheet title="Braise" description={words} open onOpenChange={() => {}}>Body</Sheet>],
   ["ThemePicker", "theme-picker-description", <ThemePicker presets={[{ name: "paper", label: "Paper", mood: words }]} value="paper" onValueChange={() => {}} describe />],
 ];
