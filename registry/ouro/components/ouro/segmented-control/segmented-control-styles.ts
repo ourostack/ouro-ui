@@ -1,3 +1,5 @@
+import type { CSSProperties } from "react";
+
 export {
   countClass,
   glassGroupClass,
@@ -9,7 +11,7 @@ export {
   rootClass,
   segmentClass,
   thumbClass,
-  rowsGroupClass,
+  rowsGroupStyle,
   wrapGroupClass,
   wrapSegmentClass,
 };
@@ -70,12 +72,13 @@ const groupClass =
 const wrapGroupClass = "flex h-auto flex-wrap gap-y-2";
 
 /**
- * The track once its segments are on more rows. Its corners stop at half of `--ouro-segmented-h`, so that is now one
- * row's height with the track's inset: a theme of capsules would otherwise round the track past the thumb in its corner.
+ * The track once its segments are on more rows. Its corners stop at half of `--ouro-control-h`, so that is now one
+ * row's height with the track's inset, a step under `--ouro-segmented-h`: a theme of capsules would otherwise round the
+ * track past the thumb in its corner. A style, because it needs no media query and so adds no CSS to a page.
  *
  * @internal
  */
-const rowsGroupClass = "[--ouro-segmented-h:calc(var(--spacing)*10)] sm:pointer-fine:[--ouro-segmented-h:calc(var(--spacing)*8)]";
+const rowsGroupStyle = { "--ouro-control-h": "calc(var(--ouro-segmented-h) - var(--spacing))" } as CSSProperties;
 
 /** A segment there: its row's height, and room for its label. @internal */
 const wrapSegmentClass = "min-h-9 pointer-coarse:min-w-max sm:pointer-fine:min-h-7";
