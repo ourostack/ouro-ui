@@ -249,7 +249,7 @@ describe("readHeroArt", () => {
       <img alt="Hidden" src="${svg(500, 200, "red")}" width="500" height="200" style="visibility:hidden">
       <div data-ouro-allow="dark-art" data-ouro-allow-why="the same art by day and night"><img alt="Allowed" src="${svg(500, 200, "red")}" width="500" height="200"></div>
       <div data-ouro-allow="dark-art"><img alt="No reason" src="${svg(400, 200, "red")}" width="400" height="200"></div>
-      <div data-ouro-allow="lone-word" data-ouro-allow-why="another rule"><img alt="Other rule" src="${svg(300, 250, "red")}" width="300" height="250"></div>
+      <div data-ouro-allow="early-break" data-ouro-allow-why="another rule"><img alt="Other rule" src="${svg(300, 250, "red")}" width="300" height="250"></div>
       <img alt="Above" src="${svg(500, 200, "red")}" width="500" height="200" style="position:absolute;top:-400px">
       <img alt="Unloaded" width="500" height="200">`);
     await decoded();

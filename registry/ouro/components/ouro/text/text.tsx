@@ -107,7 +107,7 @@ function textHint(token: string): string {
 
 /**
  * Body text in the theme's type scale and colors. Renders a `<p>` by default.
- * Its lines fill the width they have: it sets no `text-wrap` and adds no no-break space, so a line ends only where the next word doesn't fit.
+ * Its lines fill the width they have, and end where the next word doesn't fit.
  *
  * Use `Heading` instead for titles (it renders `<h1>`–`<h6>`). Inside a
  * `Button`, pass plain text as children; the button styles it.

@@ -518,7 +518,7 @@ How long a line of text may run is a design choice, so the check assumes no meas
 A page of text uses the width of its window, and its lines end where the words run out of room. Write text as plain paragraphs and headings, and leave the breaks to the browser:
 
 - Don't cap the page's column at a reading width (`max-width: 44rem`, `--ouro-page-column: 44rem`), or the prose inside it (`max-width: 65ch`, `max-w-prose`). Keep the column `PageShell` and `ouro-page` draw, and use the room on a wide screen: columns side by side, a picture beside the words, bands across the page.
-- Don't set `text-wrap: pretty` or `balance`, on prose or on headings. `pretty` ends lines early all through a paragraph in Safari to save its last one, and `balance` leaves an empty strip beside a heading. A last line of one word is fine.
+- Don't set `text-wrap: pretty` or `balance`, on prose or on headings. In Safari, `pretty` ends a paragraph's lines early to save its last one, and `balance` leaves an empty strip beside a heading. A last line of one word is fine.
 - Don't type `&nbsp;` between ordinary words, a `<br>` inside a sentence, or a `white-space: nowrap` span round a phrase. Keep `&nbsp;` for a real pair, such as `8&nbsp;px`.
 - Ouro HX's text, headings and base styles set none of these.[^flow-text]
 

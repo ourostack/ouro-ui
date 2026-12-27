@@ -39,7 +39,7 @@ export interface HeadingProps extends Omit<HTMLAttributes<HTMLHeadingElement>, "
   size?: HeadingSize | (string & { 'Use "sm", "md", "lg", "xl", "2xl", "display" or "inherit" to match the surrounding text': never }) | undefined;
   /**
    * Cuts the heading to one line with an ellipsis, as a list row or a title bar needs. A heading
-   * otherwise wraps as text does, filling each line before it starts the next.
+   * otherwise wraps as text does.
    * @default false
    * @claim "Cuts the heading to one line" registry/ouro/components/ouro/text/heading.test.tsx verify:testExists(registry/ouro/components/ouro/text/heading.test.tsx::Heading > cuts to one line with an ellipsis with truncate, and otherwise wraps as text does)
    */
