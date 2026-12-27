@@ -1890,7 +1890,8 @@ function runDeployStep(conclusion, replacement, emptyReads = 0, listedAfter = 0,
   const head = execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
   const tagSha = "1".repeat(40);
   const runs = [
-    { databaseId: 103, event: "workflow_dispatch", headSha: head, conclusion: "success" },
+    // Another workflow's dispatches on main: newer than each of the tag's runs (100, 104 and 106), unless nothing explains the cancellation.
+    ...(replacement === "unexplained" ? [98] : [107, 105, 103]).map((databaseId) => ({ databaseId, event: "workflow_dispatch", headSha: head, conclusion: "success" })),
     { databaseId: 102, event: "push", headSha: head, conclusion: "cancelled" },
     ...(["newer", "delayed"].includes(replacement) ? [{ databaseId: 101, event: "push", headSha: "2".repeat(40), conclusion: "" }] : []),
     // The list can lag behind the individual run's cancellation.
@@ -1910,12 +1911,13 @@ function runDeployStep(conclusion, replacement, emptyReads = 0, listedAfter = 0,
   printf 'gh %s\\n' "$*" >> "$LOG"
   case "$*" in
     "api repos/ourostack/ouro-ui/commits/v9.9.9 --jq .sha") echo "$TAG_SHA" ;;
-    "workflow run pages.yml --ref v9.9.9") : > "$DIR/dispatched" ;;
+    "workflow run pages.yml --ref v9.9.9") echo >> "$DIR/dispatched" ;;
     "release view"*) echo '{"publishedAt":"2026-12-02T19:51:18Z"}' | jq -r "\${@: -1}" ;;
     *"--status success --created >=2026-12-02T19:51:18Z"*) printf '%s' "$DONE_LIST" | jq -r "\${@: -1}" ;;
     "run view 101 "*|"run view 99 "*) echo '{"conclusion":"success"}' | jq -r "\${@: -1}" ;;
+    "run view 104 "*|"run view 106 "*) if [ "$REPLACEMENT" = displaced-once ]; then echo '{"conclusion":"success"}'; else echo '{"conclusion":"cancelled"}'; fi | jq -r "\${@: -1}" ;;
     "run view 100 "*) n=$(( $(cat "$DIR/views" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$DIR/views"; if [ "$n" -le "\${EMPTY_READS:-0}" ]; then exit 1; fi; printf '{"conclusion":"%s"}' "$CONCLUSION" | jq -r "\${@: -1}" ;;
-    *"--event workflow_dispatch --commit $TAG_SHA"*) case "$*" in *'--created >='*) ;; *) echo "list not filtered by dispatch time" >&2; exit 2 ;; esac; n=$(( $(cat "$DIR/lists" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$DIR/lists"; if [ -f "$DIR/dispatched" ] && [ "$n" -gt "\${LISTED_AFTER:-0}" ]; then echo '[{"databaseId":100}]'; else echo '[]'; fi | jq -r "\${@: -1}" ;;
+    *"--event workflow_dispatch --commit $TAG_SHA"*) case "$*" in *'--created >='*) ;; *) echo "list not filtered by dispatch time" >&2; exit 2 ;; esac; n=$(( $(cat "$DIR/lists" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$DIR/lists"; if [ -f "$DIR/dispatched" ] && [ "$n" -gt "\${LISTED_AFTER:-0}" ]; then ids=(0 100 104 106); echo "[{\\"databaseId\\":\${ids[$(wc -l < "$DIR/dispatched")]}}]"; else echo '[]'; fi | jq -r "\${@: -1}" ;;
     *"--json databaseId,event,headSha"*)
       n=$(( $(cat "$DIR/replacements" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$DIR/replacements"
       if [ "$REPLACEMENT" = delayed ] && [ "$n" -lt 3 ]; then echo '[]'; else printf '%s' "$RUNS"; fi | jq -r "\${@: -1}" ;;
@@ -1957,11 +1959,27 @@ test("a cancelled Pages dispatch follows a post-publication push that started ea
   }
 });
 
-test("a cancelled Pages dispatch shares its listing budget with replacement lookup and rejects a main dispatch", () => {
-  const result = runDeployStep("cancelled", false, 0, 2);
+test("a cancelled Pages dispatch shares its listing budget with replacement lookup, and fails when nothing listed explains it", () => {
+  const result = runDeployStep("cancelled", "unexplained", 0, 2);
   assert.equal(result.status, 1, result.output);
   assert.equal(result.calls.match(/^gh run list .*--json databaseId,event,headSha/gm)?.length, 3, result.calls);
-  assert.doesNotMatch(result.calls, /gh run watch (102|103)|verify-live/);
+  assert.equal(result.calls.match(/^gh workflow run /gm)?.length, 1, result.calls);
+  assert.doesNotMatch(result.calls, /gh run watch (98|102)|verify-live/);
+});
+
+test("a Pages dispatch another workflow's run on main cancelled is dispatched again on the tag, three times at most (#7279)", () => {
+  const once = runDeployStep("cancelled", "displaced-once");
+  assert.equal(once.status, 0, once.output);
+  assert.match(once.output, /::notice::Pages run 100 was cancelled by a newer Pages run dispatched on main, so v9\.9\.9 is dispatched again\./);
+  assert.equal(once.calls.match(/^gh workflow run pages\.yml --ref v9\.9\.9$/gm)?.length, 2, once.calls);
+  assert.doesNotMatch(once.calls, /gh run watch (103|105|107)/, "main's dispatch never stands in for the tag's");
+  const watch = once.calls.indexOf("gh run watch 104 --interval 30");
+  assert.ok(watch >= 0 && once.calls.indexOf("node scripts/public-registry.mjs verify-live v9.9.9 --wait 900") > watch, once.calls);
+  const always = runDeployStep("cancelled", false);
+  assert.equal(always.status, 1, always.output);
+  assert.equal(always.calls.match(/^gh workflow run pages\.yml --ref v9\.9\.9$/gm)?.length, 3, always.calls);
+  assert.match(always.output, /::error::Pages run 106 was cancelled by a newer Pages run dispatched on main, after 3 dispatches of v9\.9\.9\. Run it by hand: gh workflow run pages\.yml --ref v9\.9\.9/);
+  assert.doesNotMatch(always.calls, /verify-live/);
 });
 
 test("a release's Pages step waits for the conclusion when gh run watch ended early, as when the API answered 502 mid-watch", () => {
@@ -2000,11 +2018,11 @@ test("a release's Pages step does not count a main workflow_dispatch run on the 
 });
 
 test("a release's Pages step fails when the dispatched Pages run failed, or was cancelled with no eligible run", () => {
-  for (const [conclusion, message] of [
+  for (const [conclusion, message, replacement] of [
     ["failure", /::error::Pages run 100 ended failure\. Run it by hand: gh workflow run pages\.yml --ref v9\.9\.9/],
-    ["cancelled", /::error::Pages run 100 was cancelled, and no eligible Pages run replaced it\. Run it by hand: gh workflow run pages\.yml --ref v9\.9\.9/],
+    ["cancelled", /::error::Pages run 100 was cancelled, and no eligible Pages run replaced it\. Run it by hand: gh workflow run pages\.yml --ref v9\.9\.9/, "unexplained"],
   ]) {
-    const result = runDeployStep(conclusion, false);
+    const result = runDeployStep(conclusion, replacement);
     assert.equal(result.status, 1, result.output);
     assert.match(result.output, message);
     assert.doesNotMatch(result.calls, /verify-live/);
