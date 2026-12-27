@@ -83,7 +83,7 @@ const wrapSegmentClass = "min-h-9 pointer-coarse:min-w-max sm:pointer-fine:min-h
  */
 const thumbClass =
   "pointer-events-none absolute -z-1 rounded-ouro-control-md " +
-  "[position-anchor:--ouro-segment] inset-[anchor(inside)] origin-left " +
+  "[position-anchor:--ouro-segment] inset-[anchor(inside)] " +
   "bg-background dark:bg-[color-mix(in_oklab,var(--foreground)_16%,var(--muted))] " +
   // Comes after dark:, so under forced colours the fill is Highlight in either theme: the dark fill
   // would otherwise win the cascade and be forced to Canvas, leaving HighlightText unreadable on it.

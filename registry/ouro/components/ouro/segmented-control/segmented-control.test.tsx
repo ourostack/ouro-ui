@@ -627,7 +627,7 @@ describe("SegmentedControl", () => {
     const [a, b] = [r.segments[0]!, r.segments[2]!];
     await userEvent.click(b);
     expect(seen).toEqual([
-      { transform: matrix(`translate(${a.offsetLeft - b.offsetLeft}px, 0px) scaleX(${a.offsetWidth / b.offsetWidth})`), transition: "none" },
+      { transform: matrix(`translate(${a.offsetLeft - b.offsetLeft + (a.offsetWidth - b.offsetWidth) / 2}px, 0px) scaleX(${a.offsetWidth / b.offsetWidth})`), transition: "none" },
     ]);
     expect([r.thumb.style.transform, r.thumb.style.transition]).toEqual(["", ""]);
     await userEvent.click(b);
@@ -665,6 +665,23 @@ describe("SegmentedControl", () => {
     await settled(thumb);
     expect(Math.abs(offset(r.segments[2]!))).toBeLessThanOrEqual(1);
     expect(Math.abs(thumb.getBoundingClientRect().width - r.segments[2]!.getBoundingClientRect().width)).toBeLessThanOrEqual(1);
+  });
+
+  it.each(["ltr", "rtl"])("starts the slide with the thumb exactly over the old segment: %s", async (dir) => {
+    const r = await render(
+      <div dir={dir}>
+        <SegmentedControl label="View" items={[{ value: "a", label: "A" }, { value: "b", label: "A much longer label" }]} fullWidth />
+      </div>,
+    );
+    let start: DOMRect | undefined;
+    Object.defineProperty(r.thumb, "offsetWidth", { configurable: true, get: () => ((start = r.thumb.getBoundingClientRect()), 1) });
+    // Unequal, so the thumb changes width on the way.
+    r.segments[1]!.style.flexGrow = "3";
+    const old = r.segments[0]!.getBoundingClientRect();
+    expect(old.width).toBeLessThan(r.segments[1]!.getBoundingClientRect().width - 20);
+    await act(async () => r.segments[1]!.click());
+    expect(Math.abs(start!.left - old.left)).toBeLessThanOrEqual(1);
+    expect(Math.abs(start!.right - old.right)).toBeLessThanOrEqual(1);
   });
 
   it("puts the thumb under the pressed segment in a right-to-left page, where the first segment is on the right", async () => {
@@ -895,7 +912,7 @@ describe("SegmentedControl on a phone at twice the text size", () => {
     await expect.poll(() => last.offsetTop).toBeGreaterThan(first.offsetTop);
     await userEvent.click(last);
     expect(seen).toEqual([
-      matrix(`translate(${first.offsetLeft - last.offsetLeft}px, ${first.offsetTop - last.offsetTop}px) scaleX(${first.offsetWidth / last.offsetWidth})`),
+      matrix(`translate(${first.offsetLeft - last.offsetLeft + (first.offsetWidth - last.offsetWidth) / 2}px, ${first.offsetTop - last.offsetTop}px) scaleX(${first.offsetWidth / last.offsetWidth})`),
     ]);
     await settled(r.thumb);
     under(r.thumb, last);

@@ -402,7 +402,7 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
     const [a, b] = [segments[from]!, segments[index]!];
     if (!b.offsetWidth) return;
     thumb.style.transition = "none";
-    thumb.style.transform = `translate(${a.offsetLeft - b.offsetLeft}px, ${a.offsetTop - b.offsetTop}px) scaleX(${a.offsetWidth / b.offsetWidth})`;
+    thumb.style.transform = `translate(${a.offsetLeft - b.offsetLeft + (a.offsetWidth - b.offsetWidth) / 2}px, ${a.offsetTop - b.offsetTop}px) scaleX(${a.offsetWidth / b.offsetWidth})`;
     void thumb.offsetWidth;
     thumb.style.transition = "";
     thumb.style.transform = "";
