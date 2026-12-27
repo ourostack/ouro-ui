@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 import { OuroProvider } from "@/registry/ouro/lib/ouro/ouro-provider";
-import { PortalScope, usePortalContainer } from "@/registry/ouro/lib/ouro/portal-container";
+import { PortalScope, usePageEnd, usePortalContainer } from "@/registry/ouro/lib/ouro/portal-container";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 
 // A floating layer as Ouro UI's own are built: its Portal takes usePortalContainer's props,
@@ -278,5 +278,79 @@ describe("usePortalContainer", () => {
       await expect.poll(() => document.querySelector('[aria-label="Inner"]')).toBeNull();
       expect(await scrollTo(3000)).toBe(3000);
     });
+  });
+});
+
+describe("usePageEnd", () => {
+  function Panel({ open }: { open: boolean }) {
+    const portal = usePortalContainer("Panel");
+    return (
+      <Popover.Root open={open}>
+        <Popover.Portal {...portal} data-layer="Panel">
+          <PortalScope>
+            <Popover.Positioner>
+              <Popover.Popup aria-label="Panel">Panel</Popover.Popup>
+            </Popover.Positioner>
+          </PortalScope>
+        </Popover.Portal>
+      </Popover.Root>
+    );
+  }
+  function Ends({ elsewhere }: { elsewhere?: boolean }) {
+    usePageEnd(elsewhere);
+    return null;
+  }
+  const ends = () => document.querySelectorAll("body > template").length;
+
+  // WebKit restyles all of the app when it stops or starts being the last child, for any `:where(.x > :not(:last-child))` rule.
+  it("keeps the app from being the last child of body before, while and after a layer is open", async () => {
+    const host = await render(<Panel open={false} />);
+    expect(host.matches(":last-child")).toBe(false);
+    const root = roots.at(-1)!;
+    await act(async () => root.render(<Panel open />));
+    expect(portalOf("Panel").parentElement).toBe(document.body);
+    expect(host.matches(":last-child")).toBe(false);
+    await act(async () => root.render(<Panel open={false} />));
+    await expect.poll(() => document.querySelector('[data-layer="Panel"]')).toBeNull();
+    expect(host.matches(":last-child")).toBe(false);
+  });
+
+  it("adds one element for every layer on the page, and puts it back for a layer that mounts after it was cleared away", async () => {
+    await render(
+      <>
+        <Ends />
+        <Ends />
+      </>,
+    );
+    expect(ends()).toBe(1);
+    document.body.replaceChildren();
+    await render(<Ends />);
+    expect(ends()).toBe(1);
+  });
+
+  it("adds nothing for a layer inside another portal, or one that renders into a container", async () => {
+    await render(
+      <>
+        <Ends elsewhere />
+        <PortalScope>
+          <Ends />
+        </PortalScope>
+      </>,
+    );
+    expect(ends()).toBe(0);
+  });
+
+  it("adds it for a layer that leaves its container for the end of body", async () => {
+    await render(<Ends elsewhere />);
+    expect(ends()).toBe(0);
+    await act(async () => roots.at(-1)!.render(<Ends />));
+    expect(ends()).toBe(1);
+  });
+
+  it("takes no room and has nothing to read", async () => {
+    await render(<Ends />);
+    const end = document.querySelector("body > template")!;
+    expect(getComputedStyle(end).display).toBe("none");
+    expect(end.textContent).toBe("");
   });
 });
