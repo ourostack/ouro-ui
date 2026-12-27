@@ -52,5 +52,5 @@ jobs:
             t registry node --test scripts/registry.test.mjs
           else
             if [ "$TASK" = main ]; then git checkout -q origin/main -- registry/ouro/components/ouro/text/text.tsx; t text pnpm exec vitest run registry/ouro/components/ouro/text --coverage.enabled=false; else
-            t units pnpm exec vitest run registry/ouro/lib/ouro/hold-last-words registry/ouro/components/ouro/{text,field,dialog,popover,sheet,item,page-header,choice-card,checklist,chart,image-field,card,empty,moment,confirm-dialog,edit-sheet} --coverage.enabled=false; fi
+            t units pnpm exec vitest run registry/ouro/lib/ouro/hold-last-words registry/ouro/components/ouro/{text,field,dialog,popover,sheet,item,page-header,choice-card,checklist,chart,image-field,card,empty,moment,confirm-dialog,edit-sheet,theme-picker,agent-handoff} test/last-words.test.tsx --coverage.enabled=false; fi
           fi
