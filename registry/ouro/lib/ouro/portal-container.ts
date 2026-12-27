@@ -30,11 +30,11 @@ function PortalScope({ children }: { children: ReactNode }): JSX.Element {
 let pageEnd: HTMLElement | undefined;
 
 /**
- * Keeps an empty `<template>` in `<body>` after the app from the moment a layer that portals there mounts,
- * closed or not. Without it the app's root is the last child until a layer opens and again once it closes, and
- * WebKit then restyles everything in the app when any rule reads `:where(.x > :not(:last-child))`, as Tailwind's
- * `space-y-*` and `divide-*` do. It goes in before the first paint, which styles the whole page anyway. A
- * layer that renders into another portal, or into a container of its own, needs none.
+ * Keeps an empty `<template>` in `<body>` after the app, from when a layer that portals there first mounts, open
+ * or closed, and for good. Without it the app's root is the last child until a layer opens and again once it
+ * closes, and WebKit then restyles everything in the app when any rule reads `:where(.x > :not(:last-child))`, as
+ * Tailwind's `space-y-*` and `divide-*` do. A layer mounted closed adds it before its first paint; one that
+ * mounts as it opens still costs that one restyle. A layer inside another portal, or given a container, adds none.
  *
  * @internal
  * @claim "Keeps an empty" registry/ouro/lib/ouro/portal-container.test.tsx verify:testExists(registry/ouro/lib/ouro/portal-container.test.tsx::usePageEnd > keeps the app from being the last child of body before, while and after a layer is open)
