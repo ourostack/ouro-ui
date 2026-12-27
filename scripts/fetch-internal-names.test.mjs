@@ -8,21 +8,25 @@ import { fileURLToPath } from "node:url";
 import { scratchDir } from "./scratch.mjs";
 
 const script = join(dirname(fileURLToPath(import.meta.url)), "fetch-internal-names.sh");
+const guard = `// The guard, as far as the download asks: --hash <word>.
+import { createHash } from "node:crypto";
+console.log(createHash("sha256").update(process.argv[3]).digest("hex"));
+`;
 const list = `# the list\n${"a".repeat(64)}\n`;
 
-/** Runs the script with each host up, down, or answering 200 with `answer` in place of the list. */
-function fetchGuard({ raw = "down", api = "down", git = "down", answer = "" } = {}) {
+/** Runs the script with each host up, down, or answering 200 with `answer` in place of the file `cut`. */
+function fetchGuard({ raw = "down", api = "down", git = "down", answer = "", cut = "hashes.txt" } = {}) {
   const dir = scratchDir("ouro-internal-names-");
   try {
     const bin = join(dir, "bin");
     mkdirSync(bin);
     const calls = join(dir, "calls");
     writeFileSync(calls, "");
-    writeFileSync(join(dir, "check.mjs"), "// reads hashes.txt\n");
+    writeFileSync(join(dir, "check.mjs"), guard);
     writeFileSync(join(dir, "hashes.txt"), list);
     writeFileSync(join(dir, "wrong"), answer);
     const serve = (state) => `case "$*" in *check.mjs*) file=check.mjs ;; *) file=hashes.txt ;; esac
-case "${state}" in down) exit 22 ;; wrong) [ "$file" = check.mjs ] || file=wrong ;; esac`;
+case "${state}" in down) exit 22 ;; wrong) [ "$file" != ${cut} ] || file=wrong ;; esac`;
     const fakes = {
       curl: `${serve(raw)}\nwhile [ "$1" != -o ]; do shift; done\ncp "${dir}/$file" "$2"`,
       gh: `${serve(api)}\ncat "${dir}/$file"`,
@@ -65,13 +69,13 @@ test("the internal-names guard's download fails when no route works, after three
   assert.equal(calls.match(/^curl /gm).length, 3);
 });
 
-test("an answer without the internal-names list counts as a failed download, because the guard would pass any text", () => {
-  for (const answer of ["", "<html>503</html>\n", "# only a comment\n"]) {
-    const next = fetchGuard({ raw: "wrong", api: "up", answer });
+test("an answer without the internal-names list, or with the guard cut short, counts as a failed download, because it would pass any text", () => {
+  for (const [cut, answer] of [["hashes.txt", ""], ["hashes.txt", "<html>503</html>\n"], ["hashes.txt", "# only a comment\n"], ["check.mjs", ""], ["check.mjs", guard.split("\n")[0]]]) {
+    const next = fetchGuard({ raw: "wrong", api: "up", answer, cut });
     assert.equal(next.status, 0, next.stdout + next.stderr);
     assert.equal(next.files[1], list);
-    const none = fetchGuard({ raw: "wrong", api: "wrong", git: "wrong", answer });
-    assert.equal(none.status, 1, answer);
+    const none = fetchGuard({ raw: "wrong", api: "wrong", git: "wrong", answer, cut });
+    assert.equal(none.status, 1, `${cut}: ${answer}`);
     assert.deepEqual(none.files, []);
   }
 });

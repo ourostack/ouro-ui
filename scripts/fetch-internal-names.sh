@@ -36,9 +36,10 @@ from_git() {
   done
 }
 
-# The guard passes any text when its list has no hash on it, so an empty or wrong answer must not count as the files.
+# A guard cut short, or a list with no hash on it, passes any text, so neither counts as the files: the guard must hash
+# a word ("x") as SHA-256 does, which its last line runs.
 whole() {
-  node --check "$next/check.mjs" && grep -q 'hashes\.txt' "$next/check.mjs" && grep -Eq '^[0-9a-f]{64}([[:space:]]|#|$)' "$next/hashes.txt"
+  [ "$(node "$next/check.mjs" --hash x)" = 2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881 ] && grep -Eq '^[0-9a-f]{64}([[:space:]]|#|$)' "$next/hashes.txt"
 }
 
 for wait in 10 30 0; do
