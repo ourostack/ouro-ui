@@ -149,8 +149,8 @@
   },
   "android": {
     "repo": "ourostack/ouro-ui-android",
-    "tag": "v0.12.1",
-    "commit": "284491d755f35bd1b07643df619b86fffd341094",
+    "tag": "v0.13.0",
+    "commit": "2a2349bb3b689d665d2c58a061e8f20d25fc8232",
     "components": [
       {
         "name": "OuroBadge",
@@ -265,10 +265,15 @@
       "announce.urgency",
       "contrast.text",
       "dismiss.reachable",
+      "focus.order",
+      "focus.returns",
+      "keyboard.operable",
       "motion.reduced",
       "name.spoken",
+      "name.well-formed",
       "target.touch",
-      "text.reflows"
+      "text.reflows",
+      "theme.same-tree"
     ]
   },
   "windows": {
