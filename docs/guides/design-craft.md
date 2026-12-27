@@ -48,6 +48,16 @@ Work through these in order. Ask each as a question of the screen in front of yo
 21. **Put every place where people look for it.** An item appears under its parent and in the roll-ups (such as a combined view) that claim to list it. Put nothing only in a place people don't think to open.
 22. **Finish the main job in as few taps as it needs.** Name the thing people open the app for and count the taps from opening it to finishing that. Question any screen on the way that can be passed with nothing changed on it: put what it shows on the screen before, keep its choices in reach there, and let that screen's button finish. A screen that needs a real choice, or shows a cost or a loss before it's final, is worth its tap. Ari's words: "we want to minimize clicks, no?" The rule is core's [as few taps as the job needs](https://github.com/ourostack/ouro-ui-core/blob/main/standard/hx/fewest-taps.md).
 
+## Judge a website
+
+A website is judged whole, by the people who arrive on it, before any page is judged as a screen. Do this before you design one and again when it's built. Ouro Feel's critic asks the same questions of a site's address.
+
+1. **Name who turns up.** From what the site is for, name the few kinds of people who will really arrive: somebody sent a link by a person who uses it, somebody who has only heard the name, somebody worried or in a hurry who wants one answer, somebody who already uses it and is stuck. Take the ones this site gets, and add its own. For each, say what they know when they arrive, what they came for and what they should leave with.
+2. **Be each of them in turn.** Start on the page they land on, knowing only what they know. Can they tell at once what this is and that it's for them? How far away is what they came for, and what stands in front of it?
+3. **Show the thing.** If the site is about something that can be seen, such as an app, a room or a pot, the people deciding whether they want it see the real one, and see what happens when it's used, to them and to whoever else it reaches. Words and drawings about a thing are not the thing.
+4. **Make it one place.** Moving between its pages, or between two addresses that belong together, people always know where they are, how to get back and that it's the same people talking. No two pages tell them different things.
+5. **Make every page meant for the screen it's on.** On a phone and on a laptop, the page uses the space it has: text runs to the width of its layout, and a big screen doesn't show a phone's column in an empty window.
+
 ## Failures to catch
 
 These came from work the person rejected: a chat app's shell mocks, and a scope that copied a reference product's menus. Treat them as a sample of what the bar catches, not a complete list.

@@ -2,8 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import http from 'node:http';
 import { spawnSync } from 'node:child_process';
-import { collectFrames, batchFrames, parseItems, toFindings, recall, settle, mergeGroups, critique, principles, promptFor, splitReference, groupByPlace, whereInRun, CLASSES as RUBRIC, main } from '../feel/critic/critic.mts';
+import { collectFrames, batchFrames, parseItems, toFindings, recall, settle, mergeGroups, critique, principles, promptFor, sitePrompt, splitReference, groupByPlace, whereInRun, CLASSES as RUBRIC, main } from '../feel/critic/critic.mts';
+import { lookAtSite } from '../feel/critic/site.mts';
 import { scratchDir } from './scratch.mjs';
 
 const haveFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0;
@@ -423,4 +425,63 @@ test('batches keep the final frame last, bound to its source, for a short clip a
   assert.equal(ofB.at(-1).input, b);
   assert.equal(ofB.at(-1).atMs, 4857);
   assert.equal(new Set(frames.map((f) => f.id)).size, frames.length);
+});
+
+test("a website's addresses are judged whole, in one look, by who arrives, and its faults keep the order the model gave them", async () => {
+  const out = scratchDir('critic-site-');
+  const picture = (id, device) => ({ id, address: 'http://made.up/', device, dark: false, file: path.join(out, `${id}.png`), title: 'Home', links: ['Prices → http://made.up/prices'] });
+  const look = async () => ({ pictures: [picture('p1-phone', 'phone'), picture('p1-laptop', 'laptop'), picture('p2-phone', 'phone')], left: ['http://made.up/old'], dark: false });
+  const seen = [];
+  const fault = (title, id, confidence) => ({ class: 'visitor-let-down', title, frames: [id], observation: 'o', fix: 'f', confidence });
+  const models = async ({ prompt, images }) => {
+    seen.push({ prompt, images: images.length });
+    return JSON.stringify([{ visitors: [{ who: 'A swimmer', came_for: 'today\'s hours', leaves_with: 'a guess' }] }, fault('No hours anywhere', 'p2-phone', 0.7), fault('Price is missing', 'p1-phone', 0.9), fault('A hunch', 'p1-phone', 0.2)]);
+  };
+  const { report, findings } = await critique({ inputs: ['http://made.up/'], out, models, look });
+  assert.equal(seen.length, 1, 'one look at the whole site, never a part of it');
+  assert.equal(seen[0].images, 3);
+  assert.ok(seen[0].prompt.includes(principles(undefined, 'Judge a website')));
+  assert.match(seen[0].prompt, /Prices → http:\/\/made\.up\/prices/);
+  assert.match(seen[0].prompt, /not pictured, so don't say what is on them: http:\/\/made\.up\/old/);
+  assert.match(seen[0].prompt, /looks the same in dark mode/);
+  assert.match(seen[0].prompt, /A site that serves its visitors well has no findings/);
+  assert.deepEqual(findings.map((f) => f.title), ['No hours anywhere', 'Price is missing']);
+  assert.equal(report.visitors[0].who, 'A swimmer');
+  const summary = fs.readFileSync(path.join(out, 'critic-summary.md'), 'utf8');
+  assert.match(summary, /A swimmer came for today's hours and leaves with a guess/);
+  assert.match(summary, /Not looked at: http:\/\/made\.up\/old/);
+  assert.doesNotMatch(sitePrompt({ pictures: [], left: [], dark: true }), /dark mode\./);
+});
+
+test('a website whose review never answers is incomplete, never clean, and an address is not mixed with a recording', async () => {
+  const out = scratchDir('critic-site-none-');
+  const look = async () => ({ pictures: [{ id: 'p1-phone', address: 'http://made.up/', device: 'phone', dark: false, file: 'x.png', title: '', links: [] }], left: [], dark: true });
+  const { report } = await critique({ inputs: ['http://made.up/'], out, look, attempts: 1, models: async () => 'no' });
+  assert.equal(report.incomplete, true);
+  await assert.rejects(critique({ inputs: ['http://made.up/', out], out, look }), /separate runs/);
+});
+
+test("the look at a website follows its own links, on a phone and a laptop, and takes a page's dark look only when it has one", async () => {
+  const page = (body, style = '') => `<!doctype html><meta name="viewport" content="width=device-width"><title>T</title><style>${style}</style>${body}`;
+  const pages = {
+    '/': page('<a href="/two#part">Two</a><a href="/file.txt">File</a><a href="http://elsewhere.invalid/">Out</a><div style="height:9000px">Long</div>'),
+    '/two': page('<a href="/">Home</a><a href="/three">Three</a>', '@media (prefers-color-scheme: dark) { body { background: #000 } }'),
+    '/three': page('Three'),
+  };
+  const server = http.createServer((req, res) => {
+    const body = pages[req.url];
+    res.writeHead(body || req.url === '/file.txt' ? 200 : 404, { 'content-type': req.url === '/file.txt' ? 'text/plain' : 'text/html' }).end(body ?? 'x');
+  });
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  try {
+    const at = `http://127.0.0.1:${server.address().port}`;
+    const { pictures, left, dark } = await lookAtSite([`${at}/`], path.join(scratchDir('critic-look-'), 'frames'), { most: 3 });
+    assert.deepEqual(pictures.map((p) => p.id), ['p1-phone', 'p1-laptop', 'p2-phone', 'p2-phone-dark', 'p2-laptop']);
+    assert.equal(dark, true);
+    assert.deepEqual(left, [`${at}/three`]);
+    assert.ok(pictures.every((p) => fs.statSync(p.file).size > 0));
+    assert.ok(pictures[1].links.includes(`Two → ${at}/two#part`));
+  } finally {
+    server.close();
+  }
 });
