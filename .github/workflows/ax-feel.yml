@@ -56,10 +56,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          export npm_config_before="$(date -u -d '1 day ago' +%Y-%m-%dT%H:%M:%SZ)"
-          npm i --prefix "$RUNNER_TEMP/copilot-sdk" --no-save --no-audit --no-fund @microsoft/copilot-sdk@2.0.16
+          # In a subshell, so the cutoff is for our own install and not the tool's.
+          (
+            export npm_config_fetch_retries=5 npm_config_before="$(date -u -d '1 day ago' +%Y-%m-%dT%H:%M:%SZ)"
+            export PATH="$GITHUB_WORKSPACE/scripts/npm-cutoff:$PATH" OURO_NPM_BEFORE_FILE="$RUNNER_TEMP/npm-before"
+            npm i --prefix "$RUNNER_TEMP/copilot-sdk" --no-save --no-audit --no-fund @microsoft/copilot-sdk@2.0.16
+          )
           export OURO_MODEL_REVIEWS_SDK="$RUNNER_TEMP/copilot-sdk"
-          unset npm_config_before
           # The tool's code gets a copy without .git: what it wrote to git's config would run here, outside its container.
           cp -R tool-under-trial "$RUNNER_TEMP/tool-source" && rm -rf "$RUNNER_TEMP/tool-source/.git"
           node scripts/ax-feel/run.mjs --tool "$TOOL" --source "$RUNNER_TEMP/tool-source" --trials "$TRIALS" \

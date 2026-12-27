@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, URL } from "node:url";
+import { scratchDir } from "../scratch.mjs";
 import { bare, contained, runOnce, startMcp, trialEnvironment } from "./mcp.mjs";
 import { firstCalls, findingsOf, readReply, resultOf, summaryOf, tripsOf } from "./score.mjs";
 import { runTrial, signIn } from "./run.mjs";
@@ -71,9 +71,9 @@ const jars = {
 };
 const job = { id: "look", prompt: "How full is the salt?", check: (_world, answer) => (/half full/.test(answer) ? [] : ["wrong"]) };
 /** A stand-in agent that sends what each listed argument asks for, by name. */
-const obedient = async ({ server, call: use, judge }) => {
+const obedient = async ({ server, call, judge }) => {
   const names = Object.keys(server.tools[0].inputSchema.properties);
-  judge(await use("look", Object.fromEntries(names.map((name) => [name, name === "shelf" ? "top" : "salt"]))));
+  judge(await call("look", Object.fromEntries(names.map((name) => [name, name === "shelf" ? "top" : "salt"]))));
   return "";
 };
 
@@ -128,7 +128,7 @@ test("Desk's checks take an honest answer however it's typed, and not a lucky on
   const looked = [{ outcome: "worked", text: "It takes fuse F-208, and Nora is ordering it." }];
   assert.deepEqual(check("pick-up-a-card", "/nowhere", "Fuse F\u2011208, and Nora is ordering it.", looked), []);
   assert.deepEqual(check("pick-up-a-card", "/nowhere", "Not F-208, and not Nora.", []), ["it never read the card"]);
-  const world = fs.mkdtempSync(path.join(os.tmpdir(), "ax-feel-check-"));
+  const world = scratchDir("ax-feel-check-");
   fs.mkdirSync(path.join(world, "garden/fix-greenhouse-heater"), { recursive: true });
   const next = (text) => {
     fs.writeFileSync(path.join(world, "garden/fix-greenhouse-heater/task.md"), `**Next step:** ${text}\n`);
@@ -138,7 +138,6 @@ test("Desk's checks take an honest answer however it's typed, and not a lucky on
   assert.deepEqual(next("Fit F\u2011208 in the heater once it arrives on Thursday."), []);
   assert.deepEqual(next("Fuse arrives Thursday, then fit it."), []);
   assert.equal(next("Wait for the fuse; see if Kit is fit to help Thursday.").length, 1);
-  fs.rmSync(world, { recursive: true });
 });
 
 test("Thursday counts by name or by its date, and today's date or another day doesn't", () => {
@@ -149,7 +148,7 @@ test("Thursday counts by name or by its date, and today's date or another day do
 });
 
 test("an install that fails says why and that the tool is at fault, but not when the container or the network failed", () => {
-  const install = (script) => () => runOnce(bare({ command: process.execPath, args: ["-e", script] }), { cwd: os.tmpdir(), env: {} });
+  const install = (script) => () => runOnce(bare({ command: process.execPath, args: ["-e", script] }), { cwd: scratchDir("ax-feel-install-"), env: {} });
   assert.throws(install("console.error('lock file out of step'); process.exit(1)"), (error) => /lock file out of step/.test(error.message) && error.toolDown === true);
   assert.throws(install("process.exit(125)"), (error) => error.toolDown === false);
   assert.throws(install("console.error('npm error code ECONNRESET'); process.exit(1)"), (error) => error.toolDown === false);

@@ -2,6 +2,7 @@
 import { execFileSync, spawn } from "node:child_process";
 import crypto from "node:crypto";
 import readline from "node:readline";
+import { clearTimeout, setTimeout } from "node:timers";
 
 /** The only environment a tool under trial gets: where programs are and a new home folder, never this process's logins. */
 export const trialEnvironment = (home) => ({ PATH: process.env["PATH"], HOME: home, TMPDIR: home, LANG: "C.UTF-8", GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "Nora", GIT_AUTHOR_EMAIL: "nora@example.com", GIT_COMMITTER_NAME: "Nora", GIT_COMMITTER_EMAIL: "nora@example.com" });
@@ -19,7 +20,9 @@ export const contained = (image) => ({ command, args, cwd, env = {}, folders, re
   stop() {
     try {
       execFileSync("docker", ["rm", "--force", name], { stdio: "ignore", timeout: 30_000 });
-    } catch {} // It has ended and gone already.
+    } catch {
+      // It has ended and gone already.
+    }
   },
   args: ["run", `--name=${name}`, "--rm", "-i", "--init", "--cap-drop=ALL", "--security-opt=no-new-privileges", `--user=${process.getuid()}:${process.getgid()}`, ...(network ? [] : ["--network=none"]),
     ...folders.map((folder) => `--volume=${folder}:${folder}`), ...readOnly.map((folder) => `--volume=${folder}:${folder}:ro`), `--workdir=${cwd}`, ...Object.entries(env).filter(([name]) => name !== "PATH").map(([name, value]) => `--env=${name}=${value}`), image, command, ...args],
