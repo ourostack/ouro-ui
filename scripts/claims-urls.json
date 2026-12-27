@@ -67,10 +67,6 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-core/releases/tag/v1.17.8": {
-    "status": 200,
-    "checked": "2026-12-27"
-  },
   "https://developer.android.com/ai/appfunctions": {
     "status": 200,
     "checked": "2026-12-14"
@@ -246,10 +242,6 @@
   "https://github.com/ourostack/.github/blob/31422b9b73c66b7df4820bd749f520b247c00c6d/tools/red-main/auto-revert.mjs#L158": {
     "status": 200,
     "checked": "2026-12-14"
-  },
-  "https://github.com/ourostack/ouro-ui-core/blob/11ba19773589176a600e1cf9388b926196c182b8/parity.json": {
-    "status": 200,
-    "checked": "2026-12-27"
   },
   "https://github.com/ourostack/.github/blob/551500a3e133845fbd2f85b531cc035e73439619/agents/images-load-on-mobile.md#L1": {
     "status": 200,
@@ -1067,6 +1059,10 @@
     "status": 200,
     "checked": "2026-12-14"
   },
+  "https://github.com/ourostack/ouro-ui-core/releases/tag/v1.17.10": {
+    "status": 200,
+    "checked": "2026-12-27"
+  },
   "https://github.com/ourostack/ouro-ui/releases/tag/v1.0.0": {
     "status": 200,
     "checked": "2026-12-14"
@@ -1370,6 +1366,10 @@
   "https://www.nngroup.com/articles/error-message-guidelines/": {
     "status": 200,
     "checked": "2026-12-14"
+  },
+  "https://github.com/ourostack/ouro-ui-core/blob/9b83b692c14836795c54d9a5030e03ddeea3ed11/parity.json": {
+    "status": 200,
+    "checked": "2026-12-27"
   },
   "https://www.nngroup.com/articles/progressive-disclosure/": {
     "status": 200,
