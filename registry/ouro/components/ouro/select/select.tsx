@@ -1,7 +1,7 @@
 "use client";
 
 import { Select as BaseSelect } from "@base-ui/react/select";
-import { useMemo, useState, type ComponentProps, type JSX, type ReactNode, type Ref } from "react";
+import { useMemo, useRef, useState, type ComponentProps, type JSX, type ReactNode, type Ref } from "react";
 import { Tooltip } from "@/registry/ouro/components/ouro/tooltip/tooltip";
 import { useDisabledReason } from "@/registry/ouro/lib/ouro/disabled-reason";
 import { Field } from "@/registry/ouro/components/ouro/field/field";
@@ -183,20 +183,25 @@ function ChevronIcon(): JSX.Element {
 type SelectRootProps = Omit<ComponentProps<typeof BaseSelect.Root<string, boolean>>, "open" | "defaultOpen">;
 
 /**
- * Base UI's root, with `open` kept in React state here instead of in Base UI's store. Base UI opens the list from an
- * animation frame. React commits a store's change in that same frame, so the pressed trigger would paint only with the
- * list, once it is built; it commits its own state in a task after the frame, so the trigger paints pressed first (#7100).
+ * Base UI's root, with `open` kept here so the trigger paints pressed before the list is worked out. Base UI opens the
+ * list from the animation frame after a mouse press, and React would draw it in that same frame, so on a slow device
+ * nothing showed until the list was ready (#7100). An open that comes from that frame waits for the task after it; one
+ * that comes while its event is still being handled (a key, a screen reader's press) happens at once.
  * A component of its own, so opening renders none of the options again.
  */
 function SelectRoot({ onOpenChange, ...props }: SelectRootProps): JSX.Element {
   const [open, setOpen] = useState(false);
+  const opening = useRef<ReturnType<typeof setTimeout>>(undefined);
   return (
     <BaseSelect.Root<string, boolean>
       {...props}
       open={open}
       onOpenChange={(next, details) => {
         onOpenChange?.(next, details);
-        if (!details.isCanceled) setOpen(next);
+        if (details.isCanceled) return;
+        clearTimeout(opening.current);
+        if (next && details.event.eventPhase === Event.NONE) opening.current = setTimeout(setOpen, 0, true);
+        else setOpen(next);
       }}
     />
   );
