@@ -319,6 +319,11 @@ test("a connection cut partway through a file is retried on the raw host, and on
   assert.deepEqual(always.waits, [5000, 20000]);
 });
 
+test("an empty answer about a kit's newest release fails, and never reads as a kit with no release", async () => {
+  const fetch = async (url) => body(url.endsWith("/releases/latest") ? "" : {});
+  await assert.rejects(gather({ fetch, only: "windows", stored: { apple: {}, android: {} }, wait: async () => {}, log: () => {} }), SyntaxError);
+});
+
 test("an outage of the raw host costs its waits once, and every later file is read from GitHub's API", async () => {
   const names = ["OuroBadge", "OuroButton", "OuroCard", "OuroMenu"];
   /** Reads four files, each answer chosen by the address and how often it was asked for. */
@@ -352,7 +357,7 @@ test("an outage of the raw host costs its waits once, and every later file is re
 });
 
 test("a missing file, a rate limit or a dropped connection never moves a read off the raw host", async () => {
-  for (const answers of [[404], [403], [429], [503, 404], [503, 429], [503, 200], ["offline", 503, 200], [503, "offline", 200], ["offline", "offline", "offline"]]) {
+  for (const answers of [[404], [403], [429], [503, 404], [503, 429], [503, 200], ["offline", 503, 200], [503, "offline", 200], ["cut", 503, 200], [503, "cut", 200], ["offline", "offline", "offline"]]) {
     const { urls, waits } = await readApple(answers);
     assert.deepEqual(urls, answers.map(() => RAW), answers.join(", "));
     assert.deepEqual(waits, [5000, 20000].slice(0, answers.length - 1));

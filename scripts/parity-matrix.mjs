@@ -244,9 +244,10 @@ const RETRY_DELAYS_MS = [5000, 20000];
 
 /**
  * A GET of an address's text. It returns null for a 404 when `allow404`, retries a 5xx or a network error up to twice (the
- * delays above, logged before each; a body that breaks off partway is a network error, #7234), and throws Unreadable for a 4xx straight away or once the retries are spent. A caller can name
- * `second`, the same file by another route (#7157): after two server errors the last try goes there, and so does every
- * later file that has one, so an outage costs its waits once a client and not once a file.
+ * delays above, logged before each; a body that breaks off partway is a network error, #7234), and throws Unreadable for
+ * a 4xx straight away or once the retries are spent. A caller can name `second`, the same file by another route (#7157):
+ * after two server errors the last try goes there, and so does every later file that has one, so an outage costs its waits
+ * once a client and not once a file.
  */
 const client = (fetch, token, { wait = (ms) => delay(ms), log = console.log } = {}) => {
   let firstRouteDown = false;
@@ -310,8 +311,8 @@ export async function gatherKits({ fetch = globalThis.fetch, token, only, stored
       continue;
     }
     const found = await get(`https://api.github.com/repos/${repo}`, { allow404: true });
-    const latest = found && (await get(`https://api.github.com/repos/${repo}/releases/latest`, { allow404: true }));
-    const tag = latest ? JSON.parse(latest).tag_name : null;
+    const latest = found === null ? null : await get(`https://api.github.com/repos/${repo}/releases/latest`, { allow404: true });
+    const tag = latest === null ? null : JSON.parse(latest).tag_name;
     const commit = tag ? JSON.parse(await get(`https://api.github.com/repos/${repo}/commits/${tag}`)).sha : null;
     const source = KIT_SOURCES[id];
     const components = source && commit ? source.components(await readFiles(get, repo, commit, source.files)) : [];
