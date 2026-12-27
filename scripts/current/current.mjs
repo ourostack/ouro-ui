@@ -126,7 +126,7 @@ export function title(behind, releases) {
 
 export function body(behind, releases, notes, sections = [], manualPackages = false, held = false, coveredWebReleases = [], latestWeb = releases.web) {
   const rows = behind.map((pin) => {
-    const release = pin.stylesheet || pin.squircles ? latestWeb : releases[pin.follows];
+    const release = pin.repair ?? (pin.stylesheet || pin.squircles ? latestWeb : releases[pin.follows]);
     return `| \`${pin.file}\` | ${NAMES[pin.follows]} | ${/^commit [0-9a-f]+$/i.test(pin.current) ? pinAt(pin) : `\`${pin.current}\``} | [\`${release.tag}\`](${release.url}) |`;
   });
   return [
@@ -155,7 +155,7 @@ export function body(behind, releases, notes, sections = [], manualPackages = fa
 export const FULL_RUN = "ouro-current-full-run";
 
 /** How many of the default branch's newest commits are read for a finished result of a check an update failed. */
-const MAIN_COMMITS = 5;
+const MAIN_COMMITS = 10;
 
 // Not checkSuite.app: GitHub refuses the whole query for it in an organisation with SAML sign-on.
 const CHECKS_QUERY = `query($owner: String!, $name: String!, $oid: GitObjectID!, $number: Int!, $after: String) {
@@ -210,6 +210,18 @@ const verdict = (check) => {
   if (check.__typename === "CheckRun" ? check.status !== "COMPLETED" : ["EXPECTED", "PENDING"].includes(check.state)) return "pending";
   return RED.has(check.conclusion ?? check.state) ? "red" : "green";
 };
+
+/**
+ * A check's result on the default branch: null when this commit says nothing about it, because it was skipped there. A
+ * cancelled one is red beside a failure in its own workflow, which is a run that failed fast, and otherwise unfinished:
+ * a newer push replaced its run.
+ */
+function mainVerdict(check, checks) {
+  if (!check || ["SKIPPED", "NEUTRAL", "STALE"].includes(check.conclusion)) return null;
+  if (check.conclusion !== "CANCELLED") return verdict(check);
+  const workflow = (item) => item.checkSuite?.workflowRun?.workflow?.id;
+  return checks.some((item) => item.conclusion !== "CANCELLED" && verdict(item) === "red" && workflow(item) === workflow(check)) ? "red" : "pending";
+}
 
 /**
  * The newest result of each check, by its name and workflow: a check that failed and then passed is listed twice. One
@@ -401,7 +413,7 @@ export function createSources(publicGh, { unzip = defaultUnzip } = {}) {
       let failed = [...required].filter(([, check]) => verdict(check) === "red").map(([key]) => key);
       if (!failed.length || !base) return failed.length > 0;
       // Main's newest commit may still be running a check, or not have started it, so each check is read from the
-      // newest commit where it finished. One that none of these commits has does not run on main.
+      // newest commit where it finished. One that none of these commits ran does not run on main.
       let unfinished = false;
       for (let commit = base, depth = 0; commit && failed.length && depth < MAIN_COMMITS; depth += 1) {
         const main = await checksOn([gh, publicGh], repo, commit, number);
@@ -410,7 +422,7 @@ export function createSources(publicGh, { unzip = defaultUnzip } = {}) {
           return false;
         }
         const newest = newestChecks(main.nodes);
-        const verdicts = failed.map((key) => (newest.has(key) ? verdict(newest.get(key)) : null));
+        const verdicts = failed.map((key) => mainVerdict(newest.get(key), [...newest.values()]));
         if (verdicts.includes("red")) return false;
         unfinished ||= verdicts.includes("pending");
         failed = failed.filter((_, index) => verdicts[index] !== "green");
@@ -717,6 +729,7 @@ export async function keepRepo(gh, repo, releases, sources, { dryRun = false, no
   const needsWebRelease = pins.some((pin) => pin.follows === "web" && pin.kind !== "workflow-tag" && isBehind(pin, releases.web));
   const failedChecks = Boolean(
     needsWebRelease &&
+    !early &&
     existingPr?.head?.sha &&
     sources.ciFailed &&
     await sources.ciFailed(gh, repo, existingPr.head.sha, existingPr.number, {
@@ -774,6 +787,15 @@ export async function keepRepo(gh, repo, releases, sources, { dryRun = false, no
   } else if (webWindowed) {
     for (const pin of pins.filter((item) => item.follows === "web" && item.kind !== "workflow-tag" && !item.stylesheet && !item.squircles)) windowedAhead.add(pin);
   }
+  // An install record that waits for its window can lack what its own release's stylesheet or squircles need, as one on
+  // the newest release can: it is repaired from its own release, without moving the pin.
+  for (const pin of windowedAhead) {
+    if (pin.kind !== "hx-installed" || releaseIndex(history, pin.current) < 0) continue;
+    const own = await sources.webRelease(history[releaseIndex(history, pin.current)].tag_name);
+    if (await hxStylesheetBehind(pin, texts[pin.file], own, ctx)) pin.stylesheet = true;
+    else if (await hxSquircleBehind(pin, texts[pin.file], own, ctx)) pin.squircles = true;
+    if (pin.stylesheet || pin.squircles) pin.repair = own;
+  }
   let behind = pins.filter((pin) =>
     pin.stylesheet || pin.squircles ||
     (isBehind(pin, pin.kind === "workflow-tag" ? releases.web : targetReleases[pin.follows]) && !windowedAhead.has(pin)),
@@ -821,7 +843,7 @@ export async function keepRepo(gh, repo, releases, sources, { dryRun = false, no
     consumerFile: async (path) => packages.get(path) ?? ctx.consumerFile(path),
     consumerFiles: async () => new Map([...(await ctx.consumerFiles()), ...packages]),
   };
-  const releaseForPin = (pin) => pin.stylesheet || pin.squircles ? releases.web : targetReleases[pin.follows];
+  const releaseForPin = (pin) => pin.repair ?? (pin.stylesheet || pin.squircles ? releases.web : targetReleases[pin.follows]);
   for (const pin of behind) {
     const text = typeof files[pin.file] === "string" ? files[pin.file] : texts[pin.file];
     const update = await UPDATERS[pin.kind](pin, text, releaseForPin(pin), pinContext);
@@ -857,7 +879,8 @@ export async function keepRepo(gh, repo, releases, sources, { dryRun = false, no
   if (held.length) notes.push(workflowNote(held));
   if (behind.every((pin) => inWorkflows(pin.file))) return { ...result, state: "skipped", reason: workflowNote(held), pr: null };
   const shown = behind.filter((pin) => !inWorkflows(pin.file));
-  const name = shown.every((pin) => pin.squircles) ? `Draw squircles in WebKit with ${NAMES.web} ${releases.web.tag}` : shown.every((pin) => pin.stylesheet || pin.squircles) ? `Update the stylesheet to ${NAMES.web} ${releases.web.tag}` : title(shown, targetReleases);
+  const repairTags = [...new Set(shown.map((pin) => releaseForPin(pin).tag))].join(" and ");
+  const name = shown.every((pin) => pin.squircles) ? `Draw squircles in WebKit with ${NAMES.web} ${repairTags}` : shown.every((pin) => pin.stylesheet || pin.squircles) ? `Update the stylesheet to ${NAMES.web} ${repairTags}` : title(shown, targetReleases);
   const latestRelease = async () => {
     try {
       return (await gh.get(`repos/${repo}/releases/latest`)).tag_name ?? null;
@@ -879,9 +902,14 @@ export async function keepRepo(gh, repo, releases, sources, { dryRun = false, no
   };
   const published = async (name, version) => (await (fetchImpl ?? globalThis.fetch)(`https://registry.npmjs.org/${name.replace("/", "%2F")}/${version}`)).ok;
   const told = behind.map((pin) => pin.follows).filter((follows) => !rules?.changelog?.paths || moved[follows].some((path) => isUnder(rules.changelog.paths, path)));
-  const newest = [...new Set(told)].sort().map((follows) => `${NAMES[follows]} ${targetReleases[follows].tag}`);
+  // A product whose pins are only repaired is told by the release they are on, never by a window's older one.
+  const releaseTold = (follows) => {
+    const theirs = behind.filter((pin) => pin.follows === follows);
+    return releaseForPin(theirs.find((pin) => !pin.stylesheet && !pin.squircles) ?? theirs[0]);
+  };
+  const newest = [...new Set(told)].sort().map((follows) => `${NAMES[follows]} ${releaseTold(follows).tag}`);
   const readUpdated = async (path) => path in files ? files[path]?.toString("utf8") ?? null : read(path);
-  const asked = await applyRules(rules, { read: readUpdated, latestRelease, tagged, published, releases: newest.join(" and "), newest: targetReleases[told[0] ?? behind[0].follows].tag });
+  const asked = await applyRules(rules, { read: readUpdated, latestRelease, tagged, published, releases: newest.join(" and "), newest: releaseTold(told[0] ?? behind[0].follows).tag });
   Object.assign(files, asked.files);
   notes.push(...asked.notes);
   // Two pins that vendor the same generator say the same thing once.

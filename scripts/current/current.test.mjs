@@ -1842,7 +1842,7 @@ async function windowedUpdate(state, { isPrivate, refusal } = {}) {
   const lines = [];
   // The app's client reads first and the public one after it, both the same GitHub here.
   const sources = { ...webSources(history), ciFailed: createSources(repo.gh).ciFailed };
-  const run = () => keepRepo(repo.gh, "o/r", releases, sources, { now: () => new Date(boundary.getTime() + 90 * 60_000), log: (line) => lines.push(line) });
+  const run = (options = {}) => keepRepo(repo.gh, "o/r", releases, sources, { now: () => new Date(boundary.getTime() + 90 * 60_000), log: (line) => lines.push(line), ...options });
   await run();
   assert.equal(JSON.parse(repo.fileAt(BRANCH, file)).sources[0].release, "v1.3.186", "the update opens on its window's release");
   lines.length = 0;
@@ -1891,6 +1891,33 @@ test("a failed update reads main's newest finished result of the check, from an 
   state.main = [checkRun("other", "FAILURE")];
   await update.run();
   assert.equal(update.release(), "v1.3.188", "a check main never runs is not failing there");
+});
+
+test("a check skipped or cancelled on main's newest commit is judged by an older one, and one cancelled beside a failure in its workflow is failing", async () => {
+  const older = { SUCCESS: "v1.3.188", FAILURE: "v1.3.186" };
+  for (const [newest, before, expected] of [
+    [[checkRun("test", "SKIPPED")], "FAILURE", older.FAILURE],
+    [[checkRun("test", "SKIPPED")], "SUCCESS", older.SUCCESS],
+    [[checkRun("test", "CANCELLED")], "SUCCESS", older.SUCCESS],
+    [[checkRun("test", "CANCELLED"), checkRun("unit", "FAILURE", { isRequired: false })], "SUCCESS", older.FAILURE],
+    [[checkRun("test", "CANCELLED"), checkRun("unit", "FAILURE", { workflow: "other" })], "SUCCESS", older.SUCCESS],
+  ]) {
+    const state = { update: [checkRun("test", "FAILURE")], main: [] };
+    const update = await windowedUpdate(state);
+    const first = update.repo.refs.get("main");
+    update.repo.setMain({ "README.md": "newer" });
+    state.main = (sha) => (sha === first ? [checkRun("test", before)] : newest);
+    await update.run();
+    assert.equal(update.release(), expected, `${newest.map((check) => check.conclusion)} after ${before}`);
+  }
+});
+
+test("a named run does not read the update's checks, since it moves the update whatever they say", async () => {
+  const state = { update: null, main: null };
+  const update = await windowedUpdate(state);
+  await update.run({ early: true });
+  assert.equal(update.release(), "v1.3.188");
+  assert.deepEqual(update.lines, []);
 });
 
 test("checks neither token can read leave a failed update to its window, and the log says which could not be read", async () => {
@@ -2174,6 +2201,28 @@ test("a stylesheet repair uses the latest web release while another pin waits fo
   assert.equal(JSON.parse(repo.fileAt(BRANCH, ".github/ouro-hx-installed.json")).tag, "v1.3.248");
   assert.equal(kept.pins.find((pin) => pin.kind === "hx-installed").behind, true);
   assert.match(repo.pulls[0].body, /v1\.3\.248/);
+});
+
+test("an open stylesheet repair stays open, on its own release, when a newer release comes before the window", async () => {
+  const offset = repositoryWindowOffset("o/r");
+  const boundary = windowStart(new Date(Date.UTC(2026, 11, 23, 0) + offset), offset);
+  const history = [
+    webReleaseEntry("v1.3.249", new Date(boundary.getTime() + 60 * 60_000).toISOString()),
+    webReleaseEntry("v1.3.248", new Date(boundary.getTime() + 30 * 60_000).toISOString()),
+    webReleaseEntry("v1.3.244", new Date(boundary.getTime() - 30 * 60_000).toISOString()),
+  ];
+  const rules = { changelog: { path: "changes/ouro-current-{versionSlug}.md", text: "Move to {releases}.\n" } };
+  const app = themeFixture({ tag: "v1.3.248" });
+  const repo = fakeRepo({ ...app.files, ".github/ouro-current.json": JSON.stringify(rules) });
+  const run = (index) => keepRepo(repo.gh, "o/r", { ...RELEASES, web: { ...RELEASES.web, tag: history[index].tag_name, sha: history[index].sha, url: history[index].html_url } }, { ...webSources(history), tarball: app.tarball }, { now: () => new Date(boundary.getTime() + 90 * 60_000) });
+  assert.equal((await run(1)).state, "pr");
+  const { title: opened, body: text } = repo.pulls[0];
+  assert.equal(opened, "Update the stylesheet to Ouro UI v1.3.248");
+  const later = await run(0);
+  assert.equal(later.state, "pr");
+  assert.equal(later.pr.pushed, false);
+  assert.deepEqual([repo.pulls.length, repo.pulls[0].state, repo.pulls[0].title, repo.pulls[0].body], [1, "open", opened, text]);
+  assert.equal(repo.fileAt(BRANCH, "changes/ouro-current-1-3-248.md"), "Move to Ouro UI v1.3.248.\n");
 });
 
 test("repository windows use a stable full-name offset and floor delayed runs to the same window", () => {
