@@ -46,14 +46,16 @@ interface Baseline {
  * Set 2026-11-18 from run 44286124531 (pull request #2103), whose runner was slow: its bare app's median was 148 to 152
  * ms. Run 44283863397, a fast runner with a bare app at 88 ms, measured 288, 192 and 232 ms for the first paints and
  * 428.5 for the chart: against the bare app, within 1% of these for the first paints and 7% for the chart, whose ratio
- * was lower there, so these, the higher ratios, are the baselines.
+ * was lower there, so those, the higher ratios, were the baselines.
+ *
+ * Measured again 2026-12-27 on Chromium 161 (CI job 161366861756, pull request #7355), beside a loop of 2.1 to 2.2 ms.
+ * On Chromium 158, runners with that loop painted the bare app in 122 to 136 ms and the dashboard in 328 to 356. Every
+ * page got faster, the bare app by the largest share, so the ratios rose while the ceilings in ms fell.
  */
 const BASELINES: Record<string, { paint: Baseline | null; plot?: Baseline | null }> = {
-  // Lowered 2026-11-18 from run 44299455600 (pull request #2126), once Chart loaded Recharts after the first paint: its
-  // first paint went from 3.30 to 2.61 times the bare app's, and its chart from 5.22 to 4.79.
-  "dashboard-page": { paint: { median: 438, bare: 168 }, plot: { median: 804, bare: 168 } },
-  "list-detail-page": { paint: { median: 326, bare: 148 } },
-  "settings-page": { paint: { median: 402, bare: 152 } },
+  "dashboard-page": { paint: { median: 252, bare: 72 }, plot: { median: 253, bare: 72 } },
+  "list-detail-page": { paint: { median: 186, bare: 72 } },
+  "settings-page": { paint: { median: 238, bare: 72 } },
 };
 
 /**
@@ -69,9 +71,9 @@ function ceilingFor(baseline: Baseline, bare: number): number {
  * what every pattern shares (React, Ouro's stylesheet) is held too, which the patterns' ceilings, scaled by the bare app,
  * cannot see. From run 44286124531: 148 to 152 ms beside a loop of 2.4 to 2.5 ms. Run 44283863397 measured 88 ms beside
  * a loop of 1.7 ms, about a fifth faster than the loop alone explains, so its ceiling is half again over the scaled
- * baseline, not a quarter.
+ * baseline, not a quarter. Lowered 2026-12-27 to what Chromium 161 measured in job 161366861756.
  */
-const BARE_BASELINE = { median: 152, loop: 2.5 };
+const BARE_BASELINE = { median: 72, loop: 2.2 };
 
 /** The most the bare app's median may be, in ms: its baseline scaled by the runner's loop now over its loop then, and half again. */
 function bareCeiling(loop: number): number {
