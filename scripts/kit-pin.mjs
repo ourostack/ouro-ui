@@ -11,7 +11,8 @@
 //                                                        <from> in the kit's pages to <to> and keeps claims-urls.json in step
 //
 //                                                        Apple's bump also copies Feel's check catalog from the new release
-//                                                        into site/src/apple/feel-checks.json, which the Feel page lists
+//                                                        into site/src/apple/feel-checks.json, which the Feel page lists;
+//                                                        exits 2, with no page moved, when GitHub cannot be read
 //
 // The statements moved are the kit's own pages (site/src/<kit>, docs/platforms/<kit>.md) and, on lines that name the kit, the
 // README, the Platforms README and parity page, site/llms.txt and the kit's change fragments. A "since <from>" statement keeps
@@ -21,7 +22,7 @@ import { appendFileSync, existsSync, readdirSync, readFileSync, writeFileSync } 
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { compare, latestRelease, ReleaseUnreadable } from "./apple-release.mjs";
-import { syncUrlCache, urlStatus } from "./platform-versions.mjs";
+import { readText, syncUrlCache, urlStatus, VersionsUnreadable } from "./platform-versions.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const VERSIONS = "scripts/parity-data/versions.json";
@@ -128,16 +129,26 @@ export function pinOf(pinned, latest) {
 /** The Feel page's copy of Ouro Feel's check catalog (docs/ouro-feel/checks.json in ouro-ui-apple). */
 export const FEEL_CATALOG = "site/src/apple/feel-checks.json";
 
-/** Feel's catalog as the release `version` ships it, or null when that release has none or GitHub won't serve it. */
-export async function feelCatalogAt(version, fetchText = globalThis.fetch) {
+/**
+ * Feel's catalog as the release `version` ships it, or null when that release has none (a 404) or its file is no catalog,
+ * which it logs. Throws VersionsUnreadable when GitHub cannot be read, so the pin waits rather than keep the last release's checks (#7233).
+ */
+export async function feelCatalogAt(version, { log = console.log, ...options } = {}) {
+  const url = `https://raw.githubusercontent.com/${KITS.apple.repo}/v${version}/docs/ouro-feel/checks.json`;
+  let text;
   try {
-    const response = await fetchText(`https://raw.githubusercontent.com/${KITS.apple.repo}/v${version}/docs/ouro-feel/checks.json`);
-    if (!response.ok) return null;
-    const text = await response.text();
-    return Array.isArray(JSON.parse(text).principles) ? text : null;
-  } catch {
-    return null;
+    text = await readText(url, options);
+  } catch (error) {
+    if (error instanceof VersionsUnreadable && error.status === 404) return null;
+    throw error;
   }
+  try {
+    if (Array.isArray(JSON.parse(text).principles)) return text;
+  } catch {
+    // Not JSON: the warning below says so.
+  }
+  log(`::warning::${url} is not Feel's catalog, so ${FEEL_CATALOG} stays as it is.`);
+  return null;
 }
 
 const listing = (dir) => (existsSync(join(root, dir)) ? readdirSync(join(root, dir)) : []);
@@ -147,7 +158,7 @@ async function bump(kit, from, to) {
   const pages = kitPages(kit, listing).filter((page) => existsSync(join(root, page.path)));
   const changed = [];
   if (kit === "apple") {
-    const catalog = await feelCatalogAt(to);
+    const catalog = await feelCatalogAt(to, { token: process.env.GH_TOKEN });
     if (catalog !== null && catalog !== readFileSync(join(root, FEEL_CATALOG), "utf8")) {
       writeFileSync(join(root, FEEL_CATALOG), catalog);
       changed.push(FEEL_CATALOG);
@@ -198,7 +209,14 @@ async function check(kit) {
 async function main(args) {
   if (args[0] === "--check" && Object.hasOwn(KITS, args[1])) return check(args[1]);
   if (args[0] === "--bump" && args.length === 4 && Object.hasOwn(KITS, args[1])) {
-    const changed = await bump(args[1], args[2], args[3]);
+    let changed;
+    try {
+      changed = await bump(args[1], args[2], args[3]);
+    } catch (error) {
+      if (!(error instanceof VersionsUnreadable)) throw error;
+      console.log(`::notice::${error.message}. No page is moved: the pin is tried again next hour.`);
+      return 2;
+    }
     console.log(changed.length === 0 ? `No ${args[1]} page states ${args[2]}.` : `Moved ${args[2]} to ${args[3]} in ${changed.join(", ")}.`);
     return 0;
   }

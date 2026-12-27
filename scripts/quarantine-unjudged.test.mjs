@@ -104,6 +104,48 @@ test("a real Ouro check finding is not run again, in the unjudged shard or in an
   assert.equal(unjudgedCheck({ ...unjudged, conclusion: "cancelled" }), undefined);
 });
 
+const latencyStep = "Run node scripts/latency-retry.mjs pnpm test:latency $(node scripts/latency-shards.mjs 4)";
+const tooLoaded = "Latency could not judge every control: depth: runner too loaded to judge: probe 104 ms, then 80 ms, then 80 ms. Run this job again on another runner.";
+const latencyShard = (line, name = "latency (4/6)", id = 14) => job(id, name, "failure", { failedSteps: [latencyStep], log: line ? logOf(line) : "2026-12-26T01:16:17.487Z   1 failed\n2026-12-26T01:16:17.487Z     [site-latency] › site/e2e/stage.latency.spec.ts:87:5 › interaction latency › depth answers" });
+const latencyGate = job(15, "latency", "failure", { failedSteps: ["Every shard passed"], log: "2026-12-26T01:16:17.487Z The latency shards: failure.\n2026-12-26T01:16:17.487Z ##[error]Process completed with exit code 1." });
+
+test("a latency shard whose runner was too slow or loaded to judge is rerun once, through the gate that reads its result, and never forgiven (#6980)", () => {
+  const latencyPlan = (jobs, attempt) => retryPlan({ runs: runs([job(1, "ci", "success"), ...jobs], attempt), contexts: ["ci", "ci-budget", "latency"], entries: [] });
+  const { retry, problems, unjudged } = latencyPlan([latencyShard(tooLoaded), latencyGate]);
+  assert.deepEqual(problems, []);
+  assert.equal(retry, true);
+  assert.deepEqual(unjudged.map((one) => one.job), ["latency (4/6)"]);
+  assert.match(unjudged[0].why, /^depth: runner too loaded to judge: /);
+
+  assert.equal(latencyPlan([latencyShard(tooLoaded), latencyGate], 2).retry, false);
+  // A real miss, alone or in another shard.
+  assert.equal(latencyPlan([latencyShard(), latencyGate]).retry, false);
+  assert.equal(latencyPlan([latencyShard(tooLoaded), latencyShard(undefined, "latency (2/6)", 16), latencyGate]).retry, false);
+  // From inside the run, nothing passes it.
+  const [run] = runs([latencyShard(tooLoaded), latencyGate]);
+  for (const id of ["latency-shard", "latency"]) assert.equal(judgeOwnRun({ run, ids: [id], entries: [] }).explained, false, id);
+});
+
+test("a job that only prints a runner's verdict, as a script test does, is not rerun for its own failure", () => {
+  for (const line of [tooLoaded, unjudgedLine(report([]))]) {
+    const scripts = job(16, "scripts (1/2)", "failure", { failedSteps: ["Script tests"], log: logOf(line) });
+    assert.equal(unjudgedCheck(scripts), undefined);
+    assert.equal(plan([scripts, gate(gateLine("scripts"))]).retry, false);
+  }
+  // Nor does one step's line count from the other's.
+  assert.equal(unjudgedCheck(latencyShard(unjudgedLine(report([])))), undefined);
+  assert.equal(unjudgedCheck(design(tooLoaded)), undefined);
+});
+
+test("a gate that reads its shards through its job's env is rerun with a shard whose image could not be pulled, and not with a real failure", () => {
+  const says = "2026-12-26T01:16:17.487Z ##[error]Process completed with exit code 1.";
+  for (const [id, shard] of [["themes", "themes (1/6)"], ["conformance", "conformance (1/4)"], ["mutation", "mutation (1/4)"]]) {
+    const failed = (extra) => retryPlan({ runs: runs([job(1, "ci", "success"), job(17, shard, "failure", extra), job(18, id, "failure", { failedSteps: ["Every shard passed"], log: says })]), contexts: [id], entries: [] });
+    assert.equal(failed({ failedSteps: ["Initialize containers"], log: "##[error]Docker pull failed with exit code 1" }).retry, true, id);
+    assert.equal(failed({ failedSteps: ["Run pnpm exec vitest run"], log: says }).retry, false, id);
+  }
+});
+
 test("fail-fast lets a pull request's run end when only an unjudged shard and the gate that repeats it failed, and cancels it for a finding", () => {
   const said = (name, ...lines) => ({ name, status: "completed", conclusion: "failure", annotations: [...lines, "Process completed with exit code 1."].map((message) => ({ annotationLevel: "FAILURE", message })) });
   const shard = said("design (13/28)", unjudgedLine(report([late])));
@@ -160,13 +202,13 @@ esac
     const result = retry();
     assert.equal(result.status, 0, result.stdout + result.stderr);
     assert.equal(readFileSync(calls, "utf8").match(/^run rerun 5 --repo o\/r --failed$/gm)?.length, 1);
-    assert.match(readFileSync(summary, "utf8"), /^- Retried once, as Ouro check's runner was too slow to judge: design \(13\/28\) .*Out of time: \/docs\/guardrails\/ at 390×844 dark\..* By https:\/\/github\.com\/o\/r\/actions\/runs\/9\.\n$/);
+    assert.match(readFileSync(summary, "utf8"), /^- Retried once, as its runner was too slow to judge: design \(13\/28\) .*Out of time: \/docs\/guardrails\/ at 390×844 dark\..* By https:\/\/github\.com\/o\/r\/actions\/runs\/9\.\n$/);
     const planned = retry("plan");
-    assert.match(planned.stdout, /^Would retry unjudged Ouro check: design \(13\/28\)/m);
+    assert.match(planned.stdout, /^Would retry unjudged job: design \(13\/28\)/m);
     assert.doesNotMatch(readFileSync(calls, "utf8"), /run rerun/);
     const refused = retry("retry", "yes");
     assert.equal(refused.status, 1);
-    assert.match(refused.stdout, /::error title=Unjudged Ouro check not retried::/);
+    assert.match(refused.stdout, /::error title=Unjudged job not retried::/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

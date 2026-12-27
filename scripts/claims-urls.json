@@ -727,10 +727,6 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-core/blob/a20283e1b25a7bf67679ef417efaff5a1b864141/parity.json": {
-    "status": 200,
-    "checked": "2026-12-23"
-  },
   "https://github.com/ourostack/ouro-ui-windows/blob/2138b3d29b89e335857da610ae05eab99511faa1/docs/person-check.md": {
     "status": 200,
     "checked": "2026-12-14"
@@ -998,6 +994,10 @@
   "https://github.com/ourostack/ouro-ui/issues/4300": {
     "status": 200,
     "checked": "2026-12-14"
+  },
+  "https://github.com/ourostack/ouro-ui-core/blob/89f3710fb91ea07f811cd8721ea990790f73c64c/parity.json": {
+    "status": 200,
+    "checked": "2026-12-27"
   },
   "https://github.com/ourostack/ouro-ui/issues/6267": {
     "status": 200,
@@ -1311,6 +1311,10 @@
     "status": 200,
     "checked": "2026-12-14"
   },
+  "https://github.com/ourostack/ouro-ui-core/releases/tag/v1.17.1": {
+    "status": 200,
+    "checked": "2026-12-27"
+  },
   "https://vite.dev/config/server-options.html#server-hmr": {
     "status": 200,
     "checked": "2026-12-14"
@@ -1382,10 +1386,6 @@
   "https://www.unicode.org/reports/tr51/#Diversity": {
     "status": 200,
     "checked": "2026-12-14"
-  },
-  "https://github.com/ourostack/ouro-ui-core/releases/tag/v1.16.0": {
-    "status": 200,
-    "checked": "2026-12-23"
   },
   "https://www.w3.org/TR/CSP3/#directive-script-src": {
     "status": 200,

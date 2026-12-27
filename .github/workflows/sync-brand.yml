@@ -100,7 +100,11 @@ jobs:
             gh pr edit "$number" --title "$title" --body "$body"
           else
             # The maintainer's token opens it, as in core-pin.yml.
-            GH_TOKEN="$OPEN_TOKEN" gh pr create --base main --head "$BRANCH" --title "$title" --body "$body"
+            opened=0
+            GH_TOKEN="$OPEN_TOKEN" bash scripts/open-pin-pr.sh "$BRANCH" "$title" "$body" || opened=$?
+            # 75: the maintainer's API quotas are spent, so the next scheduled run opens it (#7248).
+            [ "$opened" != 75 ] || exit 0
+            [ "$opened" = 0 ] || exit "$opened"
             number=$(gh pr view "$BRANCH" --json number --jq .number)
           fi
           # Merge with an explicit message, without any line that credits a bot: the ruleset rejects those.

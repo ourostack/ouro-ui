@@ -210,28 +210,49 @@ export function drift(versions, read) {
 }
 
 /** GitHub could not be read: the API failed, which is not drift. */
-class VersionsUnreadable extends Error {
+export class VersionsUnreadable extends Error {
   name = "VersionsUnreadable";
+  /** The status GitHub answered last, or undefined when it did not answer. */
+  status;
 }
 
-/** One address's body, retried `attempts` times after a network failure, a server error or a rate limit. */
-async function get(url, { fetch, token, attempts, delayMs }) {
+/** A raw file's address on GitHub's Contents API, at the same commit, or undefined for any other address. */
+function secondRoute(url) {
+  const [, repo, commit, path] = url.match(/^https:\/\/raw\.githubusercontent\.com\/([^/]+\/[^/]+)\/([^/]+)\/(.+)$/) ?? [];
+  return repo && `https://api.github.com/repos/${repo}/contents/${path}?ref=${commit}`;
+}
+
+/**
+ * One address's body, retried `attempts` times after a network failure, a server error or a rate limit. When the raw host
+ * has answered two tries with a server error, the next asks GitHub's API for the same file (#7230), as scripts/parity-matrix.mjs does.
+ */
+async function get(first, { fetch, token, attempts, delayMs }) {
+  const second = secondRoute(first);
+  let serverErrors = 0;
   const headers = { accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28", ...(token ? { authorization: `Bearer ${token}` } : {}) };
+  let url = first;
   let last = "";
+  let status;
   for (let attempt = 1; attempt <= attempts; attempt += 1) {
     if (attempt > 1) await delay(delayMs * 2 ** (attempt - 2));
+    if (second && serverErrors === 2) url = second;
     let response;
+    let body;
     try {
-      response = await fetch(url, { headers });
+      response = await fetch(url, { headers: url === second ? { ...headers, accept: "application/vnd.github.raw+json" } : headers });
+      body = Buffer.from(await response.arrayBuffer());
     } catch (error) {
       last = error instanceof Error ? error.message : String(error);
+      status = undefined;
       continue;
     }
-    if (response.ok) return Buffer.from(await response.arrayBuffer());
-    last = `${response.status} ${await response.text()}`;
+    if (response.ok) return body;
+    status = response.status;
+    last = `${status} ${body.toString("utf8")}`;
     if (!(response.status >= 500 || response.status === 429 || response.status === 403)) break;
+    if (response.status >= 500) serverErrors += 1;
   }
-  throw new VersionsUnreadable(`${url} could not be read: ${last}`);
+  throw Object.assign(new VersionsUnreadable(`${url} could not be read: ${last}`), { status });
 }
 
 const jsonOf = (options) => async (url) => JSON.parse((await get(url, options)).toString("utf8"));
@@ -254,6 +275,9 @@ export async function gatherCore(options = {}) {
   for (const [name, url] of Object.entries(files)) copies[name] = await get(url, readerOptions);
   return { core: { tag, commit }, copies };
 }
+
+/** One file's text from GitHub's raw host, with the retries and the second route above; throws VersionsUnreadable when neither gives it. */
+export const readText = async (url, options) => (await get(url, readOptions(options))).toString("utf8");
 
 /** A native kit's release at `tag` from GitHub: its commit, and the core its core-provenance.json names. */
 export async function gatherKit(repo, tag, options = {}) {

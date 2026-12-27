@@ -2668,18 +2668,22 @@ test("the ci check passes only when its parts passed and the browser shards' mer
 test("the attribution job fails a pull request whose title, body or commits name an internal app, with ourostack/.github's one list", () => {
   const block = ciJobs().attribution;
   const script = stepScript(block, "No internal names");
-  // The guard's two files come from ourostack/.github's main; curl stands in here, so no test reads the network.
-  const run = (env, nodeStatus = 0) => runStep(`curl() { printf 'CALL curl %s\\n' "$*" >&2; }\n${script}`, { RUNNER_TEMP: "/tmp", ...env }, { nodeStatus });
+  // scripts/fetch-internal-names.sh reads the guard's two files; bash stands in for it here, so no test reads the network.
+  const run = (env, nodeStatus = 0) => runStep(`bash() { printf 'CALL bash %s\\n' "$*" >&2; }\n${script}`, { RUNNER_TEMP: "/tmp", ...env }, { nodeStatus });
   const pull = run({ EVENT: "pull_request", BASE_REF: "main", PR_HEAD: "abc", PR_TITLE: "t", PR_BODY: "b" });
   assert.equal(pull.status, 0, pull.calls);
   // The title and body reach node through a pipe: a writer slower than the reader still passes.
-  const late = runStep(`curl() { :; }\nprintf() { [ "$1" != '%s\\n\\n%s\\n\\n%s\\n' ] || sleep 0.2; builtin printf "$@"; }\n${script}`, { RUNNER_TEMP: "/tmp", EVENT: "pull_request", BASE_REF: "main", PR_HEAD: "abc", PR_TITLE: "t", PR_BODY: "b" });
+  const late = runStep(`bash() { :; }\nprintf() { [ "$1" != '%s\\n\\n%s\\n\\n%s\\n' ] || sleep 0.2; builtin printf "$@"; }\n${script}`, { RUNNER_TEMP: "/tmp", EVENT: "pull_request", BASE_REF: "main", PR_HEAD: "abc", PR_TITLE: "t", PR_BODY: "b" });
   assert.equal(late.status, 0, late.calls);
   // The branch's name is read with them, because the queue's merge commit carries it.
   assert.match(block, /^ {10}HEAD_REF: \$\{\{ github\.head_ref \}\}$/m);
   assert.match(script, /printf '%s\\n\\n%s\\n\\n%s\\n' "\$PR_TITLE" "\$HEAD_REF" "\$PR_BODY" \| node/);
-  assert.match(pull.calls, /CALL curl .*raw\.githubusercontent\.com\/ourostack\/\.github\/main\/tools\/internal-names\/check\.mjs$/m);
-  assert.match(pull.calls, /CALL curl .*\/tools\/internal-names\/hashes\.txt$/m);
+  assert.match(pull.calls, /^CALL bash scripts\/fetch-internal-names\.sh \/tmp\/internal-names$/m);
+  assert.match(block, /^ {10}GH_TOKEN: \$\{\{ github\.token \}\}$/m);
+  // Without the guard's files nothing was checked, so the job fails and node never runs.
+  const missing = runStep(`bash() { return 1; }\n${script}`, { RUNNER_TEMP: "/tmp", EVENT: "pull_request", BASE_REF: "main", PR_HEAD: "abc", PR_TITLE: "t", PR_BODY: "b" });
+  assert.equal(missing.status, 1);
+  assert.doesNotMatch(missing.calls, /CALL node/);
   assert.match(pull.calls, /^CALL node \/tmp\/internal-names\/check\.mjs --text$/m);
   assert.match(pull.calls, /^CALL node \/tmp\/internal-names\/check\.mjs origin\/main\.\.abc$/m);
   assert.match(run({ EVENT: "merge_group", QUEUE_BASE: "base", QUEUE_HEAD: "head" }).calls, /^CALL node \/tmp\/internal-names\/check\.mjs base\.\.head$/m);
@@ -2687,12 +2691,12 @@ test("the attribution job fails a pull request whose title, body or commits name
   assert.equal(run({ EVENT: "pull_request", BASE_REF: "main", PR_HEAD: "abc" }, 1).status, 1);
   const push = run({ EVENT: "push" });
   assert.equal(push.status, 0);
-  assert.doesNotMatch(push.calls, /CALL (curl|node)/);
+  assert.doesNotMatch(push.calls, /CALL (bash|node)/);
   // The title and body are checked again when the description is edited, in the Claims workflow.
   const claims = readFileSync(join(dir, "claims.yml"), "utf8");
   assert.match(claims, /types: \[opened, edited, synchronize, reopened\]/);
   assert.match(claims, /- name: No internal names in the title and body\n/);
-  assert.match(claims, /node "\$guard\/check\.mjs" --text/);
+  assert.match(claims, /bash scripts\/fetch-internal-names\.sh "\$guard"\n +printf .* \| node "\$guard\/check\.mjs" --text/);
 });
 
 test("the ci check requires the attribution job, which checks a pull request's commits and the merge queue's commits with git alone", () => {
@@ -4985,7 +4989,7 @@ test("Docs pin points main's docs at the newest release through one pull request
   const open = stepScript(pin, "Open or update the pull request, and turn auto-merge on");
   assert.match(open, /gh pr list --head "\$BRANCH" --base main --state open/);
   assert.match(open, /gh pr edit "\$number" --title "\$title"/);
-  assert.match(open, /GH_TOKEN="\$OPEN_TOKEN" gh pr create --base main --head "\$BRANCH"/);
+  assert.match(open, /GH_TOKEN="\$OPEN_TOKEN" bash scripts\/open-pin-pr\.sh "\$BRANCH"/);
   assert.match(open, /gh pr merge "\$number" --auto --merge --subject "\$subject" --body "\$message" --match-head-commit "\$SHA"/);
 });
 
@@ -5004,6 +5008,20 @@ test("Core pin points main's Platforms pages at core's newest release through it
   const open = stepScript(pin, "Open or update the pull request, and turn auto-merge on");
   assert.match(open, /gh pr merge "\$number" --auto --merge --subject "\$subject" --body "\$message"/);
   assert.doesNotMatch(workflow("docs-pin.yml"), /platform-versions/, "a core release that breaks a test must not hold up Docs pin's pull request");
+});
+
+test("Kit pin commits nothing when any of its reads finds GitHub unreadable, Feel's catalog included, and fails on any other error (#7233)", () => {
+  const script = stepScript(workflow("kit-pin.yml").split("\n  pin:\n")[1], "Pin the release and move the statements of the old one");
+  const run = (failing, code) => runStep(`node() { case "$*" in *"$FAILING"*) return ${code} ;; esac; }\n${script}`, { FAILING: failing, KIT: "apple", NAME: "Apple", TAG: "v1.2.0", FROM: "1.1.0" });
+  assert.equal(run("nothing", 0).output.result, "changed");
+  for (const failing of ["platform-versions.mjs", "parity-matrix.mjs", "kit-pin.mjs --bump"]) {
+    const unreadable = run(failing, 2);
+    assert.equal(unreadable.status, 0, failing);
+    assert.equal(unreadable.output.result, "unreadable", failing);
+    const broken = run(failing, 1);
+    assert.equal(broken.status, 1, failing);
+    assert.equal(broken.output.result, undefined, failing);
+  }
 });
 
 test("Kit pin runs one job per sibling kit, each on its own branch and concurrency group, through its own pull request with auto-merge on, hourly and by hand", () => {
@@ -5035,7 +5053,7 @@ test("Kit pin pushes a kit's branch only when main has moved since its last push
   const script = stepScript(workflow("kit-pin.yml").split("\n  pin:\n")[1], "Commit the pages and push their branch, unless the branch already holds this pin");
   for (const [unchanged, pushed] of [[true, false], [false, true]]) {
     const dir = scratchDir("ouro-kit-pin-");
-    const git = `git() {\n  printf 'git %s\\n' "$*" >> "$LOG"\n  case "$1" in\n    fetch) return 0 ;;\n    diff) return ${unchanged ? 0 : 1} ;;\n    rev-parse) echo abc123 ;;\n  esac\n}\nnode() { return 1; }\nbash() {\n  case "$1" in *push-pin-branch*) printf 'git push %s\\n' "$*" >> "$LOG" ;; esac\n}`;
+    const git = `git() {\n  printf 'git %s\\n' "$*" >> "$LOG"\n  case "$1" in\n    fetch) return 0 ;;\n    diff) return ${unchanged ? 0 : 1} ;;\n    rev-parse) echo abc123 ;;\n  esac\n}\nnode() { return 1; }\nbash() {\n  case "$1" in *push-pin-branch*) printf 'git push %s\\n' "$*" >> "$LOG" ;; *pin-needs-rebuild*) return 1 ;; esac\n}`;
     const result = runStep(`${git}\n${script}`, { TAG: "v0.11.0", KIT: "windows", NAME: "Windows", BRANCH: "docs/point-at-windows", LOG: join(dir, "git.log") });
     assert.equal(result.status, 0, result.stdout + result.calls);
     const calls = readFileSync(join(dir, "git.log"), "utf8");
@@ -5061,7 +5079,7 @@ test("Docs pin's pull request body asks no one for anything, since the workflow 
   const script = stepScript(pin, "Open or update the pull request, and turn auto-merge on");
   const dir = scratchDir("ouro-docs-pin-");
   const gh = `gh() {\n  printf 'gh %s\\n' "$*" >> "$LOG"\n  case "$*" in\n    "pr list"*) echo 7 ;;\n    "api graphql"*) echo '${pinReply()}' ;;\n  esac\n}`;
-  const result = runStep(`${gh}\n${script}`, { TAG: "v1.3.56", BRANCH: docsPinBranch, GITHUB_REPOSITORY: "ourostack/ouro-ui", LOG: join(dir, "gh.log"), GITHUB_STEP_SUMMARY: join(dir, "summary.md"), SHA: docsPinPr.headRefOid });
+  const result = runStep(`${gh}\nexport -f gh\n${script}`, { TAG: "v1.3.56", BRANCH: docsPinBranch, GITHUB_REPOSITORY: "ourostack/ouro-ui", LOG: join(dir, "gh.log"), GITHUB_STEP_SUMMARY: join(dir, "summary.md"), SHA: docsPinPr.headRefOid });
   assert.equal(result.status, 0, result.stdout + result.calls);
   const calls = readFileSync(join(dir, "gh.log"), "utf8");
   assert.match(calls, /Release opened this pull request after it tagged v1\.3\.56/);
@@ -5147,6 +5165,44 @@ test("Docs pin verifies the same maintainer through GraphQL only when REST repor
   }
 });
 
+test("Docs pin pushes nothing and passes when the maintainer's REST and GraphQL quotas are both exhausted and no pull request is open, and fails otherwise (#7215)", () => {
+  const script = stepScript(workflow("docs-pin.yml").split("\n  pin:\n")[1], "Check who can open the docs pin");
+  const gh = `gh() {
+  printf 'gh[%s] %s\\n' "$GH_TOKEN" "$*" >&2
+  case "$*" in
+    "api user"*) echo "gh: API rate limit exceeded for user ID 16390116. (HTTP 403)" >&2; return 1 ;;
+    "api graphql"*) echo "gh: $GRAPHQL_FAILURE" >&2; return 1 ;;
+    *) return 1 ;;
+  esac
+}`;
+  const run = (failure, existing = "", event = "push") => {
+    const summary = join(scratchDir("ouro-pin-spent-"), "summary");
+    const result = runStep(`${gh}\nGH_TOKEN=actions\n${script}`, { BRANCH: docsPinBranch, TAG: "v1.3.56", ARM_TOKEN: "person", EXISTING: existing, EVENT: event, GRAPHQL_FAILURE: failure, GITHUB_STEP_SUMMARY: summary });
+    return { ...result, summary: existsSync(summary) ? readFileSync(summary, "utf8") : "" };
+  };
+  // GitHub words an exhausted quota both ways.
+  for (const failure of ["API rate limit already exceeded for user ID 16390116.", "API rate limit exceeded for user ID 16390116."]) {
+    const spent = run(failure);
+    assert.equal(spent.status, 0, spent.calls);
+    assert.notEqual(spent.output.ready, "true", "an unread identity never opens a pin");
+    assert.match(spent.summary, /v1\.3\.56 .*next push to main tries again/);
+    assert.doesNotMatch(spent.calls, /issue (list|create|edit)/, "nobody has to do anything");
+  }
+  for (const failure of ["HTTP 502: Bad Gateway", "Bad credentials (HTTP 401)", "You have exceeded a secondary rate limit."]) {
+    const failed = run(failure);
+    assert.notEqual(failed.status, 0, failure);
+    assert.notEqual(failed.output.ready, "true", failure);
+  }
+  // The next push refreshes an open pull request at its own release, so a newer one a dispatch brings must not be dropped quietly.
+  const open = run("API rate limit already exceeded for user ID 16390116.", "7", "workflow_dispatch");
+  assert.notEqual(open.status, 0, open.calls);
+  assert.notEqual(open.output.ready, "true");
+  // A push refreshes the open one at the release it already names, so waiting loses nothing (#7248).
+  const refresh = run("API rate limit already exceeded for user ID 16390116.", "7", "push");
+  assert.equal(refresh.status, 0, refresh.calls);
+  assert.notEqual(refresh.output.ready, "true");
+});
+
 test("Docs pin never arms a pull request whose opener is not the maintainer, even after the token returns", () => {
   const script = stepScript(workflow("docs-pin.yml").split("\n  pin:\n")[1], "Open or update the pull request, and turn auto-merge on");
   const gh = `gh() {
@@ -5171,7 +5227,7 @@ test("Docs pin never arms a pull request whose opener is not the maintainer, eve
     ["6661", "", { baseRefName: "other" }],
     ["6661", "", { isInMergeQueue: null }],
   ]) {
-    const result = runStep(`${gh}\n${script}`, { PR: pr, EXPECTED: expected, ANSWER: pinReply({ number: 6661, ...change }), SHA: docsPinPr.headRefOid, TAG: "v1.3.56", BRANCH: docsPinBranch, GITHUB_REPOSITORY: docsPinRepo, GITHUB_STEP_SUMMARY: join(scratchDir("ouro-pin-race-"), "summary") });
+    const result = runStep(`${gh}\nexport -f gh\n${script}`, { PR: pr, EXPECTED: expected, ANSWER: pinReply({ number: 6661, ...change }), SHA: docsPinPr.headRefOid, TAG: "v1.3.56", BRANCH: docsPinBranch, GITHUB_REPOSITORY: docsPinRepo, GITHUB_STEP_SUMMARY: join(scratchDir("ouro-pin-race-"), "summary") });
     assert.notEqual(result.status, 0, result.calls);
     assert.match(result.stdout, /#6661/);
     assert.doesNotMatch(result.calls, /pr (edit|merge|close)/);
@@ -5196,7 +5252,7 @@ test("Docs pin asks again while GitHub still names the head its push replaced, a
   ]) {
     const dir = scratchDir("ouro-pin-head-");
     writeFileSync(join(dir, "looks"), "0");
-    const result = runStep(`${gh}\n${script}`, { LOOKS: join(dir, "looks"), STALE: String(stale), OLD: pinReply({ headRefOid: old }), NEW: pinReply(), PREVIOUS: previous, EXPECTED: "7", SHA: docsPinPr.headRefOid, TAG: "v1.3.56", BRANCH: docsPinBranch, GITHUB_REPOSITORY: docsPinRepo, HEAD_RETRY_SECONDS: "0", GITHUB_STEP_SUMMARY: join(dir, "summary.md") });
+    const result = runStep(`${gh}\nexport -f gh\n${script}`, { LOOKS: join(dir, "looks"), STALE: String(stale), OLD: pinReply({ headRefOid: old }), NEW: pinReply(), PREVIOUS: previous, EXPECTED: "7", SHA: docsPinPr.headRefOid, TAG: "v1.3.56", BRANCH: docsPinBranch, GITHUB_REPOSITORY: docsPinRepo, HEAD_RETRY_SECONDS: "0", GITHUB_STEP_SUMMARY: join(dir, "summary.md") });
     assert.equal(result.status === 0, updated, result.stdout + result.calls);
     // The settled case reads the pull request once more, before it turns auto-merge on.
     assert.equal(readFileSync(join(dir, "looks"), "utf8").trim(), String(looks));
@@ -5220,7 +5276,7 @@ test("Docs pin retries creation after a server error and checks the new opener b
   for (const [created, attempts] of [["no", 3], ["yes", 1]]) {
     writeFileSync(join(dir, "c"), "0");
     const log = join(dir, `${created}.log`);
-    const result = runStep(`${gh}\n${script}`, { CREATED: created, TAG: "v1.3.56", BRANCH: docsPinBranch, GITHUB_REPOSITORY: "ourostack/ouro-ui", LOG: log, GITHUB_STEP_SUMMARY: join(dir, "summary.md"), PR_RETRY_SECONDS: "0", SHA: docsPinPr.headRefOid });
+    const result = runStep(`${gh}\nexport -f gh\n${script}`, { CREATED: created, TAG: "v1.3.56", BRANCH: docsPinBranch, GITHUB_REPOSITORY: "ourostack/ouro-ui", LOG: log, GITHUB_STEP_SUMMARY: join(dir, "summary.md"), PR_RETRY_SECONDS: "0", SHA: docsPinPr.headRefOid });
     assert.equal(result.status, 0, result.stdout);
     const calls = readFileSync(log, "utf8");
     assert.equal((calls.match(/^gh pr create /gm) ?? []).length, attempts);
@@ -5235,12 +5291,12 @@ for (const [file, who] of [["core-pin.yml", "Core pin"], ["kit-pin.yml", "Kit pi
   const pin = workflow(file).split("\n  pin:\n")[1];
   const script = stepScript(pin, "Open or update the pull request, and turn auto-merge on");
   assert.match(script, /export GH_TOKEN="\$\{APP_TOKEN:-\$ARM_TOKEN\}"/);
-  assert.match(script, /GH_TOKEN="\$\{ARM_TOKEN:-\$GH_TOKEN\}" gh pr create /, "the maintainer opens it");
+  assert.match(script, /GH_TOKEN="\$\{ARM_TOKEN:-\$GH_TOKEN\}" bash scripts\/open-pin-pr\.sh /, "the maintainer opens it");
   assert.match(pin, /ARM_TOKEN: \$\{\{ secrets\.DOCS_PIN_TOKEN \}\}/);
   const run = (armToken, openIssue, appToken = "") => {
     const dir = scratchDir("ouro-docs-pin-arm-");
     const gh = `gh() {\n  printf 'gh[%s] %s\\n' "$GH_TOKEN" "$*" >> "$LOG"\n  case "$*" in\n    "pr list"*) echo 7 ;;\n    "issue list"*) echo ${openIssue} ;;\n    "pr merge"*) return 0 ;;\n  esac\n}`;
-    const result = runStep(`${gh}\n${script}`, { TAG: "v1.3.56", BRANCH: file === "core-pin.yml" ? "docs/point-at-core" : "docs/point-at-apple", NAME: "Apple", KIT: "apple", GITHUB_REPOSITORY: "ourostack/ouro-ui", LOG: join(dir, "gh.log"), GITHUB_STEP_SUMMARY: join(dir, "summary.md"), GH_TOKEN: "app", ISSUE_TOKEN: "actions", ARM_TOKEN: armToken, APP_TOKEN: appToken });
+    const result = runStep(`${gh}\nexport -f gh\n${script}`, { TAG: "v1.3.56", BRANCH: file === "core-pin.yml" ? "docs/point-at-core" : "docs/point-at-apple", NAME: "Apple", KIT: "apple", GITHUB_REPOSITORY: "ourostack/ouro-ui", LOG: join(dir, "gh.log"), GITHUB_STEP_SUMMARY: join(dir, "summary.md"), GH_TOKEN: "app", ISSUE_TOKEN: "actions", ARM_TOKEN: armToken, APP_TOKEN: appToken });
     return { ...result, calls: readFileSync(join(dir, "gh.log"), "utf8") };
   };
   const armed = run("person", "");
@@ -5274,6 +5330,101 @@ test("Core pin re-renders the parity matrix on each push to main that changes it
   }
 });
 
+const spentQuota = "API rate limit already exceeded for user ID 16390116.";
+
+test("open-pin-pr.sh opens a pull request through REST when the opener's GraphQL quota is spent, exits 75 when both are, and fails on any other error (#7248)", () => {
+  const dir = scratchDir("ouro-open-pin-");
+  writeFileSync(join(dir, "gh"), `#!/usr/bin/env bash
+printf 'gh[%s] %s\\n' "$GH_TOKEN" "$*" >&2
+case "$*" in
+  "pr create "*) [ -z "$CREATE" ] || { echo "GraphQL: $CREATE" >&2; exit 1; } ;;
+  "api -X POST repos/o/r/pulls "*) [ -z "$POST" ] || { echo "gh: $POST (HTTP 403)" >&2; exit 1; } ;;
+  *) exit 1 ;;
+esac\n`, { mode: 0o755 });
+  const run = (create, post = "") => spawnSync("bash", ["-c", 'GH_TOKEN=person bash scripts/open-pin-pr.sh docs/point-at-core "A title" "A body"'], { cwd: root, encoding: "utf8", env: sandboxEnv({ GITHUB_REPOSITORY: "o/r", CREATE: create, POST: post }, [dir]) });
+  const first = run("");
+  assert.equal(first.status, 0, first.stderr);
+  assert.match(first.stderr, /^gh\[person\] pr create --base main --head docs\/point-at-core --title A title --body A body$/m);
+  assert.doesNotMatch(first.stderr, /api -X POST/);
+  const rest = run(spentQuota);
+  assert.equal(rest.status, 0, rest.stderr);
+  assert.match(rest.stderr, /^gh\[person\] api -X POST repos\/o\/r\/pulls -f base=main -f head=docs\/point-at-core -f title=A title -f body=A body /m);
+  const both = run(spentQuota, "API rate limit exceeded for user ID 16390116.");
+  assert.equal(both.status, 75, both.stderr);
+  assert.match(both.stdout, /::notice::.*A later run opens it/);
+  for (const error of ["was submitted too quickly", "You have exceeded a secondary rate limit", "Resource not accessible by personal access token"]) {
+    const other = run(error);
+    assert.equal(other.status, 1, error);
+    assert.doesNotMatch(other.stderr, /api -X POST/, error);
+    assert.equal(run(spentQuota, error).status, 1, error);
+  }
+});
+
+test("Core pin, Kit pin and Sync brand art leave a pull request neither quota can open to the next run, and fail when it is refused for another reason (#7248)", () => {
+  const name = "Open or update the pull request, and turn auto-merge on";
+  const gh = `gh() {
+  printf 'gh[%s] %s\\n' "$GH_TOKEN" "$*" >&2
+  case "$*" in
+    "api rate_limit"*) echo "$LEFT" ;;
+    "pr create"*|"api -X POST"*) echo "gh: $REFUSED" >&2; return 1 ;;
+  esac
+}
+git() { :; }
+export -f gh`;
+  for (const [file, branch] of [["core-pin.yml", "docs/point-at-core"], ["kit-pin.yml", "docs/point-at-apple"], ["sync-brand.yml", "brand"]]) {
+    const text = workflow(file);
+    const script = stepScript(text, name);
+    const run = (env) => runStep(`${gh}\n${script}`, { TAG: "v1.17.3", BRANCH: branch, NAME: "Apple", KIT: "apple", GITHUB_REPOSITORY: "ourostack/ouro-ui", GITHUB_STEP_SUMMARY: join(scratchDir("ouro-pin-spent-"), "summary"), GH_TOKEN: "app", APP_TOKEN: "app", ARM_TOKEN: "person", OPEN_TOKEN: "person", LEFT: "0", REFUSED: spentQuota, ...env });
+    const later = run({});
+    assert.equal(later.status, 0, `${file}: ${later.calls}`);
+    assert.match(later.calls, /^gh\[person\] api -X POST/m, file);
+    assert.doesNotMatch(later.calls, /pr merge/, file);
+    assert.equal(later.output.number, undefined, file);
+    assert.notEqual(run({ REFUSED: "HTTP 502: Bad Gateway" }).status, 0, file);
+    if (file === "sync-brand.yml") continue;
+    assert.match(stepBlock(text, "Start the pull request's CI, and fail when it has not started"), /steps\.pr\.outputs\.number != ''/, `${file} waits for no CI without a pull request`);
+    // Without the app every call is the maintainer's, so nothing is tried on a spent quota.
+    const alone = run({ APP_TOKEN: "", GH_TOKEN: "person" });
+    assert.equal(alone.status, 0, `${file}: ${alone.calls}`);
+    assert.doesNotMatch(alone.calls, /\] pr /, file);
+    assert.match(run({ APP_TOKEN: "", GH_TOKEN: "person", LEFT: "9" }).calls, /pr create/, file);
+  }
+});
+
+test("Docs pin takes its push back and passes when neither quota can open its pull request, and fails when the push can't be taken back (#7248)", () => {
+  const pin = workflow("docs-pin.yml").split("\n  pin:\n")[1];
+  const script = stepScript(pin, "Open or update the pull request, and turn auto-merge on");
+  const stubs = `gh() {
+  printf 'gh %s\\n' "$*" >&2
+  case "$*" in
+    "pr list"*length*) [ "$GH_TOKEN" = actions ] && echo 0 ;;
+    "pr list"*) [ -z "$ALONE" ] ;;
+    "pr create"*|"api -X POST"*) echo "gh: ${spentQuota}" >&2; return 1 ;;
+  esac
+}
+git() { printf 'git %s\\n' "$*" >&2; return "$PUSH"; }
+export -f gh`;
+  const run = (push, env = {}) => runStep(`${stubs}\n${script}`, { TAG: "v1.3.56", BRANCH: docsPinBranch, GITHUB_REPOSITORY: "ourostack/ouro-ui", GITHUB_STEP_SUMMARY: join(scratchDir("ouro-docs-spent-"), "summary"), SHA: docsPinPr.headRefOid, LOOK_TOKEN: "actions", PR_RETRY_SECONDS: "0", PUSH: push, ...env });
+  const later = run("0");
+  assert.equal(later.status, 0, later.calls);
+  assert.equal((later.calls.match(/^gh pr create /gm) ?? []).length, 1, "no second try within the hour");
+  assert.match(later.calls, /^git push -q --force-with-lease=/m);
+  assert.equal(later.output.number, undefined);
+  const stuck = run("1");
+  assert.notEqual(stuck.status, 0);
+  assert.match(stuck.stdout, /::warning::Could not take back the push/);
+  // Every look with the maintainer's token fails: the run fails, but its push still comes back, so no later run finds the branch stranded.
+  const alone = run("0", { ALONE: "1" });
+  assert.notEqual(alone.status, 0);
+  assert.match(alone.calls, /^git push -q --force-with-lease=/m);
+  const who = stepScript(pin, "Check who can open the docs pin");
+  const ready = (env) => runStep(`gh() { case "$*" in "api rate_limit"*) echo "$LEFT" ;; "api user"*) echo arimendelow ;; esac; }\n${who}`, { BRANCH: docsPinBranch, TAG: "v1.3.56", ARM_TOKEN: "person", ...env });
+  assert.equal(ready({ LEFT: "0" }).status, 0);
+  assert.notEqual(ready({ LEFT: "0" }).output.ready, "true", "without the app a spent quota pushes nothing");
+  assert.equal(ready({ LEFT: "9" }).output.ready, "true");
+  assert.equal(ready({ LEFT: "0", APP_TOKEN: "app" }).output.ready, "true", "with the app, REST can still open it");
+});
+
 test("Docs pin takes back the branch it pushed when its pull request never opens, and keeps one it can't be sure of", () => {
   const script = stepScript(workflow("docs-pin.yml").split("\n  pin:\n")[1], "Open or update the pull request, and turn auto-merge on");
   const dir = scratchDir("ouro-docs-pin-unopened-");
@@ -5288,13 +5439,16 @@ git() { printf 'git %s\\n' "$*" >> "$LOG"; }`;
   const run = (env) => {
     const log = join(dir, `${(made += 1)}.log`);
     writeFileSync(log, "");
-    const result = runStep(`${stubs}\n${script}`, { TAG: "v1.3.56", BRANCH: docsPinBranch, GITHUB_REPOSITORY: "ourostack/ouro-ui", LOG: log, GITHUB_STEP_SUMMARY: join(dir, "summary.md"), PR_RETRY_SECONDS: "0", SHA: docsPinPr.headRefOid, ...env });
+    const result = runStep(`${stubs}\nexport -f gh\n${script}`, { TAG: "v1.3.56", BRANCH: docsPinBranch, GITHUB_REPOSITORY: "ourostack/ouro-ui", LOG: log, GITHUB_STEP_SUMMARY: join(dir, "summary.md"), PR_RETRY_SECONDS: "0", SHA: docsPinPr.headRefOid, ...env });
     assert.notEqual(result.status, 0);
     assert.match(result.stdout, /::error::Could not (open or update|find the verified pin)/);
     return readFileSync(log, "utf8");
   };
   assert.equal(run({ OPEN: "0" }), `git push -q --force-with-lease=refs/heads/${docsPinBranch}:${docsPinPr.headRefOid} origin :refs/heads/${docsPinBranch}\n`);
+  const before = "c".repeat(40);
+  assert.equal(run({ OPEN: "0", PREVIOUS: before }), `git fetch -q --depth=1 origin ${before}\ngit push -q --force-with-lease=refs/heads/${docsPinBranch}:${docsPinPr.headRefOid} origin ${before}:refs/heads/${docsPinBranch}\n`, "a merged pin's branch goes back to its head");
   assert.equal(run({ OPEN: "1" }), "", "a pull request opened after all");
+  assert.equal(run({ OPEN: "1", PREVIOUS: before }), "", "a pull request opened after all, on a merged pin's branch");
   assert.equal(run({ OPEN: "" }), "", "GitHub did not say");
   assert.equal(run({ OPEN: "0", EXPECTED: "7", PREVIOUS: "a".repeat(40) }), "", "the branch was there before this run");
 });
@@ -5305,7 +5459,7 @@ test("Docs pin's stale job pins a newer release that main doesn't name and no pu
   const stubs = `gh() { [ "$*" = "api repos/o/r/releases/latest --jq .tag_name" ] && [ -n "$NEWEST" ] && echo "$NEWEST"; }
 node() { if [ "$2" = check ]; then return 0; else echo v1.3.9; fi; }`;
   const run = (env) => {
-    const result = runStep(`${stubs}\n${script}`, { GITHUB_REPOSITORY: "o/r", REFRESH: "false", PR_TAG: "", ...env });
+    const result = runStep(`${stubs}\nexport -f gh\n${script}`, { GITHUB_REPOSITORY: "o/r", REFRESH: "false", PR_TAG: "", ...env });
     assert.equal(result.status, 0, result.stdout);
     return { tag: result.output.tag, stale: result.output.stale };
   };
@@ -5334,7 +5488,7 @@ test("Docs pin and Core pin try again to turn auto-merge on after a server error
     "pr view"*autoMergeRequest*) n=$(cat "${dir}/v"); echo $((n + 1)) > "${dir}/v"; set -- ${views.join(" ") || "off"}; shift $(( n < $# ? n : $# - 1 )); echo "$1" ;;
   esac
 }`;
-      const result = runStep(`${gh}\n${script}`, { TAG: "v1.3.56", BRANCH: file === "docs-pin.yml" ? docsPinBranch : "docs/point-at-core", GITHUB_REPOSITORY: "ourostack/ouro-ui", LOG: join(dir, "gh.log"), GITHUB_STEP_SUMMARY: join(dir, "summary.md"), MERGE_RETRY_SECONDS: "0", ARM_TOKEN: "person", SHA: docsPinPr.headRefOid });
+      const result = runStep(`${gh}\nexport -f gh\n${script}`, { TAG: "v1.3.56", BRANCH: file === "docs-pin.yml" ? docsPinBranch : "docs/point-at-core", GITHUB_REPOSITORY: "ourostack/ouro-ui", LOG: join(dir, "gh.log"), GITHUB_STEP_SUMMARY: join(dir, "summary.md"), MERGE_RETRY_SECONDS: "0", ARM_TOKEN: "person", SHA: docsPinPr.headRefOid });
       return { ...result, merges: (readFileSync(join(dir, "gh.log"), "utf8").match(/^gh pr merge /gm) ?? []).length };
     };
     const retried = run(["fail", "ok"], ["off"]);
@@ -5363,7 +5517,7 @@ function startCi(...runs) {
       cat "${dir}/runs-$n"; echo ;;
   esac
 }`;
-  const result = runStep(`${gh}\n${script}`, { SHA: "abc", NUMBER: "7", BRANCH: docsPinBranch, POLLS: "3", INTERVAL: "0", GITHUB_REPOSITORY: "ourostack/ouro-ui", LOG: join(dir, "gh.log"), GITHUB_STEP_SUMMARY: join(dir, "summary.md") });
+  const result = runStep(`${gh}\nexport -f gh\n${script}`, { SHA: "abc", NUMBER: "7", BRANCH: docsPinBranch, POLLS: "3", INTERVAL: "0", GITHUB_REPOSITORY: "ourostack/ouro-ui", LOG: join(dir, "gh.log"), GITHUB_STEP_SUMMARY: join(dir, "summary.md") });
   return { ...result, gh: readFileSync(join(dir, "gh.log"), "utf8") };
 }
 
@@ -5417,9 +5571,10 @@ test("Docs pin holds a pin it cannot verify as the maintainer's, on a push or a 
   const script = stepScript(pin, "Point the docs at the release");
   const dir = scratchDir("ouro-docs-pin-hold-");
   const node = (n) => ({ ...docsPinPr, number: n.number ?? 6661, author: n.author === null ? null : { login: n.author ?? "arimendelow" }, headRepository: { nameWithOwner: n.repo ?? docsPinRepo }, headRefName: n.head ?? docsPinBranch, isInMergeQueue: n.queued ?? false });
+  const mergedHead = "c".repeat(40);
   const list = (...nodes) => JSON.stringify({ data: { repository: { pullRequests: { totalCount: nodes.length, nodes: nodes.map(node) } } } });
-  const answers = (graphql, status = 0, heads = "", headsStatus = 0) => `gh() { printf 'GH %s\\n' "$*" >&2; case "$*" in "api repos/"*"/releases/latest"*) echo v1.3.56 ;; "api graphql"*) printf '%s\\n' '${graphql}'; return ${status} ;; esac; }\ngit() { case "$1" in ls-remote) printf 'GIT %s\\n' "$*" >&2; printf '${heads}'; return ${headsStatus} ;; push) printf 'GIT %s\\n' "$*" >&2 ;; *) echo " M README.md" ;; esac; }\n`;
-  const run = (graphql, status, heads, headsStatus) => runStep(answers(graphql, status, heads, headsStatus) + script, { TAG: "v1.3.56", BRANCH: docsPinBranch, GITHUB_REPOSITORY: "ourostack/ouro-ui", GITHUB_STEP_SUMMARY: join(dir, "summary.md") });
+  const answers = (graphql, status = 0, heads = "", headsStatus = 0, ahead = "echo 1") => `gh() { printf 'GH %s\\n' "$*" >&2; case "$*" in "api repos/"*"/compare/"*) ${ahead} ;; "api repos/"*"/releases/latest"*) echo v1.3.56 ;; "api graphql"*) printf '%s\\n' '${graphql}'; return ${status} ;; esac; }\ngit() { case "$1" in ls-remote) printf 'GIT %s\\n' "$*" >&2; printf '${heads}'; return ${headsStatus} ;; rev-parse) echo ${"d".repeat(40)} ;; push) printf 'GIT %s\\n' "$*" >&2 ;; *) echo " M README.md" ;; esac; }\n`;
+  const run = (graphql, status, heads, headsStatus, ahead) => runStep(answers(graphql, status, heads, headsStatus, ahead) + script, { TAG: "v1.3.56", BRANCH: docsPinBranch, GITHUB_REPOSITORY: "ourostack/ouro-ui", GITHUB_STEP_SUMMARY: join(dir, "summary.md") });
   // Verified empty (no pull request and no branch) and verified maintainer: the run goes on as before.
   const empty = run(list());
   assert.ok(empty.calls.includes(`GIT ls-remote origin refs/heads/${docsPinBranch}`), "an empty list is checked against the branch itself");
@@ -5441,12 +5596,25 @@ test("Docs pin holds a pin it cannot verify as the maintainer's, on a push or a 
     assert.doesNotMatch(held.calls, /CALL node scripts\/latest-release\.mjs set|CALL pnpm|GH pr /, graphql);
   }
   assert.ok(readFileSync(join(dir, "summary.md"), "utf8").includes(`held #6661 on ${docsPinBranch}`));
-  // No pull request, but the branch is there: an orphan, held untouched.
-  const orphan = run(list(), 0, `abc\\trefs/heads/${docsPinBranch}\\n`);
+  // No pull request, but the branch is there with a commit main lacks: someone's, held untouched.
+  const left = `${mergedHead}\\trefs/heads/${docsPinBranch}\\n`;
+  const orphan = run(list(), 0, left);
   assert.equal(orphan.status, 0, orphan.calls);
   assert.equal(orphan.output.result, "held");
   assert.doesNotMatch(orphan.calls, /CALL node scripts\/latest-release\.mjs set|CALL pnpm|GIT push|GH pr /);
-  assert.ok(readFileSync(join(dir, "summary.md"), "utf8").includes(`held the branch, which has no open pull request, on ${docsPinBranch}`));
+  assert.ok(readFileSync(join(dir, "summary.md"), "utf8").includes(`held the branch, which has no open pull request and a commit main lacks, on ${docsPinBranch}`));
+  // The branch a merged pin left behind, whose every commit is in the main this run started from: built on, and named for the push (#7215).
+  const merged = run(list(), 0, left, 0, "echo 0");
+  assert.equal(merged.status, 0, merged.calls);
+  assert.ok(merged.calls.includes(`GH api repos/${docsPinRepo}/compare/${"d".repeat(40)}...${mergedHead} --jq .ahead_by`), merged.calls);
+  assert.equal(merged.output.result, "changed");
+  assert.equal(merged.output.head, mergedHead);
+  assert.equal(merged.output.number, undefined);
+  // Whether main has the branch's commits cannot be read: the step fails, changing nothing.
+  const unknown = run(list(), 0, left, 0, "return 1");
+  assert.notEqual(unknown.status, 0);
+  assert.equal(unknown.output.result, undefined);
+  assert.doesNotMatch(unknown.calls, /CALL node scripts\/latest-release\.mjs set/);
   // Whether the branch is there cannot be read: the step fails, changing nothing.
   const unread = run(list(), 0, "", 128);
   assert.notEqual(unread.status, 0);
@@ -5492,13 +5660,13 @@ const docsPinRepo = "ourostack/ouro-ui";
 const docsPinPr = { number: 7, author: { login: "arimendelow" }, headRepository: { nameWithOwner: docsPinRepo }, headRefName: docsPinBranch, baseRefName: "main", headRefOid: "a".repeat(40), isInMergeQueue: false };
 const pinReply = (changes = {}) => JSON.stringify({ data: { repository: { pullRequests: { totalCount: 1, nodes: [{ ...docsPinPr, ...changes }] } } } });
 
-function pinQueue(nodes, { failed = false, totalCount = nodes.length, expected = nodes.length ? "7" : "", heads = "" } = {}) {
+function pinQueue(nodes, { failed = false, totalCount = nodes.length, expected = nodes.length ? "7" : "", head = expected ? docsPinPr.headRefOid : "", heads = "" } = {}) {
   const pin = workflow("docs-pin.yml").split("\n  pin:\n")[1];
   const script = stepScript(pin, "Leave the pull request alone while it is in the merge queue");
   const summary = join(scratchDir("ouro-docs-pin-"), "summary.md");
   const answer = JSON.stringify({ data: { repository: { pullRequests: { totalCount, nodes } } } });
   const gh = `gh() { case "$*" in "api graphql"*) echo "$ANSWER"; return "$STATUS" ;; *) return 1 ;; esac; }\ngit() { [ "$1" = ls-remote ] && echo "$HEADS"; }`;
-  const result = runStep(`${gh}\n${script}`, { BRANCH: docsPinBranch, GITHUB_REPOSITORY: docsPinRepo, GITHUB_STEP_SUMMARY: summary, EXPECTED: expected, EXPECTED_HEAD: expected ? docsPinPr.headRefOid : "", HEADS: heads, ANSWER: answer, STATUS: failed ? "1" : "0" });
+  const result = runStep(`${gh}\nexport -f gh\n${script}`, { BRANCH: docsPinBranch, GITHUB_REPOSITORY: docsPinRepo, GITHUB_STEP_SUMMARY: summary, EXPECTED: expected, EXPECTED_HEAD: head, HEADS: heads, ANSWER: answer, STATUS: failed ? "1" : "0" });
   return { ...result, summary };
 }
 
@@ -5516,6 +5684,13 @@ test("Docs pin leaves the pull request alone, rather than fail, when it is in th
   assert.notEqual(pinQueue([], { failed: true }).output.queued, "false");
   assert.notEqual(pinQueue([], { heads: `abc refs/heads/${docsPinBranch}` }).output.queued, "false");
   assert.notEqual(pinQueue([docsPinPr], { expected: "" }).output.queued, "false");
+  // A merged pin's branch goes on only while it still holds the head the run found, with no pull request open.
+  const mergedHead = "c".repeat(40);
+  const stayed = pinQueue([], { head: mergedHead, heads: `${mergedHead}\trefs/heads/${docsPinBranch}` });
+  assert.deepEqual([stayed.output.queued, stayed.output.head, stayed.output.number], ["false", mergedHead, undefined]);
+  assert.notEqual(pinQueue([], { head: mergedHead, heads: `${"b".repeat(40)}\trefs/heads/${docsPinBranch}` }).output.queued, "false");
+  assert.notEqual(pinQueue([], { head: mergedHead }).output.queued, "false");
+  assert.notEqual(pinQueue([docsPinPr], { expected: "", head: mergedHead }).output.queued, "false");
   assert.notEqual(pinQueue([{ ...docsPinPr, headRefOid: "b".repeat(40) }]).output.queued, "false");
   assert.notEqual(pinQueue([], { expected: "7" }).output.queued, "false");
   assert.notEqual(pinQueue([docsPinPr], { expected: "8" }).output.queued, "false");
@@ -5598,7 +5773,7 @@ test("The pin workflows push through push-pin-branch.sh: a push refused because 
     const text = workflow(`${name}.yml`);
     assert.match(text, /bash scripts\/push-pin-branch\.sh "\$BRANCH"/, `${name} pushes through the script`);
     const forced = text.match(/git push [^\n]*--force[^\n]*/g) ?? [];
-    assert.deepEqual(forced, name === "docs-pin" ? ['git push -q --force-with-lease="refs/heads/$BRANCH:$SHA" origin ":refs/heads/$BRANCH" ||', 'git push -q --force-with-lease="refs/heads/$BRANCH:$HEAD_SHA" origin ":refs/heads/$BRANCH"'] : [], `${name} permits only the head-checked deletions: a branch whose pull request never opened, and cleanup`);
+    assert.deepEqual(forced, name === "docs-pin" ? ['git push -q --force-with-lease="refs/heads/$BRANCH:$SHA" origin "$PREVIOUS:refs/heads/$BRANCH"; then', 'git push -q --force-with-lease="refs/heads/$BRANCH:$HEAD_SHA" origin ":refs/heads/$BRANCH"'] : [], `${name} permits only the head-checked pushes: taking back one whose pull request never opened, and cleanup`);
     assert.match(text, /steps\.push\.outputs\.queued != 'true'/, `${name} skips its later steps when the push was refused for the queue`);
   }
 });
@@ -5646,7 +5821,7 @@ test("Docs pin stops before the next edit or merge when the same head enters the
         "pr view"*autoMergeRequest*) echo off ;;
       esac
     }`;
-    const result = runStep(`${gh}\n${script}`, { DIR: dir, WHEN: when, GITHUB_REPOSITORY: docsPinRepo, GITHUB_STEP_SUMMARY: join(dir, "summary"), BRANCH: docsPinBranch, TAG: "v1.3.56", SHA: ready.output.head, EXPECTED: ready.output.number, PR_RETRY_SECONDS: "0", MERGE_RETRY_SECONDS: "0" });
+    const result = runStep(`${gh}\nexport -f gh\n${script}`, { DIR: dir, WHEN: when, GITHUB_REPOSITORY: docsPinRepo, GITHUB_STEP_SUMMARY: join(dir, "summary"), BRANCH: docsPinBranch, TAG: "v1.3.56", SHA: ready.output.head, EXPECTED: ready.output.number, PR_RETRY_SECONDS: "0", MERGE_RETRY_SECONDS: "0" });
     assert.equal((result.calls.match(/^gh pr edit /gm) ?? []).length, edits, when);
     assert.equal((result.calls.match(/^gh pr merge /gm) ?? []).length, merges, when);
     assert.equal(result.status, 0, result.calls);
@@ -5666,7 +5841,7 @@ case "$1" in
   switch|add|commit|fetch) ;;
   *) exit 1 ;;
 esac\n`, { mode: 0o755 });
-  const run = (version) => runStep(`bash() { echo "bash $*" >&2; }\nnode() { command node "$@"; }\n${push}`, { BRANCH: docsPinBranch, TAG: "v1.3.99", HEAD_SHA: docsPinPr.headRefOid, NEW_SHA: "b".repeat(40), PIN: version }, { bins: [bin] });
+  const run = (version, number = "7", rebuild = "1") => runStep(`bash() { echo "bash $*" >&2; case "$1" in *pin-needs-rebuild*) return ${rebuild} ;; esac; }\nnode() { command node "$@"; }\n${push}`, { BRANCH: docsPinBranch, NUMBER: number, TAG: "v1.3.99", HEAD_SHA: docsPinPr.headRefOid, NEW_SHA: "b".repeat(40), PIN: version }, { bins: [bin] });
   const newer = run("v1.3.100");
   assert.equal(newer.status, 0, newer.calls);
   assert.doesNotMatch(newer.calls, /push-pin-branch/);
@@ -5674,6 +5849,14 @@ esac\n`, { mode: 0o755 });
   const equal = run("v1.3.99");
   assert.equal(equal.output.sha, docsPinPr.headRefOid);
   assert.doesNotMatch(equal.calls, /push-pin-branch/);
+  const conflicting = run("v1.3.99", "7", "0");
+  assert.ok(conflicting.calls.includes(`push-pin-branch.sh ${docsPinBranch} ${docsPinPr.headRefOid}`), "a pull request that conflicts with main is rebuilt, though it names this release (#7212)");
+  assert.equal(conflicting.output.sha, "b".repeat(40));
+  assert.doesNotMatch(run("v1.3.100", "7", "0").calls, /push-pin-branch/, "a newer pin is never pushed over with an older one");
+  assert.match(stepBlock(pin, "Commit the docs and push their branch"), /GH_TOKEN: \$\{\{ github\.token \}\}/, "the step can ask GitHub about the pull request");
+  const merged = run("v1.3.99", "");
+  assert.ok(merged.calls.includes(`push-pin-branch.sh ${docsPinBranch} ${docsPinPr.headRefOid}`), "a merged pin's branch is built on, even when it names this release");
+  assert.equal(merged.output.sha, "b".repeat(40));
   const older = run("v1.3.98");
   assert.match(older.calls, /push-pin-branch/);
   assert.equal(older.output.sha, "b".repeat(40));
@@ -5728,7 +5911,7 @@ test("Docs pin fails, and names the pull request, when GitHub will not turn auto
     "pr view"*) echo OPEN ;;
   esac
 }`;
-  const result = runStep(`${gh}\n${script}`, { TAG: "v1.3.56", BRANCH: docsPinBranch, GITHUB_REPOSITORY: "ourostack/ouro-ui", LOG: join(dir, "gh.log"), GITHUB_STEP_SUMMARY: join(dir, "summary.md"), MERGE_RETRY_SECONDS: "0", SHA: docsPinPr.headRefOid });
+  const result = runStep(`${gh}\nexport -f gh\n${script}`, { TAG: "v1.3.56", BRANCH: docsPinBranch, GITHUB_REPOSITORY: "ourostack/ouro-ui", LOG: join(dir, "gh.log"), GITHUB_STEP_SUMMARY: join(dir, "summary.md"), MERGE_RETRY_SECONDS: "0", SHA: docsPinPr.headRefOid });
   assert.equal(result.status, 1, result.stdout + result.calls);
   assert.match(result.stdout, /::error::Could not turn auto-merge on for #7 after 5 tries\./);
   assert.equal((readFileSync(join(dir, "gh.log"), "utf8").match(/^gh pr merge /gm) ?? []).length, 5);
@@ -5885,7 +6068,10 @@ test("Release starts Ouro Current once it has tagged, since a release its own to
   assert.match(job, /gh workflow run ouro-current\.yml --ref main/);
   const current = workflow("ouro-current.yml");
   const on = current.split(/^on:\n/m)[1].split(/^\S/m)[0];
-  assert.match(on, /^ {2}workflow_dispatch:$/m, "Release starts it");
+  assert.match(on, /^ {2}workflow_dispatch:\n {4}inputs:\n {6}repositories:\n {8}description: .+\n {8}required: false\n {8}type: string$/m, "a manual run can name repositories for an early update");
+  assert.doesNotMatch(current, /OURO_CURRENT_EARLY|--early/, "repository names are read from the event file, never printed in the step's environment or command");
+  assert.match(current, /^concurrency:\n {2}group: ouro-current\n {2}cancel-in-progress: false\n {2}queue: max(?: #.*)?$/m, "one run writes at a time, and a waiting run that names repositories is never dropped for a later one");
+  assert.match(current, /if: always\(\) && !inputs\.repositories/, "named runs never publish a partial report");
   assert.match(on, /^ {2}schedule:$/m, "core and Apple releases happen elsewhere, so it still runs on a timer");
   assert.doesNotMatch(on, /^ {2}(release|repository_dispatch):/m, "no trigger that nothing sends");
 });
@@ -6227,6 +6413,63 @@ test("each pin workflow leaves a branch that already pins its release or a newer
   for (const [file, kind] of [["docs-pin.yml", "docs"], ["core-pin.yml", "core"], ["kit-pin.yml", '"$KIT"']]) {
     const text = readFileSync(join(root, file), "utf8");
     assert.ok(text.includes(`node scripts/branch-holds-pin.mjs ${kind} "$TAG"`), `${file} checks whether the branch already holds the pin before it pushes`);
+  }
+});
+
+test("Core pin and Kit pin rebuild a branch that already names the release when it conflicts with main or main has all of it, and leave any other (#7212)", () => {
+  const pins = [
+    ["core-pin.yml", "Commit the pages and push their branch", "docs/point-at-core"],
+    ["kit-pin.yml", "Commit the pages and push their branch, unless the branch already holds this pin", "docs/point-at-apple"],
+  ];
+  const old = "c".repeat(40);
+  const fresh = "b".repeat(40);
+  for (const [file, name, branch] of pins) {
+    const step = workflow(file).split("\n  pin:\n")[1];
+    assert.match(stepBlock(step, name), /GH_TOKEN: \$\{\{ github\.token \}\}/, `${file} can ask GitHub about the pull request`);
+    const script = stepScript(step, name);
+    // The step runs the real scripts/pin-needs-rebuild.sh against a stand-in gh; its push is only recorded.
+    const run = ({ number = "7", mergeable = [], ahead = "1", fetch = "0", holds = "0" }) => {
+      const dir = scratchDir("ouro-pin-rebuild-");
+      const bin = join(dir, "bin");
+      mkdirSync(bin);
+      writeFileSync(join(dir, "answers"), mergeable.map((word) => `${word}\n`).join(""));
+      writeFileSync(join(bin, "gh"), `#!/usr/bin/env bash
+echo "gh $*" >&2
+case "$*" in
+  "pr list "*) [ "$NUMBER" != fail ] || exit 1; echo "$NUMBER" ;;
+  "pr view "*) word=$(head -n 1 "$DIR/answers"); sed 1d "$DIR/answers" > "$DIR/rest"; mv "$DIR/rest" "$DIR/answers"; [ "$word" != fail ] || exit 1; echo "$word" ;;
+  "api repos/ourostack/ouro-ui/compare/main...${old} "*) [ "$AHEAD" != fail ] || exit 1; echo "$AHEAD" ;;
+  *) exit 1 ;;
+esac\n`, { mode: 0o755 });
+      const stubs = `git() { case "$1" in fetch) return "$FETCH" ;; diff) return 1 ;; rev-parse) if [ "$2" = FETCH_HEAD ]; then echo ${old}; else echo ${fresh}; fi ;; esac; }
+node() { return "$HOLDS"; }
+bash() { case "$1" in *pin-needs-rebuild*) command bash "$@" ;; *) echo "bash $*" >&2 ;; esac; }`;
+      const result = runStep(`${stubs}\n${script}`, { TAG: "v1.17.0", KIT: "apple", NAME: "Apple", BRANCH: branch, GITHUB_REPOSITORY: "ourostack/ouro-ui", DIR: dir, NUMBER: number, AHEAD: ahead, FETCH: fetch, HOLDS: holds, MERGEABLE_RETRY_SECONDS: "0" }, { bins: [bin] });
+      assert.equal(result.status, 0, result.calls);
+      return { ...result, pushed: result.calls.match(/push-pin-branch\.sh (.*)$/m)?.[1] };
+    };
+    for (const [why, state] of [
+      ["conflicts", { mergeable: ["CONFLICTING"] }],
+      ["conflicts, once GitHub has worked it out", { mergeable: ["UNKNOWN", "fail", "CONFLICTING"] }],
+      ["merged and left behind", { number: "", ahead: "0" }],
+      ["an older release", { holds: "1", mergeable: ["MERGEABLE"] }],
+    ]) {
+      const result = run(state);
+      assert.equal(result.pushed, `${branch} ${old}`, `${file}: ${why}`);
+      assert.equal(result.output.sha, fresh, `${file}: ${why}`);
+    }
+    for (const [why, state] of [
+      ["mergeable, as one rebuilt by hand is (#4116)", { mergeable: ["MERGEABLE"] }],
+      ["not worked out yet", { mergeable: Array(9).fill("UNKNOWN") }],
+      ["no pull request, with a commit main lacks", { number: "", ahead: "1" }],
+      ["the comparison can't be read", { number: "", ahead: "fail" }],
+      ["the pull requests can't be read", { number: "fail" }],
+    ]) {
+      const result = run(state);
+      assert.equal(result.pushed, undefined, `${file}: ${why}`);
+      assert.equal(result.output.sha, old, `${file}: ${why}`);
+    }
+    assert.equal(run({ fetch: "1" }).pushed, `${branch} `, `${file}: a new branch is pushed only while it is still absent`);
   }
 });
 
