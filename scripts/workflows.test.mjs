@@ -762,13 +762,18 @@ const scriptSources = ["scripts", "site/scripts"].flatMap((folder) =>
     .map((file) => ({ file: `${folder}/${file}`, text: readFileSync(join(root, folder, file), "utf8") })),
 );
 
-test("only network fetches are retried: scripts/retry.sh wraps Playwright's downloads and the registry's validation as GitHub serves it, and nothing else", () => {
+test("only network fetches are retried: scripts/retry.sh wraps Playwright's downloads, the registry's validation as GitHub serves it and Pages' release tag, and nothing else", () => {
   const uses = [...workflows, ...actions].flatMap(({ file, text }) => [...text.matchAll(/scripts\/retry\.sh (.*)/g)].map((match) => `${file}: ${match[1]}`));
   assert.ok(uses.length > 0);
   // The registry's remote validation fetches each of its files from GitHub at this commit; a file
-  // that is missing or invalid there fails every try.
+  // that is missing or invalid there fails every try. Pages fetches the newest release's tag, which a stalled
+  // transfer now ends (#7285).
+  const fetches = [
+    'ci.yml: npx --yes $SHADCN registry validate "ourostack/ouro-ui#$REF"',
+    'pages.yml: git fetch --quiet --depth=1 origin "refs/tags/$tag:refs/tags/$tag"',
+  ];
   assert.deepEqual(
-    uses.filter((use) => !/: pnpm exec playwright install(-deps)? \$BROWSERS$/.test(use) && use !== 'ci.yml: npx --yes $SHADCN registry validate "ourostack/ouro-ui#$REF"'),
+    uses.filter((use) => !/: pnpm exec playwright install(-deps)? \$BROWSERS$/.test(use) && !fetches.includes(use)),
     [],
   );
   // A script that downloads the browsers (an array of arguments, as spawn takes) does it through
