@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-27T16:01:02.710Z",
+  "generatedAt": "2026-12-27T16:33:10.461Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -66,28 +66,28 @@
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.1394",
+          "current": "v1.3.1403",
           "latest": "v1.3.1407",
           "behind": true
         },
         {
           "file": "project.yml",
           "follows": "apple",
-          "current": "1.21.1",
+          "current": "1.21.2",
           "latest": "v1.22.0",
           "behind": true
         },
         {
           "file": "tools/ouro-actions/dist-manifest.json",
           "follows": "core",
-          "current": "v1.17.4",
+          "current": "v1.17.7",
           "latest": "v1.17.8",
           "behind": true
         }
       ],
       "pr": {
-        "number": 1489,
-        "url": "https://github.com/ourostack/anyhoo/pull/1489"
+        "number": 1513,
+        "url": "https://github.com/ourostack/anyhoo/pull/1513"
       }
     },
     {
@@ -179,15 +179,15 @@
     },
     {
       "repo": "ourostack/flow-review",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit 4c5fac1",
+          "current": "commit da0b3ab",
           "label": "the 27 Dec build",
           "latest": "v1.3.1407",
-          "behind": true
+          "behind": false
         },
         {
           "file": "upstream-sources.lock.json",
@@ -198,14 +198,11 @@
           "behind": false
         }
       ],
-      "pr": {
-        "number": 1115,
-        "url": "https://github.com/ourostack/flow-review/pull/1115"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/friends",
-      "state": "scheduled",
+      "state": "pr",
       "pins": [
         {
           "file": "tools/ouro-actions/dist-manifest.json",
@@ -223,7 +220,10 @@
           "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 1076,
+        "url": "https://github.com/ourostack/friends/pull/1076"
+      }
     },
     {
       "repo": "ourostack/hackamore",
@@ -323,21 +323,21 @@
     },
     {
       "repo": "ourostack/ouro-md",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "Package.resolved",
           "follows": "apple",
-          "current": "1.21.2",
+          "current": "1.22.0",
           "latest": "v1.22.0",
-          "behind": true
+          "behind": false
         },
         {
           "file": "Package.swift",
           "follows": "apple",
-          "current": "1.21.2",
+          "current": "1.22.0",
           "latest": "v1.22.0",
-          "behind": true
+          "behind": false
         },
         {
           "file": "tools/ouro-actions/dist-manifest.json",
@@ -347,10 +347,7 @@
           "behind": false
         }
       ],
-      "pr": {
-        "number": 341,
-        "url": "https://github.com/ourostack/ouro-md/pull/341"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/ouro-ui-android",
@@ -429,6 +426,14 @@
       "state": "pr",
       "pins": [
         {
+          "file": "engine/apps/apple/Package.swift",
+          "follows": "apple",
+          "current": "commit 460d15a",
+          "label": "the 8 Dec build",
+          "latest": "v1.22.0",
+          "behind": true
+        },
+        {
           "file": "engine/apps/windows/OuroCompanion.WinUI/OuroCompanion.WinUI.csproj",
           "follows": "windows",
           "current": "0.12.1",
@@ -479,7 +484,7 @@
     },
     {
       "repo": "ourostack/ourostack.github.io",
-      "state": "scheduled",
+      "state": "pr",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
@@ -489,7 +494,10 @@
           "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 59,
+        "url": "https://github.com/ourostack/ourostack.github.io/pull/59"
+      }
     },
     {
       "repo": "ourostack/poopalz",
@@ -550,6 +558,32 @@
         }
       ],
       "pr": null
+    },
+    {
+      "repo": "spoonjoy/spoonjoy-apple",
+      "state": "pr",
+      "pins": [
+        {
+          "file": "Package.swift",
+          "follows": "apple",
+          "current": "commit 9ec683b",
+          "label": "the 26 Dec build",
+          "latest": "v1.22.0",
+          "behind": true
+        },
+        {
+          "file": "Spoonjoy.xcodeproj/project.pbxproj",
+          "follows": "apple",
+          "current": "commit 9ec683b",
+          "label": "the 26 Dec build",
+          "latest": "v1.22.0",
+          "behind": true
+        }
+      ],
+      "pr": {
+        "number": 753,
+        "url": "https://github.com/spoonjoy/spoonjoy-apple/pull/753"
+      }
     },
     {
       "repo": "spoonjoy/spoonjoy-v2",
