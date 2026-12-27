@@ -435,7 +435,7 @@ test("a website's addresses are judged whole, in one look, by who arrives, and i
   const fault = (title, id, confidence) => ({ class: 'visitor-let-down', title, frames: [id], observation: 'o', fix: 'f', confidence });
   const models = async ({ prompt, images }) => {
     seen.push({ prompt, images: images.length });
-    return JSON.stringify([{ visitors: [{ who: 'A swimmer', came_for: 'today\'s hours', leaves_with: 'a guess' }] }, fault('No hours anywhere', 'p2-phone', 0.7), fault('Price is missing', 'p1-phone', 0.9), fault('A hunch', 'p1-phone', 0.2)]);
+    return JSON.stringify([{ visitors: [{ who: 'A swimmer', came_for: 'today\'s hours', leaves_with: 'a guess' }], whole: { starts_from: 'the regulars', laptop: 'half the width' } }, fault('No hours anywhere', 'p2-phone', 0.7), fault('Price is missing', 'p1-phone', 0.9), fault('No way back', 'p1-laptop', 0.35), fault('A hunch', 'p1-phone', 0.2)]);
   };
   const { report, findings } = await critique({ inputs: ['http://made.up/'], out, models, look });
   assert.equal(seen.length, 1, 'one look at the whole site, never a part of it');
@@ -445,12 +445,16 @@ test("a website's addresses are judged whole, in one look, by who arrives, and i
   assert.match(seen[0].prompt, /not pictured, so don't say what is on them: http:\/\/made\.up\/old/);
   assert.match(seen[0].prompt, /looks the same in dark mode/);
   assert.match(seen[0].prompt, /A site that serves its visitors well has no findings/);
-  assert.deepEqual(findings.map((f) => f.title), ['No hours anywhere', 'Price is missing']);
+  assert.deepEqual(findings.map((f) => f.title), ['No hours anywhere', 'Price is missing', 'No way back'], 'a fault the reader was less sure of is kept, and a hunch is not');
   assert.equal(report.visitors[0].who, 'A swimmer');
   const summary = fs.readFileSync(path.join(out, 'critic-summary.md'), 'utf8');
   assert.match(summary, /A swimmer came for today's hours and leaves with a guess/);
+  assert.match(summary, /starts from: the regulars\n- laptop: half the width/);
+  assert.match(summary, /\(less sure\)[^\n]*No way back/);
+  assert.equal(summary.match(/less sure/g).length, 1);
   assert.match(summary, /Not looked at: http:\/\/made\.up\/old/);
   assert.doesNotMatch(sitePrompt({ pictures: [], left: [], dark: true }), /dark mode\./);
+  assert.match(sitePrompt({ pictures: [picture('p1-phone', 'phone'), { ...picture('p2-phone', 'phone'), address: 'http://sister.up/, which leads to http://x.up/' }], left: [], dark: true }), /between made\.up and sister\.up, and how somebody who crosses gets back/);
 });
 
 test('a website whose review never answers is incomplete, never clean, and an address is not mixed with a recording', async () => {
@@ -464,7 +468,7 @@ test('a website whose review never answers is incomplete, never clean, and an ad
 test("the look at a website follows its own links, on a phone and a laptop, and takes a page's dark look only when it has one", async () => {
   const page = (body, style = '') => `<!doctype html><meta name="viewport" content="width=device-width"><title>T</title><style>${style}</style>${body}`;
   const pages = {
-    '/': page('<a href="/app">Get it</a><a href="/two#part">Two</a><a href="/pal.svg">Drawing</a><a href="/file">File</a><a href="http://elsewhere.invalid/">Out</a><div style="height:9000px">Long</div>'),
+    '/': page('<a href="/app">Get it</a><a href="/pal.svg">Drawing</a><a href="/file">File</a><a href="/two#part">Two</a><a href="http://elsewhere.invalid/">Out</a><div style="height:9000px">Long</div>'),
     '/two': page('<a href="/">Home</a><a href="/three">Three</a>', '@media (prefers-color-scheme: dark) { body { background: #000 } }'),
     '/three': page('Three'),
   };

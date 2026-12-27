@@ -249,6 +249,7 @@ Answer with only a JSON array, no prose. Each item: {"class": "<id>", "title": "
 /** Asks about a whole website at once: who turns up, and where each of them is let down. */
 export function sitePrompt({ pictures, left, dark }: SiteLook, { note, craft = principles(GUIDE, "Judge a website") }: { note?: string | undefined; craft?: string } = {}): string {
   const list = pictures.map((p, i) => `${i + 1}. ${p.id}: ${p.address}, "${p.title}", on a ${p.device}${p.dark ? " in dark mode" : ""}${p.device === "laptop" ? `\n   Links: ${p.links.join("; ")}` : ""}`).join("\n");
+  const hosts = new Set(pictures.map((p) => new URL(p.address.split(",")[0] ?? p.address).host));
   return `Each attached picture is one page of a website, whole, from its top to its end. A long page is cut into columns: read down the first, then down the next. In order:
 ${list}
 ${left.length ? `\nPages found and not pictured, so don't say what is on them: ${left.join(", ")}\n` : ""}${dark ? "" : "\nThe site looks the same in dark mode.\n"}${note ? `\nContext: ${note}\n` : ""}
@@ -256,9 +257,9 @@ You are not its designer or its critic. You are the people who arrive on it. Jud
 
 ${craft}
 
-Report where somebody who really turns up is let down: they can't tell it's for them, what they came for is missing, late or on a page they wouldn't open, they are told about a thing they needed to see, or they leave believing something untrue. Look at the whole before the parts, and put what costs people most first. Leave out what the site already answers one obvious step away, somebody it plainly isn't for, taste, and anything that would only be nice to add. A site that serves its visitors well has no findings, and an empty list of them is a good answer.
+Report where somebody who really turns up is let down: they can't tell it's for them, what they came for is missing, late or on a page they wouldn't open, they are told about a thing they needed to see, they leave believing something untrue, they lose their place or their way back, or a page plainly wasn't meant for the screen they're holding. Look at the whole before the parts, and put what costs people most first. Leave out what the site already answers one obvious step away, somebody it plainly isn't for, taste, and anything that would only be nice to add. A site that serves its visitors well has no findings, and an empty list of them is a good answer.
 
-Answer with only a JSON array, no prose. Its first item says who turns up: {"visitors": [{"who": "<who, and what brought them>", "came_for": "<what>", "leaves_with": "<what they really leave with>"}]}. Then one item per distinct fault: {"class": "${VISITOR}", "title": "<short>", "frames": ["<picture id>", ...], "observation": "<who is let down, where, and what they see instead>", "fix": "<what would serve them>", "confidence": 0 to 1}. Cite only picture ids from the list, and say only what you can see.`;
+Answer with only a JSON array, no prose. Its first item is what you saw as them, before you judge it: {"visitors": [{"who": "<who, and what brought them>", "came_for": "<what>", "first_screen": "<the page they land on, and what the top of it says to them>", "way_there": "<what they pass, page by page and how far down each, before they have it>", "leaves_with": "<what they really leave with>"}], "whole": {"starts_from": "<which of those visitors the first screen speaks to, which it doesn't, and what those have to pass>", "one_place": "<what stays and what changes in the name, menu and look between ${hosts.size > 1 ? `${[...hosts].join(" and ")}, and how somebody who crosses gets back` : "its pages"}>", "phone": "<how the pages use a phone's screen>", "laptop": "<how much of a laptop's width the text and pictures use, and what the rest is>"}}. Read that first item back: whatever in it costs one of them something is a fault to report, and whatever costs nobody anything is not. Then one item per distinct fault: {"class": "${VISITOR}", "title": "<short>", "frames": ["<picture id>", ...], "observation": "<who is let down, where, and what they see instead>", "fix": "<what would serve them>", "confidence": 0 to 1}. Cite only picture ids from the list, and say only what you can see.`;
 }
 
 /** The model's items from its text: a JSON array, bare or fenced, the last one in the text. */
@@ -533,6 +534,7 @@ export async function critique({ inputs, out = "critic", everyMs, scene, batchSi
     );
   } else jobs = (site ? [frames] : batchFrames(frames, batchSize)).map((batch) => ({ batch, reference }));
   let visitors: unknown[] | undefined;
+  let whole: Record<string, string> | undefined;
   const batches = jobs.map((j) => j.batch);
   const results: { findings: Finding[]; rejected: number; error?: string; batch: number }[] = [];
   let next = 0;
@@ -548,7 +550,11 @@ export async function critique({ inputs, out = "critic", everyMs, scene, batchSi
           const prompt = site ? sitePrompt(site, { note }) : promptFor(part, { note, where: whereInRun(part, frames), craft, reference: job?.reference, place: job?.place });
           const images = [...(job?.reference?.images ?? []).map((f) => resolve(f)), ...part.map((f) => resolve(f.file))];
           const r = await call(prompt, images, file);
-          if ("items" in r && site) visitors = r.items.flatMap((it) => (it as { visitors?: unknown[] })?.visitors ?? []);
+          if ("items" in r && site) {
+            const seen = r.items as ({ visitors?: unknown[]; whole?: Record<string, string> } | null)[];
+            visitors = seen.flatMap((it) => it?.visitors ?? []);
+            whole = seen.find((it) => it?.whole)?.whole;
+          }
           if ("items" in r) return toFindings(site ? r.items.filter((it) => !(it as { visitors?: unknown })?.visitors) : r.items, part, { flow: flowName });
           if (site || part.length < 2) return { findings: [], rejected: 0, error: r.error };
           const mid = Math.ceil(part.length / 2);
@@ -562,8 +568,8 @@ export async function critique({ inputs, out = "critic", everyMs, scene, batchSi
     }),
   );
   const found = results.flatMap((r) => r.findings);
-  const settled = settle(found, minConfidence);
-  // A website is judged in one answer, worst first, so it keeps that order and has no other batch to repeat.
+  // A website is judged in one answer, worst first, so it keeps that order, has no other batch to repeat, and keeps what the reader was less sure of.
+  const settled = settle(found, minConfidence ?? (site ? 0.3 : undefined));
   let findings = site ? found.filter((f) => settled.kept.some((k) => k.title === f.title)) : settled.kept;
   if (!site && findings.length > 1) {
     try {
@@ -592,7 +598,7 @@ export async function critique({ inputs, out = "critic", everyMs, scene, batchSi
     // made it. The model never sees these: its prompts name frames by id only.
     sources: Object.fromEntries([...new Map(frames.map((f) => [f.source, basename(f.input)]))]),
     frames: frames.map((f) => ({ id: f.id, source: f.source, file: rel(f.file), atMs: f.atMs })),
-    ...(site ? { visitors, left: site.left } : {}),
+    ...(site ? { visitors, whole, left: site.left } : {}),
     batches: batches.length,
     findings: findings.length,
     merged: settled.merged,
@@ -610,15 +616,16 @@ export async function critique({ inputs, out = "critic", everyMs, scene, batchSi
   return { report, findings };
 }
 
-function summary(report: { findings: number; frames: unknown[]; visitors?: unknown[] | undefined; left?: string[]; incomplete: boolean; errors: { error: string }[]; batches: number; recall?: ReturnType<typeof recall>; unguarded: string[] }, findings: Finding[]): string {
+function summary(report: { findings: number; frames: unknown[]; visitors?: unknown[] | undefined; whole?: Record<string, string> | undefined; left?: string[]; incomplete: boolean; errors: { error: string }[]; batches: number; recall?: ReturnType<typeof recall>; unguarded: string[] }, findings: Finding[]): string {
   const lines = [`# Critic: ${report.findings} findings from ${report.frames.length} frames`, ""];
   if (report.incomplete) lines.push(`**Incomplete:** ${report.errors.length} of ${report.batches} batches got no usable answer (${report.errors.map((e) => e.error).join("; ")}). This is not a clean review.`, "");
   if (report.recall) lines.push(`Recall against the expectation list: ${report.recall.found} of ${report.recall.expected} (${(report.recall.recall * 100).toFixed(0)}%); ${report.recall.unmatchedFindings} findings matched no expectation. Missed: ${report.recall.missed.map((m) => m.id).join(", ") || "none"}.`, "");
   if (report.unguarded.length) lines.push(`Classes no deterministic check guards yet: ${report.unguarded.join(", ")}.`, "");
   for (const v of (report.visitors ?? []) as { who?: string; came_for?: string; leaves_with?: string }[]) lines.push(`- ${v.who} came for ${v.came_for} and leaves with ${v.leaves_with}`);
+  for (const [what, seen] of Object.entries(report.whole ?? {})) lines.push(`- ${what.replaceAll("_", " ")}: ${seen}`);
   if (report.left?.length) lines.push(`- Not looked at: ${report.left.join(", ")}`);
   if (report.visitors) lines.push("");
-  for (const f of findings) lines.push(`- **${f.class}**, ${f.step}${f.frameAtMs === undefined ? "" : ` (${(f.frameAtMs / 1000).toFixed(1)} s)`}: ${f.title}. ${f.measured}${f.fix ? ` Fix: ${f.fix}` : ""}`);
+  for (const f of findings) lines.push(`- **${f.class}**${report.visitors && (f.confidence ?? 1) < 0.5 ? " (less sure)" : ""}, ${f.step}${f.frameAtMs === undefined ? "" : ` (${(f.frameAtMs / 1000).toFixed(1)} s)`}: ${f.title}. ${f.measured}${f.fix ? ` Fix: ${f.fix}` : ""}`);
   return `${lines.join("\n")}\n`;
 }
 
