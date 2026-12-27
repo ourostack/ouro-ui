@@ -42,7 +42,8 @@ export function statedVersions(read) {
   const line = /exact: "(\d+\.\d+\.\d+)"/.exec(kit.packageLine);
   found.push({ where: "site/src/apple/kit.json packageLine", version: line?.[1] ?? kit.packageLine });
   const platforms = read("docs/platforms/README.md");
-  const listed = /^- \*\*Apple:\*\* \[v(\d+\.\d+\.\d+)\]/m.exec(platforms);
+  // A base from before the list states it in a table row, and must be read too, or main's own lag is held against the pull request.
+  const listed = /^(?:- \*\*Apple:\*\*|\| For Apple \|) \[v(\d+\.\d+\.\d+)\]/m.exec(platforms);
   found.push({ where: "docs/platforms/README.md, the Apple line", version: listed?.[1] ?? "(no Apple line)" });
   const apple = read("docs/platforms/apple.md");
   const release = /Release \[v(\d+\.\d+\.\d+)\]/.exec(apple);

@@ -99,6 +99,12 @@ test("a fresh release leaves main behind for under two hours: a pull request pas
   assert.match(verdict.messages[0].text, /main is behind .* 0\.4\.1.* will catch it up/);
 });
 
+test("a base that still lists the versions in a table is read, so its lag isn't held against the pull request that makes the list", () => {
+  const table = { ...files("0.3.0"), "docs/platforms/README.md": "| For web | v1 | core |\n| For Apple | [v0.3.0](https://x)[^a] | core v0.4.0 |\n" };
+  const [stale, baseStale] = [files("0.3.0"), table].map((pages) => staleness(statedVersions((path) => pages[path]), "0.4.1"));
+  assert.equal(onPull({ stale, baseStale, now: hoursAfter(1) }).fail, false);
+});
+
 test("main behind for more than two hours from the release's publication fails a pull request that stays behind it", () => {
   const stale = [behindIn("site/src/apple/kit.json release")];
   const at = (hours) => onPull({ stale, baseStale: stale, now: hoursAfter(hours) });
