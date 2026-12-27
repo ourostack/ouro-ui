@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type JSX, type ReactElement, type ReactNode, type RefObject } from "react";
 import { devWarn } from "@/registry/ouro/lib/ouro/dev";
+import { holdLastWords } from "@/registry/ouro/lib/ouro/hold-last-words";
 import { checkOpenMode, type TriggerOrOpen } from "@/registry/ouro/lib/ouro/open-mode";
 import { toneWarning } from "@/registry/ouro/lib/ouro/tones";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
@@ -269,7 +270,7 @@ export function ConfirmDialog(props: ConfirmDialogProps): JSX.Element {
           >
             <div data-slot="confirm-dialog-header" data-ouro-dialog-header="" className="box-border grid shrink-0 gap-1 px-5 pt-5 pb-2">
               <DialogTitle>{title}</DialogTitle>
-              {description !== undefined && <DialogDescription>{description}</DialogDescription>}
+              {description !== undefined && <DialogDescription>{holdLastWords(description)}</DialogDescription>}
             </div>
             <DialogFooter>
               <DialogClose

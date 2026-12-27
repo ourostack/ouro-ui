@@ -3,6 +3,7 @@
 import { useEffect, useRef, type FocusEvent, type JSX, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode, type Ref } from "react";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
+import { holdLastWords } from "@/registry/ouro/lib/ouro/hold-last-words";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import { syncThemeColor } from "@/registry/ouro/lib/ouro/theme-color";
 import { useThemePreset, type ThemePresetOptions } from "@/registry/ouro/lib/ouro/theme-preset";
@@ -205,7 +206,7 @@ function Looks({
       {describe && chosen ? (
         <p data-slot="theme-picker-description" className="m-0 text-sm text-muted-foreground">
           <strong data-slot="theme-picker-description-name" className="me-1 font-semibold text-foreground">{chosen.label}</strong>
-          {chosen.mood}
+          {holdLastWords(chosen.mood)}
         </p>
       ) : null}
     </div>

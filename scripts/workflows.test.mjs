@@ -5190,10 +5190,10 @@ test("Kit pin commits nothing when any of its reads finds GitHub unreadable, Fee
   }
 });
 
-test("Kit pin runs one job per sibling kit, each on its own branch and concurrency group, through its own pull request with auto-merge on, hourly and by hand", () => {
+test("Kit pin runs one job per sibling kit, each on its own branch and concurrency group, through its own pull request with auto-merge on, hourly, by hand and when a kit or core pin merges", () => {
   const kitPin = workflow("kit-pin.yml");
   assert.match(kitPin, /^permissions: \{\}$/m);
-  assert.match(kitPin, /^on:\n {2}schedule:\n {4}- cron: "\d+ \* \* \* \*"\n {2}workflow_dispatch:$/m);
+  assert.match(kitPin, /^on:\n {2}schedule:\n {4}- cron: "\d+ \* \* \* \*"\n {2}push:\n {4}branches: \[main\]\n {4}paths:\n {6}- scripts\/parity-data\/\*\*\n {2}workflow_dispatch:$/m, "a pin that merges puts the others in conflict, so they are rebuilt then, not an hour later (#7302)");
   assert.doesNotMatch(kitPin, /^concurrency:/m, "each kit's job has its own concurrency group, so one kit's run never waits for another's");
   const pin = kitPin.split("\n  pin:\n")[1];
   assert.match(pin, /^ {4}strategy:\n {6}fail-fast: false\n {6}matrix:\n {8}include:\n {10}- kit: apple\n {12}name: Apple\n {10}- kit: windows\n {12}name: Windows\n {10}- kit: android\n {12}name: Android\n/m);

@@ -40,11 +40,11 @@ export default function AppleHx(): JSX.Element {
         title="Feel it before you read about it."
         description={
           <>
-            {claim("The foundations ship today in 1.21.2: one spring, one press, eight named haptic moments and six themes.", {
-              source: { spec: "https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.21.2" },
+            {claim("The foundations ship today in 1.22.0: one spring, one press, eight named haptic moments and six themes.", {
+              source: { spec: "https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.22.0" },
               verify: [
-                { urlOk: "https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.21.2" },
-                { equals: "site/src/apple/kit.json#release", is: "1.21.2" },
+                { urlOk: "https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.22.0" },
+                { equals: "site/src/apple/kit.json#release", is: "1.22.0" },
                 { count: "site/src/apple/kit.json#haptics", is: 8 },
                 { count: "site/src/apple/kit.json#themes", is: 6 },
               ],

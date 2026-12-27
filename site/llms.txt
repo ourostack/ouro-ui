@@ -81,6 +81,10 @@ npx shadcn@latest add ourostack/ouro-ui/dialog#v1.3.1405     # install a compone
 - Components land in components/ouro/<component>/ and the helpers they import in lib/ouro/, one file each.[^lands] Ouro UI never writes to components/ui/, so do not pass --overwrite on a first install.[^not-ui]
 - Tests are optional: add <item>-tests beside the item (npx shadcn@latest add ourostack/ouro-ui/dialog#v1.3.1405 ourostack/ouro-ui/dialog-tests#v1.3.1405), or ouro-tests for all of them.[^ouro-tests] They need Vitest 4.1.11 or later in browser mode, Playwright 1.58.1 or later, axe-core 4.13.0 or later and Storybook 10.2.10 or later, and never change a version the app already has (v0.7.0's items still carry versions: after add, restore the versions you had pinned).[^minimums][^v0.7.0] Ouro UI's own CI runs them on Vitest 5 only; Vitest 4 is the stated minimum, not a tested one.[^vitest-5][^minimums] The ouro-testing install message lists the config files to add.
 
+## Using a component
+
+Once a component is in the app, read the installed files rather than the site: components/ouro/README.md lists every part by the job it does, and <component>.usage.md beside each source file has its import, an example and every prop.[^usage-pages]
+
 ## Changing a component
 
 The components you add are yours to change. When to send a change back to Ouro UI: https://ui.ouroboros.bot/docs/installing.md#changing-a-component
@@ -113,7 +117,7 @@ Ouro HX and Ouro AX in Swift, for iPhone, iPad and Mac (ourostack/ouro-ui-apple)
 - OuroA2UI (agent-composed UI, new in 0.5.0): draws Ouro HX's A2UI catalog in SwiftUI, where every button is one of the app's declared actions and follows its consent class.[^a2ui] Since 1.1.0 the catalog also takes fields (`TextField`, `Checkbox` and `Select`), and `ComposedTree` draws a tree that didn't come as A2UI.[^a2ui-1-1] https://github.com/ourostack/ouro-ui-apple/blob/bf029bd61a076fdcdd0c014bb333cd654f08129e/README.md#agent-composed-ui-a2ui
 
 ```swift
-.package(url: "https://github.com/ourostack/ouro-ui-apple.git", exact: "1.21.2")   // the foundations, the X-ray, Feel, Reins and OuroA2UI
+.package(url: "https://github.com/ourostack/ouro-ui-apple.git", exact: "1.22.0")   // the foundations, the X-ray, Feel, Reins and OuroA2UI
 ```
 
 Ouro Feel and Ouro Reins shipped in ouro-ui-apple 0.4.1 as the OuroFeel and OuroReins products.[^feel-reins] Their guides are docs/ouro-feel/README.md and docs/ouro-reins/README.md in that repository.
@@ -134,6 +138,7 @@ Ouro Feel and Ouro Reins shipped in ouro-ui-apple 0.4.1 as the OuroFeel and Ouro
 
 ## Sources
 
+[^usage-pages]: test:scripts/registry.test.mjs::every component installs its usage page and the index that lists it, so the installed files alone say which part to use verify:testExists(scripts/registry.test.mjs::every component installs its usage page and the index that lists it, so the installed files alone say which part to use)
 [^tailwind-4]: test/install-fixture/package.json verify:fileLine(test/install-fixture/package.json, /"tailwindcss": "\^4\./) verify:ciJob(install)
 [^ouro-base-only]: scripts/registry.mts verify:testExists(scripts/registry.test.mjs::only ouro-base, ouro-plain and ouro-theme touch the app's stylesheet, and no other item installs them)
 [^v0.7.0]: https://github.com/ourostack/ouro-ui/releases/tag/v0.7.0 verify:urlOk(https://github.com/ourostack/ouro-ui/releases/tag/v0.7.0)

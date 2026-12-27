@@ -1,0 +1,1 @@
+- Fixed: Ouro Current moves an app that pins Ouro UI for Apple to a commit onto a release that has the commit. It used to skip such an app.

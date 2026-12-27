@@ -76,7 +76,7 @@ Ouro UI has a kit for the web (this repository) and one for Apple ([ourostack/ou
 | Agents (Ouro AX) | [the kit and X-ray](#ouro-ax) for command lines, HTTP APIs and MCP servers | typed outcomes, an X-ray for an app's App Intents, and Ouro Reins to drive its screens[^apple-box] |
 | Both, from one declaration | a command line, MCP and WebMCP tools and a web control | an App Intent, a SwiftUI button and a Reins action[^actions] |
 
-[Web and Apple parity](https://ui.ouroboros.bot/apple/#parity) is a table built from ouro-ui-core's claim files, and it marks the gaps. The Apple kit is at [1.21](https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.21.2).[^apple-1] The one action model is in [ouro-ui-core](https://github.com/ourostack/ouro-ui-core/blob/main/docs/guides/actions.md): declare an action once, and its generator writes the surfaces above, with a check that fails your CI when a generated file drifts from the declaration.[^actions] Windows and Android each have a [first kit](docs/platforms/README.md).[^windows-first][^android-first]
+[Web and Apple parity](https://ui.ouroboros.bot/apple/#parity) is a table built from ouro-ui-core's claim files, and it marks the gaps. The Apple kit is at [1.22](https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.22.0).[^apple-1] The one action model is in [ouro-ui-core](https://github.com/ourostack/ouro-ui-core/blob/main/docs/guides/actions.md): declare an action once, and its generator writes the surfaces above, with a check that fails your CI when a generated file drifts from the declaration.[^actions] Windows and Android each have a [first kit](docs/platforms/README.md).[^windows-first][^android-first]
 
 ```sh
 # In an app set up with shadcn init (see Quick start):
@@ -686,6 +686,8 @@ Page patterns, whole pages an app installs into its own components folder and ch
 `list-detail-page`,
 `settings-page`.
 
+`ouro-index` comes with every component: `components/ouro/README.md`, which lists every part by the job it does, beside a short usage page for each part you add.
+
 Guardrails, optional: `ouro-census`, which holds the pages and states your journeys list to a baseline of their visible controls, `ouro-source-rules`, which finds the controls your source still builds by hand, `ouro-check`, which finds what looks broken in your built pages, from a phone to a wide desktop, `ouro-images`, which writes your pictures at the widths a srcset needs, `ouro-feel-probe`, Ouro Feel's probe, which measures how a list feels under real input, and `ouro-feel-judge` and `ouro-feel-limits`, which hold those measures to Ouro Feel's limits ([Guardrails guide](https://ui.ouroboros.bot/docs/guardrails/)).
 
 Helpers, one item per file in `lib/ouro`, each installed with the components that import it (you don't add them by name; `ouro-lib` is all of them, and a helper with tests has a `<name>-tests` item):
@@ -721,6 +723,7 @@ Helpers, one item per file in `lib/ouro`, each installed with the components tha
 `lib-glide-timing`,
 `lib-halve`,
 `lib-hero-preload-script`,
+`lib-hold-last-words`,
 `lib-input-center`,
 `lib-insert-text`,
 `lib-intl-cache`,
@@ -1179,7 +1182,7 @@ MIT
 [^xray]: test:registry/ouro/ax/xray.test.mts::the kit's example tool conforms, and the X-ray acts on nothing; https://github.com/ourostack/ouro-ui-apple/blob/d096f5f2ac6ada9fcb5fafcd531f287401880d2e/README.md#whats-in-the-box verify:testExists(registry/ouro/ax/xray.test.mts::the kit's example tool conforms, and the X-ray acts on nothing) verify:urlOk(https://github.com/ourostack/ouro-ui-apple/blob/d096f5f2ac6ada9fcb5fafcd531f287401880d2e/README.md#whats-in-the-box)
 [^android-first]: https://github.com/ourostack/ouro-ui-android/releases/latest; scripts/parity-data/versions.json verify:urlOk(https://github.com/ourostack/ouro-ui-android/releases/latest) verify:fileLine(scripts/parity-data/versions.json, /"android": \{/)
 [^windows-first]: https://github.com/ourostack/ouro-ui-windows/releases/latest; scripts/parity-data/versions.json verify:urlOk(https://github.com/ourostack/ouro-ui-windows/releases/latest) verify:fileLine(scripts/parity-data/versions.json, /"windows": \{/)
-[^apple-1]: https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.21.2 verify:urlOk(https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.21.2) verify:equals(site/src/apple/kit.json#release)=1.21.2
+[^apple-1]: https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.22.0 verify:urlOk(https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.22.0) verify:equals(site/src/apple/kit.json#release)=1.22.0
 [^ouro-current]: test:scripts/current/current.test.mjs::one pull request per repository: opened once, left alone when nothing changed, and updated in place verify:testExists(scripts/current/current.test.mjs::one pull request per repository: opened once, left alone when nothing changed, and updated in place)
 [^composed]: docs/guides/composed-ui.md; test:registry/ouro/components/ouro/composed-surface/composed-surface.test.tsx::ComposedSurface > draws a tree built in code, which core's validator accepts, with HX components; https://github.com/ourostack/ouro-ui-core/blob/a8d6c3076a342bfcede72d874de9354dcaa4e2fa/test/composed.test.mts#L34-L66 verify:testExists(registry/ouro/components/ouro/composed-surface/composed-surface.test.tsx::ComposedSurface > draws a tree built in code, which core's validator accepts, with HX components) verify:urlOk(https://github.com/ourostack/ouro-ui-core/blob/a8d6c3076a342bfcede72d874de9354dcaa4e2fa/test/composed.test.mts#L34-L66) verify:fileLine(docs/guides/composed-ui.md, /Every kit draws the tree natively/)
 [^composed-update]: test:registry/ouro/components/ouro/mcp-app/ouro-mcp-app.test.tsx::OuroMcpApp > applies an update in structuredContent.ouro to the tree it shows, keeping what the person typed where the update left it; https://github.com/ourostack/ouro-ui-windows/blob/2138b3d29b89e335857da610ae05eab99511faa1/README.md; https://github.com/ourostack/ouro-ui-android/blob/8ba5196a9e9062e495dde8c23f136913094cbdf4/README.md; https://github.com/ourostack/ouro-ui-apple/blob/dfdcc158b659e6448beec6a290fa161911e04d93/README.md verify:testExists(registry/ouro/components/ouro/mcp-app/ouro-mcp-app.test.tsx::OuroMcpApp > applies an update in structuredContent.ouro to the tree it shows, keeping what the person typed where the update left it) verify:urlOk(https://github.com/ourostack/ouro-ui-windows/blob/2138b3d29b89e335857da610ae05eab99511faa1/README.md) verify:urlOk(https://github.com/ourostack/ouro-ui-android/blob/8ba5196a9e9062e495dde8c23f136913094cbdf4/README.md) verify:urlOk(https://github.com/ourostack/ouro-ui-apple/blob/dfdcc158b659e6448beec6a290fa161911e04d93/README.md)

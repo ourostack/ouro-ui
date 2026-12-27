@@ -3,7 +3,7 @@ export type { Budgets, CheckOptions, CheckResult, Finding, FreezeCdp, Gate, Imag
 
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { appendFile, copyFile, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { appendFile, copyFile, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -37,6 +37,7 @@ import { findEyeIssues, findIconIssues, toggleMoved, togglePlace, toggleStill, w
 import { findFirstRunIssues, listenForPresses, type FirstRunOptions } from "./first-run-check.ts";
 import { quietPipes, runCli, defineCli, defineCommand, parse, toArgv, type Cli, type CommandDef, type FlagSpec, type Input, BASE_EXIT_CODES, defineExitCodes, FINDINGS_EXIT_CODE, DEFAULT_OUTCOME_EXITS, outcome, type Outcome, AxError, commandLine, didYouMean, isAxError } from "./run.kit.mts";
 import { findWrapIssues, readHeroArt, type HeroArt } from "./wrap-check.ts";
+import { holdLastWords } from "./hold-words.ts";
 import { repositoryIssues, repositoryOf, type RepositoryIssue } from "./repository-check.ts";
 
 // A capture that has not returned by then fails by name, so one surface cannot hold a page.
@@ -50,6 +51,7 @@ const PAINT_CAPTURE_MS = 10_000;
 //        [--themes light,dark] [--before <old report.json>] [--config ouro-check.json] [--no-axe]
 //        [--no-measured] [--engine chromium|webkit|wkwebview] [--ready-event <name>] [--shard k/n] [--images-report <file.json>] [--handoff]
 //   node scripts/ouro/check/check.ts watch <url | built folder>… [--watch <folder>…] [--every <seconds>] [--times <n>] [--sizes WxH,…] [--themes light,dark]
+//   node scripts/ouro/check/check.ts hold-words <built folder | file.html>…
 //   node scripts/ouro/check/check.ts merge <out folder>… [--out <folder>] [--config ouro-check.json] [--images-report <file.json>] [--handoff]
 //
 // Exits as every Ouro tool does (EXIT): 0 ok, 1 error (the check could not run), 2 usage, 3 findings. Playwright comes
@@ -519,7 +521,7 @@ const HINTS: Record<string, string> = {
   "empty-modal": "put the content in the dialog (what it opens for), or show a Spinner or Skeleton with a name while it loads; if there is nothing to show, don't open it, or say why in words that explain, with a way forward",
   "opens-unasked": "open it from the control that asks for it, and put the words on the page at the moment a person would ask; where the page's own address names the dialog, opt it out with data-ouro-allow and say so in data-ouro-allow-why",
   "signed-out-empty": "signed out, replace the empty state with the way in: say the person is signed out and offer Sign in",
-  "lone-word": "wrap it with text-wrap: pretty (balance for a heading or centred text), or keep a short phrase together",
+  "lone-word": "balance a heading or centred text (text-wrap: balance); in prose, hold the last two words together with a no-break space, as Ouro HX's text does and `ouro-check hold-words <folder>` does for a folder of HTML, since Chromium's text-wrap: pretty leaves a long word alone",
   "tall-heading": "say it in fewer words, or draw it a step smaller on this screen",
   "one-word-line": "balance it (text-wrap: balance), and give it the column's full width",
   "hard-break": "take out the <br> or the block-level line spans, and let text-wrap: balance break it",
@@ -2925,6 +2927,44 @@ async function runRepository(context: Env, cli: Cli, cmd: CommandDef, input: Inp
   return outcome({ action: cmd.name, state: gated ? "needs-human" : "done", summary: lines.join("\n") });
 }
 
+// The hold-words command: writes a no-break space between the last two words of each block of text in a folder's HTML, for
+// pages no component draws. It says how many it held in how many files; a second run holds none.
+async function runHoldWords(context: Env, cli: Cli, cmd: CommandDef, input: Input): Promise<Outcome> {
+  const files = new Set<string>();
+  for (const target of input["target"] as string[]) {
+    const path = resolve(context.cwd, target);
+    const found = await stat(path).catch(() => null);
+    if (!found) throw refusal("not-a-target", target, "is not a folder or a file", `name a folder of HTML: ${commandLine([cli.name, cmd.name, "<folder>"])}`);
+    if (found.isFile()) files.add(path);
+    else
+      for (const entry of await readdir(path, { recursive: true, withFileTypes: true })) {
+        const file = join(entry.parentPath, entry.name);
+        if (entry.isFile() && file.endsWith(".html") && !/(^|[/\\])(node_modules|\.git)[/\\]/.test(relative(path, file))) files.add(file);
+      }
+  }
+  // A page in another encoding would lose the characters UTF-8 can't read, so it is left alone and named.
+  const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+  const unread: string[] = [];
+  let held = 0;
+  let changed = 0;
+  for (const file of files) {
+    let html: string;
+    try {
+      html = utf8.decode(await readFile(file));
+    } catch {
+      unread.push(relative(context.cwd, file));
+      continue;
+    }
+    const next = holdLastWords(html);
+    if (next === html) continue;
+    await writeFile(file, next);
+    changed++;
+    held += next.split("&nbsp;").length - html.split("&nbsp;").length;
+  }
+  const left = unread.length ? ` Left alone, not UTF-8: ${unread.join(", ")}.` : "";
+  return outcome({ action: cmd.name, state: "done", summary: `Held the last two words together in ${held} block(s) of ${changed} file(s), of ${files.size} read.${left}` });
+}
+
 // Watch: the fast rules and the config's decisions, headless, again and again; each run prints only the findings it
 // opened and closed. The pictures of a run go to a scratch folder that is removed, so the person's windows are never touched.
 async function watchChecks(args: Args, options: CheckOptions, log: (line: string) => void): Promise<Outcome> {
@@ -2985,13 +3025,22 @@ function checkTool(context: Env): Cli {
     output: "each finding with its fix; an outcome: state needs-human when gated findings remain (exit 3), else done",
     run: (input) => runRepository(context, cli, repositoryCommand, input),
   });
+  const holdWordsCommand: CommandDef<Outcome> = defineCommand<Outcome>({
+    name: "hold-words",
+    summary: "Writes a no-break space between the last two words of each paragraph, list item, caption and quote in a folder's HTML, so none ends on one word alone.",
+    effect: "private",
+    examples: ["ouro-check hold-words public"],
+    args: [{ name: "target", description: "A folder of HTML, or an .html file, to change in place. Not for pages React hydrates: Ouro HX's text does it there.", required: true, rest: "list", missing: "Name a folder of HTML." }],
+    output: "an outcome: state done; its summary counts the blocks and files changed",
+    run: (input) => runHoldWords(context, cli, holdWordsCommand, input),
+  });
   const cli: Cli = defineCli({
     name: "ouro-check",
     about: ABOUT,
     exits: defineExitCodes([...BASE_EXIT_CODES, FINDINGS_EXIT_CODE]),
     outcomeExits: { ...DEFAULT_OUTCOME_EXITS, "needs-human": "findings" },
     command: checkCommand,
-    commands: [mergeCommand, watchCommand, repositoryCommand],
+    commands: [mergeCommand, watchCommand, repositoryCommand, holdWordsCommand],
   });
   return cli;
 }
