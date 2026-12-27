@@ -122,18 +122,24 @@ jobs:
           # The branch already holds this pin when main has not moved since its last push: then it is not pushed again, so an
           # hourly run does not restart CI on an unchanged pull request.
           # A branch that already pins this release or a newer one (rebuilt by hand under the attributed account) is never overwritten (#4116),
-          # unless it can't land: its pull request conflicts with main (#7212), the merge queue dropped its commit (#7330), or main already has all of it.
+          # unless it can't land: its pull request conflicts with main (#7212), the merge queue dropped its commit, main has moved and nobody else's commits are on it (#7330), or main already has all of it.
           # The push names the head this run looked at, so one that lands meanwhile is refused, not lost.
           head=""
           if git fetch -q origin "$BRANCH" 2>/dev/null; then head=$(git rev-parse FETCH_HEAD); fi
-          if [ -n "$head" ] && { git diff --quiet FETCH_HEAD HEAD || node scripts/branch-holds-pin.mjs "$KIT" "$TAG"; } && ! bash scripts/pin-needs-rebuild.sh "$BRANCH" "$head"; then
-            echo "::notice::$BRANCH already holds this pin on main, so it is not pushed again."
-            echo "sha=$head" >> "$GITHUB_OUTPUT"
-          else
+          rebuild=0
+          if [ -n "$head" ] && { git diff --quiet FETCH_HEAD HEAD || node scripts/branch-holds-pin.mjs "$KIT" "$TAG"; }; then
+            bash scripts/pin-needs-rebuild.sh "$BRANCH" "$head" "Point the $NAME pages at ouro-ui-$KIT " || rebuild=$?
+          fi
+          if [ "$rebuild" = 0 ]; then
             bash scripts/push-pin-branch.sh "$BRANCH" "$head"
             echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          elif [ "$rebuild" = 3 ]; then
+            echo "kept=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::$BRANCH already holds this pin on main, so it is not pushed again."
+            echo "sha=$head" >> "$GITHUB_OUTPUT"
           fi
-      - if: steps.pin.outputs.result == 'changed' && steps.push.outputs.queued != 'true'
+      - if: steps.pin.outputs.result == 'changed' && steps.push.outputs.queued != 'true' && steps.push.outputs.kept != 'true'
         id: pr
         name: Open or update the pull request, and turn auto-merge on
         env:
@@ -192,7 +198,7 @@ jobs:
           [ -n "$on" ] || { echo "::error::Could not turn auto-merge on for #$number after 5 tries."; exit 1; }
           echo "Auto-merge is on for #$number: it merges once the checks main's ruleset requires pass." >> "$GITHUB_STEP_SUMMARY"
           echo "number=$number" >> "$GITHUB_OUTPUT"
-      - if: steps.pin.outputs.result == 'changed' && steps.push.outputs.queued != 'true' && steps.pr.outputs.number != ''
+      - if: steps.pin.outputs.result == 'changed' && steps.push.outputs.queued != 'true' && steps.push.outputs.kept != 'true' && steps.pr.outputs.number != ''
         name: Start the pull request's CI, and fail when it has not started
         env:
           GH_TOKEN: ${{ github.token }}
