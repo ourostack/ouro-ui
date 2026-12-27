@@ -1,4 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
+import { offlineProxy } from "./scripts/offline-browser.mjs";
 import { e2eServersNeeded } from "./scripts/playwright-servers.mjs";
 
 // End-to-end specs: registry/ouro/e2e/ouro/*.spec.ts, the specs each item installs into an
@@ -60,6 +61,7 @@ export default defineConfig({
         ["./scripts/goto-timeout-reporter.mjs", { outputFile: ".tmp/e2e-stalls/goto-timeouts.txt" }] as const,
       ]
     : "list",
+  use: { proxy: offlineProxy },
   projects: [
     // A failed test keeps its trace (each step and how long it took) and a screenshot of where it stood.
     { name: "chromium", use: { ...devices["Desktop Chrome"], launchOptions: { args: ["--use-mock-keychain", "--password-store=basic"] }, trace: "retain-on-failure", screenshot: "only-on-failure" } },

@@ -66,14 +66,14 @@ jobs:
           node-version: 24
       - id: check
         name: Compare main's pin with the kit's newest release
-        # Writes result (behind or current), tag and from to GITHUB_OUTPUT. Exits 2 when GitHub cannot be read, which is no drift.
+        # Writes result (behind or current), tag and from to GITHUB_OUTPUT. Exits 2 when GitHub cannot be read, or an Android release is not on Maven Central yet, which is no drift.
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           code=0
           node scripts/kit-pin.mjs --check "$KIT" || code=$?
           if [ "$code" = 2 ]; then
-            echo "::notice::$NAME's newest release could not be read, so main keeps the pin it has."
+            echo "::notice::$NAME's newest release could not be read, or can't be installed yet, so main keeps the pin it has."
             echo "result=unreadable" >> "$GITHUB_OUTPUT"
             echo "number=$number" >> "$GITHUB_OUTPUT"
             exit 0
@@ -83,7 +83,7 @@ jobs:
       - if: steps.check.outputs.result == 'behind'
         id: pin
         name: Pin the release and move the statements of the old one
-        # Exits 2 when GitHub cannot be read, before anything is written past versions.json: main keeps its pin then.
+        # A command exits 2 when GitHub cannot be read. Nothing is committed then, so main keeps its pin and the next run tries again.
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.check.outputs.tag }}
@@ -92,6 +92,7 @@ jobs:
           code=0
           node scripts/platform-versions.mjs "--$KIT" "$TAG" || code=$?
           if [ "$code" = 0 ]; then node scripts/parity-matrix.mjs --write --kit "$KIT" || code=$?; fi
+          if [ "$code" = 0 ]; then node scripts/kit-pin.mjs --bump "$KIT" "$FROM" "${TAG#v}" || code=$?; fi
           if [ "$code" = 2 ]; then
             echo "::notice::$NAME's $TAG could not be read, so main keeps its pin."
             echo "result=unreadable" >> "$GITHUB_OUTPUT"
@@ -100,12 +101,12 @@ jobs:
           elif [ "$code" != 0 ]; then
             exit "$code"
           fi
-          node scripts/kit-pin.mjs --bump "$KIT" "$FROM" "${TAG#v}"
           echo "result=changed" >> "$GITHUB_OUTPUT"
       - if: steps.pin.outputs.result == 'changed'
         id: push
         name: Commit the pages and push their branch, unless the branch already holds this pin
         env:
+          GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.check.outputs.tag }}
         run: |
           # Author the commit as the maintainer with scripts/pin-author.sh, never a bot: the attribution check refuses a bot's pin.
@@ -115,12 +116,16 @@ jobs:
           git commit -q -m "Point the $NAME pages at ouro-ui-$KIT $TAG"
           # The branch already holds this pin when main has not moved since its last push: then it is not pushed again, so an
           # hourly run does not restart CI on an unchanged pull request.
-          # A branch that already pins this release or a newer one (rebuilt by hand under the attributed account) is never overwritten (#4116).
-          if git fetch -q origin "$BRANCH" 2>/dev/null && { git diff --quiet FETCH_HEAD HEAD || node scripts/branch-holds-pin.mjs "$KIT" "$TAG"; }; then
+          # A branch that already pins this release or a newer one (rebuilt by hand under the attributed account) is never overwritten (#4116),
+          # unless it can't land: its pull request conflicts with main, or main already has all of it (#7212).
+          # The push names the head this run looked at, so one that lands meanwhile is refused, not lost.
+          head=""
+          if git fetch -q origin "$BRANCH" 2>/dev/null; then head=$(git rev-parse FETCH_HEAD); fi
+          if [ -n "$head" ] && { git diff --quiet FETCH_HEAD HEAD || node scripts/branch-holds-pin.mjs "$KIT" "$TAG"; } && ! bash scripts/pin-needs-rebuild.sh "$BRANCH" "$head"; then
             echo "::notice::$BRANCH already holds this pin on main, so it is not pushed again."
-            echo "sha=$(git rev-parse FETCH_HEAD)" >> "$GITHUB_OUTPUT"
+            echo "sha=$head" >> "$GITHUB_OUTPUT"
           else
-            bash scripts/push-pin-branch.sh "$BRANCH"
+            bash scripts/push-pin-branch.sh "$BRANCH" "$head"
             echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           fi
       - if: steps.pin.outputs.result == 'changed' && steps.push.outputs.queued != 'true'
@@ -135,11 +140,20 @@ jobs:
         run: |
           title="Point the $NAME pages at an ouro-ui-$KIT release"
           body=$(printf '%s\n\n%s\n' "Kit pin opened this pull request to point the $NAME pages at [ouro-ui-$KIT $TAG](https://github.com/ourostack/ouro-ui-$KIT/releases/tag/$TAG), with \`node scripts/platform-versions.mjs --$KIT $TAG\` and \`node scripts/kit-pin.mjs --bump $KIT\`.[^kit]" "[^kit]: https://github.com/ourostack/ouro-ui-$KIT/releases/tag/$TAG verify:urlOk(https://github.com/ourostack/ouro-ui-$KIT/releases/tag/$TAG) verify:equals(scripts/parity-data/versions.json#$KIT.tag)=$TAG")
+          # Without the app, every call here spends the maintainer's GraphQL quota, so a spent one is left to the next run (#7248).
+          if [ -z "$APP_TOKEN" ] && [ "$(gh api rate_limit --jq .resources.graphql.remaining)" = 0 ]; then
+            echo "::notice::The app is not signed in and the maintainer's GraphQL quota is spent, so the next run opens or updates the pull request."
+            exit 0
+          fi
           number=$(gh pr list --head "$BRANCH" --base main --state open --json number --jq '.[0].number // empty')
           if [ -n "$number" ]; then
             gh pr edit "$number" --title "$title" --body "$body"
           else
-            GH_TOKEN="${ARM_TOKEN:-$GH_TOKEN}" gh pr create --base main --head "$BRANCH" --title "$title" --body "$body"
+            opened=0
+            GH_TOKEN="${ARM_TOKEN:-$GH_TOKEN}" bash scripts/open-pin-pr.sh "$BRANCH" "$title" "$body" || opened=$?
+            # 75: the maintainer's API quotas are spent. The branch is pushed, and the next run opens its pull request (#7248).
+            [ "$opened" != 75 ] || exit 0
+            [ "$opened" = 0 ] || exit "$opened"
             number=$(gh pr view "$BRANCH" --json number --jq .number)
           fi
           # DOCS_PIN_TOKEN opens it, in the maintainer's name. Without that token it stays out of the queue, and one issue says so.
@@ -173,7 +187,7 @@ jobs:
           [ -n "$on" ] || { echo "::error::Could not turn auto-merge on for #$number after 5 tries."; exit 1; }
           echo "Auto-merge is on for #$number: it merges once the checks main's ruleset requires pass." >> "$GITHUB_STEP_SUMMARY"
           echo "number=$number" >> "$GITHUB_OUTPUT"
-      - if: steps.pin.outputs.result == 'changed' && steps.push.outputs.queued != 'true'
+      - if: steps.pin.outputs.result == 'changed' && steps.push.outputs.queued != 'true' && steps.pr.outputs.number != ''
         name: Start the pull request's CI, and fail when it has not started
         env:
           GH_TOKEN: ${{ github.token }}

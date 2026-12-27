@@ -34,7 +34,7 @@ import { waitForChange, watchLoop } from "./watch.ts";
 import { findInteractionIssues } from "./interaction-check.ts";
 import { findDeadZones, markReveals, movedSince, revealLayout } from "./reach-check.ts";
 import { findEyeIssues, findIconIssues, toggleMoved, togglePlace, toggleStill, watchToggle } from "./eye-check.ts";
-import { findFirstRunIssues, type FirstRunOptions } from "./first-run-check.ts";
+import { findFirstRunIssues, listenForPresses, type FirstRunOptions } from "./first-run-check.ts";
 import { quietPipes, runCli, defineCli, defineCommand, parse, toArgv, type Cli, type CommandDef, type FlagSpec, type Input, BASE_EXIT_CODES, defineExitCodes, FINDINGS_EXIT_CODE, DEFAULT_OUTCOME_EXITS, outcome, type Outcome, AxError, commandLine, didYouMean, isAxError } from "./run.kit.mts";
 import { findWrapIssues, readHeroArt, type HeroArt } from "./wrap-check.ts";
 import { repositoryIssues, repositoryOf, type RepositoryIssue } from "./repository-check.ts";
@@ -235,7 +235,7 @@ interface Gate {
   states?: Record<string, Record<string, string[]>>;
   // The app's own words for the first-run rules, as regular expressions' sources read without case: a control that signs
   // in, words that say there is nothing, and words that name progress. Each replaces Ouro's default.
-  firstRun?: Pick<FirstRunOptions, "signIn" | "empty" | "progress">;
+  firstRun?: Pick<FirstRunOptions, "signIn" | "empty" | "progress" | "putAway">;
   // The sessions a person runs after the check: each a task to give them, the question that tells whether they got
   // there, and what to watch for. handoff.md lists them beside what the check measured.
   usability?: UsabilitySession[];
@@ -270,6 +270,11 @@ interface CheckOptions {
   /** Downloads the browser when Playwright lacks it; without it, a missing browser stops the check. */
   install?: () => Promise<void>;
   readyTimeout?: number;
+  /**
+   * How long in milliseconds a page nobody pressed is open, at one size and theme, before the last look for a modal that
+   * opened by itself. The check command gives STAY_MS, though not when it watches; without it, the last look comes when the other checks end.
+   */
+  stay?: number;
   /** The time in milliseconds a page may take at a size and theme before it fails by name. */
   pageDeadline?: number;
   /** How many painted surfaces one tab judges before a page is split into slices in tabs of their own. */
@@ -854,6 +859,9 @@ export const watchFreeze = <T,>(work: Promise<T>, ticks: () => number, limit: nu
 // One page's whole check, at one size and theme. A page that never finishes fails here, named, rather than holding the job to its own timeout.
 // Twice the slowest page with the paint scan in slices (run 48019545280, probe/paint-slices): about 87 s for one size and theme of /docs/message/, so 175 s.
 const PAGE_DEADLINE_MS = 175_000;
+// How long the check command keeps each page nobody pressed open before its last look for a modal nobody asked for: a small page is otherwise
+// checked in a second or two, and left before slow data arrives. It costs a small page this once, not at every size.
+const STAY_MS = 5_000;
 /** Where the painted-corner scans last said they were, by page, size, theme and slice, for a page deadline to report. */
 const paintMarks = new Map<string, string>();
 /** The count of marks set per slice, which the host compares between polls. */
@@ -1291,7 +1299,7 @@ function coverageOf(shots: Shot[], pages: number, sizes: number, themes: number)
 const HIDE_CORNER_SHAPE = `const supports = CSS.supports.bind(CSS); CSS.supports = (...query) => !/corner-shape/.test(query.join(" ")) && supports(...query);`;
 
 async function check(options: CheckOptions): Promise<CheckResult> {
-  const { out, chromium, engine = "chromium", executablePath, install, sizes = SIZES, themes = ["light", "dark"], shard = [1, 1], before = [], config = {}, axe = false, measured = true, readyEvents = [], readyTimeout = 15000, pageDeadline = PAGE_DEADLINE_MS, paintSlice = PAINT_SLICE, frozenAfter = 30_000, log = console.log, fetch: ask = fetch, calibration = RUNNER_CALIBRATION } = options;
+  const { out, chromium, engine = "chromium", executablePath, install, sizes = SIZES, themes = ["light", "dark"], shard = [1, 1], before = [], config = {}, axe = false, measured = true, readyEvents = [], readyTimeout = 15000, stay = 0, pageDeadline = PAGE_DEADLINE_MS, paintSlice = PAINT_SLICE, frozenAfter = 30_000, log = console.log, fetch: ask = fetch, calibration = RUNNER_CALIBRATION } = options;
   const budgets: Budgets = { ...BUDGETS, ...config.budgets };
   const repeats = config.pressRepeat ?? PRESS_REPEAT;
   const { list: opened, close } = await targetsOf(options.targets, options.pages);
@@ -1362,10 +1370,14 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     if (shot) earlier.set(f.closeUp, shot);
   }
 
+  // The tabs somebody clicked, tapped or pressed a key in, as the browser itself reports it (listenForPresses).
+  const pressedIn = new WeakSet<Page>();
   // Pages are checked with reduced motion, so a screenshot holds still; the walk moves as most people see a page.
   const contextFor = async (width: number, height: number, theme: string, motion: "reduce" | "no-preference" = "reduce") => {
     const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: dprAt(width), colorScheme: theme as "light" | "dark", reducedMotion: motion });
     await context.addInitScript(listenForReady, ["ouro:ready", ...readyEvents]);
+    await context.exposeBinding("__ouroPress", ({ page }) => void pressedIn.add(page));
+    await context.addInitScript(listenForPresses);
     if (engine === "wkwebview") await context.addInitScript(HIDE_CORNER_SHAPE);
     if (measured) {
       await context.addInitScript(listenForMeasures);
@@ -1758,6 +1770,30 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     };
     const { failed, ready } = await reach(page, target);
     const issues: PageIssue[] = [];
+    const findFirstRun = (found: string[] = []) => page.evaluate(findFirstRunIssues, { ...config.firstRun, nothingPressed: !pressedIn.has(page), found });
+    // opens-unasked again, for what opened by itself since the rules read the page, as when data arrives.
+    // A page that has since reloaded or gone elsewhere, as one that redirects does, is not the one the rules read, and is
+    // not judged: where it went is a page of its own.
+    let loadedAt: unknown;
+    const stillHere = async () => (await page.evaluate("performance.timeOrigin")) === loadedAt;
+    const openedSince = async () => {
+      if (stopped(target, failed)) return;
+      try {
+        // One still fading in is judged once it is drawn.
+        await settle(page);
+        const made = issues.filter(({ rule }) => rule === "opens-unasked").map(({ ref }) => ref);
+        const late = (await findFirstRun(made)).filter((issue) => issue.rule === "opens-unasked" && !issues.some(({ rule, element }) => rule === issue.rule && element === issue.element));
+        const refs = late.map(({ ref }) => ref);
+        const hidden = new Set([...(await page.evaluate(behindModal, refs)), ...(await page.evaluate(veiled, refs))]);
+        if (!(await stillHere())) return;
+        for (const issue of late.filter(({ ref }) => !hidden.has(ref))) {
+          issues.push(issue);
+          await record(page, target, issue, width, height, theme);
+        }
+      } catch (problem) {
+        if (await stillHere()) throw problem;
+      }
+    };
     // Counted once a rule here, whether or not it finds anything, so scanned.rules says what ran even when
     // scanned.rules * 0 findings looks like an empty report: the always-run rules below, plus the loading budgets
     // (when measured), axe (at its sizes) and off-theme/fragment-focus (at inp's size and theme).
@@ -1917,7 +1953,8 @@ async function check(options: CheckOptions): Promise<CheckResult> {
         panelsSeen.add(JSON.stringify([target.site, target.page, width, height, theme, issue.rule, issue.element]));
         shown.push(issue);
       }
-      shown.push(...(await page.evaluate(findFirstRunIssues, { ...config.firstRun, nothingPressed: !target.steps?.length })));
+      shown.push(...(await findFirstRun()));
+      loadedAt = await page.evaluate("performance.timeOrigin");
       shown.push(...(await page.evaluate(findEyeIssues, {})));
       // Last, as it scrolls the window to each linked card to hit-test it, and puts the scroll back.
       shown.push(...(await page.evaluate(findDeadZones)));
@@ -1970,6 +2007,8 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       pressed += await recordHeard(stage, transitHeard);
       await moving.close();
     }
+    // Before the check opens this page's popups below, since nothing is judged after a press.
+    await openedSince();
     let walked = 0;
     // On the page as checked, after its picture: what a press opens there is judged, then put away.
     if (measured && !failed && config.walk !== false && panelsAt === `${width}x${height} ${theme}` && panelsAt !== inpAt) {
@@ -1987,6 +2026,11 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       } finally {
         await own.close();
       }
+    }
+    // The walk ran in a tab of its own while this page sat untouched: one last look at it, once it has been open a while.
+    if (inpAt === `${width}x${height} ${theme}`) {
+      if (!stopped(target, failed) && !pressedIn.has(page)) await page.waitForTimeout(Math.max(0, stay - (Date.now() - (loadedAt as number))));
+      await openedSince();
     }
     const count = issues.length + pressed + walked + paintFound;
     log(`${count ? "✗" : "✓"} ${`${width}×${height}`.padEnd(9)} ${theme.padEnd(5)} ${pageOf(target)}${count ? `: ${count}` : ""}`);
@@ -2718,8 +2762,8 @@ function configProblem({ press, pressRepeat, pageWeights, pressAll, pressLimit, 
       return false;
     }
   };
-  if (firstRun !== undefined && !(named(firstRun) && Object.entries(firstRun).every(([key, source]) => ["signIn", "empty", "progress"].includes(key) && pattern(source))))
-    return '"firstRun" takes signIn, empty and progress, each a regular expression\'s source, such as {"signIn": "^(sign in|log in)\\\\b", "empty": "nothing new|all caught up"}.';
+  if (firstRun !== undefined && !(named(firstRun) && Object.entries(firstRun).every(([key, source]) => ["signIn", "empty", "progress", "putAway"].includes(key) && pattern(source))))
+    return '"firstRun" takes signIn, empty, progress and putAway, each a regular expression\'s source, such as {"signIn": "^(sign in|log in)\\\\b", "empty": "nothing new|all caught up"}.';
   const text = (value: unknown) => typeof value === "string" && value.trim() !== "";
   if (usability !== undefined && !(Array.isArray(usability) && usability.every((u) => named(u) && text(u.task) && text(u.outcome) && text(u.observe) && (u.page === undefined || text(u.page)))))
     return '"usability" takes sessions, each with a task, the outcome question to ask afterwards and what to observe, such as [{"task": "Book an appointment", "outcome": "What appointment do you have now?", "observe": "Where they hesitate before the confirm button"}].';
@@ -2814,7 +2858,7 @@ async function runCheck(context: Env, cli: Cli, cmd: CommandDef, input: Input, j
         log,
       };
       if (args.watching) return await watchChecks(args, options, log);
-      result = await check(options);
+      result = await check({ ...options, stay: STAY_MS });
       if (!result.pages.length && args.shard[1] === 1)
         throw refusal("no-pages", "check", `No pages to check in ${args.targets.join(", ")}${args.pages === undefined ? "" : ` matching ${args.pages}`}`, null);
     }

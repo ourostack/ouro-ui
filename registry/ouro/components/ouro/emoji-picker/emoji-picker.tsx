@@ -1267,6 +1267,8 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
     observer.observe(sheet);
     // Stryker disable next-line CallExpression: the sheet's height cap is a layout the unit tests' DOM does not compute; the browser checks hold it
     observer.observe(content);
+    // The panel's own limit holds the sheet's height, so a taller window changes neither: hear it from the viewport the sheet sits in.
+    observer.observe(sheet.parentElement!);
     // Stryker disable next-line ArrowFunction: the sheet's height cap is a layout the unit tests' DOM does not compute; the browser checks hold it
     return () => observer.disconnect();
   },

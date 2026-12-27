@@ -2,7 +2,8 @@
 // tables are built from and web's release that core's parity check compares against, both from the copies in
 // scripts/parity-data (parity.json's webTag, provenance.json's coreTag and coreCommit), and the release of each native kit
 // (ouro-ui-apple, ouro-ui-windows and ouro-ui-android) the pages document, pinned in scripts/parity-data/versions.json. The pinned kit releases
-// are held to GitHub by --live (the scheduled Apple check runs it). Core's newest release is not checked against anything,
+// also go into every line that installs the Windows or Android kit, there and in the site's kits.json, whatever version it says, so
+// none can stay behind (#7256). They are held to GitHub by --live (the scheduled Apple check runs it). Core's newest release is not checked against anything,
 // because the Pages build writes it (--write) before the site builds, so it cannot go stale on main.
 //
 //   node scripts/platform-versions.mjs                   fail when a page differs from what the committed data renders (offline)
@@ -55,6 +56,8 @@ const PLATFORMS = "docs/platforms/README.md";
 const APPLE_PAGE = "docs/platforms/apple.md";
 const WINDOWS_PAGE = "docs/platforms/windows.md";
 const ANDROID_PAGE = "docs/platforms/android.md";
+/** What the site's Windows and Android pages show: each kit's release, its install line and its attestation line. */
+const SITE_KITS = "site/src/platforms/kits.json";
 /** Where ouro-ui-apple's CI checks the provenance hashes: a pinned permalink, since the check is unchanged. */
 const APPLE_CI = "https://github.com/ourostack/ouro-ui-apple/blob/9931f6d284f44014648482bde69b114e48b7b7de/.github/workflows/ci.yml#L74-L96";
 const FIX = "Run node scripts/platform-versions.mjs --render and commit what it changes.";
@@ -122,20 +125,39 @@ export function renderApple(page, { apple }) {
     .replace(/^\[\^core\]: .*$/m, note);
 }
 
-/** docs/platforms/windows.md with its release line's core and its [^core] footnote rendered from `facts`. */
+/** The version in each line a person copies to install a kit or to check what they installed, whatever version it says now (#7256). */
+const INSTALL_VERSIONS = {
+  windows: /(?<=Ouro\.UI\.Windows(?: --version |\.))\d+\.\d+\.\d+/g,
+  android: /(?<=bot\.ouro\.ui:ouro-(?:hx|actions):|ouro-(?:hx|actions)-)\d+\.\d+\.\d+/g,
+};
+/** A text with `kit`'s install lines at the release `facts` pins. */
+const atRelease = (text, kit, facts) => text.replace(INSTALL_VERSIONS[kit], facts[kit].tag.slice(1));
+
+/** The site's kits.json with the Windows and Android releases, their links and their install lines rendered from `facts`. */
+export function renderSiteKits(text, facts) {
+  const kits = JSON.parse(text);
+  for (const kit of Object.keys(INSTALL_VERSIONS)) {
+    const { tag } = facts[kit];
+    Object.assign(kits[kit], { release: tag.slice(1), releaseUrl: tagUrl(KITS[kit], tag) });
+    for (const line of ["packageLine", "attestLine"]) kits[kit][line] = atRelease(kits[kit][line], kit, facts);
+  }
+  return `${JSON.stringify(kits, null, 2)}\n`;
+}
+
+/** docs/platforms/windows.md with its release line's core, its install line and its [^core] footnote rendered from `facts`. */
 export function renderWindows(page, { windows }) {
   const provenance = blobUrl(WINDOWS, windows.commit, "core-provenance.json");
   const note = `[^core]: ${tagUrl(WINDOWS, windows.tag)}; ${provenance}; ${windowsCi(windows.commit)} ${urlOk(tagUrl(WINDOWS, windows.tag))} ${urlOk(provenance)} ${urlOk(windowsCi(windows.commit))} ${equals(VERSIONS, "windows.coreTag", windows.coreTag)}`;
-  return page
+  return atRelease(page, "windows", { windows })
     .replace(/^Release \[v[^\]]*\]\([^)]*\) meets [^:]*:/m, `Release [${windows.tag}](${tagUrl(WINDOWS, windows.tag)}) meets ${kitCore(windows)}:`)
     .replace(/^\[\^core\]: .*$/m, note);
 }
 
-/** docs/platforms/android.md with its release line's core and its [^core] footnote rendered from `facts`. */
+/** docs/platforms/android.md with its release line's core, its install line and its [^core] footnote rendered from `facts`. */
 export function renderAndroid(page, { android }) {
   const provenance = blobUrl(ANDROID, android.commit, "core-provenance.json");
   const note = `[^core]: ${tagUrl(ANDROID, android.tag)}; ${provenance}; ${androidCi(android.commit)} ${urlOk(tagUrl(ANDROID, android.tag))} ${urlOk(provenance)} ${urlOk(androidCi(android.commit))} ${equals(VERSIONS, "android.coreTag", android.coreTag)}`;
-  return page
+  return atRelease(page, "android", { android })
     .replace(/^Release \[v[^\]]*\]\([^)]*\) meets [^:]*:/m, `Release [${android.tag}](${tagUrl(ANDROID, android.tag)}) meets ${kitCore(android)}:`)
     .replace(/^\[\^core\]: .*$/m, note);
 }
@@ -164,6 +186,7 @@ export function render(facts, read) {
     [APPLE_PAGE]: renderApple(read(APPLE_PAGE), facts),
     [WINDOWS_PAGE]: renderWindows(read(WINDOWS_PAGE), facts),
     [ANDROID_PAGE]: renderAndroid(read(ANDROID_PAGE), facts),
+    [SITE_KITS]: renderSiteKits(read(SITE_KITS), facts),
   };
 }
 
@@ -210,28 +233,49 @@ export function drift(versions, read) {
 }
 
 /** GitHub could not be read: the API failed, which is not drift. */
-class VersionsUnreadable extends Error {
+export class VersionsUnreadable extends Error {
   name = "VersionsUnreadable";
+  /** The status GitHub answered last, or undefined when it did not answer. */
+  status;
 }
 
-/** One address's body, retried `attempts` times after a network failure, a server error or a rate limit. */
-async function get(url, { fetch, token, attempts, delayMs }) {
+/** A raw file's address on GitHub's Contents API, at the same commit, or undefined for any other address. */
+function secondRoute(url) {
+  const [, repo, commit, path] = url.match(/^https:\/\/raw\.githubusercontent\.com\/([^/]+\/[^/]+)\/([^/]+)\/(.+)$/) ?? [];
+  return repo && `https://api.github.com/repos/${repo}/contents/${path}?ref=${commit}`;
+}
+
+/**
+ * One address's body, retried `attempts` times after a network failure, a server error or a rate limit. When the raw host
+ * has answered two tries with a server error, the next asks GitHub's API for the same file (#7230), as scripts/parity-matrix.mjs does.
+ */
+async function get(first, { fetch, token, attempts, delayMs }) {
+  const second = secondRoute(first);
+  let serverErrors = 0;
   const headers = { accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28", ...(token ? { authorization: `Bearer ${token}` } : {}) };
+  let url = first;
   let last = "";
+  let status;
   for (let attempt = 1; attempt <= attempts; attempt += 1) {
     if (attempt > 1) await delay(delayMs * 2 ** (attempt - 2));
+    if (second && serverErrors === 2) url = second;
     let response;
+    let body;
     try {
-      response = await fetch(url, { headers });
+      response = await fetch(url, { headers: url === second ? { ...headers, accept: "application/vnd.github.raw+json" } : headers });
+      body = Buffer.from(await response.arrayBuffer());
     } catch (error) {
       last = error instanceof Error ? error.message : String(error);
+      status = undefined;
       continue;
     }
-    if (response.ok) return Buffer.from(await response.arrayBuffer());
-    last = `${response.status} ${await response.text()}`;
+    if (response.ok) return body;
+    status = response.status;
+    last = `${status} ${body.toString("utf8")}`;
     if (!(response.status >= 500 || response.status === 429 || response.status === 403)) break;
+    if (response.status >= 500) serverErrors += 1;
   }
-  throw new VersionsUnreadable(`${url} could not be read: ${last}`);
+  throw Object.assign(new VersionsUnreadable(`${url} could not be read: ${last}`), { status });
 }
 
 const jsonOf = (options) => async (url) => JSON.parse((await get(url, options)).toString("utf8"));
@@ -254,6 +298,9 @@ export async function gatherCore(options = {}) {
   for (const [name, url] of Object.entries(files)) copies[name] = await get(url, readerOptions);
   return { core: { tag, commit }, copies };
 }
+
+/** One file's text from GitHub's raw host, with the retries and the second route above; throws VersionsUnreadable when neither gives it. */
+export const readText = async (url, options) => (await get(url, readOptions(options))).toString("utf8");
 
 /** A native kit's release at `tag` from GitHub: its commit, and the core its core-provenance.json names. */
 export async function gatherKit(repo, tag, options = {}) {
@@ -327,7 +374,7 @@ async function main(args) {
 
   if (args.includes("--render")) {
     await renderPages();
-    console.log(`Rendered ${PLATFORMS}, ${APPLE_PAGE}, ${WINDOWS_PAGE}, ${ANDROID_PAGE} and ${VERSIONS} from the committed data.`);
+    console.log(`Rendered ${PLATFORMS}, ${APPLE_PAGE}, ${WINDOWS_PAGE}, ${ANDROID_PAGE}, ${SITE_KITS} and ${VERSIONS} from the committed data.`);
     return 0;
   }
   if (args.includes("--write")) {

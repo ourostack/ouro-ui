@@ -8,13 +8,13 @@ Every Ouro HX component and every core claim, on web, Apple, Android and Windows
 
 | | Web | Apple | Android | Windows |
 |---|---|---|---|---|
-| Kit | this repository | [ourostack/ouro-ui-apple v1.21.1](https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.21.1 "verify:equals(scripts/parity-data/platforms.json#apple.tag)=v1.21.1") | [ourostack/ouro-ui-android v0.12.1](https://github.com/ourostack/ouro-ui-android/releases/tag/v0.12.1 "verify:equals(scripts/parity-data/platforms.json#android.tag)=v0.12.1") | [ourostack/ouro-ui-windows v0.12.1](https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.12.1 "verify:equals(scripts/parity-data/platforms.json#windows.tag)=v0.12.1") |
+| Kit | this repository | [ourostack/ouro-ui-apple v1.21.2](https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.21.2 "verify:equals(scripts/parity-data/platforms.json#apple.tag)=v1.21.2") | [ourostack/ouro-ui-android v0.13.0](https://github.com/ourostack/ouro-ui-android/releases/tag/v0.13.0 "verify:equals(scripts/parity-data/platforms.json#android.tag)=v0.13.0") | [ourostack/ouro-ui-windows v0.12.1](https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.12.1 "verify:equals(scripts/parity-data/platforms.json#windows.tag)=v0.12.1") |
 
 Components: Web has 154 of 158, Apple has 35 of 158, Android has 27 of 158, Windows has 30 of 158.[^matrix]
 
-Claims covered: Web 11 of 20, Apple 17 of 20, Android 7 of 20, Windows 7 of 20.[^matrix]
+Claims covered: Web 11 of 20, Apple 17 of 20, Android 12 of 20, Windows 12 of 20.[^matrix]
 
-Gap cells: 424.[^matrix]
+Gap cells: 414.[^matrix]
 
 ### Components
 
@@ -184,19 +184,19 @@ Gap cells: 424.[^matrix]
 | Claim | Tier | Kind | Web | Apple | Android | Windows |
 |---|---|---|---|---|---|---|
 | `target.touch` | must | component | Partly | Covered | Covered | Covered |
-| `keyboard.operable` | must | component | Partly | Partly | Not yet | Partly |
-| `focus.order` | must | component | Partly | Partly | Not yet | Not yet |
-| `focus.returns` | must | component | Covered | Partly | Not yet | Partly |
+| `keyboard.operable` | must | component | Partly | Partly | Covered | Covered |
+| `focus.order` | must | component | Partly | Partly | Covered | Covered |
+| `focus.returns` | must | component | Covered | Partly | Covered | Covered |
 | `motion.reduced` | must | component | Partly | Covered | Covered | Covered |
 | `name.spoken` | must | component | Partly | Covered | Covered | Covered |
-| `name.well-formed` | must | component | Covered | Covered | Partly | Partly |
+| `name.well-formed` | must | component | Covered | Covered | Covered | Covered |
 | `text.reflows` | must | component | Not yet | Covered | Covered | Covered |
 | `contrast.text` | must | component | Partly | Covered | Covered | Covered |
 | `announce.urgency` | should | component | Partly | Covered | Covered | Covered |
 | `toast.action-stays` | must | component | Covered | Covered | Not yet | Not yet |
 | `dismiss.reachable` | must | component | Covered | Covered | Covered | Covered |
 | `content.holds-still` | must | component | Not yet | Covered | Not yet | Not yet |
-| `theme.same-tree` | must | component | Covered | Covered | Partly | Partly |
+| `theme.same-tree` | must | component | Covered | Covered | Covered | Covered |
 | `action.one-declaration` | should | action | Covered | Covered | Not yet | Not yet |
 | `action.projections-match` | must | action | Covered | Covered | Not yet | Not yet |
 | `action.person-only-refuses` | must | action | Covered | Covered | Not yet | Not yet |

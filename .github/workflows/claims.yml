@@ -69,10 +69,7 @@ jobs:
             PR_TITLE="$title" PR_BODY="$body"
           fi
           guard="$RUNNER_TEMP/internal-names"
-          mkdir -p "$guard"
-          for file in check.mjs hashes.txt; do
-            curl -fsSL --retry 3 --retry-all-errors -o "$guard/$file" "https://raw.githubusercontent.com/ourostack/.github/main/tools/internal-names/$file"
-          done
+          bash scripts/fetch-internal-names.sh "$guard"
           printf '%s\n\n%s\n' "$PR_TITLE" "$PR_BODY" | node "$guard/check.mjs" --text
       # The exemptions in claims.config.json against the base's: a new one needs its reason and a
       # mention in the description, so it runs again when the description is edited. So does a

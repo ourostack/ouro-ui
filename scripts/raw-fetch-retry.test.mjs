@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { execFile, execFileSync, spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
+import { join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath, URL } from "node:url";
-import { withFetchLog, withPinnedCommit, withRetry, withTagFallback } from "./raw-fetch-retry.mjs";
+import { fileURLToPath, pathToFileURL, URL } from "node:url";
+import { promisify } from "node:util";
+import { gitFiles, withFetchLog, withPinnedCommit, withRetry, withSecondRoute, withTagFallback } from "./raw-fetch-retry.mjs";
 import { scratchDir } from "./scratch.mjs";
 import { sandboxEnv } from "./sandbox.mjs";
 
@@ -218,7 +220,146 @@ test("the preload wraps the global fetch in a process that imports it", () => {
   const preload = fileURLToPath(new URL("./raw-fetch-retry-preload.mjs", import.meta.url));
   const result = spawnSync(process.execPath, ["--import", preload, "-e", "console.log(globalThis.fetch.name)"], { encoding: "utf8" });
   assert.equal(result.status, 0, result.stderr);
-  assert.equal(result.stdout.trim(), "retryingFetch");
+  assert.equal(result.stdout.trim(), "secondRouteFetch");
+});
+
+const COMMIT = "6a5b2b8e6799774683ce90d854e9fc7b9e008b3d";
+const AT_COMMIT = `https://raw.githubusercontent.com/ourostack/ouro-ui/${COMMIT}/registry.json`;
+
+/** withSecondRoute over withRetry, as the preload builds it, on a raw host that always answers one way. */
+function twoRoutes(raw, readFile = async () => "the file") {
+  const calls = [];
+  const lines = [];
+  const reads = [];
+  const log = (line) => lines.push(line);
+  const fetchImpl = async (input) => {
+    calls.push(String(input));
+    return raw();
+  };
+  const fetch = withSecondRoute(withRetry(fetchImpl, { log, sleep: async () => {} }), {
+    log,
+    readFile: (commit, path) => {
+      reads.push([commit, path]);
+      return readFile(commit, path);
+    },
+  });
+  return { fetch, calls, lines, reads };
+}
+const noFile = async () => {
+  throw new Error("no such path");
+};
+
+test("a file the raw host refuses on all four tries is read from Git at the same commit (#7251)", async () => {
+  for (const raw of [status(503), status(429), dropped, bodyDropped]) {
+    const { fetch, calls, lines, reads } = twoRoutes(raw);
+    const response = await fetch(AT_COMMIT, { headers: { "User-Agent": "shadcn" } });
+    assert.equal(response.status, 200);
+    assert.equal(await response.text(), "the file");
+    assert.equal(calls.length, 4);
+    assert.deepEqual(reads, [[COMMIT, "registry.json"]]);
+    assert.equal(lines.at(-1), `raw-fetch-retry: /ourostack/ouro-ui/${COMMIT}/registry.json read from Git instead`);
+  }
+});
+
+test("once Git has given a file the raw host refused, later files ask it first, and the raw host again if it has none", async () => {
+  let readFile = async () => "the file";
+  const { fetch, calls } = twoRoutes(status(503), () => readFile());
+  await fetch(AT_COMMIT);
+  calls.length = 0;
+  assert.equal((await fetch(AT_COMMIT)).status, 200);
+  assert.deepEqual(calls, []);
+  readFile = noFile;
+  assert.equal((await fetch(AT_COMMIT)).status, 503);
+  assert.equal(calls.length, 4);
+});
+
+test("a file missing from the raw host, or served by it, is never read from Git", async () => {
+  for (const [raw, expected] of [[notFound, 404], [ok, 200]]) {
+    const { fetch, calls, reads } = twoRoutes(raw);
+    assert.equal((await fetch(AT_COMMIT)).status, expected);
+    assert.equal(calls.length, 1);
+    assert.deepEqual(reads, []);
+  }
+});
+
+test("when Git doesn't give the file either, the caller gets the raw host's own answer or error", async () => {
+  const { fetch, lines } = twoRoutes(status(502), noFile);
+  assert.equal((await fetch(AT_COMMIT)).status, 502);
+  assert.match(lines.at(-1), /Git did not give \/ourostack\/ouro-ui\/\w+\/registry\.json either \(no such path\)/);
+  await assert.rejects(twoRoutes(dropped, noFile).fetch(AT_COMMIT), (error) => error.cause?.code === "ECONNRESET");
+});
+
+test("only a plain read of this repository's file at a full commit has the second route, and an abort stops it", async () => {
+  for (const [input, init] of [
+    [RAW],
+    [`https://raw.githubusercontent.com/other/repo/${COMMIT}/registry.json`],
+    [AT_COMMIT, { method: "HEAD" }],
+    [AT_COMMIT, { headers: { Range: "bytes=0-1" } }],
+    [new globalThis.Request(AT_COMMIT)],
+  ]) {
+    const { fetch, reads } = twoRoutes(status(503));
+    assert.equal((await fetch(input, init)).status, 503);
+    assert.deepEqual(reads, []);
+  }
+  const controller = new AbortController();
+  const aborted = twoRoutes(() => {
+    controller.abort();
+    return dropped();
+  });
+  await assert.rejects(aborted.fetch(AT_COMMIT, { signal: controller.signal }), /fetch failed/);
+  assert.deepEqual(aborted.reads, []);
+});
+
+test("gitFiles fetches a commit the checkout lacks, once, and reads each file at it once, however many ask", async () => {
+  const dir = scratchDir("git-files-");
+  const origin = join(dir, "origin");
+  const checkout = join(dir, "checkout");
+  const git = (...args) => execFileSync("git", args, { encoding: "utf8", env: sandboxEnv({ GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.com", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.com" }) }).trim();
+  git("init", "-q", "-b", "main", origin);
+  git("-C", origin, "config", "uploadpack.allowAnySHA1InWant", "true");
+  writeFileSync(join(origin, "a file.txt"), "released \u2713\n");
+  git("-C", origin, "add", "-A");
+  git("-C", origin, "commit", "-q", "-m", "release");
+  const commit = git("-C", origin, "rev-parse", "HEAD");
+  git("init", "-q", "-b", "main", checkout);
+  git("-C", checkout, "remote", "add", "origin", pathToFileURL(origin).href);
+
+  const ran = [];
+  const readFile = gitFiles(checkout, {
+    run: (command, args, options) => {
+      ran.push(args[2]);
+      return promisify(execFile)(command, args, options);
+    },
+  });
+  const { fetch } = twoRoutes(status(503), readFile);
+  const url = `https://raw.githubusercontent.com/ourostack/ouro-ui/${commit}/a%20file.txt`;
+  const answers = await Promise.all([fetch(url), fetch(url), fetch(url)]);
+  for (const answer of [...answers, await fetch(url)]) assert.equal(await answer.text(), "released \u2713\n");
+  assert.deepEqual(ran, ["cat-file", "fetch", "cat-file"]);
+  await assert.rejects(readFile(commit, "missing.txt"));
+});
+
+test("gitFiles tries again after a failed fetch, and a Git failure with nothing on stderr still logs its reason", async () => {
+  let fetches = 0;
+  const readFile = gitFiles("checkout", {
+    run: async (command, args) => {
+      if (args[2] === "fetch" && ++fetches === 1) throw Object.assign(new Error("Command failed: git fetch"), { stderr: globalThis.Buffer.from("") });
+      if (args[3] === "-e") throw new Error("no such commit");
+      return { stdout: "the file" };
+    },
+  });
+  const { fetch, lines } = twoRoutes(status(503), readFile);
+  assert.equal((await fetch(AT_COMMIT)).status, 503);
+  assert.match(lines.at(-1), /either \(Command failed: git fetch\)$/);
+  assert.equal(await (await fetch(AT_COMMIT)).text(), "the file");
+  assert.equal(fetches, 2);
+});
+
+test("a release's proof keeps to the raw host: the preload adds no second route when it checks a commit", () => {
+  const preload = fileURLToPath(new URL("./raw-fetch-retry-preload.mjs", import.meta.url));
+  const result = spawnSync(process.execPath, ["--import", preload, "-e", "console.log(globalThis.fetch.name)"], { encoding: "utf8", env: { ...process.env, OURO_EXPECT_SHA: COMMIT } });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout.trim(), "pinnedFetch");
 });
 
 test("the released Current add reuses only a complete anonymous registry at its exact commit", async () => {

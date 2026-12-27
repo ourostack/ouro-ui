@@ -1741,6 +1741,21 @@ describe("EmojiPicker opening and closing", () => {
     expect(panel()!.className).not.toContain("w-[22rem]");
   });
 
+  it("gives the sheet's emoji the room a taller window brings", async () => {
+    await phone();
+    await page.viewport(390, 420);
+    await open();
+    const sheet = popup()!;
+    const grid = () => panel()!.querySelector<HTMLElement>('[data-slot="emoji-picker-scroller"]')!;
+    await expect.poll(() => sheet.offsetHeight).toBe(412);
+    const [short, shown] = [panel()!.offsetHeight, grid().clientHeight];
+    await page.viewport(390, 844);
+    await expect.poll(() => panel()!.offsetHeight).toBeGreaterThan(short + 100);
+    expect(grid().clientHeight).toBeGreaterThan(shown);
+    await page.viewport(390, 420);
+    await expect.poll(() => panel()!.offsetHeight).toBe(short);
+  });
+
   it("keeps the sheet's close control clear of the skin tone controls and their focus rings", async () => {
     await phone();
     await open();

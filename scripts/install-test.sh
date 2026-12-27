@@ -297,7 +297,7 @@ raw_fetch_dropped() {
 # shadcn add fetches each file, the root registry.json included, from raw.githubusercontent.com, and a fetch
 # drops now and then, sometimes after its headers, mid-body. Two layers retry it. The preload
 # (scripts/raw-fetch-retry-preload.mjs) retries each such request inside the shadcn process, so one dropped
-# file costs one request. This function then reruns the whole add for a failure the preload did not absorb,
+# file costs one request, and reads a file the host refuses on every try from Git. This function then reruns the whole add for a failure the preload did not absorb,
 # with a warning each time; any other failure stays red.
 # Every add from GitHub goes through it (scripts/raw-fetch-retry.test.mjs holds that).
 # With OURO_ADD_TAG and OURO_ADD_SHA, the release the addresses name and its commit, each attempt logs its raw

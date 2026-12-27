@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { readdirSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { bumpLine, bumpText, FEEL_CATALOG, feelCatalogAt, kitPages, KITS, pinOf, urlsIn } from "./kit-pin.mjs";
+import { fileURLToPath } from "node:url";
+import { bumpLine, bumpText, FEEL_CATALOG, feelCatalogAt, installable, kitPages, KITS, pinOf, urlsIn } from "./kit-pin.mjs";
+import { scratchDir } from "./scratch.mjs";
+import { copyTree, treeFiles } from "./tree.mjs";
 
 const APPLE = "https://github.com/ourostack/ouro-ui-apple/releases/tag/";
 const WINDOWS = "https://github.com/ourostack/ouro-ui-windows/releases/tag/";
@@ -108,6 +114,43 @@ test("each kit's own pages, its change fragments and the shared pages that name 
   assert.ok(!windows.some((path) => path.includes("apple")), "Apple's pages are not Windows's");
 });
 
+test("Windows's and Android's site pages, which share a folder, move with their own kit (#7256)", () => {
+  const listing = (dir) => (dir === "site/src/platforms" ? ["android-start.tsx", "android.tsx", "kits.json", "platforms.test.tsx", "shell.tsx", "windows.tsx"] : []);
+  const site = (kit) => kitPages(kit, listing).map((page) => page.path).filter((path) => path.startsWith("site/src/"));
+  assert.deepEqual(site("android"), ["site/src/platforms/android-start.tsx", "site/src/platforms/android.tsx"]);
+  assert.deepEqual(site("windows"), ["site/src/platforms/windows.tsx"]);
+  assert.deepEqual(site("apple"), []);
+});
+
+test("the next release moves every statement of the current one on the site's Windows and Android pages (#7256)", () => {
+  const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+  const versions = JSON.parse(readFileSync(join(root, "scripts/parity-data/versions.json"), "utf8"));
+  for (const kit of ["windows", "android"]) {
+    const from = versions[kit].tag.slice(1);
+    const pages = kitPages(kit, (dir) => (dir === "site/src/platforms" ? readdirSync(join(root, dir)) : [])).filter((page) => page.path.startsWith("site/src/platforms/"));
+    assert.ok(pages.length >= 4, `${kit}'s pages`);
+    let checks = 0;
+    for (const { path, typescript } of pages) {
+      const next = bumpText(readFileSync(join(root, path), "utf8"), from, "99.0.0", { typescript, word: KITS[kit].word, link: `https://github.com/${KITS[kit].repo}/releases/tag/` });
+      for (const [, stated] of next.matchAll(/kits\.json#\w+\.release", is: "([^"]+)"/g)) {
+        assert.equal(stated, "99.0.0", path);
+        checks += 1;
+      }
+    }
+    assert.ok(checks >= 4, `${kit}'s pages state its release`);
+  }
+});
+
+test("an Android release waits for Maven Central, and the other kits install from GitHub (#7256)", async () => {
+  const asked = [];
+  const answer = (status) => async (url) => (asked.push(url), status);
+  assert.equal(await installable("android", "0.14.0", answer(404)), false);
+  assert.equal(await installable("android", "0.14.0", answer(0)), false, "a dropped connection waits too");
+  assert.equal(await installable("android", "0.14.0", answer(200)), true);
+  assert.deepEqual([...new Set(asked)], ["https://repo1.maven.org/maven2/bot/ouro/ui/ouro-hx/0.14.0/ouro-hx-0.14.0.pom"]);
+  assert.equal(await installable("windows", "0.13.0", answer(404)), true);
+});
+
 test("the pin's verdict: a pin behind GitHub's newest release is behind, and one at or ahead of it has nothing to pin", () => {
   assert.deepEqual(pinOf("1.4.0", "1.5.0"), { result: "behind", tag: "v1.5.0", from: "1.4.0" });
   assert.equal(pinOf("1.5.0", "1.5.0").result, "current");
@@ -121,21 +164,66 @@ test("the kits are the three sibling repositories, each named by its own word", 
   assert.equal(KITS.windows.word.test("Android v0.11.0"), false);
 });
 
+const CATALOG = `{\n  "principles" : [\n\n  ]\n}\n`;
+const RAW_CATALOG = "https://raw.githubusercontent.com/ourostack/ouro-ui-apple/v1.12.0/docs/ouro-feel/checks.json";
+const API_CATALOG = "https://api.github.com/repos/ourostack/ouro-ui-apple/contents/docs/ouro-feel/checks.json?ref=v1.12.0";
+
+/** Reads release 1.12.0's Feel catalog from a scripted GitHub: each answer is a status, "offline", or a body served with 200. */
+async function readCatalog(...answers) {
+  const urls = [];
+  const logged = [];
+  const fetch = async (url) => {
+    const answer = answers[urls.length];
+    urls.push(url);
+    if (answer === "offline") throw new TypeError("fetch failed");
+    return typeof answer === "number" ? new globalThis.Response("no", { status: answer }) : new globalThis.Response(answer);
+  };
+  const outcome = await feelCatalogAt("1.12.0", { fetch, delayMs: 0, log: (line) => logged.push(line) }).catch((error) => error);
+  return { outcome, urls, logged };
+}
+
 test("an Apple pin copies Feel's catalog from the new release, so the Feel page lists the checks that release ships", async () => {
-  const asked = [];
-  const catalog = `{\n  "principles" : [\n\n  ]\n}\n`;
-  const text = await feelCatalogAt("1.12.0", async (url) => {
-    asked.push(url);
-    return { ok: true, status: 200, text: async () => catalog };
-  });
-  assert.deepEqual(asked, ["https://raw.githubusercontent.com/ourostack/ouro-ui-apple/v1.12.0/docs/ouro-feel/checks.json"]);
-  assert.equal(text, catalog);
+  assert.deepEqual(await readCatalog(CATALOG), { outcome: CATALOG, urls: [RAW_CATALOG], logged: [] });
   assert.equal(FEEL_CATALOG, "site/src/apple/feel-checks.json");
 });
 
-test("a release without Feel's catalog, or one GitHub won't serve, leaves the page's copy as it is", async () => {
-  assert.equal(await feelCatalogAt("1.12.0", async () => ({ ok: false, status: 404, text: async () => "Not Found" })), null);
-  assert.equal(await feelCatalogAt("1.12.0", async () => ({ ok: true, status: 200, text: async () => "<html>" })), null);
-  assert.equal(await feelCatalogAt("1.12.0", async () => ({ ok: true, status: 200, text: async () => `{"checks": []}` })), null);
-  assert.equal(await feelCatalogAt("1.12.0", async () => { throw new Error("offline"); }), null);
+test("an outage of the raw host still brings Feel's new catalog, from GitHub's API at the same tag (#7233)", async () => {
+  assert.deepEqual(await readCatalog(503, 502, CATALOG), { outcome: CATALOG, urls: [RAW_CATALOG, RAW_CATALOG, API_CATALOG], logged: [] });
+  assert.equal((await readCatalog("offline", CATALOG)).outcome, CATALOG);
+});
+
+test("a release without Feel's catalog leaves the page's copy as it is, and a file that is no catalog does so with a logged line", async () => {
+  assert.deepEqual(await readCatalog(404), { outcome: null, urls: [RAW_CATALOG], logged: [] });
+  assert.deepEqual(await readCatalog(503, 503, 404), { outcome: null, urls: [RAW_CATALOG, RAW_CATALOG, API_CATALOG], logged: [] });
+  for (const body of ["<html>", `{"checks": []}`, "null"]) {
+    const { outcome, logged } = await readCatalog(body);
+    assert.equal(outcome, null, body);
+    assert.deepEqual(logged, [`::warning::${RAW_CATALOG} is not Feel's catalog, so ${FEEL_CATALOG} stays as it is.`], body);
+  }
+});
+
+test("a Feel catalog GitHub can't serve stops the pin with its address, never keeping the last release's checks (#7233)", async () => {
+  for (const [answers, url, last] of [
+    [[503, 503, 503], API_CATALOG, "503 no"],
+    [[429, 429, 429], RAW_CATALOG, "429 no"],
+    [["offline", "offline", "offline"], RAW_CATALOG, "fetch failed"],
+  ]) {
+    const { outcome } = await readCatalog(...answers);
+    assert.equal(outcome.name, "VersionsUnreadable");
+    assert.equal(outcome.message, `${url} could not be read: ${last}`);
+  }
+});
+
+test("an Apple bump that can't read Feel's catalog exits 2 and moves no page (#7233)", () => {
+  const offline = "data:text/javascript,globalThis.fetch=async()=>{throw new TypeError('fetch failed')};const later=globalThis.setTimeout;globalThis.setTimeout=(run)=>later(run,0)";
+  // A copy, so a bump that wrongly goes ahead never rewrites the checkout.
+  const copy = scratchDir("ouro-kit-pin-bump-");
+  for (const path of ["scripts", "site/src/apple", "docs/platforms", "README.md"]) copyTree(path, join(copy, path));
+  const pages = () => treeFiles(copy).map((path) => [path, readFileSync(join(copy, path), "utf8")]);
+  const before = pages();
+  const { apple } = JSON.parse(readFileSync("scripts/parity-data/versions.json", "utf8"));
+  const run = spawnSync(process.execPath, ["--import", offline, "scripts/kit-pin.mjs", "--bump", "apple", apple.tag.slice(1), "999.0.0"], { cwd: copy, encoding: "utf8" });
+  assert.equal(run.status, 2, run.stdout + run.stderr);
+  assert.match(run.stdout, /^::notice::https:\/\/raw\.githubusercontent\.com\/\S+\/v999\.0\.0\/docs\/ouro-feel\/checks\.json could not be read: fetch failed\. No page is moved: the pin is tried again next hour\.$/m);
+  assert.deepEqual(pages(), before);
 });

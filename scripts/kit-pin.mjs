@@ -4,16 +4,18 @@
 //
 //   node scripts/kit-pin.mjs --check <kit>               network: writes result=behind or current, tag=v<newest> and
 //                                                        from=<the version versions.json pins> to GITHUB_OUTPUT; exits 2
-//                                                        when GitHub cannot be read, which is no drift
+//                                                        when GitHub cannot be read, or an Android release is not on Maven
+//                                                        Central yet, which is no drift
 //   node scripts/platform-versions.mjs --<kit> <tag>     network: pins the release in versions.json and renders the Platforms pages
 //   node scripts/parity-matrix.mjs --write               network, Apple only: the parity matrix's Apple components, at that release
 //   node scripts/kit-pin.mjs --bump <kit> <from> <to>    offline, but network for each new claim address: moves every statement of
 //                                                        <from> in the kit's pages to <to> and keeps claims-urls.json in step
 //
 //                                                        Apple's bump also copies Feel's check catalog from the new release
-//                                                        into site/src/apple/feel-checks.json, which the Feel page lists
+//                                                        into site/src/apple/feel-checks.json, which the Feel page lists;
+//                                                        exits 2, with no page moved, when GitHub cannot be read
 //
-// The statements moved are the kit's own pages (site/src/<kit>, docs/platforms/<kit>.md) and, on lines that name the kit, the
+// The statements moved are the kit's own pages (site/src/<kit>, site/src/platforms/<kit>*.tsx, docs/platforms/<kit>.md) and, on lines that name the kit, the
 // README, the Platforms README and parity page, site/llms.txt and the kit's change fragments. A "since <from>" statement keeps
 // its release: it names the release a feature came in.
 import { execFileSync } from "node:child_process";
@@ -21,7 +23,7 @@ import { appendFileSync, existsSync, readdirSync, readFileSync, writeFileSync } 
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { compare, latestRelease, ReleaseUnreadable } from "./apple-release.mjs";
-import { syncUrlCache, urlStatus } from "./platform-versions.mjs";
+import { readText, syncUrlCache, urlStatus, VersionsUnreadable } from "./platform-versions.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const VERSIONS = "scripts/parity-data/versions.json";
@@ -103,11 +105,16 @@ export function kitPages(kit, listing) {
   const site = listing(`site/src/${kit}`)
     .filter((name) => /\.(tsx|ts|json)$/.test(name))
     .map((name) => ({ path: `site/src/${kit}/${name}`, mixed: false, typescript: /\.tsx?$/.test(name) }));
+  // Windows's and Android's pages share a folder, and its kits.json, which platform-versions.mjs renders.
+  const shared = listing("site/src/platforms")
+    .filter((name) => new RegExp(`^${kit}(-[a-z]+)?\\.tsx$`).test(name))
+    .map((name) => ({ path: `site/src/platforms/${name}`, mixed: false, typescript: true }));
   const fragments = listing("changes")
     .filter((name) => new RegExp(`^${kit}-.*\\.md$`).test(name))
     .map((name) => ({ path: `changes/${name}`, mixed: true, typescript: false }));
   return [
     ...site,
+    ...shared,
     { path: `docs/platforms/${kit}.md`, mixed: false, typescript: false },
     { path: "README.md", mixed: true, typescript: false },
     { path: "docs/platforms/README.md", mixed: true, typescript: false },
@@ -128,16 +135,39 @@ export function pinOf(pinned, latest) {
 /** The Feel page's copy of Ouro Feel's check catalog (docs/ouro-feel/checks.json in ouro-ui-apple). */
 export const FEEL_CATALOG = "site/src/apple/feel-checks.json";
 
-/** Feel's catalog as the release `version` ships it, or null when that release has none or GitHub won't serve it. */
-export async function feelCatalogAt(version, fetchText = globalThis.fetch) {
+/**
+ * Feel's catalog as the release `version` ships it, or null when that release has none (a 404) or its file is no catalog,
+ * which it logs. Throws VersionsUnreadable when GitHub cannot be read, so the pin waits rather than keep the last release's checks (#7233).
+ */
+export async function feelCatalogAt(version, { log = console.log, ...options } = {}) {
+  const url = `https://raw.githubusercontent.com/${KITS.apple.repo}/v${version}/docs/ouro-feel/checks.json`;
+  let text;
   try {
-    const response = await fetchText(`https://raw.githubusercontent.com/${KITS.apple.repo}/v${version}/docs/ouro-feel/checks.json`);
-    if (!response.ok) return null;
-    const text = await response.text();
-    return Array.isArray(JSON.parse(text).principles) ? text : null;
-  } catch {
-    return null;
+    text = await readText(url, options);
+  } catch (error) {
+    if (error instanceof VersionsUnreadable && error.status === 404) return null;
+    throw error;
   }
+  try {
+    if (Array.isArray(JSON.parse(text).principles)) return text;
+  } catch {
+    // Not JSON: the warning below says so.
+  }
+  log(`::warning::${url} is not Feel's catalog, so ${FEEL_CATALOG} stays as it is.`);
+  return null;
+}
+
+/** Where a release's library is for an app to install, when that isn't the GitHub release itself. */
+export const installUrl = {
+  android: (version) => `https://repo1.maven.org/maven2/bot/ouro/ui/ouro-hx/${version}/ouro-hx-${version}.pom`,
+};
+
+/**
+ * Whether an app can install `version` of `kit` yet. Android's release reaches Maven Central in a later job than the GitHub
+ * release, so the pin waits for it, and the page never names a version Gradle can't find (#7256).
+ */
+export async function installable(kit, version, statusOf = urlStatus) {
+  return !Object.hasOwn(installUrl, kit) || (await statusOf(installUrl[kit](version))) === 200;
 }
 
 const listing = (dir) => (existsSync(join(root, dir)) ? readdirSync(join(root, dir)) : []);
@@ -147,7 +177,7 @@ async function bump(kit, from, to) {
   const pages = kitPages(kit, listing).filter((page) => existsSync(join(root, page.path)));
   const changed = [];
   if (kit === "apple") {
-    const catalog = await feelCatalogAt(to);
+    const catalog = await feelCatalogAt(to, { token: process.env.GH_TOKEN });
     if (catalog !== null && catalog !== readFileSync(join(root, FEEL_CATALOG), "utf8")) {
       writeFileSync(join(root, FEEL_CATALOG), catalog);
       changed.push(FEEL_CATALOG);
@@ -190,6 +220,10 @@ async function check(kit) {
   }
   const pinned = JSON.parse(readFileSync(join(root, VERSIONS), "utf8"))[kit].tag.replace(/^v/, "");
   const verdict = pinOf(pinned, release.version);
+  if (verdict.result === "behind" && !(await installable(kit, release.version))) {
+    console.log(`::warning::${KITS[kit].repo} ${release.version} is released, but ${installUrl[kit](release.version)} did not answer 200. The pin waits for it, and is checked again next hour.`);
+    return 2;
+  }
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `result=${verdict.result}\ntag=${verdict.tag}\nfrom=${verdict.from}\n`);
   console.log(verdict.result === "behind" ? `main pins ${KITS[kit].repo} ${pinned}; its newest release is ${release.version}, published ${release.publishedAt}.` : `main pins ${KITS[kit].repo} ${pinned}, its newest release.`);
   return 0;
@@ -198,7 +232,14 @@ async function check(kit) {
 async function main(args) {
   if (args[0] === "--check" && Object.hasOwn(KITS, args[1])) return check(args[1]);
   if (args[0] === "--bump" && args.length === 4 && Object.hasOwn(KITS, args[1])) {
-    const changed = await bump(args[1], args[2], args[3]);
+    let changed;
+    try {
+      changed = await bump(args[1], args[2], args[3]);
+    } catch (error) {
+      if (!(error instanceof VersionsUnreadable)) throw error;
+      console.log(`::notice::${error.message}. No page is moved: the pin is tried again next hour.`);
+      return 2;
+    }
     console.log(changed.length === 0 ? `No ${args[1]} page states ${args[2]}.` : `Moved ${args[2]} to ${args[3]} in ${changed.join(", ")}.`);
     return 0;
   }
