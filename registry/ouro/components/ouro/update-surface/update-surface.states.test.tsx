@@ -36,7 +36,7 @@ const table: Record<UpdateState, { label: string; tone: "secondary" | "success" 
   readyToRelaunch: { label: "Ready", tone: "warning", wash: "--warning", withVersion: "Update 1.4 is downloaded and ready to install.", without: "The update is downloaded and ready to install.", buttons: ["Relaunch to update", "Go back to 1.2", "View release notes"] },
   installed: { label: "Installed", tone: "success", wash: null, withVersion: "Updated to 1.4 on this launch.", without: "Updated on this launch.", buttons: ["Check for updates", "Go back to 1.2", "View release notes"] },
   unavailable: { label: "Unavailable", tone: "secondary", wash: null, withVersion: "Updates are unavailable.", without: "Updates are unavailable.", buttons: ["Go back to 1.2", "View release notes"] },
-  failed: { label: "Failed", tone: "destructive", wash: "--destructive", withVersion: "Install failed.", without: "Install failed.", buttons: ["Try again", "Go back to 1.2", "View release notes"] },
+  failed: { label: "Failed", tone: "destructive", wash: "--destructive", withVersion: "Update 1.4 failed.", without: "Couldn't check for updates.", buttons: ["Try again", "Go back to 1.2", "View release notes"] },
 };
 
 describe("UpdateSurface states", () => {

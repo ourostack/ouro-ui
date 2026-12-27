@@ -1,0 +1,1 @@
+- `UpdateSurface` in the `failed` state says "Couldn't check for updates." when it has no `version`, and "Update 1.4 failed." when it does, instead of "Install failed." for both. Leave `version` out when the check failed, and pass it when a download or an install failed.

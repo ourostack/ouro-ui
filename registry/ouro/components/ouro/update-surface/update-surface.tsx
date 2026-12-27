@@ -62,7 +62,10 @@ export interface UpdateSurfaceProps {
   appName: string;
   /** The version running now. */
   current?: string | undefined;
-  /** The version on offer: the one available, downloading, ready or just installed. */
+  /**
+   * The version on offer: the one available, downloading, ready or just installed. With `failed` it names the
+   * update that failed ("Update 1.4 failed."); leave it out when the check itself failed ("Couldn't check for updates.").
+   */
   version?: string | undefined;
   /** The release channel, shown with the versions. */
   channel?: string | undefined;
@@ -144,7 +147,7 @@ function statusLine(state: UpdateState, appName: string, version: string | undef
     case "unavailable":
       return "Updates are unavailable.";
     case "failed":
-      return "Install failed.";
+      return version ? `Update ${version} failed.` : "Couldn't check for updates.";
   }
 }
 
@@ -168,7 +171,7 @@ function statusLine(state: UpdateState, appName: string, version: string | undef
  * | `readyToRelaunch` | Ready | warning | no | Downloaded; a relaunch finishes it. |
  * | `installed` | Installed | success | no | Updated on this launch; an inline About or settings row. |
  * | `unavailable` | Unavailable | neutral | no | This build can't update itself. |
- * | `failed` | Failed | destructive | no | The update didn't finish; `warning` or `message` says why, and Try again checks again. |
+ * | `failed` | Failed | destructive | no | With `version`, that update didn't finish; without it, the check failed. `warning` or `message` says why, and Try again checks again. |
  *
  * An update opens in a compact window of its own (a desktop shell; `presentation="window"` fills it),
  * a compact popover from `UpdateChit` (web) or an About or settings row. Keep it out of a Sheet, a bar and a modal, and don't blur or cover the app or ask

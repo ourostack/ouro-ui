@@ -24,7 +24,7 @@ const cases: Record<(typeof updateStates)[number], Partial<UpdateSurfaceProps>> 
   readyToRelaunch: { version: "1.4.0", whatsNew: notes },
   installed: { version: "1.4.0", whatsNew: notes },
   unavailable: { message: "This build is managed by your organization." },
-  failed: { version: "1.4.0", warning: "No network connection." },
+  failed: { warning: "No network connection." },
 };
 
 function Gallery({ presentation }: { presentation: "inline" | "prominent" }) {
