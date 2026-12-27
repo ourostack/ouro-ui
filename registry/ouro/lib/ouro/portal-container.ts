@@ -3,7 +3,7 @@
 export { PortalScope, usePageEnd, usePortalContainer };
 export type { PortalContainerProps };
 
-import { createContext, createElement, useContext, useLayoutEffect, useRef, useState, useSyncExternalStore, type JSX, type ReactNode, type RefObject } from "react";
+import { createContext, createElement, useContext, useLayoutEffect, useState, useSyncExternalStore, type JSX, type ReactNode, type RefObject } from "react";
 import { devWarn } from "@/registry/ouro/lib/ouro/dev";
 import { holdPageScroll } from "@/registry/ouro/lib/ouro/page-scroll-hold";
 import { useOuro } from "@/registry/ouro/lib/ouro/use-ouro";
@@ -23,7 +23,7 @@ const InsidePortal = createContext(false);
  * @internal
  */
 function PortalScope({ children }: { children: ReactNode }): JSX.Element {
-  return createElement(InsidePortal.Provider, { value: true }, children);
+  return createElement(InsidePortal, { value: true }, children);
 }
 
 /** The page's lasting last element, which layers share. */
@@ -46,17 +46,17 @@ let pageEnd: HTMLElement | undefined;
  */
 function usePageEnd(elsewhere?: unknown): boolean {
   const nested = useContext(InsidePortal);
-  const spare = nested || !!elsewhere;
+  // After every render: it is one check, and puts back an element something else cleared away.
   useLayoutEffect(() => {
-    if (!spare && !pageEnd?.isConnected) document.body.append((pageEnd ??= document.createElement("template")));
-  }, [spare]);
+    if (!nested && !elsewhere && !pageEnd?.isConnected) document.body.append((pageEnd = document.createElement("template")));
+  });
   return nested;
 }
 
 /** The props {@link usePortalContainer} gives a Base UI `Portal`. */
 interface PortalContainerProps {
-  container?: HTMLElement;
-  ref?: (node: HTMLDivElement | null) => void;
+  container: HTMLElement | undefined;
+  ref: (node: HTMLDivElement | null) => void;
 }
 
 // Nothing announces a ref's element, so the subscription does nothing; its cleanup does nothing either.
@@ -76,7 +76,7 @@ const landmark =
 /**
  * The props for a floating layer's Base UI `Portal`: OuroProvider's `portalContainer`, and
  * in development a ref that warns when the open popup lands outside every landmark of a
- * page that has a `<main>`. Inside another Ouro UI portal it gives neither. With
+ * page that has a `<main>`. Inside another Ouro UI portal it gives no container and never warns. With
  * `holdPage`, for a layer that takes focus (Menu, Popover, Select, Combobox), the ref also
  * keeps the page where it is while the layer is open (`holdPageScroll`), inside another
  * portal too; such a layer spreads `holdPageAtPress` on its trigger, so the hold starts at the
@@ -101,18 +101,16 @@ function usePortalContainer(component: string, holdPage = false): PortalContaine
     () => undefined,
   );
   const nested = usePageEnd(container);
-  const letGo = useRef<(() => void) | undefined>(undefined);
-  // One pair of ref callbacks for the layer's life: its component and holdPage are fixed where it calls this.
-  const [refs] = useState(() => {
-    const hold = (node: HTMLDivElement | null) => {
-      letGo.current?.();
-      letGo.current = node ? holdPageScroll(node) : undefined;
-    };
-    const check = (node: HTMLDivElement | null) => {
-      if (holdPage) hold(node);
+  // One ref callback for the layer's life: its component and holdPage are fixed where it calls this, and moving it
+  // into or out of a portal mounts it anew.
+  const [ref] = useState(() => {
+    let letGo: (() => void) | undefined;
+    return (node: HTMLDivElement | null) => {
+      letGo?.();
+      letGo = holdPage && node ? holdPageScroll(node) : undefined;
       /* istanbul ignore else @preserve -- the else path exists only in production bundles; scripts/dev-strip.test.mjs covers it */
       if (process.env.NODE_ENV !== "production") {
-        if (!node || !document.querySelector('main, [role="main"]') || node.parentElement!.closest(landmark)) return;
+        if (nested || !node || !document.querySelector('main, [role="main"]') || node.parentElement!.closest(landmark)) return;
         devWarn(
           component,
           "the open popup renders outside every landmark, so screen reader users who move by landmark miss it",
@@ -120,9 +118,7 @@ function usePortalContainer(component: string, holdPage = false): PortalContaine
         );
       }
     };
-    return { hold, check };
   });
-  // A layer inside another portal (a dialog's, say) holds the page itself.
-  if (nested) return holdPage ? { ref: refs.hold } : {};
-  return { container, ref: refs.check };
+  // Inside another portal (a dialog's, say) Base UI keeps the layer there itself.
+  return { container: nested ? undefined : container, ref };
 }

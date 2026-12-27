@@ -207,6 +207,17 @@ describe("usePortalContainer", () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
+  it("warns for the outer popup only when one opens inside another outside every landmark", async () => {
+    page();
+    await render(
+      <Layer name="Outer" component="Around">
+        <Layer name="Inner" component="Within" />
+      </Layer>,
+    );
+    expect(portalOf("Inner").parentElement).toBe(portalOf("Outer"));
+    expect(warn.mock.calls.map((call) => call[0])).toEqual([expect.stringMatching(/^\[ouro-ui\] Around: /)]);
+  });
+
   describe("holdPage", () => {
     const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
     /** Scrolls the page as a script does, and returns where it is once the next frame paints. */
@@ -250,6 +261,20 @@ describe("usePortalContainer", () => {
       await expect.poll(() => document.querySelector('[aria-label="Filters"]')).toBeNull();
       expect(await scrollTo(3000)).toBe(3000);
       expect(host.isConnected).toBe(true);
+    });
+
+    it("gives the page its own scroll-behavior back once the layer closes", async () => {
+      const { style } = document.documentElement;
+      const before = style.scrollBehavior;
+      style.scrollBehavior = "smooth";
+      try {
+        await render(<Held name="Filters" open />);
+        await expect.poll(() => style.scrollBehavior).toBe("auto");
+        await act(async () => roots.at(-1)!.render(<Held name="Filters" open={false} />));
+        await expect.poll(() => style.scrollBehavior).toBe("smooth");
+      } finally {
+        style.scrollBehavior = before;
+      }
     });
 
     it("holds the page for a layer opened inside another portal, and not for a layer without holdPage", async () => {
@@ -326,6 +351,13 @@ describe("usePageEnd", () => {
     document.body.replaceChildren();
     await render(<Ends />);
     expect(ends()).toBe(1);
+  });
+
+  it("leaves the element where it is when a layer renders again", async () => {
+    await render(<Ends />);
+    const after = document.body.appendChild(document.createElement("div"));
+    await act(async () => roots.at(-1)!.render(<Ends elsewhere={false} />));
+    expect(document.body.lastElementChild).toBe(after);
   });
 
   it("adds nothing for a layer inside another portal, or one that renders into a container", async () => {
