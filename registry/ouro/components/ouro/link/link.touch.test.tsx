@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import { Alert } from "@/registry/ouro/components/ouro/alert/alert";
@@ -147,6 +147,41 @@ it.each(["Go", "Browse recipes"])("keeps %s at the start of a link that its colu
   expect(words.getBoundingClientRect().left).toBe(link!.getBoundingClientRect().left);
 });
 
+/** Where the first line of an element's words sits: the bottom of its first line box, in CSS pixels. */
+function firstLine(element: Element): number {
+  const words = document.createRange();
+  words.selectNodeContents(element);
+  return [...words.getClientRects()].find((rect) => rect.width > 1)!.bottom;
+}
+
+describe("a standalone link's words stay level with the text beside them", () => {
+  it.each<[string, string, CSSProperties]>([
+    ["a short link in a line", "Go", {}],
+    ["a long link in a line", "Browse recipes", {}],
+    ["a short link in a row", "Go", { display: "flex", alignItems: "baseline", gap: 8 }],
+    ["a wrapped link in a row", "Browse all the recipes", { display: "flex", alignItems: "baseline", gap: 8, width: 160 }],
+  ])("%s", async (_name, label, style) => {
+    const host = await render(<div style={style}><span>See also</span> <Link href="/go">{label}</Link></div>);
+    expect(Math.abs(firstLine(host.querySelector("span")!) - firstLine(links(host)[0]!))).toBeLessThanOrEqual(0.5);
+  });
+});
+
+it("lays out a link in a paragraph as its className says, with no spacer and no alignment of its own", async () => {
+  const host = await render(<p><Link href="/go" className="flex items-start"><span>Go</span><span style={{ height: 60 }}>now</span></Link></p>);
+  const [link] = links(host);
+  const [first] = [...link!.children].map((part) => part.getBoundingClientRect());
+  expect(first!.top).toBeCloseTo(link!.getBoundingClientRect().top, 1);
+  expect(first!.left).toBeCloseTo(link!.getBoundingClientRect().left, 1);
+  expect(getComputedStyle(link!, "::before").content).toBe("none");
+});
+
+it("starts words too long for a link's box at the box's start", async () => {
+  const host = await render(<div style={{ width: 60 }}><Link href="/go" className="max-w-full">Unbreakablelongword</Link></div>);
+  const words = document.createRange();
+  words.selectNodeContents(links(host)[0]!);
+  expect(words.getBoundingClientRect().left).toBeGreaterThanOrEqual(links(host)[0]!.getBoundingClientRect().left - 0.1);
+});
+
 describe("a link whose className arranges its own contents keeps that arrangement", () => {
   it.each([undefined, false])("an after: overlay takes taps over its whole card, with inline %s", async (inline) => {
     const host = await render(
@@ -158,14 +193,14 @@ describe("a link whose className arranges its own contents keeps that arrangemen
     expect(linkAt(card.right - 4, card.bottom - 4)).toBe(links(host)[0]);
   });
 
-  it.each(["gap-3", "[gap:12px]", "justify-between", "flex-col", "flex-row-reverse", "before:block", "grid!", "block!"])("%s gets no spacer", async (className) => {
+  it.each(["gap-3", "[gap:12px]", "justify-between", "place-content-center", "flex-col", "flex-row-reverse", "before:block", "grid!", "block!"])("%s gets no spacer", async (className) => {
     const host = await render(<Link href="/go" className={className}>Go</Link>);
-    expect(getComputedStyle(links(host)[0]!, "::before").flexGrow).not.toBe("0.5");
+    expect(getComputedStyle(links(host)[0]!, "::before").flexGrow).toBe("0");
   });
 
-  it.each([undefined, "ms-2", "justify-self-end", "block", "after:absolute"])("%s keeps the spacer, since it leaves the words' row alone", async (className) => {
+  it.each([undefined, "ms-2", "justify-self-end", "place-self-end", "block", "after:absolute"])("%s keeps the spacer, since it leaves the words' row alone", async (className) => {
     const host = await render(<Link href="/go" className={className}>Go</Link>);
-    expect(getComputedStyle(links(host)[0]!, "::before").flexGrow).toBe("0.5");
+    expect(getComputedStyle(links(host)[0]!, "::before").flexGrow).toBe("1");
     expect(offCentre(links(host)[0]!)).toBeLessThanOrEqual(1);
   });
 

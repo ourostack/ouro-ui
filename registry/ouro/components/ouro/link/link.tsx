@@ -104,23 +104,25 @@ const base =
 const standalone =
   "pointer-coarse:not-in-[:is(p,label,dt,dd,[data-ouro=text],[data-ouro-text])]:inline-flex " +
   "pointer-coarse:not-in-[:is(p,label,dt,dd,[data-ouro=text],[data-ouro-text])]:min-h-ouro-11 " +
-  "pointer-coarse:not-in-[:is(p,label,dt,dd,[data-ouro=text],[data-ouro-text])]:min-w-ouro-11 pointer-coarse:items-center";
+  "pointer-coarse:not-in-[:is(p,label,dt,dd,[data-ouro=text],[data-ouro-text])]:min-w-ouro-11 " +
+  "pointer-coarse:not-in-[:is(p,label,dt,dd,[data-ouro=text],[data-ouro-text])]:items-center";
 const alwaysStandalone = "pointer-coarse:inline-flex pointer-coarse:min-h-ouro-11 pointer-coarse:min-w-ouro-11 pointer-coarse:items-center";
 
-// Text narrower than the 44px box sits in its middle: an empty spacer before it takes half of what the text leaves. The
-// spacer is nothing once the box is wider than 44px, so a link its column stretches keeps its text at the start, where
-// `justify-center` would move it to the middle of the column. In running text the link is inline, where an empty spacer
-// has no size. Beside an icon the spacer takes back the gap the row gives it. It is a ::before alone, because where the
-// engine lacks `corner-shape` the focus ring's corners are drawn in the ::after (`squircleCorners()`).
+// Text narrower than the 44px box sits in its middle. `justify-center` alone would also centre the text of a link its
+// column stretches, so an empty spacer takes the room of a box wider than 44px and keeps the text at the start. The
+// spacer comes after the text (`order-1`), because the first item sets the baseline that the words beside the link line
+// up with. Beside an icon it takes back the gap the row gives it. It is a ::before, because where the engine lacks
+// `corner-shape` the focus ring's corners are drawn in the ::after (`squircleCorners()`). Running text gets neither.
+const spacer =
+  "pointer-coarse:[&::before]:order-1 pointer-coarse:[&::before]:grow pointer-coarse:[&::before]:max-w-[calc((100%-1px-var(--ouro-size-11))*99)] " +
+  "pointer-coarse:has-[>svg:not([data-ouro-external])]:[&::before]:-ms-1.5";
 const centred =
-  "pointer-coarse:[&::before]:content-[''] pointer-coarse:[&::before]:grow-[.5] " +
-  "pointer-coarse:[&::before]:max-w-[calc((var(--ouro-size-11)+1px-100%)*22)]";
-const iconCentred =
-  "pointer-coarse:not-in-[:is(p,label,dt,dd,[data-ouro=text],[data-ouro-text])]:has-[>svg:not([data-ouro-external])]:[&::before]:-me-1.5";
-const alwaysIconCentred = "pointer-coarse:has-[>svg:not([data-ouro-external])]:[&::before]:-me-1.5";
+  "pointer-coarse:not-in-[:is(p,label,dt,dd,[data-ouro=text],[data-ouro-text])]:justify-center-safe " +
+  "pointer-coarse:not-in-[:is(p,label,dt,dd,[data-ouro=text],[data-ouro-text])]:[&::before]:content-['']";
+const alwaysCentred = "pointer-coarse:justify-center-safe pointer-coarse:[&::before]:content-['']";
 // A className that arranges the link's own contents (a gap, a justify, a direction, a forced grid or block) or draws
-// with its ::before gets no spacer, which would take part in that arrangement or replace what it draws.
-const arrangesContents = /\b(?:gap|before)\b|\bjustify-(?!self)|\bflex-(?:col|row)|(?:grid|block)!/;
+// with its ::before is left to do so: the spacer would take part in that arrangement or replace what it draws.
+const arrangesContents = /\b(?:gap|before)\b|\b(?:justify|place)-(?!self)|\bflex-(?:col|row)|(?:grid|block)!/;
 
 // In running text an outline would cover the next character (a comma right after the link), so
 // focus thickens the underline in the ring's colour. The outline stays, transparent, because
@@ -141,7 +143,7 @@ const iconInlineClass =
   "[@layer_ouro-reset]:[&>svg:not([data-ouro-external])]:align-[-0.125em]";
 const iconRowClass =
   "[@layer_ouro-reset]:not-in-[:is(p,label,dt,dd,[data-ouro=text],[data-ouro-text])]:has-[>svg:not([data-ouro-external])]:inline-flex " +
-  "[@layer_ouro-reset]:has-[>svg:not([data-ouro-external])]:items-center " +
+  "[@layer_ouro-reset]:not-in-[:is(p,label,dt,dd,[data-ouro=text],[data-ouro-text])]:has-[>svg:not([data-ouro-external])]:items-center " +
   "[@layer_ouro-reset]:not-in-[:is(p,label,dt,dd,[data-ouro=text],[data-ouro-text])]:has-[>svg:not([data-ouro-external])]:gap-1.5";
 const iconInTextClass =
   "[@layer_ouro-reset]:in-[:is(p,label,dt,dd,[data-ouro=text],[data-ouro-text])]:[&>svg:not([data-ouro-external])]:mx-[0.25em]";
@@ -306,7 +308,7 @@ export function Link(props: LinkProps): JSX.Element {
       data-inline={inlineProp ? "" : undefined}
       {...(current ? { "aria-current": current } : {})}
       data-current={marked ? "" : undefined}
-      className={cn(base, iconInlineClass, inlineProp === undefined ? [standalone, !arranged && [centred, iconCentred], inTextFocus, iconRowClass, iconInTextClass] : inlineProp ? [inlineFocus, alwaysIconInTextClass] : [alwaysStandalone, !arranged && [centred, alwaysIconCentred], alwaysIconRowClass], tones[tone], currentClass, className)}
+      className={cn(base, iconInlineClass, inlineProp === undefined ? [standalone, !arranged && [centred, spacer], inTextFocus, iconRowClass, iconInTextClass] : inlineProp ? [inlineFocus, alwaysIconInTextClass] : [alwaysStandalone, !arranged && [alwaysCentred, spacer], alwaysIconRowClass], tones[tone], currentClass, className)}
     >
       {external ? (
         // On a coarse pointer a standalone link is itself a flex box (for its 44px target), so
