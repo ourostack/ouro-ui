@@ -60,10 +60,10 @@ esac
  * Runs a workflow's publish step, or the script itself, against a fake gh that answers as the real one does: a failed
  * lookup prints its JSON body on stdout, even with --jq, and "gh: … (HTTP <status>)" on stderr. Each status may be a list, one per try.
  */
-function publishWith({ branch = 200, file = 200, put = 200, script = "scripts/adoption/publish-file.sh data.json \"$RUNNER_TEMP/data.json\" \"A message\"", local = { "data.json": "{}" } }) {
+function publishWith({ branch = 200, main = 200, refs = 200, file = 200, sha = "abc123", put = 200, script = "scripts/adoption/publish-file.sh data.json \"$RUNNER_TEMP/data.json\" \"A message\"", local = { "data.json": "{}" } }) {
   const dir = scratchDir("adoption-publish-file-");
   for (const [name, text] of Object.entries(local)) writeFileSync(join(dir, name), text);
-  for (const [name, statuses] of Object.entries({ branch, file, put })) writeFileSync(join(dir, `${name}.statuses`), `${[statuses].flat().join("\n")}\n`);
+  for (const [name, statuses] of Object.entries({ branch, main, refs, file, put })) writeFileSync(join(dir, `${name}.statuses`), `${[statuses].flat().join("\n")}\n`);
   writeFileSync(
     join(dir, "gh"),
     `#!/usr/bin/env bash
@@ -76,10 +76,10 @@ answer() { # <kind> <value when it succeeds>
 }
 case "$*" in
   *"-X PUT"*) for arg; do [ "$last" = --input ] && cp "$arg" "${dir}/sent.json"; last=$arg; done; answer put '{}' ;;
-  *"git/refs"*) echo '{}' ;;
-  *"git/ref/heads/main"*) echo mainsha ;;
+  *"git/refs"*) answer refs '{}' ;;
+  *"git/ref/heads/main"*) answer main mainsha ;;
   *"branches/adoption-data"*) answer branch def456 ;;
-  *"contents/"*"?ref=adoption-data"*) answer file abc123 ;;
+  *"contents/"*"?ref=adoption-data"*) answer file '${sha}' ;;
   *) echo "unexpected: $*" >&2; exit 1 ;;
 esac
 `,
@@ -114,6 +114,15 @@ test("a publish writes nothing when the lookup fails with anything but a 404", (
     assert.equal(run.puts, 0, "nothing is sent");
     assert.ok(!run.calls.some((call) => call.includes("git/refs")), "no branch is created");
     assert.match(run.stdout, /::error::data\.json could not be published/);
+  }
+});
+
+test("a publish writes nothing when a lookup answers with no sha, or the branch cannot be created", () => {
+  for (const failure of [{ sha: "" }, { sha: "null" }, { branch: 404, main: 500 }, { branch: 404, main: 404 }, { branch: 404, refs: 422 }]) {
+    const run = publishWith(failure);
+    assert.equal(run.status, 1, JSON.stringify(failure));
+    assert.equal(run.puts, 0, "nothing is sent");
+    if (failure.main) assert.ok(!run.calls.some((call) => call.includes("git/refs")), "no branch is created");
   }
 });
 

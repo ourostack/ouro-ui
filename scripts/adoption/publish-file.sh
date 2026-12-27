@@ -37,6 +37,7 @@ publish() {
   head=$(look_up "repos/$REPO/branches/$branch" .commit.sha) || return 1
   if [ -z "$head" ]; then
     main=$(look_up "repos/$REPO/git/ref/heads/main" .object.sha) || return 1
+    [ -n "$main" ] || { echo "$REPO has no main branch to start $branch from." >&2; return 1; }
     gh api "repos/$REPO/git/refs" -f "ref=refs/heads/$branch" -f sha="$main" >/dev/null || return 1
   fi
   current=$(look_up "repos/$REPO/contents/$name?ref=$branch" .sha) || return 1
