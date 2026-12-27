@@ -4,8 +4,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-const kits = [
-  { kit: "web", repo: "ourostack/ouro-ui", dir: "test/fixtures/a2ui/cases", job: /^ci$/i, logJob: /^scripts/ },
+export const kits = [
+  { kit: "web", repo: "ourostack/ouro-ui", dir: "test/fixtures/a2ui/cases", job: /^scripts \(\d/, queue: true },
   { kit: "apple", repo: "ourostack/ouro-ui-apple", dir: "Tests/OuroA2UITests/Conformance/cases", job: /^Build, test, DocC and gallery/ },
   { kit: "windows", repo: "ourostack/ouro-ui-windows", dir: "vendor/core/a2ui/conformance/cases", job: /^actions$/ },
   { kit: "android", repo: "ourostack/ouro-ui-android", dir: "vendor/core/composed/cases", job: /^build$/ },
@@ -54,12 +54,14 @@ export function parseBehaviour(log) {
   return out;
 }
 
-const behaviourJobs = { web: /^scripts \(browser/, apple: /^Build, test, DocC and gallery/, windows: /^windows$/, android: /^build$/ };
+/** The CI jobs whose log has a kit's behaviour lines: web's come from the Vitest shards, `browser (1/18)`, and their fallback. */
+export const behaviourJobs = { web: /^browser (fallback )?\(/, apple: /^Build, test, DocC and gallery/, windows: /^windows$/, android: /^build$/ };
 
-/** One row per core case, one column per kit: pass, FAIL, or "-" where that kit's log names no such case. */
-export function caseTable(caseNames, results) {
+/** One row per core case, one column per kit: pass, FAIL, or "-" where that kit's log names no such case. With `commits`, the first row says which commit each column's results are from. */
+export function caseTable(caseNames, results, commits) {
   const names = Object.keys(results);
   return ["| Case | " + names.join(" | ") + " |", "|---|" + names.map(() => "---|").join(""),
+    ...(commits ? ["| Commit | " + names.map((k) => commits[k] || "-").join(" | ") + " |"] : []),
     ...caseNames.map((c) => `| ${c} | ` + names.map((k) => (results[k].has(c) ? (results[k].get(c) ? "pass" : "FAIL") : "-")).join(" | ") + " |")].join("\n");
 }
 
@@ -71,67 +73,86 @@ export function componentCaseNames(coreRoot, specs) {
   return specs.flatMap((spec) => JSON.parse(readFileSync(join(coreRoot, "standard/hx/components", `${spec}.spec.json`), "utf8")).cases.map((c) => `${spec}/${c.id}`));
 }
 
-const gh = (...args) => JSON.parse(execFileSync("gh", args, { encoding: "utf8" }));
+/**
+ * The runs to look for main's results in, newest commit first: main's own run on a commit, then the merge queue's on the
+ * same commit. Web's push to main skips the tests its queue already passed there (scripts/ci-proof.mjs), and when it
+ * does run them, its own results count.
+ */
+export function testedRuns(mainRuns, queueRuns = []) {
+  return mainRuns.filter((run) => run.conclusion).flatMap((run) => [run, ...queueRuns.filter((queued) => queued.headSha === run.headSha)]);
+}
 
-function latestMain(repo, job) {
-  try {
-    return readLatest(repo, job);
-  } catch {
-    return { result: "unknown", url: "", sha: "" };
+const failed = (job) => ["failure", "timed_out"].includes(job.conclusion);
+
+/**
+ * The runs whose jobs named by `pattern` ran, newest commit first, each with those jobs (a skipped job tested nothing).
+ * A commit with a run GitHub will not list the jobs of is left out: another run's pass there could hide a failure.
+ */
+function* runsWith(from, k, pattern) {
+  const unknown = new Set();
+  for (const run of from.runs(k)) {
+    if (unknown.has(run.headSha)) continue;
+    const all = from.jobs(k, run);
+    if (!all) unknown.add(run.headSha);
+    const jobs = (all ?? []).filter((job) => pattern.test(job.name) && job.conclusion !== "skipped");
+    if (jobs.length > 0) yield { run, jobs };
   }
 }
 
-function readLatest(repo, job) {
-  const runs = gh("run", "list", "-R", repo, "-b", "main", "-w", "CI", "-L", "10", "--json", "databaseId,conclusion,headSha,url");
-  for (const run of runs) {
-    if (!run.conclusion || run.conclusion === "skipped") continue;
-    const jobs = gh("run", "view", String(run.databaseId), "-R", repo, "--json", "jobs").jobs;
-    const found = jobs.find((j) => job.test(j.name));
-    if (found) return { result: found.conclusion, url: run.url, sha: run.headSha.slice(0, 7) };
+/** GitHub's side of the grid, each answer read once. A list or a log that cannot be read is named on stderr, since in the tables it looks like a kit with no results. */
+export function source(gh, readLog, say = console.error) {
+  const kept = new Map();
+  const once = (key, what, read, otherwise) => {
+    if (!kept.has(key)) {
+      try {
+        kept.set(key, read());
+      } catch (error) {
+        say(`Could not read ${what}, so the grid may show an older result or a dash: ${error.message}`);
+        kept.set(key, otherwise);
+      }
+    }
+    return kept.get(key);
+  };
+  const list = (repo, ...filter) => once(`${repo} ${filter}`, `${repo}'s CI runs (${filter.join(" ")})`, () => gh("run", "list", "-R", repo, "-w", "CI", ...filter, "--json", "databaseId,conclusion,headSha,url"), []);
+  return {
+    runs: (k) => testedRuns(list(k.repo, "-b", "main", "-L", "50"), k.queue ? list(k.repo, "-e", "merge_group", "-s", "success", "-L", "100") : []),
+    jobs: (k, run) => once(`${k.repo} ${run.databaseId}`, `the jobs of ${run.url}`, () => gh("run", "view", String(run.databaseId), "-R", k.repo, "--json", "jobs").jobs, null),
+    log: (k, job) => once(`${k.repo} job ${job.databaseId}`, `the log of ${k.repo}'s job ${job.name}`, () => readLog(k.repo, job.databaseId), null),
+  };
+}
+
+/** The newest main commit where a job named by `k.job` failed or all of them passed. */
+export function latestMain(from, k) {
+  for (const { run, jobs } of runsWith(from, k, k.job)) {
+    const result = jobs.some(failed) ? "failure" : jobs.every((job) => job.conclusion === "success") ? "success" : "";
+    if (result) return { result, url: run.url, sha: run.headSha.slice(0, 7) };
   }
   return { result: "unknown", url: "", sha: "" };
 }
 
-function latestCases(k) {
-  const merged = new Map();
-  try {
-    const runs = gh("run", "list", "-R", k.repo, "-b", "main", "-w", "CI", "-L", "10", "--json", "databaseId,conclusion");
-    const run = runs.find((r) => r.conclusion && r.conclusion !== "skipped" && parseJobs(k, r.databaseId, merged));
-    return run ? merged : new Map();
-  } catch {
-    return new Map();
-  }
-}
+/** How many runs with such a job are read before a kit counts as printing no such case, since each costs its logs. */
+const LOOK = 5;
 
-function latestComponentCases(k) {
-  const job = componentJobs[k.kit];
-  try {
-    const runs = gh("run", "list", "-R", k.repo, "-b", "main", "-w", "CI", "-L", "10", "--json", "databaseId,conclusion");
-    for (const run of runs.filter((r) => r.conclusion && r.conclusion !== "skipped")) {
-      const found = gh("run", "view", String(run.databaseId), "-R", k.repo, "--json", "jobs").jobs.find((j) => job.test(j.name));
-      const cases = found ? parseComponentCases(k.kit, jobLog(k.repo, found.databaseId)) : new Map();
-      if (cases.size > 0) return cases;
+/**
+ * The results `parse` reads from the logs of the jobs `pattern` names, on the newest main commit that has any. A case
+ * that failed in one job failed. One case can be in several jobs' logs (each engine's), so its pass counts only when
+ * every one of the jobs finished and could be read; its failure always does.
+ */
+export function latestResults(from, k, pattern, parse) {
+  let looked = 0;
+  for (const { run, jobs } of runsWith(from, k, pattern)) {
+    if (looked++ === LOOK) break;
+    const results = new Map();
+    let whole = true;
+    for (const job of jobs) {
+      const log = failed(job) || job.conclusion === "success" ? from.log(k, job) : null;
+      whole &&= log !== null && job.conclusion !== "timed_out";
+      for (const [name, passed] of parse(log ?? "")) results.set(name, (results.get(name) ?? true) && passed);
     }
-  } catch {
-    /* a kit with no readable log shows a dash */
+    const shown = whole ? results : new Map([...results].filter(([, passed]) => !passed));
+    if (shown.size > 0) return { results: shown, sha: run.headSha.slice(0, 7) };
   }
-  return new Map();
-}
-
-function latestBehaviour(k) {
-  try {
-    const runs = gh("run", "list", "-R", k.repo, "-b", "main", "-w", "CI", "-L", "10", "--json", "databaseId,conclusion");
-    for (const run of runs.filter((r) => r.conclusion && r.conclusion !== "skipped")) {
-      const merged = new Map();
-      for (const j of gh("run", "view", String(run.databaseId), "-R", k.repo, "--json", "jobs").jobs.filter((j) => behaviourJobs[k.kit].test(j.name))) {
-        for (const [name, passed] of parseBehaviour(jobLog(k.repo, j.databaseId))) merged.set(name, (merged.get(name) ?? true) && passed);
-      }
-      if (merged.size > 0) return merged;
-    }
-  } catch {
-    /* a kit with no readable log shows a dash */
-  }
-  return new Map();
+  return { results: new Map(), sha: "" };
 }
 
 function jobLog(repo, id) {
@@ -144,29 +165,18 @@ function jobLog(repo, id) {
   }
 }
 
-function parseJobs(k, runId, merged) {
-  const jobs = gh("run", "view", String(runId), "-R", k.repo, "--json", "jobs").jobs;
-  for (const j of jobs.filter((j) => (k.logJob ?? k.job).test(j.name))) {
-    const log = jobLog(k.repo, j.databaseId);
-    for (const [name, passed] of parseCases(k.kit, log)) merged.set(name, (merged.get(name) ?? true) && passed);
-  }
-  return merged.size > 0;
-}
-
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [coreRoot, ...roots] = process.argv.slice(2);
   const coreDir = join(coreRoot, "standard/hx/a2ui/conformance/cases");
-  const rows = kits.map((k, i) => ({ kit: k.kit, ...sameCases(coreDir, join(roots[i], k.dir)), ...latestMain(k.repo, k.job) }));
-  const table = ["| Kit | Cases identical to core | Latest main CI job running them | Commit |", "|---|---|---|---|",
-    ...rows.map((r) => `| ${r.kit} | ${r.same}/${r.cases} | [${r.result}](${r.url}) | ${r.sha} |`)].join("\n");
-  console.log(table);
-  const results = {};
-  for (const k of kits) results[k.kit] = latestCases(k);
-  console.log("\n" + caseTable(readdirSync(coreDir).filter((f) => f.endsWith(".json")).sort(), results));
-  const componentResults = {};
-  for (const k of kits.filter((k) => k.kit in componentJobs)) componentResults[k.kit] = latestComponentCases(k);
-  console.log("\n" + caseTable(componentCaseNames(coreRoot, ["tabs", "tab-bar", "sidebar", "checkbox", "text-field", "switch", "select", "field", "message", "reaction-bar", "message-list", "composer", "table"]), componentResults));
-  const behaviourResults = {};
-  for (const k of kits) behaviourResults[k.kit] = latestBehaviour(k);
-  console.log("\n" + caseTable(behaviourCaseNames(coreRoot, ["button", "switch", "select", "dialog"]), behaviourResults));
+  const from = source((...args) => JSON.parse(execFileSync("gh", args, { encoding: "utf8" })), jobLog);
+  const print = (caseNames, shown, pattern, parse) => {
+    const found = shown.map((k) => [k.kit, latestResults(from, k, pattern(k), (log) => parse(k, log))]);
+    console.log("\n" + caseTable(caseNames, Object.fromEntries(found.map(([kit, { results }]) => [kit, results])), Object.fromEntries(found.map(([kit, { sha }]) => [kit, sha]))));
+  };
+  const rows = kits.map((k, i) => ({ kit: k.kit, ...sameCases(coreDir, join(roots[i], k.dir)), ...latestMain(from, k) }));
+  console.log(["| Kit | Cases identical to core | Latest main CI jobs running them | Commit |", "|---|---|---|---|",
+    ...rows.map((r) => `| ${r.kit} | ${r.same}/${r.cases} | ${r.url ? `[${r.result}](${r.url})` : r.result} | ${r.sha || "-"} |`)].join("\n"));
+  print(readdirSync(coreDir).filter((f) => f.endsWith(".json")).sort(), kits, (k) => k.job, (k, log) => parseCases(k.kit, log));
+  print(componentCaseNames(coreRoot, ["tabs", "tab-bar", "sidebar", "checkbox", "text-field", "switch", "select", "field", "message", "reaction-bar", "message-list", "composer", "table"]), kits.filter((k) => k.kit in componentJobs), (k) => componentJobs[k.kit], (k, log) => parseComponentCases(k.kit, log));
+  print(behaviourCaseNames(coreRoot, ["button", "switch", "select", "dialog"]), kits, (k) => behaviourJobs[k.kit], (_k, log) => parseBehaviour(log));
 }
