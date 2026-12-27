@@ -39,6 +39,7 @@ jobs:
         env:
           TASK: ${{ matrix.task }}
         run: |
+          set +e
           git config --global --add safe.directory "$PWD"
           say() { echo "RESULT $1 exit $2"; }
           t() { local n=$1; shift; "$@" > "/tmp/$n.txt" 2>&1; local c=$?; say "$n" $c | tee -a "$GITHUB_STEP_SUMMARY"; if [ $c -ne 0 ]; then echo "::group::$n"; grep -v "^$" "/tmp/$n.txt" | tail -90; echo "::endgroup::"; fi; }
