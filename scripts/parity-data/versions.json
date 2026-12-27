@@ -13,9 +13,9 @@
     "treeCoreTag": "v1.17.10"
   },
   "android": {
-    "tag": "v0.13.0",
-    "commit": "2a2349bb3b689d665d2c58a061e8f20d25fc8232",
-    "coreTag": "v1.17.3",
-    "treeCoreTag": "v1.17.3"
+    "tag": "v0.13.2",
+    "commit": "72f814c98d5d1223ea53f86c81b7dcf58932f510",
+    "coreTag": "v1.17.10",
+    "treeCoreTag": "v1.17.10"
   }
 }
