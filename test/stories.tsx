@@ -472,6 +472,9 @@ async function clickExactly(element: HTMLElement): Promise<void> {
             if (vi.isFakeTimers()) vi.advanceTimersByTime(0);
           });
         } finally {
+          // The page can set a 0 ms timer while that `act` is awaited, as Select does to open its list where the browser has
+          // no `scheduler.postTask` (WebKit). Restoring the clock drops what is still waiting, so run it in the same step.
+          if (vi.isFakeTimers()) vi.advanceTimersByTime(0);
           vi.useRealTimers();
         }
       }

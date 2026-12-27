@@ -161,6 +161,13 @@ export interface Presses {
   prepare?: () => Promise<unknown>;
   /** Runs before a press, at full speed: what that press needs (full tanks before Dive). */
   setUp?: (index: number) => Promise<unknown>;
+  /**
+   * What the press brings up after its own first paint: the element `selector` finds, timed beside the press. Event Timing
+   * ends at the press's next paint, so without this a Select that paints its button pressed first could take any time over
+   * its list unseen (ourostack/ouro-ui#7100). Its time is logged, and judged only when it has a `baseline`: against the
+   * same p95, and that baseline's median ceiling.
+   */
+  shows?: { selector: string; baseline?: number };
 }
 
 /**
@@ -491,6 +498,39 @@ export async function takeThrottle(page: Page, rate: number, label: string): Pro
   }
 }
 
+/**
+ * Readies the page to time the next press's `selector`: from the pointerdown to a task posted from the first frame that
+ * lays the element out with a size, which runs once that frame's paint is done. It observes the element's size, so it
+ * asks for no frame of its own. Read the time with `shownAfter`.
+ */
+export async function awaitShown(page: Page, selector: string): Promise<void> {
+  await page.evaluate((selector) => {
+    (window as unknown as { __latencyShown: Promise<number> }).__latencyShown = new Promise((resolve) => {
+      let down: number | undefined;
+      window.addEventListener("pointerdown", (event) => (down = event.timeStamp), { capture: true, once: true });
+      const sizes = new ResizeObserver((entries) => {
+        if (down === undefined || !entries.some((entry) => entry.contentRect.height > 0)) return;
+        sizes.disconnect();
+        added.disconnect();
+        const { scheduler } = window as unknown as { scheduler: { postTask(task: () => void, options: { priority: string }): Promise<unknown> } };
+        // Ahead of the work the page itself put off until after the paint.
+        void scheduler.postTask(() => resolve(performance.now() - down!), { priority: "user-blocking" });
+      });
+      const observe = () => document.querySelectorAll(selector).forEach((element) => sizes.observe(element));
+      const added = new MutationObserver(observe);
+      added.observe(document.body, { childList: true, subtree: true });
+      observe();
+    });
+  }, selector);
+}
+
+/** How long after the press what `awaitShown` was told to wait for had painted, in ms; fails when it never shows. */
+export async function shownAfter(page: Page, label: string): Promise<number> {
+  const shown = await page.evaluate(() => Promise.race([(window as unknown as { __latencyShown: Promise<number> }).__latencyShown, new Promise<null>((resolve) => setTimeout(resolve, 5_000, null))]));
+  if (shown === null) throw new Error(`${label}: the press brought up nothing within 5 s`);
+  return Math.round(shown);
+}
+
 /** Whether this worker's browser has measured a control yet (LATENCY.firstWarmUps). */
 let browserWarmed = false;
 
@@ -505,12 +545,12 @@ let browserWarmed = false;
 export async function measure(
   page: Page,
   label: string,
-  { press, prepare, setUp }: Presses,
+  { press, prepare, setUp, shows }: Presses,
   throttle: number = LATENCY.throttle,
   more?: (samples: readonly number[], factor: number) => boolean,
   /** The index the first press takes, so a second measurement of a control carries on where its first stopped. */
   indexFrom = 0,
-): Promise<{ samples: number[]; probe: number[]; rounds: number[][]; factor: number; presses: number }> {
+): Promise<{ samples: number[]; shown: number[]; probe: number[]; rounds: number[][]; factor: number; presses: number }> {
   await page.evaluate(() => {
     const store: Array<[number, number, number, number, string]> = [];
     (window as unknown as { __latency: typeof store }).__latency = store;
@@ -562,6 +602,7 @@ export async function measure(
   const probeRound = () => pressProbe(page, throttle);
   const probeBefore = await probeRound();
   const samples: number[] = [];
+  const shown: number[] = [];
   // How busy the host was over each counted press, beside its sample (Linux only).
   const hostReads: string[] = [];
   // Only the latency run's own projects: the rules spec's slow pages count presses by index from the usual warm-ups.
@@ -582,9 +623,11 @@ export async function measure(
     // whatever still runs once the throttle is back ends before the press, as it would before a person's
     // press a beat later, rather than becoming the press's input delay.
     await settle();
+    if (shows) await awaitShown(page, shows.selector);
     const before = await interactions();
     const ticksBefore = readHostTicks();
     await press(indexFrom + index);
+    const shownMs = shows ? await shownAfter(page, `${label}, press ${index}`) : undefined;
     await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 50)))));
     const host = hostBusy(ticksBefore, readHostTicks());
     const entries = await page.evaluate(() => (window as unknown as { __latency: Array<[number, number, number, number, string]> }).__latency);
@@ -592,6 +635,7 @@ export async function measure(
     const pressed = (await interactions()) > before;
     expect(durations.length > 0 || pressed, `${label}, press ${index}: the press happened and Event Timing saw it or it was under 16 ms`).toBe(true);
     if (index >= warmUps) {
+      if (shownMs !== undefined) shown.push(shownMs);
       samples.push(durations.length > 0 ? Math.max(...durations) : 16);
       if (host) hostReads.push(`${host.busy}%${host.steal > 0 ? ` (${host.steal}% stolen)` : ""}`);
       // Where an over-budget press's time went, so the next failure says whether it was the page's thread or the wait for the paint.
@@ -610,7 +654,7 @@ export async function measure(
         console.log(`latency-slow ${split}`);
       }
     }
-    if (samples.length === LATENCY.samples && presses === warmUps + LATENCY.samples && more?.(samples, runnerFactor(probeBefore))) {
+    if (samples.length === LATENCY.samples && presses === warmUps + LATENCY.samples && more && (more(samples, runnerFactor(probeBefore)) || (shows?.baseline !== undefined && morePresses(shown, shows.baseline, runnerFactor(probeBefore))))) {
       presses += LATENCY.more;
       test.info().annotations.push({ type: "latency-more", description: `${label}: ${LATENCY.more} presses more after the first ${LATENCY.samples}: ${samples.join(", ")}` });
     }
@@ -629,16 +673,23 @@ export async function measure(
     console.log(`latency-host ${hostLine}`);
   }
   await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
-  return { samples, probe, rounds, factor, presses };
+  return { samples, shown, probe, rounds, factor, presses };
 }
 
 /** Holds a control's samples to the budget and its baseline's median ceiling, each times the runner's factor, reporting every sample, pass or fail. */
 export function expectWithinBudget(label: string, samples: readonly number[], baseline: number, factor = 1): void {
+  reported(label, samples, baseline, factor)();
+}
+
+/** Logs a control's figures against its bounds, and returns the check that they are within them. */
+function reported(label: string, samples: readonly number[], baseline: number, factor: number): () => void {
   const { p95, median, report } = summarise(samples, baseline, factor);
   test.info().annotations.push({ type: "latency", description: `${label}: ${report}` });
   console.log(`latency ${label}: ${report}`);
-  expect(p95, `${label} ${report}`).toBeLessThanOrEqual(p95Bound(factor));
-  expect(median, `${label} ${report}`).toBeLessThanOrEqual(medianCeiling(baseline) * factor);
+  return () => {
+    expect(p95, `${label} ${report}`).toBeLessThanOrEqual(p95Bound(factor));
+    expect(median, `${label} ${report}`).toBeLessThanOrEqual(medianCeiling(baseline) * factor);
+  };
 }
 
 /**
@@ -811,7 +862,7 @@ export async function expectPressesWithinBudget(page: Page, label: string, press
   }
   const steady = pastCap(result.probe) ? steadyVerdict() : undefined;
   if (steady) {
-    if (!withinBudget(result.samples, baseline, result.factor)) {
+    if (!withinBudget(result.samples, baseline, result.factor) || (presses.shows?.baseline !== undefined && !withinBudget(result.shown, presses.shows.baseline, result.factor))) {
       missedAtCap += 1;
       const message = slowRunnerMessage(label, steady.reads, steady.label === label ? undefined : steady.label);
       test.info().annotations.push({ type: "latency-runner-too-slow", description: message });
@@ -829,5 +880,18 @@ export async function expectPressesWithinBudget(page: Page, label: string, press
     console.log(`latency-thin ${line}`);
     thinMargins.push(`${label} ${p95}/${p95Bound(1)}`);
   }
-  expectWithinBudget(label, result.samples, baseline, result.factor);
+  // Both are logged before either is judged, so a press over its budget doesn't hide how long the list took.
+  const judges = [reported(label, result.samples, baseline, result.factor)];
+  if (presses.shows) {
+    const { selector, baseline: shownBaseline } = presses.shows;
+    const until = `${label}, until ${selector} shows`;
+    if (shownBaseline !== undefined) judges.push(reported(until, result.shown, shownBaseline, result.factor));
+    else {
+      const line = `${until}: median ${median(result.shown)} ms, at ${Math.round(result.factor * 100) / 100}× a quiet runner's time; logged, not judged; samples in order: ${result.shown.join(", ")}`;
+      test.info().annotations.push({ type: "latency-shown", description: line });
+      console.log(`latency-shown ${line}`);
+      summary(`- ${line}`);
+    }
+  }
+  for (const judge of judges) judge();
 }
