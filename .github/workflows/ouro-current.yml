@@ -52,18 +52,7 @@ jobs:
         run: |
           set -euo pipefail
           [ -f "$RUNNER_TEMP/current.json" ] || { echo "No report was written."; exit 0; }
-          if ! gh api "repos/$REPO/branches/adoption-data" >/dev/null 2>&1; then
-            sha=$(gh api "repos/$REPO/git/ref/heads/main" --jq .object.sha)
-            gh api "repos/$REPO/git/refs" -f ref=refs/heads/adoption-data -f sha="$sha" >/dev/null
-          fi
-          for attempt in 1 2 3; do
-            current=$(gh api "repos/$REPO/contents/current.json?ref=adoption-data" --jq .sha 2>/dev/null || true)
-            args=(-X PUT "repos/$REPO/contents/current.json" -f message="Ouro Current $(date -u +%Y-%m-%dT%H:%MZ)" -f branch=adoption-data -f content="$(base64 < "$RUNNER_TEMP/current.json" | tr -d '\n')")
-            [ -z "$current" ] || args+=(-f sha="$current")
-            if gh api "${args[@]}" >/dev/null; then echo "Published current.json."; exit 0; fi
-            sleep $((attempt * 5))
-          done
-          exit 1
+          scripts/adoption/publish-file.sh current.json "$RUNNER_TEMP/current.json" "Ouro Current $(date -u +%Y-%m-%dT%H:%MZ)"
       - name: Report a repository it could not update
         if: failure()
         env:
