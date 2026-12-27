@@ -182,8 +182,8 @@ function ChevronIcon(): JSX.Element {
 
 /** Runs `then` in a task of its own, ahead of the timers already waiting where the browser can order them. */
 function nextTask(then: () => void): void {
-  const { scheduler } = globalThis as { scheduler?: { postTask?: (task: () => void, options: { priority: "user-blocking" }) => Promise<unknown> } };
-  if (scheduler?.postTask) void scheduler.postTask(then, { priority: "user-blocking" });
+  const { scheduler } = window as { scheduler?: { postTask?: (task: () => void, options: { priority: "user-blocking" }) => unknown } };
+  if (scheduler?.postTask) scheduler.postTask(then, { priority: "user-blocking" });
   else setTimeout(then);
 }
 
@@ -212,7 +212,7 @@ function SelectRoot({ onOpenChange, ...props }: SelectRootProps): JSX.Element {
         onOpenChange(next, details);
         if (details.isCanceled) return;
         wanted.current = next;
-        if (next && details.event.eventPhase === Event.NONE) nextTask(() => wanted.current && flushSync(() => setOpen(true)));
+        if (next && !details.event.eventPhase) nextTask(() => wanted.current && flushSync(() => setOpen(next)));
         else setOpen(next);
       }}
     />
