@@ -1497,14 +1497,17 @@ test("CI's containers pull the ghcr.io mirror, which the mirror workflow copies 
   assert.match(mirror, /\[ "\$got" = "\$digest" \]/);
 });
 
-test("every workflow's container pulls CI's ghcr.io mirror of the Playwright image, at CI's digest, with the login and permission that pull needs", () => {
+test("every workflow's container pulls CI's ghcr.io mirror of the Playwright image, at CI's digest or, for the Chromium floor, its own version's, with the login and permission that pull needs", () => {
   const pinned = workflow("ci.yml").match(/^ {6}image: (ghcr\.io\/ourostack\/ouro-ui-playwright@sha256:[0-9a-f]{64}) # /m)[1];
+  const floor = JSON.parse(readFileSync(join(dir, "../../package.json"), "utf8")).devDependencies["playwright-core-chromium-floor"].split("@").at(-1);
   const names = readdirSync(dir).filter((name) => name.endsWith(".yml") && /^ {6}image: /m.test(workflow(name)));
   assert.ok(names.length > 10);
   for (const name of names) {
     const text = workflow(name);
     if (name === "ci.yml") continue;
-    assert.ok(text.includes(`image: ${pinned} #`), name);
+    // The floor smoke launches playwright-core-chromium-floor's Chromium, which only the image of that version carries.
+    if (name === "chromium-floor-smoke.yml") assert.match(text, new RegExp(`^ {6}image: ghcr\\.io/ourostack/ouro-ui-playwright@sha256:[0-9a-f]{64} # v${floor.replace(/[.]/g, "\\.")}-noble$`, "m"), name);
+    else assert.ok(text.includes(`image: ${pinned} #`), name);
     assert.doesNotMatch(text, /image: mcr\.microsoft\.com/, name);
     assert.match(text, /^permissions:\n {2}contents: read\n {2}packages: read/m, name);
     assert.match(text, /credentials:\n {8}username: \$\{\{ github\.actor \}\}\n {8}password: \$\{\{ github\.token \}\}/, name);
