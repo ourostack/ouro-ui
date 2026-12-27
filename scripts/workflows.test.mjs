@@ -129,13 +129,31 @@ test("a CI git transfer over HTTP/1.1 that stalls ends after a minute below 1 KB
   });
 });
 
-test("Feel corners and Pages end a stalled git transfer as ci.yml does, so one checkout can't use up the job's time limit (#7285)", () => {
+test("Feel corners and Pages end a git transfer that falls below 1 KB/s for a minute, as ci.yml does (#7285)", () => {
   const guard = /^env:\n(?: {2}GIT_\S+: .+\n)+/m;
   const expected = workflow("ci.yml").match(guard)[0];
   for (const file of ["feel-corners.yml", "pages.yml"]) {
     assert.equal(workflow(file).match(guard)?.[0], expected, file);
     assert.doesNotMatch(workflow(file), /^ {3,}GIT_(?:CONFIG|HTTP)_/m, `${file}: no job or step overrides them`);
   }
+});
+
+test("Pages reads main's tip again when git can't, and fails rather than skip the deploy when it never can (#7285)", () => {
+  const script = workflow("pages.yml").split(/^ {6}- id: tip\n/m)[1].split(/^ {8}run: \|\n/m)[1].split(/\n(?! {10})/)[0].replace(/^ {10}/gm, "").replace("${{ github.event_name }}", "push");
+  const tip = (answers) => {
+    const out = join(scratchDir("ouro-pages-tip-"), "output");
+    writeFileSync(out, "");
+    const git = `git() { n=$(( $(cat "$GITHUB_OUTPUT.n" 2>/dev/null || echo 0) + 1 )); echo $n > "$GITHUB_OUTPUT.n"; set -- ${answers.join(" ")}; [ "\${!n}" != stalled ] || return 128; printf '%s\\trefs/heads/main\\n' "\${!n}"; }`;
+    const result = spawnSync("bash", ["-e", "-c", `${git}\n${script}`], { encoding: "utf8", env: { ...process.env, GITHUB_OUTPUT: out, HEAD_SHA: "aaa", REPO: "o/r", TIP_SECONDS: "0" } });
+    return { status: result.status, output: readFileSync(out, "utf8"), log: result.stdout + result.stderr };
+  };
+  assert.deepEqual([tip(["aaa"]).status, tip(["aaa"]).output], [0, "current=true\n"]);
+  assert.equal(tip(["bbb"]).output, "current=false\n");
+  assert.equal(tip(["stalled", "stalled", "aaa"]).output, "current=true\n");
+  const never = tip(["stalled", "stalled", "stalled"]);
+  assert.equal(never.status, 1, never.log);
+  assert.equal(never.output, "");
+  assert.match(never.log, /::error::Could not read main's tip, so nothing was deployed/);
 });
 
 test("Feel corners' gate says a stopped scale wasn't judged, and still fails it (#7285)", () => {
