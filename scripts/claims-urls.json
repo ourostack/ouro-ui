@@ -487,6 +487,10 @@
     "status": 200,
     "checked": "2026-12-14"
   },
+  "https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.23.0": {
+    "status": 200,
+    "checked": "2026-12-27"
+  },
   "https://github.com/ourostack/ouro-ui-apple/blob/dfdcc158b659e6448beec6a290fa161911e04d93/README.md#L26": {
     "status": 200,
     "checked": "2026-12-14"
@@ -626,10 +630,6 @@
   "https://github.com/ourostack/ouro-ui-core/blob/9f6a0aa65c3e74b2d6b3287bc621c8cd12f66d52/standard/ax/surfaces/apple.md#how-each-claim-is-checked": {
     "status": 200,
     "checked": "2026-12-14"
-  },
-  "https://github.com/ourostack/ouro-ui-apple/blob/5979c19375f9f069f0cde55dc9b7663f01d60752/core-provenance.json": {
-    "status": 200,
-    "checked": "2026-12-27"
   },
   "https://github.com/ourostack/ouro-ui-core/blob/a8d6c3076a342bfcede72d874de9354dcaa4e2fa/AGENTS.md#agent-composed-ui": {
     "status": 200,
@@ -1290,6 +1290,10 @@
   "https://ui.shadcn.com/docs/cli": {
     "status": 200,
     "checked": "2026-12-14"
+  },
+  "https://github.com/ourostack/ouro-ui-apple/blob/e59d23583adea1c883ffd576605e18a0953f6615/core-provenance.json": {
+    "status": 200,
+    "checked": "2026-12-27"
   },
   "https://ui.shadcn.com/docs/components": {
     "status": 200,
