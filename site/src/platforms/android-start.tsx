@@ -31,6 +31,10 @@ export default function AndroidStart(): JSX.Element {
                 source: { spec: "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.13.0" },
                 verify: { equals: "site/src/platforms/kits.json#android.release", is: "0.13.0" },
               })}{" "}
+              {claim("Your app needs compileSdk 37 or later.", {
+                source: { spec: "https://github.com/ourostack/ouro-ui-android/blob/2a2349bb3b689d665d2c58a061e8f20d25fc8232/ouro-hx/build.gradle.kts" },
+                verify: { equals: "site/src/platforms/kits.json#android.requires.compileSdk", is: 37 },
+              })}{" "}
               <a className="apple-inline-link" href={kit.releaseUrl}>
                 Its release notes
               </a>

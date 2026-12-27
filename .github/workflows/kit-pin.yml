@@ -66,14 +66,14 @@ jobs:
           node-version: 24
       - id: check
         name: Compare main's pin with the kit's newest release
-        # Writes result (behind or current), tag and from to GITHUB_OUTPUT. Exits 2 when GitHub cannot be read, which is no drift.
+        # Writes result (behind or current), tag and from to GITHUB_OUTPUT. Exits 2 when GitHub cannot be read, or an Android release is not on Maven Central yet, which is no drift.
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           code=0
           node scripts/kit-pin.mjs --check "$KIT" || code=$?
           if [ "$code" = 2 ]; then
-            echo "::notice::$NAME's newest release could not be read, so main keeps the pin it has."
+            echo "::notice::$NAME's newest release could not be read, or can't be installed yet, so main keeps the pin it has."
             echo "result=unreadable" >> "$GITHUB_OUTPUT"
             echo "number=$number" >> "$GITHUB_OUTPUT"
             exit 0

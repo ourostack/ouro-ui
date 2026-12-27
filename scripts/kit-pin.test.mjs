@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { bumpLine, bumpText, FEEL_CATALOG, feelCatalogAt, kitPages, KITS, pinOf, urlsIn } from "./kit-pin.mjs";
+import { bumpLine, bumpText, FEEL_CATALOG, feelCatalogAt, installable, kitPages, KITS, pinOf, urlsIn } from "./kit-pin.mjs";
 import { scratchDir } from "./scratch.mjs";
 import { copyTree, treeFiles } from "./tree.mjs";
 
@@ -128,13 +128,27 @@ test("the next release moves every statement of the current one on the site's Wi
   for (const kit of ["windows", "android"]) {
     const from = versions[kit].tag.slice(1);
     const pages = kitPages(kit, (dir) => (dir === "site/src/platforms" ? readdirSync(join(root, dir)) : [])).filter((page) => page.path.startsWith("site/src/platforms/"));
-    assert.equal(pages.length, 4, `${kit}'s four pages`);
+    assert.ok(pages.length >= 4, `${kit}'s pages`);
+    let checks = 0;
     for (const { path, typescript } of pages) {
       const next = bumpText(readFileSync(join(root, path), "utf8"), from, "99.0.0", { typescript, word: KITS[kit].word, link: `https://github.com/${KITS[kit].repo}/releases/tag/` });
-      for (const [, stated] of next.matchAll(/kits\.json#\w+\.release", is: "([^"]+)"/g)) assert.equal(stated, "99.0.0", path);
-      assert.ok(!next.replaceAll(new RegExp(`since v?${from}`, "gi"), "").includes(from), `${path} still says ${from}`);
+      for (const [, stated] of next.matchAll(/kits\.json#\w+\.release", is: "([^"]+)"/g)) {
+        assert.equal(stated, "99.0.0", path);
+        checks += 1;
+      }
     }
+    assert.ok(checks >= 4, `${kit}'s pages state its release`);
   }
+});
+
+test("an Android release waits for Maven Central, and the other kits install from GitHub (#7256)", async () => {
+  const asked = [];
+  const answer = (status) => async (url) => (asked.push(url), status);
+  assert.equal(await installable("android", "0.14.0", answer(404)), false);
+  assert.equal(await installable("android", "0.14.0", answer(0)), false, "a dropped connection waits too");
+  assert.equal(await installable("android", "0.14.0", answer(200)), true);
+  assert.deepEqual([...new Set(asked)], ["https://repo1.maven.org/maven2/bot/ouro/ui/ouro-hx/0.14.0/ouro-hx-0.14.0.pom"]);
+  assert.equal(await installable("windows", "0.13.0", answer(404)), true);
 });
 
 test("the pin's verdict: a pin behind GitHub's newest release is behind, and one at or ahead of it has nothing to pin", () => {

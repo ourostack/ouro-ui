@@ -16,20 +16,26 @@ The kit has twenty-six of core's components as composables, where web has every 
 
 Declare actions once in TypeScript with core's `defineAction`, then run core's `ouro-actions-android.mts` to write `OuroActions.kt` (one AppFunction per action an agent may call) and `doors.json` (which door carries each action, and why not). The sample, Ouro Shop, does exactly that.[^readme]
 
-The libraries are on Maven Central, so `mavenCentral()` beside `google()` is all an app needs:[^maven]
+The libraries are on Maven Central, so an app adds no repository of ours:[^maven]
 
 ```kotlin
-repositories { google(); mavenCentral() }
+// settings.gradle.kts
+dependencyResolutionManagement {
+    repositories {
+        google(); mavenCentral()
+    }
+}
+// build.gradle.kts
 dependencies { implementation("bot.ouro.ui:ouro-hx:0.13.0") }
 ```
 
-AppFunctions need compileSdk 37 and AGP 9.1 or later, and Google still calls them an experimental preview.[^appfunctions]
+Your app needs compileSdk 37 or later, even for the components alone,[^compile-sdk] and AppFunctions need AGP 9.1 or later too.[^maven]
 
 ## What is still missing
 
 - **A real device.** Only emulators so far, and the X-ray runs on Google's API 37 test image, because the full Google APIs image crashes its compositor under software rendering.[^ci]
 - **Components.** Web has every component in the catalog, which [the parity matrix](parity.md) counts, and this kit has twenty-six.[^decision] On a Sheet whose body scrolls, a drag inside the body scrolls instead of dismissing; the handle and the padding still dismiss.
-- **Table's linked rows.** A linked row is one button instead of a link. CI proves what TalkBack itself speaks for a column header, the sorted column and a row, once focus is on each node, on an emulator with TalkBack built from source.[^talkback-proof] A press on the row staying one press is read from the agent tree, not from speech, and TalkBack's own swipe navigation is unproven: injected touches and swipes did not move its focus there. Tracked in [ourostack/ouro-ui-android#90](https://github.com/ourostack/ouro-ui-android/issues/90).
+- **Table's linked rows.** A linked row is one button instead of a link. CI proves what TalkBack itself speaks for a column header, the sorted column and a row, once focus is on each node, on an emulator with TalkBack built from source.[^talkback-proof] TalkBack's own swipes forward and back through the table are proven the same way.[^maven] A press on the row staying one press is read from the agent tree, not from speech.
 
 ## What to use meanwhile
 
@@ -58,6 +64,6 @@ A new platform starts from [the guide for platform builders](contributing.md) in
 [^maven]: https://github.com/ourostack/ouro-ui-android/blob/2a2349bb3b689d665d2c58a061e8f20d25fc8232/README.md verify:urlOk(https://github.com/ourostack/ouro-ui-android/blob/2a2349bb3b689d665d2c58a061e8f20d25fc8232/README.md)
 [^decision]: https://github.com/ourostack/ouro-ui-core/blob/e90f749fdb14e738aad01141d18c03f6cc18d99c/docs/decisions/2026-11-14-android-kit.md verify:urlOk(https://github.com/ourostack/ouro-ui-core/blob/e90f749fdb14e738aad01141d18c03f6cc18d99c/docs/decisions/2026-11-14-android-kit.md)
 [^confirm]: https://github.com/ourostack/ouro-ui-android/releases/tag/v0.5.0; https://github.com/ourostack/ouro-ui-android/blob/e38acea984aa202707f6a0c8ea9c6fd889aabf1f/README.md#L85-L104 verify:urlOk(https://github.com/ourostack/ouro-ui-android/releases/tag/v0.5.0) verify:urlOk(https://github.com/ourostack/ouro-ui-android/blob/e38acea984aa202707f6a0c8ea9c6fd889aabf1f/README.md#L85-L104)
-[^appfunctions]: https://developer.android.com/ai/appfunctions verify:urlOk(https://developer.android.com/ai/appfunctions)
+[^compile-sdk]: https://github.com/ourostack/ouro-ui-android/blob/2a2349bb3b689d665d2c58a061e8f20d25fc8232/ouro-hx/build.gradle.kts verify:urlOk(https://github.com/ourostack/ouro-ui-android/blob/2a2349bb3b689d665d2c58a061e8f20d25fc8232/ouro-hx/build.gradle.kts)
 
 [^talkback-proof]: https://github.com/ourostack/ouro-ui-android/pull/94 verify:urlOk(https://github.com/ourostack/ouro-ui-android/pull/94)
