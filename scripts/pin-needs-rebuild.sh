@@ -3,11 +3,12 @@
 # to leave it and keep its pull request out of the merge queue too.
 # The pin workflows ask before they leave such a branch alone (#4116), since a branch that can't land never moves again
 # by itself (#7212). Yes when its open pull request conflicts with main, or when it has none and main already has every
-# commit on it (a merged pin's branch, left behind). Anything GitHub does not say plainly is no, so the next run asks again.
+# commit on it (a merged pin's branch, left behind). Anything else GitHub does not say plainly is no, so the next run asks again.
 #
 # A commit the merge queue dropped for failed checks must not be queued again as it is (#7330): the branch is rebuilt once
-# main has moved, and until then stays out, as it does when GitHub can't say whether it was dropped. With the start of the workflow's own commit subjects given, a dropped branch with
-# anybody else's commits stays out too, since a rebuild would lose them.
+# main has moved, and until then stays out, as it does when GitHub can't say whether it was dropped. With the start of the
+# workflow's own commit subjects given, a dropped branch with anybody else's commits stays out too, since a rebuild would
+# lose them.
 #
 #   bash scripts/pin-needs-rebuild.sh <branch> <head> [start of the workflow's own commit subjects]
 #     in GitHub Actions: GH_TOKEN and GITHUB_REPOSITORY; run from a checkout of main, before or after the pin's own commit
@@ -20,7 +21,8 @@ keep_out() {
   echo "$1" >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
   exit 3
 }
-number=$(gh pr list --head "$branch" --base main --state open --json number --jq '.[0].number // empty') || exit 1
+number=$(gh pr list --head "$branch" --base main --state open --json number --jq '.[0].number // empty') ||
+  keep_out "GitHub couldn't say whether $branch has a pull request the merge queue dropped, so it stays out of the queue. The next run asks again."
 if [ -z "$number" ]; then
   ahead=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$head" --jq .ahead_by) || exit 1
   [ "$ahead" = 0 ] || exit 1

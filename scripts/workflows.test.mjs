@@ -6655,7 +6655,6 @@ test("Core pin and Kit pin rebuild a branch that already names the release when 
       ["not worked out yet", { mergeable: Array(9).fill("UNKNOWN") }],
       ["no pull request, with a commit main lacks", { number: "", ahead: 1 }],
       ["the comparison can't be read", { number: "", ahead: "fail" }],
-      ["the pull requests can't be read", { number: "fail" }],
     ]) {
       const result = run(state);
       assert.equal(result.pushed, undefined, `${file}: ${why}`);
@@ -6672,6 +6671,7 @@ test("Core pin and Kit pin keep a commit the merge queue dropped out of the queu
     ...rebuiltPins.flatMap((pin) => [
       [pin, { events: droppedPin, behind: 0 }, /main hasn't moved/],
       [pin, { events: droppedPin, ahead: "fail" }, /couldn't say whether main has moved/],
+      [pin, { number: "fail" }, /couldn't say whether docs\/point-at-\w+ has a pull request the merge queue dropped/],
       [pin, { events: "fail", mergeable: ["MERGEABLE"] }, /couldn't say whether the merge queue dropped #7 at this commit/],
     ]),
     [kit, { events: droppedPin, subjects: [own, "Say what the new release changes"] }, /commits this workflow didn't make/],
