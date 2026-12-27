@@ -1,0 +1,56 @@
+name: Probe 6951
+on:
+  push:
+    branches: ["probe/hold-words-6951"]
+permissions:
+  contents: read
+  packages: read
+jobs:
+  measure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    continue-on-error: true
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    strategy:
+      fail-fast: false
+      matrix:
+        task: [static, browser, main]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: ""
+      - run: pnpm i --frozen-lockfile
+      - name: Check
+        continue-on-error: true
+        shell: bash
+        env:
+          TASK: ${{ matrix.task }}
+        run: |
+          git config --global --add safe.directory "$PWD"
+          say() { echo "RESULT $1 exit $2"; }
+          t() { local n=$1; shift; "$@" > "/tmp/$n.txt" 2>&1; local c=$?; say "$n" $c | tee -a "$GITHUB_STEP_SUMMARY"; if [ $c -ne 0 ]; then echo "::group::$n"; grep -v "^$" "/tmp/$n.txt" | tail -90; echo "::endgroup::"; fi; }
+          if [ "$TASK" = static ]; then
+            t types pnpm typecheck
+            t lint pnpm lint
+            t docs pnpm run docs --check
+            t claims pnpm claims:check
+            t holdwords node --test scripts/check/hold-words.test.mts
+            t command node --test scripts/check/check-command.test.mts
+            t registry node --test scripts/registry.test.mjs
+          else
+            if [ "$TASK" = main ]; then git checkout -q origin/main -- registry/ouro/components/ouro/text/text.tsx; t text pnpm exec vitest run registry/ouro/components/ouro/text --coverage.enabled=false; else
+            t units pnpm exec vitest run registry/ouro/lib/ouro/hold-last-words registry/ouro/components/ouro/{text,field,dialog,popover,sheet,item,page-header,choice-card,checklist,chart,image-field,card,empty,moment,confirm-dialog,edit-sheet} --coverage.enabled=false; fi
+          fi
