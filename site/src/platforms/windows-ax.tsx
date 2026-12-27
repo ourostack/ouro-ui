@@ -28,9 +28,9 @@ export default function WindowsAx(): JSX.Element {
               {claim("The sample app's installer registers both.", { source: { spec: "https://github.com/ourostack/ouro-ui-windows/blob/65dc6dce47d3e7e8f77164f63e617b9ee3e1b773/README.md" }, verify: { fileLine: "site/src/platforms/kits.json", pattern: "The MSIX registers its App Actions and its MCP server" } })}
             </p>
             <p className="apple-fine">
-              {claim("In release 0.12.1.", {
-                source: { spec: "https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.12.1" },
-                verify: { equals: "site/src/platforms/kits.json#windows.release", is: "0.12.1" },
+              {claim("In release 0.13.1.", {
+                source: { spec: "https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.13.1" },
+                verify: { equals: "site/src/platforms/kits.json#windows.release", is: "0.13.1" },
               })}
             </p>
           </div>
