@@ -440,6 +440,63 @@ describe("Ouro check", () => {
     assert.deepEqual(views.findings, []);
   });
 
+  test("the command stays on a small page long enough to find a modal that slow data opens, and passes the page whose button a person pressed", async () => {
+    const modal = (script: string) =>
+      page(`<h1>Kitchen</h1><p>Your recipes.</p><button id="ask">What's new</button><dialog aria-label="What's new"><p>Search is faster.</p><button>Got it</button></dialog>`, `<script>addEventListener("load", () => { const open = () => document.querySelector("dialog").showModal(); ask.onclick = open; ${script} });</script>`);
+    const folder = site("slow-modal", { "news.json": "{}", "slow.html": modal(`setTimeout(() => fetch("news.json").then(open), 3000);`), "asked.html": modal("") });
+    const config = join(scratch, "slow-modal.json");
+    writeFileSync(config, JSON.stringify({ states: { "/asked.html": { "news open": ["text=What's new"] } } }));
+    const out = dir("slow-modal-out");
+    await run([folder, "--out", out, "--config", config, "--sizes", "390x844", "--themes", "light", "--no-axe"]);
+    const report = JSON.parse(readFileSync(join(out, "report.json"), "utf8")) as Report;
+    assert.deepEqual(report.pages.map((p) => p.page).sort(), ["/asked.html", "/asked.html (news open)", "/slow.html"]);
+    assert.deepEqual(report.findings.filter((f) => f.rule === "opens-unasked").map((f) => [f.page, f.element]), [["/slow.html", `dialog "What's new"`]]);
+  });
+
+  test("a page that goes elsewhere before the last look for a modal is not judged on where it went, and one that breaks then still fails", async () => {
+    const news = page(`<h1>News</h1><p>What changed.</p><dialog aria-label="What's new"><p>Search is faster.</p><button>Got it</button></dialog>`, `<script>addEventListener("load", () => document.querySelector("dialog").showModal());</script>`);
+    const home = page("<h1>Kitchen</h1><p>Your recipes.</p>");
+    const folder = site("gone-elsewhere", { "news.html": news, "moved.html": home, "torn.html": home, "broken.html": home });
+    const acted: string[] = [];
+    const acting = Object.create(chromium, {
+      launch: {
+        value: async (opts: Parameters<typeof chromium.launch>[0]) => {
+          const launched = await launchBrowser(chromium, opts);
+          const realNewContext = launched.newContext.bind(launched);
+          launched.newContext = (async (options: Parameters<typeof launched.newContext>[0]) => {
+            const ctx = await realNewContext(options);
+            const realNewPage = ctx.newPage.bind(ctx);
+            ctx.newPage = (async () => {
+              const tab = await realNewPage();
+              const realEval = tab.evaluate.bind(tab) as (fn: unknown, arg?: unknown) => Promise<unknown>;
+              const name = /([a-z]+)\.html$/;
+              let looks = 0;
+              tab.evaluate = (async (fn: unknown, arg?: unknown) => {
+                const at = name.exec(tab.url())?.[1] ?? "";
+                // The first look reads the page; the second is the look for what opened since.
+                if (typeof fn === "function" && fn.name === "findFirstRunIssues" && ++looks === 2 && at !== "news") {
+                  acted.push(at);
+                  if (at !== "broken") await tab.goto(tab.url().replace(name, "news.html"));
+                  if (at === "torn") throw new Error("Execution context was destroyed, most likely because of a navigation");
+                  if (at === "broken") throw new Error("the look broke");
+                }
+                return realEval(fn, arg);
+              }) as typeof tab.evaluate;
+              return tab;
+            }) as typeof ctx.newPage;
+            return ctx;
+          }) as typeof launched.newContext;
+          return launched;
+        },
+      },
+    }) as typeof chromium;
+    const result = await check({ targets: [folder], out: dir("gone-elsewhere-out"), sizes: [[390, 844]], themes: ["light"], chromium: acting, log: quiet });
+    assert.deepEqual(acted.sort(), ["broken", "moved", "torn"]);
+    assert.deepEqual(result.findings.filter((f) => f.rule === "opens-unasked").map((f) => f.page), ["/news.html"]);
+    const failed = result.findings.filter((f) => f.page !== "/news.html" && /look broke|context was destroyed/.test(f.detail));
+    assert.deepEqual(failed.map((f) => f.page), ["/broken.html"]);
+  });
+
   test("finds a modal that opens by itself after the rules have read the page, and passes the same modal a person opens by click, tap or key press", async () => {
     // One page a case, all the same but for what opens the modal: data that arrives, a script's click, or a person.
     const modal = page(

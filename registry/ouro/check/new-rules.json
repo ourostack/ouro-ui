@@ -265,5 +265,10 @@
     "rule": "opens-unasked",
     "widened": "one that opens by itself after the page has settled, as when data arrives",
     "summary": "A dialog, sheet or modal open over a page nobody has clicked, tapped or typed on; open it from the control that asks for it."
+  },
+  {
+    "rule": "opens-unasked",
+    "widened": "one that slow data opens in the page's first five seconds",
+    "summary": "A dialog, sheet or modal open over a page nobody has clicked, tapped or typed on; open it from the control that asks for it."
   }
 ]

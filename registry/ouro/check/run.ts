@@ -270,6 +270,11 @@ interface CheckOptions {
   /** Downloads the browser when Playwright lacks it; without it, a missing browser stops the check. */
   install?: () => Promise<void>;
   readyTimeout?: number;
+  /**
+   * How long in milliseconds a page nobody pressed is open, at one size and theme, before the last look for a modal that
+   * opened by itself. The check command gives STAY_MS, though not when it watches; without it, the last look comes when the other checks end.
+   */
+  stay?: number;
   /** The time in milliseconds a page may take at a size and theme before it fails by name. */
   pageDeadline?: number;
   /** How many painted surfaces one tab judges before a page is split into slices in tabs of their own. */
@@ -854,6 +859,9 @@ export const watchFreeze = <T,>(work: Promise<T>, ticks: () => number, limit: nu
 // One page's whole check, at one size and theme. A page that never finishes fails here, named, rather than holding the job to its own timeout.
 // Twice the slowest page with the paint scan in slices (run 48019545280, probe/paint-slices): about 87 s for one size and theme of /docs/message/, so 175 s.
 const PAGE_DEADLINE_MS = 175_000;
+// How long the check command keeps each page nobody pressed open before its last look for a modal nobody asked for: a small page is otherwise
+// checked in a second or two, and left before slow data arrives. It costs a small page this once, not at every size.
+const STAY_MS = 5_000;
 /** Where the painted-corner scans last said they were, by page, size, theme and slice, for a page deadline to report. */
 const paintMarks = new Map<string, string>();
 /** The count of marks set per slice, which the host compares between polls. */
@@ -1291,7 +1299,7 @@ function coverageOf(shots: Shot[], pages: number, sizes: number, themes: number)
 const HIDE_CORNER_SHAPE = `const supports = CSS.supports.bind(CSS); CSS.supports = (...query) => !/corner-shape/.test(query.join(" ")) && supports(...query);`;
 
 async function check(options: CheckOptions): Promise<CheckResult> {
-  const { out, chromium, engine = "chromium", executablePath, install, sizes = SIZES, themes = ["light", "dark"], shard = [1, 1], before = [], config = {}, axe = false, measured = true, readyEvents = [], readyTimeout = 15000, pageDeadline = PAGE_DEADLINE_MS, paintSlice = PAINT_SLICE, frozenAfter = 30_000, log = console.log, fetch: ask = fetch, calibration = RUNNER_CALIBRATION } = options;
+  const { out, chromium, engine = "chromium", executablePath, install, sizes = SIZES, themes = ["light", "dark"], shard = [1, 1], before = [], config = {}, axe = false, measured = true, readyEvents = [], readyTimeout = 15000, stay = 0, pageDeadline = PAGE_DEADLINE_MS, paintSlice = PAINT_SLICE, frozenAfter = 30_000, log = console.log, fetch: ask = fetch, calibration = RUNNER_CALIBRATION } = options;
   const budgets: Budgets = { ...BUDGETS, ...config.budgets };
   const repeats = config.pressRepeat ?? PRESS_REPEAT;
   const { list: opened, close } = await targetsOf(options.targets, options.pages);
@@ -1764,17 +1772,26 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     const issues: PageIssue[] = [];
     const findFirstRun = (found: string[] = []) => page.evaluate(findFirstRunIssues, { ...config.firstRun, nothingPressed: !pressedIn.has(page), found });
     // opens-unasked again, for what opened by itself since the rules read the page, as when data arrives.
+    // A page that has since reloaded or gone elsewhere, as one that redirects does, is not the one the rules read, and is
+    // not judged: where it went is a page of its own.
+    let loadedAt: unknown;
+    const stillHere = async () => (await page.evaluate("performance.timeOrigin")) === loadedAt;
     const openedSince = async () => {
       if (stopped(target, failed)) return;
-      // One still fading in is judged once it is drawn.
-      await settle(page);
-      const made = issues.filter(({ rule }) => rule === "opens-unasked").map(({ ref }) => ref);
-      const late = (await findFirstRun(made)).filter((issue) => issue.rule === "opens-unasked" && !issues.some(({ rule, element }) => rule === issue.rule && element === issue.element));
-      const refs = late.map(({ ref }) => ref);
-      const hidden = new Set([...(await page.evaluate(behindModal, refs)), ...(await page.evaluate(veiled, refs))]);
-      for (const issue of late.filter(({ ref }) => !hidden.has(ref))) {
-        issues.push(issue);
-        await record(page, target, issue, width, height, theme);
+      try {
+        // One still fading in is judged once it is drawn.
+        await settle(page);
+        const made = issues.filter(({ rule }) => rule === "opens-unasked").map(({ ref }) => ref);
+        const late = (await findFirstRun(made)).filter((issue) => issue.rule === "opens-unasked" && !issues.some(({ rule, element }) => rule === issue.rule && element === issue.element));
+        const refs = late.map(({ ref }) => ref);
+        const hidden = new Set([...(await page.evaluate(behindModal, refs)), ...(await page.evaluate(veiled, refs))]);
+        if (!(await stillHere())) return;
+        for (const issue of late.filter(({ ref }) => !hidden.has(ref))) {
+          issues.push(issue);
+          await record(page, target, issue, width, height, theme);
+        }
+      } catch (problem) {
+        if (await stillHere()) throw problem;
       }
     };
     // Counted once a rule here, whether or not it finds anything, so scanned.rules says what ran even when
@@ -1937,6 +1954,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
         shown.push(issue);
       }
       shown.push(...(await findFirstRun()));
+      loadedAt = await page.evaluate("performance.timeOrigin");
       shown.push(...(await page.evaluate(findEyeIssues, {})));
       // Last, as it scrolls the window to each linked card to hit-test it, and puts the scroll back.
       shown.push(...(await page.evaluate(findDeadZones)));
@@ -2008,7 +2026,10 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       } finally {
         await own.close();
       }
-      // The walk ran in a tab of its own while this page sat untouched: one last look at it.
+    }
+    // The walk ran in a tab of its own while this page sat untouched: one last look at it, once it has been open a while.
+    if (inpAt === `${width}x${height} ${theme}`) {
+      if (!stopped(target, failed) && !pressedIn.has(page)) await page.waitForTimeout(Math.max(0, stay - (Date.now() - (loadedAt as number))));
       await openedSince();
     }
     const count = issues.length + pressed + walked + paintFound;
@@ -2837,7 +2858,7 @@ async function runCheck(context: Env, cli: Cli, cmd: CommandDef, input: Input, j
         log,
       };
       if (args.watching) return await watchChecks(args, options, log);
-      result = await check(options);
+      result = await check({ ...options, stay: STAY_MS });
       if (!result.pages.length && args.shard[1] === 1)
         throw refusal("no-pages", "check", `No pages to check in ${args.targets.join(", ")}${args.pages === undefined ? "" : ` matching ${args.pages}`}`, null);
     }
