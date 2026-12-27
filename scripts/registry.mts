@@ -26,7 +26,8 @@
 // dependencies from the imports, its runtime versions from this repository's package.json
 // (the versions the tests ran against), the theme items' cssVars and css from
 // registry/ouro/theme/*.css, and each description and docs message from the generated
-// docs/<Component>.md.
+// docs/<Component>.md. Each component also ships its usage page, and depends on ouro-index, their
+// index (scripts/kit-pages.mts, written by scripts/gen-docs.mts).
 //
 // Two rules keep an add from undoing an app's setup (scripts/registry.test.mjs):
 // - Only ouro-base, ouro-plain and ouro-theme carry cssVars or css, and no item depends on them. The CLI
@@ -40,7 +41,7 @@
 //   item's meta.requires and in the ouro-testing message.
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
-import { isTracked, llmsSource, trackedFiles, uncommitted } from "./generated-files.mjs";
+import { isTracked, isUncommitted, llmsSource, trackedFiles } from "./generated-files.mjs";
 import { writeAtomic } from "./write-atomic.mjs";
 import { basename, dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -50,6 +51,7 @@ import { claim } from "../registry/ouro/lib/ouro/claims.ts";
 import { axeMinimum } from "../registry/ouro/lib/ouro/testing/axe-version.ts";
 import { componentsDir, MANIFEST, readComponents } from "./components.mts";
 import { axDir, axMovesOut, checkDir, imagesDir, installsOutsideSrc } from "./install-folders.mts";
+import { INDEX_PATH, usagePath } from "./kit-pages.mts";
 import { treeFiles } from "./tree.mjs";
 
 const REPO = "ourostack/ouro-ui";
@@ -446,6 +448,8 @@ export interface Registry {
 }
 
 const libDir = "registry/ouro/lib/ouro/";
+/** The item with the index of the usage pages, which every component installs (scripts/kit-pages.mts). */
+const INDEX_ITEM = "ouro-index";
 const testingDir = "registry/ouro/lib/ouro/testing/";
 const e2eDir = "registry/ouro/e2e/ouro/";
 const themeDir = "registry/ouro/theme/";
@@ -520,12 +524,13 @@ const devFile = /\.(test|touch\.test)\.tsx?$|\.test-d\.ts$|\.stories\.tsx$|\.spe
 function libItem(file: string): string {
   // The claims checker is a Node script that ships with claim(), the helper it checks.
   if (file === "claims-check.mjs") return "lib-claims";
-  const stem = file.replace(/(\.touch)?\.test\.tsx?$|\.d\.ts$|\.tsx?$|\.test\.mts$/, "");
+  const stem = file.replace(/(\.touch)?\.test\.tsx?$|\.d\.ts$|\.tsx?$|\.test\.mts$|\.usage\.md$/, "");
   return devFile.test(file) ? `lib-${stem}-tests` : `lib-${stem}`;
 }
 
 /** The item that ships a registry file, or null for a repository-only file. Throws for a file no item claims. */
 export function itemForFile(path: string): string | null {
+  if (path === INDEX_PATH) return INDEX_ITEM;
   if (repoOnly.has(path) || repoOnlyDirs.some((dir) => path.startsWith(dir))) return null;
   const file = path.split("/").at(-1)!;
   if (path.startsWith(themeDir)) {
@@ -561,7 +566,7 @@ export function itemForFile(path: string): string | null {
     const component = components.find(
       (entry) =>
         entry.folder === folder &&
-        (new RegExp(`^${entry.stem}(-parts|-styles|-loader|-lazy)?\\.(tsx|ts|test\\.tsx|touch\\.test\\.tsx|test-d\\.ts|stories\\.tsx)$`).test(file) ||
+        (new RegExp(`^${entry.stem}(-parts|-styles|-loader|-lazy)?\\.(tsx|ts|test\\.tsx|touch\\.test\\.tsx|test-d\\.ts|stories\\.tsx|usage\\.md)$`).test(file) ||
           // A test file of its own, for a case that needs fresh module state: dialog.first-mount.touch.test.tsx.
           new RegExp(`^${entry.stem}\\.[a-z][a-z-]*\\.(test|touch\\.test)\\.tsx$`).test(file)),
     );
@@ -733,6 +738,8 @@ export function buildRegistry(root: string): Registry {
   };
 
   const all = listFiles(root);
+  const unwritten = [INDEX_PATH, ...components.map((entry) => usagePath(`${componentsDir}${entry.folder}/${entry.stem}.tsx`))].filter((path) => !all.includes(path));
+  if (unwritten.length > 0) throw new Error(`${unwritten.join(", ")} ${unwritten.length === 1 ? "is" : "are"} not written yet; run pnpm run docs.`);
   const owner = new Map(all.map((file) => [file, itemForFile(file)]));
   const shipped = (name: string) => all.filter((file) => owner.get(file) === name && !file.endsWith(".css"));
   // A lib-tests item outside ax/ whose only files are .test.mts runs through node --test, like
@@ -743,7 +750,7 @@ export function buildRegistry(root: string): Registry {
   // One item per helper in lib/ouro, and one for its tests when it has any.
   const libNames = [...new Set(all.map((file) => owner.get(file)).filter((name): name is string => Boolean(name?.startsWith("lib-"))))].sort();
   const libs = libNames.filter((name) => !name.endsWith("-tests"));
-  const libFile = (name: string) => shipped(name)[0]!.slice(libDir.length);
+  const libFile = (name: string) => shipped(name).find((file) => !file.endsWith(".md"))!.slice(libDir.length);
   const testsItems = [
     ...libNames.filter((name) => name.endsWith("-tests")).map((name) => ({ name, title: `${name.slice(0, -6)} tests`, of: name.slice(0, -6) })),
     ...components.map((entry) => ({ name: `${entry.name}-tests`, title: `${entry.title} tests`, of: entry.name })),
@@ -833,6 +840,16 @@ export function buildRegistry(root: string): Registry {
         `Optional: ${claim("every Ouro UI component with its tests, type tests, stories and Playwright spec, and the test kit.", { source: { test: "scripts/registry.test.mjs::ouro-tests installs every -tests item: the whole suite in one command" }, verify: { testExists: "scripts/registry.test.mjs::ouro-tests installs every -tests item: the whole suite in one command" } })} The whole suite in one command. ${toolingNote}`,
       docs: `${claim("Every Ouro UI component and its tests are installed.", { source: { test: "scripts/registry.test.mjs::ouro-tests installs every -tests item: the whole suite in one command" }, verify: { testExists: "scripts/registry.test.mjs::ouro-tests installs every -tests item: the whole suite in one command" } })} The ouro-testing message says how to run them. Docs: ${TESTING_URL}`,
     },
+    {
+      name: INDEX_ITEM,
+      title: "Ouro index",
+      kind: "index" as const,
+      description: `Installed with every component; you don't need to add it. ${claim("components/ouro/README.md lists every part by the job it does and points at the usage page beside each one, so an agent finds a part and its props from the installed files.", {
+        source: { test: "scripts/registry.test.mjs::every component installs its usage page and the index that lists it, so the installed files alone say which part to use" },
+        verify: { testExists: "scripts/registry.test.mjs::every component installs its usage page and the index that lists it, so the installed files alone say which part to use" },
+      })}`,
+      docs: `Docs: ${INSTALLING_URL}`,
+    },
     ...kits.map((entry) => ({ ...entry, kind: "kit" as const })),
     ...patterns.map((name) => {
       const exported = name.replace(/(^|-)(\w)/g, (_m, _dash, c: string) => c.toUpperCase());
@@ -877,7 +894,7 @@ export function buildRegistry(root: string): Registry {
       type:
         entry.name === "ouro-theme"
           ? "registry:theme"
-          : "css" in entry || entry.kind === "tests" || entry.kind === "ax-tests" || entry.kind === "aggregate" || entry.kind === "kit"
+          : "css" in entry || entry.kind === "tests" || entry.kind === "ax-tests" || entry.kind === "aggregate" || entry.kind === "kit" || entry.kind === "index"
             ? "registry:item"
             : entry.kind === "component"
               ? "registry:ui"
@@ -895,7 +912,10 @@ export function buildRegistry(root: string): Registry {
     const registryDeps = new Set<string>(
       entry.kind === "tests" ? (nodeTestOnly(entry.name) ? [entry.of] : [entry.of, "ouro-testing"]) : entry.kind === "ax-tests" ? [entry.of] : (aggregates[entry.name] ?? []),
     );
+    if (entry.kind === "component") registryDeps.add(INDEX_ITEM);
     for (const path of paths) {
+      // A usage page's code is an example, not an import the item needs.
+      if (path.endsWith(".md")) continue;
       // Ouro Feel's built probe, built here when no run has written it yet.
       const source = path === FEEL_PROBE && !existsSync(join(root, path)) ? feelProbeScript(root) : readFileSync(join(root, path), "utf8");
       // A helper's .mjs file is a Node script the app runs (lib-claims' checker), not code its
@@ -1022,12 +1042,12 @@ export function buildRegistry(root: string): Registry {
   for (const entry of components) {
     const item = byName.get(entry.name)!;
     // The components it brought by name; the helpers as one phrase, not a line of lib-* names.
-    const others = [...installedWith(entry.name)].filter((name) => !name.startsWith("lib-")).sort();
+    const others = [...installedWith(entry.name)].filter((name) => !name.startsWith("lib-") && name !== INDEX_ITEM).sort();
     const also = [...others, `the helpers ${others.length > 0 ? "they import" : "it imports"} in lib/ouro`].join(", ");
     item.docs =
       `${item.description} Import: import { ${entry.title} } from "@/components/ouro/${entry.folder}/${entry.stem}", ` +
       "with @/components replaced by your components alias (aliases.components in components.json, such as ~/components). " +
-      `Also installed: ${also}. Needs ouro-base in your stylesheet: add that item once per app, from the same place as this one, if you have not. Docs: ${DOCS_URL}/${entry.name}.md`;
+      `Its props are in ${entry.stem}.usage.md beside it, and components/ouro/README.md lists every part by job. Also installed: ${also}. Needs ouro-base in your stylesheet: add that item once per app, from the same place as this one, if you have not. Docs: ${DOCS_URL}/${entry.name}.md`;
   }
   return {
     $schema: "https://ui.shadcn.com/schema/registry.json",
@@ -1234,7 +1254,7 @@ function main(argv: string[]): number {
  */
 export function unreadableOnGitHub(root: string, registry: Registry): string[] {
   // The generated files main does not commit are added by the release commit (scripts/release-commit.sh).
-  const paths = [...new Set(registry.items.flatMap((item) => (item.files ?? []).map((file) => file.path)))].filter((path) => !uncommitted.includes(path)).sort();
+  const paths = [...new Set(registry.items.flatMap((item) => (item.files ?? []).map((file) => file.path)))].filter((path) => !isUncommitted(path)).sort();
   if (paths.length === 0) return [];
   const git = (...args: string[]) => execFileSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   // Chunks keep each command under Windows' command-line limit.

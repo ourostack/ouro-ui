@@ -79,6 +79,7 @@ npx shadcn@latest add ourostack/ouro-ui/dialog#v1.3.1400     # install a compone
 - A GitHub source is owner/repo#ref; an item is owner/repo/item#ref. @v1.3.1400, github: and /tree/ URLs do not work.
 - A release tag (#v1.3.1400) installs the item and every Ouro dependency at that tag.[^release-pins] Every install needs a release tag or @ouro: main has no registry.json, so an address without a ref fails with "did not return a root registry.json file".[^main-no-registry]
 - Components land in components/ouro/<component>/ and the helpers they import in lib/ouro/, one file each.[^lands] Ouro UI never writes to components/ui/, so do not pass --overwrite on a first install.[^not-ui]
+- Once a component is in the app, read the installed files rather than the site: components/ouro/README.md lists every part by the job it does, and <component>.usage.md beside each source file has its import, an example and every prop.[^usage-pages]
 - Tests are optional: add <item>-tests beside the item (npx shadcn@latest add ourostack/ouro-ui/dialog#v1.3.1400 ourostack/ouro-ui/dialog-tests#v1.3.1400), or ouro-tests for all of them.[^ouro-tests] They need Vitest 4.1.11 or later in browser mode, Playwright 1.58.1 or later, axe-core 4.13.0 or later and Storybook 10.2.10 or later, and never change a version the app already has (v0.7.0's items still carry versions: after add, restore the versions you had pinned).[^minimums][^v0.7.0] Ouro UI's own CI runs them on Vitest 5 only; Vitest 4 is the stated minimum, not a tested one.[^vitest-5][^minimums] The ouro-testing install message lists the config files to add.
 
 ## Changing a component
@@ -134,6 +135,7 @@ Ouro Feel and Ouro Reins shipped in ouro-ui-apple 0.4.1 as the OuroFeel and Ouro
 
 ## Sources
 
+[^usage-pages]: test:scripts/registry.test.mjs::every component installs its usage page and the index that lists it, so the installed files alone say which part to use verify:testExists(scripts/registry.test.mjs::every component installs its usage page and the index that lists it, so the installed files alone say which part to use)
 [^tailwind-4]: test/install-fixture/package.json verify:fileLine(test/install-fixture/package.json, /"tailwindcss": "\^4\./) verify:ciJob(install)
 [^ouro-base-only]: scripts/registry.mts verify:testExists(scripts/registry.test.mjs::only ouro-base, ouro-plain and ouro-theme touch the app's stylesheet, and no other item installs them)
 [^v0.7.0]: https://github.com/ourostack/ouro-ui/releases/tag/v0.7.0 verify:urlOk(https://github.com/ourostack/ouro-ui/releases/tag/v0.7.0)

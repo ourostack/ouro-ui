@@ -192,6 +192,7 @@ The plugin puts its `squircle-corners` layer first in each stylesheet it process
 
 To skip the fallback download where the engine has native support, build a second stylesheet with the plugin and load it from a head script of your own when `CSS.supports("corner-shape", "squircle")` is false.
 
+[^usage-pages]: test:scripts/registry.test.mjs::every component installs its usage page and the index that lists it, so the installed files alone say which part to use verify:testExists(scripts/registry.test.mjs::every component installs its usage page and the index that lists it, so the installed files alone say which part to use)
 [^squircle-layer-first]: test:scripts/squircle-corners.test.mjs::squircle corners: a rounded rule gets a sibling that records its radii and shrinks its own, and one --sq-clip shape in the lowest layer, which and the fallback clip verify:testExists(scripts/squircle-corners.test.mjs::squircle corners: a rounded rule gets a sibling that records its radii and shrinks its own, and one --sq-clip shape in the lowest layer, which and the fallback clip)
 [^round-and-squircle]: test:scripts/squircle-corners.test.mjs::squircle corners: pills, circles, half a set height and corner-shape: round stay round, and a mixed rule squares only its squircle corners; test:registry/ouro/theme/theme.test.tsx::nested corners and floating surfaces > nests a control and a frame by their own radii less the inset, down to zero, as squircles verify:testExists(scripts/squircle-corners.test.mjs::squircle corners: pills, circles, half a set height and corner-shape: round stay round, and a mixed rule squares only its squircle corners) verify:testExists(registry/ouro/theme/theme.test.tsx::nested corners and floating surfaces > nests a control and a frame by their own radii less the inset, down to zero, as squircles)
 
@@ -202,6 +203,8 @@ npx shadcn@latest add ourostack/ouro-ui/dialog#v1.3.1400
 ```
 
 A component installs its own files in `components/ouro/<component>/`, the components it renders, and only the helpers it imports, one file each in `lib/ouro/`.[^lands] Its install message names what came with it. It adds the npm packages it imports (`@base-ui/react`, `clsx`, `tailwind-merge`) and nothing for tests.
+
+To find a part and its props later, you or an agent can read the installed files: `components/ouro/README.md` lists every part by the job it does, and a usage page beside each source file, such as `dialog/confirm-dialog.usage.md`, has the import, an example, every prop and when to use another part.[^usage-pages] They match the version you installed, and nothing imports them.
 
 A component that finds no `ouro-base` tokens still installs, type checks and builds, but renders without them: a `Sheet` with no backdrop, layer or spring, a field with no border.[^theme-check] In development, the first Ouro UI component to mount checks the page once and logs `[ouro-ui] theme: ouro-base is not in this page's CSS …` with the command to run. Production builds contain no such check.[^dev-strip]
 

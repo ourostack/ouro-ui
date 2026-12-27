@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, posix } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -8,7 +8,7 @@ import { chromium } from "playwright";
 import { readComponents } from "./components.mts";
 import { axeMinimum } from "../registry/ouro/lib/ouro/testing/axe-version.ts";
 import { animationDependencies, buildRegistry, censusAxeVersion, cssToItem, feelProbeScript, itemForFile, rewriteDependencies, testingSetup, toolingMinimum, unreadableOnGitHub } from "./registry.mts";
-import { uncommitted } from "./generated-files.mjs";
+import { uncommitted, uncommittedGlobs } from "./generated-files.mjs";
 import { scratchDir } from "./scratch.mjs";
 import { copyTree, treeFiles } from "./tree.mjs";
 import { launchBrowser } from "./chromium-launch.mjs";
@@ -30,6 +30,10 @@ test("the committed registry.json is up to date", () => {
 test("main commits no registry.json, and a release commit adds it, so only a release tag installs from GitHub", () => {
   const git = (...args) => spawnSync("git", args, { cwd: root, encoding: "utf8" });
   for (const path of uncommitted) assert.equal(git("check-ignore", "-q", "--no-index", path).status, 0, `${path} is not in .gitignore`);
+  for (const path of ["docs/Button.md", "registry/ouro/components/ouro/button/button.usage.md", "registry/ouro/components/ouro/README.md"]) assert.equal(git("check-ignore", "-q", "--no-index", path).status, 0, `${path} is not in .gitignore`);
+  // The pages it commits are a release commit's too: all of them, or none.
+  const pages = git("ls-files", "--", ...uncommittedGlobs).stdout.split("\n").filter(Boolean);
+  if (pages.length > 0) assert.ok(pages.includes("registry/ouro/components/ouro/README.md") && pages.includes("docs/Button.md"), "a release commit adds the usage pages and the docs pages");
   const tracked = git("ls-files", "--", ...uncommitted).stdout.split("\n").filter(Boolean);
   // Only a release commit, whose registry.json has a version, commits them, and then all of them.
   if (tracked.length > 0) {
@@ -43,7 +47,7 @@ test("main commits no registry.json, and a release commit adds it, so only a rel
   // What a GitHub install at a tag reads must be committed, and not as a Git LFS pointer.
   assert.deepEqual(unreadableOnGitHub(root, registry), []);
   // A generated file main does not commit is the release commit's to add; any other file must be committed.
-  const probe = { ...registry, items: [{ name: "probe", type: "registry:ui", files: [{ path: "registry/ouro/feel/ouro-feel-probe.js", type: "registry:file" }, { path: "registry/ouro/not-committed.tsx", type: "registry:ui" }, { path: "registry/ouro/components/ouro/button/button.tsx", type: "registry:ui" }] }] };
+  const probe = { ...registry, items: [{ name: "probe", type: "registry:ui", files: [{ path: "registry/ouro/feel/ouro-feel-probe.js", type: "registry:file" }, { path: "registry/ouro/components/ouro/README.md", type: "registry:ui" }, { path: "registry/ouro/components/ouro/button/button.usage.md", type: "registry:ui" }, { path: "registry/ouro/not-committed.tsx", type: "registry:ui" }, { path: "registry/ouro/components/ouro/button/button.tsx", type: "registry:ui" }] }] };
   assert.deepEqual(unreadableOnGitHub(root, probe), ["registry/ouro/not-committed.tsx is not committed"]);
 });
 
@@ -130,6 +134,7 @@ test("the registry is named ouro and lists every item", () => {
     ...components.map((name) => `${name}-tests`),
     "ouro-lib-tests",
     "ouro-tests",
+    "ouro-index",
     "ouro-census",
     "ouro-source-rules",
     "ouro-check",
@@ -408,8 +413,8 @@ test("components ship as registry:ui, tests and stories as registry:component, s
 test("helpers land in lib/ouro and the test kit in lib/ouro/testing and e2e/ouro", () => {
   for (const name of libs) {
     assert.equal(item(name).type, "registry:lib");
-    // One module each; lib-claims also ships the Node script that checks its claims.
-    const modules = item(name).files.filter((file) => !file.path.endsWith(".mjs"));
+    // One module each, some with a usage page; lib-claims also ships the Node script that checks its claims.
+    const modules = item(name).files.filter((file) => !/\.(mjs|md)$/.test(file.path));
     assert.equal(modules.length, 1, `${name} is one module`);
     for (const file of item(name).files) {
       assert.equal(file.type, "registry:lib");
@@ -429,6 +434,9 @@ test("helpers land in lib/ouro and the test kit in lib/ouro/testing and e2e/ouro
 
 test("every registry file ships in exactly one item, except the repository's own theme test", () => {
   assert.equal(itemForFile("registry/ouro/components/ouro/dialog/dialog-parts.tsx"), "dialog");
+  assert.equal(itemForFile("registry/ouro/components/ouro/dialog/confirm-dialog.usage.md"), "confirm-dialog");
+  assert.equal(itemForFile("registry/ouro/lib/ouro/toast.usage.md"), "lib-toast");
+  assert.equal(itemForFile("registry/ouro/components/ouro/README.md"), "ouro-index");
   assert.equal(itemForFile("registry/ouro/components/ouro/sheet/sheet-lazy.ts"), "sheet");
   assert.equal(itemForFile("registry/ouro/components/ouro/dialog/confirm-dialog.test.tsx"), "confirm-dialog-tests");
   assert.equal(itemForFile("registry/ouro/components/ouro/dialog/dialog.stories.tsx"), "dialog-tests");
@@ -450,6 +458,27 @@ test("every registry file ships in exactly one item, except the repository's own
   assert.throws(() => itemForFile("registry/ouro/components/ouro/unregistered/unregistered.tsx"), /unregistered\.tsx.*no item/);
 });
 
+test("every component installs its usage page and the index that lists it, so the installed files alone say which part to use", () => {
+  const index = readFileSync(join(root, "registry/ouro/components/ouro/README.md"), "utf8");
+  assert.deepEqual(item("ouro-index").files, [{ path: "registry/ouro/components/ouro/README.md", type: "registry:ui", target: "@components/ouro/README.md" }]);
+  for (const { name, folder, stem } of readComponents()) {
+    const page = `${folder}/${stem}.usage.md`;
+    assert.ok(item(name).files.some((file) => file.target === `@components/ouro/${page}`), `${name} ships no ${page}`);
+    assert.ok(item(name).registryDependencies.includes(repo("ouro-index")), `${name} does not bring the index`);
+    assert.match(index, new RegExp(`^- ${page.replaceAll(".", "\\.")}: \\S`, "m"));
+  }
+  // A page of a helper comes with the helper, and a page's example imports are no dependency of its item.
+  assert.ok(item("lib-toast").files.some((file) => file.target === "@lib/ouro/toast.usage.md"));
+  assert.ok(!item("sheet").registryDependencies.includes(repo("button")), "sheet's example shows a Button, which sheet does not import");
+});
+
+test("the registry names the command to run when the usage pages are not written yet", () => {
+  const copy = scratchDir("ouro-registry-unwritten-");
+  for (const path of ["registry", "docs", "package.json"]) copyTree(join(root, path), join(copy, path));
+  rmSync(join(copy, "registry/ouro/components/ouro/dialog/confirm-dialog.usage.md"));
+  assert.throws(() => buildRegistry(copy), /confirm-dialog\.usage\.md is not written yet; run pnpm run docs/);
+});
+
 test("no two files an item ships share a base name, so shadcn resolves each import to its own file", () => {
   // shadcn 4.21.1 resolves an import by base name, so two files sharing one can each be installed as the other (#2757).
   const byBase = new Map();
@@ -464,7 +493,7 @@ test("no two files an item ships share a base name, so shadcn resolves each impo
 });
 
 test("registryDependencies are the same-repo items each item imports, as full unpinned addresses", () => {
-  const notHelpers = (name) => item(name).registryDependencies.filter((dependency) => !dependency.startsWith(repo("lib-")));
+  const notHelpers = (name) => item(name).registryDependencies.filter((dependency) => !dependency.startsWith(repo("lib-")) && dependency !== repo("ouro-index"));
   assert.deepEqual(notHelpers("dialog"), [repo("sheet")]);
   assert.deepEqual(notHelpers("heading"), [repo("text")]);
   assert.deepEqual(notHelpers("confirm-dialog"), [repo("button"), repo("dialog")]);
@@ -595,11 +624,11 @@ test("each item has a one-line description and a docs message with its docs URL"
   assert.equal(sheet.description, "A panel that slides in from an edge and is dragged back to dismiss: the mobile form of a dialog.");
   assert.equal(
     sheet.docs,
-    `${sheet.description} Import: import { Sheet } from "@/components/ouro/sheet/sheet", with @/components replaced by your components alias (aliases.components in components.json, such as ~/components). Also installed: the helpers it imports in lib/ouro. Needs ouro-base in your stylesheet: add that item once per app, from the same place as this one, if you have not. Docs: https://ui.ouroboros.bot/docs/sheet.md`,
+    `${sheet.description} Import: import { Sheet } from "@/components/ouro/sheet/sheet", with @/components replaced by your components alias (aliases.components in components.json, such as ~/components). Its props are in sheet.usage.md beside it, and components/ouro/README.md lists every part by job. Also installed: the helpers it imports in lib/ouro. Needs ouro-base in your stylesheet: add that item once per app, from the same place as this one, if you have not. Docs: https://ui.ouroboros.bot/docs/sheet.md`,
   );
   assert.equal(
     item("confirm-dialog").docs,
-    `${item("confirm-dialog").description} Import: import { ConfirmDialog } from "@/components/ouro/dialog/confirm-dialog", with @/components replaced by your components alias (aliases.components in components.json, such as ~/components). Also installed: button, dialog, sheet, tooltip, the helpers they import in lib/ouro. Needs ouro-base in your stylesheet: add that item once per app, from the same place as this one, if you have not. Docs: https://ui.ouroboros.bot/docs/confirm-dialog.md`,
+    `${item("confirm-dialog").description} Import: import { ConfirmDialog } from "@/components/ouro/dialog/confirm-dialog", with @/components replaced by your components alias (aliases.components in components.json, such as ~/components). Its props are in confirm-dialog.usage.md beside it, and components/ouro/README.md lists every part by job. Also installed: button, dialog, sheet, tooltip, the helpers they import in lib/ouro. Needs ouro-base in your stylesheet: add that item once per app, from the same place as this one, if you have not. Docs: https://ui.ouroboros.bot/docs/confirm-dialog.md`,
   );
   assert.match(item("heading").docs, /import \{ Heading \} from "@\/components\/ouro\/text\/heading"/);
   // ouro-base is the one item an app adds by hand, once; the helpers come with what imports them.
@@ -895,7 +924,7 @@ test("each lib helper is its own item, so an item installs only the helpers it i
   // Every helper file an installed file imports is installed, and nothing else from lib/ouro.
   for (const entry of registry.items.filter((each) => each.type === "registry:ui")) {
     const installed = new Set([entry.name, ...closure(entry.name)]);
-    const files = [...installed].flatMap((name) => (item(name).files ?? []).map((file) => file.path));
+    const files = [...installed].flatMap((name) => (item(name).files ?? []).map((file) => file.path)).filter((path) => !path.endsWith(".md"));
     const imported = new Set();
     for (const path of files) {
       // A helper loaded by a dynamic import() counts too, as registry.mts's own importsOf does.

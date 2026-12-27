@@ -15,6 +15,8 @@
 //   copied from UPGRADING.md with its {{latestRelease}} placeholder filled in;
 // - the release tag in the install commands of README.md, site/public/llms.txt and
 //   package.json's description: package.json's ouro.latestRelease (scripts/latest-release.mjs);
+// - the usage pages an install brings: one beside each component's source and an index of them
+//   (registry/ouro/components/ouro/README.md), from scripts/kit-pages.mts;
 // - docs/ax/<item>.md, Ouro AX's page per ax item, from registry/ouro/ax/ (scripts/ax-docs.mts).
 //
 // `--check` exits 1 when a committed file differs from what would be generated. The site's
@@ -35,10 +37,12 @@ import { claim } from "../registry/ouro/lib/ouro/claims.ts";
 import { vendored } from "./vendored.mjs";
 import { APP_SETUP, groupOrder } from "./catalog-groups.mts";
 import { componentsDir, pascal, readComponents } from "./components.mts";
+import { treeFiles } from "./tree.mjs";
 import { trackedFiles, uncommitted, uncommittedGlobs } from "./generated-files.mjs";
 import { spawnSync } from "node:child_process";
 import { pageTitle, summary } from "./docs-summary.mts";
 import { axDocs } from "./ax-docs.mts";
+import { kitPages, type Usage, type UsageProp } from "./kit-pages.mts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const args = process.argv.slice(2);
@@ -133,10 +137,18 @@ for (const source of program.getSourceFiles()) {
   // A file vendored from core (scripts/vendored.mjs) documents itself in core, and its type names (Press, Json) would
   // match ordinary words in other pages' prose.
   if (vendored.includes(source.fileName.slice(root.length + 1))) continue;
+  // A type may also be exported from a list, as select-styles.ts exports SelectOptions.
+  const listed = new Set(
+    source.statements.flatMap((statement) =>
+      ts.isExportDeclaration(statement) && !statement.moduleSpecifier && statement.exportClause && ts.isNamedExports(statement.exportClause)
+        ? statement.exportClause.elements.map((element) => (element.propertyName ?? element.name).text)
+        : [],
+    ),
+  );
   for (const statement of source.statements) {
     if (
       (ts.isTypeAliasDeclaration(statement) || ts.isInterfaceDeclaration(statement)) &&
-      statement.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword)
+      (listed.has(statement.name.text) || statement.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword))
     ) {
       ownTypes.set(statement.name.text, statement);
     }
@@ -603,6 +615,39 @@ function functionPage(page: Page, symbol: ts.Symbol): string {
   return `${sections.filter(Boolean).join("\n\n")}\n`;
 }
 
+/** What the usage page an install brings says about an export (scripts/kit-pages.mts). */
+function usageOf(page: Page, symbol: ts.Symbol): Usage {
+  const declaration = functionDeclaration(symbol);
+  const parameter = declaration.parameters[0];
+  const isComponent = /^[A-Z]/.test(page.name);
+  const doc = isComponent && parameter ? propsDoc(page.name, parameter) : undefined;
+  const props: UsageProp[] = isComponent
+    ? (doc?.common ?? [])
+    : declaration.parameters.map((each) => ({
+        name: each.name.getText(),
+        required: !each.questionToken && !each.initializer && !each.dotDotDotToken,
+        type: each.type?.getText() ?? "",
+        default: each.initializer?.getText(),
+        description: "",
+      }));
+  const modes = (doc?.modes ?? []).map((mode) => ({ label: mode.label.replaceAll("`", ""), description: mode.description, props: mode.props }));
+  const returns = isComponent ? undefined : declaration.type?.getText();
+  const texts = [...props, ...modes.flatMap((mode) => mode.props)].map((prop) => prop.type);
+  const types = referencedTypes([...texts, returns ?? ""], new Set([page.name])).map((type) => type.getText());
+  return {
+    ...page.described,
+    file: page.file,
+    group: page.group,
+    example: page.described.example!,
+    props,
+    modes,
+    native: doc ? [...new Set([...doc.native, ...doc.modes.flatMap((mode) => mode.native)])] : [],
+    returns,
+    types,
+    parts: partFamilies.includes(page.name) ? partFiles[page.name] : undefined,
+  };
+}
+
 const PARTS_INTRO = "Building-block parts for the rare case where a component's props cannot express what you need. Prefer the props-first components.";
 
 function partsPage(families: string[]): string {
@@ -804,6 +849,11 @@ const readmeItems = [
   "",
   `Page patterns, whole pages an app installs into its own components folder and changes ([Page patterns](https://ui.ouroboros.bot/docs/patterns/)):\n${readdirSync(join(root, "registry/ouro/patterns")).sort().map(code).join(",\n")}.`,
   "",
+  `${claim("`ouro-index` comes with every component: `components/ouro/README.md`, which lists every part by the job it does, beside a short usage page for each part you add.", {
+    source: { test: "scripts/registry.test.mjs::every component installs its usage page and the index that lists it, so the installed files alone say which part to use" },
+    verify: { testExists: "scripts/registry.test.mjs::every component installs its usage page and the index that lists it, so the installed files alone say which part to use" },
+  })}`,
+  "",
   "Guardrails, optional: `ouro-census`, which holds the pages and states your journeys list to a baseline of their visible controls, `ouro-source-rules`, which finds the controls your source still builds by hand, `ouro-check`, which finds what looks broken in your built pages, from a phone to a wide desktop, `ouro-images`, which writes your pictures at the widths a srcset needs, `ouro-feel-probe`, Ouro Feel's probe, which measures how a list feels under real input, and `ouro-feel-judge` and `ouro-feel-limits`, which hold those measures to Ouro Feel's limits ([Guardrails guide](https://ui.ouroboros.bot/docs/guardrails/)).",
   "",
   `${claim("Helpers, one item per file in `lib/ouro`, each installed with the components that import it (you don't add them by name; `ouro-lib` is all of them, and a helper with tests has a `<name>-tests` item):", { source: { test: "scripts/registry.test.mjs::each lib helper is its own item, so an item installs only the helpers it imports" }, verify: { testExists: "scripts/registry.test.mjs::each lib helper is its own item, so an item installs only the helpers it imports" } })}\n${helperItems.map(code).join(",\n")}.\n${claim(
@@ -838,6 +888,9 @@ outputs.set(
     release,
   ),
 );
+// The pages an install brings, beside each component's source (scripts/kit-pages.mts).
+const installedPages = kitPages(pages.map((page) => usageOf(page, symbols.get(page.name)!)), catalogGroups, release);
+for (const [path, content] of installedPages) outputs.set(path, content);
 // Ouro AX's reference pages, one per ax item (scripts/ax-docs.mts).
 for (const [path, content] of axOutputs) outputs.set(path, content);
 // The other files whose install commands name the release.
@@ -856,13 +909,16 @@ const strayIn = (dir: string) =>
         .map((file) => `${dir}/${file}`)
     : [];
 const stray = existsSync(docsDir) ? [...strayIn("docs"), ...strayIn("docs/ax")] : [];
+// A usage page whose component was renamed or removed: git ignores it, so a checkout keeps it until a run here removes it.
+const strayUsage = existsSync(join(outRoot, "registry")) ? treeFiles(join(outRoot, "registry")).map((file) => `registry/${file}`).filter((path) => path.endsWith(".usage.md") && !outputs.has(path)) : [];
 
 // In this checkout, the outputs main does not commit are build products: always written, never compared.
 const tracked = new Set(outRoot === root ? [...trackedFiles(root), ...trackedFiles(root, uncommittedGlobs)] : []);
 const writtenAlways = new Set(
-  outRoot === root ? [...uncommitted, ...[...outputs.keys()].filter((path) => /^docs\/[^/]+\.md$/.test(path))].filter((path) => outputs.has(path) && !tracked.has(path)) : [],
+  outRoot === root ? [...uncommitted, ...[...outputs.keys()].filter((path) => /^docs\/[^/]+\.md$/.test(path) || installedPages.has(path))].filter((path) => outputs.has(path) && !tracked.has(path)) : [],
 );
 const writeAlways = () => {
+  for (const path of strayUsage) rmSync(join(outRoot, path));
   for (const path of writtenAlways) {
     const file = join(outRoot, path);
     mkdirSync(dirname(file), { recursive: true });
