@@ -345,6 +345,7 @@ jobs:
         id: push
         name: Commit the docs and push their branch
         env:
+          GH_TOKEN: ${{ github.token }}
           HEAD_SHA: ${{ steps.queued.outputs.head }}
           NUMBER: ${{ steps.queued.outputs.number }}
         run: |
@@ -353,16 +354,19 @@ jobs:
           git switch -q -c "$BRANCH"
           git add -A
           git commit -q -m "Point docs at $TAG"
-          # A branch that already pins this release or a newer one (rebuilt by hand under the attributed account) is never overwritten (#4116).
+          # A branch that already pins this release or a newer one (rebuilt by hand under the attributed account) is never overwritten (#4116),
+          # unless it pins this release and its pull request conflicts with main, which only a rebuild ends (#7212).
           # Without a pull request the head is a merged pin's, which has nothing left to merge, so it is always built on.
           if [ -n "$HEAD_SHA" ] && [ -n "$NUMBER" ]; then
             git fetch -q --depth=1 origin "$BRANCH"
             [ "$(git rev-parse FETCH_HEAD)" = "$HEAD_SHA" ] || { echo "::error::$BRANCH moved before the push."; exit 1; }
             pinned=$(git show FETCH_HEAD:package.json | jq -er '.ouro.latestRelease | select(test("^v[0-9]+[.][0-9]+[.][0-9]+$"))')
             if [ "$pinned" = "$TAG" ]; then
-              echo "::notice::$BRANCH already pins $TAG. Reusing its head."
-              echo "sha=$HEAD_SHA" >> "$GITHUB_OUTPUT"
-              exit 0
+              if ! bash scripts/pin-needs-rebuild.sh "$BRANCH" "$HEAD_SHA"; then
+                echo "::notice::$BRANCH already pins $TAG. Reusing its head."
+                echo "sha=$HEAD_SHA" >> "$GITHUB_OUTPUT"
+                exit 0
+              fi
             elif node scripts/branch-holds-pin.mjs docs "$TAG"; then
               echo "::notice::$BRANCH pins $pinned, newer than $TAG. Leaving its pull request alone."
               exit 0

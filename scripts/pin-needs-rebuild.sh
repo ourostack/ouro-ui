@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Whether a pin branch that already holds the release must still be rebuilt from main: exits 0 for yes, 1 to leave it.
-# Core pin and Kit pin ask before they leave such a branch alone (#4116), since a branch that can't land never moves again
+# The pin workflows ask before they leave such a branch alone (#4116), since a branch that can't land never moves again
 # by itself (#7212). Yes when its open pull request conflicts with main, or when it has none and main already has every
 # commit on it (a merged pin's branch, left behind). Anything GitHub does not say plainly is no, so the next run asks again.
 #
