@@ -5,9 +5,10 @@ import { readFileSync } from "node:fs";
 import { build, censusAtZero, configPath, createContext, gaveBack, hxFull, isCurrent, main, measureActions, measureCensus, measureBenchmark, measureModelReviews, measurePrevious, mergedPrs, measureGiveBack, measurePins, measurePublished, measureXray, mustPasses, parseSteps } from "./ledger.mjs";
 import childProcess, { execFileSync } from "node:child_process";
 import { syncBuiltinESMExports } from "node:module";
-import { rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { scratchDir } from "../scratch.mjs";
 import { join } from "node:path";
+import { URL } from "node:url";
 
 const NOW = new Date("2026-11-13T22:00:00Z");
 const releases = {
@@ -973,6 +974,128 @@ test("an X-ray report counts only from a successful push to main in the product'
   const none = xrayOf([pushRun(10, { event: "pull_request", reports: [xrayReport("cli", "2026-11-13T12:00:00Z", 13)] })]);
   assert.equal(none.value, null);
   assert.match(none.note, /^not measured: no report from a push to main in org\/agents among the latest successful runs/);
+});
+
+// Declared below, with the released claim sets.
+const released = (report) => withSet(report, SET_19);
+const skipping = { ...agents, xraySurfaces: ["mcp"], xray: [{ ...agents.xray[0], skipsUnaffected: true }] };
+/** A finished push, and one whose change couldn't affect the X-ray, so it passed with no report. */
+const donePush = (id, extra = {}) => pushRun(id, { status: "completed", conclusion: "success", head_sha: `${id}abcdef0123`, ...extra });
+const skippedPush = (id, extra = {}) => donePush(id, { reports: [], ...extra });
+const twoReports = (must = 3) => [released(xrayReport("mcp", "2026-11-13T09:00:00Z", 3, must)), actionsReport("2026-11-13T09:01:00Z")];
+
+test("a workflow that skips unaffected pushes keeps the newest reports across any number of skips, with their own date and commit", () => {
+  const calls = [];
+  const skips = Array.from({ length: 29 }, (_, index) => skippedPush(100 - index));
+  const xray = xrayOf([...skips, donePush(20, { reports: twoReports() }), donePush(19, { reports: twoReports(0) })], skipping, calls);
+  assert.deepEqual([xray.value.must, xray.value.mustHolding], [6, 6]);
+  assert.deepEqual(xray.value.reports.map((item) => [item.tool, item.run]), [["ouro-actions 1.10.0", "https://example.test/run/20"], ["ax-xray 1.8.0", "https://example.test/run/20"]]);
+  assert.equal(xray.value.reportAt, "2026-11-13T09:01:00Z", "the report's own time, not the ledger's");
+  assert.equal(xray.value.commit, "abc", "the commit it checked");
+  assert.match(xray.note, /From the push at 20abcdef0: 29 newer pushes can't affect the X-ray, so ran none\./);
+  assert.equal(mustPasses(xray), true);
+  assert.equal(calls.filter((line) => /runs\?/.test(line)).length, 1, "one list of runs");
+  assert.equal(calls.filter((line) => /runs\/\d+\/artifacts/.test(line)).length, 30, "nothing past the newest push with reports is read");
+  assert.doesNotMatch(calls.find((line) => /runs\?/.test(line)), /status=success/, "a failed push has to be seen");
+  const direct = xrayOf([donePush(20, { reports: twoReports() })], skipping);
+  assert.doesNotMatch(direct.note, /From the push at/);
+});
+
+test("a push that may have changed the X-ray's answer ends the search, so no older pass counts", () => {
+  const pass = donePush(20, { reports: twoReports() });
+  const not = (runs, note) => {
+    const xray = xrayOf(runs, skipping);
+    assert.equal(xray.value, null);
+    assert.match(xray.note, note);
+    assert.equal(mustPasses(xray), false);
+  };
+  for (const conclusion of ["failure", "cancelled", "timed_out"]) {
+    not([skippedPush(22), donePush(21, { conclusion, reports: [] }), pass], new RegExp(`^not measured: ax-xray\\.yml ended in ${conclusion} on a newer push, so no older report counts`));
+  }
+  not([skippedPush(22), skippedPush(21)], /^not measured: none of the newest 2 pushes to main in org\/agents has a report from ax-xray\.yml/);
+  const failing = xrayOf([skippedPush(22), donePush(21, { reports: twoReports(2) }), pass], skipping);
+  assert.deepEqual([failing.value.must, failing.value.mustHolding], [6, 5], "the newer report, which fails a claim, counts");
+  assert.equal(mustPasses(failing), false);
+  // A push still running has no answer yet, and a fork's or another branch's never counts.
+  const running = xrayOf([pushRun(24, { status: "in_progress", conclusion: null, reports: [] }), donePush(23, { head_repository: { full_name: "fork/agents" }, reports: twoReports(0) }), donePush(22, { head_branch: "feature", reports: twoReports(0) }), donePush(21, { event: "pull_request", reports: twoReports(0) }), pass], skipping);
+  assert.equal(mustPasses(running), true);
+  assert.equal(running.value.run, "https://example.test/run/20");
+  assert.match(running.note, /From the push at 20abcdef0: 1 newer push is still being checked\./);
+});
+
+test("newest reports that have expired, can't be read or are another app's aren't replaced by older ones", () => {
+  const dir = scratchDir("ledger-xray-unread-");
+  const read = (change, surface = skipping) => {
+    const base = claimSetGh(dir, [skippedPush(22), donePush(21, { reports: twoReports() }), donePush(20, { reports: twoReports() })]);
+    return measureXray(createContext({ gh: (args, options) => change(args.join(" "), () => base(args, options)), now: () => NOW, sleep: () => {}, searchGapMs: 0 }), surface, uiLatest);
+  };
+  try {
+    const expired = read((line, next) => (/runs\/21\/artifacts/.test(line) ? next().replaceAll('"expired":false', '"expired":true') : next()));
+    assert.equal(expired.value, null);
+    assert.match(expired.note, /^not measured: the newest reports of ax-xray\.yml have expired/);
+    const unread = read((line, next) => {
+      if (/artifacts\/1\/zip/.test(line)) throw new Error("gh api: HTTP 502");
+      return next();
+    });
+    assert.equal(unread.value, null);
+    assert.match(unread.note, /^not measured: gh api: HTTP 502/);
+    const other = read((_line, next) => next(), { ...skipping, xray: [{ ...skipping.xray[0], app: "Someone else" }] });
+    assert.equal(other.value, null);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+/** What ax-xray.yml's impact step decides in a checkout, run as GitHub runs it. */
+const impactStep = /- id: impact\n[\s\S]*?\n {8}run: \|\n((?: {10}.*\n)+)/.exec(readFileSync(new URL("../../.github/workflows/ax-xray.yml", import.meta.url), "utf8"))[1];
+
+test("only a workflow that skips unaffected pushes says so in the config, and Ouro UI's own does", () => {
+  const real = JSON.parse(readFileSync(configPath, "utf8"));
+  const entries = real.surfaces.flatMap((surface) => surface.xray).filter((entry) => entry.skipsUnaffected);
+  assert.deepEqual(entries.map((entry) => `${entry.repo}/${entry.workflow}`), ["ourostack/ouro-ui/ax-xray.yml"]);
+});
+
+test("the AX X-ray runs for a push whose earlier commit reaches it, and for one whose start can't be fetched", () => {
+  const dir = scratchDir("ax-xray-impact-");
+  const origin = join(dir, "origin");
+  const git = (cwd, ...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.test", "-c", "commit.gpgsign=false", ...args], { cwd, stdio: ["ignore", "pipe", "ignore"] }).toString().trim();
+  const commit = (file) => {
+    mkdirSync(join(origin, file, ".."), { recursive: true });
+    writeFileSync(join(origin, file), String(Math.random()));
+    git(origin, "add", ".");
+    git(origin, "commit", "-qm", file);
+    return git(origin, "rev-parse", "HEAD");
+  };
+  let checkouts = 0;
+  const runs = (EVENT, BEFORE) => {
+    const checkout = join(dir, `checkout-${checkouts++}`);
+    git(dir, "clone", "-q", "--depth=2", `file://${origin}`, checkout);
+    const output = join(checkout, "output");
+    writeFileSync(output, "");
+    execFileSync("bash", ["-e", "-c", impactStep], { cwd: checkout, env: { ...process.env, EVENT, BEFORE, GITHUB_OUTPUT: output }, stdio: "ignore" });
+    return readFileSync(output, "utf8").includes("run=true");
+  };
+  try {
+    mkdirSync(origin);
+    git(origin, "init", "-q", "-b", "main");
+    git(origin, "config", "uploadpack.allowAnySHA1InWant", "true");
+    const start = commit("README.md");
+    const reaching = commit("actions/registry.actions.mts");
+    commit("docs/one.md");
+    commit("docs/two.md");
+    assert.equal(runs("push", start), true, "three commits in one push, the first of which reaches the X-ray");
+    assert.equal(runs("push", reaching), false, "neither commit since reaches it");
+    assert.equal(runs("push", "0".repeat(40)), true, "a start that can't be fetched");
+    assert.equal(runs("merge_group", ""), false, "a queue entry is compared with its parent");
+    assert.equal(runs("workflow_dispatch", ""), true);
+    const beforeMove = git(origin, "rev-parse", "HEAD");
+    git(origin, "mv", "actions/registry.actions.mts", "docs/registry.actions.mts");
+    git(origin, "commit", "-qm", "move");
+    assert.equal(runs("push", beforeMove), true, "a file moved out of a folder the X-ray reads");
+    assert.equal(runs("merge_group", ""), true, "the same move in a queue entry");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("every product with X-ray runs lists the surfaces they check, and a product that runs agents lists its in-turn tools", () => {
