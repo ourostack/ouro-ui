@@ -27,8 +27,8 @@ import { readTarball } from "./tar.mjs";
 import { listJobsAsync } from "../run-jobs.mjs";
 
 export const BRANCH = "ouro-current/update";
-/** Ouro UI's own repositories are where releases come from, not consumers. */
-const UPSTREAM = new Set(Object.values(REPOS));
+/** Ouro UI's web and core repositories are where releases come from, not consumers. The native kits are both: they vendor core (#7224). */
+const UPSTREAM = new Set([REPOS.web, REPOS.core]);
 
 /** The newest stable release of each Ouro UI repository, with the commit its tag points at. */
 export async function latestReleases(gh) {
@@ -126,6 +126,11 @@ export function createSources(publicGh, { unzip = defaultUnzip } = {}) {
       const key = `${follows}@${tag}`;
       if (!tarballs.has(key)) tarballs.set(key, publicGh.get(`repos/${REPOS[follows]}/tarball/${encodeURIComponent(tag)}`, { raw: true }).then(readTarball));
       return tarballs.get(key);
+    },
+    /** Whether a release has a commit: its tag is that commit, or ahead of it. */
+    async releaseHolds(follows, tag, commit) {
+      const { status } = await publicGh.get(`repos/${REPOS[follows]}/compare/${commit}...${encodeURIComponent(tag)}`);
+      return status === "identical" || status === "ahead";
     },
     async assetFile(follows, tag, assetName, path) {
       return unzip(await assetZip(follows, tag, assetName), path);

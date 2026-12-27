@@ -189,6 +189,13 @@ export function findPins(path, text) {
     // ouro-ui-core's own manifest, copied beside the files vendored from its release (ouro-actions, its claims).
     const data = JSON.parse(text);
     if (typeof data.coreTag === "string" && data.files && typeof data.files === "object") pins.push({ kind: "core-manifest", file: path, follows: "core", current: data.coreTag });
+  } else if (base === "core-provenance.json") {
+    // Ouro UI for Apple, Windows and Android: what each vendors from core, file by file, with its hash (#7224).
+    const data = JSON.parse(text);
+    if (typeof data.coreTag === "string" && data.files && typeof data.files === "object") {
+      const tags = [data.coreTag, ...provenanceEntries(data).map((entry) => entry.tag)].filter((tag) => !COMMIT.test(tag));
+      pins.push({ kind: "core-provenance", file: path, follows: "core", current: data.coreTag, tags: [...new Set(tags)] });
+    }
   } else if (base === "upstream-sources.lock.json") {
     for (const source of JSON.parse(text).sources ?? []) {
       const follows = Object.keys(REPOS).find((key) => REPOS[key] === source.repository);
@@ -221,7 +228,7 @@ export function findPins(path, text) {
 export const isCandidate = (path) =>
   !/(^|\/)(node_modules|\.build|DerivedData|Pods|vendor\/bundle)\//.test(path) &&
   !/(^|\/)(bin|obj|\.gradle|build)\//.test(path) &&
-  (/(^|\/)(ouro-hx-installed\.json|upstream-sources\.lock\.json|desk\.lock\.json|dist-manifest\.json|Package\.swift|Package\.resolved|project\.yml|project\.pbxproj)$/.test(path) ||
+  (/(^|\/)(ouro-hx-installed\.json|upstream-sources\.lock\.json|desk\.lock\.json|dist-manifest\.json|core-provenance\.json|Package\.swift|Package\.resolved|project\.yml|project\.pbxproj)$/.test(path) ||
     NUGET_FILE.test(path) ||
     GRADLE_FILE.test(path) ||
     /(^|\/)ouro-ui-core\/pin\.json$/.test(path) ||
@@ -229,9 +236,10 @@ export const isCandidate = (path) =>
 
 /**
  * Whether a pin is behind the release it follows. A vendored commit is behind unless it is the release's commit, and a
- * Desk lock says itself (`behind`), since a pin moved by hand can be past the release Ouro Current moves it to.
+ * Desk lock says itself (`behind`), since a pin moved by hand can be past the release Ouro Current moves it to. A
+ * core-provenance.json is behind while any tag in it is.
  */
-export const isBehind = (pin, release) => (pin.kind === "desk-lock" ? pin.behind : pin.kind === "vendor-lock" ? pin.commit !== release.sha : bare(pin.current) !== bare(release.tag));
+export const isBehind = (pin, release) => (pin.kind === "desk-lock" ? pin.behind : pin.kind === "core-provenance" ? pin.tags.some((tag) => bare(tag) !== bare(release.tag)) : pin.kind === "vendor-lock" ? pin.commit !== release.sha : bare(pin.current) !== bare(release.tag));
 
 // ---- Updaters: each takes the pin, the file's text, the release, and `ctx` (tarballs, assets, the consumer's files) ----
 
@@ -1521,6 +1529,170 @@ async function updateCoreManifest(pin, text, release, ctx) {
   return { files, notes: [] };
 }
 
+const COMMIT = /^[0-9a-f]{40}$/;
+
+/**
+ * Every vendored file a core-provenance.json records: `{ path, tag, sha256, from }`, and which of its sections it is in.
+ * `from` is the file's path in core, under dist/ in the release or in the source tree at the tag. Where Ouro UI for
+ * Apple's record gives no path (`files` maps to a bare hash, `assets` names an asset), `name` is the file name the
+ * release's dist-manifest.json holds once.
+ */
+function provenanceEntries(data) {
+  const entries = [];
+  for (const [path, value] of Object.entries(data.files)) {
+    if (typeof value === "string") entries.push({ section: "files", path, tag: data.coreTag, sha256: value, name: posix.basename(path) });
+    else entries.push({ section: "files", path, tag: value.coreTag ?? data.coreTag, sha256: value.sha256, from: value.from });
+  }
+  for (const [path, value] of Object.entries(data.tree?.files ?? {})) entries.push({ section: "tree", path, tag: value.coreTag ?? data.tree.coreTag, sha256: value.sha256, from: value.from });
+  for (const [path, value] of Object.entries(data.assets ?? {})) entries.push({ section: "assets", path, tag: value.coreTag, sha256: value.sha256, name: value.asset });
+  return entries;
+}
+
+const inDist = (from) => from.startsWith("dist/");
+
+/**
+ * The folders a core-provenance.json holds whole: every file of that type core's source folder had at the tag most of
+ * them came from. The Windows and Android kits' checks require it of the conformance cases, so such a folder gains the
+ * files the release adds and loses those it drops. A folder with only some of core's files, such as the component specs
+ * a kit has built, gains none: what to add there is the kit's choice.
+ */
+async function wholeFolders(entries, ctx) {
+  const groups = new Map();
+  for (const entry of entries) {
+    if (!entry.from || inDist(entry.from) || posix.basename(entry.from) !== posix.basename(entry.path)) continue;
+    const key = `${dirname(entry.path)}\n${dirname(entry.from)}\n${posix.extname(entry.from)}`;
+    if (!groups.has(key)) groups.set(key, { here: dirname(entry.path), from: dirname(entry.from), extension: posix.extname(entry.from), section: entry.section, entries: [] });
+    groups.get(key).entries.push(entry);
+  }
+  const whole = [];
+  for (const group of groups.values()) {
+    if (group.entries.length < 2) continue;
+    const tags = group.entries.map((entry) => entry.tag);
+    const count = (tag) => tags.filter((other) => other === tag).length;
+    const tag = [...new Set(tags)].sort((a, b) => count(b) - count(a))[0];
+    const recorded = new Set(group.entries.map((entry) => entry.from));
+    const had = inFolder(await ctx.tarball("core", tag), group);
+    if (had.length && had.every((path) => recorded.has(path))) whole.push(group);
+  }
+  return whole;
+}
+const inFolder = (tree, { from, extension }) => [...tree.keys()].filter((path) => dirname(path) === from && posix.extname(path) === extension).sort();
+
+/**
+ * Whether a vendored file differs by more than the release's number. Core stamps its version into what it generates, so
+ * nearly every hash changes on every release, and only this says which files a reader has to look at (#7224).
+ */
+function changedBeyondVersion(before, after, oldTag, newTag) {
+  const plain = (bytes, tag) => (COMMIT.test(tag) ? bytes.toString("utf8") : bytes.toString("utf8").split(bare(tag)).join("0.0.0"));
+  return plain(before, oldTag) !== plain(after, newTag);
+}
+
+/**
+ * core-provenance.json, in Ouro UI for Apple's, Windows' and Android's shapes: every file it records moves to the
+ * release together, since each kit's check compares them all with core. The files under dist/ come from the release's
+ * dist asset, and the others from core's source tree at the tag. One edited here, or that the release no longer has,
+ * holds the whole record back and is named.
+ */
+async function updateCoreProvenance(pin, text, release, ctx) {
+  const data = JSON.parse(text);
+  const entries = provenanceEntries(data);
+  const own = await ctx.consumerFiles();
+  const tree = await ctx.tarball("core", release.tag);
+  const asset = coreDistAsset(release.tag);
+  const manifestBytes = (await ctx.assetFiles("core", release.tag, asset, ["dist-manifest.json"])).get("dist-manifest.json");
+  if (!manifestBytes) throw new Error(`${pin.file}: ${REPOS.core} ${release.tag} has no dist-manifest.json in ${asset}`);
+  const shipped = JSON.parse(manifestBytes.toString("utf8")).files;
+  const whole = await wholeFolders(entries, ctx);
+
+  const edited = [];
+  const gone = [];
+  const dropped = [];
+  const waiting = [];
+  const next = [];
+  for (const entry of entries) {
+    const bytes = own.get(entry.path);
+    if (!bytes || sha256(bytes) !== entry.sha256) {
+      edited.push(entry.path);
+      continue;
+    }
+    // A file pinned at a commit no release had yet stays there until the release has that commit.
+    if (COMMIT.test(entry.tag) && !(await ctx.releaseHolds("core", release.tag, entry.tag))) {
+      waiting.push(entry);
+      continue;
+    }
+    const named = entry.name ? Object.keys(shipped).filter((path) => posix.basename(path) === entry.name) : [entry.from];
+    const from = named.length === 1 ? named[0] : null;
+    if (from && (inDist(from) ? from in shipped : tree.has(from))) next.push({ ...entry, source: from, before: bytes });
+    else if (whole.some((group) => group.entries.includes(entry))) dropped.push(entry);
+    else gone.push(entry.path);
+  }
+  if (edited.length || gone.length) {
+    const why = [
+      edited.length ? `${list(edited)} ${edited.length === 1 ? "is not the file" : "are not the files"} it records (edited here, or missing)` : null,
+      gone.length ? `the release no longer ships ${list(gone)}` : null,
+    ].filter(Boolean).join(", and ");
+    return { files: {}, held: true, notes: [`Leaves \`${pin.file}\` and the files it records at \`${pin.current}\`, because ${why}, and the files move together. Copy core's files again, or move the change into Ouro UI core.`] };
+  }
+  const added = [];
+  for (const group of whole) {
+    for (const from of inFolder(tree, group)) if (!group.entries.some((entry) => entry.from === from)) added.push({ section: group.section, path: `${group.here}/${posix.basename(from)}`, from, source: from, after: group.entries.at(-1).path, like: group.entries[0] });
+  }
+
+  const got = await ctx.assetFiles("core", release.tag, asset, next.filter((entry) => inDist(entry.source)).map((entry) => inDistAsset(entry.source)));
+  const files = {};
+  const changed = [];
+  const stamped = [];
+  const hashes = new Map();
+  for (const entry of [...next, ...added]) {
+    const bytes = inDist(entry.source) ? got.get(inDistAsset(entry.source)) : tree.get(entry.source);
+    if (!bytes || (inDist(entry.source) && sha256(bytes) !== shipped[entry.source])) throw new Error(`${pin.file}: ${entry.source} in ${asset} is not the file its dist-manifest.json lists`);
+    hashes.set(entry.path, sha256(bytes));
+    if (entry.before?.equals(bytes)) continue;
+    files[entry.path] = bytes;
+    if (!entry.before) continue;
+    if (changedBeyondVersion(entry.before, bytes, entry.tag, release.tag)) changed.push(entry.path);
+    else stamped.push(entry.path);
+  }
+  for (const entry of dropped) files[entry.path] = null;
+
+  const section = (name, old) => {
+    const out = {};
+    for (const [path, value] of Object.entries(old)) {
+      // Its commit is written on it, since the section it may take it from moves to the release.
+      const stays = waiting.find((entry) => entry.section === name && entry.path === path);
+      if (stays) out[path] = typeof value === "string" ? value : { ...value, coreTag: stays.tag };
+      else if (hashes.has(path)) {
+        if (typeof value === "string") out[path] = hashes.get(path);
+        else {
+          const { coreTag, ...rest } = value;
+          out[path] = { ...(name === "assets" ? { coreTag: like(coreTag, release.tag) } : {}), ...rest, sha256: hashes.get(path) };
+        }
+      }
+      for (const entry of added) {
+        if (entry.section !== name || entry.after !== path) continue;
+        const { source } = old[entry.like.path];
+        out[entry.path] = { from: entry.from, ...(source ? { source } : {}), sha256: hashes.get(entry.path) };
+      }
+    }
+    return out;
+  };
+  const moved = { ...data, coreTag: like(data.coreTag, release.tag) };
+  if ("coreCommit" in data) moved.coreCommit = release.sha;
+  moved.files = section("files", data.files);
+  if (data.tree) moved.tree = { ...data.tree, coreTag: like(data.tree.coreTag, release.tag), files: section("tree", data.tree.files) };
+  if (data.assets) moved.assets = section("assets", data.assets);
+  files[pin.file] = `${JSON.stringify(moved, null, 2)}\n`;
+
+  const some = (paths, one, several) => `${list(paths)} ${paths.length === 1 ? one : several}`;
+  const notes = [];
+  if (changed.length) notes.push(`Worth reading: ${some(changed, "differs", "differ")} from what is here by more than core's version number.`);
+  if (stamped.length) notes.push(`${some(stamped, "differs", "differ")} from what is here only in core's version number.`);
+  if (added.length) notes.push(`${some(added.map((entry) => entry.path), "is", "are")} new in the release, in a folder this repository keeps whole.`);
+  if (dropped.length) notes.push(`${some(dropped.map((entry) => entry.path), "goes", "go")}, since the release no longer has ${dropped.length === 1 ? "it" : "them"}.`);
+  if (waiting.length) notes.push(`${some(waiting.map((entry) => entry.path), "stays", "stay")} at the core commit ${waiting.length === 1 ? "it is" : "they are"} pinned to, which the release does not have yet.`);
+  return { files, notes };
+}
+
 const updateDeskLock = (pin, text, release) => ({
   files: { [pin.file]: `${JSON.stringify({ ...JSON.parse(text), version: bare(release.tag), commit: release.sha, tree: release.tree }, null, 2)}\n` },
   notes: [],
@@ -1532,6 +1704,7 @@ export const UPDATERS = {
   "core-pin": updateCorePin,
   "vendor-lock": updateVendorLock,
   "core-manifest": updateCoreManifest,
+  "core-provenance": updateCoreProvenance,
   swiftpm: replaceVersion(SWIFT_MANIFEST),
   "swiftpm-resolved": updateResolved,
   xcodegen: replaceVersion(XCODEGEN),
