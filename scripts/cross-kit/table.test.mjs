@@ -158,8 +158,8 @@ test("each column says which commit its results are from", () => {
 });
 
 test("web's results are looked for in the jobs of ci.yml that run them", () => {
-  const ci = readFileSync(new URL("../../.github/workflows/ci.yml", import.meta.url), "utf8").split(/^(?=  [a-z][a-z-]*:$)/m);
-  const names = (command) => ci.filter((job) => command.test(job)).map((job) => job.match(/^    name: (.*)$/m)[1].replace("${{ matrix.shard }}", "1"));
+  const ci = readFileSync(join(import.meta.dirname, "../../.github/workflows/ci.yml"), "utf8").split(/^(?= {2}[a-z][a-z-]*:$)/m);
+  const names = (command) => ci.filter((job) => command.test(job)).map((job) => job.match(/^ {4}name: (.*)$/m)[1].replace("${{ matrix.shard }}", "1"));
   const shards = names(/vitest run --coverage --shard=/);
   assert.ok(shards.length > 0);
   for (const name of shards) assert.match(name, behaviourJobs.web);
