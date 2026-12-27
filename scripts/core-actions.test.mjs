@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
 import { execFileSync } from "node:child_process";
-import { cpSync, mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { PROJECTIONS, project, takeActions } from "./core-actions.mjs";
 import { sha256 } from "./core-specs.mjs";
 import { scratchDir } from "./scratch.mjs";
+import { copyTree } from "./tree.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const HOME = "scripts/ouro-actions";
@@ -49,7 +50,7 @@ test("every folder the vendored generator writes is written again, and matches w
   const app = scratchDir("ouro-core-actions-");
   for (const path of ["actions", HOME, "test/ax-standalone-fixture", "test/incumbent-fixture"]) {
     mkdirSync(dirname(join(app, path)), { recursive: true });
-    cpSync(join(root, path), join(app, path), { recursive: true });
+    copyTree(join(root, path), join(app, path));
   }
   project(app);
   for (const [, folder] of PROJECTIONS) execFileSync("diff", ["-r", join(root, folder), join(app, folder)]);
