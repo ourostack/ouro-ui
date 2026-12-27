@@ -78,10 +78,11 @@ export interface AvatarOwnProps {
    * The person's or thing's name. Screen readers hear it, and the initials come from it
    * (the first letters of the first and last words) until the image loads, or when it
    * fails. Required, so no avatar is silent. Pass `null` while the name is still loading: the
-   * avatar keeps its size and shape and shimmers as a Skeleton, or shows the picture, `icon` or
-   * `initials` it was given, and screen readers hear `nameLoadingLabel`.
+   * avatar keeps its size and shape and shimmers as a Skeleton, and screen readers hear
+   * `nameLoadingLabel`. The avatar draws an `icon` or `initials` it was given instead of shimmering.
    * @claim "Required, so no avatar is silent" registry/ouro/components/ouro/avatar/avatar.test-d.ts verify:fileLine(registry/ouro/components/ouro/avatar/avatar.test-d.ts, /expectTypeOf<\{\ssrc:\s"\/ana\.jpg"\s\}>\(\)\.not\.toExtend<AvatarProps>/)
    * @claim "Pass `null` while the name is" registry/ouro/components/ouro/avatar/avatar.test.tsx verify:testExists(registry/ouro/components/ouro/avatar/avatar.test.tsx::Avatar > shimmers in its own size and shape while the name loads, and says so)
+   * @claim "The avatar draws an `icon` or `initials` it was given" registry/ouro/components/ouro/avatar/avatar.test.tsx verify:testExists(registry/ouro/components/ouro/avatar/avatar.test.tsx::Avatar > draws the icon or initials it was given while the name loads, in every shape)
    */
   name: string | null;
   /**
@@ -791,8 +792,8 @@ export function Avatar(props: AvatarProps): JSX.Element {
   const slices = group ? members!.slice(0, plainSizes.includes(size) ? 2 : 3) : NO_SLICES;
   const glyph = icon !== undefined && icon !== null ? icon : shape === "agent" ? AGENT_GLYPH : undefined;
   const iconShown = glyph !== undefined;
-  // A loading name shimmers only when the avatar was given nothing to draw. A group's members wait for its name.
-  const shimmers = nameLoading && (!!members?.length || (!initials && (icon === undefined || icon === null)));
+  // A loading name shimmers unless the avatar was given something to draw; an agent draws no initials. A group's members wait for its name.
+  const shimmers = nameLoading && (!!members?.length || !(icon || (initials && shape !== "agent")));
   const tint = color === "neutral" ? neutral : color === "brand" ? brand : hueOf(idForColor ?? name);
   const [fill, ink] = tint;
   const letters = image === "loaded" || group || shimmers || iconShown ? undefined : (initials ?? initialsOf(name));

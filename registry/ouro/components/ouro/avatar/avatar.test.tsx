@@ -553,8 +553,8 @@ describe("Avatar", () => {
         expect(avatar.getAttribute("data-name-loading")).toBe("");
       }
     }
-    // Nothing given is still the placeholder, and so is a group, whose members wait for its name.
-    for (const node of [<Avatar name={null} icon={null} initials="" />, <Avatar name={null} icon={icon} members={[{ name: "Ana Lind" }, { name: "Ben Ito" }]} />]) {
+    // Nothing to draw is still the placeholder: an agent draws no initials, and a group's members wait for its name.
+    for (const node of [<Avatar name={null} icon={null} initials="" />, <Avatar name={null} icon={false} />, <Avatar name={null} shape="agent" initials="AL" />, <Avatar name={null} icon={icon} members={[{ name: "Ana Lind" }, { name: "Ben Ito" }]} />]) {
       expect((await render(node)).avatar.querySelector('[data-ouro="skeleton"]')).not.toBeNull();
     }
     expect(warn).not.toHaveBeenCalled();
