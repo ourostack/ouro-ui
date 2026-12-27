@@ -225,7 +225,17 @@ describe("a link whose className arranges its own contents keeps that arrangemen
     }
   });
 
-  it.each<CSSProperties>([{ gap: 12 }, { columnGap: 12 }, { justifyContent: "flex-end" }])("a style of %o gets no spacer", async (style) => {
+  it.each([undefined, false])("an icon pushed to a stretched link's far end stays there, with inline %s", async (inline) => {
+    const host = await render(
+      <div style={{ display: "flex", flexDirection: "column", width: 240 }}>
+        <Link href="/go" inline={inline}>Go<svg aria-hidden="true" width="8" height="8" className="ms-auto" /></Link>
+      </div>,
+    );
+    const [link] = links(host);
+    expect(link!.querySelector("svg")!.getBoundingClientRect().right).toBeCloseTo(link!.getBoundingClientRect().right, 1);
+  });
+
+  it.each<CSSProperties>([{ gap: 12 }, { columnGap: 12 }, { justifyContent: "flex-end" }, { flexWrap: "wrap" }, { flexDirection: "row-reverse" }])("a style of %o gets no spacer", async (style) => {
     const host = await render(<Link href="/go" style={style}>Go</Link>);
     expect(getComputedStyle(links(host)[0]!, "::before").flexGrow).toBe("0");
   });

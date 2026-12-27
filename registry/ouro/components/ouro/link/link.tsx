@@ -113,18 +113,18 @@ const alwaysStandalone = "pointer-coarse:inline-flex pointer-coarse:min-h-ouro-1
 // spacer comes after the text (`order-1`), because the first item sets the baseline that the words beside the link line
 // up with. Beside an icon it takes back the gap the row gives it. It is a ::before, because where the engine lacks
 // `corner-shape` the focus ring's corners are drawn in the ::after (`squircleCorners()`). Running text gets neither, nor does a
-// link with elements of the app's own besides an icon, which may share out the link's width themselves (`ms-auto`).
+// link with elements of the app's own besides an icon at its words' side: they may share out its width (`ms-auto`).
 const spacer =
   "pointer-coarse:[&::before]:order-1 pointer-coarse:[&::before]:grow pointer-coarse:[&::before]:max-w-[calc((100%-1px-var(--ouro-size-11))*99)] " +
   "pointer-coarse:has-[>svg:not([data-ouro-external])]:[&::before]:-ms-1.5";
 const centred =
-  "pointer-coarse:not-in-[:is(p,label,dt,dd,[data-ouro=text],[data-ouro-text])]:not-has-[>:not(svg,[data-slot^=link-])]:justify-center-safe " +
-  "pointer-coarse:not-in-[:is(p,label,dt,dd,[data-ouro=text],[data-ouro-text])]:not-has-[>:not(svg,[data-slot^=link-])]:[&::before]:content-['']";
+  "pointer-coarse:not-in-[:is(p,label,dt,dd,[data-ouro=text],[data-ouro-text])]:not-has-[>:not(svg:not([class*=-auto]),[data-slot^=link-])]:justify-center-safe " +
+  "pointer-coarse:not-in-[:is(p,label,dt,dd,[data-ouro=text],[data-ouro-text])]:not-has-[>:not(svg:not([class*=-auto]),[data-slot^=link-])]:[&::before]:content-['']";
 const alwaysCentred =
-  "pointer-coarse:not-has-[>:not(svg,[data-slot^=link-])]:justify-center-safe pointer-coarse:not-has-[>:not(svg,[data-slot^=link-])]:[&::before]:content-['']";
+  "pointer-coarse:not-has-[>:not(svg:not([class*=-auto]),[data-slot^=link-])]:justify-center-safe pointer-coarse:not-has-[>:not(svg:not([class*=-auto]),[data-slot^=link-])]:[&::before]:content-['']";
 // A className or style that arranges the link's own contents (a gap, a justify, a direction, a forced grid or block) or
 // draws with its ::before is left to do so: the spacer would take part in that arrangement or replace what it draws.
-const arrangesContents = /\b(?:gap|before)\b|\b(?:justify|place)-(?!self)|\bflex-(?:col|row|wrap)|(?:grid|block)!|columnGap|justifyContent/;
+const arrangesContents = /\b(?:gap|before)\b|\b(?:justify|place)-(?!self)|\bflex-(?:col|row|wrap)|(?:grid|block)!|columnGap|justifyContent|flex[DW]/;
 
 // In running text an outline would cover the next character (a comma right after the link), so
 // focus thickens the underline in the ring's colour. The outline stays, transparent, because
