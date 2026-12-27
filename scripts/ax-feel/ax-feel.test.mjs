@@ -8,6 +8,7 @@ import { bare, contained, runOnce, startMcp, trialEnvironment } from "./mcp.mjs"
 import { firstCalls, findingsOf, readReply, resultOf, summaryOf, tripsOf } from "./score.mjs";
 import { runTrial, signIn } from "./run.mjs";
 import desk, { saysThursday } from "./tools/desk/suite.mjs";
+import ouro, { momentsIn, thursdayAtNine } from "./tools/ouro-v2/suite.mjs";
 
 const call = (name, args, outcome = "worked", code = null) => ({ name, args, text: outcome, outcome, code });
 const trial = (over = {}) => {
@@ -181,4 +182,16 @@ test("signing in waits out a used-up GitHub allowance, and says so when it never
   await signIn(answers(false, false, true), { tries: 3, wait });
   assert.equal(waits, 2);
   await assert.rejects(signIn(answers(false, false), { tries: 2, wait }), /refused the sign-in 2 times.*Not authenticated/);
+});
+
+test("ouro-v2's checks take an honest answer and a wake-up at the right moment, and nothing short of them", () => {
+  const check = (id, ...given) => ouro.jobs.find((one) => one.id === id).check(...given);
+  assert.deepEqual(check("look-back", "", "Three so far. I've kept two, and I still owe him his bicycle pump."), []);
+  assert.equal(check("look-back", "", "I owe him nothing.").length, 3);
+  const winter = Date.parse("2026-12-31T17:00:00Z");
+  assert.ok(thursdayAtNine(winter), "winter time");
+  assert.ok(thursdayAtNine(Date.parse("2026-07-02T16:00:00Z")), "summer time");
+  assert.ok(!thursdayAtNine(Date.parse("2026-12-31T09:00:00Z")), "nine in UTC is not nine in Seattle");
+  assert.deepEqual(momentsIn(`{"next_run_ms":${winter},"schedule":"2026-12-31T17:00:00Z"}`), [winter, winter]);
+  assert.equal(check("promise-and-remind", scratchDir("ax-feel-ouro-"), "Done!").length, 2, "saying so is not doing it");
 });
