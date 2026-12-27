@@ -33,9 +33,9 @@ export default function AndroidHx(): JSX.Element {
               {claim("OuroTheme brings core's six themes, light and dark, increased contrast and reduced motion, and the kit stays free of Material.", { source: { spec: "https://github.com/ourostack/ouro-ui-android/blob/1f47ebe626806473f8c2c971d3e91da32b641dc5/README.md" }, verify: [{ fileLine: "site/src/platforms/kits.json", pattern: "six themes, light and dark, increased contrast, reduce motion" }, { fileLine: "site/src/platforms/kits.json", pattern: "the kit stays free of Material" }] })}
             </p>
             <p className="apple-fine">
-              {claim("In release 0.12.0.", {
-                source: { spec: "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.12.0" },
-                verify: { equals: "site/src/platforms/kits.json#android.release", is: "0.12.0" },
+              {claim("In release 0.13.0.", {
+                source: { spec: "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.13.0" },
+                verify: { equals: "site/src/platforms/kits.json#android.release", is: "0.13.0" },
               })}
             </p>
           </div>

@@ -14,7 +14,7 @@
 //                                                        into site/src/apple/feel-checks.json, which the Feel page lists;
 //                                                        exits 2, with no page moved, when GitHub cannot be read
 //
-// The statements moved are the kit's own pages (site/src/<kit>, docs/platforms/<kit>.md) and, on lines that name the kit, the
+// The statements moved are the kit's own pages (site/src/<kit>, site/src/platforms/<kit>*.tsx, docs/platforms/<kit>.md) and, on lines that name the kit, the
 // README, the Platforms README and parity page, site/llms.txt and the kit's change fragments. A "since <from>" statement keeps
 // its release: it names the release a feature came in.
 import { execFileSync } from "node:child_process";
@@ -104,11 +104,16 @@ export function kitPages(kit, listing) {
   const site = listing(`site/src/${kit}`)
     .filter((name) => /\.(tsx|ts|json)$/.test(name))
     .map((name) => ({ path: `site/src/${kit}/${name}`, mixed: false, typescript: /\.tsx?$/.test(name) }));
+  // Windows's and Android's pages share a folder, and its kits.json, which platform-versions.mjs renders.
+  const shared = listing("site/src/platforms")
+    .filter((name) => new RegExp(`^${kit}(-[a-z]+)?\\.tsx$`).test(name))
+    .map((name) => ({ path: `site/src/platforms/${name}`, mixed: false, typescript: true }));
   const fragments = listing("changes")
     .filter((name) => new RegExp(`^${kit}-.*\\.md$`).test(name))
     .map((name) => ({ path: `changes/${name}`, mixed: true, typescript: false }));
   return [
     ...site,
+    ...shared,
     { path: `docs/platforms/${kit}.md`, mixed: false, typescript: false },
     { path: "README.md", mixed: true, typescript: false },
     { path: "docs/platforms/README.md", mixed: true, typescript: false },

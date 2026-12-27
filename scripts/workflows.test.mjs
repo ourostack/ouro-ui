@@ -1588,6 +1588,7 @@ test("the scheduled Apple check holds only what is pinned, through --live, and o
   assert.match(apple, /^ {12}node scripts\/parity-matrix\.mjs --live$/m);
   assert.match(apple, /^ {12}node scripts\/parity-matrix\.mjs --live --pins$/m);
   assert.doesNotMatch(apple, /platform-versions\.mjs --(write|render|apple)/);
+  assert.match(apple, /^ {12}site\/src\/platforms\/kits\.json$/m, "its sparse checkout has the site's kits.json, which --live renders (#7256)");
   assert.doesNotMatch(apple, /run: node scripts\/parity-matrix\.mjs --(write|render)/);
   assert.match(workflow("pages.yml"), /node scripts\/platform-versions\.mjs --write/);
   assert.match(workflow("pages.yml"), /node scripts\/parity-matrix\.mjs --write/);

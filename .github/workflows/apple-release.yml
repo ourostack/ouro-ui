@@ -75,6 +75,7 @@ jobs:
             docs/platforms/apple.md
             docs/platforms/windows.md
             docs/platforms/android.md
+            site/src/platforms/kits.json
             scripts/apple-release.mjs
             scripts/platform-parity.mjs
             scripts/platform-versions.mjs

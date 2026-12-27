@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { readdirSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { bumpLine, bumpText, FEEL_CATALOG, feelCatalogAt, kitPages, KITS, pinOf, urlsIn } from "./kit-pin.mjs";
 import { scratchDir } from "./scratch.mjs";
 import { copyTree, treeFiles } from "./tree.mjs";
@@ -111,6 +112,29 @@ test("each kit's own pages, its change fragments and the shared pages that name 
   assert.ok(windows.includes("docs/platforms/windows.md"));
   assert.ok(windows.includes("changes/windows-x.md"));
   assert.ok(!windows.some((path) => path.includes("apple")), "Apple's pages are not Windows's");
+});
+
+test("Windows's and Android's site pages, which share a folder, move with their own kit (#7256)", () => {
+  const listing = (dir) => (dir === "site/src/platforms" ? ["android-start.tsx", "android.tsx", "kits.json", "platforms.test.tsx", "shell.tsx", "windows.tsx"] : []);
+  const site = (kit) => kitPages(kit, listing).map((page) => page.path).filter((path) => path.startsWith("site/src/"));
+  assert.deepEqual(site("android"), ["site/src/platforms/android-start.tsx", "site/src/platforms/android.tsx"]);
+  assert.deepEqual(site("windows"), ["site/src/platforms/windows.tsx"]);
+  assert.deepEqual(site("apple"), []);
+});
+
+test("the next release moves every statement of the current one on the site's Windows and Android pages (#7256)", () => {
+  const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+  const versions = JSON.parse(readFileSync(join(root, "scripts/parity-data/versions.json"), "utf8"));
+  for (const kit of ["windows", "android"]) {
+    const from = versions[kit].tag.slice(1);
+    const pages = kitPages(kit, (dir) => (dir === "site/src/platforms" ? readdirSync(join(root, dir)) : [])).filter((page) => page.path.startsWith("site/src/platforms/"));
+    assert.equal(pages.length, 4, `${kit}'s four pages`);
+    for (const { path, typescript } of pages) {
+      const next = bumpText(readFileSync(join(root, path), "utf8"), from, "99.0.0", { typescript, word: KITS[kit].word, link: `https://github.com/${KITS[kit].repo}/releases/tag/` });
+      for (const [, stated] of next.matchAll(/kits\.json#\w+\.release", is: "([^"]+)"/g)) assert.equal(stated, "99.0.0", path);
+      assert.ok(!next.replaceAll(new RegExp(`since v?${from}`, "gi"), "").includes(from), `${path} still says ${from}`);
+    }
+  }
 });
 
 test("the pin's verdict: a pin behind GitHub's newest release is behind, and one at or ahead of it has nothing to pin", () => {

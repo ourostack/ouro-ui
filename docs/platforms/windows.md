@@ -20,7 +20,7 @@ The packages are published to GitHub Packages, ourostack's NuGet feed, which nee
 
 ```sh
 dotnet nuget add source ./packages --name ouro
-dotnet add package Ouro.UI.Windows --version 0.3.0 --source ouro
+dotnet add package Ouro.UI.Windows --version 0.12.1 --source ouro
 ```
 
 An unpackaged app also needs `<EnableMsixTooling>true</EnableMsixTooling>` in its project, or its controls draw nothing.[^readme]

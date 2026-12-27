@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { drift, factsOf, gatherApple, gatherCore, pinnedProblems, render, renderAndroid, renderApple, renderPlatforms, renderWindows, syncUrlCache, urlOks } from "./platform-versions.mjs";
+import { drift, factsOf, gatherApple, gatherCore, pinnedProblems, render, renderAndroid, renderApple, renderPlatforms, renderSiteKits, renderWindows, syncUrlCache, urlOks } from "./platform-versions.mjs";
 import { orderUrlCache } from "../registry/ouro/lib/ouro/claims-check.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -15,6 +15,7 @@ const PLATFORMS = "docs/platforms/README.md";
 const APPLE_PAGE = "docs/platforms/apple.md";
 const WINDOWS_PAGE = "docs/platforms/windows.md";
 const ANDROID_PAGE = "docs/platforms/android.md";
+const SITE_KITS = "site/src/platforms/kits.json";
 
 const facts = {
   core: { tag: "v0.10.0", commit: "c".repeat(40) },
@@ -97,6 +98,33 @@ test("the Windows page's release line names the core its release meets", () => {
   assert.match(page, /^Release \[v0\.2\.0\]\(https:\/\/github\.com\/ourostack\/ouro-ui-windows\/releases\/tag\/v0\.2\.0\) meets core v0\.10\.0:/m);
   assert.match(page, /^\[\^core\]: https:\/\/github\.com\/ourostack\/ouro-ui-windows\/releases\/tag\/v0\.2\.0; https:\/\/github\.com\/ourostack\/ouro-ui-windows\/blob\/b{40}\/core-provenance\.json;.*verify:equals\(scripts\/parity-data\/versions\.json#windows\.coreTag\)=v0\.10\.0$/m);
   assert.equal(renderWindows(page, facts), page);
+});
+
+test("the lines that install a kit name its pinned release, whatever version they said before (#7256)", () => {
+  const android = real(ANDROID_PAGE).replace(/ouro-hx:\d+\.\d+\.\d+/, "ouro-hx:0.1.7");
+  assert.match(android, /ouro-hx:0\.1\.7/);
+  assert.match(renderAndroid(android, facts), /^dependencies \{ implementation\("bot\.ouro\.ui:ouro-hx:0\.3\.0"\) \}$/m);
+  const windows = real(WINDOWS_PAGE).replace(/--version \d+\.\d+\.\d+/, "--version 0.1.7");
+  assert.match(windows, /--version 0\.1\.7/);
+  assert.match(renderWindows(windows, facts), /^dotnet add package Ouro\.UI\.Windows --version 0\.2\.0 --source ouro$/m);
+});
+
+test("the site's kits.json names each kit's pinned release in its release, its link and its install lines, and nothing else moves (#7256)", () => {
+  const before = JSON.parse(real(SITE_KITS));
+  const after = JSON.parse(renderSiteKits(real(SITE_KITS), facts));
+  assert.equal(after.android.release, "0.3.0");
+  assert.equal(after.android.releaseUrl, "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.3.0");
+  assert.match(after.android.packageLine, /"bot\.ouro\.ui:ouro-hx:0\.3\.0"/);
+  assert.match(after.android.attestLine, /ouro-hx-0\.3\.0\.aar/);
+  assert.equal(after.windows.release, "0.2.0");
+  assert.match(after.windows.attestLine, /Ouro\.UI\.Windows\.0\.2\.0\.nupkg/);
+  for (const kit of ["windows", "android"]) for (const field of ["release", "releaseUrl", "packageLine", "attestLine"]) after[kit][field] = before[kit][field];
+  assert.deepEqual(after, before);
+});
+
+test("an install line left at an older release is drift, named by file (#7256)", () => {
+  const stale = (path) => (path === ANDROID_PAGE ? real(path).replace(/ouro-hx:\d+\.\d+\.\d+/, "ouro-hx:0.1.7") : real(path));
+  assert.deepEqual(drift(JSON.parse(real(VERSIONS)), stale).map((problem) => problem.split(" ")[0]), [ANDROID_PAGE]);
 });
 
 test("a page that disagrees with the parity copies' release is drift, named by file, with the command that fixes it", () => {
@@ -240,7 +268,7 @@ test("a server error from GitHub's API itself is retried where it was asked, wit
 
 test("render writes versions.json with every kit's pin, and every page from the same facts", () => {
   const files = render(facts, real);
-  assert.deepEqual(Object.keys(files).sort(), [ANDROID_PAGE, APPLE_PAGE, PLATFORMS, VERSIONS, WINDOWS_PAGE].sort());
+  assert.deepEqual(Object.keys(files).sort(), [ANDROID_PAGE, APPLE_PAGE, PLATFORMS, SITE_KITS, VERSIONS, WINDOWS_PAGE].sort());
   const written = JSON.parse(files[VERSIONS]);
   assert.deepEqual(Object.keys(written), ["$comment", "apple", "windows", "android"]);
   assert.deepEqual(written.apple, facts.apple);

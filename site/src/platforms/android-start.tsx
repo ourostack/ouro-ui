@@ -11,28 +11,25 @@ import { Band, NextPage, SectionMenu } from "./shell";
 const kit = kits.android;
 
 
-/** /android/start/: the Maven repository, the library, a first button, and the person's yes, from the kit's README "Use it". */
+/** /android/start/: the library from Maven Central, a first button, and the person's yes, from the kit's README "Use it". */
 export default function AndroidStart(): JSX.Element {
   return (
     <div id="android-start" className="apple platform-page">
       <SectionMenu label="Ouro UI for Android" pages={ANDROID_PAGES} current="/android/start/" />
-      <StoryOpener scene="ouro-ui-android" line="Grab a basket. One repository line and one dependency, and the first phone is ripe." />
+      <StoryOpener scene="ouro-ui-android" line="Grab a basket. One dependency from Maven Central, and the first phone is ripe." />
       <Hero
         layout="column"
         eyebrow="Get started"
         title="Add it in Gradle."
         description={
           <div className="grid gap-3">
-            <p>Add ourostack&rsquo;s Maven repository beside Google&rsquo;s and Maven Central, then the library:</p>
+            <p>It&rsquo;s on Maven Central. Check your project reads that beside Google&rsquo;s, then add the library:</p>
             <CodeBlock code={kit.settings} label="settings.gradle.kts" wrap copy />
             <CodeBlock code={kit.packageLine} label="build.gradle.kts" wrap copy />
             <p className="apple-fine">
-              {claim("Release 0.12.0.", {
-                source: { spec: "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.12.0" },
-                verify: [
-                  { equals: "site/src/platforms/kits.json#android.release", is: "0.12.0" },
-                  { fileLine: "site/src/platforms/kits.json", pattern: "bot\\.ouro\\.ui:ouro-hx:0\\.12\\.0" },
-                ],
+              {claim("Release 0.13.0.", {
+                source: { spec: "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.13.0" },
+                verify: { equals: "site/src/platforms/kits.json#android.release", is: "0.13.0" },
               })}{" "}
               <a className="apple-inline-link" href={kit.releaseUrl}>
                 Its release notes
