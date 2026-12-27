@@ -7,7 +7,7 @@ import { appendFileSync, readFileSync } from "node:fs";
 import { cpus } from "node:os";
 const builds = JSON.parse(process.env.BUILDS);
 const RATES = [Number(process.env.RATE)];
-const ROUNDS = 3, WARM = 4, PRESSES = 14, FIRSTS = 8;
+const ROUNDS = 3, WARM = 4, PRESSES = 14, FIRSTS = 16;
 const out = (l) => { console.log(l); if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, l + "\n"); };
 const q = (a, f) => { const s = a.filter(Number.isFinite).sort((x, y) => x - y); return s.length ? s[Math.min(s.length - 1, Math.floor(s.length * f))] : NaN; };
 const COLS = ["pressed", "in", "list", "et", "timer"];
