@@ -6652,7 +6652,6 @@ test("Core pin and Kit pin rebuild a branch that already names the release when 
       ["queued again since the drop", { events: [...droppedPin, { type: "ADDED_TO_MERGE_QUEUE_EVENT" }], mergeable: ["MERGEABLE"] }],
       ["pushed to since the drop", { events: [...droppedPin, { type: "PULL_REQUEST_COMMIT" }], mergeable: ["MERGEABLE"] }],
       ["rebuilt since the drop", { events: [...droppedPin, { type: "HEAD_REF_FORCE_PUSHED_EVENT" }], mergeable: ["MERGEABLE"] }],
-      ["the queue's record can't be read", { events: "fail", mergeable: ["MERGEABLE"] }],
       ["not worked out yet", { mergeable: Array(9).fill("UNKNOWN") }],
       ["no pull request, with a commit main lacks", { number: "", ahead: 1 }],
       ["the comparison can't be read", { number: "", ahead: "fail" }],
@@ -6673,6 +6672,7 @@ test("Core pin and Kit pin keep a commit the merge queue dropped out of the queu
     ...rebuiltPins.flatMap((pin) => [
       [pin, { events: droppedPin, behind: 0 }, /main hasn't moved/],
       [pin, { events: droppedPin, ahead: "fail" }, /couldn't say whether main has moved/],
+      [pin, { events: "fail", mergeable: ["MERGEABLE"] }, /couldn't say whether the merge queue dropped #7 at this commit/],
     ]),
     [kit, { events: droppedPin, subjects: [own, "Say what the new release changes"] }, /commits this workflow didn't make/],
   ];
@@ -6680,7 +6680,7 @@ test("Core pin and Kit pin keep a commit the merge queue dropped out of the queu
     const result = pushPin(pin, state);
     assert.equal(result.pushed, undefined, `${pin[0]}: ${why}`);
     assert.equal(result.output.kept, "true", `${pin[0]}: ${why}`);
-    assert.match(result.summary, /The merge queue dropped #7 at this commit, so it stays out of the queue: /);
+    assert.match(result.summary, /so it stays out of the queue/);
     assert.match(result.summary, why);
   }
   assert.equal(pushPin(kit, { events: droppedPin, subjects: [own, "Merge branch 'main' into docs/point-at-apple"] }).pushed, `docs/point-at-apple ${pinHeads.old}`);
