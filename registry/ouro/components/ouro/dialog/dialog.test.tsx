@@ -787,31 +787,96 @@ describe("centered dialog", () => {
       const padding = parseFloat(getComputedStyle(body).paddingInlineStart) + parseFloat(getComputedStyle(body).paddingInlineEnd);
       const texts = [...element.querySelectorAll<HTMLElement>("[data-ouro-dialog-title], [data-ouro-dialog-description], h3, p, li, label, [data-ouro-text]")];
       expect(texts).toHaveLength(7);
-      for (const text of texts) {
-        // 65ch at the element's own font size.
-        const measure = parseFloat(getComputedStyle(text).maxWidth);
+      // 65ch at each element's own font size. The title is too short to count.
+      const measures = texts.slice(1).map((text) => parseFloat(getComputedStyle(text).maxWidth));
+      for (const measure of measures) {
         expect(measure).toBeGreaterThan(400);
         expect(measure).toBeLessThan(800);
-        expect(text.getBoundingClientRect().width).toBeLessThanOrEqual(measure + 0.01);
       }
-      const widest = Math.max(...texts.map((text) => text.getBoundingClientRect().width));
-      expect(element.getBoundingClientRect().width).toBeLessThanOrEqual(Math.max(512, widest + padding) + 0.01);
-      // Beside a wide gallery the dialog grows, and the text keeps its measure.
-      await act(async () => roots.splice(0).forEach((root) => root.unmount()));
-      const mixed = await openUncontrolled({
+      expect(element.getBoundingClientRect().width).toBeCloseTo(Math.max(512, Math.max(...measures) + padding), 0);
+    },
+  );
+
+  it.each(["auto", "xl", "2xl", "full"] as const)(
+    "fills the dialog's width with running text beside a wide table in size %s",
+    async (size) => {
+      const prose = "A sentence that runs on. ".repeat(40);
+      const element = await openUncontrolled({
         size,
+        description: prose,
         children: (
           <>
             <p>{prose}</p>
-            <div style={{ width: 860, height: 40 }} />
+            <div style={{ display: "grid", gap: 12 }}>
+              <h3>{prose}</h3>
+            </div>
+            <div className="flex flex-col items-stretch gap-4">
+              <p>{prose}</p>
+            </div>
+            <div className="p-4">
+              <p>{prose}</p>
+            </div>
+            <ul>
+              <li>{prose}</li>
+            </ul>
+            <table style={{ width: 820 }}>
+              <tbody>
+                <tr>
+                  <td>07:40</td>
+                </tr>
+              </tbody>
+            </table>
           </>
         ),
       } as Partial<DialogProps>);
-      expect(mixed.getBoundingClientRect().width).toBe(Math.min(860 + padding, size === "auto" || size === "xl" ? 896 : 1248));
-      const paragraph = mixed.querySelector("p")!;
-      expect(paragraph.getBoundingClientRect().width).toBeCloseTo(parseFloat(getComputedStyle(paragraph).maxWidth), 1);
+      const texts = [...element.querySelectorAll<HTMLElement>("[data-ouro-dialog-description], [data-ouro-dialog-content] :is(h3, p, li)")];
+      expect(texts).toHaveLength(6);
+      const inner = (box: Element) => {
+        const style = getComputedStyle(box);
+        return box.clientWidth - parseFloat(style.paddingInlineStart) - parseFloat(style.paddingInlineEnd);
+      };
+      for (const text of texts) {
+        expect(text.getBoundingClientRect().width).toBeCloseTo(inner(text.parentElement!), 0);
+        expect(text.getBoundingClientRect().width).toBeGreaterThan(parseFloat(getComputedStyle(text).maxWidth) + 50);
+      }
+      const body = element.querySelector("[data-ouro-dialog-content]")!;
+      expect(inner(body)).toBeCloseTo(820, 0);
+      expect(body.scrollWidth).toBe(body.clientWidth);
     },
   );
+
+  it("keeps text in a row, and text with its own width or side margin, at its measure beside a wide table", async () => {
+    const prose = "A sentence that runs on. ".repeat(40);
+    const element = await openUncontrolled({
+      children: (
+        <>
+          <div style={{ width: 820, height: 40 }} />
+          <div data-row="" className="flex gap-4 p-4">
+            <p>{prose}</p>
+            <button type="button">Copy</button>
+          </div>
+          <div data-row="" style={{ display: "flex", columnGap: 8 }}>
+            <p>{prose}</p>
+            <button type="button">Copy</button>
+          </div>
+          <div data-row="" className="flex flex-col gap-4 sm:flex-row">
+            <p>{prose}</p>
+            <button type="button">Copy</button>
+          </div>
+          <p className="ms-6">{prose}</p>
+          <p className="max-w-sm">{prose}</p>
+        </>
+      ),
+    } as Partial<DialogProps>);
+    for (const row of element.querySelectorAll("[data-row]")) expect(row.scrollWidth).toBe(row.clientWidth);
+    const paragraphs = [...element.querySelectorAll<HTMLElement>("[data-ouro-dialog-content] p")];
+    expect(paragraphs).toHaveLength(5);
+    for (const paragraph of paragraphs) {
+      expect(paragraph.getBoundingClientRect().width).toBeLessThanOrEqual(parseFloat(getComputedStyle(paragraph).maxWidth) + 0.5);
+    }
+    const body = element.querySelector("[data-ouro-dialog-content]")!;
+    expect(body.scrollWidth).toBe(body.clientWidth);
+  });
 
   it("leaves running text its full width in the fixed sizes", async () => {
     const element = await openUncontrolled({ size: "lg", children: <p>{"A sentence that runs on. ".repeat(40)}</p> } as Partial<DialogProps>);
