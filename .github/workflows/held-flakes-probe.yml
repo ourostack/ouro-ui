@@ -1,0 +1,116 @@
+name: Held flakes probe
+# Probe (never merged): repeats the tests of held issues, and the Dialog's VoiceOver spec on macOS 26 and 27. Always ends green.
+on:
+  push:
+    branches: [probe/held-flakes]
+permissions:
+  contents: read
+  packages: read
+jobs:
+  repeat:
+    name: "#${{ matrix.target }} ${{ matrix.mode }}"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    continue-on-error: true
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    strategy:
+      max-parallel: 6
+      fail-fast: false
+      matrix:
+        target: [6996, 2730, 2183, 2003, 1830, 1708, 1475, 904, 1464]
+        mode: [quiet, loaded]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          fetch-tags: true
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: ""
+      - run: pnpm i --frozen-lockfile
+      - name: Repeat
+        continue-on-error: true
+        env:
+          TARGET: ${{ matrix.target }}
+          MODE: ${{ matrix.mode }}
+        run: node scripts/probe-held.mjs "$TARGET" "$MODE" 30
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        continue-on-error: true
+        with:
+          name: held-${{ matrix.target }}-${{ matrix.mode }}
+          path: probe-out/
+          if-no-files-found: ignore
+          retention-days: 14
+  voiceover:
+    name: "#119 VoiceOver (${{ matrix.os }})"
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [xcode-27, macos-26]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          fetch-tags: true
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: sw_vers
+      - run: pnpm i --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps webkit chromium
+      # @guidepup/setup's command, by the bin name its installed package.json declares.
+      - id: guidepup
+        name: Find Guidepup's setup command
+        run: echo "bin=$(node -p 'Object.keys(JSON.parse(require("fs").readFileSync("node_modules/@guidepup/setup/package.json", "utf8")).bin)[0]')" >> "$GITHUB_OUTPUT"
+      # Two phases, in this order: `setup --ci` configures the OS (macOS: VoiceOver's AppleScript
+      # control and TCC automation; Windows: the registry keys NVDA needs), then `install`
+      # downloads the screen reader assets this @guidepup/guidepup version needs (portable NVDA).
+      # A setup retry, never a timing one: macOS at times refuses the keystrokes Guidepup's setup sends to turn on Do Not
+      # Disturb ("osascript is not allowed to send keystrokes", ourostack/ouro-ui#2396), and the lane then never runs a test.
+      - id: os
+        name: Set up the OS for screen reader automation
+        continue-on-error: true
+        env:
+          GUIDEPUP: ${{ steps.guidepup.outputs.bin }}
+        run: pnpm exec "$GUIDEPUP" setup --ci
+      - name: Guidepup's OS setup failed; trying it once more (#2396)
+        if: steps.os.outcome == 'failure'
+        run: echo "::warning title=Guidepup setup failed::Guidepup's OS setup failed, as when macOS refuses osascript's keystrokes for Do Not Disturb (ourostack/ouro-ui#2396); setting up once more."
+      - if: steps.os.outcome == 'failure'
+        env:
+          GUIDEPUP: ${{ steps.guidepup.outputs.bin }}
+        run: pnpm exec "$GUIDEPUP" setup --ci
+      - name: Install the screen reader assets
+        env:
+          GUIDEPUP: ${{ steps.guidepup.outputs.bin }}
+        run: pnpm exec "$GUIDEPUP" install
+      - name: Open the Dialog 60 times
+        continue-on-error: true
+        shell: bash
+        run: |
+          pnpm test:sr registry/ouro/e2e/screen-reader/dialog.sr.spec.ts --project voiceover --repeat-each=60 2>&1 | tee sr.log
+          { sw_vers; echo "missed: $(grep -c 'finding: ourostack/ouro-ui#119' sr.log)"; grep -E '^ +[0-9]+ (passed|failed|did not run)' sr.log; } | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        continue-on-error: true
+        with:
+          name: voiceover-${{ matrix.os }}
+          path: sr.log
+          if-no-files-found: ignore
+          retention-days: 14
