@@ -73,6 +73,7 @@ export const scoped = [
   { pattern: /^scripts\/scroller-probe\.mjs$/, tiers: [], components: false, reason: "a probe run by hand for #2891, which no workflow or test runs" },
   { pattern: /^scripts\/chromium-floor-smoke\.mjs$/, tiers: [], components: false, reason: "the Chromium floor smoke test, which only the report-only chromium-floor-smoke.yml workflow runs" },
   { pattern: /^scripts\/lcd-text\//, tiers: [], components: false, reason: "the Vitest config for the scrollers' LCD-text surface tests, which only the report-only lcd-text-windows.yml workflow runs" },
+  { pattern: /^scripts\/ax-feel\//, tiers: [], components: false, reason: "AX Feel, which only its own workflow (ax-feel.yml) and its Node script test run" },
   { pattern: /^scripts\/ouro-census\//, tiers: [], components: false, reason: "the Ouro AX census, which only its Node script test (scripts/ouro-census.test.mjs) runs" },
   { pattern: /^scripts\/ax-claim-sets\.(json|mjs)$/, tiers: [], components: false, reason: "the Ouro AX claim-set history, which only its Node script test and the adoption ledger read" },
   { pattern: /^\.github\/agents-md-budget\.json$/, tiers: [], components: false, reason: "AGENTS.md's byte budget, which only its Node script test reads (scripts/agents-md-budget.test.mjs)" },
