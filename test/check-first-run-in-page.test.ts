@@ -289,6 +289,7 @@ describe("findFirstRunIssues: opens-unasked", () => {
       `${main}${offer("", "margin:20px")}`,
       `${main}<div style="position:fixed;bottom:0"><button>Search</button></div>`,
       `${main}${offer('role="status"')}`,
+      `${main}<div style="position:fixed;top:0"><div role="alert"><p>Couldn't save</p><button>Dismiss</button></div></div>`,
       `${main}<div style="position:fixed;left:0"><nav><a href="#k">Kitchen</a></nav><button>Close</button></div>`,
       `<div style="position:fixed;inset:0">${main}<button>Close</button></div>`,
       `${main}${offer("", "position:fixed;visibility:hidden")}`,
@@ -296,6 +297,52 @@ describe("findFirstRunIssues: opens-unasked", () => {
     ];
     expect(cases.map(unasked)).toEqual(cases.map(() => []));
     expect(rules(`${main}${offer()}`)).toEqual([]);
+  });
+
+  it("finds a card by the button its component marks, whatever its language, and by the app's own words", () => {
+    const marked = (part: string) => offer("", undefined, "Ahora no").replace("<button>", `<button data-ouro-part="${part}">`);
+    expect(unasked(`${main}${offer("", undefined, "Ahora no")}`)).toEqual([]);
+    expect(unasked(`${main}${marked("dismiss")}`)).toEqual(["opens-unasked"]);
+    // A ThreadRail marks its button close, and a link can open the page with the thread beside it.
+    expect(unasked(`${main}${marked("close")}`)).toEqual([]);
+    expect(rules(`${main}${offer("", undefined, "Ahora no")}`, { nothingPressed: true, putAway: "^ahora no$" })).toEqual(["opens-unasked"]);
+  });
+
+  it("names the card, not the shell it floats in, and passes one parked out of sight or a button that floats alone", () => {
+    const shell = (inner: string) => `<div id="shell" style="position:fixed;inset:0">${inner}</div>`;
+    const found = (html: string) => {
+      render(html);
+      return issues({ nothingPressed: true }).map(([rule, element]) => [rule, element]);
+    };
+    const card = [["opens-unasked", 'div#offer "Install Spoonjoy Not now Install"']];
+    expect(found(`${main}${shell(offer())}`)).toEqual(card);
+    expect(found(shell(`${main}${offer()}`))).toEqual(card);
+    // The box around the button alone is not the card.
+    const corner = (inner: string) => `<div id="offer" style="position:fixed;bottom:20px;width:300px"><p>Install Spoonjoy</p>${inner}</div>`;
+    const close = `<div style="position:fixed;top:0;right:0"><button aria-label="Close"><svg width="20" height="20"></svg></button></div>`;
+    expect(found(`${main}${corner(close)}`)).toEqual([["opens-unasked", 'div#offer "Install Spoonjoy"']]);
+    // Taller than the window, with its button below the fold, it still covers the page.
+    expect(found(`${main}${offer("", "position:fixed;top:0;width:300px;padding-bottom:0").replace("<p>", '<p style="margin-bottom:200vh">')}`)).toEqual(card);
+    const cases = [
+      `${main}${close}`,
+      `${main}${offer("", "position:fixed;top:0;left:110vw;width:300px")}`,
+      `${main}${shell(offer("", "position:fixed;top:0;left:110vw;width:300px"))}`,
+      `${main}${shell(offer("", "position:absolute;top:0;left:110vw;width:300px"))}`,
+      `${main}${offer("", "position:fixed;top:0;left:0;width:300px;transform:translateX(-100%)")}`,
+      `${main}${offer("", "position:fixed;bottom:0;width:300px;height:0;overflow:hidden")}`,
+    ];
+    expect(cases.map(unasked)).toEqual(cases.map(() => []));
+  });
+
+  it("passes a bar that is a toolbar or a navigation itself", () => {
+    const bar = (role: string, inner = "") => `<div style="position:fixed;bottom:0" ${role}>${inner}<button>Close</button><button>Save</button></div>`;
+    const cases = [
+      `${main}${bar('role="toolbar"')}`,
+      `${main}${bar('role="navigation"')}`,
+      `${main}<nav style="position:fixed;left:0"><a href="#k">Kitchen</a><button>Close</button></nav>`,
+      `${main}<div role="toolbar">${bar("")}</div>`,
+    ];
+    expect(cases.map(unasked)).toEqual(cases.map(() => []));
   });
 
   it("passes a toast, a dialog in the page's flow, one that holds the page, a hidden one, an allowed one and any page that was pressed", () => {

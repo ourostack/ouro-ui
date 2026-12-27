@@ -23,7 +23,7 @@ import type { PageIssue } from "./size-check.ts";
 //   opens-unasked      with `nothingPressed`, a dialog, sheet or modal that is open over the page although nobody pressed
 //                      anything, or a card that floats over it with a button to put it away: it answers a question nobody
 //                      has asked yet. Not a toast, a dialog in the page's own flow, one that holds the main landmark, which
-//                      is the page, or a bar that is always there, which has nothing to put it away
+//                      is the page, or a bar that is always there: one with nothing to put it away, a toolbar or a navigation
 //
 // An element opts out of a rule with data-ouro-allow="<rule ids>" and a reason in data-ouro-allow-why, as the other rules
 // do. `element` names the element the same way at every size; `detail` says what was read.
@@ -39,6 +39,8 @@ interface FirstRunOptions {
   fallback?: string;
   /** Words that name progress, beyond a progressbar or a busy region, as a regular expression's source, read without case. */
   progress?: string;
+  /** Words on a control that puts a floating card away, where no Ouro component marks it as one, as a regular expression's source, read without case. */
+  putAway?: string;
   /** Nothing has been clicked, tapped or typed since the page opened, so whatever is open over it opened by itself. */
   nothingPressed?: boolean;
 }
@@ -49,6 +51,7 @@ function findFirstRunIssues({
   empty = "^(all caught up|inbox zero|nothing (here|new|to show|unread)( yet)?|no (chats|messages|conversations|activity|meetings|results|items|notifications|files|posts)( yet)?)\\b",
   fallback = "^(nothing (here|new|to show|to see)( yet)?|no (updates|news|changes|content|items|results|notes|announcements|releases)( (available|to show))?( yet)?|(content )?(is )?(unavailable|not available)|coming soon|n/a|none|tbd|placeholder|lorem ipsum)\\b",
   progress = "(…|\\.\\.\\.)$|^(loading|signing|starting|getting|connecting|syncing|reading|preparing|setting up)\\b",
+  putAway = "^(close|dismiss|not now|no,? thanks|(maybe )?later|got it|skip|×|✕|x)$",
   nothingPressed = false,
 }: FirstRunOptions = {}): PageIssue[] {
   const issues: PageIssue[] = [];
@@ -188,17 +191,37 @@ function findFirstRunIssues({
       if (dialog.matches('[data-ouro="toast"]') || dialog.contains(main) || dialogs.some((outer) => outer !== dialog && outer.contains(dialog)) || !over(dialog) || optedOut(dialog, "opens-unasked")) continue;
       issues.push({ ref: ref(dialog), rule: "opens-unasked", element: describe(dialog), detail: "it opened over the page with nothing clicked, tapped or typed" });
     }
-    // A card with no dialog role, such as an offer to install the app: what a button that puts it away floats in.
-    const putAway = /^(close|dismiss|not now|no,? thanks|(maybe )?later|got it|skip|×|✕|x)$/i;
+    // A card with no dialog role, such as an offer to install the app: what a button that puts it away floats in. Ouro's
+    // components mark that button in any language; any other is known by its words.
+    const putAwayWords = new RegExp(putAway, "i");
+    const putsAway = (el: Element) => el.matches('[data-ouro-part="dismiss"]') || putAwayWords.test(nameOf(el));
+    // Some of it is inside the window and inside every box of the card that clips it, so a drawer parked past the edge isn't seen.
+    const inSight = (el: Element, card: Element) => {
+      let { left, top, right, bottom } = el.getBoundingClientRect();
+      const clip = (l: number, t: number, r: number, b: number) => [left, top, right, bottom] = [Math.max(left, l), Math.max(top, t), Math.min(right, r), Math.min(bottom, b)];
+      clip(0, 0, innerWidth, innerHeight);
+      for (let n = el; n !== card; ) {
+        n = n.parentElement!;
+        const box = n.getBoundingClientRect();
+        const { overflowX, overflowY } = getComputedStyle(n);
+        clip(overflowX === "visible" ? left : box.left, overflowY === "visible" ? top : box.top, overflowX === "visible" ? right : box.right, overflowY === "visible" ? bottom : box.bottom);
+      }
+      return right - left > 1 && bottom - top > 1;
+    };
     const cards = new Set<Element>();
     for (const button of document.querySelectorAll("button, [role=button]")) {
-      if (!putAway.test(nameOf(button)) || !drawn(button)) continue;
-      let card: Element | null = null;
-      for (let n = button.parentElement; n && n !== document.body; n = n.parentElement) if (getComputedStyle(n).position === "fixed") card = n;
-      if (card) cards.add(card);
+      // One inside a status or an alert puts away what says how something went.
+      if (!putsAway(button) || !drawn(button) || button.closest("[role=status], [role=alert], [aria-live]")) continue;
+      // The nearest floating box that says or offers something besides the button: not a box around the button alone, nor
+      // the full-screen shell a card floats in.
+      const said = (el: Element) => !button.contains(el) && (isControl(el) || isRead(el) || el.matches("img"));
+      let card = button.parentElement;
+      while (card && card !== document.body && !(getComputedStyle(card).position === "fixed" && first(card, said))) card = card.parentElement;
+      if (card && card !== document.body && first(card, (el) => said(el) && inSight(el, card!))) cards.add(card);
     }
+    const bars = "nav, [role=navigation], [role=toolbar]";
     for (const card of cards) {
-      if (dialogs.some((dialog) => dialog.contains(card) || card.contains(dialog)) || card.contains(main) || card.closest("[role=status], [role=alert], [aria-live]") || card.querySelector("nav, [role=navigation], [role=toolbar]") || optedOut(card, "opens-unasked")) continue;
+      if (dialogs.some((dialog) => dialog.contains(card) || card.contains(dialog)) || card.contains(main) || card.closest(bars) || card.querySelector(bars) || optedOut(card, "opens-unasked")) continue;
       issues.push({ ref: ref(card), rule: "opens-unasked", element: describe(card), detail: "it floats over the page until somebody puts it away, with nothing clicked, tapped or typed" });
     }
   }
