@@ -270,7 +270,7 @@ export function Timer(props: TimerProps): JSX.Element {
       </p>
       {[hint, running, words.done].map((text, index) => (
         // Drawn from an attribute, so neither a screen reader nor a search of the page's text meets the other lines.
-        <span key={index} aria-hidden="true" data-ouro-timer-line={text} className={cn(captionLayout, "invisible before:content-[attr(data-ouro-timer-line)]")} />
+        <span key={index} data-slot="timer-caption-line" aria-hidden="true" data-ouro-timer-line={text} className={cn(captionLayout, "invisible before:content-[attr(data-ouro-timer-line)]")} />
       ))}
     </div>
   );
