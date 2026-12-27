@@ -1600,6 +1600,36 @@ test("post-settle snaps: a bounding-box jump or painted border snap within 150ms
           null,
         ],
         [
+          "a 12px box jump when an opacity-only fade ends is still a snap when the page stalled past the fade",
+          baseHtml("transition:opacity 120ms linear;opacity:.5"),
+          `const box = document.getElementById("box");
+           box.style.opacity = "1";
+           await frames(1);
+           const until = performance.now() + 300;
+           while (performance.now() < until);
+           await Promise.all(box.getAnimations().map((a) => a.finished));
+           box.style.width = "272px";
+           await frames(3);`,
+          true,
+          "post-settle-box-snap",
+          /#box:/,
+        ],
+        [
+          "a size transition the page stalled past is not a post-settle snap when a fade ran beside it",
+          baseHtml("transition:opacity 370ms linear, height 120ms linear 250ms;opacity:.5"),
+          `const box = document.getElementById("box");
+           await frames(2);
+           box.style.opacity = "1";
+           box.style.height = "120px";
+           await frames(4);
+           const until = performance.now() + 600;
+           while (performance.now() < until);
+           await frames(4);`,
+          false,
+          null,
+          null,
+        ],
+        [
           "new discrete user click after settle is not a post-settle snap",
           baseHtml(),
           `const box = document.getElementById("box");
