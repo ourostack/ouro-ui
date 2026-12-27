@@ -3,6 +3,8 @@
 // finding not listed here, and on an entry no finding matches any more, so a fixed finding leaves this list with its fix.
 // Each entry is a story and a rule, whatever its size or scheme: the story shows the state, and the reason says what is on
 // screen. test/check-known.test.ts fails an entry with no positive issue number or no reason.
+// A state a story shows on purpose doesn't go here: put `data-ouro-allow="<rule>"` and `data-ouro-allow-why="<reason>"` on the
+// element in the story, as an app would, so this list holds only what a fix would remove.
 // test/themes/nova-check.test.tsx runs the same rules under shadcn's nova theme (test/check-sweep.ts); its entries carry
 // `theme: "nova"`. An entry with no theme is the Ouro-theme run's: the nova run waives it too, since the story shows the
 // same state whatever the theme, but doesn't require it, since the nova run checks other sizes (sweepVerdict).
@@ -78,18 +80,6 @@ export const knownFindings: KnownFinding[] = [
     reason:
       "The discard prompt's focused control draws its focus ring after script moved focus, with no key pressed; it stays until the ring draws only for keyboard focus.",
     sometimes: true,
-  },
-  {
-    story: "Emoji/Placeholder",
-    rule: "broken-image",
-    issue: 1959,
-    reason: "The story shows the picture that fails to load on purpose, to show the placeholder that stands in for it.",
-  },
-  {
-    story: "Heading/Display",
-    rule: "narrow-heading",
-    issue: 1959,
-    reason: "The story holds the display headline to 16ch on purpose, to show it wrap onto two balanced lines.",
   },
   {
     story: "Message/Chat",
