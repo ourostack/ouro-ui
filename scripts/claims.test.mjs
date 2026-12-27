@@ -7,6 +7,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { scratchDir } from "./scratch.mjs";
 import {
+  DEFAULT_CONFIG,
   applyAllowed,
   baseRatchets,
   branchFragments,
@@ -1183,11 +1184,18 @@ test("the repository's exemptions are narrow: a fixtures folder in shipped code 
   assert.equal(classify("registry.json", config).mode, "lint");
 });
 
+test("the usage pages an install brings are not linted, here or in an app with its own config, and the app's own Markdown is", () => {
+  const app = { ...DEFAULT_CONFIG, notLinted: [] };
+  for (const file of ["src/components/ouro/README.md", "app/components/ouro/dialog/confirm-dialog.usage.md", "src/lib/ouro/toast.usage.md"]) assert.equal(classify(file, app).mode, "generated", file);
+  for (const file of ["registry/ouro/components/ouro/README.md", "registry/ouro/components/ouro/button/button.usage.md"]) assert.equal(classify(file, loadConfig(repo)).mode, "generated", file);
+  for (const file of ["README.md", "src/components/README.md", "docs/api.usage.md", "src/components/ouro/button/NOTES.md"]) assert.equal(classify(file, app).mode, "lint", file);
+});
+
 test("the claims checker ships in lib-claims and runs in an app", () => {
   requireRegistry();
   const registry = JSON.parse(readFileSync(join(repo, "registry.json"), "utf8"));
   const item = registry.items.find((entry) => entry.name === "lib-claims");
-  assert.deepEqual(item.files.map((file) => file.target).sort(), ["@lib/ouro/claims-check.mjs", "@lib/ouro/claims.ts"]);
+  assert.deepEqual(item.files.map((file) => file.target).sort(), ["@lib/ouro/claims-check.mjs", "@lib/ouro/claims.ts", "@lib/ouro/claims.usage.md"]);
   const app = fixture({
     "package.json": JSON.stringify({ name: "app", type: "module" }),
     "README.md": "# App\n\nOur checkout passes axe in every theme.\n",

@@ -130,6 +130,45 @@ test("a CI git transfer over HTTP/1.1 that stalls ends after a minute below 1 KB
   });
 });
 
+test("Feel corners and Pages end a git transfer that falls below 1 KB/s for a minute, as ci.yml does (#7285)", () => {
+  const guard = /^env:\n(?: {2}GIT_\S+: .+\n)+/m;
+  const expected = workflow("ci.yml").match(guard)[0];
+  for (const file of ["feel-corners.yml", "pages.yml"]) {
+    assert.equal(workflow(file).match(guard)?.[0], expected, file);
+    assert.doesNotMatch(workflow(file), /^ {3,}GIT_(?:CONFIG|HTTP)_/m, `${file}: no job or step overrides them`);
+  }
+});
+
+test("Pages reads main's tip again when git can't, and fails rather than skip the deploy when it never can (#7285)", () => {
+  const script = workflow("pages.yml").split(/^ {6}- id: tip\n/m)[1].split(/^ {8}run: \|\n/m)[1].split(/\n(?! {10})/)[0].replace(/^ {10}/gm, "").replace("${{ github.event_name }}", "push");
+  const tip = (answers) => {
+    const out = join(scratchDir("ouro-pages-tip-"), "output");
+    writeFileSync(out, "");
+    const git = `git() { n=$(( $(cat "$GITHUB_OUTPUT.n" 2>/dev/null || echo 0) + 1 )); echo $n > "$GITHUB_OUTPUT.n"; set -- ${answers.join(" ")}; [ "\${!n}" != stalled ] || return 128; printf '%s\\trefs/heads/main\\n' "\${!n}"; }`;
+    const result = spawnSync("bash", ["-e", "-c", `${git}\n${script}`], { encoding: "utf8", env: { ...process.env, GITHUB_OUTPUT: out, HEAD_SHA: "aaa", REPO: "o/r", TIP_SECONDS: "0" } });
+    return { status: result.status, output: readFileSync(out, "utf8"), log: result.stdout + result.stderr };
+  };
+  assert.deepEqual([tip(["aaa"]).status, tip(["aaa"]).output], [0, "current=true\n"]);
+  assert.equal(tip(["bbb"]).output, "current=false\n");
+  assert.equal(tip(["stalled", "stalled", "aaa"]).output, "current=true\n");
+  const never = tip(["stalled", "stalled", "stalled"]);
+  assert.equal(never.status, 1, never.log);
+  assert.equal(never.output, "");
+  assert.match(never.log, /::error::Could not read main's tip, so nothing was deployed/);
+});
+
+test("Feel corners' gate says a stopped scale wasn't judged, and still fails it (#7285)", () => {
+  const script = workflow("feel-corners.yml").split(/^ {6}- name: Every scale passed, or the plan skipped them\n/m)[1].split(/^ {8}run: \|\n/m)[1].split(/\n(?! {10})/)[0].replace(/^ {10}/gm, "");
+  const gate = (corners) => spawnSync("bash", ["-e", "-c", script], { encoding: "utf8", env: { ...process.env, RUN: "true", PLAN: "success", CORNERS: corners } });
+  assert.equal(gate("success").status, 0);
+  const stopped = gate("cancelled");
+  assert.equal(stopped.status, 1);
+  assert.match(stopped.stdout, /stopped before it finished.*weren't judged/);
+  const failed = gate("failure");
+  assert.equal(failed.status, 1);
+  assert.match(failed.stdout, /did not pass \(failure\)/);
+});
+
 test("a checkout that stalls or fails is cleared and tried again, twice, each try a minute long, with a trace of its HTTP requests and packets (#1765)", () => {
   const ci = rawWorkflows.find(({ file }) => file === "ci.yml").text;
   // Every guard folds back into the step it guards, and the fold leaves none behind (the other tests read the fold).
@@ -724,13 +763,18 @@ const scriptSources = ["scripts", "site/scripts"].flatMap((folder) =>
     .map((file) => ({ file: `${folder}/${file}`, text: readFileSync(join(root, folder, file), "utf8") })),
 );
 
-test("only network fetches are retried: scripts/retry.sh wraps Playwright's downloads and the registry's validation as GitHub serves it, and nothing else", () => {
+test("only network fetches are retried: scripts/retry.sh wraps Playwright's downloads, the registry's validation as GitHub serves it and Pages' release tag, and nothing else", () => {
   const uses = [...workflows, ...actions].flatMap(({ file, text }) => [...text.matchAll(/scripts\/retry\.sh (.*)/g)].map((match) => `${file}: ${match[1]}`));
   assert.ok(uses.length > 0);
   // The registry's remote validation fetches each of its files from GitHub at this commit; a file
-  // that is missing or invalid there fails every try.
+  // that is missing or invalid there fails every try. Pages fetches the newest release's tag, which a stalled
+  // transfer now ends (#7285).
+  const fetches = [
+    'ci.yml: npx --yes $SHADCN registry validate "ourostack/ouro-ui#$REF"',
+    'pages.yml: git fetch --quiet --depth=1 origin "refs/tags/$tag:refs/tags/$tag"',
+  ];
   assert.deepEqual(
-    uses.filter((use) => !/: pnpm exec playwright install(-deps)? \$BROWSERS$/.test(use) && use !== 'ci.yml: npx --yes $SHADCN registry validate "ourostack/ouro-ui#$REF"'),
+    uses.filter((use) => !/: pnpm exec playwright install(-deps)? \$BROWSERS$/.test(use) && !fetches.includes(use)),
     [],
   );
   // A script that downloads the browsers (an array of arguments, as spawn takes) does it through
@@ -5146,10 +5190,10 @@ test("Kit pin commits nothing when any of its reads finds GitHub unreadable, Fee
   }
 });
 
-test("Kit pin runs one job per sibling kit, each on its own branch and concurrency group, through its own pull request with auto-merge on, hourly and by hand", () => {
+test("Kit pin runs one job per sibling kit, each on its own branch and concurrency group, through its own pull request with auto-merge on, hourly, by hand and when a kit or core pin merges", () => {
   const kitPin = workflow("kit-pin.yml");
   assert.match(kitPin, /^permissions: \{\}$/m);
-  assert.match(kitPin, /^on:\n {2}schedule:\n {4}- cron: "\d+ \* \* \* \*"\n {2}workflow_dispatch:$/m);
+  assert.match(kitPin, /^on:\n {2}schedule:\n {4}- cron: "\d+ \* \* \* \*"\n {2}push:\n {4}branches: \[main\]\n {4}paths:\n {6}- scripts\/parity-data\/\*\*\n {2}workflow_dispatch:$/m, "a pin that merges puts the others in conflict, so they are rebuilt then, not an hour later (#7302)");
   assert.doesNotMatch(kitPin, /^concurrency:/m, "each kit's job has its own concurrency group, so one kit's run never waits for another's");
   const pin = kitPin.split("\n  pin:\n")[1];
   assert.match(pin, /^ {4}strategy:\n {6}fail-fast: false\n {6}matrix:\n {8}include:\n {10}- kit: apple\n {12}name: Apple\n {10}- kit: windows\n {12}name: Windows\n {10}- kit: android\n {12}name: Android\n/m);

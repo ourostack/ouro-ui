@@ -5,7 +5,7 @@ The guardrail kits hold an app to Ouro UI. The **census** (`ouro-census`) measur
 Add them from the same place and release tag as your components:
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ouro-census#v1.3.1405 ourostack/ouro-ui/ouro-source-rules#v1.3.1405
+npx shadcn@latest add ourostack/ouro-ui/ouro-census#v1.3.1407 ourostack/ouro-ui/ouro-source-rules#v1.3.1407
 ```
 
 `ouro-census` installs `e2e/ouro-census/` and names `@playwright/test` and `axe-core` as devDependencies. `ouro-source-rules` installs `scripts/ouro-source-rules.mjs` and names `typescript` and `postcss`. Like the test kit, they carry no version, so the CLI installs a package only when your app lacks it.[^kit-versions] The census reads names with axe-core and needs 4.13.0 or later: on an older one it throws before it loads axe into the page, naming the version it found.[^census-axe]
@@ -284,6 +284,12 @@ Line length stays opt-in ([Long lines are opt-in](#long-lines-are-opt-in)); cont
 
 The check reads the lines the browser drew for text that wraps by accident rather than on purpose, after Butterick's [Practical Typography](https://practicaltypography.com/widow-and-orphan-control.html), which asks that a paragraph not end on a lone word, and Refactoring UI, which asks that a heading span its column and wrap where the browser balances it, not where a hand-placed break put it.[^check-wrap] Balance a heading (`text-wrap: balance`) and wrap prose pretty (`text-wrap: pretty`) to fix them at the source.
 
+In Chromium, `text-wrap: pretty` can still leave a long last word alone on a phone, so prose also needs a no-break space before that word. [Ouro HX's text and descriptions do that themselves](../../registry/ouro/components/ouro/text/text.test.tsx).[^hold-text] For a site of plain HTML, run `hold-words` on its folder, or on what its build writes. It [changes the files in place, and a second run changes nothing](../../scripts/check/hold-words.test.mts).[^hold-words] A last word of over 14 characters is left as it is,[^hold-longest] and in a very narrow column a shorter one can still be too wide beside the word before it. Leave out pages React hydrates, whose HTML has to match what React draws.
+
+```sh
+curl -fsSL https://ui.ouroboros.bot/check.sh | bash -s -- hold-words public
+```
+
 | Rule | What it finds |
 | --- | --- |
 | `lone-word` | A heading, paragraph, list item, description, quote or caption of more than three words whose last line holds one word alone.[^check-wrap] Each box of text in a list row (its title, its description, its badge) is judged by itself.[^check-wrap-boxes] A word broken at its hyphen counts on both its lines. A token that can't break (an address, a path, an identifier, a word over 20 letters) a word in code (`code`, `kbd`, `samp`), which wraps where its characters allow, a flex or grid row of items, such as tags, which wrap as boxes, and text a line clamp or a box that hides its overflow cuts short, which ends where a person stops seeing it, pass.[^check-wrap-pass] The rules read only the lines a person sees.[^check-wrap-pass] |
@@ -429,7 +435,7 @@ A new rule can start without failing a build: waive it on all pages, with the re
 Add it, build your app, run it on the built folder (or on URLs), and fix what it reports:
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ouro-check#v1.3.1405
+npx shadcn@latest add ourostack/ouro-ui/ouro-check#v1.3.1407
 node scripts/ouro/check/check.ts dist
 ```
 
@@ -528,7 +534,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # Check out, install and build first.
-      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.1405
+      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.1407
         with:
           targets: dist
           shard: ${{ matrix.shard }}/4
@@ -538,7 +544,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # Check out and install first.
-      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.1405
+      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.1407
         with:
           merge: "true"
 ```
@@ -553,7 +559,7 @@ An app that is served rather than built to a folder is checked inside the job to
 
 ```yaml
       # Start the app on port 8787 first.
-      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.1405
+      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.1407
         with:
           targets: http://localhost:8787/
           crawl: "true"
@@ -577,7 +583,7 @@ It reads `.css`, `.scss`, `.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`, 
 A `blurry-image` finding means the screen draws a picture larger than its file. `ouro-images` writes each raster picture in a folder as AVIF and WebP at each of 320, 640, 960, 1280, 1920, 2560, 3840 and 5120 pixels wide that is narrower than the picture, and at its own width, with `images.json` listing the srcset of each.[^images] `images.json` records what each picture's files were made from, its bytes and the options, so a second run writes only what changed, and a new `--quality` writes them all again.[^images-kept] It turns a photo upright as its EXIF orientation says, and leaves out an animated picture, which would lose its frames; serve that one as it is.[^images-upright]
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ouro-images#v1.3.1405
+npx shadcn@latest add ourostack/ouro-ui/ouro-images#v1.3.1407
 node scripts/ouro/images/images.ts pictures --out public/images --base /images/
 ```
 
@@ -740,7 +746,7 @@ A walk with fewer than three seats, fewer than three candidates for a piece of c
 [Ouro Feel](https://github.com/ourostack/ouro-ui/blob/main/feel/README.md) measures how a scrolling list feels while real input moves it: the reader's row jumping, blank frames, late frames and how long a wheel waits to move it. Its probe is `ouro-feel-probe`, one plain script the page runs first, before its own scripts.[^feel-probe]
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ouro-feel-probe#v1.3.1405
+npx shadcn@latest add ourostack/ouro-ui/ouro-feel-probe#v1.3.1407
 ```
 
 It installs `scripts/ouro/feel/ouro-feel-probe.js`. Put it first in the page's `<head>`, or inject it into your web view before the page loads, then call `window.ouroFeel.watch` from your own cases and `window.ouroFeel.stop` for the counts.
@@ -1029,6 +1035,9 @@ It needs `sudo -n`, as a GitHub-hosted Mac has, and one difference stays: WebKit
 
 [^check-weight-roles]: test/check-design-in-page.test.ts verify:testExists(test/check-design-in-page.test.ts::findDesignIssues: type-scale and shadow-scale > counts weights within a role: a heading's weight leaves the running text its regular, medium and bold)
 [^check-wrap]: test:test/check-wrap-in-page.test.ts::findWrapIssues: lone-word > finds a block whose last line holds one word, a hyphen's piece included, in a scroller too, named by its words; test:test/check-wrap-in-page.test.ts::findWrapIssues: one-word-line > finds big text of three lines or more with one word alone on a line before its last by choice, and passes words too long to share a line and small text; test:test/check-wrap-in-page.test.ts::findWrapIssues: hard-break > finds a heading broken by a <br> or split into block-level line spans, and passes inline spans, one block and an icon's box verify:testExists(test/check-wrap-in-page.test.ts::findWrapIssues: lone-word > finds a block whose last line holds one word, a hyphen's piece included, in a scroller too, named by its words) verify:testExists(test/check-wrap-in-page.test.ts::findWrapIssues: one-word-line > finds big text of three lines or more with one word alone on a line before its last by choice, and passes words too long to share a line and small text) verify:testExists(test/check-wrap-in-page.test.ts::findWrapIssues: hard-break > finds a heading broken by a <br> or split into block-level line spans, and passes inline spans, one block and an icon's box)
+[^hold-text]: test:registry/ouro/components/ouro/text/text.test.tsx::Text > does not leave a long last word alone at any phone width, in either engine verify:testExists(registry/ouro/components/ouro/text/text.test.tsx::Text > does not leave a long last word alone at any phone width, in either engine)
+[^hold-longest]: registry/ouro/check/hold-words.ts verify:fileLine(registry/ouro/check/hold-words.ts, /^const HELD = .*\S\{7,14\}/)
+[^hold-words]: test:scripts/check/hold-words.test.mts::Ouro check's hold-words > the hold-words command changes a folder's HTML in place, says how much, and changes nothing the second time verify:testExists(scripts/check/hold-words.test.mts::Ouro check's hold-words > the hold-words command changes a folder's HTML in place, says how much, and changes nothing the second time)
 [^check-wrap-boxes]: test:test/check-wrap-in-page.test.ts::findWrapIssues: lone-word in a row of boxes > judges each box of text by itself, so a badge under a description ends nothing, and a real lone word above it is found verify:testExists(test/check-wrap-in-page.test.ts::findWrapIssues: lone-word in a row of boxes > judges each box of text by itself, so a badge under a description ends nothing, and a real lone word above it is found)
 [^check-wrap-pass]: test:test/check-wrap-in-page.test.ts::findWrapIssues: lone-word > passes a last line of two words, three words in all, an unbreakable last token, a last word in code, a flex row, text a clamp or a hidden overflow cuts short, hidden text and allowed elements verify:testExists(test/check-wrap-in-page.test.ts::findWrapIssues: lone-word > passes a last line of two words, three words in all, an unbreakable last token, a last word in code, a flex row, text a clamp or a hidden overflow cuts short, hidden text and allowed elements)
 [^check-wrap-limits]: registry/ouro/check/wrap-check.ts; test:test/check-wrap-in-page.test.ts::findWrapIssues: tall-heading > finds an h1 at display size that runs five lines or more, and passes four lines, a small one and an h2; test:test/check-wrap-in-page.test.ts::findWrapIssues: narrow-heading > finds a big heading that wraps under a max-width holding it to less than its column, and passes the near misses verify:fileLine(registry/ouro/check/wrap-check.ts, /displayPx = 36, tallLines = 5, bigPx = 28, narrowShare = 0.8/) verify:testExists(test/check-wrap-in-page.test.ts::findWrapIssues: tall-heading > finds an h1 at display size that runs five lines or more, and passes four lines, a small one and an h2) verify:testExists(test/check-wrap-in-page.test.ts::findWrapIssues: narrow-heading > finds a big heading that wraps under a max-width holding it to less than its column, and passes the near misses)

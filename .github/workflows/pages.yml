@@ -28,6 +28,14 @@ permissions:
 concurrency:
   group: pages
   cancel-in-progress: false
+# A git transfer ends after a minute below 1 KB/s, over HTTP/1.1, as in ci.yml (#1765), and each step that makes one tries
+# again: a run held up by its checkout holds every later Pages run behind it.
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 60
+  GIT_CONFIG_COUNT: "1"
+  GIT_CONFIG_KEY_0: http.version
+  GIT_CONFIG_VALUE_0: HTTP/1.1
 jobs:
   deploy:
     # Tip check, build and deploy run in one job so Pages queues for a single runner instead of three
@@ -48,7 +56,16 @@ jobs:
           if [ "${{ github.event_name }}" = workflow_dispatch ]; then
             echo "current=true" >> "$GITHUB_OUTPUT"
           else
-            tip=$(git ls-remote "https://github.com/$REPO.git" refs/heads/main | cut -f1)
+            # An unread tip fails the run: taken for a newer commit, it would end green with nothing deployed.
+            tip=
+            for try in 1 2 3; do
+              ref=$(git ls-remote "https://github.com/$REPO.git" refs/heads/main) || ref=
+              tip=${ref%%[[:space:]]*}
+              [ -z "$tip" ] || break
+              echo "::warning::Could not read main's tip (try $try of 3)."
+              sleep "${TIP_SECONDS:-10}"
+            done
+            [ -n "$tip" ] || { echo "::error::Could not read main's tip, so nothing was deployed. Run Pages again."; exit 1; }
             if [ "$tip" = "$HEAD_SHA" ]; then
               echo "current=true" >> "$GITHUB_OUTPUT"
             else
@@ -157,7 +174,7 @@ jobs:
         # shallow.lock, so the tag comes in here, before they run side by side, and each finds it already there.
         run: |
           tag=$(node scripts/latest-release.mjs)
-          git rev-parse -q --verify "refs/tags/$tag^{commit}" >/dev/null || git fetch --quiet --depth=1 origin "refs/tags/$tag:refs/tags/$tag"
+          git rev-parse -q --verify "refs/tags/$tag^{commit}" >/dev/null || scripts/retry.sh git fetch --quiet --depth=1 origin "refs/tags/$tag:refs/tags/$tag"
       - name: Build the site, Storybook and the namespace together
         if: steps.tip.outputs.current == 'true'
         # The three read nothing from one another and write apart (site/dist, _site/storybook, _site/r), so they run

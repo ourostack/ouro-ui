@@ -44,6 +44,13 @@ describe("Ouro Current's page", () => {
     expect(host.querySelector(".current-repo")?.textContent).toContain("waiting for the next update window");
   });
 
+  it("says a commit no release has yet is waiting, not up to date", async () => {
+    const pin = { file: "Package.swift", follows: "apple" as const, current: "commit 8652d1c", label: "the 27 Dec build", latest: "v1.21.2", behind: false, waiting: true };
+    const repo = { ...SNAPSHOT.repos[0]!, state: "skipped", pins: [pin], pr: null };
+    const host = await renderFixture(<CurrentPage initial={{ ...SNAPSHOT, repos: [repo] }} live={false} />);
+    expect(host.querySelector(".current-repo")?.textContent).toContain("Package.swift the 27 Dec build, waiting for a release that has it");
+  });
+
   it.each(["light", "dark"] as const)("passes the accessibility scan in %s", async (scheme) => {
     setScheme(scheme);
     await renderPage("/current/");
