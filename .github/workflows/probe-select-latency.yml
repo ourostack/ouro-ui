@@ -9,11 +9,10 @@ jobs:
   probe:
     runs-on: ubuntu-24.04
     continue-on-error: true
-    timeout-minutes: 45
+    timeout-minutes: 70
     strategy:
       fail-fast: false
       matrix:
-        code: [2051461ed53354a811041a286cacfeb2d2b82fb0, c88eeeaf83aabbd8a2e9c819c482acdb874340a2, 922248d0d, 979cdf8c4e2c867aeb8835b18206254949084539]
         machine: [1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -28,7 +27,5 @@ jobs:
           node-version: 24
           cache: ""
       - continue-on-error: true
-        timeout-minutes: 40
-        env:
-          CODE: ${{ matrix.code }}
+        timeout-minutes: 65
         run: bash .tmp-probe/latency.sh
