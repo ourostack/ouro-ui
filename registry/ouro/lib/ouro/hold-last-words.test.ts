@@ -18,6 +18,11 @@ describe("holdLastWords", () => {
     expect(holdLastWords(["Braise for ", strong, " whole hours."])).toEqual(["Braise for ", strong, " whole\u00a0hours."]);
     expect(holdLastWords(["Braise for ", strong, " whole hours.", null, undefined, false])).toEqual(["Braise for ", strong, " whole\u00a0hours.", null, undefined, false]);
     expect(holdLastWords([strong, 3, " whole hours."])).toEqual([strong, 3, " whole\u00a0hours."]);
+    // A value in the text is part of it, wherever the space falls.
+    expect(holdLastWords(["Delete the folder ", "Photos", "?"])).toEqual(["Delete the folder\u00a0", "Photos", "?"]);
+    expect(holdLastWords(["Give all of it to ", "Ana", " now."])).toEqual(["Give all of it to ", "Ana", "\u00a0now."]);
+    expect(holdLastWords(["Braise it for ", false, 3, " hours."])).toEqual(["Braise it for ", false, 3, "\u00a0hours."]);
+    expect(holdLastWords(["Braise it for ", 3])).toEqual(["Braise it for\u00a0", 3]);
   });
 
   it("leaves a few words, a long pair, a break of the writer's own and anything that does not end in words as they are", () => {
@@ -31,6 +36,7 @@ describe("holdLastWords", () => {
       ["Not ", "found yet"],
       ["Braise this for whole ", strong],
       [strong, " hours."],
+      ["Not ", 3, " found"],
       [],
       [null, false],
       strong,

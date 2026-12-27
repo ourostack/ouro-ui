@@ -238,7 +238,7 @@ export function ChoiceCard(props: ChoiceCardProps): JSX.Element {
                 {item.description != null ? (
                   // Mixed toward the foreground: the chosen card's tint is a muted surface.
                   <span id={`${key}-description`} data-slot="choice-card-item-description" className="text-sm leading-5 text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]">
-                    {holdLastWords(item.description)}
+                    {item.description}
                   </span>
                 ) : null}
               </span>

@@ -108,7 +108,7 @@ function textHint(token: string): string {
 
 /**
  * Body text in the theme's type scale and colors. Renders a `<p>` by default.
- * It wraps with `text-wrap: pretty` and holds its last two words together, so a paragraph does not end on one stranded word.
+ * It wraps with `text-wrap: pretty` and holds its last two words together unless they are long, so a paragraph does not end on one stranded word.
  *
  * Use `Heading` instead for titles (it renders `<h1>`–`<h6>`). Inside a
  * `Button`, pass plain text as children; the button styles it.

@@ -67,7 +67,7 @@ describe("AgentHandoff", () => {
     expect(handoff.getAttribute("role")).toBe("group");
     expect(part("label")!.textContent).toBe("Hand it to your agent");
     expect(part("prompt")!.textContent).toBe(PROMPT);
-    expect(part("caption")!.textContent).toBe("Paste it into your coding agent's chat.");
+    expect(part("caption")!.textContent).toBe("Paste it into your coding agent's\u00a0chat.");
     const aside = part("aside")!;
     expect(aside.querySelector("[data-test-aside]")!.textContent).toBe("v1.0.0");
     // The aside sits at the end of the label's row.
