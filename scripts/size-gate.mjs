@@ -20,7 +20,9 @@
 // raise must carry no new slack: a size whose ceiling this pull request raised fails when the raise exceeds what this
 // run measured — up to its growth over base when crossing the ceiling on a direct base measurement, or else the bytes
 // over the ceiling or budget — so a raise with slack never waits for a person to spot it, while concurrent raising pull
-// requests on a base with unused headroom do not double-spend that headroom when they stack. The base's report records
+// requests on a base with unused headroom do not double-spend that headroom when they stack. On a direct base it also
+// fails when the raise is more than a few bytes short of that growth, because it then spends the headroom that a pull
+// request ahead of it in the merge queue may use. Two that raise nothing and fit alone can still go over together. The base's report records
 // the raises it carried, so only this pull request's own raise is judged. When the base's report cannot say (it
 // predates raise recording, or was measured commits back), the raise files the pull request adds or edits since the
 // commit it merges into say its own raise instead. Only then does the base step read them with git, once for all the
@@ -181,7 +183,8 @@ export function mainBreaches(sizes, raises = readRaises()) {
  * size past its ceiling (its base was still under), and a line for every size for the job's log. With `exact` (a pull
  * request's own run, `exactRaise()`), a size whose ceiling this pull request raised also fails when its raise exceeds
  * what this run measured (allowing up to the pull request's own growth over a direct base when crossing that base's
- * ceiling, so concurrent raising pull requests do not double-spend base headroom when stacked). Its own raise is what
+ * ceiling, so concurrent raising pull requests do not double-spend base headroom when stacked), or, over a direct base
+ * whose ceiling constant it leaves alone, is more than SHORT_RAISE bytes short of that growth. Its own raise is what
  * its base's report says, or else what `own` (its raise files, `readOwnRaises()`) says.
  */
 export function judgeSizes(rawSizes, { mode, base, raises = readRaises(), exact = exactRaise(), own = readOwnRaises() }) {
@@ -205,7 +208,7 @@ export function judgeSizes(rawSizes, { mode, base, raises = readRaises(), exact 
         lines.push(failures.at(-1));
       } else if (over) {
         const first = was.bytes <= size.ceiling;
-        const failure = `${name}: ${size.bytes} bytes, ${growth}, within the ${allowed} a pull request may add, but ${first ? `past its ceiling of ${size.ceiling} for the first time: this pull request tips it over` : `still over its ceiling of ${size.ceiling}: its base was over too`}. Raise the ceiling with the new measurement and why, or make it smaller`;
+        const failure = `${name}: ${size.bytes} bytes, ${growth}, within the ${allowed} a pull request may add, but ${first ? `past its ceiling of ${size.ceiling} for the first time: this pull request tips it over` : `still over its ceiling of ${size.ceiling}: its base was over too`}. ${first ? raiseAdvice({ needed, raised, exact }) : "Raise the ceiling with the new measurement and why"}, or make it smaller`;
         failures.push(failure);
         if (first) tips.push(failure);
         lines.push(failure);
@@ -215,6 +218,9 @@ export function judgeSizes(rawSizes, { mode, base, raises = readRaises(), exact 
       } else if (exact && raised > 0 && raised > needed) {
         const fix = needed > 0 ? `Set the raise to +${needed}, the exact figure this run measured` : "Drop the raise: this run measured it under the ceiling without one";
         failures.push(`${name}: ${size.bytes} bytes, under the ceiling of ${size.ceiling} this pull request raised by ${raised}: ${raised - needed} bytes of slack. ${fix}`);
+        lines.push(failures.at(-1));
+      } else if (exact && !behind && raised > 0 && rawSizes[name].ceiling === was.ceiling && needed - raised > SHORT_RAISE) {
+        failures.push(`${name}: ${size.bytes} bytes, ${growth}, under its ceiling of ${size.ceiling}, but its raise of +${raised} is ${needed - raised} bytes short of its full growth, so bytes added ahead of it in the merge queue could tip it. Set the raise to +${needed}`);
         lines.push(failures.at(-1));
       } else {
         lines.push(`${name}: ${size.bytes} bytes, ${growth}, within the ${allowed} a pull request may add, under its ceiling of ${size.ceiling}`);
@@ -237,6 +243,24 @@ export function judgeSizes(rawSizes, { mode, base, raises = readRaises(), exact 
 function exactRaiseCap({ bytes, baseCeiling, grew, budget, behind }) {
   const needed = Math.max(0, bytes - baseCeiling, grew - budget);
   return !behind && bytes > baseCeiling ? Math.max(needed, grew) : needed;
+}
+
+/**
+ * How many bytes short of its full growth a raise may be. Raised only by the bytes it is over, a pull request spends all
+ * the room main had left, so a pull request ahead of it in the merge queue tips it and the queue drops it (#7247). Raised
+ * by its full growth, it leaves that room as it was. A few bytes are let through, since gzip sizes shift between bases.
+ */
+const SHORT_RAISE = 8;
+
+/**
+ * What a pull request that tips a ceiling is told to do. Only its own run names a figure, the whole raise to set, counting
+ * what it raised already: a merge group and fresh-main measure other pull requests' bytes too, so a figure from them could
+ * be one its own run then rejects.
+ */
+function raiseAdvice({ needed, raised, exact }) {
+  if (!exact) return "Update the branch from main once what is ahead of it has merged: its own run then names the raise to set, if it needs one";
+  if (needed === null || needed <= Math.max(0, raised)) return "Raise the ceiling with the new measurement and why";
+  return `Set its raise in ceiling-raises/ to +${needed}, and say why`;
 }
 
 /** How much this pull request raised a size's ceiling: from its base's report when that says, else from its raise files. */
