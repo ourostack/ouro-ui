@@ -107,19 +107,20 @@ const standalone =
   "pointer-coarse:not-in-[:is(p,label,dt,dd,[data-ouro=text],[data-ouro-text])]:min-w-ouro-11 pointer-coarse:items-center";
 const alwaysStandalone = "pointer-coarse:inline-flex pointer-coarse:min-h-ouro-11 pointer-coarse:min-w-ouro-11 pointer-coarse:items-center";
 
-// Text narrower than the 44px box sits in its middle: an empty spacer on each side takes half the box and shrinks to
-// what the text leaves. The spacers are nothing once the box is wider than 44px, so a link its column stretches keeps
-// its text at the start, where `justify-center` would move it to the middle of the column. In running text the link is
-// inline, where an empty spacer has no size. Beside an icon each spacer takes back the gap the row gives it.
+// Text narrower than the 44px box sits in its middle: an empty spacer before it takes half of what the text leaves. The
+// spacer is nothing once the box is wider than 44px, so a link its column stretches keeps its text at the start, where
+// `justify-center` would move it to the middle of the column. In running text the link is inline, where an empty spacer
+// has no size. Beside an icon the spacer takes back the gap the row gives it. It is a ::before alone, because where the
+// engine lacks `corner-shape` the focus ring's corners are drawn in the ::after (`squircleCorners()`).
 const centred =
-  "pointer-coarse:[&::before,&::after]:content-[''] " +
-  "pointer-coarse:[&::before,&::after]:[flex:0_9999_calc((var(--ouro-size-11)+1px-100%)*22)]";
+  "pointer-coarse:[&::before]:content-[''] pointer-coarse:[&::before]:grow-[.5] " +
+  "pointer-coarse:[&::before]:max-w-[calc((var(--ouro-size-11)+1px-100%)*22)]";
 const iconCentred =
-  "pointer-coarse:not-in-[:is(p,label,dt,dd,[data-ouro=text],[data-ouro-text])]:has-[>svg:not([data-ouro-external])]:[&::before,&::after]:-mx-0.75";
-const alwaysIconCentred = "pointer-coarse:has-[>svg:not([data-ouro-external])]:[&::before,&::after]:-mx-0.75";
+  "pointer-coarse:not-in-[:is(p,label,dt,dd,[data-ouro=text],[data-ouro-text])]:has-[>svg:not([data-ouro-external])]:[&::before]:-me-1.5";
+const alwaysIconCentred = "pointer-coarse:has-[>svg:not([data-ouro-external])]:[&::before]:-me-1.5";
 // A className that arranges the link's own contents (a gap, a justify, a direction, a forced grid or block) or draws
-// with its pseudo-elements gets no spacers, which would take part in that arrangement or replace what it draws.
-const arrangesContents = /\b(?:gap|before|after)\b|\bjustify-(?!self)|\bflex-(?:col|row)|(?:grid|block)!/;
+// with its ::before gets no spacer, which would take part in that arrangement or replace what it draws.
+const arrangesContents = /\b(?:gap|before)\b|\bjustify-(?!self)|\bflex-(?:col|row)|(?:grid|block)!/;
 
 // In running text an outline would cover the next character (a comma right after the link), so
 // focus thickens the underline in the ring's colour. The outline stays, transparent, because

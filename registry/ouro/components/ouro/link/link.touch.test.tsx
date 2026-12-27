@@ -158,15 +158,21 @@ describe("a link whose className arranges its own contents keeps that arrangemen
     expect(linkAt(card.right - 4, card.bottom - 4)).toBe(links(host)[0]);
   });
 
-  it.each(["gap-3", "[gap:12px]", "justify-between", "flex-col", "flex-row-reverse", "before:block", "after:block", "grid!", "block!"])("%s gets no spacers", async (className) => {
+  it.each(["gap-3", "[gap:12px]", "justify-between", "flex-col", "flex-row-reverse", "before:block", "grid!", "block!"])("%s gets no spacer", async (className) => {
     const host = await render(<Link href="/go" className={className}>Go</Link>);
-    expect(getComputedStyle(links(host)[0]!, "::before").flexShrink).not.toBe("9999");
+    expect(getComputedStyle(links(host)[0]!, "::before").flexGrow).not.toBe("0.5");
   });
 
-  it.each([undefined, "ms-2", "justify-self-end", "block"])("%s keeps the spacers, since it only places the link", async (className) => {
+  it.each([undefined, "ms-2", "justify-self-end", "block", "after:absolute"])("%s keeps the spacer, since it leaves the words' row alone", async (className) => {
     const host = await render(<Link href="/go" className={className}>Go</Link>);
-    expect(getComputedStyle(links(host)[0]!, "::before").flexShrink).toBe("9999");
+    expect(getComputedStyle(links(host)[0]!, "::before").flexGrow).toBe("0.5");
     expect(offCentre(links(host)[0]!)).toBeLessThanOrEqual(1);
+  });
+
+  // `squircleCorners()` draws a focus ring's corners in the ::after of an element whose classes leave it free.
+  it.each([undefined, false])("leaves ::after to the focus ring's corners, with inline %s", async (inline) => {
+    const host = await render(<Link href="/go" inline={inline}><svg aria-hidden="true" width="8" height="8" />Go</Link>);
+    expect(links(host)[0]!.className).not.toMatch(/after/);
   });
 
   it("gap-3 sits between its parts only", async () => {
