@@ -419,6 +419,10 @@
     "status": 200,
     "checked": "2026-12-14"
   },
+  "https://github.com/ourostack/ouro-ui-windows/blob/1efa02e65e7a56919339e67dd94b6885f0fe4279/core-provenance.json": {
+    "status": 200,
+    "checked": "2026-12-27"
+  },
   "https://github.com/ourostack/ouro-ui-apple/blob/9931f6d284f44014648482bde69b114e48b7b7de/.github/workflows/ci.yml#L74-L96": {
     "status": 200,
     "checked": "2026-12-14"
@@ -915,10 +919,6 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.14.0": {
-    "status": 200,
-    "checked": "2026-12-27"
-  },
   "https://github.com/ourostack/ouro-ui/actions/runs/49372535983/job/151950922012": {
     "status": 200,
     "checked": "2026-12-14"
@@ -1023,6 +1023,10 @@
     "status": 200,
     "checked": "2026-12-14"
   },
+  "https://github.com/ourostack/ouro-ui-windows/blob/1efa02e65e7a56919339e67dd94b6885f0fe4279/.github/workflows/ci.yml#L37-L48": {
+    "status": 200,
+    "checked": "2026-12-27"
+  },
   "https://github.com/ourostack/ouro-ui/releases/tag/v0.1.0": {
     "status": 200,
     "checked": "2026-12-14"
@@ -1059,10 +1063,6 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-windows/blob/4d9445174415107c4469e8e37586cc08d9fea0c5/core-provenance.json": {
-    "status": 200,
-    "checked": "2026-12-27"
-  },
   "https://github.com/ourostack/ouro-ui/releases/tag/v1.0.2": {
     "status": 200,
     "checked": "2026-12-14"
@@ -1074,10 +1074,6 @@
   "https://github.com/ourostack/ouro-ui/releases/tag/v1.2.2": {
     "status": 200,
     "checked": "2026-12-14"
-  },
-  "https://github.com/ourostack/ouro-ui-windows/blob/4d9445174415107c4469e8e37586cc08d9fea0c5/.github/workflows/ci.yml#L37-L48": {
-    "status": 200,
-    "checked": "2026-12-27"
   },
   "https://github.com/ourostack/ouro-ui/releases/tag/v1.3.10": {
     "status": 200,
@@ -1318,6 +1314,10 @@
   "https://vite.dev/guide/env-and-mode": {
     "status": 200,
     "checked": "2026-12-14"
+  },
+  "https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.15.1": {
+    "status": 200,
+    "checked": "2026-12-27"
   },
   "https://vitest.dev/config/testtimeout": {
     "status": 200,

@@ -34,9 +34,22 @@ test("a valid card has no reasons", () => {
   deepEqual(checkCard(door(), ctx), []);
 });
 
-test("when over 200 characters or with a newline is weak", () => {
-  ok(checkCard(door({}, { when: "word ".repeat(50) }), ctx).includes("when: not one line of 6 to 200 characters"));
-  ok(checkCard(door({}, { when: "Ask the agent a question\nand wait for it." }), ctx).includes("when: not one line of 6 to 200 characters"));
+test("a when that isn't one line of 6 to 200 characters is weak, and the reason gives its length and the limit", () => {
+  const limit = "the limit is one line of 6 to 200 characters";
+  const reasons = (when: unknown) => checkCard(door({}, { when: when as string }), ctx).filter((r) => r.startsWith("when:"));
+  deepEqual(reasons("word ".repeat(50)), [`when: 250 characters, 50 too many; ${limit}`]);
+  deepEqual(reasons("Ask the agent a question\nand wait for it."), [`when: more than one line; ${limit}`]);
+  deepEqual(reasons("word\n".repeat(50)), [`when: more than one line and 250 characters, 50 too many; ${limit}`]);
+  deepEqual(reasons(" Ask  "), [`when: 3 characters, too short; ${limit}`]);
+  deepEqual(reasons(undefined), [`when: missing or not text; ${limit}`]);
+});
+
+test("an error's means or fix that isn't one line of up to 200 characters is weak, and the reason gives its length", () => {
+  const errors = [{ code: "agent-unreachable", means: "m".repeat(201), fix: "Run ouro up.\nThen ask again." }];
+  deepEqual(checkCard(door({}, { errors }), ctx), [
+    "errors[0].means: 201 characters, 1 too many; the limit is one line of 1 to 200 characters",
+    "errors[0].fix: more than one line; the limit is one line of 1 to 200 characters",
+  ]);
 });
 
 test("when made only of the door's own name and description words is weak", () => {
