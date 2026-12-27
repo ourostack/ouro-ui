@@ -176,6 +176,13 @@ describe("ComposedSurface", () => {
     await expect.poll(() => onPress.mock.calls.map(([press]) => press.origin)).toEqual(["pointer", "keyboard", "assistive-technology"]);
   });
 
+  it("gives a consequential button's closed confirm sheet no box, so the card's gaps stay even", async () => {
+    const host = await render(<ComposedSurface {...props()} />);
+    const wrapper = host.querySelector('button[data-action="share_recipe"]')!.nextElementSibling!;
+    expect(wrapper.childElementCount).toBe(0);
+    expect(wrapper.getClientRects()).toHaveLength(0);
+  });
+
   it("asks the person to confirm a consequential action with what the agent prepared, and presses it only on confirm", async () => {
     const onPress = vi.fn();
     const host = await render(<ComposedSurface {...props({ onPress })} />);
