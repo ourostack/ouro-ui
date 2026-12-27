@@ -12,7 +12,7 @@ name: Docs pin
 # failed to open is tried again on the next push. A refresh uses the tag in the pull request's package.json, since main's still names the release
 # the pull request replaces. A pin that changes nothing can close only the maintainer's unqueued pull request.
 # Before it changes or closes anything, it holds a pin it cannot verify as the maintainer's: a bot's, a queued one, one from
-# another repository, more than one, or the branch with no pull request, and stops when it cannot read who owns the branch
+# another repository, more than one, or a branch with no pull request that holds a commit main lacks, and stops when it cannot read who owns the branch
 # or its pull requests (#6855).
 # Require the maintainer's identity before pushing or opening a pin, and report a missing or wrong identity in one issue (#4594).
 # GitHub refuses a push to the pull request's branch while the merge queue holds it (GH006), so a
@@ -193,11 +193,21 @@ jobs:
                 .author.login == "arimendelow" and .headRepository.nameWithOwner == $repo and .headRefName == $branch and
                 .baseRefName == "main" and .isInMergeQueue == false) then "maintainer"
               else "#" + ([.nodes[].number | tostring] | join(", #")) end' <<<"$pins") || unread
-          # No pull request is not yet no branch: a branch left with none (merged pins delete theirs) is no one's to
-          # push over or delete, so it is held too.
+          # No pull request is not yet no branch. GitHub may keep a merged pin's branch: when the main this run starts from
+          # already has every commit on it, the pin builds on it, and the push can lose nothing (#7215). A branch with a commit
+          # main lacks is no one's to push over or delete, so it is held.
           if [ "$owner" = empty ]; then
             heads=$(git ls-remote origin "refs/heads/$BRANCH") || { echo "::error::Could not read whether $BRANCH exists, so the docs pin changes nothing."; exit 1; }
-            [ -z "$heads" ] || owner="the branch, which has no open pull request,"
+            if [ -n "$heads" ]; then
+              left=${heads%%[[:space:]]*}
+              ahead=$(gh api "repos/$GITHUB_REPOSITORY/compare/$(git rev-parse HEAD)...$left" --jq .ahead_by) || { echo "::error::Could not compare $BRANCH with main, so the docs pin changes nothing."; exit 1; }
+              if [ "$ahead" = 0 ]; then
+                echo "::notice::main already has every commit on $BRANCH, which has no open pull request, so this run builds on it."
+                echo "head=$left" >> "$GITHUB_OUTPUT"
+              else
+                owner="the branch, which has no open pull request and a commit main lacks,"
+              fi
+            fi
           fi
           if [ "$owner" != empty ] && [ "$owner" != maintainer ]; then
             echo "::notice::Holding $owner on $BRANCH: it is not one unqueued pull request the maintainer opened from this repository, so this run pushes, edits, closes, deletes and arms nothing."
@@ -304,7 +314,8 @@ jobs:
           EXPECTED_HEAD: ${{ steps.pin.outputs.head }}
           PINS_QUERY: *pin-query
         run: |
-          # Generation takes time. Require the same owner, number and head, or a still-absent branch.
+          # Generation takes time. Require the same owner, number and head, or, with no pull request, the branch still absent
+          # or still at the merged head this run found.
           result=$(gh api graphql -f query="$PINS_QUERY" -f o="${GITHUB_REPOSITORY%/*}" -f r="${GITHUB_REPOSITORY#*/}" -f branch="$BRANCH")
           pin=$(jq -er --arg repo "$GITHUB_REPOSITORY" --arg branch "$BRANCH" '
             if .errors then error("Could not read the docs pin") else .data.repository.pullRequests end |
@@ -315,10 +326,10 @@ jobs:
                  .author.login == "arimendelow" and (.isInMergeQueue | type) == "boolean"
               then [.number, .headRefOid, .isInMergeQueue] | @tsv else "hold" end
             else "hold" end' <<< "$result")
-          if [ "$pin" = empty ] && [ -z "$EXPECTED" ] && [ -z "$EXPECTED_HEAD" ]; then
+          if [ "$pin" = empty ] && [ -z "$EXPECTED" ]; then
             heads=$(git ls-remote origin "refs/heads/$BRANCH")
-            [ -z "$heads" ] || { echo "::notice::Keeping $BRANCH: it appeared without a pull request."; exit 0; }
-            echo "queued=false" >> "$GITHUB_OUTPUT"
+            [ "${heads%%[[:space:]]*}" = "$EXPECTED_HEAD" ] || { echo "::notice::Keeping $BRANCH: it appeared or moved without a pull request."; exit 0; }
+            printf 'queued=false\nhead=%s\n' "$EXPECTED_HEAD" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           read -r number head queued <<< "$pin"
@@ -334,22 +345,28 @@ jobs:
         id: push
         name: Commit the docs and push their branch
         env:
+          GH_TOKEN: ${{ github.token }}
           HEAD_SHA: ${{ steps.queued.outputs.head }}
+          NUMBER: ${{ steps.queued.outputs.number }}
         run: |
           # Author the commit as the maintainer with scripts/pin-author.sh, never a bot: the attribution check refuses a bot's pin.
           bash scripts/pin-author.sh
           git switch -q -c "$BRANCH"
           git add -A
           git commit -q -m "Point docs at $TAG"
-          # A branch that already pins this release or a newer one (rebuilt by hand under the attributed account) is never overwritten (#4116).
-          if [ -n "$HEAD_SHA" ]; then
+          # A branch that already pins this release or a newer one (rebuilt by hand under the attributed account) is never overwritten (#4116),
+          # unless it pins this release and its pull request conflicts with main, which only a rebuild ends (#7212).
+          # Without a pull request the head is a merged pin's, which has nothing left to merge, so it is always built on.
+          if [ -n "$HEAD_SHA" ] && [ -n "$NUMBER" ]; then
             git fetch -q --depth=1 origin "$BRANCH"
             [ "$(git rev-parse FETCH_HEAD)" = "$HEAD_SHA" ] || { echo "::error::$BRANCH moved before the push."; exit 1; }
             pinned=$(git show FETCH_HEAD:package.json | jq -er '.ouro.latestRelease | select(test("^v[0-9]+[.][0-9]+[.][0-9]+$"))')
             if [ "$pinned" = "$TAG" ]; then
-              echo "::notice::$BRANCH already pins $TAG. Reusing its head."
-              echo "sha=$HEAD_SHA" >> "$GITHUB_OUTPUT"
-              exit 0
+              if ! bash scripts/pin-needs-rebuild.sh "$BRANCH" "$HEAD_SHA"; then
+                echo "::notice::$BRANCH already pins $TAG. Reusing its head."
+                echo "sha=$HEAD_SHA" >> "$GITHUB_OUTPUT"
+                exit 0
+              fi
             elif node scripts/branch-holds-pin.mjs docs "$TAG"; then
               echo "::notice::$BRANCH pins $pinned, newer than $TAG. Leaving its pull request alone."
               exit 0
@@ -416,11 +433,13 @@ jobs:
             if [ "$try" -lt 5 ]; then sleep $((try * ${PR_RETRY_SECONDS:-10})); fi
           done
           if [ -z "$number" ]; then
-            # A branch with no pull request is held by every later run, so one this run created is taken back while it still holds
-            # this run's commit, once GitHub says no pull request is open on it. The next push to main then pins again.
-            if [ -z "$EXPECTED" ] && [ -z "$PREVIOUS" ] && open=$(gh pr list --head "$BRANCH" --state open --json number --jq length) && [ "$open" = 0 ]; then
-              git push -q --force-with-lease="refs/heads/$BRANCH:$SHA" origin ":refs/heads/$BRANCH" ||
-                echo "::warning::Could not delete $BRANCH, which has no pull request. Docs pin holds it until someone deletes it."
+            # A branch with an unmerged commit and no pull request is held by every later run, so this run's push is taken back
+            # while the branch still holds its commit, once GitHub says no pull request is open on it: a branch it created is
+            # deleted, and a merged pin's goes back to the head it had. The next push to main then pins again.
+            if [ -z "$EXPECTED" ] && open=$(gh pr list --head "$BRANCH" --state open --json number --jq length) && [ "$open" = 0 ]; then
+              { [ -z "$PREVIOUS" ] || git fetch -q --depth=1 origin "$PREVIOUS"; } &&
+                git push -q --force-with-lease="refs/heads/$BRANCH:$SHA" origin "$PREVIOUS:refs/heads/$BRANCH" ||
+                echo "::warning::Could not take back the push to $BRANCH, which has no pull request. Docs pin holds it until someone opens one or deletes it."
             fi
             echo "::error::Could not open or update the pull request after 5 tries."
             exit 1
