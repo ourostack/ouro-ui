@@ -79,7 +79,8 @@ it.each([false, true])("keeps 44px to tap for every segment when they take two r
     </div>,
   );
   const segments = [...host.querySelectorAll<HTMLElement>("[data-ouro-segment]")];
-  expect(segments.at(-1)!.offsetTop).toBeGreaterThan(segments[0]!.offsetTop);
+  // Glass wraps once it has been measured.
+  await expect.poll(() => segments.at(-1)!.offsetTop).toBeGreaterThan(segments[0]!.offsetTop);
   for (const segment of segments) {
     const rect = segment.getBoundingClientRect();
     expect(rect.right).toBeLessThanOrEqual(host.firstElementChild!.getBoundingClientRect().right);

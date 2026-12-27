@@ -1,24 +1,16 @@
-import type { CSSProperties } from "react";
-
 export {
   countClass,
   glassGroupClass,
-  glassRowsStyle,
-  glassWrapGroupClass,
-  glassWrapSegmentStyle,
   groupClass,
   iconClass,
   labelClass,
   ownLook,
-  plainWrapGroupClass,
   revealClass,
   rootClass,
   segmentClass,
-  thumbAnchorStyle,
   thumbClass,
   wrapGroupClass,
   wrapSegmentClass,
-  wrapSegmentStyle,
 };
 
 // Class strings for SegmentedControl, apart from the component so its file exports only
@@ -64,34 +56,20 @@ const labelClass = "m-0 block text-sm leading-5 font-medium text-foreground sele
  */
 const groupClass =
   "relative isolate m-0 box-border inline-grid max-w-full grid-flow-col auto-cols-[minmax(max-content,1fr)] p-0.5 [anchor-scope:--ouro-segment] " +
-  "h-(--ouro-segmented-h) [--ouro-segmented-h:calc(var(--spacing)*11)] sm:pointer-fine:[--ouro-segmented-h:calc(var(--spacing)*9)] " +
+  "min-h-(--ouro-segmented-h) [--ouro-segmented-h:calc(var(--spacing)*11)] sm:pointer-fine:[--ouro-segmented-h:calc(var(--spacing)*9)] " +
   "rounded-ouro-control bg-muted forced-colors:border forced-colors:border-solid";
 
 /**
- * The track while its segments may take more rows (see the component's `wraps`).
+ * The track while its segments may take more rows (see the component's `wraps`). One row stretches to the
+ * track's height. More are spaced apart for a finger, and a glass track then has the plain one's
+ * corners, because a capsule that tall would cut the thumb's.
  *
  * @internal
  */
-const wrapGroupClass = "flex h-auto flex-wrap gap-y-1";
+const wrapGroupClass = "flex h-auto flex-wrap gap-y-2";
 
-/** The plain track there: its edge under forced colours comes out of its padding, so the segments keep their height. @internal */
-const plainWrapGroupClass = "forced-colors:p-px";
-
-/**
- * A segment there. It takes a new row when its label doesn't fit on this one, and the segments of a
- * row share it as the columns do.
- *
- * @internal
- */
-const wrapSegmentClass = "grow basis-0 pointer-coarse:basis-ouro-11";
-
-/**
- * A segment's sizes there: one row is as tall as the track that doesn't wrap. Inline, which keeps them
- * out of the page's CSS.
- *
- * @internal
- */
-const wrapSegmentStyle: CSSProperties = { minWidth: "max-content", minHeight: "calc(var(--ouro-segmented-h) - var(--spacing))" };
+/** A segment there: its row's height, and room for its label. @internal */
+const wrapSegmentClass = "min-h-9 pointer-coarse:min-w-max sm:pointer-fine:min-h-7";
 
 /**
  * The raised thumb behind the pressed segment. Server HTML places it by CSS anchor positioning
@@ -105,7 +83,7 @@ const wrapSegmentStyle: CSSProperties = { minWidth: "max-content", minHeight: "c
  */
 const thumbClass =
   "pointer-events-none absolute -z-1 rounded-ouro-control-md " +
-  "[transform-origin:0_50%] " +
+  "[position-anchor:--ouro-segment] inset-[anchor(inside)] origin-left " +
   "bg-background dark:bg-[color-mix(in_oklab,var(--foreground)_16%,var(--muted))] " +
   // Comes after dark:, so under forced colours the fill is Highlight in either theme: the dark fill
   // would otherwise win the cascade and be forced to Canvas, leaving HighlightText unreadable on it.
@@ -113,9 +91,6 @@ const thumbClass =
   "shadow-(--shadow-sm) " +
   "[transition:transform_var(--ouro-duration-base)_var(--ouro-ease-out),opacity_var(--ouro-duration-fast)_ease] " +
   "motion-reduce:[transition:opacity_var(--ouro-duration-fast)_ease] in-data-ouro-keyboard:[transition:none]";
-
-/** The thumb's place: over the pressed segment. Inline, which keeps it out of the page's CSS. @internal */
-const thumbAnchorStyle: CSSProperties = { positionAnchor: "--ouro-segment", inset: "anchor(inside)" };
 
 /**
  * A segment: muted text, the foreground when pressed. The muted text is mixed 20% toward the
@@ -133,6 +108,8 @@ const thumbAnchorStyle: CSSProperties = { positionAnchor: "--ouro-segment", inse
  */
 const segmentClass =
   "press relative m-0 box-border flex cursor-pointer items-center justify-center px-3 pointer-coarse:min-w-ouro-11 " +
+  // Where the track wraps: a new row when the label doesn't fit on this one, and a row's segments share it. A grid ignores these.
+  "grow basis-0 pointer-coarse:basis-ouro-11 " +
   "rounded-ouro-control-md border-0 bg-transparent text-base font-medium whitespace-nowrap text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))] sm:pointer-fine:text-sm " +
   "select-none touch-manipulation [-webkit-tap-highlight-color:transparent] " +
   "not-data-disabled:not-data-pressed:pointer-fine:hover:text-foreground data-pressed:text-foreground " +
@@ -155,25 +132,12 @@ const countClass =
  * @internal
  */
 const glassGroupClass =
-  // ButtonGroup's glass height class, so the docs CSS carries it once; cn's merge drops the group's own h-.
+  // ButtonGroup's glass height class, so the docs CSS carries it once.
   "h-(--ouro-glass-h,calc(var(--spacing)*10)) " +
-  "min-h-ouro-8 [--sq-hold:0.90] rounded-full [corner-shape:superellipse(1.05)] border border-(--ouro-glass-rim) " +
+  "min-h-ouro-8 [--sq-hold:0.90] [corner-shape:superellipse(1.05)] border border-(--ouro-glass-rim) " +
   "bg-(--ouro-glass-segmented-bg,color-mix(in_oklab,var(--ouro-glass)_var(--ouro-glass-tint),transparent)) shadow-(--shadow-sm) backdrop-blur-xl " +
   "[&_[data-ouro-segment-thumb]]:rounded-full [&_[data-ouro-segment-thumb]]:bg-foreground/10 " +
   // Stryker disable next-line StringLiteral: a test cannot emulate reduced transparency (Playwright has no option for it)
   "[@media(prefers-reduced-transparency:reduce)]:bg-(--ouro-glass-solid) [@media(prefers-reduced-transparency:reduce)]:border-(--ouro-glass-edge) " +
   "[@media(prefers-reduced-transparency:reduce)]:backdrop-blur-none " +
   "contrast-more:bg-(--ouro-glass-solid) contrast-more:border-current contrast-more:backdrop-blur-none";
-
-/** The gap between the glass capsule's rows, wider for a finger. @internal */
-const glassWrapGroupClass = "pointer-coarse:gap-y-[10px]";
-
-/**
- * A glass segment's sizes there, with the rim out of its height, and the capsule's corners once there
- * are more rows: those of one row.
- *
- * @internal
- */
-const glassHeight = "var(--ouro-glass-h, calc(var(--spacing) * 10))";
-const glassRowsStyle: CSSProperties = { borderRadius: `calc(${glassHeight} / 2)` };
-const glassWrapSegmentStyle: CSSProperties = { ...wrapSegmentStyle, minHeight: `calc(${glassHeight} - var(--spacing) - 2px)` };
