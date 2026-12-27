@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-27T07:14:03.683Z",
+  "generatedAt": "2026-12-27T07:38:10.500Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -187,8 +187,8 @@
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit 03bf980",
-          "label": "the 26 Dec build",
+          "current": "commit f16255d",
+          "label": "the 27 Dec build",
           "latest": "v1.3.1394",
           "behind": true
         },
@@ -202,8 +202,8 @@
         }
       ],
       "pr": {
-        "number": 1098,
-        "url": "https://github.com/ourostack/flow-review/pull/1098"
+        "number": 1101,
+        "url": "https://github.com/ourostack/flow-review/pull/1101"
       }
     },
     {
@@ -371,20 +371,17 @@
     },
     {
       "repo": "ourostack/ouro-ui-apple",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "core-provenance.json",
           "follows": "core",
-          "current": "v1.9.0",
+          "current": "v1.17.1",
           "latest": "v1.17.1",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 577,
-        "url": "https://github.com/ourostack/ouro-ui-apple/pull/577"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/ouro-ui-windows",
