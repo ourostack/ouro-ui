@@ -70,6 +70,7 @@ jobs:
           fi
       - name: Verify the family copy against its canonical source
         env:
+          GH_TOKEN: ${{ github.token }}
           FAMILY_DRIFT_STRICT: "true"
         run: node --test --test-name-pattern=family site/scripts/brand.test.mjs
       - id: changes
