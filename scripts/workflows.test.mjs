@@ -6582,7 +6582,7 @@ test("each pin workflow leaves a branch that already pins its release or a newer
   }
 });
 
-test("Core pin and Kit pin rebuild a branch that already names the release when it conflicts with main or main has all of it, and leave any other (#7212)", () => {
+test("Core pin and Kit pin rebuild a branch that already names the release when it conflicts with main, the merge queue dropped its commit or main has all of it, and leave any other (#7212, #7330)", () => {
   const pins = [
     ["core-pin.yml", "Commit the release and push its branch", "docs/point-at-core"],
     ["kit-pin.yml", "Commit the pages and push their branch, unless the branch already holds this pin", "docs/point-at-apple"],
@@ -6594,7 +6594,7 @@ test("Core pin and Kit pin rebuild a branch that already names the release when 
     assert.match(stepBlock(step, name), /GH_TOKEN: \$\{\{ github\.token \}\}/, `${file} can ask GitHub about the pull request`);
     const script = stepScript(step, name);
     // The step runs the real scripts/pin-needs-rebuild.sh against a stand-in gh; its push is only recorded.
-    const run = ({ number = "7", mergeable = [], ahead = "1", fetch = "0", holds = "0" }) => {
+    const run = ({ number = "7", mergeable = [], ahead = "1", fetch = "0", holds = "0", last = "" }) => {
       const dir = scratchDir("ouro-pin-rebuild-");
       const bin = join(dir, "bin");
       mkdirSync(bin);
@@ -6604,19 +6604,21 @@ echo "gh $*" >&2
 case "$*" in
   "pr list "*) [ "$NUMBER" != fail ] || exit 1; echo "$NUMBER" ;;
   "pr view "*) word=$(head -n 1 "$DIR/answers"); sed 1d "$DIR/answers" > "$DIR/rest"; mv "$DIR/rest" "$DIR/answers"; [ "$word" != fail ] || exit 1; echo "$word" ;;
+  "api graphql "*"timelineItems(last:1,"*"-F n=$NUMBER "*) [ "$LAST" != fail ] || exit 1; echo "$LAST" ;;
   "api repos/ourostack/ouro-ui/compare/main...${old} "*) [ "$AHEAD" != fail ] || exit 1; echo "$AHEAD" ;;
   *) exit 1 ;;
 esac\n`, { mode: 0o755 });
       const stubs = `git() { case "$1" in fetch) return "$FETCH" ;; diff) return 1 ;; rev-parse) if [ "$2" = FETCH_HEAD ]; then echo ${old}; else echo ${fresh}; fi ;; esac; }
 node() { return "$HOLDS"; }
 bash() { case "$1" in *pin-needs-rebuild*) command bash "$@" ;; *) echo "bash $*" >&2 ;; esac; }`;
-      const result = runStep(`${stubs}\n${script}`, { ...corePins().pages, TAG: "v1.17.0", KIT: "apple", NAME: "Apple", BRANCH: branch, RED: "", GITHUB_REPOSITORY: "ourostack/ouro-ui", DIR: dir, NUMBER: number, AHEAD: ahead, FETCH: fetch, HOLDS: holds, MERGEABLE_RETRY_SECONDS: "0" }, { bins: [bin] });
+      const result = runStep(`${stubs}\n${script}`, { ...corePins().pages, TAG: "v1.17.0", KIT: "apple", NAME: "Apple", BRANCH: branch, RED: "", GITHUB_REPOSITORY: "ourostack/ouro-ui", DIR: dir, NUMBER: number, AHEAD: ahead, LAST: last, FETCH: fetch, HOLDS: holds, MERGEABLE_RETRY_SECONDS: "0" }, { bins: [bin] });
       assert.equal(result.status, 0, result.calls);
       return { ...result, pushed: result.calls.match(/push-pin-branch\.sh (.*)$/m)?.[1] };
     };
     for (const [why, state] of [
       ["conflicts", { mergeable: ["CONFLICTING"] }],
       ["conflicts, once GitHub has worked it out", { mergeable: ["UNKNOWN", "fail", "CONFLICTING"] }],
+      ["dropped by the merge queue at this commit", { last: "failed_checks", mergeable: ["MERGEABLE"] }],
       ["merged and left behind", { number: "", ahead: "0" }],
       ["an older release", { holds: "1", mergeable: ["MERGEABLE"] }],
     ]) {
@@ -6626,6 +6628,8 @@ bash() { case "$1" in *pin-needs-rebuild*) command bash "$@" ;; *) echo "bash $*
     }
     for (const [why, state] of [
       ["mergeable, as one rebuilt by hand is (#4116)", { mergeable: ["MERGEABLE"] }],
+      ["taken out of the queue by hand", { last: "manual", mergeable: ["MERGEABLE"] }],
+      ["the queue's record can't be read", { last: "fail", mergeable: ["MERGEABLE"] }],
       ["not worked out yet", { mergeable: Array(9).fill("UNKNOWN") }],
       ["no pull request, with a commit main lacks", { number: "", ahead: "1" }],
       ["the comparison can't be read", { number: "", ahead: "fail" }],

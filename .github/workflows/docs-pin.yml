@@ -372,7 +372,7 @@ jobs:
           git add -A
           git commit -q -m "Point docs at $TAG"
           # A branch that already pins this release or a newer one (rebuilt by hand under the attributed account) is never overwritten (#4116),
-          # unless it pins this release and its pull request conflicts with main, which only a rebuild ends (#7212).
+          # unless it pins this release and its pull request conflicts with main (#7212) or was dropped by the merge queue (#7330), which only a rebuild ends.
           # Without a pull request the head is a merged pin's, which has nothing left to merge, so it is always built on.
           if [ -n "$HEAD_SHA" ] && [ -n "$NUMBER" ]; then
             git fetch -q --depth=1 origin "$BRANCH"

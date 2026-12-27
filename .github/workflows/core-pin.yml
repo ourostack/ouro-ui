@@ -185,7 +185,7 @@ jobs:
           git add -A
           git commit -q -m "${SUBJECT//TAG/$TAG}"
           # A branch that already pins this release or a newer one (rebuilt by hand under the attributed account) is never overwritten (#4116),
-          # unless it can't land: its pull request conflicts with main, or main already has all of it (#7212).
+          # unless it can't land: its pull request conflicts with main (#7212), the merge queue dropped its commit (#7330), or main already has all of it.
           # The push names the head this run looked at, so one that lands meanwhile is refused, not lost.
           head=""
           if git fetch -q --depth=1 origin "$BRANCH" 2>/dev/null; then head=$(git rev-parse FETCH_HEAD); fi
