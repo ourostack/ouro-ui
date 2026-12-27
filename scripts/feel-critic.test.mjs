@@ -46,6 +46,15 @@ test("the critic reads its principles from Ouro's design craft, and the prompt c
   assert.throws(() => principles(path.join(dir, 'g.md')), /Judge a screen/);
 });
 
+test('the critic asks for a screen people only tap through, and leaves alone a real choice, a cost, a loss and a page to read', () => {
+  const entry = RUBRIC.classes.find((c) => c.id === 'tapped-through');
+  assert.equal(entry?.detector, null);
+  for (const left of [/needs a choice the app can't make/, /a cost before it is paid/, /a loss before it is final/, /came to read/]) assert.match(entry.ask, left);
+  const prompt = promptFor([frame('s1-f001')]);
+  assert.ok(prompt.includes(entry.ask));
+  assert.match(prompt, /Finish the main job in as few taps as it needs/);
+});
+
 test('batches overlap by one frame and never mix recordings', () => {
   const frames = [...Array.from({ length: 10 }, (_, i) => frame(`s1-f${i + 1}`)), frame('s2-f1', 's2')];
   const b = batchFrames(frames, 4).map((x) => x.map((f) => f.id));
