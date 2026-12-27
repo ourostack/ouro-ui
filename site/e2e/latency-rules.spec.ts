@@ -156,7 +156,8 @@ test.describe("a page whose button is slow on purpose", () => {
     const { samples, shown } = await measure(page, "late panel", presses, LATENCY.throttle, (first) => morePresses(first, 48));
     expect(shown).toHaveLength(samples.length);
     expect(Math.min(...shown)).toBeGreaterThanOrEqual(late);
-    expect(Math.min(...samples)).toBeLessThan(late);
+    // Every press painted well before its panel: the panel is what is late.
+    expect(shown.every((ms, index) => ms - samples[index]! > late / 2)).toBe(true);
     expect(() => expectWithinBudget("late panel", shown, 40, LATENCY.maxFactor)).toThrow();
   });
 

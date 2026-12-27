@@ -196,6 +196,8 @@ type SelectRootProps = Omit<ComponentProps<typeof BaseSelect.Root<string, boolea
  * nothing showed until the list was ready (#7100). An open that comes from that frame waits for the task after it, and
  * is then worked out whole in that one task (`flushSync`). One that comes while its event is still being handled (a key,
  * a screen reader's press) happens at once. A close in between wins: `wanted` is what was last asked for.
+ * On a page's first press of it, WebKit still builds the hidden options before that frame: Base UI starts that on focus
+ * (#616 is about moving it off the press).
  * A component of its own, so opening re-renders this one and not the Select around it.
  */
 function SelectRoot({ onOpenChange, ...props }: SelectRootProps): JSX.Element {
@@ -239,9 +241,9 @@ function SelectControl({
   const sheet = useMediaQuery(sheetQuery, false);
   const presentation = sheet ? "sheet" : undefined;
 
-  // A reasoned select stays focusable, so it opens nothing.
-  const handleOpenChange = (_open: boolean, details: { cancel: () => void }) => {
-    if (reason.off) details.cancel();
+  // A reasoned select stays focusable, so it opens nothing. A list already open when the reason came still closes.
+  const handleOpenChange = (open: boolean, details: { cancel: () => void }) => {
+    if (open && reason.off) details.cancel();
   };
 
   // Choosing a value drops a Form error for this name, as typing does in a text field.

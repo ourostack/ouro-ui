@@ -20,7 +20,7 @@ const courses = [
   { value: "dessert", label: "Dessert" },
 ];
 
-async function render(props: { onValueChange?: (value: string | null) => void; disabledReason?: string } = {}) {
+async function render(props: { onValueChange?: (value: string | null) => void; disabledReason?: string | undefined } = {}) {
   host = document.createElement("div");
   host.style.padding = "24px";
   document.body.append(host);
@@ -176,5 +176,15 @@ describe("Select between a mouse press and its list", () => {
       await drawn();
       expect(isOpen(trigger), key).toBe(false);
     }
+  });
+
+  it("still closes a list that was open when the Select was turned off with a reason", async () => {
+    const trigger = await render({ disabledReason: undefined });
+    await userEvent.click(trigger);
+    await expect.poll(drawnOpen).toBe(true);
+    await act(async () => root!.render(<Select label="Course" options={courses} disabledReason="Pick a table first" />));
+    expect(isOpen(trigger)).toBe(true);
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(() => isOpen(trigger)).toBe(false);
   });
 });
