@@ -9,7 +9,7 @@ jobs:
   probe:
     runs-on: ubuntu-24.04
     continue-on-error: true
-    timeout-minutes: 80
+    timeout-minutes: 110
     strategy:
       fail-fast: false
       matrix:
@@ -27,7 +27,7 @@ jobs:
           node-version: 24
           cache: ""
       - continue-on-error: true
-        timeout-minutes: 75
+        timeout-minutes: 105
         env:
           PROFILE: ${{ matrix.machine == 'profile' && '1' || '' }}
         run: bash .tmp-probe/run.sh

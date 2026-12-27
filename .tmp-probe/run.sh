@@ -12,4 +12,4 @@ while read -r name sha; do start "$name" "$sha" $p; B="$B\"$name\":$p,"; p=$((p+
 export BUILDS="${B%,}}"
 echo "BUILDS $BUILDS"
 sleep 15
-node .tmp-probe/painted.mjs
+node .tmp-probe/both.mjs
