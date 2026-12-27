@@ -1,0 +1,4 @@
+# Changes in this release
+
+- Changed: the Apple pages and the Platforms pages [name Apple's 1.21.2](site/src/apple/kit.json "verify:equals(site/src/apple/kit.json#release)=1.21.2"), and the parity table lists [each view a Swift file declares](scripts/parity-matrix.test.mjs "verify:fileLine(scripts/parity-matrix.test.mjs, /counts each, and not its support types/)"), so `OuroSkeleton`, `OuroSpinner` and `OuroProgress` all show.
+- Changed: Ouro check keeps [each page nobody pressed](scripts/check/check-pages.test.mts "verify:testExists(scripts/check/check-pages.test.mts::Ouro check > the command stays on a small page long enough to find a modal that slow data opens, and passes the page whose button a person pressed)") open for 5 seconds at one size and theme before its last look, so `opens-unasked` also finds a modal that slow data opens.
