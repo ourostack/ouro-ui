@@ -658,7 +658,7 @@ export function vitestArgs(components, root = repoRoot) {
   const measured = folders.length > 0;
   return [
     ...projects.map((project) => `--project=${project}`),
-    ...(measured ? ["--coverage", ...folders.map((folder) => `--coverage.include=${componentsDir}${folder}/**`), ...libFiles.map((file) => `--coverage.include=${file}`)] : []),
+    ...(measured ? ["--coverage", ...folders.map((folder) => `--coverage.include=${componentsDir}${folder}/**/*.{ts,tsx}`), ...libFiles.map((file) => `--coverage.include=${file}`)] : []),
     ...folders.map((folder) => `${componentsDir}${folder}/`),
     ...libTests.map((file) => file.replace(/\.tsx?$/, ".")),
     "test/",
