@@ -128,7 +128,7 @@ What an app on v0.1.0 has to know beyond these steps.[^upgrade-test] The release
 
 - **After v1.3.570 (Avatar colours):** Avatar reads its tint and its letters' colour from `--ouro-avatar-tint-*` and `--ouro-avatar-ink-*`, mixed once from the `--avatar-*` hues, which only a fresh `ouro-base` adds (step 1 adds it again); until then an avatar's initials show untinted.[^upgrade-avatar-tokens] Avatar's surface, `[data-ouro-avatar-surface]`, now draws the letters and carries `data-ouro-avatar-initials` itself, with no element inside it, so a test that read the letters' box from that element reads the surface's.[^upgrade-avatar-tokens]
 
-- **After v1.3.1412 (text flows):** Ouro's text, headings and base styles set no `text-wrap: pretty` or `balance` and hold no last words together, so each line fills before the next starts.[^upgrade-text-flow] Ouro check's `early-break` takes the place of `lone-word`: take `lone-word` out of `ouro-check.json` and `data-ouro-allow`, and `hold-words`, which now changes nothing,[^upgrade-text-flow] out of your build with the `&nbsp;` it wrote. Give a page a column wider than a reading width, or `narrow-text` reports it.
+- **After v1.3.1416 (text flows):** Ouro's text, headings and base styles set no `text-wrap: pretty` or `balance` and hold no last words together, so each line fills before the next starts.[^upgrade-text-flow] Ouro check's `early-break` takes the place of `lone-word`: take `lone-word` out of `ouro-check.json` and `data-ouro-allow`, and `hold-words`, which now changes nothing,[^upgrade-text-flow] out of your build with the `&nbsp;` it wrote. Give a page a column wider than a reading width, or `narrow-text` reports it.
 
 #### 0. Commit first
 
