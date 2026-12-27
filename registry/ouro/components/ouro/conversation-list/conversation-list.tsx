@@ -474,15 +474,16 @@ const hasActions = (item: { actions?: ReactNode }) => shown(item.actions);
 
 // A row's quick actions float in a raised bar at its end, as a message's action bar does, shown while a mouse rests on
 // the row, keyboard focus is on it or among them, and while a menu of theirs is open: the row says which in one variable
-// the bar and the marks under it read. Opacity alone moves, so reduced motion keeps it. To a finger the hidden bar lets
+// the bar and the marks under it read. A mouse fades it in; keyboard focus shows it at once, as it does a message's bar.
+// Opacity alone moves, so reduced motion keeps it. To a finger the hidden bar lets
 // a tap through to the row, so a tap never lands on an action no one sees; a mouse over the bar is over the row, which
 // shows it.
 const withActionsClass = "pointer-fine:hover:[--ouro-row-actions:1] has-focus-visible:[--ouro-row-actions:1] has-aria-expanded:[--ouro-row-actions:1]";
 const actionsClass =
   "absolute end-3 flex -translate-y-1/2 items-center gap-1 rounded-ouro-lg bg-popover p-0.5 text-popover-foreground ring-1 ring-border/60 shadow-(--shadow-sm) forced-colors:border forced-colors:border-solid " +
-  "[opacity:var(--ouro-row-actions,0)] transition-opacity duration-(--ouro-duration-fast) ease-[ease] pointer-coarse:not-focus-within:pointer-events-none";
+  "[opacity:var(--ouro-row-actions,0)] transition-opacity duration-(--ouro-duration-fast) ease-[ease] group-has-focus-visible/row:transition-none pointer-coarse:not-focus-within:pointer-events-none";
 // The time and the row's other end marks fade under the bar as it shows, so nothing peeks past it and nothing moves.
-const underActions = "[opacity:calc(1-var(--ouro-row-actions,0))] transition-opacity duration-(--ouro-duration-fast) ease-[ease]";
+const underActions = "[opacity:calc(1-var(--ouro-row-actions,0))] transition-opacity duration-(--ouro-duration-fast) ease-[ease] group-has-focus-visible/row:transition-none";
 // What can take focus among the actions an app passes: the list keeps them out of the Tab order.
 const focusable = "a[href], button, input, select, textarea, [contenteditable], [tabindex]";
 // What a row's arrow keys reach after it: its actions, then its more button, as they are drawn now (a pointer leaves one
@@ -729,7 +730,7 @@ const Row = memo(function Row({ item, rowKey: key, density, unreadLabel, draftLa
       data-slot="conversation-list-time"
       data-ouro-conversation-time=""
       className={cn(
-        "shrink-0 text-xs tabular-nums transition-opacity duration-(--ouro-duration-fast) ease-[ease]",
+        "shrink-0 text-xs tabular-nums transition-opacity duration-(--ouro-duration-fast) ease-[ease] group-has-focus-visible/row:transition-none",
         hasMenu(item) && !withActions && !timeOnLastLine && "pointer-fine:group-hover/row:opacity-0 pointer-fine:group-focus-within/row:opacity-0",
         fade,
         quiet,
@@ -928,7 +929,7 @@ function MoreButton({ rowKey, name, moreLabel, onMore, className, inBar = false,
           : // Shown by the row's hover or focus-within on a fine pointer, where the more button floats
             // free of the row: forced colours give it its own edge there only (#2489), matching a plain
             // button's own "borderless until hover or focus" look.
-            "absolute end-3 h-ouro-5 w-ouro-7 transition-opacity duration-(--ouro-duration-fast) ease-[ease] pointer-fine:opacity-0 pointer-fine:group-hover/row:opacity-100 pointer-fine:group-focus-within/row:opacity-100 forced-colors:pointer-fine:group-hover/row:border forced-colors:pointer-fine:group-hover/row:border-solid forced-colors:pointer-fine:group-focus-within/row:border forced-colors:pointer-fine:group-focus-within/row:border-solid",
+            "absolute end-3 h-ouro-5 w-ouro-7 transition-opacity duration-(--ouro-duration-fast) ease-[ease] group-has-focus-visible/row:transition-none pointer-fine:opacity-0 pointer-fine:group-hover/row:opacity-100 pointer-fine:group-focus-within/row:opacity-100 forced-colors:pointer-fine:group-hover/row:border forced-colors:pointer-fine:group-hover/row:border-solid forced-colors:pointer-fine:group-focus-within/row:border forced-colors:pointer-fine:group-focus-within/row:border-solid",
         "pointer-fine:hover:bg-[color:var(--ouro-row-pressed,var(--muted))] active:bg-[color:var(--ouro-row-pressed,var(--muted))]",
         className,
       )}
@@ -2018,7 +2019,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
                         "press absolute box-border flex h-ouro-5 w-ouro-7 cursor-grab touch-none items-center justify-center rounded-(--ouro-row-radius,var(--radius-ouro-md)) border-0 bg-transparent p-0 text-muted-foreground top-1/2 -translate-y-1/2",
                         withMore ? "end-[2.75rem]" : "end-3",
                         "[-webkit-tap-highlight-color:transparent] outline-ring outline-offset-0 focus-visible:outline-2 focus-visible:outline-solid",
-                        "transition-opacity duration-(--ouro-duration-fast) ease-[ease] pointer-fine:opacity-0 pointer-fine:group-hover/row:opacity-100 pointer-fine:group-focus-within/row:opacity-100",
+                        "transition-opacity duration-(--ouro-duration-fast) ease-[ease] group-has-focus-visible/row:transition-none pointer-fine:opacity-0 pointer-fine:group-hover/row:opacity-100 pointer-fine:group-focus-within/row:opacity-100",
                         "pointer-fine:hover:bg-[color:var(--ouro-row-pressed,var(--muted))] data-grabbed:bg-accent data-grabbed:text-accent-foreground",
                       )}
                     >
