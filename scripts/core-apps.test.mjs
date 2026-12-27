@@ -3,7 +3,7 @@ import { Buffer } from "node:buffer";
 import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
+import { URL, fileURLToPath } from "node:url";
 import { takeApps } from "./core-apps.mts";
 import { A2UI_MODULES } from "./core-bundle.mts";
 import { sha256 } from "./core-specs.mjs";
