@@ -25,7 +25,7 @@ export function readReply({ isError, text }) {
   if (json?.timed_out === true) return { outcome: "refused", code: "timed out" };
   if (isError || json?.status === "error") {
     // An error with no code is known by its words, without the values that change from call to call.
-    const words = String(json?.message ?? text).split("\n")[0].replace(/["'`][^"'`]*["'`]/g, "…").replace(/\d+/g, "#").slice(0, 120);
+    const words = String(json?.message ?? text).split("\n")[0].replace(/`[^`]*`|"[^"]*"|(?<!\w)'.*?'(?!\w)/g, "…").replace(/[\w-]*\d[\w-]*/g, "#").slice(0, 120);
     return { outcome: "refused", code: String(json?.code ?? words) };
   }
   const found = json?.results ?? json?.hits;

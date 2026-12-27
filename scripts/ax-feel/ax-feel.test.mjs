@@ -22,6 +22,8 @@ test("AX Feel reads a reply: an error's code, an error's words without their val
   assert.deepEqual(readReply({ isError: true, text: '{"status":"error","code":"no_such_jar","message":"x"}' }), { outcome: "refused", code: "no_such_jar" });
   assert.deepEqual(readReply({ isError: false, text: '{"status":"error","code":"soft"}' }), { outcome: "refused", code: "soft" });
   assert.equal(readReply({ isError: true, text: 'no column "a1" in 7 tables' }).code, readReply({ isError: true, text: 'no column "b2" in 9 tables' }).code);
+  assert.equal(readReply({ isError: true, text: "`kept_by`: task-1798400710300-d188ee7e sends to no one" }).code, readReply({ isError: true, text: "`kept_by`: task-1798400729740-9e008c93 sends to no one" }).code, "an id with letters in it is one value");
+  assert.equal(readReply({ isError: true, text: "nobody says `we've said he'll have it`; quote them" }).code, "nobody says …; quote them");
   assert.deepEqual(readReply({ isError: false, text: '{"results":[],"note":"empty topic"}' }), { outcome: "empty", code: "empty topic" });
   assert.deepEqual(readReply({ isError: false, text: '{"hits":[],"hit_count":0}' }), { outcome: "empty", code: "no results" });
   assert.deepEqual(readReply({ isError: false, text: '{"results":[1]}' }), { outcome: "worked", code: null });
