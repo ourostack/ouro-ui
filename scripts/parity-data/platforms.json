@@ -278,8 +278,8 @@
   },
   "windows": {
     "repo": "ourostack/ouro-ui-windows",
-    "tag": "v0.14.0",
-    "commit": "4d9445174415107c4469e8e37586cc08d9fea0c5",
+    "tag": "v0.15.1",
+    "commit": "1efa02e65e7a56919339e67dd94b6885f0fe4279",
     "components": [
       {
         "name": "OuroBadge",
