@@ -94,7 +94,10 @@ function useDialogPart(part: string): void {
     devThrow(
       part,
       "must be rendered inside <DialogRoot>",
-      process.env.NODE_ENV !== "production" ? shape(dialogPartShapes[part] ?? "…") : /* istanbul ignore next @preserve -- production only */ "",
+      process.env.NODE_ENV !== "production"
+        ? shape(dialogPartShapes[part] ?? "…")
+        : // Stryker disable next-line StringLiteral: production only; devThrow never shows its fix there.
+          /* istanbul ignore next @preserve -- production only */ "",
     );
   }
 }

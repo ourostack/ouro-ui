@@ -91,6 +91,9 @@ describe("Ouro check's hold-words", () => {
 
     assert.deepEqual(readFileSync(join(site, "latin.html")), latin);
 
+    // With every page readable, the summary ends at the count and names none left alone.
+    assert.match((await run(["hold-words", join(site, "index.html")])).out, /in 0 block\(s\) of 0 file\(s\), of 1 read\.(?! Left alone)/);
+
     const missing = await run(["hold-words", "missing"], { cwd: site });
     assert.equal(missing.code, 2);
     assert.match(missing.err, /missing.* is not a folder or a file/);
