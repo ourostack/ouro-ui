@@ -11,6 +11,10 @@
     "status": 200,
     "checked": "2026-12-14"
   },
+  "https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.16.3": {
+    "status": 200,
+    "checked": "2026-12-27"
+  },
   "https://base-ui.com/react/components/number-field": {
     "status": 200,
     "checked": "2026-12-14"
@@ -379,6 +383,10 @@
     "status": 200,
     "checked": "2026-12-14"
   },
+  "https://github.com/ourostack/ouro-ui-windows/blob/b1fcfd5602e522b76ed37e03182ae006a6fa652a/.github/workflows/ci.yml#L37-L48": {
+    "status": 200,
+    "checked": "2026-12-27"
+  },
   "https://github.com/ourostack/ouro-ui-apple/blob/49d9f9fdfc73caa90acad474cff833501cbaa454/docs/ouro-feel/checks.json": {
     "status": 200,
     "checked": "2026-12-14"
@@ -450,10 +458,6 @@
   "https://github.com/ourostack/ouro-ui-apple/blob/c9a84aff2ec71b92981d70595df3158f7ba2c4d0/Sources/OuroHX/Motion/OuroMotion.swift#L43-L47": {
     "status": 200,
     "checked": "2026-12-14"
-  },
-  "https://github.com/ourostack/ouro-ui-windows/blob/cceb0f534dce3f7828f713c4f5aaf2ba4db6cc7f/core-provenance.json": {
-    "status": 200,
-    "checked": "2026-12-27"
   },
   "https://github.com/ourostack/ouro-ui-apple/blob/d096f5f2ac6ada9fcb5fafcd531f287401880d2e/Package.swift#L1-L9": {
     "status": 200,
@@ -686,6 +690,10 @@
   "https://github.com/ourostack/ouro-ui-core/blob/c90da442be466dfd0f80b435c3a44d3c175c6092/test/composed.test.mts": {
     "status": 200,
     "checked": "2026-12-14"
+  },
+  "https://github.com/ourostack/ouro-ui-windows/blob/b1fcfd5602e522b76ed37e03182ae006a6fa652a/core-provenance.json": {
+    "status": 200,
+    "checked": "2026-12-27"
   },
   "https://github.com/ourostack/ouro-ui-core/blob/d25221aa63f007763857fc76727a09e6fa35827b/docs/guides/actions.md": {
     "status": 200,
@@ -1055,10 +1063,6 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-windows/blob/cceb0f534dce3f7828f713c4f5aaf2ba4db6cc7f/.github/workflows/ci.yml#L37-L48": {
-    "status": 200,
-    "checked": "2026-12-27"
-  },
   "https://github.com/ourostack/ouro-ui/releases/tag/v0.8.3": {
     "status": 200,
     "checked": "2026-12-14"
@@ -1366,10 +1370,6 @@
   "https://www.nngroup.com/articles/data-tables/": {
     "status": 200,
     "checked": "2026-12-14"
-  },
-  "https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.16.2": {
-    "status": 200,
-    "checked": "2026-12-27"
   },
   "https://www.nngroup.com/articles/error-message-guidelines/": {
     "status": 200,
