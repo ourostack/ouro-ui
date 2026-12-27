@@ -35,6 +35,7 @@ let pageEnd: HTMLElement | undefined;
  * closes, and WebKit then restyles everything in the app when any rule reads `:where(.x > :not(:last-child))`, as
  * Tailwind's `space-y-*` and `divide-*` do. A layer mounted closed adds it before its first paint; one that
  * mounts as it opens still costs that one restyle. A layer inside another portal, or given a container, adds none.
+ * Returns whether the layer is inside another portal.
  *
  * @internal
  * @claim "Keeps an empty" registry/ouro/lib/ouro/portal-container.test.tsx verify:testExists(registry/ouro/lib/ouro/portal-container.test.tsx::usePageEnd > keeps the app from being the last child of body before, while and after a layer is open)
@@ -43,13 +44,13 @@ let pageEnd: HTMLElement | undefined;
  * @claim "WebKit then restyles everything in the" https://github.com/ourostack/ouro-ui/issues/2742 verify:urlOk(https://github.com/ourostack/ouro-ui/issues/2742)
  * @claim "`space-y-*` and `divide-*` do" https://tailwindcss.com/docs/margin#adding-space-between-children verify:urlOk(https://tailwindcss.com/docs/margin#adding-space-between-children)
  */
-function usePageEnd(elsewhere = false): void {
-  const spare = useContext(InsidePortal) || elsewhere;
+function usePageEnd(elsewhere?: unknown): boolean {
+  const nested = useContext(InsidePortal);
+  const spare = nested || !!elsewhere;
   useLayoutEffect(() => {
-    if (spare) return;
-    pageEnd ??= document.createElement("template");
-    if (!pageEnd.isConnected) document.body.append(pageEnd);
+    if (!spare && !pageEnd?.isConnected) document.body.append((pageEnd ??= document.createElement("template")));
   }, [spare]);
+  return nested;
 }
 
 /** The props {@link usePortalContainer} gives a Base UI `Portal`. */
@@ -90,7 +91,6 @@ const landmark =
  */
 function usePortalContainer(component: string, holdPage = false): PortalContainerProps {
   const { portalContainer } = useOuro();
-  const nested = useContext(InsidePortal);
   // Base UI reads its container once, as the portal mounts. A ref's element can commit after this
   // popup's portal (a popup open at once, ahead of <div ref={popups} /> in the page), so the element
   // is passed, and passed again once the ref holds it: React reads the snapshot again after commit
@@ -100,7 +100,7 @@ function usePortalContainer(component: string, holdPage = false): PortalContaine
     () => resolve(portalContainer),
     () => undefined,
   );
-  usePageEnd(container !== undefined);
+  const nested = usePageEnd(container);
   const letGo = useRef<(() => void) | undefined>(undefined);
   // One pair of ref callbacks for the layer's life: its component and holdPage are fixed where it calls this.
   const [refs] = useState(() => {
@@ -124,5 +124,5 @@ function usePortalContainer(component: string, holdPage = false): PortalContaine
   });
   // A layer inside another portal (a dialog's, say) holds the page itself.
   if (nested) return holdPage ? { ref: refs.hold } : {};
-  return { ...(container ? { container } : {}), ref: refs.check };
+  return { container, ref: refs.check };
 }

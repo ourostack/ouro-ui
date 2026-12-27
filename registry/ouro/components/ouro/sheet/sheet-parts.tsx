@@ -277,7 +277,7 @@ export function SheetTrigger({ onPointerDown, onKeyDown, ...props }: Drawer.Trig
  */
 export function SheetPortal({ onTouchEnd, ...props }: Omit<Drawer.Portal.Props, "className">): JSX.Element {
   useSheetPart("SheetPortal", "…");
-  usePageEnd(Boolean(props.container));
+  usePageEnd(props.container);
   return (
     <Drawer.VirtualKeyboardProvider>
       {/* The keyboard's inset, 0px until Base UI sets it on the viewport inside: set there as each sheet opens, it
