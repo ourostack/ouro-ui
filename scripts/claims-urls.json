@@ -155,6 +155,10 @@
     "status": 200,
     "checked": "2026-12-14"
   },
+  "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.14.0": {
+    "status": 200,
+    "checked": "2026-12-27"
+  },
   "https://en.wikipedia.org/wiki/Crustacean": {
     "status": 200,
     "checked": "2026-12-14"
@@ -495,6 +499,10 @@
     "status": 200,
     "checked": "2026-12-14"
   },
+  "https://github.com/ourostack/ouro-ui-android/blob/502f5732f58a9a8c55084ad04a48c61f83b62303/.github/workflows/ci.yml#L37-L48": {
+    "status": 200,
+    "checked": "2026-12-27"
+  },
   "https://github.com/ourostack/ouro-ui-core/blob/adce88fabea6ea5da423c09df2a571cddecc7f8f/parity.json": {
     "status": 200,
     "checked": "2026-12-27"
@@ -534,6 +542,10 @@
   "https://github.com/ourostack/ouro-ui-core/blob/20d06ff7ff7ffb3c50e33add65959608148edcd6/docs/guides/actions.md#L5": {
     "status": 200,
     "checked": "2026-12-14"
+  },
+  "https://github.com/ourostack/ouro-ui-android/blob/502f5732f58a9a8c55084ad04a48c61f83b62303/core-provenance.json": {
+    "status": 200,
+    "checked": "2026-12-27"
   },
   "https://github.com/ourostack/ouro-ui-core/blob/20d06ff7ff7ffb3c50e33add65959608148edcd6/standard/hx/a2ui/catalog.json": {
     "status": 200,
@@ -915,10 +927,6 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-android/blob/72f814c98d5d1223ea53f86c81b7dcf58932f510/.github/workflows/ci.yml#L37-L48": {
-    "status": 200,
-    "checked": "2026-12-27"
-  },
   "https://github.com/ourostack/ouro-ui/actions/runs/49372535983/job/151950922012": {
     "status": 200,
     "checked": "2026-12-14"
@@ -1163,10 +1171,6 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-android/blob/72f814c98d5d1223ea53f86c81b7dcf58932f510/core-provenance.json": {
-    "status": 200,
-    "checked": "2026-12-27"
-  },
   "https://github.com/ourostack/ouroboros/blob/9969ef6168c6d36eee8473ee91a5dce76e42a568/src/repertoire/deferred-tools.ts#L51-L74": {
     "status": 200,
     "checked": "2026-12-14"
@@ -1262,10 +1266,6 @@
   "https://support.apple.com/en-us/102650": {
     "status": 200,
     "checked": "2026-12-14"
-  },
-  "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.13.2": {
-    "status": 200,
-    "checked": "2026-12-27"
   },
   "https://support.apple.com/guide/deployment/extensible-single-sign-on-payload-settings-depfd9cdf845/web": {
     "status": 200,

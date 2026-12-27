@@ -149,8 +149,8 @@
   },
   "android": {
     "repo": "ourostack/ouro-ui-android",
-    "tag": "v0.13.2",
-    "commit": "72f814c98d5d1223ea53f86c81b7dcf58932f510",
+    "tag": "v0.14.0",
+    "commit": "502f5732f58a9a8c55084ad04a48c61f83b62303",
     "components": [
       {
         "name": "OuroBadge",
@@ -211,6 +211,10 @@
       {
         "name": "OuroMessageList",
         "web": "message-list"
+      },
+      {
+        "name": "OuroPageHeader",
+        "web": "page-header"
       },
       {
         "name": "OuroReactionBar",
