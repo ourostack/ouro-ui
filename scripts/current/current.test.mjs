@@ -67,6 +67,7 @@ test("a pin is behind unless it is on the release it follows, with or without th
   assert.equal(isBehind({ kind: "swiftpm", current: "0.9.0" }, RELEASES.apple), false);
   assert.equal(isBehind({ kind: "swiftpm", current: "0.8.0" }, RELEASES.apple), true);
   assert.equal(isBehind({ kind: "vendor-lock", commit: RELEASES.web.sha }, RELEASES.web), false);
+  assert.equal(isBehind({ kind: "vendor-lock", follows: "apple", commit: "4e44b67613dc" }, RELEASES.apple), true, "files vendored from a commit follow the release's own commit");
 });
 
 test("version pins move to the release, written the way the file writes them", async () => {
@@ -2535,6 +2536,43 @@ test("one pull request per repository: opened once, left alone when nothing chan
   assert.equal(repo.pulls.length, 1);
   assert.equal(repo.pulls[0].title, "Update to Ouro UI for Apple v0.10.0");
   assert.equal(repo.fileAt(BRANCH, "Package.swift"), SWIFT.replace("0.6.0", "0.10.0"));
+});
+
+test("a commit pin of Ouro UI for Apple moves to the newest release once that release has the commit, and never back from it", async () => {
+  const project = (requirement) => `repositoryURL = "https://github.com/ourostack/ouro-ui-apple.git";\n\t\t\trequirement = {\n\t\t\t\t${requirement}\n\t\t\t};`;
+  const pinned = {
+    "Package.swift": SWIFT.replace('exact: "0.6.0"', `revision: "${COMMIT}"`),
+    "App.xcodeproj/project.pbxproj": project(`kind = revision;\n\t\t\t\trevision = ${COMMIT};`),
+    "project.yml": `    url: https://github.com/ourostack/ouro-ui-apple\n    revision: ${COMMIT}\n`,
+    "Package.resolved": `{\n  "identity" : "ouro-ui-apple",\n  "state" : {\n    "revision" : "${COMMIT}"\n  }\n}`,
+  };
+  const released = {
+    "Package.swift": SWIFT.replace("0.6.0", "0.9.0"),
+    "App.xcodeproj/project.pbxproj": project("kind = exactVersion;\n\t\t\t\tversion = 0.9.0;"),
+    "project.yml": "    url: https://github.com/ourostack/ouro-ui-apple\n    exactVersion: 0.9.0\n",
+    "Package.resolved": `{\n  "identity" : "ouro-ui-apple",\n  "state" : {\n    "revision" : "${RELEASES.apple.sha}",\n    "version" : "0.9.0"\n  }\n}`,
+  };
+  const asked = [];
+  const sources = (holds) => ({ releaseHolds: async (...question) => (asked.push(question), holds) });
+
+  const early = fakeRepo(pinned);
+  const waits = await keepRepo(early.gh, "o/r", RELEASES, sources(false));
+  assert.deepEqual([waits.state, early.pulls.length], ["current", 0], "a release without the commit would take its change back out");
+  assert.deepEqual(asked[0], ["apple", "v0.9.0", COMMIT]);
+
+  const ready = fakeRepo(pinned);
+  const moves = await keepRepo(ready.gh, "o/r", RELEASES, sources(true));
+  assert.equal(moves.state, "pr");
+  assert.equal(moves.pr.title, "Update to Ouro UI for Apple v0.9.0");
+  assert.deepEqual(Object.fromEntries(Object.keys(pinned).map((path) => [path, ready.fileAt(BRANCH, path)])), released);
+  assert.match(ready.pulls[0].body, /\| `Package\.swift` \| Ouro UI for Apple \| an earlier build \|/);
+
+  // Every form SwiftPM reads, and a commit of somebody else's package stays.
+  const old = '.package(url: "https://github.com/ourostack/ouro-ui-apple", .revision("' + COMMIT + '"))';
+  const other = `.package(url: "https://github.com/apple/swift-argument-parser", revision: "${COMMIT}")`;
+  const text = `${old}, ${other}`;
+  assert.equal(findPins("Package.swift", text).length, 1);
+  assert.equal((await UPDATERS.swiftpm({ file: "Package.swift" }, text, RELEASES.apple)).files["Package.swift"], `.package(url: "https://github.com/ourostack/ouro-ui-apple", .exact("0.9.0")), ${other}`);
 });
 
 test("a repository's own rules ride along: its version moves past its latest release, and its changelog fragment is added", async () => {

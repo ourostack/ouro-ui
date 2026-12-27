@@ -26,6 +26,11 @@ const SWIFT_MANIFEST = new RegExp(String.raw`(\.package\(\s*url:\s*"${APPLE_URL}
 const SWIFT_RESOLVED = /("identity"\s*:\s*"ouro-ui-apple"[\s\S]*?"state"\s*:\s*\{)([\s\S]*?)(\})/;
 const XCODEGEN = new RegExp(String.raw`(url:\s*${APPLE_URL}\s*\n\s*(?:exactVersion|minorVersion|majorVersion|from|version):\s*"?)([0-9][0-9.]*)`, "g");
 const PBXPROJ = new RegExp(String.raw`(repositoryURL = "${APPLE_URL}";\s*requirement = \{[^}]*?(?:minimumVersion|version) = "?)([0-9][0-9.]*)`, "g");
+// The same pins on a commit, as an app takes a change no release has yet. Moving one writes the release in its place.
+const SWIFT_MANIFEST_COMMIT = new RegExp(String.raw`(\.package\(\s*url:\s*"${APPLE_URL}"\s*,\s*\.?)revision(:\s*|\()"([0-9a-f]{40})"`, "g");
+const XCODEGEN_COMMIT = new RegExp(String.raw`(url:\s*${APPLE_URL}\s*\n\s*)revision:\s*(["']?)([0-9a-f]{40})\2`, "g");
+const PBXPROJ_COMMIT = new RegExp(String.raw`(repositoryURL = "${APPLE_URL}";\s*requirement = \{\s*kind = )revision(;\s*)revision = "?([0-9a-f]{40})"?`, "g");
+const commitPins = (kind, path, text, pattern) => [...text.matchAll(pattern)].map((match) => ({ kind, file: path, follows: "apple", current: `commit ${match[3].slice(0, 7)}`, commit: match[3] }));
 const WORKFLOW_TAG = /(OURO_UI_TAG:\s*["']?)(v[0-9][0-9.]*)/g;
 
 // NuGet: a PackageReference (or a central PackageVersion) of a package ouro-ui-windows releases, with a plain version
@@ -206,14 +211,19 @@ export function findPins(path, text) {
     if (data.repository === DESK.repo && data.branch === DESK.branch && data.path === DESK.path && data.commit) pins.push({ kind: "desk-lock", file: path, follows: "desk", current: `v${bare(data.version)}`, commit: data.commit });
   } else if (base === "Package.swift") {
     for (const match of text.matchAll(SWIFT_MANIFEST)) pins.push({ kind: "swiftpm", file: path, follows: "apple", current: match[2] });
+    pins.push(...commitPins("swiftpm", path, text, SWIFT_MANIFEST_COMMIT));
   } else if (base === "Package.resolved") {
     const match = SWIFT_RESOLVED.exec(text);
     const version = match && /"version"\s*:\s*"([^"]+)"/.exec(match[2]);
+    const commit = match && /"revision"\s*:\s*"([0-9a-f]{40})"/.exec(match[2]);
     if (version) pins.push({ kind: "swiftpm-resolved", file: path, follows: "apple", current: version[1] });
+    else if (commit) pins.push({ kind: "swiftpm-resolved", file: path, follows: "apple", current: `commit ${commit[1].slice(0, 7)}`, commit: commit[1] });
   } else if (base === "project.yml") {
     for (const match of text.matchAll(XCODEGEN)) pins.push({ kind: "xcodegen", file: path, follows: "apple", current: match[2] });
+    pins.push(...commitPins("xcodegen", path, text, XCODEGEN_COMMIT));
   } else if (base === "project.pbxproj") {
     for (const match of text.matchAll(PBXPROJ)) pins.push({ kind: "xcodeproj", file: path, follows: "apple", current: match[2] });
+    pins.push(...commitPins("xcodeproj", path, text, PBXPROJ_COMMIT));
   } else if (NUGET_FILE.test(base)) {
     for (const { id, version } of editNuget(text, (version) => version).found) pins.push({ kind: "nuget", file: path, follows: "windows", current: version, package: id });
   } else if (GRADLE_FILE.test(base)) {
@@ -234,22 +244,34 @@ export const isCandidate = (path) =>
     /(^|\/)ouro-ui-core\/pin\.json$/.test(path) ||
     /^\.github\/workflows\/[^/]+\.ya?ml$/.test(path));
 
+/** Whether a Swift package's pin holds Ouro UI for Apple at a commit instead of a release. */
+export const isAppleCommit = (pin) => ["swiftpm", "swiftpm-resolved", "xcodegen", "xcodeproj"].includes(pin.kind) && Boolean(pin.commit);
+
 /**
  * Whether a pin is behind the release it follows. A vendored commit is behind unless it is the release's commit, and a
  * Desk lock says itself (`behind`), since a pin moved by hand can be past the release Ouro Current moves it to. A
- * core-provenance.json is behind while any tag in it is.
+ * core-provenance.json is behind while any tag in it is. A commit pin of Ouro UI for Apple says itself too: it is behind
+ * once the release has that commit, since an older release would take the change it was pinned for back out.
  */
-export const isBehind = (pin, release) => (pin.kind === "desk-lock" ? pin.behind : pin.kind === "core-provenance" ? pin.tags.some((tag) => bare(tag) !== bare(release.tag)) : pin.kind === "vendor-lock" ? pin.commit !== release.sha : bare(pin.current) !== bare(release.tag));
+export const isBehind = (pin, release) => (pin.kind === "desk-lock" || isAppleCommit(pin) ? Boolean(pin.behind) : pin.kind === "core-provenance" ? pin.tags.some((tag) => bare(tag) !== bare(release.tag)) : pin.kind === "vendor-lock" ? pin.commit !== release.sha : bare(pin.current) !== bare(release.tag));
 
 // ---- Updaters: each takes the pin, the file's text, the release, and `ctx` (tarballs, assets, the consumer's files) ----
 
 /** A plain version in the file's text, replaced where the finder found it. */
 const replaceVersion = (pattern) => (pin, text, release) => ({ files: { [pin.file]: text.replace(pattern, (all, head, version, tail) => `${head}${like(version, release.tag)}${typeof tail === "string" ? tail : ""}`) }, notes: [] });
 
+/** A commit pin, written as an exact pin of the release, and a version pin moved as `replaceVersion` moves it. */
+const replacePin = (versions, commits, write) => (pin, text, release) => {
+  const moved = replaceVersion(versions)(pin, text, release);
+  return { ...moved, files: { [pin.file]: moved.files[pin.file].replace(commits, (all, ...groups) => write(bare(release.tag), ...groups)) } };
+};
+
 function updateResolved(pin, text, release) {
   const next = text.replace(SWIFT_RESOLVED, (all, head, state, tail) => {
     let body = state.replace(/("version"\s*:\s*")[^"]+(")/, `$1${bare(release.tag)}$2`);
     body = body.replace(/("revision"\s*:\s*")[0-9a-f]+(")/, `$1${release.sha}$2`);
+    // A commit pin's state has no version; SwiftPM writes one after the revision for a release.
+    if (!/"version"\s*:/.test(body)) body = body.replace(/(\s*)"revision"(\s*:\s*)"[0-9a-f]+"/, (line, indent, colon) => `${line},${indent}"version"${colon}"${bare(release.tag)}"`);
     return `${head}${body}${tail}`;
   });
   return { files: { [pin.file]: next }, notes: [] };
@@ -1705,10 +1727,10 @@ export const UPDATERS = {
   "vendor-lock": updateVendorLock,
   "core-manifest": updateCoreManifest,
   "core-provenance": updateCoreProvenance,
-  swiftpm: replaceVersion(SWIFT_MANIFEST),
+  swiftpm: replacePin(SWIFT_MANIFEST, SWIFT_MANIFEST_COMMIT, (version, head, open) => `${head}exact${open}"${version}"`),
   "swiftpm-resolved": updateResolved,
-  xcodegen: replaceVersion(XCODEGEN),
-  xcodeproj: replaceVersion(PBXPROJ),
+  xcodegen: replacePin(XCODEGEN, XCODEGEN_COMMIT, (version, head, quote) => `${head}exactVersion: ${quote}${version}${quote}`),
+  xcodeproj: replacePin(PBXPROJ, PBXPROJ_COMMIT, (version, head, gap) => `${head}exactVersion${gap}version = ${version}`),
   "workflow-tag": replaceVersion(WORKFLOW_TAG),
   nuget: updateNuget,
   gradle: updateGradle,
