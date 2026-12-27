@@ -4,8 +4,11 @@
 // and any other request fails at once, as it would offline. A test that needs another site's answer routes it itself
 // (`page.route`), which never reaches the proxy.
 
-/** A Playwright `proxy` that refuses every address but this machine's: nothing listens on the discard port. */
-export const offlineProxy = { server: "http://127.0.0.1:9", bypass: "localhost,*.localhost,127.0.0.1,[::1]" };
+/**
+ * A Playwright `proxy` that refuses every address but this machine's: nothing listens on the discard port. The IPv6
+ * loopback is listed twice because WebKit reads `[::1]` on macOS and `::1` on Linux, and passes over the other.
+ */
+export const offlineProxy = { server: "http://127.0.0.1:9", bypass: "localhost,*.localhost,127.0.0.1,[::1],::1" };
 
 /**
  * Vitest projects with every browser they launch behind `offlineProxy`, keeping their other options. `playwright` is
