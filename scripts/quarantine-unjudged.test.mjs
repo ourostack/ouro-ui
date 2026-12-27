@@ -126,6 +126,26 @@ test("a latency shard whose runner was too slow or loaded to judge is rerun once
   for (const id of ["latency-shard", "latency"]) assert.equal(judgeOwnRun({ run, ids: [id], entries: [] }).explained, false, id);
 });
 
+test("a job that only prints a runner's verdict, as a script test does, is not rerun for its own failure", () => {
+  for (const line of [tooLoaded, unjudgedLine(report([]))]) {
+    const scripts = job(16, "scripts (1/2)", "failure", { failedSteps: ["Script tests"], log: logOf(line) });
+    assert.equal(unjudgedCheck(scripts), undefined);
+    assert.equal(plan([scripts, gate(gateLine("scripts"))]).retry, false);
+  }
+  // Nor does one step's line count from the other's.
+  assert.equal(unjudgedCheck(latencyShard(unjudgedLine(report([])))), undefined);
+  assert.equal(unjudgedCheck(design(tooLoaded)), undefined);
+});
+
+test("a gate that reads its shards through its job's env is rerun with a shard whose image could not be pulled, and not with a real failure", () => {
+  const says = "2026-12-26T01:16:17.487Z ##[error]Process completed with exit code 1.";
+  for (const [id, shard] of [["themes", "themes (1/6)"], ["conformance", "conformance (1/4)"], ["mutation", "mutation (1/4)"]]) {
+    const failed = (extra) => retryPlan({ runs: runs([job(1, "ci", "success"), job(17, shard, "failure", extra), job(18, id, "failure", { failedSteps: ["Every shard passed"], log: says })]), contexts: [id], entries: [] });
+    assert.equal(failed({ failedSteps: ["Initialize containers"], log: "##[error]Docker pull failed with exit code 1" }).retry, true, id);
+    assert.equal(failed({ failedSteps: ["Run pnpm exec vitest run"], log: says }).retry, false, id);
+  }
+});
+
 test("fail-fast lets a pull request's run end when only an unjudged shard and the gate that repeats it failed, and cancels it for a finding", () => {
   const said = (name, ...lines) => ({ name, status: "completed", conclusion: "failure", annotations: [...lines, "Process completed with exit code 1."].map((message) => ({ annotationLevel: "FAILURE", message })) });
   const shard = said("design (13/28)", unjudgedLine(report([late])));

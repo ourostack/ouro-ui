@@ -57,6 +57,9 @@ test("a failure the log leaves unexplained is never counted as the runner's", ()
 const loaded = "Error: depth: runner too loaded to judge: probe 104 ms, then 80 ms, then 104 ms";
 const miss = "Error: depth p95 128 ms (≤ 104, 100 raw, at Event Timing's 8 ms step), median 96 ms";
 
+/** Keeps what `run` says out of this job's own log, where GitHub would show its error line as this job's. */
+const quiet = (t) => t.mock.method(console, "log", () => {});
+
 test("a shard says its runner could not judge only when every failure is one of the harness's two verdicts of the runner (#6980)", () => {
   assert.equal(unjudgedLine(log(["depth", loaded], ["dive", verdict])), "Latency could not judge every control: depth: runner too loaded to judge: probe 104 ms, then 80 ms, then 104 ms | infrastructure: runner too slow to judge: probe 104 ms, steady. Run this job again on another runner.");
   assert.match(unjudgedLine(log(["depth", loaded])), /^Latency could not judge every control: depth: /);
@@ -97,7 +100,8 @@ test("a starved verdict is measured once more, and a pass on the rerun passes", 
   assert.equal(calls.length, 2);
 });
 
-test("a real miss fails at once, and a starved verdict that repeats still fails", () => {
+test("a real miss fails at once, and a starved verdict that repeats still fails", (t) => {
+  quiet(t);
   const a = fake({ status: 1, stdout: real, stderr: "" });
   assert.equal(run("x", [], a.spawn), 1);
   assert.equal(a.calls.length, 1);
@@ -136,7 +140,8 @@ test("Playwright's own log of a repeated verdict beside a real miss fails on the
   assert.equal(status, 1);
 });
 
-test("Playwright's own log of a runner too loaded to judge is said to be the runner's, and not beside a real miss", () => {
+test("Playwright's own log of a runner too loaded to judge is said to be the runner's, and not beside a real miss", (t) => {
+  quiet(t);
   const only = playwright("dive|tank", "1");
   assert.equal(only.status, 1);
   assert.equal(only.outputs.length, 1);

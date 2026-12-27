@@ -275,10 +275,14 @@ export function runnerShutdown(job) {
 }
 
 /**
- * What a job says when its runner was too slow to judge, with no finding beside it: Ouro check's action
- * (.github/actions/check/unjudged.mjs), or a latency shard (scripts/latency-retry.mjs).
+ * The steps that say their runner was too slow to judge, with no finding beside it, and what each says: Ouro check's
+ * action (.github/actions/check/unjudged.mjs) and a latency shard's measurement (scripts/latency-retry.mjs). The line
+ * counts from its own step only: a script test prints it too, and says nothing of why that job failed.
  */
-const UNJUDGED_LOG = /^##\[error\](?:Ouro check could not judge every page|Latency could not judge every control): (.*)$/;
+const UNJUDGED_STEPS = [
+  { step: /^Run \.\/\.github\/actions\/check$/, line: /^##\[error\]Ouro check could not judge every page: (.*)$/ },
+  { step: /^Run node scripts\/latency-retry\.mjs /, line: /^##\[error\]Latency could not judge every control: (.*)$/ },
+];
 
 /**
  * Why a job's Ouro check or latency shard could not judge, when its runner being too slow is all that
@@ -287,8 +291,10 @@ const UNJUDGED_LOG = /^##\[error\](?:Ouro check could not judge every page|Laten
  */
 export function unjudgedCheck(job) {
   if (job.conclusion !== "failure" || job.failedSteps.length !== 1) return undefined;
+  const said = UNJUDGED_STEPS.find(({ step }) => step.test(job.failedSteps[0]))?.line;
+  if (said === undefined) return undefined;
   for (const line of (job.log ?? "").split("\n")) {
-    const why = UNJUDGED_LOG.exec(text(line).trimEnd())?.[1];
+    const why = said.exec(text(line).trimEnd())?.[1];
     if (why !== undefined) return why;
   }
   return undefined;
@@ -325,7 +331,7 @@ function stepById(block, id) {
  * Upstream job ids that a failed gate step directly reads (`needs.<id>.result`), or reads through
  * a `continue-on-error: true` step (`steps.<stepId>.outcome`, such as ci's "Every part passed, or
  * was forgiven as quarantined" reading `steps.parts.outcome`). With `jobEnv`, also those it reads
- * through a variable of its job's own `env` (latency's `$RESULT`).
+ * through a variable of its job's own `env` (`$RESULT` in latency, themes, conformance and mutation).
  */
 function gateStepNeeds(block, stepName, needs, { jobEnv = false } = {}) {
   const text = stepBlock(block, stepName);
