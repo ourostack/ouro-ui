@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-27T20:58:50.434Z",
+  "generatedAt": "2026-12-27T21:10:15.246Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -19,8 +19,8 @@
     },
     "windows": {
       "name": "Ouro UI for Windows",
-      "tag": "v0.15.1",
-      "url": "https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.15.1"
+      "tag": "v0.16.0",
+      "url": "https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.16.0"
     },
     "android": {
       "name": "Ouro UI for Android",
@@ -310,24 +310,27 @@
     },
     {
       "repo": "ourostack/ouro-current-fixture-windows",
-      "state": "current",
+      "state": "pr",
       "pins": [
         {
           "file": "src/FixtureApp/FixtureApp.csproj",
           "follows": "windows",
           "current": "0.15.1",
-          "latest": "v0.15.1",
-          "behind": false
+          "latest": "v0.16.0",
+          "behind": true
         },
         {
           "file": "src/FixtureApp/FixtureApp.csproj",
           "follows": "windows",
           "current": "0.15.1",
-          "latest": "v0.15.1",
-          "behind": false
+          "latest": "v0.16.0",
+          "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 5,
+        "url": "https://github.com/ourostack/ouro-current-fixture-windows/pull/5"
+      }
     },
     {
       "repo": "ourostack/ouro-md",
@@ -445,7 +448,7 @@
           "file": "engine/apps/windows/OuroCompanion.WinUI/OuroCompanion.WinUI.csproj",
           "follows": "windows",
           "current": "0.12.1",
-          "latest": "v0.15.1",
+          "latest": "v0.16.0",
           "behind": true
         },
         {
@@ -478,20 +481,17 @@
     },
     {
       "repo": "ourostack/ouroboros-website",
-      "state": "pr",
+      "state": "scheduled",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.1402",
+          "current": "v1.3.1412",
           "latest": "v1.3.1413",
           "behind": true
         }
       ],
-      "pr": {
-        "number": 1061,
-        "url": "https://github.com/ourostack/ouroboros-website/pull/1061"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/ourostack.github.io",
