@@ -46,7 +46,7 @@ for (const control of ["filter", "trade"]) {
     const cdp = await page.context().newCDPSession(page);
     await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
     for (let i = 0; i < WARM + PRESSES; i++) {
-      if (i === WARM) { await page.evaluate(() => { window.s.evs.length = 0; }); await browser.startTracing(page, { path: "t.json", categories: ["devtools.timeline", "blink.user_timing"] }); }
+      if (i === WARM) { await page.evaluate(() => { window.s.evs.length = 0; }); await browser.startTracing(page, { path: "t.json", categories: ["devtools.timeline", "disabled-by-default-devtools.timeline", "blink.user_timing"] }); }
       await page.mouse.move(x + (i % 3), y); await page.waitForTimeout(250);
       await page.mouse.down(); await page.waitForTimeout(140); await page.mouse.up(); await page.waitForTimeout(350);
       await page.keyboard.press("Escape"); await page.waitForTimeout(300);
