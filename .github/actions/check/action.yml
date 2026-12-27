@@ -194,9 +194,10 @@ runs:
       env:
         CODE: ${{ steps.check.outputs.code }}
         ISSUE: ${{ inputs.issue }}
+        REPORT: ${{ steps.name.outputs.out }}/report.json
       run: |
         if [ "$CODE" = 3 ] && [ -n "$ISSUE" ]; then exit 0; fi
         # Every Ouro tool's exit codes: 0 ok, 1 error, 2 usage, 3 findings.
         if [ "$CODE" = 3 ]; then echo "::error::Ouro check found what the job's summary lists: fix it, or waive it with a reason in ouro-check.json."; fi
-        if [ "$CODE" = 1 ]; then echo "::error::Ouro check could not run: its log says why. This is no finding about your pages."; fi
+        if [ "$CODE" = 1 ]; then node "$GITHUB_ACTION_PATH/unjudged.mjs" "$REPORT"; fi
         exit "$CODE"

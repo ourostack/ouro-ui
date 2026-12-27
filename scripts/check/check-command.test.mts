@@ -92,6 +92,20 @@ describe("Ouro check's command", () => {
     const starved = await run([slow, ...fast, "--no-axe"], { env: { OURO_CHECK_RUNNER_BASELINE_MS: "0.0001" } });
     assert.equal(starved.code, 1, starved.err);
     assert.match(starved.err, /unjudged: runner slow/);
+    assert.doesNotMatch(starved.err, /beside it/);
+    // The report says so too, and a finding on another page is still said beside it.
+    const out = dir("command-starved-mixed");
+    const mixed = await run([slow, folder, ...fast, "--no-axe", "--out", out], { env: { OURO_CHECK_RUNNER_BASELINE_MS: "0.0001" } });
+    assert.equal(mixed.code, 1, mixed.err);
+    assert.match(mixed.err, /unjudged: runner slow .*gated finding\(s\) beside it: .*overlap on /);
+    const report = JSON.parse(readFileSync(join(out, "report.json"), "utf8")) as { unjudged?: string; findings: Finding[] };
+    assert.match(report.unjudged ?? "", /^runner slow/);
+    assert.ok(report.findings.some((f) => f.rule === "overlap" && f.gated && !f.timedOut));
+    assert.match(readFileSync(join(out, "summary.md"), "utf8"), /Some pages were not judged: runner slow/);
+    // Merging the shares doesn't lose it.
+    const merged = await run(["merge", out, "--out", dir("command-starved-merged")]);
+    assert.equal(merged.code, 1, merged.err);
+    assert.match(merged.err, /unjudged: runner slow/);
   });
 
   test("prints the kit's help for --help, and refuses an unknown flag in one line that names its fix, with exit 2", async () => {

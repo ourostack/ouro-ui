@@ -446,7 +446,7 @@ It writes `ouro-check/report.json`, `summary.md`, a contact sheet of every size 
 | Exit | Meaning |
 | --- | --- |
 | `0` | Nothing found that `ouro-check.json` does not waive. |
-| `1` | An error: the check itself stopped before it finished, as when the browser would not start. It prints why. |
+| `1` | An error: the check itself stopped before it finished, as when the browser would not start. It prints why. A runner too slow to judge a page ends here too: `report.json` says so in `unjudged`, with whatever else it found, so run it again on another runner. |
 | `2` | A usage problem, such as a folder that does not exist. |
 | `3` | Findings to fix: the summary lists them. |
 

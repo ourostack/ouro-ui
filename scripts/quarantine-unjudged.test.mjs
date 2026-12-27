@@ -1,0 +1,143 @@
+// An Ouro check whose runner was too slow to judge (#7199): the action says so apart from a finding,
+// fail-fast leaves the run to end, and quarantine.mjs runs the job once more. The shard is #7197's
+// `design (13/28)`: one page out of time, and a page the runner was too slow to judge.
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { unjudgedLine } from "../.github/actions/check/unjudged.mjs";
+import { decide, isUnjudged, UNJUDGED } from "./ci-fail-fast.mjs";
+import { judgeOwnRun, retryPlan, unjudgedCheck } from "./quarantine.mjs";
+import { scratchDir } from "./scratch.mjs";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const ciYml = readFileSync(join(root, ".github/workflows/ci.yml"), "utf8");
+
+const slow = "runner slow (calibration 96 ms vs baseline 15 ms)";
+const waived = { page: "/apple/ax/", width: 1440, height: 900, theme: "dark", rule: "type-scale", gated: false };
+const late = { page: "/docs/guardrails/", width: 390, height: 844, theme: "dark", rule: "not-ready", detail: "did not finish its checks in 175 s, in findOverlaps", gated: true, timedOut: true };
+const overlap = { page: "/docs/menu/", width: 390, height: 844, theme: "dark", rule: "overlap", detail: "12px", gated: true };
+const report = (findings, unjudged = slow) => ({ findings: [waived, ...findings], ...(unjudged ? { unjudged } : {}) });
+
+/** The log GitHub keeps of a job whose last step said `line` and failed, after a script echoed in colour. */
+const logOf = (line) => ["\x1b[36;1m  echo \"::error::Ouro check could not judge every page: \"\x1b[0m", `##[error]${line}`, "##[error]Process completed with exit code 1."].map((one) => `2026-12-26T01:16:17.487Z ${one}`).join("\n");
+const job = (id, name, conclusion, extra = {}) => ({ id, name, conclusion, url: `https://github.com/o/r/actions/runs/5/job/${id}`, failedSteps: [], log: "", ...extra });
+const design = (line, name = "design (13/28)", id = 4) => job(id, name, "failure", { failedSteps: ["Run ./.github/actions/check"], log: logOf(line) });
+const gateLine = (part, result = "failure") => `The ${part} jobs did not pass (${result}): see them above this run's ci check.`;
+const gate = (...lines) => job(1, "ci", "failure", { failedSteps: ["Every part passed, or was forgiven as quarantined"], log: lines.map(logOf).join("\n") });
+// What the plan skips on nearly every pull request, which the gate reads and forgives.
+const skippedByPlan = [job(7, "screen-reader", "skipped"), job(8, "browser fallback (${{ matrix.shard }}/28)", "skipped")];
+const runs = (jobs, attempt = 1) => [{ id: "5", attempt, workflow: ciYml, jobs: [...jobs, ...skippedByPlan, job(5, "ci-budget", "success")] }];
+const plan = (jobs, attempt) => retryPlan({ runs: runs(jobs, attempt), contexts: ["ci", "ci-budget"], entries: [] });
+
+test("the action says a slow runner could not judge, names a page out of time beside it, and calls any other finding a finding", () => {
+  assert.equal(unjudgedLine(report([])), `Ouro check could not judge every page: ${slow}. Run this job again on another runner.`);
+  assert.equal(unjudgedLine(report([late])), `Ouro check could not judge every page: ${slow}. Out of time: /docs/guardrails/ at 390×844 dark. Run this job again on another runner.`);
+  for (const findings of [[overlap], [late, overlap]]) {
+    assert.match(unjudgedLine(report(findings)), /^Ouro check found what the job's summary lists: .* It also could not judge every page: runner slow/);
+    assert.doesNotMatch(unjudgedLine(report(findings)), UNJUDGED);
+  }
+  // No report, or one of a run that judged everything: the check stopped for some other reason.
+  assert.match(unjudgedLine(undefined), /^Ouro check could not run: /);
+  assert.match(unjudgedLine(report([late], null)), /^Ouro check could not run: /);
+});
+
+test("#7197's shard, whose slow runner also ran a page out of time, is run again once through the ci gate, past what the plan skipped", () => {
+  const shard = design(unjudgedLine(report([late])));
+  const again = plan([shard, gate(gateLine("design"))]);
+  assert.equal(again.retry, true, again.problems.join("; "));
+  assert.deepEqual(again.unjudged.map((one) => one.job), ["design (13/28)"]);
+  assert.match(again.unjudged[0].why, /Out of time: \/docs\/guardrails\//);
+  // Unjudged a second time, it stays red.
+  const second = plan([shard, gate(gateLine("design"))], 2);
+  assert.equal(second.retry, false);
+  assert.match(second.problems.join("\n"), /already on attempt 2/);
+  // And the run never passes itself for it.
+  assert.equal(judgeOwnRun({ run: runs([shard])[0], ids: ["design"], entries: [] }).explained, false);
+});
+
+test("a real Ouro check finding is not run again, in the unjudged shard or in another", () => {
+  assert.equal(plan([design(unjudgedLine(report([late, overlap]))), gate(gateLine("design"))]).retry, false);
+  const unjudged = design(unjudgedLine(report([])));
+  const found = design("Ouro check found what the job's summary lists: fix it, or waive it with a reason in ouro-check.json.", "design (2/28)", 6);
+  assert.equal(plan([found, gate(gateLine("design"))]).retry, false);
+  assert.equal(plan([unjudged, found, gate(gateLine("design"))]).retry, false);
+  // Nor beside another part's failure, or one that was skipped because something else failed.
+  assert.equal(plan([unjudged, job(6, "checks", "failure", { failedSteps: ["Typecheck"], log: "TS2322" }), gate(gateLine("design"), gateLine("checks"))]).retry, false);
+  assert.equal(plan([unjudged, job(6, "coverage", "skipped"), gate(gateLine("design"), gateLine("coverage", "skipped"))]).retry, false);
+  // Or one the gate's log leaves out.
+  assert.equal(plan([unjudged, job(6, "checks", "failure", { failedSteps: ["Typecheck"], log: "TS2322" }), gate(gateLine("design"))]).retry, false);
+  // Another step failed the job too.
+  assert.equal(unjudgedCheck({ ...unjudged, failedSteps: [...unjudged.failedSteps, "Upload"] }), undefined);
+  assert.equal(unjudgedCheck({ ...unjudged, conclusion: "cancelled" }), undefined);
+});
+
+test("fail-fast lets a pull request's run end when only an unjudged shard and the gate that repeats it failed, and cancels it for a finding", () => {
+  const said = (name, ...lines) => ({ name, status: "completed", conclusion: "failure", annotations: [...lines, "Process completed with exit code 1."].map((message) => ({ annotationLevel: "FAILURE", message })) });
+  const shard = said("design (13/28)", unjudgedLine(report([late])));
+  const found = said("design (2/28)", unjudgedLine(report([overlap])));
+  const running = { name: "e2e (1/4)", status: "in_progress", conclusion: null };
+  assert.equal(isUnjudged(shard), true);
+  assert.equal(isUnjudged(found), false);
+  assert.deepEqual(decide([shard, running], 1), { kind: "wait" });
+  assert.deepEqual(decide([shard, said("ci", gateLine("design")), running], 1), { kind: "wait" });
+  assert.deepEqual(decide([shard, found, said("ci", gateLine("design")), running], 1), { kind: "cancel", failed: ["design (2/28)"] });
+  assert.deepEqual(decide([shard, said("ci", gateLine("design"), gateLine("checks")), running], 1), { kind: "cancel", failed: ["ci"] });
+  assert.deepEqual(decide([shard, said("ci", gateLine("design"), "Coverage is 99%"), running], 1), { kind: "cancel", failed: ["ci"] });
+  assert.deepEqual(decide([said("ci", gateLine("design")), running], 1), { kind: "cancel", failed: ["ci"] });
+  assert.deepEqual(decide([said("ci"), shard, running], 1), { kind: "cancel", failed: ["ci"] });
+  // A merge group's entry is dropped the moment the check fails, so nothing is saved by letting it end.
+  assert.deepEqual(decide([shard, running], 1, { event: "merge_group" }), { kind: "cancel", failed: ["design (13/28)"] });
+});
+
+test("quarantine.mjs retry reads a coloured log as gh serves it, and reruns the unjudged shard's run once", () => {
+  const dir = scratchDir("ouro-quarantine-unjudged-");
+  try {
+    const bin = join(dir, "bin");
+    mkdirSync(bin);
+    const [summary, calls, attempt] = ["summary.md", "calls", "attempt"].map((name) => join(dir, name));
+    const jobs = [design(unjudgedLine(report([late]))), gate(gateLine("design")), ...skippedByPlan, job(5, "ci-budget", "success")];
+    writeFileSync(join(dir, "jobs"), jobs.map((one) => JSON.stringify({ ...one, log: undefined })).join("\n"));
+    for (const { id, log } of jobs) writeFileSync(join(dir, `${id}.log`), log);
+    // gh, which refuses a log with colours in it unless it is told to print it.
+    writeFileSync(
+      join(bin, "gh"),
+      `#!/usr/bin/env bash
+echo "$*" >> "${calls}"
+case "$*" in
+  *"/rules/branches/main "*) printf 'ci\\nci-budget\\n' ;;
+  *"/actions/runs/5 --jq [.run_attempt, .path] | @tsv") printf '%s\\t.github/workflows/ci.yml\\n' "$(cat "${attempt}")" ;;
+  *"/actions/runs/5 --jq .run_attempt") cat "${attempt}" ;;
+  *"/actions/runs/5/jobs"*) cat "${join(dir, "jobs")}" ;;
+  "api repos/o/r/actions/jobs/4/logs --allow-escape-sequences") cat "${join(dir, "4.log")}" ;;
+  "api repos/o/r/actions/jobs/1/logs --allow-escape-sequences") cat "${join(dir, "1.log")}" ;;
+  "run rerun 5 --repo o/r --failed") [ -z "$REFUSE" ] || exit 1; echo 2 > "${attempt}" ;;
+  *) echo "the response contains terminal escape sequences; pass --allow-escape-sequences to output it anyway" >&2; exit 1 ;;
+esac
+`,
+    );
+    chmodSync(join(bin, "gh"), 0o755);
+    const retry = (command = "retry", refuse = "") => {
+      for (const file of [summary, calls]) writeFileSync(file, "");
+      writeFileSync(attempt, "1");
+      return spawnSync(process.execPath, [join(root, "scripts/quarantine.mjs"), command, "5"], {
+        encoding: "utf8",
+        env: { ...process.env, PATH: `${bin}:${process.env["PATH"]}`, GITHUB_REPOSITORY: "o/r", GITHUB_SERVER_URL: "https://github.com", GITHUB_RUN_ID: "9", GITHUB_STEP_SUMMARY: summary, POLL_SECONDS: "0", REFUSE: refuse },
+      });
+    };
+    const result = retry();
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.equal(readFileSync(calls, "utf8").match(/^run rerun 5 --repo o\/r --failed$/gm)?.length, 1);
+    assert.match(readFileSync(summary, "utf8"), /^- Retried once, as Ouro check's runner was too slow to judge: design \(13\/28\) .*Out of time: \/docs\/guardrails\/ at 390×844 dark\..* By https:\/\/github\.com\/o\/r\/actions\/runs\/9\.\n$/);
+    const planned = retry("plan");
+    assert.match(planned.stdout, /^Would retry unjudged Ouro check: design \(13\/28\)/m);
+    assert.doesNotMatch(readFileSync(calls, "utf8"), /run rerun/);
+    const refused = retry("retry", "yes");
+    assert.equal(refused.status, 1);
+    assert.match(refused.stdout, /::error title=Unjudged Ouro check not retried::/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

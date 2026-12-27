@@ -14,6 +14,10 @@
 // warned about and is treated as if it were not quarantined, so the test's own failure still stops
 // the run, because the 24 hour deadline that quarantined it has not been kept.
 //
+// `retry` also runs once more a job that failed for its runner alone: an image that could not be
+// pulled, a runner GitHub shut down, or an Ouro check whose runner was too slow to judge its pages
+// (#7199). None of them passes anything: the rerun has to pass, and `judge` forgives none.
+//
 // A retry through quarantine-retry.yml comes after CI's run has already completed, too late for
 // the merge queue: GitHub drops a dropped merge group entry the moment a required check reports
 // failure, and rerunning afterwards does not put it back. So ci.yml's own `ci` job also judges
@@ -247,6 +251,29 @@ export function runnerShutdown(job) {
   return found.failed === 0 && found.tests.length === 0 && found.unexplained.length === 0 && hungTests(log) === undefined;
 }
 
+/** What Ouro check's action says of a job whose runner was too slow to judge its pages, with no finding beside it (.github/actions/check/unjudged.mjs). */
+const UNJUDGED_LOG = /^##\[error\]Ouro check could not judge every page: (.*)$/;
+
+/**
+ * Why Ouro check could not judge a job's pages, when its runner being too slow is all that failed
+ * the job (#7199), or undefined. The action ends on one line, and a finding beside it makes that line
+ * another one; no other step may have failed the job.
+ */
+export function unjudgedCheck(job) {
+  if (job.conclusion !== "failure" || job.failedSteps.length !== 1) return undefined;
+  for (const line of (job.log ?? "").split("\n")) {
+    const why = UNJUDGED_LOG.exec(text(line).trimEnd())?.[1];
+    if (why !== undefined) return why;
+  }
+  return undefined;
+}
+
+/**
+ * The parts a gate's own log says did not pass ("The design jobs did not pass (failure)"), as ci's
+ * does. A skipped job of any other part did not fail it: the plan skips some on nearly every run.
+ */
+const partsNamed = (log) => log.split("\n").map(text).flatMap((line) => /^##\[error\]The ([\w-]+) jobs did not pass \(/.exec(line)?.[1] ?? []);
+
 /** The text of a job's step with this `id:` in a workflow's job block. */
 function stepById(block, id) {
   const steps = block.split(/\n(?= {6}- )/).filter((step) => /^ {6}- /.test(step));
@@ -292,6 +319,7 @@ function makeExplainer(entries, { pullRetry = false } = {}) {
   const retried = [];
   const pulls = [];
   const shutdowns = [];
+  const unjudged = [];
   const explained = new Map();
   const explain = (run, job, graph, seen = new Set()) => {
     const key = `${run.id}/${job.id}`;
@@ -302,10 +330,12 @@ function makeExplainer(entries, { pullRetry = false } = {}) {
     const found = failedTests(job.log ?? "");
     const node = graph.find((candidate) => candidate.pattern.test(job.name) || candidate.template === job.name);
     // The failed instances, in this run, of the jobs with these ids, each of which must be explained.
-    const upstreamExplained = (ids, { gate = false } = {}) => {
+    const upstreamExplained = (ids, { gate = false, named = [] } = {}) => {
       const upstream = run.jobs.filter((other) => graph.some((candidate) => ids.has(candidate.id) && (candidate.pattern.test(other.name) || candidate.template === other.name)));
       // A gate fails on a skipped job it reads as surely as on a failed one, and no test explains that.
-      const skipped = gate ? upstream.filter((other) => other.conclusion === "skipped") : [];
+      // One whose part the gate's log leaves out, where it names the parts that did not pass, was the plan's skip.
+      const passedOver = (other) => named.length > 0 && !graph.some((candidate) => named.includes(candidate.id) && (candidate.pattern.test(other.name) || candidate.template === other.name));
+      const skipped = gate ? upstream.filter((other) => other.conclusion === "skipped" && !passedOver(other)) : [];
       if (skipped.length > 0) {
         problems.push(...skipped.map((other) => `${job.name} (run ${run.id}) read ${other.name}, which was skipped`));
         return false;
@@ -327,6 +357,10 @@ function makeExplainer(entries, { pullRetry = false } = {}) {
       // GitHub's runner received a shutdown signal with no failed step or failed test: a single rerun tests what the evicted attempt never finished (#6131).
       ok = true;
       shutdowns.push({ run: run.id, job: job.name, url: job.url });
+    } else if (pullRetry && unjudgedCheck(job) !== undefined) {
+      // Ouro check's runner was too slow to judge: a rerun judges every page of the job again, on another runner (#7199).
+      ok = true;
+      unjudged.push({ run: run.id, job: job.name, url: job.url, why: unjudgedCheck(job) });
     } else if (found.tests.length > 0) {
       const block = node ? jobBlock(run.workflow, node.id) : undefined;
       const step = block && job.failedSteps.length === 1 ? stepBlock(block, job.failedSteps[0]) : "";
@@ -370,13 +404,14 @@ function makeExplainer(entries, { pullRetry = false } = {}) {
       if (upstream.length === 0 || upstream.some((needs) => needs.length === 0)) {
         problems.push(`${job.name} (run ${run.id}) failed without a test failure in its log`);
       } else {
-        ok = upstreamExplained(new Set(upstream.flat()), { gate: true });
+        const read = upstream.flat();
+        ok = upstreamExplained(new Set(read), { gate: true, named: partsNamed(job.log ?? "") });
       }
     }
     explained.set(key, ok);
     return ok;
   };
-  return { explain, problems, retried, pulls, shutdowns };
+  return { explain, problems, retried, pulls, shutdowns, unjudged };
 }
 
 /**
@@ -393,14 +428,14 @@ export function retryPlan({ runs, contexts, entries }) {
   const conclusions = (context) => runs.flatMap((run) => run.jobs.filter((job) => job.name === context).map((job) => job.conclusion));
   const failing = contexts.filter((context) => conclusions(context).length > 0 && !passes(context, conclusions(context)));
   if (failing.length === 0) return { retry: false, problems: ["no check failed"], retried: [] };
-  const { explain, problems, retried, pulls, shutdowns } = makeExplainer(entries, { pullRetry: true });
+  const { explain, problems, retried, pulls, shutdowns, unjudged } = makeExplainer(entries, { pullRetry: true });
   for (const context of failing) {
     for (const run of runs) for (const job of run.jobs) if (job.name === context && job.conclusion !== "success") explain(run, job, jobGraph(run.workflow));
   }
   for (const run of runs) {
-    if (run.attempt > 1 && (retried.some((entry) => entry.run === run.id) || pulls.some((pull) => pull.run === run.id) || shutdowns.some((shutdown) => shutdown.run === run.id))) problems.push(`run ${run.id} is already on attempt ${run.attempt}: a quarantined test is retried only once (a failed image pull or runner shutdown too)`);
+    if (run.attempt > 1 && (retried.some((entry) => entry.run === run.id) || pulls.some((pull) => pull.run === run.id) || shutdowns.some((shutdown) => shutdown.run === run.id) || unjudged.some((one) => one.run === run.id))) problems.push(`run ${run.id} is already on attempt ${run.attempt}: a quarantined test is retried only once (a failed image pull, a runner shutdown or an unjudged Ouro check too)`);
   }
-  return { retry: problems.length === 0 && retried.length + pulls.length + shutdowns.length > 0, problems, retried, pulls, shutdowns };
+  return { retry: problems.length === 0 && retried.length + pulls.length + shutdowns.length + unjudged.length > 0, problems, retried, pulls, shutdowns, unjudged };
 }
 
 /**
@@ -500,7 +535,8 @@ async function buildRun(repo, id) {
   for (const job of jobs) {
     // From the jobs API, not `gh run view --log`: that refuses while the run is still going, which
     // is always so for `judge`, called from inside the run it judges, and would leave the log empty.
-    if (job.conclusion === "failure") job.log = await readJobLog(job, () => ghWithError(["api", `repos/${repo}/actions/jobs/${job.id}/logs`]));
+    // gh refuses a log with colours in it, which every job's has, without --allow-escape-sequences.
+    if (job.conclusion === "failure") job.log = await readJobLog(job, () => ghWithError(["api", `repos/${repo}/actions/jobs/${job.id}/logs`, "--allow-escape-sequences"]));
   }
   return { id, attempt: Number(attempt), workflow: readFileSync(join(root, path), "utf8"), jobs };
 }
@@ -551,15 +587,17 @@ async function retry(args, { dryRun = false } = {}) {
   if (dryRun) {
     for (const retried of plan.retried) console.log(`Would record: ${record(retried)}`);
     for (const shutdown of plan.shutdowns) console.log(`Would retry runner shutdown: ${shutdown.job} (${shutdown.url}).`);
+    for (const one of plan.unjudged) console.log(`Would retry unjudged Ouro check: ${one.job} (${one.url}): ${one.why}`);
     return 0;
   }
   const by = process.env["GITHUB_RUN_ID"] ? `${process.env["GITHUB_SERVER_URL"]}/${repo}/actions/runs/${process.env["GITHUB_RUN_ID"]}` : undefined;
   const summary = process.env["GITHUB_STEP_SUMMARY"];
-  for (const id of new Set([...plan.retried, ...plan.pulls, ...plan.shutdowns].map((retried) => retried.run))) {
+  for (const id of new Set([...plan.retried, ...plan.pulls, ...plan.shutdowns, ...plan.unjudged].map((retried) => retried.run))) {
     const before = runs.find((run) => run.id === id).attempt;
     const ofRun = plan.retried.filter((retried) => retried.run === id);
     const pullsOfRun = plan.pulls.filter((pull) => pull.run === id);
     const shutdownsOfRun = plan.shutdowns.filter((shutdown) => shutdown.run === id);
+    const unjudgedOfRun = plan.unjudged.filter((one) => one.run === id);
     // Recorded as retried only once GitHub has accepted the rerun.
     if (gh(["run", "rerun", id, "--repo", repo, "--failed"], { allowFail: true }) === undefined) {
       for (const retried of ofRun) {
@@ -569,6 +607,7 @@ async function retry(args, { dryRun = false } = {}) {
       }
       for (const pull of pullsOfRun) console.log(`::error title=Image pull not retried::Retry requested but the rerun failed: ${pull.job} could not pull its image (${pull.url}).`);
       for (const shutdown of shutdownsOfRun) console.log(`::error title=Runner shutdown not retried::Retry requested but the rerun failed: ${shutdown.job} received a runner shutdown signal (${shutdown.url}).`);
+      for (const one of unjudgedOfRun) console.log(`::error title=Unjudged Ouro check not retried::Retry requested but the rerun failed: ${one.job} (${one.url}): ${one.why}`);
       return 1;
     }
     for (const pull of pullsOfRun) {
@@ -579,6 +618,11 @@ async function retry(args, { dryRun = false } = {}) {
     for (const shutdown of shutdownsOfRun) {
       const line = `Retried once, as GitHub's runner received a shutdown signal: ${shutdown.job} (${shutdown.url}).${by ? ` By ${by}.` : ""}`;
       console.log(`::warning title=Runner shutdown retried::${line}`);
+      if (summary) appendFileSync(summary, `- ${line}\n`);
+    }
+    for (const one of unjudgedOfRun) {
+      const line = `Retried once, as Ouro check's runner was too slow to judge: ${one.job} (${one.url}): ${one.why}${by ? ` By ${by}.` : ""}`;
+      console.log(`::warning title=Unjudged Ouro check retried::${line}`);
       if (summary) appendFileSync(summary, `- ${line}\n`);
     }
     for (const retried of ofRun) {
