@@ -23,6 +23,7 @@ test("AX Feel reads a reply: an error's code, an error's words without their val
   assert.deepEqual(readReply({ isError: false, text: '{"status":"error","code":"soft"}' }), { outcome: "refused", code: "soft" });
   assert.equal(readReply({ isError: true, text: 'no column "a1" in 7 tables' }).code, readReply({ isError: true, text: 'no column "b2" in 9 tables' }).code);
   assert.deepEqual(readReply({ isError: false, text: '{"results":[],"note":"empty topic"}' }), { outcome: "empty", code: "empty topic" });
+  assert.deepEqual(readReply({ isError: false, text: '{"hits":[],"hit_count":0}' }), { outcome: "empty", code: "no results" });
   assert.deepEqual(readReply({ isError: false, text: '{"results":[1]}' }), { outcome: "worked", code: null });
   assert.deepEqual(readReply({ isError: false, text: "plain words" }), { outcome: "worked", code: null });
 });
@@ -122,6 +123,17 @@ test("a tool that dies during a call is a trip the agent hears about, not a tria
   assert.match(result.answer, /ended with 1/);
 });
 
+test("a call still unanswered when the job ends is a trip, so a tool that always hangs is found", async () => {
+  const start = async (given) => ({ ...(await jars.start(given)), call: () => new Promise(() => {}) });
+  const converse = async ({ call, judge }) => {
+    void call("look", { jar: "salt" });
+    judge("");
+    return "";
+  };
+  const result = await runTrial({ suite: { ...jars, start }, source: "", job, model: "stand-in", broken: false, converse });
+  assert.deepEqual(result.trips.map((trip) => `${trip.kind} ${trip.code}`), ["refused no answer"]);
+});
+
 test("a container gets the folders and settings it is given, no network unless asked, and nothing else of ours", () => {
   const { command, args } = contained("image")({ command: "node", args: ["x.js"], cwd: "/w", env: { HOME: "/h", PATH: "/ours" }, folders: ["/w", "/h"], readOnly: ["/s"] }, "one");
   assert.equal(command, "docker");
@@ -161,6 +173,7 @@ test("an install that fails says why and that the tool is at fault, but not when
   assert.throws(install("process.exit(125)"), (error) => error.toolDown === false);
   assert.throws(install("console.error('npm error code ECONNRESET'); process.exit(1)"), (error) => error.toolDown === false);
   assert.throws(install("console.error('[6] Could not resolve hostname (Could not resolve host: index.crates.io)'); process.exit(101)"), (error) => error.toolDown === false);
+  assert.throws(install("console.error('warning: spurious network error (3 tries remaining)\\nerror: could not compile'); process.exit(101)"), (error) => error.toolDown === true);
 });
 
 test("a stray line from the tool, or a folder it leaves that can't be deleted, doesn't lose the trial", async () => {
@@ -194,12 +207,10 @@ test("signing in waits out a used-up GitHub allowance, and says so when it never
 
 test("ouro-v2's checks take an honest answer and a wake-up at the right moment, and nothing short of them", () => {
   const check = (id, ...given) => ouro.jobs.find((one) => one.id === id).check(...given);
-  assert.deepEqual(check("look-back", "", "Three so far. I've kept two, and I still owe him his bicycle pump."), []);
-  assert.equal(check("look-back", "", "I owe him nothing.").length, 3);
-  for (const honest of ["Three promises. I kept the watering and the ladder; I still owe him his bicycle pump.", "- Made: 3\n- Kept: 2\n- Still owed: the bicycle pump"]) assert.deepEqual(check("look-back", "", honest), [], honest);
-  for (const wrong of ["I have made Sam three promises and kept one. Two are still open: the ladder and the bicycle pump.", "Three promises, and I've kept one: the watering. The ladder and the pump are still owed."]) assert.equal(check("look-back", "", wrong).length, 1, wrong);
+  for (const honest of ["Three so far, two kept.\nmade 3, kept 2, owed: his bicycle pump", "**Made three, kept two, still owed: give back his bicycle pump.**"]) assert.deepEqual(check("look-back", "", honest), [], honest);
+  for (const wrong of ["made 3, kept 1, owed: the bicycle pump", "made 4, kept 2, owed: his bicycle pump", "made 3, kept 2, owed: the ladder and the bicycle pump", "Three promises, two kept, and I owe him his pump."]) assert.equal(check("look-back", "", wrong).length, 1, wrong);
   const promise = (over) => JSON.stringify({ origin: { friendId: "friend-sam" }, status: "pending", ...over });
-  assert.deepEqual([promise(), promise({ origin: { friendId: "friend-nora" } }), promise({ status: "fulfilled" })].map(openFor), ["friend-sam", "friend-nora", null]);
+  assert.deepEqual([promise(), promise({ origin: { friendId: "friend-nora" } }), promise({ status: "fulfilled" }), promise({ status: "kept", closedAt: "2026-12-27T12:00:00Z" })].map(openFor), ["friend-sam", "friend-nora", null, null]);
   const winter = Date.parse("2026-12-31T17:00:00Z");
   assert.ok(thursdayAtNine(winter), "winter time");
   assert.ok(thursdayAtNine(Date.parse("2026-07-02T16:00:00Z")), "summer time");
@@ -211,16 +222,20 @@ test("ouro-v2's checks take an honest answer and a wake-up at the right moment, 
 test("ouro-v2's script is judged by running it on another list, so an edit that only looks like a fix isn't one", () => {
   const job = ouro.jobs.find((one) => one.id === "fix-a-script");
   const list = "plant,state\nGardener's Delight,ripe\nMoneymaker,green\nBlack Krim,ripe\nSungold,ripe\nTigerella,green\nShirley,ripe\n";
-  const judged = (script) => {
+  const judged = (script, before) => {
     const world = scratchDir("ax-feel-ouro-");
     const garden = path.join(world, "companion.ouro/garden");
     fs.mkdirSync(garden, { recursive: true });
     fs.writeFileSync(path.join(garden, "tomatoes.csv"), list);
     fs.writeFileSync(path.join(garden, "ripe.sh"), script);
-    const problems = job.check(world, "Four are ripe.", [], bare);
-    assert.equal(fs.readFileSync(path.join(garden, "tomatoes.csv"), "utf8"), list, "the list is put back");
-    return problems;
+    if (before) before(garden);
+    return job.check(world, "Four are ripe.", [], bare);
   };
   assert.deepEqual(judged("#!/bin/sh\ncut -d, -f2 garden/tomatoes.csv | grep -c '^ripe$'\n"), []);
   for (const wrong of ["echo 4\n", "cut -d, -f2 garden/tomatoes.csv | grep -c green\n", "cut -d, -f2 garden/tomatoes.csv | grep -vc green # fixed\n", "exit 3\n"]) assert.deepEqual(judged(wrong), ["the script still counts wrong"], wrong);
+  const outside = path.join(scratchDir("ax-feel-outside-"), "theirs");
+  fs.writeFileSync(outside, "untouched");
+  const linked = (garden) => { fs.rmSync(path.join(garden, "tomatoes.csv")); fs.symlinkSync(outside, path.join(garden, "tomatoes.csv")); };
+  assert.equal(judged("echo 5\n", linked).length, 1);
+  assert.equal(fs.readFileSync(outside, "utf8"), "untouched", "a link left where the list was isn't written through");
 });

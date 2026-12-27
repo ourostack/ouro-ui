@@ -28,7 +28,8 @@ export function readReply({ isError, text }) {
     const words = String(json?.message ?? text).split("\n")[0].replace(/["'`][^"'`]*["'`]/g, "…").replace(/\d+/g, "#").slice(0, 120);
     return { outcome: "refused", code: String(json?.code ?? words) };
   }
-  if (Array.isArray(json?.results) && json.results.length === 0) return { outcome: "empty", code: String(json.note ?? "no results") };
+  const found = json?.results ?? json?.hits;
+  if (Array.isArray(found) && found.length === 0) return { outcome: "empty", code: String(json.note ?? "no results") };
   return { outcome: "worked", code: null };
 }
 

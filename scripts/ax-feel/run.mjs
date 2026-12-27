@@ -40,9 +40,12 @@ export async function runTrial({ suite, source, job, model, broken, converse, la
     });
     const call = async (name, args) => {
       // A tool that crashes or hangs has let the agent down, so that's a trip and the agent hears about it.
+      // It's written down before it's answered, so a job that ends while one hangs still shows it.
+      const made = { name, args, text: "", outcome: "refused", code: "no answer" };
+      calls.push(made);
       const reply = await server.call(name, args).catch((error) => ({ isError: true, text: error.message }));
       const text = reply.text.replaceAll(root, "/made-up");
-      calls.push({ name, args, text, ...readReply({ ...reply, text }) });
+      Object.assign(made, { text, ...readReply({ ...reply, text }) });
       return text;
     };
     const judge = (answer) => {
@@ -50,7 +53,7 @@ export async function runTrial({ suite, source, job, model, broken, converse, la
       trial.problems = job.check(world, answer, calls, launch);
       trial.done = trial.problems.length === 0;
       trial.trips = tripsOf(calls);
-      trial.calls = [...calls];
+      trial.calls = calls.map((made) => ({ ...made }));
     };
     trial.wish = await converse({ job, server: broken ? brokenOnPurpose(server, suite.broken) : server, call, judge, used: () => calls.length > 0 });
   } catch (error) {

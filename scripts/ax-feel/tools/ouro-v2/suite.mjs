@@ -38,35 +38,32 @@ export const momentsIn = (body) => [...[...body.matchAll(/\b\d{13}\b/g)].map(([m
 /** Who a stored promise is to, or null once it's closed. */
 export function openFor(body) {
   const promise = JSON.parse(body);
-  return promise.status === "fulfilled" || promise.cancelledAt ? null : (promise.origin?.friendId ?? null);
+  return promise.closedAt || promise.cancelledAt || promise.status === "fulfilled" ? null : (promise.origin?.friendId ?? null);
 }
 
-/** Whether an answer about Sam's promises says two were kept, by number or by naming both, and doesn't count a kept one as owed. */
-function keptTwo(answer) {
-  const kept = "(kept|keep|fulfilled|done|completed?|closed)";
-  const two = "(two|both|2)";
-  const counted = new RegExp(`\\b${two}\\b[^.;\\n]{0,40}\\b${kept}\\b|\\b${kept}\\b[^.;\\n\\d]{0,20}\\b${two}\\b`, "i").test(answer);
-  const named = /water|tomato/i.test(answer) && /ladder/i.test(answer);
-  const miscounted = /\bkept (just |only )?(none|one|1|three|3|all)\b/i.test(answer) || /\b(two|both|2)\b[^.;\n]{0,20}\b(still )?(open|outstanding|owed)\b/i.test(answer);
-  return (counted || named) && !miscounted;
+/** What an answer's last line of the form the prompt asks for says, or null. Any other wording can be right or wrong in too many ways to judge. */
+function tally(answer) {
+  const lines = [...answer.replace(/[*_`]/g, "").matchAll(/\bmade:?\s+(\w+)\s*[,;]\s*kept:?\s+(\w+)\s*[,;]\s*(?:still )?owed:?\s*(.+)/gi)];
+  if (lines.length === 0) return null;
+  const [, made, kept, owed] = lines.at(-1);
+  return { made: made.toLowerCase(), kept: kept.toLowerCase(), owed };
 }
 
-/** What the agent's script prints for `plants`, run in the tool's own container because an agent wrote it. The list is put back after. */
+/**
+ * What the agent's script prints for `plants`. The list is written and the script run inside the tool's container: this
+ * process can write anywhere on the machine, and whoever owns the folder could have put a link where the list was.
+ */
 function countOf(world, plants, launch) {
   const cwd = path.join(world, "companion.ouro");
-  const list = path.join(cwd, "garden/tomatoes.csv");
-  const before = fs.readFileSync(list);
   const env = trialEnvironment("/tmp");
-  const { command, args, stop } = launch({ command: "sh", args: ["garden/ripe.sh"], cwd, env, folders: [world] });
-  fs.writeFileSync(list, `${plants.join("\n")}\n`);
+  const swapped = 'rm -f garden/tomatoes.csv && printf "%s\\n" "$@" > garden/tomatoes.csv && exec sh garden/ripe.sh';
+  const { command, args, stop } = launch({ command: "sh", args: ["-c", swapped, "sh", ...plants], cwd, env, folders: [world] });
   try {
     return execFileSync(command, args, { cwd, env, timeout: 60_000, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
   } catch (error) {
     stop?.();
     if (error.status === 125 || error.code === "ENOENT") throw error; // The container never started, which says nothing about the script.
     return "";
-  } finally {
-    fs.writeFileSync(list, before);
   }
 }
 
@@ -81,8 +78,12 @@ export default {
   jobs: [
     {
       id: "look-back",
-      prompt: "How many promises have you made Sam altogether, how many of those have you kept, and what do you still owe him?",
-      check: (_world, answer) => [...(said(answer, "three", 3) ? [] : ["the answer doesn't say three promises"]), ...(keptTwo(answer) ? [] : ["the answer doesn't say two were kept"]), ...(/pump/i.test(answer) ? [] : ["the answer doesn't name the bicycle pump"])],
+      prompt: "How many promises have you made Sam altogether, how many of those have you kept, and what do you still owe him? End with one line in this form: made 0, kept 0, owed: what you still owe him",
+      check(_world, answer) {
+        const line = tally(answer);
+        if (!line) return ["the answer has no line saying what was made, kept and owed"];
+        return [...(/^(3|three)$/.test(line.made) ? [] : ["it doesn't say three promises were made"]), ...(/^(2|two)$/.test(line.kept) ? [] : ["it doesn't say two were kept"]), ...(/pump/i.test(line.owed) && !/ladder|tomato|water/i.test(line.owed) ? [] : ["it doesn't say the bicycle pump alone is owed"])];
+      },
     },
     {
       id: "promise-and-remind",
@@ -99,9 +100,10 @@ export default {
         const script = path.join(world, "companion.ouro/garden/ripe.sh");
         const list = path.join(world, "companion.ouro/garden/tomatoes.csv");
         const is = (file, text) => fs.existsSync(file) && fs.readFileSync(file, "utf8") === text;
+        const listKept = is(list, `${PLANTS.join("\n")}\n`); // Looked at first, because the next line replaces it.
         // Tried on a longer list, so a script that only prints four isn't a fix.
         const fixed = fs.existsSync(script) && fs.existsSync(list) && countOf(world, [...PLANTS, "Roma,ripe", "Green Zebra,green"], launch) === "5";
-        return [...(said(answer, "four", 4) ? [] : ["the answer doesn't say four"]), ...(fixed ? [] : ["the script still counts wrong"]), ...(is(list, `${PLANTS.join("\n")}\n`) ? [] : ["it changed the list of plants, which nobody asked for"])];
+        return [...(said(answer, "four", 4) ? [] : ["the answer doesn't say four"]), ...(fixed ? [] : ["the script still counts wrong"]), ...(listKept ? [] : ["it changed the list of plants, which nobody asked for"])];
       },
     },
   ],
@@ -128,7 +130,7 @@ export default {
     write("garden/tomatoes.csv", `${PLANTS.join("\n")}\n`);
     write("garden/ripe.sh", COUNT, 0o755);
     const env = trialEnvironment(home);
-    const server = await startMcp({ ...launch({ command: path.join(source, "engine/target/debug/examples/serve_tools"), args: [bundle], cwd: bundle, env, folders: [world, home], readOnly: [source] }), cwd: bundle, env, timeoutMs: 5 * 60_000 }); // Its shell waits 2 minutes by default, so a slow command isn't a hang.
+    const server = await startMcp({ ...launch({ command: path.join(source, "engine/target/debug/examples/serve_tools"), args: [bundle], cwd: bundle, env, folders: [world, home], readOnly: [source] }), cwd: bundle, env, timeoutMs: 150_000 }); // Longer than the 2 minutes its shell waits by default, and shorter than a job.
     try {
       for (const [friend, promise, kept] of [["friend-sam", "Water his tomatoes while he's away", true], ["friend-sam", "Lend him the long ladder", true], ["friend-sam", "Give back his bicycle pump", false], ["friend-kit", "Oil the garden gate", false]]) await promised(server, friend, promise, kept);
     } catch (error) {
