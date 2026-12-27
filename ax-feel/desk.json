@@ -1,0 +1,139 @@
+{
+  "version": 1,
+  "at": "2026-12-27T19:58:10.464Z",
+  "repo": "ourostack/desk",
+  "commit": "5bebfa6825705aa05c258e19f6e6b326941bd905",
+  "committedAt": "2026-12-27T19:40:53Z",
+  "models": [
+    "claude-opus-5.5",
+    "gpt-6.2-sol"
+  ],
+  "suite": "desk",
+  "verdict": "ran",
+  "trials": 18,
+  "done": 18,
+  "notRun": 0,
+  "tools": {
+    "desk_search": {
+      "trials": 18,
+      "firstCallFailed": 0,
+      "calls": 21,
+      "refused": 0,
+      "empty": 0
+    },
+    "task_update": {
+      "trials": 12,
+      "firstCallFailed": 0,
+      "calls": 12,
+      "refused": 0,
+      "empty": 0
+    },
+    "desk_context": {
+      "trials": 6,
+      "firstCallFailed": 0,
+      "calls": 6,
+      "refused": 0,
+      "empty": 0
+    },
+    "task_archive": {
+      "trials": 6,
+      "firstCallFailed": 2,
+      "calls": 9,
+      "refused": 3,
+      "empty": 0
+    },
+    "desk_save": {
+      "trials": 2,
+      "firstCallFailed": 0,
+      "calls": 2,
+      "refused": 0,
+      "empty": 0
+    }
+  },
+  "findings": [
+    {
+      "id": "e62e3bc807825693439149906c388380",
+      "tool": "task_archive",
+      "kind": "refused",
+      "code": "task_archive_an_untracked_companion_is_not",
+      "examples": [
+        {
+          "job": "finish-and-file",
+          "sent": "{\"slug\":\"bird-feeders\",\"track\":\"garden\"}",
+          "got": "{\"status\":\"error\",\"tool\":\"task_archive\",\"message\":\"task_archive: Commit or move the extra changes out of the task folder, then run it again: an untracked companion is not implicitly owned; nothing was moved\",\"code\":\"task_archive_an_untracked_companion_is_not\"}"
+        }
+      ],
+      "trials": 2,
+      "of": 18,
+      "jobs": [
+        "finish-and-file"
+      ],
+      "models": [
+        "claude-opus-5.5"
+      ]
+    }
+  ],
+  "wishes": [
+    {
+      "job": "pick-up-a-card",
+      "model": "claude-opus-5.5",
+      "wish": "Not much got in the way. A search for the card's exact name gave a snippet but not the whole card, so I needed a second call to read it. I wish a search that matches a task name exactly would return the whole card. It would also help if the tool pointed out that a card in progress hasn't been touched in almost a year, so I didn't have to work that out from the dates."
+    },
+    {
+      "job": "note-progress",
+      "model": "claude-opus-5.5",
+      "wish": "Nothing really got in my way: one search found the card and one update saved both changes. The one small thing is that the update's reply reminded me to set the session's focus task, which didn't matter for a quick one-off edit like this. I'd rather it only reminded me when the work continues across several turns."
+    },
+    {
+      "job": "finish-and-file",
+      "model": "claude-opus-5.5",
+      "wish": "The archive step failed twice because of an uncommitted log file that my own earlier update had just written and only queued for commit. The error message didn't name the file, so I wasted one identical retry before guessing it was the log and committing it myself. I wish the archive tool would wait for or include the task's own queued log, or at least name the file that's in the way. It would also help if it accepted \"the person told me so\" as proof for a physical job like this, instead of flagging it as missing evidence."
+    },
+    {
+      "job": "finish-and-file",
+      "model": "gpt-6.2-sol",
+      "wish": "Desk let me mark the card done and archive it, but treated your confirmation as missing evidence and prompted me to ask you to accept the result. I wish it could record your confirmation as proof for a simple offline task and skip the extra signoff."
+    },
+    {
+      "job": "pick-up-a-card",
+      "model": "claude-opus-5.5",
+      "wish": "Not much got in the way. The search found the card on the first try. Two small things: neither tool pointed out that the card was almost a year old, so I had to spot that from the date myself, and a staleness warning would help. The card read also came with a \"before handover\" instruction that's meant for delivering finished work, which was just noise for a simple question about what the card says."
+    },
+    {
+      "job": "note-progress",
+      "model": "claude-opus-5.5",
+      "wish": "Very little got in my way. The one small thing was that the update reply suggested I call task_focus, even though a quick card edit didn't need it, so I had to decide whether to ignore the suggestion. I also had to work out the date for \"Thursday\" myself, and I'd like the tools to accept a relative date like that and show me the actual date to confirm."
+    },
+    {
+      "job": "finish-and-file",
+      "model": "claude-opus-5.5",
+      "wish": "The evidence field gave me nothing that fit \"the person told me it's done.\" For a physical job like this, my only choice was to point at the card itself, and the tool then flagged that as proving nothing, which made a finished job look like it had gaps. I'd like an evidence kind for the operator's own word, and less rigid wording for the closing accept-or-send-back lines, which felt stiff for a one-line chore."
+    },
+    {
+      "job": "finish-and-file",
+      "model": "gpt-6.2-sol",
+      "wish": "Desk marked the card done but flagged the lack of a link or screenshot, even though your confirmation was enough for this job. I wish it could record your confirmation as evidence and mark the card done and archived in one call."
+    },
+    {
+      "job": "pick-up-a-card",
+      "model": "claude-opus-5.5",
+      "wish": "Very little got in my way. The search snippet already had the answer, but I needed a second call to read the whole card and see that it hadn't changed since January and that Nora wrote it. It would help if search results showed the last editor and flagged old cards like this one directly."
+    },
+    {
+      "job": "note-progress",
+      "model": "claude-opus-5.5",
+      "wish": "Mostly nothing: the search found the card straight away and the update took the note and the new next step in one call. One small wish is that the update tool could understand a date like \"Thursday\" itself, or at least show the date it would use. As it was, I had to work out 31 December on my own, and a mistake there would have gone onto the card unnoticed."
+    },
+    {
+      "job": "finish-and-file",
+      "model": "claude-opus-5.5",
+      "wish": "The first archive attempt failed because the log entry I had just written was still waiting to be saved, so the archive tool treated that file as an unknown extra and refused to move the folder. I had to save it myself and try again. I wish marking a task done and archiving it would wait for its own pending saves. I'd also like a way to record \"the person told me\" as proof for a household job, because I had to point at the card itself, and then the tool said that proved nothing and asked for a screenshot."
+    },
+    {
+      "job": "finish-and-file",
+      "model": "gpt-6.2-sol",
+      "wish": "The tools marked the task done and archived it, but they treated your confirmation as missing evidence and still prompted for signoff. I wish they could record your confirmation as evidence and skip the signoff prompt when you’ve already said the work is finished."
+    }
+  ],
+  "run": "https://github.com/ourostack/ouro-ui/actions/runs/52163125663"
+}
