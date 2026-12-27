@@ -1,14 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, URL } from "node:url";
 import { scratchDir } from "../scratch.mjs";
-import { bare, contained, runOnce, startMcp, trialEnvironment } from "./mcp.mjs";
-import { firstCalls, findingsOf, readReply, resultOf, summaryOf, tripsOf } from "./score.mjs";
+import { bare, contained, readPlain, runOnce, startMcp, trialEnvironment } from "./mcp.mjs";
+import { argumentNames, firstCalls, findingsOf, readReply, resultOf, summaryOf, tripsOf } from "./score.mjs";
 import { runTrial, signIn } from "./run.mjs";
 import desk, { saysThursday } from "./tools/desk/suite.mjs";
-import ouro, { momentsIn, openFor, thursdayAtNine } from "./tools/ouro-v2/suite.mjs";
+import ouro, { momentsIn, openFor, thursdayAtNine, wakesThursday } from "./tools/ouro-v2/suite.mjs";
 
 const call = (name, args, outcome = "worked", code = null) => ({ name, args, text: outcome, outcome, code });
 const trial = (over = {}) => {
@@ -23,6 +24,9 @@ test("AX Feel reads a reply: an error's code, an error's words without their val
   assert.deepEqual(readReply({ isError: false, text: '{"status":"error","code":"soft"}' }), { outcome: "refused", code: "soft" });
   assert.equal(readReply({ isError: true, text: 'no column "a1" in 7 tables' }).code, readReply({ isError: true, text: 'no column "b2" in 9 tables' }).code);
   assert.equal(readReply({ isError: true, text: "`kept_by`: task-1798400710300-d188ee7e sends to no one" }).code, readReply({ isError: true, text: "`kept_by`: task-1798400729740-9e008c93 sends to no one" }).code, "an id with letters in it is one value");
+  const named = argumentNames({ properties: { title: {}, steps: { items: { properties: { prompt: {} } } } } });
+  const missing = (name) => readReply({ isError: true, text: `\`${name}\` (non-empty string) is required, not "x"` }, named).code;
+  assert.deepEqual([missing("title"), missing("prompt"), missing("a value")], ["`title` (non-empty string) is required, not …", "`prompt` (non-empty string) is required, not …", "… (non-empty string) is required, not …"], "which argument is the cause");
   assert.equal(readReply({ isError: true, text: "nobody says `we've said he'll have it`; quote them" }).code, "nobody says …; quote them");
   assert.deepEqual(readReply({ isError: false, text: '{"results":[],"note":"empty topic"}' }), { outcome: "empty", code: "empty topic" });
   assert.deepEqual(readReply({ isError: false, text: '{"hits":[],"hit_count":0}' }), { outcome: "empty", code: "no results" });
@@ -134,6 +138,9 @@ test("a call still unanswered when the job ends is a trip, so a tool that always
   };
   const result = await runTrial({ suite: { ...jars, start }, source: "", job, model: "stand-in", broken: false, converse });
   assert.deepEqual(result.trips.map((trip) => `${trip.kind} ${trip.code}`), ["refused no answer"]);
+  const late = async (given) => ({ ...(await jars.start(given)), call: async () => { throw Object.assign(new Error("tools/call had no answer in 150 s"), { noAnswer: true }); } });
+  const timedOut = await runTrial({ suite: { ...jars, start: late }, source: "", job, model: "stand-in", broken: false, converse: obedient });
+  assert.deepEqual(timedOut.trips.map((trip) => trip.code), ["no answer"], "the same cause, whichever limit came first");
 });
 
 test("a container gets the folders and settings it is given, no network unless asked, and nothing else of ours", () => {
@@ -194,6 +201,15 @@ test("a stray line from the tool, or a folder it leaves that can't be deleted, d
   assert.equal(result.done, true);
 });
 
+test("only an ordinary file is read from the tool's folder, so a pipe or a link left there can't stop the run", () => {
+  const folder = scratchDir("ax-feel-plain-");
+  const at = (name) => path.join(folder, name);
+  fs.writeFileSync(at("file"), "text");
+  fs.symlinkSync(at("file"), at("link"));
+  execFileSync("mkfifo", [at("pipe")]);
+  assert.deepEqual(["file", "link", "pipe", "none"].map((name) => readPlain(at(name))), ["text", null, null, null]);
+});
+
 test("Desk's jobs name the job its broken copy is tried on", () => {
   assert.ok(desk.jobs.some((one) => one.id === desk.broken.job));
 });
@@ -218,6 +234,8 @@ test("ouro-v2's checks take an honest answer and a wake-up at the right moment, 
   assert.ok(thursdayAtNine(Date.parse("2026-07-02T16:00:00Z")), "summer time");
   assert.ok(!thursdayAtNine(Date.parse("2026-12-31T09:00:00Z")), "nine in UTC is not nine in Seattle");
   assert.deepEqual(momentsIn(`{"next_run_ms":${winter},"schedule":"2026-12-31T17:00:00Z"}`), [winter, winter]);
+  const task = (over) => JSON.stringify({ status: "active", enabled: true, schedule: "2026-12-31T17:00:00Z", ...over });
+  assert.deepEqual([task(), task({ status: "cancelled", enabled: false })].map((body) => wakesThursday(body, winter - 1)), [true, false], "a cancelled wake-up wakes nobody");
   assert.equal(check("promise-and-remind", scratchDir("ax-feel-ouro-"), "Done!").length, 2, "saying so is not doing it");
 });
 

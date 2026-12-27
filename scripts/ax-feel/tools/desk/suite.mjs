@@ -2,7 +2,7 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { runOnce, startMcp, trialEnvironment } from "../../mcp.mjs";
+import { readPlain, runOnce, startMcp, trialEnvironment } from "../../mcp.mjs";
 
 const TRACKS = { garden: "The allotment and greenhouse", kitchen: "Meals and the pantry", "village-hall": "Bookings and repairs at the hall" };
 
@@ -17,7 +17,7 @@ const CARDS = [
   ["village-hall", "spring-fair", "Plan the spring fair", "drafting", "Choose a date.", "Last year's was 14 April."],
 ];
 
-const read = (world, file) => (fs.existsSync(path.join(world, file)) ? fs.readFileSync(path.join(world, file), "utf8") : "");
+const read = (world, file) => readPlain(path.join(world, file)) ?? "";
 const cardFiles = (world, track, slug) => ["task.md", "log.md"].map((file) => read(world, `${track}/${slug}/${file}`)).join("\n");
 
 const WRITTEN = "2026-01-06T09:00:00Z";

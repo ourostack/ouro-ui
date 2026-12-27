@@ -13,7 +13,7 @@ import { fileURLToPath, pathToFileURL, URL } from "node:url";
 import { parseArgs } from "node:util";
 import { redactSecrets, runtimeEnvironment } from "../model-reviews/model-reviews.mjs";
 import { bare, brokenOnPurpose, contained } from "./mcp.mjs";
-import { readReply, resultOf, summaryOf, tripsOf } from "./score.mjs";
+import { argumentNames, readReply, resultOf, summaryOf, tripsOf } from "./score.mjs";
 
 // Node 24 with git, for a tool that names no image of its own.
 const IMAGE = "docker.io/library/node@sha256:94e2ee3f505eff24c7ce2b866a6df9285f9652c42c9beefd1070ec3effc13e1f"; // 24-bookworm
@@ -43,9 +43,9 @@ export async function runTrial({ suite, source, job, model, broken, converse, la
       // It's written down before it's answered, so a job that ends while one hangs still shows it.
       const made = { name, args, text: "", outcome: "refused", code: "no answer" };
       calls.push(made);
-      const reply = await server.call(name, args).catch((error) => ({ isError: true, text: error.message }));
+      const reply = await server.call(name, args).catch((error) => ({ isError: true, text: error.message, noAnswer: error.noAnswer }));
       const text = reply.text.replaceAll(root, "/made-up");
-      Object.assign(made, { text, ...readReply({ ...reply, text }) });
+      Object.assign(made, { text }, reply.noAnswer ? {} : readReply({ ...reply, text }, argumentNames(server.tools.find((tool) => tool.name === name)?.inputSchema)));
       return text;
     };
     const judge = (answer) => {

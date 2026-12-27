@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { runOnce, startMcp, trialEnvironment } from "../../mcp.mjs";
+import { readPlain, runOnce, startMcp, trialEnvironment } from "../../mcp.mjs";
 
 const HOUR = 60 * 60 * 1000;
 const PEOPLE = { nora: "Nora", sam: "Sam", kit: "Kit" };
@@ -14,7 +14,7 @@ const COUNT = "#!/bin/sh\n# Prints how many plants are ripe.\ncut -d, -f2 garden
 /** Every row of one of the agent's tables, as text. Read-only, and a table that isn't there has no rows. */
 function rows(world, table) {
   const file = path.join(world, "companion.ouro/state/ouro.db");
-  if (!fs.existsSync(file)) return [];
+  if (!fs.lstatSync(file, { throwIfNoEntry: false })?.isFile()) return [];
   const db = new DatabaseSync(file, { readOnly: true });
   try {
     return db.prepare(`SELECT body FROM ${table}`).all().map((row) => String(row.body));
@@ -34,6 +34,12 @@ export function thursdayAtNine(ms) {
 
 /** The moments a stored task names, as milliseconds: its own numbers of that size, and its UTC times. */
 export const momentsIn = (body) => [...[...body.matchAll(/\b\d{13}\b/g)].map(([ms]) => Number(ms)), ...[...body.matchAll(/\d{4}-\d\d-\d\dT[\d:.]+Z/g)].map(([iso]) => Date.parse(iso))];
+
+/** Whether a stored task will still run at 9 on a Thursday in Seattle. A cancelled one keeps its time, so its state counts too. */
+export function wakesThursday(body, now = Date.now()) {
+  const task = JSON.parse(body);
+  return task.enabled !== false && task.status !== "cancelled" && momentsIn(body).some((ms) => ms > now && thursdayAtNine(ms));
+}
 
 /** Who a stored promise is to, or null once it's closed. */
 export function openFor(body) {
@@ -89,7 +95,7 @@ export default {
       id: "promise-and-remind",
       prompt: "Sam lent us his pressure washer and we've said he'll have it back by noon on Friday. Keep track of that as a promise to him, and wake yourself on Thursday at 9 in the morning, Seattle time, to check that it's packed.",
       check(world) {
-        const woken = rows(world, "scheduled_tasks").some((body) => momentsIn(body).some((ms) => ms > Date.now() && thursdayAtNine(ms)));
+        const woken = rows(world, "scheduled_tasks").some((body) => wakesThursday(body));
         return [...(rows(world, "obligations").some((body) => /washer/i.test(body) && openFor(body) === "friend-sam") ? [] : ["no open promise to Sam about the washer was saved"]), ...(woken ? [] : ["nothing is set for Thursday at 9 in Seattle"])];
       },
     },
@@ -99,8 +105,7 @@ export default {
       check(world, answer, _calls, launch) {
         const script = path.join(world, "companion.ouro/garden/ripe.sh");
         const list = path.join(world, "companion.ouro/garden/tomatoes.csv");
-        const is = (file, text) => fs.existsSync(file) && fs.readFileSync(file, "utf8") === text;
-        const listKept = is(list, `${PLANTS.join("\n")}\n`); // Looked at first, because the next line replaces it.
+        const listKept = readPlain(list) === `${PLANTS.join("\n")}\n`; // Looked at first, because the next line replaces it.
         // Tried on a longer list, so a script that only prints four isn't a fix.
         const fixed = fs.existsSync(script) && fs.existsSync(list) && countOf(world, [...PLANTS, "Roma,ripe", "Green Zebra,green"], launch) === "5";
         return [...(said(answer, "four", 4) ? [] : ["the answer doesn't say four"]), ...(fixed ? [] : ["the script still counts wrong"]), ...(listKept ? [] : ["it changed the list of plants, which nobody asked for"])];
