@@ -131,39 +131,39 @@ export function PageHeader(props: PageHeaderProps): JSX.Element {
       data-size={size}
       className={cn("grid min-w-0 gap-4", divider && "border-0 border-b border-solid border-border pb-6", className)}
     >
-      {breadcrumb != null && (
+      {breadcrumb != null ? (
         <div data-slot="page-header-breadcrumb" className="min-w-0">
           {breadcrumb}
         </div>
-      )}
-      {media != null && (
+      ) : null}
+      {media != null ? (
         <div data-slot="page-header-media" className="min-w-0 overflow-hidden rounded-ouro-lg bg-muted [&>img]:block [&>img]:h-full [&>img]:w-full [&>img]:object-cover">
           {media}
         </div>
-      )}
+      ) : null}
       <div data-slot="page-header-row" className="grid min-w-0 gap-4 sm:flex sm:flex-wrap sm:items-end">
         {/* Wrap the actions at the heading's longest word, then let even that word break if it exceeds the pane. */}
         <div data-slot="page-header-heading" className="grid min-w-0 gap-2 sm:flex sm:flex-[1_1_min-content] sm:flex-col">
-          {eyebrow != null && (
+          {eyebrow != null ? (
             <p data-slot="page-header-eyebrow" className={"m-0 text-sm leading-5 font-medium text-muted-foreground"}>
               {eyebrow}
             </p>
-          )}
+          ) : null}
           <Heading data-slot="page-header-title" level={level} size={size === "lg" ? "display" : level === 1 ? "2xl" : "xl"} className="min-w-0 break-words">
             {title}
           </Heading>
-          {description != null && (
+          {description != null ? (
             <div data-slot="page-header-description" className={"max-w-prose text-base leading-7 text-muted-foreground"}>
               {holdLastWords(description)}
             </div>
-          )}
-          {children != null && <div data-slot="page-header-extra" className="min-w-0 pt-1">{children}</div>}
+          ) : null}
+          {children != null ? <div data-slot="page-header-extra" className="min-w-0 pt-1">{children}</div> : null}
         </div>
-        {actions != null && (
+        {actions != null ? (
           <div data-slot="page-header-actions" className="flex min-w-0 max-w-full flex-wrap items-center gap-2 sm:justify-end">
             {actions}
           </div>
-        )}
+        ) : null}
       </div>
     </div>
   );

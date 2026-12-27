@@ -94,6 +94,8 @@ const APP_DEV_STRINGS = [
   "<ConfirmDialog tone=",
   "ran outside an event handler",
   "measureInteraction(\"",
+  "<MenuItem>Edit</MenuItem>",
+  "<DialogTitle>",
 ];
 
 test("a Vite development bundle of the components keeps their dev messages (control)", async () => {

@@ -58,7 +58,7 @@ export function Fieldset(props: FieldsetProps): JSX.Element {
   const id = useId();
   const legendId = `${id}-legend`;
   const descriptionId = `${id}-description`;
-  const hasDescription = description != null && description !== false && description !== "";
+  const hasDescription = description !== undefined && description !== null && description !== false && description !== "";
   useAppearanceClassNameCheck(
     "Fieldset",
     className,

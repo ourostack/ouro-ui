@@ -5,10 +5,14 @@ export { holdLastWords };
 // a phone is most long words. It is what Ouro HX's own text does, for a page written or built as HTML. Only that space
 // changes, never a tag, and a second run changes nothing.
 //
-// Left alone: a short block, a short last word, a pair that might be wider than a narrow box, words in code, a break the writer put before the last word, a block that holds other blocks (they are read themselves), and
-// what no person reads as text or a script owns (scripts, styles, comments, templates, <pre>, a hydrated island).
+// Left alone: a short block, a short last word, a pair that might be wider than a narrow box, words in code, a break the
+// writer put before the last word, a block that holds other blocks (they are read themselves), and what no person reads as
+// text or a script owns (scripts, styles, comments, templates, <pre>, a hydrated island).
 
-/** A long last word after one that fits beside it in a narrow box, in a text long enough to wrap on a phone: Ouro HX's own rule (hold-last-words.ts). */
+/**
+ * The end of a block to hold: a long last word, after a word that fits beside it in a narrow box, in a text long enough to
+ * wrap on a phone. It is Ouro HX's own rule (hold-last-words.ts).
+ */
 const HELD = /.{14}\s\S{1,12} \S{7,14}$/;
 
 /** The blocks of text it holds. */

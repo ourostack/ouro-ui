@@ -1,6 +1,10 @@
 export { holdLastWords };
 
 import type { ReactNode } from "react";
+import { oneText } from "@/registry/ouro/lib/ouro/one-text";
+
+/** The space before a long last word, after a word that fits beside it in a narrow box, in a text long enough to wrap on a phone. */
+const LAST_TWO = /(.{14}\s\S{1,12}) (?=\S{7,14}\s*$)/;
 
 /**
  * The same text with a no-break space before a long last word, so it doesn't end on that word alone, which Chromium's
@@ -12,8 +16,6 @@ import type { ReactNode } from "react";
  * @internal
  */
 function holdLastWords(node: ReactNode): ReactNode {
-  // JSX makes a text with values in it ("Delete the folder {name}?") several children.
-  const parts = [node].flat() as ReactNode[];
-  // The two types with an r in their names are the two that are text: string and number. This ships with most components, so it is kept small.
-  return parts.every((part) => /r/.test(typeof part)) ? parts.join("").replace(/(.{14}\s\S{1,12}) (?=\S{7,14}$)/, "$1\u00a0") : node;
+  const text = oneText(node);
+  return typeof text === "string" ? text.replace(LAST_TWO, "$1\u00a0") : text;
 }

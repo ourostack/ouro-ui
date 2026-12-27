@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { AgentHandoff } from "@/registry/ouro/components/ouro/agent-handoff/agent-handoff";
 import { Checklist } from "@/registry/ouro/components/ouro/checklist/checklist";
 import { ChoiceCard } from "@/registry/ouro/components/ouro/choice-card/choice-card";
+import { ConfirmDialog } from "@/registry/ouro/components/ouro/dialog/confirm-dialog";
 import { Dialog } from "@/registry/ouro/components/ouro/dialog/dialog";
 import { Fieldset } from "@/registry/ouro/components/ouro/field/fieldset";
 import { ImageField } from "@/registry/ouro/components/ouro/image-field/image-field";
@@ -25,14 +26,15 @@ afterEach(async () => {
   hosts.splice(0).forEach((host) => host.remove());
 });
 
-const words = "Braise it for three minutes.";
-const held = "Braise it for three\u00a0minutes.";
+const words = "Braise it all for three minutes.";
+const held = "Braise it all for three\u00a0minutes.";
 
 const descriptions: [name: string, slot: string, node: ReactNode][] = [
   ["AgentHandoff", "agent-handoff-caption", <AgentHandoff label="Hand it over" prompt="Cook the lentils." caption={words} />],
   ["Checklist", "checklist-group-description", <Checklist label="Steps" description={words} items={[{ id: "a", label: "Chop", checked: false }]} onCheckedChange={() => {}} />],
   ["a Checklist row", "checklist-description", <Checklist label="Steps" items={[{ id: "a", label: "Chop", description: words, checked: false }]} onCheckedChange={() => {}} />],
   ["ChoiceCard", "choice-card-description", <ChoiceCard legend="Cover" name="cover" description={words} items={[{ value: "a", label: "Soup" }]} />],
+  ["ConfirmDialog", "dialog-description", <ConfirmDialog title="Braise" description={words} confirmLabel="Start" onConfirm={() => {}} open onOpenChange={() => {}} />],
   ["Dialog", "dialog-description", <Dialog presentation="dialog" title="Braise" description={words} open onOpenChange={() => {}}>Body</Dialog>],
   ["a field", "field-description", <TextField label="Time" description={words} />],
   ["Fieldset", "fieldset-description", <Fieldset legend="Time" description={words}>Fields</Fieldset>],

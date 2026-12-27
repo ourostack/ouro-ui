@@ -184,7 +184,7 @@ export function Field(props: FieldProps): JSX.Element {
   const formError = error === undefined && name !== undefined ? form?.errors[name] : undefined;
   const messages = item ? [] : errorMessages(error ?? formError);
   const invalid = messages.length > 0;
-  const hasDescription = description != null && description !== false && description !== "";
+  const hasDescription = description !== undefined && description !== null && description !== false && description !== "";
   const labelId = `${id}-label`;
   const descriptionId = `${id}-description`;
   const errorId = `${id}-error`;
@@ -282,8 +282,6 @@ export function Field(props: FieldProps): JSX.Element {
       : /* istanbul ignore next @preserve -- production only */ undefined,
   );
 
-  // An inline control sits in the first column, and its words in the second.
-  const column = layout === "inline" ? "col-start-2" : undefined;
   const legend =
     layout === "group" ? (
       // A group's name: not a <label>, because a group has no one element to focus. It names a
@@ -304,7 +302,7 @@ export function Field(props: FieldProps): JSX.Element {
     ) : (
       <FieldLabel
         id={labelId}
-        className={cn(column, hideLabel && "sr-only")}
+        className={cn(layout === "inline" && "col-start-2", hideLabel && "sr-only")}
         {...(nativeLabel ? {} : { nativeLabel: false, render: <div /> })}
       >
         {label}
@@ -313,12 +311,12 @@ export function Field(props: FieldProps): JSX.Element {
   // The owner names this Field only: a plain Field inside (in an adornment's popover) is a Field.
   const control = <FieldOwnerContext.Provider value={fieldOwner}>{children}</FieldOwnerContext.Provider>;
   const descriptionPart = hasDescription && (
-    <FieldDescription id={descriptionId} className={column}>
+    <FieldDescription id={descriptionId} className={layout === "inline" ? "col-start-2" : undefined}>
       {holdLastWords(description)}
     </FieldDescription>
   );
   const errorPart = invalid ? (
-    <FieldError id={errorId} match className={column}>
+    <FieldError id={errorId} match className={layout === "inline" ? "col-start-2" : undefined}>
       {messages.length > 1 ? (
         <ul>
           {messages.map((message, index) => (
@@ -330,7 +328,7 @@ export function Field(props: FieldProps): JSX.Element {
       )}
     </FieldError>
   ) : owner.quiet ? null : (
-    <FieldError id={errorId} className={column} />
+    <FieldError id={errorId} className={layout === "inline" ? "col-start-2" : undefined} />
   );
   // An inline control comes first, so it reads before its label, and sits to its left. A
   // stacked field lets its owner arrange the label and the rest (NumberField, a range Slider).
