@@ -280,7 +280,7 @@ export function Link(props: LinkProps): JSX.Element {
         ]
       : /* istanbul ignore next @preserve -- production only */ undefined,
   );
-  const arranged = arrangesContents.test([className, ...Object.keys(rest.style ?? {})].join(" "));
+  const arranged = arrangesContents.test(String([className, ...Object.keys(rest.style ?? {})]));
   const externalIcon = (
     <svg
       aria-hidden="true"
