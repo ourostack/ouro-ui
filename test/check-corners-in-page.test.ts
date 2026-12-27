@@ -1,8 +1,12 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { commands, page } from "vitest/browser";
+import { createElement } from "react";
+import { createRoot } from "react-dom/client";
 import { findCornerIssues, findFocusRingIssues } from "@/registry/ouro/check/corner-check";
 import { findDesignIssues } from "@/registry/ouro/check/design-check";
 import { findHardCornerIssues } from "@/registry/ouro/check/rounded-check";
+import { SegmentedControl } from "@/registry/ouro/components/ouro/segmented-control/segmented-control";
+import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { findSquirclePaint, type PaintClip } from "@/registry/ouro/check/squircle-paint";
 import { forceSquircleFallback as createSquircleFallback } from "./squircle-fallback";
 
@@ -1574,6 +1578,45 @@ it("reports an inverse cutout whose curve is partly covered by paint", () => {
   </div>`);
   expect(findCornerIssues().map((issue) => issue.detail)).toContainEqual(expect.stringContaining("cutout does not match"));
 }, paintTimeout);
+
+/** A capsule 36px tall, 2px inside the bottom corners of a track two rows tall. */
+const wrappedCapsule = (outer: string, inner: string) =>
+  render(`<div id="track" style="position:relative;width:238px;height:84px;background:#345;${outer}"><div id="thumb" style="position:absolute;inset:46px 2px 2px;background:#eee;${inner}"></div></div>`);
+
+it("passes a capsule's end concentric with a corner of the same continuous curve", () => {
+  wrappedCapsule("border-radius:20px;corner-shape:superellipse(1.05)", "border-radius:20px;corner-shape:superellipse(1.05)");
+  expect(findCornerIssues()).toEqual([]);
+});
+
+it.each([
+  ["a squircle round the capsule", "border-radius:20px;corner-shape:squircle", "border-radius:20px;corner-shape:superellipse(1.05)", "both corners must be squircles"],
+  ["a squircle inside the curve", "border-radius:20px;corner-shape:superellipse(1.05)", "border-radius:20px;corner-shape:squircle", "both corners must be squircles"],
+  ["two different curves", "border-radius:20px;corner-shape:superellipse(1.05)", "border-radius:20px;corner-shape:superellipse(1.5)", "both corners must be squircles"],
+  ["plain round corners", "border-radius:20px;corner-shape:round", "border-radius:20px;corner-shape:round", "both corners must be squircles"],
+  ["a curve boxier than a squircle", "border-radius:20px;corner-shape:superellipse(3)", "border-radius:20px;corner-shape:superellipse(3)", "both corners must be squircles"],
+  ["a panel that is no capsule", "border-radius:16px;corner-shape:superellipse(1.05)", "border-radius:14px;corner-shape:superellipse(1.05)", "both corners must be squircles"],
+  ["a track rounder than the capsule's end allows", "border-radius:30px;corner-shape:superellipse(1.05)", "border-radius:20px;corner-shape:superellipse(1.05)", "bottom right: 18px, expected 28px; bottom left: 18px, expected 28px: use"],
+])("finds %s", (_name, outer, inner, detail) => {
+  wrappedCapsule(outer, inner);
+  expect(findCornerIssues().map((issue) => issue.detail)).toEqual([expect.stringContaining(detail)]);
+});
+
+it("passes a SegmentedControl wrapped onto two rows in a theme of continuous capsules", async () => {
+  const root = render('<div style="width:238px;--ouro-control-radius:9999px;--ouro-control-corner-shape:superellipse(1.05)"></div>');
+  const app = createRoot(root.firstElementChild!);
+  const items = ["Session", "Bearer token", "Anonymous reader"].map((label) => ({ value: label, label }));
+  await act(() => app.render(createElement(SegmentedControl, { label: "Sign in", hideLabel: true, fullWidth: true, items, defaultValue: "Anonymous reader" })));
+  try {
+    const track = root.querySelector<HTMLElement>('[role="radiogroup"]')!;
+    const thumb = root.querySelector<HTMLElement>("[data-ouro-segment-thumb]")!;
+    expect(thumb.offsetTop).toBeGreaterThan(thumb.offsetHeight);
+    expect(findCornerIssues()).toEqual([]);
+    track.style.setProperty("corner-shape", "squircle");
+    expect(findCornerIssues()[0]?.detail).toContain("both corners must be squircles");
+  } finally {
+    await act(() => app.unmount());
+  }
+});
 
 it("does not mistake a switch's round thumb inside a capsule for nested frames", () => {
   render('<div style="position:relative;width:36px;height:20px;background:#345;border-radius:9999px"><div style="position:absolute;left:2px;top:2px;width:16px;height:16px;background:white;border-radius:50%"></div></div><div style="position:relative;width:20px;height:36px;background:#345;border-radius:9999px"><div style="position:absolute;left:2px;top:2px;width:16px;height:16px;background:white;border-radius:50%"></div></div>');
