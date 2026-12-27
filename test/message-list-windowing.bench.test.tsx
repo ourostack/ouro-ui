@@ -137,6 +137,24 @@ function Flat({ from, count }: { from: number; count: number }) {
   );
 }
 
+/**
+ * Waits until the list has drawn every row it means to. It draws them a slice at a time, each after a frame and a task, so a
+ * fixed number of frames can end between two slices on a busy runner, and the rows still to come then count against the page (#7337).
+ */
+async function settle(scroller: HTMLElement) {
+  let last = "";
+  await expect
+    .poll(async () => {
+      await frame();
+      const slots = [...scroller.querySelectorAll("[data-ouro-message-list-slot]")].map((slot) => slot.getAttribute("data-ouro-message-list-slot"));
+      const now = `${scroller.scrollTop}|${scroller.scrollHeight}|${slots.join(",")}`;
+      const same = now === last && !scroller.hasAttribute("data-ouro-message-list-drawing");
+      last = now;
+      return same;
+    })
+    .toBe(true);
+}
+
 describe("MessageList older page", () => {
   it("lands a page of 200 older rows above a scrolled-up reader as space, drawing and rendering only the band in that commit", async () => {
     const host = document.createElement("div");
@@ -145,10 +163,10 @@ describe("MessageList older page", () => {
     const root = createRoot(host);
     roots.push(root);
     await act(async () => root.render(<Flat from={0} count={500} />));
-    for (let wait = 0; wait < 5; wait++) await frame();
     const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+    await settle(scroller);
     await act(async () => void (scroller.scrollTop = scroller.scrollHeight / 2));
-    for (let wait = 0; wait < 8; wait++) await frame();
+    await settle(scroller);
     const band = host.querySelectorAll("[data-ouro-message-list-slot]").length;
     renders.clear();
     await act(async () => root.render(<Flat from={-200} count={700} />));
@@ -165,10 +183,10 @@ describe("MessageList older page", () => {
     const root = createRoot(host);
     roots.push(root);
     await act(async () => root.render(<Flat from={0} count={40} />));
-    for (let wait = 0; wait < 5; wait++) await frame();
     const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+    await settle(scroller);
     await act(async () => void (scroller.scrollTop = 200));
-    for (let wait = 0; wait < 5; wait++) await frame();
+    await settle(scroller);
     renders.clear();
     await act(async () => root.render(<Flat from={-200} count={600} />));
     expect(host.querySelectorAll("[data-ouro-message-list-slot]").length).toBeLessThanOrEqual(81);
