@@ -145,6 +145,17 @@ describe("Ouro check's command", () => {
     assert.match(result.out, /✗ 390×844 {3}light squircles \/card\.html: \d+/);
   });
 
+  test("hold-words is retired: it exits 0, says so and changes nothing", async () => {
+    const site = dir("hold-words");
+    const page = join(site, "index.html");
+    const html = "<!doctype html><p>Now it sees all the screen.</p>";
+    writeFileSync(page, html);
+    const result = await run(["hold-words", site]);
+    assert.equal(result.code, 0, result.err);
+    assert.match(result.out, /hold-words is retired and changed nothing/);
+    assert.equal(readFileSync(page, "utf8"), html);
+  });
+
   test("exits 3 on gated findings, writes the step summary, and exits 0 when the config waives them", async () => {
     const cwd = dir("cwd");
     const stepSummary = join(cwd, "step-summary.md");

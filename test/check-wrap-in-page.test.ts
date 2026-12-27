@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { findWrapIssues, readHeroArt } from "@/registry/ouro/check/wrap-check";
 
-// Ouro check's wrap rules, lone-word, tall-heading, one-word-line, hard-break and narrow-heading, and the hero art that
+// Ouro check's wrap rules, early-break, tall-heading, one-word-line, hard-break and narrow-heading, and the hero art that
 // dark-art compares, in a real browser: for each a page that fails it and the near misses that pass, and the opt-outs.
 // Text is set in a monospace font at a width in ch, so its lines fall in the same places in every browser.
 // scripts/check/check.test.mts runs the whole check on their fixture pages, and dark-art across a light and a dark run.
@@ -27,80 +27,103 @@ function render(html: string): HTMLDivElement {
 const mono = (size: number, width: string) => `font:${size}px/1.25 monospace;width:${width};margin:0;text-wrap:wrap`;
 const of = (rule: string, options?: Parameters<typeof findWrapIssues>[0]) => findWrapIssues(options).filter((issue) => issue.rule === rule);
 
-describe("findWrapIssues: lone-word", () => {
-  it("finds a block whose last line holds one word, a hyphen's piece included, in a scroller too, named by its words", () => {
+describe("findWrapIssues: early-break", () => {
+  const at = (style = "") => `style="font:16px/1.25 monospace;width:30ch;margin:0;${style}"`;
+  const words = "the words of a paragraph that is long enough to wrap onto lines";
+  const found = () => of("early-break").map(({ element, detail }) => [element, detail]);
+
+  it("finds each way a line is made to end early, once for each cause, with how many texts it touches and how to take it out", () => {
     render(`
-      <p id="widow" style="${mono(16, "15ch")}">aaaa bbbb cccc dddd</p>
-      <li style="${mono(16, "15ch")}">aaaa bbbb cccc-dddd</li>
-      <h2 class="a b" style="${mono(16, "15ch")}">aaaa <code>bbbb</code> cccc <span>dddd</span></h2>
-      <p style="${mono(16, "55ch")}">A paragraph whose words run on well past forty letters ends</p>
-      <div style="max-height:1.5em;overflow:auto"><p style="${mono(16, "15ch")}">eeee ffff gggg hhhh</p></div>`);
-    const issues = of("lone-word");
-    expect(issues.map(({ element, detail }) => [element, detail])).toEqual([
-      ['p#widow "aaaa bbbb cccc dddd"', 'ends on "dddd" alone: aaaa bbbb cccc / dddd'],
-      ['li "aaaa bbbb cccc-dddd"', 'ends on "dddd" alone: aaaa bbbb cccc- / dddd'],
-      ['h2 "aaaa bbbb cccc dddd"', 'ends on "dddd" alone: aaaa bbbb cccc / dddd'],
-      ['p "A paragraph whose words run on well past…"', 'ends on "ends" alone: A paragraph whose words run on well past forty letters / ends'],
-      ['p "eeee ffff gggg hhhh"', 'ends on "hhhh" alone: eeee ffff gggg / hhhh'],
+      <h2 ${at("text-wrap:balance")}>${words}</h2>
+      <p id="one" ${at("text-wrap:pretty")}>${words}</p>
+      <div ${at("text-wrap:pretty")}>${words}</div>
+      <p id="held" ${at()}>${words} and end on the last&nbsp;words.</p>
+      <p id="nowrap" ${at()}>${words} <span style="white-space:nowrap">held as one</span></p>
+      <p id="br" ${at()}>One and the same sentence goes on<br>after a break nobody asked for.</p>
+      <p id="typed" ${at("white-space:pre-line")}>A sentence somebody wrapped by hand in their editor\nand then went on writing.</p>`);
+    expect(found()).toEqual([
+      ["text-wrap: balance", 'text-wrap: balance ends lines early in 1 text, such as h2 "the words of a paragraph that is long en…": take it off, so each line fills before the next starts'],
+      ["text-wrap: pretty", 'text-wrap: pretty ends lines early in 2 texts, such as p#one "the words of a paragraph that is long en…": take it off, so each line fills before the next starts'],
+      ["a no-break space between ordinary words", 'a no-break space between ordinary words ("last words.") ends lines early in 1 text, such as p#held "the words of a paragraph that is long en…": type a plain space, and keep &nbsp; for a real pair such as 8 px'],
+      ["a phrase held on one line inside running text", 'a phrase held on one line inside running text ("held as one") ends lines early in 1 text, such as p#nowrap "the words of a paragraph that is long en…": let it wrap: take off white-space: nowrap, or the inline-block'],
+      ["a <br> in the middle of a sentence", 'a <br> in the middle of a sentence ends lines early in 1 text, such as p#br "One and the same sentence goes onafter a…": take it out'],
+      ["a new line typed in the middle of a sentence", 'a new line typed in the middle of a sentence ends lines early in 1 text, such as p#typed "A sentence somebody wrapped by hand in t…": join the lines, and let the text wrap'],
     ]);
-    expect(host.querySelector("#widow")!.getAttribute("data-ouro-check-ref")).toBe(issues[0]!.ref);
+    expect(host.querySelector("#one")!.getAttribute("data-ouro-check-ref")).toBeTruthy();
   });
 
-  it("passes a last line of two words, three words in all, an unbreakable last token, a last word in code, a flex row, text a clamp or a hidden overflow cuts short, hidden text and allowed elements", () => {
+  it("passes the same words left to flow", () => {
+    render(`<h2 ${at()}>${words}</h2><p ${at()}>${words}</p><p ${at()}>${words} and end on the last words.</p><p ${at("white-space:pre-line")}>A sentence nobody wrapped by hand in their editor and then went on writing.</p>`);
+    expect(found()).toEqual([]);
+  });
+
+  it("passes a no-break space that joins a real pair, and finds one between ordinary words, across a link too", () => {
+    const pair = (text: string) => {
+      render(`<p ${at()}>${words} ${text} and more</p>`);
+      const held = found().length;
+      host.remove();
+      return held;
+    };
+    for (const real of ["8&nbsp;px", "page&nbsp;4", "J.&nbsp;Smith", "vitamin&nbsp;C", "Mr.&nbsp;smith", "New&nbsp;York", "wide&nbsp;×&nbsp;tall", "one&nbsp;— two", "quoi&#8239;!", "<code>a&nbsp;b</code>", "晩ご飯&nbsp;食べる"]) expect(pair(real), real).toBe(0);
+    for (const ordinary of ["a&nbsp;link", "the&nbsp;words", "Then&nbsp;it", "read&nbsp;<a href='#'>the guide</a>", "one&nbsp;two&nbsp;3"]) expect(pair(ordinary), ordinary).toBe(1);
+  });
+
+  it("holds one letter to the next word in a language whose typesetters do", () => {
+    document.documentElement.lang = "cs";
+    try {
+      render(`<p ${at()}>${words} a&nbsp;slova</p>`);
+      expect(found()).toEqual([]);
+    } finally {
+      document.documentElement.removeAttribute("lang");
+    }
+  });
+
+  it("finds a phrase in an inline-block that draws nothing of its own, and passes a badge, a link, a name and a text that is all one phrase", () => {
+    const phrase = (style: string, text: string, tag = "span") => {
+      render(`<p ${at()}>${words} <${tag} href="#" style="${style}">${text}</${tag}></p>`);
+      const held = found().length;
+      host.remove();
+      return held;
+    };
+    expect(phrase("display:inline-block", "a phrase kept whole")).toBe(1);
+    expect(phrase("display:inline-block;padding:0 8px", "not yet started")).toBe(0);
+    expect(phrase("display:inline-block;background:#eee", "not yet started")).toBe(0);
+    expect(phrase("white-space:nowrap", "read the guide", "a")).toBe(0);
+    expect(phrase("white-space:nowrap", "New York")).toBe(0);
+    render(`<p ${at()}><span style="display:inline-block">${words}</span></p>`);
+    expect(found()).toEqual([]);
+  });
+
+  it("passes a <br> after a sentence, in an address or a list of short lines, and leaves a heading's to hard-break", () => {
     render(`
-      <p style="${mono(16, "10ch")}">aaaa bbbb cccc dddd</p>
-      <p style="${mono(16, "10ch")}">aaaa bbbb cccc</p>
-      <p style="${mono(16, "15ch")}">aaaa bbbb cccc https://example.com/a</p>
-      <p style="${mono(16, "15ch")}">aaaa bbbb cccc averyveryverylongtokenname</p>
-      <p style="${mono(16, "15ch")}">aaaa bbbb 2026-11-14-rerun--run-1</p>
-      <p style="${mono(16, "15ch")}">aaaa bbbb cccc a</p>
-      <p style="${mono(16, "15ch")}">aaaa bbbb cccc fn(x)</p>
-      <p style="${mono(16, "15ch")}">aaaa bbbb cccc <code>dddd</code></p>
-      <dd style="${mono(16, "15ch")}">Type: <kbd>aaaa bbbb cccc dddd</kbd></dd>
-      <p style="${mono(16, "15ch")};display:flex;flex-wrap:wrap;gap:0 1ch"><span>aaaa</span><span>bbbb</span><span>cccc</span><span>dddd</span></p>
-      <p style="${mono(16, "15ch")};display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;overflow:hidden">aaaa bbbb cccc dddd</p>
-      <div style="max-height:1.5em;overflow:hidden"><p style="${mono(16, "15ch")}">aaaa bbbb cccc dddd</p></div>
-      <p hidden style="${mono(16, "15ch")}">aaaa bbbb cccc dddd</p>
-      <p style="${mono(16, "15ch")};visibility:hidden">aaaa bbbb cccc dddd</p>
-      <p style="${mono(16, "15ch")}">aaaa bbbb cccc <span style="position:absolute;width:1px;height:1px;overflow:hidden">dddd</span></p>
-      <p style="${mono(16, "15ch")};height:20px"> </p>
-      <pre style="${mono(16, "15ch")};white-space:pre-wrap">aaaa bbbb cccc dddd</pre>
-      <ul><li><p style="${mono(16, "10ch")}">aaaa bbbb cccc dddd</p></li></ul>
-      <div data-ouro-allow="lone-word" data-ouro-allow-why="a source as written"><p style="${mono(16, "15ch")}">aaaa bbbb cccc dddd</p></div>
-      <p data-ouro-allow="all" data-ouro-allow-why="every rule waived here" style="${mono(16, "15ch")}">aaaa bbbb cccc dddd</p>`);
-    expect(of("lone-word")).toEqual([]);
-    host.insertAdjacentHTML("beforeend", `<p data-ouro-allow="lone-word" style="${mono(16, "15ch")}">aaaa bbbb cccc eeee</p>`);
-    expect(of("lone-word").map((issue) => issue.element)).toEqual(['p "aaaa bbbb cccc eeee"']);
-  });
-});
-
-describe("findWrapIssues: lone-word in a row of boxes", () => {
-  const row = (words: string, badge = "", style = "") =>
-    `<ul><li id="row"><div>Title</div><div style="${mono(16, "15ch")};${style}">${words}</div>${badge}</li></ul>`;
-  const badge = `<span style="display:inline-block;padding:4px 8px">Cooking</span>`;
-
-  it("judges each box of text by itself, so a badge under a description ends nothing, and a real lone word above it is found", () => {
-    render(row("aaaa bbbb cccc dddd eeee", badge));
-    expect(of("lone-word")).toEqual([]);
-    host.innerHTML = row("aaaa bbbb cccc dddd", badge);
-    expect(of("lone-word").map(({ element, detail }) => [element, detail])).toEqual([
-      ['li#row "Titleaaaa bbbb cccc ddddCooking"', 'ends on "dddd" alone: aaaa bbbb cccc / dddd'],
-    ]);
+      <p ${at()}>One sentence that ends where it breaks.<br>and the next starts here.</p>
+      <address ${at()}>The third house along the lane<br>past the mill</address>
+      <p ${at()}>Salt<br>oil<br>lemon<br>parsley</p>
+      <h2 ${at()}>One and the same heading goes on<br>after a break</h2>`);
+    expect(found()).toEqual([]);
   });
 
-  it("passes a box in the row that a line clamp cuts short, one that wraps its items as boxes, and a last line shared with a chip", () => {
-    render(`${row("aaaa bbbb cccc dddd", "", "display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;overflow:hidden")}
-      ${row("aaaa bbbb cccc dddd<i>e</i><i>f</i>", "", "display:flex;flex-wrap:wrap")}
-      <p style="${mono(16, "15ch")}">aaaa bbbb cccc dddd <span style="display:inline-block">chip</span></p>`);
-    expect(of("lone-word")).toEqual([]);
+  it("passes text on one line, a control's and the navigation's labels, code, hidden text and what an opt-out with a reason allows", () => {
+    render(`
+      <p style="text-wrap:pretty;width:max-content">Short words</p>
+      <nav><p ${at("text-wrap:balance")}>${words}</p></nav>
+      <button ${at("text-wrap:balance")}>${words}</button>
+      <pre ${at("text-wrap:balance;white-space:pre-wrap")}>${words}</pre>
+      <p hidden ${at("text-wrap:pretty")}>${words}</p>
+      <div data-ouro-allow="early-break" data-ouro-allow-why="a verse, as its poet set it"><p ${at("text-wrap:pretty")}>${words}</p></div>
+      <p data-ouro-allow="all" data-ouro-allow-why="every rule waived here" ${at("text-wrap:pretty")}>${words}</p>`);
+    expect(found()).toEqual([]);
+    host.insertAdjacentHTML("beforeend", `<p data-ouro-allow="early-break" ${at("text-wrap:pretty")}>${words}</p>`);
+    expect(found()).toHaveLength(1);
   });
 
-  it("reads a word held whole in its own box as a word of the line around it", () => {
-    const held = (word: string) => `<p style="${mono(16, "15ch")}">aaaa bbbb cccc dddd <span style="display:inline-block">${word}</span></p>`;
-    render(held("eeee-ffff-gggg"));
-    expect(of("lone-word").map(({ detail }) => detail)).toEqual(['ends on "eeee-ffff-gggg" alone: aaaa bbbb cccc / dddd / eeee-ffff-gggg']);
-    host.innerHTML = held("eeee-ffff-gggg-hhhh-iiii");
-    expect(of("lone-word")).toEqual([]);
+  it("reads only the lines a person sees: none past a line clamp or a box that hides its overflow", () => {
+    render(`
+      <p ${at("text-wrap:pretty;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;overflow:hidden")}>${words}</p>
+      <div style="max-height:20px;overflow:hidden"><p ${at("text-wrap:pretty")}>${words}</p></div>`);
+    expect(found()).toEqual([]);
+    host.innerHTML = `<div style="max-height:20px;overflow:auto"><p ${at("text-wrap:pretty")}>${words}</p></div>`;
+    expect(found()).toHaveLength(1);
   });
 });
 
@@ -116,6 +139,9 @@ describe("findWrapIssues: tall-heading", () => {
       ['h1 "aaaa bbbb cccc dddd eeee ffff gggg hhhh …"', "5 lines at 40px: aaaa bbbb / cccc dddd / eeee ffff / gggg hhhh / iiii jjjj"],
     ]);
     expect(of("tall-heading", { tallLines: 4 })).toHaveLength(2);
+    // A word broken at its hyphen is named by the piece each line drew.
+    host.insertAdjacentHTML("beforeend", `<h1 style="${mono(40, "10ch")}">aaaa bbbb cccc dddd eeee ffff gggg hhhh iiii-jjjjjj</h1>`);
+    expect(of("tall-heading").at(-1)!.detail).toMatch(/ \/ iiii- \/ jjjjjj$/);
   });
 });
 
@@ -127,7 +153,8 @@ describe("findWrapIssues: one-word-line", () => {
       <p style="${mono(30, "10ch")}">aa bbbbbbbbbb cc dd ee</p>
       <p style="${mono(30, "10ch")};display:grid"><span>aa <span style="display:inline-block">bbbb cc dd</span> ee</span><span>ff</span></p>
       <p style="${mono(30, "10ch")}">aa bb cc dd ee</p>
-      <p style="${mono(30, "14ch")}">aaaa bbbb cc https://example.com/x dd ee</p>`);
+      <p style="${mono(30, "14ch")}">aaaa bbbb cc https://example.com/x dd ee</p>
+      <p style="${mono(30, "10ch")}">aa bb cccc-dddd ee <span style="position:absolute;width:1px;height:1px;overflow:hidden">ff</span></p>`);
     expect(of("one-word-line").map(({ element, detail }) => [element, detail])).toEqual([['p "aa bbbb cc dd ee"', '"aa" alone on a line at 30px: aa / bbbb cc dd / ee']]);
   });
 });

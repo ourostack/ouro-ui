@@ -151,7 +151,7 @@ A page that builds rows and controls as strings, or prerenders them to read with
 npx shadcn@latest add ourostack/ouro-ui/ouro-plain#v1.3.1409
 ```
 
-- The page's column and its margins: `ouro-page` is the column `PageShell` draws, centred, with a gutter that grows with the screen and clears a phone's notch. Padding of the page's own on the same element, such as `padding: 3rem 0`, can't take the gutter away; set `--ouro-page-column` in the theme for another width.[^plain-page]
+- The page's column and its margins: `ouro-page` is the column `PageShell` draws, centred, with a gutter that grows with the screen and clears a phone's notch. Padding of the page's own on the same element, such as `padding: 3rem 0`, can't take the gutter away; set `--ouro-page-column` in the theme for another width, never a reading width such as `44rem` ([Let text flow](guardrails.md#let-text-flow)).[^plain-page]
 
   ```html
   <header class="ouro-page">…</header>

@@ -48,6 +48,11 @@
     "summary": "Prose that wraps at a reading measure well under the column it sits in, held by a max-width; the fix is to let text use its column, or declare the measure in ouro-check.json."
   },
   {
+    "rule": "narrow-text",
+    "widened": "the page's own column, held under three fifths of the window with nothing beside it, whatever the column holds",
+    "summary": "Prose that wraps at a reading measure well under the column it sits in, held by a max-width; the fix is to let text use its column, or declare the measure in ouro-check.json."
+  },
+  {
     "rule": "popup-first-frame",
     "summary": "A popup drawn, on a frame after it opens, somewhere other than where it settles, as one measured against the viewport and drawn inside a layer further down the page is; the fix is to place it where it settles from its first frame (position: fixed)."
   },
@@ -270,5 +275,9 @@
     "rule": "opens-unasked",
     "widened": "one that slow data opens in the page's first five seconds",
     "summary": "A dialog, sheet or modal open over a page nobody has clicked, tapped or typed on; open it from the control that asks for it."
+  },
+  {
+    "rule": "early-break",
+    "summary": "Text whose lines are made to end before they are full: text-wrap: pretty or balance, a no-break space between ordinary words, a phrase held on one line, or a <br> or a typed new line inside a sentence. The fix is to take it out and let the text flow."
   }
 ]

@@ -21,7 +21,9 @@ export type { ImageMeasure, Measure, PageIssue, SizeCheckOptions };
 //                    measure covers. An app declares a measure in the page itself, too: data-ouro-measure on the text or an
 //                    element around it, or a max-width read from a --measure-* token (max-width: var(--measure-lede)). A
 //                    measure declared there passes at 40ch or wider in the text's own font, and is flagged narrower. A cap on
-//                    an element that holds more than prose (headings, pictures, controls) is the page's layout, and passes
+//                    a block that holds more than prose (headings, pictures, controls) is the page's layout, and passes, but
+//                    for the page's own column: the outermost box around the page's prose, whatever it holds, that takes
+//                    under 60% of a window 900px wide or more (of 1920px, on a wider one) with nothing beside it
 //
 // An element opts out of a rule with data-ouro-allow="<rule ids>" and data-ouro-allow-why="<reason>"; an allow without
 // a reason does not count. For an app whose own rules keep data-ouro-* for Ouro's components, plain aliases do the same,
@@ -440,8 +442,8 @@ async function findSizeIssues({ measures = [], density = Math.min(2, window.devi
     }
   }
   // Narrow text: prose that wraps, held by a max-width that binds it to under three quarters of the width its parent offers.
-  // The walk stops at a layout box (a flex or grid box, main, or the page's own header or footer), so a cap on the page's own column is the layout's, and a
-  // cap on a block inside it is the reading measure this rule is for. A declared measure that covers the text, and an opt-out
+  // The walk stops at a layout box (a flex or grid box, main, or the page's own header or footer): a cap on a block inside it
+  // is a reading measure, and one on the page's own column is judged by itself, below, against the window. A declared measure that covers the text, and an opt-out
   // with a reason, leave it alone, as do the containers the rule excludes.
   const narrowExcluded = "pre, code, table, nav, aside, dialog, [role=dialog], [data-ouro=card], [data-ouro=sheet], [data-ouro=popover], td, th";
   const landmark = (el: Element) => el.matches("main, [role=main]") || (el.matches("header, footer") && !el.closest("article, aside, blockquote, figure, main, nav, section"));
@@ -466,9 +468,9 @@ async function findSizeIssues({ measures = [], density = Math.min(2, window.devi
   };
   // The rule that set a cap, best effort: the element's own style first (it wins the cascade), else the last stylesheet rule
   // that matches it under a media query that holds. A cross-origin sheet has no rules a script may read, so it is skipped.
-  const capSource = (el: Element): { text: string; value: string } => {
-    const inline = (el as HTMLElement).style?.maxWidth;
-    if (inline) return { text: `style="max-width: ${inline}" on ${describe(el)}`, value: inline };
+  const capSource = (el: Element, property: "max-width" | "width" = "max-width"): { text: string; value: string } => {
+    const inline = (el as HTMLElement).style?.getPropertyValue(property);
+    if (inline) return { text: `style="${property}: ${inline}" on ${describe(el)}`, value: inline };
     let found: { text: string; value: string } | null = null;
     const matches = (selector: string) => {
       try {
@@ -480,7 +482,8 @@ async function findSizeIssues({ measures = [], density = Math.min(2, window.devi
     const visit = (rules: CSSRuleList) => {
       for (const rule of rules) {
         if (rule instanceof CSSStyleRule) {
-          if (rule.style.maxWidth && matches(rule.selectorText)) found = { text: `${rule.selectorText} { max-width: ${rule.style.maxWidth} }`, value: rule.style.maxWidth };
+          const value = rule.style.getPropertyValue(property);
+          if (value && matches(rule.selectorText)) found = { text: `${rule.selectorText} { ${property}: ${value} }`, value };
         } else if (rule instanceof CSSMediaRule) {
           if (matchMedia(rule.media.mediaText).matches) visit(rule.cssRules);
         } else if ("cssRules" in rule) visit((rule as CSSGroupingRule).cssRules);
@@ -493,7 +496,7 @@ async function findSizeIssues({ measures = [], density = Math.min(2, window.devi
         // A sheet it can't read.
       }
     }
-    return found ?? { text: `max-width: ${Math.round(parseFloat(getComputedStyle(el).maxWidth))}px on ${describe(el)}`, value: "" };
+    return found ?? { text: `${property}: ${Math.round(parseFloat(getComputedStyle(el).getPropertyValue(property)))}px on ${describe(el)}`, value: "" };
   };
   // A measure the page declares for the text: data-ouro-measure on it or around it, or a cap read from a --measure-* token.
   const measureToken = /var\(\s*--measure-/;
@@ -514,9 +517,52 @@ async function findSizeIssues({ measures = [], density = Math.min(2, window.devi
   const holdsOnlyProse = (box: Element) => [...box.querySelectorAll("*")].every((n) => proseTags.has(n.localName));
   const declared = (el: Element) => measures.some(({ selector }) => selector === null || el.closest(selector) !== null);
   const narrowCapped = new Set<Element>();
-  for (const el of document.body.querySelectorAll("p, li, dd, blockquote, [data-ouro=text]")) {
-    if (el.closest(narrowExcluded) || !shown(el) || !inlineOnly(el) || declared(el) || optedOut(el, "narrow-text", [])) continue;
-    if (getComputedStyle(el).textAlign === "center" || rowsOf(el).length < 2) continue;
+  const prose = [...document.body.querySelectorAll("p, li, dd, blockquote, [data-ouro=text]")].filter(
+    (el) =>
+      !el.closest(narrowExcluded) && shown(el) && inlineOnly(el) && !declared(el) && !optedOut(el, "narrow-text", []) && getComputedStyle(el).textAlign !== "center" && rowsOf(el).length > 1,
+  );
+  // The page's own column: the outermost box around the prose that takes under three fifths of a room as wide as the window
+  // (of its first 1920px, since a column needn't cross a wider screen), with nothing drawn beside it. It is found whatever
+  // it holds and whatever holds it there, on a window at least 900px wide, once it carries a paragraph or two of prose.
+  const besideNothing = (box: Element) => {
+    const at = box.getBoundingClientRect();
+    return [...box.parentElement!.children].every((other) => {
+      const r = other.getBoundingClientRect();
+      return other === box || !shown(other) || r.bottom <= at.top || r.top >= at.bottom || (r.left < at.right && r.right > at.left);
+    });
+  };
+  const columnOf = (el: Element) => {
+    let column: Element | null = null;
+    for (let n = el; n !== document.documentElement; n = n.parentElement!) {
+      if (n.matches("header, footer") && landmark(n)) return null;
+      const room = contentWidth(n.parentElement!);
+      if (room >= 0.75 * innerWidth && n.getBoundingClientRect().width < 0.6 * Math.min(room, 1920) && besideNothing(n)) column = n;
+    }
+    return column;
+  };
+  const columns = new Map<Element, Element[]>();
+  if (innerWidth >= 900)
+    for (const el of prose) {
+      const column = columnOf(el);
+      if (column) columns.set(column, [...(columns.get(column) ?? []), el]);
+    }
+  for (const [column, texts] of columns) {
+    if (texts.reduce((sum, el) => sum + el.textContent!.trim().length, 0) < 300) continue;
+    const width = Math.round(column.getBoundingClientRect().width);
+    const source = capSource(column, getComputedStyle(column).maxWidth === "none" ? "width" : "max-width");
+    if (pageMeasure(texts[0]!, source) && width >= chWidth(texts[0]!) - 1) continue;
+    narrowCapped.add(column);
+    // The variables the cap reads, with their values: a site sets its column in one, far from the rule that draws it.
+    const read = [...source.value.matchAll(/var\(\s*(--[\w-]+)/g)].map(([, name]) => [name!, getComputedStyle(column).getPropertyValue(name!).trim()] as const).filter(([, value]) => value);
+    const named = read.length ? `${read.map(([name, value]) => `\`${name}: ${value}\``).join(" and ")}, read by \`${source.text}\`` : `\`${source.text}\``;
+    issues.push({
+      ref: ref(column),
+      rule: "narrow-text",
+      element: `${describe(column)} (the page's column)`,
+      detail: `The page's words sit in a ${width}px column on a ${innerWidth}px window, leaving the rest empty at every line. Let the page use the window: widen or remove ${named}, and lay the page out for the width with columns, pictures or bands.`,
+    });
+  }
+  for (const el of prose) {
     let cap: { el: Element; offered: number } | null = null;
     for (let n: Element | null = el; n && n !== document.body && !layoutBox(n); n = n.parentElement) {
       const offered = cappedBy(n);

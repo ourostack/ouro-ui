@@ -409,7 +409,7 @@ const lineClass = "flex h-4 flex-wrap content-start overflow-hidden whitespace-n
 const mutedLineClass = `${lineClass} ${mutedClass}`;
 // What a line or a title leaves undrawn is left out on purpose, never cut: Ouro check's clipped-text rule lets it be.
 const leftOut = { "data-ouro-allow": "clipped-text", "data-ouro-allow-why": "a line that doesn't fit whole is left out, never cut; the event's name says it all" };
-// An event's lines are its own, not a paragraph's: lone-word would read the lines it leaves out, and a word too wide for it.
+// An event's lines are its own, not a paragraph's: its title is balanced on purpose, which early-break would report.
 const ownLines = "Its title, time and description are lines of their own, each drawn whole or left out, and a word wider than a narrow event truncates with an ellipsis instead of breaking mid-word.";
 
 // A time range as its start and the rest, so a narrow event can show only the start rather than cut the range
@@ -1204,7 +1204,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
       ) : (
         // A space between the lines, which a column doesn't draw, keeps them separate words in the
         // event's visible text, as its name says them (WCAG 2.5.3, Label in Name). The title is balanced, so one over two
-        // or three lines never ends on a word alone (Ouro check's lone-word), and it is as tall as the lines the event
+        // or three lines never ends on a word alone, and it is as tall as the lines the event
         // holds: a line past them isn't drawn, and none ends in "…" unless one word is wider than a narrow card.
         <>
           <span data-slot="time-grid-event-title" className="max-h-[calc(var(--ouro-lines)*1rem)] overflow-hidden font-medium text-balance @max-[5.25rem]/text:text-ellipsis [unicode-bidi:isolate]" style={{ "--ouro-lines": lines } as CSSProperties} {...leftOut}>
@@ -1283,7 +1283,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
       // Padding and borders must still fit the button, or it would spill out of its place.
       const cover = coveredBy ? `max(0px, min(${width} - ${unit} * ${coveredBy.column - placed.column} - 0.875rem, ${width} - 2rem))` : undefined;
       const height = eventHeight(placed.top, placed.end);
-      const allow = placed.columns > 1 ? "near-miss lone-word overlap" : "near-miss lone-word";
+      const allow = placed.columns > 1 ? "near-miss early-break overlap" : "near-miss early-break";
       const why = `An event sits where its time puts it, so events that start and end together touch${placed.columns > 1 ? ", and in a day too narrow to split, events that overlap in time step over one another" : ""}. ${ownLines}`;
       return {
         placed,
@@ -1333,7 +1333,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
         key={key}
         data-slot="time-grid-stack-item"
         className="pointer-events-auto absolute end-0 start-0"
-        data-ouro-allow="lone-word"
+        data-ouro-allow="early-break"
         data-ouro-allow-why={ownLines}
         style={{ top: minutesTall(top), height, ...{ "--ouro-time-grid-piece-height": height }, ...(clearOfLane ? { insetInlineStart: "var(--ouro-time-grid-lane)" } : {}) }}
       >
@@ -1475,7 +1475,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
               style={{ gridColumn: "2 / -1", gridTemplateColumns: `repeat(${Math.max(days.length, 1)}, minmax(0, 1fr))`, minHeight: `${lanes * 1.5 + 1.25}rem` }}
             >
               {allDay.map((span) => (
-                <li key={span.key} data-slot="time-grid-all-day-item" className="min-w-0 px-2" data-ouro-allow="lone-word" data-ouro-allow-why={ownLines} style={{ gridColumn: `${span.first + 1} / ${span.last + 2}`, gridRow: span.lane + 1 }}>
+                <li key={span.key} data-slot="time-grid-all-day-item" className="min-w-0 px-2" data-ouro-allow="early-break" data-ouro-allow-why={ownLines} style={{ gridColumn: `${span.first + 1} / ${span.last + 2}`, gridRow: span.lane + 1 }}>
                   {eventControl(allDaySpecs.get(span.key)!)}
                 </li>
               ))}
