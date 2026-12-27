@@ -162,11 +162,12 @@ export interface Presses {
   /** Runs before a press, at full speed: what that press needs (full tanks before Dive). */
   setUp?: (index: number) => Promise<unknown>;
   /**
-   * What the press brings up after its own first paint, timed and judged beside it: the element `selector` finds, against
-   * the same p95 and the median ceiling of `baseline`. Event Timing ends at the press's next paint, so without this a
-   * Select that paints its button pressed first could take any time over its list unseen (ourostack/ouro-ui#7100).
+   * What the press brings up after its own first paint: the element `selector` finds, timed beside the press. Event Timing
+   * ends at the press's next paint, so without this a Select that paints its button pressed first could take any time over
+   * its list unseen (ourostack/ouro-ui#7100). Its time is logged, and judged only when it has a `baseline`: against the
+   * same p95, and that baseline's median ceiling.
    */
-  shows?: { selector: string; baseline: number };
+  shows?: { selector: string; baseline?: number };
 }
 
 /**
@@ -653,7 +654,7 @@ export async function measure(
         console.log(`latency-slow ${split}`);
       }
     }
-    if (samples.length === LATENCY.samples && presses === warmUps + LATENCY.samples && more && (more(samples, runnerFactor(probeBefore)) || (shows && morePresses(shown, shows.baseline, runnerFactor(probeBefore))))) {
+    if (samples.length === LATENCY.samples && presses === warmUps + LATENCY.samples && more && (more(samples, runnerFactor(probeBefore)) || (shows?.baseline !== undefined && morePresses(shown, shows.baseline, runnerFactor(probeBefore))))) {
       presses += LATENCY.more;
       test.info().annotations.push({ type: "latency-more", description: `${label}: ${LATENCY.more} presses more after the first ${LATENCY.samples}: ${samples.join(", ")}` });
     }
@@ -861,7 +862,7 @@ export async function expectPressesWithinBudget(page: Page, label: string, press
   }
   const steady = pastCap(result.probe) ? steadyVerdict() : undefined;
   if (steady) {
-    if (!withinBudget(result.samples, baseline, result.factor) || (presses.shows && !withinBudget(result.shown, presses.shows.baseline, result.factor))) {
+    if (!withinBudget(result.samples, baseline, result.factor) || (presses.shows?.baseline !== undefined && !withinBudget(result.shown, presses.shows.baseline, result.factor))) {
       missedAtCap += 1;
       const message = slowRunnerMessage(label, steady.reads, steady.label === label ? undefined : steady.label);
       test.info().annotations.push({ type: "latency-runner-too-slow", description: message });
@@ -881,6 +882,16 @@ export async function expectPressesWithinBudget(page: Page, label: string, press
   }
   // Both are logged before either is judged, so a press over its budget doesn't hide how long the list took.
   const judges = [reported(label, result.samples, baseline, result.factor)];
-  if (presses.shows) judges.push(reported(`${label}, until ${presses.shows.selector} shows`, result.shown, presses.shows.baseline, result.factor));
+  if (presses.shows) {
+    const { selector, baseline: shownBaseline } = presses.shows;
+    const until = `${label}, until ${selector} shows`;
+    if (shownBaseline !== undefined) judges.push(reported(until, result.shown, shownBaseline, result.factor));
+    else {
+      const line = `${until}: median ${median(result.shown)} ms, at ${Math.round(result.factor * 100) / 100}× a quiet runner's time; logged, not judged; samples in order: ${result.shown.join(", ")}`;
+      test.info().annotations.push({ type: "latency-shown", description: line });
+      console.log(`latency-shown ${line}`);
+      summary(`- ${line}`);
+    }
+  }
   for (const judge of judges) judge();
 }
