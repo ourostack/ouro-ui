@@ -183,7 +183,8 @@ export function mainBreaches(sizes, raises = readRaises()) {
  * size past its ceiling (its base was still under), and a line for every size for the job's log. With `exact` (a pull
  * request's own run, `exactRaise()`), a size whose ceiling this pull request raised also fails when its raise exceeds
  * what this run measured (allowing up to the pull request's own growth over a direct base when crossing that base's
- * ceiling, so concurrent raising pull requests do not double-spend base headroom when stacked). Its own raise is what
+ * ceiling, so concurrent raising pull requests do not double-spend base headroom when stacked), or, over a direct base
+ * whose ceiling constant it leaves alone, is more than SHORT_RAISE bytes short of that growth. Its own raise is what
  * its base's report says, or else what `own` (its raise files, `readOwnRaises()`) says.
  */
 export function judgeSizes(rawSizes, { mode, base, raises = readRaises(), exact = exactRaise(), own = readOwnRaises() }) {
@@ -218,7 +219,7 @@ export function judgeSizes(rawSizes, { mode, base, raises = readRaises(), exact 
         const fix = needed > 0 ? `Set the raise to +${needed}, the exact figure this run measured` : "Drop the raise: this run measured it under the ceiling without one";
         failures.push(`${name}: ${size.bytes} bytes, under the ceiling of ${size.ceiling} this pull request raised by ${raised}: ${raised - needed} bytes of slack. ${fix}`);
         lines.push(failures.at(-1));
-      } else if (exact && !behind && raised > 0 && needed - raised > SHORT_RAISE) {
+      } else if (exact && !behind && raised > 0 && rawSizes[name].ceiling === was.ceiling && needed - raised > SHORT_RAISE) {
         failures.push(`${name}: ${size.bytes} bytes, ${growth}, under its ceiling of ${size.ceiling}, but its raise of +${raised} is ${needed - raised} bytes short of its full growth, so bytes added ahead of it in the merge queue could tip it. Set the raise to +${needed}`);
         lines.push(failures.at(-1));
       } else {

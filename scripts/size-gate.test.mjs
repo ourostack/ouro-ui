@@ -586,6 +586,7 @@ test("a raise short of the pull request's full growth fails its own run, before 
   assert.deepEqual(homeRun(63_192, { raise: 203, exact: true }).failures, [`${docsDemoCss}: 63192 bytes, 253 more than its base's 62939, under its ceiling of 63192, but its raise of +203 is 50 bytes short of its full growth, so bytes added ahead of it in the merge queue could tip it. Set the raise to +253`]);
   assert.equal(homeRun(63_192, { raise: 244, exact: true }).ok, false, "9 bytes short");
   assert.equal(homeRun(63_192, { raise: 245, exact: true }).ok, true, "gzip sizes shift a few bytes between bases, so 8 bytes short passes");
+  assert.equal(judgeSizes(cssSize(1_028, 1_030), { mode: "pull", base: cssSize(988, 1_000, 0), exact: true }).ok, true, "a ceiling raised by its constant has no raise file to correct");
   assert.equal(homeRun(63_192, { raise: 203 }).ok, true, "a merge group and fresh-main do not judge the raise");
 });
 
