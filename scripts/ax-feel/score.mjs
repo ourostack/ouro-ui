@@ -111,6 +111,7 @@ export function resultOf(suite, trials, broken) {
 export function summaryOf(result) {
   const lines = [`## ${result.suite}: ${result.done} of ${result.trials} jobs done, ${result.findings.length} findings (${result.verdict})`, ""];
   if (result.verdict === "blind") lines.push("The copy broken on purpose wasn't caught, so nothing here counts as a pass.", "");
+  if (result.why) lines.push(`It couldn't start: ${result.why}`, "");
   if (result.notRun) lines.push(`${result.notRun} trials never ran and aren't counted.`, "");
   lines.push("| Tool | Trials that used it | First call failed | Calls | Refused | Empty |", "| --- | --- | --- | --- | --- | --- |");
   for (const [tool, c] of Object.entries(result.tools)) lines.push(`| ${tool} | ${c.trials} | ${c.firstCallFailed} | ${c.calls} | ${c.refused} | ${c.empty} |`);

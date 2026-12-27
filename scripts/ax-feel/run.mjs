@@ -4,7 +4,7 @@
 //   node scripts/ax-feel/run.mjs --tool desk --source <checkout of the tool> --out <new folder> [--models a,b] [--trials 3]
 //
 // Models run through GitHub Copilot as scripts/agent-benchmark does: OURO_MODEL_REVIEWS_SDK points at an install of
-// @github/copilot-sdk outside this repository, and COPILOT_GITHUB_TOKEN signs in.
+// @microsoft/copilot-sdk outside this repository, and COPILOT_GITHUB_TOKEN signs in.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -62,26 +62,18 @@ function copilotAgent({ client, sdk, model, about }) {
     const session = await client.createSession({
       model,
       systemMessage: { mode: "replace", content: systemPrompt(about) },
-      tools: server.tools.map((tool) => sdk.defineTool(tool.name, { description: tool.description, parameters: tool.inputSchema, skipPermission: true, defer: "never", handler: (args) => call(tool.name, args ?? {}) })),
-      availableTools: new sdk.ToolSet().addCustom("*"),
-      toolSearch: { enabled: false },
-      largeOutput: { enabled: false },
-      infiniteSessions: { enabled: false },
-      memory: { enabled: false },
-      enableConfigDiscovery: false,
-      enableSessionStore: false,
-      enableSkills: false,
-      enableHostGitOperations: false,
-      enableOnDemandInstructionDiscovery: false,
-      enableFileHooks: false,
-      enableSessionTelemetry: false,
-      skipCustomInstructions: true,
-      includedBuiltinSkills: [],
-      customAgentsLocalOnly: true,
-      remoteSession: "off",
-      streaming: false,
-      onEvent: (event) => {
-        if (!event.agentId && event.type === "assistant.message" && event.data.content) answer = event.data.content;
+      // Empty mode leaves everything of the host's off (skills, memory, instruction files, config), so the tool is all an agent has.
+      tools: {
+        definitions: server.tools.map((tool) => sdk.defineTool(tool.name, { description: tool.description, parameters: tool.inputSchema, skipPermission: true, defer: "never", handler: (args) => call(tool.name, args ?? {}) })),
+        availableTools: new sdk.ToolSet().addCustom("*"),
+        search: { enabled: false },
+        largeOutput: { enabled: false },
+      },
+      state: { infiniteSessions: { enabled: false } },
+      events: {
+        onEvent: (event) => {
+          if (!event.agentId && event.type === "assistant.message" && event.data.content) answer = event.data.content;
+        },
       },
     });
     try {
@@ -120,15 +112,30 @@ export async function main(argv = process.argv.slice(2)) {
   const source = path.resolve(o.source);
   const token = process.env["COPILOT_GITHUB_TOKEN"];
   const sdkRoot = process.env["OURO_MODEL_REVIEWS_SDK"];
-  const sdk = await import(sdkRoot ? pathToFileURL(path.join(sdkRoot, "node_modules/@github/copilot-sdk/dist/index.js")).href : "@github/copilot-sdk");
+  const sdk = await import(sdkRoot ? pathToFileURL(path.join(sdkRoot, "node_modules/@microsoft/copilot-sdk/dist/index.js")).href : "@microsoft/copilot-sdk");
+  const models = o.models.split(",");
+  const about = { version: 1, at: new Date().toISOString(), repo: suite.repo, commit: o.commit, committedAt: o["committed-at"], models };
+  fs.mkdirSync(o.out, { recursive: true });
+  const save = (name, value) => fs.writeFileSync(path.join(o.out, name), redactSecrets(value, [token]));
+  const publish = (result) => {
+    save(`${suite.id}.json`, `${JSON.stringify(result, null, 2)}\n`);
+    save("summary.md", summaryOf(result));
+    console.log(`\n${summaryOf(result)}`);
+    // A verdict fails nothing: the tool's repository reads it from the published result and opens the issue.
+    if (result.verdict !== "ran") console.log(`::warning title=AX Feel::The ${suite.id} run is ${result.verdict}, so nothing in it counts as a pass.`);
+  };
   const runtime = fs.mkdtempSync(path.join(os.tmpdir(), "ax-feel-runtime-"));
-  const client = new sdk.CopilotClient({ mode: "empty", baseDirectory: path.join(runtime, "home"), workingDirectory: runtime, env: runtimeEnvironment(), gitHubToken: token, useLoggedInUser: !token, logLevel: "error" });
+  const client = new sdk.CopilotClient({
+    mode: "empty",
+    runtime: sdk.RuntimeConnection.forSpawnedStdio({ baseDirectory: path.join(runtime, "home"), workingDirectory: runtime, env: runtimeEnvironment() }),
+    github: { token, useLoggedInUser: !token },
+    observability: { logLevel: "error" },
+  });
   try {
     suite.prepare?.(source);
     await client.start();
     const auth = await client.getAuthStatus();
     if (!auth.isAuthenticated) throw new Error(`GitHub Copilot sign-in failed: ${auth.statusMessage ?? "set COPILOT_GITHUB_TOKEN"}`);
-    const models = o.models.split(",");
     const trial = (job, model, broken) => async () => {
       const result = await runTrial({ suite, source, job, model, broken, converse: copilotAgent({ client, sdk, model, about: suite.about }) });
       console.log(`${broken ? "broken on purpose, " : ""}${job.id}, ${model}: ${result.notRun ? `never ran (${result.notRun})` : `${result.done ? "done" : `not done (${result.problems.join("; ")})`}, ${result.calls.length} calls, ${result.trips.length} trips`}`);
@@ -138,15 +145,11 @@ export async function main(argv = process.argv.slice(2)) {
     for (let n = 0; n < Number(o.trials); n++) for (const model of models) for (const job of suite.jobs) jobs.push(trial(job, model, false));
     for (const model of models) jobs.push(trial(suite.jobs.find((job) => job.id === suite.broken.job), model, true));
     const trials = await pool(jobs, Number(o.concurrency));
-    const result = { version: 1, at: new Date().toISOString(), repo: suite.repo, commit: o.commit, committedAt: o["committed-at"], models, ...resultOf(suite.id, trials.filter((t) => !t.broken), trials.filter((t) => t.broken)) };
-    fs.mkdirSync(o.out, { recursive: true });
-    const save = (name, value) => fs.writeFileSync(path.join(o.out, name), redactSecrets(value, [token]));
     save("trials.json", `${JSON.stringify(trials, null, 2)}\n`);
-    save(`${suite.id}.json`, `${JSON.stringify(result, null, 2)}\n`);
-    save("summary.md", summaryOf(result));
-    console.log(`\n${summaryOf(result)}`);
-    // A verdict fails nothing: the tool's repository reads it from the published result and opens the issue.
-    if (result.verdict !== "ran") console.log(`::warning title=AX Feel::The ${suite.id} run is ${result.verdict}, so nothing in it counts as a pass.`);
+    publish({ ...about, ...resultOf(suite.id, trials.filter((t) => !t.broken), trials.filter((t) => t.broken)) });
+  } catch (error) {
+    // A run that couldn't start says why in its result, so the issue about it opens the same day.
+    publish({ ...about, ...resultOf(suite.id, [], []), why: redactSecrets(String(error.message), [token]).slice(0, 600) });
   } finally {
     await client.stop().catch(() => {});
     fs.rmSync(runtime, { recursive: true, force: true });

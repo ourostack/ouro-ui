@@ -37,10 +37,10 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           repository: ${{ matrix.repo }}
           ref: ${{ inputs.ref || 'main' }}
           path: tool-under-trial
-          persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
@@ -55,7 +55,7 @@ jobs:
         run: |
           set -euo pipefail
           export npm_config_before="$(date -u -d '1 day ago' +%Y-%m-%dT%H:%M:%SZ)"
-          npm i --prefix "$RUNNER_TEMP/copilot-sdk" --no-save --no-audit --no-fund @github/copilot-sdk@1.0.13
+          npm i --prefix "$RUNNER_TEMP/copilot-sdk" --no-save --no-audit --no-fund @microsoft/copilot-sdk@2.0.16
           export OURO_MODEL_REVIEWS_SDK="$RUNNER_TEMP/copilot-sdk"
           unset npm_config_before
           node scripts/ax-feel/run.mjs --tool "$TOOL" --source tool-under-trial --trials "$TRIALS" \
