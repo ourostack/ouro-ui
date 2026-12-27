@@ -511,13 +511,13 @@ function clockEffect(callee) {
  * pathspec needs a folder there and would skip it. A pattern without a double star stays a plain pathspec, whose
  * one star crosses folders (`*.test.ts` is every one).
  */
-export function trackedFiles(root, ...patterns) {
+export function filesMatching(root, ...patterns) {
   const pathspecs = patterns.map((pattern) => (pattern.includes("**") ? `:(glob)${pattern}` : pattern));
   return execFileSync("git", ["ls-files", "--", ...pathspecs], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28 }).split("\n").filter(Boolean);
 }
 
-/** Every Vitest test and Playwright spec, as patterns for trackedFiles: what timerBoundReads, shortPollTimeouts and directTabPresses read. */
-export const suiteFiles = ["registry", "site", "test"].flatMap((folder) => [`${folder}/**/*.test.ts`, `${folder}/**/*.test.tsx`, `${folder}/**/*.spec.ts`]);
+/** The Vitest tests and Playwright specs in registry/, site/, test/ and feel/, as patterns for filesMatching: what timerBoundReads, shortPollTimeouts and directTabPresses read. */
+export const suiteFiles = ["registry", "site", "test", "feel"].flatMap((folder) => [`${folder}/**/*.test.ts`, `${folder}/**/*.test.tsx`, `${folder}/**/*.spec.ts`]);
 
 /** The reasons of the `// real clock: <reason>` comments in `text`, in order; one with no reason is no escape. */
 export function realClockEscapes(text) {
@@ -592,7 +592,7 @@ function countsDown(call) {
  * imports toast() or the Toaster, or is under site/, whose pages mount one. In a test, a toast
  * with a countdown is one too (`toast()`, or a file's `show()` helper, with no `duration: 0`).
  *
- * The read passes when a call before it, and not undone between, holds the clock (`clockEffect`),
+ * A wait for a toast to be gone passes: gone stays gone. Any other read passes when a call before it, and not undone between, holds the clock (`clockEffect`),
  * or records the toasts, for a toast. Comments and strings hold nothing: the calls are read from
  * the syntax tree. A `// real clock: <reason>` comment on the statement, or on one around it,
  * lets it through (`realClockEscapes`).

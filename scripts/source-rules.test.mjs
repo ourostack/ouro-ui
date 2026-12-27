@@ -9,10 +9,10 @@ import { findOffendersInSource } from "../registry/ouro/source-rules/source-rule
 import { viewportClass } from "../registry/ouro/components/ouro/toast/toaster-styles.ts";
 import { cn } from "../registry/ouro/lib/ouro/cn.ts";
 import { squircleCorners } from "../registry/ouro/lib/ouro/squircle-corners.ts";
-import { alarmingFileName, alarmingTestTitle, chromiumKeychainFlags, comments, directTabPresses, duplicateTestNames, gradientKnown, gradients, hasClientDirective, leadingComment, namedRenderFunctions, needsClientDirective, numericSizes, layoutAnimationAllowed, physicalAllowed, physicalUtilities, radiusSteps, realClockEscapeKeys, realClockEscapes, realClockProblems, shortPollTimeouts, spreadRingCircles, spreadRings, suiteFiles, testNames, timerBoundReads, trackedFiles, unpreservedHints } from "./source-rules.mjs";
+import { alarmingFileName, alarmingTestTitle, chromiumKeychainFlags, comments, directTabPresses, duplicateTestNames, gradientKnown, gradients, hasClientDirective, leadingComment, namedRenderFunctions, needsClientDirective, numericSizes, layoutAnimationAllowed, physicalAllowed, physicalUtilities, radiusSteps, realClockEscapeKeys, realClockEscapes, realClockProblems, shortPollTimeouts, spreadRingCircles, spreadRings, suiteFiles, testNames, timerBoundReads, filesMatching, unpreservedHints } from "./source-rules.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const tracked = (...patterns) => trackedFiles(root, ...patterns);
+const tracked = (...patterns) => filesMatching(root, ...patterns);
 const read = (path) => ({ path, text: readFileSync(join(root, path), "utf8") });
 const viewportTokens = () => cn(viewportClass).split(/\s+/);
 
@@ -494,22 +494,24 @@ test("a registry spec that opens a Toaster story has toasts: a dialog read in th
   assert.deepEqual(spec('await openStory(page, "overlays-dialog--playground");\nawait expect(page.getByRole("dialog")).toBeVisible();'), []);
 });
 
-test("trackedFiles reads the files directly in a pattern's folder, and in every folder below it", () => {
-  const under = (folder, pattern) => trackedFiles(root, folder).filter((path) => pattern.test(path));
+test("filesMatching reads the files directly in a pattern's folder, and in every folder below it", () => {
+  const under = (folder, pattern) => filesMatching(root, folder).filter((path) => pattern.test(path));
   for (const [folder, extension] of [["test", ".test.tsx"], ["site/src", ".test.tsx"], ["scripts", ".test.mjs"]]) {
     const all = under(folder, new RegExp(`${extension.replaceAll(".", "\\.")}$`));
     assert.ok(all.some((path) => !path.slice(folder.length + 1).includes("/")), `${folder}/ has a test of its own`);
     assert.ok(all.some((path) => path.slice(folder.length + 1).includes("/")), `${folder}/ has a test in a folder`);
-    assert.deepEqual(trackedFiles(root, `${folder}/**/*${extension}`), all);
+    assert.deepEqual(filesMatching(root, `${folder}/**/*${extension}`), all);
   }
   // A pattern with no double star still crosses folders.
-  assert.deepEqual(trackedFiles(root, "*.test.tsx"), trackedFiles(root, "**/*.test.tsx"));
+  assert.deepEqual(filesMatching(root, "*.test.tsx"), filesMatching(root, "**/*.test.tsx"));
 });
 
-test("the checks for waits on the real clock and for Tab presses read every test and spec in the site, the registry and test/", () => {
-  const suites = trackedFiles(root, "registry", "site", "test").filter((path) => /\.(test\.tsx?|spec\.ts)$/.test(path));
+test("the checks for waits on the real clock and for Tab presses read every .test.ts, .test.tsx and .spec.ts file in the registry, the site, test/ and feel/", () => {
+  const suites = filesMatching(root, "registry", "site", "test", "feel").filter((path) => /\.(test\.tsx?|spec\.ts)$/.test(path));
   assert.ok(suites.includes("site/src/site.test.tsx") && suites.includes("test/focus-modality.test.tsx"));
-  assert.deepEqual(trackedFiles(root, ...suiteFiles), suites);
+  assert.deepEqual(filesMatching(root, ...suiteFiles), suites);
+  // The ratchet on `// real clock:` escapes reads the same files.
+  assert.match(read("scripts/real-clock-ratchet.mjs").text, /^const files = filesMatching\(root, \.\.\.suiteFiles\);$/m);
 });
 
 test("no test or spec waits for a state that lasts a set time on the real clock", () => {
