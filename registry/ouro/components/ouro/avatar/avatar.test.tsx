@@ -554,7 +554,13 @@ describe("Avatar", () => {
       }
     }
     // Nothing to draw is still the placeholder: an agent draws no initials, and a group's members wait for its name.
-    for (const node of [<Avatar name={null} icon={null} initials="" />, <Avatar name={null} icon={false} />, <Avatar name={null} shape="agent" initials="AL" />, <Avatar name={null} icon={icon} members={[{ name: "Ana Lind" }, { name: "Ben Ito" }]} />]) {
+    const nothingToDraw = [
+      <Avatar key="empty" name={null} icon={null} initials="" />,
+      <Avatar key="false" name={null} icon={false} />,
+      <Avatar key="agent" name={null} shape="agent" initials="AL" />,
+      <Avatar key="group" name={null} icon={icon} members={[{ name: "Ana Lind" }, { name: "Ben Ito" }]} />,
+    ];
+    for (const node of nothingToDraw) {
       expect((await render(node)).avatar.querySelector('[data-ouro="skeleton"]')).not.toBeNull();
     }
     expect(warn).not.toHaveBeenCalled();
