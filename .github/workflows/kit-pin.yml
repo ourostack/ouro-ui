@@ -83,7 +83,7 @@ jobs:
       - if: steps.check.outputs.result == 'behind'
         id: pin
         name: Pin the release and move the statements of the old one
-        # Exits 2 when GitHub cannot be read, before anything is written past versions.json: main keeps its pin then.
+        # A command exits 2 when GitHub cannot be read. Nothing is committed then, so main keeps its pin and the next run tries again.
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.check.outputs.tag }}
@@ -92,6 +92,7 @@ jobs:
           code=0
           node scripts/platform-versions.mjs "--$KIT" "$TAG" || code=$?
           if [ "$code" = 0 ]; then node scripts/parity-matrix.mjs --write --kit "$KIT" || code=$?; fi
+          if [ "$code" = 0 ]; then node scripts/kit-pin.mjs --bump "$KIT" "$FROM" "${TAG#v}" || code=$?; fi
           if [ "$code" = 2 ]; then
             echo "::notice::$NAME's $TAG could not be read, so main keeps its pin."
             echo "result=unreadable" >> "$GITHUB_OUTPUT"
@@ -100,7 +101,6 @@ jobs:
           elif [ "$code" != 0 ]; then
             exit "$code"
           fi
-          node scripts/kit-pin.mjs --bump "$KIT" "$FROM" "${TAG#v}"
           echo "result=changed" >> "$GITHUB_OUTPUT"
       - if: steps.pin.outputs.result == 'changed'
         id: push

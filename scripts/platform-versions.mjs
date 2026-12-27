@@ -210,8 +210,10 @@ export function drift(versions, read) {
 }
 
 /** GitHub could not be read: the API failed, which is not drift. */
-class VersionsUnreadable extends Error {
+export class VersionsUnreadable extends Error {
   name = "VersionsUnreadable";
+  /** The status GitHub answered last, or undefined when it did not answer. */
+  status;
 }
 
 /** A raw file's address on GitHub's Contents API, at the same commit, or undefined for any other address. */
@@ -230,6 +232,7 @@ async function get(first, { fetch, token, attempts, delayMs }) {
   const headers = { accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28", ...(token ? { authorization: `Bearer ${token}` } : {}) };
   let url = first;
   let last = "";
+  let status;
   for (let attempt = 1; attempt <= attempts; attempt += 1) {
     if (attempt > 1) await delay(delayMs * 2 ** (attempt - 2));
     if (second && serverErrors === 2) url = second;
@@ -240,14 +243,16 @@ async function get(first, { fetch, token, attempts, delayMs }) {
       body = Buffer.from(await response.arrayBuffer());
     } catch (error) {
       last = error instanceof Error ? error.message : String(error);
+      status = undefined;
       continue;
     }
     if (response.ok) return body;
-    last = `${response.status} ${body.toString("utf8")}`;
+    status = response.status;
+    last = `${status} ${body.toString("utf8")}`;
     if (!(response.status >= 500 || response.status === 429 || response.status === 403)) break;
     if (response.status >= 500) serverErrors += 1;
   }
-  throw new VersionsUnreadable(`${url} could not be read: ${last}`);
+  throw Object.assign(new VersionsUnreadable(`${url} could not be read: ${last}`), { status });
 }
 
 const jsonOf = (options) => async (url) => JSON.parse((await get(url, options)).toString("utf8"));
@@ -270,6 +275,9 @@ export async function gatherCore(options = {}) {
   for (const [name, url] of Object.entries(files)) copies[name] = await get(url, readerOptions);
   return { core: { tag, commit }, copies };
 }
+
+/** One file's text from GitHub's raw host, with the retries and the second route above; throws VersionsUnreadable when neither gives it. */
+export const readText = async (url, options) => (await get(url, readOptions(options))).toString("utf8");
 
 /** A native kit's release at `tag` from GitHub: its commit, and the core its core-provenance.json names. */
 export async function gatherKit(repo, tag, options = {}) {
