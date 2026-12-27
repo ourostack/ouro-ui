@@ -78,10 +78,7 @@ const BASELINE_MEDIAN: Record<(typeof CHAPTER_TWO_CONTROLS)[number], number> = {
   legs: 32,
   "catalogue-code": 64,
   sort: 48,
-  // Chosen for an 80 ms ceiling, for the reason `trade` has in chapter-one.latency.spec.ts. On this control at 4× the list
-  // shows 8 to 15 ms sooner than under Base UI 1.9, and the button looks pressed 51 to 61 ms later. #7100 is to
-  // win that back: then re-measure this and bring it down.
-  filter: 40,
+  filter: 24,
   notes: 24,
   classify: 64,
   museum: 72,
@@ -92,10 +89,20 @@ const BASELINE_MEDIAN: Record<(typeof CHAPTER_TWO_CONTROLS)[number], number> = {
   react: 48,
 };
 
+/**
+ * What a press brings up after its own first paint, and its baseline: a Select paints its button pressed, then opens its
+ * list a task later (#7100), and Event Timing ends at the first of those. So the list is timed too, from the press to
+ * the end of the first frame that has it, and held to the ceiling the whole press had before the two were apart.
+ */
+const SHOWS: Partial<Record<(typeof CHAPTER_TWO_CONTROLS)[number], Presses["shows"]>> = {
+  filter: { selector: '[data-ouro="select-popup"]', baseline: 40 },
+};
+
 function presses(page: Page, id: (typeof CHAPTER_TWO_CONTROLS)[number]): Presses {
   const { press, before, after } = steps[id];
   return {
     press: (index) => press(page, index),
+    ...(SHOWS[id] ? { shows: SHOWS[id] } : {}),
     setUp: async (index) => {
       if (after && index > 0) await after(page, index - 1);
       if (before) await before(page, index);
