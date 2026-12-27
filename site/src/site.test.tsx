@@ -1071,7 +1071,8 @@ describe("docs", () => {
     await renderPage("/docs/sheet/");
     const demo = page.getByRole("region", { name: "Live demo" }).element();
     const line = document.querySelector("[data-site-try]")!;
-    expect(line.textContent).toBe(`Try it: ${tries.sheet}`);
+    // Text holds a long last word to the word before it with a no-break space.
+    expect(line.textContent!.replace(/\s/g, " ")).toBe(`Try it: ${tries.sheet}`);
     // Right under the demo it is about.
     expect(demo.nextElementSibling).toBe(line);
     await renderPage("/docs/card/");
@@ -1082,8 +1083,9 @@ describe("docs", () => {
     for (const [name, words] of [["timer", "reload the page"], ["celebrate", "Confetti"], ["combobox", "sheet"], ["carousel", "arrow keys"]] as const) {
       await renderPage(`/docs/${name}/`);
       const line = document.querySelector("[data-site-try]");
-      expect(line?.textContent, name).toBe(`Try it: ${tries[name]}`);
-      expect(line?.textContent, name).toContain(words);
+      const text = line?.textContent?.replace(/\s/g, " ");
+      expect(text, name).toBe(`Try it: ${tries[name]}`);
+      expect(text, name).toContain(words);
     }
   });
 
