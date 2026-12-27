@@ -1,0 +1,48 @@
+name: Probe Command open
+# Probe: times Command's open for #2742 on hosted Linux, on the probe branch only. Never merged.
+on:
+  push:
+    branches: [probe/command-open]
+permissions:
+  contents: read
+  packages: read
+jobs:
+  measure:
+    runs-on: ubuntu-24.04
+    continue-on-error: true
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        cpus: ["4", "1", "0.5"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: ""
+      - run: pnpm i --frozen-lockfile
+      - run: pnpm exec vite build -c probe/vite.config.ts probe
+      - name: Sign in to the image's registry
+        env:
+          TOKEN: ${{ github.token }}
+        run: echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Measure
+        env:
+          CPUS: ${{ matrix.cpus }}
+          LABEL: "Linux, ${{ matrix.cpus }} CPU"
+          IMAGE: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe
+        run: |
+          docker run --rm --cpus "$CPUS" --shm-size 1g --user "$(id -u):$(id -g)" -e HOME=/tmp -e LABEL -e CI=true -v "$PWD:/w" -w /w "$IMAGE" node probe/measure.mjs | tee probe/out.txt
+          cat probe/out.txt >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: command-open-${{ matrix.cpus }}
+          path: |
+            probe/results.json
+            probe/out.txt
+          if-no-files-found: ignore
