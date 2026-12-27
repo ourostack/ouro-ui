@@ -114,7 +114,7 @@ async function pool(jobs, limit) {
 }
 
 export async function main(argv = process.argv.slice(2)) {
-  const { values: o } = parseArgs({ args: argv, options: { tool: { type: "string" }, source: { type: "string" }, out: { type: "string" }, models: { type: "string", default: "claude-opus-5.5,gpt-6.2-sol" }, trials: { type: "string", default: "3" }, concurrency: { type: "string", default: "3" }, commit: { type: "string", default: "" } } });
+  const { values: o } = parseArgs({ args: argv, options: { tool: { type: "string" }, source: { type: "string" }, out: { type: "string" }, models: { type: "string", default: "claude-opus-5.5,gpt-6.2-sol" }, trials: { type: "string", default: "3" }, concurrency: { type: "string", default: "3" }, commit: { type: "string", default: "" }, "committed-at": { type: "string", default: "" } } });
   if (!o.tool || !o.source || !o.out) throw new Error("--tool, --source and --out are required");
   const suite = (await import(new URL(`./tools/${o.tool}/suite.mjs`, import.meta.url).href)).default;
   const source = path.resolve(o.source);
@@ -138,7 +138,7 @@ export async function main(argv = process.argv.slice(2)) {
     for (let n = 0; n < Number(o.trials); n++) for (const model of models) for (const job of suite.jobs) jobs.push(trial(job, model, false));
     for (const model of models) jobs.push(trial(suite.jobs.find((job) => job.id === suite.broken.job), model, true));
     const trials = await pool(jobs, Number(o.concurrency));
-    const result = { version: 1, at: new Date().toISOString(), repo: suite.repo, commit: o.commit, models, ...resultOf(suite.id, trials.filter((t) => !t.broken), trials.filter((t) => t.broken)) };
+    const result = { version: 1, at: new Date().toISOString(), repo: suite.repo, commit: o.commit, committedAt: o["committed-at"], models, ...resultOf(suite.id, trials.filter((t) => !t.broken), trials.filter((t) => t.broken)) };
     fs.mkdirSync(o.out, { recursive: true });
     const save = (name, value) => fs.writeFileSync(path.join(o.out, name), redactSecrets(value, [token]));
     save("trials.json", `${JSON.stringify(trials, null, 2)}\n`);
