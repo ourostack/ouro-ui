@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useState, type CSSProperties, type ReactNode } from "react";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -990,7 +990,9 @@ describe("SegmentedControl on a phone at twice the text size", () => {
     // The track holds both rows, each about as tall as the one it had.
     expect(group.offsetHeight).toBeGreaterThanOrEqual(height * 1.8);
     expect(group.getBoundingClientRect().bottom).toBeGreaterThan(r.segments[3]!.getBoundingClientRect().bottom);
-    expect(getComputedStyle(group).borderTopLeftRadius).toBe(corner);
+    // It keeps its corners, up to half of one row and the track's inset, where a theme of capsules stops.
+    const row = r.segments[0]!.offsetHeight + 2 * r.segments[0]!.offsetTop;
+    expect(parseFloat(getComputedStyle(group).borderTopLeftRadius)).toBe(Math.min(parseFloat(corner), row / 2));
     r.host.style.display = "none";
     await twoFrames();
     r.host.style.display = "";
@@ -1030,11 +1032,13 @@ describe("SegmentedControl on a phone at twice the text size", () => {
   });
 
   it.each([
-    ["glass", { glass: true }],
-    ["plain", {}],
-  ])("keeps its thumb inside the track's corners on two rows: %s", async (_name, look) => {
+    ["glass", { glass: true }, {}],
+    ["plain", {}, {}],
+    ["glass, in a theme of capsules", { glass: true }, { "--ouro-control-radius": "9999px" }],
+    ["plain, in a theme of capsules", {}, { "--ouro-control-radius": "9999px" }],
+  ])("keeps its thumb inside the track's corners on two rows: %s", async (_name, look, theme) => {
     const r = await render(
-      <div style={{ width: 358 }}>
+      <div style={{ width: 358, ...theme } as CSSProperties}>
         <SegmentedControl label="Units" hideLabel fullWidth items={units} {...look} />
       </div>,
     );
