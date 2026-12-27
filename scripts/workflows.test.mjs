@@ -129,6 +129,27 @@ test("a CI git transfer over HTTP/1.1 that stalls ends after a minute below 1 KB
   });
 });
 
+test("Feel corners and Pages end a stalled git transfer as ci.yml does, so one checkout can't use up the job's time limit (#7285)", () => {
+  const guard = /^env:\n(?: {2}GIT_\S+: .+\n)+/m;
+  const expected = workflow("ci.yml").match(guard)[0];
+  for (const file of ["feel-corners.yml", "pages.yml"]) {
+    assert.equal(workflow(file).match(guard)?.[0], expected, file);
+    assert.doesNotMatch(workflow(file), /^ {3,}GIT_(?:CONFIG|HTTP)_/m, `${file}: no job or step overrides them`);
+  }
+});
+
+test("Feel corners' gate says a stopped scale wasn't judged, and still fails it (#7285)", () => {
+  const script = workflow("feel-corners.yml").split(/^ {6}- name: Every scale passed, or the plan skipped them\n/m)[1].split(/^ {8}run: \|\n/m)[1].split(/\n(?! {10})/)[0].replace(/^ {10}/gm, "");
+  const gate = (corners) => spawnSync("bash", ["-e", "-c", script], { encoding: "utf8", env: { ...process.env, RUN: "true", PLAN: "success", CORNERS: corners } });
+  assert.equal(gate("success").status, 0);
+  const stopped = gate("cancelled");
+  assert.equal(stopped.status, 1);
+  assert.match(stopped.stdout, /stopped before it finished.*weren't judged/);
+  const failed = gate("failure");
+  assert.equal(failed.status, 1);
+  assert.match(failed.stdout, /did not pass \(failure\)/);
+});
+
 test("a checkout that stalls or fails is cleared and tried again, twice, each try a minute long, with a trace of its HTTP requests and packets (#1765)", () => {
   const ci = rawWorkflows.find(({ file }) => file === "ci.yml").text;
   // Every guard folds back into the step it guards, and the fold leaves none behind (the other tests read the fold).
