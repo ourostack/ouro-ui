@@ -23,10 +23,10 @@ export function StoryOpening(): JSX.Element {
           <h1 id="story-title" className="site-h1 mt-4">
             {NAUTILUS_PAGE.title}
           </h1>
-          <p className="site-lede mt-5 max-w-(--measure-lede)">
+          <p className="site-lede mt-5">
             {NAUTILUS_PAGE.intro} {NAUTILUS_PAGE.parts}
           </p>
-          <p className="mt-4 mb-0 max-w-[52ch] text-sm text-muted-foreground" data-site-book="">
+          <p className="mt-4 mb-0 text-sm text-muted-foreground" data-site-book="">
             {NAUTILUS_PAGE.book[0]}{" "}
             {claim("1870", { source: [{ spec: "https://www.gutenberg.org/ebooks/164" }, { spec: "https://en.wikipedia.org/wiki/Twenty_Thousand_Leagues_Under_the_Seas" }], verify: [{ urlOk: "https://www.gutenberg.org/ebooks/164" }, { urlOk: "https://en.wikipedia.org/wiki/Twenty_Thousand_Leagues_Under_the_Seas" }] })} novel,{" "}
             <cite>{claim("Twenty Thousand Leagues Under the Seas", { source: { spec: "https://www.gutenberg.org/ebooks/164" }, verify: { urlOk: "https://www.gutenberg.org/ebooks/164" } })}</cite>. {NAUTILUS_PAGE.book[1]}

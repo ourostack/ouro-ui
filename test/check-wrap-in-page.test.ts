@@ -64,7 +64,7 @@ describe("findWrapIssues: early-break", () => {
       host.remove();
       return held;
     };
-    for (const real of ["8&nbsp;px", "page&nbsp;4", "J.&nbsp;Smith", "vitamin&nbsp;C", "Mr.&nbsp;smith", "New&nbsp;York", "wide&nbsp;×&nbsp;tall", "one&nbsp;— two", "quoi&#8239;!", "<code>a&nbsp;b</code>", "晩ご飯&nbsp;食べる"]) expect(pair(real), real).toBe(0);
+    for (const real of ["8&nbsp;px", "page&nbsp;4", "J.&nbsp;Smith", "vitamin&nbsp;C", "Mr.&nbsp;smith", "New&nbsp;York", "iPhone&nbsp;Pro", "macOS&nbsp;Tahoe", "wide&nbsp;×&nbsp;tall", "one&nbsp;— two", "quoi&#8239;!", "<code>a&nbsp;b</code>", "晩ご飯&nbsp;食べる"]) expect(pair(real), real).toBe(0);
     for (const ordinary of ["a&nbsp;link", "the&nbsp;words", "Then&nbsp;it", "read&nbsp;<a href='#'>the guide</a>", "one&nbsp;two&nbsp;3"]) expect(pair(ordinary), ordinary).toBe(1);
   });
 
@@ -88,6 +88,7 @@ describe("findWrapIssues: early-break", () => {
     expect(phrase("display:inline-block", "a phrase kept whole")).toBe(1);
     expect(phrase("display:inline-block;padding:0 8px", "not yet started")).toBe(0);
     expect(phrase("display:inline-block;background:#eee", "not yet started")).toBe(0);
+    expect(phrase("white-space:nowrap;padding:0 8px;background:#eee", "not yet started")).toBe(0);
     expect(phrase("white-space:nowrap", "read the guide", "a")).toBe(0);
     expect(phrase("white-space:nowrap", "New York")).toBe(0);
     render(`<p ${at()}><span style="display:inline-block">${words}</span></p>`);

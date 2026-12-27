@@ -56,5 +56,7 @@ describe("a description's lines", () => {
     const description = () => document.querySelector(`[data-slot="${slot}"]`);
     await expect.poll(() => description()?.textContent).toContain(words);
     expect(getComputedStyle(description()!).textWrapStyle).toBe("auto");
+    // A dialog's keeps its cap, so running text doesn't stretch a dialog that fits its content.
+    if (!slot.startsWith("dialog")) expect(getComputedStyle(description()!).maxWidth).toBe("none");
   });
 });

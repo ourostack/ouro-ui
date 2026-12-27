@@ -34,7 +34,7 @@ export interface TextOwnProps {
   /** Alignment in writing direction. @default inherited */
   align?: TextAlign | (string & { 'Use "start", "center" or "end": left is "start", right is "end"': never }) | undefined;
   /**
-   * Layout only: margins, width, grid placement (`mt-2`, `max-w-prose`).
+   * Layout only: margins, width, grid placement (`mt-2`, `col-span-2`).
    * Appearance classes warn in development; use `size`, `tone` and `align`.
    */
   className?: string | undefined;

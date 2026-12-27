@@ -178,7 +178,7 @@ function findWrapIssues({ displayPx = 36, tallLines = 5, bigPx = 28, narrowShare
     const [a, b] = [before, after].map((word) => word.replace(/^[^\p{L}\d]+|[^\p{L}\d]+$/gu, "")) as [string, string];
     const letter = (word: string) => /^\p{L}$/u.test(word) && !(/^a$/i.test(word) && /^(en\b|$)/i.test(document.documentElement.lang));
     if (![a, b].every((word) => /[\p{Lu}\p{Ll}]/u.test(word) && !/\d/.test(word) && !letter(word))) return false;
-    return !(/\.$/.test(before) && a.length < 5) && !(/^\p{Lu}/u.test(a) && /^\p{Lu}/u.test(b));
+    return !(/\.$/.test(before) && a.length < 5) && !(/\p{Lu}/u.test(a) && /\p{Lu}/u.test(b));
   };
   // A line that stops mid-sentence: some words, no mark at the end, and a small letter next.
   const midSentence = (before: string, after: string, least: number) => before.trim().length >= least && /[\p{L}\d]$/u.test(before.trim()) && /^\p{Ll}/u.test(after.trim());
@@ -195,7 +195,7 @@ function findWrapIssues({ displayPx = 36, tallLines = 5, bigPx = 28, narrowShare
       const words = el.textContent!.trim();
       if (words.length >= run.trim().length || el.closest(`a, code, kbd, samp, time, abbr, ${labels}`) || !nodes.some((node) => el.contains(node))) return false;
       const own = getComputedStyle(el);
-      const holds = own.display === "inline-block" ? bare(own) : own.display === "inline" && own.whiteSpace === "nowrap" && style.whiteSpace !== "nowrap";
+      const holds = bare(own) && (own.display === "inline-block" || (own.display === "inline" && own.whiteSpace === "nowrap" && style.whiteSpace !== "nowrap"));
       return holds && pairs(words.split(/\s+/)).some(([before, after]) => ordinary(before, after));
     });
     if (phrase) found.push(["a phrase held on one line inside running text", nameOf(phrase).slice(0, 40), "let it wrap: take off white-space: nowrap, or the inline-block"]);

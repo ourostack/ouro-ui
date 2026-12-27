@@ -865,6 +865,27 @@ describe("findSizeIssues: narrow-text", () => {
       });
     });
 
+    it("judges the words' own width, inside the column's padding, and names the padding when that is what holds them", async () => {
+      await filled(1440, async () => {
+        // ouro-page's shape: a 48rem column in a box 4rem wider on each side, which alone is over three fifths.
+        render(column("box-sizing:border-box;padding-inline:4rem;max-width:56rem"));
+        host.style.width = "auto";
+        expect(narrow(await findSizeIssues())[0]!.detail).toContain("sit in a 768px column on a 1440px window");
+        host.innerHTML = column("", ".col { padding-inline: 23rem }");
+        expect(narrow(await findSizeIssues())[0]!.detail).toMatch(/704px column.*cut or remove `\.col \{ padding-inline: 23rem \}`/);
+        host.innerHTML = column("padding:0 23rem");
+        expect(narrow(await findSizeIssues())[0]!.detail).toMatch(/704px column/);
+      });
+    });
+
+    it("takes a measure declared on one paragraph as that paragraph's, not the column's", async () => {
+      await filled(1440, async () => {
+        render(column("max-width:44rem").replace("<p>", "<p data-ouro-measure>"));
+        host.style.width = "auto";
+        expect(narrow(await findSizeIssues()).map(({ element }) => element)).toEqual(["main.col (the page's column)"]);
+      });
+    });
+
     it("passes a wide column, one declared as a measure, a short page, a narrow window and one with something beside it", async () => {
       await filled(1440, async () => {
         render(column("max-width:72rem"));

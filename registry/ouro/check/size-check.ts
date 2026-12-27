@@ -468,7 +468,7 @@ async function findSizeIssues({ measures = [], density = Math.min(2, window.devi
   };
   // The rule that set a cap, best effort: the element's own style first (it wins the cascade), else the last stylesheet rule
   // that matches it under a media query that holds. A cross-origin sheet has no rules a script may read, so it is skipped.
-  const capSource = (el: Element, property: "max-width" | "width" = "max-width"): { text: string; value: string } => {
+  const capSource = (el: Element, property: "max-width" | "width" | "padding" | "padding-inline" = "max-width"): { text: string; value: string } => {
     const inline = (el as HTMLElement).style?.getPropertyValue(property);
     if (inline) return { text: `style="${property}: ${inline}" on ${describe(el)}`, value: inline };
     let found: { text: string; value: string } | null = null;
@@ -521,7 +521,7 @@ async function findSizeIssues({ measures = [], density = Math.min(2, window.devi
     (el) =>
       !el.closest(narrowExcluded) && shown(el) && inlineOnly(el) && !declared(el) && !optedOut(el, "narrow-text", []) && getComputedStyle(el).textAlign !== "center" && rowsOf(el).length > 1,
   );
-  // The page's own column: the outermost box around the prose that takes under three fifths of a room as wide as the window
+  // The page's own column: the outermost box around the prose whose content, inside its padding, takes under three fifths of a room as wide as the window
   // (of its first 1920px, since a column needn't cross a wider screen), with nothing drawn beside it. It is found whatever
   // it holds and whatever holds it there, on a window at least 900px wide, once it carries a paragraph or two of prose.
   const besideNothing = (box: Element) => {
@@ -536,7 +536,7 @@ async function findSizeIssues({ measures = [], density = Math.min(2, window.devi
     for (let n = el; n !== document.documentElement; n = n.parentElement!) {
       if (n.matches("header, footer") && landmark(n)) return null;
       const room = contentWidth(n.parentElement!);
-      if (room >= 0.75 * innerWidth && n.getBoundingClientRect().width < 0.6 * Math.min(room, 1920) && besideNothing(n)) column = n;
+      if (room >= 0.75 * innerWidth && contentWidth(n) < 0.6 * Math.min(room, 1920) && besideNothing(n)) column = n;
     }
     return column;
   };
@@ -548,9 +548,15 @@ async function findSizeIssues({ measures = [], density = Math.min(2, window.devi
     }
   for (const [column, texts] of columns) {
     if (texts.reduce((sum, el) => sum + el.textContent!.trim().length, 0) < 300) continue;
-    const width = Math.round(column.getBoundingClientRect().width);
-    const source = capSource(column, getComputedStyle(column).maxWidth === "none" ? "width" : "max-width");
-    if (pageMeasure(texts[0]!, source) && width >= chWidth(texts[0]!) - 1) continue;
+    const width = Math.round(contentWidth(column));
+    // What holds it: its padding, when the box fills its parent; else its max-width, or its width.
+    const padded = column.getBoundingClientRect().width >= contentWidth(column.parentElement!) - 1;
+    const inline = capSource(column, "padding-inline");
+    const padding = inline.value ? inline : capSource(column, "padding");
+    const source = padded ? (padding.value ? padding : inline) : capSource(column, getComputedStyle(column).maxWidth === "none" ? "width" : "max-width");
+    // A measure declared on one paragraph is that paragraph's: the column's is declared on it, around it, or on every text.
+    const measured = measureToken.test(source.value) || [column, ...texts].some((el) => el.closest("[data-ouro-measure]")?.contains(column)) || texts.every((el) => el.closest("[data-ouro-measure]"));
+    if (measured && width >= chWidth(texts[0]!) - 1) continue;
     narrowCapped.add(column);
     // The variables the cap reads, with their values: a site sets its column in one, far from the rule that draws it.
     const read = [...source.value.matchAll(/var\(\s*(--[\w-]+)/g)].map(([, name]) => [name!, getComputedStyle(column).getPropertyValue(name!).trim()] as const).filter(([, value]) => value);
@@ -559,7 +565,7 @@ async function findSizeIssues({ measures = [], density = Math.min(2, window.devi
       ref: ref(column),
       rule: "narrow-text",
       element: `${describe(column)} (the page's column)`,
-      detail: `The page's words sit in a ${width}px column on a ${innerWidth}px window, leaving the rest empty at every line. Let the page use the window: widen or remove ${named}, and lay the page out for the width with columns, pictures or bands.`,
+      detail: `The page's words sit in a ${width}px column on a ${innerWidth}px window, leaving the rest empty at every line. Let the page use the window: ${padded ? "cut or remove" : "widen or remove"} ${named}, and lay the page out for the width with columns, pictures or bands.`,
     });
   }
   for (const el of prose) {

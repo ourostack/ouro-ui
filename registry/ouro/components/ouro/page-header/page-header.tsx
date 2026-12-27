@@ -152,7 +152,7 @@ export function PageHeader(props: PageHeaderProps): JSX.Element {
             {title}
           </Heading>
           {description != null ? (
-            <div data-slot="page-header-description" className={"max-w-prose text-base leading-7 text-muted-foreground"}>
+            <div data-slot="page-header-description" className={"text-base leading-7 text-muted-foreground"}>
               {description}
             </div>
           ) : null}
