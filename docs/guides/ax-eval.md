@@ -24,6 +24,16 @@ The text-as-an-argument claim went this way: the baseline's sends and edits fail
 
 Commit a run's `results.json` (every run's calls, answer and score) and `results.md` (the tables) as evidence, beside the claim or decision they support, as `docs/decisions/2026-10-30-ouro-ax/evidence/` does. The scorer can score saved end states again (`--rescore`), so a changed scoring rule is rerun over the same runs rather than new ones.[^rescore]
 
+## AX Feel: a daily run on our own tools
+
+An evaluation is run by hand, to settle one claim. AX Feel (`scripts/ax-feel/`) runs every day.[^feel-daily] Fresh agents do real jobs with one of our agent tools, on made-up data, with that tool and nothing else.[^feel-alone] It keeps what got done and every place an agent tripped: a call the tool refused, a look-up that found nothing, the same call twice in a row, and a tool given up on.[^feel-trips] The scorer calls no model.[^feel-scorer]
+
+- **A finding** is the same trip, or the same job left undone, in two or more trials of one run.[^feel-finding] The tool's own repository opens an issue for it.
+- **Runs also try a copy of the tool broken on purpose.**[^feel-broken] When no agent trips on that copy, the run is marked `blind`, and its lack of findings means nothing.[^feel-blind] A run where too few trials took place is marked `incomplete`.[^feel-blind]
+- **It shows and never blocks:** a run ends green whatever it finds.[^feel-green]
+
+To add a tool, write `scripts/ax-feel/tools/<tool>/suite.mjs`: how to start it on made-up data, a few jobs somebody would really ask for, each with a check of how things stand afterwards, and what to break in the broken copy. Then add it to the matrix in `ax-feel.yml`. Desk's is the example. To try a change to a tool before it ships, start the workflow with that tool's branch as `ref`.
+
 ## Where the runner is
 
 The reference runner is the first adopter's (`run.ts`, `tasks.ts`, `serve.ts`): it starts the mock, runs `copilot` per run under the locks one host shares, logs every interface call, and scores the end state.[^runner] Its method is the one above; another adopter writes its own tasks and mock, and keeps the rules: fresh sessions, only the interface allowed, a scorer that reads the end state rather than asking a model, and the results committed.
@@ -40,3 +50,11 @@ The reference runner is the first adopter's (`run.ts`, `tasks.ts`, `serve.ts`): 
 [^rescore]: evidence:docs/decisions/2026-10-30-ouro-ax/evidence/eval-method.md verify:fileLine(docs/decisions/2026-10-30-ouro-ax/evidence/eval-method.md, /--rescore <out>/)
 [^runner]: evidence:docs/decisions/2026-10-30-ouro-ax/evidence/eval-method.md verify:fileLine(docs/decisions/2026-10-30-ouro-ax/evidence/eval-method.md, /Code: branch `probe\/eval` of the first adopter's repository, folder `probe\/ax-eval\/`/)
 [^hang]: evidence:docs/decisions/2026-10-30-ouro-ax/evidence/eval-method.md verify:fileLine(docs/decisions/2026-10-30-ouro-ax/evidence/eval-method.md, /every prompt-mode run with .--allow-tool. hung after startup/)
+[^feel-daily]: .github/workflows/ax-feel.yml verify:fileLine(.github/workflows/ax-feel.yml, /- cron: "37 10 \* \* \*"/)
+[^feel-alone]: test:scripts/ax-feel/ax-feel.test.mjs::a stand-in agent does the job through a real server, whose environment holds no login of ours verify:testExists(scripts/ax-feel/ax-feel.test.mjs::a stand-in agent does the job through a real server, whose environment holds no login of ours) verify:fileLine(scripts/ax-feel/run.mjs, /availableTools: new sdk\.ToolSet\(\)\.addCustom/)
+[^feel-trips]: test:scripts/ax-feel/ax-feel.test.mjs::AX Feel's trips: refused, repeated word for word, and given up on, but not a tool that worked in the end verify:testExists(scripts/ax-feel/ax-feel.test.mjs::AX Feel's trips: refused, repeated word for word, and given up on, but not a tool that worked in the end)
+[^feel-finding]: scripts/ax-feel/score.mjs verify:fileLine(scripts/ax-feel/score.mjs, /export const TRIALS_FOR_A_FINDING = 2;/)
+[^feel-blind]: test:scripts/ax-feel/ax-feel.test.mjs::a run whose copy broken on purpose isn't caught is blind, and one whose trials never ran is incomplete, never a pass verify:testExists(scripts/ax-feel/ax-feel.test.mjs::a run whose copy broken on purpose isn't caught is blind, and one whose trials never ran is incomplete, never a pass)
+[^feel-scorer]: scripts/ax-feel/score.mjs verify:fileLine(scripts/ax-feel/score.mjs, /It calls no model/)
+[^feel-broken]: scripts/ax-feel/run.mjs verify:fileLine(scripts/ax-feel/run.mjs, /for \(const model of models\) jobs\.push\(trial\(suite\.jobs\.find\(\(job\) => job\.id === suite\.broken\.job\), model, true\)\)/)
+[^feel-green]: .github/workflows/ax-feel.yml verify:fileLine(.github/workflows/ax-feel.yml, /^        continue-on-error: true$/)
