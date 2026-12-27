@@ -17,15 +17,30 @@ const parsed = (text) => {
   }
 };
 
-/** A tool's reply as the scorer sees it: `refused` (it answered with an error), `empty` (a look-up found nothing) or `worked`, and the error's code. */
-export function readReply({ isError, text }) {
+/** Every argument name in a tool's input schema, however deep. */
+export function argumentNames(schema, names = new Set()) {
+  if (schema === null || typeof schema !== "object") return names;
+  for (const name of Object.keys(schema.properties ?? {})) names.add(name);
+  for (const inner of Object.values(schema)) argumentNames(inner, names);
+  return names;
+}
+
+/**
+ * A tool's reply as the scorer sees it: `refused` (it answered with an error), `empty` (a look-up found nothing) or `worked`,
+ * and the error's code. `named` holds the tool's argument names: which one an error is about is its cause, so those are kept.
+ */
+export function readReply({ isError, text }, named = new Set()) {
   const json = parsed(text);
+  // A shell that ran the command did its job, whatever the command itself exited with: a search that finds nothing exits 1.
+  if (typeof json?.exit_code === "number" && !json.timed_out) return { outcome: "worked", code: null };
+  if (json?.timed_out === true) return { outcome: "refused", code: "timed out" };
   if (isError || json?.status === "error") {
     // An error with no code is known by its words, without the values that change from call to call.
-    const words = String(json?.message ?? text).split("\n")[0].replace(/["'`][^"'`]*["'`]/g, "…").replace(/\d+/g, "#").slice(0, 120);
+    const words = String(json?.message ?? text).split("\n")[0].replace(/`[^`]*`|"[^"]*"|(?<!\w)'.*?'(?!\w)/g, (quoted) => (named.has(quoted.slice(1, -1)) ? quoted : "…")).replace(/[\w-]*\d[\w-]*/g, "#").slice(0, 120);
     return { outcome: "refused", code: String(json?.code ?? words) };
   }
-  if (Array.isArray(json?.results) && json.results.length === 0) return { outcome: "empty", code: String(json.note ?? "no results") };
+  const found = json?.results ?? json?.hits;
+  if (Array.isArray(found) && found.length === 0) return { outcome: "empty", code: String(json.note ?? "no results") };
   return { outcome: "worked", code: null };
 }
 
