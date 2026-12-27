@@ -205,7 +205,7 @@ export function judgeSizes(rawSizes, { mode, base, raises = readRaises(), exact 
         lines.push(failures.at(-1));
       } else if (over) {
         const first = was.bytes <= size.ceiling;
-        const failure = `${name}: ${size.bytes} bytes, ${growth}, within the ${allowed} a pull request may add, but ${first ? `past its ceiling of ${size.ceiling} for the first time: this pull request tips it over` : `still over its ceiling of ${size.ceiling}: its base was over too`}. Raise the ceiling with the new measurement and why, or make it smaller`;
+        const failure = `${name}: ${size.bytes} bytes, ${growth}, within the ${allowed} a pull request may add, but ${first ? `past its ceiling of ${size.ceiling} for the first time: this pull request tips it over` : `still over its ceiling of ${size.ceiling}: its base was over too`}. ${first && needed !== null ? raiseAdvice({ needed, grew, behind }) : "Raise the ceiling with the new measurement and why"}, or make it smaller`;
         failures.push(failure);
         if (first) tips.push(failure);
         lines.push(failure);
@@ -217,7 +217,8 @@ export function judgeSizes(rawSizes, { mode, base, raises = readRaises(), exact 
         failures.push(`${name}: ${size.bytes} bytes, under the ceiling of ${size.ceiling} this pull request raised by ${raised}: ${raised - needed} bytes of slack. ${fix}`);
         lines.push(failures.at(-1));
       } else {
-        lines.push(`${name}: ${size.bytes} bytes, ${growth}, within the ${allowed} a pull request may add, under its ceiling of ${size.ceiling}`);
+        const short = exact && raised > 0 && raised < needed ? `. Its raise of +${raised} is ${needed - raised} bytes short of its full growth: set it to +${needed}, which leaves room for bytes added ahead of it in the merge queue` : "";
+        lines.push(`${name}: ${size.bytes} bytes, ${growth}, within the ${allowed} a pull request may add, under its ceiling of ${size.ceiling}${short}`);
       }
       continue;
     }
@@ -237,6 +238,16 @@ export function judgeSizes(rawSizes, { mode, base, raises = readRaises(), exact 
 function exactRaiseCap({ bytes, baseCeiling, grew, budget, behind }) {
   const needed = Math.max(0, bytes - baseCeiling, grew - budget);
   return !behind && bytes > baseCeiling ? Math.max(needed, grew) : needed;
+}
+
+/**
+ * What a pull request that tips a ceiling is told to do: the whole raise to set, counting what it raised already. Raised only
+ * by the bytes it is over, it leaves no room under the ceiling, so the bytes of a pull request ahead of it in the merge queue
+ * tip it again and the queue drops it (#7247); raised by its full growth, it leaves main's own room to them (gzip sizes add up only to within a few bytes).
+ */
+function raiseAdvice({ needed, grew, behind }) {
+  const figure = behind ? `at least +${needed}` : `+${needed}${needed === grew ? ", its full growth, which leaves room for bytes added ahead of it in the merge queue" : ""}`;
+  return `Set its raise in ceiling-raises/ to ${figure}, and say why`;
 }
 
 /** How much this pull request raised a size's ceiling: from its base's report when that says, else from its raise files. */

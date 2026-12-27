@@ -21,7 +21,7 @@ const docs = (bytes, ceiling = 192_003) => ({ "docs initial JavaScript, gzip byt
 test("a pull request within budget but over a ceiling its base was still under fails, named as a tip", () => {
   const verdict = judgeSizes(docs(192_051), { mode: "pull", base: docs(191_889) });
   assert.equal(verdict.ok, false, "a tip over the ceiling fails the run, whatever its base");
-  assert.deepEqual(verdict.failures, ["docs initial JavaScript, gzip bytes: 192051 bytes, 162 more than its base's 191889, within the 512 a pull request may add, but past its ceiling of 192003 for the first time: this pull request tips it over. Raise the ceiling with the new measurement and why, or make it smaller"]);
+  assert.deepEqual(verdict.failures, ["docs initial JavaScript, gzip bytes: 192051 bytes, 162 more than its base's 191889, within the 512 a pull request may add, but past its ceiling of 192003 for the first time: this pull request tips it over. Set its raise in ceiling-raises/ to +162, its full growth, which leaves room for bytes added ahead of it in the merge queue, and say why, or make it smaller"]);
   assert.deepEqual(verdict.tips, verdict.failures, "the tip is named in both arrays: the same failure, singled out as the first to cross it");
 });
 
@@ -566,6 +566,39 @@ test("concurrent raising pull requests on a base with unused headroom may raise 
   assert.deepEqual(mainBreaches(cssSize(66_570), { [docsDemoCss]: 210 }), []);
   assert.equal(judgeSizes(cssSize(66_570), { mode: "pull", base, raises: { [docsDemoCss]: 196 }, exact: false }).ok, false);
   assert.equal(mainBreaches(cssSize(66_570), { [docsDemoCss]: 196 }).length, 1);
+});
+
+test("a pull request that tips a ceiling is told to raise it by its full growth, which leaves room for entries ahead of it in the merge queue", () => {
+  // #7222's home page (#7247): 62,939 bytes on main under a ceiling of 62,989, and #7222 grew it by 253. Raised by the 203 it was
+  // over, it left no room, and the bytes #7216 added ahead of it in the queue got it dropped.
+  const base = cssSize(62_939, 62_989, 0);
+  const told = judgeSizes(cssSize(63_192, 62_989), { mode: "pull", base, exact: true });
+  assert.match(told.failures[0], /past its ceiling of 62989 for the first time: this pull request tips it over\. Set its raise in ceiling-raises\/ to \+253, its full growth, which leaves room for bytes added ahead of it in the merge queue, and say why, or make it smaller$/);
+  const alone = (raise) => judgeSizes(cssSize(63_192, 62_989), { mode: "pull", base, raises: { [docsDemoCss]: raise }, exact: true });
+  assert.equal(alone(253).ok, true, "the gate accepts the raise it asked for");
+  // Ahead of it, another pull request that raises nothing takes 1 to all 50 of the bytes main had left.
+  for (const ahead of [1, 15, 50]) {
+    const group = (raise) => judgeSizes(cssSize(63_192 + ahead, 62_989), { mode: "pull", base: cssSize(62_939 + ahead, 62_989, 0), raises: { [docsDemoCss]: raise } }).ok;
+    assert.equal(group(253), true, `full growth holds with ${ahead} bytes ahead`);
+    assert.equal(group(203), false, `the bare minimum fails with ${ahead} bytes ahead`);
+  }
+});
+
+test("a raise too small to hold in the merge queue passes, and its line names the full growth", () => {
+  const base = cssSize(62_939, 62_989, 0);
+  const line = (raise) => judgeSizes(cssSize(63_192, 62_989), { mode: "pull", base, raises: { [docsDemoCss]: raise }, exact: true }).lines[0];
+  assert.match(line(203), /under its ceiling of 63192\. Its raise of \+203 is 50 bytes short of its full growth: set it to \+253, which leaves room for bytes added ahead of it in the merge queue$/);
+  assert.match(line(253), /under its ceiling of 63242$/);
+});
+
+test("a failure names a raise only where the run can tell this pull request's own growth and raise", () => {
+  // Measured commits back, the growth includes other pull requests', so only the bytes over the ceiling are certain.
+  const stale = cssSize(62_939, 62_989, 0);
+  Object.defineProperty(stale, "origin", { value: { commit: "abcdef1234567890", behind: 2 }, enumerable: false });
+  assert.match(judgeSizes(cssSize(63_192, 62_989), { mode: "pull", base: stale }).failures[0], /Set its raise in ceiling-raises\/ to at least \+203, and say why, or make it smaller$/);
+  assert.match(judgeSizes(cssSize(63_192, 62_989), { mode: "pull", base: stale, own: null }).failures[0], /Raise the ceiling with the new measurement and why, or make it smaller$/);
+  // A pull request that already raised it is told the total to set, not the difference.
+  assert.match(judgeSizes(cssSize(63_200, 62_989), { mode: "pull", base: cssSize(62_939, 62_989, 0), raises: { [docsDemoCss]: 203 }, exact: true }).failures[0], /to \+261, its full growth/);
 });
 
 test("exact-raise still rejects unneeded raises, stale-base growth, and slack above a base already over ceiling", () => {
