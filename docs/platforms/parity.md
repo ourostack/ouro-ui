@@ -10,7 +10,7 @@ Every Ouro HX component and every core claim, on web, Apple, Android and Windows
 
 - **Apple:** [ourostack/ouro-ui-apple v1.22.0](https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.22.0 "verify:equals(scripts/parity-data/platforms.json#apple.tag)=v1.22.0")
 
-- **Android:** [ourostack/ouro-ui-android v0.13.0](https://github.com/ourostack/ouro-ui-android/releases/tag/v0.13.0 "verify:equals(scripts/parity-data/platforms.json#android.tag)=v0.13.0")
+- **Android:** [ourostack/ouro-ui-android v0.13.2](https://github.com/ourostack/ouro-ui-android/releases/tag/v0.13.2 "verify:equals(scripts/parity-data/platforms.json#android.tag)=v0.13.2")
 
 - **Windows:** [ourostack/ouro-ui-windows v0.16.0](https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.16.0 "verify:equals(scripts/parity-data/platforms.json#windows.tag)=v0.16.0")
 
