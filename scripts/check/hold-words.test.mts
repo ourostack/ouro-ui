@@ -18,6 +18,11 @@ describe("Ouro check's hold-words", () => {
       ["<blockquote><p>Now it sees the screen.</p></blockquote>", "<blockquote><p>Now it sees the&nbsp;screen.</p></blockquote>"],
       ["<p>Run <code>a b</code> to see it &amp; stop.</p>", "<p>Run <code>a b</code> to see it &amp;&nbsp;stop.</p>"],
       ["<p>It costs a < b here</p>", "<p>It costs a < b&nbsp;here</p>"],
+      // A > in an attribute, as Tailwind writes one, ends no tag; an icon, a comment and an unclosed block before it end no text.
+      ['<p class="[&>a]:underline mt-2 flex text-sm">Now it sees <b class="[&>svg]:size-4 inline">the screen.</b></p>', '<p class="[&>a]:underline mt-2 flex text-sm">Now it sees <b class="[&>svg]:size-4 inline">the&nbsp;screen.</b></p>'],
+      ["<!doctype html><p>Now it sees the screen<svg><title>An arrow to follow</title><svg/><svg></svg></svg>.<!-- the end --></p>", "<!doctype html><p>Now it sees the&nbsp;screen<svg><title>An arrow to follow</title><svg/><svg></svg></svg>.<!-- the end --></p>"],
+      ["<p>Never closed<p>Now it sees the screen.</p>", "<p>Never closed<p>Now it sees the&nbsp;screen.</p>"],
+      ["<p>Run <code>a</code></p><p>Now it sees the screen.</p><p", "<p>Run <code>a</code></p><p>Now it sees the&nbsp;screen.</p><p"],
       // 24 characters is the longest pair held, and an entity is one of them.
       ["<p>It has real abcdefghij&amp; abcdefghijkl</p>", "<p>It has real abcdefghij&amp;&nbsp;abcdefghijkl</p>"],
     ] as const) {
@@ -41,8 +46,24 @@ describe("Ouro check's hold-words", () => {
       "<!-- <p>Now it sees the screen.</p> -->",
       "<astro-island><p>Now it sees the screen.</p></astro-island>",
       "<p>Now it sees the screen.",
+      "<p>Now it sees the screen.<!-- never closed </p>",
+      "<p>Now it sees the screen.<script></p>",
+      "<p>Now it sees <code>the screen</code></p>",
+      "<p>Now it sees the <astro-island>x</astro-island></p>",
+      '<div data-html="<p>Now it sees the screen.</p>"></div>',
+      "<astro-island><astro-island></astro-island><p>Now it sees the screen.</p></astro-island>",
+      "<div>Now it sees the screen.</div>",
     ])
       assert.equal(holdLastWords(html), html);
+  });
+
+  test("a file that never closes a tag, or has a comment after each of many blocks, is read in one pass", () => {
+    const many = "<p>Now it sees the screen.</p><!-- one -->".repeat(40_000);
+    const started = performance.now();
+    assert.equal(holdLastWords(many).split("&nbsp;").length, 40_001);
+    for (const html of ["<p".repeat(200_000), "<!--".repeat(200_000), "<p>".repeat(200_000), "<svg>".repeat(200_000), `<p>${"x".repeat(400_000)}</p>`]) assert.equal(holdLastWords(html), html);
+    // A tenth of a second on a laptop; looking for each tag's end more than once took minutes.
+    assert.ok(performance.now() - started < 30_000);
   });
 
   test("the hold-words command changes a folder's HTML in place, says how much, and changes nothing the second time", async () => {
@@ -52,12 +73,18 @@ describe("Ouro check's hold-words", () => {
     const page = "<p>Now it sees the screen.</p><p>And it runs the tools.</p>";
     for (const name of ["index.html", "about/index.html", "node_modules/index.html", "notes.txt"]) writeFileSync(join(site, name), page);
     writeFileSync(join(site, "404.html"), "<p>Not found</p>");
+    mkdirSync(join(site, "folder.html"));
+    // A page in another encoding: its é is one byte, which UTF-8 can't read, so it is left as it is and named.
+    const latin = Buffer.from("<p>Now it sees the caf\u00e9.</p>", "latin1");
+    writeFileSync(join(site, "latin.html"), latin);
     const first = await run(["hold-words", site, join(site, "index.html")]);
     assert.equal(first.code, 0);
-    assert.match(first.out, /Held the last two words together in 4 block\(s\) of 2 file\(s\), of 3 read\./);
+    assert.match(first.out, /Held the last two words together in 4 block\(s\) of 2 file\(s\), of 4 read\. Left alone, not UTF-8: .*latin\.html\./);
     const held = "<p>Now it sees the&nbsp;screen.</p><p>And it runs the&nbsp;tools.</p>";
     for (const [name, text] of [["index.html", held], ["about/index.html", held], ["node_modules/index.html", page], ["notes.txt", page]] as const) assert.equal(readFileSync(join(site, name), "utf8"), text, name);
-    assert.match((await run(["hold-words", site])).out, /in 0 block\(s\) of 0 file\(s\), of 3 read/);
+    assert.match((await run(["hold-words", site])).out, /in 0 block\(s\) of 0 file\(s\), of 4 read/);
+
+    assert.deepEqual(readFileSync(join(site, "latin.html")), latin);
 
     const missing = await run(["hold-words", "missing"], { cwd: site });
     assert.equal(missing.code, 2);

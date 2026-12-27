@@ -2909,26 +2909,39 @@ async function runRepository(context: Env, cli: Cli, cmd: CommandDef, input: Inp
 // The hold-words command: writes a no-break space between the last two words of each block of text in a folder's HTML, for
 // pages no component draws. It says how many it held in how many files; a second run holds none.
 async function runHoldWords(context: Env, cli: Cli, cmd: CommandDef, input: Input): Promise<Outcome> {
-  const files: string[] = [];
+  const files = new Set<string>();
   for (const target of input["target"] as string[]) {
     const path = resolve(context.cwd, target);
     const found = await stat(path).catch(() => null);
     if (!found) throw refusal("not-a-target", target, "is not a folder or a file", `name a folder of HTML: ${commandLine([cli.name, cmd.name, "<folder>"])}`);
-    if (found.isFile()) files.push(path);
-    else for (const name of await readdir(path, { recursive: true })) if (name.endsWith(".html") && !/(^|[/\\])(node_modules|\.git)[/\\]/.test(name)) files.push(join(path, name));
+    if (found.isFile()) files.add(path);
+    else
+      for (const entry of await readdir(path, { recursive: true, withFileTypes: true })) {
+        const file = join(entry.parentPath, entry.name);
+        if (entry.isFile() && file.endsWith(".html") && !/(^|[/\\])(node_modules|\.git)[/\\]/.test(relative(path, file))) files.add(file);
+      }
   }
-  const pages = [...new Set(files)];
+  // A page in another encoding would lose the characters UTF-8 can't read, so it is left alone and named.
+  const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+  const unread: string[] = [];
   let held = 0;
   let changed = 0;
-  for (const file of pages) {
-    const html = await readFile(file, "utf8");
+  for (const file of files) {
+    let html: string;
+    try {
+      html = utf8.decode(await readFile(file));
+    } catch {
+      unread.push(relative(context.cwd, file));
+      continue;
+    }
     const next = holdLastWords(html);
     if (next === html) continue;
     await writeFile(file, next);
     changed++;
     held += next.split("&nbsp;").length - html.split("&nbsp;").length;
   }
-  return outcome({ action: cmd.name, state: "done", summary: `Held the last two words together in ${held} block(s) of ${changed} file(s), of ${pages.length} read.` });
+  const left = unread.length ? ` Left alone, not UTF-8: ${unread.join(", ")}.` : "";
+  return outcome({ action: cmd.name, state: "done", summary: `Held the last two words together in ${held} block(s) of ${changed} file(s), of ${files.size} read.${left}` });
 }
 
 // Watch: the fast rules and the config's decisions, headless, again and again; each run prints only the findings it
