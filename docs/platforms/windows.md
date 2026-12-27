@@ -4,7 +4,7 @@ Ouro's look and manners in WinUI, for Windows apps, plus the agent doors Windows
 
 ## What ships today
 
-Release [v0.13.3](https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.13.3) meets core v1.17.8: its tokens and component specs are core's, byte for byte, and its CI checks the hashes in `core-provenance.json`.[^core]
+Release [v0.15.1](https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.15.1) meets core v1.17.10: its tokens and component specs are core's, byte for byte, and its CI checks the hashes in `core-provenance.json`.[^core]
 
 The kit has twenty-six of core's components as WinUI 3 controls, where web has every component in the catalog ([the parity matrix](parity.md) counts them): `OuroButton`, `OuroBadge`, `OuroCard`, `OuroItem`, `OuroCheckbox`, `OuroSwitch`, `OuroSelect`, `OuroField`, `OuroTextField`, `OuroSeparator`, `OuroDescriptionList`, `OuroTabs`, `OuroTabBar`, `OuroSidebar`, `OuroItemGroup`, `OuroSwipeActions`, `OuroReorderable`, `OuroConversationList`, `OuroTable`, `OuroMessage`, `OuroReactionBar`, `OuroMessageList`, `OuroComposer`, `OuroDialog`, `OuroSheet` and `OuroConfirmDialog`.[^readme] Where the forms differ from the web ones: `OuroSwitch` is a Button with the Toggle pattern, as WinUI's own ToggleSwitch is; `OuroSelect` is a WinUI ComboBox, so its list opens as a flyout; and `OuroField` names a control through `LabeledBy` and help text. `OuroTextField` has the password type with a Show password button, a Clear button and a large size.[^readme][^textfield] A Sheet has no drag to dismiss on Windows; it closes with its Close button or Escape.[^readme] The controls follow light and dark mode, a Windows contrast theme, the text size and the animation setting, and draw from core's tokens through one colour path. An `OuroButton` with an `Action` runs it through `Ouro.Actions`.[^readme]
 
@@ -20,7 +20,7 @@ The packages are published to GitHub Packages, ourostack's NuGet feed, which nee
 
 ```sh
 dotnet nuget add source ./packages --name ouro
-dotnet add package Ouro.UI.Windows --version 0.13.3 --source ouro
+dotnet add package Ouro.UI.Windows --version 0.15.1 --source ouro
 ```
 
 An unpackaged app also needs `<EnableMsixTooling>true</EnableMsixTooling>` in its project, or its controls draw nothing.[^readme]
@@ -54,7 +54,7 @@ CI runs on GitHub's free `windows-latest` runners, and in its `actions` job on U
 
 A new platform starts from [the guide for platform builders](contributing.md) instead.
 
-[^core]: https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.13.3; https://github.com/ourostack/ouro-ui-windows/blob/84129a1ef971adaad9d2e4a158375ace8a7fe890/core-provenance.json; https://github.com/ourostack/ouro-ui-windows/blob/84129a1ef971adaad9d2e4a158375ace8a7fe890/.github/workflows/ci.yml#L37-L48 verify:urlOk(https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.13.3) verify:urlOk(https://github.com/ourostack/ouro-ui-windows/blob/84129a1ef971adaad9d2e4a158375ace8a7fe890/core-provenance.json) verify:urlOk(https://github.com/ourostack/ouro-ui-windows/blob/84129a1ef971adaad9d2e4a158375ace8a7fe890/.github/workflows/ci.yml#L37-L48) verify:equals(scripts/parity-data/versions.json#windows.coreTag)=v1.17.8
+[^core]: https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.15.1; https://github.com/ourostack/ouro-ui-windows/blob/1efa02e65e7a56919339e67dd94b6885f0fe4279/core-provenance.json; https://github.com/ourostack/ouro-ui-windows/blob/1efa02e65e7a56919339e67dd94b6885f0fe4279/.github/workflows/ci.yml#L37-L48 verify:urlOk(https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.15.1) verify:urlOk(https://github.com/ourostack/ouro-ui-windows/blob/1efa02e65e7a56919339e67dd94b6885f0fe4279/core-provenance.json) verify:urlOk(https://github.com/ourostack/ouro-ui-windows/blob/1efa02e65e7a56919339e67dd94b6885f0fe4279/.github/workflows/ci.yml#L37-L48) verify:equals(scripts/parity-data/versions.json#windows.coreTag)=v1.17.10
 [^readme]: https://github.com/ourostack/ouro-ui-windows/blob/93dbd1401a7f28b36f4fa66c4bff8a02f4ad41af/README.md verify:urlOk(https://github.com/ourostack/ouro-ui-windows/blob/93dbd1401a7f28b36f4fa66c4bff8a02f4ad41af/README.md)
 [^textfield]: https://github.com/ourostack/ouro-ui-windows/blob/93dbd1401a7f28b36f4fa66c4bff8a02f4ad41af/src/Ouro.UI.Windows/OuroTextField.cs verify:urlOk(https://github.com/ourostack/ouro-ui-windows/blob/93dbd1401a7f28b36f4fa66c4bff8a02f4ad41af/src/Ouro.UI.Windows/OuroTextField.cs)
 [^release]: https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.3.0 verify:urlOk(https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.3.0)

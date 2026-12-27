@@ -24,7 +24,7 @@ test("every workflow outside ci.yml that runs unpinned npm or npx resolves throu
     .filter((name) => name.endsWith(".yml") && name !== "ci.yml")
     .sort();
   const callers = files.filter((name) => runsUnpinnedNpm(readFileSync(join(workflowsDir, name), "utf8")));
-  assert.deepEqual(callers, ["agent-benchmark-apple.yml", "agent-benchmark.yml", "incumbent.yml", "sync-brand.yml"]);
+  assert.deepEqual(callers, ["agent-benchmark-apple.yml", "agent-benchmark.yml", "ax-feel.yml", "incumbent.yml", "sync-brand.yml"]);
 
   for (const name of callers) {
     const text = readFileSync(join(workflowsDir, name), "utf8");

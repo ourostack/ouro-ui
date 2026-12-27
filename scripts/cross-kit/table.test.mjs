@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import { scratchDir } from "../scratch.mjs";
-import { behaviourJobs, caseTable, kits, latestMain, latestResults, parseBehaviour, sameCases, source } from "./table.mjs";
+import { behaviourJobs, caseTable, jobLog, kits, latestMain, latestResults, parseBehaviour, sameCases, source } from "./table.mjs";
 
 test("sameCases counts the case files a kit holds byte for byte, and names the ones that differ", () => {
   const dir = scratchDir("cross-kit");
@@ -164,4 +164,20 @@ test("web's results are looked for in the jobs of ci.yml that run them", () => {
   assert.ok(shards.length > 0);
   for (const name of shards) assert.match(name, behaviourJobs.web);
   assert.ok(names(/run-script-tests\.mjs/).some((name) => web.job.test(name)));
+});
+
+test("a job's log is read from its own address, and from the whole run's logs only when that fails twice", () => {
+  const reads = (failures) => {
+    const asked = [];
+    const log = jobLog("ourostack/ouro-ui", 7, (args) => {
+      asked.push(args[0]);
+      if (asked.length <= failures) throw new Error("unexpected EOF");
+      return args.join(" ");
+    });
+    return { asked, log };
+  };
+  assert.deepEqual(reads(0), { asked: ["api"], log: "api --allow-escape-sequences repos/ourostack/ouro-ui/actions/jobs/7/logs" });
+  assert.deepEqual(reads(1).asked, ["api", "api"]);
+  assert.deepEqual(reads(2), { asked: ["api", "api", "run"], log: "run view --job 7 -R ourostack/ouro-ui --log" });
+  assert.throws(() => reads(3), /unexpected EOF/);
 });
