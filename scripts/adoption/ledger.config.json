@@ -640,7 +640,8 @@
         {
           "repo": "ourostack/ouro-ui",
           "workflow": "ax-xray.yml",
-          "branch": "main"
+          "branch": "main",
+          "skipsUnaffected": true
         }
       ],
       "upstream": true

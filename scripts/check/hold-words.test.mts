@@ -12,12 +12,12 @@ describe("Ouro check's hold-words", () => {
   test("a block ends on two words held together, across inline tags, a line break in the source and the space after it", () => {
     for (const [html, held] of [
       ["<p>Now it sees the screen.</p>", "<p>Now it sees the&nbsp;screen.</p>"],
-      ['<li class="x">Read <a href="/x">the whole <em>story</em></a>.</li>', '<li class="x">Read <a href="/x">the whole&nbsp;<em>story</em></a>.</li>'],
+      ['<li class="x">Read <a href="/x">all of the <em>chapter</em></a>.</li>', '<li class="x">Read <a href="/x">all of the&nbsp;<em>chapter</em></a>.</li>'],
       ["<P>\n  Now it sees the\n  screen.\n</P>", "<P>\n  Now it sees the&nbsp;screen.\n</P>"],
       ["<ul><li>Now it sees the screen.</li><li>Short one</li></ul>", "<ul><li>Now it sees the&nbsp;screen.</li><li>Short one</li></ul>"],
       ["<blockquote><p>Now it sees the screen.</p></blockquote>", "<blockquote><p>Now it sees the&nbsp;screen.</p></blockquote>"],
-      ["<p>Run <code>a b</code> to see it &amp; stop.</p>", "<p>Run <code>a b</code> to see it &amp;&nbsp;stop.</p>"],
-      ["<p>It costs a < b here</p>", "<p>It costs a < b&nbsp;here</p>"],
+      ["<p>Run <code>a b</code> to see it &amp; stopped</p>", "<p>Run <code>a b</code> to see it &amp;&nbsp;stopped</p>"],
+      ["<p>It costs a < b tonight</p>", "<p>It costs a < b&nbsp;tonight</p>"],
       // A > in an attribute, as Tailwind writes one, ends no tag; an icon, a comment and an unclosed block before it end no text.
       ['<p class="[&>a]:underline mt-2 flex text-sm">Now it sees <b class="[&>svg]:size-4 inline">the screen.</b></p>', '<p class="[&>a]:underline mt-2 flex text-sm">Now it sees <b class="[&>svg]:size-4 inline">the&nbsp;screen.</b></p>'],
       ["<!doctype html><p>Now it sees the screen<svg><title>An arrow to follow</title><svg/><svg></svg></svg>.<!-- the end --></p>", "<!doctype html><p>Now it sees the&nbsp;screen<svg><title>An arrow to follow</title><svg/><svg></svg></svg>.<!-- the end --></p>"],
@@ -33,11 +33,13 @@ describe("Ouro check's hold-words", () => {
 
   test("a few words, a long pair, a break of the writer's own, code, headings, scripts, comments and islands are left alone", () => {
     for (const html of [
-      "<p>Read the story</p>",
+      "<p>Read the stories</p>",
+      "<p>This can't be undone.</p>",
+      "<p>Now it sees the &amp;tale</p>",
       "<p></p>",
       "<p>It has real abcdefghijkl abcdefghijkl</p>",
       "<p>Now it sees<br>the <br>screen.</p>",
-      "<p>To see all of it, run <code>npm test</code></p>",
+      "<p>To see all of it, run <code>npm testing</code></p>",
       "<p>Now it sees the&#160;screen.</p>",
       "<p>Now it sees the <i> </i>screen.</p>",
       "<h2>Now it sees the screen.</h2>",
@@ -75,7 +77,7 @@ describe("Ouro check's hold-words", () => {
     writeFileSync(join(site, "404.html"), "<p>Not found</p>");
     mkdirSync(join(site, "folder.html"));
     // A page in another encoding: its é is one byte, which UTF-8 can't read, so it is left as it is and named.
-    const latin = Buffer.from("<p>Now it sees the caf\u00e9.</p>", "latin1");
+    const latin = Buffer.from("<p>Now it sees the caf\u00e9teria.</p>", "latin1");
     writeFileSync(join(site, "latin.html"), latin);
     const first = await run(["hold-words", site, join(site, "index.html")]);
     assert.equal(first.code, 0);

@@ -2,17 +2,21 @@ export { holdLastWords, withLastWordsHeld };
 
 import type { ReactNode } from "react";
 
-/** The most characters two words, and the space between them, may take and still be held together: longer, and the pair could be wider than a narrow box. */
+/** The longest pair held together, its space counted: a longer one could be wider than a narrow box. */
 const LONGEST = 24;
 
-/** A text of fewer words is a label, not a paragraph. */
-const FEWEST = 4;
+/** The fewest words of a text that is held: a shorter one fits on a line. */
+const FEWEST = 5;
 
-/** Where the space between a text's last two words is, or -1 where they are not held. */
+/** The shortest last word held: `text-wrap: pretty` brings a shorter one company by itself at a phone's widths. */
+const SHORTEST = 7;
+
+/** The index of the space to change, or a negative number to leave the text alone. */
 function lastSpace(text: string): number {
   const end = text.trimEnd();
   const pair = /(?:^|\s)(\S+ \S+)$/.exec(end.slice(-LONGEST - 1))?.[1];
-  return pair && pair.length <= LONGEST ? end.lastIndexOf(" ") : -1;
+  const space = end.lastIndexOf(" ");
+  return pair && pair.length <= LONGEST && end.length - space > SHORTEST ? space : -1;
 }
 
 const wordsIn = (text: string): number => (text.match(/\S+/g) ?? []).length;
@@ -21,10 +25,10 @@ const hold = (text: string, space: number): string => `${text.slice(0, space)}\u
 /**
  * The same text with a no-break space between its last two words, so it doesn't end on one word alone where Chromium's
  * `text-wrap: pretty` lets a long one. It reads the end of a string, or of a list of children, values in the text included; a text
- * that ends in an element, one of a few words, and two words too long for a narrow box come back as they are.
+ * that ends in an element or a short word, one of a few words, and two words too long for a narrow box come back as they are.
  *
  * @claim "The same text with a no-break space between its last two words, so it doesn't end on one word alone where Chromium's `text-wrap: pretty` lets a long one." registry/ouro/components/ouro/text/text.test.tsx verify:testExists(registry/ouro/components/ouro/text/text.test.tsx::Text > does not leave a long last word alone at any phone width, in either engine)
- * @claim "It reads the end of a string, or of a list of children, values in the text included; a text that ends in an element, one of a few words, and two words too long for a narrow box come back as they are." registry/ouro/lib/ouro/hold-last-words.test.ts verify:testExists(registry/ouro/lib/ouro/hold-last-words.test.ts::holdLastWords > leaves a few words, a long pair, a break of the writer's own and anything that does not end in words as they are)
+ * @claim "It reads the end of a string, or of a list of children, values in the text included; a text that ends in an element or a short word, one of a few words, and two words too long for a narrow box come back as they are." registry/ouro/lib/ouro/hold-last-words.test.ts verify:testExists(registry/ouro/lib/ouro/hold-last-words.test.ts::holdLastWords > leaves a few words, a short last word, a long pair, a break of the writer's own and anything that does not end in words as they are)
  * @internal
  */
 function holdLastWords(node: ReactNode): ReactNode {
@@ -42,8 +46,9 @@ function holdLastWords(node: ReactNode): ReactNode {
     if (typeof child === "string" || typeof child === "number") text = `${child}${text}`;
     else if (child != null && typeof child !== "boolean") break;
   }
-  // What comes before that text (a link, an icon) counts as a word.
-  let space = wordsIn(text) + first < FEWEST ? -1 : lastSpace(text);
+  // An element before that text (a link, an icon) counts as a word.
+  const before = children.slice(0, first).map((child) => (typeof child === "string" ? child : "x"));
+  let space = wordsIn(`${before.join(" ")} ${text}`) < FEWEST ? -1 : lastSpace(text);
   if (space < 0) return node;
   return children.map((child, index) => {
     if (index < first || (typeof child !== "string" && typeof child !== "number")) return child;
@@ -55,7 +60,7 @@ function holdLastWords(node: ReactNode): ReactNode {
 }
 
 /**
- * A part's props with the last two words of its children held together ({@link holdLastWords}). Props with no children stay
+ * A part's props with {@link holdLastWords} applied to its children. Props with no children stay
  * without the key, so what a `render` element holds is kept.
  * @claim "Props with no children stay without the key, so what a `render` element holds is kept." registry/ouro/lib/ouro/hold-last-words.test.ts verify:testExists(registry/ouro/lib/ouro/hold-last-words.test.ts::withLastWordsHeld > holds the children's last two words, and adds no children to props that have none)
  * @internal
