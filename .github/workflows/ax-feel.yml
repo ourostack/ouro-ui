@@ -25,7 +25,8 @@ jobs:
   trial:
     name: ${{ matrix.tool }}
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    # Up to 70 minutes of this is waiting for GitHub's hourly allowance (signIn in run.mjs).
+    timeout-minutes: 150
     strategy:
       fail-fast: false
       matrix:

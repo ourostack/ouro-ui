@@ -92,6 +92,20 @@ function copilotAgent({ client, sdk, model, about }) {
   };
 }
 
+/**
+ * Signs in, trying again for a little over an hour. Signing in calls GitHub's API, whose hourly allowance all our agents
+ * share, and the SDK says only "Not authenticated" when it's used up (seen 27 December 2026, with a key that worked).
+ */
+export async function signIn(client, { tries = 15, wait = () => new Promise((done) => setTimeout(done, 5 * 60 * 1000)) } = {}) {
+  for (let left = tries - 1; ; left--) {
+    const auth = await client.getAuthStatus();
+    if (auth.isAuthenticated) return;
+    if (left === 0) throw new Error(`GitHub Copilot refused the sign-in ${tries} times in over an hour: ${auth.statusMessage ?? "set COPILOT_GITHUB_TOKEN"}`);
+    console.log(`Not signed in yet (${auth.statusMessage ?? "no reason given"}). GitHub's hourly allowance may be used up, so this tries again in five minutes.`);
+    await wait();
+  }
+}
+
 /** Runs `jobs` with at most `limit` at once, keeping their order. */
 async function pool(jobs, limit) {
   const results = [];
@@ -134,8 +148,7 @@ export async function main(argv = process.argv.slice(2)) {
   try {
     suite.prepare?.(source);
     await client.start();
-    const auth = await client.getAuthStatus();
-    if (!auth.isAuthenticated) throw new Error(`GitHub Copilot sign-in failed: ${auth.statusMessage ?? "set COPILOT_GITHUB_TOKEN"}`);
+    await signIn(client);
     const trial = (job, model, broken) => async () => {
       const result = await runTrial({ suite, source, job, model, broken, converse: copilotAgent({ client, sdk, model, about: suite.about }) });
       console.log(`${broken ? "broken on purpose, " : ""}${job.id}, ${model}: ${result.notRun ? `never ran (${result.notRun})` : `${result.done ? "done" : `not done (${result.problems.join("; ")})`}, ${result.calls.length} calls, ${result.trips.length} trips`}`);

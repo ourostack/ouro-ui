@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { startMcp, trialEnvironment } from "./mcp.mjs";
 import { firstCalls, findingsOf, readReply, resultOf, summaryOf, tripsOf } from "./score.mjs";
-import { runTrial } from "./run.mjs";
+import { runTrial, signIn } from "./run.mjs";
 import desk from "./tools/desk/suite.mjs";
 
 const call = (name, args, outcome = "worked", code = null) => ({ name, args, text: outcome, outcome, code });
@@ -98,4 +98,13 @@ test("the same agent trips on the copy broken on purpose, and a server that can'
 
 test("Desk's jobs name the job its broken copy is tried on", () => {
   assert.ok(desk.jobs.some((one) => one.id === desk.broken.job));
+});
+
+test("signing in waits out a used-up GitHub allowance, and says so when it never comes back", async () => {
+  const answers = (...given) => ({ getAuthStatus: async () => ({ isAuthenticated: given.shift(), statusMessage: "Not authenticated" }) });
+  let waits = 0;
+  const wait = async () => void waits++;
+  await signIn(answers(false, false, true), { tries: 3, wait });
+  assert.equal(waits, 2);
+  await assert.rejects(signIn(answers(false, false), { tries: 2, wait }), /refused the sign-in 2 times.*Not authenticated/);
 });
