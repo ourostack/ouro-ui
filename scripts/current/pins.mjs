@@ -24,12 +24,13 @@ const like = (old, version) => (String(old).startsWith("v") ? `v${bare(version)}
 const APPLE_URL = String.raw`https://github\.com/ourostack/ouro-ui-apple(?:\.git)?`;
 const SWIFT_MANIFEST = new RegExp(String.raw`(\.package\(\s*url:\s*"${APPLE_URL}"\s*,\s*(?:exact:|from:|\.exact\(|\.upToNextMinor\(from:|\.upToNextMajor\(from:)\s*")([0-9][0-9.]*)(")`, "g");
 const SWIFT_RESOLVED = /("identity"\s*:\s*"ouro-ui-apple"[\s\S]*?"state"\s*:\s*\{)([\s\S]*?)(\})/;
-const XCODEGEN = new RegExp(String.raw`(url:\s*${APPLE_URL}\s*\n\s*(?:exactVersion|minorVersion|majorVersion|from|version):\s*"?)([0-9][0-9.]*)`, "g");
+// Comments and blank lines may stand between the two: an app says there why it pins an exact version.
+const XCODEGEN = new RegExp(String.raw`(?<!^[ \t]*#.*)(url:\s*["']?${APPLE_URL}["']?[ \t]*(?:#.*)?\r?\n(?:[ \t]*(?:#.*)?\r?\n)*[ \t]*(?:exactVersion|minorVersion|majorVersion|from|version):\s*["']?)([0-9][0-9.]*)`, "gm");
 const PBXPROJ = new RegExp(String.raw`(repositoryURL = "${APPLE_URL}";\s*requirement = \{[^}]*?(?:minimumVersion|version) = "?)([0-9][0-9.]*)`, "g");
 // The same pins on a commit, as an app takes a change no release has yet. Moving one writes the release in its place.
 // A commit in a comment is an old note, and must not hold the live pin beside it.
 const SWIFT_MANIFEST_COMMIT = new RegExp(String.raw`(?<!^[ \t]*//.*)(\.package\(\s*url:\s*"${APPLE_URL}"\s*,\s*\.?)revision(:\s*|\()"([0-9a-f]{40})"`, "gm");
-const XCODEGEN_COMMIT = new RegExp(String.raw`(?<!^[ \t]*#.*)(url:\s*["']?${APPLE_URL}["']?[ \t]*(?:#.*)?\r?\n(?:[ \t]*#.*\r?\n)*[ \t]*)revision:\s*(["']?)([0-9a-f]{40})\2`, "gm");
+const XCODEGEN_COMMIT = new RegExp(String.raw`(?<!^[ \t]*#.*)(url:\s*["']?${APPLE_URL}["']?[ \t]*(?:#.*)?\r?\n(?:[ \t]*(?:#.*)?\r?\n)*[ \t]*)revision:\s*(["']?)([0-9a-f]{40})\2`, "gm");
 const PBXPROJ_COMMIT = new RegExp(String.raw`(repositoryURL = "${APPLE_URL}";\s*requirement = \{\s*kind = )revision(;\s*)revision = "?([0-9a-f]{40})"?`, "g");
 const commitPins = (kind, path, text, pattern) => [...text.matchAll(pattern)].map((match) => ({ kind, file: path, follows: "apple", current: `commit ${match[3].slice(0, 7)}`, commit: match[3] }));
 const WORKFLOW_TAG = /(OURO_UI_TAG:\s*["']?)(v[0-9][0-9.]*)/g;
