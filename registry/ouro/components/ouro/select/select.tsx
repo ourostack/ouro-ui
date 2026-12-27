@@ -1,7 +1,7 @@
 "use client";
 
 import { Select as BaseSelect } from "@base-ui/react/select";
-import { useMemo, type JSX, type ReactNode, type Ref } from "react";
+import { useMemo, useState, type ComponentProps, type JSX, type ReactNode, type Ref } from "react";
 import { Tooltip } from "@/registry/ouro/components/ouro/tooltip/tooltip";
 import { useDisabledReason } from "@/registry/ouro/lib/ouro/disabled-reason";
 import { Field } from "@/registry/ouro/components/ouro/field/field";
@@ -179,6 +179,29 @@ function ChevronIcon(): JSX.Element {
   );
 }
 
+/** What Select passes Base UI's root: it keeps `open` itself, so it takes neither `open` nor `defaultOpen`. */
+type SelectRootProps = Omit<ComponentProps<typeof BaseSelect.Root<string, boolean>>, "open" | "defaultOpen">;
+
+/**
+ * Base UI's root, with `open` kept in React state here instead of in Base UI's store. Base UI opens the list from an
+ * animation frame. React commits a store's change in that same frame, so the pressed trigger would paint only with the
+ * list, once it is built; it commits its own state in a task after the frame, so the trigger paints pressed first (#7100).
+ * A component of its own, so opening renders none of the options again.
+ */
+function SelectRoot({ onOpenChange, ...props }: SelectRootProps): JSX.Element {
+  const [open, setOpen] = useState(false);
+  return (
+    <BaseSelect.Root<string, boolean>
+      {...props}
+      open={open}
+      onOpenChange={(next, details) => {
+        onOpenChange?.(next, details);
+        if (!details.isCanceled) setOpen(next);
+      }}
+    />
+  );
+}
+
 /** The parts of Select that read the Field it sits in. */
 function SelectControl({
   props,
@@ -237,7 +260,7 @@ function SelectControl({
     </BaseSelect.Trigger>
   );
   return (
-    <BaseSelect.Root<string, boolean>
+    <SelectRoot
       items={items}
       multiple={multiple}
       {...(value !== undefined ? { value } : {})}
@@ -299,7 +322,7 @@ function SelectControl({
           </BaseSelect.Positioner>
         </PortalScope>
       </BaseSelect.Portal>
-    </BaseSelect.Root>
+    </SelectRoot>
   );
 }
 
