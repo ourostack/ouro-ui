@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { collectFrames, batchFrames, parseItems, toFindings, recall, settle, mergeGroups, critique, principles, promptFor, splitReference, groupByPlace, CLASSES as RUBRIC, main } from '../feel/critic/critic.mts';
+import { collectFrames, batchFrames, parseItems, toFindings, recall, settle, mergeGroups, critique, principles, promptFor, splitReference, groupByPlace, whereInRun, CLASSES as RUBRIC, main } from '../feel/critic/critic.mts';
 import { scratchDir } from './scratch.mjs';
 
 const haveFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0;
@@ -44,6 +44,37 @@ test("the critic reads its principles from Ouro's design craft, and the prompt c
   const dir = scratchDir('critic-guide-');
   fs.writeFileSync(path.join(dir, 'g.md'), '# Guide\n');
   assert.throws(() => principles(path.join(dir, 'g.md')), /Judge a screen/);
+});
+
+test('the critic asks for a screen people only tap through, and leaves alone a real choice, a cost, a loss and a page to read', () => {
+  const entry = RUBRIC.classes.find((c) => c.id === 'tapped-through');
+  assert.equal(entry?.detector, null);
+  for (const left of [/needs a choice the app can't make/, /a cost before it is paid/, /a loss before it is final/, /came to read/]) assert.match(entry.ask, left);
+  const prompt = promptFor([frame('s1-f001')]);
+  assert.ok(prompt.includes(entry.ask));
+  assert.match(prompt, /Finish the main job in as few taps as it needs/);
+});
+
+test("a part of a long run says where it sits, and a folder's pictures are read in number order", async () => {
+  const frames = [...Array.from({ length: 9 }, (_, i) => frame(`s1-f${i + 1}`)), frame('s2-f1', 's2')];
+  const said = batchFrames(frames, 4).map((b) => whereInRun(b, frames));
+  assert.deepEqual(said, [
+    'These are frames 1 to 4 of 9 in one run. It goes on after the last of them.',
+    'These are frames 4 to 7 of 9 in one run. It started before the first of them. It goes on after the last of them.',
+    'These are frames 7 to 9 of 9 in one run. It started before the first of them.',
+    '',
+  ]);
+  assert.equal(whereInRun([frames[0], frames[2]], frames), '', 'frames picked out of their order claim no place in the run');
+  const dir = scratchDir('critic-order-');
+  const steps = path.join(dir, 'steps');
+  fs.mkdirSync(steps);
+  for (const n of [10, 2, 1]) fs.writeFileSync(path.join(steps, `${n}.png`), '');
+  assert.deepEqual(collectFrames([steps], path.join(dir, 'f')).map((f) => path.basename(f.file)), ['1.png', '2.png', '10.png']);
+  const out = path.join(dir, 'out');
+  await critique({ inputs: [steps], out, batchSize: 2, cmd: `cat > ${path.join(dir, 'prompt-$$.txt')}; echo '[]'`, concurrency: 1, attempts: 1 });
+  const prompts = fs.readdirSync(dir).filter((f) => f.startsWith('prompt-')).map((f) => fs.readFileSync(path.join(dir, f), 'utf8'));
+  assert.equal(prompts.length, 2);
+  assert.ok(prompts.some((p) => p.includes('These are frames 1 to 2 of 3 in one run. It goes on')));
 });
 
 test('batches overlap by one frame and never mix recordings', () => {
