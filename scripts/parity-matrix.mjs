@@ -188,7 +188,7 @@ export function renderMatrix({ web, platforms, componentClaims, actionClaims }) 
   const lines = [
     START,
     "",
-    // A blank line after each, so two kits' pins merge in either order (#7302).
+    // A blank line after each, so two kits' new versions don't conflict (#7302).
     ...ids.flatMap((id) => [`- **${PLATFORM_NAMES[id]}:** ${kit(id)}`, ""]),
     `Components: ${ids.map((id) => `${PLATFORM_NAMES[id]} has ${have(id)} of ${components.length}`).join(", ")}.[^matrix]`,
     "",

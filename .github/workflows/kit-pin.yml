@@ -9,8 +9,9 @@ name: Kit pin
 # release and keeps the claim cache in step. A pull request's claims check verifies each version statement against the
 # pages and GitHub, so a wrong citation fails it rather than merging. Windows and Android have no release check that holds
 # main to their newest release, so their pins wait for this workflow alone. It runs hourly, since a release in another
-# repository starts no workflow here, and by hand. It also runs when a kit or core pin merges: pins change lines next to each other, so
-# one merging puts the others in conflict, and an hour later could be after the next one (#7302).
+# repository starts no workflow here, and by hand. It also runs when a kit or core pin merges: the pages keep
+# each pin's version lines apart, but a changed component count or the claim cache can still put another pin in conflict, and
+# an hour later could be after the next one (#7302).
 # A kit whose pages need hand edits (a component count that changed, say) fails its claims check and stays open for a person.
 # Each job pushes as core pin does: the Ouro Merge Keeper app's token, else DOCS_PIN_TOKEN, else its own token, whose held runs it
 # approves.

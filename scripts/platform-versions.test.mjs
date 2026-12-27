@@ -63,7 +63,7 @@ test("the list of versions is generated: each line names its release and the cor
   assert.equal(renderPlatforms(page, facts), page);
 });
 
-test("two pins that move different releases merge in either order, with no conflict on any page they render (#7302)", () => {
+test("two pins' version lines never conflict: the pages that name the releases merge in either order (#7302)", () => {
   const parityData = readData();
   /** Every page the pins write, with `facts`' releases on it. */
   const pagesAt = (facts) => {
