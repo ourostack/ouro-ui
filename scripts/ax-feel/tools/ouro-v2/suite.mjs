@@ -17,8 +17,9 @@ function rows(world, table) {
   const db = new DatabaseSync(file, { readOnly: true });
   try {
     return db.prepare(`SELECT body FROM ${table}`).all().map((row) => String(row.body));
-  } catch {
-    return [];
+  } catch (error) {
+    if (/no such table/.test(error.message)) return [];
+    throw error; // Not being able to look isn't the same as finding nothing, so the trial doesn't count.
   } finally {
     db.close();
   }

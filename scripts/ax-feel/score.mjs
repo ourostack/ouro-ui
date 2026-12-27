@@ -20,6 +20,9 @@ const parsed = (text) => {
 /** A tool's reply as the scorer sees it: `refused` (it answered with an error), `empty` (a look-up found nothing) or `worked`, and the error's code. */
 export function readReply({ isError, text }) {
   const json = parsed(text);
+  // A shell that ran the command did its job, whatever the command itself exited with: a search that finds nothing exits 1.
+  if (typeof json?.exit_code === "number" && !json.timed_out) return { outcome: "worked", code: null };
+  if (json?.timed_out === true) return { outcome: "refused", code: "timed out" };
   if (isError || json?.status === "error") {
     // An error with no code is known by its words, without the values that change from call to call.
     const words = String(json?.message ?? text).split("\n")[0].replace(/["'`][^"'`]*["'`]/g, "…").replace(/\d+/g, "#").slice(0, 120);

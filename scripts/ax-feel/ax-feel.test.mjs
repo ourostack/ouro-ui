@@ -27,6 +27,13 @@ test("AX Feel reads a reply: an error's code, an error's words without their val
   assert.deepEqual(readReply({ isError: false, text: "plain words" }), { outcome: "worked", code: null });
 });
 
+test("a command that ran and exited with an error isn't the shell refusing, and one that ran out of time is a trip", () => {
+  const ran = (over) => readReply({ isError: true, text: JSON.stringify({ exit_code: 1, stdout: "", timed_out: false, ...over }) });
+  assert.deepEqual(ran({}), { outcome: "worked", code: null });
+  assert.deepEqual(ran({ exit_code: null, timed_out: true }), { outcome: "refused", code: "timed out" });
+  assert.deepEqual(ran({ exit_code: 137, timed_out: true }), { outcome: "refused", code: "timed out" });
+});
+
 test("AX Feel's trips: refused, and repeated word for word, but not the same call again after another", () => {
   const kinds = (calls) => tripsOf(calls).map((trip) => trip.kind);
   assert.deepEqual(kinds([call("look", { a: 1 }, "refused", "x"), call("look", { a: 2 })]), ["refused"]);
