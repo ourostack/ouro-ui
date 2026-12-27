@@ -20,6 +20,7 @@ import { conformanceCommands } from "./test/conformance/commands.ts";
 import { behaviourCommands } from "./test/behaviour-command.ts";
 import { squircleCommands } from "./test/squircle-command.ts";
 import { CHROMIUM_KEYCHAIN_ARGS } from "./scripts/chromium-launch.mjs";
+import { offlineProjects } from "./scripts/offline-browser.mjs";
 
 const chromiumPlaywright = () => playwright({ launchOptions: { args: CHROMIUM_KEYCHAIN_ARGS } });
 
@@ -176,7 +177,8 @@ export default defineConfig({
       ...(shard ? { reportOnFailure: true } : {}),
       ...(shard ? {} : { thresholds: { lines: 100, branches: 100, functions: 100, statements: 100 } }),
     },
-    projects: [
+    // Every browser reaches only this machine, so a link a test follows never loads a live page (#7198).
+    projects: offlineProjects([
       ...ouroTestProjects({ css, include: ["{registry,test}/**/*.test.{ts,tsx}"] }).map((project) => ({
         ...project,
         test: {
@@ -305,6 +307,6 @@ export default defineConfig({
             },
           ]
         : []),
-    ],
+    ], playwright),
   },
 });

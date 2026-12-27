@@ -103,7 +103,7 @@ export const scoped = [
     reason: "recorded measurements, which no workflow, script, test or page reads",
   },
   {
-    pattern: /^test\/(action-token|axe-exclude|census-collect|check-components|check-decision|check-[a-z-]+-in-page|check-known|check-measure|composer-first-paint|current-page|disabled-reason-look|field-cap-height|field-contract|finding-fields|focus-modality|inspector-toaster|message-list-switching|message-list-windowing\.bench|navbar-first-paint|navigation-docs|part-names|root-margins|same-screen|server-elements|stock-theme|theme-findings)\.test\.tsx?$/,
+    pattern: /^test\/(action-token|axe-exclude|census-collect|check-components|check-decision|check-[a-z-]+-in-page|check-known|check-measure|composer-first-paint|current-page|disabled-reason-look|field-cap-height|field-contract|finding-fields|focus-modality|inspector-toaster|message-list-switching|message-list-windowing\.bench|navbar-first-paint|navigation-docs|offline-browser|part-names|root-margins|same-screen|server-elements|stock-theme|theme-findings)\.test\.tsx?$/,
     tiers: ["browser", "screens", "heavy"],
     components: false,
     reason: "a test that renders no story and that no other file imports: a reduced run already runs every test file under test/, so its own change needs no wider run",
@@ -122,7 +122,7 @@ export const runsAll = {
     "core-bundle.mts", "coverage-merge.mjs", "design-pages.mjs", "design-pages.test.mjs", "design-weights.mjs", "design-weights.test.mjs", "cross-kit/", "docs-summary.mts", "drift/", "feel-gate.mjs", "fixtures/", "form-answer-impact.mjs", "gen-docs.mts", "generate.mjs",
     "generated-files.d.mts", "generated-files.mjs", "git-hooks/", "goto-timeout-reporter.mjs", "gradient-known.json", "headroom-ratchet.mjs", "headroom-reporter.mts", "headroom.d.mts", "headroom.mjs", "images/", "install-check.mjs", "install-folders.mts", "install-hooks.mjs",
     "kit-pin.mjs", "kits/", "latency-quiet.mjs", "latency-retry.mjs", "latest-release.mjs", "local-test-gate.sh", "links.mjs", "lint/", "mcp-app.mts", "mcp-app/", "mirror/", 
-    "motion-actions.mjs", "motion-coverage.mts", "motion-reporter.mts", "motion-states.mts", "mutation.mjs", "mutation/", "namespace.sh", "npm-cutoff.mjs", "npm-cutoff/", "ouro-actions/", "parity-matrix.mjs",
+    "motion-actions.mjs", "motion-coverage.mts", "motion-reporter.mts", "motion-states.mts", "mutation.mjs", "mutation/", "namespace.sh", "npm-cutoff.mjs", "npm-cutoff/", "offline-browser.d.mts", "offline-browser.mjs", "ouro-actions/", "parity-matrix.mjs",
     "parity-rows.d.mts", "parity-rows.mjs", "part-names-baseline.json", "part-names.mts", "pattern-size.json", "pattern-size.mjs", "physical-allowed.json", "pin-only.mjs", "platform-parity.mjs", "platform-versions.mjs",
     "pin-author.sh", "pin-needs-rebuild.sh", "pre-push.mjs", "public-registry.mjs", "push-pin-branch.sh", "quarantine-reporter.mts", "quarantined-files.d.mts", "quarantined-files.mjs", "published-release.mjs", "radius-codemod.mjs", "read-stdin.mjs", "readme-steps.mjs", "real-clock-ratchet.mjs", "registry.mts",
     "sandbox.mjs", "scratch.mjs", "shard.d.mts", "shared-instrumenter.mts", "size-gate.d.mts", "size-gate.mjs", "source-rules.mjs", "sr-classify.mjs", "sr-impact.mjs",

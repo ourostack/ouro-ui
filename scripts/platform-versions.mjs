@@ -214,22 +214,38 @@ class VersionsUnreadable extends Error {
   name = "VersionsUnreadable";
 }
 
-/** One address's body, retried `attempts` times after a network failure, a server error or a rate limit. */
-async function get(url, { fetch, token, attempts, delayMs }) {
+/** A raw file's address on GitHub's Contents API, at the same commit, or undefined for any other address. */
+function secondRoute(url) {
+  const [, repo, commit, path] = url.match(/^https:\/\/raw\.githubusercontent\.com\/([^/]+\/[^/]+)\/([^/]+)\/(.+)$/) ?? [];
+  return repo && `https://api.github.com/repos/${repo}/contents/${path}?ref=${commit}`;
+}
+
+/**
+ * One address's body, retried `attempts` times after a network failure, a server error or a rate limit. When the raw host
+ * has answered two tries with a server error, the next asks GitHub's API for the same file (#7230), as scripts/parity-matrix.mjs does.
+ */
+async function get(first, { fetch, token, attempts, delayMs }) {
+  const second = secondRoute(first);
+  let serverErrors = 0;
   const headers = { accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28", ...(token ? { authorization: `Bearer ${token}` } : {}) };
+  let url = first;
   let last = "";
   for (let attempt = 1; attempt <= attempts; attempt += 1) {
     if (attempt > 1) await delay(delayMs * 2 ** (attempt - 2));
+    if (second && serverErrors === 2) url = second;
     let response;
+    let body;
     try {
-      response = await fetch(url, { headers });
+      response = await fetch(url, { headers: url === second ? { ...headers, accept: "application/vnd.github.raw+json" } : headers });
+      body = Buffer.from(await response.arrayBuffer());
     } catch (error) {
       last = error instanceof Error ? error.message : String(error);
       continue;
     }
-    if (response.ok) return Buffer.from(await response.arrayBuffer());
-    last = `${response.status} ${await response.text()}`;
+    if (response.ok) return body;
+    last = `${response.status} ${body.toString("utf8")}`;
     if (!(response.status >= 500 || response.status === 429 || response.status === 403)) break;
+    if (response.status >= 500) serverErrors += 1;
   }
   throw new VersionsUnreadable(`${url} could not be read: ${last}`);
 }
