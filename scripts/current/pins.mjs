@@ -150,11 +150,14 @@ function editGradle(path, text, move) {
 }
 
 const APPLE_REQUIREMENT = new RegExp(String.raw`\.package\(\s*url:\s*"${APPLE_URL}"\s*,\s*(exact:|from:|\.exact\(|\.upToNextMinor\(from:|\.upToNextMajor\(from:)\s*"([0-9][0-9.]*)"`);
+const APPLE_COMMIT = new RegExp(String.raw`\.package\(\s*url:\s*"${APPLE_URL}"\s*,\s*\.?revision(?::|\()\s*"([0-9a-f]{7,40})"`);
 const OUROSTACK_PACKAGE = /^https:\/\/github\.com\/(ourostack\/[^/]+?)(?:\.git)?$/;
 
-/** The versions of ouro-ui-apple a Swift manifest takes, or null when it names none in a form read here. */
+/** The versions of ouro-ui-apple a Swift manifest takes (none, for a commit), or null when it names none in a form read here. */
 export function appleRequirement(manifest) {
   const match = APPLE_REQUIREMENT.exec(manifest);
+  const commit = match ? null : APPLE_COMMIT.exec(manifest);
+  if (commit) return { rule: "commit", version: commit[1] };
   if (!match) return null;
   const rule = match[1].startsWith("exact") || match[1] === ".exact(" ? "exact" : match[1] === ".upToNextMinor(from:" ? "minor" : "major";
   return { rule, version: match[2] };
@@ -163,6 +166,7 @@ export function appleRequirement(manifest) {
 const parts = (version) => bare(version).split(".").map(Number);
 /** Whether a requirement from appleRequirement takes a version, as SwiftPM reads it. */
 export function takes(requirement, version) {
+  if (requirement.rule === "commit") return false;
   const [want, have] = [parts(requirement.version), parts(version)];
   const cmp = [0, 1, 2].map((i) => (have[i] ?? 0) - (want[i] ?? 0)).find((d) => d !== 0) ?? 0;
   if (requirement.rule === "exact") return cmp === 0;
@@ -215,7 +219,8 @@ export function findPins(path, text) {
   } else if (base === "Package.resolved") {
     const match = SWIFT_RESOLVED.exec(text);
     const version = match && /"version"\s*:\s*"([^"]+)"/.exec(match[2]);
-    const commit = match && /"revision"\s*:\s*"([0-9a-f]{40})"/.exec(match[2]);
+    // A state on a branch has a commit too, but it follows the branch.
+    const commit = match && !/"branch"\s*:/.test(match[2]) && /"revision"\s*:\s*"([0-9a-f]{40})"/.exec(match[2]);
     if (version) pins.push({ kind: "swiftpm-resolved", file: path, follows: "apple", current: version[1] });
     else if (commit) pins.push({ kind: "swiftpm-resolved", file: path, follows: "apple", current: `commit ${commit[1].slice(0, 7)}`, commit: commit[1] });
   } else if (base === "project.yml") {
