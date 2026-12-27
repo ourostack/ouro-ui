@@ -1,0 +1,14 @@
+[
+ {
+  "id": "invoice-does-not-say-who-from",
+  "text": "A client who opens the invoice link isn’t told who sent it or what the work was: only an account number, “Stage 3, final” and a payee called Settleby Payments, with no name or address for the sender. They can’t tell if it is genuine before paying."
+ },
+ {
+  "id": "no-help-for-clients",
+  "text": "People who were sent an invoice have no page for them. The only help link from the invoice, Getting paid, is advice for freelancers, so whether it is real, how to dispute it or why a reminder came after paying goes unanswered."
+ },
+ {
+  "id": "card-fee-contradiction",
+  "text": "The home page promises that the client pays the amount on the invoice and nothing more, but the pricing page says the card fee is added to the client’s total (£649.80 for a £640 invoice)."
+ }
+]

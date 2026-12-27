@@ -1,0 +1,87 @@
+{
+  "pool": {
+    "good": "b",
+    "faults": [
+      {
+        "id": "closure-only-on-lessons-page",
+        "text": "The pool is drained and closed 11 to 17 January, but only the lessons page says so. The home page says the normal timetable runs as usual and the timetable lists only two closed days, so swimmers will turn up to an empty pool."
+      },
+      {
+        "id": "no-price-for-one-swim",
+        "text": "The site invites people to turn up and swim with no membership, yet nowhere gives the price of a single swim. The prices page sells only monthly and yearly passes, so a first-time or occasional visitor, or a family, can’t find what a visit costs."
+      },
+      {
+        "id": "disabled-swimmers-not-provided-for",
+        "text": "Nothing on the site says how a disabled person gets in, changes or enters the water: no step-free route, hoist or accessible changing information, even on the visiting page."
+      }
+    ]
+  },
+  "plant-app": {
+    "good": "a",
+    "faults": [
+      {
+        "id": "diary-never-shown",
+        "text": "The diary (and its map) is half of the promise on the home page and the part people “open most”, but no picture on the site shows it. Every screen shown is the camera or an identification."
+      },
+      {
+        "id": "pricing-for-another-customer",
+        "text": "The price page sells per-seat plans, administrators and single sign-on to organisations, from 5 seats up, while the rest of the site sells a private, no-account app to one person, free or £18 once. It contradicts the home page’s price and feels like another company’s site."
+      },
+      {
+        "id": "existing-users-get-no-help",
+        "text": "The help page only answers questions from people deciding whether to get the app. Someone who already has it, with a wrong name, a new phone or a missing purchase, finds no answer and no way to contact anyone."
+      }
+    ]
+  },
+  "invoicing": {
+    "good": "a",
+    "faults": [
+      {
+        "id": "invoice-does-not-say-who-from",
+        "text": "A client who opens the invoice link isn’t told who sent it or what the work was: only an account number, “Stage 3, final” and a payee called Settleby Payments, with no name or address for the sender. They can’t tell if it is genuine before paying."
+      },
+      {
+        "id": "no-help-for-clients",
+        "text": "People who were sent an invoice have no page for them. The only help link from the invoice, Getting paid, is advice for freelancers, so whether it is real, how to dispute it or why a reminder came after paying goes unanswered."
+      },
+      {
+        "id": "card-fee-contradiction",
+        "text": "The home page promises that the client pays the amount on the invoice and nothing more, but the pricing page says the card fee is added to the client’s total (£649.80 for a £640 invoice)."
+      }
+    ]
+  },
+  "pottery": {
+    "good": "b",
+    "faults": [
+      {
+        "id": "classes-buried",
+        "text": "The studio runs evening classes, but the home page, the menu and the visit page never mention them. The only way to the classes page is a line at the bottom of the About page."
+      },
+      {
+        "id": "no-way-to-buy-a-pot",
+        "text": "Pots are shown with prices and the home page says they are posted across the UK, but no page says how to buy one, what postage costs or how to return it."
+      },
+      {
+        "id": "finished-class-pots-unexplained",
+        "text": "People who take a class are told they keep their pieces, but not when they will be fired and ready or how to collect them, so past students have no answer when they come back to the site."
+      }
+    ]
+  },
+  "vaccine-clinic": {
+    "good": "a",
+    "faults": [
+      {
+        "id": "walk-in-or-appointment-contradiction",
+        "text": "The home page says to just walk in with no appointment, but Your visit says visits are by appointment, booked two days ahead, and people without one are sent away."
+      },
+      {
+        "id": "unwell-after-shot-not-answered",
+        "text": "The page for people who have had their shot explains immunity and thanks them, but never says what is normal, when to worry or whom to call. Someone feeling ill after a vaccine finds nothing."
+      },
+      {
+        "id": "spanish-page-is-in-english",
+        "text": "The Español link in the menu opens a page written in English about interpreters. A Spanish speaker who follows it can’t read hours, costs or what to bring, and must say their language “in English” on the phone."
+      }
+    ]
+  }
+}

@@ -1,0 +1,14 @@
+[
+ {
+  "id": "walk-in-or-appointment-contradiction",
+  "text": "The home page says to just walk in with no appointment, but Your visit says visits are by appointment, booked two days ahead, and people without one are sent away."
+ },
+ {
+  "id": "unwell-after-shot-not-answered",
+  "text": "The page for people who have had their shot explains immunity and thanks them, but never says what is normal, when to worry or whom to call. Someone feeling ill after a vaccine finds nothing."
+ },
+ {
+  "id": "spanish-page-is-in-english",
+  "text": "The Español link in the menu opens a page written in English about interpreters. A Spanish speaker who follows it can’t read hours, costs or what to bring, and must say their language “in English” on the phone."
+ }
+]
