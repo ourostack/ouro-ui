@@ -30,6 +30,7 @@ test("AX Feel's trips: refused, and repeated word for word, but not the same cal
   const kinds = (calls) => tripsOf(calls).map((trip) => trip.kind);
   assert.deepEqual(kinds([call("look", { a: 1 }, "refused", "x"), call("look", { a: 2 })]), ["refused"]);
   assert.deepEqual(kinds([call("look", { a: 1 }), call("look", { a: 1 })]), ["repeated"]);
+  assert.deepEqual(kinds([call("look", { a: 1 }, "refused", "x"), call("look", { a: 1 }, "refused", "x")]), ["refused", "refused"], "one cause, so one finding");
   assert.deepEqual(kinds([call("look", { a: 1 }), call("other", {}), call("look", { a: 1 })]), []);
   assert.deepEqual(firstCalls([call("look", {}, "empty", "x"), call("look", {}), call("other", {})]), { look: false, other: true });
 });
@@ -39,7 +40,7 @@ test("the same trip in two trials is a finding with what was sent and what came 
   const [finding, ...rest] = findingsOf("jars", [refused(), refused(), trial()]);
   assert.deepEqual(rest, []);
   assert.deepEqual([finding.tool, finding.kind, finding.code, finding.trials, finding.of], ["look", "refused", "no_such_jar", 2, 3]);
-  assert.equal(finding.examples[0].sent, '{"jar":"salt"}');
+  assert.deepEqual(finding.examples.map((example) => example.sent), ['{"jar":"salt"}'], "the same reply is shown once");
   assert.equal(finding.id, findingsOf("jars", [refused(), refused()])[0].id, "a finding keeps its id from run to run");
   const undone = findingsOf("jars", [trial({ done: false, problems: ["no"] }), trial({ done: false, problems: ["no"] })]);
   assert.deepEqual([undone[0].kind, undone[0].code], ["not done", "look"]);

@@ -30,15 +30,15 @@ export function readReply({ isError, text }) {
 }
 
 /**
- * Where an agent tripped, in order: each `refused` or `empty` call, and a call `repeated` word for word with nothing of
- * another kind between.
+ * Where an agent tripped, in order: each `refused` or `empty` call, and a call that worked but was `repeated` word
+ * for word straight after. Trying a refused call again is the same trip, not a second one.
  */
 export function tripsOf(calls) {
   const trips = [];
   calls.forEach((call, index) => {
     if (call.outcome !== "worked") trips.push({ tool: call.name, kind: call.outcome, code: call.code, index });
     const before = calls[index - 1];
-    if (before && before.name === call.name && JSON.stringify(before.args) === JSON.stringify(call.args)) trips.push({ tool: call.name, kind: "repeated", code: "same call", index });
+    if (before?.outcome === "worked" && before.name === call.name && JSON.stringify(before.args) === JSON.stringify(call.args)) trips.push({ tool: call.name, kind: "repeated", code: "same call", index });
   });
   return trips;
 }
@@ -62,7 +62,7 @@ export function findingsOf(suite, trials) {
     group.seen.add(trial);
     group.jobs.add(trial.job);
     group.models.add(trial.model);
-    if (group.examples.length < 3) group.examples.push(example);
+    if (group.examples.length < 3 && !group.examples.some((one) => one.job === example.job && one.got === example.got)) group.examples.push(example);
     groups.set(key, group);
   };
   for (const trial of trials) {

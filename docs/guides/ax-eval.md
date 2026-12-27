@@ -26,7 +26,7 @@ Commit a run's `results.json` (every run's calls, answer and score) and `results
 
 ## AX Feel: a daily run on our own tools
 
-An evaluation is run by hand, to settle one claim. AX Feel (`scripts/ax-feel/`) runs every day.[^feel-daily] Fresh agents do real jobs with one of our agent tools, on made-up data, with that tool and nothing else.[^feel-alone] It keeps what got done and every place an agent tripped: a call the tool refused, a look-up that found nothing, and the same call twice in a row.[^feel-trips] The scorer calls no model.[^feel-scorer]
+An evaluation is run by hand, to settle one claim. AX Feel (`scripts/ax-feel/`) runs every day.[^feel-daily] Fresh agents do real jobs with one of our agent tools, on made-up data, with that tool and nothing else.[^feel-alone] It keeps what got done and every place an agent tripped: a call the tool refused, a look-up that found nothing, and a call that worked but was sent again word for word.[^feel-trips] The scorer calls no model.[^feel-scorer]
 
 - **A finding** is the same trip, or the same job left undone, in two or more trials of one run.[^feel-finding] The tool's own repository opens an issue for it.
 - **Runs also try a copy of the tool broken on purpose.**[^feel-broken] When no agent trips on that copy, the run is marked `blind`, and its lack of findings means nothing.[^feel-blind] A run where too few trials took place is marked `incomplete`.[^feel-blind]

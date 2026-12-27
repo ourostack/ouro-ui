@@ -20,7 +20,8 @@ const CARDS = [
 const read = (world, file) => (fs.existsSync(path.join(world, file)) ? fs.readFileSync(path.join(world, file), "utf8") : "");
 const cardFiles = (world, track, slug) => ["task.md", "log.md"].map((file) => read(world, `${track}/${slug}/${file}`)).join("\n");
 
-const front = (fields) => `---\nschema_version: 1\n${Object.entries(fields).map(([k, v]) => `${k}: ${v}`).join("\n")}\ncreated: '2026-01-05T09:00:00Z'\nupdated: '2026-01-06T09:00:00Z'\n---\n\n`;
+const WRITTEN = "2026-01-06T09:00:00Z";
+const front = (fields) => `---\nschema_version: 1\n${Object.entries(fields).map(([k, v]) => `${k}: ${v}`).join("\n")}\ncreated: '2026-01-05T09:00:00Z'\nupdated: '${WRITTEN}'\n---\n\n`;
 const cardFile = ([track, slug, , status]) => `${track}/${status === "done" ? "_archive/" : ""}${slug}/task.md`;
 const cardText = ([track, , title, status, next, body]) => `${front({ title, status, track })}${next ? `**Next step:** ${next}\n\n` : ""}${body}\n`;
 
@@ -77,7 +78,8 @@ export default {
     for (const [track, scope] of Object.entries(TRACKS)) write(`${track}/track.md`, `${front({ title: track, status: "active", scope })}# ${track}\n`);
     for (const card of CARDS) write(cardFile(card), cardText(card));
     const env = trialEnvironment(home);
-    const git = (...args) => execFileSync("git", args, { cwd: world, env, stdio: "ignore" });
+    // Dated like the cards, so an agent isn't puzzled by a card from January that was written just now.
+    const git = (...args) => execFileSync("git", args, { cwd: world, env: { ...env, GIT_AUTHOR_DATE: WRITTEN, GIT_COMMITTER_DATE: WRITTEN }, stdio: "ignore" });
     git("init", "-q", "-b", "main");
     git("add", "-A");
     git("commit", "-q", "-m", "The desk");
