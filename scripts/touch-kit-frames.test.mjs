@@ -45,9 +45,11 @@ const pointOf = (call) => JSON.parse(/\)\("\w+", (\{[^}]*\})\)$/.exec(call)[1]);
  * as Chromium can on its own. A frame with `gone` set fails every call into it, as a removed frame does.
  * On the test's own frame, `holdNext` holds the answer to its next watch until a later watch has been
  * issued there, as a late reply does, and that later watch is what the frame has armed in the meantime.
+ * With `navigatesDuring` (a method's name and Chromium's error), the frame's document is replaced
+ * while the kit first asks about it, so that call fails as Chromium's does.
  * `goOnPage()` makes the point on the test's page the one the touch lands on.
  */
-function stage({ url = "about:srcdoc", listAfter = 150, listedUrl = "", onPage = false, delays = {}, stuck, hitTestableAfter = 0, routedAfter = hitTestableAfter, reembed = false, sessionAfter = 0, busyUntil = 0, lost = false, busyOnceSent = false, sessionEarly = 0, hitTestHangs = 0, ackHangs = false, ackAfter = 0, holds = false, moveDelay = 0, swallowWithin = 0 } = {}) {
+function stage({ url = "about:srcdoc", listAfter = 150, listedUrl = "", onPage = false, delays = {}, stuck, hitTestableAfter = 0, routedAfter = hitTestableAfter, reembed = false, sessionAfter = 0, busyUntil = 0, lost = false, busyOnceSent = false, sessionEarly = 0, hitTestHangs = 0, ackHangs = false, ackAfter = 0, holds = false, moveDelay = 0, swallowWithin = 0, navigatesDuring } = {}) {
   const page = new EventEmitter();
   const sent = [];
   const delivered = [];
@@ -142,6 +144,11 @@ function stage({ url = "about:srcdoc", listAfter = 150, listedUrl = "", onPage =
   let held = false;
   const session = {
     async send(method, params) {
+      if (navigatesDuring?.method === method) {
+        const { error } = navigatesDuring;
+        navigatesDuring = undefined;
+        throw new Error(`cdpSession.send: Protocol error (${method}): ${error}`);
+      }
       if (delays[method]) await new Promise((resolve) => setTimeout(resolve, delays[method]));
       if (holds && method === "Input.dispatchTouchEvent") {
         if (params.type !== "touchStart" && !held) {
@@ -292,6 +299,21 @@ test("a touchstart on a frame in another process that Playwright lists late wait
     stop();
   }
 });
+
+for (const [method, error] of [
+  ["DOM.resolveNode", "Node with given id does not belong to the document"],
+  ["Runtime.callFunctionOn", "Cannot find context with specified id"],
+])
+  test(`a touchstart on a frame that navigates while Chromium is asked about it (${method}) asks again, then reaches it (#7306)`, async () => {
+    const { sent, target, start, stop } = stage({ navigatesDuring: { method, error } });
+    try {
+      await start();
+      assert.deepEqual(sent.map(({ type, targetListed, targetArmed, targetDrew }) => ({ type, targetListed, targetArmed, targetDrew })), [{ type: "touchStart", targetListed: true, targetArmed: true, targetDrew: true }]);
+      assert.equal(target.sees, "touchstart");
+    } finally {
+      stop();
+    }
+  });
 
 test("a touchstart on a frame in another process that Playwright never lists is refused after the time limit, naming the frames it lists", async () => {
   const { sent, start, stop } = stage({ listAfter: 60_000 });

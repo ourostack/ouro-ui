@@ -4073,7 +4073,8 @@ describe("Resizable panel renders", () => {
     const screen = await render(tree("Resize panels"));
     expect(panelFibers(screen.host)).toHaveLength(2);
     // Each panel measures its box when its row is first reported and renders once with it. Our observer joins after theirs, so it is
-    // told in the same pass; one frame later those renders have committed, and the commit under test is the only one left.
+    // told in the same pass. React commits those renders when its scheduler gets to them, which on a busy runner is more than a frame
+    // later (#6321), so a render of our own takes them with it, and the commit under test is the only one left.
     await new Promise<void>((resolve) => {
       const observer = new ResizeObserver(() => {
         observer.disconnect();
@@ -4081,7 +4082,7 @@ describe("Resizable panel renders", () => {
       });
       observer.observe(screen.group);
     });
-    await new Promise((resolve) => requestAnimationFrame(resolve));
+    await screen.rerender(tree("Resize the panels"));
     await screen.rerender(tree("Resize the sidebar"));
     expect(screen.handles[0]!.getAttribute("aria-label")).toBe("Resize the sidebar");
     expect(rendered(screen.host)).toBe(0);
