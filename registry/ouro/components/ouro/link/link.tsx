@@ -107,6 +107,20 @@ const standalone =
   "pointer-coarse:not-in-[:is(p,label,dt,dd,[data-ouro=text],[data-ouro-text])]:items-center";
 const alwaysStandalone = "pointer-coarse:inline-flex pointer-coarse:min-h-ouro-11 pointer-coarse:min-w-ouro-11 pointer-coarse:items-center";
 
+// Text narrower than the 44px box sits in its middle: an empty spacer on each side shares the spare room. The spacers
+// take none once the box is wider than 44px, so a link its column stretches keeps its text at the start, where
+// `justify-center` would move it to the middle of the column. Beside an icon each spacer takes back the row's gap.
+const centred =
+  "pointer-coarse:not-in-[:is(p,label,dt,dd,[data-ouro=text],[data-ouro-text])]:[&::before,&::after]:content-[''] " +
+  "pointer-coarse:not-in-[:is(p,label,dt,dd,[data-ouro=text],[data-ouro-text])]:[&::before,&::after]:grow " +
+  "pointer-coarse:not-in-[:is(p,label,dt,dd,[data-ouro=text],[data-ouro-text])]:[&::before,&::after]:max-w-[clamp(0px,(var(--ouro-size-11)+0.5px-100%)*999,var(--ouro-size-11))] " +
+  "pointer-coarse:not-in-[:is(p,label,dt,dd,[data-ouro=text],[data-ouro-text])]:has-[>svg:not([data-ouro-external])]:before:-me-1.5 " +
+  "pointer-coarse:not-in-[:is(p,label,dt,dd,[data-ouro=text],[data-ouro-text])]:has-[>svg:not([data-ouro-external])]:after:-ms-1.5";
+const alwaysCentred =
+  "pointer-coarse:[&::before,&::after]:content-[''] pointer-coarse:[&::before,&::after]:grow " +
+  "pointer-coarse:[&::before,&::after]:max-w-[clamp(0px,(var(--ouro-size-11)+0.5px-100%)*999,var(--ouro-size-11))] " +
+  "pointer-coarse:has-[>svg:not([data-ouro-external])]:before:-me-1.5 pointer-coarse:has-[>svg:not([data-ouro-external])]:after:-ms-1.5";
+
 // In running text an outline would cover the next character (a comma right after the link), so
 // focus thickens the underline in the ring's colour. The outline stays, transparent, because
 // forced colours show it and drop the underline's colour.
@@ -290,7 +304,7 @@ export function Link(props: LinkProps): JSX.Element {
       data-inline={inlineProp ? "" : undefined}
       {...(current ? { "aria-current": current } : {})}
       data-current={marked ? "" : undefined}
-      className={cn(base, iconInlineClass, inlineProp === undefined ? [standalone, inTextFocus, iconRowClass, iconInTextClass] : inlineProp ? [inlineFocus, alwaysIconInTextClass] : [alwaysStandalone, alwaysIconRowClass], tones[tone], currentClass, className)}
+      className={cn(base, iconInlineClass, inlineProp === undefined ? [standalone, centred, inTextFocus, iconRowClass, iconInTextClass] : inlineProp ? [inlineFocus, alwaysIconInTextClass] : [alwaysStandalone, alwaysCentred, alwaysIconRowClass], tones[tone], currentClass, className)}
     >
       {external ? (
         // On a coarse pointer a standalone link is itself a flex box (for its 44px target), so

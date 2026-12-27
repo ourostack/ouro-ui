@@ -78,6 +78,64 @@ it.each(["automatic", "forced"] as const)("gives a short %s standalone link a 44
   }
 });
 
+/** How far the middle of a link's words sits from the middle of its box, in CSS pixels. */
+function offCentre(link: HTMLElement): number {
+  const words = document.createRange();
+  words.selectNodeContents(link);
+  const text = words.getBoundingClientRect();
+  const box = link.getBoundingClientRect();
+  return Math.abs((text.left + text.right) / 2 - (box.left + box.right) / 2);
+}
+
+describe("a short standalone link's words sit in the middle of its target", () => {
+  it.each<[string, ReactNode]>([
+    ["on its own", <Link key="own" href="/go">Go</Link>],
+    ["with inline={false} in a Text", <Text key="text"><Link href="/go" inline={false}>Go</Link></Text>],
+    ["right to left", <div key="rtl" dir="rtl"><Link href="/go">Go</Link></div>],
+    ["with an icon", <Link key="icon" href="/go"><svg aria-hidden="true" width="8" height="8" />Go</Link>],
+  ])("%s", async (_name, node) => {
+    const host = await render(node);
+    const [link] = links(host);
+    expect(link!.getBoundingClientRect().width).toBe(44);
+    expect(offCentre(link!)).toBeLessThanOrEqual(1);
+  });
+});
+
+it("leaves the same room on each side of a short link between two others, and each takes its own taps", async () => {
+  const host = await render(
+    <nav style={{ display: "flex", gap: 16 }}>
+      <Link href="/browse">Browse recipes</Link>
+      <Link href="/go">Go</Link>
+      <Link href="/plan">Plan a week</Link>
+    </nav>,
+  );
+  const row = links(host);
+  const words = row.map((link) => {
+    const range = document.createRange();
+    range.selectNodeContents(link);
+    return range.getBoundingClientRect();
+  });
+  expect(Math.abs(words[1]!.left - words[0]!.right - (words[2]!.left - words[1]!.right))).toBeLessThanOrEqual(1);
+  for (const link of row) {
+    const box = link.getBoundingClientRect();
+    const y = box.top + box.height / 2;
+    for (let x = Math.ceil(box.left); x < box.right; x += 1) expect(linkAt(x, y)).toBe(link);
+  }
+});
+
+it.each(["Go", "Browse recipes"])("keeps %s at the start of a link that its column stretches", async (label) => {
+  const host = await render(
+    <div style={{ display: "flex", flexDirection: "column", width: 240 }}>
+      <Link href="/go">{label}</Link>
+    </div>,
+  );
+  const [link] = links(host);
+  const words = document.createRange();
+  words.selectNodeContents(link!);
+  expect(link!.getBoundingClientRect().width).toBe(240);
+  expect(words.getBoundingClientRect().left).toBe(link!.getBoundingClientRect().left);
+});
+
 it.each(["ancestry", "explicit"] as const)("does not widen a short link in %s running text", async (mode) => {
   const shortLink = <Link href="/go" {...(mode === "explicit" ? { inline: true } : {})}>Go</Link>;
   const host = await render(mode === "ancestry" ? <p>{shortLink}</p> : <div>{shortLink}</div>);
