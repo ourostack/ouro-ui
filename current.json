@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-27T13:12:18.780Z",
+  "generatedAt": "2026-12-27T13:30:11.984Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -19,8 +19,8 @@
     },
     "windows": {
       "name": "Ouro UI for Windows",
-      "tag": "v0.13.0",
-      "url": "https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.13.0"
+      "tag": "v0.13.1",
+      "url": "https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.13.1"
     },
     "android": {
       "name": "Ouro UI for Android",
@@ -305,14 +305,14 @@
           "file": "src/FixtureApp/FixtureApp.csproj",
           "follows": "windows",
           "current": "0.12.1",
-          "latest": "v0.13.0",
+          "latest": "v0.13.1",
           "behind": true
         },
         {
           "file": "src/FixtureApp/FixtureApp.csproj",
           "follows": "windows",
           "current": "0.12.1",
-          "latest": "v0.13.0",
+          "latest": "v0.13.1",
           "behind": true
         }
       ],
@@ -432,7 +432,7 @@
           "file": "engine/apps/windows/OuroCompanion.WinUI/OuroCompanion.WinUI.csproj",
           "follows": "windows",
           "current": "0.12.1",
-          "latest": "v0.13.0",
+          "latest": "v0.13.1",
           "behind": true
         },
         {
@@ -514,7 +514,7 @@
     },
     {
       "repo": "ourostack/shepherd",
-      "state": "scheduled",
+      "state": "pr",
       "pins": [
         {
           "file": "tools/ouro-actions/dist-manifest.json",
@@ -532,7 +532,10 @@
           "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 1376,
+        "url": "https://github.com/ourostack/shepherd/pull/1376"
+      }
     },
     {
       "repo": "ourostack/theonlywaytocook",
