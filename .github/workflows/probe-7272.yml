@@ -1,0 +1,51 @@
+name: Probe 7272
+on:
+  push:
+    branches: [probe/7272-core-takes-2]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm i --frozen-lockfile
+      - name: Run each check, and say which failed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set +e
+          mkdir -p "$RUNNER_TEMP/out"
+          check() { name=$1; shift; "$@" > "$RUNNER_TEMP/out/$name.log" 2>&1; code=$?; echo "- $name: exit $code" | tee -a "$GITHUB_STEP_SUMMARY"; if [ "$code" != 0 ]; then grep -E "not ok|FAIL|error TS|rror:|✗|×" "$RUNNER_TEMP/out/$name.log" | head -40; tail -40 "$RUNNER_TEMP/out/$name.log"; fi; }
+          check status git status --porcelain
+          cat "$RUNNER_TEMP/out/status.log"
+          check typecheck pnpm typecheck
+          check lint pnpm lint
+          check claims pnpm claims:check
+          check docs pnpm run docs --check
+          check changes node scripts/changes.mjs lint changes
+          check note env BASE_REF=origin/main node scripts/release-note.mjs
+          check bundle node scripts/core-bundle.mts --check
+          check apps-again node scripts/core-apps.mts --write
+          check actions-again node scripts/core-actions.mjs --write
+          git status --porcelain
+          pnpm exec playwright install --with-deps chromium > /dev/null 2>&1
+          check a2ui pnpm exec vitest run --project ouro-chromium test/a2ui.test.ts registry/ouro/components/ouro/a2ui-surface registry/ouro/components/ouro/composed-surface registry/ouro/components/ouro/fluid-surface registry/ouro/components/ouro/mcp-app
+          check names pnpm exec vitest run scripts/check/check-accessible-name.test.mts
+          check scripts pnpm test:scripts
+          exit 0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: logs
+          path: ${{ runner.temp }}/out
