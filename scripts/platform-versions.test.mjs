@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { drift, factsOf, gatherApple, gatherCore, pinnedProblems, render, renderAndroid, renderApple, renderPlatforms, renderSiteKits, renderWindows, syncUrlCache, urlOks } from "./platform-versions.mjs";
+import { PAGE as PARITY_PAGE, readData, renderPage } from "./parity-matrix.mjs";
+import { scratchDir } from "./scratch.mjs";
 import { orderUrlCache } from "../registry/ouro/lib/ouro/claims-check.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -47,10 +50,10 @@ test("the pages' core and web come from the parity copies, and the Apple pin fro
   assert.deepEqual(pages.apple, JSON.parse(real(VERSIONS)).apple);
 });
 
-test("the version table is generated: each row names its release and the core it meets, with checked sources", () => {
+test("the list of versions is generated: each line names its release and the core it meets, with checked sources", () => {
   const page = renderPlatforms(real("docs/platforms/README.md"), facts);
-  assert.match(page, /^\| For web \| \[v1\.3\.24\]\(https:\/\/github\.com\/ourostack\/ouro-ui\/releases\/tag\/v1\.3\.24\)\[\^web-release\] \| core v0\.10\.0, for its tokens\[\^web-core\] \|/m);
-  assert.match(page, /^\| For Apple \| \[v0\.5\.1\]\(https:\/\/github\.com\/ourostack\/ouro-ui-apple\/releases\/tag\/v0\.5\.1\)\[\^apple-release\] \| core v0\.8\.0, and v0\.9\.0 for its A2UI conformance cases\[\^apple-core\] \|/m);
+  assert.match(page, /^- \*\*Web:\*\* \[v1\.3\.24\]\(https:\/\/github\.com\/ourostack\/ouro-ui\/releases\/tag\/v1\.3\.24\)\[\^web-release\] meets core v0\.10\.0, for its tokens\. .*\[\^web-core\]$/m);
+  assert.match(page, /^- \*\*Apple:\*\* \[v0\.5\.1\]\(https:\/\/github\.com\/ourostack\/ouro-ui-apple\/releases\/tag\/v0\.5\.1\)\[\^apple-release\] meets core v0\.8\.0, and v0\.9\.0 for its A2UI conformance cases\. .*\[\^apple-core\]$/m);
   assert.match(page, /^Core's newest release is v0\.10\.0\.\[\^core-latest\]/m);
   assert.match(page, /^\[\^apple-core\]: https:\/\/github\.com\/ourostack\/ouro-ui-apple\/blob\/a{40}\/core-provenance\.json;.*verify:equals\(scripts\/parity-data\/versions\.json#apple\.coreTag\)=v0\.8\.0/m);
   assert.match(page, /^\[\^web-core\]: https:\/\/github\.com\/ourostack\/ouro-ui-core\/blob\/c{40}\/parity\.json;.*verify:equals\(scripts\/parity-data\/parity\.json#webTag\)=v1\.3\.24 verify:equals\(scripts\/parity-data\/provenance\.json#coreTag\)=v0\.10\.0/m);
@@ -60,16 +63,50 @@ test("the version table is generated: each row names its release and the core it
   assert.equal(renderPlatforms(page, facts), page);
 });
 
-test("the Windows row names its release and the core it meets, with checked sources", () => {
+test("two pins that move different releases merge in either order, with no conflict on any page they render (#7302)", () => {
+  const parityData = readData();
+  /** Every page the pins write, with `facts`' releases on it. */
+  const pagesAt = (facts) => {
+    const platforms = { ...parityData.platforms };
+    for (const kit of ["apple", "windows", "android"]) platforms[kit] = { ...platforms[kit], tag: facts[kit].tag, commit: facts[kit].commit };
+    return { ...render(facts, real), [PARITY_PAGE]: renderPage(real(PARITY_PAGE), { ...parityData, platforms }) };
+  };
+  const kitAt = (tag, commit) => ({ tag, commit: commit.repeat(40), coreTag: "v0.99.0", treeCoreTag: "v0.99.0" });
+  const pins = {
+    core: { core: { tag: "v0.99.0", commit: "1".repeat(40) }, web: { tag: "v1.99.0" } },
+    apple: { apple: kitAt("v0.91.0", "2") },
+    windows: { windows: kitAt("v0.92.0", "3") },
+    android: { android: kitAt("v0.93.0", "4") },
+  };
+  const dir = scratchDir("ouro-pins-");
+  const file = (name, text) => {
+    writeFileSync(join(dir, name), text);
+    return join(dir, name);
+  };
+  const base = pagesAt(facts);
+  for (const [first, ours] of Object.entries(pins)) {
+    for (const [second, theirs] of Object.entries(pins)) {
+      if (first === second) continue;
+      const [left, right, both] = [pagesAt({ ...facts, ...ours }), pagesAt({ ...facts, ...theirs }), pagesAt({ ...facts, ...ours, ...theirs })];
+      for (const path of Object.keys(base)) {
+        const merged = spawnSync("git", ["merge-file", "-p", file("ours", left[path]), file("base", base[path]), file("theirs", right[path])], { encoding: "utf8" });
+        assert.equal(merged.status, 0, `${path}: ${second}'s pin conflicts with ${first}'s`);
+        assert.equal(merged.stdout, both[path], `${path} after ${first}'s pin and then ${second}'s`);
+      }
+    }
+  }
+});
+
+test("the Windows line names its release and the core it meets, with checked sources", () => {
   const page = renderPlatforms(real(PLATFORMS), facts);
-  assert.match(page, /^\| For Windows \| \[v0\.2\.0\]\(https:\/\/github\.com\/ourostack\/ouro-ui-windows\/releases\/tag\/v0\.2\.0\)\[\^windows-release\] \| core v0\.10\.0\[\^windows-core\] \|/m);
+  assert.match(page, /^- \*\*Windows:\*\* \[v0\.2\.0\]\(https:\/\/github\.com\/ourostack\/ouro-ui-windows\/releases\/tag\/v0\.2\.0\)\[\^windows-release\] meets core v0\.10\.0\. .*\[\^windows-core\]$/m);
   assert.match(page, /^\[\^windows-core\]: https:\/\/github\.com\/ourostack\/ouro-ui-windows\/blob\/b{40}\/core-provenance\.json;.*verify:equals\(scripts\/parity-data\/versions\.json#windows\.coreTag\)=v0\.10\.0$/m);
   assert.match(page, /^\[\^windows-release\]: .*verify:equals\(scripts\/parity-data\/versions\.json#windows\.tag\)=v0\.2\.0$/m);
 });
 
-test("the Android row names its release and the core it meets, with checked sources", () => {
+test("the Android line names its release and the core it meets, with checked sources", () => {
   const page = renderPlatforms(real(PLATFORMS), facts);
-  assert.match(page, /^\| For Android \| \[v0\.3\.0\]\(https:\/\/github\.com\/ourostack\/ouro-ui-android\/releases\/tag\/v0\.3\.0\)\[\^android-release\] \| core v0\.15\.0\[\^android-core\] \|/m);
+  assert.match(page, /^- \*\*Android:\*\* \[v0\.3\.0\]\(https:\/\/github\.com\/ourostack\/ouro-ui-android\/releases\/tag\/v0\.3\.0\)\[\^android-release\] meets core v0\.15\.0\. .*\[\^android-core\]$/m);
   assert.match(page, /^\[\^android-core\]: https:\/\/github\.com\/ourostack\/ouro-ui-android\/blob\/f{40}\/core-provenance\.json;.*verify:equals\(scripts\/parity-data\/versions\.json#android\.coreTag\)=v0\.15\.0$/m);
   assert.match(page, /^\[\^android-release\]: .*verify:equals\(scripts\/parity-data\/versions\.json#android\.tag\)=v0\.3\.0$/m);
 });
@@ -83,7 +120,7 @@ test("the Android page's release line names the core its release meets", () => {
 
 test("an Apple release that takes all of core from one tag names that tag alone", () => {
   const page = renderPlatforms(real("docs/platforms/README.md"), { ...facts, apple: { ...facts.apple, treeCoreTag: "v0.8.0" } });
-  assert.match(page, /\| core v0\.8\.0\[\^apple-core\] \|/);
+  assert.match(page, /^- \*\*Apple:\*\* .* meets core v0\.8\.0\. .*\[\^apple-core\]$/m);
 });
 
 test("the Apple page's release line names the core its release meets", () => {

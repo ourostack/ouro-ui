@@ -11,7 +11,7 @@ const real = (path) => readFileSync(join(root, path), "utf8");
 /** The files statedVersions reads, with `version` in each place that states one. */
 const files = (version) => ({
   "site/src/apple/kit.json": JSON.stringify({ release: version, releaseUrl: `https://github.com/ourostack/ouro-ui-apple/releases/tag/v${version}`, packageLine: `.package(url: "x", exact: "${version}")` }),
-  "docs/platforms/README.md": `| For web | v1 | core |\n| For Apple | [v${version}](https://x)[^a] | core v0.4.0 |\n`,
+  "docs/platforms/README.md": `- **Web:** v1\n\n- **Apple:** [v${version}](https://x)[^a] meets core v0.4.0.\n`,
   "docs/platforms/apple.md": `Release [v${version}](https://x) meets core.\n\n\`\`\`swift\n.package(url: "x", exact: "${version}")\n\`\`\`\n`,
 });
 
@@ -37,7 +37,7 @@ test("a page left on the old release is behind, with its place named and what to
   assert.match(describe(stale[0], "0.4.1"), /says 0\.2\.1, and ouro-ui-apple's newest release is 0\.4\.1\. Update the Apple pages/);
 });
 
-test("a version newer than any release, a missing row and a missing install line all fail", () => {
+test("a version newer than any release, a missing line and a missing install line all fail", () => {
   const ahead = staleness(statedVersions((path) => files("9.9.9")[path]), "0.4.1");
   assert.equal(ahead.length, 6);
   assert.ok(ahead.every((item) => item.kind === "ahead"));
@@ -110,7 +110,7 @@ test("main behind for more than two hours from the release's publication fails a
 });
 
 test("a pull request that pins a wrong version fails even while main is merely behind", () => {
-  const stale = [behindIn("site/src/apple/kit.json release"), { where: "docs/platforms/README.md, the For Apple row", version: "9.9.9", kind: "ahead" }];
+  const stale = [behindIn("site/src/apple/kit.json release"), { where: "docs/platforms/README.md, the Apple line", version: "9.9.9", kind: "ahead" }];
   const verdict = onPull({ stale, baseStale: [behindIn("site/src/apple/kit.json release")], now: hoursAfter(1) });
   assert.equal(verdict.fail, true);
   assert.deepEqual(verdict.messages.map((message) => message.level), ["error", "warning"]);
