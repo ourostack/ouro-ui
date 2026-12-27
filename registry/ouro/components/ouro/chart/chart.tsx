@@ -6,7 +6,6 @@ import type * as Recharts from "recharts";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { devThrow, devWarn } from "@/registry/ouro/lib/ouro/dev";
-import { holdLastWords } from "@/registry/ouro/lib/ouro/hold-last-words";
 import { useDevWarnings, type DevWarning } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import {
   barSlots,
@@ -429,7 +428,7 @@ export function Chart<Row extends object = Record<string, unknown>>(props: Chart
       className={cn("[@layer_ouro-reset]:m-0 @container box-border flex w-full min-w-0 flex-col gap-3 text-foreground", className)}
     >
       <figcaption data-slot="chart-title" className={hideTitle ? "sr-only" : "text-base font-semibold pointer-fine:text-sm"}>{title}</figcaption>
-      {description !== undefined && <p data-slot="chart-description" className="-mt-2 mb-0 text-sm text-muted-foreground">{holdLastWords(description)}</p>}
+      {description !== undefined && <p data-slot="chart-description" className="-mt-2 mb-0 text-sm text-muted-foreground">{description}</p>}
       <div ref={plotRef} data-slot="chart-plot" data-ouro-chart-plot="" className={plotClass}>
         <ChartContext value={state}>
           {child

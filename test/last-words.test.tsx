@@ -2,7 +2,6 @@ import { type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import { AgentHandoff } from "@/registry/ouro/components/ouro/agent-handoff/agent-handoff";
-import { Chart } from "@/registry/ouro/components/ouro/chart/chart";
 import { Checklist } from "@/registry/ouro/components/ouro/checklist/checklist";
 import { ChoiceCard } from "@/registry/ouro/components/ouro/choice-card/choice-card";
 import { Dialog } from "@/registry/ouro/components/ouro/dialog/dialog";
@@ -31,7 +30,6 @@ const held = "Braise it for three\u00a0minutes.";
 
 const descriptions: [name: string, slot: string, node: ReactNode][] = [
   ["AgentHandoff", "agent-handoff-caption", <AgentHandoff label="Hand it over" prompt="Cook the lentils." caption={words} />],
-  ["Chart", "chart-description", <Chart title="Cooked" description={words} data={[{ month: "May", cooked: 2 }]} categoryKey="month" config={{ cooked: { label: "Cooked" } }} />],
   ["Checklist", "checklist-group-description", <Checklist label="Steps" description={words} items={[{ id: "a", label: "Chop", checked: false }]} onCheckedChange={() => {}} />],
   ["a Checklist row", "checklist-description", <Checklist label="Steps" items={[{ id: "a", label: "Chop", description: words, checked: false }]} onCheckedChange={() => {}} />],
   ["ChoiceCard", "choice-card-description", <ChoiceCard legend="Cover" name="cover" description={words} items={[{ value: "a", label: "Soup" }]} />],
