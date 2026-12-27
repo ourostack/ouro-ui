@@ -128,7 +128,7 @@ const triggerClass =
  * @internal
  */
 const positionerClass =
-  "outline-none " +
+  "outline-none [&[hidden]]:block [&[hidden]]:invisible " +
   "data-[ouro-presentation=sheet]:fixed! data-[ouro-presentation=sheet]:inset-x-0! data-[ouro-presentation=sheet]:top-auto! " +
   "data-[ouro-presentation=sheet]:bottom-0! data-[ouro-presentation=sheet]:w-auto! data-[ouro-presentation=sheet]:transform-none!";
 
