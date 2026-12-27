@@ -9,6 +9,55 @@ import { scratchDir } from './scratch.mjs';
 const haveFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0;
 const frame = (id, source = 's1') => ({ id, source, input: 'in', file: `${id}.jpg`, atMs: 0 });
 
+test('a fresh reader sees each whole flow in order without the design context and its answers reach the report', async () => {
+  const dir = scratchDir('critic-reader');
+  const inputs = ['first', 'second'].map((name) => {
+    const folder = path.join(dir, name);
+    fs.mkdirSync(folder);
+    for (const n of [10, 2, 1]) fs.writeFileSync(path.join(folder, `${n}.png`), '');
+    return folder;
+  });
+  const calls = [];
+  const models = async ({ prompt, images }) => {
+    calls.push({ prompt, images });
+    if (!prompt.includes('You are somebody who uses')) return '[]';
+    const id = prompt.match(/s\d-f001/)[0];
+    return JSON.stringify([{ happened: 'A person made a request.', confusing: [{ quote: 'Somebody asked', why: 'Who?', frames: [id] }], unnecessary: [], questions: ['What happens next?'] }]);
+  };
+  const out = path.join(dir, 'out');
+  const { report } = await critique({ inputs, out, batchSize: 2, app: 'Lantern', purpose: 'organize errands', note: 'SECRET DESIGN REASON', reference: { images: [], rules: 'SECRET TEAM RULE' }, models });
+  const readers = calls.filter((c) => c.prompt.includes('You are somebody who uses'));
+  assert.equal(readers.length, 2);
+  for (const [i, call] of readers.entries()) {
+    assert.match(call.prompt, /Lantern/);
+    assert.match(call.prompt, /organize errands/);
+    assert.doesNotMatch(call.prompt, /SECRET DESIGN REASON|SECRET TEAM RULE|Find the one thing/);
+    assert.deepEqual(call.images.map((f) => path.basename(f)), ['1.png', '2.png', '10.png']);
+    assert.match(call.prompt, new RegExp(`s${i + 1}-f001[\\s\\S]*s${i + 1}-f002[\\s\\S]*s${i + 1}-f003`));
+    for (const question of [/what happened/i, /odd|confusing/i, /delet/i, /wonder/i]) assert.match(call.prompt, question);
+  }
+  assert.equal(report.incomplete, false);
+  assert.equal(report.reader.length, 2);
+  assert.equal(report.reader[0].confusing[0].quote, 'Somebody asked');
+  assert.match(fs.readFileSync(path.join(out, 'critic-summary.md'), 'utf8'), /Somebody asked/);
+  assert.match(fs.readFileSync(path.join(out, 'critic-summary.md'), 'utf8'), /What happens next/);
+});
+
+test('an unanswered or malformed fresh reader pass makes the review incomplete', async () => {
+  const dir = scratchDir('critic-reader-incomplete');
+  const frames = path.join(dir, 'frames');
+  fs.mkdirSync(frames);
+  fs.writeFileSync(path.join(frames, '1.png'), '');
+  for (const answer of ['not json', JSON.stringify([{ happened: 'Done', confusing: [], unnecessary: [] }])]) {
+    const { report } = await critique({
+      inputs: [frames], out: path.join(dir, `out-${answer.length}`), attempts: 1,
+      models: async ({ prompt }) => prompt.includes('You are somebody who uses') ? answer : '[]',
+    });
+    assert.equal(report.incomplete, true);
+    assert.ok(report.errors.some((e) => /reader/i.test(e.error)));
+  }
+});
+
 test('the prompt names what is not a defect, so the critic stays quiet on a recorder start, a Sent status and a corner badge', () => {
   assert.ok(RUBRIC.notDefects.length >= 3);
   const p = promptFor([{ id: 's1-f001', source: 's1', atMs: null }], { craft: 'x' });
