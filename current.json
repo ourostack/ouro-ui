@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-27T19:07:39.845Z",
+  "generatedAt": "2026-12-27T19:20:35.015Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -19,8 +19,8 @@
     },
     "windows": {
       "name": "Ouro UI for Windows",
-      "tag": "v0.14.2",
-      "url": "https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.14.2"
+      "tag": "v0.15.0",
+      "url": "https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.15.0"
     },
     "android": {
       "name": "Ouro UI for Android",
@@ -47,20 +47,17 @@
     },
     {
       "repo": "arimendelow/mendelow.me",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.1394",
+          "current": "v1.3.1411",
           "latest": "v1.3.1411",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 782,
-        "url": "https://github.com/arimendelow/mendelow.me/pull/782"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/anyhoo",
@@ -117,7 +114,7 @@
     },
     {
       "repo": "ourostack/desk",
-      "state": "pr",
+      "state": "scheduled",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
@@ -129,9 +126,9 @@
         {
           "file": "plugins/desk/mcp/src/lib/ouro-actions/dist-manifest.json",
           "follows": "core",
-          "current": "v1.17.9",
+          "current": "v1.17.10",
           "latest": "v1.17.10",
-          "behind": true
+          "behind": false
         },
         {
           "file": "upstream-sources.lock.json",
@@ -150,10 +147,7 @@
           "behind": true
         }
       ],
-      "pr": {
-        "number": 3856,
-        "url": "https://github.com/ourostack/desk/pull/3856"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/drift",
@@ -325,14 +319,14 @@
           "file": "src/FixtureApp/FixtureApp.csproj",
           "follows": "windows",
           "current": "0.13.3",
-          "latest": "v0.14.2",
+          "latest": "v0.15.0",
           "behind": true
         },
         {
           "file": "src/FixtureApp/FixtureApp.csproj",
           "follows": "windows",
           "current": "0.13.3",
-          "latest": "v0.14.2",
+          "latest": "v0.15.0",
           "behind": true
         }
       ],
@@ -460,7 +454,7 @@
           "file": "engine/apps/windows/OuroCompanion.WinUI/OuroCompanion.WinUI.csproj",
           "follows": "windows",
           "current": "0.12.1",
-          "latest": "v0.14.2",
+          "latest": "v0.15.0",
           "behind": true
         },
         {
