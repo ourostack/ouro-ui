@@ -394,7 +394,7 @@ function describeStop(element: Element, expected: Stop): Stop {
   const sort = element.closest("[aria-sort]")?.getAttribute("aria-sort");
   if (sort === "ascending" || sort === "descending") name += `, sorted ${sort}`;
   // A message is an article named by its author and time; core's name goes on with its words.
-  if (element.matches("article")) return { role: "listitem", name: `${name}, ${element.querySelector("[data-ouro-message-content]")!.textContent!.trim()}` };
+  if (element.matches("article:not([role])")) return { role: "listitem", name: `${name}, ${element.querySelector("[data-ouro-message-content]")!.textContent!.trim()}` };
   if (expected.role === "listitem" && element.closest("li")) {
     const parts = [...element.querySelectorAll("*")].filter((node) => node.children.length === 0 && node.textContent?.trim() && !node.closest("[aria-hidden='true']")).map((node) => node.textContent!.trim());
     return { role: "listitem", name: [...parts, ...(element.getAttribute("aria-current") ? ["current"] : [])].join(", ") };
