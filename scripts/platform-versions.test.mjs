@@ -189,7 +189,7 @@ test("GitHub failing to answer is an error to retry, not drift", async () => {
   await assert.rejects(gatherApple("v0.5.1", { fetch: fakeGitHub({}), attempts: 1, delayMs: 0 }), { name: "VersionsUnreadable" });
 });
 
-/** Reads one pinned kit from a scripted GitHub: core-provenance.json's answers in turn, a status or "offline" for no answer. */
+/** Reads one pinned kit from a scripted GitHub: core-provenance.json's answers in turn, a status, "offline" for no answer, or "cut" for a body that breaks off. */
 async function readProvenance(answers, coreTag = "v0.8.0") {
   const requests = [];
   const left = [...answers];
@@ -199,6 +199,7 @@ async function readProvenance(answers, coreTag = "v0.8.0") {
     requests.push({ url, headers });
     const status = left.shift();
     if (status === "offline") throw new TypeError("fetch failed");
+    if (status === "cut") return new globalThis.Response(new globalThis.ReadableStream({ start: (body) => body.error(new TypeError("terminated")) }));
     return new globalThis.Response(JSON.stringify({ coreTag, tree: { coreTag: "v0.9.0" } }), { status });
   };
   const outcome = await gatherApple("v0.5.1", { fetch, token: "test-token", delayMs: 0 }).catch((error) => error);
@@ -223,7 +224,7 @@ test("after two server errors from the raw host, a kit's provenance is read from
 });
 
 test("a missing file, a rate limit or a dropped connection keeps a kit's provenance on the raw host", async () => {
-  for (const answers of [[404], [503, 404], [429, 429, 429], [403, 503, 200], [503, 429, 503], [503, 200], ["offline", 503, 200], ["offline", "offline", "offline"]]) {
+  for (const answers of [[404], [503, 404], [429, 429, 429], [403, 503, 200], [503, 429, 503], [503, 200], ["offline", 503, 200], ["cut", 200], ["cut", "cut", "cut"], ["offline", "offline", "offline"]]) {
     const { outcome, urls } = await readProvenance(answers);
     assert.deepEqual(urls, answers.map(() => RAW_PROVENANCE), answers.join(", "));
     if (answers.at(-1) !== 200) assert.ok(outcome.message.startsWith(`${RAW_PROVENANCE} could not be read: `), outcome.message);

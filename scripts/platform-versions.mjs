@@ -234,14 +234,16 @@ async function get(first, { fetch, token, attempts, delayMs }) {
     if (attempt > 1) await delay(delayMs * 2 ** (attempt - 2));
     if (second && serverErrors === 2) url = second;
     let response;
+    let body;
     try {
       response = await fetch(url, { headers: url === second ? { ...headers, accept: "application/vnd.github.raw+json" } : headers });
+      body = Buffer.from(await response.arrayBuffer());
     } catch (error) {
       last = error instanceof Error ? error.message : String(error);
       continue;
     }
-    if (response.ok) return Buffer.from(await response.arrayBuffer());
-    last = `${response.status} ${await response.text()}`;
+    if (response.ok) return body;
+    last = `${response.status} ${body.toString("utf8")}`;
     if (!(response.status >= 500 || response.status === 429 || response.status === 403)) break;
     if (response.status >= 500) serverErrors += 1;
   }
