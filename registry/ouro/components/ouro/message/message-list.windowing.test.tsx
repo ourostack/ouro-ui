@@ -1525,7 +1525,7 @@ describe("MessageList windowing", () => {
 
   /**
    * A wheel takes the reader from the end to the top, past rows already measured, 300px a step. With `late`, the list hears of that
-   * step's scroll only with the next one's, as when a loaded machine draws it a frame late.
+   * step's scroll only with the next one's, as when a loaded machine is slow to report it.
    */
   async function wheelPastMeasured(late = -1) {
     // Older rows far shorter than the estimate the newest set, as in wheelToTheTop, fewer of them.
@@ -1540,8 +1540,11 @@ describe("MessageList windowing", () => {
     const present = performance.now();
     vi.spyOn(performance, "now").mockImplementation(() => present);
     let step = 0;
+    let heldBack = 0;
     const holdBack = (event: Event) => {
-      if (step === late) event.stopImmediatePropagation();
+      if (step !== late) return;
+      event.stopImmediatePropagation();
+      heldBack++;
     };
     window.addEventListener("scroll", holdBack, true);
     onTestFinished(() => window.removeEventListener("scroll", holdBack, true));
@@ -1555,6 +1558,8 @@ describe("MessageList windowing", () => {
       scroller.scrollTop = top - 300;
       const reader = top - scroller.scrollTop;
       await frame();
+      // However late the browser sends the scroll event, the late step ends only once it was held back.
+      if (step === late) await expect.poll(() => heldBack).toBeGreaterThan(0);
       const at = `step ${step}: ${row.id}, top before ${before}, moved ${reader}, scrollTop ${scroller.scrollTop}, scrollHeight ${scroller.scrollHeight}`;
       // A row gone from the page has no place: its box reads as 0, which looks like a jump.
       expect(row.isConnected, `the reader's row left the page, ${at}`).toBe(true);
@@ -1574,7 +1579,8 @@ describe("MessageList windowing", () => {
     await wheelPastMeasured();
   });
 
-  // At step 4 a row left waiting to draw is the one the late step brings into view, which read as a 584px jump.
+  // With the clock ahead of every frame, and rows of these heights, the row that step 4 brings into view was still waiting to draw. The
+  // list then took the row below it out of the page, which read as a 584px jump though no row on screen had moved.
   it("holds the reader's row to the pixel past rows already measured when the list hears of one step of the wheel a step late (#5482)", async () => {
     await wheelPastMeasured(4);
   });
