@@ -1,14 +1,18 @@
-// Retries a fetch from raw.githubusercontent.com on its own, so one dropped request costs one retry, and
+// Retries a fetch from raw.githubusercontent.com on its own, so one dropped request costs one retry, reads the
+// file from Git when that host refuses every try (withSecondRoute), and
 // answers shadcn's GitHub ref lookup for a tag (withTagFallback).
 // shadcn add fetches each file of a release with the global fetch; the preload
 // (raw-fetch-retry-preload.mjs) wraps it for that shadcn process only.
+import { execFile } from "node:child_process";
 import { setTimeout as sleepFor } from "node:timers/promises";
 import { URL } from "node:url";
+import { promisify } from "node:util";
 
-const { AbortSignal, Response } = globalThis;
+const { AbortSignal, Headers, Response } = globalThis;
 
 export const RAW_HOST = "raw.githubusercontent.com";
 const API_HOST = "api.github.com";
+const OURO_FILE_AT_COMMIT = /^\/ourostack\/ouro-ui\/([0-9a-f]{40})\/(.+)$/;
 const BRANCH_LOOKUP = /^\/repos\/[^/]+\/[^/]+\/commits\/heads\//;
 
 /** Waits before the 2nd, 3rd and 4th tries. */
@@ -58,7 +62,7 @@ export function withPinnedCommit(fetchImpl, sha) {
 
 /**
  * Wraps `fetchImpl` so each read from raw.githubusercontent.com is written to `write` as "<status> <url>" once it has
- * its final answer (retries included), or "error <url>" when it throws: the record a release's proof checks (#6855).
+ * its final answer (retries and the second route included), or "error <url>" when it throws: the record a release's proof checks (#6855).
  */
 export function withFetchLog(fetchImpl, write) {
   return async function loggedFetch(input, init) {
@@ -159,5 +163,79 @@ export function withRetry(fetchImpl, { hosts = [RAW_HOST], delays = RETRY_DELAYS
       log(`raw-fetch-retry: ${url.pathname} failed (${reason}); try ${attempt + 1} of ${tries} in ${delay / 1000}s`);
       await sleep(delay);
     }
+  };
+}
+
+/**
+ * Reads this repository's files at a commit from the Git checkout at `dir`, fetching the commit from GitHub's Git host
+ * when the checkout lacks it. A file is read once, however many reads ask for it, at the same time or later;
+ * a failure is not kept, so the next read tries again.
+ */
+export function gitFiles(dir, { run = promisify(execFile) } = {}) {
+  const git = (args) => run("git", ["-C", dir, ...args], { encoding: "buffer", maxBuffer: 64 * 1024 * 1024, timeout: 60_000 });
+  const once = (map, key, make) => {
+    if (!map.has(key)) {
+      const made = make();
+      map.set(key, made);
+      made.catch(() => map.delete(key));
+    }
+    return map.get(key);
+  };
+  const commits = new Map();
+  const files = new Map();
+  const haveCommit = (commit) =>
+    once(commits, commit, () => git(["cat-file", "-e", `${commit}^{commit}`]).catch(() => git(["fetch", "--quiet", "--depth=1", "origin", commit])));
+  return (commit, path) =>
+    once(files, `${commit}:${path}`, async () => {
+      await haveCommit(commit);
+      return (await git(["cat-file", "blob", `${commit}:${path}`])).stdout;
+    });
+}
+
+/**
+ * Wraps `retried` (a fetch from withRetry) so a file of this repository it could not read from
+ * raw.githubusercontent.com, because every try ended in a 429, a 5xx or a network error, comes from `readFile(commit,
+ * path)` instead (gitFiles, #7251). Once Git has given one such file, later reads ask it first: the raw host is down,
+ * and waiting out its retries for each file could outlast the job. Only a plain GET at a full commit SHA has this
+ * route, so both name the same bytes. A 404 or any other answer from the raw host stands, and when Git doesn't give
+ * the file either, the caller gets the raw host's own answer or error. Not GitHub's API: a whole release's adds would
+ * spend the hourly quota all of the repository's runs share.
+ */
+export function withSecondRoute(retried, { readFile, log = () => {} }) {
+  let rawIsDown = false;
+  return async function secondRouteFetch(input, init) {
+    const url = urlOf(input);
+    const [, commit, path] = (url?.hostname === RAW_HOST && url.pathname.match(OURO_FILE_AT_COMMIT)) || [];
+    const plain = (typeof input === "string" || input instanceof URL) && (init?.method ?? "GET") === "GET" && !new Headers(init?.headers).has("range");
+    if (!commit || !plain) return retried(input, init);
+
+    async function fromGit() {
+      try {
+        const body = await readFile(commit, decodeURIComponent(path));
+        log(`raw-fetch-retry: ${url.pathname} read from Git instead`);
+        return new Response(body, { status: 200, headers: { "content-type": "text/plain; charset=utf-8" } });
+      } catch (error) {
+        log(`raw-fetch-retry: Git did not give ${url.pathname} either (${String(error.stderr ?? "").trim() || reasonOf(error)})`);
+        return undefined;
+      }
+    }
+
+    if (rawIsDown) return (await fromGit()) ?? retried(input, init);
+    let answer;
+    let failure;
+    try {
+      answer = await retried(input, init);
+      if (!retriableStatus(answer.status)) return answer;
+    } catch (error) {
+      if (init?.signal?.aborted) throw error;
+      failure = error;
+    }
+    const second = await fromGit();
+    if (second) {
+      rawIsDown = true;
+      return second;
+    }
+    if (failure) throw failure;
+    return answer;
   };
 }
