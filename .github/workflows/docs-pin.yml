@@ -237,6 +237,7 @@ jobs:
           ARM_TOKEN: ${{ secrets.DOCS_PIN_TOKEN }}
           APP_TOKEN: ${{ steps.app.outputs.token }}
           EXISTING: ${{ steps.pin.outputs.number }}
+          EVENT: ${{ github.event_name }}
         run: |
           # The maintainer already opened this pin, and the app can do the rest.
           if [ -n "$APP_TOKEN" ] && [ -n "$EXISTING" ]; then
@@ -249,15 +250,22 @@ jobs:
             # REST and GraphQL have separate primary quotas. Only an exhausted user quota
             # gets a second identity read, with the same token, never the workflow's.
             # With both spent, no pull request can be opened either, so nothing is pushed, and the stale job tries again on
-            # the next push to main (#7215). With one open, that job would keep to its release and could miss this one, so the
-            # run fails, as it does on any other error.
+            # the next push to main (#7215). With one open, that job keeps to its release: a push only refreshes that same
+            # release, so it waits too, but a dispatch may bring a newer one, so it fails, as any run does on any other error.
+            waits=""
+            if [ -z "$EXISTING" ] || [ "$EVENT" = push ]; then waits=1; fi
+            # Without the app, the later steps spend the maintainer's GraphQL quota too, so a spent one is left to the next push (#7248).
+            if [ -z "$APP_TOKEN" ] && [ -n "$waits" ] && [ "$(GH_TOKEN="$ARM_TOKEN" gh api rate_limit --jq .resources.graphql.remaining)" = 0 ]; then
+              echo "::notice::The app is not signed in and the maintainer's GraphQL quota is spent. The next push to main tries again."
+              exit 0
+            fi
             lookup_error=$(mktemp)
             trap 'cat "$lookup_error" >&2; rm -f "$lookup_error"' EXIT
             if ! actor=$(GH_TOKEN="$ARM_TOKEN" gh api user --jq .login 2>"$lookup_error"); then
               grep -Fq 'API rate limit exceeded for user ID ' "$lookup_error" || exit 1
               echo "::warning::REST quota exhausted. Checking the docs pin maintainer through GraphQL."
               if ! actor=$(GH_TOKEN="$ARM_TOKEN" gh api graphql -f query='query { viewer { login } }' --jq .data.viewer.login 2>"$lookup_error"); then
-                [ -z "$EXISTING" ] && grep -Eq 'API rate limit (already )?exceeded for user ID ' "$lookup_error" || exit 1
+                [ -n "$waits" ] && grep -Eq 'API rate limit (already )?exceeded for user ID ' "$lookup_error" || exit 1
                 message="Docs pin for $TAG left $BRANCH unchanged: the maintainer's REST and GraphQL quotas are both exhausted. The next push to main tries again."
                 echo "::warning::$message"
                 echo "$message" >> "$GITHUB_STEP_SUMMARY"
@@ -389,6 +397,7 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app.outputs.token || secrets.DOCS_PIN_TOKEN }}
           OPEN_TOKEN: ${{ secrets.DOCS_PIN_TOKEN }} # opens it, in the maintainer's name
+          LOOK_TOKEN: ${{ github.token }} # looks before a push is taken back, whatever is left of the maintainer's quota
           SHA: ${{ steps.push.outputs.sha }}
           EXPECTED: ${{ steps.queued.outputs.number }}
           PREVIOUS: ${{ steps.queued.outputs.head }}
@@ -425,6 +434,7 @@ jobs:
           # GitHub answers some calls with a transient server error (a GraphQL 5xx). Each call is tried up to 5 times with a
           # growing wait, and a create that failed after the pull request opened is found by the next look, not repeated.
           number=""
+          spent=""
           for try in 1 2 3 4 5; do
             if number=$(gh pr list --head "$BRANCH" --base main --state open --json number --jq '.[0].number // empty'); then
               if [ -n "$number" ]; then
@@ -433,8 +443,13 @@ jobs:
               elif [ -n "$EXPECTED" ]; then
                 echo "::error::Could not find the verified pin #$EXPECTED. Leaving the branch alone."
                 exit 1
-              elif GH_TOKEN="$OPEN_TOKEN" gh pr create --base main --head "$BRANCH" --title "$title" --body "$body" && number=$(gh pr view "$BRANCH" --json number --jq .number) && [ -n "$number" ]; then
+              elif GH_TOKEN="$OPEN_TOKEN" bash scripts/open-pin-pr.sh "$BRANCH" "$title" "$body" && number=$(gh pr view "$BRANCH" --json number --jq .number) && [ -n "$number" ]; then
                 check_pin
+                break
+              elif [ "$?" = 75 ]; then
+                # The maintainer's API quotas are both spent, and no try here outlasts that (#7248).
+                spent=1
+                number=""
                 break
               fi
             fi
@@ -445,12 +460,18 @@ jobs:
             # A branch with an unmerged commit and no pull request is held by every later run, so this run's push is taken back
             # while the branch still holds its commit, once GitHub says no pull request is open on it: a branch it created is
             # deleted, and a merged pin's goes back to the head it had. The next push to main then pins again.
-            if [ -z "$EXPECTED" ] && open=$(gh pr list --head "$BRANCH" --state open --json number --jq length) && [ "$open" = 0 ]; then
-              { [ -z "$PREVIOUS" ] || git fetch -q --depth=1 origin "$PREVIOUS"; } &&
-                git push -q --force-with-lease="refs/heads/$BRANCH:$SHA" origin "$PREVIOUS:refs/heads/$BRANCH" ||
+            if [ -z "$EXPECTED" ] && open=$(GH_TOKEN="$LOOK_TOKEN" gh pr list --head "$BRANCH" --state open --json number --jq length) && [ "$open" = 0 ]; then
+              if { [ -z "$PREVIOUS" ] || git fetch -q --depth=1 origin "$PREVIOUS"; } &&
+                git push -q --force-with-lease="refs/heads/$BRANCH:$SHA" origin "$PREVIOUS:refs/heads/$BRANCH"; then
+                if [ -n "$spent" ]; then
+                  echo "::notice::Took back the push to $BRANCH. The next push to main pins again."
+                  exit 0
+                fi
+              else
                 echo "::warning::Could not take back the push to $BRANCH, which has no pull request. Docs pin holds it until someone opens one or deletes it."
+              fi
             fi
-            echo "::error::Could not open or update the pull request after 5 tries."
+            echo "::error::Could not open or update the pull request."
             exit 1
           fi
           # Merge with an explicit message, without any line that credits a bot: the ruleset rejects those.

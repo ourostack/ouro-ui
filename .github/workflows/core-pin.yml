@@ -130,11 +130,20 @@ jobs:
         run: |
           title="Point the Platforms pages at a core release"
           body=$(printf '%s\n\n%s\n' "Core pin opened this pull request to point the Platforms pages at core $TAG, with \`node scripts/platform-versions.mjs --write\` and \`node scripts/parity-matrix.mjs --render\`.[^core]" "[^core]: scripts/parity-data/provenance.json verify:equals(scripts/parity-data/provenance.json#coreTag)=$TAG")
+          # Without the app, every call here spends the maintainer's GraphQL quota, so a spent one is left to the next run (#7248).
+          if [ -z "$APP_TOKEN" ] && [ "$(gh api rate_limit --jq .resources.graphql.remaining)" = 0 ]; then
+            echo "::notice::The app is not signed in and the maintainer's GraphQL quota is spent, so the next run opens or updates the pull request."
+            exit 0
+          fi
           number=$(gh pr list --head "$BRANCH" --base main --state open --json number --jq '.[0].number // empty')
           if [ -n "$number" ]; then
             gh pr edit "$number" --title "$title" --body "$body"
           else
-            GH_TOKEN="${ARM_TOKEN:-$GH_TOKEN}" gh pr create --base main --head "$BRANCH" --title "$title" --body "$body"
+            opened=0
+            GH_TOKEN="${ARM_TOKEN:-$GH_TOKEN}" bash scripts/open-pin-pr.sh "$BRANCH" "$title" "$body" || opened=$?
+            # 75: the maintainer's API quotas are spent. The branch is pushed, and the next run opens its pull request (#7248).
+            [ "$opened" != 75 ] || exit 0
+            [ "$opened" = 0 ] || exit "$opened"
             number=$(gh pr view "$BRANCH" --json number --jq .number)
           fi
           # DOCS_PIN_TOKEN opens it, in the maintainer's name. Without that token it stays out of the queue, and one issue says so.
@@ -168,7 +177,7 @@ jobs:
           [ -n "$on" ] || { echo "::error::Could not turn auto-merge on for #$number after 5 tries."; exit 1; }
           echo "Auto-merge is on for #$number: it merges once the checks main's ruleset requires pass." >> "$GITHUB_STEP_SUMMARY"
           echo "number=$number" >> "$GITHUB_OUTPUT"
-      - if: steps.pin.outputs.result == 'changed' && steps.queued.outputs.queued != 'true' && steps.push.outputs.queued != 'true'
+      - if: steps.pin.outputs.result == 'changed' && steps.queued.outputs.queued != 'true' && steps.push.outputs.queued != 'true' && steps.pr.outputs.number != ''
         name: Start the pull request's CI, and fail when it has not started
         env:
           GH_TOKEN: ${{ github.token }}
