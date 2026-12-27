@@ -9,20 +9,24 @@ const OPENS = Number(process.env.OPENS ?? 7);
 const still = '[data-ouro="dialog"],[data-ouro="dialog-backdrop"],.raw *{transition:none!important}';
 const noShadow = '[data-ouro="dialog"],.raw *{box-shadow:none!important}';
 const noBackdrop = '[data-ouro="dialog-backdrop"]{display:none!important}';
+const LAST = { last: true };
+const skipRows = '[data-ouro-command-value]{content-visibility:auto;contain-intrinsic-block-size:auto 36px}';
+const noClip = '[data-ouro="dialog"] [data-ouro-bite]{clip-path:none!important}';
+const noGlyph = '[data-ouro="dialog"] [data-ouro-avatar-presence]{display:none!important}';
 const ARMS = {
   shipped: {},
-  "no presence dot (no clip-path)": { query: "&nodot" },
-  "no avatars": { query: "&noavatar" },
-  "12 rows": { query: "&rows=12" },
-  "no shadow": { css: noShadow },
-  "no transitions": { css: still },
-  "no backdrop": { css: noBackdrop },
-  "no shadow, transitions or backdrop": { css: still + noShadow + noBackdrop },
-  "square corners": { css: '*{border-radius:0!important;corner-shape:round!important}[data-ouro="dialog"]{clip-path:none!important}' },
+  "A: a lasting last child of body": { ...LAST },
+  "A + off-screen rows skipped (content-visibility)": { ...LAST, css: skipRows },
+  "A + rows' notch not cut": { ...LAST, css: noClip },
+  "A + rows' dots hidden": { ...LAST, css: noGlyph },
+  "A + rows' dots hidden, notch not cut": { ...LAST, css: noClip + noGlyph },
+  "A + no presence anywhere": { ...LAST, query: "&nodot" },
+  "A + no avatars in rows": { ...LAST, query: "&noavatar" },
+  "A + 12 rows": { ...LAST, query: "&rows=12" },
   "keepMounted": { query: "&keep" },
-  "nothing behind": { query: "&behind=0" },
+  "A + keepMounted": { ...LAST, query: "&keep" },
   "plain Dialog": { query: "&dialog" },
-  "browser's floor: same HTML, no React, no motion": { raw: true, css: still },
+  "A + plain Dialog": { ...LAST, query: "&dialog" },
 };
 const only = process.env.ARMS?.split("|");
 const names = Object.keys(ARMS).filter((name) => !only || only.includes(name));
@@ -84,6 +88,7 @@ for (const engine of engines) {
         await page.addInitScript(instrument);
         await page.goto(`http://127.0.0.1:4179/?x${arm.query ?? ""}`);
         if (arm.css) await page.addStyleTag({ content: arm.css });
+        if (arm.last) await page.evaluate(() => document.body.append(document.createElement("template")));
         await page.evaluate(() => document.fonts.ready.then(() => {}));
         await page.waitForTimeout(1200);
         if (arm.raw) {
