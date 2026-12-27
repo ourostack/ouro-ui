@@ -1,7 +1,7 @@
 "use client";
 
 import { Select as BaseSelect } from "@base-ui/react/select";
-import { useMemo, useRef, useState, type ComponentProps, type JSX, type ReactNode, type Ref } from "react";
+import { startTransition, useMemo, useRef, useState, type ComponentProps, type JSX, type ReactNode, type Ref } from "react";
 import { Tooltip } from "@/registry/ouro/components/ouro/tooltip/tooltip";
 import { useDisabledReason } from "@/registry/ouro/lib/ouro/disabled-reason";
 import { Field } from "@/registry/ouro/components/ouro/field/field";
@@ -179,6 +179,13 @@ function ChevronIcon(): JSX.Element {
   );
 }
 
+/** Runs `then` in a task of its own, ahead of the timers already waiting where the browser can order them. */
+function nextTask(then: () => void): void {
+  const { scheduler } = globalThis as { scheduler?: { postTask?: (task: () => void, options: { priority: "user-blocking" }) => Promise<unknown> } };
+  if (scheduler?.postTask) void scheduler.postTask(then, { priority: "user-blocking" });
+  else setTimeout(then);
+}
+
 /** What Select passes Base UI's root: it keeps `open` itself, so it takes neither `open` nor `defaultOpen`. */
 type SelectRootProps = Omit<ComponentProps<typeof BaseSelect.Root<string, boolean>>, "open" | "defaultOpen">;
 
@@ -191,7 +198,7 @@ type SelectRootProps = Omit<ComponentProps<typeof BaseSelect.Root<string, boolea
  */
 function SelectRoot({ onOpenChange, ...props }: SelectRootProps): JSX.Element {
   const [open, setOpen] = useState(false);
-  const opening = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const wanted = useRef(false);
   return (
     <BaseSelect.Root<string, boolean>
       {...props}
@@ -199,8 +206,8 @@ function SelectRoot({ onOpenChange, ...props }: SelectRootProps): JSX.Element {
       onOpenChange={(next, details) => {
         onOpenChange?.(next, details);
         if (details.isCanceled) return;
-        clearTimeout(opening.current);
-        if (next && details.event.eventPhase === Event.NONE) opening.current = setTimeout(setOpen, 0, true);
+        wanted.current = next;
+        if (next && details.event.eventPhase === Event.NONE) startTransition(() => setOpen(true));
         else setOpen(next);
       }}
     />
