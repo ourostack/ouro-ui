@@ -194,7 +194,6 @@ function SelectRoot({ onOpenChange, ...props }: SelectRootProps): JSX.Element {
   const opening = useRef<ReturnType<typeof setTimeout>>(undefined);
   return (
     <BaseSelect.Root<string, boolean>
-      modal={false}
       {...props}
       open={open}
       onOpenChange={(next, details) => {
@@ -303,7 +302,7 @@ function SelectControl({
                   {label}
                 </div>
               )}
-              <BaseSelect.List ref={scrollThumbsRef} data-slot="select-list" className={cn("min-h-0 flex-1 overflow-y-auto overscroll-contain", !sheet && "p-1")}>
+              <BaseSelect.List data-slot="select-list" className={cn("min-h-0 flex-1 overflow-y-auto overscroll-contain", !sheet && "p-1")}>
                 <SelectListScope>
                   {options
                     ? options.map((entry) =>
