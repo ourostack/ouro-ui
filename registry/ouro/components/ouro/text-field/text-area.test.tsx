@@ -502,6 +502,11 @@ describe("TextArea autoGrow", () => {
         await page.viewport(800, 900);
         await expect.poll(() => height(textarea)).toBeCloseTo(whole, 0);
         expect(textarea.style.overflowY).toBe("hidden");
+        // A resize that moves neither the width nor the cap measures nothing, so it puts no scroll position back.
+        textarea.style.height = "50px";
+        window.dispatchEvent(new Event("resize"));
+        await frames(2);
+        expect(textarea.style.height).toBe("50px");
       } finally {
         await page.viewport(...was);
       }

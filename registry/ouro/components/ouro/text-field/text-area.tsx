@@ -463,12 +463,16 @@ export function TextArea(props: TextAreaProps): JSX.Element {
     if (!autoGrow || native) return;
     const textarea = textareaRef.current!;
     let width = textarea.offsetWidth;
+    let cap = getComputedStyle(textarea).maxHeight;
     let frame = 0;
     const refit = () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
+        const before = `${width} ${cap}`;
         width = textarea.offsetWidth;
-        fitHeight(textarea, rows);
+        cap = getComputedStyle(textarea).maxHeight;
+        // Measuring puts back what scrolls around it, so a window resize that moves neither (a phone's toolbar, mid-scroll) leaves it be.
+        if (before !== `${width} ${cap}`) fitHeight(textarea, rows);
       });
     };
     const observer = new ResizeObserver(() => {

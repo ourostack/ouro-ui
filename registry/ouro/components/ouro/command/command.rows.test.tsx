@@ -281,7 +281,8 @@ describe("Command rows", () => {
       const note = document.querySelector<HTMLElement>("[data-ouro-command-no-match]")!;
       await expect.poll(() => note.offsetHeight).toBeGreaterThan(200);
       await expect.poll(() => parseFloat(listbox().style.maxHeight)).toBeLessThanOrEqual(400 - note.offsetHeight);
-      expect(sizes[0], "the note filled the box before its cut size was reported").toBe(400);
+      await expect.poll(() => sizes.length).toBeGreaterThan(0);
+      expect(sizes, "the note filled the box before its cut size was reported").not.toContain(first);
     } finally {
       written.disconnect();
       reported.disconnect();
