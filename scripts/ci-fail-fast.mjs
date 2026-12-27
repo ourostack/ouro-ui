@@ -18,7 +18,8 @@
 // so a re-run is not cancelled by the jobs its earlier attempt failed or had cancelled. Nor do the
 // jobs whose failure the run tolerates (TOLERATED), or on pull requests latency's (RERUN_ALONE):
 // its gate reads runner speed, so a slow runner can fail it with the change sound, and a re-run of
-// it alone is cheaper than a pull request run cancelled for it. A run whose LAST job has finished
+// it alone is cheaper than a pull request run cancelled for it. Nor, on pull requests, does a job
+// whose runner was too slow for Ouro check to judge its pages (isUnjudged). A run whose LAST job has finished
 // is left alone: nothing is left to free. It never fails: a failed call is a warning and the next
 // read tries again, and it gives up at SWEEP_DEADLINE_MS, under its job's time limit. It calls gh
 // with fixed arguments, never through a shell.
@@ -70,6 +71,29 @@ export function isRunnerShutdown(job) {
   const failures = (job.annotations ?? []).filter((a) => String(a.annotationLevel ?? a.annotation_level ?? "").toUpperCase() === "FAILURE");
   return failures.length > 0 && failures.every((a) => RUNNER_SHUTDOWN.test(String(a.message ?? "").trim()));
 }
+/** What Ouro check's action says of a job whose runner was too slow to judge its pages, with no finding beside it (.github/actions/check/unjudged.mjs). */
+export const UNJUDGED = /^Ouro check could not judge every page: /;
+/** The line every failed `run:` step adds beside what it said itself. */
+const EXIT_LINE = /^Process completed with exit code \d+\.$/;
+/** The messages of a job's failure-level annotations. */
+const failuresOf = (job) => (job.annotations ?? []).filter((a) => String(a.annotationLevel ?? a.annotation_level ?? "").toUpperCase() === "FAILURE").map((a) => String(a.message ?? "").trim());
+/**
+ * Whether a job failed only because Ouro check's runner was too slow to judge (#7199). Once the run
+ * ends, quarantine-retry.yml runs the job once more, which a cancelled run would never get.
+ */
+export function isUnjudged(job) {
+  return job.conclusion === "failure" && failuresOf(job).some((message) => UNJUDGED.test(message));
+}
+/** The gate that reads the shards' results, and what it says of each part that did not pass. */
+export const GATE = "ci";
+const PART = /^The ([\w-]+) jobs did not pass \(failure\)/;
+/** Whether the gate failed only on parts whose failed jobs are all unjudged: its failure is theirs, said again. */
+function repeatsUnjudged(job, unjudged) {
+  if (job.name !== GATE || job.conclusion !== "failure") return false;
+  const failures = failuresOf(job);
+  const parts = failures.flatMap((message) => PART.exec(message)?.[1] ?? []);
+  return parts.length > 0 && parts.every((part) => unjudged.has(part)) && failures.every((message) => PART.test(message) || EXIT_LINE.test(message));
+}
 /** A finished job with one of these conclusions means the run cannot pass. */
 export const FAILED = ["failure", "timed_out", "cancelled"];
 /** It stops watching when the API says fewer requests than this are left this hour, for the required checks. */
@@ -90,16 +114,19 @@ export function hasLiveQuarantine(entries, nowMs = Date.now()) {
  * What to do about this attempt's jobs as they stand (`{ name, status, conclusion, run_attempt, annotations }`
  * from the jobs API): leave the run ("done", LAST has finished, so a failure would free nothing),
  * cancel the run (a counted job failed and finished), or wait. On `pull_request`, RERUN_ALONE jobs
- * (`latency`) are left for a single-job rerun; on `merge_group`, a failed latency check evicts the
- * queue entry anyway, so it cancels too.
+ * (`latency`) and jobs whose runner was too slow for Ouro check to judge (isUnjudged), with the gate
+ * that repeats them, are left for a rerun; on `merge_group`, a failed check evicts the queue entry
+ * anyway, so they cancel too.
  * @returns {{ kind: "done" } | { kind: "cancel", failed: string[] } | { kind: "wait" }}
  */
 export function decide(jobs, attempt, { event = "pull_request" } = {}) {
   const current = jobs.filter((job) => (job.run_attempt === undefined || Number(job.run_attempt) === Number(attempt)));
   if (current.some((job) => job.name === LAST && job.status === "completed")) return { kind: "done" };
   const rerunAlone = event === "pull_request" ? RERUN_ALONE : [];
+  const unjudged = new Set(event === "pull_request" ? current.filter(isUnjudged).map((job) => job.name.replace(/ \(\d+\/\d+\)$/, "")) : []);
   const failed = current.filter(
     (job) =>
+      !(event === "pull_request" && (isUnjudged(job) || repeatsUnjudged(job, unjudged))) &&
       !TOLERATED.includes(job.name) &&
       !rerunAlone.includes(job.name.replace(/ \(\d+\/\d+\)$/, "")) &&
       !isRunnerShutdown(job) &&

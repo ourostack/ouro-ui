@@ -27,21 +27,25 @@ export function pinProblems(provenance, dir = dataDir) {
   });
 }
 
-async function get(url) {
-  const response = await globalThis.fetch(url, { headers: process.env.GH_TOKEN ? { authorization: `Bearer ${process.env.GH_TOKEN}` } : {} });
+const client = (fetch, token) => async (url, headers = {}) => {
+  const response = await fetch(url, { headers: { ...headers, ...(token ? { authorization: `Bearer ${token}` } : {}) } });
   if (!response.ok) throw new Error(`${url} answered ${response.status}.`);
   return Buffer.from(await response.arrayBuffer());
-}
+};
 
-/** The copies against core's release itself: the manifest's hashes, and parity.json's bytes at the tag. */
-async function releaseProblems(provenance) {
+/**
+ * The copies against core's release itself: the manifest's hashes, and parity.json's bytes at the tag. parity.json comes
+ * from GitHub's API, not the raw host the Apple component check reads, so one host's outage does not fail both (#7157).
+ */
+export async function releaseProblems(provenance, { fetch = globalThis.fetch, token = process.env.GH_TOKEN } = {}) {
+  const get = client(fetch, token);
   const { coreRepo: repo, coreTag: tag } = provenance;
   const manifest = JSON.parse(await get(`https://github.com/${repo}/releases/download/${tag}/dist-manifest.json`));
   const problems = [];
   for (const [name, path] of [["components.claims.json", "dist/hx/components.claims.json"], ["actions.claims.json", "dist/ax/actions.claims.json"]]) {
     if (manifest.files[path] !== provenance.files[name]) problems.push(`${name}: core ${tag} says ${manifest.files[path]}, provenance.json says ${provenance.files[name]}.`);
   }
-  const atTag = sha(await get(`https://raw.githubusercontent.com/${repo}/${tag}/parity.json`));
+  const atTag = sha(await get(`https://api.github.com/repos/${repo}/contents/parity.json?ref=${tag}`, { accept: "application/vnd.github.raw+json" }));
   if (atTag !== provenance.files["parity.json"]) problems.push(`parity.json at ${tag} is ${atTag}, provenance.json says ${provenance.files["parity.json"]}.`);
   return problems;
 }

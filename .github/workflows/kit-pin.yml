@@ -83,7 +83,7 @@ jobs:
       - if: steps.check.outputs.result == 'behind'
         id: pin
         name: Pin the release and move the statements of the old one
-        # Exits 2 when GitHub cannot be read, before anything is written past versions.json: main keeps its pin then.
+        # A command exits 2 when GitHub cannot be read. Nothing is committed then, so main keeps its pin and the next run tries again.
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.check.outputs.tag }}
@@ -92,6 +92,7 @@ jobs:
           code=0
           node scripts/platform-versions.mjs "--$KIT" "$TAG" || code=$?
           if [ "$code" = 0 ]; then node scripts/parity-matrix.mjs --write --kit "$KIT" || code=$?; fi
+          if [ "$code" = 0 ]; then node scripts/kit-pin.mjs --bump "$KIT" "$FROM" "${TAG#v}" || code=$?; fi
           if [ "$code" = 2 ]; then
             echo "::notice::$NAME's $TAG could not be read, so main keeps its pin."
             echo "result=unreadable" >> "$GITHUB_OUTPUT"
@@ -100,12 +101,12 @@ jobs:
           elif [ "$code" != 0 ]; then
             exit "$code"
           fi
-          node scripts/kit-pin.mjs --bump "$KIT" "$FROM" "${TAG#v}"
           echo "result=changed" >> "$GITHUB_OUTPUT"
       - if: steps.pin.outputs.result == 'changed'
         id: push
         name: Commit the pages and push their branch, unless the branch already holds this pin
         env:
+          GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.check.outputs.tag }}
         run: |
           # Author the commit as the maintainer with scripts/pin-author.sh, never a bot: the attribution check refuses a bot's pin.
@@ -115,12 +116,16 @@ jobs:
           git commit -q -m "Point the $NAME pages at ouro-ui-$KIT $TAG"
           # The branch already holds this pin when main has not moved since its last push: then it is not pushed again, so an
           # hourly run does not restart CI on an unchanged pull request.
-          # A branch that already pins this release or a newer one (rebuilt by hand under the attributed account) is never overwritten (#4116).
-          if git fetch -q origin "$BRANCH" 2>/dev/null && { git diff --quiet FETCH_HEAD HEAD || node scripts/branch-holds-pin.mjs "$KIT" "$TAG"; }; then
+          # A branch that already pins this release or a newer one (rebuilt by hand under the attributed account) is never overwritten (#4116),
+          # unless it can't land: its pull request conflicts with main, or main already has all of it (#7212).
+          # The push names the head this run looked at, so one that lands meanwhile is refused, not lost.
+          head=""
+          if git fetch -q origin "$BRANCH" 2>/dev/null; then head=$(git rev-parse FETCH_HEAD); fi
+          if [ -n "$head" ] && { git diff --quiet FETCH_HEAD HEAD || node scripts/branch-holds-pin.mjs "$KIT" "$TAG"; } && ! bash scripts/pin-needs-rebuild.sh "$BRANCH" "$head"; then
             echo "::notice::$BRANCH already holds this pin on main, so it is not pushed again."
-            echo "sha=$(git rev-parse FETCH_HEAD)" >> "$GITHUB_OUTPUT"
+            echo "sha=$head" >> "$GITHUB_OUTPUT"
           else
-            bash scripts/push-pin-branch.sh "$BRANCH"
+            bash scripts/push-pin-branch.sh "$BRANCH" "$head"
             echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           fi
       - if: steps.pin.outputs.result == 'changed' && steps.push.outputs.queued != 'true'

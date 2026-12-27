@@ -66,6 +66,9 @@ interface Finding {
   element: string;
   detail: string;
   gated: boolean;
+  // Set on a page that ran out of time (pageDeadline) rather than one a rule judged: in a run whose runner was too slow
+  // to judge (Report.unjudged), it doesn't show whose fault the time was.
+  timedOut?: true;
   // What ouro-check.json's "known" records this finding as (knownKey); missing in a report written before it was recorded.
   knownAs?: string;
   // A measured rule's number, its budget and their unit ("ms", or "" for a score): the record a later run compares.
@@ -166,12 +169,12 @@ interface Report {
   // Missing in a report written before coverage was recorded; a reader that wants it should treat its absence as
   // unknown, not as zero.
   scanned?: ScanCoverage;
+  // Why some of the pages weren't judged: the runner was too starved to. The command then fails whatever else it found.
+  unjudged?: string;
 }
 
 interface CheckResult extends Report {
   gated: Finding[];
-  /** Set when the runner was too starved to judge a measurement; the command fails as an infrastructure error, not a finding. */
-  unjudged?: string;
 }
 
 interface Budgets {
@@ -2099,7 +2102,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
                     ? `stopped in ${doing}: ${stopped}`
                     : `did not finish its checks in ${pageDeadline / 1000} s, in ${doing}${where.length ? ` (${where.join("; ")})` : ""}`;
                   log(`✗ ${`${width}×${height}`.padEnd(9)} ${theme.padEnd(5)} ${pageOf(target)}: ${detail}`);
-                  findings.push({ site: target.site, page: target.page, width, height, theme, rule: "not-ready", element: "the page", detail, gated: isGated(config, target.page, "not-ready", detail), dpr: dprAt(width) });
+                  findings.push({ site: target.site, page: target.page, width, height, theme, rule: "not-ready", element: "the page", detail, gated: isGated(config, target.page, "not-ready", detail), ...(stopped ? {} : { timedOut: true as const }), dpr: dprAt(width) });
                 }
                 break;
               } finally {
@@ -2147,8 +2150,9 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     await close();
   }
   report.scanned = coverageOf(report.shots, report.pages.length, sizes.length, themes.length);
+  if (slowedBy) report.unjudged = slowedBy;
   await write(out, report);
-  return { ...report, gated: findings.filter((f) => f.gated), ...(slowedBy ? { unjudged: slowedBy } : {}) };
+  return { ...report, gated: findings.filter((f) => f.gated) };
 }
 
 // The composites: a captioned close-up per pictured finding, a captioned before and after per fixed finding, and a
@@ -2306,6 +2310,9 @@ async function merge({ dirs, out, config, chromium, executablePath, install }: M
     await browser.close();
   }
   merged.scanned = coverageOf(merged.shots, merged.pages.length, sizes.length, themes.length);
+  // A share that couldn't judge its pages leaves the whole unjudged, so the merge can't pass for it.
+  const unjudged = [...new Set(reports.flatMap((r) => r.unjudged ?? []))];
+  if (unjudged.length) merged.unjudged = unjudged.join("; ");
   await write(out, merged);
   return { ...merged, gated: merged.findings.filter((f) => f.gated) };
 }
@@ -2324,7 +2331,7 @@ function group(findings: Finding[]): (Finding & { sizes: string[] })[] {
 }
 
 // The Markdown report: a row per page with each rule's count, then every finding with the sizes it shows at.
-function summary({ findings, fixed, pages, sizes, themes, shard, allowances, waivers = [], cornerChecks }: Report): string {
+function summary({ findings, fixed, pages, sizes, themes, shard, allowances, waivers = [], cornerChecks, unjudged }: Report): string {
   const rows = group(findings);
   const lines = [
     `### Ouro check: ${pages.length} page${pages.length === 1 ? "" : "s"} at ${sizes.length} size${sizes.length === 1 ? "" : "s"}, ${themes.join(" and ")}, density 2 (1 above 3072px wide)${shard ? `, shard ${shard}` : ""}`,
@@ -2337,6 +2344,7 @@ function summary({ findings, fixed, pages, sizes, themes, shard, allowances, wai
     const count = (rule: string) => mine.filter((r) => r.rule === rule).length || "";
     lines.push(`| ${!mine.length ? "✓" : mine.some((r) => r.gated) ? "✗" : "·"} | \`${pageOf(ref)}\` | ${RULES.map(count).join(" | ")} |`);
   }
+  if (unjudged) lines.push("", `**Some pages were not judged: ${unjudged}.** Run the check again on a runner that is not starved.`, "");
   if (!cornerChecks) lines.push("", "Corner checks were not run on every visit; run Ouro check again with the current version.", "");
   lines.push("", "This check proves the floor: states, focus, names, contrast, targets and motion work as measured. It can't tell you the screen is good for a person.", "", `Before a person sees it, pass the beauty gate: ${BEAUTY_GATE}`, "");
   lines.push("✗ fails; · is waived, or known, in ouro-check.json. Each finding has a captioned close-up in `findings/`, and each page a contact sheet in `sheets/`.", "");
@@ -2811,7 +2819,6 @@ async function runCheck(context: Env, cli: Cli, cmd: CommandDef, input: Input, j
         throw refusal("no-pages", "check", `No pages to check in ${args.targets.join(", ")}${args.pages === undefined ? "" : ` matching ${args.pages}`}`, null);
     }
     if (env.GITHUB_STEP_SUMMARY) await appendFile(env.GITHUB_STEP_SUMMARY, summary(result));
-    if (result.unjudged) throw new AxError({ code: "unjudged", exit: EXIT.error, thing: "check", problem: `unjudged: ${result.unjudged}`, fix: "run the check again on a runner that is not starved" });
     const lines: string[] = [];
     if (args.handoff) {
       await writeFile(join(out, "handoff.md"), handoff(result, config.usability));
@@ -2823,6 +2830,11 @@ async function runCheck(context: Env, cli: Cli, cmd: CommandDef, input: Input, j
       const images = imagesReport(result.findings);
       await writeFile(file, `${JSON.stringify({ images }, null, 2)}\n`);
       lines.push(`Images report: ${images.length} picture(s) too small for where they are drawn, in ${relative(cwd, file)}`);
+    }
+    // Said with what it did find, so a finding beside it isn't taken for the runner's doing.
+    if (result.unjudged) {
+      const beside = group(result.gated).map((f) => `${LABELS[f.rule]} on ${pageOf(f)} (${f.detail})`);
+      throw new AxError({ code: "unjudged", exit: EXIT.error, thing: "check", problem: `unjudged: ${result.unjudged}${beside.length ? `; ${beside.length} gated finding(s) beside it: ${beside.join(", ")}` : ""}`, fix: "run the check again on a runner that is not starved" });
     }
     const { renamed, unmatched } = renamedIds(config.known ?? {}, result.findings);
     if (input["rename-known"] === true) {

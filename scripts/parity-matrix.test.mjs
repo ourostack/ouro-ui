@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { appleComponents, claimMatrix, componentMatrix, gather, gatherApple, pinnedDrift, PAGE, readData, renderMatrix, renderPage, kitClaims, windowsComponents, androidComponents } from "./parity-matrix.mjs";
+import { appleComponents, claimMatrix, componentMatrix, gather, gatherApple, pinnedDrift, PAGE, Unreadable, readData, renderMatrix, renderPage, kitClaims, windowsComponents, androidComponents } from "./parity-matrix.mjs";
 
 const real = (path) => readFileSync(path, "utf8");
+/** GitHub's answer: a file's text as it is, any other value as JSON. */
+const body = (value, status = 200) => new globalThis.Response(typeof value === "string" ? value : JSON.stringify(value), { status });
 
 test("the parity page shows what its data renders", () => {
   assert.equal(renderPage(real(PAGE), readData()), real(PAGE));
@@ -170,7 +172,6 @@ test("a claim is covered where core names a platform's check, or where an action
 
 test("gather reads Apple's components at the recorded commit, and Windows's components and claims at its newest release's commit, and notes a kit whose repository does not exist", async () => {
   const fetch = async (url) => {
-    const body = (value, status = 200) => ({ ok: status === 200, status, json: async () => value, text: async () => value });
     if (url.includes("/git/trees/abc")) return body({ tree: [{ path: "Sources/OuroHX/Components/OuroButton.swift" }, { path: "Sources/OuroHX/Color/OuroColor.swift" }] });
     if (url.endsWith("/abc/Sources/OuroHX/Components/OuroButton.swift")) return body("public struct OuroButton: View {}");
     if (url.endsWith("ouro-ui-android")) return body({}, 404);
@@ -200,7 +201,6 @@ test("gather with only one kit reads that kit from GitHub and keeps each other k
   const asked = [];
   const fetch = async (url) => {
     asked.push(url);
-    const body = (value, status = 200) => ({ ok: status === 200, status, json: async () => value, text: async () => value });
     if (url.endsWith("ouro-ui-windows")) return body({ name: "ouro-ui-windows" });
     if (url.endsWith("ouro-ui-windows/releases/latest")) return body({ tag_name: "v0.12.0" });
     if (url.endsWith("ouro-ui-windows/commits/v0.12.0")) return body({ sha: "def" });
@@ -220,7 +220,6 @@ test("gather with only one kit reads that kit from GitHub and keeps each other k
 });
 
 test("a 503 from raw.githubusercontent.com (ourostack/ouro-ui-apple's run 45308495839) clears on retry, after one 5s wait, with no real time spent", async () => {
-  const body = (value, status = 200) => ({ ok: status === 200, status, json: async () => value, text: async () => value });
   let rawCalls = 0;
   const fetch = async (url) => {
     if (url.includes("/git/trees/abc")) return body({ tree: [{ path: "Sources/OuroHX/Components/OuroButton.swift" }] });
@@ -237,7 +236,6 @@ test("a 503 from raw.githubusercontent.com (ourostack/ouro-ui-apple's run 453084
 });
 
 test("three 5xx answers in a row exhaust the retries: 5s then 20s, then Unreadable, never a 4xx retry", async () => {
-  const body = (value, status = 200) => ({ ok: status === 200, status, json: async () => value, text: async () => value });
   let rawCalls = 0;
   const fetch = async (url) => {
     if (url.includes("/git/trees/abc")) return body({ tree: [{ path: "Sources/OuroHX/Components/OuroButton.swift" }] });
@@ -254,7 +252,6 @@ test("three 5xx answers in a row exhaust the retries: 5s then 20s, then Unreadab
 });
 
 test("a 404 (real drift, not a GitHub hiccup) throws straight away, with no retry and no wait", async () => {
-  const body = (value, status = 200) => ({ ok: status === 200, status, json: async () => value, text: async () => value });
   let rawCalls = 0;
   const fetch = async (url) => {
     if (url.includes("/git/trees/abc")) return body({ tree: [{ path: "Sources/OuroHX/Components/OuroButton.swift" }] });
@@ -268,6 +265,103 @@ test("a 404 (real drift, not a GitHub hiccup) throws straight away, with no retr
   );
   assert.equal(rawCalls, 1, "no retry of a 404");
   assert.deepEqual(waits, []);
+});
+
+/** Reads Apple's one component from a scripted GitHub: a status, "offline" for no answer, or "cut" for a body that breaks off. */
+async function readApple(answers, { token, source = "public struct OuroButton: View {}" } = {}) {
+  const requests = [];
+  const waits = [];
+  const left = [...answers];
+  const fetch = async (url, { headers }) => {
+    if (url.includes("/git/trees/abc")) return new globalThis.Response(JSON.stringify({ tree: [{ path: "Sources/OuroHX/Components/OuroButton.swift" }] }));
+    assert.ok(left.length, "unexpected extra request");
+    requests.push({ url, headers });
+    const status = left.shift();
+    if (status === "offline") throw new TypeError("fetch failed");
+    if (status === "cut") return new globalThis.Response(new globalThis.ReadableStream({ start: (stream) => stream.error(new TypeError("terminated")) }));
+    return new globalThis.Response(source, { status });
+  };
+  const outcome = await gatherApple({ fetch, token, apple: { tag: "v0.5.1", commit: "abc" }, wait: async (ms) => waits.push(ms), log: () => {} }).catch((error) => error);
+  return { outcome, requests, waits, urls: requests.map(({ url }) => url) };
+}
+
+const RAW = "https://raw.githubusercontent.com/ourostack/ouro-ui-apple/abc/Sources/OuroHX/Components/OuroButton.swift";
+const CONTENTS = "https://api.github.com/repos/ourostack/ouro-ui-apple/contents/Sources/OuroHX/Components/OuroButton.swift?ref=abc";
+
+test("after two server errors from the raw host, the third read asks GitHub's API for the same file at the same commit (#7157)", async () => {
+  const { outcome, requests, waits, urls } = await readApple([503, 502, 200], { token: "test-token" });
+  assert.deepEqual(outcome.components, [{ name: "OuroButton", web: "button" }]);
+  assert.deepEqual(urls, [RAW, RAW, CONTENTS]);
+  assert.deepEqual(requests[2].headers, { accept: "application/vnd.github.raw+json", authorization: "Bearer test-token" });
+  assert.deepEqual(waits, [5000, 20000]);
+
+  const stored = { apple: outcome };
+  const changed = await readApple([503, 503, 200], { source: "public struct OuroBadge: View {}" });
+  assert.equal(pinnedDrift(stored, changed.outcome).length, 1, "changed content is still drift");
+  for (const status of [403, 404, 429, 503]) {
+    const failed = await readApple([503, 503, status]);
+    assert.ok(failed.outcome instanceof Unreadable);
+    assert.equal(failed.outcome.message, `${CONTENTS} answered ${status}`);
+    assert.deepEqual(failed.waits, [5000, 20000]);
+  }
+});
+
+test("a connection cut partway through a file is retried on the raw host, and one always cut fails with the file's address (#7234)", async () => {
+  const cut = await readApple(["cut", 200]);
+  assert.deepEqual(cut.outcome.components, [{ name: "OuroButton", web: "button" }]);
+  assert.deepEqual(cut.urls, [RAW, RAW]);
+  assert.deepEqual(cut.waits, [5000]);
+
+  const always = await readApple(["cut", "cut", "cut"]);
+  assert.ok(always.outcome instanceof Unreadable);
+  assert.equal(always.outcome.message, `${RAW}: terminated`);
+  assert.deepEqual(always.urls, [RAW, RAW, RAW]);
+  assert.deepEqual(always.waits, [5000, 20000]);
+});
+
+test("an empty answer about a kit's newest release fails, and never reads as a kit with no release", async () => {
+  const fetch = async (url) => body(url.endsWith("/releases/latest") ? "" : {});
+  await assert.rejects(gather({ fetch, only: "windows", stored: { apple: {}, android: {} }, wait: async () => {}, log: () => {} }), SyntaxError);
+});
+
+test("an outage of the raw host costs its waits once, and every later file is read from GitHub's API", async () => {
+  const names = ["OuroBadge", "OuroButton", "OuroCard", "OuroMenu"];
+  /** Reads four files, each answer chosen by the address and how often it was asked for. */
+  const read = async (statusOf, listing = [200]) => {
+    const urls = [];
+    const waits = [];
+    const fetch = async (url) => {
+      if (url.includes("/git/trees/abc")) return new globalThis.Response(JSON.stringify({ tree: names.map((name) => ({ path: `Sources/OuroHX/Components/${name}.swift` })) }), { status: listing.shift() });
+      urls.push(url);
+      const name = names.find((each) => url.includes(each));
+      return new globalThis.Response(`public struct ${name}: View {}`, { status: statusOf(url, urls.filter((each) => each === url).length) });
+    };
+    const outcome = await gatherApple({ fetch, apple: { tag: "v0.5.1", commit: "abc" }, wait: async (ms) => waits.push(ms), log: () => {} }).catch((error) => error);
+    return { outcome, waits, routes: urls.map((url) => (url.startsWith("https://raw.") ? "raw" : "api")) };
+  };
+
+  const down = await read((url) => (url.startsWith("https://raw.") ? 503 : 200));
+  assert.deepEqual(down.outcome.components.map(({ name }) => name), names);
+  assert.deepEqual(down.routes, ["raw", "raw", "api", "api", "api", "api"]);
+  assert.deepEqual(down.waits, [5000, 20000]);
+
+  const scattered = await read((url, asked) => (asked === 1 ? 503 : 200));
+  assert.deepEqual(scattered.routes, Array(8).fill("raw"), "one server error a file is no outage");
+
+  const listing = await read(() => 200, [503, 503, 200]);
+  assert.deepEqual(listing.routes, Array(4).fill("raw"), "trouble listing the files says nothing of the raw host");
+
+  const both = await read((url) => (url.startsWith("https://raw.") || url.includes("OuroButton") ? 503 : 200));
+  assert.ok(both.outcome instanceof Unreadable);
+  assert.deepEqual(both.routes, ["raw", "raw", "api", "api", "api", "api"], "a later file has three requests, as before");
+});
+
+test("a missing file, a rate limit or a dropped connection never moves a read off the raw host", async () => {
+  for (const answers of [[404], [403], [429], [503, 404], [503, 429], [503, 200], ["offline", 503, 200], [503, "offline", 200], ["cut", 503, 200], [503, "cut", 200], ["offline", "offline", "offline"]]) {
+    const { urls, waits } = await readApple(answers);
+    assert.deepEqual(urls, answers.map(() => RAW), answers.join(", "));
+    assert.deepEqual(waits, [5000, 20000].slice(0, answers.length - 1));
+  }
 });
 
 test("no hand-written page states web's component count: the parity matrix holds it", async () => {
