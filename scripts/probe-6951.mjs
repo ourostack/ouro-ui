@@ -18,10 +18,10 @@ for (const [name, engine] of [["chromium", chromium], ["webkit", webkit]]) {
   const page = await browser.newPage();
   say(name, browser.version());
   say(name, "supports", JSON.stringify(await page.evaluate(() => Object.fromEntries(["pretty", "balance", "stable", "avoid-orphans", "avoid-short-last-lines", "avoid-short-last-line"].map((v) => [v, CSS.supports("text-wrap-style", v) || CSS.supports("text-wrap", v)])))));
-  for (const size of [14, 16, 18]) for (const limit of [0, 16, 20, 24, 28, 34]) {
-    const out = await page.evaluate(({ some, size, limit }) => {
+  for (const size of [14, 16, 18]) for (const least of [99, 1, 5, 6, 7, 8, 9, 10, 11]) {
+    const out = await page.evaluate(({ some, size, least }) => {
       const nb = "\u00a0";
-      const hold = (s) => s.replace(/(\S+) (\S+)$/, (all, a, b) => (a.length + 1 + b.length <= limit ? a + nb + b : all));
+      const hold = (s) => s.replace(/(\S+) (\S+)$/, (all, a, b) => (a.length + 1 + b.length <= 24 && b.length >= least ? a + nb + b : all));
       document.body.innerHTML = `<div id=h style="font:${size}px/1.5 'Liberation Sans',Arial,sans-serif;text-wrap:pretty"></div>`;
       const h = document.getElementById("h");
       for (const s of some) { const p = document.createElement("p"); p.textContent = hold(s); p.style.margin = 0; h.append(p); }
@@ -45,8 +45,8 @@ for (const [name, engine] of [["chromium", chromium], ["webkit", webkit]]) {
         res[g] = `lone ${(100 * lone / n).toFixed(2)}% over ${(100 * over / n).toFixed(2)}% issue-sentence ${first}`;
       }
       return res;
-    }, { some, size, limit });
-    say(name, `${size}px`, `limit ${limit}`, JSON.stringify(out));
+    }, { some, size, least });
+    say(name, `${size}px`, `last word at least ${least}, held ${some.filter((s) => s.split(' ').at(-1).length >= least).length}`, JSON.stringify(out));
   }
   await browser.close();
 }
