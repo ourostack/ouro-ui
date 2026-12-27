@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        machine: [1, 2]
+        machine: [1, 2, profile]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -28,6 +28,8 @@ jobs:
           cache: ""
       - continue-on-error: true
         timeout-minutes: 45
+        env:
+          PROFILE: ${{ matrix.machine == 'profile' && '1' || '' }}
         run: bash .tmp-probe/run.sh
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         continue-on-error: true
