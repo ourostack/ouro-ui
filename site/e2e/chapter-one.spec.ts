@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { pressTab } from "../../registry/ouro/e2e/ouro/story";
 import { CHAPTER_TWO } from "../src/voyage/chapters/chapter-two-copy";
 import { ARTICLES, CHAPTER_ONE, CHAPTER_ONE_CONTROLS, CODE_SHEETS, codeLines, CREW, EXPEDITION, ONWARD, PARTS, SHIPYARD, SIGN, START_ORDER, YARD, type PartId, type SheetCopy } from "../src/voyage/chapters/copy";
 import { railStaysInView, scrollSettled } from "./chapters";
@@ -842,12 +843,12 @@ test.describe("by keyboard alone", () => {
     await open(page);
     await page.getByRole("button", { name: /^Reorder Electric engine/ }).focus();
     for (const id of START_ORDER) {
-      await page.keyboard.press("Tab");
+      await pressTab(page);
       await expect(job(page, id)).toBeFocused();
       await page.keyboard.press("Space");
       await expect(job(page, id)).toBeChecked();
     }
-    await page.keyboard.press("Tab");
+    await pressTab(page);
     await expect(launchButton(page)).toBeFocused();
     await expect(launchButton(page)).toHaveText(SHIPYARD.launch);
     await page.keyboard.press("Enter");
@@ -863,7 +864,7 @@ test.describe("by keyboard alone", () => {
     await open(page);
     await nameField(page).focus();
     await page.keyboard.type("Ana");
-    await page.keyboard.press("Tab");
+    await pressTab(page);
     await expect(tradeField(page)).toBeFocused();
     await page.keyboard.press("Enter");
     const cook = page.getByRole("option", { name: "Cook" });
@@ -887,11 +888,11 @@ test.describe("by keyboard alone", () => {
     await page.keyboard.press("Enter");
     await expect(tradeField(page)).toBeFocused();
     await expect(tradeField(page)).toHaveText(/Cook/);
-    await page.keyboard.press("Tab");
+    await pressTab(page);
     await expect(oath(page)).toBeFocused();
     await page.keyboard.press("Space");
     await expect(oath(page)).toBeChecked();
-    await page.keyboard.press("Tab");
+    await pressTab(page);
     await expect(signButton(page)).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(articles(page).locator("[data-chapter-aboard]")).toHaveText(ARTICLES.aboard(CREW.length + 1));

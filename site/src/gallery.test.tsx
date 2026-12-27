@@ -25,7 +25,7 @@ describe("live demos", () => {
     await renderFixture(<main><h1>Live example page</h1><LiveDemo name="not-an-item" title="Missing" /></main>, {
       onCaughtError: (error) => failures.push(error),
     });
-    await expect.element(page.getByText('The Missing example stopped with this error: Unknown live example "not-an-item". Reload the page to try again, or read the docs.', { exact: true })).toBeVisible();
+    await expect.element(page.getByRole("main").getByText('The Missing example stopped with this error: Unknown live example "not-an-item". Reload the page to try again, or read the docs.', { exact: true })).toBeVisible();
     await expect.element(page.getByRole("heading", { name: "Live example page" })).toBeVisible();
     expect(failures).toHaveLength(1);
     expect(failures[0]).toBeInstanceOf(Error);
@@ -42,7 +42,7 @@ describe("live demos", () => {
     await renderFixture(<main><h1>Live example page</h1><LiveDemo name="form" title="Form" /></main>, {
       onCaughtError: (error) => failures.push(error),
     });
-    await expect.element(page.getByText("The Form example stopped with this error: Form example import rejected. Reload the page to try again, or read the docs.", { exact: true })).toBeVisible();
+    await expect.element(page.getByRole("main").getByText("The Form example stopped with this error: Form example import rejected. Reload the page to try again, or read the docs.", { exact: true })).toBeVisible();
     await expect.element(page.getByRole("heading", { name: "Live example page" })).toBeVisible();
     expect(failures).toEqual([failure]);
     expect(document.querySelector("[data-site-demo-loading]")).toBeNull();
@@ -60,7 +60,7 @@ describe("live demos", () => {
       onCaughtError: (error) => failures.push(error),
     });
     const alert = page.getByRole("alert");
-    await expect.element(page.getByText("The Form example did not load. The site may have just been updated.", { exact: true })).toBeVisible();
+    await expect.element(page.getByRole("main").getByText("The Form example did not load. The site may have just been updated.", { exact: true })).toBeVisible();
     expect(alert.element().textContent).not.toContain(gone);
     expect(page.getByRole("link", { name: "Reload the page", exact: true }).element().getAttribute("href")).toBe("");
     expect(failures).toHaveLength(1);
@@ -80,6 +80,7 @@ describe("live demos", () => {
     await renderPage("/docs/sheet/");
     const trigger = page.getByRole("button", { name: "Save to cookbook", exact: true });
     await userEvent.click(trigger);
+    // real clock: this is the Sheet, not a toast: it stays open until it is closed.
     await expect.element(page.getByRole("dialog", { name: "Save to cookbook", exact: true })).toBeVisible();
     const summer = page.getByRole("button", { name: "Summer", exact: true });
     await userEvent.click(summer);
@@ -95,7 +96,7 @@ describe("live demos", () => {
     await userEvent.clear(servings);
     await userEvent.type(servings, "6");
     await userEvent.click(page.getByRole("button", { name: "Add ingredients to list", exact: true }));
-    await expect.element(page.getByText('Runs add_recipe_to_shopping_list with {"recipe":"rcp_lemon_orzo","servings":6}.')).toBeVisible();
+    await expect.element(page.getByRole("main").getByText('Runs add_recipe_to_shopping_list with {"recipe":"rcp_lemon_orzo","servings":6}.')).toBeVisible();
     await userEvent.type(page.getByRole("textbox", { name: "Share with" }), "sam@example.com");
     await userEvent.click(page.getByRole("button", { name: "Share recipe", exact: true }));
     const sheet = page.getByRole("alertdialog");
@@ -105,7 +106,7 @@ describe("live demos", () => {
     await expect.poll(shown).toContain("Sendto:sam@example.com");
     await expect.poll(shown).toContain("Recipe:CharredLemonOrzo");
     await userEvent.click(sheet.getByRole("button", { name: "Share recipe", exact: true }));
-    await expect.element(page.getByText('Runs share_recipe with {"recipe":"rcp_lemon_orzo","with":"sam@example.com"}.')).toBeVisible();
+    await expect.element(page.getByRole("main").getByText('Runs share_recipe with {"recipe":"rcp_lemon_orzo","with":"sam@example.com"}.')).toBeVisible();
     await userEvent.click(page.getByRole("button", { name: "What the agent sent" }));
     await expect.poll(() => document.querySelector("[data-ouro='code-block']")?.textContent).toContain('"component": "TextField"');
     await expect.poll(() => document.querySelector("[data-ouro='code-block']")?.textContent).toContain('"catalogId"');
@@ -201,7 +202,7 @@ describe("live demos", () => {
     await userEvent.click(page.getByRole("option", { name: "Main", exact: true }));
     expect(form.checkValidity()).toBe(true);
     await userEvent.click(page.getByRole("button", { name: "Save recipe", exact: true }));
-    await expect.element(page.getByText("A recipe called Pasta already exists.", { exact: true })).toBeVisible();
+    await expect.element(page.getByRole("main").getByText("A recipe called Pasta already exists.", { exact: true })).toBeVisible();
     expect(name.element().getAttribute("aria-invalid")).toBe("true");
   });
 
@@ -237,6 +238,7 @@ describe.each([390, 1280])("an open Sheet demo at %i px", (width) => {
     setScheme(scheme);
     await renderPage("/docs/sheet/");
     await userEvent.click(page.getByRole("button", { name: "Save to cookbook", exact: true }));
+    // real clock: this is the Sheet, not a toast: it stays open until it is closed.
     await expect.element(page.getByRole("dialog", { name: "Save to cookbook", exact: true })).toBeVisible();
     await settle();
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);

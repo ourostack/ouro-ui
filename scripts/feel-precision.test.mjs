@@ -613,7 +613,7 @@ test("a scroll moves content without being a panel-toggle jump, while a real ref
 });
 
 test("a clip-path reveal excuses only what lies wholly in the region it cuts away, and not for long when it is held", async () => {
-  const browser = await chromium.launch();
+  const browser = await launchBrowser(chromium);
   try {
     const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
     const run = async (change, state = "running", settle = 2) => {
@@ -1214,7 +1214,7 @@ const cutShort = (page, cut) => page.evaluate(async (cut) => {
 
 test("settle jumps: a settle the sweep's own scroll cuts short is not judged as a whole one, and one it leaves alone is, in Chromium and WebKit", async () => {
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch();
+    const browser = await launchBrowser(engine);
     try {
       const page = await settlePageIn(browser);
       const whole = await cutShort(page, false);

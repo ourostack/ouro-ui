@@ -50,6 +50,7 @@
 //
 // scripts/source-rules.test.mjs applies them to the repository; scripts/install-check.mjs
 // compares the comments of each installed file with its source.
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { URL } from "node:url";
 import * as ts from "./ts71.mts";
@@ -504,8 +505,19 @@ function clockEffect(callee) {
   return undefined;
 }
 
-/** The tests and specs timerBoundReads reads, as git pathspecs. A pathspec needs a folder where it has a double star and a slash, so site/e2e's own specs are named on their own. */
-export const timerBoundFiles = ["registry/**/*.test.ts", "registry/**/*.test.tsx", "registry/ouro/e2e/**/*.spec.ts", "test/**/*.test.tsx", "site/src/**/*.test.tsx", "site/test/*.test.tsx", "site/e2e/*.spec.ts"];
+/**
+ * The files git tracks in `root` that match any of `patterns`, as paths from it. A pattern with a double star is
+ * read as a glob, where the double star matches no folder too, so one for test/ finds test/a.test.tsx; a plain
+ * pathspec needs a folder there and would skip it. A pattern without a double star stays a plain pathspec, whose
+ * one star crosses folders (`*.test.ts` is every one).
+ */
+export function trackedFiles(root, ...patterns) {
+  const pathspecs = patterns.map((pattern) => (pattern.includes("**") ? `:(glob)${pattern}` : pattern));
+  return execFileSync("git", ["ls-files", "--", ...pathspecs], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28 }).split("\n").filter(Boolean);
+}
+
+/** Every Vitest test and Playwright spec, as patterns for trackedFiles: what timerBoundReads, shortPollTimeouts and directTabPresses read. */
+export const suiteFiles = ["registry", "site", "test"].flatMap((folder) => [`${folder}/**/*.test.ts`, `${folder}/**/*.test.tsx`, `${folder}/**/*.spec.ts`]);
 
 /** The reasons of the `// real clock: <reason>` comments in `text`, in order; one with no reason is no escape. */
 export function realClockEscapes(text) {
@@ -697,7 +709,9 @@ export function timerBoundReads(path, text) {
         const aboutToast = strings.some((each) => each.includes('data-ouro="toast"')) || identifiers.some((each) => toastNames.has(each));
         const readsKept = identifiers.some((each) => readNames.has(each));
         // A wait for a toast to be gone cannot miss it: gone stays gone.
-        const gone = names.some((each) => /\.(toBeHidden|toHaveCount)$/.test(each)) && (/\.toBeHidden\(\s*\)/.test(statement) || /\.toHaveCount\(\s*0\s*\)/.test(statement));
+        const gone =
+          names.some((each) => /\.(toBeHidden|toHaveCount|not\.toBeInTheDocument)$/.test(each)) &&
+          (/\.toBeHidden\(\s*\)/.test(statement) || /\.toHaveCount\(\s*0\s*\)/.test(statement) || /\.not\s*\.toBeInTheDocument\(\s*\)/.test(statement));
         const toastBox = spec && aboutToast && names.some((each) => /\.(toBeVisible|boundingBox)$/.test(each));
         const { held, recorded } = state(node.getStart(source));
         if (!held && ((waits && label) || busy || (waits && hasToasts && (pageRead || readsKept) && !recorded && !gone) || (toastBox && !recorded))) flag(node, statement.split("\n")[0].trim());
@@ -736,9 +750,6 @@ export function timerBoundReads(path, text) {
   walk(source, []);
   return found;
 }
-
-/** The test and spec files shortPollTimeouts reads, as git pathspecs. */
-export const pollTimeoutFiles = ["registry/**/*.test.ts", "registry/**/*.test.tsx", "registry/**/*.spec.ts", "site/**/*.test.ts", "site/**/*.test.tsx", "site/**/*.spec.ts", "test/*.test.ts", "test/*.test.tsx", "test/**/*.test.ts", "test/**/*.test.tsx"];
 
 /** The timeout the projects give every poll (ouroTestProjects' expect.poll): a poll may not cut it short. */
 const pollFloorMs = 10_000;

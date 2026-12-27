@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
@@ -10,11 +9,10 @@ import { findOffendersInSource } from "../registry/ouro/source-rules/source-rule
 import { viewportClass } from "../registry/ouro/components/ouro/toast/toaster-styles.ts";
 import { cn } from "../registry/ouro/lib/ouro/cn.ts";
 import { squircleCorners } from "../registry/ouro/lib/ouro/squircle-corners.ts";
-import { alarmingFileName, alarmingTestTitle, chromiumKeychainFlags, comments, directTabPresses, duplicateTestNames, gradientKnown, gradients, hasClientDirective, leadingComment, namedRenderFunctions, needsClientDirective, numericSizes, layoutAnimationAllowed, physicalAllowed, physicalUtilities, pollTimeoutFiles, radiusSteps, realClockEscapeKeys, realClockEscapes, realClockProblems, shortPollTimeouts, spreadRingCircles, spreadRings, testNames, timerBoundFiles, timerBoundReads, unpreservedHints } from "./source-rules.mjs";
+import { alarmingFileName, alarmingTestTitle, chromiumKeychainFlags, comments, directTabPresses, duplicateTestNames, gradientKnown, gradients, hasClientDirective, leadingComment, namedRenderFunctions, needsClientDirective, numericSizes, layoutAnimationAllowed, physicalAllowed, physicalUtilities, radiusSteps, realClockEscapeKeys, realClockEscapes, realClockProblems, shortPollTimeouts, spreadRingCircles, spreadRings, suiteFiles, testNames, timerBoundReads, trackedFiles, unpreservedHints } from "./source-rules.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const tracked = (...globs) =>
-  execFileSync("git", ["ls-files", "--", ...globs], { cwd: root, encoding: "utf8" }).split("\n").filter(Boolean);
+const tracked = (...patterns) => trackedFiles(root, ...patterns);
 const read = (path) => ({ path, text: readFileSync(join(root, path), "utf8") });
 const viewportTokens = () => cn(viewportClass).split(/\s+/);
 
@@ -345,7 +343,7 @@ test("directTabPresses finds a Tab pressed by hand, in Vitest and in Playwright"
 const tabPressPending = new Set(["registry/ouro/components/ouro/sheet/sheet.test.tsx", "registry/ouro/components/ouro/text-field/text-field.test.tsx"]);
 
 test("no test or spec presses Tab itself: they use pressTab(), which works in WebKit on a Mac", () => {
-  const files = tracked("registry/**/*.test.ts", "registry/**/*.test.tsx", "registry/ouro/e2e/**/*.spec.ts", "test/**/*.test.tsx", "site/src/**/*.test.tsx").filter((path) => !tabPressPending.has(path));
+  const files = tracked(...suiteFiles).filter((path) => !tabPressPending.has(path));
   const presses = files.map(read).flatMap(({ path, text }) => directTabPresses(text).map((line) => `${path}:${line}`));
   assert.deepEqual(presses, [], "Use pressTab() from lib/ouro/testing/tab (Vitest) or e2e/ouro/story (Playwright).");
   for (const path of tabPressPending) assert.ok(directTabPresses(read(path).text).length > 0, `${path} no longer presses Tab itself: remove it from tabPressPending`);
@@ -401,6 +399,9 @@ test("timerBoundReads finds a toast the page raises, read by its text, as the fo
   // A read inside a part of the page is not a toast's; a held clock passes.
   assert.deepEqual(site("site/src/a.test.tsx", 'await expect.element(dialog.getByText("Saved")).toBeVisible();'), []);
   assert.deepEqual(site("site/src/a.test.tsx", 'vi.useFakeTimers();\nawait expect.element(page.getByText("Saved")).toBeVisible();'), []);
+  // A wait for one to be gone cannot miss it; a wait for one to come can, however it is asked.
+  assert.deepEqual(site("site/src/a.test.tsx", 'await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();'), []);
+  assert.equal(site("site/src/a.test.tsx", 'await expect.element(page.getByRole("dialog")).toBeInTheDocument();').length, 1);
 });
 
 test("timerBoundReads counts only a hold that is a call, made before the read and not undone before it", () => {
@@ -493,8 +494,26 @@ test("a registry spec that opens a Toaster story has toasts: a dialog read in th
   assert.deepEqual(spec('await openStory(page, "overlays-dialog--playground");\nawait expect(page.getByRole("dialog")).toBeVisible();'), []);
 });
 
+test("trackedFiles reads the files directly in a pattern's folder, and in every folder below it", () => {
+  const under = (folder, pattern) => trackedFiles(root, folder).filter((path) => pattern.test(path));
+  for (const [folder, extension] of [["test", ".test.tsx"], ["site/src", ".test.tsx"], ["scripts", ".test.mjs"]]) {
+    const all = under(folder, new RegExp(`${extension.replaceAll(".", "\\.")}$`));
+    assert.ok(all.some((path) => !path.slice(folder.length + 1).includes("/")), `${folder}/ has a test of its own`);
+    assert.ok(all.some((path) => path.slice(folder.length + 1).includes("/")), `${folder}/ has a test in a folder`);
+    assert.deepEqual(trackedFiles(root, `${folder}/**/*${extension}`), all);
+  }
+  // A pattern with no double star still crosses folders.
+  assert.deepEqual(trackedFiles(root, "*.test.tsx"), trackedFiles(root, "**/*.test.tsx"));
+});
+
+test("the checks for waits on the real clock and for Tab presses read every test and spec in the site, the registry and test/", () => {
+  const suites = trackedFiles(root, "registry", "site", "test").filter((path) => /\.(test\.tsx?|spec\.ts)$/.test(path));
+  assert.ok(suites.includes("site/src/site.test.tsx") && suites.includes("test/focus-modality.test.tsx"));
+  assert.deepEqual(trackedFiles(root, ...suiteFiles), suites);
+});
+
 test("no test or spec waits for a state that lasts a set time on the real clock", () => {
-  const files = tracked(...timerBoundFiles);
+  const files = tracked(...suiteFiles);
   const reads = files.map(read).flatMap(({ path, text }) => timerBoundReads(path, text).map((line) => `${path}: ${line}`));
   assert.deepEqual(reads, [], "Hold the page's clock (vi.useFakeTimers, holdClock) or record the state as it happens (watchAnnouncements, watchToasts); see timerBoundReads in scripts/source-rules.mjs.");
 });
@@ -537,8 +556,7 @@ test("shortPollTimeouts lets a deliberate bound through, when its comment gives 
 });
 
 test("no test or spec gives a poll a timeout under the projects' 10 s, unless it says why", () => {
-  assert.ok(tracked(...pollTimeoutFiles).includes("test/text-size.touch.test.tsx"), "pollTimeoutFiles reaches the top-level tests in test/");
-  const polls = tracked(...pollTimeoutFiles).map(read).flatMap(({ path, text }) => shortPollTimeouts(path, text).map((line) => `${path}:${line}`));
+  const polls = tracked(...suiteFiles).map(read).flatMap(({ path, text }) => shortPollTimeouts(path, text).map((line) => `${path}:${line}`));
   assert.deepEqual(polls, [], "Drop the timeout (the projects give every poll 10 s), or, for a deliberate bound, put `// short poll: <reason>` on the line before the statement. See shortPollTimeouts in scripts/source-rules.mjs.");
 });
 

@@ -390,7 +390,7 @@ test("fade-masked jumps: an element whose box jumps while its opacity fades is a
     #card.off { ${off} }</style><div id="card">Card</div>`;
   const toggle = 'document.getElementById("card").classList.add("off"); await frames(6);';
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch();
+    const browser = await launchBrowser(engine);
     try {
       const page = await browser.newPage({ viewport: { width: 600, height: 400 } });
       for (const [label, html, expected] of [
@@ -939,7 +939,7 @@ test("text over a skeleton: words on a loading skeleton's bone, or a status line
      ${overlay}
    </div>`;
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch();
+    const browser = await launchBrowser(engine);
     try {
       const page = await browser.newPage({ viewport: { width: 600, height: 400 } });
       for (const [label, html, measurement] of [

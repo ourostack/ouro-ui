@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { pressTab } from "../../registry/ouro/e2e/ouro/story";
 import { CATALOGUE, CHAPTER_TWO_CONTROLS, CHART_ROOM, RADIO } from "../src/voyage/chapters/chapter-two-copy";
 import { CHAPTER_ONE } from "../src/voyage/chapters/copy";
 import { LATENCY, expectPressesWithinBudget, medianCeiling, type Presses } from "./latency";
@@ -45,7 +46,7 @@ const steps: Record<(typeof CHAPTER_TWO_CONTROLS)[number], { press: Step; before
   // Focus reaching a name: its note opens after the hover card's delay, so the press is the move of focus.
   notes: {
     before: (page) => catalogue(page).getByRole("radio", { name: "Name" }).focus(),
-    press: (page) => page.keyboard.press("Tab"),
+    press: (page) => pressTab(page),
     after: (page) => page.keyboard.press("Escape"),
   },
   classify: { press: (page) => page.getByRole("combobox", { name: CATALOGUE.classify }).click(), after: (page) => page.keyboard.press("Escape") },
