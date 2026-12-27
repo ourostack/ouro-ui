@@ -1,6 +1,7 @@
 // Starts a tool's MCP server over stdio and calls it as a host does.
 import { execFileSync, spawn } from "node:child_process";
 import crypto from "node:crypto";
+import fs from "node:fs";
 import readline from "node:readline";
 import { clearTimeout, setTimeout } from "node:timers";
 
@@ -28,6 +29,20 @@ export const contained = (image) => ({ command, args, cwd, env = {}, folders, re
     ...folders.map((folder) => `--volume=${folder}:${folder}`), ...readOnly.map((folder) => `--volume=${folder}:${folder}:ro`), `--workdir=${cwd}`, ...Object.entries(env).filter(([name]) => name !== "PATH").map(([name, value]) => `--env=${name}=${value}`), image, command, ...args],
 });
 
+/** The text of an ordinary file, or null for anything else. The tool under trial owns the folder, and reading a pipe it left would wait for ever. */
+export function readPlain(file) {
+  let open;
+  try {
+    open = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NONBLOCK | fs.constants.O_NOFOLLOW);
+    const { size } = fs.fstatSync(open);
+    return fs.fstatSync(open).isFile() && size < 1_000_000 ? fs.readFileSync(open, "utf8") : null;
+  } catch {
+    return null;
+  } finally {
+    if (open !== undefined) fs.closeSync(open);
+  }
+}
+
 /** The end of what a command said, for a result somebody reads. */
 const tail = (text) => String(text ?? "").trim().slice(-400);
 
@@ -41,7 +56,9 @@ export function runOnce({ command, args, stop }, { cwd, env, timeoutMs = 10 * 60
   } catch (error) {
     stop?.();
     const said = tail(error.stderr);
-    const network = /\bE(AI_AGAIN|CONN\w+|TIMEDOUT|NOTFOUND|5\d\d)\b/.test(said);
+    // npm's codes, then the words cargo and curl use. A warning is about something that was tried again, not what ended it.
+    const ended = String(error.stderr).split("\n").filter((line) => !/^\s*warning\b/i.test(line)).join("\n");
+    const network = /\bE(AI_AGAIN|CONN\w+|TIMEDOUT|NOTFOUND|5\d\d)\b|could not resolve host|spurious network error|timeout was reached|operation timed out|connection (refused|reset|timed out)|could ?n.t connect to server|response code: (429|5\d\d)|got 5\d\d/i.test(ended);
     throw Object.assign(new Error(`The tool's install failed (${error.status ?? error.code}). ${said}`), { toolDown: typeof error.status === "number" && error.status !== NOT_STARTED && !network });
   }
 }
@@ -79,7 +96,7 @@ export async function startMcp({ command, args, cwd, env, stop, timeoutMs = 60_0
       const id = ++next;
       const timer = setTimeout(() => {
         waiting.delete(id);
-        reject(new Error(`${method} had no answer in ${timeoutMs / 1000} s`));
+        reject(Object.assign(new Error(`${method} had no answer in ${timeoutMs / 1000} s`), { noAnswer: true }));
       }, timeoutMs);
       const settle = (done) => (value) => {
         clearTimeout(timer);
