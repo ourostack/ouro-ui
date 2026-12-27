@@ -121,6 +121,9 @@ const alwaysCentred =
   "pointer-coarse:[&::before,&::after]:content-[''] pointer-coarse:[&::before,&::after]:grow " +
   "pointer-coarse:[&::before,&::after]:max-w-[clamp(0px,(var(--ouro-size-11)+0.5px-100%)*999,var(--ouro-size-11))] " +
   "pointer-coarse:has-[>svg:not([data-ouro-external])]:before:-me-1.5 pointer-coarse:has-[>svg:not([data-ouro-external])]:after:-ms-1.5";
+// A className that arranges the link's own contents (a gap, a justify, a direction, a forced grid or block) or draws
+// with its pseudo-elements gets no spacers, which would take part in that arrangement or replace what it draws.
+const arrangesContents = /(?:^|[\s:!])(?:gap-|justify-(?!self|items)|flex-(?:col|row)|\[gap:)|\b(?:before|after)\b|\b(?:grid|block)!|!(?:grid|block)\b/;
 
 // In running text an outline would cover the next character (a comma right after the link), so
 // focus thickens the underline in the ring's colour. The outline stays, transparent, because
@@ -276,6 +279,7 @@ export function Link(props: LinkProps): JSX.Element {
         ]
       : /* istanbul ignore next @preserve -- production only */ undefined,
   );
+  const arranged = arrangesContents.test(className ?? "");
   const externalIcon = (
     <svg
       aria-hidden="true"
@@ -305,7 +309,7 @@ export function Link(props: LinkProps): JSX.Element {
       data-inline={inlineProp ? "" : undefined}
       {...(current ? { "aria-current": current } : {})}
       data-current={marked ? "" : undefined}
-      className={cn(base, iconInlineClass, inlineProp === undefined ? [standalone, centred, inTextFocus, iconRowClass, iconInTextClass] : inlineProp ? [inlineFocus, alwaysIconInTextClass] : [alwaysStandalone, alwaysCentred, alwaysIconRowClass], tones[tone], currentClass, className)}
+      className={cn(base, iconInlineClass, inlineProp === undefined ? [standalone, !arranged && centred, inTextFocus, iconRowClass, iconInTextClass] : inlineProp ? [inlineFocus, alwaysIconInTextClass] : [alwaysStandalone, !arranged && alwaysCentred, alwaysIconRowClass], tones[tone], currentClass, className)}
     >
       {external ? (
         // On a coarse pointer a standalone link is itself a flex box (for its 44px target), so

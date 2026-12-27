@@ -123,6 +123,16 @@ it("leaves the same room on each side of a short link between two others, and ea
   }
 });
 
+it("keeps an icon and its text at the start of a link that its column stretches", async () => {
+  const host = await render(
+    <div style={{ display: "flex", flexDirection: "column", width: 240 }}>
+      <Link href="/go"><svg aria-hidden="true" width="8" height="8" />Go</Link>
+    </div>,
+  );
+  const [link] = links(host);
+  expect(link!.querySelector("svg")!.getBoundingClientRect().left).toBeCloseTo(link!.getBoundingClientRect().left, 1);
+});
+
 it.each(["Go", "Browse recipes"])("keeps %s at the start of a link that its column stretches", async (label) => {
   const host = await render(
     <div style={{ display: "flex", flexDirection: "column", width: 240 }}>
@@ -134,6 +144,39 @@ it.each(["Go", "Browse recipes"])("keeps %s at the start of a link that its colu
   words.selectNodeContents(link!);
   expect(link!.getBoundingClientRect().width).toBe(240);
   expect(words.getBoundingClientRect().left).toBe(link!.getBoundingClientRect().left);
+});
+
+describe("a link whose className arranges its own contents keeps that arrangement", () => {
+  it.each([undefined, false])("an after: overlay takes taps over its whole card, with inline %s", async (inline) => {
+    const host = await render(
+      <div style={{ position: "relative", width: 300, height: 120 }}>
+        <Link href="/go" inline={inline} className="after:absolute after:inset-0">Go</Link>
+      </div>,
+    );
+    const card = host.querySelector("div")!.getBoundingClientRect();
+    expect(linkAt(card.right - 4, card.bottom - 4)).toBe(links(host)[0]);
+  });
+
+  it("gap-3 sits between its parts only", async () => {
+    const host = await render(<Link href="/go" className="gap-3"><span>Browse recipes</span><span>12</span></Link>);
+    const [link] = links(host);
+    const [first, last] = [...link!.children].map((part) => part.getBoundingClientRect());
+    expect(last!.left - first!.right).toBeCloseTo(12, 1);
+    expect(link!.getBoundingClientRect().width).toBeCloseTo(first!.width + 12 + last!.width, 1);
+  });
+
+  it("justify-between keeps its parts at the two ends", async () => {
+    const host = await render(
+      <div style={{ display: "flex", flexDirection: "column", width: 240 }}>
+        <Link href="/go" className="justify-between"><span>Browse recipes</span><span>12</span></Link>
+      </div>,
+    );
+    const [link] = links(host);
+    const box = link!.getBoundingClientRect();
+    const [first, last] = [...link!.children].map((part) => part.getBoundingClientRect());
+    expect(first!.left).toBeCloseTo(box.left, 1);
+    expect(last!.right).toBeCloseTo(box.right, 1);
+  });
 });
 
 it.each(["ancestry", "explicit"] as const)("does not widen a short link in %s running text", async (mode) => {
