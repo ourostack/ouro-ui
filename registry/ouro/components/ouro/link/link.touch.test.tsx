@@ -103,9 +103,10 @@ describe("a short standalone link's words sit in the middle of its target", () =
   });
 });
 
-it("leaves the same room on each side of a short link between two others, and each takes its own taps", async () => {
+// An app's own font can put a link's edges inside a pixel, so the row also starts at each quarter of one.
+it.each([0, 0.25, 0.5, 0.75])("leaves the same room on each side of a short link between two others, and each takes its own taps: %spx along", async (marginLeft) => {
   const host = await render(
-    <nav style={{ display: "flex", gap: 16 }}>
+    <nav style={{ display: "flex", gap: 16, marginLeft }}>
       <Link href="/browse">Browse recipes</Link>
       <Link href="/go">Go</Link>
       <Link href="/plan">Plan a week</Link>
@@ -121,7 +122,8 @@ it("leaves the same room on each side of a short link between two others, and ea
   for (const link of row) {
     const box = link.getBoundingClientRect();
     const y = box.top + box.height / 2;
-    for (let x = Math.ceil(box.left); x < box.right; x += 1) expect(linkAt(x, y)).toBe(link);
+    // Each whole pixel in the box: the browser rounds an edge inside a pixel to the nearest one.
+    for (let x = Math.ceil(box.left); x < Math.floor(box.right); x += 1) expect(linkAt(x, y)).toBe(link);
   }
 });
 
