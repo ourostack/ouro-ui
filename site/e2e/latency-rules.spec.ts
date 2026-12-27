@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { EVENT_TIMING_STEP, LATENCY, SWITCH_CHROMIUM_BUDGET, awaitQuiet, expectPressesWithinBudget, forgetSteadySlowRunner, hostBusy, hostTicks, loaded, manyRemeasured, expectWithinBudget, measure, morePresses, p95Bound, pastCap, runnerFactor, slowRunnerMessage, switchChromiumBudget, takeThrottle, resetThrottleRetakes, throttleApplied, THROTTLE_RETAKES, splitPaint, splitPress, steadySlow, summarise, describeFrame, thinMargin } from "./latency";
+import { EVENT_TIMING_STEP, LATENCY, SWITCH_CHROMIUM_BUDGET, awaitQuiet, expectPressesWithinBudget, forgetSteadySlowRunner, hostBusy, hostTicks, loaded, manyRemeasured, expectWithinBudget, measure, morePresses, p95Bound, pastCap, runnerFactor, slowRunnerMessage, switchChromiumBudget, takeThrottle, resetThrottleRetakes, throttleApplied, THROTTLE_RETAKES, splitPaint, splitPress, steadySlow, summarise, describeFrame, thinMargin, type Presses } from "./latency";
 
 // The latency budget's rules (site/e2e/latency.ts), on made-up samples and on a page whose button is slow on purpose:
 // a control is pressed more only when all its presses together could be within budget, every press is judged, and a
@@ -136,6 +136,28 @@ test.describe("a page whose button is slow on purpose", () => {
     // factor is the runner's alone: 1 on a quiet runner, more beside other work, as on an end-to-end shard's workers.
     expect(Math.max(...probe)).toBeLessThan(busy);
     expect(() => expectWithinBudget("app-wide", samples, 48, factor)).toThrow();
+  });
+
+  test("what a press brings up after its own paint is timed until it shows, and a late one fails though every press painted at once", async ({ page }) => {
+    // The button answers in its own frame, and the panel comes 150 ms later, as a Select's list would if it got slow.
+    const late = 150;
+    await page.setContent(`<button id="b">Press</button><output id="o"></output><div id="panel" style="display:none">Panel</div>`);
+    await page.evaluate((late) => {
+      document.getElementById("b")!.addEventListener("click", () => {
+        document.getElementById("o")!.textContent = String(Math.random());
+        setTimeout(() => (document.getElementById("panel")!.style.display = "block"), late);
+      });
+    }, late);
+    const presses: Presses = {
+      press: () => page.locator("#b").click(),
+      setUp: () => page.evaluate(() => (document.getElementById("panel")!.style.display = "none")),
+      shows: { selector: "#panel", baseline: 40 },
+    };
+    const { samples, shown } = await measure(page, "late panel", presses, LATENCY.throttle, (first) => morePresses(first, 48));
+    expect(shown).toHaveLength(samples.length);
+    expect(Math.min(...shown)).toBeGreaterThanOrEqual(late);
+    expect(Math.min(...samples)).toBeLessThan(late);
+    expect(() => expectWithinBudget("late panel", shown, 40, LATENCY.maxFactor)).toThrow();
   });
 
   test("slow in every press, it fails on its first 20", async ({ page }) => {
