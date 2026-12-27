@@ -8,13 +8,13 @@ Every Ouro HX component and every core claim, on web, Apple, Android and Windows
 
 | | Web | Apple | Android | Windows |
 |---|---|---|---|---|
-| Kit | this repository | [ourostack/ouro-ui-apple v1.22.0](https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.22.0 "verify:equals(scripts/parity-data/platforms.json#apple.tag)=v1.22.0") | [ourostack/ouro-ui-android v0.13.0](https://github.com/ourostack/ouro-ui-android/releases/tag/v0.13.0 "verify:equals(scripts/parity-data/platforms.json#android.tag)=v0.13.0") | [ourostack/ouro-ui-windows v0.13.1](https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.13.1 "verify:equals(scripts/parity-data/platforms.json#windows.tag)=v0.13.1") |
+| Kit | this repository | [ourostack/ouro-ui-apple v1.22.0](https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.22.0 "verify:equals(scripts/parity-data/platforms.json#apple.tag)=v1.22.0") | [ourostack/ouro-ui-android v0.13.0](https://github.com/ourostack/ouro-ui-android/releases/tag/v0.13.0 "verify:equals(scripts/parity-data/platforms.json#android.tag)=v0.13.0") | [ourostack/ouro-ui-windows v0.14.0](https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.14.0 "verify:equals(scripts/parity-data/platforms.json#windows.tag)=v0.14.0") |
 
-Components: Web has 154 of 158, Apple has 35 of 158, Android has 27 of 158, Windows has 30 of 158.[^matrix]
+Components: Web has 154 of 159, Apple has 35 of 159, Android has 27 of 159, Windows has 31 of 159.[^matrix]
 
 Claims covered: Web 11 of 20, Apple 17 of 20, Android 12 of 20, Windows 12 of 20.[^matrix]
 
-Gap cells: 414.[^matrix]
+Gap cells: 417.[^matrix]
 
 ### Components
 
@@ -177,6 +177,7 @@ Gap cells: 414.[^matrix]
 | immersive-controls | Not yet | `OuroImmersiveControls` | Not yet | Not yet |
 | list-button | Not yet | Not yet | Not yet | `OuroListButton` |
 | nav-button | Not yet | Not yet | Not yet | `OuroNavButton` |
+| select-box | Not yet | Not yet | Not yet | `OuroSelectBox` |
 | sidebar-button | Not yet | Not yet | Not yet | `OuroSidebarButton` |
 
 ### Claims

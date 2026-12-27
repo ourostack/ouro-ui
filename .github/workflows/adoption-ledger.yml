@@ -42,17 +42,8 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          if ! gh api "repos/$REPO/branches/adoption-data" >/dev/null 2>&1; then
-            sha=$(gh api "repos/$REPO/git/ref/heads/main" --jq .object.sha)
-            gh api "repos/$REPO/git/refs" -f ref=refs/heads/adoption-data -f sha="$sha" >/dev/null
-          fi
-          current=$(gh api "repos/$REPO/contents/ledger.json?ref=adoption-data" --jq .sha 2>/dev/null || true)
-          # The ledger is too big for a command-line argument (ARG_MAX), so the request body goes in a file.
-          base64 -w0 < "$RUNNER_TEMP/ledger.json" > "$RUNNER_TEMP/ledger.b64"
-          jq -n --rawfile content "$RUNNER_TEMP/ledger.b64" --arg message "Ledger $(date -u +%Y-%m-%dT%H:%MZ)" --arg sha "$current" \
-            '{message: $message, branch: "adoption-data", content: $content} + (if $sha == "" then {} else {sha: $sha} end)' > "$RUNNER_TEMP/publish.json"
-          gh api -X PUT "repos/$REPO/contents/ledger.json" --input "$RUNNER_TEMP/publish.json" >/dev/null
-          jq -r '"Published ledger.json to adoption-data: \(.summary.confirmed) of \(.summary.total) confirmed."' "$RUNNER_TEMP/ledger.json"
+          scripts/adoption/publish-file.sh ledger.json "$RUNNER_TEMP/ledger.json" "Ledger $(date -u +%Y-%m-%dT%H:%MZ)"
+          jq -r '"\(.summary.confirmed) of \(.summary.total) confirmed."' "$RUNNER_TEMP/ledger.json"
       - name: Publish the code search cache to the adoption-data branch
         # The cache keeps each search's result with the searched repository's commit, so a repository that hasn't
         # moved since the last run is read from here instead of searched again (scripts/adoption/README.md).
@@ -61,11 +52,7 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          current=$(gh api "repos/$REPO/contents/search-cache.json?ref=adoption-data" --jq .sha 2>/dev/null || true)
-          base64 -w0 < "$RUNNER_TEMP/search-cache.json" > "$RUNNER_TEMP/search-cache.b64"
-          jq -n --rawfile content "$RUNNER_TEMP/search-cache.b64" --arg message "Code search cache $(date -u +%Y-%m-%dT%H:%MZ)" --arg sha "$current" \
-            '{message: $message, branch: "adoption-data", content: $content} + (if $sha == "" then {} else {sha: $sha} end)' > "$RUNNER_TEMP/publish-search-cache.json"
-          gh api -X PUT "repos/$REPO/contents/search-cache.json" --input "$RUNNER_TEMP/publish-search-cache.json" >/dev/null
+          scripts/adoption/publish-file.sh search-cache.json "$RUNNER_TEMP/search-cache.json" "Code search cache $(date -u +%Y-%m-%dT%H:%MZ)"
       - name: Request a Pages refresh
         env:
           GH_TOKEN: ${{ github.token }}

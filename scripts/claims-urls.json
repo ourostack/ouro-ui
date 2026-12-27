@@ -67,10 +67,6 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-core/releases/tag/v1.17.8": {
-    "status": 200,
-    "checked": "2026-12-27"
-  },
   "https://developer.android.com/ai/appfunctions": {
     "status": 200,
     "checked": "2026-12-14"
@@ -110,10 +106,6 @@
   "https://developer.apple.com/news/?id=gdk2umrf": {
     "status": 200,
     "checked": "2026-12-14"
-  },
-  "https://github.com/ourostack/ouro-ui-windows/blob/0b8ebeb5bb9626c19cf4f3f99a134187da4e063e/core-provenance.json": {
-    "status": 200,
-    "checked": "2026-12-27"
   },
   "https://developer.apple.com/videos/play/wwdc2026/295": {
     "status": 200,
@@ -250,10 +242,6 @@
   "https://github.com/ourostack/.github/blob/31422b9b73c66b7df4820bd749f520b247c00c6d/tools/red-main/auto-revert.mjs#L158": {
     "status": 200,
     "checked": "2026-12-14"
-  },
-  "https://github.com/ourostack/ouro-ui-core/blob/11ba19773589176a600e1cf9388b926196c182b8/parity.json": {
-    "status": 200,
-    "checked": "2026-12-27"
   },
   "https://github.com/ourostack/.github/blob/551500a3e133845fbd2f85b531cc035e73439619/agents/images-load-on-mobile.md#L1": {
     "status": 200,
@@ -443,10 +431,6 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.13.1": {
-    "status": 200,
-    "checked": "2026-12-27"
-  },
   "https://github.com/ourostack/ouro-ui-apple/blob/b0580c86da4d81e8d4e07bb8dcaf143a01454cd9/Tests/OuroA2UITests/ComposedTests.swift": {
     "status": 200,
     "checked": "2026-12-14"
@@ -502,10 +486,6 @@
   "https://github.com/ourostack/ouro-ui-apple/blob/dfdcc158b659e6448beec6a290fa161911e04d93/README.md": {
     "status": 200,
     "checked": "2026-12-14"
-  },
-  "https://github.com/ourostack/ouro-ui-windows/blob/0b8ebeb5bb9626c19cf4f3f99a134187da4e063e/.github/workflows/ci.yml#L37-L48": {
-    "status": 200,
-    "checked": "2026-12-27"
   },
   "https://github.com/ourostack/ouro-ui-apple/blob/dfdcc158b659e6448beec6a290fa161911e04d93/README.md#L26": {
     "status": 200,
@@ -935,6 +915,10 @@
     "status": 200,
     "checked": "2026-12-14"
   },
+  "https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.14.0": {
+    "status": 200,
+    "checked": "2026-12-27"
+  },
   "https://github.com/ourostack/ouro-ui/actions/runs/49372535983/job/151950922012": {
     "status": 200,
     "checked": "2026-12-14"
@@ -1067,9 +1051,17 @@
     "status": 200,
     "checked": "2026-12-14"
   },
+  "https://github.com/ourostack/ouro-ui-core/releases/tag/v1.17.10": {
+    "status": 200,
+    "checked": "2026-12-27"
+  },
   "https://github.com/ourostack/ouro-ui/releases/tag/v1.0.0": {
     "status": 200,
     "checked": "2026-12-14"
+  },
+  "https://github.com/ourostack/ouro-ui-windows/blob/4d9445174415107c4469e8e37586cc08d9fea0c5/core-provenance.json": {
+    "status": 200,
+    "checked": "2026-12-27"
   },
   "https://github.com/ourostack/ouro-ui/releases/tag/v1.0.2": {
     "status": 200,
@@ -1082,6 +1074,10 @@
   "https://github.com/ourostack/ouro-ui/releases/tag/v1.2.2": {
     "status": 200,
     "checked": "2026-12-14"
+  },
+  "https://github.com/ourostack/ouro-ui-windows/blob/4d9445174415107c4469e8e37586cc08d9fea0c5/.github/workflows/ci.yml#L37-L48": {
+    "status": 200,
+    "checked": "2026-12-27"
   },
   "https://github.com/ourostack/ouro-ui/releases/tag/v1.3.10": {
     "status": 200,
@@ -1371,6 +1367,10 @@
     "status": 200,
     "checked": "2026-12-14"
   },
+  "https://github.com/ourostack/ouro-ui-core/blob/9b83b692c14836795c54d9a5030e03ddeea3ed11/parity.json": {
+    "status": 200,
+    "checked": "2026-12-27"
+  },
   "https://www.nngroup.com/articles/progressive-disclosure/": {
     "status": 200,
     "checked": "2026-12-14"
@@ -1446,6 +1446,10 @@
   "https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html": {
     "status": 200,
     "checked": "2026-12-14"
+  },
+  "https://github.com/ourostack/ouro-ui/issues/2742": {
+    "status": 200,
+    "checked": "2026-12-27"
   },
   "https://www.w3.org/community/design-tokens/2025/10/28/design-tokens-specification-reaches-first-stable-version/": {
     "status": 200,
