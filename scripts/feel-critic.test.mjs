@@ -80,6 +80,33 @@ test('reader observations have their own recall against expectations', async () 
   const { report } = await critique({ inputs: [frames], out: path.join(dir, 'out'), expect: [{ id: 'odd', text: 'Somebody asked is unclear' }], models });
   assert.equal(report.recall.found, 0);
   assert.equal(report.readerRecall.found, 1);
+  const expected = path.join(dir, 'expect.json');
+  fs.writeFileSync(expected, JSON.stringify([{ id: 'odd', text: 'Somebody asked is unclear' }]));
+  const messages = [];
+  const log = console.log;
+  try {
+    console.log = (message) => messages.push(message);
+    assert.equal(await main([frames, '--out', path.join(dir, 'cli'), '--expect', expected], models), 1);
+  } finally {
+    console.log = log;
+  }
+  assert.match(messages[0], /critic recall 0 of 1; reader recall 1 of 1/);
+});
+
+test('malformed reader recall answers make the review incomplete', async () => {
+  const dir = scratchDir('critic-reader-recall-incomplete');
+  const frames = path.join(dir, 'frames');
+  fs.mkdirSync(frames);
+  fs.writeFileSync(path.join(frames, '1.png'), '');
+  const models = async ({ prompt }) => {
+    if (prompt.includes('You are somebody who uses')) return JSON.stringify([{ happened: 'A person used the app.', confusing: [{ quote: 'Somebody asked', why: 'Who asked?', frames: ['s1-f001'] }], unnecessary: [], questions: [] }]);
+    if (prompt.includes('Expected defects:')) return '[{}]';
+    return '[]';
+  };
+  const { report } = await critique({ inputs: [frames], out: path.join(dir, 'out'), expect: [{ id: 'odd', text: 'Somebody asked is unclear' }], models });
+  assert.equal(report.incomplete, true);
+  assert.equal(report.readerRecall, undefined);
+  assert.ok(report.errors.some((e) => /matching reader expectations/.test(e.error)));
 });
 
 test('the reader retries a bad answer and the CLI reports its observations', async () => {

@@ -629,7 +629,15 @@ export async function critique({ inputs, out = "critic", everyMs, scene, batchSi
     else {
       try {
         const answer = parseItems(await models({ prompt: matchPrompt(observations, expect), images: [], cmd, model, timeoutMs: timeoutS * 1000 }));
-        if (!answer) throw new Error("the model did not answer with a JSON array");
+        const ids = new Set(expect.map((e) => e.id));
+        const seen = new Set<string>();
+        if (!answer || answer.length !== expect.length || !answer.every((raw) => {
+          const item = (raw ?? {}) as Answer;
+          if (typeof item.id !== "string" || !ids.has(item.id) || seen.has(item.id) || !Array.isArray(item.findings)
+            || !item.findings.every((n) => /^\d+$/.test(String(n)) && Number(n) >= 1 && Number(n) <= observations.length)) return false;
+          seen.add(item.id);
+          return true;
+        })) throw new Error("the model did not match every expectation with a findings list");
         readerScored = recall(observations, expect, answer);
       } catch (e) {
         errors.push({ batch: null, frames: [], error: `matching reader expectations: ${(e as Error).message}` });
@@ -743,7 +751,7 @@ export async function main(argv: string[], models: Model = runModel): Promise<nu
       models,
     });
     const readerFindings = report.reader.reduce((n, r) => n + r.confusing.length + r.unnecessary.length + r.questions.length, 0);
-    console.log(`${report.findings} critic findings and ${readerFindings} reader observations from ${report.frames.length} frames; wrote ${flags["out"] ?? "critic"}/critic-summary.md${report.recall ? `; recall ${report.recall.found} of ${report.recall.expected}` : ""}`);
+    console.log(`${report.findings} critic findings and ${readerFindings} reader observations from ${report.frames.length} frames; wrote ${flags["out"] ?? "critic"}/critic-summary.md${report.recall ? `; critic recall ${report.recall.found} of ${report.recall.expected}` : ""}${report.readerRecall ? `; reader recall ${report.readerRecall.found} of ${report.readerRecall.expected}` : ""}`);
     if (report.incomplete) {
       console.error(`Incomplete: ${report.errors.length} review errors. Run again, or check --model and --cmd.`);
       return 3;
