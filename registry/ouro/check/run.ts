@@ -270,6 +270,11 @@ interface CheckOptions {
   /** Downloads the browser when Playwright lacks it; without it, a missing browser stops the check. */
   install?: () => Promise<void>;
   readyTimeout?: number;
+  /**
+   * How long in milliseconds a page nobody pressed is open, at one size and theme, before the last look for a modal that
+   * opened by itself. The command stays STAY_MS; without it, the last look comes when the other checks end.
+   */
+  stay?: number;
   /** The time in milliseconds a page may take at a size and theme before it fails by name. */
   pageDeadline?: number;
   /** How many painted surfaces one tab judges before a page is split into slices in tabs of their own. */
@@ -854,6 +859,9 @@ export const watchFreeze = <T,>(work: Promise<T>, ticks: () => number, limit: nu
 // One page's whole check, at one size and theme. A page that never finishes fails here, named, rather than holding the job to its own timeout.
 // Twice the slowest page with the paint scan in slices (run 48019545280, probe/paint-slices): about 87 s for one size and theme of /docs/message/, so 175 s.
 const PAGE_DEADLINE_MS = 175_000;
+// How long the command keeps each page open before its last look for a modal nobody asked for: a small page is otherwise
+// checked in a second or two, and left before slow data arrives. It costs a small page this once, not at every size.
+const STAY_MS = 5_000;
 /** Where the painted-corner scans last said they were, by page, size, theme and slice, for a page deadline to report. */
 const paintMarks = new Map<string, string>();
 /** The count of marks set per slice, which the host compares between polls. */
@@ -1291,7 +1299,7 @@ function coverageOf(shots: Shot[], pages: number, sizes: number, themes: number)
 const HIDE_CORNER_SHAPE = `const supports = CSS.supports.bind(CSS); CSS.supports = (...query) => !/corner-shape/.test(query.join(" ")) && supports(...query);`;
 
 async function check(options: CheckOptions): Promise<CheckResult> {
-  const { out, chromium, engine = "chromium", executablePath, install, sizes = SIZES, themes = ["light", "dark"], shard = [1, 1], before = [], config = {}, axe = false, measured = true, readyEvents = [], readyTimeout = 15000, pageDeadline = PAGE_DEADLINE_MS, paintSlice = PAINT_SLICE, frozenAfter = 30_000, log = console.log, fetch: ask = fetch, calibration = RUNNER_CALIBRATION } = options;
+  const { out, chromium, engine = "chromium", executablePath, install, sizes = SIZES, themes = ["light", "dark"], shard = [1, 1], before = [], config = {}, axe = false, measured = true, readyEvents = [], readyTimeout = 15000, stay = 0, pageDeadline = PAGE_DEADLINE_MS, paintSlice = PAINT_SLICE, frozenAfter = 30_000, log = console.log, fetch: ask = fetch, calibration = RUNNER_CALIBRATION } = options;
   const budgets: Budgets = { ...BUDGETS, ...config.budgets };
   const repeats = config.pressRepeat ?? PRESS_REPEAT;
   const { list: opened, close } = await targetsOf(options.targets, options.pages);
@@ -2008,7 +2016,10 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       } finally {
         await own.close();
       }
-      // The walk ran in a tab of its own while this page sat untouched: one last look at it.
+    }
+    // The walk ran in a tab of its own while this page sat untouched: one last look at it, once it has been open a while.
+    if (inpAt === `${width}x${height} ${theme}`) {
+      if (!stopped(target, failed) && !pressedIn.has(page)) await page.waitForTimeout(Math.max(0, stay - ((await page.evaluate("performance.now()")) as number)));
       await openedSince();
     }
     const count = issues.length + pressed + walked + paintFound;
@@ -2837,7 +2848,7 @@ async function runCheck(context: Env, cli: Cli, cmd: CommandDef, input: Input, j
         log,
       };
       if (args.watching) return await watchChecks(args, options, log);
-      result = await check(options);
+      result = await check({ ...options, stay: STAY_MS });
       if (!result.pages.length && args.shard[1] === 1)
         throw refusal("no-pages", "check", `No pages to check in ${args.targets.join(", ")}${args.pages === undefined ? "" : ` matching ${args.pages}`}`, null);
     }

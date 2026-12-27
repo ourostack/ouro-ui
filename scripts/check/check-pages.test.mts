@@ -440,6 +440,19 @@ describe("Ouro check", () => {
     assert.deepEqual(views.findings, []);
   });
 
+  test("the command stays on a small page long enough to find a modal that slow data opens, and passes the page whose button a person pressed", async () => {
+    const modal = (script: string) =>
+      page(`<h1>Kitchen</h1><p>Your recipes.</p><button id="ask">What's new</button><dialog aria-label="What's new"><p>Search is faster.</p><button>Got it</button></dialog>`, `<script>addEventListener("load", () => { const open = () => document.querySelector("dialog").showModal(); ask.onclick = open; ${script} });</script>`);
+    const folder = site("slow-modal", { "news.json": "{}", "slow.html": modal(`setTimeout(() => fetch("news.json").then(open), 3500);`), "asked.html": modal("") });
+    const config = join(scratch, "slow-modal.json");
+    writeFileSync(config, JSON.stringify({ states: { "/asked.html": { "news open": ["text=What's new"] } } }));
+    const out = dir("slow-modal-out");
+    await run([folder, "--out", out, "--config", config, "--sizes", "390x844", "--themes", "light", "--no-axe"]);
+    const report = JSON.parse(readFileSync(join(out, "report.json"), "utf8")) as Report;
+    assert.deepEqual(report.pages.map((p) => p.page).sort(), ["/asked.html", "/asked.html (news open)", "/slow.html"]);
+    assert.deepEqual(report.findings.filter((f) => f.rule === "opens-unasked").map((f) => [f.page, f.element]), [["/slow.html", `dialog "What's new"`]]);
+  });
+
   test("finds a modal that opens by itself after the rules have read the page, and passes the same modal a person opens by click, tap or key press", async () => {
     // One page a case, all the same but for what opens the modal: data that arrives, a script's click, or a person.
     const modal = page(
