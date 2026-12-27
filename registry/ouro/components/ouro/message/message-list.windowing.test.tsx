@@ -1523,7 +1523,11 @@ describe("MessageList windowing", () => {
     // About 90 wheel steps of a frame each reach the top, about 9 s in WebKit on CI: past half the default 15 s.
   }, 30_000);
 
-  it("holds the reader's row to the pixel and keeps no space above the first message as a wheel takes them to the top past rows already measured", async () => {
+  /**
+   * A wheel takes the reader from the end to the top, past rows already measured, 300px a step. With `late`, the list hears of that
+   * step's scroll only with the next one's, as when a loaded machine draws it a frame late.
+   */
+  async function wheelPastMeasured(late = -1) {
     // Older rows far shorter than the estimate the newest set, as in wheelToTheTop, fewer of them.
     const items = conversation(60).map((item) => ({ ...item, tall: item.id >= 40 ? 160 : 20 }));
     const { scroller } = await render(<Chat items={items} springy={false} />);
@@ -1531,11 +1535,19 @@ describe("MessageList windowing", () => {
     // Every row measured first, by the scrollbar up to the top, and back to the end.
     while (scroller.scrollTop > 0) await scrollTo(scroller, scroller.scrollTop - 300);
     await scrollTo(scroller, scroller.scrollHeight);
-    const clock = { now: 1_000_000 };
-    vi.spyOn(performance, "now").mockImplementation(() => clock.now);
+    // The wheel never rests: the clock stands still. It stands at the present, not ahead of it, as rows waiting to draw past the
+    // view's edges wait for a frame later than the clock's time: ahead of every frame, they would never draw (#5482).
+    const present = performance.now();
+    vi.spyOn(performance, "now").mockImplementation(() => present);
+    let step = 0;
+    const holdBack = (event: Event) => {
+      if (step === late) event.stopImmediatePropagation();
+    };
+    window.addEventListener("scroll", holdBack, true);
+    onTestFinished(() => window.removeEventListener("scroll", holdBack, true));
     let worst = 0;
     let seen = "";
-    for (let step = 0; step < 150 && scroller.scrollTop > 0; step++) {
+    for (; step < 150 && scroller.scrollTop > 0; step++) {
       const row = firstVisible(scroller).message;
       const before = row.getBoundingClientRect().top;
       const top = scroller.scrollTop;
@@ -1543,16 +1555,28 @@ describe("MessageList windowing", () => {
       scroller.scrollTop = top - 300;
       const reader = top - scroller.scrollTop;
       await frame();
+      const at = `step ${step}: ${row.id}, top before ${before}, moved ${reader}, scrollTop ${scroller.scrollTop}, scrollHeight ${scroller.scrollHeight}`;
+      // A row gone from the page has no place: its box reads as 0, which looks like a jump.
+      expect(row.isConnected, `the reader's row left the page, ${at}`).toBe(true);
       const off = Math.abs(row.getBoundingClientRect().top - (before + reader));
       if (off > worst) {
         worst = off;
-        seen = `step ${step}: ${row.id} ${row.isConnected ? "attached" : "detached"}, top before ${before}, moved ${reader}, scrollTop ${scroller.scrollTop}, scrollHeight ${scroller.scrollHeight}`;
+        seen = at;
       }
     }
     expect(scroller.scrollTop).toBe(0);
     expect(worst, seen).toBeLessThanOrEqual(1);
     // Nothing was carried to the top, so nothing is kept above the first message.
     expect(content.offsetTop).toBe(0);
+  }
+
+  it("holds the reader's row to the pixel and keeps no space above the first message as a wheel takes them to the top past rows already measured", async () => {
+    await wheelPastMeasured();
+  });
+
+  // At step 4 a row left waiting to draw is the one the late step brings into view, which read as a 584px jump.
+  it("holds the reader's row to the pixel past rows already measured when the list hears of one step of the wheel a step late (#5482)", async () => {
+    await wheelPastMeasured(4);
   });
 
   it("leaves a pixel carried near the top for the rest while the wheel's own scroll goes on, as writing it would stop that scroll short", async () => {
