@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-27T14:20:04.688Z",
+  "generatedAt": "2026-12-27T14:35:32.745Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -114,7 +114,7 @@
     },
     {
       "repo": "ourostack/desk",
-      "state": "pr",
+      "state": "scheduled",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
@@ -126,9 +126,9 @@
         {
           "file": "plugins/desk/mcp/src/lib/ouro-actions/dist-manifest.json",
           "follows": "core",
-          "current": "v1.17.7",
+          "current": "v1.17.8",
           "latest": "v1.17.8",
-          "behind": true
+          "behind": false
         },
         {
           "file": "upstream-sources.lock.json",
@@ -147,10 +147,7 @@
           "behind": true
         }
       ],
-      "pr": {
-        "number": 3783,
-        "url": "https://github.com/ourostack/desk/pull/3783"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/drift",
@@ -281,51 +278,45 @@
     },
     {
       "repo": "ourostack/ouro-current-fixture-android",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "app/build.gradle.kts",
           "follows": "android",
-          "current": "0.13.0",
+          "current": "0.13.1",
           "latest": "v0.13.1",
-          "behind": true
+          "behind": false
         },
         {
           "file": "gradle/libs.versions.toml",
           "follows": "android",
-          "current": "0.13.0",
+          "current": "0.13.1",
           "latest": "v0.13.1",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 4,
-        "url": "https://github.com/ourostack/ouro-current-fixture-android/pull/4"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/ouro-current-fixture-windows",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "src/FixtureApp/FixtureApp.csproj",
           "follows": "windows",
-          "current": "0.12.1",
+          "current": "0.13.2",
           "latest": "v0.13.2",
-          "behind": true
+          "behind": false
         },
         {
           "file": "src/FixtureApp/FixtureApp.csproj",
           "follows": "windows",
-          "current": "0.12.1",
+          "current": "0.13.2",
           "latest": "v0.13.2",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 2,
-        "url": "https://github.com/ourostack/ouro-current-fixture-windows/pull/2"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/ouro-md",
@@ -388,20 +379,17 @@
     },
     {
       "repo": "ourostack/ouro-ui-windows",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "core-provenance.json",
           "follows": "core",
-          "current": "v1.17.7",
+          "current": "v1.17.8",
           "latest": "v1.17.8",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 127,
-        "url": "https://github.com/ourostack/ouro-ui-windows/pull/127"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/ouro-work-substrate",
@@ -545,20 +533,17 @@
     },
     {
       "repo": "ourostack/theonlywaytocook",
-      "state": "pr",
+      "state": "scheduled",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.1394",
+          "current": "v1.3.1404",
           "latest": "v1.3.1405",
           "behind": true
         }
       ],
-      "pr": {
-        "number": 60,
-        "url": "https://github.com/ourostack/theonlywaytocook/pull/60"
-      }
+      "pr": null
     },
     {
       "repo": "spoonjoy/spoonjoy-v2",
