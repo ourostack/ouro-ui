@@ -27,8 +27,9 @@ const SWIFT_RESOLVED = /("identity"\s*:\s*"ouro-ui-apple"[\s\S]*?"state"\s*:\s*\
 const XCODEGEN = new RegExp(String.raw`(url:\s*${APPLE_URL}\s*\n\s*(?:exactVersion|minorVersion|majorVersion|from|version):\s*"?)([0-9][0-9.]*)`, "g");
 const PBXPROJ = new RegExp(String.raw`(repositoryURL = "${APPLE_URL}";\s*requirement = \{[^}]*?(?:minimumVersion|version) = "?)([0-9][0-9.]*)`, "g");
 // The same pins on a commit, as an app takes a change no release has yet. Moving one writes the release in its place.
-const SWIFT_MANIFEST_COMMIT = new RegExp(String.raw`(\.package\(\s*url:\s*"${APPLE_URL}"\s*,\s*\.?)revision(:\s*|\()"([0-9a-f]{40})"`, "g");
-const XCODEGEN_COMMIT = new RegExp(String.raw`(url:\s*${APPLE_URL}\s*\n\s*)revision:\s*(["']?)([0-9a-f]{40})\2`, "g");
+// A commit in a comment is an old note, and must not hold the live pin beside it.
+const SWIFT_MANIFEST_COMMIT = new RegExp(String.raw`(?<!^[ \t]*//.*)(\.package\(\s*url:\s*"${APPLE_URL}"\s*,\s*\.?)revision(:\s*|\()"([0-9a-f]{40})"`, "gm");
+const XCODEGEN_COMMIT = new RegExp(String.raw`(?<!^[ \t]*#.*)(url:\s*["']?${APPLE_URL}["']?[ \t]*(?:#.*)?\r?\n(?:[ \t]*#.*\r?\n)*[ \t]*)revision:\s*(["']?)([0-9a-f]{40})\2`, "gm");
 const PBXPROJ_COMMIT = new RegExp(String.raw`(repositoryURL = "${APPLE_URL}";\s*requirement = \{\s*kind = )revision(;\s*)revision = "?([0-9a-f]{40})"?`, "g");
 const commitPins = (kind, path, text, pattern) => [...text.matchAll(pattern)].map((match) => ({ kind, file: path, follows: "apple", current: `commit ${match[3].slice(0, 7)}`, commit: match[3] }));
 const WORKFLOW_TAG = /(OURO_UI_TAG:\s*["']?)(v[0-9][0-9.]*)/g;
@@ -155,6 +156,7 @@ const OUROSTACK_PACKAGE = /^https:\/\/github\.com\/(ourostack\/[^/]+?)(?:\.git)?
 
 /** The versions of ouro-ui-apple a Swift manifest takes (none, for a commit), or null when it names none in a form read here. */
 export function appleRequirement(manifest) {
+  manifest = manifest.replace(/^[ \t]*\/\/.*$/gm, "");
   const match = APPLE_REQUIREMENT.exec(manifest);
   const commit = match ? null : APPLE_COMMIT.exec(manifest);
   if (commit) return { rule: "commit", version: commit[1] };

@@ -2595,6 +2595,13 @@ test("a commit pin of Ouro UI for Apple that no release has holds the kit's othe
   }
   assert.deepEqual((await run({ "Package.swift": dep(`revision: "${HAD}"`), "App/project.yml": `    url: https://github.com/ourostack/ouro-ui-apple\n    revision: ${LACKED}\n` })).files, []);
 
+  // A commit left in a comment holds nothing, and project.yml is read with its URL quoted and comments between.
+  const note = await run({ "Package.swift": `// ${dep(`revision: "${LACKED}"`)},\n${dep('exact: "0.6.0"')}` });
+  assert.deepEqual(note.files, ["Package.swift"]);
+  const yml = (pin) => `    url: "https://github.com/ourostack/ouro-ui-apple" # the kit\n    # until it is released\n    ${pin}\n`;
+  assert.equal((await UPDATERS.xcodegen({ file: "project.yml" }, yml(`revision: ${HAD}`), RELEASES.apple)).files["project.yml"], yml("exactVersion: 0.9.0"));
+  assert.deepEqual(findPins("project.yml", `#${yml(`revision: ${HAD}`)}`), []);
+
   // Package.resolved never moves without the manifest it records.
   assert.equal((await run({ "Package.swift": dep('branch: "main"'), "Package.resolved": resolved(`"branch" : "main",\n    "revision" : "${HAD}"`) })).result.state, "no-pins");
   assert.equal((await run({ "Package.swift": dep("revision: kit"), "Package.resolved": resolved(`"revision" : "${HAD}"`) })).result.state, "no-pins");
@@ -2602,6 +2609,8 @@ test("a commit pin of Ouro UI for Apple that no release has holds the kit's othe
   // A commit GitHub doesn't have is in no release, and the repository's other pins still move.
   const both = await run({ "Package.swift": dep(`revision: "${LACKED}"`), "App/App.csproj": '<PackageReference Include="Ouro.UI.Windows" Version="0.1.0" />' }, { releaseHolds: gone });
   assert.equal(both.result.pins.find((pin) => pin.follows === "apple").behind, false);
+  const shown = publicView({ generatedAt: "", releases: {}, installations: 1, repos: [both.result] }).repos[0].pins;
+  assert.deepEqual(shown.map((pin) => [pin.follows, pin.waiting]).sort(), [["apple", true], ["windows", undefined]]);
   assert.deepEqual(both.files, ["App/App.csproj"]);
   assert.match(both.body, /v0\.9\.0 does not have `ddddddd`/, "the pull request says why the kit stays");
   await assert.rejects(run({ "Package.swift": dep(`revision: "${HAD}"`) }, { releaseHolds: async () => { throw Object.assign(new Error("502"), { status: 502 }); } }), /502/);
@@ -3526,6 +3535,7 @@ test("the versions of ouro-ui-apple a Swift manifest takes, as SwiftPM reads the
   assert.deepEqual(appleRequirement(manifest('exact: "1.0.0"')), { rule: "exact", version: "1.0.0" });
   assert.equal(appleRequirement('.package(url: "https://github.com/apple/swift-markdown.git", from: "0.4.0")'), null);
   assert.deepEqual(appleRequirement(manifest(`revision: "${COMMIT}"`)), { rule: "commit", version: COMMIT });
+  assert.equal(appleRequirement(`// ${manifest('exact: "1.0.0"')}\n${manifest(`revision: "${COMMIT}"`)}`).rule, "commit", "a comment asks for nothing");
   assert.equal(takes({ rule: "commit", version: COMMIT }, "v1.0.0"), false, "a package on a commit resolves with no release");
   assert.equal(takes({ rule: "minor", version: "1.0.0" }, "v1.0.3"), true);
   assert.equal(takes({ rule: "minor", version: "1.0.0" }, "v1.1.0"), false);

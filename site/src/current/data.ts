@@ -9,6 +9,8 @@ export interface CurrentPin {
   label?: string;
   latest: string;
   behind: boolean;
+  /** A commit the newest release does not have, so the pin stays until a release has it. */
+  waiting?: boolean;
 }
 
 /** A public repository Ouro Current keeps current, as scripts/current/current.mjs (`publicView`) writes it. */
