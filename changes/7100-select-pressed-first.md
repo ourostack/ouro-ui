@@ -1,1 +1,1 @@
-- `Select`: a mouse press on a closed Select shows it pressed at once, before its list is worked out, so a slow device answers straight away. The list opens in the task after that frame; a key or a screen reader's press opens it as before (#7100).
+- `Select`: a mouse press on a closed Select shows it pressed at once, before its list is worked out, so a slow device answers straight away. The list opens in the task after that frame, about one frame later than before at full speed and later than that on a slow device; a key or a screen reader's press opens it as before (#7100).

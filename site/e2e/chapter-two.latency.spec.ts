@@ -90,12 +90,14 @@ const BASELINE_MEDIAN: Record<(typeof CHAPTER_TWO_CONTROLS)[number], number> = {
 };
 
 /**
- * What a press brings up after its own first paint, and its baseline: a Select paints its button pressed, then opens its
- * list a task later (#7100), and Event Timing ends at the first of those. So the list is timed too, from the press to
- * the end of the first frame that has it, and held to the ceiling the whole press had before the two were apart.
+ * What a press brings up after its own first paint, and its baseline. A Select paints its button pressed, then opens its
+ * list a task later (#7100), and Event Timing ends at the first of those, so the list is timed on its own: from the press
+ * to the end of the first frame that lays it out. This is a newer timer than the press's and reads higher: on main before
+ * #7100 it read 70 to 92 ms on `trade` and 57 to 74 on `filter`. The baseline is chosen for a 100 ms ceiling on the median,
+ * almost the p95's own, so it catches a much slower list, not a slightly slower one.
  */
 const SHOWS: Partial<Record<(typeof CHAPTER_TWO_CONTROLS)[number], Presses["shows"]>> = {
-  filter: { selector: '[data-ouro="select-popup"]', baseline: 40 },
+  filter: { selector: '[data-ouro="select-popup"]', baseline: 50 },
 };
 
 function presses(page: Page, id: (typeof CHAPTER_TWO_CONTROLS)[number]): Presses {

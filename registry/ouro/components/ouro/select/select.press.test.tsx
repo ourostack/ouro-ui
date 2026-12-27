@@ -59,29 +59,54 @@ const middle = (element: Element) => {
 };
 
 describe("Select between a mouse press and its list", () => {
-  it("draws the trigger pressed in the frame before the one that has the list", async () => {
-    const trigger = await render();
-    const rest = getComputedStyle(trigger).backgroundColor;
-    const frame = new Promise<{ background: string; expanded: boolean; fading: boolean }>((resolve) => {
-      const inFrame = () =>
-        requestAnimationFrame(() => {
-          const background = getComputedStyle(trigger).backgroundColor;
-          // WebKit can drop :active once the list opens over the trigger, so all of it is read in this frame.
-          const fading = trigger.getAnimations().some((entry) => (entry as CSSTransition).transitionProperty === "background-color");
-          resolve({ background, expanded: isOpen(trigger), fading });
-        });
-      window.addEventListener("mousedown", inFrame, { once: true });
+  // The list is in the page, hidden, from the first press on, so a later press is a different case.
+  for (const press of ["first", "second"]) {
+    it(`draws the trigger pressed in the frame before the one that has the list, on the ${press} press`, async () => {
+      const trigger = await render();
+      if (press === "second") {
+        await userEvent.click(trigger);
+        await expect.poll(drawnOpen).toBe(true);
+        await userEvent.keyboard("{Escape}");
+        await expect.poll(() => isOpen(trigger) || popup()?.checkVisibility()).toBeFalsy();
+        await drawn();
+      }
+      const rest = getComputedStyle(trigger).backgroundColor;
+      const frame = new Promise<{ background: string; expanded: boolean; fading: boolean }>((resolve) => {
+        const inFrame = () =>
+          requestAnimationFrame(() => {
+            // React commits what the frame's own callbacks asked for in a microtask, so read after it, still before the paint.
+            queueMicrotask(() => {
+              const background = getComputedStyle(trigger).backgroundColor;
+              // WebKit can drop :active once the list opens over the trigger, so all of it is read in this frame.
+              const fading = trigger.getAnimations().some((entry) => (entry as CSSTransition).transitionProperty === "background-color");
+              resolve({ background, expanded: isOpen(trigger), fading });
+            });
+          });
+        window.addEventListener("mousedown", inFrame, { once: true });
+      });
+      await commands.pointerPress({ selector: TRIGGER, action: "down" });
+      try {
+        const { background, expanded, fading } = await frame;
+        expect(expanded).toBe(false);
+        // The pressed colour is whole on its first frame, not on its way there.
+        expect(fading).toBe(false);
+        expect(background).not.toBe(rest);
+        await expect.poll(() => isOpen(trigger)).toBe(true);
+      } finally {
+        await commands.pointerPress({ action: "up" });
+      }
     });
-    await commands.pointerPress({ selector: TRIGGER, action: "down" });
+  }
+
+  it("opens after its frame in a browser without scheduler.postTask", async () => {
+    vi.stubGlobal("scheduler", undefined);
     try {
-      const { background, expanded, fading } = await frame;
-      expect(expanded).toBe(false);
-      // The pressed colour is whole on its first frame, not on its way there.
-      expect(fading).toBe(false);
-      expect(background).not.toBe(rest);
-      await expect.poll(() => isOpen(trigger)).toBe(true);
+      const trigger = await render();
+      await pressAndWaitForItsFrame(trigger);
+      expect(isOpen(trigger)).toBe(false);
+      await expect.poll(drawnOpen).toBe(true);
     } finally {
-      await commands.pointerPress({ action: "up" });
+      vi.unstubAllGlobals();
     }
   });
 
