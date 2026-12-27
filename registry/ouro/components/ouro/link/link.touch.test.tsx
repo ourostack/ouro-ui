@@ -93,6 +93,7 @@ describe("a short standalone link's words sit in the middle of its target", () =
     ["with inline={false} in a Text", <Text key="text"><Link href="/go" inline={false}>Go</Link></Text>],
     ["right to left", <div key="rtl" dir="rtl"><Link href="/go">Go</Link></div>],
     ["with an icon", <Link key="icon" href="/go"><svg aria-hidden="true" width="8" height="8" />Go</Link>],
+    ["with an icon and inline={false}", <Link key="alone" href="/go" inline={false}><svg aria-hidden="true" width="8" height="8" />Go</Link>],
   ])("%s", async (_name, node) => {
     const host = await render(node);
     const [link] = links(host);
@@ -155,6 +156,17 @@ describe("a link whose className arranges its own contents keeps that arrangemen
     );
     const card = host.querySelector("div")!.getBoundingClientRect();
     expect(linkAt(card.right - 4, card.bottom - 4)).toBe(links(host)[0]);
+  });
+
+  it.each(["gap-3", "[gap:12px]", "justify-between", "flex-col", "flex-row-reverse", "before:block", "after:block", "grid!", "block!"])("%s gets no spacers", async (className) => {
+    const host = await render(<Link href="/go" className={className}>Go</Link>);
+    expect(getComputedStyle(links(host)[0]!, "::before").flexShrink).not.toBe("9999");
+  });
+
+  it.each([undefined, "ms-2", "justify-self-end", "block"])("%s keeps the spacers, since it only places the link", async (className) => {
+    const host = await render(<Link href="/go" className={className}>Go</Link>);
+    expect(getComputedStyle(links(host)[0]!, "::before").flexShrink).toBe("9999");
+    expect(offCentre(links(host)[0]!)).toBeLessThanOrEqual(1);
   });
 
   it("gap-3 sits between its parts only", async () => {
