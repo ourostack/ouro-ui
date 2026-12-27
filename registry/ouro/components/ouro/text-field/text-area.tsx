@@ -476,6 +476,7 @@ export function TextArea(props: TextAreaProps): JSX.Element {
       });
     };
     const observer = new ResizeObserver(() => {
+      // Stryker disable next-line ConditionalExpression: equivalent; refit compares the width itself, so this only spares a style read each time typing changes the height.
       if (textarea.offsetWidth !== width) refit();
     });
     observer.observe(textarea);

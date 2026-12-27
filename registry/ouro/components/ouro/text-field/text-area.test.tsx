@@ -512,6 +512,24 @@ describe("TextArea autoGrow", () => {
       }
     });
 
+    it("stops listening to the window once it is gone", async () => {
+      vi.spyOn(navigator, "userAgent", "get").mockReturnValue(safari);
+      const listening = new Set<unknown>();
+      const [add, remove] = [window.addEventListener, window.removeEventListener];
+      vi.spyOn(window, "addEventListener").mockImplementation((...args: Parameters<typeof add>) => {
+        if (args[0] === "resize") listening.add(args[1]);
+        add.apply(window, args);
+      });
+      vi.spyOn(window, "removeEventListener").mockImplementation((...args: Parameters<typeof remove>) => {
+        if (args[0] === "resize") listening.delete(args[1]);
+        remove.apply(window, args);
+      });
+      const { rerender } = await render(<TextArea label="Notes" autoGrow rows={1} defaultValue="one" />);
+      expect(listening.size).toBeGreaterThan(0);
+      await rerender(<></>);
+      expect(listening.size).toBe(0);
+    });
+
     it("does not watch the width when the browser does the sizing, or when the field does not grow", async () => {
       const long = "word ".repeat(40);
       const grown = await render(<TextArea label="Notes" autoGrow rows={1} maxRows={20} defaultValue={long} />);
