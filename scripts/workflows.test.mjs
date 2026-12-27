@@ -6146,7 +6146,7 @@ test("every Release and Release auto job guards gh through scripts/release-gh an
 test("family drift keeps scheduled and Release checks strict, and dispatches sync from trusted CI", () => {
   const sync = workflow("sync-brand.yml");
   assert.match(sync, /schedule:\n\s+- cron: "\*\/10 \* \* \* \*"/);
-  assert.match(sync, /FAMILY_DRIFT_STRICT: "true"\n\s+run: node --test --test-name-pattern=family site\/scripts\/brand\.test\.mjs/);
+  assert.match(sync, /GH_TOKEN: \$\{\{ github\.token \}\}\n\s+FAMILY_DRIFT_STRICT: "true"\n\s+run: node --test --test-name-pattern=family site\/scripts\/brand\.test\.mjs/);
 
   const release = workflow("release.yml");
   assert.match(release, /FAMILY_DRIFT_STRICT=true node --test --test-name-pattern=family site\/scripts\/brand\.test\.mjs/);

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { familyDriftAction, fetchFamily } from "./family-drift.mjs";
+import { FAMILY_CANONICAL, FAMILY_SECOND_ROUTE, familyDriftAction, fetchFamily } from "./family-drift.mjs";
 
 test("upstream drift warns on a pull request that does not change the family copy or sync", () => {
   assert.equal(familyDriftAction({ event: "pull_request", changedFiles: ["README.md"] }), "warn");
@@ -94,4 +94,56 @@ test("family verification returns persistent throttling, missing files and non-s
     assert.equal(response.status, status);
     assert.deepEqual(waits, expected);
   }
+});
+
+/** Reads the family strictly from a scripted GitHub, and says what was asked for and how long it waited. */
+async function readFrom(answers, { strict = true, token = "" } = {}) {
+  const requests = [];
+  const waits = [];
+  const left = [...answers];
+  const response = await fetchFamily({
+    strict,
+    token,
+    fetch: async (url, { headers, signal }) => {
+      assert.ok(left.length, "unexpected extra request");
+      assert.ok(signal instanceof globalThis.AbortSignal, "no time limit");
+      requests.push({ url, headers });
+      const [status, body = "", answered = {}] = left.shift();
+      return new globalThis.Response(body, { status, headers: answered });
+    },
+    sleep: async (ms) => waits.push(ms),
+  });
+  return { response, requests, waits, urls: requests.map(({ url }) => url) };
+}
+
+test("strict family verification reads the same file through GitHub's API after two server errors from the raw host (#7156)", async () => {
+  assert.equal(FAMILY_SECOND_ROUTE, "https://api.github.com/repos/ourostack/.github/contents/brand/family.json?ref=main");
+  // The matching bytes, changed bytes, a missing file, a used-up rate limit, throttling and an outage all reach the caller.
+  for (const [status, body] of [[200, "family\n"], [200, "changed\n"], [404, "gone"], [403, "rate limit"], [429, "busy"], [503, "down"]]) {
+    const { response, requests, waits, urls } = await readFrom([[503], [502, "", { "retry-after": "12" }], [status, body]]);
+    assert.deepEqual(urls, [FAMILY_CANONICAL, FAMILY_CANONICAL, FAMILY_SECOND_ROUTE]);
+    assert.deepEqual(requests[2].headers, { accept: "application/vnd.github.raw+json" });
+    assert.deepEqual(waits, [5000, 12_000]);
+    assert.equal(response.status, status);
+    assert.equal(await response.text(), body);
+  }
+});
+
+test("family verification stays on the raw host while it throttles, recovers, or isn't strict", async () => {
+  for (const [strict, statuses] of [
+    [true, [429, 429, 429]],
+    [true, [503, 429, 503]],
+    [true, [429, 503, 200]],
+    [true, [503, 200]],
+    [true, [404]],
+    [false, [503]],
+  ]) {
+    const { urls } = await readFrom(statuses.map((status) => [status]), { strict });
+    assert.deepEqual(urls, statuses.map(() => FAMILY_CANONICAL), statuses.join(", "));
+  }
+});
+
+test("family verification signs in to GitHub's API when it has a token, and never sends it to the raw host", async () => {
+  const { requests } = await readFrom([[500], [500], [200, "family\n"]], { token: "test-token" });
+  assert.deepEqual(requests.map(({ headers }) => headers?.authorization), [undefined, undefined, "Bearer test-token"]);
 });
