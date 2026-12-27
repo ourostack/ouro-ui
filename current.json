@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-27T15:48:51.930Z",
+  "generatedAt": "2026-12-27T16:01:02.710Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -19,8 +19,8 @@
     },
     "windows": {
       "name": "Ouro UI for Windows",
-      "tag": "v0.13.2",
-      "url": "https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.13.2"
+      "tag": "v0.13.3",
+      "url": "https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.13.3"
     },
     "android": {
       "name": "Ouro UI for Android",
@@ -179,7 +179,7 @@
     },
     {
       "repo": "ourostack/flow-review",
-      "state": "scheduled",
+      "state": "pr",
       "pins": [
         {
           "file": "upstream-sources.lock.json",
@@ -198,7 +198,10 @@
           "behind": false
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 1115,
+        "url": "https://github.com/ourostack/flow-review/pull/1115"
+      }
     },
     {
       "repo": "ourostack/friends",
@@ -296,24 +299,27 @@
     },
     {
       "repo": "ourostack/ouro-current-fixture-windows",
-      "state": "current",
+      "state": "pr",
       "pins": [
         {
           "file": "src/FixtureApp/FixtureApp.csproj",
           "follows": "windows",
           "current": "0.13.2",
-          "latest": "v0.13.2",
-          "behind": false
+          "latest": "v0.13.3",
+          "behind": true
         },
         {
           "file": "src/FixtureApp/FixtureApp.csproj",
           "follows": "windows",
           "current": "0.13.2",
-          "latest": "v0.13.2",
-          "behind": false
+          "latest": "v0.13.3",
+          "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 3,
+        "url": "https://github.com/ourostack/ouro-current-fixture-windows/pull/3"
+      }
     },
     {
       "repo": "ourostack/ouro-md",
@@ -426,7 +432,7 @@
           "file": "engine/apps/windows/OuroCompanion.WinUI/OuroCompanion.WinUI.csproj",
           "follows": "windows",
           "current": "0.12.1",
-          "latest": "v0.13.2",
+          "latest": "v0.13.3",
           "behind": true
         },
         {
