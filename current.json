@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-27T10:16:42.003Z",
+  "generatedAt": "2026-12-27T10:28:47.453Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -151,20 +151,17 @@
     },
     {
       "repo": "ourostack/drift",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.1394",
+          "current": "v1.3.1399",
           "latest": "v1.3.1399",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 28,
-        "url": "https://github.com/ourostack/drift/pull/28"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/factory",
@@ -182,7 +179,7 @@
     },
     {
       "repo": "ourostack/flow-review",
-      "state": "pr",
+      "state": "scheduled",
       "pins": [
         {
           "file": "upstream-sources.lock.json",
@@ -195,16 +192,13 @@
         {
           "file": "upstream-sources.lock.json",
           "follows": "core",
-          "current": "commit 43701ca",
+          "current": "commit ca77b9b",
           "label": "the 27 Dec build",
           "latest": "v1.17.4",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 1107,
-        "url": "https://github.com/ourostack/flow-review/pull/1107"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/friends",
