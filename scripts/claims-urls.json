@@ -107,6 +107,10 @@
     "status": 200,
     "checked": "2026-12-14"
   },
+  "https://github.com/ourostack/ouro-ui-windows/blob/0b8ebeb5bb9626c19cf4f3f99a134187da4e063e/core-provenance.json": {
+    "status": 200,
+    "checked": "2026-12-27"
+  },
   "https://developer.apple.com/videos/play/wwdc2026/295": {
     "status": 200,
     "checked": "2026-12-14"
@@ -439,6 +443,10 @@
     "status": 200,
     "checked": "2026-12-14"
   },
+  "https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.13.1": {
+    "status": 200,
+    "checked": "2026-12-27"
+  },
   "https://github.com/ourostack/ouro-ui-apple/blob/b0580c86da4d81e8d4e07bb8dcaf143a01454cd9/Tests/OuroA2UITests/ComposedTests.swift": {
     "status": 200,
     "checked": "2026-12-14"
@@ -494,6 +502,10 @@
   "https://github.com/ourostack/ouro-ui-apple/blob/dfdcc158b659e6448beec6a290fa161911e04d93/README.md": {
     "status": 200,
     "checked": "2026-12-14"
+  },
+  "https://github.com/ourostack/ouro-ui-windows/blob/0b8ebeb5bb9626c19cf4f3f99a134187da4e063e/.github/workflows/ci.yml#L37-L48": {
+    "status": 200,
+    "checked": "2026-12-27"
   },
   "https://github.com/ourostack/ouro-ui-apple/blob/dfdcc158b659e6448beec6a290fa161911e04d93/README.md#L26": {
     "status": 200,
@@ -779,23 +791,11 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-windows/blob/9e94c11b8931b998a224a98739fb1754ab4358ef/.github/workflows/ci.yml#L37-L48": {
-    "status": 200,
-    "checked": "2026-12-14"
-  },
-  "https://github.com/ourostack/ouro-ui-windows/blob/9e94c11b8931b998a224a98739fb1754ab4358ef/core-provenance.json": {
-    "status": 200,
-    "checked": "2026-12-14"
-  },
   "https://github.com/ourostack/ouro-ui-windows/blob/b07eaea5ff53d17c64c79f02d2952ce9336f0acf/tools/registration-check.mts": {
     "status": 200,
     "checked": "2026-12-14"
   },
   "https://github.com/ourostack/ouro-ui-windows/releases/latest": {
-    "status": 200,
-    "checked": "2026-12-14"
-  },
-  "https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.12.1": {
     "status": 200,
     "checked": "2026-12-14"
   },

@@ -278,8 +278,8 @@
   },
   "windows": {
     "repo": "ourostack/ouro-ui-windows",
-    "tag": "v0.12.1",
-    "commit": "9e94c11b8931b998a224a98739fb1754ab4358ef",
+    "tag": "v0.13.1",
+    "commit": "0b8ebeb5bb9626c19cf4f3f99a134187da4e063e",
     "components": [
       {
         "name": "OuroBadge",
@@ -406,10 +406,15 @@
       "announce.urgency",
       "contrast.text",
       "dismiss.reachable",
+      "focus.order",
+      "focus.returns",
+      "keyboard.operable",
       "motion.reduced",
       "name.spoken",
+      "name.well-formed",
       "target.touch",
-      "text.reflows"
+      "text.reflows",
+      "theme.same-tree"
     ]
   }
 }

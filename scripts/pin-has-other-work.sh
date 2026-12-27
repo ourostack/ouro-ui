@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Whether a pin branch's open pull request has commits its workflow didn't make, such as a fix somebody pushed to turn it
-# green. Core pin's specs job leaves such a branch alone, since its force-push or its cleanup would drop them (#7265).
+# green. Core pin leaves such a branch alone
+# (its pages job, whose files nobody edits by hand, doesn't ask), since its force-push or its cleanup would drop them (#7265).
 #
 #   bash scripts/pin-has-other-work.sh <branch> <start of the workflow's own commit subjects>
 #
