@@ -1385,6 +1385,17 @@ describe("MessageList windowing", () => {
     scroller.scrollTop = space + 100;
     await frame();
     await settle(scroller);
+    // Rows above can come in shorter than the room kept for them, which the list draws as a translate and takes out of the scroll
+    // position once the wheel rests. That can leave the reader in the space, which then rightly stays (#3881), so the wheel turns on
+    // until they are past it with that taken out.
+    const owed = () => Number(/(-?[\d.]+)px$/.exec(content.style.translate)?.[1] ?? 0);
+    for (let turn = 0; turn < 5 && scroller.scrollTop - owed() < space + 100; turn++) {
+      scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: 300 }));
+      scroller.scrollTop = space + 100 + owed();
+      await frame();
+      await settle(scroller);
+    }
+    expect(scroller.scrollTop - owed()).toBeGreaterThanOrEqual(space);
     const reading = firstVisible(scroller);
     // Each frame's state, so a failure names where the place went (scroll, space above, the reader's own top) rather than only how far.
     const trace: string[] = [];
