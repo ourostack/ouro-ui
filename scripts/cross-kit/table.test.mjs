@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import { scratchDir } from "../scratch.mjs";
-import { sameCases } from "./table.mjs";
+import { behaviourJobs, caseTable, kits, latestMain, latestResults, parseBehaviour, sameCases, source } from "./table.mjs";
 
 test("sameCases counts the case files a kit holds byte for byte, and names the ones that differ", () => {
   const dir = scratchDir("cross-kit");
@@ -54,4 +54,114 @@ test("a kit's behaviour lines become results keyed spec/case, and core's specs n
   const names = behaviourCaseNames(dir, ["button", "tabs"]);
   assert.deepEqual(names, ["button/press-by-keyboard"]);
   assert.equal(caseTable(names, { web: results, apple: new Map() }), "| Case | web | apple |\n|---|---|---|\n| button/press-by-keyboard | pass | - |");
+});
+
+const web = kits.find((k) => k.kit === "web");
+const windows = kits.find((k) => k.kit === "windows");
+
+/** A GitHub that answers from `main` and `queue` runs, each with its jobs, and each job with its log; a log that is an Error cannot be read. */
+function github({ main, queue = [] }) {
+  const said = [];
+  const all = [...main, ...(Array.isArray(queue) ? queue : [])];
+  const row = ({ id, sha, conclusion }) => ({ databaseId: id, headSha: sha, conclusion, url: `run/${id}` });
+  const gh = (_run, verb, ...args) => {
+    const viewed = all.find((run) => String(run.id) === args[0]);
+    if (verb === "view" && viewed.jobs instanceof Error) throw viewed.jobs;
+    if (verb === "view") return { jobs: viewed.jobs.map(([name, conclusion], i) => ({ name, conclusion, databaseId: `${args[0]}/${i}` })) };
+    if (!args.includes("merge_group")) return main.map(row);
+    if (queue instanceof Error) throw queue;
+    return queue.map(row);
+  };
+  const log = (_repo, id) => {
+    const [run, i] = id.split("/");
+    const text = all.find((one) => String(one.id) === run).jobs[i][2];
+    if (text instanceof Error) throw text;
+    return text;
+  };
+  return { from: source(gh, log, (line) => said.push(line)), said };
+}
+const behaviour = (from, k) => {
+  const { results, sha } = latestResults(from, k, behaviourJobs[k.kit], parseBehaviour);
+  return { cases: Object.fromEntries(results), sha };
+};
+const pass = "behaviour button/press: pass";
+const fail = "behaviour button/press: FAIL: after step 1, focus differs";
+
+test("a commit whose main run skipped the tests is read from the merge queue's run on that commit", () => {
+  const { from } = github({
+    main: [{ id: 2, sha: "bbbbbbbb", conclusion: "success", jobs: [["browser (1/18)", "skipped", ""], ["scripts (1/2)", "skipped", ""]] }],
+    queue: [{ id: 9, sha: "not-main", conclusion: "success", jobs: [["browser (1/12)", "success", fail]] }, { id: 1, sha: "bbbbbbbb", conclusion: "success", jobs: [["browser (1/12)", "success", pass], ["scripts (1/2)", "success", ""]] }],
+  });
+  assert.deepEqual(behaviour(from, web), { cases: { "button/press": true }, sha: "bbbbbbb" });
+  assert.deepEqual(latestMain(from, web), { result: "success", url: "run/1", sha: "bbbbbbb" });
+});
+
+test("a failure in main's own run shows, whatever the merge queue's run on that commit said", () => {
+  const { from } = github({
+    main: [{ id: 2, sha: "bbbbbbbb", conclusion: "failure", jobs: [["browser (1/18)", "failure", fail], ["scripts (1/2)", "success", ""], ["scripts (2/2)", "failure", ""]] }],
+    queue: [{ id: 1, sha: "bbbbbbbb", conclusion: "success", jobs: [["browser (1/12)", "success", pass], ["scripts (1/2)", "success", ""]] }],
+  });
+  assert.deepEqual(behaviour(from, web).cases, { "button/press": false });
+  assert.equal(latestMain(from, web).result, "failure");
+});
+
+test("a cancelled run counts for the jobs it finished, and is passed over when it finished none", () => {
+  const older = { id: 1, sha: "aaaaaaaa", conclusion: "success", jobs: [["windows", "success", pass]] };
+  const none = github({ main: [{ id: 2, sha: "bbbbbbbb", conclusion: "cancelled", jobs: [["windows", "cancelled", ""]] }, older] });
+  assert.deepEqual(behaviour(none.from, windows), { cases: { "button/press": true }, sha: "aaaaaaa" });
+  const failed = github({ main: [{ id: 2, sha: "bbbbbbbb", conclusion: "cancelled", jobs: [["windows", "failure", fail]] }, older] });
+  assert.deepEqual(behaviour(failed.from, windows), { cases: { "button/press": false }, sha: "bbbbbbb" });
+});
+
+test("a log GitHub will not give is named, and its run shows failures but no passes", () => {
+  const older = { id: 1, sha: "aaaaaaaa", conclusion: "success", jobs: [["browser (1/2)", "success", pass], ["browser (2/2)", "success", pass]] };
+  const unread = (text) => github({ main: [{ id: 2, sha: "bbbbbbbb", conclusion: "failure", jobs: [["browser (1/2)", "failure", new Error("HTTP 502")], ["browser (2/2)", "failure", text]] }, older] });
+  const passes = unread(pass);
+  assert.deepEqual(behaviour(passes.from, web), { cases: { "button/press": true }, sha: "aaaaaaa" });
+  assert.match(passes.said.join("\n"), /the log of ourostack\/ouro-ui's job browser \(1\/2\).*HTTP 502/);
+  assert.deepEqual(behaviour(unread(`${pass}\nbehaviour switch/toggle: FAIL: after step 1, state differs`).from, web), { cases: { "switch/toggle": false }, sha: "bbbbbbb" });
+});
+
+test("a commit whose own jobs GitHub will not list is passed over, not read from the merge queue's pass", () => {
+  const { from, said } = github({
+    main: [{ id: 3, sha: "bbbbbbbb", conclusion: "failure", jobs: new Error("HTTP 502") }, { id: 1, sha: "aaaaaaaa", conclusion: "success", jobs: [["browser (1/2)", "success", pass]] }],
+    queue: [{ id: 2, sha: "bbbbbbbb", conclusion: "success", jobs: [["browser (1/2)", "success", pass]] }],
+  });
+  assert.equal(behaviour(from, web).sha, "aaaaaaa");
+  assert.equal(said.length, 1);
+});
+
+test("a merge queue GitHub will not list still leaves main's own results", () => {
+  const { from, said } = github({ main: [{ id: 2, sha: "bbbbbbbb", conclusion: "success", jobs: [["browser (1/2)", "success", pass]] }], queue: new Error("HTTP 502") });
+  assert.deepEqual(behaviour(from, web).cases, { "button/press": true });
+  assert.equal(said.length, 1);
+});
+
+test("a run with a shard that never finished shows no pass, and one that timed out failed", () => {
+  const older = { id: 1, sha: "aaaaaaaa", conclusion: "success", jobs: [["browser (1/2)", "success", pass], ["scripts (1/2)", "success", ""]] };
+  const main = (conclusion) => github({ main: [{ id: 2, sha: "bbbbbbbb", conclusion: "cancelled", jobs: [["browser (1/2)", "success", pass], ["browser (2/2)", conclusion, ""], ["scripts (1/2)", "success", ""], ["scripts (2/2)", conclusion, ""]] }, older] }).from;
+  assert.equal(behaviour(main("cancelled"), web).sha, "aaaaaaa");
+  assert.equal(latestMain(main("cancelled"), web).sha, "aaaaaaa");
+  assert.equal(behaviour(main("timed_out"), web).sha, "aaaaaaa");
+  assert.deepEqual(latestMain(main("timed_out"), web), { result: "failure", url: "run/2", sha: "bbbbbbb" });
+});
+
+test("a kit that prints no such case is read for five finished runs, not for its whole history", () => {
+  const quiet = (id) => ({ id, sha: `sha-${id}`, conclusion: "success", jobs: [["windows", "success", ""]] });
+  const older = { id: 1, sha: "aaaaaaaa", conclusion: "success", jobs: [["windows", "success", pass]] };
+  assert.equal(behaviour(github({ main: [6, 5, 4, 3].map(quiet).concat(older) }).from, windows).sha, "aaaaaaa");
+  assert.equal(behaviour(github({ main: [7, 6, 5, 4, 3].map(quiet).concat(older) }).from, windows).sha, "");
+});
+
+test("each column says which commit its results are from", () => {
+  assert.equal(caseTable(["a"], { web: new Map([["a", true]]), apple: new Map() }, { web: "bbbbbbb", apple: "" }), "| Case | web | apple |\n|---|---|---|\n| Commit | bbbbbbb | - |\n| a | pass | - |");
+});
+
+test("web's results are looked for in the jobs of ci.yml that run them", () => {
+  const ci = readFileSync(join(import.meta.dirname, "../../.github/workflows/ci.yml"), "utf8").split(/^(?= {2}[a-z][a-z-]*:$)/m);
+  const names = (command) => ci.filter((job) => command.test(job)).map((job) => job.match(/^ {4}name: (.*)$/m)[1].replace("${{ matrix.shard }}", "1"));
+  const shards = names(/vitest run --coverage --shard=/);
+  assert.ok(shards.length > 0);
+  for (const name of shards) assert.match(name, behaviourJobs.web);
+  assert.ok(names(/run-script-tests\.mjs/).some((name) => web.job.test(name)));
 });
