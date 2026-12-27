@@ -56,16 +56,13 @@ const popupClass =
 
 // Running text: the elements Link also treats as text. While a dialog that fits its content works out its width, they
 // wrap at 65ch, so their one-line width does not widen it, while a table, an image or a grid still does. Once the width
-// is known, the text fills it: a percentage min-width counts as nothing while the dialog measures its content, and then
-// beats the max-width. Both rules sit in the ouro-reset layer, so the app's own width class on a paragraph wins.
-//
-// In a flex row a min-width of 100% would push the text's neighbours out, so the second rule reaches only text whose
-// parent shows, by its class or style, that it stacks its children, and skips text with a width, a side margin or a
-// position of its own. Text anywhere else keeps the 65ch.
+// is known, the text fillWidenedText marks fills it: a percentage min-width counts as nothing while the dialog measures
+// its content, and then beats the max-width. The cap sits in the ouro-reset layer, so the app's own max-width class on a
+// paragraph wins, and such a paragraph is never marked.
 const fitClass =
   "w-fit min-w-[min(32rem,100%)] " +
-  "[@layer_ouro-reset]:[&_:where(p,h1,h2,h3,h4,h5,h6,li,dt,dd,label,legend,blockquote,figcaption,[data-ouro=text],[data-ouro-text])]:max-w-[65ch] " +
-  "[@layer_ouro-reset]:[:where(&,&_:where([data-ouro-dialog-content],:not([class],[style*=flex]),[class~=flex-col],[class~=grid],[class*=space-y-],[class^='p-'],[class*='_p-'],[class^='px-'],[class*='_px-'],[style*=':column'],[style*=':_column']):where(:not([class~=flex]:not([class~=flex-col]),[class~=inline-flex],[class*=':flex'],[class*=items-center],[class*=items-start],[class*=items-end],[style*=align-items])))>:where(p,h1,h2,h3,h4,h5,h6,li,dt,dd,blockquote,figcaption,[data-ouro=text],[data-ouro-text]):where(:not([class*=w-],[class*=mx-],[class*=ms-],[class*=me-],[class*=ml-],[class*=mr-],[class*=sr-only],[class*=self-],[class*=inline],[class*=absolute],[style*=width],[style*=margin-],[style*=position]))]:min-w-full";
+  "[@layer_ouro-reset]:[&_:where(p,h1,h2,h3,h4,h5,h6,li,dt,dd,label,legend,blockquote,figcaption,[data-ouro=text],[data-ouro-text]):where(:not([data-ouro-fill=measuring]))]:max-w-[65ch] " +
+  "[&_[data-ouro-fill='']]:min-w-full!";
 
 // sm, md and lg keep one width whatever the content. auto and the wide sizes fit their content: at least md's width,
 // so a short form does not shrink, and at most their cap and the viewport less its margins. auto's cap is 70% of the
