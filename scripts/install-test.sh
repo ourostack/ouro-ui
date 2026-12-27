@@ -680,7 +680,7 @@ if [ "$variant" = upgrade ]; then
     npx vitest run --project app
     local now css
     # Folders only: the index of the parts, README.md, sits beside them.
-    now=$(cd "$1/components/ouro" && ls -d */ | tr -d '/' | tr '\n' ' ')
+    now=$(cd "$1/components/ouro" && ls -d */ | tr -d '/' | sort | tr '\n' ' ')
     # Button shows a disabled reason in a tooltip, so button-tests brings tooltip-tests, whose stories install the components they show.
     [ "$now" = "button dialog field form kbd menu popover radio-group select sheet text text-field tooltip " ] || { echo "the upgrade changed the component folders: $now"; exit 1; }
     css=$(node -p 'require("./components.json").tailwind.css')

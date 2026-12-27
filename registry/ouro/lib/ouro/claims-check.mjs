@@ -78,6 +78,8 @@ export function loadConfig(root, { ref } = {}) {
 /**
  * The usage pages Ouro UI installs beside its components, and their index, whatever an app's config says: the app
  * wrote none of their sentences, which Ouro UI's own check reads in the JSDoc the pages are rendered from.
+ *
+ * @claim "The usage pages Ouro UI installs beside" scripts/claims.test.mjs verify:testExists(scripts/claims.test.mjs::the usage pages an install brings are not linted, here or in an app with its own config, and the app's own Markdown is)
  */
 const INSTALLED_PAGE = /(^|\/)ouro\/([\w.-]+\/)*[\w-]+\.usage\.md$|(^|\/)components\/ouro\/README\.md$/;
 
