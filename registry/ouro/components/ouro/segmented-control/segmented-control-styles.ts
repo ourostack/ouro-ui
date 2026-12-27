@@ -74,7 +74,7 @@ const wrapGroupClass = "flex h-auto flex-wrap gap-y-2";
 /**
  * The track once its segments are on more rows. Its corners stop at half of `--ouro-control-h`, so that is now one
  * row's height with the track's inset, a step under `--ouro-segmented-h`: a theme of capsules would otherwise round the
- * track past the thumb in its corner. A style, because it needs no media query and so adds no CSS to a page.
+ * track past the thumb in its corner.
  *
  * @internal
  */
