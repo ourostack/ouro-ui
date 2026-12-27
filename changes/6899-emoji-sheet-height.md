@@ -1,0 +1,1 @@
+- Fixed: [EmojiPicker's sheet grows when the window gets taller](registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx "verify:testExists(registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx::EmojiPicker opening and closing > gives the sheet's emoji the room a taller window brings)"), instead of keeping the height it had in the shorter window.
