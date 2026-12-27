@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { stripVTControlCharacters } from "node:util";
-import { onlyStarvedRunner, run } from "./latency-retry.mjs";
+import { onlyStarvedRunner, run, unjudgedLine } from "./latency-retry.mjs";
 import { scratchDir } from "./scratch.mjs";
 
 const verdict = "Error: infrastructure: runner too slow to judge: probe 104 ms, steady";
@@ -52,6 +52,34 @@ test("a failure the log leaves unexplained is never counted as the runner's", ()
   for (const line of ["1 interrupted", "1 flaky", "1 error was not a part of any test, see above for details", "2 errors were not a part of any test, see above for details"]) {
     assert.equal(onlyStarvedRunner(two.replace("  3 passed", `  ${line}\n  3 passed`)), false, line);
   }
+});
+
+const loaded = "Error: depth: runner too loaded to judge: probe 104 ms, then 80 ms, then 104 ms";
+const miss = "Error: depth p95 128 ms (≤ 104, 100 raw, at Event Timing's 8 ms step), median 96 ms";
+
+test("a shard says its runner could not judge only when every failure is one of the harness's two verdicts of the runner (#6980)", () => {
+  assert.equal(unjudgedLine(log(["depth", loaded], ["dive", verdict])), "Latency could not judge every control: depth: runner too loaded to judge: probe 104 ms, then 80 ms, then 104 ms | infrastructure: runner too slow to judge: probe 104 ms, steady. Run this job again on another runner.");
+  assert.match(unjudgedLine(log(["depth", loaded])), /^Latency could not judge every control: depth: /);
+  for (const failures of [[["depth", miss]], [["depth", loaded], ["dive", miss]], [["depth", loaded, miss]], [["depth", miss, loaded]], [["depth", loaded, "Test timeout of 120000ms exceeded."]]]) {
+    assert.equal(unjudgedLine(log(...failures)), undefined, JSON.stringify(failures));
+  }
+  assert.equal(unjudgedLine(`${mark("sign")}\n${log(["depth", loaded])}`), undefined, "a marked test with no entry");
+  assert.equal(unjudgedLine(""), undefined);
+});
+
+test("the shard still fails when it says so, and says it of its last measurement only", (t) => {
+  const said = [];
+  t.mock.method(console, "log", (line) => said.push(line));
+  const lines = () => said.splice(0).filter((line) => line.startsWith("::error::"));
+  const failed = (stdout) => ({ status: 1, stdout, stderr: "" });
+  assert.equal(run("x", [], fake(failed(log(["depth", loaded]))).spawn), 1);
+  assert.match(lines().join("\n"), /^::error::Latency could not judge every control: depth: [^\n]*$/);
+  assert.equal(run("x", [], fake(failed(slow), failed(slow)).spawn), 1);
+  assert.equal(lines().length, 1);
+  assert.equal(run("x", [], fake(failed(slow), failed(real)).spawn), 1);
+  assert.equal(run("x", [], fake(failed(slow), { status: 0, stdout: "", stderr: "" }).spawn), 0);
+  assert.equal(run("x", [], fake(failed(real)).spawn), 1);
+  assert.deepEqual(lines(), []);
 });
 
 const fake = (...outputs) => {
@@ -106,4 +134,12 @@ test("Playwright's own log of a repeated verdict beside a real miss fails on the
   assert.match(stripVTControlCharacters(outputs[0].stdout), /^ {2}2 failed$/m);
   assert.equal(outputs.length, 1);
   assert.equal(status, 1);
+});
+
+test("Playwright's own log of a runner too loaded to judge is said to be the runner's, and not beside a real miss", () => {
+  const only = playwright("dive|tank", "1");
+  assert.equal(only.status, 1);
+  assert.equal(only.outputs.length, 1);
+  assert.match(unjudgedLine(only.outputs[0].stdout), /infrastructure: runner too slow to judge: .* \| tank: runner too loaded to judge: /);
+  assert.equal(unjudgedLine(playwright("tank|depth", "0").outputs[0].stdout), undefined);
 });
