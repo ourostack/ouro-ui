@@ -4,7 +4,8 @@
 //
 //   node scripts/kit-pin.mjs --check <kit>               network: writes result=behind or current, tag=v<newest> and
 //                                                        from=<the version versions.json pins> to GITHUB_OUTPUT; exits 2
-//                                                        when GitHub cannot be read, which is no drift
+//                                                        when GitHub cannot be read, or an Android release is not on Maven
+//                                                        Central yet, which is no drift
 //   node scripts/platform-versions.mjs --<kit> <tag>     network: pins the release in versions.json and renders the Platforms pages
 //   node scripts/parity-matrix.mjs --write               network, Apple only: the parity matrix's Apple components, at that release
 //   node scripts/kit-pin.mjs --bump <kit> <from> <to>    offline, but network for each new claim address: moves every statement of
@@ -14,7 +15,7 @@
 //                                                        into site/src/apple/feel-checks.json, which the Feel page lists;
 //                                                        exits 2, with no page moved, when GitHub cannot be read
 //
-// The statements moved are the kit's own pages (site/src/<kit>, docs/platforms/<kit>.md) and, on lines that name the kit, the
+// The statements moved are the kit's own pages (site/src/<kit>, site/src/platforms/<kit>*.tsx, docs/platforms/<kit>.md) and, on lines that name the kit, the
 // README, the Platforms README and parity page, site/llms.txt and the kit's change fragments. A "since <from>" statement keeps
 // its release: it names the release a feature came in.
 import { execFileSync } from "node:child_process";
@@ -104,11 +105,16 @@ export function kitPages(kit, listing) {
   const site = listing(`site/src/${kit}`)
     .filter((name) => /\.(tsx|ts|json)$/.test(name))
     .map((name) => ({ path: `site/src/${kit}/${name}`, mixed: false, typescript: /\.tsx?$/.test(name) }));
+  // Windows's and Android's pages share a folder, and its kits.json, which platform-versions.mjs renders.
+  const shared = listing("site/src/platforms")
+    .filter((name) => new RegExp(`^${kit}(-[a-z]+)?\\.tsx$`).test(name))
+    .map((name) => ({ path: `site/src/platforms/${name}`, mixed: false, typescript: true }));
   const fragments = listing("changes")
     .filter((name) => new RegExp(`^${kit}-.*\\.md$`).test(name))
     .map((name) => ({ path: `changes/${name}`, mixed: true, typescript: false }));
   return [
     ...site,
+    ...shared,
     { path: `docs/platforms/${kit}.md`, mixed: false, typescript: false },
     { path: "README.md", mixed: true, typescript: false },
     { path: "docs/platforms/README.md", mixed: true, typescript: false },
@@ -149,6 +155,19 @@ export async function feelCatalogAt(version, { log = console.log, ...options } =
   }
   log(`::warning::${url} is not Feel's catalog, so ${FEEL_CATALOG} stays as it is.`);
   return null;
+}
+
+/** Where a release's library is for an app to install, when that isn't the GitHub release itself. */
+export const installUrl = {
+  android: (version) => `https://repo1.maven.org/maven2/bot/ouro/ui/ouro-hx/${version}/ouro-hx-${version}.pom`,
+};
+
+/**
+ * Whether an app can install `version` of `kit` yet. Android's release reaches Maven Central in a later job than the GitHub
+ * release, so the pin waits for it, and the page never names a version Gradle can't find (#7256).
+ */
+export async function installable(kit, version, statusOf = urlStatus) {
+  return !Object.hasOwn(installUrl, kit) || (await statusOf(installUrl[kit](version))) === 200;
 }
 
 const listing = (dir) => (existsSync(join(root, dir)) ? readdirSync(join(root, dir)) : []);
@@ -201,6 +220,10 @@ async function check(kit) {
   }
   const pinned = JSON.parse(readFileSync(join(root, VERSIONS), "utf8"))[kit].tag.replace(/^v/, "");
   const verdict = pinOf(pinned, release.version);
+  if (verdict.result === "behind" && !(await installable(kit, release.version))) {
+    console.log(`::warning::${KITS[kit].repo} ${release.version} is released, but ${installUrl[kit](release.version)} did not answer 200. The pin waits for it, and is checked again next hour.`);
+    return 2;
+  }
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `result=${verdict.result}\ntag=${verdict.tag}\nfrom=${verdict.from}\n`);
   console.log(verdict.result === "behind" ? `main pins ${KITS[kit].repo} ${pinned}; its newest release is ${release.version}, published ${release.publishedAt}.` : `main pins ${KITS[kit].repo} ${pinned}, its newest release.`);
   return 0;

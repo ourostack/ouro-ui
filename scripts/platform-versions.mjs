@@ -2,7 +2,8 @@
 // tables are built from and web's release that core's parity check compares against, both from the copies in
 // scripts/parity-data (parity.json's webTag, provenance.json's coreTag and coreCommit), and the release of each native kit
 // (ouro-ui-apple, ouro-ui-windows and ouro-ui-android) the pages document, pinned in scripts/parity-data/versions.json. The pinned kit releases
-// are held to GitHub by --live (the scheduled Apple check runs it). Core's newest release is not checked against anything,
+// also go into every line that installs the Windows or Android kit, there and in the site's kits.json, whatever version it says, so
+// none can stay behind (#7256). They are held to GitHub by --live (the scheduled Apple check runs it). Core's newest release is not checked against anything,
 // because the Pages build writes it (--write) before the site builds, so it cannot go stale on main.
 //
 //   node scripts/platform-versions.mjs                   fail when a page differs from what the committed data renders (offline)
@@ -55,6 +56,8 @@ const PLATFORMS = "docs/platforms/README.md";
 const APPLE_PAGE = "docs/platforms/apple.md";
 const WINDOWS_PAGE = "docs/platforms/windows.md";
 const ANDROID_PAGE = "docs/platforms/android.md";
+/** What the site's Windows and Android pages show: each kit's release, its install line and its attestation line. */
+const SITE_KITS = "site/src/platforms/kits.json";
 /** Where ouro-ui-apple's CI checks the provenance hashes: a pinned permalink, since the check is unchanged. */
 const APPLE_CI = "https://github.com/ourostack/ouro-ui-apple/blob/9931f6d284f44014648482bde69b114e48b7b7de/.github/workflows/ci.yml#L74-L96";
 const FIX = "Run node scripts/platform-versions.mjs --render and commit what it changes.";
@@ -122,20 +125,39 @@ export function renderApple(page, { apple }) {
     .replace(/^\[\^core\]: .*$/m, note);
 }
 
-/** docs/platforms/windows.md with its release line's core and its [^core] footnote rendered from `facts`. */
+/** The version in each line a person copies to install a kit or to check what they installed, whatever version it says now (#7256). */
+const INSTALL_VERSIONS = {
+  windows: /(?<=Ouro\.UI\.Windows(?: --version |\.))\d+\.\d+\.\d+/g,
+  android: /(?<=bot\.ouro\.ui:ouro-(?:hx|actions):|ouro-(?:hx|actions)-)\d+\.\d+\.\d+/g,
+};
+/** A text with `kit`'s install lines at the release `facts` pins. */
+const atRelease = (text, kit, facts) => text.replace(INSTALL_VERSIONS[kit], facts[kit].tag.slice(1));
+
+/** The site's kits.json with the Windows and Android releases, their links and their install lines rendered from `facts`. */
+export function renderSiteKits(text, facts) {
+  const kits = JSON.parse(text);
+  for (const kit of Object.keys(INSTALL_VERSIONS)) {
+    const { tag } = facts[kit];
+    Object.assign(kits[kit], { release: tag.slice(1), releaseUrl: tagUrl(KITS[kit], tag) });
+    for (const line of ["packageLine", "attestLine"]) kits[kit][line] = atRelease(kits[kit][line], kit, facts);
+  }
+  return `${JSON.stringify(kits, null, 2)}\n`;
+}
+
+/** docs/platforms/windows.md with its release line's core, its install line and its [^core] footnote rendered from `facts`. */
 export function renderWindows(page, { windows }) {
   const provenance = blobUrl(WINDOWS, windows.commit, "core-provenance.json");
   const note = `[^core]: ${tagUrl(WINDOWS, windows.tag)}; ${provenance}; ${windowsCi(windows.commit)} ${urlOk(tagUrl(WINDOWS, windows.tag))} ${urlOk(provenance)} ${urlOk(windowsCi(windows.commit))} ${equals(VERSIONS, "windows.coreTag", windows.coreTag)}`;
-  return page
+  return atRelease(page, "windows", { windows })
     .replace(/^Release \[v[^\]]*\]\([^)]*\) meets [^:]*:/m, `Release [${windows.tag}](${tagUrl(WINDOWS, windows.tag)}) meets ${kitCore(windows)}:`)
     .replace(/^\[\^core\]: .*$/m, note);
 }
 
-/** docs/platforms/android.md with its release line's core and its [^core] footnote rendered from `facts`. */
+/** docs/platforms/android.md with its release line's core, its install line and its [^core] footnote rendered from `facts`. */
 export function renderAndroid(page, { android }) {
   const provenance = blobUrl(ANDROID, android.commit, "core-provenance.json");
   const note = `[^core]: ${tagUrl(ANDROID, android.tag)}; ${provenance}; ${androidCi(android.commit)} ${urlOk(tagUrl(ANDROID, android.tag))} ${urlOk(provenance)} ${urlOk(androidCi(android.commit))} ${equals(VERSIONS, "android.coreTag", android.coreTag)}`;
-  return page
+  return atRelease(page, "android", { android })
     .replace(/^Release \[v[^\]]*\]\([^)]*\) meets [^:]*:/m, `Release [${android.tag}](${tagUrl(ANDROID, android.tag)}) meets ${kitCore(android)}:`)
     .replace(/^\[\^core\]: .*$/m, note);
 }
@@ -164,6 +186,7 @@ export function render(facts, read) {
     [APPLE_PAGE]: renderApple(read(APPLE_PAGE), facts),
     [WINDOWS_PAGE]: renderWindows(read(WINDOWS_PAGE), facts),
     [ANDROID_PAGE]: renderAndroid(read(ANDROID_PAGE), facts),
+    [SITE_KITS]: renderSiteKits(read(SITE_KITS), facts),
   };
 }
 
@@ -351,7 +374,7 @@ async function main(args) {
 
   if (args.includes("--render")) {
     await renderPages();
-    console.log(`Rendered ${PLATFORMS}, ${APPLE_PAGE}, ${WINDOWS_PAGE}, ${ANDROID_PAGE} and ${VERSIONS} from the committed data.`);
+    console.log(`Rendered ${PLATFORMS}, ${APPLE_PAGE}, ${WINDOWS_PAGE}, ${ANDROID_PAGE}, ${SITE_KITS} and ${VERSIONS} from the committed data.`);
     return 0;
   }
   if (args.includes("--write")) {
