@@ -75,10 +75,17 @@ export function loadConfig(root, { ref } = {}) {
   return { ...DEFAULT_CONFIG, ...(text ? JSON.parse(text) : {}) };
 }
 
+/**
+ * The usage pages Ouro UI installs beside its components, and their index, whatever an app's config says: the app
+ * wrote none of their sentences, which Ouro UI's own check reads in the JSDoc the pages are rendered from.
+ */
+const INSTALLED_PAGE = /(^|\/)ouro\/([\w.-]+\/)*[\w-]+\.usage\.md$|(^|\/)components\/ouro\/README\.md$/;
+
 /** How a file is read: { mode: "lint", kind } for a surface, { mode, reason } for an exempt one, or undefined for a file that is not prose. */
 export function classify(file, config) {
   const surface = config.surfaces.find((entry) => new RegExp(entry.match).test(file) && !(entry.exclude && new RegExp(entry.exclude).test(file)));
   if (!surface) return undefined;
+  if (INSTALLED_PAGE.test(file)) return { mode: "generated", reason: "Ouro UI's usage pages, rendered from its components' JSDoc" };
   const exempt = config.notLinted.find((entry) => new RegExp(entry.match).test(file));
   return exempt ? { mode: exempt.mode, reason: exempt.reason } : { mode: "lint", kind: surface.mode };
 }
