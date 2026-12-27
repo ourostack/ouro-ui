@@ -1,0 +1,49 @@
+name: Probe 7206
+on:
+  push:
+    branches: ["probe/settle-stall-7206-c"]
+permissions:
+  contents: read
+  packages: read
+jobs:
+  measure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    continue-on-error: true
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    strategy:
+      fail-fast: false
+      matrix:
+        which: [fixed, main, noflags]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: ""
+      - run: pnpm i --frozen-lockfile
+      - name: Test file
+        continue-on-error: true
+        run: |
+          git config --global --add safe.directory "$PWD"
+          if [ "${{ matrix.which }}" = main ]; then git checkout 00d01ebf6 -- feel/layout-stability.ts; fi
+          if [ "${{ matrix.which }}" = noflags ]; then sed -i "s/(boxAnimationEnded || previousBoxAnimationEnded || /(/" feel/layout-stability.ts; git diff --stat; fi
+          node --test --test-reporter=spec scripts/feel-layout-stability.test.mjs 2>&1 | tail -60 | cut -c1-500
+      - name: Types, lint and claims
+        if: matrix.which == 'fixed'
+        continue-on-error: true
+        run: |
+          pnpm typecheck 2>&1 | tail -20 ; echo TYPES ${PIPESTATUS[0]}
+          pnpm exec eslint feel/layout-stability.ts scripts/feel-layout-stability.test.mjs 2>&1 | tail -20 ; echo LINT ${PIPESTATUS[0]}
+          pnpm claims:check 2>&1 | tail -20 ; echo CLAIMS ${PIPESTATUS[0]}
