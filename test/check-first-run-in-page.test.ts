@@ -1,7 +1,8 @@
 import { createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
-import { findFirstRunIssues, type FirstRunOptions } from "@/registry/ouro/check/first-run-check";
+import { userEvent } from "vitest/browser";
+import { findFirstRunIssues, listenForPresses, type FirstRunOptions } from "@/registry/ouro/check/first-run-check";
 import { Toaster } from "@/registry/ouro/components/ouro/toast/toaster";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { toast } from "@/registry/ouro/lib/ouro/toast";
@@ -10,13 +11,14 @@ import { toast } from "@/registry/ouro/lib/ouro/toast";
 // run strands a person on, the near misses that pass, and the opt-outs. scripts/check/check.test.mts runs the whole
 // check on their fixture pages.
 
-const state = window as unknown as { __ouroCheckRef?: number };
+const state = window as unknown as { __ouroCheckRef?: number; __ouroPressed?: boolean };
 let host: HTMLDivElement | undefined;
 
 afterEach(() => {
   host?.remove();
   host = undefined;
   delete state.__ouroCheckRef;
+  delete state.__ouroPressed;
 });
 
 function render(html: string): HTMLDivElement {
@@ -309,5 +311,27 @@ describe("findFirstRunIssues: opens-unasked", () => {
     ];
     expect(cases.map(unasked)).toEqual(cases.map(() => []));
     expect(rules(`${main}${news(modal)}`)).toEqual([]);
+  });
+
+  it("passes a modal once somebody pressed, and not when a script did", async () => {
+    listenForPresses();
+    render(`${main}<button id="ask">What's new</button>`);
+    const ask = document.getElementById("ask")!;
+    ask.addEventListener("click", () => host!.insertAdjacentHTML("beforeend", news('role="dialog" aria-modal="true"')));
+    const open = () => issues({ nothingPressed: true }).filter(([rule]) => rule === "opens-unasked").length;
+    ask.click();
+    dispatchEvent(new Event("blur"));
+    expect(open()).toBe(1);
+    host!.querySelector("[role=dialog]")!.remove();
+    await userEvent.click(ask);
+    expect(open()).toBe(0);
+    expect(host!.querySelectorAll("[role=dialog]")).toHaveLength(1);
+  });
+
+  it("hears a press inside a frame, which can ask the page around it for a modal", async () => {
+    listenForPresses();
+    render(`${main}<iframe title="Offers" srcdoc="<button>What's new</button>" style="width:200px;height:80px"></iframe>`);
+    await userEvent.click(host!.querySelector("iframe")!);
+    await expect.poll(() => state.__ouroPressed).toBe(true);
   });
 });

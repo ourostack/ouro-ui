@@ -1,4 +1,4 @@
-export { findFirstRunIssues };
+export { findFirstRunIssues, listenForPresses };
 export type { FirstRunOptions };
 
 import type { PageIssue } from "./size-check.ts";
@@ -23,7 +23,8 @@ import type { PageIssue } from "./size-check.ts";
 //   opens-unasked      with `nothingPressed`, a dialog, sheet or modal that is open over the page although nobody pressed
 //                      anything, or a card that floats over it with a button to put it away: it answers a question nobody
 //                      has asked yet. Not a toast, a dialog in the page's own flow, one that holds the main landmark, which
-//                      is the page, or a bar that is always there, which has nothing to put it away
+//                      is the page, or a bar that is always there, which has nothing to put it away. The runner looks as
+//                      the page settles and again as its visit ends, so one that opens when data arrives is found too
 //
 // An element opts out of a rule with data-ouro-allow="<rule ids>" and a reason in data-ouro-allow-why, as the other rules
 // do. `element` names the element the same way at every size; `detail` says what was read.
@@ -39,8 +40,25 @@ interface FirstRunOptions {
   fallback?: string;
   /** Words that name progress, beyond a progressbar or a busy region, as a regular expression's source, read without case. */
   progress?: string;
-  /** Nothing has been clicked, tapped or typed since the page opened, so whatever is open over it opened by itself. */
+  /**
+   * The runner has clicked, tapped and typed nothing on the way to this page, so whatever is open over it opened by itself.
+   * A click, tap or key press that `listenForPresses` heard in the page overrules it.
+   */
   nothingPressed?: boolean;
+}
+
+// An init script: remembers that somebody clicked, tapped or pressed a key, from the page's first moment. Only the
+// browser's own events count (isTrusted), so a script that calls click() has asked for nothing. A press inside a frame
+// is not heard out here, but it moves the focus into the frame, which the window hears as a blur.
+function listenForPresses(): void {
+  const state = window as unknown as { __ouroPressed?: boolean };
+  const heard = (event: Event) => {
+    if (event.isTrusted) state.__ouroPressed = true;
+  };
+  for (const type of ["pointerdown", "click", "keydown"]) addEventListener(type, heard, { capture: true, passive: true });
+  addEventListener("blur", (event) => {
+    if (document.activeElement?.tagName === "IFRAME") heard(event);
+  });
 }
 
 function findFirstRunIssues({
@@ -178,7 +196,7 @@ function findFirstRunIssues({
 
   // opens-unasked: over the page means in the top layer (a modal <dialog>, an open popover) or taken out of the page's flow,
   // itself or by a box around it. A dialog drawn in the flow is part of the page, as a demo of one is.
-  if (nothingPressed) {
+  if (nothingPressed && !(window as unknown as { __ouroPressed?: boolean }).__ouroPressed) {
     const over = (el: Element) => {
       if (el.matches(":modal, :popover-open")) return true;
       for (let n: Element | null = el; n && n !== document.body; n = n.parentElement) if (/^(fixed|absolute)$/.test(getComputedStyle(n).position)) return true;

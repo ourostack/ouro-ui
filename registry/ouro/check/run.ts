@@ -34,7 +34,7 @@ import { waitForChange, watchLoop } from "./watch.ts";
 import { findInteractionIssues } from "./interaction-check.ts";
 import { findDeadZones, markReveals, movedSince, revealLayout } from "./reach-check.ts";
 import { findEyeIssues, findIconIssues, toggleMoved, togglePlace, toggleStill, watchToggle } from "./eye-check.ts";
-import { findFirstRunIssues, type FirstRunOptions } from "./first-run-check.ts";
+import { findFirstRunIssues, listenForPresses, type FirstRunOptions } from "./first-run-check.ts";
 import { quietPipes, runCli, defineCli, defineCommand, parse, toArgv, type Cli, type CommandDef, type FlagSpec, type Input, BASE_EXIT_CODES, defineExitCodes, FINDINGS_EXIT_CODE, DEFAULT_OUTCOME_EXITS, outcome, type Outcome, AxError, commandLine, didYouMean, isAxError } from "./run.kit.mts";
 import { findWrapIssues, readHeroArt, type HeroArt } from "./wrap-check.ts";
 import { repositoryIssues, repositoryOf, type RepositoryIssue } from "./repository-check.ts";
@@ -1366,6 +1366,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
   const contextFor = async (width: number, height: number, theme: string, motion: "reduce" | "no-preference" = "reduce") => {
     const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: dprAt(width), colorScheme: theme as "light" | "dark", reducedMotion: motion });
     await context.addInitScript(listenForReady, ["ouro:ready", ...readyEvents]);
+    await context.addInitScript(listenForPresses);
     if (engine === "wkwebview") await context.addInitScript(HIDE_CORNER_SHAPE);
     if (measured) {
       await context.addInitScript(listenForMeasures);
@@ -1758,6 +1759,19 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     };
     const { failed, ready } = await reach(page, target);
     const issues: PageIssue[] = [];
+    // A state's presses may have led to another page, which didn't hear them.
+    const firstRun: FirstRunOptions = { ...config.firstRun, nothingPressed: !target.steps?.length };
+    // opens-unasked again, for what opened by itself since the rules read the page, as when data arrives.
+    const openedSince = async () => {
+      if (stopped(target, failed)) return;
+      const late = (await page.evaluate(findFirstRunIssues, firstRun)).filter((issue) => issue.rule === "opens-unasked" && !issues.some(({ rule, element }) => rule === issue.rule && element === issue.element));
+      const refs = late.map(({ ref }) => ref);
+      const hidden = new Set([...(await page.evaluate(behindModal, refs)), ...(await page.evaluate(veiled, refs))]);
+      for (const issue of late.filter(({ ref }) => !hidden.has(ref))) {
+        issues.push(issue);
+        await record(page, target, issue, width, height, theme);
+      }
+    };
     // Counted once a rule here, whether or not it finds anything, so scanned.rules says what ran even when
     // scanned.rules * 0 findings looks like an empty report: the always-run rules below, plus the loading budgets
     // (when measured), axe (at its sizes) and off-theme/fragment-focus (at inp's size and theme).
@@ -1917,7 +1931,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
         panelsSeen.add(JSON.stringify([target.site, target.page, width, height, theme, issue.rule, issue.element]));
         shown.push(issue);
       }
-      shown.push(...(await page.evaluate(findFirstRunIssues, { ...config.firstRun, nothingPressed: !target.steps?.length })));
+      shown.push(...(await page.evaluate(findFirstRunIssues, firstRun)));
       shown.push(...(await page.evaluate(findEyeIssues, {})));
       // Last, as it scrolls the window to each linked card to hit-test it, and puts the scroll back.
       shown.push(...(await page.evaluate(findDeadZones)));
@@ -1970,6 +1984,8 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       pressed += await recordHeard(stage, transitHeard);
       await moving.close();
     }
+    // Before the check opens this page's popups below, since a press can lead to another page, which didn't hear it.
+    await openedSince();
     let walked = 0;
     // On the page as checked, after its picture: what a press opens there is judged, then put away.
     if (measured && !failed && config.walk !== false && panelsAt === `${width}x${height} ${theme}` && panelsAt !== inpAt) {
@@ -1987,6 +2003,8 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       } finally {
         await own.close();
       }
+      // The walk ran in a tab of its own while this page sat untouched: one last look at it.
+      await openedSince();
     }
     const count = issues.length + pressed + walked + paintFound;
     log(`${count ? "✗" : "✓"} ${`${width}×${height}`.padEnd(9)} ${theme.padEnd(5)} ${pageOf(target)}${count ? `: ${count}` : ""}`);

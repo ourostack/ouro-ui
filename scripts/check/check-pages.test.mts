@@ -5,7 +5,7 @@ import { createServer } from "node:http";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 
-import { chromium } from "playwright";
+import { chromium, type Page } from "playwright";
 import { check, dealUnits, group, imagesReport, merge, pageClock, pageDeadlineOf, PAUSE_PAINT_ANIMATIONS, placeOf, RESUME_PAINT_ANIMATIONS, settle, turnsOf, UNSETTLED, type Finding, type Gate, type Report } from "../../registry/ouro/check/run.ts";
 
 import { serve } from "../../registry/ouro/check/serve.ts";
@@ -438,6 +438,69 @@ describe("Ouro check", () => {
     });
     const views = await check({ targets: [remembering], out: dir("remembering"), sizes: [[390, 844], [1440, 900]], themes: ["light", "dark"], config: { walk: false, states: { "/page.html": { calendar: ["text=Calendar"], "calendar again": ["text=Calendar"], "calendar a third time": ["text=Calendar"], "calendar a fourth time": ["text=Calendar"], "a row open": ["text=Open row"] } } }, chromium, log: quiet });
     assert.deepEqual(views.findings, []);
+  });
+
+  test("finds a modal that opens by itself after the rules have read the page, and passes the same modal a person opens by click, tap or key press", async () => {
+    // One page a case, all the same but for what opens the modal: data that arrives, a script's click, or a person.
+    const modal = page(
+      `<h1>Kitchen</h1><p>Your recipes.</p><button id="ask">What's new</button><p><iframe title="Offers" style="width:200px;height:80px" srcdoc="<button onclick='parent.postMessage(1)'>Offers</button>"></iframe></p><dialog aria-label="What's new"><p>Search is faster.</p><button>Got it</button></dialog>`,
+      `<script>addEventListener("DOMContentLoaded", () => { const open = () => fetch("news.json").then(() => document.querySelector("dialog").showModal()); ask.onclick = open; onmessage = (event) => event.data === 1 && open(); addEventListener("news", open); });</script>`,
+    );
+    const cases: Record<string, (tab: Page) => Promise<unknown>> = {
+      data: (tab) => tab.evaluate(`dispatchEvent(new Event("news"))`),
+      script: (tab) => tab.evaluate(`document.getElementById("ask").click()`),
+      click: (tab) => tab.mouse.move(0, 0).then(() => tab.locator("#ask").click()),
+      tap: (tab) => tab.locator("#ask").tap(),
+      enter: (tab) => tab.locator("#ask").press("Enter"),
+      space: (tab) => tab.locator("#ask").press("Space"),
+      frame: (tab) => tab.frameLocator("iframe").locator("button").click(),
+      walk: (tab) => tab.evaluate(`dispatchEvent(new Event("news"))`),
+    };
+    const folder = site("late-modal", { "news.json": "{}", ...Object.fromEntries(Object.keys(cases).map((name) => [`${name}.html`, modal])) });
+    const opened: string[] = [];
+    // Opens the modal just after the first look, or for "walk" while the page's walk runs in another tab.
+    const acting = Object.create(chromium, {
+      launch: {
+        value: async (opts: Parameters<typeof chromium.launch>[0]) => {
+          const launched = await launchBrowser(chromium, opts);
+          const realNewContext = launched.newContext.bind(launched);
+          const visits = new Map<string, Page>();
+          launched.newContext = (async (options: Parameters<typeof launched.newContext>[0]) => {
+            const ctx = await realNewContext({ ...options, hasTouch: true });
+            const realNewPage = ctx.newPage.bind(ctx);
+            ctx.newPage = (async () => {
+              const tab = await realNewPage();
+              const realEval = tab.evaluate.bind(tab) as (fn: unknown, arg?: unknown) => Promise<unknown>;
+              tab.evaluate = (async (fn: unknown, arg?: unknown) => {
+                const step = typeof fn === "function" ? fn.name : "";
+                const name = /([a-z]+)\.html$/.exec(tab.url())?.[1] ?? "";
+                if (step === "findEyeIssues") visits.set(name, tab);
+                if (step === (name === "walk" ? "markReveals" : "findEyeIssues")) {
+                  const visit = visits.get(name)!;
+                  assert.equal(await visit.locator("dialog[open]").count(), 0, `${name}: nothing is open at the first look`);
+                  await cases[name]!(visit);
+                  await visit.locator("dialog[open]").waitFor();
+                  opened.push(name);
+                }
+                return realEval(fn, arg);
+              }) as typeof tab.evaluate;
+              return tab;
+            }) as typeof ctx.newPage;
+            return ctx;
+          }) as typeof launched.newContext;
+          return launched;
+        },
+      },
+    }) as typeof chromium;
+    const result = await check({ targets: [folder], out: dir("late-modal-out"), sizes: [[1280, 800]], themes: ["light"], chromium: acting, log: quiet });
+    assert.deepEqual(opened.sort(), Object.keys(cases).sort());
+    const unasked = result.findings.filter((f) => f.rule === "opens-unasked");
+    assert.deepEqual(unasked.map((f) => f.page).sort(), ["/data.html", "/script.html", "/walk.html"]);
+    for (const f of unasked) {
+      assert.equal(f.element, `dialog "What's new"`);
+      assert.equal(f.gated, true);
+      assert.ok(f.closeUp, `${f.page} is photographed`);
+    }
   });
 
   test("photographs a finding on the screen, wherever on or off the page it sits", async () => {
