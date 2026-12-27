@@ -175,6 +175,52 @@ test("GitHub failing to answer is an error to retry, not drift", async () => {
   await assert.rejects(gatherApple("v0.5.1", { fetch: fakeGitHub({}), attempts: 1, delayMs: 0 }), { name: "VersionsUnreadable" });
 });
 
+/** Reads one pinned kit from a scripted GitHub: core-provenance.json's answers in turn, a status or "offline" for no answer. */
+async function readProvenance(answers, coreTag = "v0.8.0") {
+  const requests = [];
+  const left = [...answers];
+  const fetch = async (url, { headers }) => {
+    if (url.includes("/commits/")) return new globalThis.Response(JSON.stringify({ sha: "a".repeat(40) }));
+    assert.ok(left.length, "unexpected extra request");
+    requests.push({ url, headers });
+    const status = left.shift();
+    if (status === "offline") throw new TypeError("fetch failed");
+    return new globalThis.Response(JSON.stringify({ coreTag, tree: { coreTag: "v0.9.0" } }), { status });
+  };
+  const outcome = await gatherApple("v0.5.1", { fetch, token: "test-token", delayMs: 0 }).catch((error) => error);
+  return { outcome, requests, urls: requests.map(({ url }) => url) };
+}
+
+const RAW_PROVENANCE = `https://raw.githubusercontent.com/ourostack/ouro-ui-apple/${"a".repeat(40)}/core-provenance.json`;
+const API_PROVENANCE = `https://api.github.com/repos/ourostack/ouro-ui-apple/contents/core-provenance.json?ref=${"a".repeat(40)}`;
+
+test("after two server errors from the raw host, a kit's provenance is read from GitHub's API at the same commit (#7230)", async () => {
+  const { outcome, requests, urls } = await readProvenance([503, 502, 200]);
+  assert.deepEqual(outcome, facts.apple);
+  assert.deepEqual(urls, [RAW_PROVENANCE, RAW_PROVENANCE, API_PROVENANCE]);
+  assert.equal(requests[2].headers.accept, "application/vnd.github.raw+json");
+  assert.equal(requests[2].headers.authorization, "Bearer test-token");
+  assert.equal((await readProvenance([503, 503, 200], "v9.0.0")).outcome.coreTag, "v9.0.0", "changed content reaches the comparison");
+  for (const status of [403, 404, 429, 503]) {
+    const failed = await readProvenance([503, 503, status]);
+    assert.equal(failed.outcome.name, "VersionsUnreadable");
+    assert.ok(failed.outcome.message.startsWith(`${API_PROVENANCE} could not be read: ${status} `), failed.outcome.message);
+  }
+});
+
+test("a missing file, a rate limit or a dropped connection keeps a kit's provenance on the raw host", async () => {
+  for (const answers of [[404], [503, 404], [429, 429, 429], [403, 503, 200], [503, 429, 503], [503, 200], ["offline", 503, 200], ["offline", "offline", "offline"]]) {
+    assert.deepEqual((await readProvenance(answers)).urls, answers.map(() => RAW_PROVENANCE), answers.join(", "));
+  }
+});
+
+test("a server error from GitHub's API itself is retried where it was asked, with no second route", async () => {
+  const asked = [];
+  const fetch = async (url) => (asked.push(url), new globalThis.Response("down", { status: 503 }));
+  await assert.rejects(gatherApple("v0.5.1", { fetch, delayMs: 0 }), { name: "VersionsUnreadable" });
+  assert.deepEqual(asked, Array(3).fill("https://api.github.com/repos/ourostack/ouro-ui-apple/commits/v0.5.1"));
+});
+
 test("render writes versions.json with every kit's pin, and every page from the same facts", () => {
   const files = render(facts, real);
   assert.deepEqual(Object.keys(files).sort(), [ANDROID_PAGE, APPLE_PAGE, PLATFORMS, VERSIONS, WINDOWS_PAGE].sort());
