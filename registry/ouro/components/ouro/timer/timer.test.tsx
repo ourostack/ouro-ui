@@ -448,6 +448,11 @@ describe("Timer", () => {
       expect(text.left).toBeGreaterThanOrEqual(frame.left);
       expect(text.right).toBeLessThanOrEqual(frame.right);
       expect(caption().clientHeight).toBeGreaterThanOrEqual(line * 2);
+      // Under the ring the lines are centred; the plain timer's start at its edge.
+      for (const row of words.getClientRects()) {
+        if (variant === "ring") expect(Math.abs((row.left + row.right) / 2 - (frame.left + frame.right) / 2)).toBeLessThan(1);
+        else expect(Math.abs(row.left - frame.left)).toBeLessThan(1);
+      }
     }
   });
 
