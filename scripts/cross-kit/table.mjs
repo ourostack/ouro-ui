@@ -155,14 +155,21 @@ export function latestResults(from, k, pattern, parse) {
   return { results: new Map(), sha: "" };
 }
 
-function jobLog(repo, id) {
-  for (let attempt = 0; ; attempt++) {
+/**
+ * One job's log, from the address that holds only that job's. `gh run view --job --log` downloads the whole run's logs
+ * first, which breaks off partway on web's runs of over 100 jobs, so it is only the last resort: an older `gh` does not
+ * know `--allow-escape-sequences`, which a newer one needs to print a log with colours.
+ */
+export function jobLog(repo, id, run = (args) => execFileSync("gh", args, { encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] })) {
+  const own = ["api", "--allow-escape-sequences", `repos/${repo}/actions/jobs/${id}/logs`];
+  for (const args of [own, own]) {
     try {
-      return execFileSync("gh", ["run", "view", "--job", String(id), "-R", repo, "--log"], { encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] });
-    } catch (error) {
-      if (attempt >= 2) throw error;
+      return run(args);
+    } catch {
+      continue;
     }
   }
+  return run(["run", "view", "--job", String(id), "-R", repo, "--log"]);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
