@@ -201,18 +201,37 @@ function findFirstRunIssues({
       return Math.min(r.right, innerWidth) - Math.max(r.left, 0) >= innerWidth * 0.95 && Math.min(r.bottom, innerHeight) - Math.max(r.top, 0) >= innerHeight * 0.95;
     };
     const bars = "nav, [role=navigation], [role=toolbar]";
+    // The cards found, and the floating boxes that hold none: every other button straight inside one has the same answer.
+    const cards = new Set<Element>();
+    const clear = new Set<Element>();
+    const answered = (button: Element) => {
+      for (let n = button.parentElement; n; n = n.parentElement) {
+        if (cards.has(n) || clear.has(n)) return true;
+        if (fixed(n)) return false;
+      }
+      return false;
+    };
     const cardOf = (button: Element): Element | null => {
       // What a card shows besides the button that puts it away: words, a control or a picture.
       const shows = (el: Element) => !button.contains(el) && (isControl(el) || isRead(el) || el.matches("img, svg") || getComputedStyle(el).backgroundImage !== "none");
       let card: Element | null = null;
       let inner: Element | null = null;
-      for (let n = button.parentElement; n && n !== document.body && !n.contains(main) && !n.matches(bars); n = n.parentElement) {
+      for (let n = button.parentElement; n && n !== document.body && !n.contains(main); n = n.parentElement) {
+        if (n.matches(bars)) {
+          // What floats over its own bar is part of it, as a drawer's header is; an offer that floats clear of it is a card.
+          const [bar, over] = [n.getBoundingClientRect(), card?.getBoundingClientRect()];
+          if (over && over.left < bar.right && over.right > bar.left && over.top < bar.bottom && over.bottom > bar.top) return null;
+          break;
+        }
         if (fixed(n)) {
           // A sidebar with the way around in it, or the box around a dialog, which is judged above.
-          if (n.querySelector(bars) || dialogs.some((dialog) => n!.contains(dialog))) return null;
+          if (n.querySelector(bars) || dialogs.some((dialog) => n!.contains(dialog))) {
+            clear.add(n);
+            return null;
+          }
           // A full-screen shell gives way to the one card in it. Otherwise the card is the outermost box that floats.
-          if (!covers(n)) card = first(n, shows) ? n : card;
-          else if (!card) card = inner && !first(n, (el) => shows(el) && el !== n && !inner!.contains(el)) ? inner : first(n, shows) ? n : null;
+          if (!covers(n)) card = (!card || drawn(n)) && first(n, shows) ? n : card;
+          else if (!card) card = inner && !first(n, (el) => el !== n && !inner!.contains(el) && shows(el)) ? inner : first(n, shows) ? n : null;
         }
         if (!covers(n) && first(n, shows)) inner = n;
       }
@@ -227,15 +246,15 @@ function findFirstRunIssues({
       };
       return first(card, (el) => shows(el) && inSight(el)) ? card : null;
     };
-    const cards = new Set<Element>();
     for (const button of document.querySelectorAll("button, [role=button]")) {
       // One inside a status or an alert puts away what says how something went.
-      if (!putsAway(button) || !drawn(button) || button.closest("[role=status], [role=alert]")) continue;
+      if (!putsAway(button) || !drawn(button) || button.closest("[role=status], [role=alert]") || answered(button)) continue;
       const card = cardOf(button);
       if (card) cards.add(card);
     }
     for (const card of cards) {
-      if (dialogs.some((dialog) => dialog.contains(card)) || card.closest("[aria-live]") || optedOut(card, "opens-unasked")) continue;
+      // A shell with a close button of its own holds the card, and isn't another.
+      if ([...cards].some((other) => other !== card && card.contains(other)) || dialogs.some((dialog) => dialog.contains(card)) || card.closest("[aria-live]") || optedOut(card, "opens-unasked")) continue;
       issues.push({ ref: ref(card), rule: "opens-unasked", element: describe(card), detail: "it floats over the page until somebody puts it away, with nothing clicked, tapped or typed" });
     }
   }

@@ -327,6 +327,10 @@ describe("findFirstRunIssues: opens-unasked", () => {
     expect(found(`${main}${shell(offer("", "margin:80px auto;width:300px"))}`)).toEqual(card);
     expect(found(`${main}<nav style="position:fixed;bottom:0;left:0;right:0"><a href="#a">Home</a>${offer("", "position:fixed;bottom:80px;width:300px")}</nav>`)).toEqual(card);
     expect(found(`${main}<div role="toolbar"><button>Bold</button>${offer()}</div>`)).toEqual(card);
+    // The shell's own close button, behind the card or beside it, makes no second finding.
+    for (const own of ["inset:0;opacity:.3", "top:8px;right:8px"]) expect(found(`${main}${shell(`<button aria-label="Close" style="position:absolute;${own}"></button>${offer()}`)}`)).toEqual(card);
+    // A box with no size around it clips nothing that is fixed.
+    expect(found(`${main}<div style="position:fixed;width:0;height:0;overflow:hidden">${offer()}</div>`)).toEqual(card);
     // One that fills the screen is the shell, and one drawn as a picture is still a card.
     expect(found(`${main}${shell("<div><b>News</b><button>Close</button></div><p>Search is faster.</p>")}`).map(([, element]) => element)).toEqual([expect.stringContaining("div#shell")]);
     for (const picture of ["background:linear-gradient(red,blue)", ""]) {
@@ -355,6 +359,7 @@ describe("findFirstRunIssues: opens-unasked", () => {
       `${main}${bar('role="toolbar"')}`,
       `${main}${bar('role="navigation"')}`,
       `${main}<nav style="position:fixed;left:0"><a href="#k">Kitchen</a><button>Close</button></nav>`,
+      `${main}<aside style="position:fixed;left:0;top:0;bottom:0;width:260px"><nav><div style="position:fixed;top:0;left:0;width:260px"><b>Kitchen</b><button>Close</button></div><a href="#a">Home</a></nav></aside>`,
       // The header of a sidebar that holds the way around.
       `${main}<aside style="position:fixed;left:0;top:0;bottom:0;width:260px"><div style="position:fixed;top:0;width:260px"><b>Kitchen</b><button>Close</button></div><nav><a href="#a">Home</a></nav></aside>`,
     ];
