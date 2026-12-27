@@ -5010,6 +5010,20 @@ test("Core pin points main's Platforms pages at core's newest release through it
   assert.doesNotMatch(workflow("docs-pin.yml"), /platform-versions/, "a core release that breaks a test must not hold up Docs pin's pull request");
 });
 
+test("Kit pin commits nothing when any of its reads finds GitHub unreadable, Feel's catalog included, and fails on any other error (#7233)", () => {
+  const script = stepScript(workflow("kit-pin.yml").split("\n  pin:\n")[1], "Pin the release and move the statements of the old one");
+  const run = (failing, code) => runStep(`node() { case "$*" in *"$FAILING"*) return ${code} ;; esac; }\n${script}`, { FAILING: failing, KIT: "apple", NAME: "Apple", TAG: "v1.2.0", FROM: "1.1.0" });
+  assert.equal(run("nothing", 0).output.result, "changed");
+  for (const failing of ["platform-versions.mjs", "parity-matrix.mjs", "kit-pin.mjs --bump"]) {
+    const unreadable = run(failing, 2);
+    assert.equal(unreadable.status, 0, failing);
+    assert.equal(unreadable.output.result, "unreadable", failing);
+    const broken = run(failing, 1);
+    assert.equal(broken.status, 1, failing);
+    assert.equal(broken.output.result, undefined, failing);
+  }
+});
+
 test("Kit pin runs one job per sibling kit, each on its own branch and concurrency group, through its own pull request with auto-merge on, hourly and by hand", () => {
   const kitPin = workflow("kit-pin.yml");
   assert.match(kitPin, /^permissions: \{\}$/m);
