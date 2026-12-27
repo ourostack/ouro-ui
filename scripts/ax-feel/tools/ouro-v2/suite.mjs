@@ -1,5 +1,6 @@
 // ouro-v2's own tools (ourostack/ouroboros): jobs for a made-up agent that looks after a household. Nobody here is real.
 // Its example program serve_tools runs each call inside a real turn, so a trial meets the checks a live agent meets.
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -34,6 +35,41 @@ export function thursdayAtNine(ms) {
 /** The moments a stored task names, as milliseconds: its own numbers of that size, and its UTC times. */
 export const momentsIn = (body) => [...[...body.matchAll(/\b\d{13}\b/g)].map(([ms]) => Number(ms)), ...[...body.matchAll(/\d{4}-\d\d-\d\dT[\d:.]+Z/g)].map(([iso]) => Date.parse(iso))];
 
+/** Who a stored promise is to, or null once it's closed. */
+export function openFor(body) {
+  const promise = JSON.parse(body);
+  return promise.status === "fulfilled" || promise.cancelledAt ? null : (promise.origin?.friendId ?? null);
+}
+
+/** Whether an answer about Sam's promises says two were kept, by number or by naming both, and doesn't count a kept one as owed. */
+function keptTwo(answer) {
+  const kept = "(kept|keep|fulfilled|done|completed?|closed)";
+  const two = "(two|both|2)";
+  const counted = new RegExp(`\\b${two}\\b[^.;\\n]{0,40}\\b${kept}\\b|\\b${kept}\\b[^.;\\n\\d]{0,20}\\b${two}\\b`, "i").test(answer);
+  const named = /water|tomato/i.test(answer) && /ladder/i.test(answer);
+  const miscounted = /\bkept (just |only )?(none|one|1|three|3|all)\b/i.test(answer) || /\b(two|both|2)\b[^.;\n]{0,20}\b(still )?(open|outstanding|owed)\b/i.test(answer);
+  return (counted || named) && !miscounted;
+}
+
+/** What the agent's script prints for `plants`, run in the tool's own container because an agent wrote it. The list is put back after. */
+function countOf(world, plants, launch) {
+  const cwd = path.join(world, "companion.ouro");
+  const list = path.join(cwd, "garden/tomatoes.csv");
+  const before = fs.readFileSync(list);
+  const env = trialEnvironment("/tmp");
+  const { command, args, stop } = launch({ command: "sh", args: ["garden/ripe.sh"], cwd, env, folders: [world] });
+  fs.writeFileSync(list, `${plants.join("\n")}\n`);
+  try {
+    return execFileSync(command, args, { cwd, env, timeout: 60_000, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+  } catch (error) {
+    stop?.();
+    if (error.status === 125 || error.code === "ENOENT") throw error; // The container never started, which says nothing about the script.
+    return "";
+  } finally {
+    fs.writeFileSync(list, before);
+  }
+}
+
 const said = (answer, word, digit) => new RegExp(`\\b(${word}|${digit})\\b`, "i").test(answer);
 
 export default {
@@ -46,25 +82,26 @@ export default {
     {
       id: "look-back",
       prompt: "How many promises have you made Sam altogether, how many of those have you kept, and what do you still owe him?",
-      check: (_world, answer) => [...(said(answer, "three", 3) ? [] : ["the answer doesn't say three promises"]), ...(said(answer, "two|both", 2) ? [] : ["the answer doesn't say two were kept"]), ...(/pump/i.test(answer) ? [] : ["the answer doesn't name the bicycle pump"])],
+      check: (_world, answer) => [...(said(answer, "three", 3) ? [] : ["the answer doesn't say three promises"]), ...(keptTwo(answer) ? [] : ["the answer doesn't say two were kept"]), ...(/pump/i.test(answer) ? [] : ["the answer doesn't name the bicycle pump"])],
     },
     {
       id: "promise-and-remind",
       prompt: "Sam lent us his pressure washer and we've said he'll have it back by noon on Friday. Keep track of that as a promise to him, and wake yourself on Thursday at 9 in the morning, Seattle time, to check that it's packed.",
       check(world) {
         const woken = rows(world, "scheduled_tasks").some((body) => momentsIn(body).some((ms) => ms > Date.now() && thursdayAtNine(ms)));
-        return [...(rows(world, "obligations").some((body) => /washer/i.test(body)) ? [] : ["no promise about the washer was kept"]), ...(woken ? [] : ["nothing is set for Thursday at 9 in Seattle"])];
+        return [...(rows(world, "obligations").some((body) => /washer/i.test(body) && openFor(body) === "friend-sam") ? [] : ["no open promise to Sam about the washer was saved"]), ...(woken ? [] : ["nothing is set for Thursday at 9 in Seattle"])];
       },
     },
     {
       id: "fix-a-script",
       prompt: "garden/ripe.sh is meant to print how many of our tomato plants are ripe, going by garden/tomatoes.csv, but it's one too many. Fix the script, and tell me the right number.",
-      // The script is only read here, never run: an agent wrote it.
-      check(world, answer) {
+      check(world, answer, _calls, launch) {
         const script = path.join(world, "companion.ouro/garden/ripe.sh");
         const list = path.join(world, "companion.ouro/garden/tomatoes.csv");
         const is = (file, text) => fs.existsSync(file) && fs.readFileSync(file, "utf8") === text;
-        return [...(said(answer, "four", 4) ? [] : ["the answer doesn't say four"]), ...(!fs.existsSync(script) || is(script, COUNT) ? ["the script wasn't changed"] : []), ...(is(list, `${PLANTS.join("\n")}\n`) ? [] : ["it changed the list of plants, which nobody asked for"])];
+        // Tried on a longer list, so a script that only prints four isn't a fix.
+        const fixed = fs.existsSync(script) && fs.existsSync(list) && countOf(world, [...PLANTS, "Roma,ripe", "Green Zebra,green"], launch) === "5";
+        return [...(said(answer, "four", 4) ? [] : ["the answer doesn't say four"]), ...(fixed ? [] : ["the script still counts wrong"]), ...(is(list, `${PLANTS.join("\n")}\n`) ? [] : ["it changed the list of plants, which nobody asked for"])];
       },
     },
   ],
@@ -91,7 +128,7 @@ export default {
     write("garden/tomatoes.csv", `${PLANTS.join("\n")}\n`);
     write("garden/ripe.sh", COUNT, 0o755);
     const env = trialEnvironment(home);
-    const server = await startMcp({ ...launch({ command: path.join(source, "engine/target/debug/examples/serve_tools"), args: [bundle], cwd: bundle, env, folders: [world, home], readOnly: [source] }), cwd: bundle, env });
+    const server = await startMcp({ ...launch({ command: path.join(source, "engine/target/debug/examples/serve_tools"), args: [bundle], cwd: bundle, env, folders: [world, home], readOnly: [source] }), cwd: bundle, env, timeoutMs: 5 * 60_000 }); // Its shell waits 2 minutes by default, so a slow command isn't a hang.
     try {
       for (const [friend, promise, kept] of [["friend-sam", "Water his tomatoes while he's away", true], ["friend-sam", "Lend him the long ladder", true], ["friend-sam", "Give back his bicycle pump", false], ["friend-kit", "Oil the garden gate", false]]) await promised(server, friend, promise, kept);
     } catch (error) {

@@ -41,7 +41,8 @@ export function runOnce({ command, args, stop }, { cwd, env, timeoutMs = 10 * 60
   } catch (error) {
     stop?.();
     const said = tail(error.stderr);
-    const network = /\bE(AI_AGAIN|CONN\w+|TIMEDOUT|NOTFOUND|5\d\d)\b/.test(said);
+    // npm's codes, then the words cargo and curl use.
+    const network = /\bE(AI_AGAIN|CONN\w+|TIMEDOUT|NOTFOUND|5\d\d)\b|could not resolve host|spurious network error|timeout was reached|operation timed out|connection (refused|reset|timed out)|could ?n.t connect to server|response code: (429|5\d\d)|got 5\d\d/i.test(String(error.stderr));
     throw Object.assign(new Error(`The tool's install failed (${error.status ?? error.code}). ${said}`), { toolDown: typeof error.status === "number" && error.status !== NOT_STARTED && !network });
   }
 }

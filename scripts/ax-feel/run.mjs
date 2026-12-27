@@ -47,7 +47,7 @@ export async function runTrial({ suite, source, job, model, broken, converse, la
     };
     const judge = (answer) => {
       trial.answer = answer;
-      trial.problems = job.check(world, answer, calls);
+      trial.problems = job.check(world, answer, calls, launch);
       trial.done = trial.problems.length === 0;
       trial.trips = tripsOf(calls);
       trial.calls = [...calls];

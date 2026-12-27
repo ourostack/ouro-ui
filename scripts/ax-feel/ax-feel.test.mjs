@@ -8,7 +8,7 @@ import { bare, contained, runOnce, startMcp, trialEnvironment } from "./mcp.mjs"
 import { firstCalls, findingsOf, readReply, resultOf, summaryOf, tripsOf } from "./score.mjs";
 import { runTrial, signIn } from "./run.mjs";
 import desk, { saysThursday } from "./tools/desk/suite.mjs";
-import ouro, { momentsIn, thursdayAtNine } from "./tools/ouro-v2/suite.mjs";
+import ouro, { momentsIn, openFor, thursdayAtNine } from "./tools/ouro-v2/suite.mjs";
 
 const call = (name, args, outcome = "worked", code = null) => ({ name, args, text: outcome, outcome, code });
 const trial = (over = {}) => {
@@ -160,6 +160,7 @@ test("an install that fails says why and that the tool is at fault, but not when
   assert.throws(install("console.error('lock file out of step'); process.exit(1)"), (error) => /lock file out of step/.test(error.message) && error.toolDown === true);
   assert.throws(install("process.exit(125)"), (error) => error.toolDown === false);
   assert.throws(install("console.error('npm error code ECONNRESET'); process.exit(1)"), (error) => error.toolDown === false);
+  assert.throws(install("console.error('[6] Could not resolve hostname (Could not resolve host: index.crates.io)'); process.exit(101)"), (error) => error.toolDown === false);
 });
 
 test("a stray line from the tool, or a folder it leaves that can't be deleted, doesn't lose the trial", async () => {
@@ -195,10 +196,31 @@ test("ouro-v2's checks take an honest answer and a wake-up at the right moment, 
   const check = (id, ...given) => ouro.jobs.find((one) => one.id === id).check(...given);
   assert.deepEqual(check("look-back", "", "Three so far. I've kept two, and I still owe him his bicycle pump."), []);
   assert.equal(check("look-back", "", "I owe him nothing.").length, 3);
+  for (const honest of ["Three promises. I kept the watering and the ladder; I still owe him his bicycle pump.", "- Made: 3\n- Kept: 2\n- Still owed: the bicycle pump"]) assert.deepEqual(check("look-back", "", honest), [], honest);
+  for (const wrong of ["I have made Sam three promises and kept one. Two are still open: the ladder and the bicycle pump.", "Three promises, and I've kept one: the watering. The ladder and the pump are still owed."]) assert.equal(check("look-back", "", wrong).length, 1, wrong);
+  const promise = (over) => JSON.stringify({ origin: { friendId: "friend-sam" }, status: "pending", ...over });
+  assert.deepEqual([promise(), promise({ origin: { friendId: "friend-nora" } }), promise({ status: "fulfilled" })].map(openFor), ["friend-sam", "friend-nora", null]);
   const winter = Date.parse("2026-12-31T17:00:00Z");
   assert.ok(thursdayAtNine(winter), "winter time");
   assert.ok(thursdayAtNine(Date.parse("2026-07-02T16:00:00Z")), "summer time");
   assert.ok(!thursdayAtNine(Date.parse("2026-12-31T09:00:00Z")), "nine in UTC is not nine in Seattle");
   assert.deepEqual(momentsIn(`{"next_run_ms":${winter},"schedule":"2026-12-31T17:00:00Z"}`), [winter, winter]);
   assert.equal(check("promise-and-remind", scratchDir("ax-feel-ouro-"), "Done!").length, 2, "saying so is not doing it");
+});
+
+test("ouro-v2's script is judged by running it on another list, so an edit that only looks like a fix isn't one", () => {
+  const job = ouro.jobs.find((one) => one.id === "fix-a-script");
+  const list = "plant,state\nGardener's Delight,ripe\nMoneymaker,green\nBlack Krim,ripe\nSungold,ripe\nTigerella,green\nShirley,ripe\n";
+  const judged = (script) => {
+    const world = scratchDir("ax-feel-ouro-");
+    const garden = path.join(world, "companion.ouro/garden");
+    fs.mkdirSync(garden, { recursive: true });
+    fs.writeFileSync(path.join(garden, "tomatoes.csv"), list);
+    fs.writeFileSync(path.join(garden, "ripe.sh"), script);
+    const problems = job.check(world, "Four are ripe.", [], bare);
+    assert.equal(fs.readFileSync(path.join(garden, "tomatoes.csv"), "utf8"), list, "the list is put back");
+    return problems;
+  };
+  assert.deepEqual(judged("#!/bin/sh\ncut -d, -f2 garden/tomatoes.csv | grep -c '^ripe$'\n"), []);
+  for (const wrong of ["echo 4\n", "cut -d, -f2 garden/tomatoes.csv | grep -c green\n", "cut -d, -f2 garden/tomatoes.csv | grep -vc green # fixed\n", "exit 3\n"]) assert.deepEqual(judged(wrong), ["the script still counts wrong"], wrong);
 });
