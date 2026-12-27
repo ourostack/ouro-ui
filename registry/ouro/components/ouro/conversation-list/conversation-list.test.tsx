@@ -1391,15 +1391,33 @@ describe("ConversationList row menu", () => {
       return event.defaultPrevented;
     };
     const menu = page.getByRole("menu", { name: "Ana Lind" });
+    // What a failure reports (#1708): each key, each menu that came or went, and each move of focus, with its time, so a menu that never
+    // opened and one that opened and closed again read differently.
+    const log: string[] = [];
+    const note = (what: string) => log.push(`${Math.round(performance.now())} ${what}`);
+    const menusIn = (nodes: NodeList) =>
+      [...nodes].filter((node) => node instanceof Element && (node.matches('[role="menu"]') || node.querySelector('[role="menu"]') !== null)).length;
+    const menus = new MutationObserver((records) => {
+      for (const { addedNodes, removedNodes } of records) {
+        if (menusIn(addedNodes) > 0) note("menu added");
+        if (menusIn(removedNodes) > 0) note("menu removed");
+      }
+    });
+    menus.observe(document.body, { childList: true, subtree: true });
+    const focused = ({ target }: FocusEvent) => note(`focus ${(target as Element).tagName}[${(target as Element).getAttribute("role") ?? ""}]`);
+    document.addEventListener("focusin", focused);
+    onTestFinished(() => {
+      menus.disconnect();
+      document.removeEventListener("focusin", focused);
+    });
     for (const keys of [{ key: "F10", shiftKey: true }, { key: "ContextMenu" }]) {
       const pressed = row("Ana Lind");
+      note(`key ${keys.key}`);
       expect(await press("Ana Lind", keys)).toBe(true);
       try {
         await expect.element(menu).toBeVisible();
       } catch (error) {
-        // What a failure reports (#1708): which key opened no menu, what menus are there and how they are drawn, whether the row that
-        // took the key is still in the page, and where focus is.
-        const menus = [...document.querySelectorAll<HTMLElement>('[role="menu"]')].map((element) => {
+        const drawn = [...document.querySelectorAll<HTMLElement>('[role="menu"]')].map((element) => {
           const { opacity, visibility } = getComputedStyle(element);
           const { width, height } = element.getBoundingClientRect();
           const attributes = [...element.attributes].filter((a) => a.name.startsWith("data-") || a.name === "aria-label").map((a) => `${a.name}=${a.value}`);
@@ -1407,8 +1425,8 @@ describe("ConversationList row menu", () => {
         });
         const active = document.activeElement;
         throw new Error(
-          `${(error as Error).message}\nkey: ${keys.key}; menus: ${menus.join(" | ") || "none"}; ` +
-            `row that took the key: ${pressed.isConnected ? "in the page" : "replaced"}; focus: ${active?.tagName}[${active?.getAttribute("role") ?? ""}] ${active?.textContent?.slice(0, 40) ?? ""}`,
+          `${(error as Error).message}\nkey: ${keys.key}; menus: ${drawn.join(" | ") || "none"}; ` +
+            `row that took the key: ${pressed.isConnected ? "in the page" : "replaced"}; focus: ${active?.tagName}[${active?.getAttribute("role") ?? ""}] ${active?.textContent?.slice(0, 40) ?? ""}; log: ${log.join(", ")}`,
           { cause: error },
         );
       }
