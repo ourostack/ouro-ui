@@ -154,6 +154,79 @@ export function body(behind, releases, notes, sections = [], manualPackages = fa
  */
 export const FULL_RUN = "ouro-current-full-run";
 
+/** How many of the default branch's newest commits are read for a finished result of a check an update failed. */
+const MAIN_COMMITS = 5;
+
+// Not checkSuite.app: GitHub refuses the whole query for it in an organisation with SAML sign-on.
+const CHECKS_QUERY = `query($owner: String!, $name: String!, $oid: GitObjectID!, $number: Int!, $after: String) {
+  repository(owner: $owner, name: $name) {
+    object(oid: $oid) {
+      ... on Commit {
+        parents(first: 1) { nodes { oid } }
+        statusCheckRollup {
+          contexts(first: 100, after: $after) {
+            pageInfo { hasNextPage endCursor }
+            nodes {
+              __typename
+              ... on CheckRun { isRequired(pullRequestNumber: $number) name startedAt conclusion status checkSuite { workflowRun { workflow { id } } } }
+              ... on StatusContext { isRequired(pullRequestNumber: $number) context createdAt state }
+            }
+          }
+        }
+      }
+    }
+  }
+}`;
+
+/** Every check on a commit and the commit's first parent, from the first client that may read them; else the last error. */
+async function checksOn(clients, repo, sha, number) {
+  const [owner, name] = repo.split("/");
+  let refused;
+  for (const client of clients) {
+    try {
+      const nodes = [];
+      let after = null;
+      let commit;
+      do {
+        const data = await client.graphql(CHECKS_QUERY, { owner, name, oid: sha, number, after });
+        commit = data.repository?.object;
+        if (!commit) throw new Error("GitHub returned no such commit");
+        const contexts = commit.statusCheckRollup?.contexts;
+        nodes.push(...(contexts?.nodes ?? []));
+        after = contexts?.pageInfo?.hasNextPage ? contexts.pageInfo.endCursor : null;
+        if (contexts?.pageInfo?.hasNextPage && !after) throw new Error("GitHub gave no cursor for the next page of checks");
+      } while (after);
+      return { nodes, parent: commit.parents?.nodes?.[0]?.oid ?? null };
+    } catch (error) {
+      refused = error;
+    }
+  }
+  return { error: refused };
+}
+
+const RED = new Set(["FAILURE", "TIMED_OUT", "STARTUP_FAILURE", "ERROR", "CANCELLED", "ACTION_REQUIRED"]);
+/** A check's result. A cancelled check is red: a run that fails fast cancels the required checks it had left. */
+const verdict = (check) => {
+  if (check.__typename === "CheckRun" ? check.status !== "COMPLETED" : ["EXPECTED", "PENDING"].includes(check.state)) return "pending";
+  return RED.has(check.conclusion ?? check.state) ? "red" : "green";
+};
+
+/**
+ * The newest result of each check, by its name and workflow: a check that failed and then passed is listed twice. One
+ * still running has no completion time, and one still queued may have no start either, so an unfinished one wins a tie.
+ */
+function newestChecks(nodes) {
+  const newest = new Map();
+  for (const check of nodes) {
+    const key = JSON.stringify([check.__typename, check.name ?? check.context, check.checkSuite?.workflowRun?.workflow?.id]);
+    const pending = verdict(check) === "pending";
+    const time = check.startedAt ?? check.createdAt ?? (pending ? "9999" : "");
+    const known = newest.get(key);
+    if (!known || time > known.time || (time === known.time && pending)) newest.set(key, { check, time });
+  }
+  return new Map([...newest].map(([key, { check }]) => [key, check]));
+}
+
 /** Downloads and caches what the updaters read: release tarballs, release assets, and the consumer's own files. */
 export function createSources(publicGh, { unzip = defaultUnzip } = {}) {
   const tarballs = new Map();
@@ -311,58 +384,43 @@ export function createSources(publicGh, { unzip = defaultUnzip } = {}) {
       }
       return false;
     },
-    /** Whether every required check is done and at least one has failed, using GitHub's required-check rollup. */
-    async ciFailed(gh, repo, sha, number) {
-      const [owner, name] = repo.split("/");
-      const query = `query($owner: String!, $name: String!, $oid: GitObjectID!, $number: Int!, $after: String) {
-        repository(owner: $owner, name: $name) {
-          object(oid: $oid) {
-            ... on Commit {
-              statusCheckRollup {
-                contexts(first: 100, after: $after) {
-                  pageInfo { hasNextPage endCursor }
-                  nodes {
-                    __typename
-                    ... on CheckRun { isRequired(pullRequestNumber: $number) name startedAt conclusion status checkSuite { app { id } workflowRun { workflow { id } } } }
-                    ... on StatusContext { isRequired(pullRequestNumber: $number) context createdAt state }
-                  }
-                }
-              }
-            }
-          }
-        }
-      }`;
-      for (const client of [gh, publicGh]) {
-        try {
-          const required = [];
-          let after = null;
-          do {
-            const data = await client.graphql(query, { owner, name, oid: sha, number, after });
-            const contexts = data.repository?.object?.statusCheckRollup?.contexts;
-            required.push(...(contexts?.nodes ?? []).filter((check) => check.isRequired));
-            after = contexts?.pageInfo?.hasNextPage ? contexts.pageInfo.endCursor : null;
-            if (contexts?.pageInfo?.hasNextPage && !after) throw new Error("Missing check page cursor");
-          } while (after);
-          if (required.some((check) => check.__typename === "CheckRun" && check.status !== "COMPLETED" && !check.startedAt)) return false;
-          const latest = new Map();
-          for (const check of required) {
-            const key = check.__typename === "CheckRun"
-              ? JSON.stringify([check.__typename, check.name, check.checkSuite?.app?.id, check.checkSuite?.workflowRun?.workflow?.id])
-              : JSON.stringify([check.__typename, check.context]);
-            const time = check.startedAt ?? check.createdAt ?? "";
-            if (!latest.has(key) || time > latest.get(key).time || (time === latest.get(key).time && check.__typename === "CheckRun" && check.status !== "COMPLETED")) latest.set(key, { check, time });
-          }
-          const checks = [...latest.values()].map(({ check }) => check);
-          const red = checks.some((check) => ["FAILURE", "TIMED_OUT", "STARTUP_FAILURE", "ERROR", "CANCELLED", "ACTION_REQUIRED"].includes(check.conclusion ?? check.state));
-          const pending = checks.some((check) =>
-            check.__typename === "CheckRun" ? check.status !== "COMPLETED" : ["EXPECTED", "PENDING"].includes(check.state),
-          );
-          return red && !pending;
-        } catch {
-          // this token may not read the repository's checks: the next one tries
-        }
+    /**
+     * Whether an update's failed checks let it take the newest release before its window: every required check has
+     * finished, at least one failed, and the repository's default branch (`base`, a commit) fails none of the same
+     * checks. With main failing one too, a newer release cannot make the update pass, so it waits like any other. What
+     * neither token can read counts as no, so the update still moves once per window, and `say` hears what was not read.
+     */
+    async ciFailed(gh, repo, sha, number, { base = null, say = console.log } = {}) {
+      const checks = await checksOn([gh, publicGh], repo, sha, number);
+      if (checks.error) {
+        say("could not read the update's required checks, so a failed update waits for its next window", checks.error);
+        return false;
       }
-      return false;
+      const required = newestChecks(checks.nodes.filter((check) => check.isRequired));
+      if ([...required.values()].some((check) => verdict(check) === "pending")) return false;
+      let failed = [...required].filter(([, check]) => verdict(check) === "red").map(([key]) => key);
+      if (!failed.length || !base) return failed.length > 0;
+      // Main's newest commit may still be running a check, or not have started it, so each check is read from the
+      // newest commit where it finished. One that none of these commits has does not run on main.
+      let unfinished = false;
+      for (let commit = base, depth = 0; commit && failed.length && depth < MAIN_COMMITS; depth += 1) {
+        const main = await checksOn([gh, publicGh], repo, commit, number);
+        if (main.error) {
+          say("could not read the default branch's checks, so the failed update waits for its next window", main.error);
+          return false;
+        }
+        const newest = newestChecks(main.nodes);
+        const verdicts = failed.map((key) => (newest.has(key) ? verdict(newest.get(key)) : null));
+        if (verdicts.includes("red")) return false;
+        unfinished ||= verdicts.includes("pending");
+        failed = failed.filter((_, index) => verdicts[index] !== "green");
+        commit = main.parent;
+      }
+      if (failed.length && unfinished) {
+        say("the default branch has no finished result for a check the update failed, so the update waits for its next window");
+        return false;
+      }
+      return true;
     },
     deskRelease: (now) => deskRelease(publicGh, now),
     /** Whether a Desk commit lacks changes the release has. A comparison's second page leaves out every changed file. */
@@ -598,7 +656,7 @@ const workflowNote = (paths) =>
   `Leaves ${paths.map((path) => `\`${path}\``).join(", ")} alone: ${WORKFLOWS_PERMISSION}. Keep the Ouro UI version in a file the workflow reads at run time, such as \`.github/ouro-hx-installed.json\`.`;
 
 /** One repository: current, or updated through the bot's one pull request. */
-export async function keepRepo(gh, repo, releases, sources, { dryRun = false, now = () => new Date(), fetchImpl = null, early = false } = {}) {
+export async function keepRepo(gh, repo, releases, sources, { dryRun = false, now = () => new Date(), fetchImpl = null, early = false, log = console.log } = {}) {
   const info = await gh.get(`repos/${repo}`);
   const base = info.default_branch;
   const instant = now();
@@ -661,16 +719,20 @@ export async function keepRepo(gh, repo, releases, sources, { dryRun = false, no
     needsWebRelease &&
     existingPr?.head?.sha &&
     sources.ciFailed &&
-    await sources.ciFailed(gh, repo, existingPr.head.sha, existingPr.number),
+    await sources.ciFailed(gh, repo, existingPr.head.sha, existingPr.number, {
+      base: head,
+      say: (what, error) => log(`${info.private ? "a private repository" : repo}: ${what}${error ? `: ${info.private ? privateReason(error, repo) : error.message}` : ""}`),
+    }),
   );
   let history = [];
   let targetReleases = releases;
   let waitingForWebWindow = false;
+  let eligible = null;
   if (needsWebRelease && !early && !failedChecks && sources.webReleaseHistory && sources.webRelease) {
     history = (await sources.webReleaseHistory())
       .filter((release) => !release.draft && !release.prerelease && release.published_at)
       .sort((a, b) => Date.parse(b.published_at) - Date.parse(a.published_at));
-    const eligible = releaseForWindow(history, windowStart(instant, repositoryWindowOffset(repo)));
+    eligible = releaseForWindow(history, windowStart(instant, repositoryWindowOffset(repo)));
     if (!eligible) {
       waitingForWebWindow = true;
     } else if (eligible.tag_name !== releases.web.tag) {
@@ -680,7 +742,8 @@ export async function keepRepo(gh, repo, releases, sources, { dryRun = false, no
   }
   if (waitingForWebWindow && existingPr?.head?.sha) {
     const branchPins = (await readPins(gh, repo, existingPr.head.sha)).pins;
-    const targetIndex = releaseIndex(history, targetReleases.web.tag);
+    // With no release from before the window in the list, every listed one is newer than the window's.
+    const targetIndex = eligible ? releaseIndex(history, targetReleases.web.tag) : history.length;
     let branchTargetTag = null;
     let branchTargetIndex = Infinity;
     for (const pin of pins.filter((item) => item.follows === "web" && item.kind !== "workflow-tag")) {
@@ -732,17 +795,13 @@ export async function keepRepo(gh, repo, releases, sources, { dryRun = false, no
       isBehind(pin, releases.web) &&
       !behind.includes(pin),
     );
-    if (waitingForWebWindow) {
-      if (existingPr && (await gh.get(`repos/${repo}/pulls/${existingPr.number}`)).state === "open") {
-        return { ...result, state: "pr", pr: { number: existingPr.number, url: existingPr.html_url, title: existingPr.title, autoMerge: Boolean(existingPr.auto_merge), note: "the web pin is waiting for its next update window", pushed: false, held: true } };
-      }
-      return { ...result, state: "scheduled", reason: `${NAMES.web} ${releases.web.tag} will be picked up at the next 12-hour window.`, pr: null };
-    }
-    // The pull request itself may be what brought the base up to date.
+    // The pull request itself may be what brought the base up to date. One that brings nothing main lacks is closed even
+    // while a web release waits for its window: that release opens its own.
     if (existingPr && (await gh.get(`repos/${repo}/pulls/${existingPr.number}`)).state === "open") {
-      await gh.post(`repos/${repo}/issues/${existingPr.number}/comments`, { body: "This repository is already on the newest releases, so this pull request is no longer needed." });
+      await gh.post(`repos/${repo}/issues/${existingPr.number}/comments`, { body: waitingForWebWindow ? `This repository already has everything this pull request brings, so it is no longer needed. ${NAMES.web} ${releases.web.tag} comes in a new one at the next update window.` : "This repository is already on the newest releases, so this pull request is no longer needed." });
       await gh.patch(`repos/${repo}/pulls/${existingPr.number}`, { state: "closed" });
     }
+    if (waitingForWebWindow) return { ...result, state: "scheduled", reason: `${NAMES.web} ${releases.web.tag} will be picked up at the next 12-hour window.`, pr: null };
     return { ...result, state: pins.length === 0 ? "no-pins" : "current", pr: null };
   }
   // Each file's pins apply in turn to its text, so two pins in one file (two vendored sources) both land.
@@ -1022,7 +1081,7 @@ export async function keepCurrent({ appId, privateKey, makeGitHub = createGitHub
       if (item.archived || UPSTREAM.has(item.full_name) || (only && !only.some((name) => name.toLowerCase() === item.full_name.toLowerCase()))) continue;
       requestedEarly.delete(item.full_name.toLowerCase());
       try {
-        const kept = await keepRepo(gh, item.full_name, releases, sources, { now, early: early.some((repo) => repo.toLowerCase() === item.full_name.toLowerCase()) });
+        const kept = await keepRepo(gh, item.full_name, releases, sources, { now, log, early: early.some((repo) => repo.toLowerCase() === item.full_name.toLowerCase()) });
         if (!item.private) log(`${item.full_name}: ${kept.state}${kept.reason ? `: ${kept.reason}` : ""}${kept.pr ? ` ${kept.pr.url}` : ""}`);
         repos.push(kept);
       } catch (error) {
@@ -1112,7 +1171,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, { ma
     let failed = 0;
     for (const repo of args.only) {
       try {
-        const kept = await keepRepo(gh, repo, releases, sources, { early: early.some((name) => name.toLowerCase() === repo.toLowerCase()) });
+        const kept = await keepRepo(gh, repo, releases, sources, { log, early: early.some((name) => name.toLowerCase() === repo.toLowerCase()) });
         log(`${repo}: ${kept.state}${kept.reason ? `: ${kept.reason}` : ""}${kept.pr ? ` ${kept.pr.url}${kept.pr.edited ? ` (${kept.pr.note})` : kept.pr.autoMerge ? " (auto-merge on)" : ` (auto-merge off: ${kept.pr.note})`}` : ""}`);
       } catch (error) {
         failed += 1;

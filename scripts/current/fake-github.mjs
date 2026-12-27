@@ -38,7 +38,7 @@ export function tarball(files) {
 
 // ---- A GitHub in memory: one repository, its refs, commits, trees, blobs and pull requests ----------------
 
-export function fakeRepo(files, { mergeMethods = ["SQUASH"], latestRelease = null, tags = [], name = "o/r", queued = () => false, dispatch = 204, review = 201, disarmFails = false, lostCreate = false } = {}) {
+export function fakeRepo(files, { mergeMethods = ["SQUASH"], latestRelease = null, tags = [], name = "o/r", queued = () => false, dispatch = 204, review = 201, disarmFails = false, lostCreate = false, checks = null, isPrivate = false, refusal = "Resource not accessible by integration" } = {}) {
   let next = 1;
   const id = () => `${(next++).toString(16).padStart(40, "0")}`;
   const blobs = new Map();
@@ -69,7 +69,7 @@ export function fakeRepo(files, { mergeMethods = ["SQUASH"], latestRelease = nul
     const input = init.body ? JSON.parse(init.body) : null;
     calls.push(`${method} ${path}`);
     let match;
-    if (method === "GET" && path === "repos/o/r") return ok({ default_branch: "main", private: false, owner: { login: "o" } });
+    if (method === "GET" && path === "repos/o/r") return ok({ default_branch: "main", private: isPrivate, owner: { login: "o" } });
     if ((match = /^repos\/o\/r\/git\/ref\/heads\/(.+)$/.exec(path)) && method === "GET") {
       const name = decodeURIComponent(match[1]);
       return refs.has(name) ? ok({ object: { sha: refs.get(name) } }) : missing();
@@ -163,6 +163,15 @@ export function fakeRepo(files, { mergeMethods = ["SQUASH"], latestRelease = nul
     }
     if (/^repos\/o\/r\/pulls\/\d+\/reviews$/.test(path) && method === "GET") return ok([]);
     if (/^repos\/o\/r\/issues\/\d+\/comments$/.test(path)) return ok({}, 201);
+    if (path === "graphql" && input.query.includes("statusCheckRollup")) {
+      // `checks(sha)` lists a commit's checks; without it, or when it gives none, this token may not read them. The two
+      // refusals are GitHub's own, met by queries this file once let through.
+      if (!/isRequired\(pullRequestNumber: \$number\)/.test(input.query) || !input.variables.number) return ok({ errors: [{ message: "A pull request ID or pull request number is required." }] });
+      if (/\bapp\s*\{/.test(input.query)) return ok({ errors: [{ message: "Resource protected by organization SAML enforcement. You must grant your OAuth token access to this organization." }] });
+      const nodes = checks?.(input.variables.oid);
+      if (!nodes) return ok({ errors: [{ message: refusal }] });
+      return ok({ data: { repository: { object: { parents: { nodes: (commits.get(input.variables.oid)?.parents ?? []).slice(0, 1).map((oid) => ({ oid })) }, statusCheckRollup: { contexts: { pageInfo: { hasNextPage: false, endCursor: null }, nodes } } } } } });
+    }
     if (path === "graphql") {
       const pr = pulls.find((item) => item.node_id === input.variables.id);
       if (input.query.includes("disablePullRequestAutoMerge")) {

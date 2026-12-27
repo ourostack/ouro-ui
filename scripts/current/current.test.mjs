@@ -1827,6 +1827,110 @@ test("web pins coalesce stable releases at staggered windows, preserve an early 
   assert.equal(JSON.parse(repo.fileAt(BRANCH, file)).sources[0].release, "v1.3.188");
 });
 
+/** An update already open on its window's release, v1.3.186, with v1.3.188 out since, in a GitHub whose checks `state` sets. */
+async function windowedUpdate(state, { isPrivate, refusal } = {}) {
+  const offset = repositoryWindowOffset("o/r");
+  const boundary = windowStart(new Date(Date.UTC(2026, 11, 23, 0) + offset), offset);
+  const history = [
+    webReleaseEntry("v1.3.188", new Date(boundary.getTime() + 60 * 60_000).toISOString()),
+    webReleaseEntry("v1.3.186", new Date(boundary.getTime() - 30 * 60_000).toISOString()),
+    webReleaseEntry("v1.3.184", new Date(boundary.getTime() - 90 * 60_000).toISOString()),
+  ];
+  const releases = { ...RELEASES, web: { ...RELEASES.web, tag: history[0].tag_name, sha: history[0].sha, url: history[0].html_url } };
+  const file = "upstream-sources.lock.json";
+  const repo = fakeRepo({ [file]: JSON.stringify(webLock("v1.3.184"), null, 2), "lib/ax/cli.ts": "old" }, { checks: (sha) => (sha === repo.refs.get(BRANCH) ? state.update : typeof state.main === "function" ? state.main(sha) : state.main), isPrivate, refusal });
+  const lines = [];
+  // The app's client reads first and the public one after it, both the same GitHub here.
+  const sources = { ...webSources(history), ciFailed: createSources(repo.gh).ciFailed };
+  const run = () => keepRepo(repo.gh, "o/r", releases, sources, { now: () => new Date(boundary.getTime() + 90 * 60_000), log: (line) => lines.push(line) });
+  await run();
+  assert.equal(JSON.parse(repo.fileAt(BRANCH, file)).sources[0].release, "v1.3.186", "the update opens on its window's release");
+  lines.length = 0;
+  return { repo, run, lines, release: () => JSON.parse(repo.fileAt(BRANCH, file)).sources[0].release };
+}
+const checkRun = (name, conclusion, { workflow = "ci", status = conclusion ? "COMPLETED" : "IN_PROGRESS", startedAt = "2026-12-23T10:00:00Z", isRequired = true } = {}) => ({ __typename: "CheckRun", isRequired, name, startedAt, status, conclusion, checkSuite: { workflowRun: { workflow: { id: workflow } } } });
+
+test("an update whose required check failed takes the newest release before its window, and one still running or passing stays", async () => {
+  const state = { update: [checkRun("test", "SUCCESS"), checkRun("lint", "FAILURE", { isRequired: false })], main: [checkRun("test", "SUCCESS")] };
+  const update = await windowedUpdate(state);
+  assert.equal((await update.run()).pr.pushed, false, "every required check passed");
+  state.update = [checkRun("test", "FAILURE"), checkRun("build", null)];
+  assert.equal((await update.run()).pr.pushed, false, "a required check is still running");
+  assert.equal(update.release(), "v1.3.186");
+  state.update = [checkRun("test", "FAILURE"), checkRun("build", "SUCCESS")];
+  assert.equal((await update.run()).pr.pushed, true);
+  assert.equal(update.release(), "v1.3.188");
+  assert.deepEqual(update.lines, []);
+});
+
+test("a failed update waits for its window while main fails the same check, and moves once main passes it", async () => {
+  const state = { update: [checkRun("test", "FAILURE"), checkRun("build", "FAILURE")], main: [checkRun("test", "FAILURE"), checkRun("build", "SUCCESS")] };
+  const update = await windowedUpdate(state);
+  assert.equal((await update.run()).pr.pushed, false);
+  assert.equal(update.release(), "v1.3.186");
+  // Main failed it, then passed on a rerun.
+  state.main = [checkRun("test", "FAILURE"), checkRun("test", "SUCCESS", { startedAt: "2026-12-23T11:00:00Z" }), checkRun("build", "SUCCESS")];
+  assert.equal((await update.run()).pr.pushed, true);
+  assert.equal(update.release(), "v1.3.188");
+  assert.deepEqual(update.lines, []);
+});
+
+test("a failed update reads main's newest finished result of the check, from an older commit when the newest is still running it", async () => {
+  const state = { update: [checkRun("test", "FAILURE")], main: [] };
+  const update = await windowedUpdate(state);
+  const first = update.repo.refs.get("main");
+  update.repo.setMain({ "README.md": "newer" });
+  state.main = (sha) => (sha === first ? [checkRun("test", "FAILURE")] : [checkRun("test", null)]);
+  await update.run();
+  assert.equal(update.release(), "v1.3.186", "main failed it on the commit before");
+  state.main = [checkRun("test", null)];
+  await update.run();
+  assert.equal(update.release(), "v1.3.186", "main has not finished it on any commit");
+  assert.equal(update.lines.length, 1);
+  assert.match(update.lines[0], /^o\/r: the default branch has no finished result for a check the update failed/);
+  state.main = [checkRun("other", "FAILURE")];
+  await update.run();
+  assert.equal(update.release(), "v1.3.188", "a check main never runs is not failing there");
+});
+
+test("checks neither token can read leave a failed update to its window, and the log says which could not be read", async () => {
+  const state = { update: null, main: null };
+  const update = await windowedUpdate(state);
+  assert.equal((await update.run()).pr.pushed, false);
+  assert.deepEqual(update.lines, ["o/r: could not read the update's required checks, so a failed update waits for its next window: POST graphql: 200 Resource not accessible by integration"]);
+  update.lines.length = 0;
+  state.update = [checkRun("test", "FAILURE")];
+  assert.equal((await update.run()).pr.pushed, false);
+  assert.equal(update.lines.length, 1);
+  assert.match(update.lines[0], /^o\/r: could not read the default branch's checks, so the failed update waits/);
+  assert.equal(update.release(), "v1.3.186");
+});
+
+test("a private repository whose checks cannot be read is not named in the log", async () => {
+  const update = await windowedUpdate({ update: null, main: null }, { isPrivate: true, refusal: "Could not resolve to a Repository with the name 'o/r'." });
+  await update.run();
+  assert.deepEqual(update.lines, ["a private repository: could not read the update's required checks, so a failed update waits for its next window: POST graphql: 200 Could not resolve to a Repository with the name '<repo>'."]);
+});
+
+test("an update that brings nothing main lacks is closed even while a web release waits for its window", async () => {
+  const offset = repositoryWindowOffset("o/r");
+  const boundary = windowStart(new Date(Date.UTC(2026, 11, 23, 0) + offset), offset);
+  const history = [
+    webReleaseEntry("v1.3.188", new Date(boundary.getTime() + 60 * 60_000).toISOString()),
+    webReleaseEntry("v1.3.186", new Date(boundary.getTime() - 30 * 60_000).toISOString()),
+  ];
+  const releases = { ...RELEASES, web: { ...RELEASES.web, tag: history[0].tag_name, sha: history[0].sha } };
+  const coreFile = "vendor/ouro-ui-core/pin.json";
+  const corePin = { tag: "v0.13.1", release: "https://github.com/ourostack/ouro-ui-core/releases/tag/v0.13.1", asset: "ouro-ui-core-v0.13.1-dist.zip", path: "web/themes/cookbook.css", sha256: "x" };
+  const repo = fakeRepo({ "upstream-sources.lock.json": JSON.stringify(webLock("v1.3.186")), "lib/ax/cli.ts": "old", [coreFile]: JSON.stringify(corePin) });
+  const run = () => keepRepo(repo.gh, "o/r", releases, { ...webSources(history), assetFile: async () => Buffer.from("css v2") }, { now: () => new Date(boundary.getTime() + 90 * 60_000) });
+  assert.equal((await run()).state, "pr");
+  assert.equal(repo.pulls[0].title, "Update to Ouro UI core v0.15.0");
+  repo.setMain({ [coreFile]: repo.fileAt(BRANCH, coreFile) });
+  assert.equal((await run()).state, "scheduled");
+  assert.equal(repo.pulls[0].state, "closed");
+});
+
 test("a web update keeps the newest release already in its mixed-pin pull request until the next window", async () => {
   const offset = repositoryWindowOffset("o/r");
   const boundary = windowStart(new Date(Date.UTC(2026, 11, 23, 0) + offset), offset);
@@ -2971,17 +3075,18 @@ test("ciFailed reads all check pages and treats completed required failures inde
   assert.equal(await sources.ciFailed(client, "o/r", "abc", 7), false);
 });
 
-test("ciFailed uses the newest required result for each app, workflow and check", async () => {
-  const run = (name, time, conclusion, app = "app", workflow = "workflow", status = "COMPLETED") => ({
+test("ciFailed uses the newest required result for each workflow and check", async () => {
+  const run = (name, time, conclusion, workflow = "workflow", status = "COMPLETED") => ({
     __typename: "CheckRun", isRequired: true, name, startedAt: time, status, conclusion,
-    checkSuite: { app: { id: app }, workflowRun: { workflow: { id: workflow } } },
+    checkSuite: { workflowRun: { workflow: { id: workflow } } },
   });
   let pages = [
     [run("guard", "2026-01-01T10:00:00Z", "FAILURE")],
     [run("guard", "2026-01-01T11:00:00Z", "SUCCESS")],
   ];
   const client = { graphql: async (query, { after, number }) => {
-    assert.match(query, /checkSuite \{ app \{ id \} workflowRun \{ workflow \{ id \} \} \}/);
+    assert.match(query, /checkSuite \{ workflowRun \{ workflow \{ id \} \} \}/);
+    assert.doesNotMatch(query, /\bapp\s*\{/, "GitHub refuses the whole query for a check's app in an organisation with SAML sign-on");
     assert.match(query, /startedAt/);
     assert.match(query, /createdAt/);
     assert.equal(number, 7);
@@ -2991,15 +3096,13 @@ test("ciFailed uses the newest required result for each app, workflow and check"
   } };
   const sources = createSources(client);
   assert.equal(await sources.ciFailed(client, "o/r", "abc", 7), false);
-  pages[1] = [run("guard", "2026-01-01T11:00:00Z", null, "app", "workflow", "IN_PROGRESS")];
+  pages[1] = [run("guard", "2026-01-01T11:00:00Z", null, "workflow", "IN_PROGRESS")];
   assert.equal(await sources.ciFailed(client, "o/r", "abc", 7), false);
-  pages[1] = [run("guard", null, null, "app", "workflow", "QUEUED")];
+  pages[1] = [run("guard", null, null, "workflow", "QUEUED")];
   assert.equal(await sources.ciFailed(client, "o/r", "abc", 7), false);
-  pages[1] = [run("guard", "2026-01-01T10:00:00Z", null, "app", "workflow", "IN_PROGRESS")];
+  pages[1] = [run("guard", "2026-01-01T10:00:00Z", null, "workflow", "IN_PROGRESS")];
   assert.equal(await sources.ciFailed(client, "o/r", "abc", 7), false);
-  pages[1] = [run("guard", "2026-01-01T11:00:00Z", "SUCCESS", "other-app")];
-  assert.equal(await sources.ciFailed(client, "o/r", "abc", 7), true);
-  pages[1] = [run("guard", "2026-01-01T11:00:00Z", "SUCCESS", "app", "other-workflow")];
+  pages[1] = [run("guard", "2026-01-01T11:00:00Z", "SUCCESS", "other-workflow")];
   assert.equal(await sources.ciFailed(client, "o/r", "abc", 7), true);
   pages = [[{ __typename: "StatusContext", isRequired: true, context: "build", createdAt: "2026-01-01T10:00:00Z", state: "ERROR" }],
     [{ __typename: "StatusContext", isRequired: true, context: "build", createdAt: "2026-01-01T11:00:00Z", state: "SUCCESS" }]];
