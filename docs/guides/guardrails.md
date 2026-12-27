@@ -5,7 +5,7 @@ The guardrail kits hold an app to Ouro UI. The **census** (`ouro-census`) measur
 Add them from the same place and release tag as your components:
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ouro-census#v1.3.1397 ourostack/ouro-ui/ouro-source-rules#v1.3.1397
+npx shadcn@latest add ourostack/ouro-ui/ouro-census#v1.3.1399 ourostack/ouro-ui/ouro-source-rules#v1.3.1399
 ```
 
 `ouro-census` installs `e2e/ouro-census/` and names `@playwright/test` and `axe-core` as devDependencies. `ouro-source-rules` installs `scripts/ouro-source-rules.mjs` and names `typescript` and `postcss`. Like the test kit, they carry no version, so the CLI installs a package only when your app lacks it.[^kit-versions] The census reads names with axe-core and needs 4.13.0 or later: on an older one it throws before it loads axe into the page, naming the version it found.[^census-axe]
@@ -358,14 +358,14 @@ From a fresh install an app goes to sign-in and then to the app, and whatever th
 | `empty-modal` | An open dialog (`dialog[open]`, `role` dialog or alertdialog, `aria-modal`) whose body holds nothing beyond its title and close control, or only fallback words such as "No updates yet" or "Coming soon": a What's new that opens onto its fallback.[^check-empty-modal] A picture, a control, named progress or any other words pass; a dialog that draws nothing at all is `blank-pane`'s, and a dialog behind another that shows nothing, as an older toast does until its stack opens, is judged on what it holds.[^check-empty-modal] |
 | `dismissable-step` | An open modal dialog (every modal dialog takes Escape) over a page that would strand the person once it goes: behind it the `main` landmark is blank, or, signed out, offers no way to sign in and no progress.[^check-dismissable-step] A required step (sign-in, a first-run setup) belongs on the page, with `AuthLayout`, not in a `Dialog` or `Sheet`, which a person can put away with Escape.[^check-dialog-escape] |
 | `signed-out-empty` | A signed-out page that shows the empty state a signed-in person would see: an Ouro `Empty`, or a heading, paragraph or status that says there is nothing ("All caught up", "No messages yet"), which tells a signed-out person nothing is wrong.[^check-signed-out-empty] Signed out, show the way in instead: an `Empty` that holds it (a Sign in control, or progress) passes.[^check-signed-out-way-in] |
-| `opens-unasked` | A dialog, sheet or modal that is open over a page nobody has clicked, tapped or typed on, such as a What's new at launch.[^check-opens-unasked] Also a card with no dialog role that floats over the page with a button to put it away, such as an offer to install the app.[^check-opens-unasked-card] A toast, a dialog drawn in the page's own flow, one that holds the `main` landmark, and one a state's presses opened pass.[^check-opens-unasked-pass] The rule and its reason are core's [Opens when asked](https://github.com/ourostack/ouro-ui-core/blob/main/standard/hx/opens-when-asked.md). The check looks once the page has settled and again as its visit to the page ends, so it also finds one that opened by itself in between and is still open, as when data arrives.[^check-opens-unasked-late] Once somebody has clicked, tapped or pressed a key on the page, whatever opens passes, since the check can't tell a slow answer from news nobody asked for: a state its presses reached is not judged.[^check-opens-unasked-pressed] It misses a dialog that opens after it has left the page, or that comes and goes between looks. |
+| `opens-unasked` | A dialog, sheet or modal that is open over a page nobody has clicked, tapped or typed on, such as a What's new at launch.[^check-opens-unasked] Also a card with no dialog role that floats over the page with a button to put it away, such as an offer to install the app.[^check-opens-unasked-card] Where an Ouro component marks its dismiss button, the card is found in any language; any other button is known by its words, which `firstRun.putAway` sets.[^check-opens-unasked-words] A toolbar, a navigation, a card parked past the edge of the screen,[^check-opens-unasked-bars] a toast, a dialog drawn in the page's own flow, one that holds the `main` landmark, and one a state's presses opened pass.[^check-opens-unasked-pass] The rule and its reason are core's [Opens when asked](https://github.com/ourostack/ouro-ui-core/blob/main/standard/hx/opens-when-asked.md). The check looks once the page has settled and again as its visit to the page ends, so it also finds one that opened by itself in between and is still open, as when data arrives.[^check-opens-unasked-late] Once somebody has clicked, tapped or pressed a key on the page, whatever opens passes, since the check can't tell a slow answer from news nobody asked for: a state its presses reached is not judged.[^check-opens-unasked-pressed] It misses a dialog that opens after it has left the page, or that comes and goes between looks. |
 
 For a toast, the title is the message. `empty-modal` counts it as content even when the toast is folded behind another, so `toast("Link copied")` needs no description or action.[^check-toast-message]
 
 An app says where the person is signed out with `data-ouro-session="signed-out"` (or `"signed-in"`) on any element, its shell's root being the place; an element is judged by the nearest marker around it, else by the page's one signed-out marker.[^check-session] The rules read English words by default; an app gives its own in `ouro-check.json`'s `firstRun`, each a regular expression's source read without case, which replaces Ouro's:[^check-first-run-words]
 
 ```json
-{ "firstRun": { "signIn": "^(sign in|log in)\\b", "empty": "nothing new|all caught up", "progress": "…$" } }
+{ "firstRun": { "signIn": "^(sign in|log in)\\b", "empty": "nothing new|all caught up", "progress": "…$", "putAway": "^(close|not now|ahora no)$" } }
 ```
 
 ### Pressing is opt-in
@@ -429,7 +429,7 @@ A new rule can start without failing a build: waive it on all pages, with the re
 Add it, build your app, run it on the built folder (or on URLs), and fix what it reports:
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ouro-check#v1.3.1397
+npx shadcn@latest add ourostack/ouro-ui/ouro-check#v1.3.1399
 node scripts/ouro/check/check.ts dist
 ```
 
@@ -528,7 +528,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # Check out, install and build first.
-      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.1397
+      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.1399
         with:
           targets: dist
           shard: ${{ matrix.shard }}/4
@@ -538,7 +538,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # Check out and install first.
-      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.1397
+      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.1399
         with:
           merge: "true"
 ```
@@ -553,7 +553,7 @@ An app that is served rather than built to a folder is checked inside the job to
 
 ```yaml
       # Start the app on port 8787 first.
-      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.1397
+      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.1399
         with:
           targets: http://localhost:8787/
           crawl: "true"
@@ -577,7 +577,7 @@ It reads `.css`, `.scss`, `.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`, 
 A `blurry-image` finding means the screen draws a picture larger than its file. `ouro-images` writes each raster picture in a folder as AVIF and WebP at each of 320, 640, 960, 1280, 1920, 2560, 3840 and 5120 pixels wide that is narrower than the picture, and at its own width, with `images.json` listing the srcset of each.[^images] `images.json` records what each picture's files were made from, its bytes and the options, so a second run writes only what changed, and a new `--quality` writes them all again.[^images-kept] It turns a photo upright as its EXIF orientation says, and leaves out an animated picture, which would lose its frames; serve that one as it is.[^images-upright]
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ouro-images#v1.3.1397
+npx shadcn@latest add ourostack/ouro-ui/ouro-images#v1.3.1399
 node scripts/ouro/images/images.ts pictures --out public/images --base /images/
 ```
 
@@ -740,7 +740,7 @@ A walk with fewer than three seats, fewer than three candidates for a piece of c
 [Ouro Feel](https://github.com/ourostack/ouro-ui/blob/main/feel/README.md) measures how a scrolling list feels while real input moves it: the reader's row jumping, blank frames, late frames and how long a wheel waits to move it. Its probe is `ouro-feel-probe`, one plain script the page runs first, before its own scripts.[^feel-probe]
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ouro-feel-probe#v1.3.1397
+npx shadcn@latest add ourostack/ouro-ui/ouro-feel-probe#v1.3.1399
 ```
 
 It installs `scripts/ouro/feel/ouro-feel-probe.js`. Put it first in the page's `<head>`, or inject it into your web view before the page loads, then call `window.ouroFeel.watch` from your own cases and `window.ouroFeel.stop` for the counts.
@@ -1011,6 +1011,8 @@ It needs `sudo -n`, as a GitHub-hosted Mac has, and one difference stays: WebKit
 [^check-opens-unasked-pass]: test:test/check-first-run-in-page.test.ts::findFirstRunIssues: opens-unasked > passes a toast, a dialog in the page's flow, one that holds the page, a hidden one, an allowed one and any page that was pressed verify:testExists(test/check-first-run-in-page.test.ts::findFirstRunIssues: opens-unasked > passes a toast, a dialog in the page's flow, one that holds the page, a hidden one, an allowed one and any page that was pressed)
 [^check-opens-unasked-late]: test:scripts/check/check-pages.test.mts::Ouro check > finds a modal that opens by itself after the rules have read the page, and passes the same modal a person opens by click, tap or key press verify:testExists(scripts/check/check-pages.test.mts::Ouro check > finds a modal that opens by itself after the rules have read the page, and passes the same modal a person opens by click, tap or key press)
 [^check-opens-unasked-pressed]: registry/ouro/check/run.ts verify:fileLine(registry/ouro/check/run.ts, /nothingPressed: !pressedIn\.has\(page\)/)
+[^check-opens-unasked-words]: test:test/check-first-run-in-page.test.ts::findFirstRunIssues: opens-unasked > finds a card by the dismiss button its component marks, whatever its language, and by the app's own words verify:testExists(test/check-first-run-in-page.test.ts::findFirstRunIssues: opens-unasked > finds a card by the dismiss button its component marks, whatever its language, and by the app's own words)
+[^check-opens-unasked-bars]: test:test/check-first-run-in-page.test.ts::findFirstRunIssues: opens-unasked > passes a bar that is a toolbar or a navigation itself verify:testExists(test/check-first-run-in-page.test.ts::findFirstRunIssues: opens-unasked > passes a bar that is a toolbar or a navigation itself) verify:testExists(test/check-first-run-in-page.test.ts::findFirstRunIssues: opens-unasked > names the card, not the shell it floats in, and passes one parked out of sight or a button that floats alone)
 [^check-session]: test:test/check-first-run-in-page.test.ts::findFirstRunIssues: signed-out-empty > judges each empty state by the session around it, else the option, else the page's one marker verify:testExists(test/check-first-run-in-page.test.ts::findFirstRunIssues: signed-out-empty > judges each empty state by the session around it, else the option, else the page's one marker)
 [^check-first-run-words]: test:scripts/check/check.test.mts::Ouro check > reads the first-run rules in the app's own words from ouro-check.json's firstRun verify:testExists(scripts/check/check.test.mts::Ouro check > reads the first-run rules in the app's own words from ouro-check.json's firstRun) verify:testExists(test/check-first-run-in-page.test.ts::findFirstRunIssues: the app's own words > takes the app's words for a way in and for progress)
 [^check-dialog-escape]: test:registry/ouro/components/ouro/dialog/dialog.test.tsx::centered dialog > closes on Escape and returns focus to the trigger verify:testExists(registry/ouro/components/ouro/dialog/dialog.test.tsx::centered dialog > closes on Escape and returns focus to the trigger)

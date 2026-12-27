@@ -235,7 +235,7 @@ interface Gate {
   states?: Record<string, Record<string, string[]>>;
   // The app's own words for the first-run rules, as regular expressions' sources read without case: a control that signs
   // in, words that say there is nothing, and words that name progress. Each replaces Ouro's default.
-  firstRun?: Pick<FirstRunOptions, "signIn" | "empty" | "progress">;
+  firstRun?: Pick<FirstRunOptions, "signIn" | "empty" | "progress" | "putAway">;
   // The sessions a person runs after the check: each a task to give them, the question that tells whether they got
   // there, and what to watch for. handoff.md lists them beside what the check measured.
   usability?: UsabilitySession[];
@@ -2741,8 +2741,8 @@ function configProblem({ press, pressRepeat, pageWeights, pressAll, pressLimit, 
       return false;
     }
   };
-  if (firstRun !== undefined && !(named(firstRun) && Object.entries(firstRun).every(([key, source]) => ["signIn", "empty", "progress"].includes(key) && pattern(source))))
-    return '"firstRun" takes signIn, empty and progress, each a regular expression\'s source, such as {"signIn": "^(sign in|log in)\\\\b", "empty": "nothing new|all caught up"}.';
+  if (firstRun !== undefined && !(named(firstRun) && Object.entries(firstRun).every(([key, source]) => ["signIn", "empty", "progress", "putAway"].includes(key) && pattern(source))))
+    return '"firstRun" takes signIn, empty, progress and putAway, each a regular expression\'s source, such as {"signIn": "^(sign in|log in)\\\\b", "empty": "nothing new|all caught up"}.';
   const text = (value: unknown) => typeof value === "string" && value.trim() !== "";
   if (usability !== undefined && !(Array.isArray(usability) && usability.every((u) => named(u) && text(u.task) && text(u.outcome) && text(u.observe) && (u.page === undefined || text(u.page)))))
     return '"usability" takes sessions, each with a task, the outcome question to ask afterwards and what to observe, such as [{"task": "Book an appointment", "outcome": "What appointment do you have now?", "observe": "Where they hesitate before the confirm button"}].';

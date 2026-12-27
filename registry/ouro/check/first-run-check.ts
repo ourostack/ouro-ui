@@ -23,8 +23,9 @@ import type { PageIssue } from "./size-check.ts";
 //   opens-unasked      with `nothingPressed`, a dialog, sheet or modal that is open over the page although nobody pressed
 //                      anything, or a card that floats over it with a button to put it away: it answers a question nobody
 //                      has asked yet. Not a toast, a dialog in the page's own flow, one that holds the main landmark, which
-//                      is the page, or a bar that is always there, which has nothing to put it away. The runner looks as
-//                      the page settles and again as its visit ends, so one that opens when data arrives is found too
+//                      is the page, or a bar that is always there: one with nothing to put it away, a toolbar or a navigation.
+//                      The runner looks as the page settles and again as its visit ends, so one that opens when data
+//                      arrives is found too
 //
 // An element opts out of a rule with data-ouro-allow="<rule ids>" and a reason in data-ouro-allow-why, as the other rules
 // do. `element` names the element the same way at every size; `detail` says what was read.
@@ -40,6 +41,8 @@ interface FirstRunOptions {
   fallback?: string;
   /** Words that name progress, beyond a progressbar or a busy region, as a regular expression's source, read without case. */
   progress?: string;
+  /** Words on a control that puts a floating card away, beside the dismiss button an Ouro component marks, as a regular expression's source, read without case. */
+  putAway?: string;
   /** Nobody has clicked, tapped or pressed a key since the page opened, so whatever is open over it opened by itself. */
   nothingPressed?: boolean;
   /** The refs of opens-unasked findings already made, whose elements are not found again under another name. */
@@ -62,6 +65,7 @@ function findFirstRunIssues({
   empty = "^(all caught up|inbox zero|nothing (here|new|to show|unread)( yet)?|no (chats|messages|conversations|activity|meetings|results|items|notifications|files|posts)( yet)?)\\b",
   fallback = "^(nothing (here|new|to show|to see)( yet)?|no (updates|news|changes|content|items|results|notes|announcements|releases)( (available|to show))?( yet)?|(content )?(is )?(unavailable|not available)|coming soon|n/a|none|tbd|placeholder|lorem ipsum)\\b",
   progress = "(…|\\.\\.\\.)$|^(loading|signing|starting|getting|connecting|syncing|reading|preparing|setting up)\\b",
+  putAway = "^(close|dismiss|not now|no,? thanks|(maybe )?later|got it|skip|×|✕|x)$",
   nothingPressed = false,
   found = [],
 }: FirstRunOptions = {}): PageIssue[] {
@@ -203,17 +207,70 @@ function findFirstRunIssues({
       if (dialog.matches('[data-ouro="toast"]') || dialog.contains(main) || dialogs.some((outer) => outer !== dialog && outer.contains(dialog)) || !over(dialog) || made(dialog) || optedOut(dialog, "opens-unasked")) continue;
       issues.push({ ref: ref(dialog), rule: "opens-unasked", element: describe(dialog), detail: "it opened over the page with nothing clicked, tapped or typed" });
     }
-    // A card with no dialog role, such as an offer to install the app: what a button that puts it away floats in.
-    const putAway = /^(close|dismiss|not now|no,? thanks|(maybe )?later|got it|skip|×|✕|x)$/i;
+    // A card with no dialog role, such as an offer to install the app: what a button that puts it away floats in. Ouro's
+    // components mark that button in any language; any other is known by its words.
+    const putAwayWords = new RegExp(putAway, "i");
+    const putsAway = (el: Element) => el.matches('[data-ouro-part="dismiss"]') || putAwayWords.test(nameOf(el));
+    const fixed = (el: Element) => getComputedStyle(el).position === "fixed";
+    const covers = (el: Element) => {
+      const r = el.getBoundingClientRect();
+      return Math.min(r.right, innerWidth) - Math.max(r.left, 0) >= innerWidth * 0.95 && Math.min(r.bottom, innerHeight) - Math.max(r.top, 0) >= innerHeight * 0.95;
+    };
+    const bars = "nav, [role=navigation], [role=toolbar]";
+    // The cards found, and the floating boxes that hold none: every other button straight inside one has the same answer.
     const cards = new Set<Element>();
-    for (const button of document.querySelectorAll("button, [role=button]")) {
-      if (!putAway.test(nameOf(button)) || !drawn(button)) continue;
+    const clear = new Set<Element>();
+    const answered = (button: Element) => {
+      for (let n = button.parentElement; n; n = n.parentElement) {
+        if (cards.has(n) || clear.has(n)) return true;
+        if (fixed(n)) return false;
+      }
+      return false;
+    };
+    const cardOf = (button: Element): Element | null => {
+      // What a card shows besides the button that puts it away: words, a control or a picture.
+      const shows = (el: Element) => !button.contains(el) && (isControl(el) || isRead(el) || el.matches("img, svg") || getComputedStyle(el).backgroundImage !== "none");
       let card: Element | null = null;
-      for (let n = button.parentElement; n && n !== document.body; n = n.parentElement) if (getComputedStyle(n).position === "fixed") card = n;
+      let inner: Element | null = null;
+      for (let n = button.parentElement; n && n !== document.body && !n.contains(main); n = n.parentElement) {
+        if (n.matches(bars)) {
+          // What floats over its own bar is part of it, as a drawer's header is; an offer that floats clear of it is a card.
+          const [bar, over] = [n.getBoundingClientRect(), card?.getBoundingClientRect()];
+          if (over && over.left < bar.right && over.right > bar.left && over.top < bar.bottom && over.bottom > bar.top) return null;
+          break;
+        }
+        if (fixed(n)) {
+          // A sidebar with the way around in it, or the box around a dialog, which is judged above.
+          if (n.querySelector(bars) || dialogs.some((dialog) => n!.contains(dialog))) {
+            clear.add(n);
+            return null;
+          }
+          // A full-screen shell gives way to the one card in it. Otherwise the card is the outermost box that floats.
+          if (!covers(n)) card = (!card || drawn(n)) && first(n, shows) ? n : card;
+          else if (!card) card = inner && !first(n, (el) => el !== n && !inner!.contains(el) && shows(el)) ? inner : first(n, shows) ? n : null;
+        }
+        if (!covers(n) && first(n, shows)) inner = n;
+      }
+      if (!card) return null;
+      // Parked past the edge of the screen, or folded to nothing, it covers nobody's page.
+      const box = card.getBoundingClientRect();
+      const clips = getComputedStyle(card).overflow !== "visible";
+      const inSight = (el: Element) => {
+        const r = el.getBoundingClientRect();
+        const [left, top, right, bottom] = clips ? [box.left, box.top, box.right, box.bottom] : [0, 0, innerWidth, innerHeight];
+        return Math.min(r.right, right, innerWidth) - Math.max(r.left, left, 0) > 1 && Math.min(r.bottom, bottom, innerHeight) - Math.max(r.top, top, 0) > 1;
+      };
+      return first(card, (el) => shows(el) && inSight(el)) ? card : null;
+    };
+    for (const button of document.querySelectorAll("button, [role=button]")) {
+      // One inside a status or an alert puts away what says how something went.
+      if (!putsAway(button) || !drawn(button) || button.closest("[role=status], [role=alert]") || answered(button)) continue;
+      const card = cardOf(button);
       if (card) cards.add(card);
     }
     for (const card of cards) {
-      if (dialogs.some((dialog) => dialog.contains(card) || card.contains(dialog)) || card.contains(main) || made(card) || card.closest("[role=status], [role=alert], [aria-live]") || card.querySelector("nav, [role=navigation], [role=toolbar]") || optedOut(card, "opens-unasked")) continue;
+      // A shell with a close button of its own holds the card, and isn't another.
+      if ([...cards].some((other) => other !== card && card.contains(other)) || dialogs.some((dialog) => dialog.contains(card)) || made(card) || card.closest("[aria-live]") || optedOut(card, "opens-unasked")) continue;
       issues.push({ ref: ref(card), rule: "opens-unasked", element: describe(card), detail: "it floats over the page until somebody puts it away, with nothing clicked, tapped or typed" });
     }
   }
