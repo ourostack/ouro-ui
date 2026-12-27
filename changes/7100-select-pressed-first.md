@@ -1,0 +1,1 @@
+- `Select`: a mouse press or a tap on a closed Select shows it pressed at once, before its list is worked out, so a slow device answers straight away. The list opens in the task after that frame; a key or a screen reader's press opens it as before (#7100).
