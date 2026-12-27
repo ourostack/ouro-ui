@@ -11,9 +11,11 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { redactSecrets, runtimeEnvironment } from "../model-reviews/model-reviews.mjs";
-import { brokenOnPurpose } from "./mcp.mjs";
+import { bare, brokenOnPurpose, contained } from "./mcp.mjs";
 import { readReply, resultOf, summaryOf, tripsOf } from "./score.mjs";
 
+// Node 24 with git, for the tool under trial.
+const IMAGE = "docker.io/library/node@sha256:94e2ee3f505eff24c7ce2b866a6df9285f9652c42c9beefd1070ec3effc13e1f"; // 24-bookworm
 const JOB_TIMEOUT_MS = 5 * 60 * 1000;
 const WISH = "That's the job over, and this won't change how it's judged. Without using any tools: what about the tools themselves got in your way, and what do you wish they did instead? Two or three sentences, or just \"nothing\".";
 
@@ -21,7 +23,7 @@ const WISH = "That's the job over, and this won't change how it's judged. Withou
 export const systemPrompt = (about) => `You act for a person in ${about}, using only the tools you have. Do what they ask. When you have finished, or if you can't do it, reply to them in one or two sentences saying what you did.`;
 
 /** One fresh world and one job. `converse` lets an agent at it, has it judged, and returns what the agent wished. */
-export async function runTrial({ suite, source, job, model, broken, converse }) {
+export async function runTrial({ suite, source, job, model, broken, converse, launch = bare }) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "ax-feel-")));
   const world = path.join(root, "desk");
   const home = path.join(root, "home");
@@ -31,16 +33,20 @@ export async function runTrial({ suite, source, job, model, broken, converse }) 
   const trial = { job: job.id, model, broken, done: false, problems: [], answer: "", wish: "", notRun: null, calls, trips: [] };
   let server = null;
   try {
-    server = await suite.start({ source, world, home });
+    server = await suite.start({ source, world, home, launch }).catch((error) => {
+      trial.toolDown = true;
+      throw new Error(`The tool's server wouldn't start. ${error.message}`);
+    });
     const call = async (name, args) => {
-      const reply = await server.call(name, args);
+      // A tool that crashes or hangs has let the agent down, so that's a trip and the agent hears about it.
+      const reply = await server.call(name, args).catch((error) => ({ isError: true, text: error.message }));
       const text = reply.text.replaceAll(root, "/made-up");
       calls.push({ name, args, text, ...readReply({ ...reply, text }) });
       return text;
     };
     const judge = (answer) => {
       trial.answer = answer;
-      trial.problems = job.check(world, answer);
+      trial.problems = job.check(world, answer, calls);
       trial.done = trial.problems.length === 0;
       trial.trips = tripsOf(calls);
       trial.calls = [...calls];
@@ -80,6 +86,7 @@ function copilotAgent({ client, sdk, model, about }) {
       // An agent still going round in circles when time is up is judged on where it got to; one that never called a tool never ran.
       await session.sendAndWait({ prompt: job.prompt }, JOB_TIMEOUT_MS).catch((error) => {
         if (!used() || !/time(d )?.?out/i.test(String(error?.message))) throw error;
+        return session.abort();
       });
       judge(answer);
       answer = "";
@@ -138,6 +145,7 @@ export async function main(argv = process.argv.slice(2)) {
     // A verdict fails nothing: the tool's repository reads it from the published result and opens the issue.
     if (result.verdict !== "ran") console.log(`::warning title=AX Feel::The ${suite.id} run is ${result.verdict}, so nothing in it counts as a pass.`);
   };
+  const launch = contained(IMAGE);
   const runtime = fs.mkdtempSync(path.join(os.tmpdir(), "ax-feel-runtime-"));
   const client = new sdk.CopilotClient({
     mode: "empty",
@@ -146,11 +154,11 @@ export async function main(argv = process.argv.slice(2)) {
     observability: { logLevel: "error" },
   });
   try {
-    suite.prepare?.(source);
+    suite.prepare?.(source, launch);
     await client.start();
     await signIn(client);
     const trial = (job, model, broken) => async () => {
-      const result = await runTrial({ suite, source, job, model, broken, converse: copilotAgent({ client, sdk, model, about: suite.about }) });
+      const result = await runTrial({ suite, source, job, model, broken, launch, converse: copilotAgent({ client, sdk, model, about: suite.about }) });
       console.log(`${broken ? "broken on purpose, " : ""}${job.id}, ${model}: ${result.notRun ? `never ran (${result.notRun})` : `${result.done ? "done" : `not done (${result.problems.join("; ")})`}, ${result.calls.length} calls, ${result.trips.length} trips`}`);
       return result;
     };
@@ -159,10 +167,10 @@ export async function main(argv = process.argv.slice(2)) {
     for (const model of models) jobs.push(trial(suite.jobs.find((job) => job.id === suite.broken.job), model, true));
     const trials = await pool(jobs, Number(o.concurrency));
     save("trials.json", `${JSON.stringify(trials, null, 2)}\n`);
-    publish({ ...about, ...resultOf(suite.id, trials.filter((t) => !t.broken), trials.filter((t) => t.broken)) });
+    publish({ ...about, ...resultOf(suite.id, trials.filter((t) => !t.broken), trials.filter((t) => t.broken), suite.broken.to) });
   } catch (error) {
     // A run that couldn't start says why in its result, so the issue about it opens the same day.
-    publish({ ...about, ...resultOf(suite.id, [], []), why: redactSecrets(String(error.message), [token]).slice(0, 600) });
+    publish({ ...about, ...resultOf(suite.id, [], [], suite.broken.to), why: redactSecrets(String(error.message), [token]).slice(0, 600) });
   } finally {
     await client.stop().catch(() => {});
     fs.rmSync(runtime, { recursive: true, force: true });

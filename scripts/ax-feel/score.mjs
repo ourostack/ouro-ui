@@ -30,8 +30,8 @@ export function readReply({ isError, text }) {
 }
 
 /**
- * Where an agent tripped, in order: each `refused` or `empty` call, a call `repeated` word for word with nothing of another
- * kind between, and a tool it `gave up` on (its last call to it was refused).
+ * Where an agent tripped, in order: each `refused` or `empty` call, and a call `repeated` word for word with nothing of
+ * another kind between.
  */
 export function tripsOf(calls) {
   const trips = [];
@@ -40,10 +40,6 @@ export function tripsOf(calls) {
     const before = calls[index - 1];
     if (before && before.name === call.name && JSON.stringify(before.args) === JSON.stringify(call.args)) trips.push({ tool: call.name, kind: "repeated", code: "same call", index });
   });
-  for (const tool of new Set(calls.map((call) => call.name))) {
-    const index = calls.findLastIndex((call) => call.name === tool);
-    if (calls[index].outcome === "refused") trips.push({ tool, kind: "gave up", code: calls[index].code, index });
-  }
   return trips;
 }
 
@@ -82,16 +78,25 @@ export function findingsOf(suite, trials) {
     .sort((a, b) => b.trials - a.trials);
 }
 
+/** What most of `trials` that never ran said, or nothing. */
+function commonest(trials) {
+  const counts = new Map();
+  for (const { notRun } of trials) counts.set(notRun, (counts.get(notRun) ?? 0) + 1);
+  return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0];
+}
+
 /**
- * One tool's result. `verdict` is `incomplete` when too many trials never ran, `blind` when the copy broken on purpose
- * caused no refusal (so AX Feel is what's broken, and its greens don't count), and `ran` otherwise.
+ * One tool's result. `verdict` is `incomplete` when too many trials never ran, `blind` when no agent was refused for using
+ * `plantedArgument`, the name only the copy broken on purpose lists (so AX Feel is what's broken, and its greens don't
+ * count), and `ran` otherwise. `fault: "tool"` means the trials never ran because the tool's own server wouldn't start.
  */
-export function resultOf(suite, trials, broken) {
+export function resultOf(suite, trials, broken, plantedArgument) {
   const ran = trials.filter((trial) => !trial.notRun);
   const brokenRan = broken.filter((trial) => !trial.notRun);
-  const notRun = trials.length + broken.length - ran.length - brokenRan.length;
-  const incomplete = ran.length === 0 || brokenRan.length === 0 || notRun / (trials.length + broken.length) > MAX_NOT_RUN;
-  const blind = !brokenRan.some((trial) => trial.trips.some((trip) => trip.kind === "refused"));
+  const never = [...trials, ...broken].filter((trial) => trial.notRun);
+  const incomplete = ran.length === 0 || brokenRan.length === 0 || never.length / (trials.length + broken.length) > MAX_NOT_RUN;
+  const blind = !brokenRan.some((trial) => trial.calls.some((call) => call.outcome === "refused" && Object.hasOwn(call.args ?? {}, plantedArgument)));
+  const down = never.filter((trial) => trial.toolDown).length > never.length / 2;
   const tools = {};
   for (const trial of ran) {
     for (const [tool, worked] of Object.entries(firstCalls(trial.calls))) {
@@ -104,14 +109,14 @@ export function resultOf(suite, trials, broken) {
       }
     }
   }
-  return { suite, verdict: incomplete ? "incomplete" : blind ? "blind" : "ran", trials: ran.length, done: ran.filter((trial) => trial.done).length, notRun, tools, findings: findingsOf(suite, ran), wishes: ran.filter((trial) => trial.wish).map(({ job, model, wish }) => ({ job, model, wish: clip(wish, 800) })) };
+  return { suite, verdict: incomplete ? "incomplete" : blind ? "blind" : "ran", trials: ran.length, done: ran.filter((trial) => trial.done).length, notRun: never.length, ...(incomplete && never.length ? { why: commonest(never) } : {}), ...(incomplete && down ? { fault: "tool" } : {}), tools, findings: findingsOf(suite, ran), wishes: ran.filter((trial) => trial.wish).map(({ job, model, wish }) => ({ job, model, wish: clip(wish, 800) })) };
 }
 
 /** The result as Markdown, for the job summary. */
 export function summaryOf(result) {
   const lines = [`## ${result.suite}: ${result.done} of ${result.trials} jobs done, ${result.findings.length} findings (${result.verdict})`, ""];
   if (result.verdict === "blind") lines.push("The copy broken on purpose wasn't caught, so nothing here counts as a pass.", "");
-  if (result.why) lines.push(`It couldn't start: ${result.why}`, "");
+  if (result.why) lines.push(`Why it couldn't run: ${result.why}`, "");
   if (result.notRun) lines.push(`${result.notRun} trials never ran and aren't counted.`, "");
   lines.push("| Tool | Trials that used it | First call failed | Calls | Refused | Empty |", "| --- | --- | --- | --- | --- | --- |");
   for (const [tool, c] of Object.entries(result.tools)) lines.push(`| ${tool} | ${c.trials} | ${c.firstCallFailed} | ${c.calls} | ${c.refused} | ${c.empty} |`);

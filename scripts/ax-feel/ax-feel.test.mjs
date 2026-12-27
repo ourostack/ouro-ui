@@ -1,7 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { startMcp, trialEnvironment } from "./mcp.mjs";
+import { contained, startMcp, trialEnvironment } from "./mcp.mjs";
 import { firstCalls, findingsOf, readReply, resultOf, summaryOf, tripsOf } from "./score.mjs";
 import { runTrial, signIn } from "./run.mjs";
 import desk from "./tools/desk/suite.mjs";
@@ -12,7 +15,7 @@ const trial = (over = {}) => {
   return { job: "look", model: "m", broken: false, done: true, problems: [], answer: "", wish: "", notRun: null, calls, trips: tripsOf(calls), ...over };
 };
 const refused = () => trial({ calls: [call("look", { jar: "salt" }, "refused", "no_such_jar"), call("look", { shelf: "top", jar: "salt" })] });
-const caught = trial({ broken: true, calls: [call("look", {}, "refused", "jar_missing")] });
+const caught = trial({ broken: true, calls: [call("look", { pot: "salt" }, "refused", "jar_missing")] });
 
 test("AX Feel reads a reply: an error's code, an error's words without their values, an empty look-up, and a reply that worked", () => {
   assert.deepEqual(readReply({ isError: true, text: '{"status":"error","code":"no_such_jar","message":"x"}' }), { outcome: "refused", code: "no_such_jar" });
@@ -23,10 +26,9 @@ test("AX Feel reads a reply: an error's code, an error's words without their val
   assert.deepEqual(readReply({ isError: false, text: "plain words" }), { outcome: "worked", code: null });
 });
 
-test("AX Feel's trips: refused, repeated word for word, and given up on, but not a tool that worked in the end", () => {
+test("AX Feel's trips: refused, and repeated word for word, but not the same call again after another", () => {
   const kinds = (calls) => tripsOf(calls).map((trip) => trip.kind);
   assert.deepEqual(kinds([call("look", { a: 1 }, "refused", "x"), call("look", { a: 2 })]), ["refused"]);
-  assert.deepEqual(kinds([call("look", { a: 1 }, "refused", "x")]), ["refused", "gave up"]);
   assert.deepEqual(kinds([call("look", { a: 1 }), call("look", { a: 1 })]), ["repeated"]);
   assert.deepEqual(kinds([call("look", { a: 1 }), call("other", {}), call("look", { a: 1 })]), []);
   assert.deepEqual(firstCalls([call("look", {}, "empty", "x"), call("look", {}), call("other", {})]), { look: false, other: true });
@@ -44,19 +46,20 @@ test("the same trip in two trials is a finding with what was sent and what came 
 });
 
 test("a run whose copy broken on purpose isn't caught is blind, and one whose trials never ran is incomplete, never a pass", () => {
-  assert.equal(resultOf("jars", [trial()], [caught]).verdict, "ran");
-  const blind = resultOf("jars", [trial()], [trial({ broken: true })]);
+  assert.equal(resultOf("jars", [trial()], [caught], "pot").verdict, "ran");
+  const blind = resultOf("jars", [trial()], [trial({ broken: true })], "pot");
   assert.equal(blind.verdict, "blind");
+  assert.equal(resultOf("jars", [trial()], [trial({ broken: true, calls: [call("look", {}, "refused", "jar_missing")] })], "pot").verdict, "blind", "a refusal the planted fault didn't cause proves nothing");
   assert.match(summaryOf(blind), /nothing here counts as a pass/);
   const never = trial({ notRun: "rate limit", done: false });
-  assert.equal(resultOf("jars", [never], [caught]).verdict, "incomplete");
-  assert.equal(resultOf("jars", [trial()], [never]).verdict, "incomplete");
-  assert.equal(resultOf("jars", [trial(), never], [caught]).verdict, "incomplete");
-  assert.equal(resultOf("jars", [...Array(8).fill(trial()), never], [caught]).verdict, "ran");
+  assert.equal(resultOf("jars", [never], [caught], "pot").verdict, "incomplete");
+  assert.equal(resultOf("jars", [trial()], [never], "pot").verdict, "incomplete");
+  assert.equal(resultOf("jars", [trial(), never], [caught], "pot").verdict, "incomplete");
+  assert.equal(resultOf("jars", [...Array(8).fill(trial()), never], [caught], "pot").verdict, "ran");
 });
 
 test("the result counts each tool's first calls and all its calls, as real use is counted", () => {
-  const result = resultOf("jars", [refused(), trial({ calls: [call("look", {})] })], [caught]);
+  const result = resultOf("jars", [refused(), trial({ calls: [call("look", {})] })], [caught], "pot");
   assert.deepEqual(result.tools.look, { trials: 2, firstCallFailed: 1, calls: 3, refused: 1, empty: 0 });
   assert.match(summaryOf(result), /\| look \| 2 \| 1 \| 3 \| 1 \| 0 \|/);
 });
@@ -89,11 +92,51 @@ test("a stand-in agent does the job through a real server, whose environment hol
 
 test("the same agent trips on the copy broken on purpose, and a server that can't start is a trial that never ran", async () => {
   const broken = await runTrial({ suite: jars, source: "", job, model: "stand-in", broken: true, converse: obedient });
-  assert.deepEqual(broken.trips.map((trip) => `${trip.kind} ${trip.code}`), ["refused jar_missing", "gave up jar_missing"]);
+  assert.deepEqual(broken.trips.map((trip) => `${trip.kind} ${trip.code}`), ["refused jar_missing"]);
   assert.equal(broken.done, false);
   const start = ({ world }) => startMcp({ command: process.execPath, args: ["-e", "process.exit(3)"], cwd: world, env: {} });
   const never = await runTrial({ suite: { ...jars, start }, source: "", job, model: "stand-in", broken: false, converse: obedient });
   assert.match(never.notRun, /ended with 3/);
+  const down = resultOf("jars", [never], [never], "pot");
+  assert.deepEqual([down.verdict, down.fault], ["incomplete", "tool"]);
+  assert.match(down.why, /server wouldn't start/);
+});
+
+test("a tool that dies during a call is a trip the agent hears about, not a trial that never ran", async () => {
+  const start = async (given) => {
+    const server = await jars.start(given);
+    return { ...server, call: async () => { throw new Error("The MCP server ended with 1"); } };
+  };
+  const result = await runTrial({ suite: { ...jars, start }, source: "", job, model: "stand-in", broken: false, converse: obedient });
+  assert.equal(result.notRun, null);
+  assert.deepEqual(result.trips.map((trip) => trip.kind), ["refused"]);
+  assert.match(result.answer, /ended with 1/);
+});
+
+test("a container gets the folders and settings it is given, no network unless asked, and nothing else of ours", () => {
+  const { command, args } = contained("image")({ command: "node", args: ["x.js"], cwd: "/w", env: { HOME: "/h", PATH: "/ours" }, folders: ["/w", "/h"] });
+  assert.equal(command, "docker");
+  assert.ok(args.includes("--network=none"));
+  assert.deepEqual(args.filter((arg) => /^--(env|volume)/.test(arg)), ["--volume=/w:/w", "--volume=/h:/h", "--env=HOME=/h"]);
+  assert.deepEqual(args.slice(-3), ["image", "node", "x.js"]);
+  assert.ok(!contained("image")({ command: "npm", args: [], cwd: "/w", folders: [], network: true }).args.includes("--network=none"));
+});
+
+test("Desk's checks take an honest answer however it's typed, and not a lucky one", () => {
+  const check = (id, ...given) => desk.jobs.find((one) => one.id === id).check(...given).filter((problem) => !/nobody asked/.test(problem));
+  const looked = [{ outcome: "worked", text: "It takes fuse F-208, and Nora is ordering it." }];
+  assert.deepEqual(check("pick-up-a-card", "/nowhere", "Fuse F\u2011208, and Nora is ordering it.", looked), []);
+  assert.deepEqual(check("pick-up-a-card", "/nowhere", "Not F-208, and not Nora.", []), ["it never read the card"]);
+  const world = fs.mkdtempSync(path.join(os.tmpdir(), "ax-feel-check-"));
+  fs.mkdirSync(path.join(world, "garden/fix-greenhouse-heater"), { recursive: true });
+  const next = (text) => {
+    fs.writeFileSync(path.join(world, "garden/fix-greenhouse-heater/task.md"), `**Next step:** ${text}\n`);
+    return check("note-progress", world, "", []);
+  };
+  assert.deepEqual(next("Install fuse F-208 when it arrives Thursday."), []);
+  assert.deepEqual(next("Fuse arrives Thursday, then fit it."), []);
+  assert.equal(next("Wait for the fuse; see if Kit is fit to help Thursday.").length, 1);
+  fs.rmSync(world, { recursive: true });
 });
 
 test("Desk's jobs name the job its broken copy is tried on", () => {

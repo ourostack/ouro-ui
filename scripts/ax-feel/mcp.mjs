@@ -5,6 +5,19 @@ import readline from "node:readline";
 /** The only environment a tool under trial gets: where programs are and a new home folder, never this process's logins. */
 export const trialEnvironment = (home) => ({ PATH: process.env["PATH"], HOME: home, TMPDIR: home, LANG: "C.UTF-8", GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "Nora", GIT_AUTHOR_EMAIL: "nora@example.com", GIT_COMMITTER_NAME: "Nora", GIT_COMMITTER_EMAIL: "nora@example.com" });
 
+/** Runs a command as it is. For tests and for trying a suite by hand: only for code you trust, since it can read what you can. */
+export const bare = ({ command, args }) => ({ command, args });
+
+/**
+ * Runs a command in a container that sees only the folders it is given. The tool under trial may be anybody's branch, and
+ * run by itself it could read the Copilot login out of this process. The network is off unless a command needs it.
+ */
+export const contained = (image) => ({ command, args, cwd, env = {}, folders, network = false }) => ({
+  command: "docker",
+  args: ["run", "--rm", "-i", "--init", "--cap-drop=ALL", "--security-opt=no-new-privileges", `--user=${process.getuid()}:${process.getgid()}`, ...(network ? [] : ["--network=none"]),
+    ...folders.map((folder) => `--volume=${folder}:${folder}`), `--workdir=${cwd}`, ...Object.entries(env).filter(([name]) => name !== "PATH").map(([name, value]) => `--env=${name}=${value}`), image, command, ...args],
+});
+
 /** `{ tools, call(name, args) -> { isError, text }, close() }` for the server `command` starts. */
 export async function startMcp({ command, args, cwd, env, timeoutMs = 60_000 }) {
   const child = spawn(command, args, { cwd, env, stdio: ["pipe", "pipe", "ignore"] });

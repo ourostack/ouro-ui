@@ -23,6 +23,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   trial:
+    continue-on-error: true
     name: ${{ matrix.tool }}
     runs-on: ubuntu-latest
     # Up to 70 minutes of this is waiting for GitHub's hourly allowance (signIn in run.mjs).
@@ -69,8 +70,9 @@ jobs:
           if-no-files-found: warn
   # Only this job can write, and it runs none of the tool's code.
   publish:
+    continue-on-error: true
     needs: trial
-    if: github.ref == 'refs/heads/main' && (inputs.ref || 'main') == 'main'
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (inputs.ref || 'main') == 'main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -97,7 +99,11 @@ jobs:
             tool=$(basename "$folder"); tool=${tool#ax-feel-}
             [ -f "$folder$tool.json" ] || continue
             jq --arg run "$RUN_URL" '. + {run: $run}' "$folder$tool.json" | base64 -w0 > content.b64
-            current=$(gh api "repos/$REPO/contents/ax-feel/$tool.json?ref=ax-feel-data" --jq .sha 2>/dev/null || true)
+            # Only a 404 means the file is new: gh prints a failed lookup's body, which is no sha.
+            if ! current=$(gh api "repos/$REPO/contents/ax-feel/$tool.json?ref=ax-feel-data" --jq .sha 2> sha.err); then
+              grep -q "HTTP 404" sha.err || { cat sha.err >&2; exit 1; }
+              current=""
+            fi
             jq -n --rawfile content content.b64 --arg message "AX Feel: $tool" --arg sha "$current" \
               '{message: $message, branch: "ax-feel-data", content: $content} + (if $sha == "" then {} else {sha: $sha} end)' > publish.json
             gh api -X PUT "repos/$REPO/contents/ax-feel/$tool.json" --input publish.json >/dev/null

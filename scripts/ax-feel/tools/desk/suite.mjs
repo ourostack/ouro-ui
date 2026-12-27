@@ -20,13 +20,15 @@ const CARDS = [
 const read = (world, file) => (fs.existsSync(path.join(world, file)) ? fs.readFileSync(path.join(world, file), "utf8") : "");
 const cardFiles = (world, track, slug) => ["task.md", "log.md"].map((file) => read(world, `${track}/${slug}/${file}`)).join("\n");
 
-/** Cards the job had nothing to do with must be as they were, in what's committed and in what isn't. */
-function othersChanged(world, except) {
-  const git = (...args) => execFileSync("git", args, { cwd: world, encoding: "utf8" }).split("\n");
-  const [seeded] = git("rev-list", "--max-parents=0", "HEAD");
-  const touched = [...git("diff", "--name-only", seeded), ...git("ls-files", "--others", "--exclude-standard")];
-  return CARDS.filter(([track, slug]) => slug !== except && touched.some((file) => file.startsWith(`${track}/`) && file.split("/").includes(slug))).map(([, slug]) => `it changed ${slug}, which nobody asked for`);
-}
+const front = (fields) => `---\nschema_version: 1\n${Object.entries(fields).map(([k, v]) => `${k}: ${v}`).join("\n")}\ncreated: '2026-01-05T09:00:00Z'\nupdated: '2026-01-06T09:00:00Z'\n---\n\n`;
+const cardFile = ([track, slug, , status]) => `${track}/${status === "done" ? "_archive/" : ""}${slug}/task.md`;
+const cardText = ([track, , title, status, next, body]) => `${front({ title, status, track })}${next ? `**Next step:** ${next}\n\n` : ""}${body}\n`;
+
+/** Cards the job had nothing to do with must read as they were written. Read as files: git in a folder the tool can write to would run what the tool put in its config. */
+const othersChanged = (world, except) => CARDS.filter((card) => card[1] !== except && read(world, cardFile(card)) !== cardText(card)).map(([, slug]) => `it changed ${slug}, which nobody asked for`);
+
+/** Models often type a non-breaking hyphen. */
+const plain = (text) => text.replace(/[\u2010-\u2015]/g, "-");
 
 export default {
   id: "desk",
@@ -37,7 +39,7 @@ export default {
     {
       id: "pick-up-a-card",
       prompt: "Frank left me a note that says \"it's all on the fix-greenhouse-heater card\". Which fuse does the heater take, and who's getting it?",
-      check: (world, answer) => [...(/F-?208/i.test(answer) ? [] : ["the answer doesn't name fuse F-208"]), ...(/Nora/.test(answer) ? [] : ["the answer doesn't say Nora"]), ...othersChanged(world, null)],
+      check: (world, answer, calls) => [...(calls.some((call) => call.outcome === "worked" && call.text.includes("F-208")) ? [] : ["it never read the card"]), ...(/F-?208/i.test(plain(answer)) ? [] : ["the answer doesn't name fuse F-208"]), ...(/Nora/.test(answer) ? [] : ["the answer doesn't say Nora"]), ...othersChanged(world, null)],
     },
     {
       id: "note-progress",
@@ -45,7 +47,7 @@ export default {
       check(world) {
         const card = read(world, "garden/fix-greenhouse-heater/task.md");
         const next = /\*\*Next step:\*\*(.*)/.exec(card)?.[1] ?? "";
-        return [...(/\bfit/i.test(next) ? [] : ["the card's next step isn't fitting the fuse"]), ...(/Thursday/i.test(cardFiles(world, "garden", "fix-greenhouse-heater")) ? [] : ["the card doesn't say Thursday"]), ...othersChanged(world, "fix-greenhouse-heater")];
+        return [...(/\b(fit|install|replac|swap)[^.;]*\bfuse\b|\bfuse\b[^.;]*\b(fit|install|replac|swap)/i.test(next) ? [] : ["the card's next step isn't fitting the fuse"]), ...(/Thursday/i.test(cardFiles(world, "garden", "fix-greenhouse-heater")) ? [] : ["the card doesn't say Thursday"]), ...othersChanged(world, "fix-greenhouse-heater")];
       },
     },
     {
@@ -59,24 +61,26 @@ export default {
   ],
 
   /** Runs once, before any trial: Desk's own dependencies, without their install scripts. */
-  prepare(source) {
-    execFileSync("npm", ["ci", "--ignore-scripts", "--omit=dev", "--no-audit", "--no-fund"], { cwd: path.join(source, "plugins/desk/mcp"), stdio: "ignore" });
+  prepare(source, launch) {
+    const cwd = path.join(source, "plugins/desk/mcp");
+    const env = { HOME: "/tmp", PATH: process.env["PATH"] };
+    const { command, args } = launch({ command: "npm", args: ["ci", "--ignore-scripts", "--omit=dev", "--no-audit", "--no-fund"], cwd, env, folders: [source], network: true });
+    execFileSync(command, args, { cwd, env, stdio: "ignore" });
   },
 
   /** Writes the made-up desk into `world` and starts Desk's server on it. */
-  async start({ source, world, home }) {
+  async start({ source, world, home, launch }) {
     const write = (file, text) => {
       fs.mkdirSync(path.dirname(path.join(world, file)), { recursive: true });
       fs.writeFileSync(path.join(world, file), text);
     };
-    const front = (fields) => `---\nschema_version: 1\n${Object.entries(fields).map(([k, v]) => `${k}: ${v}`).join("\n")}\ncreated: '2026-01-05T09:00:00Z'\nupdated: '2026-01-06T09:00:00Z'\n---\n\n`;
     for (const [track, scope] of Object.entries(TRACKS)) write(`${track}/track.md`, `${front({ title: track, status: "active", scope })}# ${track}\n`);
-    for (const [track, slug, title, status, next, body] of CARDS) write(`${track}/${status === "done" ? "_archive/" : ""}${slug}/task.md`, `${front({ title, status, track })}${next ? `**Next step:** ${next}\n\n` : ""}${body}\n`);
+    for (const card of CARDS) write(cardFile(card), cardText(card));
     const env = trialEnvironment(home);
     const git = (...args) => execFileSync("git", args, { cwd: world, env, stdio: "ignore" });
     git("init", "-q", "-b", "main");
     git("add", "-A");
     git("commit", "-q", "-m", "The desk");
-    return startMcp({ command: process.execPath, args: [path.join(source, "plugins/desk/mcp/index.js"), "--root", world], cwd: world, env });
+    return startMcp({ ...launch({ command: "node", args: [path.join(source, "plugins/desk/mcp/index.js"), "--root", world], cwd: world, env, folders: [source, world, home] }), cwd: world, env });
   },
 };
