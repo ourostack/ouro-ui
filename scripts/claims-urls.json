@@ -111,10 +111,6 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-windows/blob/0b8ebeb5bb9626c19cf4f3f99a134187da4e063e/core-provenance.json": {
-    "status": 200,
-    "checked": "2026-12-27"
-  },
   "https://developer.apple.com/videos/play/wwdc2026/295": {
     "status": 200,
     "checked": "2026-12-14"
@@ -443,10 +439,6 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.13.1": {
-    "status": 200,
-    "checked": "2026-12-27"
-  },
   "https://github.com/ourostack/ouro-ui-apple/blob/b0580c86da4d81e8d4e07bb8dcaf143a01454cd9/Tests/OuroA2UITests/ComposedTests.swift": {
     "status": 200,
     "checked": "2026-12-14"
@@ -502,10 +494,6 @@
   "https://github.com/ourostack/ouro-ui-apple/blob/dfdcc158b659e6448beec6a290fa161911e04d93/README.md": {
     "status": 200,
     "checked": "2026-12-14"
-  },
-  "https://github.com/ourostack/ouro-ui-windows/blob/0b8ebeb5bb9626c19cf4f3f99a134187da4e063e/.github/workflows/ci.yml#L37-L48": {
-    "status": 200,
-    "checked": "2026-12-27"
   },
   "https://github.com/ourostack/ouro-ui-apple/blob/dfdcc158b659e6448beec6a290fa161911e04d93/README.md#L26": {
     "status": 200,
@@ -787,6 +775,10 @@
     "status": 200,
     "checked": "2026-12-14"
   },
+  "https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.13.3": {
+    "status": 200,
+    "checked": "2026-12-27"
+  },
   "https://github.com/ourostack/ouro-ui-windows/blob/93dbd1401a7f28b36f4fa66c4bff8a02f4ad41af/src/Ouro.UI.Windows/OuroTextField.cs": {
     "status": 200,
     "checked": "2026-12-14"
@@ -906,6 +898,10 @@
   "https://github.com/ourostack/ouro-ui/actions/runs/49106356179/job/151056073540": {
     "status": 200,
     "checked": "2026-12-14"
+  },
+  "https://github.com/ourostack/ouro-ui-windows/blob/84129a1ef971adaad9d2e4a158375ace8a7fe890/.github/workflows/ci.yml#L37-L48": {
+    "status": 200,
+    "checked": "2026-12-27"
   },
   "https://github.com/ourostack/ouro-ui/actions/runs/49125407219/job/151116804861": {
     "status": 200,
@@ -1058,6 +1054,10 @@
   "https://github.com/ourostack/ouro-ui/releases/tag/v0.7.0": {
     "status": 200,
     "checked": "2026-12-14"
+  },
+  "https://github.com/ourostack/ouro-ui-windows/blob/84129a1ef971adaad9d2e4a158375ace8a7fe890/core-provenance.json": {
+    "status": 200,
+    "checked": "2026-12-27"
   },
   "https://github.com/ourostack/ouro-ui/releases/tag/v0.8.0": {
     "status": 200,
