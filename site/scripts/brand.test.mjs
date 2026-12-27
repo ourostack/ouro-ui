@@ -184,11 +184,11 @@ test("the family links are byte-identical to the canonical brand/family.json, wh
   }
   // GitHub's own trouble (rate limits, outages) is out of reach too; a missing file is not.
   if (familySourceUnavailable(response.status)) {
-    if (strict) assert.fail(`${FAMILY_CANONICAL} is out of reach: HTTP ${response.status}`);
+    if (strict) assert.fail(`${response.url || FAMILY_CANONICAL} is out of reach: HTTP ${response.status}`);
     t.skip(`the canonical file is out of reach: HTTP ${response.status}`);
     return;
   }
-  assert.equal(response.status, 200, `${FAMILY_CANONICAL} answered ${response.status}`);
+  assert.equal(response.status, 200, `${response.url || FAMILY_CANONICAL} answered ${response.status}`);
   const canonical = await response.text();
   if (familyCopy === canonical) return;
   const message = "site/src/family.json differs from ourostack/.github's brand/family.json: copy it again, byte for byte";

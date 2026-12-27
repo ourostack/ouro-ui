@@ -67,6 +67,10 @@ interface Snapshot {
   transformers: Map<Element, Set<string>>;
   /** Finite animations that touch more than colours: a colour fade alone never ends a post-settle watch. */
   layoutFiniteAnimated: Set<Element>;
+  /** Whether any finite animation touches more than opacity and colours, so it could move or resize a box. */
+  boxesAnimated: boolean;
+  /** Names of the CSS @keyframes animations that touch only opacity and colours. */
+  paintKeyframes: Set<string>;
   /** The toggled panel's grid transition, sampled alongside the boxes it moves. */
   panelRow: { transition: CSSTransition; progress: number; height: number } | undefined;
   /** Declared moves, with their in-flow height including margins and whether they animate it. */
@@ -238,8 +242,10 @@ const TRANSIENT_END_FRAME_MS = 6;
 const TRANSIENT_GONE_OPACITY = 0.05;
 const TEXT_CONTROL_OVERLAP_PX = OVERLAP_PX;
 const POST_SETTLE_WINDOW_MS = 150;
-// A gap this long between samples means the page stalled, so a transition that ended in it was never seen running.
+// A gap this long between samples means the page stalled, so a transition that moves a box could have run in it unseen.
 const STALLED_SAMPLE_GAP_MS = 100;
+/** A property, as a keyframe or a transition event names it, that repaints a box and never moves or resizes one. --ouro-state only mixes colours. */
+const PAINT_ONLY_PROPERTY = /^opacity$|color$|^--ouro-state$/i;
 const POST_SETTLE_SHIFT_PX = 1;
 const POST_SETTLE_BORDER_PX = 0.5;
 const SCROLL_CLIP_OVERFLOW_PX = 2;
@@ -1203,6 +1209,8 @@ function snapshot(phase: LayoutPhase, intended: Element | undefined): Snapshot {
   const transforming = new Set<Element>(document.querySelectorAll("[data-starting-style]"));
   const transformers = new Map<Element, Set<string>>();
   const layoutFiniteAnimated = new Set<Element>();
+  let boxesAnimated = false;
+  const paintKeyframes = new Set<string>();
   let panelRow: Snapshot["panelRow"];
   const borderAnimated = new Set<Element>();
   const borderColorAnimated = new Set<Element>();
@@ -1293,6 +1301,9 @@ function snapshot(phase: LayoutPhase, intended: Element | undefined): Snapshot {
       transformers.set(target, played);
     }
     const animatedProperties = properties.filter((property) => !/^(?:offset|computedOffset|easing|composite)$/.test(property));
+    // Keyframes that name no property hide a custom one, which could size a box.
+    if (animatedProperties.length === 0 || !animatedProperties.every((property) => PAINT_ONLY_PROPERTY.test(property))) boxesAnimated = true;
+    else if (animation instanceof CSSAnimation) paintKeyframes.add(animation.animationName);
     // Registered custom-property @keyframes (such as Composer's --ouro-composer-inset) return only metadata keys from
     // getKeyframes() in WebKit and Chromium; treat them as layout-affecting while keeping colour fades (--ouro-state included) out.
     const isLayoutFinite =
@@ -1574,7 +1585,7 @@ function snapshot(phase: LayoutPhase, intended: Element | undefined): Snapshot {
   }
   return {
     boxes, layouts, visibleBoxes, texts, edges, shifts, inked, splitContainers, splitContent, capsules, declaredMoves,
-    animated, moving, hidden, finiteAnimated, transforming, transformers, layoutFiniteAnimated, panelRow, borderAnimated, borderColorAnimated, scroll, focus: focusSample(), scrollers,
+    animated, moving, hidden, finiteAnimated, transforming, transformers, layoutFiniteAnimated, boxesAnimated, paintKeyframes, panelRow, borderAnimated, borderColorAnimated, scroll, focus: focusSample(), scrollers,
     worded, pinned, corners, opacityFades, backgroundFades, rounding, sliding, viewportWidth: document.documentElement.clientWidth,
     visibility, controls, textLines, borders, scrollClips, escapes, skeletons,
   };
@@ -1645,7 +1656,14 @@ function createWatch(hooks: Hooks): LayoutWatch {
   const motionTrack = new Map<Element, { movingFrames: number; stableFrames: number }>();
   const postSettleWatches = new Map<Element, { untilMs: number; baselineBox: Box; baselineBorders: BorderWidths; baselineSnapshot: Snapshot }>();
   const endedTransitions = new Set<Element>();
+  // Whether an animation that could move a box ended since the last sample, and in the gap before that one.
+  let boxAnimationEnded = false;
+  let previousBoxAnimationEnded = false;
   const onTransitionEnd = (event: Event) => {
+    const paintOnly = event instanceof TransitionEvent
+      ? PAINT_ONLY_PROPERTY.test(event.propertyName)
+      : event instanceof AnimationEvent && Boolean(previous?.paintKeyframes.has(event.animationName));
+    if (!paintOnly) boxAnimationEnded = true;
     if (event.target instanceof Element) endedTransitions.add(event.target);
   };
   window.addEventListener("transitionend", onTransitionEnd, true);
@@ -2422,6 +2440,12 @@ function createWatch(hooks: Hooks): LayoutWatch {
       checkBorderSnap(element, watch.baselineSnapshot, watch.baselineBorders, nowBorders, watch.baselineBox, nowBox);
     }
 
+    // After a stall, a box may have changed because a transition moved it between two samples. A fade moves nothing, so when
+    // only fades ran, a box that changed as one ended still jumped.
+    const stalled = atMs - previousAtMs > STALLED_SAMPLE_GAP_MS || previousAtMs - prevPrevAtMs > STALLED_SAMPLE_GAP_MS;
+    const movedUnseen = stalled &&
+      (boxAnimationEnded || previousBoxAnimationEnded || after.boxesAnimated || before.boxesAnimated || Boolean(prevPrev?.boxesAnimated));
+
     // 2. Detect finite CSS / Web Animations that just reported finished (by polling or transitionend/animationend).
     const finishedTargets = new Set<Element>(endedTransitions);
     endedTransitions.clear();
@@ -2433,8 +2457,7 @@ function createWatch(hooks: Hooks): LayoutWatch {
       const prevBox = before.visibleBoxes.get(target);
       const prevPrevBox = prevPrev?.visibleBoxes.get(target);
       const inTransform = hasAnimatedAncestor(target, before.transforming) || Boolean(prevPrev && hasAnimatedAncestor(target, prevPrev.transforming));
-      const stalled = atMs - previousAtMs > STALLED_SAMPLE_GAP_MS || previousAtMs - prevPrevAtMs > STALLED_SAMPLE_GAP_MS;
-      const alreadyStable = !inTransform && !stalled && Boolean(prevBox && prevPrevBox && boxDelta(prevPrevBox, prevBox) < BOX_THRESHOLD_PX);
+      const alreadyStable = !inTransform && !movedUnseen && Boolean(prevBox && prevPrevBox && boxDelta(prevPrevBox, prevBox) < BOX_THRESHOLD_PX);
       const members = target.parentElement ? [target, ...target.parentElement.children] : [target];
       for (const member of new Set(members)) {
         const wasBox = before.visibleBoxes.get(member);
@@ -2647,6 +2670,8 @@ function createWatch(hooks: Hooks): LayoutWatch {
     recordEdgeEscapes(sample, atMs);
     pressSinceSample = false;
     discreteInputSinceSample = false;
+    previousBoxAnimationEnded = boxAnimationEnded;
+    boxAnimationEnded = false;
     prevPrev = previous;
     previous = sample;
     prevPrevAtMs = previousAtMs;
@@ -2686,6 +2711,8 @@ function createWatch(hooks: Hooks): LayoutWatch {
       motionTrack.clear();
       postSettleWatches.clear();
       endedTransitions.clear();
+      boxAnimationEnded = false;
+      previousBoxAnimationEnded = false;
       if (previous !== undefined) {
         prevPrev = undefined;
         previous = readSnapshot();

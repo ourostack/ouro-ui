@@ -244,15 +244,20 @@ const RETRY_DELAYS_MS = [5000, 20000];
 
 /**
  * A GET that returns null for a 404 when `allow404`, retries a 5xx or a network error up to twice (the delays above,
- * logged before each), and throws Unreadable for a 4xx straight away or once the retries are spent.
+ * logged before each), and throws Unreadable for a 4xx straight away or once the retries are spent. A caller can name
+ * `second`, the same file by another route (#7157): after two server errors the last try goes there, and so does every
+ * later file that has one, so an outage costs its waits once a client and not once a file.
  */
-const client = (fetch, token, { wait = (ms) => delay(ms), log = console.log } = {}) =>
-  async (url, { allow404 = false } = {}) => {
+const client = (fetch, token, { wait = (ms) => delay(ms), log = console.log } = {}) => {
+  let firstRouteDown = false;
+  return async (first, { allow404 = false, second } = {}) => {
+    let serverErrors = 0;
     for (let attempt = 0; ; attempt++) {
       let response;
       let networkError;
+      const { url, accept } = second && firstRouteDown ? second : { url: first };
       try {
-        response = await fetch(url, { headers: token ? { authorization: `Bearer ${token}` } : {} });
+        response = await fetch(url, { headers: { ...(accept ? { accept } : {}), ...(token ? { authorization: `Bearer ${token}` } : {}) } });
       } catch (error) {
         networkError = error;
       }
@@ -260,6 +265,8 @@ const client = (fetch, token, { wait = (ms) => delay(ms), log = console.log } = 
         if (allow404 && response.status === 404) return null;
         if (response.ok) return response;
         if (response.status < 500) throw new Unreadable(`${url} answered ${response.status}`);
+        serverErrors += 1;
+        if (second && serverErrors === RETRY_DELAYS_MS.length) firstRouteDown = true;
       }
       const message = networkError ? `${url}: ${networkError.message}` : `${url} answered ${response.status}`;
       if (attempt >= RETRY_DELAYS_MS.length) throw new Unreadable(message);
@@ -268,13 +275,18 @@ const client = (fetch, token, { wait = (ms) => delay(ms), log = console.log } = 
       await wait(delayMs);
     }
   };
+};
 
-/** The text of every file under a commit whose path matches `pattern`, by path. */
+/**
+ * The text of every file under a commit whose path matches `pattern`, by path. Each comes from the raw host, or from
+ * GitHub's API at the same commit when the raw host is down.
+ */
 async function readFiles(get, repo, commit, pattern) {
   const tree = await (await get(`https://api.github.com/repos/${repo}/git/trees/${commit}?recursive=1`)).json();
   const files = {};
   for (const path of tree.tree.map((node) => node.path).filter((path) => pattern.test(path))) {
-    files[path] = await (await get(`https://raw.githubusercontent.com/${repo}/${commit}/${path}`)).text();
+    const second = { url: `https://api.github.com/repos/${repo}/contents/${path}?ref=${commit}`, accept: "application/vnd.github.raw+json" };
+    files[path] = await (await get(`https://raw.githubusercontent.com/${repo}/${commit}/${path}`, { second })).text();
   }
   return files;
 }

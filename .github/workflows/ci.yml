@@ -1806,13 +1806,13 @@ jobs:
         run: |
           case "$EVENT" in
             # The pull request's own commits: what its head adds to the base branch as it stands now. A coding agent's
-            # branch (copilot/*) is the agent's working copy: its commits are squashed to the maintainer's before it
-            # queues, and the merge queue's check below fails anything that would still credit an AI tool, so here a
-            # finding warns, and the agent's run goes on to the tests it needs to see. A bot's commit on a pull request the
+            # branch (copilot/*) is the agent's working copy, so here a finding warns, and the agent's run goes on to the
+            # tests it needs to see. The merge queue's check below fails the same commits. The credit line Copilot's
+            # cloud adds is no finding in either (CLOUD_CREDIT). A bot's commit on a pull request the
             # bot did not open (exit 2) fails here too, since the queue can't tell.
             pull_request)
               case "$HEAD_REF" in
-                copilot/*) node scripts/attribution.mjs "origin/$BASE_REF" "$PR_HEAD" || { [ $? -eq 1 ] && echo "::warning title=Agent branch::These commits credit an AI tool. Squash them to the maintainer's before this pull request queues; the merge queue fails them otherwise."; } ;;
+                copilot/*) node scripts/attribution.mjs "origin/$BASE_REF" "$PR_HEAD" || { [ $? -eq 1 ] && echo "::warning title=Agent branch::This check found the problems above, even though it stays green. The merge queue refuses any of them that are in a commit. The exact credit line Copilot's cloud adds is allowed, so leave it as it is."; } ;;
                 *) node scripts/attribution.mjs "origin/$BASE_REF" "$PR_HEAD" ;;
               esac ;;
             # The commits the queue will put on main.
@@ -1826,6 +1826,7 @@ jobs:
       - name: No internal names
         if: ${{ !cancelled() }}
         env:
+          GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
           BASE_REF: ${{ github.base_ref }}
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
@@ -1838,10 +1839,7 @@ jobs:
         run: |
           case "$EVENT" in pull_request|merge_group) ;; *) echo "::notice::No pull request text or commits to check on $EVENT."; exit 0 ;; esac
           guard="$RUNNER_TEMP/internal-names"
-          mkdir -p "$guard"
-          for file in check.mjs hashes.txt; do
-            curl -fsSL --retry 3 --retry-all-errors -o "$guard/$file" "https://raw.githubusercontent.com/ourostack/.github/main/tools/internal-names/$file"
-          done
+          bash scripts/fetch-internal-names.sh "$guard"
           status=0
           case "$EVENT" in
             pull_request)

@@ -98,6 +98,7 @@ jobs:
         id: push
         name: Commit the pages and push their branch
         env:
+          GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.pin.outputs.tag }}
         run: |
           # Author the commit as the maintainer with scripts/pin-author.sh, never a bot: the attribution check refuses a bot's pin.
@@ -105,13 +106,17 @@ jobs:
           git switch -q -c "$BRANCH"
           git add -A
           git commit -q -m "Point the Platforms pages at core $TAG"
-          # A branch that already pins this release or a newer one (rebuilt by hand under the attributed account) is never overwritten (#4116).
-          if git fetch -q --depth=1 origin "$BRANCH" 2>/dev/null && node scripts/branch-holds-pin.mjs core "$TAG"; then
+          # A branch that already pins this release or a newer one (rebuilt by hand under the attributed account) is never overwritten (#4116),
+          # unless it can't land: its pull request conflicts with main, or main already has all of it (#7212).
+          # The push names the head this run looked at, so one that lands meanwhile is refused, not lost.
+          head=""
+          if git fetch -q --depth=1 origin "$BRANCH" 2>/dev/null; then head=$(git rev-parse FETCH_HEAD); fi
+          if [ -n "$head" ] && node scripts/branch-holds-pin.mjs core "$TAG" && ! bash scripts/pin-needs-rebuild.sh "$BRANCH" "$head"; then
             echo "::notice::$BRANCH already pins core $TAG or newer, so it is not pushed over."
-            echo "sha=$(git rev-parse FETCH_HEAD)" >> "$GITHUB_OUTPUT"
+            echo "sha=$head" >> "$GITHUB_OUTPUT"
           else
             echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-            bash scripts/push-pin-branch.sh "$BRANCH"
+            bash scripts/push-pin-branch.sh "$BRANCH" "$head"
           fi
       - if: steps.pin.outputs.result == 'changed' && steps.queued.outputs.queued != 'true' && steps.push.outputs.queued != 'true'
         id: pr
