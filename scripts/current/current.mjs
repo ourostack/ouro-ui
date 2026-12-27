@@ -124,7 +124,7 @@ export function title(behind, releases) {
   return `Update to ${names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0]}`;
 }
 
-export function body(behind, releases, notes, sections = [], manualPackages = false, coveredWebReleases = [], latestWeb = releases.web) {
+export function body(behind, releases, notes, sections = [], manualPackages = false, held = false, coveredWebReleases = [], latestWeb = releases.web) {
   const rows = behind.map((pin) => {
     const release = pin.stylesheet || pin.squircles ? latestWeb : releases[pin.follows];
     return `| \`${pin.file}\` | ${NAMES[pin.follows]} | ${/^commit [0-9a-f]+$/i.test(pin.current) ? pinAt(pin) : `\`${pin.current}\``} | [\`${release.tag}\`](${release.url}) |`;
@@ -142,7 +142,7 @@ export function body(behind, releases, notes, sections = [], manualPackages = fa
     ...(behind.some((pin) => pin.follows === "web") ? ["To move Ouro UI for web pins now, run [Ouro Current](https://github.com/ourostack/ouro-ui/actions/workflows/ouro-current.yml) with `repositories` set to `owner/repo`.", ""] : []),
     ...(notes.length ? [...new Set(notes)].map((note) => `- ${note}`).concat("") : []),
     ...sections.flatMap((section) => [section, ""]),
-    (manualPackages ? "Auto-merge is off until the package update is resolved." : "Your checks decide: this pull request merges itself when they pass.") + " A newer release updates this same pull request. The release notes say what changed: https://github.com/ourostack/ouro-ui/blob/main/UPGRADING.md",
+    (manualPackages ? "Auto-merge is off until the package update is resolved." : held ? "Somebody turned auto-merge off, so this pull request waits until somebody turns it back on or merges it." : "Your checks decide: this pull request merges itself when they pass.") + " A newer release updates this same pull request. The release notes say what changed: https://github.com/ourostack/ouro-ui/blob/main/UPGRADING.md",
     "",
     "<!-- ouro-current -->",
   ].join("\n");
@@ -524,6 +524,19 @@ async function disarm(gh, pr) {
   } catch {
     return false;
   }
+}
+
+/**
+ * Whether somebody other than Ouro Current was the last to turn off a pull request's auto-merge or take it out of the
+ * queue. GitHub gives the app's own turning off, around a push, the same reason, so only the name tells them apart.
+ */
+async function heldBySomeone(gh, pr) {
+  const { node } = await gh.graphql(
+    "query($id: ID!) { node(id: $id) { ... on PullRequest { timelineItems(last: 1, itemTypes: [REMOVED_FROM_MERGE_QUEUE_EVENT, AUTO_MERGE_DISABLED_EVENT]) { nodes { ... on RemovedFromMergeQueueEvent { reason actor { login } } ... on AutoMergeDisabledEvent { reasonCode actor { login } } } } } } }",
+    { id: pr.node_id },
+  );
+  const [last] = node.timelineItems.nodes;
+  return Boolean(last) && (last.reason === "manual" || last.reasonCode === "manually_disabled") && last.actor?.login !== "ouro-current";
 }
 
 /**
@@ -940,7 +953,8 @@ export async function keepRepo(gh, repo, releases, sources, { dryRun = false, no
   if (history.length && behind.some((pin) => pin.follows === "web" && pinReleaseIndex(history, pin) < 0)) {
     notes.push("A previous web pin does not match a recent release, so its covered releases could not be listed.");
   }
-  const text = body(behind, targetReleases, notes, [checkRulesSection(checkRules, seed, checkConfigs(files)[0])].filter(Boolean), manualPackages, covered, releases.web);
+  const leftOff = Boolean(existingPr && !existingPr.auto_merge && !review && !manualPackages && (await heldBySomeone(gh, existingPr)));
+  const text = body(behind, targetReleases, notes, [checkRulesSection(checkRules, seed, checkConfigs(files)[0])].filter(Boolean), manualPackages, leftOff, covered, releases.web);
   let pr = existingPr;
   if (pr) {
     if (pr.title !== name || pr.body !== text) pr = await gh.patch(`repos/${repo}/pulls/${pr.number}`, { title: name, body: text });
@@ -976,7 +990,7 @@ export async function keepRepo(gh, repo, releases, sources, { dryRun = false, no
     return { ...result, state: "pr", pr: { number: pr.number, url: pr.html_url, title: name, autoMerge: false, note, pushed: commit.changed, review: team, ...(fullRun ? { fullRun } : {}) } };
   }
   if (manualPackages) return { ...result, state: "pr", pr: { number: pr.number, url: pr.html_url, title: name, autoMerge: false, note: "package update needed", pushed: commit.changed } };
-  const merge = await autoMerge(gh, pr, moves);
+  const merge = leftOff ? { on: false, note: "someone turned it off" } : await autoMerge(gh, pr, moves);
   return { ...result, state: "pr", pr: { number: pr.number, url: pr.html_url, title: name, autoMerge: merge.on, note: merge.note, pushed: commit.changed, ...(fullRun ? { fullRun } : {}) } };
 }
 

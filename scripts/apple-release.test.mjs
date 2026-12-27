@@ -10,9 +10,9 @@ const real = (path) => readFileSync(join(root, path), "utf8");
 
 /** The files statedVersions reads, with `version` in each place that states one. */
 const files = (version) => ({
-  "site/src/apple/kit.json": JSON.stringify({ release: version, releaseUrl: `https://github.com/ourostack/ouro-ui-apple/releases/tag/v${version}`, packageLine: `.package(url: "x", from: "${version}")` }),
+  "site/src/apple/kit.json": JSON.stringify({ release: version, releaseUrl: `https://github.com/ourostack/ouro-ui-apple/releases/tag/v${version}`, packageLine: `.package(url: "x", exact: "${version}")` }),
   "docs/platforms/README.md": `| For web | v1 | core |\n| For Apple | [v${version}](https://x)[^a] | core v0.4.0 |\n`,
-  "docs/platforms/apple.md": `Release [v${version}](https://x) meets core.\n\n\`\`\`swift\n.package(url: "x", from: "${version}")\n\`\`\`\n`,
+  "docs/platforms/apple.md": `Release [v${version}](https://x) meets core.\n\n\`\`\`swift\n.package(url: "x", exact: "${version}")\n\`\`\`\n`,
 });
 
 test("versions compare as numbers, so 0.10.0 is newer than 0.9.9", () => {

@@ -2377,6 +2377,37 @@ test("a push to an update pull request with auto-merge on turns it off first and
   assert.deepEqual(repo.calls.slice(quiet).filter((call) => call.startsWith("disarm")), []);
 });
 
+test("an update pull request whose auto-merge somebody turned off stays off, through a newer release too, until somebody turns it back on (#7213)", async () => {
+  const newer = { ...RELEASES, apple: { ...RELEASES.apple, tag: "v0.10.0", sha: "f".repeat(40) } };
+  for (const turnedOff of [{ reasonCode: "manually_disabled", actor: { login: "mona" } }, { reason: "manual", actor: { login: "mona" } }]) {
+    const repo = fakeRepo({ "Package.swift": SWIFT });
+    await keepRepo(repo.gh, "o/r", RELEASES, {});
+    assert.match(repo.pulls[0].body, /merges itself when they pass/);
+    Object.assign(repo.pulls[0], { auto_merge: null, turnedOff });
+    const start = repo.calls.length;
+    for (const [releases, pushed] of [[RELEASES, false], [newer, true], [newer, false]]) {
+      const { pr } = await keepRepo(repo.gh, "o/r", releases, {});
+      assert.deepEqual([pr.autoMerge, pr.note, pr.pushed], [false, "someone turned it off", pushed]);
+    }
+    assert.equal(repo.fileAt(BRANCH, "Package.swift"), SWIFT.replace("0.6.0", "0.10.0"));
+    assert.match(repo.pulls[0].body, /Somebody turned auto-merge off/);
+    assert.deepEqual(repo.calls.slice(start).filter((call) => call.startsWith("arm ")), []);
+    // Turned back on: the next release goes round as before.
+    repo.pulls[0].auto_merge = { merge_method: "squash" };
+    assert.equal((await keepRepo(repo.gh, "o/r", RELEASES, {})).pr.autoMerge, true);
+    assert.match(repo.pulls[0].body, /merges itself when they pass/);
+  }
+});
+
+test("an update pull request gets auto-merge back when Ouro Current itself turned it off, or GitHub did (#7213)", async () => {
+  for (const turnedOff of [{ reasonCode: "manually_disabled", actor: { login: "ouro-current" } }, { reasonCode: "merge_error", actor: { login: "mona" } }]) {
+    const repo = fakeRepo({ "Package.swift": SWIFT });
+    await keepRepo(repo.gh, "o/r", RELEASES, {});
+    Object.assign(repo.pulls[0], { auto_merge: null, turnedOff });
+    assert.equal((await keepRepo(repo.gh, "o/r", RELEASES, {})).pr.autoMerge, true);
+  }
+});
+
 for (const when of ["before", "after"]) {
   test(`Ouro Current writes nothing when the update merges just ${when} it reads main (#7062)`, async () => {
     const repo = fakeRepo({ "Package.swift": SWIFT });
