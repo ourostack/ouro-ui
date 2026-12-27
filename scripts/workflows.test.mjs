@@ -5806,7 +5806,7 @@ test("Docs pin leaves an open pull request alone when it holds the same docs and
   const pin = workflow("docs-pin.yml").split("\n  pin:\n")[1];
   const script = stepScript(pin, "Leave the pull request alone when it already holds these docs");
   const env = { BRANCH: docsPinBranch };
-  const fns = (o) => `gh() { case "$*" in "pr list"*) echo ${o.number ?? ""} ;; "pr view"*mergeable*) echo ${o.mergeable ?? "MERGEABLE"} ;; "pr view"*) echo ${o.failing ?? 0} ;; "pr diff"*) printf '${o.theirs ?? "a.md\\nb.md"}\\n' ;; esac; }\ngit() { case "$*" in "diff --cached --name-only") printf 'a.md\\nb.md\\n' ;; "diff --cached --quiet"*) return ${o.differs ? 1 : 0} ;; esac; }\n`;
+  const fns = (o) => `gh() { case "$*" in "pr list"*) echo ${o.number ?? ""} ;; "pr view"*mergeable*) echo ${o.mergeable ?? "MERGEABLE"} ;; "pr view"*) echo ${o.failing ?? 0} ;; "pr diff"*) printf '${o.theirs ?? "a.md\\nb.md"}\\n' ;; esac; }\ngit() { case "$*" in "diff --cached --name-only") printf 'a.md\\nb.md\\n' ;; "diff --cached --quiet"*) return ${o.differs ? 1 : 0} ;; esac; }\nbash() { return 1; }\n`;
   const same = runStep(fns({ number: 7 }) + script, { ...env, EVENT: "workflow_dispatch" });
   assert.equal(same.output.same, "true", same.calls);
   // On a push to main, an identical mergeable pull request is left alone even when a check failed, so a broken pin does
@@ -6023,6 +6023,9 @@ esac\n`, { mode: 0o755 });
   const merged = run("v1.3.99", "");
   assert.ok(merged.calls.includes(`push-pin-branch.sh ${docsPinBranch} ${docsPinPr.headRefOid}`), "a merged pin's branch is built on, even when it names this release");
   assert.equal(merged.output.sha, "b".repeat(40));
+  const dropped = run("v1.3.99", "7", "3");
+  assert.equal(dropped.output.sha, undefined, "a pin the queue dropped is neither pushed nor queued again until main moves (#7330)");
+  assert.doesNotMatch(dropped.calls, /push-pin-branch/);
   const older = run("v1.3.98");
   assert.match(older.calls, /push-pin-branch/);
   assert.equal(older.output.sha, "b".repeat(40));
@@ -6582,61 +6585,136 @@ test("each pin workflow leaves a branch that already pins its release or a newer
   }
 });
 
-test("Core pin and Kit pin rebuild a branch that already names the release when it conflicts with main or main has all of it, and leave any other (#7212)", () => {
-  const pins = [
-    ["core-pin.yml", "Commit the release and push its branch", "docs/point-at-core"],
-    ["kit-pin.yml", "Commit the pages and push their branch, unless the branch already holds this pin", "docs/point-at-apple"],
-  ];
-  const old = "c".repeat(40);
-  const fresh = "b".repeat(40);
-  for (const [file, name, branch] of pins) {
-    const step = workflow(file).split("\n  pin:\n")[1];
-    assert.match(stepBlock(step, name), /GH_TOKEN: \$\{\{ github\.token \}\}/, `${file} can ask GitHub about the pull request`);
-    const script = stepScript(step, name);
-    // The step runs the real scripts/pin-needs-rebuild.sh against a stand-in gh; its push is only recorded.
-    const run = ({ number = "7", mergeable = [], ahead = "1", fetch = "0", holds = "0" }) => {
-      const dir = scratchDir("ouro-pin-rebuild-");
-      const bin = join(dir, "bin");
-      mkdirSync(bin);
-      writeFileSync(join(dir, "answers"), mergeable.map((word) => `${word}\n`).join(""));
-      writeFileSync(join(bin, "gh"), `#!/usr/bin/env bash
+// Runs Core pin's or Kit pin's push step with the real scripts/pin-needs-rebuild.sh and scripts/pin-has-other-work.sh against
+// a stand-in gh, which applies each call's own --jq, and its own event types, to GitHub's records. Its push is only recorded.
+const pinHeads = { old: "c".repeat(40), fresh: "b".repeat(40) };
+const droppedPin = [{ type: "PULL_REQUEST_COMMIT" }, { type: "ADDED_TO_MERGE_QUEUE_EVENT" }, { type: "REMOVED_FROM_MERGE_QUEUE_EVENT", reason: "failed_checks" }];
+function pinGh(dir, { number = "7", mergeable = [], ahead = 1, behind = 1, events = [], subjects = [] }) {
+  const bin = join(dir, "bin");
+  mkdirSync(bin);
+  writeFileSync(join(dir, "answers"), mergeable.map((word) => `${word}\n`).join(""));
+  writeFileSync(join(bin, "gh"), `#!/usr/bin/env bash
 echo "gh $*" >&2
+filter="\${@: -1}"
 case "$*" in
-  "pr list "*) [ "$NUMBER" != fail ] || exit 1; echo "$NUMBER" ;;
+  "pr list "*"--json commits "*) jq -r "$filter" <<< "$COMMITS" ;;
+  "pr list "*) [ "$OPEN" != fail ] || exit 1; echo "$OPEN" ;;
   "pr view "*) word=$(head -n 1 "$DIR/answers"); sed 1d "$DIR/answers" > "$DIR/rest"; mv "$DIR/rest" "$DIR/answers"; [ "$word" != fail ] || exit 1; echo "$word" ;;
-  "api repos/ourostack/ouro-ui/compare/main...${old} "*) [ "$AHEAD" != fail ] || exit 1; echo "$AHEAD" ;;
+  "api graphql "*"timelineItems(last:1,"*"-F n=$OPEN "*)
+    [ "$EVENTS" != fail ] || exit 1
+    types=$(sed 's/.*itemTypes:\\[\\([^]]*\\).*/\\1/' <<< "$*")
+    jq --arg types "$types" '[.[] | select(.type as $type | $types | split(",") | index($type))][-1:] | {data: {repository: {pullRequest: {timelineItems: {nodes: map(if .reason then {reason} else {} end)}}}}}' <<< "$EVENTS" | jq -r "$filter" ;;
+  "api repos/ourostack/ouro-ui/compare/main...${pinHeads.old} "*) [ "$COMPARE" != fail ] || exit 1; jq -r "$filter" <<< "$COMPARE" ;;
   *) exit 1 ;;
 esac\n`, { mode: 0o755 });
-      const stubs = `git() { case "$1" in fetch) return "$FETCH" ;; diff) return 1 ;; rev-parse) if [ "$2" = FETCH_HEAD ]; then echo ${old}; else echo ${fresh}; fi ;; esac; }
+  const env = {
+    DIR: dir, OPEN: number, GITHUB_REPOSITORY: "ourostack/ouro-ui", MERGEABLE_RETRY_SECONDS: "0", GITHUB_STEP_SUMMARY: join(dir, "summary.md"),
+    EVENTS: events === "fail" ? events : JSON.stringify(events),
+    COMPARE: ahead === "fail" ? ahead : JSON.stringify({ ahead_by: ahead, behind_by: behind }),
+    COMMITS: JSON.stringify([{ commits: subjects.map((messageHeadline) => ({ messageHeadline })) }]),
+  };
+  return { bin, env, summary: () => (existsSync(env.GITHUB_STEP_SUMMARY) ? readFileSync(env.GITHUB_STEP_SUMMARY, "utf8") : "") };
+}
+const rebuiltPins = [
+  ["core-pin.yml", "Commit the release and push its branch", "docs/point-at-core"],
+  ["kit-pin.yml", "Commit the pages and push their branch, unless the branch already holds this pin", "docs/point-at-apple"],
+];
+function pushPin([file, name, branch], { fetch = "0", holds = "0", ...state }) {
+  const step = workflow(file).split("\n  pin:\n")[1];
+  assert.match(stepBlock(step, name), /GH_TOKEN: \$\{\{ github\.token \}\}/, `${file} can ask GitHub about the pull request`);
+  const { bin, env, summary } = pinGh(scratchDir("ouro-pin-rebuild-"), state);
+  const stubs = `git() { case "$1" in fetch) return "$FETCH" ;; diff) return 1 ;; rev-parse) if [ "$2" = FETCH_HEAD ]; then echo ${pinHeads.old}; else echo ${pinHeads.fresh}; fi ;; esac; }
 node() { return "$HOLDS"; }
 bash() { case "$1" in *pin-needs-rebuild*) command bash "$@" ;; *) echo "bash $*" >&2 ;; esac; }`;
-      const result = runStep(`${stubs}\n${script}`, { ...corePins().pages, TAG: "v1.17.0", KIT: "apple", NAME: "Apple", BRANCH: branch, RED: "", GITHUB_REPOSITORY: "ourostack/ouro-ui", DIR: dir, NUMBER: number, AHEAD: ahead, FETCH: fetch, HOLDS: holds, MERGEABLE_RETRY_SECONDS: "0" }, { bins: [bin] });
-      assert.equal(result.status, 0, result.calls);
-      return { ...result, pushed: result.calls.match(/push-pin-branch\.sh (.*)$/m)?.[1] };
-    };
+  const result = runStep(`${stubs}\n${stepScript(step, name)}`, { ...corePins().pages, TAG: "v1.17.0", KIT: "apple", NAME: "Apple", BRANCH: branch, RED: "", ...env, FETCH: fetch, HOLDS: holds }, { bins: [bin] });
+  assert.equal(result.status, 0, result.calls);
+  return { ...result, summary: summary(), pushed: result.calls.match(/push-pin-branch\.sh (.*)$/m)?.[1] };
+}
+
+test("Core pin and Kit pin rebuild a branch that already names the release when it conflicts with main, the merge queue dropped its commit or main has all of it, and leave any other (#7212, #7330)", () => {
+  for (const pin of rebuiltPins) {
+    const [file, , branch] = pin;
+    const run = (state) => pushPin(pin, state);
     for (const [why, state] of [
       ["conflicts", { mergeable: ["CONFLICTING"] }],
       ["conflicts, once GitHub has worked it out", { mergeable: ["UNKNOWN", "fail", "CONFLICTING"] }],
-      ["merged and left behind", { number: "", ahead: "0" }],
+      ["dropped by the merge queue at this commit", { events: droppedPin, mergeable: ["MERGEABLE"] }],
+      ["merged and left behind", { number: "", ahead: 0 }],
       ["an older release", { holds: "1", mergeable: ["MERGEABLE"] }],
     ]) {
       const result = run(state);
-      assert.equal(result.pushed, `${branch} ${old}`, `${file}: ${why}`);
-      assert.equal(result.output.sha, fresh, `${file}: ${why}`);
+      assert.equal(result.pushed, `${branch} ${pinHeads.old}`, `${file}: ${why}`);
+      assert.equal(result.output.sha, pinHeads.fresh, `${file}: ${why}`);
     }
     for (const [why, state] of [
       ["mergeable, as one rebuilt by hand is (#4116)", { mergeable: ["MERGEABLE"] }],
+      ["taken out of the queue by hand", { events: [...droppedPin.slice(0, 2), { type: "REMOVED_FROM_MERGE_QUEUE_EVENT", reason: "manual" }], mergeable: ["MERGEABLE"] }],
+      ["queued again since the drop", { events: [...droppedPin, { type: "ADDED_TO_MERGE_QUEUE_EVENT" }], mergeable: ["MERGEABLE"] }],
+      ["pushed to since the drop", { events: [...droppedPin, { type: "PULL_REQUEST_COMMIT" }], mergeable: ["MERGEABLE"] }],
+      ["rebuilt since the drop", { events: [...droppedPin, { type: "HEAD_REF_FORCE_PUSHED_EVENT" }], mergeable: ["MERGEABLE"] }],
       ["not worked out yet", { mergeable: Array(9).fill("UNKNOWN") }],
-      ["no pull request, with a commit main lacks", { number: "", ahead: "1" }],
+      ["no pull request, with a commit main lacks", { number: "", ahead: 1 }],
       ["the comparison can't be read", { number: "", ahead: "fail" }],
-      ["the pull requests can't be read", { number: "fail" }],
     ]) {
       const result = run(state);
       assert.equal(result.pushed, undefined, `${file}: ${why}`);
-      assert.equal(result.output.sha, old, `${file}: ${why}`);
+      assert.equal(result.output.sha, pinHeads.old, `${file}: ${why}`);
     }
     assert.equal(run({ fetch: "1" }).pushed, `${branch} `, `${file}: a new branch is pushed only while it is still absent`);
   }
+});
+
+test("Core pin and Kit pin keep a commit the merge queue dropped out of the queue until main moves, and Kit pin never pushes over somebody else's commits on one (#7330)", () => {
+  const [, kit] = rebuiltPins;
+  const own = "Point the Apple pages at ouro-ui-apple v1.16.0";
+  const cases = [
+    ...rebuiltPins.flatMap((pin) => [
+      [pin, { events: droppedPin, behind: 0 }, /main hasn't moved/],
+      [pin, { events: droppedPin, ahead: "fail" }, /couldn't say whether main has moved/],
+      [pin, { number: "fail" }, /couldn't say whether docs\/point-at-\w+ has a pull request the merge queue dropped/],
+      [pin, { events: "fail", mergeable: ["MERGEABLE"] }, /couldn't say whether the merge queue dropped #7 at this commit/],
+    ]),
+    [kit, { events: droppedPin, subjects: [own, "Say what the new release changes"] }, /commits this workflow didn't make/],
+  ];
+  for (const [pin, state, why] of cases) {
+    const result = pushPin(pin, state);
+    assert.equal(result.pushed, undefined, `${pin[0]}: ${why}`);
+    assert.equal(result.output.kept, "true", `${pin[0]}: ${why}`);
+    assert.match(result.summary, /so it stays out of the queue/);
+    assert.match(result.summary, why);
+  }
+  assert.equal(pushPin(kit, { events: droppedPin, subjects: [own, "Merge branch 'main' into docs/point-at-apple"] }).pushed, `docs/point-at-apple ${pinHeads.old}`);
+  for (const [file] of rebuiltPins) {
+    const step = workflow(file).split("\n  pin:\n")[1];
+    for (const name of ["Open or update the pull request, and turn auto-merge on", "Start the pull request's CI, and fail when it has not started"]) {
+      const condition = stepBlock(step, name).match(/if: (.+)/)[1];
+      const runs = (kept) => runInNewContext(condition, { steps: { pin: { outputs: { result: "changed" } }, queued: { outputs: {} }, push: { outputs: { kept } }, pr: { outputs: { number: "7" } } } });
+      assert.deepEqual([runs(undefined), runs("true")], [true, false], `${file}: ${name}`);
+    }
+  }
+});
+
+test("Docs pin rebuilds docs the merge queue dropped, or leaves them out of the queue (#7330)", () => {
+  const pin = workflow("docs-pin.yml").split("\n  pin:\n")[1];
+  const script = stepScript(pin, "Leave the pull request alone when it already holds these docs");
+  const run = (state) => {
+    const { bin, env, summary } = pinGh(scratchDir("ouro-docs-dropped-"), { mergeable: ["MERGEABLE", "MERGEABLE"], subjects: ["Point docs at v1.3.99"], ...state });
+    const stubs = `git() { case "$*" in "diff --cached --name-only") echo a.md ;; "rev-parse FETCH_HEAD") echo ${pinHeads.old} ;; esac; }
+gh() { case "$*" in "pr diff"*) echo a.md ;; *) command gh "$@" ;; esac; }`;
+    const result = runStep(`${stubs}\n${script}`, { BRANCH: docsPinBranch, EVENT: "push", ...env }, { bins: [bin] });
+    assert.equal(result.status, 0, result.calls);
+    return { same: result.output.same, summary: summary() };
+  };
+  assert.equal(run({ events: droppedPin }).same, undefined, "rebuilt once main has moved");
+  for (const state of [{ behind: 0 }, { subjects: ["Point docs at v1.3.99", "Fix the page the release breaks"] }]) {
+    const out = run({ events: droppedPin, ...state });
+    assert.equal(out.same, "true");
+    assert.match(out.summary, /stays out of the queue/);
+    assert.doesNotMatch(out.summary, /its CI keeps running/);
+  }
+  const waiting = run({});
+  assert.equal(waiting.same, "true");
+  assert.match(waiting.summary, /its CI keeps running/);
 });
 
 test("docs-pin.yml does not fold ceiling raises into its commit, keeping the pin purely a version-literal update", () => {
