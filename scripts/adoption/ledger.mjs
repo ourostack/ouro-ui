@@ -456,6 +456,34 @@ function checkClaimSets(ctx, surface, latest, newest) {
   return { checks, problems };
 }
 
+/** How many of the newest pushes to look back over for a workflow whose unaffected pushes report nothing. */
+export const SKIP_LOOKBACK = 100;
+
+/**
+ * The reports of the newest push that ran the X-ray, for a workflow that passes without a report when a push can't affect
+ * the X-ray (the config's `skipsUnaffected`). Such a push leaves the last reports true, so it is passed over. Any other push
+ * may have changed the answer, so nothing older counts once one is reached: a push that failed or was cancelled, or one whose
+ * reports expired or can't be read. A push still running has no answer yet and is passed over.
+ */
+function newestReporting(ctx, entry, runs, tmp) {
+  let skipped = 0;
+  for (const run of runs) {
+    if (run.status !== "completed") continue;
+    if (run.conclusion !== "success") throw new Error(`${entry.workflow} ended in ${run.conclusion} on a newer push, so no older report counts (${run.html_url})`);
+    const artifacts = ctx.api(`repos/${entry.repo}/actions/runs/${run.id}/artifacts?per_page=50`).artifacts.filter((artifact) => /xray/i.test(artifact.name));
+    if (artifacts.length === 0) {
+      skipped += 1;
+      continue;
+    }
+    if (artifacts.some((artifact) => artifact.expired)) throw new Error(`the newest reports of ${entry.workflow} have expired (${run.html_url})`);
+    const reports = artifacts.map((artifact) => ({ report: readArtifactReport(ctx, entry.repo, artifact, tmp), run, entry, artifact, skipped }));
+    return reports
+      .filter(({ report }) => !entry.app || report.target?.app?.name?.toLowerCase() === entry.app.toLowerCase())
+      .map((item) => ({ ...item, key: `${item.report.tool} ${surfacesOf(item.report).join(",")}` }));
+  }
+  throw new Error(`none of the newest ${runs.length} pushes to ${entry.branch ?? "main"} in ${entry.repo} has a report from ${entry.workflow}`);
+}
+
 /**
  * The newest report of each checker and surface, over a surface's sources, from a successful push to main in the source's
  * own repository, for the right app and still downloadable.
@@ -471,9 +499,14 @@ export function measureXray(ctx, surface, latest = null) {
       try {
         // Only a push to main counts: a pull request, a fork's own `main` or another branch can't stand for the product.
         const branch = entry.branch ?? "main";
-        const runs = ctx
-          .api(`repos/${entry.repo}/actions/workflows/${entry.workflow}/runs?status=success&per_page=3&branch=${branch}&event=push`)
-          .workflow_runs.filter((run) => run.event === "push" && run.head_branch === branch && run.head_repository?.full_name === entry.repo);
+        const runsAt = `repos/${entry.repo}/actions/workflows/${entry.workflow}/runs`;
+        const ofBranch = `branch=${branch}&event=push`;
+        const isPush = (run) => run.event === "push" && run.head_branch === branch && run.head_repository?.full_name === entry.repo;
+        if (entry.skipsUnaffected) {
+          found.push(...newestReporting(ctx, entry, ctx.api(`${runsAt}?per_page=${SKIP_LOOKBACK}&${ofBranch}`).workflow_runs.filter(isPush), tmp));
+          continue;
+        }
+        const runs = ctx.api(`${runsAt}?status=success&per_page=3&${ofBranch}`).workflow_runs.filter(isPush);
         for (const run of runs) {
           const artifacts = ctx.api(`repos/${entry.repo}/actions/runs/${run.id}/artifacts?per_page=50`).artifacts.filter((artifact) => !artifact.expired && /xray/i.test(artifact.name));
           for (const artifact of artifacts) {
@@ -522,6 +555,10 @@ function xrayCell(ctx, surface, latest, found) {
   for (const problem of claimSets.problems) notes.push(`${problem}.`);
   for (const check of claimSets.checks) if (check.setsBehind > 0 && !check.adds.length) notes.push(`${[check.tool.split(" ")[0], ...check.surfaces].join(" ")} checks claim set ${check.version}, ${check.setsBehind} claim set${check.setsBehind === 1 ? "" : "s"} and ${check.releasesBehind} Ouro UI release${check.releasesBehind === 1 ? "" : "s"} behind ${check.latest}; the newer ones add no claim for its surfaces.`);
   if (newest.some((item) => surfacesOf(item.report).includes("app-intents"))) notes.push("The App Intents X-ray's claim set comes from Ouro UI Apple, which publishes no claim-set history yet, so it isn't checked against a release.");
+  for (const workflow of new Set(newest.filter((item) => item.skipped).map((item) => item.entry.workflow))) {
+    const { skipped, run: from } = newest.find((item) => item.entry?.workflow === workflow);
+    notes.push(`From the push at ${String(from.head_sha).slice(0, 9)}; the ${skipped === 1 ? "push" : `${skipped} pushes`} since then can't affect the X-ray, so ${skipped === 1 ? "it" : "they"} ran none.`);
+  }
   if (missingSurfaces.length) notes.push(`No X-ray report checks its ${orList(missingSurfaces)} doors yet, so its must claims can't pass.`);
   if (must === 0) notes.push("The claim set has no must claims yet, so conforming is trivial.");
   else if (newest.length > 1) notes.push(`Adds up the newest report of each checker and surface: ${newest.map((item) => [item.report.tool, ...surfacesOf(item.report)].join(" ")).join(", ")}.`);
