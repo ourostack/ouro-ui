@@ -1,10 +1,14 @@
 name: Core pin
-# Takes core's newest release into main, in two jobs, each with its own branch and pull request, so a core release that breaks
-# one of web's tests can't hold up the pages.
+# Takes core's newest release into main, in four jobs, each with its own branch and pull request, so a core release that breaks
+# one of web's tests can't hold up the rest.
 #
 # specs: `node scripts/core-specs.mjs --write` takes the files web's tests copy from core (its component specs, behaviour cases
 # and comparisons) when the release changes one, so web is tested against core's current specs (#7265). A spec web doesn't meet
 # yet turns that pull request red, and it stays open until web or core is fixed.
+#
+# apps: `node scripts/core-apps.mts --write` takes core's files that apps install (its A2UI module and accessible-name rule), with
+# the release note, and actions: `node scripts/core-actions.mjs --write` takes its ouro-actions generator and writes the
+# projections again, each when the release changes them (#7272).
 #
 # pages: points main's Platforms pages at core's newest release: `node scripts/platform-versions.mjs --write` copies core's claim
 # files into scripts/parity-data, rewrites the pages that name core's release and keeps the claim cache in step with their
@@ -37,10 +41,38 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # TAG stands for core's release. `subject` is the commit's; `record` is the JSON whose coreTag names the release taken.
           - pin: pages
             branch: docs/point-at-core
+            record: scripts/parity-data/provenance.json
+            subject: Point the Platforms pages at core TAG
+            title: Point the Platforms pages at a core release
+            body: Core pin opened this pull request to point the Platforms pages at core TAG, with `node scripts/platform-versions.mjs --write` and `node scripts/parity-matrix.mjs --render`.[^core]
+            current: main's Platforms pages already name core TAG
           - pin: specs
             branch: test/core-specs
+            record: test/fixtures/hx-components/core.json
+            subject: Test web against core TAG's component specs
+            title: Test web against a core release's component specs
+            body: Core pin opened this pull request to take the files web's tests copy from core at TAG, with `node scripts/core-specs.mjs --write`.[^core]
+            red: If a check is red because web doesn't meet a spec, push web's fix to this branch, or fix the spec in ourostack/ouro-ui-core. Leave the copies as core has them.
+            current: The files main's tests copy from core are already its newest release's
+          - pin: apps
+            branch: feat/core-apps
+            record: test/fixtures/a2ui/core.json
+            subject: Take core TAG's A2UI module and name rule
+            title: Take a core release's A2UI module and name rule
+            body: Core pin opened this pull request to take core's files that apps install at TAG, with `node scripts/core-apps.mts --write`.[^core] The change fragment it adds is their release note.
+            red: If a check is red, push web's fix to this branch, or fix the file in ourostack/ouro-ui-core. Leave the copies as core has them.
+            current: Core's files that apps install are already its newest release's
+          - pin: actions
+            branch: feat/core-actions
+            record: scripts/ouro-actions/dist-manifest.json
+            subject: Take core TAG's ouro-actions generator
+            title: Take a core release's ouro-actions generator
+            body: Core pin opened this pull request to take the ouro-actions generator from core at TAG and write the projections again with it, with `node scripts/core-actions.mjs --write`.[^core]
+            red: If a check is red, push web's fix to this branch, or fix the generator in ourostack/ouro-ui-core. Leave the copies as core has them.
+            current: The ouro-actions generator on main is already core's newest release's
     runs-on: ubuntu-latest
     permissions:
       actions: write # approve the pull request's held runs
@@ -52,6 +84,12 @@ jobs:
       GH_REPO: ${{ github.repository }}
       PIN: ${{ matrix.pin }}
       BRANCH: ${{ matrix.branch }}
+      RECORD: ${{ matrix.record }}
+      SUBJECT: ${{ matrix.subject }}
+      TITLE: ${{ matrix.title }}
+      BODY: ${{ matrix.body }}
+      RED: ${{ matrix.red }}
+      CURRENT: ${{ matrix.current }}
     steps:
       # The app pushes, reads, edits and enqueues, on its own hourly API allowance: every sign-in of arimendelow's shares one, which a
       # busy hour uses up. DOCS_PIN_TOKEN only opens the pull request, in the maintainer's name. If the app can't sign in, the job goes on with DOCS_PIN_TOKEN or its own token.
@@ -68,20 +106,40 @@ jobs:
         with:
           ref: main
           token: ${{ steps.app.outputs.token || secrets.DOCS_PIN_TOKEN || github.token }}
+      # Only core-apps.mts needs packages: it joins core's modules with TypeScript's parser.
+      - id: pnpm
+        if: matrix.pin == 'apps'
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        continue-on-error: true
+      - name: pnpm setup failed; trying it once more (#1911)
+        if: steps.pnpm.outcome == 'failure'
+        run: echo "::warning title=pnpm setup failed::pnpm/action-setup could not install pnpm (ourostack/ouro-ui#1911); setting it up once more."
+      - if: steps.pnpm.outcome == 'failure'
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
+      - id: install
+        if: matrix.pin == 'apps'
+        run: pnpm i --frozen-lockfile
+        continue-on-error: true
+      - name: pnpm install failed; trying it once more (#1914)
+        if: steps.install.outcome == 'failure'
+        run: echo "::warning title=pnpm install failed::pnpm i failed, which the 1ES feed's HTTP 429s can cause (ourostack/ouro-ui#1914); installing once more."
+      - if: steps.install.outcome == 'failure'
+        run: pnpm i --frozen-lockfile
       - id: pin
         name: Take core's newest release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           code=0
-          if [ "$PIN" = specs ]; then
-            node scripts/core-specs.mjs --write || code=$?
-          else
-            node scripts/platform-versions.mjs --write || code=$?
-          fi
+          case "$PIN" in
+            pages) node scripts/platform-versions.mjs --write || code=$? ;;
+            specs) node scripts/core-specs.mjs --write || code=$? ;;
+            apps) node scripts/core-apps.mts --write || code=$? ;;
+            actions) node scripts/core-actions.mjs --write || code=$? ;;
+          esac
           if [ "$code" = 2 ]; then
             echo "::notice::Core's newest release could not be read, so main keeps the copies it has."
             echo "result=unreadable" >> "$GITHUB_OUTPUT"
@@ -90,17 +148,11 @@ jobs:
           elif [ "$code" != 0 ]; then
             exit "$code"
           fi
-          if [ "$PIN" = specs ]; then
-            tag=$(node -p 'require("./test/fixtures/hx-components/core.json").coreTag')
-            current="The files web's tests copy from core are its newest release's."
-          else
-            node scripts/parity-matrix.mjs --render
-            tag=$(node -p 'require("./scripts/parity-data/provenance.json").coreTag')
-            current="main's Platforms pages already name core $tag."
-          fi
+          [ "$PIN" != pages ] || node scripts/parity-matrix.mjs --render
+          tag=$(node -p 'require(`./${process.env.RECORD}`).coreTag')
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           if [ -z "$(git status --porcelain)" ]; then
-            echo "::notice::$current"
+            echo "::notice::${CURRENT//TAG/$tag}."
             echo "result=current" >> "$GITHUB_OUTPUT"
           else
             echo "result=changed" >> "$GITHUB_OUTPUT"
@@ -131,23 +183,17 @@ jobs:
           bash scripts/pin-author.sh
           git switch -q -c "$BRANCH"
           git add -A
-          if [ "$PIN" = specs ]; then
-            kind=specs
-            git commit -q -m "Test web against core $TAG's component specs"
-          else
-            kind=core
-            git commit -q -m "Point the Platforms pages at core $TAG"
-          fi
+          git commit -q -m "${SUBJECT//TAG/$TAG}"
           # A branch that already pins this release or a newer one (rebuilt by hand under the attributed account) is never overwritten (#4116),
           # unless it can't land: its pull request conflicts with main, or main already has all of it (#7212).
           # The push names the head this run looked at, so one that lands meanwhile is refused, not lost.
           head=""
           if git fetch -q --depth=1 origin "$BRANCH" 2>/dev/null; then head=$(git rev-parse FETCH_HEAD); fi
-          # Somebody's fix for a spec web doesn't meet is pushed to the specs pull request, so the job never pushes over one.
-          if [ "$PIN" = specs ] && bash scripts/pin-has-other-work.sh "$BRANCH" "Test web against core "; then
+          # Somebody's fix for what a release breaks here is pushed to its pull request, so the job never pushes over one.
+          if [ "$PIN" != pages ] && bash scripts/pin-has-other-work.sh "$BRANCH" "${SUBJECT%%TAG*}"; then
             echo "::notice::$BRANCH has commits this job didn't make, so it is left alone until its pull request merges."
             echo "kept=true" >> "$GITHUB_OUTPUT"
-          elif [ -n "$head" ] && node scripts/branch-holds-pin.mjs "$kind" "$TAG" && ! bash scripts/pin-needs-rebuild.sh "$BRANCH" "$head"; then
+          elif [ -n "$head" ] && node scripts/branch-holds-pin.mjs "$PIN" "$TAG" && ! bash scripts/pin-needs-rebuild.sh "$BRANCH" "$head"; then
             echo "::notice::$BRANCH already pins core $TAG or newer, so it is not pushed over."
             echo "sha=$head" >> "$GITHUB_OUTPUT"
           else
@@ -164,13 +210,8 @@ jobs:
           ISSUE_TOKEN: ${{ github.token }}
           TAG: ${{ steps.pin.outputs.tag }}
         run: |
-          if [ "$PIN" = specs ]; then
-            title="Test web against a core release's component specs"
-            body=$(printf '%s\n\n%s\n\n%s\n' "Core pin opened this pull request to take the files web's tests copy from core at $TAG, with \`node scripts/core-specs.mjs --write\`.[^core]" "If a check is red because web doesn't meet a spec, push web's fix to this branch, or fix the spec in ourostack/ouro-ui-core. Leave the copies as core has them." "[^core]: test/fixtures/hx-components/core.json verify:equals(test/fixtures/hx-components/core.json#coreTag)=$TAG")
-          else
-            title="Point the Platforms pages at a core release"
-            body=$(printf '%s\n\n%s\n' "Core pin opened this pull request to point the Platforms pages at core $TAG, with \`node scripts/platform-versions.mjs --write\` and \`node scripts/parity-matrix.mjs --render\`.[^core]" "[^core]: scripts/parity-data/provenance.json verify:equals(scripts/parity-data/provenance.json#coreTag)=$TAG")
-          fi
+          title=$TITLE
+          body=$(printf '%s\n\n' "${BODY//TAG/$TAG}" ${RED:+"$RED"} "[^core]: $RECORD verify:equals($RECORD#coreTag)=$TAG")
           # Without the app, every call here spends the maintainer's GraphQL quota, so a spent one is left to the next run (#7248).
           if [ -z "$APP_TOKEN" ] && [ "$(gh api rate_limit --jq .resources.graphql.remaining)" = 0 ]; then
             echo "::notice::The app is not signed in and the maintainer's GraphQL quota is spent, so the next run opens or updates the pull request."
@@ -252,13 +293,10 @@ jobs:
           GH_TOKEN: ${{ steps.app.outputs.token || secrets.DOCS_PIN_TOKEN || github.token }}
           TAG: ${{ steps.pin.outputs.tag }}
         run: |
-          why="main's Platforms pages already name core $TAG"
-          if [ "$PIN" = specs ]; then
-            why="The files main's tests copy from core are already its newest release's"
-            if bash scripts/pin-has-other-work.sh "$BRANCH" "Test web against core "; then
-              echo "::notice::$why, but $BRANCH has commits this job didn't make, so its pull request stays open."
-              exit 0
-            fi
+          why=${CURRENT//TAG/$TAG}
+          if [ "$PIN" != pages ] && bash scripts/pin-has-other-work.sh "$BRANCH" "${SUBJECT%%TAG*}"; then
+            echo "::notice::$why, but $BRANCH has commits this job didn't make, so its pull request stays open."
+            exit 0
           fi
           for number in $(gh pr list --head "$BRANCH" --base main --state open --json number --jq '.[].number'); do
             gh pr close "$number" --comment "$why, so this pull request is not needed."
