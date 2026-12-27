@@ -97,11 +97,12 @@ const hitClass =
 
 /**
  * The hit area's shape in a plain checklist: the box at the top of the label's first line. A value that
- * would squeeze the label, as at a large text size, goes under it.
+ * would squeeze the label, as at a large text size, goes under it. The spaces beside the box and the label
+ * don't grow with the text, so the words keep the room.
  *
  * @internal
  */
-const hitPlainClass = "flex-wrap gap-y-0 items-start rounded-ouro-md px-2 py-2 pointer-coarse:py-2.5";
+const hitPlainClass = "flex-wrap gap-x-[min(var(--spacing)*3,12px)] gap-y-0 items-start rounded-ouro-md px-[min(var(--spacing)*2,8px)] py-2 pointer-coarse:py-2.5";
 
 /**
  * The hit area's shape in an outlined row: it fills the row's card, its media, text and round
@@ -210,8 +211,8 @@ const noteFadeClass = "starting:opacity-0";
 /** A row's description, under its label. @internal */
 const descriptionClass = "text-sm leading-5 text-muted-foreground";
 
-/** A row's value, at the end of its label: an amount, a time. @internal */
-const valueClass = "ms-auto shrink-0 ps-3 text-end text-base leading-6 font-medium tabular-nums sm:pointer-fine:text-sm sm:pointer-fine:leading-5 " + softens;
+/** A row's value, at the end of its label: an amount, a time. It wraps only when it is wider than the row. @internal */
+const valueClass = "ms-auto ps-3 [overflow-wrap:anywhere] text-end text-base leading-6 font-medium tabular-nums sm:pointer-fine:text-sm sm:pointer-fine:leading-5 " + softens;
 
 /** A row's own action, beside its label. @internal */
 const actionClass = "flex shrink-0 items-center pe-1";

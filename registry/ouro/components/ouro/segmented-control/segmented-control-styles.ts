@@ -1,4 +1,20 @@
-export { countClass, glassGroupClass, groupClass, iconClass, labelClass, ownLook, revealClass, rootClass, segmentClass, thumbClass };
+export {
+  countClass,
+  glassGroupClass,
+  glassWrapGroupClass,
+  glassWrapHeightClass,
+  groupClass,
+  iconClass,
+  labelClass,
+  ownLook,
+  revealClass,
+  rootClass,
+  segmentClass,
+  thumbClass,
+  wrapGroupClass,
+  wrapHeightClass,
+  wrapSegmentClass,
+};
 
 // Class strings for SegmentedControl, apart from the component so its file exports only
 // components (React Fast Refresh). Class strings are literal so the app's Tailwind finds
@@ -47,6 +63,26 @@ const groupClass =
   "rounded-ouro-control bg-muted forced-colors:border forced-colors:border-solid";
 
 /**
+ * The track while its segments may take more rows (see the component's `wraps`). The gap between
+ * rows leaves each segment 44px to tap on a coarse pointer.
+ *
+ * @internal
+ */
+const wrapGroupClass = "flex h-auto flex-wrap gap-y-1";
+
+/**
+ * A segment there. It takes a new row when its label has no room on this one, and the segments of a
+ * row share it as the columns do: equally, but none narrower than its label.
+ *
+ * @internal
+ */
+const wrapSegmentClass = "grow basis-0 pointer-coarse:min-w-max pointer-coarse:basis-ouro-11";
+
+/** Its height there: a segment's in the one-row track, whose edge under forced colours comes out of it. @internal */
+const wrapHeightClass =
+  "min-h-[calc(var(--ouro-segmented-h)-var(--spacing))] forced-colors:min-h-[calc(var(--ouro-segmented-h)-var(--spacing)-2px)]";
+
+/**
  * The raised thumb behind the pressed segment. Server HTML places it by CSS anchor positioning
  * (the pressed segment is the anchor, Baseline since January 2026), so it is right before any
  * script runs. When the choice changes it slides as a transform from the old segment's layout box
@@ -57,7 +93,7 @@ const groupClass =
  * @claim "so it is right before any script runs" registry/ouro/components/ouro/segmented-control/segmented-control.test.tsx verify:testExists(registry/ouro/components/ouro/segmented-control/segmented-control.test.tsx::SegmentedControl > keeps the label id and pressed state in server HTML and hydrates without a mismatch)
  */
 const thumbClass =
-  "pointer-events-none absolute top-0.5 bottom-0.5 -z-1 rounded-ouro-control-md " +
+  "pointer-events-none absolute top-[anchor(top)] bottom-[anchor(bottom)] -z-1 rounded-ouro-control-md " +
   "[position-anchor:--ouro-segment] start-[anchor(start)] end-[anchor(end)] [transform-origin:0_50%] " +
   "bg-background dark:bg-[color-mix(in_oklab,var(--foreground)_16%,var(--muted))] " +
   // Comes after dark:, so under forced colours the fill is Highlight in either theme: the dark fill
@@ -114,3 +150,14 @@ const glassGroupClass =
   "[@media(prefers-reduced-transparency:reduce)]:bg-(--ouro-glass-solid) [@media(prefers-reduced-transparency:reduce)]:border-(--ouro-glass-edge) " +
   "[@media(prefers-reduced-transparency:reduce)]:backdrop-blur-none " +
   "contrast-more:bg-(--ouro-glass-solid) contrast-more:border-current contrast-more:backdrop-blur-none";
+
+/**
+ * The glass capsule while its segments may take more rows: its corners stay those of one row, so
+ * they never cut the thumb's.
+ *
+ * @internal
+ */
+const glassWrapGroupClass = "rounded-[calc(var(--ouro-glass-h,calc(var(--spacing)*10))/2)] pointer-coarse:gap-y-[10px]";
+
+/** A glass segment's height there: the capsule's rim comes out of it. @internal */
+const glassWrapHeightClass = "min-h-[calc(var(--ouro-glass-h,calc(var(--spacing)*10))-var(--spacing)-2px)]";

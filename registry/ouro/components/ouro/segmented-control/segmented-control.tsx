@@ -12,6 +12,8 @@ import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import {
   countClass,
   glassGroupClass,
+  glassWrapGroupClass,
+  glassWrapHeightClass,
   groupClass,
   iconClass,
   labelClass,
@@ -20,6 +22,9 @@ import {
   rootClass,
   segmentClass,
   thumbClass,
+  wrapGroupClass,
+  wrapHeightClass,
+  wrapSegmentClass,
 } from "@/registry/ouro/components/ouro/segmented-control/segmented-control-styles";
 
 /** One segment. */
@@ -118,9 +123,10 @@ function Segment(props: {
   arrowedRef: { current: boolean };
   choose: (value: string) => void;
   glass: boolean | undefined;
+  wraps: boolean | undefined;
   locale: string | undefined;
 }): JSX.Element {
-  const { item, selected, tabStop, disabled, arrowedRef, choose, glass, locale } = props;
+  const { item, selected, tabStop, disabled, arrowedRef, choose, glass, wraps, locale } = props;
   const reason = useDisabledReason(item);
   const fullCount = item.count?.toString();
   // Stryker disable next-line OptionalChaining: an absent count cannot pass the magnitude check and is not rendered.
@@ -139,7 +145,7 @@ function Segment(props: {
       data-ouro-segment=""
       data-ouro-control="segmented-control"
       data-ouro-part="segment"
-      className={segmentClass}
+      className={cn(segmentClass, wraps && [wrapSegmentClass, glass ? glassWrapHeightClass : wrapHeightClass])}
       aria-describedby={reason.describedBy}
       aria-disabled={reason.off || undefined}
       // The checked segment is the one Tab lands on, as in a radio group.
@@ -205,8 +211,8 @@ function duplicateValue(items: readonly SegmentedControlItem[]): string | undefi
 }
 
 /**
- * An iOS-style segmented control: a row of equal segments with a raised thumb that slides
- * to the checked one, for switching how one view shows its content in place, such as list
+ * An iOS-style segmented control: a row of equal segments (more rows when the labels need them)
+ * with a raised thumb that slides to the checked one, for switching how one view shows its content in place, such as list
  * or grid. Exactly one segment is checked. Screen readers hear a radio group, and the arrow
  * keys check the next segment as they do for radio buttons. Segments are 44px tall on touch
  * screens, and `name` submits the value with a form. Keyboard focus stays on the checked
@@ -319,7 +325,26 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
     const checked = group.querySelector<HTMLElement>('[data-ouro-segment][aria-checked="true"]');
     if (checked) checked.focus();
   }, [selected, labelId]);
-  // Each label shows whole; when the control has less room than its labels need, they spill out of it, and development says so.
+  const thumbRef = useRef<HTMLSpanElement>(null);
+  // Whether the segments may take more rows. A full-width track always may, so server HTML fits a phone. One as wide as its
+  // labels has equal columns, which CSS can't wrap, so it is measured once laid out: its segments wrap when it is wider
+  // than its room (by more than the pixel two rounded widths can differ), and stay so while the last is on another row.
+  const [tight, setTight] = useState(false);
+  const wraps = fullWidth || tight;
+  useEffect(() => {
+    const group = thumbRef.current!.parentElement!;
+    const root = group.parentElement!;
+    const observer = new ResizeObserver(() => {
+      const last = group.lastElementChild as HTMLElement;
+      // A hidden control keeps what it had, and is measured again when it shows.
+      if (root.clientWidth) setTight(group.offsetWidth - root.clientWidth > 1 || last.offsetTop > last.offsetHeight);
+    });
+    // The room is the root's width; the group's size changes with its labels.
+    observer.observe(root);
+    observer.observe(group);
+    return () => observer.disconnect();
+  }, []);
+  // Each label shows whole; one wider than the control has nowhere to go and spills out of it, and development says so.
   const spillKey = useRef({});
   useEffect(() => {
     /* istanbul ignore else @preserve -- the else path exists only in production bundles; scripts/dev-strip.test.mjs covers it */
@@ -329,12 +354,12 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
         // The group grows to its labels' width; the component's root is the room it has. A root 0px wide has not been
         // laid out yet (or is hidden), so nothing spills from it: the next observation, with real room, decides.
         const [need, room] = [group.offsetWidth, group.parentElement!.clientWidth];
-        if (room === 0 || need <= room) return;
+        if (!wraps || room === 0 || need <= room) return;
         // Stryker disable next-line EqualityOperator: of two labels as long as each other, either makes the example
         const longest = items.reduce((a, b) => (b.label.length > a.label.length ? b : a));
         devWarn(
           "SegmentedControl",
-          `its labels need ${need}px and it has ${room}px, so they spill out of it`,
+          `its longest label needs ${need}px and it has ${room}px, so it spills out`,
           `{ value: "${longest.value}", label: "${longest.label.split(" ")[0]}" }`,
           spillKey.current,
         );
@@ -344,7 +369,7 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
       // Stryker disable next-line ArrowFunction: an observer left on a root that is gone reports nothing more
       return () => observer.disconnect();
     }
-  }, [labelId, items]);
+  }, [labelId, items, wraps]);
   // Roving focus is the control's own, not Base UI's composite, whose mount reads computed style.
   // The arrow keys wrap and follow the way the text runs; Home and End go to the ends.
   const move = (event: KeyboardEvent<HTMLDivElement>): void => {
@@ -362,7 +387,6 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
     // Stryker disable next-line OptionalChaining: target is always inside segments
     segments[target]?.focus();
   };
-  const thumbRef = useRef<HTMLSpanElement>(null);
   const before = useRef<number | null>(null);
   // When the choice changes, the thumb slides from the old segment's layout box to the new one's as
   // a transform (a layout box, unlike the drawn one, ignores a press's shrink). The first commit
@@ -376,7 +400,7 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
     const [a, b] = [segments[from]!, segments[index]!];
     if (b.offsetWidth <= 0) return;
     thumb.style.transition = "none";
-    thumb.style.transform = `translateX(${a.offsetLeft - b.offsetLeft}px) scaleX(${a.offsetWidth / b.offsetWidth})`;
+    thumb.style.transform = `translate(${a.offsetLeft - b.offsetLeft}px, ${a.offsetTop - b.offsetTop}px) scaleX(${a.offsetWidth / b.offsetWidth})`;
     void thumb.offsetWidth;
     thumb.style.transition = "";
     thumb.style.transform = "";
@@ -415,7 +439,7 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
         }}
         data-glass={glass ? "" : undefined}
         // Stryker disable next-line ConditionalExpression,LogicalOperator: fullWidth is tested on the plain group; the glass class sets its own look
-        className={cn(groupClass, glass && glassGroupClass, fullWidth && "grid w-full")}
+        className={cn(groupClass, glass && glassGroupClass, wraps && [wrapGroupClass, glass && glassWrapGroupClass], fullWidth && "w-full")}
       >
         <span ref={thumbRef} aria-hidden="true" data-slot="segmented-control-thumb" data-ouro-segment-thumb="" className={thumbClass} style={thumbStyle} />
         {items.map((item) => (
@@ -428,6 +452,7 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
             arrowedRef={arrowed}
             choose={choose}
             glass={glass}
+            wraps={wraps}
             locale={locale}
           />
         ))}

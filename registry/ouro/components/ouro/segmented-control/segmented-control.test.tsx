@@ -55,6 +55,9 @@ const items = [
   { value: "map", label: "Map" },
 ];
 
+/** A transform as the browser computes it: WebKit writes `translate(1px, 0px)` back as `translate(1px)`. */
+const matrix = (transform: string) => String(new DOMMatrix(transform));
+
 async function settled(element: Element) {
   await expect.poll(() => element.getAnimations({ subtree: true }).length).toBe(0);
 }
@@ -509,7 +512,7 @@ describe("SegmentedControl", () => {
     const { root, host } = await render(<SegmentedControl label="View" items={items} fullWidth hideLabel />);
     const group = root.querySelector('[role="radiogroup"]')!;
     expect(Math.round(group.getBoundingClientRect().width)).toBe(Math.round(host.getBoundingClientRect().width - 48));
-    expect(group.className.split(" ")).toEqual(expect.arrayContaining(["grid", "w-full"]));
+    expect(group.className.split(" ")).toContain("w-full");
   });
 
   it("leaves the group's own grid-flow columns without fullWidth", async () => {
@@ -583,12 +586,12 @@ describe("SegmentedControl", () => {
     const seen: { transform: string; transition: string }[] = [];
     Object.defineProperty(r.thumb, "offsetWidth", {
       configurable: true,
-      get: () => (seen.push({ transform: r.thumb.style.transform, transition: r.thumb.style.transition }), 1),
+      get: () => (seen.push({ transform: matrix(r.thumb.style.transform), transition: r.thumb.style.transition }), 1),
     });
     const [a, b] = [r.segments[0]!, r.segments[2]!];
     await userEvent.click(b);
     expect(seen).toEqual([
-      { transform: `translateX(${a.offsetLeft - b.offsetLeft}px) scaleX(${a.offsetWidth / b.offsetWidth})`, transition: "none" },
+      { transform: matrix(`translate(${a.offsetLeft - b.offsetLeft}px, 0px) scaleX(${a.offsetWidth / b.offsetWidth})`), transition: "none" },
     ]);
     expect([r.thumb.style.transform, r.thumb.style.transition]).toEqual(["", ""]);
     await userEvent.click(b);
@@ -801,10 +804,210 @@ describe("SegmentedControl", () => {
   });
 });
 
+/** The four units of a recipe, in a phone's width (less a page's 16px at each side) at twice the usual text size. */
+const units = ["Original", "Metric", "US", "Imperial"].map((label) => ({ value: label.toLowerCase(), label }));
+
+describe("SegmentedControl on a phone at twice the text size", () => {
+  beforeEach(() => void (document.documentElement.style.fontSize = "32px"));
+  afterEach(() => void document.documentElement.style.removeProperty("font-size"));
+
+  const twoFrames = () => act(async () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  const rows = (segments: HTMLElement[]) => [...new Set(segments.map((segment) => Math.round(segment.getBoundingClientRect().top)))];
+  const under = (thumb: HTMLElement, segment: HTMLElement) => {
+    const [a, b] = [thumb.getBoundingClientRect(), segment.getBoundingClientRect()];
+    for (const side of ["left", "top", "right", "bottom"] as const) expect(Math.abs(a[side] - b[side]), side).toBeLessThanOrEqual(1);
+  };
+
+  const phones = [320, 360, 375, 390].flatMap((width) => [
+    { width, fullWidth: true },
+    { width, fullWidth: false },
+  ]);
+  it.each(phones)("wraps its segments onto more rows at $width px, each whole and as tall as before: fullWidth $fullWidth", async ({ width, fullWidth }) => {
+    const oneRow = await render(<SegmentedControl label="View" hideLabel items={items.slice(0, 1)} />);
+    const height = oneRow.segments[0]!.getBoundingClientRect().height;
+    const r = await render(
+      <div style={{ width: width - 32 }}>
+        <SegmentedControl label="Units" hideLabel fullWidth={fullWidth} items={units} />
+      </div>,
+    );
+    await expect.poll(() => rows(r.segments).length).toBeGreaterThan(1);
+    const room = r.root.getBoundingClientRect();
+    expect(r.root.scrollWidth).toBeLessThanOrEqual(r.root.clientWidth);
+    for (const segment of r.segments) {
+      const box = segment.getBoundingClientRect();
+      expect(box.left).toBeGreaterThanOrEqual(room.left);
+      expect(box.right).toBeLessThanOrEqual(room.right);
+      expect(box.height).toBeGreaterThanOrEqual(height);
+      const label = segment.querySelector<HTMLElement>('[data-slot="segmented-control-label"]')!;
+      expect(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth);
+    }
+    under(r.thumb, r.segments[0]!);
+    await twoFrames();
+    // Wrapped, nothing spills, so development has nothing to say.
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it.each(["ltr", "rtl"])("slides the thumb to a segment on another row, and moves it at once on an arrow key: %s", async (dir) => {
+    const r = await render(
+      <div dir={dir} style={{ width: 358 }}>
+        <SegmentedControl label="Units" hideLabel fullWidth items={units} />
+      </div>,
+    );
+    const seen: string[] = [];
+    Object.defineProperty(r.thumb, "offsetWidth", { configurable: true, get: () => (seen.push(matrix(r.thumb.style.transform)), 1) });
+    const [first, last] = [r.segments[0]!, r.segments[3]!];
+    expect(last.offsetTop).toBeGreaterThan(first.offsetTop);
+    await userEvent.click(last);
+    expect(seen).toEqual([
+      matrix(`translate(${first.offsetLeft - last.offsetLeft}px, ${first.offsetTop - last.offsetTop}px) scaleX(${first.offsetWidth / last.offsetWidth})`),
+    ]);
+    await settled(r.thumb);
+    under(r.thumb, last);
+    // The arrow keys go through the segments in order, over the ends of the rows.
+    await userEvent.keyboard(dir === "rtl" ? "{ArrowLeft}" : "{ArrowRight}");
+    expect(document.activeElement).toBe(first);
+    expect(r.thumb.getAnimations()).toEqual([]);
+    under(r.thumb, first);
+  });
+
+  it("is wrapped, with its thumb in place, in server HTML with fullWidth", async () => {
+    const host = document.createElement("div");
+    host.style.width = "358px";
+    host.innerHTML = renderToString(<SegmentedControl label="Units" hideLabel fullWidth items={units} defaultValue="imperial" />);
+    document.body.append(host);
+    mounted.push(host);
+    const segments = [...host.querySelectorAll<HTMLElement>("[data-ouro-segment]")];
+    expect(rows(segments).length).toBeGreaterThan(1);
+    expect(host.scrollWidth).toBeLessThanOrEqual(host.clientWidth);
+    under(host.querySelector<HTMLElement>("[data-ouro-segment-thumb]")!, segments[3]!);
+  });
+
+  it("goes back to one row of equal segments when it gets the room", async () => {
+    const ui = (width: number) => (
+      <div style={{ width }}>
+        <SegmentedControl label="Units" hideLabel items={units} />
+      </div>
+    );
+    const r = await render(ui(358));
+    await expect.poll(() => rows(r.segments).length).toBeGreaterThan(1);
+    await r.rerender(ui(900));
+    await expect.poll(() => rows(r.segments).length).toBe(1);
+    await expect.poll(() => {
+      const widths = r.segments.map((segment) => segment.getBoundingClientRect().width);
+      return Math.max(...widths) - Math.min(...widths);
+    }).toBeLessThan(1);
+    under(r.thumb, r.segments[0]!);
+  });
+
+  it("wraps a full-width track when a parent that grows with it narrows, and keeps its rows while it is hidden", async () => {
+    const ui = (width: number) => (
+      <div style={{ display: "flex", width }}>
+        <div>
+          <SegmentedControl label="Units" hideLabel fullWidth items={units} />
+        </div>
+      </div>
+    );
+    const r = await render(ui(900));
+    await twoFrames();
+    expect(rows(r.segments)).toHaveLength(1);
+    await r.rerender(ui(358));
+    await twoFrames();
+    expect(rows(r.segments).length).toBeGreaterThan(1);
+    expect(r.root.getBoundingClientRect().width).toBeLessThanOrEqual(358);
+    r.host.style.display = "none";
+    await twoFrames();
+    r.host.style.display = "";
+    expect(rows(r.segments).length).toBeGreaterThan(1);
+  });
+
+  it("wraps when longer labels no longer fit the room it has", async () => {
+    const ui = (shown: typeof units) => (
+      <div style={{ width: 420 }}>
+        <SegmentedControl label="Units" hideLabel items={shown} />
+      </div>
+    );
+    const r = await render(ui(units.slice(1, 3)));
+    await twoFrames();
+    expect(rows(r.segments)).toHaveLength(1);
+    await r.rerender(ui(units));
+    await expect.poll(() => rows(r.segments).length).toBeGreaterThan(1);
+  });
+
+  it.each([
+    ["glass", { glass: true }],
+    ["plain", {}],
+  ])("keeps its thumb inside the track's corners on two rows: %s", async (_name, look) => {
+    const r = await render(
+      <div style={{ width: 358 }}>
+        <SegmentedControl label="Units" hideLabel fullWidth items={units} {...look} />
+      </div>,
+    );
+    const group = r.root.querySelector<HTMLElement>('[role="radiogroup"]')!;
+    const [track, segment] = [group.getBoundingClientRect(), r.segments[0]!.getBoundingClientRect()];
+    // A track rounder than one row's half height would cut the corner of the thumb inside it.
+    expect(parseFloat(getComputedStyle(group).borderTopLeftRadius)).toBeLessThanOrEqual(segment.height / 2 + segment.top - track.top + 0.5);
+  });
+});
+
+describe("SegmentedControl on one row", () => {
+  const [width, height] = [window.innerWidth, window.innerHeight];
+  afterEach(() => page.viewport(width, height));
+
+  it("stays on one row, equal, where short labels fit a narrow desktop column", async () => {
+    const r = await render(
+      <div style={{ width: 200 }}>
+        <SegmentedControl label="Day" hideLabel fullWidth items={["I", "J", "K", "L", "1"].map((label) => ({ value: label, label }))} />
+      </div>,
+    );
+    expect(new Set(r.segments.map((segment) => segment.offsetTop)).size).toBe(1);
+  });
+
+  it("settles, whatever fraction of a pixel its room starts and ends on", async () => {
+    let settledOn = "";
+    const watch = new MutationObserver(() => (settledOn += "."));
+    const theme = [{ value: "light", label: "Light" }, { value: "system", label: "Match my computer" }, { value: "dark", label: "Dark" }];
+    const frames = () => act(async () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    // Room for the three labels, not for three segments as wide as the longest.
+    for (const [start, width] of [[0.3, 330.7], [0.5, 330.5], [0.7, 330.3], [0.6, 330.9]] as const) {
+      const r = await render(
+        <div style={{ marginLeft: start, width }}>
+          <SegmentedControl label="Theme" hideLabel items={theme} />
+        </div>,
+      );
+      await frames();
+      watch.observe(r.host, { subtree: true, attributes: true, attributeFilter: ["class"] });
+      await frames();
+      await frames();
+      watch.disconnect();
+    }
+    expect(settledOn).toBe("");
+  });
+
+  it.each([390, 1000])("keeps its height whatever draws its edge, at %ipx", async (width) => {
+    await page.viewport(width, 844);
+    const heights = async () => {
+      const own = await render(<SegmentedControl label="View" hideLabel items={items.slice(0, 1)} />);
+      const wide = await render(<SegmentedControl label="View" hideLabel fullWidth items={items.slice(0, 1)} />);
+      const glass = await render(<SegmentedControl label="View" hideLabel glass items={items.slice(0, 1)} />);
+      const wideGlass = await render(<SegmentedControl label="View" hideLabel glass fullWidth items={items.slice(0, 1)} />);
+      return [own, wide, glass, wideGlass].map((r) => r.root.querySelector('[role="radiogroup"]')!.getBoundingClientRect().height);
+    };
+    const [own, wide, glass, wideGlass] = await heights();
+    expect([wide, wideGlass]).toEqual([own, glass]);
+    await commands.emulateMedia({ forcedColors: "active" });
+    try {
+      const [own, wide, glass, wideGlass] = await heights();
+      expect([wide, wideGlass]).toEqual([own, glass]);
+    } finally {
+      await commands.emulateMedia({ forcedColors: "none" });
+    }
+  });
+});
+
 describe("SegmentedControl development messages", () => {
   it("checks again when its labels change, naming the new longest label", async () => {
     const ui = (items: SegmentedControlProps["items"]) => (
-      <div style={{ width: 200 }}>
+      <div style={{ width: 150 }}>
         <SegmentedControl label="Theme" hideLabel fullWidth items={items} />
       </div>
     );
@@ -816,22 +1019,22 @@ describe("SegmentedControl development messages", () => {
     expect(warn.mock.calls[0]![0]).toMatch(/Fix: \{ value: "system", label: "Follow" \}\.$/);
   });
 
-  it("says when its labels need more room than it has, and names a shorter label for the longest", async () => {
+  it("says when a label needs more room than it has, and names a shorter one", async () => {
     const r = await render(
-      <div style={{ width: 150 }}>
+      <div style={{ width: 100 }}>
         <SegmentedControl label="Theme" hideLabel fullWidth items={[{ value: "light", label: "Light" }, { value: "system", label: "Match my computer" }, { value: "dark", label: "Dark" }]} />
       </div>,
     );
     const group = r.root.querySelector<HTMLElement>('[role="radiogroup"]')!;
     await expect.poll(() => warn.mock.calls.length).toBe(1);
     expect(warn.mock.calls[0]![0]).toBe(
-      `[ouro-ui] SegmentedControl: its labels need ${group.offsetWidth}px and it has ${r.root.clientWidth}px, so they spill out of it. Fix: { value: "system", label: "Match" }.`,
+      `[ouro-ui] SegmentedControl: its longest label needs ${group.offsetWidth}px and it has ${r.root.clientWidth}px, so it spills out. Fix: { value: "system", label: "Match" }.`,
     );
   });
 
   it.each([
     ["enough room", 640, false],
-    ["too little room", 150, true],
+    ["too little room", 100, true],
   ])("waits out a root that is 0px wide, then judges the room it gets: %s", async (_name, width, spills) => {
     const theme = [{ value: "light", label: "Light" }, { value: "system", label: "Match my computer" }, { value: "dark", label: "Dark" }];
     const ui = (room: number) => (
@@ -851,7 +1054,7 @@ describe("SegmentedControl development messages", () => {
     if (spills) {
       await expect.poll(() => warn.mock.calls.length).toBe(1);
       expect(warn.mock.calls[0]![0]).toBe(
-        `[ouro-ui] SegmentedControl: its labels need ${group.offsetWidth}px and it has ${r.root.clientWidth}px, so they spill out of it. Fix: { value: "system", label: "Match" }.`,
+        `[ouro-ui] SegmentedControl: its longest label needs ${group.offsetWidth}px and it has ${r.root.clientWidth}px, so it spills out. Fix: { value: "system", label: "Match" }.`,
       );
     } else expect(warn).not.toHaveBeenCalled();
   });

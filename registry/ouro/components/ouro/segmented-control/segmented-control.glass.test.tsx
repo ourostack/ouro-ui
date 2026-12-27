@@ -57,7 +57,6 @@ describe("SegmentedControl glass", () => {
     );
     const wide = host!.querySelector<HTMLElement>('[role="radiogroup"]')!;
     expect(Math.round(wide.getBoundingClientRect().width)).toBe(Math.round(host!.getBoundingClientRect().width));
-    expect(getComputedStyle(wide).display).toBe("grid");
   });
 
   it("is a 40px glass capsule with a rim and blur", async () => {
