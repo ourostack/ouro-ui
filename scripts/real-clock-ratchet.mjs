@@ -10,7 +10,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { realClockEscapeKeys, realClockEscapes, realClockProblems, timerBoundFiles } from "./source-rules.mjs";
+import { realClockEscapeKeys, realClockEscapes, realClockProblems, suiteFiles, filesMatching } from "./source-rules.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const ref = process.env.REAL_CLOCK_BASE_REF;
@@ -20,7 +20,7 @@ if (!ref) {
 }
 const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 1 << 28 });
 const keys = (path, text) => (realClockEscapes(text).length > 0 ? realClockEscapeKeys(path, text) : []);
-const files = git("ls-files", "--", ...timerBoundFiles).split("\n").filter(Boolean);
+const files = filesMatching(root, ...suiteFiles);
 const head = files.flatMap((path) => keys(path, readFileSync(join(root, path), "utf8")));
 const atBase = new Set(git("ls-tree", "-r", "--name-only", ref).split("\n"));
 const escaped = new Set(head.map((key) => key.slice(0, key.indexOf(": "))));

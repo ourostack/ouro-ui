@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { pressTab } from "../../registry/ouro/e2e/ouro/story";
 import { allCrewLines, LOG, OPENING_LOG, SPEAKER, STAGE_CONTROLS, STAGE_COPY, TANKS } from "../src/voyage/stage/copy";
 import { diagnostics } from "./diagnostics";
 import { watchToasts } from "./toasts";
@@ -459,7 +460,7 @@ test("on a phone, keyboard focus on the stage always stops below the pinned port
     (element.closest(".stage-manifold")!.querySelector("[role='switch']") as HTMLElement).focus();
   });
   for (let step = 0; step < 4; step++) {
-    await page.keyboard.press("Shift+Tab");
+    await pressTab(page, { shift: true });
     const place = await page.evaluate(async () => {
       // WebKit scrolls to a newly focused element from a zero-delay timer, not during focus
       // (LocalFrameView::scheduleScrollToFocusedElement), and reading layout doesn't run it early. On a

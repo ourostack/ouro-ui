@@ -364,7 +364,7 @@ describe("home page", () => {
     expect(why.querySelector("[data-site-counts]")!.textContent).toContain(`${counts.web} on the web, ${counts.apple} on Apple, ${counts.windows} on Windows, ${counts.android} on Android`);
     expect(why.textContent).toContain("Ouro HX for the screens people use, Ouro AX for the doors agents use.");
     await expect.element(page.getByRole("heading", { level: 2, name: AX_SECTION.title })).toBeVisible();
-    await expect.element(page.getByText(AX_SECTION.intro, { exact: true })).toBeVisible();
+    await expect.element(page.getByRole("main").getByText(AX_SECTION.intro, { exact: true })).toBeVisible();
     expect(page.getByRole("link", { name: "Be the agent" }).element().getAttribute("href")).toBe("/ax/#be-the-agent");
     expect(page.getByRole("link", { name: AX_SECTION.morning }).element().getAttribute("href")).toBe("/ax/");
     expect(page.getByRole("link", { name: AX_SECTION.guide }).element().getAttribute("href")).toBe("/docs/ax/");
@@ -475,11 +475,11 @@ describe("home page", () => {
 
   it("starts the install steps with shadcn's init, with the Base UI base, then pins the newest release", async () => {
     await renderPage("/");
-    await expect.element(page.getByText(INIT, { exact: true })).toBeVisible();
+    await expect.element(page.getByRole("main").getByText(INIT, { exact: true })).toBeVisible();
     expect(latestRelease).toMatch(/^v\d+\.\d+\.\d+$/);
-    await expect.element(page.getByText(`npx shadcn@latest add ourostack/ouro-ui/sheet#${latestRelease}`, { exact: true })).toBeVisible();
-    await expect.element(page.getByText(/Without it the install fails: main has no registry\.json\./)).toBeVisible();
-    await expect.element(page.getByText("npx shadcn@latest add @ouro/ouro-base @ouro/sheet", { exact: true })).toBeVisible();
+    await expect.element(page.getByRole("main").getByText(`npx shadcn@latest add ourostack/ouro-ui/sheet#${latestRelease}`, { exact: true })).toBeVisible();
+    await expect.element(page.getByRole("main").getByText(/Without it the install fails: main has no registry\.json\./)).toBeVisible();
+    await expect.element(page.getByRole("main").getByText("npx shadcn@latest add @ouro/ouro-base @ouro/sheet", { exact: true })).toBeVisible();
     expect(page.getByRole("link", { name: "Switching from shadcn" }).element().getAttribute("href")).toBe("/docs/switching-from-shadcn/");
   });
 
@@ -509,7 +509,7 @@ describe("home page", () => {
     expect(pictures[1]!.querySelector("img")!.alt).toBe(pictures[0]!.querySelector("img")!.alt);
     // Not a link of its own: the row's "X-ray it" already opens the Test Kitchen with X-ray on.
     expect(pictures[0]!.closest("a")).toBeNull();
-    await expect.element(page.getByText(/Real app, real recipe, real chickpeas\.$/)).toBeVisible();
+    await expect.element(page.getByRole("main").getByText(/Real app, real recipe, real chickpeas\.$/)).toBeVisible();
   });
 
   it("sizes the hero's and the band's wide sources for the box each draws in, and the phone sources at the full width", async () => {
@@ -583,7 +583,7 @@ describe("home page", () => {
 
   it("adds ouro-base once, before the first component", async () => {
     await renderPage("/");
-    await expect.element(page.getByText(`npx shadcn@latest add ourostack/ouro-ui/ouro-base#${latestRelease}`, { exact: true })).toBeVisible();
+    await expect.element(page.getByRole("main").getByText(`npx shadcn@latest add ourostack/ouro-ui/ouro-base#${latestRelease}`, { exact: true })).toBeVisible();
   });
 
   it("keeps the agents section on /hx/: each example with its type check, source and console line", async () => {
@@ -1325,8 +1325,8 @@ describe("docs", () => {
 
   it.each(sliced(docsItems, "site: docs items"))("docs/$name shows a live demo, the init step, the add commands, the tests item in a closed More ways, and the guard props", async ({ name }) => {
     await renderPage(`/docs/${name}/`);
-    await expect.element(page.getByText(INIT, { exact: true })).toBeVisible();
-    await expect.element(page.getByText(`npx shadcn@latest add ourostack/ouro-ui/${name}#${latestRelease}`, { exact: true })).toBeVisible();
+    await expect.element(page.getByRole("main").getByText(INIT, { exact: true })).toBeVisible();
+    await expect.element(page.getByRole("main").getByText(`npx shadcn@latest add ourostack/ouro-ui/${name}#${latestRelease}`, { exact: true })).toBeVisible();
     const more = page.getByRole("button", { name: "More ways" });
     await expect.element(more).toHaveAttribute("aria-expanded", "false");
     const namespace = page.getByText(`npx shadcn@latest add @ouro/ouro-base @ouro/${name}`, { exact: true });
@@ -1437,18 +1437,18 @@ describe("docs", () => {
   it("has the Switching from shadcn and Updating pages", async () => {
     await renderPage("/docs/switching-from-shadcn/");
     await expect.element(page.getByRole("heading", { level: 1 })).toHaveTextContent("Switching from shadcn");
-    await expect.element(page.getByText("components/ui/", { exact: true }).first()).toBeVisible();
+    await expect.element(page.getByRole("main").getByText("components/ui/", { exact: true }).first()).toBeVisible();
     await renderPage("/docs/updating/");
     await expect.element(page.getByRole("heading", { level: 1 })).toHaveTextContent("Updating components");
-    await expect.element(page.getByText("npx shadcn@latest add @ouro/sheet --dry-run", { exact: true })).toBeVisible();
-    await expect.element(page.getByText("npx shadcn@latest add @ouro/sheet --diff src/components/ouro/sheet/sheet.tsx", { exact: true })).toBeVisible();
-    await expect.element(page.getByText("npx shadcn@latest add @ouro/sheet @ouro/sheet-tests --overwrite", { exact: true })).toBeVisible();
-    await expect.element(page.getByText(`npx shadcn@latest add ourostack/ouro-ui/sheet#${latestRelease}`, { exact: true })).toBeVisible();
+    await expect.element(page.getByRole("main").getByText("npx shadcn@latest add @ouro/sheet --dry-run", { exact: true })).toBeVisible();
+    await expect.element(page.getByRole("main").getByText("npx shadcn@latest add @ouro/sheet --diff src/components/ouro/sheet/sheet.tsx", { exact: true })).toBeVisible();
+    await expect.element(page.getByRole("main").getByText("npx shadcn@latest add @ouro/sheet @ouro/sheet-tests --overwrite", { exact: true })).toBeVisible();
+    await expect.element(page.getByRole("main").getByText(`npx shadcn@latest add ourostack/ouro-ui/sheet#${latestRelease}`, { exact: true })).toBeVisible();
     await expect.element(page.getByRole("heading", { name: "Upgrading from v0.1.0", level: 2 })).toBeVisible();
     expect(upgradeCommands.length).toBeGreaterThanOrEqual(3);
-    for (const command of upgradeCommands) await expect.element(page.getByText(command, { exact: true })).toBeVisible();
+    for (const command of upgradeCommands) await expect.element(page.getByRole("main").getByText(command, { exact: true })).toBeVisible();
     await expect.element(page.getByRole("heading", { name: "1. Update every Ouro component, with its tests", level: 3 })).toBeVisible();
-    await expect.element(page.getByText("useOuro", { exact: true })).toBeVisible();
+    await expect.element(page.getByRole("main").getByText("useOuro", { exact: true })).toBeVisible();
   });
 
   it("names the first column of the comparison", async () => {
