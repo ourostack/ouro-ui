@@ -302,7 +302,7 @@ function SelectControl({
                   {label}
                 </div>
               )}
-              <BaseSelect.List data-slot="select-list" className={cn("min-h-0 flex-1 overflow-y-auto overscroll-contain", !sheet && "p-1")}>
+              <BaseSelect.List ref={scrollThumbsRef} data-slot="select-list" className={cn("min-h-0 flex-1 overflow-y-auto overscroll-contain", !sheet && "p-1")}>
                 <SelectListScope>
                   {options
                     ? options.map((entry) =>
