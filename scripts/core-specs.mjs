@@ -9,11 +9,11 @@
 //   no longer has it: writing nothing, and naming the file. A component spec core has and web doesn't is a warning, since a
 //   test has to be written to read it.
 //
-// The folders whose files also ship to apps are left out, since a change there needs a release note: a2ui, which
-// scripts/core-bundle.mts writes, and accessible-name.
+// The folders whose files also ship to apps are left out, since a change there needs a release note: scripts/core-apps.mts
+// takes a2ui and accessible-name, and scripts/core-actions.mjs the ouro-actions generator (#7272).
 import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, posix } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ReleaseUnreadable, latestRelease } from "./apple-release.mjs";
@@ -24,7 +24,7 @@ import { REPOS, coreDistAsset } from "./current/pins.mjs";
 export const FOLDERS = ["hx-components", "behaviour", "same-screen", "same-tree"].map((name) => `test/fixtures/${name}`);
 const SPECS = "dist/hx/components/";
 
-const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
+export const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const inDist = (from) => from.startsWith("dist/");
 const inAsset = (from) => from.replace(/^dist\//, "");
 
@@ -70,13 +70,12 @@ export async function takeSpecs({ tag, read, sources }) {
   return { files, problems, unread };
 }
 
-async function main() {
-  if (process.argv[2] !== "--write") {
-    console.error("usage: node scripts/core-specs.mjs --write");
-    return 1;
-  }
-  const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-  const token = process.env.GH_TOKEN || process.env.GITHUB_TOKEN;
+/**
+ * Runs one of Core pin's takers: reads core's newest release, hands `take` its tag, a reader of the repository's files and
+ * Ouro Current's reader of core's releases, and writes what it returns. The exit code: 0, 1 with every problem named and
+ * nothing written, or 2 when GitHub can't be read.
+ */
+export async function runTaker(take, { root = join(dirname(fileURLToPath(import.meta.url)), ".."), token = process.env.GH_TOKEN || process.env.GITHUB_TOKEN } = {}) {
   const read = (path) => {
     try {
       return readFileSync(join(root, path));
@@ -86,13 +85,17 @@ async function main() {
     }
   };
   try {
+    const github = createGitHub({ token });
     const tag = `v${(await latestRelease({ token, repository: REPOS.core })).version}`;
-    const { files, problems, unread } = await takeSpecs({ tag, read, sources: createSources(createGitHub({ token })) });
-    for (const from of unread) console.log(`::warning::Core ${tag} has ${from}, which none of web's tests reads. Copy it into ${FOLDERS[0]}, record it in core.json and render its cases in test/hx-components.test.tsx.`);
+    const { files, problems, warnings = [] } = await take({ tag, read, sources: createSources(github), github });
+    for (const warning of warnings) console.log(`::warning::${warning}`);
     for (const problem of problems) console.log(`::error::${problem}`);
     if (problems.length) return 1;
-    for (const [path, bytes] of files) writeFileSync(join(root, path), bytes);
-    console.log(files.size ? `Took core ${tag}: ${[...files.keys()].filter((path) => !path.endsWith("/core.json")).join(", ")}.` : `Every copied file is core ${tag}'s.`);
+    for (const [path, bytes] of files) {
+      if (bytes) writeFileSync(join(root, path), bytes);
+      else rmSync(join(root, path));
+    }
+    console.log(files.size ? `Took core ${tag}: ${[...files.keys()].join(", ")}.` : `Core ${tag} changes none of these files.`);
     return 0;
   } catch (error) {
     if (!(error instanceof ReleaseUnreadable || error instanceof GitHubError)) throw error;
@@ -101,4 +104,14 @@ async function main() {
   }
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) process.exitCode = await main();
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  if (process.argv[2] === "--write") {
+    process.exitCode = await runTaker(async (from) => {
+      const { unread, ...taken } = await takeSpecs(from);
+      return { ...taken, warnings: unread.map((path) => `Core ${from.tag} has ${path}, which none of web's tests reads. Copy it into ${FOLDERS[0]}, record it in core.json and render its cases in test/hx-components.test.tsx.`) };
+    });
+  } else {
+    console.error("usage: node scripts/core-specs.mjs --write");
+    process.exitCode = 1;
+  }
+}

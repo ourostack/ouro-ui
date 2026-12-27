@@ -8,6 +8,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL, URL } from "node:url";
 import { runInNewContext } from "node:vm";
+import { CORE } from "./branch-holds-pin.mjs";
 import { assemble, releasedAt } from "./changes.mjs";
 import { relevance } from "./ci-relevance.mjs";
 import { manifestOf, readItems } from "./install-delta.mjs";
@@ -5012,6 +5013,15 @@ test("Docs pin points main's docs at the newest release through one pull request
   assert.match(open, /gh pr merge "\$number" --auto --merge --subject "\$subject" --body "\$message" --match-head-commit "\$SHA"/);
 });
 
+/** The matrix of Core pin's job, as each entry's environment: { pages: { PIN: "pages", BRANCH: …, RECORD: … }, … }. */
+function corePins() {
+  const matrix = workflow("core-pin.yml").split("\n        include:\n")[1].split("\n    runs-on:")[0];
+  return Object.fromEntries(matrix.split(/^ {10}- /m).slice(1).map((entry) => {
+    const env = Object.fromEntries([...entry.matchAll(/^ *([a-z]+): (.+)$/gm)].map(([, name, value]) => [name.toUpperCase(), value]));
+    return [env.PIN, env];
+  }));
+}
+
 test("Core pin points main's Platforms pages at core's newest release, and web's tests at its component specs, each through its own pull request, never Docs pin's, and turns auto-merge on", () => {
   const corePin = workflow("core-pin.yml");
   assert.match(corePin, /^permissions: \{\}$/m);
@@ -5019,46 +5029,54 @@ test("Core pin points main's Platforms pages at core's newest release, and web's
   assert.match(corePin, /^concurrency:\n {2}group: core-pin\n {2}cancel-in-progress: false$/m);
   const pin = corePin.split("\n  pin:\n")[1];
   assert.deepEqual(permissionsOf(pin), { actions: "write", contents: "write", "pull-requests": "write", issues: "write" });
-  assert.match(pin, /^ {4}strategy:\n {6}fail-fast: false\n {6}matrix:\n {8}include:\n {10}- pin: pages\n {12}branch: docs\/point-at-core\n {10}- pin: specs\n {12}branch: test\/core-specs\n/m, "a spec web does not meet can't hold up the pages");
-  assert.match(pin, /\n {6}PIN: \$\{\{ matrix\.pin \}\}\n {6}BRANCH: \$\{\{ matrix\.branch \}\}\n/);
-  assert.deepEqual(
-    stepScript(pin, "Take core's newest release").split("\n").filter((line) => /^(node|pnpm) /.test(line.trim())).map((line) => line.trim()),
-    ["node scripts/core-specs.mjs --write || code=$?", "node scripts/platform-versions.mjs --write || code=$?", "node scripts/parity-matrix.mjs --render"],
-  );
+  assert.match(pin, /^ {4}strategy:\n {6}fail-fast: false\n {6}matrix:\n/m, "a spec web does not meet can't hold up the pages");
+  const jobs = corePins();
+  assert.deepEqual(Object.fromEntries(Object.entries(jobs).map(([name, job]) => [name, job.BRANCH])), { pages: "docs/point-at-core", specs: "test/core-specs", apps: "feat/core-apps", actions: "feat/core-actions" });
+  assert.deepEqual(Object.fromEntries(Object.entries(jobs).map(([name, job]) => [name, job.RECORD])), CORE, "branch-holds-pin.mjs reads the same record of each job's release");
+  for (const name of ["RECORD", "SUBJECT", "TITLE", "BODY", "RED", "CURRENT", "BRANCH", "PIN"]) assert.ok(pin.includes(`\n      ${name}: \${{ matrix.${name.toLowerCase()} }}\n`), name);
   const open = stepScript(pin, "Open or update the pull request, and turn auto-merge on");
   assert.match(open, /gh pr merge "\$number" --auto --merge --subject "\$subject" --body "\$message"/);
   assert.doesNotMatch(workflow("docs-pin.yml"), /platform-versions/, "a core release that breaks a test must not hold up Docs pin's pull request");
 });
 
-test("Core pin's specs job takes only the specs, names core's release on its branch and pull request, and leaves the pages to their own job (#7265)", () => {
+test("each of Core pin's jobs takes only its own files, and names core's release on its own branch and pull request (#7265, #7272)", () => {
   const pin = workflow("core-pin.yml").split("\n  pin:\n")[1];
+  const jobs = corePins();
   const take = stepScript(pin, "Take core's newest release");
-  const taken = (PIN, code = 0, changed = " M a") => runStep(`node() { case "$1" in -p) echo "v1.17.4 from $2" ;; *) echo "RAN $*" >&2; case "$*" in *--write) return ${code} ;; esac ;; esac; }\ngit() { printf '%s' "${changed}"; }\n${take}`, { PIN });
-  const specs = taken("specs");
-  assert.equal(specs.output.result, "changed", specs.calls);
-  assert.match(specs.output.tag, /^v1\.17\.4 from .*hx-components\/core\.json/);
-  assert.deepEqual(specs.calls.match(/RAN .*/g), ["RAN scripts/core-specs.mjs --write"]);
-  assert.equal(taken("specs", 0, "").output.result, "current");
-  assert.equal(taken("specs", 2).output.result, "unreadable");
-  assert.equal(taken("specs", 1).status, 1);
-  const pages = taken("pages");
-  assert.match(pages.output.tag, /provenance\.json/);
-  assert.deepEqual(pages.calls.match(/RAN .*/g), ["RAN scripts/platform-versions.mjs --write", "RAN scripts/parity-matrix.mjs --render"]);
-
+  const taken = (name, code = 0, changed = " M a") => runStep(`node() { case "$1" in -p) echo "v1.17.4" ;; *) echo "RAN $*" >&2; case "$*" in *--write) return ${code} ;; esac ;; esac; }\ngit() { printf '%s' "${changed}"; }\n${take}`, { RED: "", ...jobs[name] });
+  const runs = {
+    pages: ["RAN scripts/platform-versions.mjs --write", "RAN scripts/parity-matrix.mjs --render"],
+    specs: ["RAN scripts/core-specs.mjs --write"],
+    apps: ["RAN scripts/core-apps.mts --write"],
+    actions: ["RAN scripts/core-actions.mjs --write"],
+  };
   const push = stepScript(pin, "Commit the release and push its branch");
   const open = stepScript(pin, "Open or update the pull request, and turn auto-merge on");
   const close = stepScript(pin, "Close the pull request, since main already has core's newest release");
   const stubs = `git() { echo "git $*" >&2; case "$1" in rev-parse) echo abc ;; esac; }\nnode() { echo "node $*" >&2; return 1; }\nbash() { case "$1" in *pin-has-other-work*) return 1 ;; esac; }\ngh() { echo "gh $*" >&2; case "$*" in "pr list"*) echo 7 ;; esac; }`;
-  const run = (script, PIN) => runStep(`${stubs}\n${script}`, { PIN, TAG: "v1.17.4", BRANCH: PIN === "specs" ? "test/core-specs" : "docs/point-at-core", APP_TOKEN: "app", ARM_TOKEN: "person", GH_TOKEN: "app", GITHUB_REPOSITORY: "ourostack/ouro-ui", GITHUB_STEP_SUMMARY: join(scratchDir("ouro-core-specs-"), "summary") }).calls;
-  assert.match(run(push, "specs"), /git commit -q -m Test web against core v1\.17\.4's component specs[\s\S]*node scripts\/branch-holds-pin\.mjs specs v1\.17\.4/);
-  assert.match(run(push, "pages"), /git commit -q -m Point the Platforms pages at core v1\.17\.4[\s\S]*node scripts\/branch-holds-pin\.mjs core v1\.17\.4/);
-  assert.match(run(open, "specs"), /gh pr edit 7 --title Test web against a core release's component specs --body [\s\S]*`node scripts\/core-specs\.mjs --write`[\s\S]*verify:equals\(test\/fixtures\/hx-components\/core\.json#coreTag\)=v1\.17\.4/);
-  assert.match(run(open, "pages"), /gh pr edit 7 --title Point the Platforms pages at a core release --body [\s\S]*verify:equals\(scripts\/parity-data\/provenance\.json#coreTag\)=v1\.17\.4/);
-  assert.match(run(close, "specs"), /gh pr close 7 --comment The files main's tests copy from core/);
-  assert.match(run(close, "pages"), /gh pr close 7 --comment main's Platforms pages already name core v1\.17\.4, so/);
+  assert.deepEqual(Object.keys(jobs), Object.keys(runs));
+  for (const [name, job] of Object.entries(jobs)) {
+    const result = taken(name);
+    assert.deepEqual([result.output.result, result.output.tag], ["changed", "v1.17.4"], result.calls);
+    assert.deepEqual(result.calls.match(/RAN .*/g), runs[name]);
+    assert.equal(taken(name, 0, "").output.result, "current");
+    assert.equal(taken(name, 2).output.result, "unreadable");
+    assert.equal(taken(name, 1).status, 1);
+
+    const run = (script) => runStep(`${stubs}\n${script}`, { RED: "", ...job, TAG: "v1.17.4", APP_TOKEN: "app", ARM_TOKEN: "person", GH_TOKEN: "app", GITHUB_REPOSITORY: "ourostack/ouro-ui", GITHUB_STEP_SUMMARY: join(scratchDir("ouro-core-pins-"), "summary") }).calls;
+    const pushed = run(push);
+    assert.ok(pushed.includes(`git commit -q -m ${job.SUBJECT.replace("TAG", "v1.17.4")}\n`), pushed);
+    assert.ok(pushed.includes(`node scripts/branch-holds-pin.mjs ${name} v1.17.4`), pushed);
+    const opened = run(open);
+    assert.ok(opened.includes(`gh pr edit 7 --title ${job.TITLE} --body `), opened);
+    assert.ok(opened.includes(`[^core]: ${job.RECORD} verify:equals(${job.RECORD}#coreTag)=v1.17.4`), opened);
+    const closed = run(close);
+    assert.ok(closed.includes(`gh pr close 7 --comment ${job.CURRENT.replace("TAG", "v1.17.4")}, so`), closed);
+    for (const calls of [pushed, opened, closed]) assert.doesNotMatch(calls, /\bTAG\b/);
+  }
 });
 
-test("Core pin's specs job never pushes over, closes or deletes a branch with somebody else's commits (#7265)", () => {
+test("Core pin never pushes over, closes or deletes a branch that has somebody else's commits for a release that breaks web (#7265)", () => {
   const pin = workflow("core-pin.yml").split("\n  pin:\n")[1];
   const own = "Test web against core v1.17.4's component specs";
   // The steps run the real scripts/pin-has-other-work.sh against a stand-in gh that answers its --jq with jq.
@@ -5072,13 +5090,19 @@ case "$*" in
 esac\n`, { mode: 0o755 });
     const stubs = `git() { echo "git $*" >> "$GIT_LOG"; case "$1" in rev-parse) echo abc ;; esac; }\nnode() { return 1; }\nbash() { case "$1" in *pin-has-other-work*) command bash "$@" ;; *) echo "bash $*" >&2 ;; esac; }`;
     const PRS = subjects === "fail" ? "fail" : JSON.stringify(subjects ? [{ commits: subjects.map((messageHeadline) => ({ messageHeadline })) }] : []);
-    const result = runStep(`${stubs}\n${stepScript(pin, step)}`, { PIN, PRS, GIT_LOG: join(bin, "git.log"), TAG: "v1.17.5", BRANCH: "test/core-specs", GITHUB_REPOSITORY: "ourostack/ouro-ui" }, { bins: [bin] });
+    const result = runStep(`${stubs}\n${stepScript(pin, step)}`, { RED: "", ...corePins()[PIN], PRS, GIT_LOG: join(bin, "git.log"), TAG: "v1.17.5", GITHUB_REPOSITORY: "ourostack/ouro-ui" }, { bins: [bin] });
     assert.equal(result.status, 0, result.calls);
     const log = join(bin, "git.log");
     return { ...result, calls: result.calls + (existsSync(log) ? readFileSync(log, "utf8") : "") };
   };
   const push = "Commit the release and push its branch";
   const close = "Close the pull request, since main already has core's newest release";
+  for (const name of ["apps", "actions"]) {
+    const { BRANCH, SUBJECT } = corePins()[name];
+    const mine = SUBJECT.replace("TAG", "v1.17.4");
+    assert.equal(run(push, [mine, "Fix what it breaks"], name).output.kept, "true", name);
+    assert.ok(run(push, [mine], name).calls.includes(`bash scripts/push-pin-branch.sh ${BRANCH} abc`), name);
+  }
   for (const subjects of [[own, "MessageList keeps the focus on its newest message"], "fail"]) {
     const kept = run(push, subjects);
     assert.equal(kept.output.kept, "true", kept.calls);
@@ -5099,10 +5123,10 @@ esac\n`, { mode: 0o755 });
 
 test("each of Core pin's pull requests passes the claims lint", () => {
   const open = stepScript(workflow("core-pin.yml").split("\n  pin:\n")[1], "Open or update the pull request, and turn auto-merge on");
-  for (const [PIN, file] of [["pages", "scripts/parity-data/provenance.json"], ["specs", "test/fixtures/hx-components/core.json"]]) {
+  for (const [PIN, job] of Object.entries(corePins())) {
     const dir = scratchDir("ouro-pin-body-");
     const gh = `gh() { case "$*" in "pr list"*) echo 7 ;; "pr edit"*) printf '%s' "$5" > "$DIR/title"; printf '%s' "$7" > "$DIR/body.md" ;; esac; }`;
-    runStep(`${gh}\n${open}`, { PIN, DIR: dir, TAG: JSON.parse(readFileSync(join(root, file), "utf8")).coreTag, BRANCH: "b", APP_TOKEN: "app", ARM_TOKEN: "person", GH_TOKEN: "app", GITHUB_REPOSITORY: "ourostack/ouro-ui", GITHUB_STEP_SUMMARY: join(dir, "summary") });
+    runStep(`${gh}\n${open}`, { RED: "", ...job, DIR: dir, TAG: JSON.parse(readFileSync(join(root, job.RECORD), "utf8")).coreTag, APP_TOKEN: "app", ARM_TOKEN: "person", GH_TOKEN: "app", GITHUB_REPOSITORY: "ourostack/ouro-ui", GITHUB_STEP_SUMMARY: join(dir, "summary") });
     const lint = spawnSync(process.execPath, ["scripts/claims.mjs", "lint", "--pr", "--title", readFileSync(join(dir, "title"), "utf8"), "--body-file", join(dir, "body.md")], { cwd: root, encoding: "utf8" });
     assert.equal(lint.status, 0, `${PIN}: ${lint.stdout}${lint.stderr}`);
   }
@@ -6508,7 +6532,7 @@ test("the judge reads a failed job's log again when the first read is unreadable
 
 test("each pin workflow leaves a branch that already pins its release or a newer one alone, never pushing over it", () => {
   const root = join(dirname(fileURLToPath(import.meta.url)), "..", ".github", "workflows");
-  for (const [file, kind] of [["docs-pin.yml", "docs"], ["core-pin.yml", '"$kind"'], ["kit-pin.yml", '"$KIT"']]) {
+  for (const [file, kind] of [["docs-pin.yml", "docs"], ["core-pin.yml", '"$PIN"'], ["kit-pin.yml", '"$KIT"']]) {
     const text = readFileSync(join(root, file), "utf8");
     assert.ok(text.includes(`node scripts/branch-holds-pin.mjs ${kind} "$TAG"`), `${file} checks whether the branch already holds the pin before it pushes`);
   }
@@ -6542,7 +6566,7 @@ esac\n`, { mode: 0o755 });
       const stubs = `git() { case "$1" in fetch) return "$FETCH" ;; diff) return 1 ;; rev-parse) if [ "$2" = FETCH_HEAD ]; then echo ${old}; else echo ${fresh}; fi ;; esac; }
 node() { return "$HOLDS"; }
 bash() { case "$1" in *pin-needs-rebuild*) command bash "$@" ;; *) echo "bash $*" >&2 ;; esac; }`;
-      const result = runStep(`${stubs}\n${script}`, { TAG: "v1.17.0", KIT: "apple", NAME: "Apple", BRANCH: branch, GITHUB_REPOSITORY: "ourostack/ouro-ui", DIR: dir, NUMBER: number, AHEAD: ahead, FETCH: fetch, HOLDS: holds, MERGEABLE_RETRY_SECONDS: "0" }, { bins: [bin] });
+      const result = runStep(`${stubs}\n${script}`, { ...corePins().pages, TAG: "v1.17.0", KIT: "apple", NAME: "Apple", BRANCH: branch, RED: "", GITHUB_REPOSITORY: "ourostack/ouro-ui", DIR: dir, NUMBER: number, AHEAD: ahead, FETCH: fetch, HOLDS: holds, MERGEABLE_RETRY_SECONDS: "0" }, { bins: [bin] });
       assert.equal(result.status, 0, result.calls);
       return { ...result, pushed: result.calls.match(/push-pin-branch\.sh (.*)$/m)?.[1] };
     };
