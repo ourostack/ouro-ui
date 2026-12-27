@@ -171,10 +171,6 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.21.2": {
-    "status": 200,
-    "checked": "2026-12-27"
-  },
   "https://en.wikipedia.org/wiki/Decapoda": {
     "status": 200,
     "checked": "2026-12-14"
@@ -639,6 +635,10 @@
     "status": 200,
     "checked": "2026-12-14"
   },
+  "https://github.com/ourostack/ouro-ui-apple/blob/5979c19375f9f069f0cde55dc9b7663f01d60752/core-provenance.json": {
+    "status": 200,
+    "checked": "2026-12-27"
+  },
   "https://github.com/ourostack/ouro-ui-core/blob/a8d6c3076a342bfcede72d874de9354dcaa4e2fa/AGENTS.md#agent-composed-ui": {
     "status": 200,
     "checked": "2026-12-14"
@@ -647,13 +647,13 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-apple/blob/bbf17c998c5bc491d0b6951b83359b8f55f4f6f5/core-provenance.json": {
-    "status": 200,
-    "checked": "2026-12-27"
-  },
   "https://github.com/ourostack/ouro-ui-core/blob/a8d6c3076a342bfcede72d874de9354dcaa4e2fa/docs/guides/a2ui.md": {
     "status": 200,
     "checked": "2026-12-14"
+  },
+  "https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.22.0": {
+    "status": 200,
+    "checked": "2026-12-27"
   },
   "https://github.com/ourostack/ouro-ui-core/blob/a8d6c3076a342bfcede72d874de9354dcaa4e2fa/docs/guides/a2ui.md#1-vendor-the-files": {
     "status": 200,
