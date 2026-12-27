@@ -75,7 +75,8 @@ function copilotAgent({ client, sdk, model, about }) {
       systemMessage: { mode: "replace", content: systemPrompt(about) },
       // Empty mode leaves everything of the host's off (skills, memory, instruction files, config), so the tool is all an agent has.
       tools: {
-        definitions: server.tools.map((tool) => sdk.defineTool(tool.name, { description: tool.description, parameters: tool.inputSchema, skipPermission: true, defer: "never", handler: (args) => call(tool.name, args ?? {}) })),
+        // A tool can share a name with one of the host's own, such as ouro-v2's glob, and the agent must get the one under trial.
+        definitions: server.tools.map((tool) => sdk.defineTool(tool.name, { description: tool.description, parameters: tool.inputSchema, overridesBuiltInTool: true, skipPermission: true, defer: "never", handler: (args) => call(tool.name, args ?? {}) })),
         availableTools: new sdk.ToolSet().addCustom("*"),
         search: { enabled: false },
         largeOutput: { enabled: false },
