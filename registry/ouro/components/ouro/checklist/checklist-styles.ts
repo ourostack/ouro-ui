@@ -1,3 +1,5 @@
+import type { CSSProperties } from "react";
+
 export {
   actionClass,
   descriptionClass,
@@ -8,6 +10,7 @@ export {
   hitClass,
   hitOutlineClass,
   hitPlainClass,
+  hitPlainStyle,
   labelClass,
   mediaClass,
   noteClass,
@@ -97,12 +100,19 @@ const hitClass =
 
 /**
  * The hit area's shape in a plain checklist: the box at the top of the label's first line. A value that
- * would squeeze the label, as at a large text size, goes under it. The spaces beside the box and the label
- * don't grow with the text, so the words keep the room.
+ * would squeeze the label, as at a large text size, goes under it.
  *
  * @internal
  */
-const hitPlainClass = "flex-wrap gap-x-[min(var(--spacing)*3,12px)] gap-y-0 items-start rounded-ouro-md px-[min(var(--spacing)*2,8px)] py-2 pointer-coarse:py-2.5";
+const hitPlainClass = "flex-wrap gap-y-0 items-start rounded-ouro-md px-2 py-2 pointer-coarse:py-2.5";
+
+/**
+ * The spaces beside its box and its label: they don't grow with the text, so the words keep the room.
+ * Inline, which keeps them out of the page's CSS.
+ *
+ * @internal
+ */
+const hitPlainStyle: CSSProperties = { columnGap: "min(var(--spacing) * 3, 12px)", paddingInline: "min(var(--spacing) * 2, 8px)" };
 
 /**
  * The hit area's shape in an outlined row: it fills the row's card, its media, text and round

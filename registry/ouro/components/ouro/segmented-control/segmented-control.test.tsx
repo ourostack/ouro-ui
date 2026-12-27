@@ -942,6 +942,7 @@ describe("SegmentedControl on a phone at twice the text size", () => {
         <SegmentedControl label="Units" hideLabel fullWidth items={units} {...look} />
       </div>,
     );
+    await twoFrames();
     const group = r.root.querySelector<HTMLElement>('[role="radiogroup"]')!;
     const [track, segment] = [group.getBoundingClientRect(), r.segments[0]!.getBoundingClientRect()];
     // A track rounder than one row's half height would cut the corner of the thumb inside it.

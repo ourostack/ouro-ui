@@ -12,8 +12,10 @@ import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import {
   countClass,
   glassGroupClass,
+  glassRowsStyle,
   glassWrapGroupClass,
-  glassWrapHeightClass,
+  glassWrapGroupStyle,
+  glassWrapSegmentStyle,
   groupClass,
   iconClass,
   labelClass,
@@ -21,10 +23,12 @@ import {
   revealClass,
   rootClass,
   segmentClass,
+  thumbAnchorStyle,
   thumbClass,
   wrapGroupClass,
-  wrapHeightClass,
+  wrapGroupStyle,
   wrapSegmentClass,
+  wrapSegmentStyle,
 } from "@/registry/ouro/components/ouro/segmented-control/segmented-control-styles";
 
 /** One segment. */
@@ -145,7 +149,8 @@ function Segment(props: {
       data-ouro-segment=""
       data-ouro-control="segmented-control"
       data-ouro-part="segment"
-      className={cn(segmentClass, wraps && [wrapSegmentClass, glass ? glassWrapHeightClass : wrapHeightClass])}
+      className={cn(segmentClass, wraps && wrapSegmentClass)}
+      style={wraps ? (glass ? glassWrapSegmentStyle : wrapSegmentStyle) : undefined}
       aria-describedby={reason.describedBy}
       aria-disabled={reason.off || undefined}
       // The checked segment is the one Tab lands on, as in a radio group.
@@ -405,9 +410,7 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
     thumb.style.transition = "";
     thumb.style.transform = "";
   }, [index]);
-  const thumbStyle = {
-    opacity: index === -1 ? 0 : undefined,
-  } as CSSProperties;
+  const thumbStyle: CSSProperties = { ...thumbAnchorStyle, opacity: index === -1 ? 0 : undefined };
   return (
     <div data-slot="segmented-control" data-ouro="segmented-control" className={cn(rootClass, fullWidth && "justify-items-stretch", revealOnHover && revealClass, className)}>
       <span id={labelId} data-slot="segmented-control-group-label" className={cn(labelClass, hideLabel && "sr-only")}>
@@ -440,6 +443,7 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
         data-glass={glass ? "" : undefined}
         // Stryker disable next-line ConditionalExpression,LogicalOperator: fullWidth is tested on the plain group; the glass class sets its own look
         className={cn(groupClass, glass && glassGroupClass, wraps && [wrapGroupClass, glass && glassWrapGroupClass], fullWidth && "w-full")}
+        style={wraps ? (glass ? (tight ? glassRowsStyle : glassWrapGroupStyle) : wrapGroupStyle) : undefined}
       >
         <span ref={thumbRef} aria-hidden="true" data-slot="segmented-control-thumb" data-ouro-segment-thumb="" className={thumbClass} style={thumbStyle} />
         {items.map((item) => (
