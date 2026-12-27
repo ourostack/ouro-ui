@@ -11,8 +11,13 @@ import { promisify } from "node:util";
 
 const run = promisify(execFile);
 export const GENERATOR = /(^|\/)ouro-actions\.mts$/;
-/** The other ouro-actions generators, such as ouro-actions-tools.mts, which import the main one. */
-const SIBLING = /(^|\/)ouro-actions-[\w-]+\.mts$/;
+/**
+ * The generators that import the main one: the other ouro-actions ones, such as ouro-actions-tools.mts, and
+ * ouro-a2ui-catalog.mts, which writes one file, an app's A2UI catalog, with `catalog` in place of `generate` (#7224).
+ */
+const SIBLING = /(^|\/)(ouro-actions-[\w-]+|ouro-a2ui-catalog)\.mts$/;
+const CATALOG = /(^|\/)ouro-a2ui-catalog\.mts$/;
+const verb = (generator) => (CATALOG.test(generator) ? "catalog" : "generate");
 /**
  * Where a repository says how it runs generate: its package scripts, its workflows, its Makefile or justfile, and a
  * shell script those call, such as ouro-md's `scripts/ouro-actions.sh generate` (ouro-md#215).
@@ -43,9 +48,9 @@ function expandShell(text) {
 }
 const notRead = /(^|\/)node_modules\//;
 const PATH = String.raw`["']?((?:\.\/)?[\w@.\/-]+)["']?`;
-// `<generator> generate|check <declarations> <folder>`: check takes the same two arguments as generate, so either names
-// them. A command split over lines with `\` reads as one line.
-const COMMAND = new RegExp(String.raw`${PATH}\s+(generate|check)\s+${PATH}\s+${PATH}([^\n]*)`, "g");
+// `<generator> generate|check <declarations> <folder>`, or `<catalog generator> catalog|check <declarations> <file>`:
+// check takes the same two arguments, so either names them. A command split over lines with `\` reads as one line.
+const COMMAND = new RegExp(String.raw`${PATH}\s+(generate|catalog|check)\s+${PATH}\s+${PATH}([^\n]*)`, "g");
 const RELATIVE = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)["'](\.{1,2}\/[^"']+)["']/g;
 const code = (text) => `\`${text}\``;
 const list = (paths) => paths.map(code).join(", ");
@@ -63,9 +68,12 @@ async function generateSteps(generators, ctx) {
     const at = (relative) => posix.normalize(posix.join(cwd, relative));
     for (const match of text.matchAll(COMMAND)) {
       const generator = at(match[1]);
-      if (!generators.includes(generator) || /\$/.test(match[3] + match[4])) continue;
+      if (!generators.includes(generator) || (match[2] !== "check" && match[2] !== verb(generator)) || /\$/.test(match[3] + match[4])) continue;
+      // The catalog generator also takes one argument, a catalog of Ouro HX alone, and then the next line is no part of it.
+      if (CATALOG.test(generator) && match[0].includes("\n")) continue;
+      const id = CATALOG.test(generator) ? /--id[\s=]+["']?([^\s"']+)/.exec(match[5])?.[1] : undefined;
       const targets = /--targets[\s=]+["']?([\w,]+)/.exec(match[5])?.[1];
-      const step = { generator, declarations: at(match[3]), folder: at(match[4]).replace(/\/$/, ""), targets: match[2] === "generate" ? targets : undefined, from: path };
+      const step = { generator, declarations: at(match[3]), folder: at(match[4]).replace(/\/$/, ""), targets: match[2] === "generate" ? targets : undefined, id, from: path };
       if (!steps.some((other) => other.generator === step.generator && other.declarations === step.declarations && other.folder === step.folder)) steps.push(step);
     }
   }
@@ -98,11 +106,12 @@ async function generateOnce(step, files, ctx) {
   try {
     await copyDeclarations(step.generator, files, ctx, dir);
     await copyDeclarations(step.declarations, files, ctx, dir);
-    const args = [step.generator, "generate", step.declarations, step.folder, ...(step.targets ? ["--targets", step.targets] : [])];
+    const args = [step.generator, verb(step.generator), step.declarations, step.folder, ...(step.targets ? ["--targets", step.targets] : []), ...(step.id ? ["--id", step.id] : [])];
+    const oneFile = CATALOG.test(step.generator);
+    if (oneFile) await mkdir(join(dir, posix.dirname(step.folder)), { recursive: true });
     await run(process.execPath, args, { cwd: dir, timeout: 120_000 });
     const changed = {};
-    for (const name of (await readdir(join(dir, step.folder))).sort()) {
-      const path = `${step.folder}/${name}`;
+    for (const path of oneFile ? [step.folder] : (await readdir(join(dir, step.folder))).sort().map((name) => `${step.folder}/${name}`)) {
       const bytes = await readFile(join(dir, path));
       const before = await fileOf(files, ctx, path);
       if (!before || !before.equals(bytes)) changed[path] = bytes;
@@ -143,10 +152,21 @@ export async function regenerate(files, ctx) {
   const notes = [];
   if (!generators.length) return { files: out, notes };
   const steps = await generateSteps(generators, ctx);
+  const imported = new Set();
+  for (const { generator } of steps) {
+    const text = (await fileOf(files, ctx, generator))?.toString("utf8") ?? "";
+    for (const match of text.matchAll(RELATIVE)) imported.add(posix.normalize(posix.join(posix.dirname(generator), match[1])));
+  }
   for (const generator of generators) {
     const mine = steps.filter((step) => step.generator === generator);
+    // One that a generator with a step imports may be here only for that, as ouro-actions.mts is in the Windows and
+    // Android kits, or may be run in a way Ouro Current can't read, so the note says both.
+    if (!mine.length && imported.has(generator)) {
+      notes.push(`Runs ${code(generator)} only through the generators that import it, since Ouro Current found no step that runs it by itself. If this repository also generates with it, run \`node ${generator} generate <declarations> <folder>\` and commit what changes.`);
+      continue;
+    }
     if (!mine.length) {
-      notes.push(`Leaves the projections as they were: Ouro Current reads how a repository runs \`generate\` from its package scripts, workflows, Makefile and shell scripts, and could not find a step that runs ${code(generator)}. Run \`node ${generator} generate <declarations> <folder>\` and commit what changes, or the projections check can fail on this update.`);
+      notes.push(`Leaves the projections as they were: Ouro Current reads how a repository runs \`${verb(generator)}\` from its package scripts, workflows, Makefile and shell scripts, and could not find a step that runs ${code(generator)}. Run \`node ${generator} ${verb(generator)} <declarations> ${CATALOG.test(generator) ? "<file>" : "<folder>"}\` and commit what changes, or the projections check can fail on this update.`);
       continue;
     }
     for (const step of mine) {
@@ -154,10 +174,10 @@ export async function regenerate(files, ctx) {
         const changed = await generateOnce(step, files, ctx);
         Object.assign(out, changed);
         const paths = Object.keys(changed).sort();
-        notes.push(`Runs \`generate\` with the new ${code(generator)} on ${code(step.declarations)}, as ${code(step.from)} does, and commits what it changed: ${paths.length ? list(paths) : "nothing, since the projections are already what it writes"}.`);
+        notes.push(`Runs \`${verb(generator)}\` with the new ${code(generator)} on ${code(step.declarations)}, as ${code(step.from)} does, and commits what it changed: ${paths.length ? list(paths) : "nothing, since the projections are already what it writes"}.`);
       } catch (error) {
         const why = String(error.stderr || error.message).trim().split("\n")[0];
-        notes.push(`Running \`generate\` with the new ${code(generator)} on ${code(step.declarations)}, as ${code(step.from)} does, failed: ${why.replace(/`/g, "'")}. The projections are as they were; run it and commit what changes.`);
+        notes.push(`Running \`${verb(generator)}\` with the new ${code(generator)} on ${code(step.declarations)}, as ${code(step.from)} does, failed: ${why.replace(/`/g, "'")}. The projections are as they were; run it and commit what changes.`);
       }
     }
   }

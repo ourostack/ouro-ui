@@ -2668,18 +2668,22 @@ test("the ci check passes only when its parts passed and the browser shards' mer
 test("the attribution job fails a pull request whose title, body or commits name an internal app, with ourostack/.github's one list", () => {
   const block = ciJobs().attribution;
   const script = stepScript(block, "No internal names");
-  // The guard's two files come from ourostack/.github's main; curl stands in here, so no test reads the network.
-  const run = (env, nodeStatus = 0) => runStep(`curl() { printf 'CALL curl %s\\n' "$*" >&2; }\n${script}`, { RUNNER_TEMP: "/tmp", ...env }, { nodeStatus });
+  // scripts/fetch-internal-names.sh reads the guard's two files; bash stands in for it here, so no test reads the network.
+  const run = (env, nodeStatus = 0) => runStep(`bash() { printf 'CALL bash %s\\n' "$*" >&2; }\n${script}`, { RUNNER_TEMP: "/tmp", ...env }, { nodeStatus });
   const pull = run({ EVENT: "pull_request", BASE_REF: "main", PR_HEAD: "abc", PR_TITLE: "t", PR_BODY: "b" });
   assert.equal(pull.status, 0, pull.calls);
   // The title and body reach node through a pipe: a writer slower than the reader still passes.
-  const late = runStep(`curl() { :; }\nprintf() { [ "$1" != '%s\\n\\n%s\\n\\n%s\\n' ] || sleep 0.2; builtin printf "$@"; }\n${script}`, { RUNNER_TEMP: "/tmp", EVENT: "pull_request", BASE_REF: "main", PR_HEAD: "abc", PR_TITLE: "t", PR_BODY: "b" });
+  const late = runStep(`bash() { :; }\nprintf() { [ "$1" != '%s\\n\\n%s\\n\\n%s\\n' ] || sleep 0.2; builtin printf "$@"; }\n${script}`, { RUNNER_TEMP: "/tmp", EVENT: "pull_request", BASE_REF: "main", PR_HEAD: "abc", PR_TITLE: "t", PR_BODY: "b" });
   assert.equal(late.status, 0, late.calls);
   // The branch's name is read with them, because the queue's merge commit carries it.
   assert.match(block, /^ {10}HEAD_REF: \$\{\{ github\.head_ref \}\}$/m);
   assert.match(script, /printf '%s\\n\\n%s\\n\\n%s\\n' "\$PR_TITLE" "\$HEAD_REF" "\$PR_BODY" \| node/);
-  assert.match(pull.calls, /CALL curl .*raw\.githubusercontent\.com\/ourostack\/\.github\/main\/tools\/internal-names\/check\.mjs$/m);
-  assert.match(pull.calls, /CALL curl .*\/tools\/internal-names\/hashes\.txt$/m);
+  assert.match(pull.calls, /^CALL bash scripts\/fetch-internal-names\.sh \/tmp\/internal-names$/m);
+  assert.match(block, /^ {10}GH_TOKEN: \$\{\{ github\.token \}\}$/m);
+  // Without the guard's files nothing was checked, so the job fails and node never runs.
+  const missing = runStep(`bash() { return 1; }\n${script}`, { RUNNER_TEMP: "/tmp", EVENT: "pull_request", BASE_REF: "main", PR_HEAD: "abc", PR_TITLE: "t", PR_BODY: "b" });
+  assert.equal(missing.status, 1);
+  assert.doesNotMatch(missing.calls, /CALL node/);
   assert.match(pull.calls, /^CALL node \/tmp\/internal-names\/check\.mjs --text$/m);
   assert.match(pull.calls, /^CALL node \/tmp\/internal-names\/check\.mjs origin\/main\.\.abc$/m);
   assert.match(run({ EVENT: "merge_group", QUEUE_BASE: "base", QUEUE_HEAD: "head" }).calls, /^CALL node \/tmp\/internal-names\/check\.mjs base\.\.head$/m);
@@ -2687,12 +2691,12 @@ test("the attribution job fails a pull request whose title, body or commits name
   assert.equal(run({ EVENT: "pull_request", BASE_REF: "main", PR_HEAD: "abc" }, 1).status, 1);
   const push = run({ EVENT: "push" });
   assert.equal(push.status, 0);
-  assert.doesNotMatch(push.calls, /CALL (curl|node)/);
+  assert.doesNotMatch(push.calls, /CALL (bash|node)/);
   // The title and body are checked again when the description is edited, in the Claims workflow.
   const claims = readFileSync(join(dir, "claims.yml"), "utf8");
   assert.match(claims, /types: \[opened, edited, synchronize, reopened\]/);
   assert.match(claims, /- name: No internal names in the title and body\n/);
-  assert.match(claims, /node "\$guard\/check\.mjs" --text/);
+  assert.match(claims, /bash scripts\/fetch-internal-names\.sh "\$guard"\n +printf .* \| node "\$guard\/check\.mjs" --text/);
 });
 
 test("the ci check requires the attribution job, which checks a pull request's commits and the merge queue's commits with git alone", () => {
@@ -4607,7 +4611,7 @@ test("quarantine.mjs retry records each retry in the step summary, the log and t
   // $STATE, and a rerun moves the run to attempt 2.
   writeFileSync(
     join(bin, "gh"),
-    `#!/usr/bin/env bash\nprintf '%s\\n' "$*" >> "${calls}"\ncase "$*" in\n  *"/rules/branches/main "*) printf '%s\\n' $RULES ;;\n  "api repos/o/r/actions/runs/5 --jq [.run_attempt, .path] | @tsv") printf '1\\t.github/workflows/ci.yml\\n' ;;\n  "api repos/o/r/actions/runs/5 --jq .run_attempt") cat "${attempts}" ;;\n  *"/actions/runs/5/jobs"*) printf '%s\\n' '{"id":1,"name":"ci","conclusion":"success","url":"u1","failedSteps":[]}' '{"id":3,"name":"install (shadcn@latest, nova)","conclusion":"failure","url":"https://github.com/o/r/actions/runs/5/job/3","failedSteps":["Run SHADCN_VERSION=latest scripts/install-test.sh shadcn \\"$RUNNER_TEMP/latest\\" abc"]}' ;;\n  "api repos/o/r/actions/jobs/3/logs") cat "${join(bin, "calendar.log")}" ;;\n  "issue view "*) echo "$STATE" ;;\n  "issue comment "*) ;;\n  "run rerun 5 --repo o/r --failed") [ -z "$REFUSE" ] || exit 1; echo 2 > "${attempts}" ;;\n  *) exit 99 ;;\nesac\n`,
+    `#!/usr/bin/env bash\nprintf '%s\\n' "$*" >> "${calls}"\ncase "$*" in\n  *"/rules/branches/main "*) printf '%s\\n' $RULES ;;\n  "api repos/o/r/actions/runs/5 --jq [.run_attempt, .path] | @tsv") printf '1\\t.github/workflows/ci.yml\\n' ;;\n  "api repos/o/r/actions/runs/5 --jq .run_attempt") cat "${attempts}" ;;\n  *"/actions/runs/5/jobs"*) printf '%s\\n' '{"id":1,"name":"ci","conclusion":"success","url":"u1","failedSteps":[]}' '{"id":3,"name":"install (shadcn@latest, nova)","conclusion":"failure","url":"https://github.com/o/r/actions/runs/5/job/3","failedSteps":["Run SHADCN_VERSION=latest scripts/install-test.sh shadcn \\"$RUNNER_TEMP/latest\\" abc"]}' ;;\n  "api repos/o/r/actions/jobs/3/logs --allow-escape-sequences") cat "${join(bin, "calendar.log")}" ;;\n  "issue view "*) echo "$STATE" ;;\n  "issue comment "*) ;;\n  "run rerun 5 --repo o/r --failed") [ -z "$REFUSE" ] || exit 1; echo 2 > "${attempts}" ;;\n  *) exit 99 ;;\nesac\n`,
   );
   chmodSync(join(bin, "gh"), 0o755);
   const retry = (state, refuse = "", rules = "ci") => {
@@ -4673,7 +4677,7 @@ test("quarantine.mjs judge forgives a run's own failing job from inside it, with
   const installStep = 'Run scripts/install-test.sh namespace \\"$RUNNER_TEMP/app\\" abc';
   writeFileSync(
     join(bin, "gh"),
-    `#!/usr/bin/env bash\nprintf '%s\\n' "$*" >> "${calls}"\ncase "$*" in\n  "api repos/o/r/actions/runs/5 --jq [.run_attempt, .path] | @tsv") printf '1\\t.github/workflows/ci.yml\\n' ;;\n  *"/actions/runs/5/jobs"*) printf '%s\\n' '{"id":3,"name":"install (namespace, nova)","conclusion":"failure","url":"https://github.com/o/r/actions/runs/5/job/3","failedSteps":["${installStep}"]}' ;;\n  "run view --repo o/r --job 3 --log") echo "run 5 is still in progress; logs will be available when it is complete" >&2; exit 1 ;;\n  "api repos/o/r/actions/jobs/3/logs") cat "${join(bin, "calendar.log")}" ;;\n  "issue view "*) echo "$STATE" ;;\n  *) exit 99 ;;\nesac\n`,
+    `#!/usr/bin/env bash\nprintf '%s\\n' "$*" >> "${calls}"\ncase "$*" in\n  "api repos/o/r/actions/runs/5 --jq [.run_attempt, .path] | @tsv") printf '1\\t.github/workflows/ci.yml\\n' ;;\n  *"/actions/runs/5/jobs"*) printf '%s\\n' '{"id":3,"name":"install (namespace, nova)","conclusion":"failure","url":"https://github.com/o/r/actions/runs/5/job/3","failedSteps":["${installStep}"]}' ;;\n  "run view --repo o/r --job 3 --log") echo "run 5 is still in progress; logs will be available when it is complete" >&2; exit 1 ;;\n  "api repos/o/r/actions/jobs/3/logs --allow-escape-sequences") cat "${join(bin, "calendar.log")}" ;;\n  "issue view "*) echo "$STATE" ;;\n  *) exit 99 ;;\nesac\n`,
   );
   chmodSync(join(bin, "gh"), 0o755);
   const judge = (state, ids) => {
@@ -6146,7 +6150,7 @@ test("every Release and Release auto job guards gh through scripts/release-gh an
 test("family drift keeps scheduled and Release checks strict, and dispatches sync from trusted CI", () => {
   const sync = workflow("sync-brand.yml");
   assert.match(sync, /schedule:\n\s+- cron: "\*\/10 \* \* \* \*"/);
-  assert.match(sync, /FAMILY_DRIFT_STRICT: "true"\n\s+run: node --test --test-name-pattern=family site\/scripts\/brand\.test\.mjs/);
+  assert.match(sync, /GH_TOKEN: \$\{\{ github\.token \}\}\n\s+FAMILY_DRIFT_STRICT: "true"\n\s+run: node --test --test-name-pattern=family site\/scripts\/brand\.test\.mjs/);
 
   const release = workflow("release.yml");
   assert.match(release, /FAMILY_DRIFT_STRICT=true node --test --test-name-pattern=family site\/scripts\/brand\.test\.mjs/);
