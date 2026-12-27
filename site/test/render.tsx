@@ -93,7 +93,7 @@ async function importPageStyles(kind: "docs" | "voyage"): Promise<void> {
 }
 
 /**
- * Loads a page's code, its page module and its islands' chunks, as a test file loads its imports.
+ * Loads a page's code, its page module, its islands' chunks and a voyage page's overlays, as a test file loads its imports.
  * Await it at the top of a file whose tests render the page: the first render then pays for
  * rendering only. Loaded inside the first test that rendered the page, it took most of that test's
  * 6–13 s in CI, too little headroom under the 15 s limit at busy hours.
@@ -101,7 +101,11 @@ async function importPageStyles(kind: "docs" | "voyage"): Promise<void> {
  * @claim "most of that test's 6–13 s in CI" https://github.com/ourostack/ouro-ui/issues/545 verify:fileLine(site/test/render.tsx, /export async function loadPageCode/)
  */
 export async function loadPageCode(path: string): Promise<void> {
-  await Promise.all([loadPage(path), importPageStyles(pageStyleKind(path)), ...(islandChunks[path]?.() ?? [])]);
+  const kind = pageStyleKind(path);
+  // A voyage page loads its Toaster on the first press, key or focus (pages/voyage.tsx). In development a toast that has
+  // waited one second without a Toaster logs that none is mounted, which fails a test, so that load must not be in one.
+  const overlays = kind === "voyage" ? [import("../src/voyage/overlays")] : [];
+  await Promise.all([loadPage(path), importPageStyles(kind), ...overlays, ...(islandChunks[path]?.() ?? [])]);
 }
 
 /** A client-rendered fixture; caught-error callbacks belong only to explicit negative cases. */
