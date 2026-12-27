@@ -67,6 +67,7 @@ test("a pin is behind unless it is on the release it follows, with or without th
   assert.equal(isBehind({ kind: "swiftpm", current: "0.9.0" }, RELEASES.apple), false);
   assert.equal(isBehind({ kind: "swiftpm", current: "0.8.0" }, RELEASES.apple), true);
   assert.equal(isBehind({ kind: "vendor-lock", commit: RELEASES.web.sha }, RELEASES.web), false);
+  assert.equal(isBehind({ kind: "vendor-lock", follows: "apple", commit: "4e44b67613dc" }, RELEASES.apple), true, "files vendored from a commit follow the release's own commit");
 });
 
 test("version pins move to the release, written the way the file writes them", async () => {
@@ -2537,6 +2538,84 @@ test("one pull request per repository: opened once, left alone when nothing chan
   assert.equal(repo.fileAt(BRANCH, "Package.swift"), SWIFT.replace("0.6.0", "0.10.0"));
 });
 
+test("a commit pin of Ouro UI for Apple moves to the newest release once that release has the commit, and never back from it", async () => {
+  const project = (requirement) => `repositoryURL = "https://github.com/ourostack/ouro-ui-apple.git";\n\t\t\trequirement = {\n\t\t\t\t${requirement}\n\t\t\t};`;
+  const pinned = {
+    "Package.swift": SWIFT.replace('exact: "0.6.0"', `revision: "${COMMIT}"`),
+    "App.xcodeproj/project.pbxproj": project(`kind = revision;\n\t\t\t\trevision = ${COMMIT};`),
+    "project.yml": `    url: https://github.com/ourostack/ouro-ui-apple\n    revision: ${COMMIT}\n`,
+    "Package.resolved": `{\n  "identity" : "ouro-ui-apple",\n  "state" : {\n    "revision" : "${COMMIT}"\n  }\n}`,
+  };
+  const released = {
+    "Package.swift": SWIFT.replace("0.6.0", "0.9.0"),
+    "App.xcodeproj/project.pbxproj": project("kind = exactVersion;\n\t\t\t\tversion = 0.9.0;"),
+    "project.yml": "    url: https://github.com/ourostack/ouro-ui-apple\n    exactVersion: 0.9.0\n",
+    "Package.resolved": `{\n  "identity" : "ouro-ui-apple",\n  "state" : {\n    "revision" : "${RELEASES.apple.sha}",\n    "version" : "0.9.0"\n  }\n}`,
+  };
+  const asked = [];
+  const sources = (holds) => ({ releaseHolds: async (...question) => (asked.push(question), holds) });
+
+  const early = fakeRepo(pinned);
+  const waits = await keepRepo(early.gh, "o/r", RELEASES, sources(false));
+  assert.deepEqual([waits.state, early.pulls.length], ["skipped", 0], "a release without the commit would take its change back out");
+  assert.match(waits.reason, /^Ouro UI for Apple stays where it is for now: v0\.9\.0 does not have `[0-9a-f]{7}`, which this repository pins\./);
+  assert.deepEqual(asked, [["apple", "v0.9.0", COMMIT]]);
+
+  const ready = fakeRepo(pinned);
+  const moves = await keepRepo(ready.gh, "o/r", RELEASES, sources(true));
+  assert.equal(moves.state, "pr");
+  assert.equal(moves.pr.title, "Update to Ouro UI for Apple v0.9.0");
+  assert.deepEqual(Object.fromEntries(Object.keys(pinned).map((path) => [path, ready.fileAt(BRANCH, path)])), released);
+  assert.match(ready.pulls[0].body, /\| `Package\.swift` \| Ouro UI for Apple \| an earlier build \|/);
+
+  // Every form SwiftPM reads, and a commit of somebody else's package stays.
+  const old = '.package(url: "https://github.com/ourostack/ouro-ui-apple", .revision("' + COMMIT + '"))';
+  const other = `.package(url: "https://github.com/apple/swift-argument-parser", revision: "${COMMIT}")`;
+  const text = `${old}, ${other}`;
+  assert.equal(findPins("Package.swift", text).length, 1);
+  assert.equal((await UPDATERS.swiftpm({ file: "Package.swift" }, text, RELEASES.apple)).files["Package.swift"], `.package(url: "https://github.com/ourostack/ouro-ui-apple", .exact("0.9.0")), ${other}`);
+});
+
+test("a commit pin of Ouro UI for Apple that no release has holds the kit's other pins, and nothing else", async () => {
+  const [HAD, LACKED] = ["a".repeat(40), "d".repeat(40)];
+  const dep = (pin) => `.package(url: "https://github.com/ourostack/ouro-ui-apple", ${pin})`;
+  const resolved = (state) => `{\n  "identity" : "ouro-ui-apple",\n  "state" : {\n    ${state}\n  }\n}`;
+  const releaseHolds = async (follows, tag, commit) => commit === HAD;
+  const gone = async () => { throw Object.assign(new Error("404"), { status: 404 }); };
+  const run = async (files, sources = { releaseHolds }) => {
+    const repo = fakeRepo(files);
+    const result = await keepRepo(repo.gh, "o/r", RELEASES, sources);
+    return { result, files: Object.keys(files).filter((path) => repo.pulls.length && repo.fileAt(BRANCH, path) !== files[path]), body: repo.pulls[0]?.body };
+  };
+
+  // An older pin left in a comment, or a second commit, is in the same file and must not carry the live one back.
+  for (const other of ['exact: "0.8.0"', `revision: "${HAD}"`]) {
+    const held = await run({ "Package.swift": `// ${dep(other)},\n${dep(`revision: "${LACKED}"`)}` });
+    assert.deepEqual([held.result.state, held.files], ["skipped", []], other);
+  }
+  assert.deepEqual((await run({ "Package.swift": dep(`revision: "${HAD}"`), "App/project.yml": `    url: https://github.com/ourostack/ouro-ui-apple\n    revision: ${LACKED}\n` })).files, []);
+
+  // A commit left in a comment holds nothing, and project.yml is read with its URL quoted and comments between.
+  const note = await run({ "Package.swift": `// ${dep(`revision: "${LACKED}"`)},\n${dep('exact: "0.6.0"')}` });
+  assert.deepEqual(note.files, ["Package.swift"]);
+  const yml = (pin) => `    url: "https://github.com/ourostack/ouro-ui-apple" # the kit\n    # until it is released\n    ${pin}\n`;
+  assert.equal((await UPDATERS.xcodegen({ file: "project.yml" }, yml(`revision: ${HAD}`), RELEASES.apple)).files["project.yml"], yml("exactVersion: 0.9.0"));
+  assert.deepEqual(findPins("project.yml", `#${yml(`revision: ${HAD}`)}`), []);
+
+  // Package.resolved never moves without the manifest it records.
+  assert.equal((await run({ "Package.swift": dep('branch: "main"'), "Package.resolved": resolved(`"branch" : "main",\n    "revision" : "${HAD}"`) })).result.state, "no-pins");
+  assert.equal((await run({ "Package.swift": dep("revision: kit"), "Package.resolved": resolved(`"revision" : "${HAD}"`) })).result.state, "no-pins");
+
+  // A commit GitHub doesn't have is in no release, and the repository's other pins still move.
+  const both = await run({ "Package.swift": dep(`revision: "${LACKED}"`), "App/App.csproj": '<PackageReference Include="Ouro.UI.Windows" Version="0.1.0" />' }, { releaseHolds: gone });
+  assert.equal(both.result.pins.find((pin) => pin.follows === "apple").behind, false);
+  const shown = publicView({ generatedAt: "", releases: {}, installations: 1, repos: [both.result] }).repos[0].pins;
+  assert.deepEqual(shown.map((pin) => [pin.follows, pin.waiting]).sort(), [["apple", true], ["windows", undefined]]);
+  assert.deepEqual(both.files, ["App/App.csproj"]);
+  assert.match(both.body, /v0\.9\.0 does not have `ddddddd`/, "the pull request says why the kit stays");
+  await assert.rejects(run({ "Package.swift": dep(`revision: "${HAD}"`) }, { releaseHolds: async () => { throw Object.assign(new Error("502"), { status: 502 }); } }), /502/);
+});
+
 test("a repository's own rules ride along: its version moves past its latest release, and its changelog fragment is added", async () => {
   const rules = {
     version: [
@@ -3455,6 +3534,9 @@ test("the versions of ouro-ui-apple a Swift manifest takes, as SwiftPM reads the
   assert.deepEqual(appleRequirement(manifest('from: "1.0.0"')), { rule: "major", version: "1.0.0" });
   assert.deepEqual(appleRequirement(manifest('exact: "1.0.0"')), { rule: "exact", version: "1.0.0" });
   assert.equal(appleRequirement('.package(url: "https://github.com/apple/swift-markdown.git", from: "0.4.0")'), null);
+  assert.deepEqual(appleRequirement(manifest(`revision: "${COMMIT}"`)), { rule: "commit", version: COMMIT });
+  assert.equal(appleRequirement(`// ${manifest('exact: "1.0.0"')}\n${manifest(`revision: "${COMMIT}"`)}`).rule, "commit", "a comment asks for nothing");
+  assert.equal(takes({ rule: "commit", version: COMMIT }, "v1.0.0"), false, "a package on a commit resolves with no release");
   assert.equal(takes({ rule: "minor", version: "1.0.0" }, "v1.0.3"), true);
   assert.equal(takes({ rule: "minor", version: "1.0.0" }, "v1.1.0"), false);
   assert.equal(takes({ rule: "major", version: "1.0.0" }, "v1.1.0"), true);
