@@ -4,7 +4,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { URL, fileURLToPath } from "node:url";
-import { LOG_TRIES, AUTHORS, isBotMerge, DEPENDABOT, DEPENDABOT_TRAILER, COMMITTERS, GITHUB, MAINTAINER, main, MERGE_KEEPER, OURO_CURRENT, problems, readCommits, textProblems, REAUTHOR, REWORD, RULESET_CREDIT } from "./attribution.mjs";
+import { LOG_TRIES, AUTHORS, isBotMerge, DEPENDABOT, DEPENDABOT_TRAILER, COMMITTERS, GITHUB, MAINTAINER, main, MERGE_KEEPER, OURO_CURRENT, problems, readCommits, textProblems, REAUTHOR, REWORD, CLOUD_CREDIT, RULESET_CREDIT, RULESET_LABEL } from "./attribution.mjs";
 import { scratchDir } from "./scratch.mjs";
 
 const script = join(dirname(fileURLToPath(import.meta.url)), "attribution.mjs");
@@ -50,7 +50,13 @@ test("attribution fails an author or committer other than the maintainer or GitH
 
 test("attribution fails a trailer that credits an AI tool or any bot, in any case, as a list item too", () => {
   const credits = [
-    "Co-authored-by: copilot-swe-agent[bot] <198982749+Copilot@users.noreply.github.com>",
+    "co-authored-by: copilot-swe-agent[bot] <198982749+Copilot@users.noreply.github.com>",
+    "Co-authored-by: copilot-swe-agent[bot] <198982749+Copilot@users.noreply.github.com> and more",
+    " Co-authored-by: copilot-swe-agent[bot] <198982749+Copilot@users.noreply.github.com>",
+    "* Co-authored-by: copilot-swe-agent[bot] <198982749+Copilot@users.noreply.github.com>",
+    "Assisted-by: copilot-swe-agent[bot] <198982749+Copilot@users.noreply.github.com>",
+    "Co-authored-by: copilot-swe-agent <198982749+Copilot@users.noreply.github.com>",
+    "Co-authored-by: copilot-swe-agent[bot] <1+Copilot@users.noreply.github.com>",
     "Co-authored-by: Copilot <198982749+Copilot@users.noreply.github.com>",
     "co-authored-by: Claude <noreply@anthropic.com>",
     "CO-AUTHORED-BY: Claude Opus <noreply@example.com>",
@@ -334,7 +340,7 @@ test("attribution sees through the vertical tab, form feed and NEL hidden in a c
 });
 
 test("on a pull request attribution judges the title, the body and every commit message, since they reach main", () => {
-  const forced = commit({ message: "Fix\n\nCo-authored-by: copilot-swe-agent[bot] <198982749+Copilot@users.noreply.github.com>" });
+  const forced = commit({ message: "Fix\n\nCo-authored-by: Copilot <198982749+Copilot@users.noreply.github.com>" });
   const clean = commit({ message: "Fix\n\nSession: 9af7ad68" });
   assert.deepEqual(problems([clean], { branch: true }), []);
   assert.equal(problems([forced]).length, 1);
@@ -356,6 +362,22 @@ test("on a pull request attribution judges the title, the body and every commit 
   assert.equal(run({ PR_TITLE: "", PR_BODY: "" }, forced.message), 1, "an empty PR_TITLE, as the workflow sets it in the merge queue, is the queue too");
 });
 
+test("attribution passes the exact credit line Copilot's cloud adds, on a pull request and in the queue, and nothing it hides", () => {
+  assert.equal(CLOUD_CREDIT, "Co-authored-by: copilot-swe-agent[bot] <198982749+Copilot@users.noreply.github.com>");
+  for (const message of [`Fix\n\n${CLOUD_CREDIT}`, `Fix\r\n\r\n${CLOUD_CREDIT}\r\n`, `Fix\n\n${CLOUD_CREDIT}\n${CLOUD_CREDIT}`, `Fix\u0085it\n\n${CLOUD_CREDIT}`, `Fix\n\n${CLOUD_CREDIT}\nSession: 9af7ad68`]) {
+    assert.deepEqual(problems([commit({ message })]), [], message);
+    assert.deepEqual(problems([commit({ message })], { branch: true }), [], message);
+  }
+  assert.deepEqual(textProblems("Fix", `Why.\n\n${CLOUD_CREDIT}`), []);
+  for (const branch of [true, false]) {
+    const beside = problems([commit({ message: `Fix\n\n${CLOUD_CREDIT}\nCo-authored-by: Claude <noreply@anthropic.com>` })], { branch });
+    assert.deepEqual(beside.map(({ field }) => field), ["message line 4"]);
+    // The line excuses nobody's authorship.
+    assert.deepEqual(problems([commit({ authorEmail: "198982749+Copilot@users.noreply.github.com", message: `Fix\n\n${CLOUD_CREDIT}` })], { branch }).map(({ field }) => field), ["author"]);
+  }
+  assert.doesNotMatch(CLOUD_CREDIT, RULESET_CREDIT);
+});
+
 test("on a pull request attribution still fails a branch commit the No AI co-author credit ruleset refuses, such as the Copilot App trailer", () => {
   const app = commit({ message: "Fix\n\nCo-authored-by: Copilot App <223556219+Copilot@users.noreply.github.com>\nSession: 9af7ad68" });
   const found = problems([app], { branch: true });
@@ -366,8 +388,8 @@ test("on a pull request attribution still fails a branch commit the No AI co-aut
 
 test("the mirror of the No AI co-author credit ruleset is the pattern the repository's main enforces", () => {
   const gh = spawnSync("gh", ["api", "repos/ourostack/ouro-ui/rules/branches/main"], { encoding: "utf8", env: { ...process.env } });
-  const rule = gh.status === 0 ? JSON.parse(gh.stdout).find((r) => r.type === "commit_message_pattern" && r.parameters.name === "No AI co-author credit") : null;
-  const inForce = rule ? rule.parameters.pattern.replace(/^\(\?i\)/, "") : String.raw`co-authored-by:[^\n]*(\[bot\]|copilot)`;
+  const rule = gh.status === 0 ? JSON.parse(gh.stdout).find((r) => r.type === "commit_message_pattern" && r.parameters.name === RULESET_LABEL) : null;
+  const inForce = rule ? rule.parameters.pattern.replace(/^\(\?i\)/, "") : String.raw`co-authored-by:[^\n]*(([^t]|[^n]t|[^e]nt|[^g]ent)\[bot\]|copilot([^-@]|$)|[^+]copilot@|([^4]9|[^9])\+copilot|anthropic|openai|(claude|chatgpt|codex|gemini|cursor|devin)[^\n@]*<)`;
   assert.equal(RULESET_CREDIT.source, new RegExp(inForce).source);
   assert.equal(RULESET_CREDIT.flags, "i");
 });
