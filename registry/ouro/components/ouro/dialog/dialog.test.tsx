@@ -24,6 +24,7 @@ import { Sheet } from "@/registry/ouro/components/ouro/sheet/sheet";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { pressDuringScroll } from "@/registry/ouro/lib/ouro/testing/press";
 import { pageCss } from "@/registry/ouro/lib/ouro/testing/page-css";
+import { fillWidenedText } from "@/registry/ouro/lib/ouro/text-fill";
 import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
 
 // Runs in Chromium and WebKit.
@@ -839,6 +840,12 @@ describe("centered dialog", () => {
             <ul>
               <li>{prose}</li>
             </ul>
+            <ul className="mt-4 list-disc ps-5 text-sm">
+              <li className="min-w-0 items-center text-yellow-700">{prose}</li>
+            </ul>
+            <div style={{ display: "contents" }}>
+              <p>{prose}</p>
+            </div>
             <table style={{ width: 820 }}>
               <tbody>
                 <tr>
@@ -850,13 +857,14 @@ describe("centered dialog", () => {
         ),
       } as Partial<DialogProps>);
       const texts = [...element.querySelectorAll<HTMLElement>("[data-ouro-dialog-description], [data-ouro-dialog-content] :is(h3, p, li)")];
-      expect(texts).toHaveLength(6);
+      expect(texts).toHaveLength(8);
       const inner = (box: Element) => {
         const style = getComputedStyle(box);
         return box.clientWidth - parseFloat(style.paddingInlineStart) - parseFloat(style.paddingInlineEnd);
       };
       for (const text of texts) {
-        expect(text.getBoundingClientRect().width).toBeCloseTo(inner(text.parentElement!), 0);
+        const parent = text.parentElement!;
+        expect(text.getBoundingClientRect().width).toBeCloseTo(inner(parent.style.display === "contents" ? parent.parentElement! : parent), 0);
         expect(text.getBoundingClientRect().width).toBeGreaterThan(parseFloat(getComputedStyle(text).maxWidth) + 50);
       }
       const body = element.querySelector("[data-ouro-dialog-content]")!;
@@ -883,19 +891,99 @@ describe("centered dialog", () => {
             <p>{prose}</p>
             <button type="button">Copy</button>
           </div>
+          <div data-row="" className="p-4" style={{ display: "flex" }}>
+            <p>{prose}</p>
+            <button type="button">Copy</button>
+          </div>
           <p className="ms-6">{prose}</p>
+          <p className="me-6">{prose}</p>
           <p className="max-w-sm">{prose}</p>
+          <style>{".lede { max-width: 40ch }"}</style>
+          <p className="lede">{prose}</p>
+          <p className="w-40">Short</p>
+          <span>
+            <h4 style={{ display: "inline-block" }}>Short</h4>
+          </span>
         </>
       ),
     } as Partial<DialogProps>);
     for (const row of element.querySelectorAll("[data-row]")) expect(row.scrollWidth).toBe(row.clientWidth);
-    const paragraphs = [...element.querySelectorAll<HTMLElement>("[data-ouro-dialog-content] p")];
-    expect(paragraphs).toHaveLength(5);
+    const paragraphs = [...element.querySelectorAll<HTMLElement>("[data-ouro-dialog-content] :is(p, h4)")];
+    expect(paragraphs).toHaveLength(10);
     for (const paragraph of paragraphs) {
       expect(paragraph.getBoundingClientRect().width).toBeLessThanOrEqual(parseFloat(getComputedStyle(paragraph).maxWidth) + 0.5);
     }
     const body = element.querySelector("[data-ouro-dialog-content]")!;
     expect(body.scrollWidth).toBe(body.clientWidth);
+  });
+
+  it("fills text added or changed after the dialog opened, and measures it again when the window crosses a breakpoint", async () => {
+    const prose = "A sentence that runs on. ".repeat(40);
+    let update!: (step: number) => void;
+    function Steps() {
+      const [step, setStep] = useState(0);
+      update = setStep;
+      return (
+        <>
+          <div style={{ width: 600, height: 40 }} />
+          {step > 0 && <p data-added="">{prose}</p>}
+          <p data-changed="" className={step > 0 ? "" : "max-w-sm"}>
+            {prose}
+          </p>
+          <div data-stack="" className="flex flex-col gap-4 min-[1100px]:flex-row">
+            <p>{prose}</p>
+            <button type="button">Copy</button>
+          </div>
+        </>
+      );
+    }
+    const element = await openUncontrolled({ children: <Steps /> } as Partial<DialogProps>);
+    const filled = (selector: string) => element.querySelector(selector)!.hasAttribute("data-ouro-fill");
+    expect(filled("[data-changed]")).toBe(false);
+    await act(() => update(1));
+    await expect.poll(() => filled("[data-added]") && filled("[data-changed]")).toBe(true);
+    const { innerWidth, innerHeight } = window;
+    try {
+      await page.viewport(1000, 800);
+      await expect.poll(() => filled("[data-stack] p")).toBe(true);
+      await page.viewport(1200, 800);
+      await expect.poll(() => filled("[data-stack] p")).toBe(false);
+    } finally {
+      await page.viewport(innerWidth, innerHeight);
+    }
+  });
+
+  it("measures a kept-mounted dialog's text only once it is open, and keeps its marks while it is closed", async () => {
+    const prose = "A sentence that runs on. ".repeat(40);
+    const popup = document.createElement("div");
+    popup.hidden = true;
+    popup.style.width = "820px";
+    const text = document.createElement("p");
+    text.style.setProperty("--measure", "65ch");
+    text.textContent = prose;
+    popup.append(text);
+    const sheet = document.createElement("style");
+    sheet.textContent = "p:not([data-ouro-fill=measuring]) { max-width: var(--measure) }";
+    document.body.append(sheet, popup);
+    mounted.push(sheet, popup);
+    const stop = fillWidenedText(popup);
+    expect(text.hasAttribute("data-ouro-fill")).toBe(false);
+    popup.hidden = false;
+    await expect.poll(() => text.getAttribute("data-ouro-fill")).toBe("");
+    popup.hidden = true;
+    const added = text.cloneNode(true) as HTMLElement;
+    added.removeAttribute("data-ouro-fill");
+    popup.append(added);
+    await Promise.resolve();
+    expect([text, added].map((node) => node.hasAttribute("data-ouro-fill"))).toEqual([true, false]);
+    popup.hidden = false;
+    await expect.poll(() => added.getAttribute("data-ouro-fill")).toBe("");
+    stop();
+    text.className = "changed";
+    text.removeAttribute("data-ouro-fill");
+    window.dispatchEvent(new Event("resize"));
+    await Promise.resolve();
+    expect(text.hasAttribute("data-ouro-fill")).toBe(false);
   });
 
   it("leaves running text its full width in the fixed sizes", async () => {

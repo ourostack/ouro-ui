@@ -19,10 +19,12 @@ function room(text: HTMLElement): { inner: number; row: boolean } {
   };
 }
 
-/** Whether only the cap, or nothing, stops `text` from spanning the element that lays it out. */
+/** Whether only the cap stops `text` from spanning the element that lays it out. */
 function spans(text: HTMLElement): boolean {
-  const { inner, row } = room(text);
   const style = getComputedStyle(text);
+  // The fixed sizes have no cap, so there is nothing to lift and nothing to measure.
+  if (style.maxWidth === "none") return false;
+  const { inner, row } = room(text);
   if (row || text.offsetWidth === 0 || parseFloat(style.marginInlineStart) !== 0 || parseFloat(style.marginInlineEnd) !== 0) return false;
   // offsetWidth and clientWidth are whole pixels.
   return text.offsetWidth >= Math.min(inner, parseFloat(style.maxWidth)) - 1;
@@ -30,28 +32,41 @@ function spans(text: HTMLElement): boolean {
 
 /**
  * Marks the running text in a dialog that should fill it with `data-ouro-fill`. The dialog caps text at 65ch so a long
- * line does not widen it, and CSS cannot lift that cap once a table has: a `min-width: 100%` does, but it would push a
- * row's other items out and beat a width the app set. So only text that would span its container anyway is marked, by
+ * line does not widen it, and CSS cannot lift that cap only once a table has: a `min-width: 100%` does, but it would push
+ * a row's other items out and beat a width the app set. So only text that would span its container anyway is marked, by
  * its layout and not its class names. Text left unmarked keeps the cap.
  *
  * @internal
  */
 function fillWidenedText(popup: HTMLElement): () => void {
-  const fill = (roots: Iterable<Element>) => {
+  // What has changed since it was last measured. A hidden dialog lays nothing out, so its changes wait until it opens.
+  const changed = new Set<Element>([popup]);
+  const fill = () => {
+    if (popup.hidden) return;
     const texts = new Set<HTMLElement>();
-    for (const root of roots) {
+    for (const root of changed) {
       if (root.matches(running)) texts.add(root as HTMLElement);
       for (const text of root.querySelectorAll<HTMLElement>(running)) texts.add(text);
     }
+    changed.clear();
     // With the dialog's own cap off, a max-width is the app's. Reading it lays nothing out, so no scroll position moves.
     for (const text of texts) text.setAttribute(mark, "measuring");
-    const uncapped = [...texts].filter((text) => getComputedStyle(text).maxWidth === "none");
+    const own = new Set([...texts].filter((text) => getComputedStyle(text).maxWidth !== "none"));
     for (const text of texts) text.removeAttribute(mark);
-    for (const text of uncapped.filter(spans)) text.setAttribute(mark, "");
+    const filled = [...texts].filter((text) => !own.has(text) && spans(text));
+    for (const text of filled) text.setAttribute(mark, "");
   };
-  const fillAll = () => fill([popup]);
-  fillAll();
-  const observer = new MutationObserver((records) => fill(new Set(records.map((record) => record.target as Element))));
+  const fillAll = () => {
+    changed.add(popup);
+    fill();
+  };
+  fill();
+  const observer = new MutationObserver((records) => {
+    for (const { target, attributeName } of records) {
+      if (target !== popup || attributeName !== "hidden") changed.add(target as Element);
+    }
+    fill();
+  });
   observer.observe(popup, { subtree: true, childList: true, attributeFilter: ["class", "hidden", "open"] });
   // A breakpoint can turn a stack into a row.
   window.addEventListener("resize", fillAll);

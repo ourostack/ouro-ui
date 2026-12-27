@@ -10,7 +10,7 @@ export type { DialogSize };
  * question keeps a comfortable width, and at most 70% of the screen, from 40rem up to 56rem, so a gallery or a table grows
  * on a big screen. Running text (paragraphs, headings, list items, labels, `Text`) counts as at most a readable 65ch, so
  * text alone does not widen the dialog. Beside a table or a gallery that does, stacked text fills the dialog's width; text in
- * a row, and text with a width or side margin class of its own, keeps its measure. Bare text in a `div` measures as one long
+ * a row, and text with a width or side margin of its own, keeps its measure. Bare text in a `div` measures as one long
  * line, so put prose in a `<p>`. `xl` (56rem), `2xl` (72rem) and
  * `full` (the viewport) raise the cap for wide content. `sm` (24rem), `md` (32rem) and `lg` (40rem) pin a fixed width
  * whatever the content. Every size narrows to the viewport less its 1rem margins (or the safe area).
