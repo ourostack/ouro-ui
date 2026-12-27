@@ -1,7 +1,8 @@
 import { createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
-import { findFirstRunIssues, type FirstRunOptions } from "@/registry/ouro/check/first-run-check";
+import { userEvent } from "vitest/browser";
+import { findFirstRunIssues, listenForPresses, type FirstRunOptions } from "@/registry/ouro/check/first-run-check";
 import { Toaster } from "@/registry/ouro/components/ouro/toast/toaster";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { toast } from "@/registry/ouro/lib/ouro/toast";
@@ -10,7 +11,7 @@ import { toast } from "@/registry/ouro/lib/ouro/toast";
 // run strands a person on, the near misses that pass, and the opt-outs. scripts/check/check.test.mts runs the whole
 // check on their fixture pages.
 
-const state = window as unknown as { __ouroCheckRef?: number };
+const state = window as unknown as { __ouroCheckRef?: number; __ouroPress?: () => void };
 let host: HTMLDivElement | undefined;
 
 afterEach(() => {
@@ -381,5 +382,30 @@ describe("findFirstRunIssues: opens-unasked", () => {
     ];
     expect(cases.map(unasked)).toEqual(cases.map(() => []));
     expect(rules(`${main}${news(modal)}`)).toEqual([]);
+  });
+
+  it("does not find again, under another name, one it already found", () => {
+    render(`${main}${news('role="dialog"')}${offer()}`);
+    const found = findFirstRunIssues({ nothingPressed: true }).map(({ ref }) => ref);
+    expect(found).toHaveLength(2);
+    host!.querySelector("[role=dialog]")!.setAttribute("aria-label", "Loaded");
+    expect(findFirstRunIssues({ nothingPressed: true, found })).toEqual([]);
+  });
+
+  it("hears a person's click and key press, and not a script's click", async () => {
+    let presses = 0;
+    state.__ouroPress = () => presses++;
+    listenForPresses();
+    render(`${main}<button id="ask">What's new</button>`);
+    const ask = document.getElementById("ask")!;
+    ask.click();
+    expect(presses).toBe(0);
+    await userEvent.click(ask);
+    const clicked = presses;
+    expect(clicked).toBeGreaterThan(0);
+    await userEvent.keyboard("{Enter}");
+    expect(presses).toBeGreaterThan(clicked);
+    // The listeners outlive this test, as an init script's do.
+    state.__ouroPress = () => undefined;
   });
 });

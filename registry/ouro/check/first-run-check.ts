@@ -1,4 +1,4 @@
-export { findFirstRunIssues };
+export { findFirstRunIssues, listenForPresses };
 export type { FirstRunOptions };
 
 import type { PageIssue } from "./size-check.ts";
@@ -23,7 +23,9 @@ import type { PageIssue } from "./size-check.ts";
 //   opens-unasked      with `nothingPressed`, a dialog, sheet or modal that is open over the page although nobody pressed
 //                      anything, or a card that floats over it with a button to put it away: it answers a question nobody
 //                      has asked yet. Not a toast, a dialog in the page's own flow, one that holds the main landmark, which
-//                      is the page, or a bar that is always there: one with nothing to put it away, a toolbar or a navigation
+//                      is the page, or a bar that is always there: one with nothing to put it away, a toolbar or a navigation.
+//                      The runner looks as the page settles and again as its visit ends, so one that opens when data
+//                      arrives is found too
 //
 // An element opts out of a rule with data-ouro-allow="<rule ids>" and a reason in data-ouro-allow-why, as the other rules
 // do. `element` names the element the same way at every size; `detail` says what was read.
@@ -41,8 +43,20 @@ interface FirstRunOptions {
   progress?: string;
   /** Words on a control that puts a floating card away, beside the dismiss button an Ouro component marks, as a regular expression's source, read without case. */
   putAway?: string;
-  /** Nothing has been clicked, tapped or typed since the page opened, so whatever is open over it opened by itself. */
+  /** Nobody has clicked, tapped or pressed a key since the page opened, so whatever is open over it opened by itself. */
   nothingPressed?: boolean;
+  /** The refs of opens-unasked findings already made, whose elements are not found again under another name. */
+  found?: string[];
+}
+
+// An init script: tells the runner, through its __ouroPress binding, that somebody clicked, tapped or pressed a key. It
+// runs in every frame, so a press inside one that asks the page around it for a dialog is heard too. Only the browser's
+// own events count (isTrusted): a script that calls click() has asked for nothing.
+function listenForPresses(): void {
+  const heard = (event: Event) => {
+    if (event.isTrusted) (window as unknown as { __ouroPress: () => void }).__ouroPress();
+  };
+  for (const type of ["pointerdown", "click", "keydown"]) addEventListener(type, heard, { capture: true, passive: true });
 }
 
 function findFirstRunIssues({
@@ -53,6 +67,7 @@ function findFirstRunIssues({
   progress = "(…|\\.\\.\\.)$|^(loading|signing|starting|getting|connecting|syncing|reading|preparing|setting up)\\b",
   putAway = "^(close|dismiss|not now|no,? thanks|(maybe )?later|got it|skip|×|✕|x)$",
   nothingPressed = false,
+  found = [],
 }: FirstRunOptions = {}): PageIssue[] {
   const issues: PageIssue[] = [];
   const counter = window as unknown as { __ouroCheckRef?: number };
@@ -182,13 +197,14 @@ function findFirstRunIssues({
   // opens-unasked: over the page means in the top layer (a modal <dialog>, an open popover) or taken out of the page's flow,
   // itself or by a box around it. A dialog drawn in the flow is part of the page, as a demo of one is.
   if (nothingPressed) {
+    const made = (el: Element) => (el.getAttribute("data-ouro-check-ref") ?? "").split(" ").some((id) => found.includes(id));
     const over = (el: Element) => {
       if (el.matches(":modal, :popover-open")) return true;
       for (let n: Element | null = el; n && n !== document.body; n = n.parentElement) if (/^(fixed|absolute)$/.test(getComputedStyle(n).position)) return true;
       return false;
     };
     for (const dialog of dialogs) {
-      if (dialog.matches('[data-ouro="toast"]') || dialog.contains(main) || dialogs.some((outer) => outer !== dialog && outer.contains(dialog)) || !over(dialog) || optedOut(dialog, "opens-unasked")) continue;
+      if (dialog.matches('[data-ouro="toast"]') || dialog.contains(main) || dialogs.some((outer) => outer !== dialog && outer.contains(dialog)) || !over(dialog) || made(dialog) || optedOut(dialog, "opens-unasked")) continue;
       issues.push({ ref: ref(dialog), rule: "opens-unasked", element: describe(dialog), detail: "it opened over the page with nothing clicked, tapped or typed" });
     }
     // A card with no dialog role, such as an offer to install the app: what a button that puts it away floats in. Ouro's
@@ -254,7 +270,7 @@ function findFirstRunIssues({
     }
     for (const card of cards) {
       // A shell with a close button of its own holds the card, and isn't another.
-      if ([...cards].some((other) => other !== card && card.contains(other)) || dialogs.some((dialog) => dialog.contains(card)) || card.closest("[aria-live]") || optedOut(card, "opens-unasked")) continue;
+      if ([...cards].some((other) => other !== card && card.contains(other)) || dialogs.some((dialog) => dialog.contains(card)) || made(card) || card.closest("[aria-live]") || optedOut(card, "opens-unasked")) continue;
       issues.push({ ref: ref(card), rule: "opens-unasked", element: describe(card), detail: "it floats over the page until somebody puts it away, with nothing clicked, tapped or typed" });
     }
   }
