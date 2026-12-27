@@ -37,7 +37,9 @@ jobs:
           if [ "$EVENT" = push ]; then
             if git fetch --no-tags --depth=1 origin "$BEFORE"; then base=$BEFORE; else EVENT=workflow_dispatch; fi
           fi
-          if [ "$EVENT" = workflow_dispatch ] || git diff --name-only "$base" HEAD | grep -Eq '^(actions/|scripts/ouro-actions/|scripts/ouro-actions\.test\.mjs$|registry/ouro/ax/|package\.json$|pnpm-lock\.yaml$|\.github/workflows/ax-xray\.yml$)'; then
+          # --no-renames lists a file moved out of these folders under its old name too.
+          changed=$(git diff --no-renames --name-only "$base" HEAD)
+          if [ "$EVENT" = workflow_dispatch ] || printf '%s\n' "$changed" | grep -Eq '^(actions/|scripts/ouro-actions/|scripts/ouro-actions\.test\.mjs$|registry/ouro/ax/|package\.json$|pnpm-lock\.yaml$|\.github/workflows/ax-xray\.yml$)'; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "The change does not reach the X-ray."

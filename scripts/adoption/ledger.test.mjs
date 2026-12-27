@@ -992,7 +992,7 @@ test("a workflow that skips unaffected pushes keeps the newest reports across an
   assert.deepEqual(xray.value.reports.map((item) => [item.tool, item.run]), [["ouro-actions 1.10.0", "https://example.test/run/20"], ["ax-xray 1.8.0", "https://example.test/run/20"]]);
   assert.equal(xray.value.reportAt, "2026-11-13T09:01:00Z", "the report's own time, not the ledger's");
   assert.equal(xray.value.commit, "abc", "the commit it checked");
-  assert.match(xray.note, /From the push at 20abcdef0; the 29 pushes since then can't affect the X-ray, so they ran none\./);
+  assert.match(xray.note, /From the push at 20abcdef0: 29 newer pushes can't affect the X-ray, so ran none\./);
   assert.equal(mustPasses(xray), true);
   assert.equal(calls.filter((line) => /runs\?/.test(line)).length, 1, "one list of runs");
   assert.equal(calls.filter((line) => /runs\/\d+\/artifacts/.test(line)).length, 30, "nothing past the newest push with reports is read");
@@ -1020,6 +1020,7 @@ test("a push that may have changed the X-ray's answer ends the search, so no old
   const running = xrayOf([pushRun(24, { status: "in_progress", conclusion: null, reports: [] }), donePush(23, { head_repository: { full_name: "fork/agents" }, reports: twoReports(0) }), donePush(22, { head_branch: "feature", reports: twoReports(0) }), donePush(21, { event: "pull_request", reports: twoReports(0) }), pass], skipping);
   assert.equal(mustPasses(running), true);
   assert.equal(running.value.run, "https://example.test/run/20");
+  assert.match(running.note, /From the push at 20abcdef0: 1 newer push is still being checked\./);
 });
 
 test("newest reports that have expired, can't be read or are another app's aren't replaced by older ones", () => {
@@ -1087,6 +1088,11 @@ test("the AX X-ray runs for a push whose earlier commit reaches it, and for one 
     assert.equal(runs("push", "0".repeat(40)), true, "a start that can't be fetched");
     assert.equal(runs("merge_group", ""), false, "a queue entry is compared with its parent");
     assert.equal(runs("workflow_dispatch", ""), true);
+    const beforeMove = git(origin, "rev-parse", "HEAD");
+    git(origin, "mv", "actions/registry.actions.mts", "docs/registry.actions.mts");
+    git(origin, "commit", "-qm", "move");
+    assert.equal(runs("push", beforeMove), true, "a file moved out of a folder the X-ray reads");
+    assert.equal(runs("merge_group", ""), true, "the same move in a queue entry");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
