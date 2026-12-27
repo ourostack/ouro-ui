@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useState, type CSSProperties, type ReactNode } from "react";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -861,6 +861,7 @@ describe("SegmentedControl", () => {
 const units = ["Original", "Metric", "US", "Imperial"].map((label) => ({ value: label.toLowerCase(), label }));
 
 describe("SegmentedControl on a phone at twice the text size", () => {
+  const capsules = { "--ouro-control-radius": "9999px", "--ouro-control-corner-shape": "superellipse(1.05)" } as CSSProperties;
   beforeEach(() => void (document.documentElement.style.fontSize = "32px"));
   afterEach(() => void document.documentElement.style.removeProperty("font-size"));
 
@@ -990,7 +991,9 @@ describe("SegmentedControl on a phone at twice the text size", () => {
     // The track holds both rows, each about as tall as the one it had.
     expect(group.offsetHeight).toBeGreaterThanOrEqual(height * 1.8);
     expect(group.getBoundingClientRect().bottom).toBeGreaterThan(r.segments[3]!.getBoundingClientRect().bottom);
-    expect(getComputedStyle(group).borderTopLeftRadius).toBe(corner);
+    // Its corners stay the theme's, up to half of one row and its inset.
+    const half = r.segments[0]!.offsetHeight / 2 + r.segments[0]!.offsetTop;
+    expect(parseFloat(getComputedStyle(group).borderTopLeftRadius)).toBeCloseTo(Math.min(parseFloat(corner), half));
     r.host.style.display = "none";
     await twoFrames();
     r.host.style.display = "";
@@ -1030,11 +1033,13 @@ describe("SegmentedControl on a phone at twice the text size", () => {
   });
 
   it.each([
-    ["glass", { glass: true }],
-    ["plain", {}],
-  ])("keeps its thumb inside the track's corners on two rows: %s", async (_name, look) => {
+    ["glass", { glass: true }, {}],
+    ["plain", {}, {}],
+    ["glass in a theme of capsules", { glass: true }, capsules],
+    ["plain in a theme of capsules", {}, capsules],
+  ])("keeps its thumb inside the track's corners on two rows: %s", async (_name, look, theme) => {
     const r = await render(
-      <div style={{ width: 358 }}>
+      <div style={{ width: 358, ...theme }}>
         <SegmentedControl label="Units" hideLabel fullWidth items={units} {...look} />
       </div>,
     );

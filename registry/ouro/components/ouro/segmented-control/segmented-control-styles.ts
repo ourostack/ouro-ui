@@ -7,6 +7,7 @@ export {
   ownLook,
   revealClass,
   rootClass,
+  rowsGroupClass,
   segmentClass,
   thumbClass,
   wrapGroupClass,
@@ -67,6 +68,14 @@ const groupClass =
  * @internal
  */
 const wrapGroupClass = "flex h-auto flex-wrap gap-y-2";
+
+/**
+ * The track while its segments take more rows. A theme's capsule then stops at half of one row, not of the one-row
+ * track, which is taller for a finger: rounder corners would cut the thumb's.
+ *
+ * @internal
+ */
+const rowsGroupClass = "[--ouro-control-h:calc(var(--ouro-segmented-h)-var(--spacing))]";
 
 /** A segment there: its row's height, and room for its label. @internal */
 const wrapSegmentClass = "min-h-9 pointer-coarse:min-w-max sm:pointer-fine:min-h-7";

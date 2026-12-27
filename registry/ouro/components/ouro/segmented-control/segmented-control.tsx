@@ -18,6 +18,7 @@ import {
   ownLook,
   revealClass,
   rootClass,
+  rowsGroupClass,
   segmentClass,
   thumbClass,
   wrapGroupClass,
@@ -440,7 +441,7 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
         }}
         data-glass={glass ? "" : undefined}
         // Stryker disable next-line ConditionalExpression,LogicalOperator: fullWidth is tested on the plain group; the glass class sets its own look
-        className={cn(groupClass, glass && [glassGroupClass, !tight && "rounded-full"], wraps && wrapGroupClass, fullWidth && "w-full")}
+        className={cn(groupClass, glass && [glassGroupClass, !tight && "rounded-full"], wraps && wrapGroupClass, tight && rowsGroupClass, fullWidth && "w-full")}
       >
         <span ref={thumbRef} aria-hidden="true" data-slot="segmented-control-thumb" data-ouro-segment-thumb="" className={thumbClass} style={thumbStyle} />
         {items.map((item) => (
