@@ -19,10 +19,11 @@
 // and the index, and requires each to equal the local build byte for byte, and the served index
 // to list no other item. With --wait it keeps trying for that long while the deploy is stale,
 // because Pages and its cache take minutes to show a deploy. release.yml runs it last, after
-// published-release.mjs. Each problem is a GitHub ::error:: line naming the item; exit 1.
+// published-release.mjs. Each problem is a GitHub ::error:: line naming the item; exit 1. The temporary folder (about
+// 410 MB) is removed when the command passes, fails or is stopped by a signal (#7282).
 import { Buffer } from "node:buffer";
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
+import { execFileSync, spawn } from "node:child_process";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -234,6 +235,51 @@ function verifyBuild(dir, commit, repo) {
   return { problems, namespace, ref, summary: `${registry.items.length} items, ${files} files and its index` };
 }
 
+/**
+ * A temporary folder that goes when this process does, whether it passes, fails or gets a signal, and `run`, which runs
+ * a command that writes in it. A signal stops that command and everything it started first, so nothing writes into the
+ * folder as it is removed; that is why the command runs in a process group of its own, and not in execFileSync, which
+ * would hold the signal until the command ended.
+ */
+function scratch(prefix) {
+  const dir = mkdtempSync(join(process.env.RUNNER_TEMP ?? tmpdir(), prefix));
+  process.on("exit", () => rmSync(dir, { recursive: true, force: true, maxRetries: 3 }));
+  let child;
+  let exitCode;
+  const signalGroup = (signal) => {
+    try {
+      process.kill(-child.pid, signal);
+    } catch (error) {
+      if (error.code !== "ESRCH") throw error; // It has ended already.
+    }
+  };
+  for (const [signal, code] of [["SIGHUP", 129], ["SIGINT", 130], ["SIGTERM", 143]]) {
+    process.on(signal, () => {
+      if (!child) process.exit(code);
+      if (exitCode === undefined) setTimeout(() => signalGroup("SIGKILL"), 5000);
+      exitCode ??= code;
+      signalGroup("SIGTERM");
+    });
+  }
+  const run = (command, args) =>
+    new Promise((done, fail) => {
+      let output = "";
+      const started = spawn(command, args, { detached: true, stdio: ["ignore", "pipe", "pipe"] });
+      if (started.pid !== undefined) child = started;
+      for (const stream of [started.stdout, started.stderr]) stream.on("data", (chunk) => (output += chunk));
+      started.on("error", fail);
+      // "close" comes once every process that holds its output has ended.
+      started.on("close", (status, signal) => {
+        child = undefined;
+        if (exitCode !== undefined) process.exit(exitCode);
+        if (status === 0) return done();
+        process.stderr.write(output);
+        fail(new Error(`${command} ended with ${signal ?? `exit code ${status}`}.`));
+      });
+    });
+  return { dir, run };
+}
+
 function report(problems) {
   const shownProblems = problems.slice(0, 50);
   for (const problem of shownProblems) console.log(`::error::${problem}`);
@@ -255,14 +301,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     if (!/^v\d+\.\d+\.\d+$/.test(tag ?? "")) throw new Error("usage: public-registry.mjs verify-live v<x.y.z> [--wait <seconds>]");
     const waitMs = flag === "--wait" ? Number(seconds) * 1000 : 0;
     if (!Number.isFinite(waitMs) || waitMs < 0 || (flag !== undefined && flag !== "--wait")) throw new Error("--wait takes a number of seconds.");
-    const work = mkdtempSync(join(process.env.RUNNER_TEMP ?? tmpdir(), "ouro-live-"));
+    const { dir: work, run } = scratch("ouro-live-");
     const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-    try {
-      execFileSync(join(root, "scripts/namespace.sh"), [join(work, "ns"), tag, join(work, "src")], { stdio: "pipe" });
-    } catch (error) {
-      process.stderr.write(`${error.stdout ?? ""}${error.stderr ?? ""}`);
-      throw error;
-    }
+    await run(join(root, "scripts/namespace.sh"), [join(work, "ns"), tag, join(work, "src")]);
     const build = verifyBuild(join(work, "ns"), `refs/tags/${tag}`, repo);
     if (build.problems.length > 0) {
       console.log(`The namespace built from ${tag} does not match the tag:`);

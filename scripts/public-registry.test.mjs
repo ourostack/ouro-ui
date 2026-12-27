@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
-import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { scratchDir } from "./scratch.mjs";
 import { buildProblems, ITEM_SCHEMA, liveProblems, namespaceDependency, waitForLive } from "./public-registry.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -249,6 +250,74 @@ test("verify-build fails with a GitHub error line per problem", () => {
   const result = cli(["verify-build", ns, "HEAD"], repo);
   assert.equal(result.status, 1);
   assert.match(result.stdout, /^::error::lib-cn: registry\/ouro\/lib\/ouro\/cn\.ts differs from [0-9a-f]{12}'s file/m);
+});
+
+/**
+ * Runs verify-live from a copy whose namespace.sh is `script` (it gets the output folder, the tag and the source folder),
+ * against a site that serves `served`, with its temporary folder in `temp`. `stop` is a signal and the text that has to
+ * be printed, or the file that has to be there, before it is sent.
+ */
+async function verifyLive(script, { served = built(), args = [], stop } = {}) {
+  const { repo, ns } = fixtureRepo();
+  execFileSync("git", ["-C", repo, "tag", "v9.9.9"]);
+  const copy = realpathSync(scratchDir("ouro-verify-live-")); // The command compares its own path, so not through a link (macOS's /var).
+  const temp = join(copy, "temp");
+  mkdirSync(join(copy, "scripts"));
+  mkdirSync(temp);
+  copyFileSync(join(root, "scripts/public-registry.mjs"), join(copy, "scripts/public-registry.mjs"));
+  writeFileSync(join(copy, "scripts/namespace.sh"), `#!/usr/bin/env bash\nset -euo pipefail\n${script}\n`, { mode: 0o755 });
+  const files = Object.fromEntries([...served].map(([name, bytes]) => [name, bytes.toString("utf8")]));
+  writeFileSync(join(copy, "site.mjs"), `const files = ${JSON.stringify(files)};
+globalThis.fetch = async (url) => { const name = new URL(url).pathname.split("/").at(-1); return name in files ? new Response(files[name]) : new Response("", { status: 404 }); };
+`);
+  const child = spawn(process.execPath, ["--import", join(copy, "site.mjs"), join(copy, "scripts/public-registry.mjs"), "verify-live", "v9.9.9", ...args], {
+    cwd: repo, env: { ...process.env, GITHUB_REPOSITORY: REPO, RUNNER_TEMP: temp, NS: ns, COPY: copy },
+  });
+  let output = "";
+  let sent = false;
+  const ready = () => {
+    if (!stop || sent || !(stop.file ? existsSync(join(copy, stop.file)) : output.includes(stop.text))) return;
+    sent = true;
+    child.kill(stop.signal);
+  };
+  const poll = setInterval(ready, 20);
+  for (const stream of [child.stdout, child.stderr]) stream.on("data", (chunk) => (output += chunk));
+  const status = await new Promise((done) => child.on("close", done));
+  clearInterval(poll);
+  return { status, output, copy, left: readdirSync(temp) };
+}
+// Fills the folder as the real script does: the namespace, and the tag's source beside it.
+const buildsIt = 'mkdir -p "$1" "$3" && cp "$NS"/* "$1" && echo source > "$3/file" && ls -d "$1" "$3" > "$COPY/made"';
+
+test("verify-live removes its temporary folder when it passes and when the site or the build fails (#7282)", async () => {
+  const passed = await verifyLive(buildsIt);
+  assert.equal(passed.status, 0, passed.output);
+  assert.match(passed.output, /serves the v9\.9\.9 build byte for byte: 3 items/);
+  assert.match(readFileSync(join(passed.copy, "made"), "utf8"), /ouro-live-\w+\/ns\n.*ouro-live-\w+\/src\n/, "the build went into the folder");
+  assert.deepEqual(passed.left, []);
+  const stale = await verifyLive(buildsIt, { served: edit(built(), "dialog.json", (json) => { json.docs = "old"; }) });
+  assert.equal(stale.status, 1, stale.output);
+  assert.match(stale.output, /::error::dialog: /);
+  assert.deepEqual(stale.left, []);
+  const broken = await verifyLive(`${buildsIt}; echo "npm said no" >&2; exit 7`);
+  assert.equal(broken.status, 1, broken.output);
+  assert.match(broken.output, /npm said no[\s\S]*namespace\.sh ended with exit code 7/);
+  assert.deepEqual(broken.left, []);
+});
+
+test("verify-live removes its temporary folder when it is stopped, and stops the build it started first (#7282)", async () => {
+  // A process the build started, still writing into the folder. It ends by itself in under a minute, should nothing stop it.
+  const busy = `${buildsIt}; (for _ in $(seq 2000); do mkdir -p "$3/more"; echo x > "$3/more/$RANDOM"; sleep 0.01; done) & echo $! > "$COPY/pid.tmp"; mv "$COPY/pid.tmp" "$COPY/pid"; wait`;
+  for (const [signal, status] of [["SIGINT", 130], ["SIGTERM", 143], ["SIGHUP", 129]]) {
+    const building = await verifyLive(busy, { stop: { signal, file: "pid" } });
+    assert.equal(building.status, status, `${signal}: ${building.output}`);
+    assert.deepEqual(building.left, [], signal);
+    const pid = Number(readFileSync(join(building.copy, "pid"), "utf8"));
+    assert.throws(() => process.kill(pid, 0), { code: "ESRCH" }, `${signal} left the build running`);
+  }
+  const waiting = await verifyLive(buildsIt, { served: new Map(), args: ["--wait", "600"], stop: { signal: "SIGTERM", text: "trying again in 20 s" } });
+  assert.equal(waiting.status, 143, waiting.output);
+  assert.deepEqual(waiting.left, []);
 });
 
 test("the commands refuse bad arguments", () => {
