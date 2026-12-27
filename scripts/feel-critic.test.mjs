@@ -251,8 +251,8 @@ test('a batch the model cannot answer is halved and reviewed, so a heavy batch l
   const video = path.join(dir, 'made-up.mp4');
   assert.equal(spawnSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc=size=320x200:rate=10:duration=4', '-pix_fmt', 'yuv420p', video]).status, 0);
   const fake = path.join(dir, 'model.mjs');
-  fs.writeFileSync(fake, `import fs from 'node:fs';
-const prompt = fs.readFileSync(0, 'utf8');
+  fs.writeFileSync(fake, `let prompt = '';
+for await (const chunk of process.stdin) prompt += chunk;
 if (prompt.includes('You are somebody who uses')) { process.stdout.write(${JSON.stringify(readerReply)}); process.exit(0); }
 const imgs = (process.env.OURO_FEEL_CRITIC_IMAGES || '').split('\\n').filter(Boolean);
 if (!imgs.length) process.exit(0);
@@ -303,8 +303,8 @@ test('a recording is reviewed end to end by a model command, and a failed batch 
   const video = path.join(dir, 'made-up.mp4');
   assert.equal(spawnSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc=size=320x200:rate=10:duration=6', '-pix_fmt', 'yuv420p', video]).status, 0);
   const fake = path.join(dir, 'model.mjs');
-  fs.writeFileSync(fake, `import fs from 'node:fs';
-const prompt = fs.readFileSync(0, 'utf8');
+  fs.writeFileSync(fake, `let prompt = '';
+for await (const chunk of process.stdin) prompt += chunk;
 if (prompt.includes('You are somebody who uses')) { process.stdout.write(${JSON.stringify(readerReply)}); process.exit(0); }
 const imgs = process.env.OURO_FEEL_CRITIC_IMAGES.split('\\n');
 if (!process.env.OURO_FEEL_CRITIC_IMAGES) { process.stdout.write('[{"id":"sep","findings":[1]}]'); process.exit(0); }
