@@ -81,7 +81,7 @@ it.each(["automatic", "forced"] as const)("gives a short %s standalone link a 44
 /** How far the middle of a link's words sits from the middle of its box, in CSS pixels. */
 function offCentre(link: HTMLElement): number {
   const words = document.createRange();
-  words.selectNodeContents(link);
+  words.selectNodeContents(link.querySelector("[data-slot=link-text]") ?? link);
   const text = words.getBoundingClientRect();
   const box = link.getBoundingClientRect();
   return Math.abs((text.left + text.right) / 2 - (box.left + box.right) / 2);
@@ -93,6 +93,7 @@ describe("a short standalone link's words sit in the middle of its target", () =
     ["with inline={false} in a Text", <Text key="text"><Link href="/go" inline={false}>Go</Link></Text>],
     ["right to left", <div key="rtl" dir="rtl"><Link href="/go">Go</Link></div>],
     ["with an icon", <Link key="icon" href="/go"><svg aria-hidden="true" width="8" height="8" />Go</Link>],
+    ["with the external icon", <Link key="external" href="https://ouro.bot" external>A</Link>],
     ["with an icon and inline={false}", <Link key="alone" href="/go" inline={false}><svg aria-hidden="true" width="8" height="8" />Go</Link>],
   ])("%s", async (_name, node) => {
     const host = await render(node);
@@ -193,7 +194,7 @@ describe("a link whose className arranges its own contents keeps that arrangemen
     expect(linkAt(card.right - 4, card.bottom - 4)).toBe(links(host)[0]);
   });
 
-  it.each(["gap-3", "[gap:12px]", "justify-between", "place-content-center", "flex-col", "flex-row-reverse", "before:block", "grid!", "block!"])("%s gets no spacer", async (className) => {
+  it.each(["gap-3", "[gap:12px]", "justify-between", "place-content-center", "flex-col", "flex-row-reverse", "flex-wrap", "before:block", "grid!", "block!"])("%s gets no spacer", async (className) => {
     const host = await render(<Link href="/go" className={className}>Go</Link>);
     expect(getComputedStyle(links(host)[0]!, "::before").flexGrow).toBe("0");
   });
@@ -208,6 +209,25 @@ describe("a link whose className arranges its own contents keeps that arrangemen
   it.each([undefined, false])("leaves ::after to the focus ring's corners, with inline %s", async (inline) => {
     const host = await render(<Link href="/go" inline={inline}><svg aria-hidden="true" width="8" height="8" />Go</Link>);
     expect(links(host)[0]!.className).not.toMatch(/after/);
+  });
+
+  it.each([undefined, false])("a stretched link's own elements keep their places, with inline %s", async (inline) => {
+    const host = await render(
+      <div style={{ display: "flex", flexDirection: "column", width: 240 }}>
+        <Link href="/go" inline={inline}><span>Recipes</span><span className="ms-auto">12</span></Link>
+        <Link href="/go" inline={inline}><span className="grow">Recipes</span><span>12</span></Link>
+      </div>,
+    );
+    for (const link of links(host)) {
+      const box = link.getBoundingClientRect();
+      expect(link.firstElementChild!.getBoundingClientRect().left).toBeCloseTo(box.left, 1);
+      expect(link.lastElementChild!.getBoundingClientRect().right).toBeCloseTo(box.right, 1);
+    }
+  });
+
+  it.each<CSSProperties>([{ gap: 12 }, { columnGap: 12 }, { justifyContent: "flex-end" }])("a style of %o gets no spacer", async (style) => {
+    const host = await render(<Link href="/go" style={style}>Go</Link>);
+    expect(getComputedStyle(links(host)[0]!, "::before").flexGrow).toBe("0");
   });
 
   it("gap-3 sits between its parts only", async () => {
