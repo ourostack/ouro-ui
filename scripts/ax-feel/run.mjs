@@ -34,7 +34,7 @@ export async function runTrial({ suite, source, job, model, broken, converse, la
   let server = null;
   try {
     server = await suite.start({ source, world, home, launch }).catch((error) => {
-      trial.toolDown = true;
+      trial.toolDown = error.toolDown !== false;
       throw new Error(`The tool's server wouldn't start. ${error.message}`);
     });
     const call = async (name, args) => {
@@ -53,10 +53,14 @@ export async function runTrial({ suite, source, job, model, broken, converse, la
     };
     trial.wish = await converse({ job, server: broken ? brokenOnPurpose(server, suite.broken) : server, call, judge, used: () => calls.length > 0 });
   } catch (error) {
-    trial.notRun = String(error?.message ?? error).split("\n")[0].replaceAll(root, "/made-up");
+    trial.notRun = String(error?.message ?? error).replace(/\s+/g, " ").slice(0, 500).replaceAll(root, "/made-up");
   } finally {
     await server?.close();
-    fs.rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+    try {
+      fs.rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+    } catch (error) {
+      console.log(`Left ${root} behind: ${error.message}`); // The tool made something that can't be deleted, which is no reason to lose the trials.
+    }
   }
   return trial;
 }
@@ -170,7 +174,7 @@ export async function main(argv = process.argv.slice(2)) {
     publish({ ...about, ...resultOf(suite.id, trials.filter((t) => !t.broken), trials.filter((t) => t.broken), suite.broken.to) });
   } catch (error) {
     // A run that couldn't start says why in its result, so the issue about it opens the same day.
-    publish({ ...about, ...resultOf(suite.id, [], [], suite.broken.to), why: redactSecrets(String(error.message), [token]).slice(0, 600) });
+    publish({ ...about, ...resultOf(suite.id, [], [], suite.broken.to), why: redactSecrets(String(error.message), [token]).slice(0, 600), ...(error.toolDown ? { fault: "tool" } : {}) });
   } finally {
     await client.stop().catch(() => {});
     fs.rmSync(runtime, { recursive: true, force: true });

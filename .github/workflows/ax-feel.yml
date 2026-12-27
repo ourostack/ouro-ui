@@ -60,7 +60,9 @@ jobs:
           npm i --prefix "$RUNNER_TEMP/copilot-sdk" --no-save --no-audit --no-fund @microsoft/copilot-sdk@2.0.16
           export OURO_MODEL_REVIEWS_SDK="$RUNNER_TEMP/copilot-sdk"
           unset npm_config_before
-          node scripts/ax-feel/run.mjs --tool "$TOOL" --source tool-under-trial --trials "$TRIALS" \
+          # The tool's code gets a copy without .git: what it wrote to git's config would run here, outside its container.
+          cp -R tool-under-trial "$RUNNER_TEMP/tool-source" && rm -rf "$RUNNER_TEMP/tool-source/.git"
+          node scripts/ax-feel/run.mjs --tool "$TOOL" --source "$RUNNER_TEMP/tool-source" --trials "$TRIALS" \
             --commit "$(git -C tool-under-trial rev-parse HEAD)" --committed-at "$(git -C tool-under-trial log -1 --format=%cI)" --out "$RUNNER_TEMP/ax-feel"
           cat "$RUNNER_TEMP/ax-feel/summary.md" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -95,10 +97,11 @@ jobs:
             sha=$(gh api "repos/$REPO/git/ref/heads/main" --jq .object.sha)
             gh api "repos/$REPO/git/refs" -f ref=refs/heads/ax-feel-data -f sha="$sha" >/dev/null
           fi
-          for folder in results/ax-feel-*/; do
-            tool=$(basename "$folder"); tool=${tool#ax-feel-}
-            [ -f "$folder$tool.json" ] || continue
-            jq --arg run "$RUN_URL" '. + {run: $run}' "$folder$tool.json" | base64 -w0 > content.b64
+          # A lone artifact is unpacked into results/ itself, and several into a folder each, so look for the files.
+          published=0
+          for file in $(find results -name '*.json' ! -name trials.json); do
+            tool=$(basename "$file" .json)
+            jq --arg run "$RUN_URL" '. + {run: $run}' "$file" | base64 -w0 > content.b64
             # Only a 404 means the file is new: gh prints a failed lookup's body, which is no sha.
             if ! current=$(gh api "repos/$REPO/contents/ax-feel/$tool.json?ref=ax-feel-data" --jq .sha 2> sha.err); then
               grep -q "HTTP 404" sha.err || { cat sha.err >&2; exit 1; }
@@ -107,5 +110,7 @@ jobs:
             jq -n --rawfile content content.b64 --arg message "AX Feel: $tool" --arg sha "$current" \
               '{message: $message, branch: "ax-feel-data", content: $content} + (if $sha == "" then {} else {sha: $sha} end)' > publish.json
             gh api -X PUT "repos/$REPO/contents/ax-feel/$tool.json" --input publish.json >/dev/null
-            echo "Published $tool."
+            echo "Published $tool." | tee -a "$GITHUB_STEP_SUMMARY"
+            published=$((published + 1))
           done
+          [ "$published" -gt 0 ] || { echo "::error::There was no result to publish."; exit 1; }

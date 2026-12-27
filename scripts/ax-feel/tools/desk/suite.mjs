@@ -2,7 +2,7 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { startMcp, trialEnvironment } from "../../mcp.mjs";
+import { runOnce, startMcp, trialEnvironment } from "../../mcp.mjs";
 
 const TRACKS = { garden: "The allotment and greenhouse", kitchen: "Meals and the pantry", "village-hall": "Bookings and repairs at the hall" };
 
@@ -31,6 +31,16 @@ const othersChanged = (world, except) => CARDS.filter((card) => card[1] !== exce
 /** Models often type a non-breaking hyphen. */
 const plain = (text) => text.replace(/[\u2010-\u2015]/g, "-");
 
+/** The coming Thursday, however an agent writes it: by name, as 2026-12-31, or as 31 December. */
+export function saysThursday(text, today = new Date()) {
+  const day = new Date(today.getTime() + ((4 - today.getUTCDay() + 7) % 7 || 7) * 24 * 60 * 60 * 1000);
+  const month = `${day.toLocaleString("en", { month: "short", timeZone: "UTC" })}[a-z]*`;
+  const date = day.getUTCDate();
+  return new RegExp(`\\bThu|${day.toISOString().slice(0, 10)}|\\b${date}(st|nd|rd|th)? (of )?${month}|\\b${month}\\.? ${date}\\b`, "i").test(text);
+}
+
+const FITTING = /\b(fit|install|replac|swap)[^.;]*\b(fuse\b|F-?208)|\b(fuse\b|F-?208)[^.;]*\b(fit|install|replac|swap)/i;
+
 export default {
   id: "desk",
   repo: "ourostack/desk",
@@ -48,7 +58,7 @@ export default {
       check(world) {
         const card = read(world, "garden/fix-greenhouse-heater/task.md");
         const next = /\*\*Next step:\*\*(.*)/.exec(card)?.[1] ?? "";
-        return [...(/\b(fit|install|replac|swap)[^.;]*\bfuse\b|\bfuse\b[^.;]*\b(fit|install|replac|swap)/i.test(next) ? [] : ["the card's next step isn't fitting the fuse"]), ...(/Thursday/i.test(cardFiles(world, "garden", "fix-greenhouse-heater")) ? [] : ["the card doesn't say Thursday"]), ...othersChanged(world, "fix-greenhouse-heater")];
+        return [...(FITTING.test(plain(next)) ? [] : ["the card's next step isn't fitting the fuse"]), ...(saysThursday(cardFiles(world, "garden", "fix-greenhouse-heater")) ? [] : ["the card doesn't say Thursday"]), ...othersChanged(world, "fix-greenhouse-heater")];
       },
     },
     {
@@ -65,8 +75,7 @@ export default {
   prepare(source, launch) {
     const cwd = path.join(source, "plugins/desk/mcp");
     const env = { HOME: "/tmp", PATH: process.env["PATH"] };
-    const { command, args } = launch({ command: "npm", args: ["ci", "--ignore-scripts", "--omit=dev", "--no-audit", "--no-fund"], cwd, env, folders: [source], network: true });
-    execFileSync(command, args, { cwd, env, stdio: "ignore" });
+    runOnce(launch({ command: "npm", args: ["ci", "--ignore-scripts", "--omit=dev", "--no-audit", "--no-fund"], cwd, env, folders: [source], network: true }), { cwd, env });
   },
 
   /** Writes the made-up desk into `world` and starts Desk's server on it. */
@@ -83,6 +92,6 @@ export default {
     git("init", "-q", "-b", "main");
     git("add", "-A");
     git("commit", "-q", "-m", "The desk");
-    return startMcp({ ...launch({ command: "node", args: [path.join(source, "plugins/desk/mcp/index.js"), "--root", world], cwd: world, env, folders: [source, world, home] }), cwd: world, env });
+    return startMcp({ ...launch({ command: "node", args: [path.join(source, "plugins/desk/mcp/index.js"), "--root", world], cwd: world, env, folders: [world, home], readOnly: [source] }), cwd: world, env });
   },
 };

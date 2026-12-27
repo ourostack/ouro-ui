@@ -1,5 +1,6 @@
 // Starts a tool's MCP server over stdio and calls it as a host does.
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
+import crypto from "node:crypto";
 import readline from "node:readline";
 
 /** The only environment a tool under trial gets: where programs are and a new home folder, never this process's logins. */
@@ -11,26 +12,52 @@ export const bare = ({ command, args }) => ({ command, args });
 /**
  * Runs a command in a container that sees only the folders it is given. The tool under trial may be anybody's branch, and
  * run by itself it could read the Copilot login out of this process. The network is off unless a command needs it.
+ * `stop` ends the container itself: killing the docker client leaves one that's stuck running.
  */
-export const contained = (image) => ({ command, args, cwd, env = {}, folders, network = false }) => ({
+export const contained = (image) => ({ command, args, cwd, env = {}, folders, readOnly = [], network = false }, name = `ax-feel-${crypto.randomUUID()}`) => ({
   command: "docker",
-  args: ["run", "--rm", "-i", "--init", "--cap-drop=ALL", "--security-opt=no-new-privileges", `--user=${process.getuid()}:${process.getgid()}`, ...(network ? [] : ["--network=none"]),
-    ...folders.map((folder) => `--volume=${folder}:${folder}`), `--workdir=${cwd}`, ...Object.entries(env).filter(([name]) => name !== "PATH").map(([name, value]) => `--env=${name}=${value}`), image, command, ...args],
+  stop() {
+    try {
+      execFileSync("docker", ["rm", "--force", name], { stdio: "ignore", timeout: 30_000 });
+    } catch {} // It has ended and gone already.
+  },
+  args: ["run", `--name=${name}`, "--rm", "-i", "--init", "--cap-drop=ALL", "--security-opt=no-new-privileges", `--user=${process.getuid()}:${process.getgid()}`, ...(network ? [] : ["--network=none"]),
+    ...folders.map((folder) => `--volume=${folder}:${folder}`), ...readOnly.map((folder) => `--volume=${folder}:${folder}:ro`), `--workdir=${cwd}`, ...Object.entries(env).filter(([name]) => name !== "PATH").map(([name, value]) => `--env=${name}=${value}`), image, command, ...args],
 });
 
+/** The end of what a command said, for a result somebody reads. */
+const tail = (text) => String(text ?? "").trim().slice(-400);
+
+/** Docker's own exit code for a container it couldn't start, and a launcher that isn't there: neither is the tool's fault. */
+const NOT_STARTED = 125;
+
+/** Runs one of the tool's own commands to its end, such as its install. A failure says what the command said, and whether the tool is at fault. */
+export function runOnce({ command, args, stop }, { cwd, env, timeoutMs = 10 * 60 * 1000 }) {
+  try {
+    execFileSync(command, args, { cwd, env, timeout: timeoutMs, stdio: ["ignore", "ignore", "pipe"] });
+  } catch (error) {
+    stop?.();
+    const said = tail(error.stderr);
+    const network = /\bE(AI_AGAIN|CONN\w+|TIMEDOUT|NOTFOUND|5\d\d)\b/.test(said);
+    throw Object.assign(new Error(`The tool's install failed (${error.status ?? error.code}). ${said}`), { toolDown: typeof error.status === "number" && error.status !== NOT_STARTED && !network });
+  }
+}
+
 /** `{ tools, call(name, args) -> { isError, text }, close() }` for the server `command` starts. */
-export async function startMcp({ command, args, cwd, env, timeoutMs = 60_000 }) {
-  const child = spawn(command, args, { cwd, env, stdio: ["pipe", "pipe", "ignore"] });
+export async function startMcp({ command, args, cwd, env, stop, timeoutMs = 60_000 }) {
+  const child = spawn(command, args, { cwd, env, stdio: ["pipe", "pipe", "pipe"] });
+  let said = "";
+  child.stderr.on("data", (chunk) => (said = tail(said + chunk)));
   const waiting = new Map();
   let next = 0;
   let gone = null;
-  const end = (why) => {
-    gone ??= new Error(why);
+  const end = (why, toolDown) => {
+    gone ??= Object.assign(new Error(why), { toolDown });
     for (const { reject } of waiting.values()) reject(gone);
     waiting.clear();
   };
-  child.on("error", (error) => end(`The MCP server did not start: ${error.message}`));
-  child.on("exit", (code) => end(`The MCP server ended with ${code}`));
+  child.on("error", (error) => end(`The MCP server did not start: ${error.message}`, false));
+  child.on("exit", (code) => end(`The MCP server ended with ${code}${said && `\n${said}`}`, code !== NOT_STARTED));
   child.stdin.on("error", () => {});
   readline.createInterface({ input: child.stdout }).on("line", (line) => {
     let message;
@@ -39,6 +66,7 @@ export async function startMcp({ command, args, cwd, env, timeoutMs = 60_000 }) 
     } catch {
       return;
     }
+    if (message === null || typeof message !== "object") return; // A stray line can be JSON too.
     waiting.get(message.id)?.resolve(message);
     waiting.delete(message.id);
   });
@@ -58,12 +86,13 @@ export async function startMcp({ command, args, cwd, env, timeoutMs = 60_000 }) 
       child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`);
     });
   const close = async () => {
-    if (child.exitCode !== null || child.signalCode !== null || gone) return;
+    if (child.exitCode !== null || child.signalCode !== null || gone) return stop?.();
     const ended = new Promise((resolve) => child.once("exit", resolve));
     child.kill();
     const hard = setTimeout(() => child.kill("SIGKILL"), 5000);
     await ended;
     clearTimeout(hard);
+    stop?.();
   };
   try {
     await request("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "ax-feel", version: "1" } });

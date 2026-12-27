@@ -4,10 +4,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { contained, startMcp, trialEnvironment } from "./mcp.mjs";
+import { bare, contained, runOnce, startMcp, trialEnvironment } from "./mcp.mjs";
 import { firstCalls, findingsOf, readReply, resultOf, summaryOf, tripsOf } from "./score.mjs";
 import { runTrial, signIn } from "./run.mjs";
-import desk from "./tools/desk/suite.mjs";
+import desk, { saysThursday } from "./tools/desk/suite.mjs";
 
 const call = (name, args, outcome = "worked", code = null) => ({ name, args, text: outcome, outcome, code });
 const trial = (over = {}) => {
@@ -115,10 +115,10 @@ test("a tool that dies during a call is a trip the agent hears about, not a tria
 });
 
 test("a container gets the folders and settings it is given, no network unless asked, and nothing else of ours", () => {
-  const { command, args } = contained("image")({ command: "node", args: ["x.js"], cwd: "/w", env: { HOME: "/h", PATH: "/ours" }, folders: ["/w", "/h"] });
+  const { command, args } = contained("image")({ command: "node", args: ["x.js"], cwd: "/w", env: { HOME: "/h", PATH: "/ours" }, folders: ["/w", "/h"], readOnly: ["/s"] }, "one");
   assert.equal(command, "docker");
   assert.ok(args.includes("--network=none"));
-  assert.deepEqual(args.filter((arg) => /^--(env|volume)/.test(arg)), ["--volume=/w:/w", "--volume=/h:/h", "--env=HOME=/h"]);
+  assert.deepEqual(args.filter((arg) => /^--(env|volume)/.test(arg)), ["--volume=/w:/w", "--volume=/h:/h", "--volume=/s:/s:ro", "--env=HOME=/h"]);
   assert.deepEqual(args.slice(-3), ["image", "node", "x.js"]);
   assert.ok(!contained("image")({ command: "npm", args: [], cwd: "/w", folders: [], network: true }).args.includes("--network=none"));
 });
@@ -135,9 +135,40 @@ test("Desk's checks take an honest answer however it's typed, and not a lucky on
     return check("note-progress", world, "", []);
   };
   assert.deepEqual(next("Install fuse F-208 when it arrives Thursday."), []);
+  assert.deepEqual(next("Fit F\u2011208 in the heater once it arrives on Thursday."), []);
   assert.deepEqual(next("Fuse arrives Thursday, then fit it."), []);
   assert.equal(next("Wait for the fuse; see if Kit is fit to help Thursday.").length, 1);
   fs.rmSync(world, { recursive: true });
+});
+
+test("Thursday counts by name or by its date, and today's date or another day doesn't", () => {
+  const sunday = new Date("2026-12-27T12:00Z");
+  for (const text of ["arrives Thursday", "arrives 2026-12-31", "arrives 31 December", "due Dec 31, 2026"]) assert.ok(saysThursday(text, sunday), text);
+  for (const text of ["updated 2026-12-27", "arrives 30 December", "2026-01-31"]) assert.ok(!saysThursday(text, sunday), text);
+  assert.ok(!saysThursday("updated 2026-12-31", new Date("2026-12-31T12:00Z")), "said on a Thursday, it's the next one");
+});
+
+test("an install that fails says why and that the tool is at fault, but not when the container or the network failed", () => {
+  const install = (script) => () => runOnce(bare({ command: process.execPath, args: ["-e", script] }), { cwd: os.tmpdir(), env: {} });
+  assert.throws(install("console.error('lock file out of step'); process.exit(1)"), (error) => /lock file out of step/.test(error.message) && error.toolDown === true);
+  assert.throws(install("process.exit(125)"), (error) => error.toolDown === false);
+  assert.throws(install("console.error('npm error code ECONNRESET'); process.exit(1)"), (error) => error.toolDown === false);
+});
+
+test("a stray line from the tool, or a folder it leaves that can't be deleted, doesn't lose the trial", async () => {
+  let left;
+  const start = async ({ world, home }) => {
+    left = world;
+    fs.mkdirSync(path.join(world, "locked/inside"), { recursive: true });
+    fs.chmodSync(path.join(world, "locked"), 0);
+    const server = fileURLToPath(new URL("./fixture-server.mjs", import.meta.url));
+    return startMcp({ command: process.execPath, args: ["-e", `console.log("null"); console.log("7"); import(${JSON.stringify(server)})`], cwd: world, env: trialEnvironment(home) });
+  };
+  const result = await runTrial({ suite: { ...jars, start }, source: "", job, model: "stand-in", broken: false, converse: obedient });
+  if (fs.existsSync(left)) fs.chmodSync(path.join(left, "locked"), 0o700);
+  fs.rmSync(path.dirname(left), { recursive: true, force: true });
+  assert.equal(result.notRun, null);
+  assert.equal(result.done, true);
 });
 
 test("Desk's jobs name the job its broken copy is tried on", () => {
