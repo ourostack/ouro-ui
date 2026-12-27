@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-27T15:02:38.432Z",
+  "generatedAt": "2026-12-27T15:15:49.535Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -14,8 +14,8 @@
     },
     "apple": {
       "name": "Ouro UI for Apple",
-      "tag": "v1.21.2",
-      "url": "https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.21.2"
+      "tag": "v1.22.0",
+      "url": "https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.22.0"
     },
     "windows": {
       "name": "Ouro UI for Windows",
@@ -74,7 +74,7 @@
           "file": "project.yml",
           "follows": "apple",
           "current": "1.21.1",
-          "latest": "v1.21.2",
+          "latest": "v1.22.0",
           "behind": true
         },
         {
@@ -165,7 +165,7 @@
     },
     {
       "repo": "ourostack/factory",
-      "state": "scheduled",
+      "state": "pr",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
@@ -175,7 +175,10 @@
           "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 2150,
+        "url": "https://github.com/ourostack/factory/pull/2150"
+      }
     },
     {
       "repo": "ourostack/flow-review",
@@ -252,8 +255,8 @@
           "file": "app/project.yml",
           "follows": "apple",
           "current": "1.21.2",
-          "latest": "v1.21.2",
-          "behind": false
+          "latest": "v1.22.0",
+          "behind": true
         },
         {
           "file": "tools/ouro-actions/dist-manifest.json",
@@ -265,15 +268,15 @@
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit 4c5fac1",
+          "current": "commit 0e32d59",
           "label": "the 27 Dec build",
           "latest": "v1.3.1406",
-          "behind": true
+          "behind": false
         }
       ],
       "pr": {
-        "number": 1728,
-        "url": "https://github.com/ourostack/housesitter/pull/1728"
+        "number": 1729,
+        "url": "https://github.com/ourostack/housesitter/pull/1729"
       }
     },
     {
@@ -326,27 +329,27 @@
           "file": "Package.resolved",
           "follows": "apple",
           "current": "1.21.2",
-          "latest": "v1.21.2",
-          "behind": false
+          "latest": "v1.22.0",
+          "behind": true
         },
         {
           "file": "Package.swift",
           "follows": "apple",
           "current": "1.21.2",
-          "latest": "v1.21.2",
-          "behind": false
+          "latest": "v1.22.0",
+          "behind": true
         },
         {
           "file": "tools/ouro-actions/dist-manifest.json",
           "follows": "core",
-          "current": "v1.17.5",
+          "current": "v1.17.8",
           "latest": "v1.17.8",
-          "behind": true
+          "behind": false
         }
       ],
       "pr": {
-        "number": 339,
-        "url": "https://github.com/ourostack/ouro-md/pull/339"
+        "number": 341,
+        "url": "https://github.com/ourostack/ouro-md/pull/341"
       }
     },
     {
@@ -490,7 +493,7 @@
     },
     {
       "repo": "ourostack/poopalz",
-      "state": "scheduled",
+      "state": "pr",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
@@ -503,11 +506,14 @@
           "file": "project.yml",
           "follows": "apple",
           "current": "1.21.2",
-          "latest": "v1.21.2",
-          "behind": false
+          "latest": "v1.22.0",
+          "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 303,
+        "url": "https://github.com/ourostack/poopalz/pull/303"
+      }
     },
     {
       "repo": "ourostack/shepherd",
@@ -547,27 +553,24 @@
     },
     {
       "repo": "spoonjoy/spoonjoy-v2",
-      "state": "pr",
+      "state": "scheduled",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.1393",
+          "current": "v1.3.1404",
           "latest": "v1.3.1406",
           "behind": true
         },
         {
           "file": "vendor/ouro-ui-core/pin.json",
           "follows": "core",
-          "current": "v1.17.3",
+          "current": "v1.17.8",
           "latest": "v1.17.8",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 1500,
-        "url": "https://github.com/spoonjoy/spoonjoy-v2/pull/1500"
-      }
+      "pr": null
     }
   ]
 }
