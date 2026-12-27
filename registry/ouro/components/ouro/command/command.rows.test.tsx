@@ -256,6 +256,40 @@ describe("Command rows", () => {
     }
   });
 
+  it("cuts the list again when a key brings the no-match note in the same frame as the first cut", async () => {
+    await page.viewport(1280, 900);
+    const style = document.createElement("style");
+    style.textContent = "[data-ouro-command-list] { height: auto !important; max-height: 400px; } [data-ouro-command-list] > [role=listbox] { height: auto !important; }";
+    document.head.append(style);
+    let first = 0;
+    const sizes: number[] = [];
+    const reported = new ResizeObserver(([entry]) => void sizes.push(entry!.borderBoxSize[0]!.blockSize));
+    // The cut shrinks the box and the note fills it again before the browser reports either, so the box's own size never changes (#6899).
+    const written = new MutationObserver(() => {
+      if (first || !listbox()?.style.maxHeight) return;
+      first = parseFloat(listbox().style.maxHeight);
+      const input = document.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "z");
+      input.dispatchEvent(new InputEvent("input", { bubbles: true, data: "z", inputType: "insertText" }));
+      reported.observe(listbox().parentElement!);
+    });
+    written.observe(document.body, { subtree: true, attributeFilter: ["style"] });
+    try {
+      const rows = Array.from({ length: 40 }, (_, index) => ({ label: `Place ${index}`, alwaysShown: true, onSelect: () => {} }));
+      await render(<Command title="Go to" open onOpenChange={() => {}} items={rows} empty={<div style={{ height: 200 }} />} />);
+      await expect.poll(() => first).toBeGreaterThan(200);
+      const note = document.querySelector<HTMLElement>("[data-ouro-command-no-match]")!;
+      await expect.poll(() => note.offsetHeight).toBeGreaterThan(200);
+      await expect.poll(() => parseFloat(listbox().style.maxHeight)).toBeLessThanOrEqual(400 - note.offsetHeight);
+      await expect.poll(() => sizes.length).toBeGreaterThan(0);
+      expect(sizes, "the note filled the box before its cut size was reported").not.toContain(first);
+    } finally {
+      written.disconnect();
+      reported.disconnect();
+      style.remove();
+    }
+  });
+
   it("gives the list its room back when what is beside it goes in the same frame as the list's cut", async () => {
     await page.viewport(1280, 900);
     const style = document.createElement("style");

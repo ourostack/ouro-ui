@@ -364,4 +364,24 @@ describe("Composer height", () => {
       await page.viewport(...was);
     }
   });
+
+  it("keeps a draft's last line in reach when only the window's height changes, and gives the draft its room back", async () => {
+    const was = [window.innerWidth, window.innerHeight] as const;
+    await page.viewport(480, 900);
+    try {
+      const { frame, textarea } = await render(<Composer label="Reply" maxRows={30} onSend={() => {}} />);
+      await userEvent.fill(textarea, Array.from({ length: 10 }, (_, line) => `Line ${line}`).join("\n"));
+      await expect.poll(() => frame.hasAttribute("data-growing")).toBe(false);
+      const [whole, width] = [textarea.offsetHeight, textarea.offsetWidth];
+      expect(whole).toBeGreaterThan(400 * 0.4 + 1);
+      await page.viewport(480, 400);
+      await expect.poll(() => textarea.offsetHeight).toBeLessThanOrEqual(400 * 0.4 + 1);
+      await expect.poll(() => getComputedStyle(textarea).overflowY).toBe("auto");
+      expect(textarea.offsetWidth).toBe(width);
+      await page.viewport(480, 900);
+      await expect.poll(() => textarea.offsetHeight).toBe(whole);
+    } finally {
+      await page.viewport(...was);
+    }
+  });
 });

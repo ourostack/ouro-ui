@@ -684,19 +684,23 @@ jobs:
           if [ "$done_run" != 0 ]; then
             echo "::notice::Pages run $done_run started after $TAG was published, so no new Pages run is dispatched."
           else
-            dispatched_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-            gh workflow run pages.yml --ref "$TAG"
-            # GitHub can list a run minutes late. Share the listing budget with any replacement.
-            list_limit=${LIST_TRIES:-30}
-            run=0
-            for i in $(seq "$list_limit"); do
-              run=$(gh run list --workflow pages.yml --event workflow_dispatch --commit "$tag_sha" --created ">=$dispatched_at" --limit 1 --json databaseId --jq '.[0].databaseId // 0')
-              [ "$run" != 0 ] && break
-              echo "Waiting for the dispatched Pages run to be listed (check $i)."
-              sleep "${LIST_SECONDS:-10}"
-            done
-            [ "$run" != 0 ] || { echo "::error::Pages did not start. Run it by hand: gh workflow run pages.yml --ref $TAG"; exit 1; }
-            echo "Pages run $run was dispatched at $dispatched_at."
+            dispatch_tag() {
+              dispatched_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+              gh workflow run pages.yml --ref "$TAG"
+              # GitHub can list a run minutes late. Share the listing budget with any replacement.
+              list_limit=${LIST_TRIES:-30}
+              run=0
+              for i in $(seq "$list_limit"); do
+                run=$(gh run list --workflow pages.yml --event workflow_dispatch --commit "$tag_sha" --created ">=$dispatched_at" --limit 1 --json databaseId --jq '.[0].databaseId // 0')
+                [ "$run" != 0 ] && break
+                echo "Waiting for the dispatched Pages run to be listed (check $i)."
+                sleep "${LIST_SECONDS:-10}"
+              done
+              [ "$run" != 0 ] || { echo "::error::Pages did not start. Run it by hand: gh workflow run pages.yml --ref $TAG"; exit 1; }
+              echo "Pages run $run was dispatched at $dispatched_at."
+            }
+            dispatch_tag
+            dispatches=1
             cancelled=
             while true; do
               gh run watch "$run" --interval 30 || true
@@ -717,13 +721,25 @@ jobs:
                   while [ "$i" -lt "$list_limit" ]; do
                     i=$((i + 1))
                     replacement=$(gh run list --workflow pages.yml --created ">=$published" --limit 10 --json databaseId,event,headSha,conclusion --jq "
-                      [.[] | select(.event == \"push\" or .headSha == \"$tag_sha\")
+                      ([.[] | select(.event == \"push\" or .headSha == \"$tag_sha\")
                            | select((.conclusion // \"\") == \"\" or .conclusion == \"success\")
-                           | select(.databaseId as \$id | [$cancelled] | index(\$id) == null)][0].databaseId // 0")
+                           | select(.databaseId as \$id | [$cancelled] | index(\$id) == null)][0].databaseId)
+                      // (if any(.[]; .event == \"workflow_dispatch\" and .headSha != \"$tag_sha\" and .databaseId > $run) then \"displaced\" else 0 end)")
                     [ "$replacement" != 0 ] && break
                     if [ "$i" -lt "$list_limit" ]; then sleep "${LIST_SECONDS:-10}"; fi
                   done
                   [ "$replacement" != 0 ] || { echo "::error::Pages run $run was cancelled, and no eligible Pages run replaced it. Run it by hand: gh workflow run pages.yml --ref $TAG"; exit 1; }
+                  if [ "$replacement" = displaced ]; then
+                    # The Pages group keeps one waiting run, so another workflow's dispatch on main (the hourly adoption
+                    # ledger's) cancels a tag run that is still waiting (#7279). Main's commit may already be deployed, so
+                    # that run can't stand in for the tag's: dispatch the tag again. The new run also builds main and the
+                    # newest ledger, so nothing is lost if it cancels the other in turn.
+                    [ "$dispatches" -lt 3 ] || { echo "::error::Pages run $run was cancelled by a newer Pages run dispatched on main, after $dispatches dispatches of $TAG. Run it by hand: gh workflow run pages.yml --ref $TAG"; exit 1; }
+                    echo "::notice::Pages run $run was cancelled by a newer Pages run dispatched on main, so $TAG is dispatched again."
+                    dispatch_tag
+                    dispatches=$((dispatches + 1))
+                    continue
+                  fi
                   echo "::notice::Pages run $run was replaced by Pages run $replacement, so the namespace check waits for that deploy."
                   run="$replacement"
                   ;;
