@@ -1826,6 +1826,7 @@ jobs:
       - name: No internal names
         if: ${{ !cancelled() }}
         env:
+          GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
           BASE_REF: ${{ github.base_ref }}
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
@@ -1838,10 +1839,7 @@ jobs:
         run: |
           case "$EVENT" in pull_request|merge_group) ;; *) echo "::notice::No pull request text or commits to check on $EVENT."; exit 0 ;; esac
           guard="$RUNNER_TEMP/internal-names"
-          mkdir -p "$guard"
-          for file in check.mjs hashes.txt; do
-            curl -fsSL --retry 3 --retry-all-errors -o "$guard/$file" "https://raw.githubusercontent.com/ourostack/.github/main/tools/internal-names/$file"
-          done
+          bash scripts/fetch-internal-names.sh "$guard"
           status=0
           case "$EVENT" in
             pull_request)
