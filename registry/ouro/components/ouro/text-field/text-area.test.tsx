@@ -488,6 +488,25 @@ describe("TextArea autoGrow", () => {
       await expect.poll(() => height(textarea)).toBeCloseTo(narrow, 0);
     });
 
+    it("refits when the window's height alone moves a max-height set in window units", async () => {
+      vi.spyOn(navigator, "userAgent", "get").mockReturnValue(safari);
+      const was = [window.innerWidth, window.innerHeight] as const;
+      await page.viewport(800, 900);
+      try {
+        const { textarea } = await render(<TextArea label="Notes" autoGrow rows={1} style={{ maxHeight: "40dvh" }} defaultValue={Array.from({ length: 10 }, (_, line) => `Line ${line}`).join("\n")} />);
+        const whole = height(textarea);
+        expect(textarea.style.overflowY).toBe("hidden");
+        await page.viewport(800, 400);
+        await expect.poll(() => textarea.style.overflowY).toBe("auto");
+        expect(height(textarea)).toBeLessThanOrEqual(160.5);
+        await page.viewport(800, 900);
+        await expect.poll(() => height(textarea)).toBeCloseTo(whole, 0);
+        expect(textarea.style.overflowY).toBe("hidden");
+      } finally {
+        await page.viewport(...was);
+      }
+    });
+
     it("does not watch the width when the browser does the sizing, or when the field does not grow", async () => {
       const long = "word ".repeat(40);
       const grown = await render(<TextArea label="Notes" autoGrow rows={1} maxRows={20} defaultValue={long} />);
