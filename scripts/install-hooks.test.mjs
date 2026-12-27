@@ -292,6 +292,8 @@ test("the pre-push hook lets a first push through with an exemption no descripti
   assert.match(first.stderr, /Not a failure yet: registry\/a\/wait\.test\.tsx has a "\/\/ real clock:" escape/);
   const unnamed = push(exempt, "Skips a folder.");
   assert.equal(unnamed.status, 1, unnamed.stdout + unnamed.stderr);
+  assert.match(unnamed.stderr, /^claims\.config\.json: notLinted adds "\^notes\/"; name it/m);
+  assert.match(unnamed.stderr, /^registry\/a\/wait\.test\.tsx has a "\/\/ real clock:" escape/m);
   assert.doesNotMatch(unnamed.stderr, /Not a failure yet/);
   const named = push(exempt, "Skips `^notes/`, and registry/a/wait.test.tsx waits on the real clock.");
   assert.equal(named.status, 0, named.stdout + named.stderr);

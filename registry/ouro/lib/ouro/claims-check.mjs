@@ -19,7 +19,8 @@ import { parseClaimCheck, parseClaimSource } from "./claims.ts";
 //   node src/lib/ouro/claims-check.mjs show <file>…     lists a file's claims, sources and checks
 //   node src/lib/ouro/claims-check.mjs ratchet          with CLAIMS_BASE_REF and PR_BODY: fails on an
 //                                                       exemption or required check a pull request adds
-//                                                       without naming it
+//                                                       without naming it; --no-description, before there
+//                                                       is a description, only reminds you to name it
 //
 // A claim is a sentence with a source and a `verify:` check: in Markdown a source link
 // (`[3 themes](themes.json "verify:count(themes.json#themes)=3")`) or a footnote (`[^id]` with
@@ -1554,7 +1555,7 @@ export async function main(argv, { root: defaultRoot = process.cwd(), hooks = {}
     // With no description to read yet, what it has to name is a reminder; a missing reason still fails.
     const later = flag("--no-description") ? problems.filter((problem) => problem.mention) : [];
     for (const problem of later) process.stderr.write(`Not a failure yet: ${problem.message}\n`);
-    return report(problems.filter((problem) => !later.includes(problem)), "No exemption added without its reason and a mention.");
+    return report(problems.filter((problem) => !later.includes(problem)), later.length > 0 ? "Every exemption added has its reason; name those above in the description." : "No exemption added without its reason and a mention.");
   }
   if (command === "show") {
     const context = { root, network, config };
