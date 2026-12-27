@@ -115,7 +115,7 @@ export function AdoptionPage({ initial = SNAPSHOT, live = true, earlier = null }
         <section aria-labelledby="adoption-title" className="adoption-hero">
           <p className="site-eyebrow">Adoption</p>
           <h1 id="adoption-title" className="adoption-h1">
-            {`${board.green} of ${board.total} products on Ouro\u00a0UI.`}
+            {`${board.green} of ${board.total} products on Ouro UI.`}
           </h1>
           <div className="adoption-ring" data-ouro-allow="off-theme" data-ouro-allow-why="The night sky the ring is drawn on keeps its starlight in either theme.">
             <Sky stars={board.sky} active={active} fresh={fresh} closed={closed} />

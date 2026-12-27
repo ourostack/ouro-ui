@@ -503,11 +503,11 @@ export function Porthole(props: PortholeProps): JSX.Element {
           )}
         >
           <ul data-slot="porthole-detail" className="m-0 grid list-none gap-1 p-0">
-            <li data-slot="porthole-whole-line" data-porthole-part="whole-line" className="m-0 hidden font-medium text-pretty group-data-[porthole-truncated]/porthole:list-item">
+            <li data-slot="porthole-whole-line" data-porthole-part="whole-line" className="m-0 hidden font-medium group-data-[porthole-truncated]/porthole:list-item">
               {line.text}
             </li>
             {view.detail.map((text, index) => (
-              <li data-slot="porthole-detail-item" key={index} className="m-0 text-pretty">
+              <li data-slot="porthole-detail-item" key={index} className="m-0">
                 {text}
               </li>
             ))}

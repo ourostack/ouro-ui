@@ -33,7 +33,6 @@
     font-family: var(--font-heading);
     font-weight: var(--site-heading-weight, 600);
     color: var(--foreground);
-    text-wrap: balance;
   }
   .site-h1 {
     font-size: clamp(2.5rem, 5.2vw, 4.5rem);
@@ -70,7 +69,6 @@
     font-size: 1.125rem;
     line-height: 1.6;
     color: var(--muted-foreground);
-    text-wrap: pretty;
   }
   /* A framed application on the page: a card with window chrome, like React Aria's hero. */
   .site-window {
@@ -145,7 +143,6 @@
     font-weight: 600;
     line-height: 1.15;
     letter-spacing: var(--site-h2-tracking, -0.015em);
-    text-wrap: balance;
     color: var(--foreground);
   }
   .site-try-lede {
@@ -153,7 +150,6 @@
     max-width: 34rem;
     font-size: 1.125rem;
     line-height: 1.6;
-    text-wrap: pretty;
     color: var(--muted-foreground);
   }
   /* The headline's second sentence answers the first: quieter than the headline, never faint. */

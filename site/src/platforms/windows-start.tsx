@@ -77,7 +77,7 @@ export default function WindowsStart(): JSX.Element {
             </p>
             <p className="apple-fine">
               An unpackaged app needs <InlineCode>&lt;EnableMsixTooling&gt;true&lt;/EnableMsixTooling&gt;</InlineCode> in its project, so the build writes its{" "}
-              <InlineCode>resources.pri</InlineCode> and the controls&rsquo; templates&nbsp;load.
+              <InlineCode>resources.pri</InlineCode> and the controls&rsquo; templates load.
             </p>
           </li>
           <li className="platform-step">

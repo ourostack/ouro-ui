@@ -250,8 +250,8 @@ export interface MessageOwnProps {
    */
   continued?: boolean | undefined;
   /**
-   * A post's subject, in semibold above its text, a size larger than the text with a mouse or on a touch screen, its lines balanced. `post` only.
-   * @claim "a size larger than the text" registry/ouro/components/ouro/message/message.test.tsx verify:testExists(registry/ouro/components/ouro/message/message.test.tsx::Message post > sets the subject a size above the text, its lines balanced, with room under it)
+   * A post's subject, in semibold above its text, a size larger than the text with a mouse or on a touch screen. `post` only.
+   * @claim "a size larger than the text" registry/ouro/components/ouro/message/message.test.tsx verify:testExists(registry/ouro/components/ouro/message/message.test.tsx::Message post > sets the subject a size above the text, with room under it)
    * @claim "a size larger than the text" registry/ouro/components/ouro/message/message.touch.test.tsx verify:testExists(registry/ouro/components/ouro/message/message.touch.test.tsx::sets a post's subject a size above its text on a touch screen too)
    */
   subject?: ReactNode;
@@ -1151,7 +1151,7 @@ export function Message(props: MessageProps): JSX.Element {
     >
       {contextLine}
       {titled && (
-        <p data-ouro-message-subject="" className="m-0 mb-1.5 font-[family-name:var(--font-heading,inherit)] text-base leading-snug font-semibold text-balance pointer-coarse:text-lg">
+        <p data-ouro-message-subject="" className="m-0 mb-1.5 font-[family-name:var(--font-heading,inherit)] text-base leading-snug font-semibold pointer-coarse:text-lg">
           {subject}
         </p>
       )}

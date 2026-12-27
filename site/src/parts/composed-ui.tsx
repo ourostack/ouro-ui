@@ -214,7 +214,7 @@ export default function ComposedUiPage(): JSX.Element {
             <li key={format.name} className="part-row">
               <h3 className="part-row-name">{format.name}</h3>
               <p className="part-row-body">
-                {format.body}{"\u00a0"}<Link href={href(format.link.to)}>{format.link.label}</Link>
+                {format.body}{" "}<Link href={href(format.link.to)}>{format.link.label}</Link>
               </p>
             </li>
           ))}

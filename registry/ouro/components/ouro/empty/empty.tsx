@@ -139,7 +139,7 @@ export function Empty(props: EmptyProps): JSX.Element {
       {...rest}
       data-ouro="empty"
       className={cn(
-        "flex min-w-0 flex-col gap-4 py-10 text-balance",
+        "flex min-w-0 flex-col gap-4 py-10",
         // With no edge and its text at the start, it lines up with the text around it; otherwise it keeps room at its sides.
         !(variant === "plain" && align === "start") && "px-6",
         variants[variant],

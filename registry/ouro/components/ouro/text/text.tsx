@@ -4,7 +4,6 @@ import type { CSSProperties, HTMLAttributes, JSX, ReactNode, Ref } from "react";
 import { fontFor, isWeight, sizeFor, toneFor } from "@/registry/ouro/lib/ouro/appearance-hints";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
-import { holdLastWords } from "@/registry/ouro/lib/ouro/hold-last-words";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import { toneWarning } from "@/registry/ouro/lib/ouro/tones";
 import { alignClasses, checkAlign, type TextAlign } from "@/registry/ouro/components/ouro/text/text-styles";
@@ -108,7 +107,7 @@ function textHint(token: string): string {
 
 /**
  * Body text in the theme's type scale and colors. Renders a `<p>` by default.
- * It wraps with `text-wrap: pretty`, and holds a long last word to the word before it, so a paragraph does not end on one stranded word.
+ * Its lines fill the width they have: it sets no `text-wrap` and adds no no-break space, so a line ends only where the next word doesn't fit.
  *
  * Use `Heading` instead for titles (it renders `<h1>`–`<h6>`). Inside a
  * `Button`, pass plain text as children; the button styles it.
@@ -178,10 +177,10 @@ export function Text(props: TextProps): JSX.Element {
     sizes[size],
     tones[tone],
     align && alignClasses[align],
-    truncate ? "truncate" : "text-pretty",
+    truncate && "truncate",
     lines !== undefined && "line-clamp-(--ouro-lines)",
     className,
   );
   const finalStyle = lines !== undefined ? ({ ...style, "--ouro-lines": lines } as CSSProperties) : style;
-  return <Tag {...rest} ref={ref as Ref<HTMLParagraphElement>} data-ouro="text" className={classes} style={finalStyle}>{Tag === "span" || truncate ? children : holdLastWords(children)}</Tag>;
+  return <Tag {...rest} ref={ref as Ref<HTMLParagraphElement>} data-ouro="text" className={classes} style={finalStyle}>{children}</Tag>;
 }

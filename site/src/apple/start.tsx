@@ -199,7 +199,7 @@ export default function AppleStart(): JSX.Element {
       <AppleBand
         id="xray"
         eyebrow="In CI"
-        title={"Let CI do the\u00a0X-raying."}
+        title="Let CI do the X-raying."
         lede={<p>Build your app for the Simulator, then run the X-ray on it. Its exit code fails the job when a claim you care about slips.</p>}
       >
         <div className="apple-steps">
@@ -219,7 +219,7 @@ export default function AppleStart(): JSX.Element {
           <p>
             {`Ouro Feel and Ouro Reins ship in ouro-ui-apple ${kit.feelReinsRelease}, as the OuroFeel and OuroReins products, so the package line above includes them.`} Their pages show what they do.{" "}
             {`OuroA2UI ships in ouro-ui-apple ${kit.release} as the OuroA2UI product, for an app where an agent composes UI for a person.`}{" "}
-            {claim("Since 1.1.0 it also takes fields, TextField, Checkbox and Select, and a tree that didn't come as A2UI, through ComposedTree, and since 1.2.0 it applies an agent's update to a card it already\u00a0shows.", {
+            {claim("Since 1.1.0 it also takes fields, TextField, Checkbox and Select, and a tree that didn't come as A2UI, through ComposedTree, and since 1.2.0 it applies an agent's update to a card it already shows.", {
               source: { spec: "https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.1.0" },
               verify: [
                 { urlOk: "https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.1.0" },

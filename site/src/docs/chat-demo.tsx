@@ -319,7 +319,7 @@ function ChatDemo(): JSX.Element {
 export default function ChatDemoPage(): JSX.Element {
   return (
     <DocsShell current="/docs/chat-demo/" opener={{ scene: "ouroboros-skills", eyebrow: "Guides", title: "A chat app" }}>
-      <Text size="lg" tone="muted" className="mb-10 max-w-[40rem] text-pretty" data-ouro-measure="">
+      <Text size="lg" tone="muted" className="mb-10">
         The chat components together, with made-up people: a conversation list, messages with a thread, a typing line,
         read receipts, and a plain and a rich composer. Try the keyboard, a narrow window and dark mode.
       </Text>

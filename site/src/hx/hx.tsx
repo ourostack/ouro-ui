@@ -272,7 +272,7 @@ export default function HxPage(): JSX.Element {
       <Hero
         layout="column"
         eyebrow="Components"
-        title={"Ouro HX, for people's\u00a0screens."}
+        title="Ouro HX, for people's screens."
         description={
           <p>
             {claim("Components for people's screens, built by your agent: focus, touch targets, motion, contrast and screen readers handled, in React, SwiftUI, WinUI and Compose.", {
