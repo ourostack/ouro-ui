@@ -81,6 +81,8 @@ interface Case {
 interface Spec {
   name: string;
   cases: Case[];
+  /** `focusOrder` holds, by case id, web's own stops where they differ from the case's (the spec's deviations say why). */
+  platforms?: { web?: { focusOrder?: Record<string, Stop[]> } };
 }
 
 const split = (text: string) => text.split(";").map((part) => part.trim());
@@ -356,13 +358,6 @@ const specs: Record<string, Spec> = { button: buttonSpec as Spec, sidebar: sideb
 /** The components whose cases this file renders. Add a component here with its renderer, never skip one. */
 const covered = ["button", "sidebar", "tabs", "checkbox", "switch", "text-field", "message", "message-list", "conversation-list", "reorderable", "swipe-actions", "table", "avatar", "badge", "card", "composer", "description-list", "field", "item", "item-group", "page-header", "progress", "reaction-bar", "segmented-control", "select", "separator", "skeleton", "spinner", "sync-status", "tab-bar"];
 
-/** Cases web does not match yet, each with its issue. The test fails if one starts to pass, so the entry goes. */
-const divergent: Record<string, string> = {
-  "message/own-failed": "ourostack/ouro-ui-core#226",
-  "message-list/two-messages": "ourostack/ouro-ui-core#226",
-  "message-list/older-available": "ourostack/ouro-ui-core#226",
-};
-
 const roots: Root[] = [];
 afterEach(async () => {
   for (const root of roots.splice(0)) await act(async () => root.unmount());
@@ -398,6 +393,8 @@ function describeStop(element: Element, expected: Stop): Stop {
   if (described && expected.name?.startsWith("Reorder") && expected.name.includes(",")) name += `, ${described.split(/\s+/).map((id) => document.getElementById(id)?.textContent ?? "").join(" ").trim()}`;
   const sort = element.closest("[aria-sort]")?.getAttribute("aria-sort");
   if (sort === "ascending" || sort === "descending") name += `, sorted ${sort}`;
+  // A message is an article named by its author and time; core's name goes on with its words.
+  if (element.matches("article:not([role])")) return { role: "listitem", name: `${name}, ${element.querySelector("[data-ouro-message-content]")!.textContent!.trim()}` };
   if (expected.role === "listitem" && element.closest("li")) {
     const parts = [...element.querySelectorAll("*")].filter((node) => node.children.length === 0 && node.textContent?.trim() && !node.closest("[aria-hidden='true']")).map((node) => node.textContent!.trim());
     return { role: "listitem", name: [...parts, ...(element.getAttribute("aria-current") ? ["current"] : [])].join(", ") };
@@ -416,7 +413,6 @@ describe("core's HX component cases", () => {
 
   for (const name of covered) {
     for (const c of specs[name]!.cases) {
-      const issue = divergent[`${name}/${c.id}`];
       it(`${name}/${c.id} takes focus in the order core declares, forwards and back`, async () => {
         await (name === "tab-bar" ? page.viewport(390, 800) : page.viewport(1024, 800));
         const host = document.createElement("div");
@@ -427,8 +423,7 @@ describe("core's HX component cases", () => {
         roots.push(root);
         await act(async () => root.render(renderers[name]!(c)));
 
-        const walk = async () => {
-        const expected = c.focusOrder!;
+        const expected = specs[name]!.platforms?.web?.focusOrder?.[c.id] ?? c.focusOrder!;
         before.focus();
         const forward: Stop[] = [];
         for (const stop of expected) {
@@ -447,9 +442,6 @@ describe("core's HX component cases", () => {
           await pressTab({ shift: true });
         }
         expect(document.activeElement).toBe(before);
-        };
-        if (issue) await expect(walk(), `${issue} is fixed: remove ${name}/${c.id} from divergent`).rejects.toThrow();
-        else await walk();
       });
     }
   }

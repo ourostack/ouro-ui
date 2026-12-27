@@ -1,6 +1,6 @@
 {
   "repository": "ourostack/ouro-ui-core",
-  "coreTag": "v1.15.2",
+  "coreTag": "v1.17.5",
   "note": "Copied from the ouro-ui-core release's dist/hx/components, byte for byte. Never edit them: take a new release and update this file.",
   "files": {
     "test/fixtures/hx-components/avatar.spec.json": {
@@ -25,7 +25,7 @@
     },
     "test/fixtures/hx-components/component.schema.json": {
       "from": "dist/hx/components/component.schema.json",
-      "sha256": "b390f17721ae8110c35d1366c57c5afb0ebf1713071a04ef3a6b55bc8162a1da"
+      "sha256": "3eb48da21259784f4d384c03452de70953b72357ac4b42bee7fa5ecae67bec01"
     },
     "test/fixtures/hx-components/composer.spec.json": {
       "from": "dist/hx/components/composer.spec.json",
@@ -65,11 +65,11 @@
     },
     "test/fixtures/hx-components/message-list.spec.json": {
       "from": "dist/hx/components/message-list.spec.json",
-      "sha256": "e0bb70eddfa5c4906ff982b7f330ea91a6baa2d9efc5410fe8edfb947627aff0"
+      "sha256": "ece9542aaaabc7a2c2b8ae20b43e86875340110931dde21a3b59cdc2495ec444"
     },
     "test/fixtures/hx-components/message.spec.json": {
       "from": "dist/hx/components/message.spec.json",
-      "sha256": "5e6f513113f850ec08bdb3fc0f56e2f6111807b47873ad9dd4e47f5556c4d958"
+      "sha256": "fe8f7529e329cca2039b67b44dcf85e0479e0be6887712b0ad0e5dd16726387b"
     },
     "test/fixtures/hx-components/page-header.spec.json": {
       "from": "dist/hx/components/page-header.spec.json",
