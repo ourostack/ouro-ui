@@ -81,6 +81,7 @@ export interface TextAreaOwnProps {
   /**
    * The field must be filled: it gets `required` and `aria-required`, and the label a marker. In a `Form`, submitting it
    * empty shows the browser's message under the field and never calls `onSubmit`, so write no check of your own.
+   * @claim "submitting it empty shows" registry/ouro/components/ouro/form/form.test.tsx verify:testExists(registry/ouro/components/ouro/form/form.test.tsx::Form errors are display-only (review fix round 1, finding 1) > still blocks a submit on the browser's own constraints)
    */
   required?: boolean | undefined;
   /** Disables the field and fades it. */

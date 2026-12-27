@@ -19,7 +19,7 @@ const literal = /([#@])v\d+\.\d+\.\d+\b/g;
 
 /** Whether `pnpm run docs` writes the tag into this path, which a pin may change in its literals only. */
 export function isPinFile(path) {
-  return pinFiles.includes(path) || (/^docs\/.+\.md$/.test(path) && !/^docs\/decisions\//.test(path));
+  return pinFiles.includes(path) || path === "registry/ouro/components/ouro/README.md" || (/^docs\/.+\.md$/.test(path) && !/^docs\/decisions\//.test(path));
 }
 
 /** Whether `before` and `after` are both present and differ only in their version literals, which a pin changes. */

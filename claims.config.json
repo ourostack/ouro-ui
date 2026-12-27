@@ -47,6 +47,11 @@
       "reason": "scripts/model-reviews/interviews-page.mjs renders it from the published runs in scripts/model-reviews/interviews-results/ and the synthesis in scripts/model-reviews/findings.json, at pnpm i, and git ignores it (#2600); pnpm claims:check renders it again and compares"
     },
     {
+      "match": "^registry/ouro/(.+\\.usage\\.md|components/ouro/README\\.md)$",
+      "mode": "generated",
+      "reason": "scripts/kit-pages.mts renders it from the components' JSDoc, whose sentences are linted where they are written, at pnpm i, and git ignores it until a release commit; pnpm run docs --check renders it again and compares"
+    },
+    {
       "match": "^contributing/typescript-7-1-findings\\.md$",
       "mode": "evidence",
       "reason": "observations of a prerelease of another project's API, each with the snippet that reproduces it, written to be passed to that project"

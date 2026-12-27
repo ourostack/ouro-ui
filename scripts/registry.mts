@@ -576,6 +576,12 @@ export function itemForFile(path: string): string | null {
 }
 
 function fileEntry(path: string): RegistryFile {
+  const { type, target } = codeEntry(path);
+  // The CLI parses every other type as TSX, which a Markdown page is not: in an app with "tsx": false the add would fail.
+  return { path, type: path.endsWith(".md") ? "registry:file" : type, target };
+}
+
+function codeEntry(path: string): RegistryFile {
   const file = path.split("/").at(-1)!;
   if (path.startsWith(e2eDir)) return { path, type: "registry:file", target: `~/e2e/ouro/${file}` };
   if (path.startsWith(censusDir)) return { path, type: "registry:file", target: `~/e2e/ouro-census/${file}` };
@@ -844,7 +850,7 @@ export function buildRegistry(root: string): Registry {
       name: INDEX_ITEM,
       title: "Ouro index",
       kind: "index" as const,
-      description: `Installed with every component; you don't need to add it. ${claim("components/ouro/README.md lists every part by the job it does and points at the usage page beside each one, so an agent finds a part and its props from the installed files.", {
+      description: `${claim("Installed with every component; you don't need to add it. components/ouro/README.md lists every part by the job it does and points at the usage page beside each one, so an agent finds a part and its props from the installed files.", {
         source: { test: "scripts/registry.test.mjs::every component installs its usage page and the index that lists it, so the installed files alone say which part to use" },
         verify: { testExists: "scripts/registry.test.mjs::every component installs its usage page and the index that lists it, so the installed files alone say which part to use" },
       })}`,
@@ -1047,7 +1053,7 @@ export function buildRegistry(root: string): Registry {
     item.docs =
       `${item.description} Import: import { ${entry.title} } from "@/components/ouro/${entry.folder}/${entry.stem}", ` +
       "with @/components replaced by your components alias (aliases.components in components.json, such as ~/components). " +
-      `Its props are in ${entry.stem}.usage.md beside it, and components/ouro/README.md lists every part by job. Also installed: ${also}. Needs ouro-base in your stylesheet: add that item once per app, from the same place as this one, if you have not. Docs: ${DOCS_URL}/${entry.name}.md`;
+      `Its props are in ${entry.stem}.usage.md beside it. ${claim("components/ouro/README.md lists every part by job.", { source: { test: "scripts/registry.test.mjs::every component installs its usage page and the index that lists it, so the installed files alone say which part to use" }, verify: { testExists: "scripts/registry.test.mjs::every component installs its usage page and the index that lists it, so the installed files alone say which part to use" } })} Also installed: ${also}. Needs ouro-base in your stylesheet: add that item once per app, from the same place as this one, if you have not. Docs: ${DOCS_URL}/${entry.name}.md`;
   }
   return {
     $schema: "https://ui.shadcn.com/schema/registry.json",
