@@ -1,7 +1,8 @@
 name: AX X-ray
 # The registry's agent door (actions/, scripts/ouro-actions/) under Ouro AX. The X-ray calls the MCP server the way an
 # agent does, with --conformance, and `ouro-actions check --report` proves the action claims on the committed
-# projections. Both reports are artifacts (xray, actions-xray); the adoption ledger reads them from the newest run.
+# projections. Both reports are artifacts (xray, actions-xray); the adoption ledger reads them from the newest
+# push that ran the X-ray.
 on:
   pull_request:
   merge_group:
@@ -27,8 +28,18 @@ jobs:
         name: Does the change reach the X-ray?
         env:
           EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        # A push to main can carry several pull requests from the merge queue, so it is compared with main before the push,
+        # not with its last commit's parent. When that commit can't be fetched, the X-ray runs. The adoption ledger counts
+        # on this: a push that passes here without a report leaves the last report true (ourostack/ouro-ui#7175).
         run: |
-          if [ "$EVENT" = workflow_dispatch ] || git diff --name-only HEAD^1 HEAD | grep -Eq '^(actions/|scripts/ouro-actions/|scripts/ouro-actions\.test\.mjs$|registry/ouro/ax/|package\.json$|pnpm-lock\.yaml$|\.github/workflows/ax-xray\.yml$)'; then
+          base=HEAD^1
+          if [ "$EVENT" = push ]; then
+            if git fetch --no-tags --depth=1 origin "$BEFORE"; then base=$BEFORE; else EVENT=workflow_dispatch; fi
+          fi
+          # --no-renames lists a file moved out of these folders under its old name too.
+          changed=$(git diff --no-renames --name-only "$base" HEAD)
+          if [ "$EVENT" = workflow_dispatch ] || printf '%s\n' "$changed" | grep -Eq '^(actions/|scripts/ouro-actions/|scripts/ouro-actions\.test\.mjs$|registry/ouro/ax/|package\.json$|pnpm-lock\.yaml$|\.github/workflows/ax-xray\.yml$)'; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "The change does not reach the X-ray."
