@@ -5,10 +5,6 @@
  * fades in where it stands.
  */
 @layer components {
-  /* The page's reading measure, which Ouro check's narrow-text accepts as declared. */
-  :root {
-    --measure-prose: 62ch;
-  }
   .proof {
     --proof-hairline: color-mix(in oklab, var(--border) 70%, transparent);
     --proof-quiet: color-mix(in oklab, var(--muted-foreground) 80%, var(--foreground));
@@ -20,15 +16,10 @@
   .proof-hero .site-h1 {
     margin-block: calc(var(--spacing) * 3) calc(var(--spacing) * 5);
   }
-  .proof-lede p,
-  .proof-prose p {
-    max-width: var(--measure-prose);
-  }
   .proof-prose {
     display: grid;
     gap: calc(var(--spacing) * 4);
     margin-bottom: calc(var(--spacing) * 6);
-    text-wrap: pretty;
   }
   .proof-prose p,
   .proof-more,
@@ -55,7 +46,6 @@
     font-weight: var(--site-heading-weight, 600);
     line-height: 1.1;
     letter-spacing: var(--site-h2-tracking, -0.03em);
-    text-wrap: balance;
   }
   .proof-table {
     margin-bottom: calc(var(--spacing) * 5);
@@ -75,7 +65,6 @@
     display: grid;
     gap: calc(var(--spacing) * 1);
     margin-bottom: calc(var(--spacing) * 5);
-    max-width: var(--measure-prose);
   }
   .proof-count-number {
     font-family: var(--font-heading);
@@ -297,7 +286,6 @@
     gap: calc(var(--spacing) * 3) calc(var(--spacing) * 6);
   }
   .errand-note {
-    max-width: var(--measure-prose);
     margin: 0;
     color: var(--proof-quiet);
     font-size: 0.875rem;

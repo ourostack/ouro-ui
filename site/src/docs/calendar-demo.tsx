@@ -457,7 +457,7 @@ export function Schedule({ events, create, remove, restore }) {
 export default function CalendarDemoPage(): JSX.Element {
   return (
     <DocsShell current="/docs/calendar-demo/" opener={{ scene: "ouroboros-skills", eyebrow: "Guides", title: "A calendar" }}>
-      <Text size="lg" tone="muted" className="mb-10 max-w-2xl text-pretty" data-ouro-measure="">
+      <Text size="lg" tone="muted" className="mb-10">
         The calendar parts together, with made-up events in the week you open the page: a day, work week or week on TimeGrid, a Calendar in a popover to jump to a date, New event
         and a press on an empty slot that open a dialog (a sheet on a phone), an event that opens its details with Edit and Delete, and a delete you can undo from a toast.
         The State switcher shows an empty week and a loading state; the events, the Go to date button, the heading and the form are the demo's own. An app supplies the real ones.

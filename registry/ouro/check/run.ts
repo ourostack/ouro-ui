@@ -37,7 +37,6 @@ import { findEyeIssues, findIconIssues, toggleMoved, togglePlace, toggleStill, w
 import { findFirstRunIssues, listenForPresses, type FirstRunOptions } from "./first-run-check.ts";
 import { quietPipes, runCli, defineCli, defineCommand, parse, toArgv, type Cli, type CommandDef, type FlagSpec, type Input, BASE_EXIT_CODES, defineExitCodes, FINDINGS_EXIT_CODE, DEFAULT_OUTCOME_EXITS, outcome, type Outcome, AxError, commandLine, didYouMean, isAxError } from "./run.kit.mts";
 import { findWrapIssues, readHeroArt, type HeroArt } from "./wrap-check.ts";
-import { holdLastWords } from "./hold-words.ts";
 import { repositoryIssues, repositoryOf, type RepositoryIssue } from "./repository-check.ts";
 
 // A capture that has not returned by then fails by name, so one surface cannot hold a page.
@@ -51,7 +50,6 @@ const PAINT_CAPTURE_MS = 10_000;
 //        [--themes light,dark] [--before <old report.json>] [--config ouro-check.json] [--no-axe]
 //        [--no-measured] [--engine chromium|webkit|wkwebview] [--ready-event <name>] [--shard k/n] [--images-report <file.json>] [--handoff]
 //   node scripts/ouro/check/check.ts watch <url | built folder>… [--watch <folder>…] [--every <seconds>] [--times <n>] [--sizes WxH,…] [--themes light,dark]
-//   node scripts/ouro/check/check.ts hold-words <built folder | file.html>…
 //   node scripts/ouro/check/check.ts merge <out folder>… [--out <folder>] [--config ouro-check.json] [--images-report <file.json>] [--handoff]
 //
 // Exits as every Ouro tool does (EXIT): 0 ok, 1 error (the check could not run), 2 usage, 3 findings. Playwright comes
@@ -413,7 +411,7 @@ const LABELS: Record<string, string> = {
   "empty-modal": "empty modal",
   "signed-out-empty": "empty while signed out",
   "opens-unasked": "opens by itself",
-  "lone-word": "lone last word",
+  "early-break": "lines ended early",
   "tall-heading": "tall heading",
   "one-word-line": "one-word line",
   "hard-break": "hard break in a heading",
@@ -521,10 +519,10 @@ const HINTS: Record<string, string> = {
   "empty-modal": "put the content in the dialog (what it opens for), or show a Spinner or Skeleton with a name while it loads; if there is nothing to show, don't open it, or say why in words that explain, with a way forward",
   "opens-unasked": "open it from the control that asks for it, and put the words on the page at the moment a person would ask; where the page's own address names the dialog, opt it out with data-ouro-allow and say so in data-ouro-allow-why",
   "signed-out-empty": "signed out, replace the empty state with the way in: say the person is signed out and offer Sign in",
-  "lone-word": "balance a heading or centred text (text-wrap: balance); in prose, hold the last two words together with a no-break space, as Ouro HX's text does and `ouro-check hold-words <folder>` does for a folder of HTML, since Chromium's text-wrap: pretty leaves a long word alone",
+  "early-break": "let the text flow: a line ends where the next word doesn't fit, and nowhere sooner, in prose and in headings",
   "tall-heading": "say it in fewer words, or draw it a step smaller on this screen",
-  "one-word-line": "balance it (text-wrap: balance), and give it the column's full width",
-  "hard-break": "take out the <br> or the block-level line spans, and let text-wrap: balance break it",
+  "one-word-line": "give it the column's full width, and take out what holds its words apart (a <br>, a no-break space, a max-width)",
+  "hard-break": "take out the <br> or the block-level line spans, and let the heading wrap where its column ends",
   "popup-first-frame": "place the popup where it settles from its first frame: position: fixed for a popup measured against the viewport, and no layer further down the page between the popup and its anchor",
   "empty-panel": "size the panel to what it holds, or lay its content out across it: a wide panel with its links in one narrow column is mostly empty",
   "wrapped-short-line": "give the column room for its words (a wider column, or fewer columns), or say it shorter",
@@ -532,7 +530,7 @@ const HINTS: Record<string, string> = {
   "panel-off-screen": "cap the panel's height at the screen's (max-height: 100dvh less its offset) and let its inside scroll (overflow-y: auto)",
   "panel-clip": "let the box grow with its words, or let it scroll; cut words short on purpose only with an ellipsis or a line clamp",
   "fragment-focus": "add fragmentFocusScript() (the item lib-fragment-focus-script) as an inline script first in <body>, after every stylesheet",
-  "narrow-heading": "take off the max-width, and let the heading span its column and balance",
+  "narrow-heading": "take off the max-width, and let the heading fill its column",
   "dark-art": "give the picture a night twin for the dark theme, as Hero's picture={{ light, dark }} does",
   https: "answer http:// with a 301 to https://, and send Strict-Transport-Security with max-age of a year or more",
 };
@@ -996,7 +994,7 @@ const UNWAIVABLE = ["blurry-image"];
 const DRAWN = new Set([
   "blank-row", "corners-nest", "count-badge", "doubled-line", "edge-gutter", "hard-corner", "idle-card", "moves-under-press", "near-miss", "nested-frame", "narrow-text", "off-centre-ink", "off-centre-text",
   "off-pivot", "person-shape", "squircle-missing", "squircle-paint", "linked-card-dead-zone", "popup-first-frame", "empty-panel", "panel-clip", "panel-off-screen",
-  "still-toggle", "uneven-rows", "unused-width", "wrapped-short-line", "backtrack", "dropped-frames", "jump", "off-curve", "opacity-step", "overshoot", "text-rewrap",
+  "still-toggle", "uneven-rows", "unused-width", "wrapped-short-line", "backtrack", "dropped-frames", "early-break", "jump", "off-curve", "opacity-step", "overshoot", "text-rewrap",
 ]);
 // The measures the window's width moves in a finding whose other words say which one it is: a picture's drawn size, a
 // stretched box's room on each side of its words, and how many characters a page shows. With its drawn size in the key,
@@ -2493,7 +2491,7 @@ interface Args {
 }
 
 const ABOUT = [
-  "ouro-check: checks every page at every screen size, light and dark, for overlap, sideways scroll, clipped text, broken, blurry and stretched pictures and videos, pictures that fade into the page, pages that fail to load or draw, serious accessibility problems, and design problems: a banner where content belongs, a cramped heading, a frame inside a frame, mismatched nested corners and paint beyond squircle curves, a recording's own corner inside its frame, too many text sizes, weights or shadows, running text drawn too large to read, grey text on colour and a heading larger than the one above it; text that leaks a value (undefined, NaN, [object Object], an id, a translation key, TODO) or shows a time no one should read (Invalid Date, 1 January 1970, a raw timestamp); errors and warnings in the console and requests to the page's own server that fail; content the screen cuts off, the same control twice in view and a region that scrolls by a few pixels; a control that shows no keyboard focus and a light surface left on a dark page; a disabled control with no reason given; a linked card that a click on some spot of opens nothing, and a card whose revealed part moves the page; a first run's dead ends: a blank screen with no progress, a dialog that can be put away onto a blank or signed-out page, and an empty state shown while signed out; text that wraps by accident (a lone last word, a tall h1, a one-word line in big text, a heading broken by hand or held narrow) and hero art with no night twin; long lines only where ouro-check.json declares a measure; and narrow text, prose held by a max-width to under three quarters of a column at least 900px wide.",
+  "ouro-check: checks every page at every screen size, light and dark, for overlap, sideways scroll, clipped text, broken, blurry and stretched pictures and videos, pictures that fade into the page, pages that fail to load or draw, serious accessibility problems, and design problems: a banner where content belongs, a cramped heading, a frame inside a frame, mismatched nested corners and paint beyond squircle curves, a recording's own corner inside its frame, too many text sizes, weights or shadows, running text drawn too large to read, grey text on colour and a heading larger than the one above it; text that leaks a value (undefined, NaN, [object Object], an id, a translation key, TODO) or shows a time no one should read (Invalid Date, 1 January 1970, a raw timestamp); errors and warnings in the console and requests to the page's own server that fail; content the screen cuts off, the same control twice in view and a region that scrolls by a few pixels; a control that shows no keyboard focus and a light surface left on a dark page; a disabled control with no reason given; a linked card that a click on some spot of opens nothing, and a card whose revealed part moves the page; a first run's dead ends: a blank screen with no progress, a dialog that can be put away onto a blank or signed-out page, and an empty state shown while signed out; lines made to end before they are full (text-wrap: pretty or balance, a no-break space between ordinary words, a held phrase, a break inside a sentence); text that wraps by accident (a tall h1, a one-word line in big text, a heading broken by hand or held narrow) and hero art with no night twin; long lines only where ouro-check.json declares a measure; and narrow text, prose held by a max-width to under three quarters of a column at least 900px wide, or a page column under three fifths of the window with nothing beside it.",
   "It also finds content cut off mid-surface, panes without a surface step, and endless animations running on invisible elements.",
   "Run from a repository's root, it also reads the repository: an iPhone app with no iPhone Duo layout, and an app, site, email, command-line tool or MCP server that no ouro-check.json records a walk of. The repository command runs those two rules alone, with no browser.",
   "A site on the web must move http:// to https:// and ask for HSTS. It measures layout shift, first content, the presses the app lists and jank as it walks each page (hovering cards, opening popups, scrolling and panning) against their budgets, and finds a control the first frames draw that a later frame swaps for another, with no input. It writes report.json, summary.md (with --handoff, handoff.md too), a contact sheet per page and a captioned close-up per finding. merge joins the out folders of a sharded run into one.",
@@ -2927,44 +2925,6 @@ async function runRepository(context: Env, cli: Cli, cmd: CommandDef, input: Inp
   return outcome({ action: cmd.name, state: gated ? "needs-human" : "done", summary: lines.join("\n") });
 }
 
-// The hold-words command: writes a no-break space between the last two words of each block of text in a folder's HTML, for
-// pages no component draws. It says how many it held in how many files; a second run holds none.
-async function runHoldWords(context: Env, cli: Cli, cmd: CommandDef, input: Input): Promise<Outcome> {
-  const files = new Set<string>();
-  for (const target of input["target"] as string[]) {
-    const path = resolve(context.cwd, target);
-    const found = await stat(path).catch(() => null);
-    if (!found) throw refusal("not-a-target", target, "is not a folder or a file", `name a folder of HTML: ${commandLine([cli.name, cmd.name, "<folder>"])}`);
-    if (found.isFile()) files.add(path);
-    else
-      for (const entry of await readdir(path, { recursive: true, withFileTypes: true })) {
-        const file = join(entry.parentPath, entry.name);
-        if (entry.isFile() && file.endsWith(".html") && !/(^|[/\\])(node_modules|\.git)[/\\]/.test(relative(path, file))) files.add(file);
-      }
-  }
-  // A page in another encoding would lose the characters UTF-8 can't read, so it is left alone and named.
-  const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
-  const unread: string[] = [];
-  let held = 0;
-  let changed = 0;
-  for (const file of files) {
-    let html: string;
-    try {
-      html = utf8.decode(await readFile(file));
-    } catch {
-      unread.push(relative(context.cwd, file));
-      continue;
-    }
-    const next = holdLastWords(html);
-    if (next === html) continue;
-    await writeFile(file, next);
-    changed++;
-    held += next.split("&nbsp;").length - html.split("&nbsp;").length;
-  }
-  const left = unread.length ? ` Left alone, not UTF-8: ${unread.join(", ")}.` : "";
-  return outcome({ action: cmd.name, state: "done", summary: `Held the last two words together in ${held} block(s) of ${changed} file(s), of ${files.size} read.${left}` });
-}
-
 // Watch: the fast rules and the config's decisions, headless, again and again; each run prints only the findings it
 // opened and closed. The pictures of a run go to a scratch folder that is removed, so the person's windows are never touched.
 async function watchChecks(args: Args, options: CheckOptions, log: (line: string) => void): Promise<Outcome> {
@@ -3025,14 +2985,15 @@ function checkTool(context: Env): Cli {
     output: "each finding with its fix; an outcome: state needs-human when gated findings remain (exit 3), else done",
     run: (input) => runRepository(context, cli, repositoryCommand, input),
   });
+  // Retired: a site's build may still call it, so it still answers, and changes nothing.
   const holdWordsCommand: CommandDef<Outcome> = defineCommand<Outcome>({
     name: "hold-words",
-    summary: "Writes a no-break space between the last two words of each paragraph, list item, caption and quote in a folder's HTML, so none ends on one word alone.",
+    summary: "Retired: it changes nothing. It used to hold each text's last two words together, which ends the line before them early. Take it out of your build.",
     effect: "private",
     examples: ["ouro-check hold-words public"],
-    args: [{ name: "target", description: "A folder of HTML, or an .html file, to change in place. Not for pages React hydrates: Ouro HX's text does it there.", required: true, rest: "list", missing: "Name a folder of HTML." }],
-    output: "an outcome: state done; its summary counts the blocks and files changed",
-    run: (input) => runHoldWords(context, cli, holdWordsCommand, input),
+    args: [{ name: "target", description: "Read by nothing.", rest: "list" }],
+    output: "an outcome: state done",
+    run: () => Promise.resolve(outcome({ action: "hold-words", state: "done", summary: "hold-words is retired and changed nothing: held words end a line early, and text should fill its lines. Take this step out of your build, and take out the &nbsp; it wrote." })),
   });
   const cli: Cli = defineCli({
     name: "ouro-check",

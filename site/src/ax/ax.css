@@ -236,7 +236,6 @@
     /* Mixed from the text colour, so it stands off its card in every theme: dark themes paint --muted and --card alike. */
     background: color-mix(in oklab, var(--foreground) 9%, var(--card));
     color: var(--foreground);
-    text-wrap: pretty;
   }
   /* In a narrow chat (the hero's exhibit beside the terminal), each mark sits above its line, so the words keep the width. */
   @container (width < 16rem) {

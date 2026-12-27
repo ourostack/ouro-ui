@@ -1,0 +1,29 @@
+:root {
+  color-scheme: light dark;
+  --background: #f8f4eb;
+  --foreground: #272f29;
+  --primary: #265240;
+  --accent-foreground: #7c422d;
+  --font-sans: "Avenir Next", "Trebuchet MS", sans-serif;
+  --font-heading: "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #1e2822;
+    --foreground: #ece9dc;
+    --primary: #b4d9c0;
+    --accent-foreground: #efb89b;
+  }
+}
+
+h1,
+h2 {
+  color: var(--primary);
+}
+
+blockquote {
+  color: var(--accent-foreground);
+  font-family: var(--font-heading);
+  font-style: italic;
+}

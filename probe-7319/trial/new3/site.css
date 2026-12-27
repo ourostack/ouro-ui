@@ -1,0 +1,76 @@
+:root {
+  color-scheme: light dark;
+  --background: #f7f2e8;
+  --foreground: #282c23;
+  --primary: #35463b;
+  --primary-foreground: #fff8eb;
+  --muted: #ebe2d2;
+  --muted-foreground: #574d3f;
+  --accent-foreground: #873f27;
+  --border: #b7a993;
+  --ring: var(--accent-foreground);
+  --font-sans: "Gill Sans", "Gill Sans MT", "Trebuchet MS", sans-serif;
+  --font-heading: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  --font-mono: "SF Mono", Menlo, Consolas, monospace;
+  --ouro-heading-weight: 600;
+  --ouro-corner-shape: squircle;
+  --radius-ouro-sm: 0.125rem;
+  --radius-ouro-md: 0.25rem;
+  --radius-ouro-lg: 0.375rem;
+  --ouro-duration-fast: 140ms;
+  --ouro-ease-out: ease-out;
+  --ouro-press-scale: 0.98;
+  --ouro-layer: 10;
+  --wood-face: #d4af7c;
+  --wood-edge: #a5784e;
+  --wood-outline: #473023;
+  --drawing-shadow: #b6a184;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #1b201b;
+    --foreground: #f3ecd9;
+    --primary: #cedcc4;
+    --primary-foreground: #212d25;
+    --muted: #282e26;
+    --muted-foreground: #c9bfad;
+    --accent-foreground: #f1ae86;
+    --border: #606456;
+    --wood-face: #b58d61;
+    --wood-edge: #805a3e;
+    --wood-outline: #36271f;
+    --drawing-shadow: #141813;
+  }
+}
+
+.wordmark {
+  font-family: var(--font-heading);
+  font-size: 1.5rem;
+  font-weight: var(--ouro-heading-weight);
+  letter-spacing: -0.02em;
+}
+
+.imprint,
+.piece-index > li::marker {
+  color: var(--accent-foreground);
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+}
+
+.imprint {
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+
+.drawing figcaption {
+  padding-block-start: 0.5rem;
+}
+
+.piece-index {
+  list-style-type: decimal-leading-zero;
+}
+
+.workshop-address {
+  font-style: normal;
+}

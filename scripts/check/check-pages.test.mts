@@ -649,10 +649,10 @@ describe("Ouro check", () => {
       assert.deepEqual(waived.gated.map((f) => f.rule), ["edge-gutter"]);
       const reason = "Asked for on purpose, to check the site's own 404 page.";
       assert.deepEqual(waived.waivers, [{ pages: "/nope", rule: "http-error", reason }]);
-      const known = { known: { "lone-word": ["a"], overlap: ["a", "b"] } };
+      const known = { known: { "early-break": ["a"], overlap: ["a", "b"] } };
       assert.deepEqual((await merge({ dirs: [out, out], out: dir("own-404-merged"), chromium })).waivers, waived.waivers);
       assert.deepEqual((await merge({ dirs: [out], out: dir("own-404-known"), config: known, chromium })).waivers, [
-        { pages: "**", rule: "lone-word", reason: "1 known finding still to fix" },
+        { pages: "**", rule: "early-break", reason: "1 known finding still to fix" },
         { pages: "**", rule: "overlap", reason: "2 known findings still to fix" },
       ]);
       const older = JSON.parse(readFileSync(join(out, "report.json"), "utf8")) as Report;

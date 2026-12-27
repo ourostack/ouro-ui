@@ -13,7 +13,6 @@ import {
   type Ref,
 } from "react";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
-import { holdLastWords } from "@/registry/ouro/lib/ouro/hold-last-words";
 import { checkOpenMode, type TriggerOrOpen } from "@/registry/ouro/lib/ouro/open-mode";
 import { useMergedRef } from "@/registry/ouro/lib/ouro/refs";
 import { serverElement } from "@/registry/ouro/lib/ouro/server-element";
@@ -517,7 +516,7 @@ export function DialogFrame({
 
   // The server and hydration render the dialog form; the client corrects it after.
   const SheetFrame = sheet?.SheetFrame;
-  const descriptionNode = description !== undefined && <DialogDescription>{holdLastWords(description)}</DialogDescription>;
+  const descriptionNode = description !== undefined && <DialogDescription>{description}</DialogDescription>;
   const presented = asSheet && SheetFrame ? (
     <SheetFrame
       title={title}

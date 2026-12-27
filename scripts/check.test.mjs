@@ -27,7 +27,6 @@ test("the Ouro check tests pass and cover every line, branch and function of its
       "--test-coverage-include=registry/ouro/check/base-check.ts",
       "--test-coverage-include=registry/ouro/check/watch.ts",
       "--test-coverage-include=registry/ouro/check/repository-check.ts",
-      "--test-coverage-include=registry/ouro/check/hold-words.ts",
       ...harness.map((file) => `--test-coverage-include=registry/ouro/check/${file}`),
       "--test-coverage-lines=100",
       "--test-coverage-branches=100",
@@ -48,7 +47,6 @@ test("the Ouro check tests pass and cover every line, branch and function of its
       "scripts/check/first-run-session.test.mts",
       "scripts/check/first-run-windows.test.mts",
       "scripts/check/first-run-sso.test.mts",
-      "scripts/check/hold-words.test.mts",
     ],
     {
       cwd: root,

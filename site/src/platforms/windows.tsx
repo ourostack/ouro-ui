@@ -13,7 +13,7 @@ const kit = kits.windows;
 
 const TOUR = [
   { page: "forms", title: "Forms", body: "Field, Select and Switch, with their errors said in words." },
-  { page: "lists", title: "Lists", body: "ItemGroup, SwipeActions, Reorderable and\u00a0ConversationList." },
+  { page: "lists", title: "Lists", body: "ItemGroup, SwipeActions, Reorderable and ConversationList." },
   { page: "nav", title: "Navigation", body: "Sidebar, open and folded into a rail." },
   { page: "overlays", title: "Overlays", body: "Dialog and Sheet, with a close you can reach." },
 ] as const;
@@ -42,9 +42,9 @@ export default function WindowsHome(): JSX.Element {
               They're WinUI controls, so they sit in your own XAML beside anything you write yourself.
             </p>
             <p className="apple-fine">
-              {claim("Release 0.13.1, from ourostack's NuGet feed.", {
-                source: { spec: "https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.13.1" },
-                verify: { equals: "site/src/platforms/kits.json#windows.release", is: "0.13.1" },
+              {claim("Release 0.14.0, from ourostack's NuGet feed.", {
+                source: { spec: "https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.14.0" },
+                verify: { equals: "site/src/platforms/kits.json#windows.release", is: "0.14.0" },
               })}
             </p>
           </div>
@@ -82,7 +82,7 @@ export default function WindowsHome(): JSX.Element {
             </h3>
             <p className="apple-door-body">
               Doors are the ways an agent gets in without a screen.{" "}
-              {claim("Here they are Windows App Actions and an MCP server for the On-device Agent Registry, generated from core's one defineAction\u00a0declaration.", { source: { spec: "https://github.com/ourostack/ouro-ui-windows/blob/65dc6dce47d3e7e8f77164f63e617b9ee3e1b773/README.md" }, verify: [{ fileLine: "site/src/platforms/kits.json", pattern: "Windows App Actions and an MCP server for the On-device Agent Registry\\), all generated from ouro-ui-core's one defineAction" }] })}
+              {claim("Here they are Windows App Actions and an MCP server for the On-device Agent Registry, generated from core's one defineAction declaration.", { source: { spec: "https://github.com/ourostack/ouro-ui-windows/blob/65dc6dce47d3e7e8f77164f63e617b9ee3e1b773/README.md" }, verify: [{ fileLine: "site/src/platforms/kits.json", pattern: "Windows App Actions and an MCP server for the On-device Agent Registry\\), all generated from ouro-ui-core's one defineAction" }] })}
             </p>
           </li>
           <li className="apple-door">
@@ -131,10 +131,10 @@ export default function WindowsHome(): JSX.Element {
       <Container className="apple-soon">
         <p className="site-eyebrow">Where it stands</p>
         <p className="apple-soon-line">
-          {claim("Ouro UI for Windows 0.13.1 has 26 components, both agent doors and agent cards drawn natively.", {
+          {claim("Ouro UI for Windows 0.14.0 has 26 components, both agent doors and agent cards drawn natively.", {
             source: { spec: "https://github.com/ourostack/ouro-ui-windows/blob/65dc6dce47d3e7e8f77164f63e617b9ee3e1b773/README.md" },
             verify: [
-              { equals: "site/src/platforms/kits.json#windows.release", is: "0.13.1" },
+              { equals: "site/src/platforms/kits.json#windows.release", is: "0.14.0" },
               { count: "site/src/platforms/kits.json#windows.components", is: 26 },
             ],
           })}{" "}

@@ -20,7 +20,7 @@ import { componentPrompt, guidePrompt } from "../docs/agent-prompt";
 import { siteGroups, type SiteGroup } from "../../../scripts/catalog-groups.mts";
 import { loadMarkdown, markdown } from "../docs/content";
 import { docsItems, GITHUB, installedPaths, itemFiles, itemMarkdown, partsSection, type DocsItem } from "../docs/items";
-import { Markdown, parse, prose, type Block } from "../docs/markdown";
+import { Markdown, parse, inline, type Block } from "../docs/markdown";
 import { docsPages, exportPages, guidePages, pageMarkdown, publishedName, repositoryLink, type DocsPage } from "../docs/pages";
 import { href, routeFor } from "../routes";
 import { latestRelease } from "../latest-release";
@@ -41,7 +41,7 @@ if (import.meta.env.DEV) void import("../styles.css");
 /** A page's first words, under its scene: what it is for, in one paragraph. */
 function Lead({ children }: { children: ReactNode }): JSX.Element {
   return (
-    <Text size="lg" tone="muted" className="mb-10 max-w-[40rem] text-pretty" data-ouro-measure="">
+    <Text size="lg" tone="muted" className="mb-10">
       {children}
     </Text>
   );
@@ -112,7 +112,7 @@ export function DocsComponent({ item }: { item: DocsItem }): JSX.Element {
   const { purpose, importLine, body } = pageBlocks(item);
   return (
     <DocsShell current={`/docs/${item.name}/`} opener={{ scene: groupScene(item.group), eyebrow: item.group, title: item.title }}>
-      <Lead>{prose(purpose)}</Lead>
+      <Lead>{inline(purpose)}</Lead>
       <DemoStage name={item.name} title={item.title} />
       {Object.hasOwn(tries, item.name) && (
         <Text size="sm" tone="muted" align="center" className="mt-3" data-site-try="">
@@ -323,7 +323,7 @@ export function DocsPageView({ page }: { page: DocsPage }): JSX.Element {
       current={`/docs/${page.name}/`}
       opener={{ scene: sceneFor(page), eyebrow: page.group, title: page.kind === "platform" ? <PlatformTitle title={page.title} /> : page.title, tall: page.kind === "platform" }}
     >
-      <Lead>{prose(lead.text, link)}</Lead>
+      <Lead>{inline(lead.text, link)}</Lead>
       {/* A guide an agent can act on hands it the task first, as a component page does under Install. */}
       {prompt !== undefined && (
         <div className="mb-10">
@@ -417,7 +417,7 @@ export function DocsIndex(): JSX.Element {
               .filter((item) => item.group === group)
               .map((item) => (
                 <Door key={item.name} to={`/docs/${item.name}/`} title={item.title} preview={<CatalogPreview name={item.name} />}>
-                  {prose(item.summary)}
+                  {inline(item.summary)}
                 </Door>
               ))}
           </DoorList>
@@ -427,7 +427,7 @@ export function DocsIndex(): JSX.Element {
         <Heading level={2} size="md" id="group-more" className="mb-4">
           Parts and app setup
         </Heading>
-        <Text size="sm" tone="muted" className="mb-4 max-w-[40rem]" data-ouro-measure="">
+        <Text size="sm" tone="muted" className="mb-4">
           Pages for the exports that install with another component, or with the helpers in <InlineCode>lib/ouro</InlineCode>.
         </Text>
         <ul className="m-0 flex list-none flex-wrap gap-x-5 gap-y-2 p-0">
@@ -449,7 +449,7 @@ export function DocsIndex(): JSX.Element {
         <DoorList>
           {guidePages.map((page) => (
             <Door key={page.name} to={`/docs/${page.name}/`} title={page.title}>
-              {prose(page.summary)}
+              {inline(page.summary)}
             </Door>
           ))}
           <Door to="/docs/switching-from-shadcn/" title="Switching from shadcn">

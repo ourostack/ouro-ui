@@ -1,0 +1,53 @@
+:root {
+  color-scheme: light dark;
+  --background: #f8f3e8;
+  --foreground: #262721;
+  --muted: #efe7d8;
+  --primary: #883d2b;
+  --border: #d8cabc;
+  --ring: var(--primary);
+  --font-sans: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif;
+  --font-heading: var(--font-sans);
+  --font-mono: Menlo, Consolas, monospace;
+  --ouro-page-column: 39rem;
+  --ouro-layer: 10;
+  --ouro-duration-fast: 150ms;
+  --radius-ouro-sm: 0.25rem;
+  --radius-ouro-md: 0.5rem;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #211f1b;
+    --foreground: #f0e8da;
+    --muted: #2d2821;
+    --primary: #efad92;
+    --border: #51473c;
+  }
+}
+
+.guide-masthead {
+  background-color: var(--muted);
+}
+
+.guide-label,
+.guide-number {
+  color: var(--primary);
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.guide-quote {
+  border-inline-start: 2px solid var(--primary);
+  padding-inline-start: 1rem;
+  color: var(--primary);
+  font-size: 1.25rem;
+  font-style: italic;
+}
+
+.guide-quote p {
+  margin-block-end: 0;
+}

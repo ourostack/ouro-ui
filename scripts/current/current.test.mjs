@@ -70,6 +70,18 @@ test("a pin is behind unless it is on the release it follows, with or without th
   assert.equal(isBehind({ kind: "vendor-lock", follows: "apple", commit: "4e44b67613dc" }, RELEASES.apple), true, "files vendored from a commit follow the release's own commit");
 });
 
+test("an XcodeGen pin is found past the comments around it, and a pin in a comment is not one", async () => {
+  const yml = (version) => `  # Ari's own kit.\n  OuroUIApple:\n    url: https://github.com/ourostack/ouro-ui-apple # the kit\n    # Exact, so TestFlight gets the version Ouro Feel ran with.\n    # Nothing here records which one from: picked.\n    exactVersion: ${version}\n`;
+  assert.deepEqual(findPins("project.yml", yml("0.8.0")).map((pin) => [pin.kind, pin.current]), [["xcodegen", "0.8.0"]]);
+  assert.equal((await UPDATERS.xcodegen({ file: "project.yml" }, yml("0.8.0"), RELEASES.apple)).files["project.yml"], yml("0.9.0"));
+  assert.equal((await UPDATERS.xcodegen({ file: "project.yml" }, yml("'0.8.0'"), RELEASES.apple)).files["project.yml"], yml("'0.9.0'"));
+  const spaced = (line) => yml("0.8.0").replace("    # Nothing", "\n    # Nothing").replace("exactVersion: 0.8.0", line);
+  assert.deepEqual(findPins("project.yml", spaced("from: 0.8.0")).map((pin) => pin.current), ["0.8.0"], "a blank line among the comments");
+  assert.deepEqual(findPins("project.yml", spaced(`revision: ${"a".repeat(40)}`)).map((pin) => pin.current), ["commit aaaaaaa"], "a commit pin too");
+  assert.deepEqual(findPins("project.yml", yml("0.8.0").replace(/^/gm, "# ")), []);
+  assert.deepEqual(findPins("project.yml", "    # url: https://github.com/ourostack/ouro-ui-apple\n    exactVersion: 0.8.0\n"), [], "a url in a comment names no package");
+});
+
 test("version pins move to the release, written the way the file writes them", async () => {
   const run = async (kind, file, text, follows) => (await UPDATERS[kind]({ kind, file, follows }, text, RELEASES[follows], {})).files[file];
   assert.equal(await run("swiftpm", "Package.swift", '.package(url: "https://github.com/ourostack/ouro-ui-apple.git", exact: "0.6.0")', "apple"), '.package(url: "https://github.com/ourostack/ouro-ui-apple.git", exact: "0.9.0")');

@@ -4,7 +4,7 @@ import { ALIASES, behindModal, veiled, boxOf, decodeImages, findFragmentFocusIss
 import { findImageFades } from "@/registry/ouro/check/fade-check";
 import { findOverlaps } from "@/registry/ouro/check/overlap-check";
 import { findSizeIssues } from "@/registry/ouro/check/size-check";
-import { server } from "vitest/browser";
+import { page, server } from "vitest/browser";
 
 // Ouro check's in-page side (ouro-check), in a real browser: for each rule a page that fails it and one that passes,
 // and the opt-outs. scripts/check.test.mjs runs the whole check on fixture pages in Chromium.
@@ -836,8 +836,73 @@ describe("findSizeIssues: narrow-text", () => {
         <aside style="width:300px"><p>${LONG}</p></aside>
       </section>
       <div style="max-width:46rem"><div style="display:flex"><p>${LONG}</p></div></div>
-      <main style="max-width:46rem"><p>${LONG} ${LONG}</p></main>`);
+      <main style="max-width:46rem"><p>${LONG}</p></main>`);
     expect(narrow(await findSizeIssues())).toEqual([]);
+  });
+
+  describe("the page's own column", () => {
+    const filled = async (width: number, run: () => Promise<void>) => {
+      const before = [window.innerWidth, window.innerHeight] as const;
+      await page.viewport(width, 900);
+      try {
+        await run();
+      } finally {
+        await page.viewport(...before);
+      }
+    };
+    const column = (style: string, css = "") =>
+      `<div style="margin-inline:calc(50% - 50vw)"><style>:root{--page: 44rem} .col{margin-inline:auto} ${css}</style><main class="col" style="${style}"><h1>Privacy</h1><img alt="" width="40" height="40"><p>${LONG} ${LONG}</p><p>${LONG}</p></main></div>`;
+
+    it("finds one that takes under three fifths of the window with nothing beside it, whatever it holds, and names the variable that sets it", async () => {
+      await filled(1440, async () => {
+        render(column("", ".col { max-width: calc(var(--page, 72rem) + 2rem) }"));
+        host.style.width = "auto";
+        const issues = narrow(await findSizeIssues());
+        expect(issues.map(({ element }) => element)).toEqual(["main.col (the page's column)"]);
+        expect(issues[0]!.detail).toBe("The page's words sit in a 736px column on a 1440px window, leaving the rest empty at every line. Let the page use the window: widen or remove `--page: 44rem`, read by `.col { max-width: calc(var(--page, 72rem) + 2rem) }`, and lay the page out for the width with columns, pictures or bands.");
+        host.innerHTML = column("width:44rem");
+        expect(narrow(await findSizeIssues())[0]!.detail).toContain("widen or remove `style=\"width: 44rem\" on main.col`");
+      });
+    });
+
+    it("judges the words' own width, inside the column's padding, and names the padding when that is what holds them", async () => {
+      await filled(1440, async () => {
+        // ouro-page's shape: a 48rem column in a box 4rem wider on each side, which alone is over three fifths.
+        render(column("box-sizing:border-box;padding-inline:4rem;max-width:56rem"));
+        host.style.width = "auto";
+        expect(narrow(await findSizeIssues())[0]!.detail).toContain("sit in a 768px column on a 1440px window");
+        host.innerHTML = column("", ".col { padding-inline: 23rem }");
+        expect(narrow(await findSizeIssues())[0]!.detail).toMatch(/704px column.*cut or remove `\.col \{ padding-inline: 23rem \}`/);
+        host.innerHTML = column("padding:0 23rem");
+        expect(narrow(await findSizeIssues())[0]!.detail).toMatch(/704px column/);
+      });
+    });
+
+    it("takes a measure declared on one paragraph as that paragraph's, not the column's", async () => {
+      await filled(1440, async () => {
+        render(column("max-width:44rem").replace("<p>", "<p data-ouro-measure>"));
+        host.style.width = "auto";
+        expect(narrow(await findSizeIssues()).map(({ element }) => element)).toEqual(["main.col (the page's column)"]);
+      });
+    });
+
+    it("passes a wide column, one declared as a measure, a short page, a narrow window and one with something beside it", async () => {
+      await filled(1440, async () => {
+        render(column("max-width:72rem"));
+        host.style.width = "auto";
+        expect(narrow(await findSizeIssues())).toEqual([]);
+        host.innerHTML = column("max-width:44rem").replace("<main", "<main data-ouro-measure");
+        expect(narrow(await findSizeIssues())).toEqual([]);
+        host.innerHTML = `<div style="margin-inline:calc(50% - 50vw)"><main style="max-width:44rem"><p>${LONG}</p></main></div>`;
+        expect(narrow(await findSizeIssues())).toEqual([]);
+        host.innerHTML = `<div style="margin-inline:calc(50% - 50vw);display:flex"><main style="width:44rem"><p>${LONG} ${LONG}</p><p>${LONG}</p></main><div style="flex:1">A picture</div></div>`;
+        expect(narrow(await findSizeIssues())).toEqual([]);
+      });
+      await filled(800, async () => {
+        host.innerHTML = column("max-width:20rem");
+        expect(narrow(await findSizeIssues())).toEqual([]);
+      });
+    });
   });
 });
 

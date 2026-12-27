@@ -1,0 +1,79 @@
+/* The bakery's brand: tokens only. Layout, type and spacing come from ouro-plain.css. */
+:root {
+  color-scheme: light dark;
+  --background: #fbf4e9;
+  --foreground: #2b1a0e;
+  --card: #fffaf2;
+  --card-foreground: #2b1a0e;
+  --primary: #8a3f12;
+  --primary-foreground: #fffaf2;
+  --secondary: #efe2cf;
+  --secondary-foreground: #2b1a0e;
+  --muted: #f1e6d6;
+  --muted-foreground: #6b5440;
+  --accent: #efe2cf;
+  --accent-foreground: #2b1a0e;
+  --border: #e3d3bc;
+  --input: #d9c6ab;
+  --ring: #1f5f8b;
+
+  --font-sans: "Avenir Next", "Segoe UI", system-ui, sans-serif;
+  --font-heading: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --ouro-heading-weight: 700;
+  --ouro-page-column: 46rem;
+
+  --radius-ouro-sm: 0.375rem;
+  --radius-ouro-md: 0.625rem;
+  --radius-ouro-lg: 0.875rem;
+  --radius-ouro-xl: 1.25rem;
+  --radius-ouro-2xl: 1.75rem;
+  --ouro-corner-shape: squircle;
+  --ouro-duration-fast: 120ms;
+  --ouro-duration-base: 200ms;
+  --ouro-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ouro-ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ouro-press-scale: 0.97;
+  --ouro-layer: 50;
+  --shadow-sm: 0 1px 2px rgb(43 26 14 / 0.08);
+  --shadow-lg: 0 10px 30px rgb(43 26 14 / 0.16);
+}
+
+.dark {
+  --background: #1c130c;
+  --foreground: #f6ead9;
+  --card: #251a11;
+  --card-foreground: #f6ead9;
+  --primary: #e9a66b;
+  --primary-foreground: #1c130c;
+  --secondary: #33251a;
+  --secondary-foreground: #f6ead9;
+  --muted: #2a1e14;
+  --muted-foreground: #c4ae94;
+  --accent: #33251a;
+  --accent-foreground: #f6ead9;
+  --border: #3d2d20;
+  --input: #4a3828;
+  --ring: #8cc4ec;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not(.light) {
+    --background: #1c130c;
+    --foreground: #f6ead9;
+    --card: #251a11;
+    --card-foreground: #f6ead9;
+    --primary: #e9a66b;
+    --primary-foreground: #1c130c;
+    --secondary: #33251a;
+    --secondary-foreground: #f6ead9;
+    --muted: #2a1e14;
+    --muted-foreground: #c4ae94;
+    --accent: #33251a;
+    --accent-foreground: #f6ead9;
+    --border: #3d2d20;
+    --input: #4a3828;
+    --ring: #8cc4ec;
+    --ouro-grouped: var(--background);
+  }
+}

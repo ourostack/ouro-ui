@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useId, useRef, useState, type ChangeEvent, type DragEvent, type JSX, type ReactNode, type Ref } from "react";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
-import { holdLastWords } from "@/registry/ouro/lib/ouro/hold-last-words";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import { errorMessages, type ReadonlyErrorMessages } from "@/registry/ouro/lib/ouro/use-field";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
@@ -340,7 +339,7 @@ export function ImageField(props: ImageFieldProps): JSX.Element {
         </span>
         {description != null ? (
           <span id={`${id}-description`} data-slot="image-field-description" className="text-sm leading-5 text-muted-foreground">
-            {holdLastWords(description)}
+            {description}
           </span>
         ) : null}
       </div>

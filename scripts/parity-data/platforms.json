@@ -278,8 +278,8 @@
   },
   "windows": {
     "repo": "ourostack/ouro-ui-windows",
-    "tag": "v0.13.1",
-    "commit": "0b8ebeb5bb9626c19cf4f3f99a134187da4e063e",
+    "tag": "v0.14.0",
+    "commit": "4d9445174415107c4469e8e37586cc08d9fea0c5",
     "components": [
       {
         "name": "OuroBadge",
@@ -360,6 +360,10 @@
       {
         "name": "OuroSelect",
         "web": "select"
+      },
+      {
+        "name": "OuroSelectBox",
+        "web": "select-box"
       },
       {
         "name": "OuroSeparator",

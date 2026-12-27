@@ -12,7 +12,7 @@ import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import { useKeyboardScrollable } from "@/registry/ouro/lib/ouro/use-keyboard-scrollable";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { holdPageAtPress } from "@/registry/ouro/lib/ouro/page-scroll-hold";
-import { PortalScope } from "@/registry/ouro/lib/ouro/portal-container";
+import { PortalScope, usePageEnd } from "@/registry/ouro/lib/ouro/portal-container";
 import { footerClass, iosBackdrop, sheetHint } from "@/registry/ouro/components/ouro/sheet/sheet-styles";
 import { dialogSizes, dialogSizeWarning, guardDialogFocusListeners, type DialogSize } from "@/registry/ouro/components/ouro/dialog/dialog-styles";
 
@@ -178,6 +178,7 @@ export function DialogTrigger({ onPointerDown, onKeyDown, ...props }: BaseDialog
  */
 export function DialogPortal(props: Omit<BaseDialog.Portal.Props, "className">): JSX.Element {
   useDialogPart("DialogPortal");
+  usePageEnd(props.container);
   return (
     <BaseDialog.Portal data-slot="dialog-portal" {...props} data-ouro="dialog-portal" className="relative isolate z-(--ouro-layer) in-[[data-ouro$='-portal']]:z-1001">
       <PortalScope>{props.children}</PortalScope>
@@ -395,7 +396,7 @@ export function DialogTitle({ visuallyHidden, ...props }: DialogTitleProps): JSX
       className={
         visuallyHidden
           ? "sr-only"
-          : "m-0 font-[family-name:var(--font-heading,inherit)] text-lg leading-6 font-semibold text-balance text-popover-foreground"
+          : "m-0 font-[family-name:var(--font-heading,inherit)] text-lg leading-6 font-semibold text-popover-foreground"
       }
     />
   );
@@ -409,7 +410,7 @@ export function DialogDescription(props: Omit<BaseDialog.Description.Props, "cla
       data-slot="dialog-description"
       {...props}
       data-ouro-dialog-description=""
-      className="m-0 text-sm leading-5 text-pretty text-muted-foreground"
+      className="m-0 text-sm leading-5 text-muted-foreground"
     />
   );
 }

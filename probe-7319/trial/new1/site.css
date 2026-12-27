@@ -1,0 +1,84 @@
+/* The bakery's look: the theme tokens ouro-base.css and ouro-theme.css would set, in the bakery's colours. Layout comes from ouro-plain.css. */
+:root {
+  color-scheme: light dark;
+
+  --background: #fbf6ee;
+  --foreground: #2b1d12;
+  --card: #fffdf9;
+  --card-foreground: #2b1d12;
+  --primary: #8a4b1f;
+  --primary-foreground: #fffaf3;
+  --secondary: #efe4d3;
+  --secondary-foreground: #2b1d12;
+  --muted: #f3eadc;
+  --muted-foreground: #6e5a48;
+  --accent: #efe4d3;
+  --accent-foreground: #2b1d12;
+  --border: #e4d5c0;
+  --input: #d9c7ae;
+  --ring: #b8692f;
+
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-heading: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  --ouro-heading-weight: 700;
+
+  --radius-ouro-sm: 0.375rem;
+  --radius-ouro-md: 0.625rem;
+  --radius-ouro-lg: 0.875rem;
+  --radius-ouro-xl: 1.125rem;
+  --radius-ouro-2xl: 1.5rem;
+  --ouro-corner-shape: squircle;
+
+  --ouro-duration-fast: 150ms;
+  --ouro-duration-base: 250ms;
+  --ouro-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ouro-ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ouro-ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --ouro-press-scale: 0.97;
+  --ouro-layer: 50;
+
+  --shadow-sm: 0 1px 2px rgb(43 29 18 / 0.08);
+  --shadow-lg: 0 10px 30px -10px rgb(43 29 18 / 0.25);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #1b140e;
+    --foreground: #f4ebde;
+    --card: #261c14;
+    --card-foreground: #f4ebde;
+    --primary: #e3a66b;
+    --primary-foreground: #24170c;
+    --secondary: #33261b;
+    --secondary-foreground: #f4ebde;
+    --muted: #241a12;
+    --muted-foreground: #bba894;
+    --accent: #33261b;
+    --accent-foreground: #f4ebde;
+    --border: #3d2e21;
+    --input: #4a3828;
+    --ring: #e3a66b;
+
+    --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4);
+    --shadow-lg: 0 10px 30px -10px rgb(0 0 0 / 0.6);
+  }
+}
+
+/* The site's name in the header reads as a name, not a link in the text. */
+.brand {
+  font-family: var(--font-heading);
+  font-weight: var(--ouro-heading-weight);
+  font-size: 1.25rem;
+  text-decoration: none;
+}
+
+/* Today's row in the hours, and whether the bakery is open now. */
+.ouro-list-row[aria-current="date"] > dt,
+.ouro-list-row[aria-current="date"] > dd {
+  color: var(--foreground);
+  font-weight: var(--ouro-heading-weight);
+}
+
+.open-now {
+  color: var(--muted-foreground);
+}

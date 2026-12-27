@@ -16,8 +16,8 @@ import { TextField } from "@/registry/ouro/components/ouro/text-field/text-field
 import { ThemePicker } from "@/registry/ouro/components/ouro/theme-picker/theme-picker";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 
-// Every description Ouro HX draws as a paragraph ends on two words held together, so none ends on a long word alone in
-// Chromium (#6951). Repository-only: it spans many items, so no single item ships it.
+// Every description Ouro HX draws keeps the words it was given and sets no text-wrap, so its lines fill their width (#7319).
+// Repository-only: it spans many items, so no single item ships it.
 
 const roots: Root[] = [];
 const hosts: Element[] = [];
@@ -27,7 +27,6 @@ afterEach(async () => {
 });
 
 const words = "Braise it all for three minutes.";
-const held = "Braise it all for three\u00a0minutes.";
 
 const descriptions: [name: string, slot: string, node: ReactNode][] = [
   ["AgentHandoff", "agent-handoff-caption", <AgentHandoff label="Hand it over" prompt="Cook the lentils." caption={words} />],
@@ -46,14 +45,18 @@ const descriptions: [name: string, slot: string, node: ReactNode][] = [
   ["ThemePicker", "theme-picker-description", <ThemePicker presets={[{ name: "paper", label: "Paper", mood: words }]} value="paper" onValueChange={() => {}} describe />],
 ];
 
-describe("a description's last two words", () => {
-  it.each(descriptions)("are held together in %s", async (_name, slot, node) => {
+describe("a description's lines", () => {
+  it.each(descriptions)("fill their width, with the words as written, in %s", async (_name, slot, node) => {
     const host = document.createElement("div");
     document.body.append(host);
     hosts.push(host);
     const root = createRoot(host);
     roots.push(root);
     await act(async () => root.render(node));
-    await expect.poll(() => document.querySelector(`[data-slot="${slot}"]`)?.textContent).toContain(held);
+    const description = () => document.querySelector(`[data-slot="${slot}"]`);
+    await expect.poll(() => description()?.textContent).toContain(words);
+    expect(getComputedStyle(description()!).textWrapStyle).toBe("auto");
+    // A dialog's keeps its cap, so running text doesn't stretch a dialog that fits its content.
+    if (!slot.startsWith("dialog")) expect(getComputedStyle(description()!).maxWidth).toBe("none");
   });
 });

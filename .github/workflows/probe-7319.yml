@@ -23,15 +23,16 @@ jobs:
       - run: scripts/retry.sh pnpm exec playwright install --with-deps chromium webkit
       - run: |
           mkdir -p out/shots
-          for e in chromium webkit; do
-            node probe-7319/survey.mjs "$PWD" out $e || true
-            node probe-7319/sum.mjs out/survey-$e.json > out/sum-$e.txt || true
-            cat out/sum-$e.txt
-          done
           node registry/ouro/check/check.ts https://poopalz.com/ https://poopalz.com/brand https://poopalz.com/support https://poopalz.org/ https://poopalz.org/45 https://poopalz.org/about https://poopalz.org/privacy https://poopalz.org/checkup https://poopalz.org/sources --sizes 393x852,820x1180,1440x900,1920x1080 --themes light --out out/check > out/check.txt 2>&1 || true
           tail -80 out/check.txt
           cp out/check/report.json out/check-report.json || true
           rm -rf out/check
+          for n in new1 new2 new3 old1 old2; do
+            node registry/ouro/check/check.ts probe-7319/trial/$n --sizes 393x852,1440x900,1920x1080 --themes light --out out/t > out/trial-$n.txt 2>&1 || true
+            tail -3 out/trial-$n.txt
+            cp out/t/report.json out/trial-$n.json || true
+            rm -rf out/t
+          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

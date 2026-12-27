@@ -2380,7 +2380,7 @@ describe("Message post", () => {
     expect(shown).toEqual([false, false, true, true, true, true]);
   });
 
-  it("sets the subject a size above the text, its lines balanced, with room under it", async () => {
+  it("sets the subject a size above the text, with room under it", async () => {
     const { message } = await render(
       <Message variant="post" role="assistant" name="Jonah Vale" time="7:30 AM" subject="Agenda for Friday's design review">
         We start with onboarding.
@@ -2389,7 +2389,6 @@ describe("Message post", () => {
     const subject = message.querySelector<HTMLElement>("[data-ouro-message-subject]")!;
     const style = getComputedStyle(subject);
     expect(Number.parseFloat(style.fontSize)).toBeGreaterThan(Number.parseFloat(getComputedStyle(bubbleOf(message)).fontSize));
-    expect(style.textWrapStyle).toBe("balance");
     expect(style.marginBottom).toBe("6px");
   });
 

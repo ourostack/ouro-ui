@@ -1390,7 +1390,7 @@ describe("TimeGrid", () => {
     }
   });
 
-  it("lets Ouro check's clipped-text and lone-word rules be where an event leaves a line out on purpose", async () => {
+  it("lets Ouro check's clipped-text and early-break rules be where an event leaves a line out on purpose", async () => {
     // Four background events at once in a day's narrow lane are one stack.
     const crowd = ["One", "Two", "Three", "Four"].map((title, index) => ({ id: `crowd-${index}`, title, start: at(12, `09:${String(index * 10).padStart(2, "0")}`), end: at(12, "10:00") }));
     await render({
@@ -1407,7 +1407,7 @@ describe("TimeGrid", () => {
     const allows = (element: Element, rule: string) => (element.getAttribute("data-ouro-allow") ?? "").split(" ").includes(rule) && (element.getAttribute("data-ouro-allow-why") ?? "").trim() !== "";
     expect(events().length).toBe(4);
     for (const event of events()) {
-      expect(allows(event.closest("li")!, "lone-word")).toBe(true);
+      expect(allows(event.closest("li")!, "early-break")).toBe(true);
       // Each of its lines: the title, the time and the description, a one-line event's one line, or a stack's label and time.
       const lines = [...event.querySelectorAll(":scope > span:not([data-ouro-touch-target]) > span")];
       expect(lines.length).toBeGreaterThan(0);
