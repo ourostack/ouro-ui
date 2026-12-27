@@ -11,7 +11,7 @@ out=${1:?usage: fetch-internal-names.sh <folder>}
 repo=ourostack/.github
 path=tools/internal-names
 files=(check.mjs hashes.txt)
-next=$(mktemp -d)
+next=$(cd "$(mktemp -d)" && pwd -P)
 
 from_raw() {
   local file
@@ -39,13 +39,15 @@ from_git() {
 # A guard cut short, or a list with no hash on it, passes any text, so neither counts as the files: the guard must hash
 # a word ("x") as SHA-256 does, which its last line runs.
 whole() {
-  [ "$(node "$next/check.mjs" --hash x)" = 2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881 ] && grep -Eq '^[0-9a-f]{64}([[:space:]]|#|$)' "$next/hashes.txt"
+  [ "$(node "$1/check.mjs" --hash x)" = 2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881 ] && grep -Eq '^[0-9a-f]{64}([[:space:]]|#|$)' "$1/hashes.txt"
 }
 
 for wait in 10 30 0; do
   for route in raw api git; do
-    if "from_$route" && whole; then
+    if "from_$route" && whole "$next"; then
       mkdir -p "$out" && cp "$next/check.mjs" "$next/hashes.txt" "$out/" || exit 1
+      # The guard does nothing, and passes, when it is run through a symbolic link.
+      whole "$out" || { echo "::error title=Internal names::The internal-names guard does not run from $out, so nothing was checked."; exit 1; }
       echo "Read the internal-names guard from $repo's main ($route)."
       exit 0
     fi
