@@ -5030,7 +5030,7 @@ test("Core pin's specs job takes only the specs, names core's release on its bra
   const push = stepScript(pin, "Commit the release and push its branch");
   const open = stepScript(pin, "Open or update the pull request, and turn auto-merge on");
   const close = stepScript(pin, "Close the pull request, since main already has core's newest release");
-  const stubs = `git() { echo "git $*" >&2; case "$1" in rev-parse) echo abc ;; esac; }\nnode() { echo "node $*" >&2; return 1; }\nbash() { :; }\ngh() { echo "gh $*" >&2; case "$*" in "pr list"*) echo 7 ;; esac; }`;
+  const stubs = `git() { echo "git $*" >&2; case "$1" in rev-parse) echo abc ;; esac; }\nnode() { echo "node $*" >&2; return 1; }\nbash() { case "$1" in *pin-has-other-work*) return 1 ;; esac; }\ngh() { echo "gh $*" >&2; case "$*" in "pr list"*) echo 7 ;; esac; }`;
   const run = (script, PIN) => runStep(`${stubs}\n${script}`, { PIN, TAG: "v1.17.4", BRANCH: PIN === "specs" ? "test/core-specs" : "docs/point-at-core", APP_TOKEN: "app", ARM_TOKEN: "person", GH_TOKEN: "app", GITHUB_REPOSITORY: "ourostack/ouro-ui", GITHUB_STEP_SUMMARY: join(scratchDir("ouro-core-specs-"), "summary") }).calls;
   assert.match(run(push, "specs"), /git commit -q -m Test web against core v1\.17\.4's component specs[\s\S]*node scripts\/branch-holds-pin\.mjs specs v1\.17\.4/);
   assert.match(run(push, "pages"), /git commit -q -m Point the Platforms pages at core v1\.17\.4[\s\S]*node scripts\/branch-holds-pin\.mjs core v1\.17\.4/);
@@ -5038,6 +5038,56 @@ test("Core pin's specs job takes only the specs, names core's release on its bra
   assert.match(run(open, "pages"), /gh pr edit 7 --title Point the Platforms pages at a core release --body [\s\S]*verify:equals\(scripts\/parity-data\/provenance\.json#coreTag\)=v1\.17\.4/);
   assert.match(run(close, "specs"), /gh pr close 7 --comment The files main's tests copy from core/);
   assert.match(run(close, "pages"), /gh pr close 7 --comment main's Platforms pages already name core v1\.17\.4, so/);
+});
+
+test("Core pin's specs job never pushes over, closes or deletes a branch with somebody else's commits (#7265)", () => {
+  const pin = workflow("core-pin.yml").split("\n  pin:\n")[1];
+  const own = "Test web against core v1.17.4's component specs";
+  // The steps run the real scripts/pin-has-other-work.sh against a stand-in gh that answers its --jq with jq.
+  const run = (step, subjects, PIN = "specs") => {
+    const bin = scratchDir("ouro-specs-work-");
+    writeFileSync(join(bin, "gh"), `#!/usr/bin/env bash
+echo "gh $*" >&2
+case "$*" in
+  *"--json commits"*) [ "$PRS" != fail ] || exit 1; echo "$PRS" | jq -r "\${@: -1}" ;;
+  "pr list"*) echo 7 ;;
+esac\n`, { mode: 0o755 });
+    const stubs = `git() { echo "git $*" >> "$GIT_LOG"; case "$1" in rev-parse) echo abc ;; esac; }\nnode() { return 1; }\nbash() { case "$1" in *pin-has-other-work*) command bash "$@" ;; *) echo "bash $*" >&2 ;; esac; }`;
+    const PRS = subjects === "fail" ? "fail" : JSON.stringify(subjects ? [{ commits: subjects.map((messageHeadline) => ({ messageHeadline })) }] : []);
+    const result = runStep(`${stubs}\n${stepScript(pin, step)}`, { PIN, PRS, GIT_LOG: join(bin, "git.log"), TAG: "v1.17.5", BRANCH: "test/core-specs", GITHUB_REPOSITORY: "ourostack/ouro-ui" }, { bins: [bin] });
+    assert.equal(result.status, 0, result.calls);
+    const log = join(bin, "git.log");
+    return { ...result, calls: result.calls + (existsSync(log) ? readFileSync(log, "utf8") : "") };
+  };
+  const push = "Commit the release and push its branch";
+  const close = "Close the pull request, since main already has core's newest release";
+  for (const subjects of [[own, "MessageList keeps the focus on its newest message"], "fail"]) {
+    const kept = run(push, subjects);
+    assert.equal(kept.output.kept, "true", kept.calls);
+    assert.doesNotMatch(kept.calls, /push-pin-branch/);
+    assert.doesNotMatch(run(close, subjects).calls, /pr close|push -q origin --delete/);
+  }
+  for (const subjects of [null, [own], [own, "Merge branch 'main' into test/core-specs"]]) {
+    const pushed = run(push, subjects);
+    assert.equal(pushed.output.kept, undefined, pushed.calls);
+    assert.match(pushed.calls, /bash scripts\/push-pin-branch\.sh test\/core-specs abc/);
+    assert.match(run(close, subjects).calls, /pr close 7[\s\S]*git push -q origin --delete test\/core-specs/);
+  }
+  assert.doesNotMatch(run(push, null, "pages").calls, /--json commits/, "the pages job works as it did");
+  for (const step of ["Open or update the pull request, and turn auto-merge on", "Start the pull request's CI, and fail when it has not started"]) {
+    assert.match(stepBlock(pin, step), /steps\.push\.outputs\.kept != 'true'/, `${step} is left out too`);
+  }
+});
+
+test("each of Core pin's pull requests passes the claims lint", () => {
+  const open = stepScript(workflow("core-pin.yml").split("\n  pin:\n")[1], "Open or update the pull request, and turn auto-merge on");
+  for (const [PIN, file] of [["pages", "scripts/parity-data/provenance.json"], ["specs", "test/fixtures/hx-components/core.json"]]) {
+    const dir = scratchDir("ouro-pin-body-");
+    const gh = `gh() { case "$*" in "pr list"*) echo 7 ;; "pr edit"*) printf '%s' "$5" > "$DIR/title"; printf '%s' "$7" > "$DIR/body.md" ;; esac; }`;
+    runStep(`${gh}\n${open}`, { PIN, DIR: dir, TAG: JSON.parse(readFileSync(join(root, file), "utf8")).coreTag, BRANCH: "b", APP_TOKEN: "app", ARM_TOKEN: "person", GH_TOKEN: "app", GITHUB_REPOSITORY: "ourostack/ouro-ui", GITHUB_STEP_SUMMARY: join(dir, "summary") });
+    const lint = spawnSync(process.execPath, ["scripts/claims.mjs", "lint", "--pr", "--title", readFileSync(join(dir, "title"), "utf8"), "--body-file", join(dir, "body.md")], { cwd: root, encoding: "utf8" });
+    assert.equal(lint.status, 0, `${PIN}: ${lint.stdout}${lint.stderr}`);
+  }
 });
 
 test("Kit pin commits nothing when any of its reads finds GitHub unreadable, Feel's catalog included, and fails on any other error (#7233)", () => {

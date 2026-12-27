@@ -143,14 +143,18 @@ jobs:
           # The push names the head this run looked at, so one that lands meanwhile is refused, not lost.
           head=""
           if git fetch -q --depth=1 origin "$BRANCH" 2>/dev/null; then head=$(git rev-parse FETCH_HEAD); fi
-          if [ -n "$head" ] && node scripts/branch-holds-pin.mjs "$kind" "$TAG" && ! bash scripts/pin-needs-rebuild.sh "$BRANCH" "$head"; then
+          # Somebody's fix for a spec web doesn't meet is pushed to the specs pull request, so the job never pushes over one.
+          if [ "$PIN" = specs ] && bash scripts/pin-has-other-work.sh "$BRANCH" "Test web against core "; then
+            echo "::notice::$BRANCH has commits this job didn't make, so it is left alone until its pull request merges."
+            echo "kept=true" >> "$GITHUB_OUTPUT"
+          elif [ -n "$head" ] && node scripts/branch-holds-pin.mjs "$kind" "$TAG" && ! bash scripts/pin-needs-rebuild.sh "$BRANCH" "$head"; then
             echo "::notice::$BRANCH already pins core $TAG or newer, so it is not pushed over."
             echo "sha=$head" >> "$GITHUB_OUTPUT"
           else
             echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
             bash scripts/push-pin-branch.sh "$BRANCH" "$head"
           fi
-      - if: steps.pin.outputs.result == 'changed' && steps.queued.outputs.queued != 'true' && steps.push.outputs.queued != 'true'
+      - if: steps.pin.outputs.result == 'changed' && steps.queued.outputs.queued != 'true' && steps.push.outputs.queued != 'true' && steps.push.outputs.kept != 'true'
         id: pr
         name: Open or update the pull request, and turn auto-merge on
         env:
@@ -162,7 +166,7 @@ jobs:
         run: |
           if [ "$PIN" = specs ]; then
             title="Test web against a core release's component specs"
-            body=$(printf '%s\n\n%s\n\n%s\n' "Core pin opened this pull request to take the files web's tests copy from core at $TAG, with \`node scripts/core-specs.mjs --write\`.[^core]" "If a check is red, web doesn't meet a spec core changed: fix web, or the spec in ourostack/ouro-ui-core, and never edit a copy." "[^core]: test/fixtures/hx-components/core.json verify:equals(test/fixtures/hx-components/core.json#coreTag)=$TAG")
+            body=$(printf '%s\n\n%s\n\n%s\n' "Core pin opened this pull request to take the files web's tests copy from core at $TAG, with \`node scripts/core-specs.mjs --write\`.[^core]" "If a check is red because web doesn't meet a spec, push web's fix to this branch, or fix the spec in ourostack/ouro-ui-core. Leave the copies as core has them." "[^core]: test/fixtures/hx-components/core.json verify:equals(test/fixtures/hx-components/core.json#coreTag)=$TAG")
           else
             title="Point the Platforms pages at a core release"
             body=$(printf '%s\n\n%s\n' "Core pin opened this pull request to point the Platforms pages at core $TAG, with \`node scripts/platform-versions.mjs --write\` and \`node scripts/parity-matrix.mjs --render\`.[^core]" "[^core]: scripts/parity-data/provenance.json verify:equals(scripts/parity-data/provenance.json#coreTag)=$TAG")
@@ -214,7 +218,7 @@ jobs:
           [ -n "$on" ] || { echo "::error::Could not turn auto-merge on for #$number after 5 tries."; exit 1; }
           echo "Auto-merge is on for #$number: it merges once the checks main's ruleset requires pass." >> "$GITHUB_STEP_SUMMARY"
           echo "number=$number" >> "$GITHUB_OUTPUT"
-      - if: steps.pin.outputs.result == 'changed' && steps.queued.outputs.queued != 'true' && steps.push.outputs.queued != 'true' && steps.pr.outputs.number != ''
+      - if: steps.pin.outputs.result == 'changed' && steps.queued.outputs.queued != 'true' && steps.push.outputs.queued != 'true' && steps.push.outputs.kept != 'true' && steps.pr.outputs.number != ''
         name: Start the pull request's CI, and fail when it has not started
         env:
           GH_TOKEN: ${{ github.token }}
@@ -249,7 +253,13 @@ jobs:
           TAG: ${{ steps.pin.outputs.tag }}
         run: |
           why="main's Platforms pages already name core $TAG"
-          if [ "$PIN" = specs ]; then why="The files main's tests copy from core are already its newest release's"; fi
+          if [ "$PIN" = specs ]; then
+            why="The files main's tests copy from core are already its newest release's"
+            if bash scripts/pin-has-other-work.sh "$BRANCH" "Test web against core "; then
+              echo "::notice::$why, but $BRANCH has commits this job didn't make, so its pull request stays open."
+              exit 0
+            fi
+          fi
           for number in $(gh pr list --head "$BRANCH" --base main --state open --json number --jq '.[].number'); do
             gh pr close "$number" --comment "$why, so this pull request is not needed."
           done

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -74,5 +74,8 @@ test("a component spec core has and web has no copy of is named, and holds nothi
 });
 
 test("the folders are every one that copies core's files for web's tests alone", () => {
+  const shippedToo = ["a2ui", "accessible-name"];
+  const all = readdirSync(join(root, "test/fixtures")).filter((name) => existsSync(join(root, "test/fixtures", name, "core.json")));
+  assert.deepEqual(all.filter((name) => !shippedToo.includes(name)).map((name) => `test/fixtures/${name}`).sort(), [...FOLDERS].sort());
   for (const folder of FOLDERS) for (const path of Object.keys(recordOf(folder).files)) assert.ok(path.startsWith(`${folder}/`), `${path} ships outside the tests, so a change to it needs a release note`);
 });
