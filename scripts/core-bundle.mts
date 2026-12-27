@@ -74,8 +74,8 @@ export function bundleCore(modules: Module[], banner: string): string {
 
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
 
-type Pin = { from: string; sha256: string; bundled?: Record<string, string> };
-type Core = { repository: string; coreTag: string; note: string; files: Record<string, Pin> };
+export type Pin = { from: string; sha256: string; bundled?: Record<string, string> };
+export type Core = { repository: string; coreTag: string; note: string; files: Record<string, Pin> };
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const corePath = join(root, "test/fixtures/a2ui/core.json");
@@ -96,17 +96,17 @@ const bannerFor = (repository: string, tag: string) =>
     "// with the imports between them taken out. Never edit it: run `node scripts/core-bundle.mts --update <tag>`.",
   ].join("\n");
 
-/** Every file core.json pins, as core's release at `tag` writes it. */
-async function build(core: Core, tag: string): Promise<{ files: Record<string, string>; pins: Record<string, Pin> }> {
+/** Every file core.json pins, as core's release at `tag` writes it, each of core's files read by `fetchFile`. */
+export async function build(core: Core, tag: string, fetchFile: (path: string) => Promise<string> = (path) => fetchCore(core.repository, tag, path)): Promise<{ files: Record<string, string>; pins: Record<string, Pin> }> {
   const files: Record<string, string> = {};
   const pins: Record<string, Pin> = {};
   for (const [path, pin] of Object.entries(core.files)) {
     if (path === "registry/ouro/lib/ouro/a2ui-core.ts") {
-      const modules = await Promise.all(A2UI_MODULES.map(async (from) => ({ path: from, source: await fetchCore(core.repository, tag, from) })));
+      const modules = await Promise.all(A2UI_MODULES.map(async (from) => ({ path: from, source: await fetchFile(from) })));
       files[path] = bundleCore(modules, bannerFor(core.repository, tag));
       pins[path] = { from: "src/a2ui.mts", bundled: Object.fromEntries(modules.map((module) => [module.path, sha256(module.source)])), sha256: sha256(files[path]) };
     } else {
-      files[path] = await fetchCore(core.repository, tag, pin.from);
+      files[path] = await fetchFile(pin.from);
       pins[path] = { from: pin.from, sha256: sha256(files[path]) };
     }
   }

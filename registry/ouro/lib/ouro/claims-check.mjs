@@ -19,7 +19,8 @@ import { parseClaimCheck, parseClaimSource } from "./claims.ts";
 //   node src/lib/ouro/claims-check.mjs show <file>…     lists a file's claims, sources and checks
 //   node src/lib/ouro/claims-check.mjs ratchet          with CLAIMS_BASE_REF and PR_BODY: fails on an
 //                                                       exemption or required check a pull request adds
-//                                                       without naming it
+//                                                       without naming it; --no-description, before there
+//                                                       is a description, only reminds you to name it
 //
 // A claim is a sentence with a source and a `verify:` check: in Markdown a source link
 // (`[3 themes](themes.json "verify:count(themes.json#themes)=3")`) or a footnote (`[^id]` with
@@ -75,10 +76,19 @@ export function loadConfig(root, { ref } = {}) {
   return { ...DEFAULT_CONFIG, ...(text ? JSON.parse(text) : {}) };
 }
 
+/**
+ * The usage pages Ouro UI installs beside its components, and their index, whatever an app's config says: the app
+ * wrote none of their sentences, which Ouro UI's own check reads in the JSDoc the pages are rendered from.
+ *
+ * @claim "The usage pages Ouro UI installs beside" scripts/claims.test.mjs verify:testExists(scripts/claims.test.mjs::the usage pages an install brings are not linted, here or in an app with its own config, and the app's own Markdown is)
+ */
+const INSTALLED_PAGE = /(^|\/)ouro\/([\w.-]+\/)*[\w-]+\.usage\.md$|(^|\/)components\/ouro\/README\.md$/;
+
 /** How a file is read: { mode: "lint", kind } for a surface, { mode, reason } for an exempt one, or undefined for a file that is not prose. */
 export function classify(file, config) {
   const surface = config.surfaces.find((entry) => new RegExp(entry.match).test(file) && !(entry.exclude && new RegExp(entry.exclude).test(file)));
   if (!surface) return undefined;
+  if (INSTALLED_PAGE.test(file)) return { mode: "generated", reason: "Ouro UI's usage pages, rendered from its components' JSDoc" };
   const exempt = config.notLinted.find((entry) => new RegExp(entry.match).test(file));
   return exempt ? { mode: exempt.mode, reason: exempt.reason } : { mode: "lint", kind: surface.mode };
 }
@@ -1416,7 +1426,8 @@ const EXEMPTIONS = [
 /**
  * What a pull request adds to the exemptions, against the base ref's config: each new entry
  * needs a reason (where it has one) and must be named in the pull request's description, so
- * a reviewer sees it. So must each check it adds to the list of required checks.
+ * a reviewer sees it. So must each check it adds to the list of required checks. A problem that only a
+ * mention would solve has `mention: true`, so `ratchet --no-description` can report it before there is a description.
  *
  * @claim "What a pull request adds to the exemptions" scripts/claims.test.mjs verify:testExists(scripts/claims.test.mjs::exemptions ratchet against the base ref: a new one must carry a reason and be named in the pull request)
  * @claim "So must each check it adds" scripts/claims.test.mjs verify:testExists(scripts/claims.test.mjs::ciJob reads the pull request's list of required checks only when the base has none, and the ratchet makes it name each check it adds)
@@ -1424,7 +1435,7 @@ const EXEMPTIONS = [
 export function policyProblems({ base, head, body = "", baseChecks = [], headChecks = [] }) {
   const problems = [];
   for (const check of headChecks) {
-    if (!baseChecks.includes(check) && !body.includes(check)) problems.push({ message: `${head.requiredChecks ?? DEFAULT_CONFIG.requiredChecks} adds "${check}"; name it in the pull request's description, so a reviewer checks it against the branch's rules.` });
+    if (!baseChecks.includes(check) && !body.includes(check)) problems.push({ message: `${head.requiredChecks ?? DEFAULT_CONFIG.requiredChecks} adds "${check}"; name it in the pull request's description, so a reviewer checks it against the branch's rules.`, mention: true });
   }
   for (const [list, key, reasoned] of EXEMPTIONS) {
     const before = new Set((base[list] ?? []).map(key));
@@ -1432,7 +1443,7 @@ export function policyProblems({ base, head, body = "", baseChecks = [], headChe
       const name = key(entry);
       if (before.has(name)) continue;
       if (reasoned && !entry.reason?.trim()) problems.push({ message: `claims.config.json: ${list} adds "${name}" with no reason. Give it one.` });
-      if (!body.includes(name)) problems.push({ message: `claims.config.json: ${list} adds "${name}"; name it in the pull request's description, so a reviewer sees the exemption.` });
+      if (!body.includes(name)) problems.push({ message: `claims.config.json: ${list} adds "${name}"; name it in the pull request's description, so a reviewer sees the exemption.`, mention: true });
     }
     // An entry kept by name but changed (a surface's mode, a rule's job) is an exemption too, as
     // is removing what decides which files are read and how.
@@ -1443,14 +1454,14 @@ export function policyProblems({ base, head, body = "", baseChecks = [], headChe
       if (changed && same({ ...changed, reason: undefined }, { ...entry, reason: undefined })) continue;
       if (!changed && !NARROWING.includes(list)) continue;
       const name = key(entry);
-      if (!body.includes(name)) problems.push({ message: `claims.config.json: ${list} ${changed ? "changes" : "removes"} "${name}"; name it in the pull request's description, so a reviewer sees the exemption.` });
+      if (!body.includes(name)) problems.push({ message: `claims.config.json: ${list} ${changed ? "changes" : "removes"} "${name}"; name it in the pull request's description, so a reviewer sees the exemption.`, mention: true });
     }
   }
   for (const setting of ["urlMaxAgeDays", "urlCache", "requiredChecks"]) {
     const before = base[setting] ?? DEFAULT_CONFIG[setting];
     const after = head[setting] ?? DEFAULT_CONFIG[setting];
     if (setting === "urlMaxAgeDays" ? after <= before : after === before) continue;
-    if (!body.includes(setting)) problems.push({ message: `claims.config.json: ${setting} ${setting === "urlMaxAgeDays" ? "rises" : "changes"} from ${before} to ${after}; name ${setting} in the pull request's description, so a reviewer sees the exemption.` });
+    if (!body.includes(setting)) problems.push({ message: `claims.config.json: ${setting} ${setting === "urlMaxAgeDays" ? "rises" : "changes"} from ${before} to ${after}; name ${setting} in the pull request's description, so a reviewer sees the exemption.`, mention: true });
   }
   return problems;
 }
@@ -1549,7 +1560,11 @@ export async function main(argv, { root: defaultRoot = process.cwd(), hooks = {}
     const checks = (text) => (text === undefined ? [] : JSON.parse(text));
     const baseChecks = checks(gitShow(root, ref, base.requiredChecks));
     const headChecks = checks(read(root, config.requiredChecks));
-    return report(policyProblems({ base, head: config, body: process.env.PR_BODY ?? "", baseChecks, headChecks }), "No exemption added without its reason and a mention.");
+    const problems = policyProblems({ base, head: config, body: process.env.PR_BODY ?? "", baseChecks, headChecks });
+    // With no description to read yet, what it has to name is a reminder; a missing reason still fails.
+    const later = flag("--no-description") ? problems.filter((problem) => problem.mention) : [];
+    for (const problem of later) process.stderr.write(`Not a failure yet: ${problem.message}\n`);
+    return report(problems.filter((problem) => !later.includes(problem)), later.length > 0 ? "Every exemption added has its reason; name those above in the description." : "No exemption added without its reason and a mention.");
   }
   if (command === "show") {
     const context = { root, network, config };
@@ -1566,7 +1581,7 @@ export async function main(argv, { root: defaultRoot = process.cwd(), hooks = {}
     }
     return 0;
   }
-  process.stderr.write("Usage: claims-check.mjs check [--network | --network=changed] | lint [<file>…] [--pr [--title <title>] [--body-file <path>]] [--stdin [--name <name>]] | show <file>… | ratchet\n");
+  process.stderr.write("Usage: claims-check.mjs check [--network | --network=changed] | lint [<file>…] [--pr [--title <title>] [--body-file <path>]] [--stdin [--name <name>]] | show <file>… | ratchet [--no-description]\n");
   return 2;
 }
 

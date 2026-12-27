@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { pressTab } from "../../registry/ouro/e2e/ouro/story";
 import { CATALOGUE, CHAPTER_TWO, CHAPTER_TWO_CONTROLS, CHART_ROOM, CLASSING, CODE_SHEETS_TWO, FINDS, MUSEUM, PLANNING, RADIO, RADIO_START, ROUTE, SPECIMENS, START_ROUTE } from "../src/voyage/chapters/chapter-two-copy";
 import { ARTICLES, CHAPTER_ONE } from "../src/voyage/chapters/copy";
 import { arrivals, routeLeagues, SHORTEST, writeDay, writeLeagues } from "../src/voyage/chapters/route";
@@ -62,7 +63,7 @@ test.describe("each control in Chapter II", () => {
   test("the chart room's Code sheet shows the day you chose, as its DatePicker's value", async ({ page }) => {
     await open(page);
     await dayField(page).fill("1868-03-01");
-    await dayField(page).press("Tab");
+    await pressTab(page);
     await expect(roomCrew(page)).toContainText(ROUTE.day("1 Mar 1868").text);
     await room(page).getByRole("button", { name: CHAPTER_ONE.code }).click();
     const sheet = page.getByRole("dialog", { name: CODE_SHEETS_TWO.chartRoom.title });
@@ -184,7 +185,7 @@ test.describe("each control in Chapter II", () => {
     const days = room(page).locator("[data-chapter-control='ports'] [data-chapter-day]");
     await expect(days.first()).toHaveText(CHART_ROOM.sail("1867-11-06"));
     await dayField(page).fill("1868-03-01");
-    await dayField(page).press("Tab");
+    await pressTab(page);
     // The field and the list write the day the same way, year first.
     await expect(dayField(page)).toHaveValue("1868-03-01");
     await expect(days.first()).toHaveText(CHART_ROOM.sail("1868-03-01"));

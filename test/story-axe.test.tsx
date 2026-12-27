@@ -257,6 +257,37 @@ it("keeps a Select open when the pointer release arrives after Base UI's 400ms o
   }
 });
 
+it("runs a timer the page sets while the scan is giving the clock back after pressing a Select (#7100)", async () => {
+  await page.viewport(390, 844);
+  const originalClick = userEvent.click;
+  const originalAdvance = vi.advanceTimersByTime;
+  const ran = vi.fn();
+  let pressed = false;
+  let set = false;
+  const click = vi.spyOn(userEvent, "click").mockImplementation(async (...args) => {
+    await originalClick.apply(userEvent, args);
+    pressed = true;
+  });
+  // Set just after the scan's flush that follows the press, where a slow frame put Select's own timer in WebKit: its list never opened.
+  const advance = vi.spyOn(vi, "advanceTimersByTime").mockImplementation((ms) => {
+    originalAdvance.call(vi, ms);
+    if (pressed && !set) {
+      set = true;
+      queueMicrotask(() => setTimeout(ran, 0));
+    }
+    return vi;
+  });
+  try {
+    const { phases } = await scanStoryViolations("Select/Playground", () => <Select label="Course" options={[{ value: "main", label: "Main" }]} />);
+    expect(phases).toContain('with "Course" open');
+    expect(set).toBe(true);
+    expect(ran).toHaveBeenCalledTimes(1);
+  } finally {
+    advance.mockRestore();
+    click.mockRestore();
+  }
+});
+
 async function scanReplacedTrigger(when: "next frame" | "under pointer") {
   await page.viewport(390, 844);
   const entered = vi.fn();

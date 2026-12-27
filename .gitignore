@@ -35,3 +35,6 @@ test/generated/
 .scratch/
 # The generated page for each export (docs/<Export>.md, docs/parts.md); the README catalog links them.
 /docs/*.md
+# The usage pages an install brings, made from the same JSDoc (scripts/kit-pages.mts).
+/registry/ouro/**/*.usage.md
+/registry/ouro/components/ouro/README.md

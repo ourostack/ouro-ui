@@ -44,7 +44,7 @@ function Repo({ repo }: { repo: CurrentRepo }): JSX.Element {
       <ul className="current-pins">
         {pinRows(repo.pins).map((pin) => (
           <li key={`${pin.file}-${pin.follows}-${pin.current}`}>
-            <code>{pin.file}</code> {pin.behind ? `${pinAt(pin)} to ${pin.latest}` : (isHash(pin.current) ? `${pinAt(pin)}, up to date` : `${pin.current}, up to date`)}
+            <code>{pin.file}</code> {pin.behind ? `${pinAt(pin)} to ${pin.latest}` : pin.waiting ? `${pinAt(pin)}, waiting for a release that has it` : (isHash(pin.current) ? `${pinAt(pin)}, up to date` : `${pin.current}, up to date`)}
           </li>
         ))}
       </ul>

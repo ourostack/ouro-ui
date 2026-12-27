@@ -18,6 +18,8 @@ const runtimeFiles = [
   "src/components/ouro/link/link.tsx",
   "src/components/ouro/text-field/text-field.tsx",
   "src/components/ouro/text-field/text-area-styles.ts",
+  "src/components/ouro/README.md",
+  "src/components/ouro/button/button.usage.md",
   "src/lib/ouro/cn.ts",
   "src/lib/ouro/env.d.ts",
 ];

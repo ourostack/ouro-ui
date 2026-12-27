@@ -20,7 +20,7 @@ import { appJwt, createGitHub } from "./github.mjs";
 import { AGENTS_PATH, agentsBar } from "./agents.mjs";
 import { lowerBaseline } from "./baseline.mjs";
 import { GENERATOR, regenerate } from "./generate.mjs";
-import { DESK, NAMES, REPOS, UPDATERS, WORKFLOWS_PERMISSION, appleRequirement, asBytes, findPins, hxSquircleBehind, hxStylesheetBehind, isBehind, isCandidate, ourostackPackages, takes } from "./pins.mjs";
+import { DESK, NAMES, REPOS, UPDATERS, WORKFLOWS_PERMISSION, appleRequirement, asBytes, findPins, hxSquircleBehind, hxStylesheetBehind, isAppleCommit, isBehind, isCandidate, ourostackPackages, takes } from "./pins.mjs";
 import { bringsCheck, checkConfigs, checkRulesSection, seedKnown } from "./known.mjs";
 import { CENSUS_ARTIFACT, CENSUS_BASELINE, CENSUS_FILE, carryCensus } from "./census.mjs";
 import { RULES_PATH, applyRules, isIgnored, isUnder, reviewTeam } from "./rules.mjs";
@@ -661,11 +661,13 @@ async function appleHolds(gh, pins, texts, release) {
   return out;
 }
 
-const RANGE = { exact: (v) => `exactly ${v}`, minor: (v) => `${v} up to the next minor`, major: (v) => `${v} up to the next major` };
+const RANGE = { commit: (v) => `only its commit ${v.slice(0, 7)}`, exact: (v) => `exactly ${v}`, minor: (v) => `${v} up to the next minor`, major: (v) => `${v} up to the next major` };
 const holdNote = (holds, release) =>
   `${NAMES.apple} stays where it is for now: ${holds
     .map(({ repo, revision, requirement }) => `${repo} at ${revision.slice(0, 7)} takes ${RANGE[requirement.rule](requirement.version)}`)
     .join(", and ")}, so moving only this repository to ${release.tag} would leave its Swift packages unable to resolve. It moves once a revision of that package it resolves takes ${release.tag}.`;
+const commitNote = (commits, release) =>
+  `${NAMES.apple} stays where it is for now: ${release.tag} does not have ${commits.map((commit) => `\`${commit.slice(0, 7)}\``).join(" or ")}, which this repository pins. It moves once a release has ${commits.length > 1 ? "them" : "it"}.`;
 
 /** Whether a path is a workflow, which an app writes only with the `workflows` permission. */
 export const inWorkflows = (path) => /^\.github\/workflows\//.test(path);
@@ -699,11 +701,26 @@ export async function keepRepo(gh, repo, releases, sources, { dryRun = false, no
   const review = reviewTeam(rules, info.owner.login);
   // A repository never follows itself (Ouro UI's own copy of core's generator follows core, not Ouro UI), and a pin
   // the repository's rules ignore stays where it is.
-  const pins = found.pins.filter((pin) => REPOS[pin.follows] !== repo && !isIgnored(rules, pin.file));
+  let pins = found.pins.filter((pin) => REPOS[pin.follows] !== repo && !isIgnored(rules, pin.file));
+  // Package.resolved records what a manifest asked for, so its commit moves only with a manifest's pin of that commit.
+  const inManifests = new Set(pins.filter((pin) => isAppleCommit(pin) && pin.kind !== "swiftpm-resolved").map((pin) => pin.commit));
+  pins = pins.filter((pin) => pin.kind !== "swiftpm-resolved" || !pin.commit || inManifests.has(pin.commit));
   if (pins.some((pin) => pin.kind === "desk-lock")) {
     releases = { ...releases, desk: await sources.deskRelease(instant) };
     for (const pin of pins) if (pin.kind === "desk-lock") pin.behind = await sources.deskLacks(pin.commit, releases.desk.sha);
   }
+  // A release without a commit an app pins would take that commit's change back out. One such commit holds every pin of
+  // Ouro UI for Apple here, since the pins of one app must agree and several can share a file.
+  const unreleased = [];
+  for (const commit of new Set(pins.filter(isAppleCommit).map((pin) => pin.commit))) {
+    try {
+      if (await sources.releaseHolds("apple", releases.apple.tag, commit)) continue;
+    } catch (error) {
+      if (error.status !== 404) throw error; // GitHub has no such commit, so no release has it either
+    }
+    unreleased.push(commit);
+  }
+  for (const pin of pins) if (isAppleCommit(pin)) pin.behind = !unreleased.includes(pin.commit);
   let consumer = null;
   const ctx = {
     ...sources,
@@ -808,11 +825,12 @@ export async function keepRepo(gh, repo, releases, sources, { dryRun = false, no
   // An app that also builds an ourostack package which takes ouro-ui-apple itself (Ouro MD and its app shell) resolves
   // only when both take the same version. Ouro UI for Apple waits until each such package, at the revision the app
   // resolves, takes the new release: moving the app alone left ouro-md#194 unable to resolve its packages.
-  const swiftHolds = behind.some((pin) => pin.follows === "apple") ? await appleHolds(gh, pins, texts, releases.apple) : [];
-  if (swiftHolds.length) behind = behind.filter((pin) => pin.follows !== "apple");
-  for (const pin of pins) if (pin.kind === "vendor-lock") pin.label = (await sources.buildName?.(pin.follows, pin.commit)) ?? "an earlier build";
-  const result = { repo, private: Boolean(info.private), pins: pins.map((pin) => ({ kind: pin.kind, file: pin.file, follows: pin.follows, current: pin.current, label: pin.label, latest: releases[pin.follows].tag, behind: Boolean(pin.stylesheet || pin.squircles || isBehind(pin, releases[pin.follows])) })) };
-  if (swiftHolds.length && behind.length === 0) return { ...result, state: "skipped", reason: holdNote(swiftHolds, releases.apple), pr: null };
+  const swiftHolds = !unreleased.length && behind.some((pin) => pin.follows === "apple") ? await appleHolds(gh, pins, texts, releases.apple) : [];
+  const appleNote = unreleased.length ? commitNote(unreleased, releases.apple) : swiftHolds.length ? holdNote(swiftHolds, releases.apple) : null;
+  if (appleNote) behind = behind.filter((pin) => pin.follows !== "apple");
+  for (const pin of pins) if (pin.kind === "vendor-lock" || isAppleCommit(pin)) pin.label = (await sources.buildName?.(pin.follows, pin.commit)) ?? "an earlier build";
+  const result = { repo, private: Boolean(info.private), pins: pins.map((pin) => ({ kind: pin.kind, file: pin.file, follows: pin.follows, current: pin.current, label: pin.label, latest: releases[pin.follows].tag, behind: Boolean(pin.stylesheet || pin.squircles || isBehind(pin, releases[pin.follows])), ...(unreleased.includes(pin.commit) ? { waiting: true } : {}) })) };
+  if (swiftHolds.length && behind.length === 0) return { ...result, state: "skipped", reason: appleNote, pr: null };
   if (pins.length === 0 || behind.length === 0) {
     const waitingForWebWindow = webWindowed && pins.some((pin) =>
       pin.follows === "web" &&
@@ -825,15 +843,16 @@ export async function keepRepo(gh, repo, releases, sources, { dryRun = false, no
     // The pull request itself may be what brought the base up to date. One that brings nothing main lacks is closed even
     // while a web release waits for its window: that release opens its own.
     if (existingPr && (await gh.get(`repos/${repo}/pulls/${existingPr.number}`)).state === "open") {
-      await gh.post(`repos/${repo}/issues/${existingPr.number}/comments`, { body: waitingForWebWindow ? `This repository already has everything this pull request brings, so it is no longer needed. ${NAMES.web} ${releases.web.tag} comes in a new one at the next update window.` : "This repository is already on the newest releases, so this pull request is no longer needed." });
+      await gh.post(`repos/${repo}/issues/${existingPr.number}/comments`, { body: unreleased.length ? `This pull request is no longer needed. ${appleNote}` : waitingForWebWindow ? `This repository already has everything this pull request brings, so it is no longer needed. ${NAMES.web} ${releases.web.tag} comes in a new one at the next update window.` : "This repository is already on the newest releases, so this pull request is no longer needed." });
       await gh.patch(`repos/${repo}/pulls/${existingPr.number}`, { state: "closed" });
     }
-    if (waitingForWebWindow) return { ...result, state: "scheduled", reason: `${NAMES.web} ${releases.web.tag} will be picked up at the next 12-hour window.`, pr: null };
+    if (waitingForWebWindow) return { ...result, state: "scheduled", reason: `${NAMES.web} ${releases.web.tag} will be picked up at the next 12-hour window.${appleNote ? ` ${appleNote}` : ""}`, pr: null };
+    if (unreleased.length) return { ...result, state: "skipped", reason: appleNote, pr: null };
     return { ...result, state: pins.length === 0 ? "no-pins" : "current", pr: null };
   }
   // Each file's pins apply in turn to its text, so two pins in one file (two vendored sources) both land.
   const files = {};
-  const notes = swiftHolds.length ? [holdNote(swiftHolds, releases.apple)] : [];
+  const notes = appleNote ? [appleNote] : [];
   // The Ouro check rules the release adds to a check the app vendors, which the body lists under their own heading, after the notes.
   const checkRules = [];
   const heldPins = new Set();
@@ -1165,7 +1184,7 @@ export function publicView(report) {
     privateRepos: report.repos.length - shown.length,
     repos: shown
       .filter((repo) => repo.state !== "no-pins")
-      .map((repo) => ({ repo: repo.repo, state: repo.state, pins: repo.pins.map(({ file, follows, current, label, latest, behind }) => ({ file, follows, current, ...(label ? { label } : {}), latest, behind })), pr: repo.pr ? { number: repo.pr.number, url: repo.pr.url } : null }))
+      .map((repo) => ({ repo: repo.repo, state: repo.state, pins: repo.pins.map(({ file, follows, current, label, latest, behind, waiting }) => ({ file, follows, current, ...(label ? { label } : {}), latest, behind, ...(waiting ? { waiting } : {}) })), pr: repo.pr ? { number: repo.pr.number, url: repo.pr.url } : null }))
       .sort((a, b) => a.repo.localeCompare(b.repo)),
   };
 }

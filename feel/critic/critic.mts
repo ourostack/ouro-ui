@@ -93,7 +93,7 @@ function finalFrame(input: string, ffmpeg: string): { n: number; ms: number } {
   return { n: Number(last[1]), ms: Math.round(Number(last[2]) * 1000) };
 }
 
-/** Frames from each input: a video keeps a frame wherever the picture changes by more than `scene` (0 to 1; 0 turns this off) and at least one every `everyMs` while it is still; the video's last frame is always kept, at its own time; a folder's images are taken in name order. */
+/** Frames from each input: a video keeps a frame wherever the picture changes by more than `scene` (0 to 1; 0 turns this off) and at least one every `everyMs` while it is still; the video's last frame is always kept, at its own time; a folder's images are taken in name order, with numbers in number order (2 before 10). */
 export function collectFrames(inputs: string[], framesDir: string, { everyMs = 2000, scene = 0.02, width = 1600, ffmpeg = "ffmpeg", settleMs = 400 } = {}): Frame[] {
   rmSync(framesDir, { recursive: true, force: true });
   mkdirSync(framesDir, { recursive: true });
@@ -103,7 +103,7 @@ export function collectFrames(inputs: string[], framesDir: string, { everyMs = 2
     if (statSync(input).isDirectory()) {
       readdirSync(input)
         .filter((f) => IMAGE.test(f))
-        .sort()
+        .sort((a, b) => a.localeCompare(b, "en", { numeric: true }))
         .forEach((f, n) => frames.push({ id: `${source}-f${String(n + 1).padStart(3, "0")}`, source, input, file: join(input, f), atMs: null }));
     } else if (VIDEO.test(input)) {
       const pattern = join(framesDir, `${source}-f%03d.jpg`);
@@ -211,7 +211,16 @@ export function groupByPlace(frames: Frame[], items: unknown[], places: string[]
   return out;
 }
 
-export function promptFor(batch: Frame[], { note, craft = principles(), reference, place }: { note?: string | undefined; craft?: string; reference?: Reference | undefined; place?: string | undefined } = {}): string {
+/** Where a batch sits in a longer run, so the model doesn't take the batch's ends for the run's; empty when the batch is the whole run, or its frames don't follow one another. */
+export function whereInRun(batch: Frame[], frames: Frame[]): string {
+  const run = frames.filter((f) => f.source === batch[0]?.source).map((f) => f.id);
+  const from = run.indexOf(batch[0]?.id ?? "");
+  if (from < 0 || batch.length === run.length || batch.some((f, i) => f.id !== run[from + i])) return "";
+  const to = from + batch.length;
+  return `These are frames ${from + 1} to ${to} of ${run.length} in one run.${from > 0 ? " It started before the first of them." : ""}${to < run.length ? " It goes on after the last of them." : ""}`;
+}
+
+export function promptFor(batch: Frame[], { note, where, craft = principles(), reference, place }: { note?: string | undefined; where?: string | undefined; craft?: string; reference?: Reference | undefined; place?: string | undefined } = {}): string {
   const classes = CLASSES.classes.map((c) => `- ${c.id}: ${c.title}. ${c.ask}`).join("\n");
   const quiet = CLASSES.notDefects?.length ? `\nThese are not defects; do not report them:\n${CLASSES.notDefects.map((n) => `- ${n}`).join("\n")}\n` : "";
   const rules = reference?.rules ? `\nThe team's decided rules:\n${reference.rules.trim()}\n` : "";
@@ -221,7 +230,7 @@ export function promptFor(batch: Frame[], { note, craft = principles(), referenc
   const list = batch.map((f, i) => `${i + 1}. ${f.id}${f.atMs === null ? "" : ` (${(f.atMs / 1000).toFixed(1)} s)`}`).join("\n");
   return `You are a design critic reviewing ordered frames from a screen recording of an app, as a person who made the Mac and the iPhone would. Look at every attached image, in order:
 ${list}
-${note ? `\nContext: ${note}\n` : ""}${refs}${rules}${quiet}
+${where ? `\n${where}\n` : ""}${note ? `\nContext: ${note}\n` : ""}${refs}${rules}${quiet}
 Judge by Ouro's design craft:
 
 ${craft}
@@ -511,7 +520,7 @@ export async function critique({ inputs, out = "critic", everyMs, scene, batchSi
         const flowName = flow ?? basename(batch[0]?.input ?? "recording");
         // A batch the model cannot answer (it times out or never gives JSON) is halved and each half reviewed, so one heavy batch leaves no hole in the review.
         const review = async (part: Frame[], file: string): Promise<{ findings: Finding[]; rejected: number; error?: string }> => {
-          const prompt = promptFor(part, { note, craft, reference: job?.reference, place: job?.place });
+          const prompt = promptFor(part, { note, where: whereInRun(part, frames), craft, reference: job?.reference, place: job?.place });
           const images = [...(job?.reference?.images ?? []).map((f) => resolve(f)), ...part.map((f) => resolve(f.file))];
           const r = await call(prompt, images, file);
           if ("items" in r) return toFindings(r.items, part, { flow: flowName });

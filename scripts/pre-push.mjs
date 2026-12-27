@@ -3,8 +3,8 @@
 // (scripts/git-hooks/pre-push, which scripts/install-hooks.mjs installs on `pnpm i`) runs it.
 // It reads the open pull request of the branch being pushed with `gh`, when gh can, and lints its
 // title and body with the change fragments the branch adds; without one it lints the fragments
-// alone. Before that it refuses a push to a branch whose open pull request is in the merge queue,
-// because a push removes that pull request from the queue and cancels every group behind it
+// alone, and only reminds you of what the description will have to name, such as a claims exemption.
+// Before that it refuses a push to a branch whose open pull request is in the merge queue, because a push removes that pull request from the queue and cancels every group behind it
 // (ourostack/ouro-ui#3849); it allows the push when gh can't answer. CI skips it.
 //
 //   node scripts/pre-push.mjs
@@ -37,16 +37,16 @@ export function queuedPullRequest(branch, run = spawnSync, cwd = root, env = pro
   }
 }
 
-/** The open pull request's title and body for `branch`, or an empty text when gh can't say. */
+/** The open pull request's title and body for `branch`, or an empty text with `missing: true` when it has none or gh can't say. */
 export function pullRequestText(branch, run = spawnSync, cwd = root, env = process.env) {
-  if (!branch) return { title: "", body: "" };
+  if (!branch) return { title: "", body: "", missing: true };
   const result = run("gh", ["pr", "view", branch, "--repo", "ourostack/ouro-ui", "--json", "title,body,state"], { cwd, env, encoding: "utf8" });
-  if (result.status !== 0 || !result.stdout) return { title: "", body: "" };
+  if (result.status !== 0 || !result.stdout) return { title: "", body: "", missing: true };
   try {
     const pr = JSON.parse(result.stdout);
-    return pr.state === "OPEN" ? { title: pr.title ?? "", body: pr.body ?? "" } : { title: "", body: "" };
+    return pr.state === "OPEN" ? { title: pr.title ?? "", body: pr.body ?? "" } : { title: "", body: "", missing: true };
   } catch {
-    return { title: "", body: "" };
+    return { title: "", body: "", missing: true };
   }
 }
 
@@ -154,14 +154,14 @@ export function main(env = process.env, input = "", cwd = root) {
     return 1;
   }
   if (queued?.unknown) process.stderr.write(`Merge queue check skipped: ${queued.unknown}, so the push goes ahead.\n`);
-  const { title, body } = pullRequestText(branch, spawnSync, cwd, env);
+  const { title, body, missing } = pullRequestText(branch, spawnSync, cwd, env);
   const dir = mkdtempSync(join(tmpdir(), "ouro-pre-push-"));
   const target = lintWorktree(input, cwd);
   try {
     const file = join(dir, "body.md");
     writeFileSync(file, body);
     const claims = join(target.dir, "scripts/claims.mjs");
-    const lint = spawnSync(process.execPath, [existsSync(claims) ? claims : join(root, "scripts/claims.mjs"), "lint", "--pr", "--title", title, "--body-file", file], {
+    const lint = spawnSync(process.execPath, [existsSync(claims) ? claims : join(root, "scripts/claims.mjs"), "lint", "--pr", "--title", title, "--body-file", file, ...(missing ? ["--no-description"] : [])], {
       cwd: target.dir, env, stdio: ["inherit", "inherit", "pipe"], encoding: "utf8", maxBuffer: 1 << 28,
     });
     if (lint.stderr) process.stderr.write(lint.stderr);

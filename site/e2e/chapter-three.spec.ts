@@ -3,7 +3,7 @@ import { BATTLE, CHAPTER_THREE, CHAPTER_THREE_CONTROLS, CODE_SHEETS_THREE, ENCOU
 import { diagnostics } from "./diagnostics";
 import { openChapter, opensCodeSheet, operable, railStaysInView, watchMotion } from "./chapters";
 import { watchToasts } from "./toasts";
-import { holdClock } from "../../registry/ouro/e2e/ouro/story";
+import { holdClock, pressTab } from "../../registry/ouro/e2e/ouro/story";
 import { HANDOFF } from "../src/copy";
 import { ARTICLES, CHAPTER_ONE, CREW, PARTS } from "../src/voyage/chapters/copy";
 import { CATALOGUE, FINDS } from "../src/voyage/chapters/chapter-two-copy";
@@ -619,7 +619,7 @@ test.describe("by keyboard alone", () => {
     // Focus is in the dialog, and stays there.
     await expect.poll(() => dialog(page).evaluate((panel) => panel.contains(document.activeElement))).toBe(true);
     for (let step = 0; step < 4; step++) {
-      await page.keyboard.press("Tab");
+      await pressTab(page);
       await expect.poll(() => dialog(page).evaluate((panel) => panel.contains(document.activeElement))).toBe(true);
     }
     await page.keyboard.press("Escape");

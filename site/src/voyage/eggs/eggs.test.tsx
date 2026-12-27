@@ -75,6 +75,8 @@ describe("Captain Nemo and the Dive", () => {
     }
     await userEvent.keyboard("nemo");
     await expect.poll(nemo, { timeout: 10_000 }).not.toBeNull();
+    // His toast shows here. Left waiting for a Toaster when the page goes, it would log that none is mounted in the next test.
+    await toasted("Captain Nemo waves hello!");
   });
 });
 

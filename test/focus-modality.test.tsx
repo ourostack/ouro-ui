@@ -104,7 +104,7 @@ describe("keyboard-only focus rings", () => {
     await userEvent.click(open);
     await userEvent.keyboard("{Shift}");
     expect(document.documentElement.dataset.ouroModality).toBe("pointer");
-    await userEvent.tab();
+    await pressTab();
     expect(ring(box)).toBe(true);
     document.dispatchEvent(new PointerEvent("pointermove", { pointerType: "mouse" }));
     expect(document.activeElement).toBe(input);
