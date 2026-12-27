@@ -97,13 +97,14 @@ test("family verification returns persistent throttling, missing files and non-s
 });
 
 /** Reads the family strictly from a scripted GitHub, and says what was asked for and how long it waited. */
-async function readFrom(answers, { strict = true, token = "" } = {}) {
+async function readFrom(answers, options = {}) {
   const requests = [];
   const waits = [];
   const left = [...answers];
   const response = await fetchFamily({
-    strict,
-    token,
+    strict: true,
+    token: "",
+    ...options,
     fetch: async (url, { headers, signal }) => {
       assert.ok(left.length, "unexpected extra request");
       assert.ok(signal instanceof globalThis.AbortSignal, "no time limit");
@@ -143,7 +144,10 @@ test("family verification stays on the raw host while it throttles, recovers, or
   }
 });
 
-test("family verification signs in to GitHub's API when it has a token, and never sends it to the raw host", async () => {
-  const { requests } = await readFrom([[500], [500], [200, "family\n"]], { token: "test-token" });
+test("family verification signs in to GitHub's API with the job's GH_TOKEN, and never sends it to the raw host", async (t) => {
+  const before = process.env.GH_TOKEN;
+  t.after(() => (before === undefined ? delete process.env.GH_TOKEN : (process.env.GH_TOKEN = before)));
+  process.env.GH_TOKEN = "test-token";
+  const { requests } = await readFrom([[500], [500], [200, "family\n"]], { token: undefined });
   assert.deepEqual(requests.map(({ headers }) => headers?.authorization), [undefined, undefined, "Bearer test-token"]);
 });
