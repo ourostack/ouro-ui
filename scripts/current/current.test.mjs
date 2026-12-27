@@ -1568,6 +1568,136 @@ test("a core manifest copied beside its files moves with them, or, when one was 
   assert.ok(![...update.notes, ...later.notes].some((note) => /version stamp|nothing generated again/.test(note)), "no update is said to need nothing generated again (ouro-ui-core#123)");
 });
 
+// What ourostack/ouro-ui-windows, -android and -apple vendor from core (#7224): each records its files its own way.
+const COMMIT = "f".repeat(40);
+const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
+const pinned = (from, text, extra = {}) => ({ from, ...extra, sha256: sha256(text) });
+const kitCore = (shipped, trees, holds = true) => ({
+  assetFiles: distAsset({ "dist-manifest.json": json({ coreTag: RELEASES.core.tag, files: Object.fromEntries(Object.entries(shipped).map(([path, text]) => [`dist/${path}`, sha256(text)])) }), ...shipped }).assetFiles,
+  tarball: async (follows, tag) => {
+    assert.equal(follows, "core");
+    return new Map(Object.entries(trees[tag] ?? {}).map(([path, text]) => [path, Buffer.from(text)]));
+  },
+  releaseHolds: async () => holds,
+});
+const kitFiles = (files) => ({ consumerFiles: async () => new Map(Object.entries(files).map(([path, text]) => [path, Buffer.from(text)])) });
+const moveKit = async (record, files, core) => {
+  const text = json(record);
+  const [pin] = findPins("core-provenance.json", text);
+  assert.equal(pin.kind, "core-provenance");
+  const update = await UPDATERS[pin.kind](pin, text, RELEASES.core, { ...core, ...kitFiles(files) });
+  assert.deepEqual(update.notes.flatMap((note) => lintMarkdown(`- ${note}`, { file: "pull request body" })), []);
+  return { pin, ...update, record: update.files[pin.file] && JSON.parse(update.files[pin.file]) };
+};
+const CASES = "standard/hx/a2ui/conformance/cases";
+
+test("a kit's core-provenance.json moves every file it records to core's release, in Windows', Android's and Apple's shapes, and says which changed by more than core's version number", async () => {
+  assert.equal(isCandidate("core-provenance.json"), true);
+  const shipped = { "actions/ouro-actions.mts": "// core 0.15.0\nnew", "android/OuroTokens.kt": "// core 0.15.0\nsame", "web/tokens.css": "not vendored" };
+  const trees = {
+    "v0.13.0": { [`${CASES}/a.json`]: "a", [`${CASES}/dropped.json`]: "gone", "standard/hx/components/button.spec.json": "b1", "standard/hx/components/card.spec.json": "c1", "standard/hx/components/table.spec.json": "t1" },
+    "v0.15.0": { [`${CASES}/a.json`]: "a", [`${CASES}/new.json`]: "n", [`${CASES}/README.md`]: "prose", "standard/hx/components/button.spec.json": "b2", "standard/hx/components/card.spec.json": "c1", "standard/hx/components/table.spec.json": "t2", "standard/hx/components/tabs.spec.json": "new spec" },
+  };
+  const core = kitCore(shipped, trees);
+  const here = { "vendor/actions.mts": "// core 0.13.0\nold", "tokens/OuroTokens.kt": "// core 0.13.0\nsame", "vendor/cases/a.json": "a", "vendor/cases/dropped.json": "gone" };
+  const record = {
+    coreTag: "v0.13.0",
+    coreCommit: "old",
+    files: {
+      "vendor/actions.mts": pinned("dist/actions/ouro-actions.mts", here["vendor/actions.mts"]),
+      "tokens/OuroTokens.kt": pinned("dist/android/OuroTokens.kt", here["tokens/OuroTokens.kt"]),
+      "vendor/cases/a.json": pinned(`${CASES}/a.json`, "a", { source: "tag" }),
+      "vendor/cases/dropped.json": pinned(`${CASES}/dropped.json`, "gone", { source: "tag" }),
+    },
+  };
+
+  // Windows and Android: one tag for every file (Android's also names the tag's commit), and a folder of core's cases
+  // held whole, so it gains core's new case and loses the dropped one.
+  const kit = await moveKit(record, here, core);
+  assert.equal(isBehind(kit.pin, RELEASES.core), true);
+  assert.deepEqual(kit.record, {
+    coreTag: "v0.15.0",
+    coreCommit: RELEASES.core.sha,
+    files: {
+      "vendor/actions.mts": pinned("dist/actions/ouro-actions.mts", shipped["actions/ouro-actions.mts"]),
+      "tokens/OuroTokens.kt": pinned("dist/android/OuroTokens.kt", shipped["android/OuroTokens.kt"]),
+      "vendor/cases/a.json": pinned(`${CASES}/a.json`, "a", { source: "tag" }),
+      "vendor/cases/new.json": pinned(`${CASES}/new.json`, "n", { source: "tag" }),
+    },
+  });
+  assert.deepEqual(Object.keys(kit.files).sort(), ["core-provenance.json", "tokens/OuroTokens.kt", "vendor/actions.mts", "vendor/cases/dropped.json", "vendor/cases/new.json"], "a file whose bytes did not change is not written");
+  assert.equal(kit.files["vendor/cases/dropped.json"], null);
+  assert.equal(kit.files["vendor/actions.mts"].toString(), shipped["actions/ouro-actions.mts"]);
+  assert.equal(kit.files["core-provenance.json"], json(kit.record));
+  assert.equal(kit.notes[0], "Worth reading: `vendor/actions.mts` differs from what is here by more than core's version number.");
+  assert.equal(kit.notes[1], "`tokens/OuroTokens.kt` differs from what is here only in core's version number.", "the tokens, whose hash changed and whose content did not");
+  assert.match(kit.notes[2], /`vendor\/cases\/new\.json` is new in the release/);
+  assert.match(kit.notes[3], /`vendor\/cases\/dropped\.json` goes, since the release no longer has it/);
+  assert.equal(isBehind(findPins("core-provenance.json", kit.files["core-provenance.json"])[0], RELEASES.core), false);
+
+  // Apple: a release asset by its bare hash, tree files at their own tags, and an asset by name. It has two of core's
+  // three specs, so the release's fourth is not added.
+  const apple = {
+    coreTag: "v0.15.0",
+    files: { "Sources/OuroTokens.kt": sha256(shipped["android/OuroTokens.kt"]) },
+    tree: { coreTag: "v0.15.0", files: { "Specs/button.spec.json": pinned("standard/hx/components/button.spec.json", "b1", { coreTag: "v0.13.0" }), "Specs/card.spec.json": pinned("standard/hx/components/card.spec.json", "c1") } },
+    assets: { "Resources/engine.mts": { coreTag: "v0.13.0", asset: "ouro-actions.mts", sha256: sha256(here["vendor/actions.mts"]) } },
+  };
+  const moved = await moveKit(apple, { "Sources/OuroTokens.kt": shipped["android/OuroTokens.kt"], "Specs/button.spec.json": "b1", "Specs/card.spec.json": "c1", "Resources/engine.mts": here["vendor/actions.mts"] }, core);
+  assert.equal(isBehind(moved.pin, RELEASES.core), true, "the record's own tag is the release's, and two of its files' tags are not");
+  assert.deepEqual(moved.record, {
+    coreTag: "v0.15.0",
+    files: apple.files,
+    tree: { coreTag: "v0.15.0", files: { "Specs/button.spec.json": pinned("standard/hx/components/button.spec.json", "b2"), "Specs/card.spec.json": apple.tree.files["Specs/card.spec.json"] } },
+    assets: { "Resources/engine.mts": { coreTag: "v0.15.0", asset: "ouro-actions.mts", sha256: sha256(shipped["actions/ouro-actions.mts"]) } },
+  });
+  assert.deepEqual(Object.keys(moved.files).sort(), ["Resources/engine.mts", "Specs/button.spec.json", "core-provenance.json"]);
+});
+
+test("a kit's core-provenance.json and its files stay, and are named, when one was edited here or the release no longer has it", async () => {
+  const record = { coreTag: "v0.13.0", files: { "vendor/a.mts": pinned("dist/a.mts", "a1"), "vendor/b.mts": pinned("dist/b.mts", "b1") } };
+  const edited = await moveKit(record, { "vendor/a.mts": "a1", "vendor/b.mts": "edited here" }, kitCore({ "a.mts": "a2", "b.mts": "b2" }, {}));
+  assert.deepEqual([edited.files, edited.held], [{}, true]);
+  assert.match(edited.notes[0], /^Leaves `core-provenance\.json` and the files it records at `v0\.13\.0`, because `vendor\/b\.mts` is not the file it records/);
+  const gone = await moveKit(record, { "vendor/a.mts": "a1", "vendor/b.mts": "b1" }, kitCore({ "a.mts": "a2" }, {}));
+  assert.deepEqual([gone.files, gone.held], [{}, true]);
+  assert.match(gone.notes[0], /the release no longer ships `vendor\/b\.mts`/);
+});
+
+test("a file a kit pins at a core commit moves to a release only once the release has that commit", async () => {
+  const from = "standard/hx/same-tree.cases.json";
+  const record = { coreTag: "v0.13.0", files: {}, tree: { coreTag: "v0.13.0", files: { "Specs/same-tree.cases.json": pinned(from, "unreleased", { coreTag: COMMIT }) } } };
+  const files = { "Specs/same-tree.cases.json": "unreleased" };
+  const trees = { "v0.15.0": { [from]: "released" } };
+  const early = await moveKit(record, files, kitCore({}, trees, false));
+  assert.deepEqual(early.record.tree, { coreTag: "v0.15.0", files: record.tree.files }, "never back to a release older than the commit");
+  assert.match(early.notes.at(-1), /`Specs\/same-tree\.cases\.json` stays at the core commit it is pinned to/);
+  assert.equal(isBehind(findPins("core-provenance.json", early.files["core-provenance.json"])[0], RELEASES.core), false, "and the release proposes nothing again");
+  const held = await moveKit(record, files, kitCore({}, trees, true));
+  assert.deepEqual(held.record.tree.files, { "Specs/same-tree.cases.json": pinned(from, "released") });
+
+  const asked = [];
+  const compare = (status) => createSources({ get: async (path) => (asked.push(path), { status }) }).releaseHolds("core", "v0.15.0", COMMIT);
+  assert.deepEqual([await compare("ahead"), await compare("identical"), await compare("behind"), await compare("diverged")], [true, true, false, false]);
+  assert.equal(asked[0], `repos/ourostack/ouro-ui-core/compare/${COMMIT}...v0.15.0`);
+});
+
+test("an update that vendors a new A2UI catalog generator writes the app's catalog again, and says nothing of a generator only it imports", async () => {
+  const { regenerate } = await import("./generate.mjs");
+  const catalog = 'import { readFileSync, writeFileSync } from "node:fs";\nimport { word } from "./ouro-actions.mts";\nconst [verb, actions, out] = process.argv.slice(2);\nif (verb !== "catalog") process.exit(2);\nwriteFileSync(out, `${word} ${readFileSync(actions, "utf8")}`);\n';
+  const before = {
+    "vendor/core/ouro-actions.mts": 'export const word = "old";\n',
+    "vendor/core/ouro-a2ui-catalog.mts": catalog,
+    "samples/shop.actions.mts": "shop",
+    "samples/catalog.json": "old shop",
+    ".github/workflows/ci.yml": "      - run: node vendor/core/ouro-a2ui-catalog.mts check samples/shop.actions.mts samples/catalog.json\n",
+  };
+  const ctx = { consumerPaths: () => Object.keys(before), consumerFile: async (path) => (path in before ? Buffer.from(before[path]) : null) };
+  const out = await regenerate({ "vendor/core/ouro-actions.mts": 'export const word = "new";\n' }, ctx);
+  assert.deepEqual(Object.fromEntries(Object.entries(out.files).map(([path, bytes]) => [path, bytes.toString()])), { "samples/catalog.json": "new shop" });
+  assert.deepEqual(out.notes, ["Runs `catalog` with the new `vendor/core/ouro-a2ui-catalog.mts` on `samples/shop.actions.mts`, as `.github/workflows/ci.yml` does, and commits what it changed: `samples/catalog.json`."]);
+});
+
 // An app whose projections Ouro UI core v1.1.0's generator wrote (fixtures/actions-v1.1.0), stamped 1.1.0, and which the
 // generator Ouro UI vendors (scripts/ouro-actions, core v1.2.0 or later) writes differently: the update that moves the
 // generator generates them again, or the app's projections check fails on the update (ouro-ui-core#123).

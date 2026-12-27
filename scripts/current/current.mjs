@@ -127,6 +127,11 @@ export function createSources(publicGh, { unzip = defaultUnzip } = {}) {
       if (!tarballs.has(key)) tarballs.set(key, publicGh.get(`repos/${REPOS[follows]}/tarball/${encodeURIComponent(tag)}`, { raw: true }).then(readTarball));
       return tarballs.get(key);
     },
+    /** Whether a release has a commit: its tag is that commit, or ahead of it. */
+    async releaseHolds(follows, tag, commit) {
+      const { status } = await publicGh.get(`repos/${REPOS[follows]}/compare/${commit}...${encodeURIComponent(tag)}`);
+      return status === "identical" || status === "ahead";
+    },
     async assetFile(follows, tag, assetName, path) {
       return unzip(await assetZip(follows, tag, assetName), path);
     },
