@@ -436,6 +436,21 @@ describe("Timer", () => {
     }
   });
 
+  it("wraps a caption wider than the timer, so its words stay on screen", async () => {
+    vi.useRealTimers();
+    for (const variant of ["plain", "ring"] as const) {
+      const { host, caption } = await render(<Timer label="Rice" duration={600} variant={variant} hint="Tap to start or check both" />);
+      host.style.width = "144px";
+      const line = parseFloat(getComputedStyle(caption()).lineHeight);
+      const words = document.createRange();
+      words.selectNodeContents(caption());
+      const [text, frame] = [words.getBoundingClientRect(), host.getBoundingClientRect()];
+      expect(text.left).toBeGreaterThanOrEqual(frame.left);
+      expect(text.right).toBeLessThanOrEqual(frame.right);
+      expect(caption().clientHeight).toBeGreaterThanOrEqual(line * 2);
+    }
+  });
+
   it("falls back to the label caption while idle when hint is omitted or empty", async () => {
     for (const variant of ["plain", "ring"] as const) {
       const omitted = await render(<Timer label="Rice" duration={600} variant={variant} />);

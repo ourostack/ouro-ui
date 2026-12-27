@@ -261,7 +261,7 @@ export function Timer(props: TimerProps): JSX.Element {
     </Button>
   ) : null;
   const caption = (
-    <p data-slot="timer-caption" className={cn("m-0 min-w-0 truncate text-sm leading-5 font-medium", done ? doneText : "text-muted-foreground")}>
+    <p data-slot="timer-caption" className={cn("m-0 min-w-0 text-sm leading-5 font-medium wrap-anywhere", variant === "ring" && "text-center text-balance", done ? doneText : "text-muted-foreground")}>
       {done ? words.done : status === "idle" && hint ? hint : `${label} · ${lengthOf(timer.duration)}`}
     </p>
   );

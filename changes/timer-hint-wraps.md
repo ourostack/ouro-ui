@@ -1,0 +1,1 @@
+- Fixed: [A Timer's caption or hint takes another line when it is wider than the timer](registry/ouro/components/ouro/timer/timer.test.tsx "verify:testExists(registry/ouro/components/ouro/timer/timer.test.tsx::Timer > wraps a caption wider than the timer, so its words stay on screen)"), where a long hint used to run off both sides of a phone at a large text size.
