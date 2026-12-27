@@ -248,12 +248,21 @@ jobs:
           else
             # REST and GraphQL have separate primary quotas. Only an exhausted user quota
             # gets a second identity read, with the same token, never the workflow's.
+            # With both spent, no pull request can be opened either, so nothing is pushed, and the stale job tries again on
+            # the next push to main (#7215). With one open, that job would keep to its release and could miss this one, so the
+            # run fails, as it does on any other error.
             lookup_error=$(mktemp)
             trap 'cat "$lookup_error" >&2; rm -f "$lookup_error"' EXIT
             if ! actor=$(GH_TOKEN="$ARM_TOKEN" gh api user --jq .login 2>"$lookup_error"); then
               grep -Fq 'API rate limit exceeded for user ID ' "$lookup_error" || exit 1
               echo "::warning::REST quota exhausted. Checking the docs pin maintainer through GraphQL."
-              actor=$(GH_TOKEN="$ARM_TOKEN" gh api graphql -f query='query { viewer { login } }' --jq .data.viewer.login)
+              if ! actor=$(GH_TOKEN="$ARM_TOKEN" gh api graphql -f query='query { viewer { login } }' --jq .data.viewer.login 2>"$lookup_error"); then
+                [ -z "$EXISTING" ] && grep -Eq 'API rate limit (already )?exceeded for user ID ' "$lookup_error" || exit 1
+                message="Docs pin for $TAG left $BRANCH unchanged: the maintainer's REST and GraphQL quotas are both exhausted. The next push to main tries again."
+                echo "::warning::$message"
+                echo "$message" >> "$GITHUB_STEP_SUMMARY"
+                exit 0
+              fi
             fi
             if [ "$actor" = arimendelow ]; then
               echo "ready=true" >> "$GITHUB_OUTPUT"

@@ -5151,6 +5151,40 @@ test("Docs pin verifies the same maintainer through GraphQL only when REST repor
   }
 });
 
+test("Docs pin pushes nothing and passes when the maintainer's REST and GraphQL quotas are both exhausted and no pull request is open, and fails otherwise (#7215)", () => {
+  const script = stepScript(workflow("docs-pin.yml").split("\n  pin:\n")[1], "Check who can open the docs pin");
+  const gh = `gh() {
+  printf 'gh[%s] %s\\n' "$GH_TOKEN" "$*" >&2
+  case "$*" in
+    "api user"*) echo "gh: API rate limit exceeded for user ID 16390116. (HTTP 403)" >&2; return 1 ;;
+    "api graphql"*) echo "gh: $GRAPHQL_FAILURE" >&2; return 1 ;;
+    *) return 1 ;;
+  esac
+}`;
+  const run = (failure, existing = "") => {
+    const summary = join(scratchDir("ouro-pin-spent-"), "summary");
+    const result = runStep(`${gh}\nGH_TOKEN=actions\n${script}`, { BRANCH: docsPinBranch, TAG: "v1.3.56", ARM_TOKEN: "person", EXISTING: existing, GRAPHQL_FAILURE: failure, GITHUB_STEP_SUMMARY: summary });
+    return { ...result, summary: existsSync(summary) ? readFileSync(summary, "utf8") : "" };
+  };
+  // GitHub words an exhausted quota both ways.
+  for (const failure of ["API rate limit already exceeded for user ID 16390116.", "API rate limit exceeded for user ID 16390116."]) {
+    const spent = run(failure);
+    assert.equal(spent.status, 0, spent.calls);
+    assert.notEqual(spent.output.ready, "true", "an unread identity never opens a pin");
+    assert.match(spent.summary, /v1\.3\.56 .*next push to main tries again/);
+    assert.doesNotMatch(spent.calls, /issue (list|create|edit)/, "nobody has to do anything");
+  }
+  for (const failure of ["HTTP 502: Bad Gateway", "Bad credentials (HTTP 401)", "You have exceeded a secondary rate limit."]) {
+    const failed = run(failure);
+    assert.notEqual(failed.status, 0, failure);
+    assert.notEqual(failed.output.ready, "true", failure);
+  }
+  // The next push refreshes an open pull request at its own release, so a newer one must not be dropped quietly.
+  const open = run("API rate limit already exceeded for user ID 16390116.", "7");
+  assert.notEqual(open.status, 0, open.calls);
+  assert.notEqual(open.output.ready, "true");
+});
+
 test("Docs pin never arms a pull request whose opener is not the maintainer, even after the token returns", () => {
   const script = stepScript(workflow("docs-pin.yml").split("\n  pin:\n")[1], "Open or update the pull request, and turn auto-merge on");
   const gh = `gh() {
