@@ -342,8 +342,12 @@ describe("findFirstRunIssues: opens-unasked", () => {
     expect(unasked(`${main}${shell(`<div style="position:fixed;top:0;right:0"><span>Esc</span><button>Close</button></div>${news('role="dialog" aria-modal="true"', "margin:80px")}`)}`)).toEqual(["opens-unasked"]);
     // Taller than the window, with its button below the fold, it still covers the page.
     expect(found(`${main}${offer("", "position:fixed;top:0;width:300px;padding-bottom:0").replace("<p>", '<p style="margin-bottom:200vh">')}`)).toEqual(card);
+    // A card inside a dialog came up with it, so the dialog is the one finding.
+    expect(found(`${main}${news('role="dialog"', "position:absolute;top:0").replace("<p>", `${offer()}<p>`)}`).map(([, element]) => element)).toEqual([`div "What's new"`]);
     const cases = [
       `${main}${close}`,
+      // A full-screen box that shows only its button.
+      `${main}${shell("<button>Close</button>")}`,
       `${main}${offer("", "position:fixed;top:0;left:110vw;width:300px")}`,
       `${main}${shell(offer("", "position:fixed;top:0;left:110vw;width:300px"))}`,
       `${main}${shell(offer("", "position:absolute;top:0;left:110vw;width:300px"))}`,
