@@ -1392,8 +1392,26 @@ describe("ConversationList row menu", () => {
     };
     const menu = page.getByRole("menu", { name: "Ana Lind" });
     for (const keys of [{ key: "F10", shiftKey: true }, { key: "ContextMenu" }]) {
+      const pressed = row("Ana Lind");
       expect(await press("Ana Lind", keys)).toBe(true);
-      await expect.element(menu).toBeVisible();
+      try {
+        await expect.element(menu).toBeVisible();
+      } catch (error) {
+        // What a failure reports (#1708): which key opened no menu, what menus are there and how they are drawn, whether the row that
+        // took the key is still in the page, and where focus is.
+        const menus = [...document.querySelectorAll<HTMLElement>('[role="menu"]')].map((element) => {
+          const { opacity, visibility } = getComputedStyle(element);
+          const { width, height } = element.getBoundingClientRect();
+          const attributes = [...element.attributes].filter((a) => a.name.startsWith("data-") || a.name === "aria-label").map((a) => `${a.name}=${a.value}`);
+          return `${attributes.join(" ")} ${Math.round(width)}x${Math.round(height)} opacity=${opacity} visibility=${visibility} animations=${element.getAnimations().length}`;
+        });
+        const active = document.activeElement;
+        throw new Error(
+          `${(error as Error).message}\nkey: ${keys.key}; menus: ${menus.join(" | ") || "none"}; ` +
+            `row that took the key: ${pressed.isConnected ? "in the page" : "replaced"}; focus: ${active?.tagName}[${active?.getAttribute("role") ?? ""}] ${active?.textContent?.slice(0, 40) ?? ""}`,
+          { cause: error },
+        );
+      }
       await expect.poll(() => apart(menu.element().getBoundingClientRect(), row("Ana Lind").getBoundingClientRect())).toBeLessThan(16);
       await userEvent.keyboard("{Escape}");
       await expect.poll(() => page.getByRole("menu").query()).toBeNull();
