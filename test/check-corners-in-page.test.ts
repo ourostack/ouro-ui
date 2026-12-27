@@ -1610,7 +1610,7 @@ it("passes a SegmentedControl wrapped onto two rows in a theme of continuous cap
     const track = root.querySelector<HTMLElement>('[role="radiogroup"]')!;
     const thumb = root.querySelector<HTMLElement>("[data-ouro-segment-thumb]")!;
     // The control wraps, then takes its rows' height a moment later, and its corners with it.
-    await vi.waitFor(() => expect(getComputedStyle(thumb).borderRadius).toBe("20px"));
+    await expect.poll(() => getComputedStyle(thumb).borderRadius).toBe("20px");
     expect(thumb.offsetTop).toBeGreaterThan(thumb.offsetHeight);
     expect(findCornerIssues()).toEqual([]);
     track.style.setProperty("corner-shape", "squircle");
