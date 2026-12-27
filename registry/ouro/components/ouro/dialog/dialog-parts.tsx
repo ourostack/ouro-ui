@@ -79,7 +79,7 @@ function shape(inner: string): string {
   return `<DialogRoot><DialogTrigger render={<Button>Open</Button>} /><DialogPortal><DialogBackdrop /><DialogViewport><DialogPopup>${inner}</DialogPopup></DialogViewport></DialogPortal></DialogRoot>`;
 }
 
-/** The JSX each part's error shows it in. Only development reads it, so a production build drops it. */
+/** The JSX a part's error shows, by the part's name. Read in development; a production build drops it. */
 const dialogPartShapes: Record<string, string> = {
   DialogTitle: "<DialogTitle>…</DialogTitle>…",
   DialogDescription: "<DialogTitle>…</DialogTitle><DialogDescription>…</DialogDescription>…",

@@ -355,7 +355,7 @@ const itemsFix = '<Menu trigger={…} items={[{ label: "Edit", onClick: edit }]}
 // Stryker disable next-line StringLiteral: production only, where devThrow leaves the fix out; the tests run in development.
 const noFix = "";
 
-/** The JSX each part's error shows it in. Only development reads it, so a production build drops it. */
+/** The JSX a part's error shows, by the part's name. Read in development; a production build drops it. */
 const menuPartShapes: Record<string, string> = {
   MenuItem: "<MenuItem>Edit</MenuItem>",
   MenuCheckboxItem: "<MenuCheckboxItem>Pin</MenuCheckboxItem>",
