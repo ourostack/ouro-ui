@@ -1,0 +1,4 @@
+# Changes in this release
+
+- Fixed: [Composer's draft stays within reach when only the window's height changes](registry/ouro/components/ouro/composer/composer.height.test.tsx "verify:testExists(registry/ouro/components/ouro/composer/composer.height.test.tsx::Composer height > keeps a draft's last line in reach when only the window's height changes, and gives the draft its room back)"): in Safari a shorter window could cut off a long draft without letting it scroll by wheel or touch, and a draft already at its limit stayed short in a taller window until the next edit.
+- Fixed: [EmojiPicker's sheet grows when the window gets taller](registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx "verify:testExists(registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx::EmojiPicker opening and closing > gives the sheet's emoji the room a taller window brings)"), instead of keeping the height it had in the shorter window.
