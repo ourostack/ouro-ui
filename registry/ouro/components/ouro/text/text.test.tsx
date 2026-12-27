@@ -74,6 +74,37 @@ describe("Text", () => {
     expect(cut.className).not.toContain("text-pretty");
   });
 
+  it("does not leave a long last word alone at any phone width, in either engine", async () => {
+    const { host, el } = await render(
+      <Text size="lg" style={{ fontFamily: "Arial, sans-serif" }}>
+        It mostly shows across the contexts, and the answers had real consequences for the architecture.
+      </Text>,
+    );
+    const text = el.firstChild as globalThis.Text;
+    // The last word's top, and that of the word before it ("the"): on one line they are the same.
+    const topAt = (from: number, length: number) => {
+      const range = document.createRange();
+      range.setStart(text, from);
+      range.setEnd(text, from + length);
+      return range.getBoundingClientRect().top;
+    };
+    const last = text.data.indexOf("architecture.");
+    const alone: number[] = [];
+    for (let width = 240; width <= 400; width += 4) {
+      host.style.width = `${width}px`;
+      if (topAt(last, 13) > topAt(last - 4, 3)) alone.push(width);
+    }
+    expect(alone).toEqual([]);
+  });
+
+  it("holds its last two words together, but not inside a line of text or on a line it cuts", async () => {
+    const texts = async (node: ReactNode) => (await render(node)).el.textContent;
+    expect(await texts(<Text>Braise for three hours.</Text>)).toBe("Braise for three\u00a0hours.");
+    expect(await texts(<Text as="div">Braise for three hours.</Text>)).toBe("Braise for three\u00a0hours.");
+    expect(await texts(<Text as="span">Braise for three hours.</Text>)).toBe("Braise for three hours.");
+    expect(await texts(<Text truncate>Braise for three hours.</Text>)).toBe("Braise for three hours.");
+  });
+
   it("clamps to a number of lines", async () => {
     const { el } = await render(
       <>

@@ -6,6 +6,7 @@ import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { devThrow } from "@/registry/ouro/lib/ouro/dev";
 import { useExitHandoff } from "@/registry/ouro/lib/ouro/exit-handoff";
+import { withLastWordsHeld } from "@/registry/ouro/lib/ouro/hold-last-words";
 import { useMergedRef } from "@/registry/ouro/lib/ouro/refs";
 import { useBackdropAnchor } from "@/registry/ouro/lib/ouro/use-backdrop-anchor";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
@@ -553,7 +554,7 @@ export function SheetDescription(props: Omit<Drawer.Description.Props, "classNam
   return (
     <Drawer.Description
       data-slot="sheet-description"
-      {...props}
+      {...withLastWordsHeld(props)}
       data-ouro-sheet-description=""
       className="m-0 text-sm leading-5 text-muted-foreground"
     />

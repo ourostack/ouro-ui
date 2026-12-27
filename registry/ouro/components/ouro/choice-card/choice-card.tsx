@@ -3,6 +3,7 @@
 import { useId, useState, type ChangeEvent, type JSX, type ReactNode, type Ref } from "react";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
+import { holdLastWords } from "@/registry/ouro/lib/ouro/hold-last-words";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import { errorMessages, type ReadonlyErrorMessages } from "@/registry/ouro/lib/ouro/use-field";
 
@@ -193,7 +194,7 @@ export function ChoiceCard(props: ChoiceCardProps): JSX.Element {
       </legend>
       {description != null ? (
         <div id={`${id}-description`} data-slot="choice-card-description" className="text-sm leading-5 text-muted-foreground">
-          {description}
+          {holdLastWords(description)}
         </div>
       ) : null}
       <div data-slot="choice-card-grid" className={cn("grid gap-3", columnClasses[columns])}>
@@ -237,7 +238,7 @@ export function ChoiceCard(props: ChoiceCardProps): JSX.Element {
                 {item.description != null ? (
                   // Mixed toward the foreground: the chosen card's tint is a muted surface.
                   <span id={`${key}-description`} data-slot="choice-card-item-description" className="text-sm leading-5 text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]">
-                    {item.description}
+                    {holdLastWords(item.description)}
                   </span>
                 ) : null}
               </span>
