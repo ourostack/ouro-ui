@@ -16,7 +16,8 @@
 //   commit, so a copy with a bot's name passes the rules above. PR_AUTHOR, from GitHub, says who opened it;
 // - carries AI attribution in its message: a `*-by:` trailer (Co-authored-by, Assisted-by, ...)
 //   naming an AI tool or any [bot], a "generated with/by" line naming an AI tool, or the robot
-//   emoji's "Generated with" footer. Every match ignores case.
+//   emoji's "Generated with" footer. Every match ignores case. One line passes: the credit Copilot's cloud requires on
+//   its commits (CLOUD_CREDIT), when the whole line is exactly that.
 //
 // It never passes a range it could not read: a missing or unknown commit, or an empty range, fails.
 //
@@ -58,8 +59,12 @@ const LINE_TERMINATOR = /\r\n|[\n\r\u2028\u2029\u0085]/;
 const INVISIBLE = /[\p{Default_Ignorable_Code_Point}\p{Cf}\u2800]|(?![\t\n\r])\p{Cc}/gu;
 /** A hidden character may sit inside a word or stand between words, so a line is read with them removed and with them as spaces. */
 const FILLER = INVISIBLE;
-/** The "No AI co-author credit" ruleset's pattern for a commit message, as the ruleset writes it. */
-export const RULESET_CREDIT = /co-authored-by:[^\n]*(\[bot\]|copilot)/i;
+/** The one AI credit that may land: the whole line Copilot's cloud requires on commits made there, character for character (ourostack/.github#749). */
+export const CLOUD_CREDIT = "Co-authored-by: copilot-swe-agent[bot] <198982749+Copilot@users.noreply.github.com>";
+/** The label of the organization ruleset that refuses other AI credit on main. */
+export const RULESET_LABEL = "No AI co-author credit, except the line Copilot's cloud adds";
+/** That ruleset's pattern for a commit message, as the ruleset writes it, with its leading (?i) as the flag. */
+export const RULESET_CREDIT = /co-authored-by:[^\n]*(([^t]|[^n]t|[^e]nt|[^g]ent)\[bot\]|copilot([^-@]|$)|[^+]copilot@|([^4]9|[^9])\+copilot|anthropic|openai|(claude|chatgpt|codex|gemini|cursor|devin)[^\n@]*<)/i;
 const GENERATED = /(?<![a-z])generated\s+(?:with|by)(?![a-z])(.*)$/i;
 const ROBOT_FOOTER = /🤖.*(?<![a-z])generated(?![a-z])/iu;
 
@@ -93,6 +98,7 @@ export function problems(commits, { branch = false, prAuthor } = {}) {
     if (prAuthor !== undefined && (current || dependabot) && !commit.botMerge && !commit.authorEmail.toLowerCase().includes(`+${prAuthor.toLowerCase()}@`)) report("author", `${commit.authorName} <${commit.authorEmail}> may author only on a pull request it opened, and ${prAuthor || "an unknown author"} opened this one`, REAUTHOR, { copied: true });
     // A line is read with its hidden characters removed and as spaces. NEL is a line terminator and a hidden character at once, so a message is read split at it and, when it holds one, again whole.
     const read = (raw, field) => {
+      if (raw === CLOUD_CREDIT) return;
       for (const line of [raw.replace(INVISIBLE, ""), raw.replace(FILLER, " ").replace(INVISIBLE, "")]) {
         const trailer = line.match(TRAILER);
         const own = trailer?.[2].trim().toLowerCase() === DEPENDABOT_TRAILER;
@@ -103,8 +109,8 @@ export function problems(commits, { branch = false, prAuthor } = {}) {
     };
     const before = found.length;
     commit.message.split(LINE_TERMINATOR).forEach((raw, index) => {
-      // The repository's "No AI co-author credit" ruleset refuses these lines in a branch commit.
-      if (branch && RULESET_CREDIT.test(raw)) report(`message line ${index + 1}`, `"${raw.trim()}" credits an AI tool or a bot, which the "No AI co-author credit" ruleset refuses`, REWORD);
+      // The organization's ruleset refuses these lines in a branch commit.
+      if (branch && RULESET_CREDIT.test(raw)) report(`message line ${index + 1}`, `"${raw.trim()}" credits an AI tool or a bot, which the "${RULESET_LABEL}" ruleset refuses`, REWORD);
       else read(raw, `message line ${index + 1}`);
     });
     if (found.length === before && commit.message.includes("\u0085")) commit.message.split(/\r\n|[\n\r\u2028\u2029]/).forEach((raw, index) => read(raw, `message line ${index + 1}`));
