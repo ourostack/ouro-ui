@@ -1362,10 +1362,13 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     if (shot) earlier.set(f.closeUp, shot);
   }
 
+  // The tabs somebody clicked, tapped or pressed a key in, as the browser itself reports it (listenForPresses).
+  const pressedIn = new WeakSet<Page>();
   // Pages are checked with reduced motion, so a screenshot holds still; the walk moves as most people see a page.
   const contextFor = async (width: number, height: number, theme: string, motion: "reduce" | "no-preference" = "reduce") => {
     const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: dprAt(width), colorScheme: theme as "light" | "dark", reducedMotion: motion });
     await context.addInitScript(listenForReady, ["ouro:ready", ...readyEvents]);
+    await context.exposeBinding("__ouroPress", ({ page }) => void pressedIn.add(page));
     await context.addInitScript(listenForPresses);
     if (engine === "wkwebview") await context.addInitScript(HIDE_CORNER_SHAPE);
     if (measured) {
@@ -1759,12 +1762,14 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     };
     const { failed, ready } = await reach(page, target);
     const issues: PageIssue[] = [];
-    // A state's presses may have led to another page, which didn't hear them.
-    const firstRun: FirstRunOptions = { ...config.firstRun, nothingPressed: !target.steps?.length };
+    const findFirstRun = (found: string[] = []) => page.evaluate(findFirstRunIssues, { ...config.firstRun, nothingPressed: !pressedIn.has(page), found });
     // opens-unasked again, for what opened by itself since the rules read the page, as when data arrives.
     const openedSince = async () => {
       if (stopped(target, failed)) return;
-      const late = (await page.evaluate(findFirstRunIssues, firstRun)).filter((issue) => issue.rule === "opens-unasked" && !issues.some(({ rule, element }) => rule === issue.rule && element === issue.element));
+      // One still fading in is judged once it is drawn.
+      await settle(page);
+      const made = issues.filter(({ rule }) => rule === "opens-unasked").map(({ ref }) => ref);
+      const late = (await findFirstRun(made)).filter((issue) => issue.rule === "opens-unasked" && !issues.some(({ rule, element }) => rule === issue.rule && element === issue.element));
       const refs = late.map(({ ref }) => ref);
       const hidden = new Set([...(await page.evaluate(behindModal, refs)), ...(await page.evaluate(veiled, refs))]);
       for (const issue of late.filter(({ ref }) => !hidden.has(ref))) {
@@ -1931,7 +1936,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
         panelsSeen.add(JSON.stringify([target.site, target.page, width, height, theme, issue.rule, issue.element]));
         shown.push(issue);
       }
-      shown.push(...(await page.evaluate(findFirstRunIssues, firstRun)));
+      shown.push(...(await findFirstRun()));
       shown.push(...(await page.evaluate(findEyeIssues, {})));
       // Last, as it scrolls the window to each linked card to hit-test it, and puts the scroll back.
       shown.push(...(await page.evaluate(findDeadZones)));
@@ -1984,7 +1989,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       pressed += await recordHeard(stage, transitHeard);
       await moving.close();
     }
-    // Before the check opens this page's popups below, since a press can lead to another page, which didn't hear it.
+    // Before the check opens this page's popups below, since nothing is judged after a press.
     await openedSince();
     let walked = 0;
     // On the page as checked, after its picture: what a press opens there is judged, then put away.

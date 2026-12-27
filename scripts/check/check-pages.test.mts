@@ -443,20 +443,28 @@ describe("Ouro check", () => {
   test("finds a modal that opens by itself after the rules have read the page, and passes the same modal a person opens by click, tap or key press", async () => {
     // One page a case, all the same but for what opens the modal: data that arrives, a script's click, or a person.
     const modal = page(
-      `<h1>Kitchen</h1><p>Your recipes.</p><button id="ask">What's new</button><p><iframe title="Offers" style="width:200px;height:80px" srcdoc="<button onclick='parent.postMessage(1)'>Offers</button>"></iframe></p><dialog aria-label="What's new"><p>Search is faster.</p><button>Got it</button></dialog>`,
+      `<h1>Kitchen</h1><p>Your recipes.</p><button id="ask">What's new</button><p><iframe title="Offers" style="width:200px;height:80px" src="data:text/html,<button onclick='parent.postMessage(1,&quot;*&quot;)'>Offers</button>"></iframe></p><dialog aria-label="What's new"><p>Search is faster.</p><button>Got it</button></dialog>`,
       `<script>addEventListener("DOMContentLoaded", () => { const open = () => fetch("news.json").then(() => document.querySelector("dialog").showModal()); ask.onclick = open; onmessage = (event) => event.data === 1 && open(); addEventListener("news", open); });</script>`,
     );
+    const arrives = (tab: Page) => tab.evaluate(`dispatchEvent(new Event("news"))`);
     const cases: Record<string, (tab: Page) => Promise<unknown>> = {
-      data: (tab) => tab.evaluate(`dispatchEvent(new Event("news"))`),
+      data: arrives,
       script: (tab) => tab.evaluate(`document.getElementById("ask").click()`),
       click: (tab) => tab.mouse.move(0, 0).then(() => tab.locator("#ask").click()),
       tap: (tab) => tab.locator("#ask").tap(),
       enter: (tab) => tab.locator("#ask").press("Enter"),
       space: (tab) => tab.locator("#ask").press("Space"),
       frame: (tab) => tab.frameLocator("iframe").locator("button").click(),
-      walk: (tab) => tab.evaluate(`dispatchEvent(new Event("news"))`),
+      walk: arrives,
+      // A frame in the modal that takes the focus by itself is no press.
+      embed: arrives,
+      // One modal is one finding, though the words that name it change between looks.
+      countdown: arrives,
     };
-    const folder = site("late-modal", { "news.json": "{}", ...Object.fromEntries(Object.keys(cases).map((name) => [`${name}.html`, modal])) });
+    const folder = site("late-modal", { "news.json": "{}", ...Object.fromEntries(Object.keys(cases).map((name) => [`${name}.html`, modal])),
+      "embed.html": modal.replace("<p>Search is faster.</p>", `<iframe title="Sign up" srcdoc="<input aria-label='Email'><script>document.querySelector('input').focus()</script>"></iframe>`),
+      "countdown.html": modal.replace(`<dialog aria-label="What's new"><p>Search is faster.</p>`, `<dialog><p>Offer ends in <b id="left">900</b></p>`).replace("</script>", "setInterval(() => (left.textContent = Number(left.textContent) - 1), 100);</script>"),
+    });
     const opened: string[] = [];
     // Opens the modal just after the first look, or for "walk" while the page's walk runs in another tab.
     const acting = Object.create(chromium, {
@@ -495,9 +503,9 @@ describe("Ouro check", () => {
     const result = await check({ targets: [folder], out: dir("late-modal-out"), sizes: [[1280, 800]], themes: ["light"], chromium: acting, log: quiet });
     assert.deepEqual(opened.sort(), Object.keys(cases).sort());
     const unasked = result.findings.filter((f) => f.rule === "opens-unasked");
-    assert.deepEqual(unasked.map((f) => f.page).sort(), ["/data.html", "/script.html", "/walk.html"]);
+    assert.deepEqual(unasked.map((f) => f.page).sort(), ["/countdown.html", "/data.html", "/embed.html", "/script.html", "/walk.html"]);
     for (const f of unasked) {
-      assert.equal(f.element, `dialog "What's new"`);
+      assert.match(f.element, f.page === "/countdown.html" ? /^dialog "Offer ends in/ : /^dialog "What's new"$/);
       assert.equal(f.gated, true);
       assert.ok(f.closeUp, `${f.page} is photographed`);
     }

@@ -11,14 +11,13 @@ import { toast } from "@/registry/ouro/lib/ouro/toast";
 // run strands a person on, the near misses that pass, and the opt-outs. scripts/check/check.test.mts runs the whole
 // check on their fixture pages.
 
-const state = window as unknown as { __ouroCheckRef?: number; __ouroPressed?: boolean };
+const state = window as unknown as { __ouroCheckRef?: number; __ouroPress?: () => void };
 let host: HTMLDivElement | undefined;
 
 afterEach(() => {
   host?.remove();
   host = undefined;
   delete state.__ouroCheckRef;
-  delete state.__ouroPressed;
 });
 
 function render(html: string): HTMLDivElement {
@@ -313,25 +312,28 @@ describe("findFirstRunIssues: opens-unasked", () => {
     expect(rules(`${main}${news(modal)}`)).toEqual([]);
   });
 
-  it("passes a modal once somebody pressed, and not when a script did", async () => {
+  it("does not find again, under another name, one it already found", () => {
+    render(`${main}${news('role="dialog"')}${offer()}`);
+    const found = findFirstRunIssues({ nothingPressed: true }).map(({ ref }) => ref);
+    expect(found).toHaveLength(2);
+    host!.querySelector("[role=dialog]")!.setAttribute("aria-label", "Loaded");
+    expect(findFirstRunIssues({ nothingPressed: true, found })).toEqual([]);
+  });
+
+  it("hears a person's click and key press, and not a script's click", async () => {
+    let presses = 0;
+    state.__ouroPress = () => presses++;
     listenForPresses();
     render(`${main}<button id="ask">What's new</button>`);
     const ask = document.getElementById("ask")!;
-    ask.addEventListener("click", () => host!.insertAdjacentHTML("beforeend", news('role="dialog" aria-modal="true"')));
-    const open = () => issues({ nothingPressed: true }).filter(([rule]) => rule === "opens-unasked").length;
     ask.click();
-    dispatchEvent(new Event("blur"));
-    expect(open()).toBe(1);
-    host!.querySelector("[role=dialog]")!.remove();
+    expect(presses).toBe(0);
     await userEvent.click(ask);
-    expect(open()).toBe(0);
-    expect(host!.querySelectorAll("[role=dialog]")).toHaveLength(1);
-  });
-
-  it("hears a press inside a frame, which can ask the page around it for a modal", async () => {
-    listenForPresses();
-    render(`${main}<iframe title="Offers" srcdoc="<button>What's new</button>" style="width:200px;height:80px"></iframe>`);
-    await userEvent.click(host!.querySelector("iframe")!);
-    await expect.poll(() => state.__ouroPressed).toBe(true);
+    const clicked = presses;
+    expect(clicked).toBeGreaterThan(0);
+    await userEvent.keyboard("{Enter}");
+    expect(presses).toBeGreaterThan(clicked);
+    // The listeners outlive this test, as an init script's do.
+    state.__ouroPress = () => undefined;
   });
 });
