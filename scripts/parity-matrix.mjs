@@ -243,8 +243,8 @@ export class Unreadable extends Error {}
 const RETRY_DELAYS_MS = [5000, 20000];
 
 /**
- * A GET that returns null for a 404 when `allow404`, retries a 5xx or a network error up to twice (the delays above,
- * logged before each), and throws Unreadable for a 4xx straight away or once the retries are spent. A caller can name
+ * A GET of an address's text. It returns null for a 404 when `allow404`, retries a 5xx or a network error up to twice (the
+ * delays above, logged before each; a body that breaks off partway is a network error, #7234), and throws Unreadable for a 4xx straight away or once the retries are spent. A caller can name
  * `second`, the same file by another route (#7157): after two server errors the last try goes there, and so does every
  * later file that has one, so an outage costs its waits once a client and not once a file.
  */
@@ -258,12 +258,12 @@ const client = (fetch, token, { wait = (ms) => delay(ms), log = console.log } = 
       const { url, accept } = second && firstRouteDown ? second : { url: first };
       try {
         response = await fetch(url, { headers: { ...(accept ? { accept } : {}), ...(token ? { authorization: `Bearer ${token}` } : {}) } });
+        if (response.ok) return await response.text();
       } catch (error) {
         networkError = error;
       }
       if (!networkError) {
         if (allow404 && response.status === 404) return null;
-        if (response.ok) return response;
         if (response.status < 500) throw new Unreadable(`${url} answered ${response.status}`);
         serverErrors += 1;
         if (second && serverErrors === RETRY_DELAYS_MS.length) firstRouteDown = true;
@@ -282,11 +282,11 @@ const client = (fetch, token, { wait = (ms) => delay(ms), log = console.log } = 
  * GitHub's API at the same commit when the raw host is down.
  */
 async function readFiles(get, repo, commit, pattern) {
-  const tree = await (await get(`https://api.github.com/repos/${repo}/git/trees/${commit}?recursive=1`)).json();
+  const tree = JSON.parse(await get(`https://api.github.com/repos/${repo}/git/trees/${commit}?recursive=1`));
   const files = {};
   for (const path of tree.tree.map((node) => node.path).filter((path) => pattern.test(path))) {
     const second = { url: `https://api.github.com/repos/${repo}/contents/${path}?ref=${commit}`, accept: "application/vnd.github.raw+json" };
-    files[path] = await (await get(`https://raw.githubusercontent.com/${repo}/${commit}/${path}`, { second })).text();
+    files[path] = await get(`https://raw.githubusercontent.com/${repo}/${commit}/${path}`, { second });
   }
   return files;
 }
@@ -311,8 +311,8 @@ export async function gatherKits({ fetch = globalThis.fetch, token, only, stored
     }
     const found = await get(`https://api.github.com/repos/${repo}`, { allow404: true });
     const latest = found && (await get(`https://api.github.com/repos/${repo}/releases/latest`, { allow404: true }));
-    const tag = latest ? (await latest.json()).tag_name : null;
-    const commit = tag ? (await (await get(`https://api.github.com/repos/${repo}/commits/${tag}`)).json()).sha : null;
+    const tag = latest ? JSON.parse(latest).tag_name : null;
+    const commit = tag ? JSON.parse(await get(`https://api.github.com/repos/${repo}/commits/${tag}`)).sha : null;
     const source = KIT_SOURCES[id];
     const components = source && commit ? source.components(await readFiles(get, repo, commit, source.files)) : [];
     kits[id] = { repo, tag, commit, components };
