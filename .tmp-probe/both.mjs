@@ -6,6 +6,7 @@ import { chromium } from "@playwright/test";
 import { appendFileSync, readFileSync } from "node:fs";
 import { cpus } from "node:os";
 const builds = JSON.parse(process.env.BUILDS);
+const RATES = [Number(process.env.RATE)];
 const ROUNDS = 3, WARM = 4, PRESSES = 14, FIRSTS = 8;
 const out = (l) => { console.log(l); if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, l + "\n"); };
 const q = (a, f) => { const s = a.filter(Number.isFinite).sort((x, y) => x - y); return s.length ? s[Math.min(s.length - 1, Math.floor(s.length * f))] : NaN; };
@@ -78,13 +79,13 @@ async function session(port, control, rate, mode, warm, presses) {
 }
 
 out(`CPU: ${cpus()[0].model}, ${cpus().length} cores\n`);
-for (let round = 1; round <= ROUNDS; round++) for (const rate of [1, 4]) for (const control of ["filter", "trade"]) for (const mode of ["held", "click"])
+for (let round = 1; round <= ROUNDS; round++) for (const rate of RATES) for (const control of ["filter", "trade"]) for (const mode of ["held", "click"])
   for (const [name, port] of round % 2 ? Object.entries(builds) : Object.entries(builds).reverse()) {
     const { got, ets } = await session(port, control, rate, mode, WARM, PRESSES);
     add(`${control} | ${rate}x | ${mode} | ${name}`, got);
     console.log(`round ${round} ${control} ${rate}x ${mode} ${name}: ${COLS.map((k) => `${k} ${q(got[k], 0.5).toFixed(1)}`).join(", ")}; entries of one press ${JSON.stringify(ets[3])}`);
   }
-for (let n = 0; n < FIRSTS; n++) for (const rate of [1, 4]) for (const control of ["filter", "trade"])
+for (let n = 0; n < FIRSTS; n++) for (const rate of RATES) for (const control of ["filter", "trade"])
   for (const [name, port] of n % 2 ? Object.entries(builds) : Object.entries(builds).reverse()) add(`${control} | ${rate}x | first press on the page | ${name}`, (await session(port, control, rate, "held", 0, 1)).got);
 out(`| Control | CPU | Press | Build | n | ${COLS.map((k) => `${k} median (p90)`).join(" | ")} |\n| --- | --- | --- | --- | --- | ${COLS.map(() => "---").join(" | ")} |`);
 for (const [key, got] of Object.entries(all).sort(([a], [b]) => a.split(" | ").slice(0, 3).join() < b.split(" | ").slice(0, 3).join() ? -1 : a.split(" | ").slice(0, 3).join() > b.split(" | ").slice(0, 3).join() ? 1 : 0))
