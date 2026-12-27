@@ -491,6 +491,10 @@
     "status": 200,
     "checked": "2026-12-14"
   },
+  "https://github.com/ourostack/ouro-ui-core/blob/adce88fabea6ea5da423c09df2a571cddecc7f8f/parity.json": {
+    "status": 200,
+    "checked": "2026-12-27"
+  },
   "https://github.com/ourostack/ouro-ui-apple/releases/tag/v0.5.0": {
     "status": 200,
     "checked": "2026-12-14"
@@ -1043,10 +1047,6 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-core/releases/tag/v1.17.10": {
-    "status": 200,
-    "checked": "2026-12-27"
-  },
   "https://github.com/ourostack/ouro-ui/releases/tag/v1.0.0": {
     "status": 200,
     "checked": "2026-12-14"
@@ -1295,6 +1295,10 @@
     "status": 200,
     "checked": "2026-12-14"
   },
+  "https://github.com/ourostack/ouro-ui-core/releases/tag/v1.17.13": {
+    "status": 200,
+    "checked": "2026-12-27"
+  },
   "https://ui.shadcn.com/docs/components/toggle": {
     "status": 200,
     "checked": "2026-12-14"
@@ -1370,10 +1374,6 @@
   "https://www.nngroup.com/articles/error-message-guidelines/": {
     "status": 200,
     "checked": "2026-12-14"
-  },
-  "https://github.com/ourostack/ouro-ui-core/blob/9b83b692c14836795c54d9a5030e03ddeea3ed11/parity.json": {
-    "status": 200,
-    "checked": "2026-12-27"
   },
   "https://www.nngroup.com/articles/progressive-disclosure/": {
     "status": 200,
