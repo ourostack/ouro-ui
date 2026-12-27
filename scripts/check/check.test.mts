@@ -413,6 +413,10 @@ describe("Ouro check", () => {
     assert.deepEqual(plain.findings.filter((f) => f.rule === "signed-out-empty"), []);
     const own = await check({ ...options, out: dir("first-run-words"), config: { firstRun: { empty: "^zilch\\b" } } });
     assert.deepEqual(own.findings.filter((f) => f.rule === "signed-out-empty").map((f) => f.element), ['p "Zilch to show"']);
+    const card = `<!doctype html><html lang="es"><title>Cocina</title><main><h1>Cocina</h1><p>Tus recetas.</p></main><div style="position:fixed;bottom:20px;width:300px"><p>Instala la app</p><button>Ahora no</button></div></html>`;
+    const cards = { ...options, targets: [site("put-away-words", { "index.html": card })] };
+    const unasked = async (config?: Gate) => (await check({ ...cards, out: dir("put-away-words"), ...(config ? { config } : {}) })).findings.filter((f) => f.rule === "opens-unasked").length;
+    assert.deepEqual([await unasked(), await unasked({ firstRun: { putAway: "^ahora no$" } })], [0, 1]);
   });
 
   test("measures layout shift, first content and each press against their budgets, presses at one size and theme, and records each number", async () => {

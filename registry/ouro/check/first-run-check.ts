@@ -39,7 +39,7 @@ interface FirstRunOptions {
   fallback?: string;
   /** Words that name progress, beyond a progressbar or a busy region, as a regular expression's source, read without case. */
   progress?: string;
-  /** Words on a control that puts a floating card away, where no Ouro component marks it as one, as a regular expression's source, read without case. */
+  /** Words on a control that puts a floating card away, beside the dismiss button an Ouro component marks, as a regular expression's source, read without case. */
   putAway?: string;
   /** Nothing has been clicked, tapped or typed since the page opened, so whatever is open over it opened by itself. */
   nothingPressed?: boolean;
@@ -195,33 +195,47 @@ function findFirstRunIssues({
     // components mark that button in any language; any other is known by its words.
     const putAwayWords = new RegExp(putAway, "i");
     const putsAway = (el: Element) => el.matches('[data-ouro-part="dismiss"]') || putAwayWords.test(nameOf(el));
-    // Some of it is inside the window and inside every box of the card that clips it, so a drawer parked past the edge isn't seen.
-    const inSight = (el: Element, card: Element) => {
-      let { left, top, right, bottom } = el.getBoundingClientRect();
-      const clip = (l: number, t: number, r: number, b: number) => [left, top, right, bottom] = [Math.max(left, l), Math.max(top, t), Math.min(right, r), Math.min(bottom, b)];
-      clip(0, 0, innerWidth, innerHeight);
-      for (let n = el; n !== card; ) {
-        n = n.parentElement!;
-        const box = n.getBoundingClientRect();
-        const { overflowX, overflowY } = getComputedStyle(n);
-        clip(overflowX === "visible" ? left : box.left, overflowY === "visible" ? top : box.top, overflowX === "visible" ? right : box.right, overflowY === "visible" ? bottom : box.bottom);
+    const fixed = (el: Element) => getComputedStyle(el).position === "fixed";
+    const covers = (el: Element) => {
+      const r = el.getBoundingClientRect();
+      return Math.min(r.right, innerWidth) - Math.max(r.left, 0) >= innerWidth * 0.95 && Math.min(r.bottom, innerHeight) - Math.max(r.top, 0) >= innerHeight * 0.95;
+    };
+    const bars = "nav, [role=navigation], [role=toolbar]";
+    const cardOf = (button: Element): Element | null => {
+      // What a card shows besides the button that puts it away: words, a control or a picture.
+      const shows = (el: Element) => !button.contains(el) && (isControl(el) || isRead(el) || el.matches("img, svg") || getComputedStyle(el).backgroundImage !== "none");
+      let card: Element | null = null;
+      let inner: Element | null = null;
+      for (let n = button.parentElement; n && n !== document.body && !n.contains(main) && !n.matches(bars); n = n.parentElement) {
+        if (fixed(n)) {
+          // A sidebar with the way around in it, or the box around a dialog, which is judged above.
+          if (n.querySelector(bars) || dialogs.some((dialog) => n!.contains(dialog))) return null;
+          // A full-screen shell gives way to the one card in it. Otherwise the card is the outermost box that floats.
+          if (!covers(n)) card = first(n, shows) ? n : card;
+          else if (!card) card = inner && !first(n, (el) => shows(el) && el !== n && !inner!.contains(el)) ? inner : first(n, shows) ? n : null;
+        }
+        if (!covers(n) && first(n, shows)) inner = n;
       }
-      return right - left > 1 && bottom - top > 1;
+      if (!card) return null;
+      // Parked past the edge of the screen, or folded to nothing, it covers nobody's page.
+      const box = card.getBoundingClientRect();
+      const clips = getComputedStyle(card).overflow !== "visible";
+      const inSight = (el: Element) => {
+        const r = el.getBoundingClientRect();
+        const [left, top, right, bottom] = clips ? [box.left, box.top, box.right, box.bottom] : [0, 0, innerWidth, innerHeight];
+        return Math.min(r.right, right, innerWidth) - Math.max(r.left, left, 0) > 1 && Math.min(r.bottom, bottom, innerHeight) - Math.max(r.top, top, 0) > 1;
+      };
+      return first(card, (el) => shows(el) && inSight(el)) ? card : null;
     };
     const cards = new Set<Element>();
     for (const button of document.querySelectorAll("button, [role=button]")) {
       // One inside a status or an alert puts away what says how something went.
-      if (!putsAway(button) || !drawn(button) || button.closest("[role=status], [role=alert], [aria-live]")) continue;
-      // The nearest floating box that says or offers something besides the button: not a box around the button alone, nor
-      // the full-screen shell a card floats in.
-      const said = (el: Element) => !button.contains(el) && (isControl(el) || isRead(el) || el.matches("img"));
-      let card = button.parentElement;
-      while (card && card !== document.body && !(getComputedStyle(card).position === "fixed" && first(card, said))) card = card.parentElement;
-      if (card && card !== document.body && first(card, (el) => said(el) && inSight(el, card!))) cards.add(card);
+      if (!putsAway(button) || !drawn(button) || button.closest("[role=status], [role=alert]")) continue;
+      const card = cardOf(button);
+      if (card) cards.add(card);
     }
-    const bars = "nav, [role=navigation], [role=toolbar]";
     for (const card of cards) {
-      if (dialogs.some((dialog) => dialog.contains(card) || card.contains(dialog)) || card.contains(main) || card.closest(bars) || card.querySelector(bars) || optedOut(card, "opens-unasked")) continue;
+      if (dialogs.some((dialog) => dialog.contains(card)) || card.closest("[aria-live]") || optedOut(card, "opens-unasked")) continue;
       issues.push({ ref: ref(card), rule: "opens-unasked", element: describe(card), detail: "it floats over the page until somebody puts it away, with nothing clicked, tapped or typed" });
     }
   }

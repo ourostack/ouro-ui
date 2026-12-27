@@ -299,7 +299,7 @@ describe("findFirstRunIssues: opens-unasked", () => {
     expect(rules(`${main}${offer()}`)).toEqual([]);
   });
 
-  it("finds a card by the button its component marks, whatever its language, and by the app's own words", () => {
+  it("finds a card by the dismiss button its component marks, whatever its language, and by the app's own words", () => {
     const marked = (part: string) => offer("", undefined, "Ahora no").replace("<button>", `<button data-ouro-part="${part}">`);
     expect(unasked(`${main}${offer("", undefined, "Ahora no")}`)).toEqual([]);
     expect(unasked(`${main}${marked("dismiss")}`)).toEqual(["opens-unasked"]);
@@ -321,6 +321,21 @@ describe("findFirstRunIssues: opens-unasked", () => {
     const corner = (inner: string) => `<div id="offer" style="position:fixed;bottom:20px;width:300px"><p>Install Spoonjoy</p>${inner}</div>`;
     const close = `<div style="position:fixed;top:0;right:0"><button aria-label="Close"><svg width="20" height="20"></svg></button></div>`;
     expect(found(`${main}${corner(close)}`)).toEqual([["opens-unasked", 'div#offer "Install Spoonjoy"']]);
+    expect(found(`${main}${corner(close.replace("<button", "<span>Esc</span><button"))}`)).toEqual([["opens-unasked", 'div#offer "Install Spoonjoy Esc"']]);
+    // Laid out in the shell instead of fixed itself, or drawn inside the bar it sits above.
+    expect(found(`${main}${shell(offer("", "position:absolute;bottom:20px;width:300px"))}`)).toEqual(card);
+    expect(found(`${main}${shell(offer("", "margin:80px auto;width:300px"))}`)).toEqual(card);
+    expect(found(`${main}<nav style="position:fixed;bottom:0;left:0;right:0"><a href="#a">Home</a>${offer("", "position:fixed;bottom:80px;width:300px")}</nav>`)).toEqual(card);
+    expect(found(`${main}<div role="toolbar"><button>Bold</button>${offer()}</div>`)).toEqual(card);
+    // One that fills the screen is the shell, and one drawn as a picture is still a card.
+    expect(found(`${main}${shell("<div><b>News</b><button>Close</button></div><p>Search is faster.</p>")}`).map(([, element]) => element)).toEqual([expect.stringContaining("div#shell")]);
+    for (const picture of ["background:linear-gradient(red,blue)", ""]) {
+      const drawnOnly = `<div style="position:fixed;bottom:20px;width:300px;height:200px;${picture}">${picture ? "" : '<svg width="200" height="100"></svg>'}<button>Close</button></div>`;
+      expect(unasked(`${main}${drawnOnly}`)).toEqual(["opens-unasked"]);
+    }
+    // Words read out as they change don't make an offer a status, and a dialog's own corner is not a second card.
+    expect(unasked(`${main}${offer().replace("<div><p>", '<div aria-live="polite"><p>')}`)).toEqual(["opens-unasked"]);
+    expect(unasked(`${main}${shell(`<div style="position:fixed;top:0;right:0"><span>Esc</span><button>Close</button></div>${news('role="dialog" aria-modal="true"', "margin:80px")}`)}`)).toEqual(["opens-unasked"]);
     // Taller than the window, with its button below the fold, it still covers the page.
     expect(found(`${main}${offer("", "position:fixed;top:0;width:300px;padding-bottom:0").replace("<p>", '<p style="margin-bottom:200vh">')}`)).toEqual(card);
     const cases = [
@@ -340,7 +355,8 @@ describe("findFirstRunIssues: opens-unasked", () => {
       `${main}${bar('role="toolbar"')}`,
       `${main}${bar('role="navigation"')}`,
       `${main}<nav style="position:fixed;left:0"><a href="#k">Kitchen</a><button>Close</button></nav>`,
-      `${main}<div role="toolbar">${bar("")}</div>`,
+      // The header of a sidebar that holds the way around.
+      `${main}<aside style="position:fixed;left:0;top:0;bottom:0;width:260px"><div style="position:fixed;top:0;width:260px"><b>Kitchen</b><button>Close</button></div><nav><a href="#a">Home</a></nav></aside>`,
     ];
     expect(cases.map(unasked)).toEqual(cases.map(() => []));
   });

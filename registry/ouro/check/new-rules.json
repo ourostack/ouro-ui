@@ -258,7 +258,7 @@
   },
   {
     "rule": "opens-unasked",
-    "widened": "a floating card whose dismiss button an Ouro component marks, in any language, and one that floats inside a full-screen shell",
+    "widened": "a floating card whose dismiss button an Ouro component marks, in any language, and one fixed over the page inside a full-screen shell",
     "summary": "A dialog, sheet or modal open over a page nobody has clicked, tapped or typed on; open it from the control that asks for it."
   }
 ]
