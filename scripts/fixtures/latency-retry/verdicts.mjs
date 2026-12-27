@@ -15,5 +15,8 @@ test.describe("interaction latency", () => {
   test("depth answers", () => {
     expect(120).toBeLessThan(100);
   });
+  test("tank answers", () => {
+    expect(true, "tank: runner too loaded to judge: probe 104 ms, then 80 ms, then 80 ms, and its last rounds 72, 88, 80, past 1.5× quiet (52 ms), 3 times").toBe(false);
+  });
   test("speed answers", () => {});
 });
