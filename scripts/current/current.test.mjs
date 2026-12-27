@@ -1673,6 +1673,9 @@ test("a file a kit pins at a core commit moves to a release only once the releas
   assert.deepEqual(early.record.tree, { coreTag: "v0.15.0", files: record.tree.files }, "never back to a release older than the commit");
   assert.match(early.notes.at(-1), /`Specs\/same-tree\.cases\.json` stays at the core commit it is pinned to/);
   assert.equal(isBehind(findPins("core-provenance.json", early.files["core-provenance.json"])[0], RELEASES.core), false, "and the release proposes nothing again");
+  // A file that takes its commit from the section keeps it, now written on the file.
+  const inherited = await moveKit({ ...record, tree: { coreTag: COMMIT, files: { "Specs/same-tree.cases.json": pinned(from, "unreleased") } } }, files, kitCore({}, trees, false));
+  assert.equal(inherited.record.tree.files["Specs/same-tree.cases.json"].coreTag, COMMIT);
   const held = await moveKit(record, files, kitCore({}, trees, true));
   assert.deepEqual(held.record.tree.files, { "Specs/same-tree.cases.json": pinned(from, "released") });
 
@@ -1682,20 +1685,21 @@ test("a file a kit pins at a core commit moves to a release only once the releas
   assert.equal(asked[0], `repos/ourostack/ouro-ui-core/compare/${COMMIT}...v0.15.0`);
 });
 
-test("an update that vendors a new A2UI catalog generator writes the app's catalog again, and says nothing of a generator only it imports", async () => {
+test("an update that vendors a new A2UI catalog generator writes the app's catalog again, with the id its check names, and names a generator only it imports", async () => {
   const { regenerate } = await import("./generate.mjs");
-  const catalog = 'import { readFileSync, writeFileSync } from "node:fs";\nimport { word } from "./ouro-actions.mts";\nconst [verb, actions, out] = process.argv.slice(2);\nif (verb !== "catalog") process.exit(2);\nwriteFileSync(out, `${word} ${readFileSync(actions, "utf8")}`);\n';
+  const catalog = 'import { readFileSync, writeFileSync } from "node:fs";\nimport { word } from "./ouro-actions.mts";\nconst [verb, actions, out, flag, id] = process.argv.slice(2);\nif (verb !== "catalog") process.exit(2);\nwriteFileSync(out, `${word} ${readFileSync(actions, "utf8")}${flag === "--id" ? id : ""}`);\n';
   const before = {
     "vendor/core/ouro-actions.mts": 'export const word = "old";\n',
     "vendor/core/ouro-a2ui-catalog.mts": catalog,
     "samples/shop.actions.mts": "shop",
     "samples/catalog.json": "old shop",
-    ".github/workflows/ci.yml": "      - run: node vendor/core/ouro-a2ui-catalog.mts check samples/shop.actions.mts samples/catalog.json\n",
+    ".github/workflows/ci.yml": "      - run: node vendor/core/ouro-a2ui-catalog.mts check samples/shop.actions.mts samples/catalog.json --id https://app.test/x\n      - run: node vendor/core/ouro-a2ui-catalog.mts check samples/hx.json\n      - run: echo done\n",
   };
   const ctx = { consumerPaths: () => Object.keys(before), consumerFile: async (path) => (path in before ? Buffer.from(before[path]) : null) };
   const out = await regenerate({ "vendor/core/ouro-actions.mts": 'export const word = "new";\n' }, ctx);
-  assert.deepEqual(Object.fromEntries(Object.entries(out.files).map(([path, bytes]) => [path, bytes.toString()])), { "samples/catalog.json": "new shop" });
-  assert.deepEqual(out.notes, ["Runs `catalog` with the new `vendor/core/ouro-a2ui-catalog.mts` on `samples/shop.actions.mts`, as `.github/workflows/ci.yml` does, and commits what it changed: `samples/catalog.json`."]);
+  assert.deepEqual(Object.fromEntries(Object.entries(out.files).map(([path, bytes]) => [path, bytes.toString()])), { "samples/catalog.json": "new shophttps://app.test/x" });
+  assert.match(out.notes[0], /^Runs `vendor\/core\/ouro-actions\.mts` only through the generators that import it/);
+  assert.deepEqual(out.notes.slice(1), ["Runs `catalog` with the new `vendor/core/ouro-a2ui-catalog.mts` on `samples/shop.actions.mts`, as `.github/workflows/ci.yml` does, and commits what it changed: `samples/catalog.json`."]);
 });
 
 // An app whose projections Ouro UI core v1.1.0's generator wrote (fixtures/actions-v1.1.0), stamped 1.1.0, and which the
@@ -2395,7 +2399,8 @@ test("every installation runs, a failing repository is reported while the rest g
     if (/\/commits\//.test(path)) return ok({ sha: "a".repeat(40) });
     if (path.startsWith("app/installations?")) return ok([{ id: 1, account: { login: "o" } }]);
     if (path === "app/installations/1/access_tokens") return ok({ token: "inst" });
-    if (path.startsWith("installation/repositories")) return ok({ repositories: [{ full_name: "o/broken", private: false }, { full_name: "o/secret", private: true }, { full_name: "o/hidden", private: true }, { full_name: "o/old", archived: true }, { full_name: "ourostack/ouro-ui" }] });
+    if (path.startsWith("installation/repositories")) return ok({ repositories: [{ full_name: "o/broken", private: false }, { full_name: "o/secret", private: true }, { full_name: "o/hidden", private: true }, { full_name: "o/old", archived: true }, { full_name: "ourostack/ouro-ui" }, { full_name: "ourostack/ouro-ui-core" }, { full_name: "ourostack/ouro-ui-apple" }, { full_name: "ourostack/ouro-ui-windows" }, { full_name: "ourostack/ouro-ui-android" }] });
+    if (/^repos\/ourostack\/ouro-ui-(apple|windows|android)$/.test(path)) return { status: 500, headers: new Map(), text: async () => "reached" };
     if (path === "repos/o/broken") return { status: 500, headers: new Map(), text: async () => "boom" };
     if (path === "repos/o/hidden") return { status: 422, headers: new Map(), text: async () => JSON.stringify({ message: "Update is not a fast forward for o/hidden" }) };
     if (path === "repos/o/secret") return ok({ default_branch: "main", private: true, owner: { login: "o" } });
@@ -2413,11 +2418,11 @@ test("every installation runs, a failing repository is reported while the rest g
   };
   const lines = [];
   const report = await keepCurrent({ appId: 1, privateKey, makeGitHub: (options) => createGitHub({ ...options, fetch, sleep: async () => {} }), log: (line) => lines.push(line), now: () => new Date("2026-11-15T20:00:00Z") });
-  assert.deepEqual(report.repos.map((repo) => [repo.repo, repo.state]), [["o/broken", "failed"], ["o/secret", "no-pins"], ["o/hidden", "failed"]], "archived repositories and Ouro UI itself are skipped");
+  assert.deepEqual(report.repos.map((repo) => [repo.repo, repo.state]), [["o/broken", "failed"], ["o/secret", "no-pins"], ["o/hidden", "failed"], ["ourostack/ouro-ui-apple", "failed"], ["ourostack/ouro-ui-windows", "failed"], ["ourostack/ouro-ui-android", "failed"]], "archived repositories, Ouro UI and its core are skipped, and the native kits, which vendor core, are not (#7224)");
   assert.match(report.repos[0].error, /500/);
   assert.ok(!lines.join("\n").includes("o/secret"), "the public log never names a private repository");
   assert.ok(!lines.join("\n").includes("hidden"), "a private repository's failure is explained without its name");
-  assert.deepEqual(armed, ["broken"], "Dependabot's pull requests are armed even where the update failed");
+  assert.deepEqual(armed.filter((id) => !id.startsWith("ouro-ui-")), ["broken"], "Dependabot's pull requests are armed even where the update failed");
   assert.ok(lines.includes("o/broken: #7 from Dependabot: auto-merge on") && lines.includes("a private repository: #7 from Dependabot: auto-merge off"));
   assert.match(lines.join("\n"), /::warning::a private repository: could not turn on auto-merge for Dependabot/);
   assert.match(lines.join("\n"), /a private repository: failed: GET repos\/<repo>: 422 Update is not a fast forward for <repo>/);

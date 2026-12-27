@@ -69,8 +69,11 @@ async function generateSteps(generators, ctx) {
     for (const match of text.matchAll(COMMAND)) {
       const generator = at(match[1]);
       if (!generators.includes(generator) || (match[2] !== "check" && match[2] !== verb(generator)) || /\$/.test(match[3] + match[4])) continue;
+      // The catalog generator also takes one argument, a catalog of Ouro HX alone, and then the next line is no part of it.
+      if (CATALOG.test(generator) && match[0].includes("\n")) continue;
+      const id = CATALOG.test(generator) ? /--id[\s=]+["']?([^\s"']+)/.exec(match[5])?.[1] : undefined;
       const targets = /--targets[\s=]+["']?([\w,]+)/.exec(match[5])?.[1];
-      const step = { generator, declarations: at(match[3]), folder: at(match[4]).replace(/\/$/, ""), targets: match[2] === "generate" ? targets : undefined, from: path };
+      const step = { generator, declarations: at(match[3]), folder: at(match[4]).replace(/\/$/, ""), targets: match[2] === "generate" ? targets : undefined, id, from: path };
       if (!steps.some((other) => other.generator === step.generator && other.declarations === step.declarations && other.folder === step.folder)) steps.push(step);
     }
   }
@@ -103,7 +106,7 @@ async function generateOnce(step, files, ctx) {
   try {
     await copyDeclarations(step.generator, files, ctx, dir);
     await copyDeclarations(step.declarations, files, ctx, dir);
-    const args = [step.generator, verb(step.generator), step.declarations, step.folder, ...(step.targets ? ["--targets", step.targets] : [])];
+    const args = [step.generator, verb(step.generator), step.declarations, step.folder, ...(step.targets ? ["--targets", step.targets] : []), ...(step.id ? ["--id", step.id] : [])];
     const oneFile = CATALOG.test(step.generator);
     if (oneFile) await mkdir(join(dir, posix.dirname(step.folder)), { recursive: true });
     await run(process.execPath, args, { cwd: dir, timeout: 120_000 });
@@ -156,9 +159,12 @@ export async function regenerate(files, ctx) {
   }
   for (const generator of generators) {
     const mine = steps.filter((step) => step.generator === generator);
-    // One vendored only for the generators that import it, as the Windows and Android kits have ouro-actions.mts,
-    // writes nothing by itself.
-    if (!mine.length && imported.has(generator)) continue;
+    // One that a generator with a step imports may be here only for that, as ouro-actions.mts is in the Windows and
+    // Android kits, or may be run in a way Ouro Current can't read, so the note says both.
+    if (!mine.length && imported.has(generator)) {
+      notes.push(`Runs ${code(generator)} only through the generators that import it, since Ouro Current found no step that runs it by itself. If this repository also generates with it, run \`node ${generator} generate <declarations> <folder>\` and commit what changes.`);
+      continue;
+    }
     if (!mine.length) {
       notes.push(`Leaves the projections as they were: Ouro Current reads how a repository runs \`${verb(generator)}\` from its package scripts, workflows, Makefile and shell scripts, and could not find a step that runs ${code(generator)}. Run \`node ${generator} ${verb(generator)} <declarations> ${CATALOG.test(generator) ? "<file>" : "<folder>"}\` and commit what changes, or the projections check can fail on this update.`);
       continue;

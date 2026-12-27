@@ -1617,7 +1617,7 @@ async function updateCoreProvenance(pin, text, release, ctx) {
     }
     // A file pinned at a commit no release had yet stays there until the release has that commit.
     if (COMMIT.test(entry.tag) && !(await ctx.releaseHolds("core", release.tag, entry.tag))) {
-      waiting.push(entry.path);
+      waiting.push(entry);
       continue;
     }
     const named = entry.name ? Object.keys(shipped).filter((path) => posix.basename(path) === entry.name) : [entry.from];
@@ -1658,7 +1658,9 @@ async function updateCoreProvenance(pin, text, release, ctx) {
   const section = (name, old) => {
     const out = {};
     for (const [path, value] of Object.entries(old)) {
-      if (waiting.includes(path)) out[path] = value;
+      // Its commit is written on it, since the section it may take it from moves to the release.
+      const stays = waiting.find((entry) => entry.section === name && entry.path === path);
+      if (stays) out[path] = typeof value === "string" ? value : { ...value, coreTag: stays.tag };
       else if (hashes.has(path)) {
         if (typeof value === "string") out[path] = hashes.get(path);
         else {
@@ -1687,7 +1689,7 @@ async function updateCoreProvenance(pin, text, release, ctx) {
   if (stamped.length) notes.push(`${some(stamped, "differs", "differ")} from what is here only in core's version number.`);
   if (added.length) notes.push(`${some(added.map((entry) => entry.path), "is", "are")} new in the release, in a folder this repository keeps whole.`);
   if (dropped.length) notes.push(`${some(dropped.map((entry) => entry.path), "goes", "go")}, since the release no longer has ${dropped.length === 1 ? "it" : "them"}.`);
-  if (waiting.length) notes.push(`${some(waiting, "stays", "stay")} at the core commit ${waiting.length === 1 ? "it is" : "they are"} pinned to, which the release does not have yet.`);
+  if (waiting.length) notes.push(`${some(waiting.map((entry) => entry.path), "stays", "stay")} at the core commit ${waiting.length === 1 ? "it is" : "they are"} pinned to, which the release does not have yet.`);
   return { files, notes };
 }
 
