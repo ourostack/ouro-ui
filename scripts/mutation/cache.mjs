@@ -225,7 +225,7 @@ function testsIn(dir, rootDir = root) {
 function importersOf(libFile, rootDir = root) {
   const name = libFile.slice(libDir.length).replace(/\.tsx?$/, "");
   const pattern = new RegExp(`from "@/registry/ouro/lib/ouro/${name}"`);
-  const folders = readdirSync(join(rootDir, componentsDir)).filter((folder) =>
+  const folders = readdirSync(join(rootDir, componentsDir), { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name).filter((folder) =>
     readdirSync(join(rootDir, componentsDir, folder)).some((file) => runtimeSource(`${componentsDir}${folder}/${file}`) && pattern.test(readFileSync(join(rootDir, componentsDir, folder, file), "utf8"))),
   );
   return folders.sort();

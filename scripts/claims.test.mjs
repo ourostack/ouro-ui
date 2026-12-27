@@ -1184,7 +1184,7 @@ test("the claims checker ships in lib-claims and runs in an app", () => {
   requireRegistry();
   const registry = JSON.parse(readFileSync(join(repo, "registry.json"), "utf8"));
   const item = registry.items.find((entry) => entry.name === "lib-claims");
-  assert.deepEqual(item.files.map((file) => file.target).sort(), ["@lib/ouro/claims-check.mjs", "@lib/ouro/claims.ts"]);
+  assert.deepEqual(item.files.map((file) => file.target).sort(), ["@lib/ouro/claims-check.mjs", "@lib/ouro/claims.ts", "@lib/ouro/claims.usage.md"]);
   const app = fixture({
     "package.json": JSON.stringify({ name: "app", type: "module" }),
     "README.md": "# App\n\nOur checkout passes axe in every theme.\n",
