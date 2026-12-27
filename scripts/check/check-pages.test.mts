@@ -460,6 +460,8 @@ describe("Ouro check", () => {
       embed: arrives,
       // One modal is one finding, though the words that name it change between looks.
       countdown: arrives,
+      // So is one the page draws afresh between looks.
+      redrawn: arrives,
     };
     const folder = site("late-modal", { "news.json": "{}", ...Object.fromEntries(Object.keys(cases).map((name) => [`${name}.html`, modal])),
       "embed.html": modal.replace("<p>Search is faster.</p>", `<iframe title="Sign up" srcdoc="<input aria-label='Email'><script>document.querySelector('input').focus()</script>"></iframe>`),
@@ -490,6 +492,8 @@ describe("Ouro check", () => {
                   await visit.locator("dialog[open]").waitFor();
                   opened.push(name);
                 }
+                if (step === "markReveals" && name === "redrawn")
+                  await visits.get(name)!.evaluate(`(() => { const old = document.querySelector("dialog"); const next = old.cloneNode(true); next.removeAttribute("open"); next.removeAttribute("data-ouro-check-ref"); old.replaceWith(next); next.showModal(); })()`);
                 return realEval(fn, arg);
               }) as typeof tab.evaluate;
               return tab;
@@ -503,7 +507,7 @@ describe("Ouro check", () => {
     const result = await check({ targets: [folder], out: dir("late-modal-out"), sizes: [[1280, 800]], themes: ["light"], chromium: acting, log: quiet });
     assert.deepEqual(opened.sort(), Object.keys(cases).sort());
     const unasked = result.findings.filter((f) => f.rule === "opens-unasked");
-    assert.deepEqual(unasked.map((f) => f.page).sort(), ["/countdown.html", "/data.html", "/embed.html", "/script.html", "/walk.html"]);
+    assert.deepEqual(unasked.map((f) => f.page).sort(), ["/countdown.html", "/data.html", "/embed.html", "/redrawn.html", "/script.html", "/walk.html"]);
     for (const f of unasked) {
       assert.match(f.element, f.page === "/countdown.html" ? /^dialog "Offer ends in/ : /^dialog "What's new"$/);
       assert.equal(f.gated, true);
