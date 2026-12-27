@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-27T09:18:51.934Z",
+  "generatedAt": "2026-12-27T09:29:39.333Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -336,14 +336,14 @@
         {
           "file": "tools/ouro-actions/dist-manifest.json",
           "follows": "core",
-          "current": "v1.17.0",
+          "current": "v1.17.1",
           "latest": "v1.17.3",
           "behind": true
         }
       ],
       "pr": {
-        "number": 323,
-        "url": "https://github.com/ourostack/ouro-md/pull/323"
+        "number": 328,
+        "url": "https://github.com/ourostack/ouro-md/pull/328"
       }
     },
     {
