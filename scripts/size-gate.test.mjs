@@ -293,9 +293,9 @@ test("only this pull request's own raise is judged: the raises its base already 
 });
 
 test("in a merge group a raise with slack passes: a pull request ahead in the group can shrink the size", () => {
-  // The group's run measures this pull request on top of the ones ahead of it; one of them shrank the size by 2 bytes,
-  // so the raise this pull request's own run measured exactly reads 2 bytes of slack here.
-  const group = judgeSizes(docs(192_101), { mode: "pull", base: recorded(192_003, 0), raises: { [named]: 100 }, exact: false });
+  // The group's run measures this pull request on top of the ones ahead of it; one of them shrank the size by 23 bytes,
+  // so the raise this pull request's own run measured exactly reads 23 bytes of slack here.
+  const group = judgeSizes(docs(192_080), { mode: "pull", base: recorded(192_003, 0), raises: { [named]: 100 }, exact: false });
   assert.equal(group.ok, true);
   assert.deepEqual(group.failures, []);
 });
@@ -316,8 +316,8 @@ const behind = () => {
 };
 
 test("a base report that records no raise, or was measured commits back, leaves a raise unjudged when the pull request's raise files add none", () => {
-  assert.equal(judgeSizes(docs(192_101), { mode: "pull", base: docs(192_003), raises: { [named]: 100 }, own: {}, exact: true }).ok, true, "a report from before raises were recorded");
-  assert.equal(judgeSizes(docs(192_101), { mode: "pull", base: behind(), raises: { [named]: 100 }, own: {}, exact: true }).ok, true, "the commits between may have raised it too");
+  assert.equal(judgeSizes(docs(192_080), { mode: "pull", base: docs(192_003), raises: { [named]: 100 }, own: {}, exact: true }).ok, true, "a report from before raises were recorded");
+  assert.equal(judgeSizes(docs(192_080), { mode: "pull", base: behind(), raises: { [named]: 100 }, own: {}, exact: true }).ok, true, "the commits between may have raised it too");
   assert.deepEqual(sizeGate.ownRaises({ [named]: 100 }, { [named]: 100 }), {}, "no raise file added or edited: no raise of its own");
 });
 
@@ -339,7 +339,7 @@ test("when the base report cannot say, a raise the pull request's raise files ma
 
 test("in a merge group a raise with slack passes, whatever the pull request's raise files say", () => {
   for (const base of [docs(192_003), behind()]) {
-    assert.equal(judgeSizes(docs(192_101), { mode: "pull", base, raises: { [named]: 100 }, own: { [named]: 100 }, exact: false }).ok, true);
+    assert.equal(judgeSizes(docs(192_080), { mode: "pull", base, raises: { [named]: 100 }, own: { [named]: 100 }, exact: false }).ok, true);
   }
 });
 

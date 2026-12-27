@@ -18,7 +18,7 @@
 //
 // On a pull request's own run (not in the merge queue, where a pull request ahead in the group can shrink a size), a
 // raise must carry almost no new slack: a size whose ceiling this pull request raised fails when the raise exceeds, by
-// more than a few spare bytes (DRIFT), what this run measured — up to its growth over base when crossing the ceiling on a direct base measurement, or else the bytes
+// more than twice DRIFT, its few spare bytes, what this run measured — up to its growth over base when crossing the ceiling on a direct base measurement, or else the bytes
 // over the ceiling or budget — so a raise with slack never waits for a person to spot it, while concurrent raising pull
 // requests on a base with unused headroom do not double-spend that headroom when they stack. On a direct base it also
 // fails when the raise is short of that growth, because it then spends the headroom that a pull
@@ -235,7 +235,7 @@ export function judgeSizes(rawSizes, { mode, base, raises = readRaises(), exact 
 }
 
 /**
- * The largest raise a pull request's own run accepts without calling it slack: when bytes cross the base's ceiling on a
+ * The raise a pull request's own run measured it needs, before the spare bytes (DRIFT) it may carry on top: when bytes cross the base's ceiling on a
  * direct base measurement (`!behind`), up to the pull request's own growth over base (`grew`), so concurrent raising
  * pull requests preserve rather than double-spend base headroom when stacked; otherwise only the bytes over the ceiling
  * or budget.
