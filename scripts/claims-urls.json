@@ -67,6 +67,10 @@
     "status": 200,
     "checked": "2026-12-14"
   },
+  "https://github.com/ourostack/ouro-ui-core/releases/tag/v1.17.8": {
+    "status": 200,
+    "checked": "2026-12-27"
+  },
   "https://developer.android.com/ai/appfunctions": {
     "status": 200,
     "checked": "2026-12-14"
@@ -251,6 +255,10 @@
     "status": 200,
     "checked": "2026-12-14"
   },
+  "https://github.com/ourostack/ouro-ui-core/blob/11ba19773589176a600e1cf9388b926196c182b8/parity.json": {
+    "status": 200,
+    "checked": "2026-12-27"
+  },
   "https://github.com/ourostack/.github/blob/551500a3e133845fbd2f85b531cc035e73439619/agents/images-load-on-mobile.md#L1": {
     "status": 200,
     "checked": "2026-12-14"
@@ -414,10 +422,6 @@
   "https://github.com/ourostack/ouro-ui-apple/blob/8a01ed114ffbd85ff8ae37e8d8c0dc8a717d5e86/.github/workflows/ci.yml": {
     "status": 200,
     "checked": "2026-12-14"
-  },
-  "https://github.com/ourostack/ouro-ui-core/releases/tag/v1.17.7": {
-    "status": 200,
-    "checked": "2026-12-27"
   },
   "https://github.com/ourostack/ouro-ui-apple/blob/8a01ed114ffbd85ff8ae37e8d8c0dc8a717d5e86/Tests/OuroA2UITests/ConformanceTests.swift": {
     "status": 200,
@@ -614,10 +618,6 @@
   "https://github.com/ourostack/ouro-ui-core/blob/8ffe74b1e8a0e60325866403f7316b2c900845be/docs/decisions/2026-11-20-hover-and-selected-states.md#L25": {
     "status": 200,
     "checked": "2026-12-14"
-  },
-  "https://github.com/ourostack/ouro-ui-core/blob/dafcf0d415c9fed6a0bf10dd61aee3ebc38ccd75/parity.json": {
-    "status": 200,
-    "checked": "2026-12-27"
   },
   "https://github.com/ourostack/ouro-ui-core/blob/9620eb4d6e99f276f1146b3e0e5cdbc2a71152cf/AGENTS.md#L31": {
     "status": 200,
