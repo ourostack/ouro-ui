@@ -123,7 +123,8 @@ export function withBranchFragments(args, root) {
  * pull request's description names it. Without them here, `gh ouro-pr` and the pre-push hook passed a description
  * the workflow then failed. They run against the branch's merge base with origin/main or else main, with the body
  * from --body-file or PR_BODY; with no base to compare (CI's merge checkout), the workflow's own step runs them.
- * Returns the exit code, 0 when both pass or there is nothing to compare.
+ * With `--no-description` (the pre-push hook, when it read no pull request), what the description has to name is a
+ * reminder rather than a failure (ourostack/ouro-ui#7287). Returns the exit code, 0 when both pass or there is nothing to compare.
  */
 export function baseRatchets(args, root, env = process.env, run = runRatchet) {
   if (args[0] !== "lint" || !args.includes("--pr")) return 0;
@@ -139,9 +140,10 @@ export function baseRatchets(args, root, env = process.env, run = runRatchet) {
       return 0;
     }
   }
+  const undescribed = args.includes("--no-description") ? ["--no-description"] : [];
   const codes = [
-    run(root, ["scripts/claims.mjs", "ratchet"], { ...env, PR_BODY: body, CLAIMS_BASE_REF: mergeBase }),
-    run(root, ["scripts/real-clock-ratchet.mjs"], { ...env, PR_BODY: body, REAL_CLOCK_BASE_REF: mergeBase }),
+    run(root, ["scripts/claims.mjs", "ratchet", ...undescribed], { ...env, PR_BODY: body, CLAIMS_BASE_REF: mergeBase }),
+    run(root, ["scripts/real-clock-ratchet.mjs", ...undescribed], { ...env, PR_BODY: body, REAL_CLOCK_BASE_REF: mergeBase }),
   ];
   return codes.find((code) => code !== 0) ?? 0;
 }
