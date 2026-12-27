@@ -12,7 +12,7 @@ import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import { useKeyboardScrollable } from "@/registry/ouro/lib/ouro/use-keyboard-scrollable";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { holdPageAtPress } from "@/registry/ouro/lib/ouro/page-scroll-hold";
-import { PortalScope } from "@/registry/ouro/lib/ouro/portal-container";
+import { PortalScope, usePageEnd } from "@/registry/ouro/lib/ouro/portal-container";
 import { footerClass, iosBackdrop, sheetHint } from "@/registry/ouro/components/ouro/sheet/sheet-styles";
 import { dialogSizes, dialogSizeWarning, guardDialogFocusListeners, type DialogSize } from "@/registry/ouro/components/ouro/dialog/dialog-styles";
 
@@ -178,6 +178,7 @@ export function DialogTrigger({ onPointerDown, onKeyDown, ...props }: BaseDialog
  */
 export function DialogPortal(props: Omit<BaseDialog.Portal.Props, "className">): JSX.Element {
   useDialogPart("DialogPortal");
+  usePageEnd(Boolean(props.container));
   return (
     <BaseDialog.Portal data-slot="dialog-portal" {...props} data-ouro="dialog-portal" className="relative isolate z-(--ouro-layer) in-[[data-ouro$='-portal']]:z-1001">
       <PortalScope>{props.children}</PortalScope>

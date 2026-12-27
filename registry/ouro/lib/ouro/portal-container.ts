@@ -1,9 +1,9 @@
 "use client";
 
-export { PortalScope, usePortalContainer };
+export { PortalScope, usePageEnd, usePortalContainer };
 export type { PortalContainerProps };
 
-import { createContext, createElement, useContext, useRef, useState, useSyncExternalStore, type JSX, type ReactNode, type RefObject } from "react";
+import { createContext, createElement, useContext, useLayoutEffect, useRef, useState, useSyncExternalStore, type JSX, type ReactNode, type RefObject } from "react";
 import { devWarn } from "@/registry/ouro/lib/ouro/dev";
 import { holdPageScroll } from "@/registry/ouro/lib/ouro/page-scroll-hold";
 import { useOuro } from "@/registry/ouro/lib/ouro/use-ouro";
@@ -24,6 +24,31 @@ const InsidePortal = createContext(false);
  */
 function PortalScope({ children }: { children: ReactNode }): JSX.Element {
   return createElement(InsidePortal.Provider, { value: true }, children);
+}
+
+/** The page's lasting last element, one for every layer. */
+let pageEnd: HTMLElement | undefined;
+
+/**
+ * Keeps an empty `<template>` in `<body>` after the app from the moment a layer that portals there mounts,
+ * closed or not. Without it the app's root is the last child until a layer opens and again once it closes, and
+ * WebKit then restyles everything in the app when any rule reads `:where(.x > :not(:last-child))`, as Tailwind's
+ * `space-y-*` and `divide-*` do. It goes in before the first paint, which styles the whole page anyway. A
+ * layer that renders into another portal, or into a container of its own, needs none.
+ *
+ * @internal
+ * @claim "Keeps an empty" registry/ouro/lib/ouro/portal-container.test.tsx verify:testExists(registry/ouro/lib/ouro/portal-container.test.tsx::usePageEnd > keeps the app from being the last child of body before, while and after a layer is open)
+ * @claim "Without it the app's root is" registry/ouro/lib/ouro/portal-container.test.tsx verify:testExists(registry/ouro/lib/ouro/portal-container.test.tsx::usePageEnd > keeps the app from being the last child of body before, while and after a layer is open)
+ * @claim "WebKit then restyles everything in the" https://github.com/ourostack/ouro-ui/issues/2742 verify:urlOk(https://github.com/ourostack/ouro-ui/issues/2742)
+ * @claim "`space-y-*` and `divide-*` do" https://tailwindcss.com/docs/margin#adding-space-between-children verify:urlOk(https://tailwindcss.com/docs/margin#adding-space-between-children)
+ */
+function usePageEnd(elsewhere = false): void {
+  const spare = useContext(InsidePortal) || elsewhere;
+  useLayoutEffect(() => {
+    if (spare) return;
+    pageEnd ??= document.createElement("template");
+    if (!pageEnd.isConnected) document.body.append(pageEnd);
+  }, [spare]);
 }
 
 /** The props {@link usePortalContainer} gives a Base UI `Portal`. */
@@ -74,6 +99,7 @@ function usePortalContainer(component: string, holdPage = false): PortalContaine
     () => resolve(portalContainer),
     () => undefined,
   );
+  usePageEnd(container !== undefined);
   const letGo = useRef<(() => void) | undefined>(undefined);
   // One pair of ref callbacks for the layer's life: its component and holdPage are fixed where it calls this.
   const [refs] = useState(() => {
