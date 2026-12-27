@@ -250,7 +250,8 @@ function scratch(prefix) {
     try {
       process.kill(-child.pid, signal);
     } catch (error) {
-      if (error.code !== "ESRCH") throw error; // It has ended already.
+      // It has ended already; macOS says EPERM while the group's last process waits to be collected.
+      if (error.code !== "ESRCH" && error.code !== "EPERM") throw error;
     }
   };
   for (const [signal, code] of [["SIGHUP", 129], ["SIGINT", 130], ["SIGTERM", 143]]) {
@@ -268,10 +269,13 @@ function scratch(prefix) {
       if (started.pid !== undefined) child = started;
       for (const stream of [started.stdout, started.stderr]) stream.on("data", (chunk) => (output += chunk));
       started.on("error", fail);
-      // "close" comes once every process that holds its output has ended.
+      // "close" comes once no process holds its output.
       started.on("close", (status, signal) => {
+        if (exitCode !== undefined) {
+          signalGroup("SIGKILL"); // Any process that let go of its output and ignored SIGTERM.
+          process.exit(exitCode);
+        }
         child = undefined;
-        if (exitCode !== undefined) process.exit(exitCode);
         if (status === 0) return done();
         process.stderr.write(output);
         fail(new Error(`${command} ended with ${signal ?? `exit code ${status}`}.`));

@@ -281,9 +281,12 @@ globalThis.fetch = async (url) => { const name = new URL(url).pathname.split("/"
     child.kill(stop.signal);
   };
   const poll = setInterval(ready, 20);
+  // Well before a build that nothing stops ends by itself, so that can't pass for having been stopped.
+  const limit = setTimeout(() => child.kill("SIGKILL"), 60_000);
   for (const stream of [child.stdout, child.stderr]) stream.on("data", (chunk) => (output += chunk));
   const status = await new Promise((done) => child.on("close", done));
   clearInterval(poll);
+  clearTimeout(limit);
   return { status, output, copy, left: readdirSync(temp) };
 }
 // Fills the folder as the real script does: the namespace, and the tag's source beside it.
@@ -306,14 +309,21 @@ test("verify-live removes its temporary folder when it passes and when the site 
 });
 
 test("verify-live removes its temporary folder when it is stopped, and stops the build it started first (#7282)", async () => {
-  // A process the build started, still writing into the folder. It ends by itself in under a minute, should nothing stop it.
-  const busy = `${buildsIt}; (for _ in $(seq 2000); do mkdir -p "$3/more"; echo x > "$3/more/$RANDOM"; sleep 0.01; done) & echo $! > "$COPY/pid.tmp"; mv "$COPY/pid.tmp" "$COPY/pid"; wait`;
-  for (const [signal, status] of [["SIGINT", 130], ["SIGTERM", 143], ["SIGHUP", 129]]) {
-    const building = await verifyLive(busy, { stop: { signal, file: "pid" } });
+  // A process the build started, still writing into the folder. It ends by itself after two minutes, should nothing stop it.
+  const writes = 'end=$((SECONDS + 120)); while [ $SECONDS -lt $end ]; do mkdir -p "$3/more"; echo x > "$3/more/$RANDOM"; sleep 0.01; done';
+  const started = 'echo $! > "$COPY/pid.tmp"; mv "$COPY/pid.tmp" "$COPY/pid"; wait';
+  const busy = `${buildsIt}; (${writes}) & ${started}`;
+  // One that ignores SIGTERM, holding the build's output or not.
+  const deaf = `${buildsIt}; (trap "" TERM; ${writes}) & ${started}`;
+  const deafAndQuiet = `${buildsIt}; (trap "" TERM; ${writes}) >/dev/null 2>&1 & ${started}`;
+  for (const [signal, status, script] of [["SIGINT", 130, busy], ["SIGTERM", 143, busy], ["SIGHUP", 129, busy], ["SIGTERM", 143, deaf], ["SIGTERM", 143, deafAndQuiet]]) {
+    const building = await verifyLive(script, { stop: { signal, file: "pid" } });
     assert.equal(building.status, status, `${signal}: ${building.output}`);
     assert.deepEqual(building.left, [], signal);
     const pid = Number(readFileSync(join(building.copy, "pid"), "utf8"));
-    assert.throws(() => process.kill(pid, 0), { code: "ESRCH" }, `${signal} left the build running`);
+    const running = () => { try { return process.kill(pid, 0); } catch (error) { assert.equal(error.code, "ESRCH"); return false; } };
+    for (let tries = 0; running() && tries < 100; tries += 1) await new Promise((done) => setTimeout(done, 20));
+    assert.equal(running(), false, `${signal} left the build running`);
   }
   const waiting = await verifyLive(buildsIt, { served: new Map(), args: ["--wait", "600"], stop: { signal: "SIGTERM", text: "trying again in 20 s" } });
   assert.equal(waiting.status, 143, waiting.output);
