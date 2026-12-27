@@ -98,6 +98,19 @@ describe("Select between a mouse press and its list", () => {
     });
   }
 
+  it("asks for the list's task ahead of the page's other work, where the browser can order tasks", async () => {
+    const postTask = vi.fn((task: () => void) => Promise.resolve().then(task));
+    vi.stubGlobal("scheduler", { postTask });
+    try {
+      const trigger = await render();
+      await pressAndWaitForItsFrame(trigger);
+      await expect.poll(drawnOpen).toBe(true);
+      expect(postTask.mock.calls).toEqual([[expect.any(Function), { priority: "user-blocking" }]]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("opens after its frame in a browser without scheduler.postTask", async () => {
     vi.stubGlobal("scheduler", undefined);
     try {

@@ -187,8 +187,9 @@ function nextTask(then: () => void): void {
   else setTimeout(then);
 }
 
+type BaseRootProps = ComponentProps<typeof BaseSelect.Root<string, boolean>>;
 /** What Select passes Base UI's root: it keeps `open` itself, so it takes neither `open` nor `defaultOpen`. */
-type SelectRootProps = Omit<ComponentProps<typeof BaseSelect.Root<string, boolean>>, "open" | "defaultOpen">;
+type SelectRootProps = Omit<BaseRootProps, "open" | "defaultOpen" | "onOpenChange"> & { onOpenChange: NonNullable<BaseRootProps["onOpenChange"]> };
 
 /**
  * Base UI's root, with `open` kept here so the trigger paints pressed before the list is worked out. Base UI opens the
@@ -202,13 +203,13 @@ type SelectRootProps = Omit<ComponentProps<typeof BaseSelect.Root<string, boolea
  */
 function SelectRoot({ onOpenChange, ...props }: SelectRootProps): JSX.Element {
   const [open, setOpen] = useState(false);
-  const wanted = useRef(false);
+  const wanted = useRef<boolean>(undefined);
   return (
     <BaseSelect.Root<string, boolean>
       {...props}
       open={open}
       onOpenChange={(next, details) => {
-        onOpenChange?.(next, details);
+        onOpenChange(next, details);
         if (details.isCanceled) return;
         wanted.current = next;
         if (next && details.event.eventPhase === Event.NONE) nextTask(() => wanted.current && flushSync(() => setOpen(true)));
