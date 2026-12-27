@@ -223,6 +223,9 @@ test("lint --pr also runs the exemption and real-clock ratchets against the bran
   assert.equal(baseRatchets(["lint", "--pr"], root, { PR_BODY: "From the environment." }, run((args) => (args[0] === "scripts/real-clock-ratchet.mjs" ? 1 : 0))), 1);
   assert.deepEqual(calls.map((call) => call.body), ["From the environment.", "From the environment."]);
   calls.length = 0;
+  assert.equal(baseRatchets(["lint", "--pr", "--no-description"], root, {}, run(() => 0)), 0);
+  assert.deepEqual(calls.map((call) => call.args), [["scripts/claims.mjs", "ratchet", "--no-description"], ["scripts/real-clock-ratchet.mjs", "--no-description"]]);
+  calls.length = 0;
   assert.equal(baseRatchets(["lint", "docs/notes.md"], root, {}, run(() => 1)), 0);
   // The lint itself reports a --body-file it cannot read.
   assert.equal(baseRatchets(["lint", "--pr", "--body-file", join(root, "gone.md")], root, {}, run(() => 1)), 0);

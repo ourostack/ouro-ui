@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
+import { pathToFileURL } from "node:url";
 import { installHooks } from "./install-hooks.mjs";
 import { attributionProblems, lintWorktree, main, massDeletion, pullRequestText, pushedBranch, pushedSha, queuedPullRequest } from "./pre-push.mjs";
 import { scratchDir } from "./scratch.mjs";
@@ -44,10 +45,10 @@ test("pre-push takes the branch being pushed from git's lines, so a detached che
 test("pre-push lints the open pull request's title and body, and nothing when gh can't say", () => {
   const gh = (stdout, status = 0) => () => ({ status, stdout });
   assert.deepEqual(pullRequestText("b", gh('{"title":"T","body":"B","state":"OPEN"}')), { title: "T", body: "B" });
-  assert.deepEqual(pullRequestText("b", gh('{"title":"T","body":"B","state":"MERGED"}')), { title: "", body: "" });
-  assert.deepEqual(pullRequestText("b", gh("", 1)), { title: "", body: "" });
-  assert.deepEqual(pullRequestText("b", gh("not json")), { title: "", body: "" });
-  assert.deepEqual(pullRequestText("", gh('{"title":"T","body":"B","state":"OPEN"}')), { title: "", body: "" });
+  assert.deepEqual(pullRequestText("b", gh('{"title":"T","body":"B","state":"MERGED"}')), { title: "", body: "", missing: true });
+  assert.deepEqual(pullRequestText("b", gh("", 1)), { title: "", body: "", missing: true });
+  assert.deepEqual(pullRequestText("b", gh("not json")), { title: "", body: "", missing: true });
+  assert.deepEqual(pullRequestText("", gh('{"title":"T","body":"B","state":"OPEN"}')), { title: "", body: "", missing: true });
   assert.equal(main({ CI: "true" }), 0);
 });
 
@@ -246,4 +247,64 @@ test("the pre-push hook lints the commit being pushed rather than the checked-ou
   // Pushing cleanSha while HEAD sits on badSha does not falsely fail on HEAD's bad change fragment.
   git(["checkout", "-q", "--detach", badSha]);
   assert.equal(runPush(cleanSha, 'Adds [the feature](feature.txt "verify:fileLine(feature.txt, /ready = true/)").'), 0);
+});
+
+test("the pre-push hook lets a first push through with an exemption no description names yet, and stops it once an open pull request leaves it out", () => {
+  // The real path, because claims.mjs runs only when its own path is the one node was given, and macOS links its temporary folder.
+  const dir = realpathSync(scratchDir("ouro-pre-push-exemption-"));
+  const git = (...args) => spawnSync("git", ["-c", "user.name=Ari Mendelow", "-c", "user.email=16390116+arimendelow@users.noreply.github.com", ...args], { cwd: dir, encoding: "utf8" });
+  // The files this checkout has, not a commit's, so the test reads the scripts as they are here.
+  for (const rel of ["package.json", ".github/required-checks.json", "scripts/claims.mjs", "scripts/latest-release.mjs", "scripts/real-clock-ratchet.mjs", "scripts/source-rules.mjs", "scripts/physical-allowed.json", "scripts/layout-animation-allowed.json", "scripts/gradient-known.json", "scripts/ts71.mts", "registry/ouro/lib/ouro/claims-check.mjs", "registry/ouro/lib/ouro/claims.ts"]) {
+    mkdirSync(dirname(join(dir, rel)), { recursive: true });
+    copyFileSync(rel, join(dir, rel));
+  }
+  const config = (notLinted) => writeFileSync(join(dir, "claims.config.json"), JSON.stringify({ surfaces: [{ match: "\\.md$", mode: "markdown" }], requiredChecks: ".github/required-checks.json", notLinted }));
+  const commit = (message) => {
+    git("add", "-A");
+    git("commit", "-q", "-m", message);
+    return git("rev-parse", "HEAD").stdout.trim();
+  };
+  symlinkSync(resolve("node_modules"), join(dir, "node_modules"), process.platform === "win32" ? "junction" : "dir");
+  writeFileSync(join(dir, ".gitignore"), "node_modules\n");
+  git("init", "-q", "-b", "main");
+  config([]);
+  commit("base");
+  git("update-ref", "refs/remotes/origin/main", "HEAD");
+
+  const bin = scratchDir("ouro-gh-exemption-");
+  /** Runs the hook as git does, with a `gh` that finds the branch's open pull request with `body`, or none. */
+  const push = (sha, body) => {
+    const view = body === undefined ? "echo 'no pull requests found' >&2; exit 1" : `printf '%s' '${JSON.stringify({ title: "Skip a page", body, state: "OPEN" })}'`;
+    const queue = JSON.stringify({ data: { repository: { pullRequests: { nodes: [] } } } });
+    writeFileSync(join(bin, "gh"), `#!/bin/sh\nif [ "$1" = api ]; then printf '%s' '${queue}'; else ${view}; fi\n`);
+    chmodSync(join(bin, "gh"), 0o755);
+    const script = `import { main } from ${JSON.stringify(pathToFileURL(resolve("scripts/pre-push.mjs")).href)}; process.exitCode = main(process.env, ${JSON.stringify(`${sha} ${sha} refs/heads/feat ${"0".repeat(40)}\n`)}, ${JSON.stringify(dir)});`;
+    return spawnSync(process.execPath, ["--input-type=module", "-e", script], { encoding: "utf8", env: sandboxEnv({ CI: "" }, [bin]) });
+  };
+
+  config([{ match: "^notes/", mode: "input", reason: "Copied from elsewhere." }]);
+  mkdirSync(join(dir, "registry/a"), { recursive: true });
+  writeFileSync(join(dir, "registry/a/wait.test.tsx"), 'test("a", async () => {\n  // real clock: the wait is what this proves\n  await wait(5);\n});\n');
+  const exempt = commit("Skip the notes");
+  const first = push(exempt);
+  assert.equal(first.status, 0, first.stdout + first.stderr);
+  assert.match(first.stderr, /Not a failure yet: claims\.config\.json: notLinted adds "\^notes\/"; name it in the pull request's description/);
+  assert.match(first.stderr, /Not a failure yet: registry\/a\/wait\.test\.tsx has a "\/\/ real clock:" escape/);
+  const unnamed = push(exempt, "Skips a folder.");
+  assert.equal(unnamed.status, 1, unnamed.stdout + unnamed.stderr);
+  assert.doesNotMatch(unnamed.stderr, /Not a failure yet/);
+  const named = push(exempt, "Skips `^notes/`, and registry/a/wait.test.tsx waits on the real clock.");
+  assert.equal(named.status, 0, named.stdout + named.stderr);
+
+  // What no description could fix still stops a first push: an exemption with no reason, and a claim in a fragment.
+  config([{ match: "^notes/", mode: "input" }]);
+  const unreasoned = push(commit("Drop the reason"));
+  assert.equal(unreasoned.status, 1, unreasoned.stdout + unreasoned.stderr);
+  assert.match(unreasoned.stderr, /with no reason\. Give it one/);
+  config([]);
+  mkdirSync(join(dir, "changes"), { recursive: true });
+  writeFileSync(join(dir, "changes/fast.md"), "- Fix: makes the site 40 percent faster.\n");
+  const claimed = push(commit("Add a fragment"));
+  assert.equal(claimed.status, 1, claimed.stdout + claimed.stderr);
+  assert.match(claimed.stderr, /changes\/fast\.md:1: .*states a number/);
 });
