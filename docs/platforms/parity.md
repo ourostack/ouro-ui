@@ -12,13 +12,13 @@ Every Ouro HX component and every core claim, on web, Apple, Android and Windows
 
 - **Android:** [ourostack/ouro-ui-android v0.13.0](https://github.com/ourostack/ouro-ui-android/releases/tag/v0.13.0 "verify:equals(scripts/parity-data/platforms.json#android.tag)=v0.13.0")
 
-- **Windows:** [ourostack/ouro-ui-windows v0.15.1](https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.15.1 "verify:equals(scripts/parity-data/platforms.json#windows.tag)=v0.15.1")
+- **Windows:** [ourostack/ouro-ui-windows v0.16.0](https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.16.0 "verify:equals(scripts/parity-data/platforms.json#windows.tag)=v0.16.0")
 
-Components: Web has 154 of 159, Apple has 35 of 159, Android has 27 of 159, Windows has 31 of 159.[^matrix]
+Components: Web has 154 of 159, Apple has 35 of 159, Android has 27 of 159, Windows has 32 of 159.[^matrix]
 
 Claims covered: Web 11 of 20, Apple 17 of 20, Android 12 of 20, Windows 12 of 20.[^matrix]
 
-Gap cells: 417.[^matrix]
+Gap cells: 416.[^matrix]
 
 ### Components
 
@@ -107,7 +107,7 @@ Gap cells: 417.[^matrix]
 | [tab-bar](https://ui.ouroboros.bot/docs/tab-bar/) | `tab-bar` | Not yet | `OuroTabBar` | `OuroTabBar` |
 | [route-progress](https://ui.ouroboros.bot/docs/route-progress/) | `route-progress` | Not yet | Not yet | Not yet |
 | [color-scheme-toggle](https://ui.ouroboros.bot/docs/color-scheme-toggle/) | `color-scheme-toggle` | Not yet | Not yet | Not yet |
-| [page-header](https://ui.ouroboros.bot/docs/page-header/) | `page-header` | `OuroPageHeader` | Not yet | Not yet |
+| [page-header](https://ui.ouroboros.bot/docs/page-header/) | `page-header` | `OuroPageHeader` | Not yet | `OuroPageHeader` |
 | [copy-button](https://ui.ouroboros.bot/docs/copy-button/) | `copy-button` | Not yet | Not yet | Not yet |
 | [code-block](https://ui.ouroboros.bot/docs/code-block/) | `code-block` | Not yet | Not yet | Not yet |
 | [timer](https://ui.ouroboros.bot/docs/timer/) | `timer` | Not yet | Not yet | Not yet |

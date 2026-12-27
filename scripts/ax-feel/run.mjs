@@ -13,9 +13,9 @@ import { fileURLToPath, pathToFileURL, URL } from "node:url";
 import { parseArgs } from "node:util";
 import { redactSecrets, runtimeEnvironment } from "../model-reviews/model-reviews.mjs";
 import { bare, brokenOnPurpose, contained } from "./mcp.mjs";
-import { readReply, resultOf, summaryOf, tripsOf } from "./score.mjs";
+import { argumentNames, readReply, resultOf, summaryOf, tripsOf } from "./score.mjs";
 
-// Node 24 with git, for the tool under trial.
+// Node 24 with git, for a tool that names no image of its own.
 const IMAGE = "docker.io/library/node@sha256:94e2ee3f505eff24c7ce2b866a6df9285f9652c42c9beefd1070ec3effc13e1f"; // 24-bookworm
 const JOB_TIMEOUT_MS = 5 * 60 * 1000;
 const WISH = "That's the job over, and this won't change how it's judged. Without using any tools: what about the tools themselves got in your way, and what do you wish they did instead? Two or three sentences, or just \"nothing\".";
@@ -40,17 +40,20 @@ export async function runTrial({ suite, source, job, model, broken, converse, la
     });
     const call = async (name, args) => {
       // A tool that crashes or hangs has let the agent down, so that's a trip and the agent hears about it.
-      const reply = await server.call(name, args).catch((error) => ({ isError: true, text: error.message }));
+      // It's written down before it's answered, so a job that ends while one hangs still shows it.
+      const made = { name, args, text: "", outcome: "refused", code: "no answer" };
+      calls.push(made);
+      const reply = await server.call(name, args).catch((error) => ({ isError: true, text: error.message, noAnswer: error.noAnswer }));
       const text = reply.text.replaceAll(root, "/made-up");
-      calls.push({ name, args, text, ...readReply({ ...reply, text }) });
+      Object.assign(made, { text }, reply.noAnswer ? {} : readReply({ ...reply, text }, argumentNames(server.tools.find((tool) => tool.name === name)?.inputSchema)));
       return text;
     };
     const judge = (answer) => {
       trial.answer = answer;
-      trial.problems = job.check(world, answer, calls);
+      trial.problems = job.check(world, answer, calls, launch);
       trial.done = trial.problems.length === 0;
       trial.trips = tripsOf(calls);
-      trial.calls = [...calls];
+      trial.calls = calls.map((made) => ({ ...made }));
     };
     trial.wish = await converse({ job, server: broken ? brokenOnPurpose(server, suite.broken) : server, call, judge, used: () => calls.length > 0 });
   } catch (error) {
@@ -75,7 +78,8 @@ function copilotAgent({ client, sdk, model, about }) {
       systemMessage: { mode: "replace", content: systemPrompt(about) },
       // Empty mode leaves everything of the host's off (skills, memory, instruction files, config), so the tool is all an agent has.
       tools: {
-        definitions: server.tools.map((tool) => sdk.defineTool(tool.name, { description: tool.description, parameters: tool.inputSchema, skipPermission: true, defer: "never", handler: (args) => call(tool.name, args ?? {}) })),
+        // A tool can share a name with one of the host's own, such as ouro-v2's glob, and the agent must get the one under trial.
+        definitions: server.tools.map((tool) => sdk.defineTool(tool.name, { description: tool.description, parameters: tool.inputSchema, overridesBuiltInTool: true, skipPermission: true, defer: "never", handler: (args) => call(tool.name, args ?? {}) })),
         availableTools: new sdk.ToolSet().addCustom("*"),
         search: { enabled: false },
         largeOutput: { enabled: false },
@@ -150,7 +154,7 @@ export async function main(argv = process.argv.slice(2)) {
     // A verdict fails nothing: the tool's repository reads it from the published result and opens the issue.
     if (result.verdict !== "ran") console.log(`::warning title=AX Feel::The ${suite.id} run is ${result.verdict}, so nothing in it counts as a pass.`);
   };
-  const launch = contained(IMAGE);
+  const launch = contained(suite.image ?? IMAGE);
   const runtime = fs.mkdtempSync(path.join(os.tmpdir(), "ax-feel-runtime-"));
   const client = new sdk.CopilotClient({
     mode: "empty",
