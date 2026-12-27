@@ -200,7 +200,7 @@ function SelectRoot({ onOpenChange, ...props }: SelectRootProps): JSX.Element {
         onOpenChange?.(next, details);
         if (details.isCanceled) return;
         clearTimeout(opening.current);
-        if (next && details.event.eventPhase === Event.NONE) opening.current = setTimeout(setOpen, 0, true);
+        if (next && details.event.eventPhase === Event.NONE) { details.cancel(); opening.current = setTimeout(setOpen, 0, true); }
         else setOpen(next);
       }}
     />
