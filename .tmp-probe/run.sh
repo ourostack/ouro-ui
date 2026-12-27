@@ -6,8 +6,7 @@ start() { # name sha port
 }
 pnpm i --frozen-lockfile >/dev/null
 pnpm exec playwright install --with-deps chromium >/dev/null 2>&1
-start base19 23032a877 4191
 start main 2051461ed 4192
 start later c88eeeaf83aabbd8a2e9c819c482acdb874340a2 4193
-for p in 4191 4192 4193; do curl -sf --retry 40 --retry-connrefused --retry-delay 1 -o /dev/null http://127.0.0.1:$p/nautilus/ && echo "UP $p"; done
-if [ "$PROFILE" ]; then BUILDS='{"main":4192,"later":4193}' node .tmp-probe/press.mjs; else BUILDS='{"base19":4191,"main":4192,"later":4193}' node .tmp-probe/press.mjs; fi
+for p in 4192 4193; do curl -sf --retry 40 --retry-connrefused --retry-delay 1 -o /dev/null http://127.0.0.1:$p/nautilus/ && echo "UP $p"; done
+BUILDS='{"main":4192,"later":4193}' node .tmp-probe/trace.mjs
