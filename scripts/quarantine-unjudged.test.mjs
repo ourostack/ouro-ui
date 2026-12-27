@@ -58,6 +58,36 @@ test("#7197's shard, whose slow runner also ran a page out of time, is run again
   assert.equal(judgeOwnRun({ run: runs([shard])[0], ids: ["design"], entries: [] }).explained, false);
 });
 
+test("a budget the slow shard's own time broke, and checks the plan skipped, do not stop the rerun, and any other failure still does", () => {
+  const shard = design(unjudgedLine(report([late])));
+  const path = (chain, end = "with no earlier attempt or full run of this pull request to confirm it") => `The critical path took 27.8 min, over the 5-minute budget and its 20% margin, and its work time (21.9 min) is past 15.0 min (main's work time and 3 min, or the ceiling of 15 min or 1.5× main's), ${end}: ${chain}. Re-run all jobs to confirm (not only the failed ones): one slow runner does not fail a pull request, two runs past it do.`;
+  const budgetJob = (log, failedSteps = ["Critical path"]) => job(5, "ci-budget", "failure", { failedSteps, log });
+  const judged = (budget, others = [], contexts = []) =>
+    retryPlan({ runs: [{ id: "5", attempt: 1, workflow: ciYml, jobs: [job(2, "plan", "success"), shard, gate(gateLine("design")), ...skippedByPlan, budget, ...others] }], contexts: ["ci", "ci-budget", ...contexts], entries: [] });
+  const slowPath = "plan 0.6 min → design (13/28) 25.1 min → ci 0.3 min";
+  const again = judged(budgetJob(logOf(path(slowPath))));
+  assert.equal(again.retry, true, again.problems.join("; "));
+  // The words are the ones ci-budget.mjs prints.
+  const source = readFileSync(join(root, "scripts/ci-budget.mjs"), "utf8");
+  assert.ok(source.includes("with no earlier attempt or full run of this pull request to confirm it: ${chain}. Re-run all jobs to confirm (not only"));
+  assert.ok(source.includes('`${job.name} ${minutes(job.seconds)}`).join(" → ")'));
+  // A path the unjudged shard is not on, a confirmed regression, a second error or another step stays red.
+  assert.equal(judged(budgetJob(logOf(path("plan 0.6 min → design (1/28) 25.1 min → ci 0.3 min")))).retry, false);
+  assert.equal(judged(budgetJob(logOf(path(slowPath, "as the pull request's previous full run's was (20.0 min)")))).retry, false);
+  assert.equal(judged(budgetJob([path(slowPath), "The screen-reader lane is past its budget."].map(logOf).join("\n"))).retry, false);
+  assert.equal(judged(budgetJob(logOf(path(slowPath)), ["No sweep waiver is stale"])).retry, false);
+
+  const passed = job(5, "ci-budget", "success");
+  const scoped = ["install-current", "install-upgrade", "latency", "lighthouse", "theme-install", "visual"];
+  const skipped = scoped.map((name, index) => job(20 + index, name, "skipped"));
+  const shards = job(30, "latency (${{ matrix.shard }}/6)", "skipped");
+  const past = judged(passed, [...skipped, shards], scoped);
+  assert.equal(past.retry, true, past.problems.join("; "));
+  // One that failed, or any other required check that was skipped, still stops it.
+  assert.equal(judged(passed, [job(20, "visual", "failure", { failedSteps: ["Compare"], log: "" })], ["visual"]).retry, false);
+  assert.equal(judged(passed, [job(20, "registry", "skipped")], ["registry"]).retry, false);
+});
+
 test("a real Ouro check finding is not run again, in the unjudged shard or in another", () => {
   assert.equal(plan([design(unjudgedLine(report([late, overlap]))), gate(gateLine("design"))]).retry, false);
   const unjudged = design(unjudgedLine(report([])));

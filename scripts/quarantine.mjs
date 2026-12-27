@@ -186,6 +186,29 @@ export function judgeShard({ report, entries }) {
 /** Whether a check passed in one of its jobs, as scripts/required-ci.sh judges it. */
 const passes = (context, conclusions) => conclusions.some((conclusion) => conclusion === "success" || (conclusion === "skipped" && (context === "install-latest" || context === "install-github")));
 
+/** The required checks the plan skips when a change reaches none of what they test, as scripts/required-ci.sh lists them. */
+const PLAN_SCOPED = ["install-current", "install-upgrade", "latency", "lighthouse", "theme-install", "visual"];
+
+/**
+ * Whether the plan skipped this check, in every run that has it: the plan passed, and no job the
+ * check needs failed or was cancelled. Nothing failed there, so it is no reason against a retry.
+ */
+const planSkipped = (context, runs) =>
+  PLAN_SCOPED.includes(context) &&
+  runs.every((run) => {
+    const own = run.jobs.filter((job) => job.name === context);
+    if (own.length === 0) return true;
+    const graph = jobGraph(run.workflow);
+    const needs = graph.find((node) => node.id === context)?.needs ?? [];
+    const read = graph.filter((node) => needs.includes(node.id));
+    const upstream = run.jobs.filter((job) => read.some((node) => node.pattern.test(job.name) || node.template === job.name));
+    return (
+      own.every((job) => job.conclusion === "skipped") &&
+      upstream.some((job) => job.name === "plan" && job.conclusion === "success") &&
+      upstream.every((job) => job.conclusion === "success" || job.conclusion === "skipped")
+    );
+  });
+
 const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /**
@@ -266,6 +289,21 @@ export function unjudgedCheck(job) {
     if (why !== undefined) return why;
   }
   return undefined;
+}
+
+/** What ci-budget says of a critical path past its bar that no earlier run confirms, with the path's jobs (scripts/ci-budget.mjs, judge's "confirm"). */
+const UNCONFIRMED_LOG = /^##\[error\]The critical path took .* with no earlier attempt or full run of this pull request to confirm it: (.*)\. Re-run all jobs to confirm /;
+
+/**
+ * The jobs on the critical path of a ci-budget job that failed only to ask for a second measurement,
+ * or none. A runner too slow for Ouro check to judge takes the path past the budget as well, and a
+ * rerun of the failed jobs measures it again (#7199).
+ */
+export function unconfirmedPath(job) {
+  if (job.conclusion !== "failure" || job.failedSteps.length !== 1 || job.failedSteps[0] !== "Critical path") return [];
+  const errors = (job.log ?? "").split("\n").map((line) => text(line).trimEnd()).filter((line) => line.startsWith("##[error]") && !/^##\[error\]Process completed with exit code \d+\.$/.test(line));
+  const path = errors.length === 1 ? UNCONFIRMED_LOG.exec(errors[0])?.[1] : undefined;
+  return path === undefined ? [] : path.split(" → ").map((one) => one.replace(/ [\d.]+ min$/, ""));
 }
 
 /**
@@ -361,6 +399,9 @@ function makeExplainer(entries, { pullRetry = false } = {}) {
       // Ouro check's runner was too slow to judge: a rerun judges every page of the job again, on another runner (#7199).
       ok = true;
       unjudged.push({ run: run.id, job: job.name, url: job.url, why: unjudgedCheck(job) });
+    } else if (pullRetry && job.name === "ci-budget" && run.jobs.some((other) => unconfirmedPath(job).includes(other.name) && unjudgedCheck(other) !== undefined)) {
+      // The slow runner's own time took the critical path past the budget: the rerun measures it again.
+      ok = true;
     } else if (found.tests.length > 0) {
       const block = node ? jobBlock(run.workflow, node.id) : undefined;
       const step = block && job.failedSteps.length === 1 ? stepBlock(block, job.failedSteps[0]) : "";
@@ -426,7 +467,7 @@ export function retryPlan({ runs, contexts, entries }) {
   // A check no run has a job for comes from another workflow's run (conformance exemptions,
   // release note), which is not given here: scripts/required-ci.sh judges it, not this.
   const conclusions = (context) => runs.flatMap((run) => run.jobs.filter((job) => job.name === context).map((job) => job.conclusion));
-  const failing = contexts.filter((context) => conclusions(context).length > 0 && !passes(context, conclusions(context)));
+  const failing = contexts.filter((context) => conclusions(context).length > 0 && !passes(context, conclusions(context)) && !planSkipped(context, runs));
   if (failing.length === 0) return { retry: false, problems: ["no check failed"], retried: [] };
   const { explain, problems, retried, pulls, shutdowns, unjudged } = makeExplainer(entries, { pullRetry: true });
   for (const context of failing) {
