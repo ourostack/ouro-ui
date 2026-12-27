@@ -1,0 +1,26 @@
+[
+ {
+  "id": "never-shows-the-app",
+  "text": "The site never shows the real app: no screenshot or picture of what is actually on the phone, only drawings and words that explain it."
+ },
+ {
+  "id": "does-not-start-from-who-came",
+  "text": "The site gives everybody the same explanation and does not start from who has arrived or what they came for, such as somebody a friend invited, somebody who only heard about it, or somebody worried about their health."
+ },
+ {
+  "id": "never-shows-what-the-friend-gets",
+  "text": "The site never shows what arrives on the other person's phone when somebody uses the app."
+ },
+ {
+  "id": "two-sites-feel-separate",
+  "text": "poopalz.com and poopalz.org do not feel like one place: crossing from one to the other is abrupt, unexplained, or changes the navigation or look."
+ },
+ {
+  "id": "doctor-advice-is-late",
+  "text": "The most useful part, when to see a doctor or whether something is normal, is far down the page or hard to reach."
+ },
+ {
+  "id": "narrow-column-on-a-laptop",
+  "text": "On a laptop the text is held in a narrow column and wraps early while much of the window is empty, so the big-screen layout looks unintended."
+ }
+]

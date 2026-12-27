@@ -464,23 +464,27 @@ test('a website whose review never answers is incomplete, never clean, and an ad
 test("the look at a website follows its own links, on a phone and a laptop, and takes a page's dark look only when it has one", async () => {
   const page = (body, style = '') => `<!doctype html><meta name="viewport" content="width=device-width"><title>T</title><style>${style}</style>${body}`;
   const pages = {
-    '/': page('<a href="/two#part">Two</a><a href="/file.txt">File</a><a href="http://elsewhere.invalid/">Out</a><div style="height:9000px">Long</div>'),
+    '/': page('<a href="/app">Get it</a><a href="/two#part">Two</a><a href="/pal.svg">Drawing</a><a href="/file">File</a><a href="http://elsewhere.invalid/">Out</a><div style="height:9000px">Long</div>'),
     '/two': page('<a href="/">Home</a><a href="/three">Three</a>', '@media (prefers-color-scheme: dark) { body { background: #000 } }'),
     '/three': page('Three'),
   };
   const server = http.createServer((req, res) => {
+    if (req.url === '/app') return res.writeHead(302, { location: 'made-up-app://open' }).end();
     const body = pages[req.url];
-    res.writeHead(body || req.url === '/file.txt' ? 200 : 404, { 'content-type': req.url === '/file.txt' ? 'text/plain' : 'text/html' }).end(body ?? 'x');
+    res.writeHead(body || req.url === '/file' ? 200 : 404, { 'content-type': req.url === '/file' ? 'text/plain' : 'text/html' }).end(body ?? 'x');
   });
   await new Promise((done) => server.listen(0, '127.0.0.1', done));
   try {
     const at = `http://127.0.0.1:${server.address().port}`;
-    const { pictures, left, dark } = await lookAtSite([`${at}/`], path.join(scratchDir('critic-look-'), 'frames'), { most: 3 });
+    const { pictures, left, dark } = await lookAtSite([`${at}/`], path.join(scratchDir('critic-look-'), 'frames'), { most: 2 });
     assert.deepEqual(pictures.map((p) => p.id), ['p1-phone', 'p1-laptop', 'p2-phone', 'p2-phone-dark', 'p2-laptop']);
     assert.equal(dark, true);
-    assert.deepEqual(left, [`${at}/three`]);
+    assert.deepEqual(left, [`${at}/app`, `${at}/three`], 'a link that opens an app is named, and a drawing or a file is no page');
     assert.ok(pictures.every((p) => fs.statSync(p.file).size > 0));
     assert.ok(pictures[1].links.includes(`Two → ${at}/two#part`));
+    const two = await lookAtSite([`${at}/three`, `${at.replace('127.0.0.1', 'localhost')}/three`], path.join(scratchDir('critic-look-two-'), 'frames'));
+    assert.deepEqual(two.pictures.map((p) => p.id), ['p1-phone', 'p1-laptop', 'p2-phone', 'p2-laptop'], 'two addresses that belong together are looked at in one go');
+    await assert.rejects(lookAtSite(['http://127.0.0.1:1/'], path.join(scratchDir('critic-look-none-'), 'frames')), /could not open/);
   } finally {
     server.close();
   }

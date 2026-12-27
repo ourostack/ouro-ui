@@ -25,6 +25,9 @@ export interface SiteLook {
 const COLUMN = 1600;
 const COLUMNS = { phone: 5, laptop: 2 };
 
+/** Files a page links to that are no page. */
+const ASSET = /\.(svg|png|jpe?g|gif|webp|ico|pdf|zip|css|m?js|json|xml|txt|mp4|mov)$/i;
+
 const plain = (address: string) => {
   const url = new URL(address);
   url.hash = "";
@@ -57,40 +60,60 @@ export async function lookAtSite(addresses: string[], out: string, { most = 12, 
   const hosts = new Set(addresses.map((a) => new URL(a).host));
   const found = addresses.map(plain);
   const pictures: SitePicture[] = [];
+  const left: string[] = [];
   let dark = false;
   const open: Browser[] = [];
   try {
     const [phones, laptops] = await Promise.all([webkit.launch(), chromium.launch()]);
     open.push(phones, laptops);
     const paper = await laptops.newPage();
+    const phone = { ...devices["iPhone 15"], reducedMotion: "reduce" as const };
     const looks = [
-      { device: "phone" as const, scheme: "light" as const, page: await phones.newPage({ ...devices["iPhone 15"], reducedMotion: "reduce" }) },
-      { device: "phone" as const, scheme: "dark" as const, page: await phones.newPage({ ...devices["iPhone 15"], reducedMotion: "reduce", colorScheme: "dark" }) },
-      { device: "laptop" as const, scheme: "light" as const, page: await laptops.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" }) },
+      { device: "phone" as const, browser: phones, dark: false, options: phone },
+      { device: "phone" as const, browser: phones, dark: true, options: { ...phone, colorScheme: "dark" as const } },
+      { device: "laptop" as const, browser: laptops, dark: false, options: { viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" as const } },
     ];
-    for (let n = 0; n < found.length && n < most; n++) {
-      const address = found[n] as string;
+    let looked = 0;
+    for (const address of found) {
+      if (looked === most) {
+        left.push(address);
+        continue;
+      }
       let light = "";
-      for (const { device, scheme, page } of looks) {
-        const answer = await page.goto(address, { timeout: timeoutMs });
-        if (answer && !(answer.headers()["content-type"] ?? "text/html").includes("html")) break;
-        const { png, raw } = await sheet(page, paper, device);
-        if (scheme === "dark" && raw === light) continue;
-        if (device === "phone" && scheme === "light") light = raw;
-        dark ||= scheme === "dark";
-        const id = `p${n + 1}-${device}${scheme === "dark" ? "-dark" : ""}`;
-        const file = join(out, `${id}.png`);
-        writeFileSync(file, png);
-        const links = await page.$$eval("a[href]", (as) => as.filter((a) => a.checkVisibility()).map((a) => [(a.textContent || a.querySelector("img")?.alt || "").trim().replace(/\s+/g, " ").slice(0, 60), (a as HTMLAnchorElement).href] as const));
-        pictures.push({ id, address, device, dark: scheme === "dark", file, title: await page.title(), links: [...new Set(links.map(([words, to]) => `${words} → ${to}`))] });
-        for (const [, to] of links) {
-          if (!/^https?:/.test(to) || !hosts.has(new URL(to).host)) continue;
-          if (!found.includes(plain(to))) found.push(plain(to));
+      let pictured = false;
+      for (const look of looks) {
+        // WebKit's driver crashes when one page moves between sites, so each look is a new one.
+        const page = await look.browser.newPage(look.options);
+        try {
+          const answer = await page.goto(address, { timeout: timeoutMs });
+          if (answer && !(answer.headers()["content-type"] ?? "text/html").includes("html")) break;
+          const { png, raw } = await sheet(page, paper, look.device);
+          if (look.dark && raw === light) continue;
+          if (look.device === "phone" && !look.dark) light = raw;
+          const ownPage = hosts.has(new URL(page.url()).host);
+          dark ||= look.dark && ownPage;
+          if (!pictured) looked++;
+          pictured = true;
+          const id = `p${looked}-${look.device}${look.dark ? "-dark" : ""}`;
+          const file = join(out, `${id}.png`);
+          writeFileSync(file, png);
+          const links = await page.$$eval("a[href]", (as) => as.filter((a) => a.checkVisibility()).map((a) => [(a.textContent || a.querySelector("img")?.alt || "").trim().replace(/\s+/g, " ").slice(0, 60), (a as HTMLAnchorElement).href] as const));
+          pictures.push({ id, address: ownPage ? address : `${address}, which leads to ${page.url()}`, device: look.device, dark: look.dark, file, title: await page.title(), links: [...new Set(links.map(([words, to]) => `${words} → ${to}`))] });
+          for (const [, to] of links) {
+            if (!/^https?:/.test(to) || !hosts.has(new URL(to).host) || ASSET.test(new URL(to).pathname)) continue;
+            if (!found.includes(plain(to))) found.push(plain(to));
+          }
+        } catch (error) {
+          if (addresses.map(plain).includes(address)) throw new Error(`could not open ${address}: ${(error as Error).message.split("\n")[0]}`);
+          left.push(pictured ? `${address} on a ${look.device}${look.dark ? " in the dark" : ""}` : address);
+          break;
+        } finally {
+          await page.close();
         }
       }
     }
   } finally {
     await Promise.all(open.map((b) => b.close()));
   }
-  return { pictures, left: found.slice(most), dark };
+  return { pictures, left, dark };
 }
