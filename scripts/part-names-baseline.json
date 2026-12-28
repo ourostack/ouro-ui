@@ -55,6 +55,8 @@
     "markdown",
     "media-tile",
     "menu",
+    "message",
+    "message-list",
     "model-picker",
     "moment",
     "native-select",
@@ -119,8 +121,5 @@
     "unread-dot",
     "update-surface"
   ],
-  "unnamed": {
-    "message": 53,
-    "message-list": 18
-  }
+  "unnamed": {}
 }
