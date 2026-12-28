@@ -64,7 +64,14 @@ function reportFoldInput(detail: unknown) {
   window.dispatchEvent(new CustomEvent(FOLD_INPUT_EVENT, { detail }));
 }
 
+/** Reports as a native host does: the report is left on `window`, then dispatched. */
+function reportFromHost(detail: unknown) {
+  (window as unknown as Record<string, unknown>).ouroFoldInput = detail;
+  reportFoldInput(detail);
+}
+
 afterEach(() => {
+  delete (window as unknown as Record<string, unknown>).ouroFoldInput;
   reportFoldInput({ hinge: { kind: "none" }, regions: [] });
   document.body.replaceChildren();
   for (const undo of restoreSegments.splice(0).reverse()) undo();
@@ -230,6 +237,41 @@ describe("useFoldHostInput", () => {
       async () =>
         void window.dispatchEvent(new CustomEvent("ouro-fold-input", { detail: { hinge: { kind: "fullyOpen" }, regions: [] } })),
     );
+    expect(container.textContent).toBe("fullyOpen");
+    await act(async () => root.unmount());
+  });
+
+  it("reads the report a host left on window before the page mounted", async () => {
+    // "closed", because the last event an earlier test's listener heard may have said "fullyOpen".
+    reportFromHost({ hinge: { kind: "closed" }, regions: [] });
+    const container = document.body.appendChild(document.createElement("div"));
+    const root = createRoot(container);
+    await act(async () => root.render(<HostInputProbe />));
+    expect(container.textContent).toBe("closed");
+    await act(async () => reportFromHost({ hinge: { kind: "fullyOpen" }, regions: [] }));
+    expect(container.textContent).toBe("fullyOpen");
+    await act(async () => root.unmount());
+  });
+
+  it("reads a fold reported while nothing was mounted, not the one from before", async () => {
+    const container = document.body.appendChild(document.createElement("div"));
+    const first = createRoot(container);
+    await act(async () => first.render(<HostInputProbe />));
+    await act(async () => reportFromHost({ hinge: { kind: "fullyOpen" }, regions: [] }));
+    await act(async () => first.unmount());
+    reportFromHost({ hinge: { kind: "closed" }, regions: [] });
+    const second = createRoot(container);
+    await act(async () => second.render(<HostInputProbe />));
+    expect(container.textContent).toBe("closed");
+    await act(async () => second.unmount());
+  });
+
+  it("ignores a malformed report left on window, and keeps the last event's", async () => {
+    const container = document.body.appendChild(document.createElement("div"));
+    const root = createRoot(container);
+    (window as unknown as Record<string, unknown>).ouroFoldInput = { hinge: { kind: "sideways" }, regions: [] };
+    await act(async () => root.render(<HostInputProbe />));
+    await act(async () => reportFoldInput({ hinge: { kind: "fullyOpen" }, regions: [] }));
     expect(container.textContent).toBe("fullyOpen");
     await act(async () => root.unmount());
   });
