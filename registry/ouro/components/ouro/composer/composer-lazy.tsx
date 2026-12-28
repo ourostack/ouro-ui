@@ -12,7 +12,7 @@ interface ComposerLinkFormProps {
   href: string | undefined;
   anchor: RefObject<HTMLElement | null>;
   onChange: (change: { label?: string; address?: string }) => void;
-  /** Ends the asking: with the link to add or save, with none to leave the words as they were, or to unlink them. */
+  /** Ends the asking: adds or saves the link given, unlinks the words, or else leaves them as they were. */
   onEnd: (href: string | undefined, label?: string, unlink?: boolean) => void;
 }
 
