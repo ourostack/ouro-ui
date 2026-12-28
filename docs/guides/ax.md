@@ -143,6 +143,8 @@ An agent door is how an agent reaches your app. The table shows how mature the d
 
 An action returns an outcome rather than a bare "ok". Its `state` says what became of it: `done`, `queued`, `planned`, `needs-human`, `uncertain`, `refused` or `failed`. `postcondition` says whether the tool checked the effect apart from the transport's answer, and `receipt.id` finds the request again. `runCli` sets the exit code from the state.[^outcome-exit]
 
+The base exit code 2, named `usage`, covers a missing or wrong argument and a request refused before anything ran: nothing was done ([test](registry/ouro/ax/exit-codes.test.mts "verify:testExists(registry/ouro/ax/exit-codes.test.mts::code 2 covers a usage mistake or a refusal before anything ran)")). A refusal's own error can specify another exit code.[^outcome-exit]
+
 A wait takes a reference the agent already holds, such as a conversation id from a list, and waits inside the tool. `waitFor()` reads the source as often as it must and returns what happened, or, when the time limit passes, the cursor and the exact command that resumes the wait. The agent makes one call instead of writing a polling loop.
 
 A command that returns data, such as a list or a report, prints it as it is under `--json`. Its `exit` names the exit code by its name in the tool's table, such as `unavailable`, and a name the table does not have is refused.[^data-exit] Without `exit`, the exit code is 0.[^data-exit]
