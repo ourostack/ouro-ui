@@ -940,6 +940,11 @@ describe("audit", () => {
       expect(keptPassMiss(kept)).toMatch(/^stillPasses: .*background-color/);
       expect(await shotsDuring(async () => expect(await keepingScan()).toEqual([])), keptPassMiss(kept)).toBe(0);
       expect(keptPassMiss(kept)).toBeUndefined();
+      // An older kept pass stays when a later scan keeps none: the next one gives that scan's reason, not only what changed since the older one.
+      behind.style.backgroundColor = "#fff";
+      await scanChanging(() => void (behind.style.opacity = "0.98"));
+      expect(await keepingScan()).toEqual([]);
+      expect(keptPassMiss(kept)).toMatch(/^keepPasses: .*opacity.*; against the older kept pass, stillPasses: .*background-color/);
       // A text first scanned with a popup open is kept by no scan, and the next one says so.
       main.insertAdjacentHTML("beforeend", `<p id="late" style="${onGradient}">Measured late</p><div data-base-ui-portal=""><div role="group" aria-label="Panel" style="position:fixed;right:0;bottom:0;width:20px;height:20px;background:#222"></div></div>`);
       expect(await keepingScan()).toEqual([]);
