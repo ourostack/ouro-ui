@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-28T09:25:48.041Z",
+  "generatedAt": "2026-12-28T10:03:33.362Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -19,8 +19,8 @@
     },
     "windows": {
       "name": "Ouro UI for Windows",
-      "tag": "v0.17.1",
-      "url": "https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.17.1"
+      "tag": "v0.17.2",
+      "url": "https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.17.2"
     },
     "android": {
       "name": "Ouro UI for Android",
@@ -182,7 +182,7 @@
     },
     {
       "repo": "ourostack/flow-review",
-      "state": "pr",
+      "state": "scheduled",
       "pins": [
         {
           "file": "upstream-sources.lock.json",
@@ -195,16 +195,13 @@
         {
           "file": "upstream-sources.lock.json",
           "follows": "core",
-          "current": "commit 7a3f992",
+          "current": "commit 1e7e57e",
           "label": "the 28 Dec build",
           "latest": "v1.17.15",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 1127,
-        "url": "https://github.com/ourostack/flow-review/pull/1127"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/friends",
@@ -281,27 +278,24 @@
     },
     {
       "repo": "ourostack/ouro-current-fixture-android",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "app/build.gradle.kts",
           "follows": "android",
-          "current": "0.16.2",
+          "current": "0.16.3",
           "latest": "v0.16.3",
-          "behind": true
+          "behind": false
         },
         {
           "file": "gradle/libs.versions.toml",
           "follows": "android",
-          "current": "0.16.2",
+          "current": "0.16.3",
           "latest": "v0.16.3",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 7,
-        "url": "https://github.com/ourostack/ouro-current-fixture-android/pull/7"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/ouro-current-fixture-windows",
@@ -310,21 +304,21 @@
         {
           "file": "src/FixtureApp/FixtureApp.csproj",
           "follows": "windows",
-          "current": "0.16.4",
-          "latest": "v0.17.1",
+          "current": "0.17.1",
+          "latest": "v0.17.2",
           "behind": true
         },
         {
           "file": "src/FixtureApp/FixtureApp.csproj",
           "follows": "windows",
-          "current": "0.16.4",
-          "latest": "v0.17.1",
+          "current": "0.17.1",
+          "latest": "v0.17.2",
           "behind": true
         }
       ],
       "pr": {
-        "number": 7,
-        "url": "https://github.com/ourostack/ouro-current-fixture-windows/pull/7"
+        "number": 8,
+        "url": "https://github.com/ourostack/ouro-current-fixture-windows/pull/8"
       }
     },
     {
@@ -445,7 +439,7 @@
           "file": "engine/apps/windows/OuroCompanion.WinUI/OuroCompanion.WinUI.csproj",
           "follows": "windows",
           "current": "0.14.1",
-          "latest": "v0.17.1",
+          "latest": "v0.17.2",
           "behind": true
         },
         {
