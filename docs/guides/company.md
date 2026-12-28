@@ -6,7 +6,7 @@ Ouro HX is copy-in source: a component is yours to change, which is why an agent
 
 - **Which releases work together?** A release set: web, Apple, Windows and Android releases that record the same minor version of [Ouro UI core](https://github.com/ourostack/ouro-ui-core).[^terms] Core writes it to [`release-sets.json`](https://github.com/ourostack/ouro-ui-core/blob/main/release-sets.json) when core releases, so a kit may have a newer release than the file shows. The file compares the versions the kits record; the tests run in the kits' own repositories. When the kits have moved apart, `set` is null and `behind` says why.[^set-fields]
 - **Can an update break us?** Yes, so pin the release you reviewed and update on your own schedule.
-  - **Web:** the source is copied into your app, so it changes only when you update it. Read [what changed, by version](../../UPGRADING.md) first.
+  - **Web:** the source is copied into your app, so it changes only when an update is merged. If you use Ouro Current, [make its updates wait for a person](#updates-that-wait-for-a-person). Read [what changed, by version](../../UPGRADING.md) first.
   - **Apple:** a change that breaks a caller's source waits for the next major version.[^apple-stable]
   - **Windows and Android:** before their 1.0, a minor release may break an app.[^native-versions]
   - **Core:** the policy is a new major version for a breaking change to its public surface, and a deprecation of at least one minor release and 60 days before a removal.[^terms] A minor release can still refuse a composed screen that an earlier one accepted.[^core-lines]
@@ -15,7 +15,7 @@ Ouro HX is copy-in source: a component is yours to change, which is why an agent
 - **Is there a software bill of materials?** GitHub exports one for the web, core and Apple repositories, from **Insights**, then **Dependency graph**. It covers the whole repository, build and test tools included, so it isn't a list of what your app ships. On 28 December 2026 GitHub had none for Windows or Android.[^sbom-missing]
 - **Where do the packages come from?** Windows comes from [nuget.org](https://www.nuget.org/packages/Ouro.UI.Windows), Android from [Maven Central](https://central.sonatype.com/namespace/bot.ouro.ui) and Apple from its Git tag. Web comes from Ouro's own registry, or from [your mirror of it](#a-registry-your-company-owns).
 - **What is the license?** MIT, in all five repositories.[^license]
-- **Who stands behind it?** Ouro UI has a single maintainer, and we publish no paid support plan.[^terms] The license and the source let you carry on without us.
+- **Who stands behind it?** Ouro UI has a single maintainer.[^terms] The license and the source let you carry on without us.
 
 The [decision behind release sets and support](https://github.com/ourostack/ouro-ui-core/blob/main/docs/decisions/2026-11-19-release-sets-support-company-registry.md) has the reasoning.[^terms]
 
@@ -31,7 +31,7 @@ gh attestation verify registry.json --repo ourostack/ouro-ui
 
 What a pass tells you differs by kit:
 
-- **Web:** the index of components came from Ouro's release workflow. The index holds no hashes, so a pass doesn't cover the component files it names.[^index-paths] To fix those, mirror the release: `mirror.json` records the sha256 of each source file.[^mirror-record]
+- **Web:** the index of components came from Ouro's release workflow. The index holds no hashes, so a pass doesn't cover the component files it names.[^index-paths] To pin those files, mirror the release: `mirror.json` records the sha256 of each source file.[^mirror-record]
 - **Windows:** check the `.nupkg` attached to the GitHub release. nuget.org adds its own signature to its copy, so that copy has a different hash and fails this check.[^nuget-signature]
 - **Android:** the `.aar` files from Maven Central pass too.
 - **Apple:** there is nothing to check this way. It is a Swift package that your build compiles from its tag.
