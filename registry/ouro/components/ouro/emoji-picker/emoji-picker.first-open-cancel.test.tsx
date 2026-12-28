@@ -6,6 +6,7 @@ import { EmojiPicker } from "@/registry/ouro/components/ouro/emoji-picker/emoji-
 import { loadEmojiPicker } from "@/registry/ouro/components/ouro/emoji-picker/emoji-picker-loader";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
 import { watchAnnouncements } from "@/registry/ouro/lib/ouro/testing/announcements";
 
 // In a file of its own, so the picker's code is not here until this test lets it arrive.
@@ -41,7 +42,7 @@ async function render(after?: ReactNode) {
   return host.querySelector<HTMLButtonElement>("button")!;
 }
 
-it("gives up the wait with Escape, or when focus moves to another control, and opens nothing when the panel arrives", async () => {
+it("gives up the wait with Escape, Tab or a press elsewhere, and opens nothing when the panel arrives", async () => {
   let arrive!: () => void;
   const held = new Promise<void>((resolve) => (arrive = resolve));
   const load = loadEmojiPicker(async () => {
@@ -67,11 +68,19 @@ it("gives up the wait with Escape, or when focus moves to another control, and o
 
   await userEvent.click(trigger);
   expect(trigger.getAttribute("aria-expanded")).toBe("true");
-  // The window losing focus moves it to no other control, so the wait goes on.
+  await pressTab();
+  expect(trigger.getAttribute("aria-expanded")).toBe("false");
+
+  await userEvent.click(trigger);
+  expect(trigger.getAttribute("aria-expanded")).toBe("true");
+  await userEvent.click(trigger);
+  expect(trigger.getAttribute("aria-expanded")).toBe("false");
+
+  // Safari gives a pressed button no focus, so moving on from it takes focus from nothing.
+  await userEvent.click(trigger);
   await act(async () => trigger.blur());
   expect(trigger.getAttribute("aria-expanded")).toBe("true");
-  await act(async () => trigger.focus());
-  await act(async () => reply.focus());
+  await userEvent.click(reply);
   expect(trigger.getAttribute("aria-expanded")).toBe("false");
 
   arrive();
@@ -82,8 +91,9 @@ it("gives up the wait with Escape, or when focus moves to another control, and o
   expect(announcements.changes).toEqual([]);
   announcements.stop();
 
-  // With the panel here, moving focus into it no longer closes the picker.
+  // With the panel here, a press in it no longer closes the picker.
   await userEvent.click(trigger);
-  await expect.poll(panel).not.toBeNull();
+  await expect.poll(() => panel()?.contains(document.activeElement)).toBe(true);
+  await userEvent.click(panel()!.querySelector("input")!);
   expect(trigger.getAttribute("aria-expanded")).toBe("true");
 });

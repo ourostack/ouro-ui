@@ -50,18 +50,18 @@ export const emojiPickerWaitMs = 15_000;
 
 /**
  * What an EmojiPicker opens, fetched as soon as the picker is on the page, and whether to show it. While the picker is open
- * and the code is not here, Escape calls `onGiveUp(false)`, and a failed load or `emojiPickerWaitMs` calls `onGiveUp(true)`.
+ * and the code is not here, a failed load or `emojiPickerWaitMs` calls `onFail`.
  * After a wait it is drawn closed for a frame and then opens, so it enters as it does when the code was already here.
  *
  * @internal
  */
-export function useLoadedEmojiPicker(isOpen: boolean, onGiveUp: (failed: boolean) => void): { loaded: EmojiPickerModule | undefined; shown: boolean } {
+export function useLoadedEmojiPicker(isOpen: boolean, onFail: () => void): { loaded: EmojiPickerModule | undefined; shown: boolean } {
   // Stryker disable next-line ArrowFunction: the server snapshot is read only when rendering on a server, where nothing loads.
   const loaded = useSyncExternalStore(subscribe, () => state, () => undefined);
   const waiting = isOpen && loaded === undefined;
-  const giveUp = useRef(onGiveUp);
+  const failed = useRef(onFail);
   useLayoutEffect(() => {
-    giveUp.current = onGiveUp;
+    failed.current = onFail;
   });
   // Runs again as a wait starts and ends, so an open after a failed load tries once more.
   useEffect(() => {
@@ -72,21 +72,13 @@ export function useLoadedEmojiPicker(isOpen: boolean, onGiveUp: (failed: boolean
     }
     let over = false;
     const fail = () => {
-      if (!over) giveUp.current(true);
-    };
-    // Captured and stopped, so Escape gives up the wait and leaves a dialog around the picker open.
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      event.stopPropagation();
-      giveUp.current(false);
+      if (!over) failed.current();
     };
     load.catch(fail);
     const timer = setTimeout(fail, emojiPickerWaitMs);
-    window.addEventListener("keydown", onKey, true);
     return () => {
       over = true;
       clearTimeout(timer);
-      window.removeEventListener("keydown", onKey, true);
     };
   }, [waiting]);
   const [waited, setWaited] = useState(waiting);
@@ -97,4 +89,38 @@ export function useLoadedEmojiPicker(isOpen: boolean, onGiveUp: (failed: boolean
     if (entering) requestAnimationFrame(() => setWaited(false));
   }, [entering]);
   return { loaded, shown: isOpen && !waiting && !entering };
+}
+
+/**
+ * While `waiting`, calls `onDismiss` when the person moves on: Escape, Tab, or a press anywhere. Focus an app moves does not
+ * count, so a picker opened from a menu still opens after the menu hands focus back.
+ *
+ * @internal
+ */
+export function useWaitDismissal(waiting: boolean, onDismiss: () => void): void {
+  const dismiss = useRef(onDismiss);
+  useLayoutEffect(() => {
+    dismiss.current = onDismiss;
+  });
+  useEffect(() => {
+    if (!waiting) return;
+    const since = performance.now();
+    const onKey = (event: KeyboardEvent) => {
+      // Stopped, so a dialog around the picker stays open.
+      if (event.key === "Escape") event.stopPropagation();
+      else if (event.key !== "Tab") return;
+      dismiss.current();
+    };
+    // The press that opened the picker is still on its way up to the window when this listens, so an earlier event is not one.
+    const onClick = (event: Event) => {
+      if (event.timeStamp > since) dismiss.current();
+    };
+    window.addEventListener("keydown", onKey, true);
+    // Not captured, so a button that toggles the picker closes it first, rather than finding it closed and opening it again.
+    window.addEventListener("click", onClick);
+    return () => {
+      window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("click", onClick);
+    };
+  }, [waiting]);
 }

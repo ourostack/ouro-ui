@@ -4,7 +4,6 @@ import {
   cloneElement,
   useRef,
   useState,
-  type FocusEvent,
   type JSX,
   type KeyboardEvent,
   type MouseEvent,
@@ -23,7 +22,7 @@ import { useSheetPresentation } from "@/registry/ouro/lib/ouro/use-sheet-present
 import type { PopoverAlign, PopoverPresentation, PopoverSide } from "@/registry/ouro/components/ouro/popover/popover";
 import { useLatchedSheet } from "@/registry/ouro/components/ouro/sheet/sheet-loader";
 import type { EmojiCatalogue, EmojiItem } from "@/registry/ouro/components/ouro/emoji/emoji";
-import { useLoadedEmojiPicker } from "@/registry/ouro/components/ouro/emoji-picker/emoji-picker-loader";
+import { useLoadedEmojiPicker, useWaitDismissal } from "@/registry/ouro/components/ouro/emoji-picker/emoji-picker-loader";
 import { emojiSkinTones, type EmojiSkinTone } from "@/registry/ouro/components/ouro/emoji-picker/emoji-picker-styles";
 
 export type { EmojiSkinTone } from "@/registry/ouro/components/ouro/emoji-picker/emoji-picker-styles";
@@ -272,7 +271,7 @@ export type EmojiPickerTriggerOpening = {
 export type EmojiPickerControlledOpening = {
   /** Whether the picker is open. */
   open: boolean;
-  /** Called with `false` when the person dismisses the picker (Escape, an outside press, the close button) or chooses an emoji. */
+  /** Called with `false` when the person dismisses the picker (Escape, an outside press, the close button) or chooses an emoji, and when the picker's own code can't be fetched. */
   onOpenChange: (open: boolean) => void;
   /** The element the picker points at, usually the button that toggles it: `anchor={buttonRef}`. */
   anchor: RefObject<HTMLElement | null>;
@@ -301,7 +300,6 @@ export type EmojiPickerProps = EmojiPickerWithTriggerProps | EmojiPickerControll
 type TriggerProps = {
   ref?: Ref<HTMLElement> | undefined;
   onClick?: ((event: MouseEvent<HTMLElement>) => void) | undefined;
-  onBlur?: ((event: FocusEvent<HTMLElement>) => void) | undefined;
 };
 
 const categoriesFix = '<EmojiPicker label="Add a reaction" categories={[{ label: "Smileys", emoji: [{ emoji: "😀", name: "grinning face" }] }]} onSelect={react}>';
@@ -451,14 +449,15 @@ export function EmojiPicker(props: EmojiPickerProps): JSX.Element {
     onSkinToneChange?.(next);
   };
 
-  const { loaded, shown } = useLoadedEmojiPicker(isOpenNow, (failed) => {
+  const { loaded, shown } = useLoadedEmojiPicker(isOpenNow, () => {
     setOpen(false);
-    if (failed) announce(failedLabel);
+    announce(failedLabel);
   });
   // A presentation that is not one of Popover's is a popover there, and is no sheet here either. Until the sheet's code is
   // here, Popover draws its wide form, and keeps it while open: the panel follows the form Popover draws.
   const { asSheet, waiting } = useLatchedSheet(useSheetPresentation(presentation), shown);
   const pending = isOpenNow && (!shown || waiting);
+  useWaitDismissal(pending, () => setOpen(false));
 
   const triggerRef = useRef<HTMLElement>(null);
   // A Server Component's trigger can arrive as a lazy wrapper; resolve it before cloning.
@@ -472,11 +471,6 @@ export function EmojiPicker(props: EmojiPickerProps): JSX.Element {
       onClick: (event: MouseEvent<HTMLElement>) => {
         triggerProps.onClick?.(event);
         if (!event.defaultPrevented) setOwnOpen(!ownOpen);
-      },
-      onBlur: (event: FocusEvent<HTMLElement>) => {
-        triggerProps.onBlur?.(event);
-        // Someone who has moved on to another control while the picker loads keeps their place there.
-        if (pending && event.relatedTarget) setOwnOpen(false);
       },
       "aria-haspopup": "dialog",
       "aria-expanded": isOpenNow,

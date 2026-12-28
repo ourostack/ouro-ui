@@ -1,6 +1,8 @@
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, it } from "vitest";
+import { userEvent } from "vitest/browser";
 import { EmojiPicker } from "@/registry/ouro/components/ouro/emoji-picker/emoji-picker";
+import { loadEmojiPicker } from "@/registry/ouro/components/ouro/emoji-picker/emoji-picker-loader";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { loadSheet } from "@/registry/ouro/components/ouro/sheet/sheet-loader";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
@@ -15,7 +17,9 @@ afterEach(async () => {
   host = undefined;
 });
 
-it("keeps the trigger busy until the explicitly requested sheet can open", async () => {
+it("keeps the trigger busy until the explicitly requested sheet can open, and gives up with Escape", async () => {
+  // The panel is here, so only the sheet keeps the picker waiting.
+  await loadEmojiPicker();
   let arrive: () => void = () => {};
   const held = new Promise<void>((resolve) => (arrive = resolve));
   const sheetLoad = loadSheet(async () => {
@@ -39,6 +43,10 @@ it("keeps the trigger busy until the explicitly requested sheet can open", async
   await act(async () => trigger.click());
   await expect.poll(() => trigger.getAttribute("aria-busy")).toBe("true");
   expect(document.querySelector('[data-ouro="sheet"]')).toBeNull();
+  await userEvent.keyboard("{Escape}");
+  expect(trigger.getAttribute("aria-expanded")).toBe("false");
+  await act(async () => trigger.click());
+  await expect.poll(() => trigger.getAttribute("aria-busy")).toBe("true");
 
   await act(async () => {
     arrive();
