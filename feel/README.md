@@ -302,12 +302,12 @@ node feel/critic/critic.mts recording.mov --every 2 --out critic --app "Lantern"
 
 It frames a video with `ffmpeg`, and asks the model through the Copilot CLI, or through `--cmd`, a shell command that reads the prompt on stdin and the image paths from `OURO_FEEL_CRITIC_IMAGES`. A recording may show real data, so keep its output out of any repository: use made-up data for what you commit. The exit code says what happened: clean, findings, bad input or incomplete.
 
-To try the made-up words flow, render its SVGs to a temporary folder with `ffmpeg`, then review that folder. Keep the expectation list out of the reader's context.
+To try the made-up words flow, render its SVGs to a temporary folder, then review that folder. These commands use `sips`, which comes with macOS, because Homebrew's `ffmpeg` can't read SVG. On Linux, use `rsvg-convert "$image" -o` with the same output path. Keep the expectation list out of the reader's context.
 
 ```sh
 mkdir -p /tmp/words-flow
 for image in feel/critic/fixtures/words/*.svg; do
-  ffmpeg -y -i "$image" -frames:v 1 -threads 1 "/tmp/words-flow/$(basename "${image%.svg}").png"
+  sips -s format png "$image" --out "/tmp/words-flow/$(basename "${image%.svg}").png"
 done
 node feel/critic/critic.mts /tmp/words-flow --out /tmp/words-review --app "Lantern" --purpose "organize errands" --expect feel/critic/fixtures/words/expect.json
 ```
@@ -317,7 +317,7 @@ The made-up slow-reply and loading-state cases in `feel/critic/fixtures/reader-c
 ```sh
 mkdir -p /tmp/reader-cases-flow
 for image in feel/critic/fixtures/reader-cases/*.svg; do
-  ffmpeg -y -i "$image" -frames:v 1 -threads 1 "/tmp/reader-cases-flow/$(basename "${image%.svg}").png"
+  sips -s format png "$image" --out "/tmp/reader-cases-flow/$(basename "${image%.svg}").png"
 done
 node feel/critic/critic.mts /tmp/reader-cases-flow --out /tmp/reader-cases-review --app "Mosswatch" --purpose "check on your Moss camera" --reader "the person who owns the Moss camera, using its phone app" --expect feel/critic/fixtures/reader-cases/expect.json
 ```
