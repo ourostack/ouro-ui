@@ -291,17 +291,20 @@ function readerAnswer(items: unknown[] | null, frames: Frame[]): Omit<ReaderAnsw
 export function parseItems(text: string): unknown[] | null {
   const fenced = [...String(text).matchAll(/```(?:json)?\s*([\s\S]*?)```/g)].map((m) => m[1] ?? "");
   for (const candidate of [...fenced.reverse(), String(text)]) {
-    const start = candidate.indexOf("[");
-    const end = candidate.lastIndexOf("]");
-    if (start < 0 || end < start) continue;
-    const body = candidate.slice(start, end + 1);
-    // The Copilot CLI hard-wraps its output, which puts line breaks inside strings; a break is a space.
-    for (const attempt of [body, body.replace(/\s*\n\s*/g, " ")]) {
-      try {
-        const v: unknown = JSON.parse(attempt);
-        if (Array.isArray(v)) return v;
-      } catch {
-        /* try the next */
+    const end = candidate.lastIndexOf("]") + 1;
+    // The Copilot CLI may print an answer more than once, so an array may also start on any later line, the last first.
+    const starts = [...candidate.matchAll(/^[ \t]*\[/gm)].map((m) => m.index).reverse();
+    for (const start of [candidate.indexOf("["), ...starts]) {
+      if (start < 0 || end <= start) continue;
+      const body = candidate.slice(start, end);
+      // It also hard-wraps its output, which puts line breaks inside strings; a break is a space.
+      for (const attempt of [body, body.replace(/\s*\n\s*/g, " ")]) {
+        try {
+          const v: unknown = JSON.parse(attempt);
+          if (Array.isArray(v)) return v;
+        } catch {
+          /* try the next */
+        }
       }
     }
   }
