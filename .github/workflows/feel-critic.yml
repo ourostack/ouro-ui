@@ -13,6 +13,12 @@ jobs:
     timeout-minutes: 45
     continue-on-error: true
     steps:
+      - name: Identify the capture
+        env:
+          CAPTURE_URL: ${{ github.event.workflow_run.html_url }}
+          CAPTURE_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          printf 'Capture: %s\n\nHead: `%s`\n\n' "$CAPTURE_URL" "$CAPTURE_SHA" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false

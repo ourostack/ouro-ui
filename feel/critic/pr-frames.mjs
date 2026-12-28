@@ -5,12 +5,21 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-export function changedPages(files) {
+export function changedPages(files, components = (folder) =>
+  JSON.parse(readFileSync(join("registry/ouro/components/ouro", folder, "component.json"), "utf8")).components) {
   const pages = new Set();
   for (const file of files) {
-    const component = file.match(/^registry\/ouro\/components\/ouro\/([^/]+)\//)?.[1]
-      ?? file.match(/^site\/src\/docs\/demos\/([^/]+)\.demo\.tsx$/)?.[1];
-    if (component && /^[a-z0-9-]+$/.test(component)) pages.add(component);
+    const folder = file.match(/^registry\/ouro\/components\/ouro\/([a-z0-9-]+)\//)?.[1];
+    const demo = file.match(/^site\/src\/docs\/demos\/([a-z0-9-]+)\.demo\.tsx$/)?.[1];
+    if (folder) {
+      const names = components(folder);
+      if (!Array.isArray(names) || !names.length) throw new Error(`No component pages listed in ${folder}.`);
+      for (const name of names) {
+        if (typeof name !== "string" || !/^[a-z0-9-]+$/.test(name)) throw new Error(`Invalid component name in ${folder}.`);
+        pages.add(name);
+      }
+    }
+    if (demo) pages.add(demo);
   }
   return [...pages].sort();
 }
@@ -50,6 +59,9 @@ async function capture(base, head, output) {
     for (const name of pages) {
       const response = await page.goto(`http://127.0.0.1:4173/docs/${name}/`, { waitUntil: "networkidle" });
       if (!response?.ok()) throw new Error(`Could not capture the ${name} component page.`);
+      const demo = page.locator("[data-site-demo-ready]");
+      await demo.waitFor();
+      await demo.scrollIntoViewIfNeeded();
       await page.screenshot({ path: join(staging, `${name}.png`) });
     }
     mkdirSync(output, { recursive: true });

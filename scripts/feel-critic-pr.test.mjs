@@ -13,9 +13,12 @@ test("critic capture selects changed component pages once and ignores unrelated 
   assert.deepEqual(changedPages([
     "registry/ouro/components/ouro/button/button.tsx",
     "registry/ouro/components/ouro/button/button.test.tsx",
+    "registry/ouro/components/ouro/toast/toast.tsx",
+    "registry/ouro/components/ouro/checkbox/checkbox.tsx",
     "site/src/docs/demos/dialog.demo.tsx",
     "scripts/workflows.test.mjs",
-  ]), ["button", "dialog"]);
+  ], (folder) => ({ button: ["button"], toast: ["toaster"], checkbox: ["checkbox", "checkbox-group"] })[folder]),
+  ["button", "checkbox", "checkbox-group", "dialog", "toaster"]);
 });
 
 test("critic capture compares the pull request with its merge base", () => {
@@ -64,9 +67,12 @@ test("the PR critic captures without secrets and reviews on the default branch w
   assert.equal(capture.permissions.contents, "read");
   assert.equal(critic.permissions.contents, "read");
   assert.doesNotMatch(JSON.stringify(capture), /secrets\.|pull_request_target/);
-  assert.doesNotMatch(JSON.stringify(critic), /pull_request_target|head_sha.*ref|head\.sha.*ref/);
+  assert.doesNotMatch(JSON.stringify(critic), /pull_request_target/);
   assert.ok(!required.includes("Feel critic") && !required.includes("capture") && !required.includes("critic"));
   const steps = critic.jobs.critic.steps;
+  const checkout = steps.find((step) => step.uses?.startsWith("actions/checkout@"));
+  assert.equal(checkout.with.ref, undefined);
+  assert.equal(checkout.with.repository, undefined);
   assert.match(capture.jobs.capture.steps.find((step) => step.name === "Capture changed component pages").run, /set -euo pipefail/);
   assert.ok(steps.some((step) => step.run?.includes("pr-frames.mjs prepare")));
   assert.ok(steps.some((step) => step.run?.includes("critic.mts") && step.env?.COPILOT_GITHUB_TOKEN));
