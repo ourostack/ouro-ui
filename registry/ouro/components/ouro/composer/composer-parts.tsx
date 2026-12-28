@@ -1649,11 +1649,12 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
     if (!asked) return;
     const show = () => setLinking({ ...asked, original: asked.label });
     if (LinkForm) return show();
-    // Asked before the popover's code arrived: it opens then, unless the person has typed, moved the caret or left meanwhile.
+    // Asked before the popover's code arrived: it opens then, unless the person has typed, moved the caret, left or changed conversation meanwhile (two empty drafts share an editor state).
     const editor = editorRef.current!;
     const at = editor.getEditorState();
+    const asking = shownConversation.current;
     void loadLinkForm(() => {
-      if (editor.getEditorState() === at && document.activeElement === rootRef.current) show();
+      if (shownConversation.current === asking && editor.getEditorState() === at && document.activeElement === rootRef.current) show();
     });
   };
   useEffect(() => void loadLinkForm(), []);
