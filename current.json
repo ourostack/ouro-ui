@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-28T21:34:21.566Z",
+  "generatedAt": "2026-12-28T22:06:36.332Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -134,7 +134,7 @@
     },
     {
       "repo": "ourostack/drift",
-      "state": "scheduled",
+      "state": "pr",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
@@ -144,7 +144,10 @@
           "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 33,
+        "url": "https://github.com/ourostack/drift/pull/33"
+      }
     },
     {
       "repo": "ourostack/drift-remote",
