@@ -1538,8 +1538,8 @@ test("published-release verification validates its tag, reads protected main and
   assert.match(text, /^permissions:\n {2}contents: read\n/m);
   assert.doesNotMatch(text, /^\s+(contents|actions|pages|id-token|pull-requests): write$/m);
   assert.match(text, /ref: main\n\s+persist-credentials: false/);
-  assert.match(text, /node scripts\/published-release\.mjs "\$TAG" --wait 900/);
-  assert.match(text, /node scripts\/public-registry\.mjs verify-live "\$TAG" --wait 900/);
+  assert.match(text, /node scripts\/published-release\.mjs "\$TAG" --wait 900 --allow-superseded\n/);
+  assert.match(text, /node scripts\/public-registry\.mjs verify-live "\$TAG" --wait 900 --allow-superseded\n/);
   const block = /- name: Validate the release tag\n[\s\S]*?run: \|\n((?: {10}[^\n]*\n)+)/.exec(text)?.[1];
   assert.ok(block, "The tag validator must run before repository setup.");
   const script = block.replace(/^ {10}/gm, "");
@@ -1561,17 +1561,20 @@ test("published-release verification refuses unfinished main, drafts, prerelease
   const script = block.replace(/^ {10}/gm, "");
   const bin = scratchDir("ouro-verify-release-");
   writeFileSync(join(bin, "node"), '#!/usr/bin/env bash\nprintf "%s\\n" "$RECORDED_TAG"\n');
-  writeFileSync(join(bin, "gh"), '#!/usr/bin/env bash\nif [ "${GH_EXIT:-0}" != 0 ]; then echo "release not found" >&2; exit "$GH_EXIT"; fi\nprintf "%s\\n" "$RELEASE_JSON"\n');
+  writeFileSync(join(bin, "gh"), '#!/usr/bin/env bash\nif [ "${GH_EXIT:-0}" != 0 ]; then echo "release not found" >&2; exit "$GH_EXIT"; fi\ncase "$*" in *tagName*) printf "%s\\n" "$NEWEST_TAG" ;; *) printf "%s\\n" "$RELEASE_JSON" ;; esac\n');
   chmodSync(join(bin, "node"), 0o755);
   chmodSync(join(bin, "gh"), 0o755);
   const run = (extra = {}) => spawnSync("bash", ["-e", "-c", script], {
     encoding: "utf8",
-    env: sandboxEnv({ TAG: "v1.2.1", RECORDED_TAG: "v1.2.1", RELEASE_JSON: '{"isDraft":false,"isPrerelease":false}', GH_EXIT: "0", ...extra }, [bin]),
+    env: sandboxEnv({ TAG: "v1.2.1", RECORDED_TAG: "v1.2.1", NEWEST_TAG: "v1.2.1", RELEASE_JSON: '{"isDraft":false,"isPrerelease":false}', GH_EXIT: "0", ...extra }, [bin]),
   });
   assert.equal(run().status, 0);
   const unfinished = run({ RECORDED_TAG: "v1.2.0" });
   assert.equal(unfinished.status, 1);
-  assert.match(unfinished.stdout, /Merge the release preparation PR/);
+  assert.match(unfinished.stdout, /::error::Main records v1\.2\.0\. Merge the pull request that points the docs at v1\.2\.1/);
+  const superseded = [{ RECORDED_TAG: "v1.2.10", NEWEST_TAG: "v1.2.10" }, { RECORDED_TAG: "v1.2.0", NEWEST_TAG: "v1.2.10" }];
+  for (const tags of superseded) assert.equal(run(tags).status, 0, `a newer release superseded the tag: ${JSON.stringify(tags)}`);
+  assert.equal(run({ RECORDED_TAG: "v1.2.0", NEWEST_TAG: "v1.2.0" }).status, 1, "a newest release older than the tag supersedes nothing");
   for (const metadata of ['{"isDraft":true,"isPrerelease":false}', '{"isDraft":false,"isPrerelease":true}', "{}"]) {
     const result = run({ RELEASE_JSON: metadata });
     assert.equal(result.status, 1);
@@ -1637,6 +1640,24 @@ test("the scheduled Apple check holds only what is pinned, through --live, and o
   assert.doesNotMatch(apple, /run: node scripts\/parity-matrix\.mjs --(write|render)/);
   assert.match(workflow("pages.yml"), /node scripts\/platform-versions\.mjs --write/);
   assert.match(workflow("pages.yml"), /node scripts\/parity-matrix\.mjs --write/);
+});
+
+test("a passing Apple check on main closes its open issue, and nothing else does", () => {
+  const job = workflow("apple-release.yml").split("\n  resolve:\n")[1];
+  assert.match(job, /^ {4}needs: \[compare\]\n {4}if: needs\.compare\.result == 'success' && github\.event_name != 'pull_request' && github\.ref == 'refs\/heads\/main'$/m);
+  assert.match(job, /^ {4}permissions:\n {6}issues: write\n {4}steps:$/m);
+  const bin = scratchDir("ouro-gh-");
+  writeFileSync(join(bin, "gh"), `#!/usr/bin/env bash\nprintf 'CALL gh %s\\n' "$*" >&2\nif [ "$1 $2" = "issue list" ]; then printf '%s' "$ISSUES" | jq -r "\${@: -1}"; fi\n`);
+  chmodSync(join(bin, "gh"), 0o755);
+  const run = (issues) => {
+    const result = runStep(stepScript(job, "Close the issue once main's check passes"), { ISSUES: JSON.stringify(issues), RUN_URL: "https://github.com/o/r/actions/runs/1" }, { bins: [bin] });
+    assert.equal(result.status, 0, result.calls);
+    return result.calls.split("\n").filter((line) => line.startsWith("CALL gh issue close"));
+  };
+  const other = { number: 7, title: "The Apple pages are behind on phones" };
+  assert.deepEqual(run([other, { number: 42, title: "Apple pages are behind" }]), ["CALL gh issue close 42 --comment The Apple release check passed on main: https://github.com/o/r/actions/runs/1"]);
+  assert.deepEqual(run([other]), [], "an issue that only resembles it stays open");
+  assert.deepEqual(run([]), []);
 });
 
 test("Pages writes the other kits' newest releases into the parity matrix before it builds, and keeps main's copy when GitHub cannot be read", () => {
