@@ -179,11 +179,11 @@ test("the screen-reader lane's own critical path is its slowest job, leaves the 
   // ci.yml names the yield's step as the lane's wait, which laneCriticalPath leaves out.
   assert.match(readFileSync(join(root, ".github/workflows/ci.yml"), "utf8"), /^ {6}- name: Yield to main's screen-reader lane$/m);
   assert.match(laneLine({ ran: none.ran }), /^Screen-reader lane: not run in this run/);
-  assert.match(laneLine({ ran: true, seconds: 0, workSeconds: 0, yieldSeconds: 0, verdict: { report: "no-budget" } }), /no budget yet \(set from the first 10 pull requests, #2017\)\.$/);
+  assert.match(laneLine({ ran: true, seconds: 0, workSeconds: 0, yieldSeconds: 0, budgetMinutes: null, verdict: { report: "no-budget" } }), /no budget set\.$/);
 });
 
 test("a null lane budget is report-only: the lane's line prints and nothing is judged", () => {
-  const verdict = judgeLane({ event: "pull_request", ran: true, criticalSeconds: 90 * 60, workSeconds: 90 * 60 });
+  const verdict = judgeLane({ event: "pull_request", ran: true, criticalSeconds: 90 * 60, workSeconds: 90 * 60, budgetMinutes: null });
   assert.deepEqual(verdict, { report: "no-budget", fail: false, reason: null, warning: null });
   assert.equal(judgeLane({ event: "pull_request", ran: false, criticalSeconds: 0, workSeconds: 0, budgetMinutes: 20 }).report, "not-run");
 });
@@ -732,7 +732,7 @@ test("a run GitHub will not answer for reports budget unavailable, failing a pul
 test("the run prints the screen-reader lane's line and records it, both when the lane ran and when it did not", async () => {
   const saved = { fetch: globalThis.fetch, log: console.log, base: retry.baseSeconds, env: { ...process.env } };
   const at = (minutes) => new Date(Date.UTC(2026, 9, 20, 12, minutes)).toISOString();
-  const run = async (jobs) => {
+  const run = async (jobs, status = 0) => {
     const logged = [];
     const out = join(scratchDir("budget-"), "record.json");
     Object.assign(process.env, { GH_TOKEN: "t", GITHUB_REPOSITORY: "o/r", RUN_ID: "1", RUN_ATTEMPT: "1", EVENT: "pull_request", FALLBACK: "false", HEAD_REF: "" });
@@ -744,7 +744,7 @@ test("the run prints the screen-reader lane's line and records it, both when the
       return new globalThis.Response(JSON.stringify(body), { status: 200 });
     };
     try {
-      assert.equal(await main(["--out", out]), 0);
+      assert.equal(await main(["--out", out]), status);
     } finally {
       globalThis.fetch = saved.fetch;
       console.log = saved.log;
@@ -759,8 +759,11 @@ test("the run prints the screen-reader lane's line and records it, both when the
   ];
   retry.baseSeconds = 0;
   const ran = await run(laneJobs);
-  assert.ok(ran.logged.includes("Screen-reader lane: critical path **21.0 min** (its jobs; the yield's wait of 8.0 min left out), work time **21.0 min**; no budget yet (set from the first 10 pull requests, #2017)."), ran.logged.join("\n"));
-  assert.deepEqual([ran.record.laneRan, ran.record.laneCriticalPathSeconds, ran.record.laneYieldSeconds, ran.record.laneBudgetMinutes], [true, 21 * 60, 8 * 60, null]);
+  assert.ok(ran.logged.includes("Screen-reader lane: critical path **21.0 min** (its jobs; the yield's wait of 8.0 min left out), work time **21.0 min**; budget 20 min, judged past 24.0 min (its 20% margin): within it."), ran.logged.join("\n"));
+  assert.deepEqual([ran.record.laneRan, ran.record.laneCriticalPathSeconds, ran.record.laneYieldSeconds, ran.record.laneBudgetMinutes], [true, 21 * 60, 8 * 60, 20]);
+  // A lane past the budget and its margin, with nothing earlier to confirm it, fails the pull request's run.
+  const slow = await run([{ ...job("plan", 0, 0, 1) }, { ...job("screen-reader / voiceover (macos-26)", 1, 1, 26) }, { ...job("ci", 26, 26, 27) }], 1);
+  assert.ok(slow.logged.some((line) => line.startsWith("::error::The screen-reader lane's work time (25.0 min) is past its budget of 20 min")), slow.logged.join("\n"));
   const none = await run([{ ...job("plan", 0, 0, 1) }, { ...job("ci", 1, 1, 2) }]);
   assert.ok(none.logged.some((line) => line.startsWith("Screen-reader lane: not run in this run")), none.logged.join("\n"));
   assert.deepEqual([none.record.laneRan, none.record.laneCriticalPathSeconds, none.record.laneWorkPathSeconds], [false, null, null]);
