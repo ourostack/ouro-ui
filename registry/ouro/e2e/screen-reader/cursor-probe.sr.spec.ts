@@ -34,48 +34,107 @@ async function walk(sr: ScreenReader, page: Page, name: string, moves: string) {
   }
 }
 
-const walks = ["<<<<>>>>>>", ">>>>>>", "^<<>>v>>>", "^^<>v>v>>"];
+
+/** Logs each focus move and each menu that opens or closes, guards named by where they sit, so a stop's cause shows. */
+const record = (page: Page) =>
+  page.evaluate(() => {
+    const log: string[] = ((window as never as { probeLog: string[] }).probeLog = []);
+    const name = (e: Element) => {
+      const guard = e.hasAttribute("data-base-ui-focus-guard");
+      if (!guard) return `${e.tagName.toLowerCase()}[${e.getAttribute("role") ?? ""}]"${(e.getAttribute("aria-label") ?? e.textContent ?? "").trim().slice(0, 14)}"`;
+      const beside = (e.previousElementSibling ?? e.nextElementSibling)?.getAttribute("role") ?? "?";
+      return `GUARD(role=${e.getAttribute("role")},hidden=${e.getAttribute("aria-hidden")},type=${e.getAttribute("data-type")},beside=${beside})`;
+    };
+    document.addEventListener("focusin", (event) => log.push(`in ${name(event.target as Element)}`), true);
+    let menus = document.querySelectorAll('[role="menu"]').length;
+    new MutationObserver(() => {
+      const now = document.querySelectorAll('[role="menu"]').length;
+      if (now !== menus) log.push(`menus ${menus}->${(menus = now)}`);
+    }).observe(document.body, { childList: true, subtree: true });
+  });
+const events = (page: Page) => page.evaluate(() => (window as never as { probeLog: string[] }).probeLog.splice(0).join("; "));
+
+/** Hides every guard as it mounts, to compare with the page as shipped. */
+const hideGuards = (page: Page) =>
+  page.evaluate(() => {
+    const hide = () => {
+      for (const guard of document.querySelectorAll('[data-base-ui-focus-guard][role]')) {
+        guard.removeAttribute("role");
+        guard.setAttribute("aria-hidden", "true");
+      }
+    };
+    new MutationObserver(hide).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["role"] });
+    hide();
+  });
+
+async function run(sr: ScreenReader, page: Page, name: string, moves: string) {
+  await page.waitForTimeout(2000);
+  console.log(`[probe] ${name} start | item "${await sr.itemText().catch(() => "failed")}" | focus ${await where(page)} | ${await events(page)}`);
+  for (const [n, move] of [...moves].entries()) {
+    await walk(sr, page, `${name} ${n + 1}`, move);
+    await page.waitForTimeout(700);
+    console.log(`[probe] ${name} ${n + 1} events | ${await events(page)}`);
+  }
+}
+
+test.describe("menu", () => {
+  test.use({ storyId: storyIds.menu });
+  for (const round of [0, 1, 2])
+    for (const hidden of [false, true]) {
+      const tag = `${hidden ? "hidden" : "shipped"}${round}`;
+      test(`cursor probe menu ${tag}`, async ({ page, sr }) => {
+        test.setTimeout(420_000);
+        await startReading(sr, page);
+        if (hidden) await hideGuards(page);
+        await record(page);
+        await page.getByRole("button", { name: "Actions" }).focus();
+        await page.waitForTimeout(1500);
+        await page.keyboard.press("Enter");
+        await expect(page.getByRole("menuitem", { name: /^Edit/ })).toBeFocused();
+        await run(sr, page, `menu-${tag}`, ">>>>");
+      });
+      test(`cursor probe sub ${tag}`, async ({ page, sr }) => {
+        test.setTimeout(420_000);
+        await startReading(sr, page);
+        if (hidden) await hideGuards(page);
+        await record(page);
+        await page.getByRole("button", { name: "Actions" }).focus();
+        await page.waitForTimeout(1500);
+        await page.keyboard.press("Enter");
+        await expect(page.getByRole("menuitem", { name: /^Edit/ })).toBeFocused();
+        await page.waitForTimeout(1500);
+        const share = page.getByRole("menuitem", { name: "Share" });
+        for (let i = 0; i < 6 && !(await share.evaluate((e) => e === document.activeElement)); i++) {
+          await page.keyboard.press("ArrowDown");
+          await page.waitForTimeout(700);
+        }
+        await page.keyboard.press("ArrowRight");
+        await page.waitForTimeout(1500);
+        await run(sr, page, `sub-${tag}`, "<>>>>");
+      });
+    }
+});
 
 test.describe("bar", () => {
   test.use({ storyId: storyIds.menuBar });
-  for (const [i, moves] of walks.entries())
-    test(`cursor probe bar ${i}`, async ({ page, sr }) => {
-      test.setTimeout(420_000);
-      await startReading(sr, page);
-      await page.getByRole("menubar").evaluate((bar) => {
-        const before = document.createElement("button");
-        before.textContent = "Before the bar";
-        bar.before(before);
-      });
-      await page.getByRole("button", { name: "Before the bar" }).focus();
-      await step(sr, page, `bar${i} tab`, () => pressTab(page));
-      await step(sr, page, `bar${i} open`, async () => {
+  for (const round of [0, 1])
+    for (const moves of ["v>>>>", "vv>>>>", "v>v>>>", ">v>>>>"]) {
+      test(`cursor probe bar ${round} ${moves}`, async ({ page, sr }) => {
+        test.setTimeout(420_000);
+        await startReading(sr, page);
+        await record(page);
+        await page.getByRole("menubar").evaluate((bar) => {
+          const before = document.createElement("button");
+          before.textContent = "Before the bar";
+          bar.before(before);
+        });
+        await page.getByRole("button", { name: "Before the bar" }).focus();
+        await page.waitForTimeout(1000);
+        await pressTab(page);
+        await page.waitForTimeout(1500);
         await page.keyboard.press("Enter");
         await expect(page.getByRole("menuitem", { name: /^New recipe/ })).toBeFocused();
+        await run(sr, page, `bar${round}[${moves}]`, moves);
       });
-      await page.waitForTimeout(1500);
-      await walk(sr, page, `bar${i}`, moves);
-    });
-});
-
-test.describe("sub", () => {
-  test.use({ storyId: storyIds.menu });
-  for (const [i, moves] of walks.entries())
-    test(`cursor probe sub ${i}`, async ({ page, sr }) => {
-      test.setTimeout(420_000);
-      await startReading(sr, page);
-      await page.getByRole("button", { name: "Actions" }).focus();
-      await step(sr, page, `sub${i} open`, async () => {
-        await page.keyboard.press("Enter");
-        await expect(page.getByRole("menuitem", { name: /^Edit/ })).toBeFocused();
-      });
-      await page.waitForTimeout(1500);
-      await page.getByRole("menuitem", { name: "Share" }).focus();
-      await step(sr, page, `sub${i} share`, async () => {
-        await page.keyboard.press("ArrowRight");
-        await expect(page.getByRole("menuitem", { name: "Copy link" })).toBeFocused();
-      });
-      await page.waitForTimeout(1500);
-      await walk(sr, page, `sub${i}`, moves);
-    });
+    }
 });
