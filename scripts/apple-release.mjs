@@ -5,7 +5,7 @@
 //
 //   node scripts/apple-release.mjs                 needs network; GH_TOKEN optional on a public repository.
 //   node scripts/apple-release.mjs --base <dir>    on a pull request, with the base branch checked out at <dir>.
-//   Exits 1 when a page states another version (and writes behind=true to GITHUB_OUTPUT), 2 when GitHub
+//   Exits 1 when a page states another version (and writes behind=true to GITHUB_OUTPUT; current=true when none does), 2 when GitHub
 //   cannot be read, which is no drift. On a pull request, judge() decides: a fresh release only warns.
 import { appendFileSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -146,7 +146,7 @@ export function judge({ event, latest, stale, baseStale, publishedAt, now = Date
     const grace = stale.length > 0 && stale.every((item) => item.kind === "behind") && (event === "push" || age <= LAG_LIMIT_MS);
     const messages = stale.map((item) => ({
       level: grace ? "warning" : "error",
-      text: grace ? `${describe(item, latest)} The newest release came out ${hours} hours ago, and the hourly run fails and files the issue once that is more than two.` : describe(item, latest),
+      text: grace ? `${describe(item, latest)} Main has been behind for ${hours} hours. The hourly run fails and files the issue after two.` : describe(item, latest),
     }));
     return { fail: stale.length > 0 && !grace, messages };
   }
@@ -187,7 +187,7 @@ async function main(args) {
     }
   }
   const verdict = judge({ event: process.env.GITHUB_EVENT_NAME, latest, stale, baseStale, publishedAt: lagStart(await listReleases({ token: process.env.GH_TOKEN }), stale, release.publishedAt), now: Date.now() });
-  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `behind=${verdict.fail}\n`);
+  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `behind=${verdict.fail}\ncurrent=${stale.length === 0}\n`);
   for (const message of verdict.messages) console.log(`::${message.level}::${message.text}`);
   if (verdict.fail) return 1;
   if (stale.length === 0) console.log(`Every page that states an Apple version says ${latest}, ouro-ui-apple's newest release (${found.length} places checked).`);

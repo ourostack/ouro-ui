@@ -135,7 +135,7 @@ test("on the hourly run, a pin behind the newest release warns for two hours aft
     const early = judge({ event, latest: "0.4.1", stale, publishedAt: RELEASED, now: hoursAfter(1) });
     assert.equal(early.fail, false, `${event} within the window`);
     assert.deepEqual(early.messages.map((message) => message.level), ["warning"], String(event));
-    assert.match(early.messages[0].text, /fails and files the issue once that is more than two/);
+    assert.match(early.messages[0].text, /Main has been behind for 1\.0 hours\. The hourly run fails and files the issue after two\./);
     const late = judge({ event, latest: "0.4.1", stale, publishedAt: RELEASED, now: hoursAfter(2.5) });
     assert.equal(late.fail, true, `${event} after the window`);
     assert.deepEqual(late.messages.map((message) => message.level), ["error"], String(event));
@@ -154,8 +154,8 @@ test("on a push to main or a schedule, a page ahead of the newest release or unr
   assert.deepEqual(judge({ event: "push", latest: "0.4.1", stale: [], publishedAt: RELEASED }), { fail: false, messages: [] });
 });
 
-test("the check's behind output is the verdict, so a warning on main files no issue", () => {
-  assert.match(readFileSync(join(root, "scripts/apple-release.mjs"), "utf8"), /behind=\$\{verdict\.fail\}/);
+test("the check's behind output is the verdict, so a warning on main files no issue, and its current output is true only when nothing is stale, so a warning closes none", () => {
+  assert.match(readFileSync(join(root, "scripts/apple-release.mjs"), "utf8"), /behind=\$\{verdict\.fail\}\\ncurrent=\$\{stale\.length === 0\}/);
 });
 
 test("the workflow judges a pull request against its base, and runs the check that way only there", () => {
