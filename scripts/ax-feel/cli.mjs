@@ -15,9 +15,9 @@ const NOT_STARTED = 125;
 const quoted = (word) => `'${word.replaceAll("'", "'\\''")}'`;
 
 /**
- * The stand-in that sits on the PATH under the command's name. It runs the real one and writes down the arguments first,
- * so a command that never answers is still seen, then what it said and how it ended. Plain sh, because a tool's image may
- * have nothing else. With `broken`, whatever the command says names one flag wrongly, so its own help misleads.
+ * The stand-in that sits on the PATH under the command's name. It writes down the arguments, then runs the real one and
+ * keeps what it says as it says it, so a command that never ends is still seen, with all it had said. Plain sh, because a
+ * tool's image may have nothing else. With `broken`, whatever the command says names one flag wrongly, so its own help misleads.
  */
 const standIn = (real, broken) => `#!/bin/sh
 real=${quoted(real)}
@@ -26,21 +26,32 @@ n=1
 until mkdir "$AX_FEEL_CALLS/$n" 2>/dev/null; do n=$((n + 1)); [ "$n" -lt 1000 ] || exec "$real" "$@"; done
 at="$AX_FEEL_CALLS/$n"
 [ $# -eq 0 ] || printf '%s\\0' "$@" > "$at/args"
-"$real" "$@" > "$at/out" 2> "$at/err"
+mkfifo "$at/out.now" "$at/err.now"
+# A reader that has seen enough, such as head, stops tee's copy to it but not the record.
+keep() { trap '' PIPE; ${broken ? `sed -u ${quoted(`s/${broken.from}/${broken.to}/g`)} | ` : ""}tee "$at/$1" 2>/dev/null; : > "$at/$1.done"; }
+keep out < "$at/out.now" &
+keep err < "$at/err.now" >&2 &
+stopped=
+trap 'stopped=1; kill "$ran" 2>/dev/null' TERM INT HUP
+exec 3<&0
+"$real" "$@" <&3 3<&- > "$at/out.now" 2> "$at/err.now" &
+ran=$!
+wait "$ran"
 code=$?
-${broken ? `for said in out err; do sed ${quoted(`s/${broken.from}/${broken.to}/g`)} "$at/$said" > "$at/changed" && mv "$at/changed" "$at/$said"; done\n` : ""}echo "$code" > "$at/exit"
-cat "$at/out"
-cat "$at/err" >&2
+[ -z "$stopped" ] || wait "$ran"
+# Something it left running can hold its output open for good, so this waits for the end of it only a little.
+for _ in 1 2 3 4 5 6 7 8 9 10; do [ -e "$at/out.done" ] && [ -e "$at/err.done" ] && break; sleep 0.1; done
+echo "\${stopped:+stopped }$code" > "$at/exit"
 exit "$code"
 `;
 
-/** What the stand-in wrote down in `folder`, in the order the commands began. */
-function runsIn(folder) {
+/** What the stand-in wrote down in `folder`, in the order the commands began. A run with no end was stopped with the shell when `timedOut`, and by the script otherwise. */
+function runsIn(folder, timedOut) {
   const numbers = fs.readdirSync(folder).filter((name) => /^\d+$/.test(name)).map(Number).sort((a, b) => a - b);
   return numbers.map((n) => {
     const read = (name) => readPlain(path.join(folder, String(n), name));
     const exit = read("exit");
-    return { args: (read("args") ?? "").split("\0").slice(0, -1), out: read("out") ?? "", err: read("err") ?? "", exit: exit === null ? null : Number(exit) };
+    return { args: (read("args") ?? "").split("\0").slice(0, -1), out: read("out") ?? "", err: read("err") ?? "", exit: exit === null ? null : Number.parseInt(exit.replace("stopped ", ""), 10), stopped: exit === null ? !timedOut : exit.startsWith("stopped") };
   });
 }
 
@@ -52,7 +63,7 @@ const middleOut = (text) => (text.length > MOST_SAID ? `${text.slice(0, MOST_SAI
  * A call's reply lists the times it ran `command` as `runs`, which are what's scored: the shell itself isn't on trial.
  * `help(text)` turns what `listed` prints into `{ commands: Map(name or alias -> name), flags: Set }`.
  */
-export async function startCli({ command, real, broken, listed, help, worked = [0], nothing, about, world, home, readOnly, launch, timeoutMs = 60_000 }) {
+export async function startCli({ command, real, broken, listed, help, worked = [0], nothing, lists, about, world, home, readOnly, launch, timeoutMs = 60_000 }) {
   const bin = path.join(home, "bin");
   const records = path.join(home, "calls");
   fs.mkdirSync(bin);
@@ -104,10 +115,10 @@ export async function startCli({ command, real, broken, listed, help, worked = [
     try {
       return help(reply.text);
     } catch (error) {
-      throw new Error(`\`${command} ${listed}\` ended with ${reply.code} and its answer couldn't be read (${error.message}). ${reply.text.slice(0, 400)}`);
+      throw new Error(`\`${command} ${listed}\` ended with ${reply.code} and its answer couldn't be read (${error.message}). ${reply.text.slice(0, 400)}`, { cause: error });
     }
   })();
-  const named = new Set([...flags].flatMap((flag) => [flag, flag.replace(/^-+/, "")]));
+  const named = new Set([...[...flags].flatMap((flag) => [flag, flag.replace(/^-+/, "")]), ...[...commands].flat().flatMap((name) => name.split(" "))]);
   /** The command as a person would name it, such as `ouro-v2 memory search`, or just the program when it named none. */
   const nameOf = (args) => {
     for (let at = 0; at < args.length; at++) {
@@ -130,7 +141,7 @@ export async function startCli({ command, real, broken, listed, help, worked = [
     async call(_name, { command: script }) {
       const { text, code, folder } = await shell(String(script ?? ""));
       const ended = code === null ? `[No answer in ${timeoutMs / 1000} seconds, so it was stopped]` : code === 0 ? "" : `[Ended with exit code ${code}]`;
-      const runs = runsIn(folder).map((run) => ({ name: nameOf(run.args), args: run.args, text: [run.out, run.err].filter(Boolean).join("\n"), script, turn: path.basename(folder), ...readRun(run, { command, named, worked, nothing }) }));
+      const runs = runsIn(folder, code === null).map((run) => ({ name: nameOf(run.args), args: run.args, text: [run.out, run.err].filter(Boolean).join("\n"), run: true, ...readRun(run, { command, named, worked, nothing, lists }) }));
       return { isError: false, text: [middleOut(text).trimEnd(), ended].filter(Boolean).join("\n") || "[It printed nothing]", runs };
     },
     async close() {

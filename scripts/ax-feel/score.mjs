@@ -46,40 +46,68 @@ export function readReply({ isError, text }, named = new Set()) {
   return { outcome: "worked", code: null };
 }
 
-/**
- * One run of a command line as the scorer sees it. `worked` lists the exit codes that mean it did its job, and `nothing`
- * matches a look-up that found nothing. A refusal is known by its words up to the fix it offers, which reads the same
- * whether the command answered in JSON or in plain text: its codes are too broad, with one for every wrong flag.
- */
-export function readRun({ out, err, exit }, { command, named, worked, nothing }) {
-  if (exit === null) return { outcome: "refused", code: "no answer" };
-  const json = parsed(out);
-  if (worked.includes(exit)) {
-    const found = json?.data?.results ?? json?.data?.hits;
-    return (Array.isArray(found) && found.length === 0) || nothing?.test(out) ? { outcome: "empty", code: "no results" } : { outcome: "worked", code: null };
-  }
-  const said = String((json ?? parsed(err))?.error?.message ?? (err.trim() || out.trim()));
-  const words = (said.startsWith(`${command}: `) ? said.slice(command.length + 2) : said).split(/\.? Fix: /)[0];
-  return { outcome: "refused", code: wordsOf(words, named) || `exit code ${exit}` };
+/** `words` without the plain words of `args` in what comes before its first colon, as in `session sam: no such session`. */
+function withoutValues(words, args, named) {
+  const [subject, ...rest] = words.split(/(?=: )/);
+  const values = new Set(args.flatMap((arg) => arg.split(/[\s=]+/)).filter((word) => word && !named.has(word)));
+  return [subject.replace(/\S+/g, (word) => (values.has(word) ? "…" : word)), ...rest].join("");
 }
 
 /**
- * Where an agent tripped, in order: each `refused` or `empty` call, and a call that worked but was `repeated` word
- * for word straight after. Trying a refused call again is the same trip, not a second one, and one shell command that
- * runs the tool twice, to send its answer to two places, isn't repeating itself. A shell call that never ran the tool is
- * `aside` and no trip, unless it's where the agent first saw `around.answer`: then it `went round` the tool.
+ * One run of a command line as the scorer sees it. `worked` lists the exit codes that mean it did its job. `nothing`
+ * matches what a look-up that found nothing says, and `lists` names the fields that are empty then in its JSON. A refusal
+ * is known by its words up to the fix it offers, which reads the same whether the command answered in JSON or in plain
+ * text: its codes are too broad, with one for every wrong flag. `named` holds its flags and the words of its commands. A
+ * run the agent's own script `stopped` says nothing about the command.
+ */
+export function readRun({ args = [], out, err, exit, stopped }, { command, named, worked, nothing, lists = [] }) {
+  if (stopped) return { outcome: "worked", code: "stopped" };
+  if (exit === null) return { outcome: "refused", code: "no answer" };
+  const json = parsed(out);
+  if (worked.includes(exit)) {
+    return lists.some((list) => Array.isArray(json?.data?.[list]) && json.data[list].length === 0) || nothing?.test(out) ? { outcome: "empty", code: "no results" } : { outcome: "worked", code: null };
+  }
+  const said = String((json ?? parsed(err))?.error?.message ?? (err.trim() || out.trim()));
+  const words = (said.startsWith(`${command}: `) ? said.slice(command.length + 2) : said).split(/\.? Fix: /)[0];
+  return { outcome: "refused", code: wordsOf(withoutValues(words, args, named), named) || `exit code ${exit}` };
+}
+
+/**
+ * Where an agent tripped: each `refused` or `empty` call, and a call that worked but was `repeated` word for word straight
+ * after. Trying a refused call again is the same trip, not a second one.
+ *
+ * A shell call comes as each `run` of the tool in it, then what the agent saw, which is `aside`. It repeats itself as a
+ * whole: one script that runs the tool twice, to send its answer to two places, doesn't. When the agent first sees
+ * `around.answer` before any run has given it, it `went round` the tool.
  */
 export function tripsOf(calls, around) {
   const trips = [];
-  const first = around ? calls.findIndex((call) => around.answer.test(call.text)) : -1;
+  const repeated = (call, index) => trips.push({ tool: call.name, kind: "repeated", code: "same call", index });
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  let given = false;
+  let seen = false;
+  let runs = [];
+  let last = null;
   calls.forEach((call, index) => {
     if (call.aside) {
-      if (index === first) trips.push({ tool: around.tool, kind: "went round", code: around.job, index });
+      const turn = { sent: [call.args, runs.map((run) => run.args)], first: index - runs.length, worked: runs.length > 0 && runs.every((run) => run.outcome === "worked" && run.code === null) };
+      if (last?.worked && turn.worked && same(last.sent, turn.sent)) repeated(calls[turn.first], turn.first);
+      if (around && !seen && around.answer.test(call.text)) {
+        seen = true;
+        if (!given) trips.push({ tool: around.tool, kind: "went round", code: around.job, index });
+      }
+      last = turn;
+      runs = [];
       return;
     }
     if (call.outcome !== "worked") trips.push({ tool: call.name, kind: call.outcome, code: call.code, index });
+    if (call.run) {
+      runs.push(call);
+      given ||= Boolean(around?.answer.test(call.text));
+      return;
+    }
     const before = calls[index - 1];
-    if (before?.outcome === "worked" && before.name === call.name && before.script === call.script && (call.turn === undefined || before.turn !== call.turn) && JSON.stringify(before.args) === JSON.stringify(call.args)) trips.push({ tool: call.name, kind: "repeated", code: "same call", index });
+    if (before?.outcome === "worked" && before.name === call.name && same(before.args, call.args)) repeated(call, index);
   });
   return trips;
 }

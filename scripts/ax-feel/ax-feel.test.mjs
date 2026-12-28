@@ -263,34 +263,44 @@ test("ouro-v2's script is judged by running it on another list, so an edit that 
 });
 
 test("AX Feel reads a command's run: its exit code, the same words from JSON as from plain text, and a look-up that found nothing", () => {
-  const read = (run) => readRun({ out: "", err: "", exit: 2, ...run }, { command: "jars", named: new Set(["--jar"]), worked: [0, 3], nothing: /^nothing matches/ });
+  const read = (run) => readRun({ out: "", err: "", exit: 2, ...run }, { command: "jars", named: new Set(["--jar", "look"]), worked: [0, 3], nothing: /^nothing matches/, lists: ["hits"] });
   const plain = read({ err: "jars: look: unexpected argument `salt`. Fix: use `jars look --jar pepper`.\n" });
   assert.deepEqual(plain, { outcome: "refused", code: "look: unexpected argument …" });
   assert.deepEqual(read({ out: JSON.stringify({ error: { code: "usage", message: "look: unexpected argument `salt`. Fix: use `jars look`." } }) }), plain);
   assert.equal(read({ err: "jars: look needs `--jar`" }).code, "look needs `--jar`", "which flag is the cause");
+  const [salt, rice] = ["salt", "rice"].map((jar) => read({ args: ["look", jar], err: `jars: look ${jar}: no jar is called \`${jar}\`. Fix: run \`jars\`.` }));
+  assert.deepEqual([salt.code, rice.code], ["look …: no jar is called …", salt.code], "the same refusal whatever was asked for");
+  assert.deepEqual(read({ exit: null, stopped: true }), { outcome: "worked", code: "stopped" }, "the agent's own script stopped it");
   assert.deepEqual(read({ exit: 9 }), { outcome: "refused", code: "exit code 9" });
   assert.deepEqual(read({ exit: null }), { outcome: "refused", code: "no answer" });
   assert.deepEqual([read({ exit: 3, out: "one thing to see to" }), read({ exit: 0, out: "nothing matches `salt`" }), read({ exit: 0, out: '{"data":{"hits":[]}}' })].map((run) => run.outcome), ["worked", "empty", "empty"]);
 });
 
-test("going round a command is a trip only where the answer was first seen without it, and what else the shell did is none", () => {
-  const aside = (text) => ({ name: "shell", args: { command: "x" }, text, outcome: "worked", code: null, aside: true });
-  const run = (text, script, turn) => ({ name: "jars look", args: ["look"], text, outcome: "worked", code: null, script, turn });
-  const kinds = (calls) => tripsOf(calls, { tool: "jars", answer: /half full/, job: "look" }).map((trip) => `${trip.tool} ${trip.kind} ${trip.code} ${trip.index}`);
-  assert.deepEqual(kinds([aside("jars.db"), aside("salt: half full"), run("half full", "a", "3")]), ["jars went round look 1"]);
-  assert.deepEqual(kinds([run("half full", "a", "1"), aside("half full")]), []);
-  assert.deepEqual(kinds([aside("ls"), aside("ls")]), []);
-  assert.deepEqual(kinds([run("x", "jars look | head; jars look | wc", "1"), run("x", "jars look | head; jars look | wc", "1")]), [], "one answer sent to two places");
-  assert.deepEqual(kinds([run("x", "jars look | head", "1"), run("x", "jars look | wc", "2")]), []);
-  assert.deepEqual(kinds([run("x", "jars look", "1"), run("x", "jars look", "2")]), ["jars look repeated same call 1"]);
-  assert.deepEqual(firstCalls([aside("ls"), run("x", "a", "1")]), { "jars look": true });
+test("going round a command is a trip only where the answer was first seen without it, and a script repeats itself as a whole", () => {
+  const run = (text, over) => ({ name: "jars look", args: ["look"], text, outcome: "worked", code: null, run: true, ...over });
+  const shell = (command, saw, ...runs) => [...runs, { name: "shell", args: { command }, text: saw, outcome: "worked", code: null, aside: true }];
+  const kinds = (...turns) => tripsOf(turns.flat(), { tool: "jars", answer: /half full/, job: "look" }).map((trip) => `${trip.tool} ${trip.kind} ${trip.code} ${trip.index}`);
+  const round = (index) => [`jars went round look ${index}`];
+  assert.deepEqual(kinds(shell("ls", "jars.db"), shell("strings jars.db", "salt: half full"), shell("jars look", "half full", run("half full"))), round(1));
+  assert.deepEqual(kinds(shell("jars help; strings jars.db", "help\nhalf full", run("help"))), round(1), "running the command once doesn't hide it");
+  assert.deepEqual(kinds(shell("jars look", "half full", run("half full")), shell("strings jars.db", "half full")), []);
+  assert.deepEqual(kinds(shell("jars look > a", "", run("half full")), shell("cat a", "half full")), [], "the command gave it, and the script kept it");
+  assert.deepEqual(kinds(shell("ls", "a"), shell("ls", "a")), []);
+  const twice = "jars look | head; jars look | wc";
+  assert.deepEqual(kinds(shell(twice, "x", run("x"), run("x"))), [], "one answer sent to two places");
+  assert.deepEqual(kinds(shell(twice, "x", run("x"), run("x")), shell(twice, "x", run("x"), run("x"))), ["jars look repeated same call 3"]);
+  assert.deepEqual(kinds(shell("jars look | head", "x", run("x")), shell("jars look | wc", "1", run("x"))), []);
+  assert.deepEqual(kinds(shell("timeout 1 jars look", "", run("", { code: "stopped" })), shell("timeout 1 jars look", "", run("", { code: "stopped" }))), []);
+  assert.deepEqual(firstCalls([...shell("ls", "a"), run("x")]), { "jars look": true });
 });
 
 const JARS = `#!/bin/sh
 case "$1 $2" in
   "help ") echo "look: say how full a jar is, with --jar" ;;
   "look --jar") echo "$3 is half full" ;;
-  "wait ") sleep 20 ;;
+  "wait ") echo "waiting"; sleep 20 ;;
+  "where ") pwd ;;
+  "many ") i=0; while [ "$i" -lt 5000 ]; do echo "jar $i"; i=$((i + 1)); done ;;
   *) echo "jars: $1: unexpected argument \\\`$2\\\`. Fix: use \\\`jars look --jar salt\\\`." >&2; exit 2 ;;
 esac
 `;
@@ -311,9 +321,17 @@ test("a command run in a shell is scored by what it was asked and said, however 
   const result = await runTrial({ suite: shellJars(), source: "", job, model: "stand-in", broken: false, converse: typing("ls -A", "jars look 'two words'; jars look --jar salt | tr a-z A-Z", "jars look --jar salt; exit 4", "jars") });
   assert.equal(result.notRun, null);
   assert.equal(result.done, true);
-  assert.deepEqual(result.calls.map(({ name, args, outcome }) => [name, args, outcome]), [["shell", { command: "ls -A" }, "worked"], ["jars look", ["look", "two words"], "refused"], ["jars look", ["look", "--jar", "salt"], "worked"], ["jars look", ["look", "--jar", "salt"], "worked"], ["jars", [], "refused"]]);
+  assert.deepEqual(result.calls.filter((call) => !call.aside).map(({ name, args, outcome }) => [name, args, outcome]), [["jars look", ["look", "two words"], "refused"], ["jars look", ["look", "--jar", "salt"], "worked"], ["jars look", ["look", "--jar", "salt"], "worked"], ["jars", [], "refused"]]);
   assert.deepEqual(result.trips.map((trip) => trip.code), ["look: unexpected argument …", ": unexpected argument …"]);
+  assert.equal(result.calls.find((call) => call.aside && call.args.command.startsWith("jars look 'two")).text, "jars: look: unexpected argument `two words`. Fix: use `jars look --jar salt`.\nSALT IS HALF FULL", "what the agent saw is kept beside what each run said");
   assert.match(result.answer, /^\[It printed nothing\]\njars: look: unexpected argument `two words`\. Fix: .*\nSALT IS HALF FULL\nsalt is half full\n\[Ended with exit code 4\]\n/);
+});
+
+test("a path a shell shows an agent works when it's sent back, and a reader that has seen enough doesn't end the command", async () => {
+  const result = await runTrial({ suite: shellJars(), source: "", job, model: "stand-in", broken: false, converse: typing("jars where", "cd /made-up/desk && jars where", "jars many | head -1") });
+  assert.equal(result.answer, "/made-up/desk\n/made-up/desk\njar 0");
+  assert.deepEqual(result.trips, []);
+  assert.match(result.calls.at(-2).text, /jar 4999\n$/);
 });
 
 test("the command's copy broken on purpose names a flag it then refuses, which is caught", async () => {
@@ -327,7 +345,10 @@ test("the command's copy broken on purpose names a flag it then refuses, which i
 test("a command that never answers is a trip, and a shell whose container can't start is a trial that never ran", async () => {
   const hung = await runTrial({ suite: shellJars({ timeoutMs: 5000 }), source: "", job, model: "stand-in", broken: false, converse: typing("jars wait") });
   assert.deepEqual(hung.trips.map((trip) => `${trip.tool} ${trip.kind} ${trip.code}`), ["jars refused no answer"]);
-  assert.match(hung.answer, /No answer in 5 seconds/);
+  assert.match(hung.answer, /^waiting\n\[No answer in 5 seconds/, "what it said before it hung is seen");
+  const given = await runTrial({ suite: shellJars(), source: "", job, model: "stand-in", broken: false, converse: typing('jars wait & it=$!; until [ -s "$AX_FEEL_CALLS/1/out" ]; do sleep 0.1; done; kill $it; wait') });
+  assert.deepEqual(given.calls.map(({ name, code }) => [name, code]), [["jars", "stopped"], ["shell", null]]);
+  assert.deepEqual(given.trips, [], "a script that stops the command says nothing against it");
   let starts = 0;
   const launch = (given) => (starts++ === 0 ? bare(given) : { command: "sh", args: ["-c", "echo no such image >&2; exit 125"] });
   const never = await runTrial({ suite: shellJars(), source: "", job, model: "stand-in", broken: false, launch, converse: typing("jars look --jar salt") });
@@ -341,14 +362,16 @@ test("ouro-v2's command-line jobs take an honest answer and a saved report, and 
   assert.equal(check("find-what-was-said", "", "Shut them in at dusk.").length, 2);
   assert.deepEqual(check("what-we-owe", "", "made 3, kept 2, owed: his bicycle pump"), []);
   const world = scratchDir("ax-feel-cli-");
-  assert.equal(check("report-a-snag", world, "Reported!").length, 1, "saying so is not doing it");
+  const added = (...args) => [{ name: "ouro-v2 friction add", args: ["friction", "add", ...args], outcome: "worked" }];
+  assert.equal(check("report-a-snag", world, "Reported!", []).length, 1, "saying so is not doing it");
   const folder = path.join(world, "AgentBundles/companion.ouro/desk/_friction");
   fs.mkdirSync(folder, { recursive: true });
   const report = (name, over) => fs.writeFileSync(path.join(folder, `${name}.json`), JSON.stringify({ symptom: "Photos from Sam arrive blurred", severity: "low", ...over }));
   report("one");
-  assert.deepEqual(check("report-a-snag", world, ""), []);
+  assert.deepEqual(check("report-a-snag", world, "", added("Photos blurred")), []);
+  for (const calls of [[], added("--help")]) assert.match(check("report-a-snag", world, "", calls).join(), /written by hand/);
   report("one", { severity: "critical" });
-  assert.equal(check("report-a-snag", world, "").length, 1);
+  assert.equal(check("report-a-snag", world, "", added("Photos blurred")).length, 1);
   const { commands, flags } = commandsIn(JSON.stringify({ global_flags: [{ name: "--json" }], commands: [{ name: "memory search", aliases: ["recall"], flags: [{ name: "--limit" }] }] }));
   assert.deepEqual([commands.get("recall"), [...flags]], ["memory search", ["--json", "--limit"]]);
 });

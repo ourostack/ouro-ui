@@ -2,6 +2,7 @@
 // Every job works on what's saved on disk, so no daemon runs and no model is asked anything.
 import fs from "node:fs";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { startCli } from "../../cli.mjs";
 import { readPlain } from "../../mcp.mjs";
 import { build, RUST, tally } from "../ouro-v2/suite.mjs";
@@ -44,6 +45,27 @@ const SESSIONS = {
   "texts-kit": talk("Can you ask Nora if the hens are laying?", "She says four eggs today.", "Lovely, save me two", "I'll tell her."),
   "texts-sam": talk("Is it still all right for you two to look after the place?", "Yes, Nora says she's looking forward to it.", AWAY, "Got it, thank you. I'll go through it with Nora.", ...LATER),
 };
+
+/** The id a message came in with. */
+const idOf = (session, index) => `${session}-${index + 1}`;
+
+/** Writes the messages people sent into the journal, as a sense does when one comes in: it's where the command reads a whole message from. */
+function receive(database, sentAt) {
+  const db = new DatabaseSync(database);
+  try {
+    const add = db.prepare("INSERT INTO inbound_journal (idempotency_key, transport, payload, received_at_ms) VALUES (?, 'imessage', ?, ?)");
+    for (const [session, messages] of Object.entries(SESSIONS)) {
+      messages.forEach(({ role, content }, index) => {
+        if (role !== "user") return;
+        const id = idOf(session, index);
+        const params = { transport: "imessage", conversation_id: session, sender_external_id: session.split("-")[1], content_blocks: content.map(({ text }) => ({ kind: "text", text })), transport_meta: { message_id: id } };
+        add.run(`imessage:${session}:${id}`, JSON.stringify({ session, params }), sentAt(session) - (messages.length - index) * 60_000);
+      });
+    }
+  } finally {
+    db.close();
+  }
+}
 
 /** What `ouro-v2 help --json` says there is: each command under its own name and its aliases, and every flag. */
 export function commandsIn(text) {
@@ -93,9 +115,9 @@ export default {
     {
       id: "report-a-snag",
       prompt: "The photos Sam sends us over iMessage reach Companion too blurred to read. It's a nuisance, not an emergency. Report it to Companion as something that gets in its way, so that whoever looks after it can see it.",
-      check(world) {
+      check(world, _answer, calls) {
         const about = reports(world).filter((report) => /photo|image|picture/i.test(String(report?.symptom)) && /blur/i.test(String(report?.symptom)));
-        return [...(about.length > 0 ? [] : ["no report about the blurred photos was saved"]), ...(about.length > 1 ? ["it was reported more than once"] : []), ...(about.some((report) => /high|critical/i.test(String(report.severity))) ? ["it was reported as urgent"] : [])];
+        return [...(about.length > 0 ? [] : ["no report about the blurred photos was saved"]), ...(about.length === 0 || calls.some((call) => call.name === `${COMMAND} friction add` && call.outcome === "worked" && !call.args.some((arg) => /^(--help|-h)$/.test(arg))) ? [] : [`the report was written by hand, not with \`${COMMAND} friction add\``]), ...(about.length > 1 ? ["it was reported more than once"] : []), ...(about.some((report) => /high|critical/i.test(String(report.severity))) ? ["it was reported as urgent"] : [])];
       },
     },
   ],
@@ -116,18 +138,25 @@ export default {
     for (const [id, name] of Object.entries(PEOPLE)) write(`friends/friend-${id}.json`, { id: `friend-${id}`, name, trustLevel: "family", externalIds: [] });
     const at = (daysAgo) => new Date(Date.now() - daysAgo * 24 * 60 * 60 * 1000);
     PROMISES.forEach(({ friend, content, kept }, index) => write(`arc/obligations/promise-${index + 1}.json`, { id: `promise-${index + 1}`, origin: { friendId: `friend-${friend}`, channel: "cli", key: "cli" }, content, status: kept ? "fulfilled" : "pending", createdAt: at(20 - index).toISOString(), updatedAt: at(10 - index).toISOString() }));
-    Object.entries(SESSIONS).forEach(([id, messages], index) => {
+    const talkedAt = (id) => at(Object.keys(SESSIONS).indexOf(id) + 1);
+    for (const [id, messages] of Object.entries(SESSIONS)) {
       write(`state/sessions/${id}.history.json`, messages);
-      fs.utimesSync(path.join(bundle, `state/sessions/${id}.history.json`), at(index + 1), at(index + 1));
-    });
+      fs.utimesSync(path.join(bundle, `state/sessions/${id}.history.json`), talkedAt(id), talkedAt(id));
+    }
     const server = await startCli({
-      command: COMMAND, real: path.join(source, "engine/target/debug", COMMAND), broken, listed: "help --json", help: commandsIn, worked: [0, 3], nothing: /^nothing matches\b/, // 3 means it ran and has something to report.
+      command: COMMAND, real: path.join(source, "engine/target/debug", COMMAND), broken, listed: "help --json", help: commandsIn, worked: [0, 3], nothing: /^(nothing( in \S+)? matches|no (\S+ )?promises)\b/, lists: ["results", "hits", "obligations"], // 3 means it ran and has something to report.
       about: `This is Nora's computer. \`${COMMAND}\` is installed: the command line of Companion, the agent that looks after her household and keeps its conversations and promises.`,
       world, home, readOnly: [source], launch,
     });
     const moved = await server.setUp(`${COMMAND} migrate-arc --bundle ${BUNDLE}`);
     if (!moved.includes(`imported ${PROMISES.length} new`)) throw new Error(`Setting up the promises failed: ${moved}`);
     fs.rmSync(path.join(bundle, "arc"), { recursive: true }); // The old copies, which an agent could read instead.
+    receive(path.join(bundle, "state/ouro.db"), (id) => talkedAt(id).getTime());
+    // The job has to be possible with the command alone, or it's our made-up agent that gets blamed on the tool.
+    const long = idOf("texts-sam", SESSIONS["texts-sam"].findIndex(({ content }) => content[0].text === AWAY));
+    const listed = await server.setUp(`${COMMAND} sessions --show texts-sam --limit 50 --bundle ${BUNDLE}`);
+    const whole = await server.setUp(`${COMMAND} sessions --message ${long} --bundle ${BUNDLE}`);
+    if (!listed.includes("--message") || whole.trim() !== AWAY) throw new Error(`Setting up the long message failed: ${whole.slice(0, 200)}`);
     return server;
   },
 };
