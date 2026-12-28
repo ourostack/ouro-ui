@@ -76,6 +76,7 @@ Receipt: a-t1 (seen by the team)
 ```
 
 - `--help` lists the commands under "Only you see these" and "Other people see these"; `help --json` gives the same as data, with the commands' input schemas.
+- `help <group>` [lists the commands that start with that word](registry/ouro/ax/cli.test.mts "verify:testExists(registry/ouro/ax/cli.test.mts::the help an unknown command under a group recommends lists that group's commands, for a group inside a group too)") and what each is for, as text or `--json`. `<group> --help` gives the same.
 - A command other people see takes `--why` and `--dry-run`. It runs without `--why` too, and its receipt then says "no reason given".[^no-why] The dry run calls `plan()` and never `run()`.[^dry-run]
 - A refusal is one line that ends with `Fix:` and the command to run instead, and exits with the usage code.
 - `--json` prints the outcome: its state, who can see it, the postcondition the tool checked, the receipt (which names who else sees an effect other people see) and the next commands.
