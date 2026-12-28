@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-28T05:08:26.435Z",
+  "generatedAt": "2026-12-28T05:35:22.613Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -80,14 +80,14 @@
         {
           "file": "tools/ouro-actions/dist-manifest.json",
           "follows": "core",
-          "current": "v1.17.13",
+          "current": "v1.17.14",
           "latest": "v1.17.14",
-          "behind": true
+          "behind": false
         }
       ],
       "pr": {
-        "number": 1544,
-        "url": "https://github.com/ourostack/anyhoo/pull/1544"
+        "number": 1559,
+        "url": "https://github.com/ourostack/anyhoo/pull/1559"
       }
     },
     {
