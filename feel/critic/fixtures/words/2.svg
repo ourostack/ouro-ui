@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="600" viewBox="0 0 900 600">
+  <rect width="900" height="600" fill="#f3f4f6"/>
+  <rect x="125" y="52" width="650" height="496" rx="18" fill="white"/>
+  <g font-family="sans-serif" fill="#20242c">
+    <text x="165" y="105" font-size="24" font-weight="bold">Lantern</text>
+    <text x="165" y="165" font-size="30" font-weight="bold">New errand</text>
+    <text x="165" y="225" font-size="18">What needs doing?</text>
+    <rect x="165" y="245" width="570" height="52" rx="8" fill="white" stroke="#818998"/>
+    <text x="180" y="278" font-size="18" fill="#667080">A task for…, a way to…</text>
+    <rect x="165" y="340" width="160" height="48" rx="9" fill="#374c9b"/>
+    <text x="215" y="371" font-size="18" fill="white">Continue</text>
+  </g>
+</svg>
