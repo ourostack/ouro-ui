@@ -1,0 +1,62 @@
+name: Corners nest probe
+on:
+  push:
+    branches: [probe/ouro700-corners-fixed]
+permissions:
+  contents: read
+  packages: read
+jobs:
+  corners:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    continue-on-error: true
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: ""
+      - run: pnpm i --frozen-lockfile || pnpm i --frozen-lockfile
+      - continue-on-error: true
+        run: timeout 25m pnpm exec vitest run test/stories.test.tsx --project ouro-chromium -t "(Attachment/Preview|Avatar/Group|Avatar/NameLoading|Avatar/Shapes|Card/InAChatBubble|ColorSchemeToggle/InContext|ColorSchemeToggle/Segmented|Combobox/Highlighted|Combobox/People|Lightbox/ChatMosaic|MessageList/LongConversation|MessageList/ReadingWidth|NavigationRail/IconsOnly|NavigationRail/LongLabels|NavigationRail/Overflow|NavigationRail/Playground|NavigationRail/Views|ReadReceipt/InAChat|SegmentedControl/InContext|SegmentedControl/Playground|SegmentedControl/States|TextArea/Composer|ThemePicker/InPopover|ThreadLayout/Default|Toaster/AtTheTop|TypingIndicator/Writers) passes Ouro check" --reporter=default --reporter=json --outputFile.json=.tmp/corners.json
+      - if: always()
+        continue-on-error: true
+        run: timeout 25m pnpm exec vitest run registry/ouro/components/ouro/avatar registry/ouro/components/ouro/combobox registry/ouro/components/ouro/select registry/ouro/components/ouro/segmented-control registry/ouro/components/ouro/message registry/ouro/components/ouro/color-scheme-toggle registry/ouro/components/ouro/navigation-rail registry/ouro/components/ouro/thread-layout test/check-corners-in-page.test.ts test/check-known.test.ts --project ouro-chromium --project ouro-webkit --project ouro-touch --reporter=default --reporter=json --outputFile.json=.tmp/units.json
+      - if: always()
+        continue-on-error: true
+        run: node --test --test-reporter=spec scripts/check/check-corners.test.mts > .tmp/rules.txt 2>&1
+      - if: always()
+        continue-on-error: true
+        run: pnpm typecheck > .tmp/typecheck.txt 2>&1
+      - if: always()
+        continue-on-error: true
+        run: timeout 15m pnpm exec vitest run test/stories.test.tsx --project ouro-chromium --project ouro-webkit -t "(Select|Combobox|SegmentedControl|MessageList|ReadReceipt|Avatar|Attachment|Lightbox)/" --reporter=default --reporter=json --outputFile.json=.tmp/stories.json
+      - if: always()
+        continue-on-error: true
+        run: OURO_THEMES=1 timeout 10m pnpm exec vitest run test/themes/nova-check.test.tsx -t "ThemePicker/InPopover" --reporter=default --reporter=json --outputFile.json=.tmp/nova.json
+      - if: always()
+        run: echo "The findings are in the corners artifact" >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: corners
+          path: |
+            .tmp/corners.json
+            .tmp/nova.json
+            .tmp/units.json
+            .tmp/stories.json
+            .tmp/rules.txt
+            .tmp/typecheck.txt
+          include-hidden-files: true
+          if-no-files-found: warn
