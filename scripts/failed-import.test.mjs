@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { dirname, extname, join } from "node:path";
 import { after, before, test } from "node:test";
-import { fileURLToPath } from "node:url";
+import { URL, fileURLToPath } from "node:url";
 import tailwindcss from "@tailwindcss/vite";
 import { chromium, firefox, webkit } from "playwright";
 import { build } from "vite";
