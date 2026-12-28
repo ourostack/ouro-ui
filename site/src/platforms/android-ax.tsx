@@ -28,10 +28,10 @@ export default function AndroidAx(): JSX.Element {
               {claim("A consequential one never runs until the person says yes.", { source: { spec: "https://github.com/ourostack/ouro-ui-android/blob/1f47ebe626806473f8c2c971d3e91da32b641dc5/README.md" }, verify: { fileLine: "site/src/platforms/kits.json", pattern: "never runs from an agent's AppFunction call until the person says yes" } })}
             </p>
             <p className="apple-fine">
-              {claim("In release 0.15.0. AppFunctions need compileSdk 37 and AGP 9.1 or later.", {
-                source: [{ spec: "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.15.0" }, { spec: "https://github.com/ourostack/ouro-ui-android/blob/1f47ebe626806473f8c2c971d3e91da32b641dc5/README.md" }],
+              {claim("In release 0.16.2. AppFunctions need compileSdk 37 and AGP 9.1 or later.", {
+                source: [{ spec: "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.16.2" }, { spec: "https://github.com/ourostack/ouro-ui-android/blob/1f47ebe626806473f8c2c971d3e91da32b641dc5/README.md" }],
                 verify: [
-                  { equals: "site/src/platforms/kits.json#android.release", is: "0.15.0" },
+                  { equals: "site/src/platforms/kits.json#android.release", is: "0.16.2" },
                   { equals: "site/src/platforms/kits.json#android.requires.compileSdk", is: 37 },
                   { equals: "site/src/platforms/kits.json#android.requires.agp", is: "9.1" },
                 ],

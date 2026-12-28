@@ -16,7 +16,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   incumbent:
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.event_name == 'merge_group' && 'ubuntu-latest' || 'ubuntu-24.04' }}
     timeout-minutes: 20
     container:
       image: ghcr.io/ourostack/ouro-ui-playwright@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199 # v1.66.1-noble

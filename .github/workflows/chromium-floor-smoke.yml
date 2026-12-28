@@ -18,7 +18,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   chromium-floor-smoke:
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.event_name == 'merge_group' && 'ubuntu-latest' || 'ubuntu-24.04' }}
     timeout-minutes: 10
     container:
       # Holds the floor's Chromium 158, so this tag follows playwright-core-chromium-floor in package.json, never ci.yml's image.

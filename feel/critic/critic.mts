@@ -246,11 +246,15 @@ Answer with only a JSON array, no prose. Each item: {"class": "<id>", "title": "
 interface ReaderQuote {
   quote: string;
   why: string;
+  /** On a confusing line: the reader would have done the wrong thing because of it, or still didn't know what it meant after every screen it was given. */
+  stopped?: boolean;
   frames: string[];
 }
 
 interface ReaderAnswer {
   source: string;
+  /** The frames this answer is about: the whole flow, or a part of one too long to read at once. */
+  frames: string[];
   happened: string;
   confusing: ReaderQuote[];
   unnecessary: ReaderQuote[];
@@ -258,21 +262,21 @@ interface ReaderAnswer {
 }
 
 /** A reader gets the flow, not the critic's rubric, references, notes or findings. */
-export function readerPrompt(frames: Frame[], app = "an app", purpose = "its purpose is not specified", readerContext?: string): string {
+export function readerPrompt(frames: Frame[], app = "an app", purpose = "its purpose is not specified", readerContext?: string, where = ""): string {
   const list = frames.map((f, i) => `${i + 1}. ${f.id}`).join("\n");
   return `You are somebody who uses ${app}, ${purpose}.${readerContext ? ` You are ${readerContext}.` : ""} You have never seen these screens and nobody has explained them. Look at every attached image in order:
 ${list}
-
+${where ? `${where}\n` : ""}
 Answer plainly, without praise:
 1. What happened, in two sentences?
-2. Quote every word or line that is odd, confusing, or that you had to read twice, and say why.
+2. Quote every word or line that is odd, confusing, or that you had to read twice, and say why. Mark it stopped if you'd have done the wrong thing because of it, even if a later screen put you right, or if you still don't know what it means after seeing every screen here. A line you worked out before it could mislead you is not stopped.${where ? " You have only part of the run, so don't mark a line stopped when a screen you weren't given could explain it." : ""}
 3. Quote every line, switch or label that could be deleted with nothing lost, and say why.
 4. What would you wonder that the screens do not answer?
 
-Do not invent problems: leave a list empty when nothing belongs there. Cite only the listed frames. Answer with only a JSON array containing one object: [{"happened":"<two sentences>","confusing":[{"quote":"<exact words>","why":"<why>","frames":["<frame id>"]}],"unnecessary":[{"quote":"<exact words>","why":"<why>","frames":["<frame id>"]}],"questions":["<question>"]}].`;
+Do not invent problems: leave a list empty when nothing belongs there. Cite only the listed frames. Answer with only a JSON array containing one object: [{"happened":"<two sentences>","confusing":[{"quote":"<exact words>","why":"<why>","stopped":<true or false>,"frames":["<frame id>"]}],"unnecessary":[{"quote":"<exact words>","why":"<why>","frames":["<frame id>"]}],"questions":["<question>"]}].`;
 }
 
-function readerAnswer(items: unknown[] | null, frames: Frame[]): Omit<ReaderAnswer, "source"> | null {
+function readerAnswer(items: unknown[] | null, frames: Frame[]): Omit<ReaderAnswer, "source" | "frames"> | null {
   if (!items || items.length !== 1 || !items[0] || typeof items[0] !== "object") return null;
   const item = items[0] as Record<string, unknown>;
   const ids = new Set(frames.map((f) => f.id));
@@ -280,7 +284,7 @@ function readerAnswer(items: unknown[] | null, frames: Frame[]): Omit<ReaderAnsw
     q && typeof q === "object" && typeof q.quote === "string" && q.quote.trim() && typeof q.why === "string" && q.why.trim()
     && Array.isArray(q.frames) && q.frames.length > 0 && q.frames.every((id: unknown) => typeof id === "string" && ids.has(id)),
   );
-  if (typeof item.happened !== "string" || !item.happened.trim() || !quotes(item.confusing) || !quotes(item.unnecessary)
+  if (typeof item.happened !== "string" || !item.happened.trim() || !quotes(item.confusing) || !item.confusing.every((q) => typeof q.stopped === "boolean") || !quotes(item.unnecessary)
     || !Array.isArray(item.questions) || !item.questions.every((q) => typeof q === "string" && q.trim())) return null;
   return { happened: item.happened, confusing: item.confusing, unnecessary: item.unnecessary, questions: item.questions };
 }
@@ -289,17 +293,20 @@ function readerAnswer(items: unknown[] | null, frames: Frame[]): Omit<ReaderAnsw
 export function parseItems(text: string): unknown[] | null {
   const fenced = [...String(text).matchAll(/```(?:json)?\s*([\s\S]*?)```/g)].map((m) => m[1] ?? "");
   for (const candidate of [...fenced.reverse(), String(text)]) {
-    const start = candidate.indexOf("[");
-    const end = candidate.lastIndexOf("]");
-    if (start < 0 || end < start) continue;
-    const body = candidate.slice(start, end + 1);
-    // The Copilot CLI hard-wraps its output, which puts line breaks inside strings; a break is a space.
-    for (const attempt of [body, body.replace(/\s*\n\s*/g, " ")]) {
-      try {
-        const v: unknown = JSON.parse(attempt);
-        if (Array.isArray(v)) return v;
-      } catch {
-        /* try the next */
+    const end = candidate.lastIndexOf("]") + 1;
+    // The Copilot CLI may print an answer more than once, so an array may also start where another has just ended, the last first.
+    const starts = [...candidate.matchAll(/(?<=\]\s*)\[/g)].map((m) => m.index).reverse();
+    for (const start of [candidate.indexOf("["), ...starts]) {
+      if (start < 0 || end <= start) continue;
+      const body = candidate.slice(start, end);
+      // It also hard-wraps its output, which puts line breaks inside strings; a break is a space.
+      for (const attempt of [body, body.replace(/\s*\n\s*/g, " ")]) {
+        try {
+          const v: unknown = JSON.parse(attempt);
+          if (Array.isArray(v)) return v;
+        } catch {
+          /* try the next */
+        }
       }
     }
   }
@@ -387,6 +394,16 @@ ${e}
 
 Findings:
 ${f}`;
+}
+
+/** Whether an answer to matchPrompt has one item per expectation, each naming only findings that exist. */
+function matchesAll(answer: unknown[], expectations: Expectation[], findings: number): boolean {
+  const left = new Set(expectations.map((e) => e.id));
+  return answer.every((raw) => {
+    const item = (raw ?? {}) as Answer;
+    return typeof item.id === "string" && left.delete(item.id) && Array.isArray(item.findings)
+      && item.findings.every((n) => /^\d+$/.test(String(n)) && Number(n) >= 1 && Number(n) <= findings);
+  }) && !left.size;
 }
 
 /** Recall against an expectation list, from a model's answer to matchPrompt. */
@@ -595,57 +612,61 @@ export async function critique({ inputs, out = "critic", everyMs, scene, batchSi
   }
   const errors: { batch: number | null; frames: string[]; error: string }[] = [...placeErrors, ...results.flatMap((r) => (r.error ? [{ batch: r.batch, frames: (batches[r.batch] ?? []).map((f) => f.id), error: r.error }] : []))];
   const reader: ReaderAnswer[] = [];
-  for (const source of [...new Set(frames.map((f) => f.source))]) {
-    const run = frames.filter((f) => f.source === source);
-    let answer: Omit<ReaderAnswer, "source"> | null = null;
+  const readerErrors: typeof errors = [];
+  // Read whole, because words make sense or not in order; a flow the model can't answer for is halved, like a batch.
+  const read = async (part: Frame[], source: string, file: string): Promise<void> => {
     let error = "the model did not answer all four questions in the requested format";
-    for (let attempt = 1; attempt <= attempts && !answer; attempt++) {
+    for (let attempt = 1; attempt <= attempts; attempt++) {
       try {
-        const text = await models({ prompt: readerPrompt(run, app, purpose, readerContext), images: run.map((f) => resolve(f.file)), cmd, model, timeoutMs: timeoutS * 1000 });
+        const text = await models({ prompt: readerPrompt(part, app, purpose, readerContext, whereInRun(part, frames)), images: part.map((f) => resolve(f.file)), cmd, model, timeoutMs: timeoutS * 1000 });
         mkdirSync(join(out, "raw"), { recursive: true });
-        writeFileSync(join(out, "raw", `reader-${source}.txt`), text);
-        answer = readerAnswer(parseItems(text), run);
+        writeFileSync(join(out, "raw", `${file}.txt`), text);
+        const answer = readerAnswer(parseItems(text), part);
+        if (answer) {
+          reader.push({ source, frames: part.map((f) => f.id), ...answer });
+          return;
+        }
       } catch (e) {
         error = (e as Error).message;
       }
     }
-    if (answer) reader.push({ source, ...answer });
-    else errors.push({ batch: null, frames: run.map((f) => f.id), error: `fresh reader for ${source}: ${error} (after ${attempts} tries)` });
-  }
-  const rel = (p: string) => relative(out, p);
-  let scored: ReturnType<typeof recall> | null = null;
-  if (expect && !findings.length) scored = recall([], expect, null);
-  else if (expect) {
-    try {
-      scored = recall(findings, expect, parseItems(await models({ prompt: matchPrompt(findings, expect), images: [], cmd, model, timeoutMs: timeoutS * 1000 })));
-    } catch (e) {
-      errors.push({ batch: null, frames: [], error: `matching expectations: ${(e as Error).message}` });
+    if (part.length < 2) {
+      readerErrors.push({ batch: null, frames: part.map((f) => f.id), error: `fresh reader for ${source}: ${error} (after ${attempts} tries)` });
+      return;
     }
-  }
-  let readerScored: ReturnType<typeof recall> | null = null;
-  if (expect && reader.length === new Set(frames.map((f) => f.source)).size) {
-    const observations = reader.flatMap((r) =>
-      toFindings([...r.confusing, ...r.unnecessary].map((q) => ({ class: "other", title: q.quote, observation: q.why, frames: q.frames })), frames).findings,
-    );
-    if (!observations.length) readerScored = recall([], expect, null);
-    else {
+    const mid = Math.ceil(part.length / 2);
+    await read(part.slice(0, mid), source, `${file}a`);
+    await read(part.slice(mid), source, `${file}b`);
+  };
+  for (const source of new Set(frames.map((f) => f.source))) await read(frames.filter((f) => f.source === source), source, `reader-${source}`);
+  errors.push(...readerErrors);
+  const rel = (p: string) => relative(out, p);
+  // An answer that can't be read says nothing about what was found, so it is asked for again and then reported, never scored as a miss.
+  const match = async (list: Finding[], whose: string, file: string): Promise<ReturnType<typeof recall> | null> => {
+    if (!expect) return null;
+    if (!list.length) return recall([], expect, null);
+    let error = "";
+    for (let attempt = 1; attempt <= attempts; attempt++) {
       try {
-        const answer = parseItems(await models({ prompt: matchPrompt(observations, expect), images: [], cmd, model, timeoutMs: timeoutS * 1000 }));
-        const ids = new Set(expect.map((e) => e.id));
-        const seen = new Set<string>();
-        if (!answer || answer.length !== expect.length || !answer.every((raw) => {
-          const item = (raw ?? {}) as Answer;
-          if (typeof item.id !== "string" || !ids.has(item.id) || seen.has(item.id) || !Array.isArray(item.findings)
-            || !item.findings.every((n) => /^\d+$/.test(String(n)) && Number(n) >= 1 && Number(n) <= observations.length)) return false;
-          seen.add(item.id);
-          return true;
-        })) throw new Error("the model did not match every expectation with a findings list");
-        readerScored = recall(observations, expect, answer);
+        const text = await models({ prompt: matchPrompt(list, expect), images: [], cmd, model, timeoutMs: timeoutS * 1000 });
+        mkdirSync(join(out, "raw"), { recursive: true });
+        writeFileSync(join(out, "raw", `${file}.txt`), text);
+        const answer = parseItems(text);
+        if (answer && matchesAll(answer, expect, list.length)) return recall(list, expect, answer);
+        error = "the model did not match every expectation with a findings list";
       } catch (e) {
-        errors.push({ batch: null, frames: [], error: `matching reader expectations: ${(e as Error).message}` });
+        error = (e as Error).message;
       }
     }
-  }
+    errors.push({ batch: null, frames: [], error: `matching ${whose}expectations: ${error} (after ${attempts} tries)` });
+    return null;
+  };
+  const scored = await match(findings, "", "match-critic");
+  const readerScored = readerErrors.length ? null : await match(
+    reader.flatMap((r) => toFindings([...r.confusing, ...r.unnecessary].map((q) => ({ class: "other", title: q.quote, observation: q.why, frames: q.frames })), frames).findings),
+    "reader ",
+    "match-reader",
+  );
   const report = {
     schema: "ouro-feel-critic/0",
     classes: CLASSES.schema,
@@ -680,8 +701,11 @@ function summary(report: { findings: number; frames: unknown[]; sources: Record<
   if (report.unguarded.length) lines.push(`Classes no deterministic check guards yet: ${report.unguarded.join(", ")}.`, "");
   for (const f of findings) lines.push(`- **${f.class}**, ${f.step}${f.frameAtMs === undefined ? "" : ` (${(f.frameAtMs / 1000).toFixed(1)} s)`}: ${f.title}. ${f.measured}${f.fix ? ` Fix: ${f.fix}` : ""}`);
   for (const answer of report.reader) {
-    lines.push("", `## Fresh reader: ${report.sources[answer.source] ?? answer.source}`, "", answer.happened, "", "### Confusing", "");
-    for (const q of answer.confusing) lines.push(`- “${q.quote}” (${q.frames.join(", ")}): ${q.why}`);
+    lines.push("", `## Fresh reader: ${report.sources[answer.source] ?? answer.source}${report.reader.filter((r) => r.source === answer.source).length > 1 ? `, ${answer.frames[0]} to ${answer.frames.at(-1)}` : ""}`, "", answer.happened, "", "### Stopped the reader", "");
+    const said = (q: ReaderQuote) => `- “${q.quote}” (${q.frames.join(", ")}): ${q.why}`;
+    const stopped = answer.confusing.filter((q) => q.stopped);
+    const workedOut = answer.confusing.filter((q) => !q.stopped);
+    lines.push(...(stopped.length ? stopped.map(said) : ["Nothing did."]), "", "### Took a second look", "", ...workedOut.map(said));
     lines.push("", "### Could be deleted", "");
     for (const q of answer.unnecessary) lines.push(`- “${q.quote}” (${q.frames.join(", ")}): ${q.why}`);
     lines.push("", "### Questions", "");
@@ -754,7 +778,8 @@ export async function main(argv: string[], models: Model = runModel): Promise<nu
       models,
     });
     const readerFindings = report.reader.reduce((n, r) => n + r.confusing.length + r.unnecessary.length + r.questions.length, 0);
-    console.log(`${report.findings} critic findings and ${readerFindings} reader observations from ${report.frames.length} frames; wrote ${flags["out"] ?? "critic"}/critic-summary.md${report.recall ? `; critic recall ${report.recall.found} of ${report.recall.expected}` : ""}${report.readerRecall ? `; reader recall ${report.readerRecall.found} of ${report.readerRecall.expected}` : ""}`);
+    const stopped = report.reader.reduce((n, r) => n + r.confusing.filter((q) => q.stopped).length, 0);
+    console.log(`${report.findings} critic findings and ${readerFindings} reader observations (${stopped} stopped the reader) from ${report.frames.length} frames; wrote ${flags["out"] ?? "critic"}/critic-summary.md${report.recall ? `; critic recall ${report.recall.found} of ${report.recall.expected}` : ""}${report.readerRecall ? `; reader recall ${report.readerRecall.found} of ${report.readerRecall.expected}` : ""}`);
     if (report.incomplete) {
       console.error(`Incomplete: ${report.errors.length} review errors. Run again, or check --model and --cmd.`);
       return 3;

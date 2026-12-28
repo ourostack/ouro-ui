@@ -46,8 +46,11 @@ env:
 # The jobs that run a browser run in Playwright's image, at the version package.json pins, by
 # digest: its browsers and their system packages are in it, so they install nothing from Ubuntu's
 # mirror (OURO_SYSTEM_PACKAGES=image). The image has no zstd, so actions/cache there used gzip and
-# missed the caches the runner saved, Stryker's among them: the runner's own zstd is lent to it,
-# which needs the image's Ubuntu (24.04), so these jobs name that runner. Their pnpm store cache is
+# missed the caches the runner saved, Stryker's among them: the runner's own zstd is lent to it
+# (Ubuntu 26.04's runs on the image's 24.04 libraries). A merge group's run on ubuntu-latest and every
+# other run's on ubuntu-24.04, so the queue doesn't wait behind pull requests' jobs. On 2026-12-28
+# it did, for 45 to 52 minutes, and groups were dropped, while ubuntu-latest jobs created in the same second
+# waited under one (#7468). Their pnpm store cache is
 # off, as the store's path differs there: pnpm i takes about 5 seconds from the network, and a
 # cache that missed cost 10 more to save. The runner pulls a job's container before any step, so no step
 # can retry that pull, and pulls from mcr.microsoft.com timed out often enough to drop merge groups
@@ -788,7 +791,7 @@ jobs:
     # ci-fail-fast.mjs does not cancel the run for it (#5678).
     needs: [plan, yield]
     if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.plan.outputs.browser != 'false' }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.event_name == 'merge_group' && 'ubuntu-latest' || 'ubuntu-24.04' }}
     permissions:
       packages: read # pull the Playwright image from ghcr.io
       contents: read
@@ -939,7 +942,7 @@ jobs:
     # Skipped by the plan when no live entry exists.
     needs: [plan, yield]
     if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.plan.outputs.browser != 'false' && needs.plan.outputs.quarantined_files != 'false' }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.event_name == 'merge_group' && 'ubuntu-latest' || 'ubuntu-24.04' }}
     timeout-minutes: 10
     container:
       image: ghcr.io/ourostack/ouro-ui-playwright@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199 # v1.66.1-noble
@@ -1013,7 +1016,7 @@ jobs:
     # Part of the ci check. Skipped with the browser shards (the plan's `browser`).
     needs: [plan, yield]
     if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.plan.outputs.browser != 'false' }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.event_name == 'merge_group' && 'ubuntu-latest' || 'ubuntu-24.04' }}
     # A hang ends the job in minutes rather than an hour (#671). The step's limit below ends it first.
     timeout-minutes: 15
     # In Playwright's image (see the note above jobs:).
@@ -1224,7 +1227,7 @@ jobs:
     # of the ci check.
     needs: [plan]
     if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.event_name == 'merge_group' && 'ubuntu-latest' || 'ubuntu-24.04' }}
     timeout-minutes: 20
     container:
       image: ghcr.io/ourostack/ouro-ui-playwright@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199 # v1.66.1-noble
@@ -1312,7 +1315,7 @@ jobs:
     # the ci check.
     needs: [plan]
     if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.plan.outputs.check_node != 'false' }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.event_name == 'merge_group' && 'ubuntu-latest' || 'ubuntu-24.04' }}
     timeout-minutes: 20
     container:
       image: ghcr.io/ourostack/ouro-ui-playwright@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199 # v1.66.1-noble
@@ -1395,7 +1398,7 @@ jobs:
     # V8's coverage names files by absolute path. Part of the ci check.
     needs: [plan, check-node]
     if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.plan.outputs.check_node != 'false' }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.event_name == 'merge_group' && 'ubuntu-latest' || 'ubuntu-24.04' }}
     timeout-minutes: 10
     permissions:
       contents: read
@@ -1626,7 +1629,7 @@ jobs:
     # A shard whose run failed only on quarantined tests passes, as a browser shard does (#5678). Part of the ci check.
     needs: [plan, coverage]
     if: ${{ !cancelled() && needs.coverage.outputs.fallback == 'true' }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.event_name == 'merge_group' && 'ubuntu-latest' || 'ubuntu-24.04' }}
     timeout-minutes: 20
     permissions:
       packages: read # pull the Playwright image from ghcr.io
@@ -1958,7 +1961,7 @@ jobs:
     # of its runners (the plan's `design`, scripts/ci-relevance.mjs screens), and the ci check passes that skip.
     needs: [plan, yield, site-build]
     if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.plan.outputs.design != 'false' }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.event_name == 'merge_group' && 'ubuntu-latest' || 'ubuntu-24.04' }}
     timeout-minutes: 30
     # In Playwright's image (see the note above jobs:).
     container:
@@ -2059,7 +2062,7 @@ jobs:
     # feel_gate outputs). Part of the ci check, which passes its skip only when the plan asked for it.
     needs: [plan]
     if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.plan.outputs.feel_gate != 'false' }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.event_name == 'merge_group' && 'ubuntu-latest' || 'ubuntu-24.04' }}
     timeout-minutes: 28
     # In Playwright's image (see the note above jobs:).
     container:
@@ -2361,7 +2364,7 @@ jobs:
     needs: [plan, yield]
     if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.plan.outputs.heavy != 'skip' && (needs.plan.outputs.full != 'false' || needs.plan.outputs.rendered != '') }}
     # Skipped outright, without starting a container, when no story can render differently (the same answer the first step gives).
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.event_name == 'merge_group' && 'ubuntu-latest' || 'ubuntu-24.04' }}
     timeout-minutes: 30
     # In Playwright's image (see the note above jobs:).
     container:
@@ -2484,7 +2487,7 @@ jobs:
     # fail (the broken stories, on the first shard), which every run checks.
     needs: [plan, yield]
     if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.event_name == 'merge_group' && 'ubuntu-latest' || 'ubuntu-24.04' }}
     timeout-minutes: 20
     # In Playwright's image (see the note above jobs:).
     container:
@@ -2747,7 +2750,7 @@ jobs:
     # changed path is runtime source), none starts.
     needs: [plan, mutation-plan]
     if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.mutation-plan.outputs.count != '0' }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.event_name == 'merge_group' && 'ubuntu-latest' || 'ubuntu-24.04' }}
     timeout-minutes: 30
     permissions:
       packages: read # pull the Playwright image from ghcr.io
@@ -2975,7 +2978,7 @@ jobs:
     # Keep this renderer identical to the one in visual-baselines.yml.
     needs: [plan]
     if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.plan.outputs.heavy != 'skip' }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.event_name == 'merge_group' && 'ubuntu-latest' || 'ubuntu-24.04' }}
     timeout-minutes: 30
     container:
       image: ghcr.io/ourostack/ouro-ui-playwright@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199 # v1.66.1-noble
@@ -3157,7 +3160,7 @@ jobs:
     # by its own test timeout or this one, not after the run has waited 25 minutes on it.
     needs: [plan, yield]
     if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.plan.outputs.heavy != 'skip' }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.event_name == 'merge_group' && 'ubuntu-latest' || 'ubuntu-24.04' }}
     timeout-minutes: 20
     # In Playwright's image (see the note above jobs:).
     container:
@@ -3316,7 +3319,7 @@ jobs:
     # the e2e check.
     needs: [plan, yield]
     if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.plan.outputs.heavy != 'skip' }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.event_name == 'merge_group' && 'ubuntu-latest' || 'ubuntu-24.04' }}
     timeout-minutes: 25
     # In Playwright's image (see the note above jobs:).
     container:
@@ -3537,7 +3540,7 @@ jobs:
     # dark, and its fonts load.
     needs: [plan]
     if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.plan.outputs.heavy != 'skip' }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.event_name == 'merge_group' && 'ubuntu-latest' || 'ubuntu-24.04' }}
     timeout-minutes: 30
     # In Playwright's image (see the note above jobs:).
     container:
@@ -3619,7 +3622,7 @@ jobs:
     # sample, budget, baseline and throttle unchanged; the latency check passes when all did.
     needs: [plan, yield]
     if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.plan.outputs.heavy != 'skip' }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.event_name == 'merge_group' && 'ubuntu-latest' || 'ubuntu-24.04' }}
     timeout-minutes: 15
     strategy:
       fail-fast: false
@@ -3784,7 +3787,7 @@ jobs:
     # the merge queue's runs restore it: without that save the newest app stays the one before the last change to
     # the theme, and every merge group adds everything from the base. With the app cached it ends after the restore.
     if: ${{ !cancelled() && needs.plan.outputs.installs != 'skip' }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.event_name == 'merge_group' && 'ubuntu-latest' || 'ubuntu-24.04' }}
     timeout-minutes: 30
     # In Playwright's image (see the note above jobs:).
     container: &install-container
@@ -4003,7 +4006,7 @@ jobs:
     # only the checks use it, so the Nova shards need not wait for it.
     needs: [plan, yield]
     if: ${{ !cancelled() && needs.plan.outputs.installs != 'skip' && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && !startsWith(github.head_ref, 'release/') }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.event_name == 'merge_group' && 'ubuntu-latest' || 'ubuntu-24.04' }}
     timeout-minutes: 30
     container: *install-container
     strategy:
@@ -4017,7 +4020,7 @@ jobs:
   install-prep-vega-full:
     needs: [plan, yield]
     if: ${{ !cancelled() && needs.plan.outputs.installs != 'skip' && !((github.event_name == 'pull_request' || github.event_name == 'merge_group') && !startsWith(github.head_ref, 'release/')) }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.event_name == 'merge_group' && 'ubuntu-latest' || 'ubuntu-24.04' }}
     timeout-minutes: 30
     container: *install-container
     strategy:
@@ -4031,7 +4034,7 @@ jobs:
   install-prep-ouro:
     needs: [plan, yield]
     if: ${{ !cancelled() && needs.plan.outputs.installs != 'skip' }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.event_name == 'merge_group' && 'ubuntu-latest' || 'ubuntu-24.04' }}
     timeout-minutes: 30
     container: *install-container
     strategy:
@@ -4053,7 +4056,7 @@ jobs:
     # leaves a marker, which its variant's install check counts.
     needs: [plan, install-prep, install-prep-vega-full, install-prep-ouro]
     if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.plan.outputs.installs != 'skip' }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.event_name == 'merge_group' && 'ubuntu-latest' || 'ubuntu-24.04' }}
     timeout-minutes: 30
     permissions:
       packages: read # pull the Playwright image from ghcr.io
@@ -4224,7 +4227,7 @@ jobs:
     # the in-place preparation path. Only shadcn/nova splits the Node-only Ouro AX tests.
     needs: [plan, install-prep]
     if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.plan.outputs.installs != 'skip' }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.event_name == 'merge_group' && 'ubuntu-latest' || 'ubuntu-24.04' }}
     timeout-minutes: 30
     container: *install-container
     strategy:
@@ -4318,7 +4321,7 @@ jobs:
   install-checks-vega:
     needs: [plan, install-prep-vega, install-prep-vega-full]
     if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.plan.outputs.installs != 'skip' }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.event_name == 'merge_group' && 'ubuntu-latest' || 'ubuntu-24.04' }}
     timeout-minutes: 30
     container: *install-container
     strategy:
@@ -4333,7 +4336,7 @@ jobs:
   install-checks-ouro:
     needs: [plan, install-prep-ouro]
     if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.plan.outputs.installs != 'skip' }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.event_name == 'merge_group' && 'ubuntu-latest' || 'ubuntu-24.04' }}
     timeout-minutes: 30
     container: *install-container
     strategy:
@@ -4585,7 +4588,7 @@ jobs:
     # installs with what `npx shadcn@latest` runs today. Here rather than in release.yml, so the
     # unpinned CLI never runs in a job that holds a token able to push the tag.
     if: startsWith(github.ref, 'refs/heads/release/')
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.event_name == 'merge_group' && 'ubuntu-latest' || 'ubuntu-24.04' }}
     timeout-minutes: 35
     # In Playwright's image (see the note above jobs:).
     container:
@@ -4732,7 +4735,7 @@ jobs:
     # gain what this commit's ouro-base adds, and every installed file must equal this commit's source.
     needs: [plan]
     if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.plan.outputs.installs != 'skip' }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.event_name == 'merge_group' && 'ubuntu-latest' || 'ubuntu-24.04' }}
     timeout-minutes: 15
     # In Playwright's image (see the note above jobs:).
     container:

@@ -8,8 +8,6 @@ v0.1.0 installed each component with its tests, and v0.2.0 moves some shared hel
 
 What an app on v0.1.0 has to know beyond these steps.[^upgrade-test] The release notes list every change.[^upgrade-releases]
 
-- **After v1.3.1417 (hover and press wash):** a Button, Badge, Toggle or ModelPicker with no border paints its hover and press wash in one piece.[^upgrade-one-piece-wash] Add `ouro-base` again (step 1) to get the `bdt` utility it uses; until then the wash is painted as before.
-
 - **After v1.3.820 (testing):** Concurrent `audit` calls wait for the preceding scan and its measurements to finish, even when it throws.[^upgrade-audit-serial]
 
 - **After v1.3.816 (Resizable):** A returning panel avoids an overlapping second slide when it is shown before the next frame.[^upgrade-resizable-return]
@@ -129,6 +127,8 @@ What an app on v0.1.0 has to know beyond these steps.[^upgrade-test] The release
 - **After v1.3.523 (slim FamilyBar):** `FamilyBar` is a slim strip with a visible heading, "Ouro family" by default, which also names its nav when `label` is not given, so a test that finds the nav by the name "Sites" now finds "Ouro family".[^upgrade-family-bar-slim] Pass `label="Sites"` to keep the old name. The strip draws no background and no line under it, so put it on the surface of your site's bar and let that bar draw the line under both.[^upgrade-family-bar-surface]
 
 - **After v1.3.570 (Avatar colours):** Avatar reads its tint and its letters' colour from `--ouro-avatar-tint-*` and `--ouro-avatar-ink-*`, mixed once from the `--avatar-*` hues, which only a fresh `ouro-base` adds (step 1 adds it again); until then an avatar's initials show untinted.[^upgrade-avatar-tokens] Avatar's surface, `[data-ouro-avatar-surface]`, now draws the letters and carries `data-ouro-avatar-initials` itself, with no element inside it, so a test that read the letters' box from that element reads the surface's.[^upgrade-avatar-tokens]
+
+- **After v1.3.1417 (hover and press wash):** a Button, Badge, Toggle or ModelPicker with no border paints its hover and press wash in one piece.[^upgrade-one-piece-wash] Add `ouro-base` again (step 1) to get the `bdt` utility it uses; until then the wash is painted as before.
 
 #### 0. Commit first
 
