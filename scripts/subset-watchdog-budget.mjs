@@ -8,11 +8,11 @@ export function watchdogSeconds(startedAt, now = Date.now()) {
   return Math.max(0, Math.min(660, Math.floor((start + 900_000 - 120_000 - now) / 1000)));
 }
 
-export async function jobWatchdogSeconds({ apiUrl, repository, jobId, token, fetchJob = fetch, now = Date.now }) {
+export async function jobWatchdogSeconds({ apiUrl, repository, jobId, token, fetchJob = globalThis.fetch, now = Date.now }) {
   if (!apiUrl || !repository || !/^\d+$/.test(jobId ?? "") || !token) throw new Error("Missing job API configuration");
   const response = await fetchJob(`${apiUrl}/repos/${repository}/actions/jobs/${jobId}`, {
     headers: { Authorization: ["Bearer", token].join(" "), Accept: "application/vnd.github+json" },
-    signal: AbortSignal.timeout(10_000),
+    signal: globalThis.AbortSignal.timeout(10_000),
   });
   if (!response.ok) throw new Error(`Job API returned ${response.status}`);
   const job = await response.json();
