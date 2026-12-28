@@ -6399,6 +6399,13 @@ test("Live sites looks at the listed sites daily and never crawls one", () => {
   assert.deepEqual(text.match(/live-sites\.mjs \w+ /g), ["live-sites.mjs look "]);
 });
 
+test("Live sites takes its Cloudflare token from the environment only main can use, and gives it to the look alone", () => {
+  const text = readFileSync(join(dir, "live-sites.yml"), "utf8");
+  assert.match(text, /^ {4}environment: live-sites$/m);
+  assert.equal(text.match(/secrets\./g).length, 1);
+  assert.match(text, /^ {10}CLOUDFLARE_ANALYTICS_TOKEN: \$\{\{ secrets\.CLOUDFLARE_ANALYTICS_TOKEN \}\}\n {8}run: \|\n[^]*?live-sites\.mjs look /m);
+});
+
 test("the check action finds a served app's pages, and keeps an issue in place of failing on findings", () => {
   const check = readFileSync(join(actionsDir, "check", "action.yml"), "utf8");
   assert.match(check, /if \[ "\$CRAWL" = true \]; then[^]*?live-sites\.mjs" pages "\$TARGETS" "\$RUNNER_TEMP\/ouro-check-crawl\.json" "\$CONFIG"/);
