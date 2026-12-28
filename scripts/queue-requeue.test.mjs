@@ -62,6 +62,15 @@ test("a finding, a failed test or another workflow's failed check keeps the entr
   assert.match(stays(design(slow), gate(), install({ log: lines(" ❯  ouro-webkit (webkit)  test/a.bench.test.tsx (3 tests | 1 failed | 1 skipped) 2390ms") })), /failed test before it was cancelled/);
   assert.match(stays(design(slow), gate(), install({ log: lines("     × lands a page of 200 older rows 1739ms") })), /failed test before it was cancelled/);
   assert.match(stays(design(slow), gate(), job(9, "scripts (2/3)", "cancelled", { log: lines("✖ AGENTS.md stays within its byte budget (2.02202ms)") })), /failed test before it was cancelled/);
+  const check = (...said) => job(9, "check (node 1/2)", "cancelled", { log: lines("TAP version 13", "# Subtest: a rule holds", ...said) });
+  assert.match(stays(design(slow), gate(), check("ok 3 - another", "not ok 4 - a rule holds")), /check \(node 1\/2\) had a failed test before it was cancelled/);
+  assert.deepEqual(runnerFailure(run(design(slow), gate(), check("ok 3 - another", "not ok 4 - later # TODO"))).problems, []);
+  const spec = (mark, retry = "") => `  ${mark}  7 [chromium] › registry/ouro/e2e/ouro/tabs.spec.ts:12:3 › Tabs › moves${retry} (1.2s)`;
+  const e2e = (...said) => job(9, "e2e (3/8)", "cancelled", { log: lines(...said) });
+  assert.match(stays(design(slow), gate(), e2e(spec("✘"))), /e2e \(3\/8\) had a failed test/);
+  assert.match(stays(design(slow), gate(), e2e(spec("✘"), spec("✘", " (retry #1)"))), /e2e \(3\/8\) had a failed test/);
+  // It passed on its retry, so it has not failed.
+  assert.deepEqual(runnerFailure(run(design(slow), gate(), e2e(spec("✘"), spec("✓", " (retry #1)")))).problems, []);
   assert.match(stays(design(slow), gate(), install({ log: "" })), /the log of install \(shadcn, nova, 3\/10\), which was cancelled, could not be read/);
   // A second design shard that found something, cancelled in its later steps.
   stays(design(slow), gate(), { ...design(finding), id: 5, name: "design (5/28)", conclusion: "cancelled" });
@@ -124,6 +133,7 @@ function play({ command = "run", jobs = [design(slow), gate(), install()], reque
     }));
     const calls = file("calls", "");
     const reads = file("reads", "");
+    const output = file("output", "");
     file("bin/gh", `#!${process.execPath}
 const { appendFileSync, readFileSync } = require("node:fs");
 const args = process.argv.slice(2).join(" ");
@@ -150,9 +160,9 @@ process.stdout.write(answer());
     chmodSync(join(dir, "bin/gh"), 0o755);
     const result = spawnSync(process.execPath, [join(root, "scripts/queue-requeue.mjs"), command, "5"], {
       encoding: "utf8",
-      env: { ...process.env, PATH: `${join(dir, "bin")}:${process.env["PATH"]}`, GITHUB_REPOSITORY: "o/r", GH_TOKEN: "actions", QUEUE_TOKEN: token, REFUSE: refuse },
+      env: { ...process.env, PATH: `${join(dir, "bin")}:${process.env["PATH"]}`, GITHUB_REPOSITORY: "o/r", GH_TOKEN: "actions", QUEUE_TOKEN: token, REFUSE: refuse, GITHUB_OUTPUT: output },
     });
-    return { ...result, calls: readFileSync(calls, "utf8").split("\n").filter(Boolean) };
+    return { ...result, output: readFileSync(output, "utf8"), calls: readFileSync(calls, "utf8").split("\n").filter(Boolean) };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -178,6 +188,8 @@ test("the requeue does nothing for a finding or in a plan, and says so when GitH
   assert.deepEqual(real.calls, []);
   const planned = play({ command: "plan" });
   assert.match(planned.stdout, /^Would queue #7344 again/);
+  assert.equal(planned.output, "requeue=true\n");
+  assert.equal(play({ command: "plan", jobs: [design(finding), gate()] }).output, "");
   assert.deepEqual(planned.calls, []);
   const refused = play({ refuse: "refusing to allow a GitHub App to update workflow without `workflows` permission" });
   assert.equal(refused.status, 1);
@@ -187,9 +199,10 @@ test("the requeue does nothing for a finding or in a plan, and says so when GitH
   assert.match(beaten.stdout, /#7344 is left as it is: it is in the queue/);
   assert.deepEqual(beaten.calls, []);
   // With GitHub's allowance down to Release's share it waits for the reset, which here has just passed.
-  const short = play({ core: { remaining: 100, reset: 1 } });
-  assert.match(short.stdout, /Waiting for GitHub's API allowance: 100 calls are left/);
-  assert.deepEqual(short.calls, ["comment as actions", `enable ${head} as app`]);
+  // Only the plan waits, before the workflow makes the queue's token, which lasts an hour.
+  const short = play({ command: "plan", core: { remaining: 100, reset: 1 } });
+  assert.match(short.stdout, /Waiting for GitHub's API allowance: 100 calls are left[^]*Would queue #7344 again/);
+  assert.doesNotMatch(play({ core: { remaining: 100, reset: 1 } }).stdout, /Waiting/);
   const tokenless = play({ token: "" });
   assert.equal(tokenless.status, 1);
   assert.deepEqual(tokenless.calls, []);
@@ -203,7 +216,8 @@ test("the workflow reads every merge group run that did not pass, from main, and
   assert.doesNotMatch(text, /workflow_run\.head_sha/);
   assert.match(text, /client-id: Iv23lieT9cDMxqkJuA11 /);
   assert.match(text, /QUEUE_TOKEN: \$\{\{ steps\.app\.outputs\.token \}\}/);
-  assert.match(text, /node scripts\/queue-requeue\.mjs run "\$RUN_ID"/);
+  // The token is made after the plan, which may wait for GitHub's allowance, and only when there is something to queue.
+  assert.match(text, /mjs plan "\$RUN_ID"\n {6}- id: app\n {8}if: steps\.plan\.outputs\.requeue == 'true'\n[^]*- name: Queue it again\n {8}if: steps\.plan\.outputs\.requeue == 'true'\n[^]*node scripts\/queue-requeue\.mjs run "\$RUN_ID"/);
   // Every module the script imports is in the sparse checkout.
   for (const name of ["queue-requeue", "quarantine", "api-reserve", "ci-budget", "run-jobs"]) assert.ok(text.includes(`            scripts/${name}.mjs\n`), name);
 });

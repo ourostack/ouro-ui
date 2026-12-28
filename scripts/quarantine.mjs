@@ -520,8 +520,12 @@ export function judgeOwnRun({ run, ids, entries }) {
   return { explained: problems.length === 0, problems, retried };
 }
 
-/** A failed test as it is printed while its job still runs: Vitest's file line and test line, and node --test's. */
-const EARLY_FAILURES = [/^\s*❯ .*\(\d+ tests?\b.*\| \d+ failed\b/, /^\s*× \S/, /^\s*✖ .+ \([\d.]+ms\)\s*$/];
+/** node --test's line for a failed test, as its spec reporter prints it. */
+const NODE_FAILURE = /^\s*✖ .+ \([\d.]+ms\)\s*$/;
+/** A failed test as it is printed while its job still runs: Vitest's file line and test line, and node --test's, as spec and as TAP. */
+const EARLY_FAILURES = [/^\s*❯ .*\(\d+ tests?\b.*\| \d+ failed\b/, /^\s*× \S/, NODE_FAILURE, /^\s*not ok \d+(?!.*# (?:TODO|SKIP)\b)/i];
+/** Playwright's line for one try of a test: whether it passed, and the test, without the retry's number or the time. */
+const playwrightTry = /^\s*([✓✘])\s+\d+\s+(\[\S+\] › .+?)(?: \(retry #\d+\))?(?: \([\d.]+m?s\))?\s*$/;
 
 /**
  * Whether a cancelled job's log shows that a test had already failed. The cancel cuts off the summary at the end, so this
@@ -530,8 +534,11 @@ const EARLY_FAILURES = [/^\s*❯ .*\(\d+ tests?\b.*\| \d+ failed\b/, /^\s*× \S/
  */
 export function failedEarly(job) {
   const lines = (job.log ?? "").split("\n").map(text);
-  if (/^scripts \(/.test(job.name)) return lines.some((line) => EARLY_FAILURES.at(-1).test(line));
-  const found = failedTests(job.log ?? "");
+  if (/^scripts \(/.test(job.name)) return lines.some((line) => NODE_FAILURE.test(line));
+  // A test that passed on its retry has not failed.
+  const tries = lines.map((line) => playwrightTry.exec(line));
+  const passed = new Set(tries.filter((one) => one?.[1] === "✓").map((one) => one[2]));
+  const found = failedTests(lines.filter((_, at) => !passed.has(tries[at]?.[2])).join("\n"));
   return found.tests.length + found.failed + found.unexplained.length > 0 || hungTests(job.log ?? "") !== undefined || lines.some((line) => EARLY_FAILURES.some((one) => one.test(line)));
 }
 

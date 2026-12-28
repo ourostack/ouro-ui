@@ -14,8 +14,10 @@
 //       Needs gh with GH_TOKEN (reads, and the comment), QUEUE_TOKEN (turns auto-merge on: a token GitHub
 //       Actions made for itself starts no merge group run) and GITHUB_REPOSITORY.
 //   node scripts/queue-requeue.mjs plan <run id>
-//       says what run would do, and does nothing. Needs GH_TOKEN only.
+//       says what run would do, and does nothing but write requeue=true to $GITHUB_OUTPUT when run would queue it.
+//       Needs GH_TOKEN only, so the workflow makes the queue's token after it, for the few runs that need one.
 import { execFileSync } from "node:child_process";
+import { appendFileSync } from "node:fs";
 import { setTimeout as wait } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { RELEASE_RESERVE } from "./api-reserve.mjs";
@@ -94,11 +96,14 @@ export async function requeue(id, { repo, dryRun = false, queueToken, log = cons
     await sleep(15_000);
   }
   if (!state.dropped) return log(`#${number} is left as it is: ${state.why}.`);
-  // A drop missed is a pull request out of the queue, so this waits for Release's share of the API rather than skip.
-  const { remaining, reset } = JSON.parse(gh(["api", "rate_limit", "--jq", ".resources.core"]));
-  if (remaining < RELEASE_RESERVE) {
-    log(`Waiting for GitHub's API allowance: ${remaining} calls are left, and Release keeps ${RELEASE_RESERVE}.`);
-    await sleep(Math.max(0, reset * 1000 - Date.now()) + 5000);
+  if (dryRun) {
+    // A drop missed is a pull request out of the queue, so this waits for Release's share of the API rather than skip.
+    // Only a plan waits: run holds a token that lasts an hour.
+    const { remaining, reset } = JSON.parse(gh(["api", "rate_limit", "--jq", ".resources.core"]));
+    if (remaining < RELEASE_RESERVE) {
+      log(`Waiting for GitHub's API allowance: ${remaining} calls are left, and Release keeps ${RELEASE_RESERVE}.`);
+      await sleep(Math.max(0, reset * 1000 - Date.now()) + 5000);
+    }
   }
   // The first attempt is the one that dropped the entry: quarantine-retry.yml may have started another by now.
   const built = await buildRun(repo, id, { cancelled: true, first: true });
@@ -109,7 +114,10 @@ export async function requeue(id, { repo, dryRun = false, queueToken, log = cons
   const others = otherFailures(checks, required, built.jobs.map((job) => job.name));
   if (others.length > 0) return log(`#${number} stays out of the queue: ${others.join(", ")} failed too.`);
   const said = verdict.jobs.map(({ job, why }) => `${job}: ${why}`).join("; ");
-  if (dryRun) return log(`Would queue #${number} again, because only its runner failed: ${said}`);
+  if (dryRun) {
+    if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, "requeue=true\n");
+    return log(`Would queue #${number} again, because only its runner failed: ${said}`);
+  }
   // Reading the logs takes a while, and a person may have acted meanwhile.
   pull = readPull(repo, number);
   state = entryState(pull, group);
