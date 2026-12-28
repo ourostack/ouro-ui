@@ -440,8 +440,11 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
           if (own && noStrokes && difference(a.data, noStrokes.data, index) >= 2 &&
             (difference(noStrokes.data, own.data, index) < 2 || difference(noStrokes.data, c.data, index) < 2) &&
             strokePads.some((pad) => {
-              const dx = (left ? cornerX - px : px - cornerX) / (corner.x * rect.width / width + pad.x);
-              const dy = (top ? cornerY - py : py - cornerY) / (corner.y * rect.height / height + pad.y);
+              // WebKit draws a stroke on the box's fractional edge, Chromium on the snapped one, so take whichever is further out.
+              const strokeX = left ? Math.min(0, rect.left - box.left) : Math.max(0, rect.right - box.right);
+              const strokeY = top ? Math.min(0, rect.top - box.top) : Math.max(0, rect.bottom - box.bottom);
+              const dx = (left ? cornerX + strokeX - px : px - cornerX - strokeX) / (corner.x * rect.width / width + pad.x);
+              const dy = (top ? cornerY + strokeY - py : py - cornerY - strokeY) / (corner.y * rect.height / height + pad.y);
               return dx ** 4 + dy ** 4 <= 1;
             })) continue;
           if (clipped && !fragmented && !outsideCorner) {
