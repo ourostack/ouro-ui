@@ -1007,6 +1007,9 @@ describe("centered dialog", () => {
 
   it("measures a kept-mounted dialog's text only once it is open, and keeps its marks while it is closed", async () => {
     const prose = "A sentence that runs on. ".repeat(40);
+    const drawn = async () => {
+      for (let i = 0; i < 4; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
+    };
     const popup = document.createElement("div");
     popup.hidden = true;
     popup.style.width = "820px";
@@ -1026,7 +1029,7 @@ describe("centered dialog", () => {
     const added = text.cloneNode(true) as HTMLElement;
     added.removeAttribute("data-ouro-fill");
     popup.append(added);
-    await Promise.resolve();
+    await drawn();
     expect([text, added].map((node) => node.hasAttribute("data-ouro-fill"))).toEqual([true, false]);
     popup.hidden = false;
     await expect.poll(() => added.getAttribute("data-ouro-fill")).toBe("");
@@ -1034,7 +1037,7 @@ describe("centered dialog", () => {
     text.className = "changed";
     text.removeAttribute("data-ouro-fill");
     window.dispatchEvent(new Event("resize"));
-    await Promise.resolve();
+    await drawn();
     expect(text.hasAttribute("data-ouro-fill")).toBe(false);
   });
 
