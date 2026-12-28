@@ -583,6 +583,7 @@ for (const engine of engines) {
           // exists on the fresh render and `place()` shortens its path with `…`.
           const catalogues = new Map<string, string>();
           const kinds = new Map<string, string>();
+          // A fresh render can restore the visit's first state; in place, accept only the latest state the control itself left.
           const controlLooks = new Map<string, string>();
           const firstLooks = new Map<string, string>();
           const freshLooks = (target: string) => [firstLooks.get(target), controlLooks.get(target)].filter((value): value is string => value !== undefined);
@@ -1276,6 +1277,7 @@ for (const engine of engines) {
                     for (let i = 0; i < 2; i++) if (await hover(target.target, position, attempt, i + 1, away, ancestors)) count("hover", target.target);
                     const hovered = await look();
                     const expandedBefore = await call<string | null>(service, "expanded", target.target);
+                    // Refresh its look only while the same element survives its own press.
                     await call(service, "rememberOwn", target.target);
                     const { presses, landed, reversed, after: state, between, restingTrigger } = await press(target.target, position, attempt, true);
                     const ownLook = await call<string | undefined>(service, "ownLook", target.target);
