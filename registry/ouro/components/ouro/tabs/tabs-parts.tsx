@@ -323,6 +323,8 @@ const SLIDE_RESPONSE = 0.2;
  * Slides the line from tab to tab, and returns what ends that. A CSS transition starts each slide from a standstill, so a
  * tab chosen mid-slide would stop the line; a spring carries its speed on. The classes place the line at rest, so this
  * writes to it only while it moves.
+ *
+ * @claim "A CSS transition starts each slide" registry/ouro/components/ouro/tabs/tabs.test.tsx verify:testExists(registry/ouro/components/ouro/tabs/tabs.test.tsx::Tabs > keeps the indicator moving at its current speed when another tab is chosen mid-slide)
  */
 function slideIndicator(indicator: HTMLElement, reduced: boolean): () => void {
   const vertical = () => indicator.dataset.orientation === "vertical";

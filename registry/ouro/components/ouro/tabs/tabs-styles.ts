@@ -120,7 +120,7 @@ const tabClass =
  * would put the indicator off the tab.
  *
  * @internal
- * @claim "The tab itself never scales, because" registry/ouro/components/ouro/tabs/tabs.test.tsx verify:testExists(registry/ouro/components/ouro/tabs/tabs.test.tsx::Tabs > slides the indicator with translate and scale on a spring, one frame at a time, from tab to tab)
+ * @claim "The tab itself never scales, because" registry/ouro/components/ouro/tabs/tabs.test.tsx verify:testExists(registry/ouro/components/ouro/tabs/tabs.test.tsx::Tabs > slides the indicator with translate and scale on a spring, one frame at a time, from tab to tab (%s))
  * @claim "The tab itself never scales, because" registry/ouro/components/ouro/tabs/tabs-styles.ts verify:fileLine(registry/ouro/components/ouro/tabs/tabs-styles.ts, /motion-safe:group-not-data-disabled/tab:group-active/tab:scale-\(--ouro-press-scale\)/)
  */
 const tabFaceClass =
@@ -136,10 +136,10 @@ const tabFaceClass =
  * moves immediately.
  *
  * @internal
- * @claim "It is 1px long and scaled" registry/ouro/components/ouro/tabs/tabs.test.tsx verify:testExists(registry/ouro/components/ouro/tabs/tabs.test.tsx::Tabs > slides the indicator with translate and scale on a spring, one frame at a time, from tab to tab)
+ * @claim "It is 1px long and scaled" registry/ouro/components/ouro/tabs/tabs.test.tsx verify:testExists(registry/ouro/components/ouro/tabs/tabs.test.tsx::Tabs > slides the indicator with translate and scale on a spring, one frame at a time, from tab to tab (%s))
  * @claim "It is 1px long and scaled" registry/ouro/components/ouro/tabs/tabs.test.tsx verify:testExists(registry/ouro/components/ouro/tabs/tabs.test.tsx::Tabs > slides the indicator under the selected tab)
  * @claim "It is 1px long and scaled" registry/ouro/components/ouro/tabs/tabs.test.tsx verify:testExists(registry/ouro/components/ouro/tabs/tabs.test.tsx::Tabs > resizes the indicator between tabs of different width without ever changing its layout box, and keeps its ends square)
- * @claim "The line is never what Base" registry/ouro/components/ouro/tabs/tabs.test.tsx verify:testExists(registry/ouro/components/ouro/tabs/tabs.test.tsx::Tabs > slides the indicator with translate and scale on a spring, one frame at a time, from tab to tab)
+ * @claim "The line is never what Base" registry/ouro/components/ouro/tabs/tabs.test.tsx verify:testExists(registry/ouro/components/ouro/tabs/tabs.test.tsx::Tabs > slides the indicator with translate and scale on a spring, one frame at a time, from tab to tab (%s))
  * @claim "The line is never what Base" registry/ouro/components/ouro/tabs/tabs-styles.ts verify:fileLine(registry/ouro/components/ouro/tabs/tabs-styles.ts, /motion-safe:group-not-data-disabled/tab:group-active/tab:scale-\(--ouro-press-scale\)/)
  */
 const indicatorClass =

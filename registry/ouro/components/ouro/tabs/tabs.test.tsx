@@ -447,7 +447,7 @@ describe("Tabs", () => {
       for (const key of ["ArrowLeft", "Enter"]) document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
     });
     expect(r.tabs[1]!.getAttribute("aria-selected")).toBe("true");
-    for (const _ of [0, 1]) {
+    for (let look = 0; look < 2; look++) {
       expect(indicator.hasAttribute("data-ouro-settling")).toBe(false);
       expect(along(indicator).start).toBeCloseTo(along(r.tabs[1]!).start, 0);
       frames.step(16);
