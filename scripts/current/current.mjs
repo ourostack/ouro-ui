@@ -1199,17 +1199,17 @@ export function parseEarlyRepositories(value = "") {
 
 /** Count installations and their private repositories without printing their identities. */
 export async function auditCheckAccess({ appId, privateKey, makeGitHub = createGitHub, now = () => new Date() }) {
-  const app = makeGitHub({ token: appJwt(appId, privateKey, now().getTime()), scheme: "Bearer" });
+  const app = () => makeGitHub({ token: appJwt(appId, privateKey, now().getTime()), scheme: "Bearer" });
   const result = { installations: 0, needApproval: 0, privateRepos: 0, privateReposNeedingApproval: 0 };
   try {
-    const installations = await app.all("app/installations");
+    const installations = await app().all("app/installations");
     result.installations = installations.length;
     for (const installation of installations) {
       if (!installation.permissions || typeof installation.permissions !== "object") throw new Error("missing permissions");
       const needsApproval = !["read", "write"].includes(installation.permissions.checks)
         || !["read", "write"].includes(installation.permissions.statuses);
       if (needsApproval) result.needApproval += 1;
-      const { token } = await app.post(`app/installations/${installation.id}/access_tokens`, {});
+      const { token } = await app().post(`app/installations/${installation.id}/access_tokens`, {});
       const repos = await makeGitHub({ token }).all("installation/repositories", "repositories");
       if (repos.some((repo) => typeof repo.private !== "boolean")) throw new Error("missing visibility");
       const privateCount = repos.filter((repo) => repo.private).length;

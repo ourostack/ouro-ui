@@ -3021,11 +3021,16 @@ test("the check-access audit counts all private repositories and installations w
     }
     throw new Error(`unexpected request ${path}`);
   };
-  const makeGitHub = (options) => createGitHub({ ...options, fetch, attempts: 1 });
+  let appClients = 0;
+  const makeGitHub = (options) => {
+    if (options.scheme === "Bearer") appClients += 1;
+    return createGitHub({ ...options, fetch, attempts: 1 });
+  };
   const env = { OURO_CURRENT_APP_ID: "1", OURO_CURRENT_PRIVATE_KEY: privateKey };
   const lines = [];
   assert.equal(await main(["--audit-check-access"], env, { makeGitHub, log: (line) => lines.push(line) }), 0);
   assert.deepEqual(lines, ["3 installations, 2 missing checks or statuses access; 102 private repositories, 101 in those installations."]);
+  assert.equal(appClients, 4, "app authentication is refreshed for each installation");
   assert.ok(calls.includes("GET installation/repositories?per_page=100&page=2"));
   assert.ok(calls.every((call) => call.startsWith("GET ") || /^POST app\/installations\/[123]\/access_tokens$/.test(call)));
   fail = true;
