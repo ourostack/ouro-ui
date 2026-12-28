@@ -472,6 +472,21 @@ export const knownFindings: KnownFinding[] = [
  */
 export const knownPaint: KnownFinding[] = [
   {
+    story: "Avatar/Presence",
+    rule: "squircle-paint",
+    issue: 7526,
+    reason:
+      "Where corner-shape is missing, the clip path paints the strip between the avatar's squircle and its box inside the presence notch, so a hairline crosses the gap round the dot.",
+  },
+  {
+    story: "Combobox/SelectedDetails",
+    rule: "squircle-paint",
+    issue: 7526,
+    sometimes: true,
+    reason:
+      "Where corner-shape is missing, a line 6 levels from its background runs down a chip's start edge past its corner. Chromium shows it in the dark theme and WebKit does not.",
+  },
+  {
     story: "ConversationList/RowMenu",
     rule: "squircle-paint",
     issue: 4682,

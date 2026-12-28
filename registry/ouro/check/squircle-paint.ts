@@ -436,7 +436,9 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
             difference(a.data, own.data, index) >= 2 && difference(noNativePaint.data, own.data, index) < 2) continue;
           if (outsideCorner && difference(a.data, c.data, index) < 2) continue;
           if (!fragmented && outsideCorner && difference(a.data, b.data, index) < 2) continue;
-          if (own && noStrokes && difference(a.data, noStrokes.data, index) >= 2 && difference(noStrokes.data, own.data, index) < 2 &&
+          // The surface's own picture lacks whatever lies behind it, such as a grid line, so the page without the surface answers for that.
+          if (own && noStrokes && difference(a.data, noStrokes.data, index) >= 2 &&
+            (difference(noStrokes.data, own.data, index) < 2 || difference(noStrokes.data, c.data, index) < 2) &&
             strokePads.some((pad) => {
               const dx = (left ? cornerX - px : px - cornerX) / (corner.x * rect.width / width + pad.x);
               const dy = (top ? cornerY - py : py - cornerY) / (corner.y * rect.height / height + pad.y);

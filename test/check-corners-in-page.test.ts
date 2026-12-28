@@ -2265,7 +2265,22 @@ it.each(["curved", "square"] as const)("checks a %s focus ring that the fallback
     const html = button.outerHTML;
     const found = (await findSquirclePaint()).some((issue) => issue.element.startsWith("button#ringed"));
     expect(found).toBe(ring === "square");
+    // A reported element keeps the check's own reference.
+    button.removeAttribute("data-ouro-check-ref");
     expect(button.outerHTML).toBe(html);
+  } finally {
+    restore();
+  }
+}, paintTimeout);
+
+it("does not mistake a line behind the fallback's focus ring for paint outside the corner", async () => {
+  const restore = forceSquircleFallback();
+  try {
+    render(`<div style="position:relative;width:220px;height:180px">
+      ${[21, 23, 25, 27].map((y) => `<span style="position:absolute;left:0;top:${y}px;width:220px;height:1px;background:#777"></span>`).join("")}
+      <button id="lined" class="rounded-ouro-xl border-0 border-s-3 border-solid border-black outline-2 outline-solid outline-offset-2 outline-ring" style="position:absolute;left:30px;top:24px;width:160px;height:120px;background:white"></button>
+    </div>`);
+    expect((await findSquirclePaint()).filter((issue) => issue.element.startsWith("button#lined"))).toEqual([]);
   } finally {
     restore();
   }
