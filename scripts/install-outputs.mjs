@@ -121,12 +121,15 @@ export function build(root, out, sha, list = installAndList) {
 /**
  * Copies each planned commit's list to `out` from the artifact its own job uploaded, `install-list-<sha>`. Any other file is
  * left out, so what one commit's install writes can't stand in for another commit's list. Returns how many it kept.
+ * When one artifact is all there is, as after a usual push, download-artifact leaves its file without that folder.
  */
 export function gather(artifacts, out, shas) {
   mkdirSync(out, { recursive: true });
-  const found = shas.filter((sha) => existsSync(join(artifacts, `install-list-${sha}`, `${sha}.sha256`)));
+  const alone = existsSync(artifacts) && readdirSync(artifacts).length === 1;
+  const source = (sha) => [join(artifacts, `install-list-${sha}`, `${sha}.sha256`), ...(alone ? [join(artifacts, `${sha}.sha256`)] : [])].find((path) => existsSync(path));
+  const found = shas.filter(source);
   for (const sha of found) {
-    const text = readFileSync(join(artifacts, `install-list-${sha}`, `${sha}.sha256`), "utf8");
+    const text = readFileSync(source(sha), "utf8");
     if (!/^(?:[0-9a-f]{64} {2}[^\n]+\n)+$/.test(text)) throw new Error(`${sha}'s list isn't in the form this script writes.`);
     writeFileSync(join(out, `${sha}.sha256`), text);
   }

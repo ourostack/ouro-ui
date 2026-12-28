@@ -116,6 +116,21 @@ test("only a planned commit's list from its own job is kept, so one commit's ins
   assert.throws(() => gather(dir, out, [a, b]), /isn't in the form/);
 });
 
+test("a run that made one list keeps it, though download-artifact then leaves out its folder", () => {
+  const dir = scratchDir("install-artifacts-");
+  const [a, b] = ["a", "b"].map((letter) => letter.repeat(40));
+  const line = `${hash("a")}  docs/Button.md\n`;
+  const downloaded = join(dir, "artifacts");
+  assert.equal(gather(downloaded, join(dir, "none"), [a, b]), 0);
+  mkdirSync(downloaded);
+  writeFileSync(join(downloaded, `${a}.sha256`), line);
+  assert.equal(gather(downloaded, join(dir, "unplanned"), [b]), 0);
+  assert.equal(gather(downloaded, join(dir, "one"), [a, b]), 1);
+  assert.equal(readFileSync(join(dir, "one", `${a}.sha256`), "utf8"), line);
+  writeFileSync(join(downloaded, `${b}.sha256`), line);
+  assert.equal(gather(downloaded, join(dir, "two"), [a, b]), 0);
+});
+
 test("publishing adds one commit on top of the branch, starts the branch when there is none, and never forces it", (t) => {
   t.mock.method(console, "log", () => {});
   const out = scratchDir("install-lists-");
