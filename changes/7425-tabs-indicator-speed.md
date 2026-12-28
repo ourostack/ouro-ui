@@ -1,0 +1,1 @@
+- Fixed: The line under Tabs carries its speed on when another tab is chosen mid-slide, instead of stopping and starting again ([test](registry/ouro/components/ouro/tabs/tabs.test.tsx "verify:testExists(registry/ouro/components/ouro/tabs/tabs.test.tsx::Tabs > keeps the indicator moving at its current speed when another tab is chosen mid-slide)")).
