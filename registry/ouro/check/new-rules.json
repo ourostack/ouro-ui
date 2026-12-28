@@ -270,5 +270,9 @@
     "rule": "opens-unasked",
     "widened": "one that slow data opens in the page's first five seconds",
     "summary": "A dialog, sheet or modal open over a page nobody has clicked, tapped or typed on; open it from the control that asks for it."
+  },
+  {
+    "rule": "for-now",
+    "summary": "Words typed into a page that are only true for now, such as a version number or what is coming; say what stays true, or have the page read it from its source with live-facts. It is reported and never fails."
   }
 ]

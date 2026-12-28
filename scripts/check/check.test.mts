@@ -171,7 +171,8 @@ describe("Ouro check", () => {
     }
     // axe runs only at the phone and laptop sizes.
     assert.ok(result.findings.some((f) => f.rule === "axe" && f.width === 390) && result.findings.some((f) => f.rule === "axe" && f.width === 1440));
-    assert.equal(result.gated.length, result.findings.length);
+    assert.deepEqual(result.findings.filter((f) => !f.gated).map((f) => f.rule).filter((rule) => rule !== "for-now"), [], "only for-now is reported without failing");
+    assert.ok(result.gated.every((f) => f.rule !== "for-now"));
     // An update records a new rule's findings by the widths its run finished, so a finding goes by one name at both widths, less its size there.
     const fresh = new Set((JSON.parse(readFileSync(new URL("../../registry/ouro/check/new-rules.json", import.meta.url), "utf8")) as { rule: string }[]).map(({ rule }) => rule));
     const name = ({ knownAs = "", width }: Finding) => knownAs.replace(new RegExp(` \\([\\d.]+ at ${width}px\\)$`), "");

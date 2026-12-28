@@ -1,0 +1,67 @@
+import { afterEach, describe, expect, it } from "vitest";
+import { findForNowIssues } from "@/registry/ouro/check/for-now-check";
+import { settleHtml } from "@/registry/ouro/lib/ouro/live-facts";
+
+// Ouro check's for-now rule in a real browser. scripts/check/check.test.mts runs the whole check on its fixture pages.
+
+const state = window as unknown as { __ouroCheckRef?: number };
+let host: HTMLDivElement | undefined;
+
+afterEach(() => {
+  host?.remove();
+  delete state.__ouroCheckRef;
+});
+
+const found = (html: string) => {
+  host?.remove();
+  host = document.createElement("div");
+  host.innerHTML = html;
+  document.body.append(host);
+  return findForNowIssues().map((issue) => issue.detail);
+};
+const lines = (all: string[]) => found(all.map((line) => `<p>${line}</p>`).join(""));
+
+describe("findForNowIssues", () => {
+  it("finds a version, what is coming, what isn't ready and a test stage", () => {
+    expect(
+      lines(["Coming in 1.2", "On its way to the App Store", "It comes in a later release.", "There is no app yet.", "Watch faces aren't available on iPad yet.", "Join the beta.", "Works best for now on iPhone.", "Later this year it will learn your route.", "The latest version is quicker.", "You need version 4", "This is 1.2"]),
+    ).toEqual([
+      'says what is coming: "Coming in 1.2"',
+      'says what is on its way: "On its way"',
+      'says what comes later: "a later release"',
+      `says what isn't ready: "no app yet"`,
+      `says what isn't ready: "aren't available on iPad yet"`,
+      'says a test stage: "the beta"',
+      'says how it is for now: "for now"',
+      'says what comes later: "Later this year"',
+      'says which version is out: "The latest version"',
+      'says a version number: "version 4"',
+      'says a version number: "This is 1.2"',
+    ]);
+  });
+
+  it("finds one in a name, a tooltip and a picture's words, and says where", () => {
+    expect(found('<img alt="Coming soon" src="data:,"><button aria-label="Sync, coming soon" title="Sync">S</button>')).toEqual([
+      'says what is coming in its alt: "Coming soon"',
+      'says what is coming in its aria-label: "coming soon"',
+    ]);
+  });
+
+  it("lets through what stays true: ordinary words, dated history, code, and what isn't drawn", () => {
+    expect(
+      lines(["Your order is on its way home.", "Not now", "Split it 3.5 ways.", "Alpha channel", "1.2.0, 3 December 2026: faster maps.", "<code>npm i tide@1.2.0</code>", "<span hidden>Coming soon</span>"]),
+    ).toEqual([]);
+    expect(found("<ul><li>Version 1.2 <time>December</time></li></ul>")).toEqual([]);
+  });
+
+  it("passes a line tied to its source, and one that opted out with a reason only", () => {
+    const page = '<main><p data-ouro-until="app-store 1.2">Version 1.2 is coming soon.</p><p>Tides, at a glance.</p></main>';
+    expect(found(page)).toHaveLength(1);
+    expect(found(settleHtml(page, { "app-store": "1.1" }))).toEqual([]);
+    expect(host!.textContent).toContain("coming soon");
+    expect(found(settleHtml(page, { "app-store": "1.2" }))).toEqual([]);
+    expect(host!.textContent).toBe("Tides, at a glance.");
+    expect(found('<p data-ouro-allow="for-now">Coming soon</p>')).toHaveLength(1);
+    expect(found('<p data-ouro-allow="for-now" data-ouro-allow-why="A film\'s title">Coming soon</p>')).toEqual([]);
+  });
+});

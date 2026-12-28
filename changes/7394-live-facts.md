@@ -1,0 +1,1 @@
+- New: `settleHtml`, `until` and `since` (the `lib-live-facts` item) tie a line that is only true for now to its source, so a page takes the line away, or shows it, by itself when that changes.

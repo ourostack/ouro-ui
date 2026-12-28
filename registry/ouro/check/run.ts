@@ -25,6 +25,7 @@ import { globToRegExp, listPages, serve } from "./serve.ts";
 import { findSizeIssues, type ImageMeasure, type Measure, type PageIssue } from "./size-check.ts";
 import { findSquirclePaint, type PaintClip, type PaintSlice } from "./squircle-paint.ts";
 import { findTextIssues } from "./text-check.ts";
+import { findForNowIssues } from "./for-now-check.ts";
 import { findLayoutIssues } from "./layout-check.ts";
 import { findThemeIssues } from "./theme-check.ts";
 import { findOffThemeIssues } from "./token-check.ts";
@@ -379,6 +380,7 @@ const LABELS: Record<string, string> = {
   "odd-timestamp": "odd timestamp",
   "machine-id": "machine id",
   "unknown-value": "unknown value",
+  "for-now": "true only for now",
   "console-error": "console error",
   "failed-request": "failed request",
   "off-screen": "off the screen",
@@ -486,6 +488,7 @@ const HINTS: Record<string, string> = {
   "odd-timestamp": "check the time was set before formatting it, and format it for a person: a date, a time or an age",
   "machine-id": "show a name, a title, a time or plain words instead of the id; an id belongs in code, a log or behind a developer's copy button",
   "unknown-value": "show what the person can do or expect when the value is missing, or leave the label out, rather than the word unknown",
+  "for-now": "say what stays true, or have the page read it from where it changes, so the line goes by itself (https://ui.ouroboros.bot/docs/settle-html/)",
   "console-error": "fix what threw or warned; a warning a library prints is fixed by using it as it asks",
   "failed-request": "point the request at an address that answers, or don't make it",
   "off-screen": "keep it inside the screen: let it wrap or shrink, or let its row scroll",
@@ -991,6 +994,8 @@ const measuresFor = (config: Gate, page: string): Measure[] =>
 // Whether a finding fails the check: every one does unless the config waives its rule ("*" for every rule) on a page
 // glob it matches. blurry-image is never waived: a picture too small for where it is drawn always fails.
 const UNWAIVABLE = ["blurry-image"];
+// Rules that read words from a list, so a finding is something to look at: it is reported and never fails.
+const REPORTED = ["for-now"];
 // The rules whose finding says how large or how far apart things are drawn, which changes with the screen's width, or says
 // the same words of everything it finds.
 const DRAWN = new Set([
@@ -1095,10 +1100,11 @@ export const isKnown = (config: Pick<Gate, "known">, finding: Known) => {
   const words = ruleKey(finding.detail);
   return entries.some((entry) => entry === key || ruleKey(entry) === words) || isKnownSize(entries, finding);
 };
+const isAccepted = (config: Gate, page: string, rule: string, detail = "", element = "", width?: number) =>
+  isKnown(config, { rule, element, detail, width }) ||
+  Object.entries(config.waive ?? {}).some(([glob, rules]) => Boolean(rules[rule] ?? rules["*"]) && globToRegExp(glob.startsWith("/") ? glob : `/${glob}`).test(page));
 const isGated = (config: Gate, page: string, rule: string, detail = "", element = "", width?: number) =>
-  UNWAIVABLE.includes(rule) ||
-  (!isKnown(config, { rule, element, detail, width }) &&
-    !Object.entries(config.waive ?? {}).some(([glob, rules]) => Boolean(rules[rule] ?? rules["*"]) && globToRegExp(glob.startsWith("/") ? glob : `/${glob}`).test(page)));
+  UNWAIVABLE.includes(rule) || (!REPORTED.includes(rule) && !isAccepted(config, page, rule, detail, element, width));
 
 // What the config lets pass, for the report to list: every waiver with its reason, and the findings it knows of, by rule.
 const waiversOf = ({ waive = {}, known = {} }: Gate): Waiver[] => [
@@ -1935,6 +1941,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       // The paint scan scrolls the page in place; return every scroller to its start so text and layout rules judge the top.
       await page.evaluate(resetScrollers);
       shown.push(...(await page.evaluate(findTextIssues)));
+      shown.push(...(await page.evaluate(findForNowIssues)));
       shown.push(...(await page.evaluate(findLayoutIssues, {})));
       shown.push(...(await page.evaluate(findThemeIssues, {})));
       // off-theme and off-scale read the page's style rules, the same at every size and theme: at one, inp's. Every one
@@ -2896,6 +2903,12 @@ async function runCheck(context: Env, cli: Cli, cmd: CommandDef, input: Input, j
       lines.push(
         "Still owed by this repository (waived or known, so it does not fail):",
         ...owed.map((f, i) => `· ${LABELS[f.rule]}, ${f.element} (${f.detail})${owed.findIndex((g) => g.rule === f.rule) === i ? `: ${HINTS[f.rule]}` : ""}`),
+      );
+    const reported = group(result.findings.filter((f) => REPORTED.includes(f.rule) && !isAccepted(config, f.page, f.rule, f.detail, f.element, f.width)));
+    if (reported.length)
+      lines.push(
+        "Worth a look (reported, so it does not fail):",
+        ...reported.map((f, i) => `· ${LABELS[f.rule]} on ${pageOf(f)}, ${f.element} (${f.detail})${reported.findIndex((g) => g.rule === f.rule) === i ? `: ${HINTS[f.rule]}` : ""}`),
       );
     // Said when nothing gated is left, the moment someone might call the screen done.
     if (!failing.length) lines.push("Nothing gated is left: that's the floor, not the bar. Before a person sees it, pass the beauty gate (https://ui.ouroboros.bot/docs/design-craft/#the-beauty-gate).");

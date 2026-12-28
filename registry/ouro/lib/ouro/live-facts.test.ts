@@ -1,0 +1,67 @@
+import { describe, expect, it } from "vitest";
+
+import { settleHtml, since, until, type LiveFact } from "@/registry/ouro/lib/ouro/live-facts";
+
+const page = `<main><h1>Drift</h1>
+<p data-ouro-until="app-store 1.2">This is <b>1.2</b>, on its way.</p>
+<p data-ouro-since="app-store 1.2">Split a bill in one tap.</p>
+<p>Out now: <span data-ouro-fact="app-store">1.0</span>.</p></main>`;
+const settled = (version: LiveFact) => settleHtml(page, { "app-store": version });
+
+describe("settleHtml", () => {
+  it("keeps a for-now line until its version is out, then takes it away and shows what came", () => {
+    expect(settled("1.1")).toContain("on its way");
+    expect(settled("1.1")).not.toContain("Split a bill");
+    for (const out of ["1.2", "1.2.1", "1.10", "v2"]) {
+      expect(settled(out)).not.toContain("on its way");
+      expect(settled(out)).toContain("Split a bill");
+    }
+    expect(settled("1.2")).toContain(`Out now: <span data-ouro-fact="app-store" data-ouro-read>1.2</span>.`);
+  });
+
+  it("marks each line it keeps, once however often it runs, and leaves the rest of the page as it was", () => {
+    const once = settled("1.1");
+    expect(once.match(/data-ouro-read/g)).toHaveLength(2);
+    expect(settleHtml(once, { "app-store": "1.1" })).toBe(once);
+    expect(settleHtml("<p>Plain</p>", {})).toBe("<p>Plain</p>");
+  });
+
+  it("says nothing it can't know when the source didn't answer, or gave no version to compare", () => {
+    expect(settled(null)).toBe("<main><h1>Drift</h1>\n\n\n<p>Out now: .</p></main>");
+    expect(settled(true)).not.toMatch(/on its way|Split a bill/);
+    expect(settled("spring edition")).not.toMatch(/on its way|Split a bill/);
+  });
+
+  it("removes a line with the same tag inside it, a picture, and one line inside another", () => {
+    const facts = { listed: true };
+    expect(settleHtml(`a<div data-ouro-until=listed><div>x</div><br><img src="a>b"></div>b`, facts)).toBe("ab");
+    expect(settleHtml(`a<img alt="Soon" data-ouro-until='listed'>b`, facts)).toBe("ab");
+    expect(settleHtml(`<ul data-ouro-since="listed"><li data-ouro-until="listed">x</li><li>y</li></ul>`, facts)).toBe(`<ul data-ouro-since="listed" data-ouro-read><li>y</li></ul>`);
+  });
+
+  it("reads tags only, not comments, scripts or another attribute's words", () => {
+    const html = `<!-- <p data-ouro-until="gone"> --><script>"<p data-ouro-until='gone'>"</script><p title="data-ouro-until=gone">x</p>`;
+    expect(settleHtml(html, {})).toBe(html);
+  });
+
+  it("escapes the value it fills in", () => {
+    expect(settleHtml(`<b data-ouro-fact="name"></b>`, { name: "<i>&" })).toBe(`<b data-ouro-fact="name" data-ouro-read>&lt;i&gt;&amp;</b>`);
+  });
+
+  it("fails today for a page that could not be settled on the day", () => {
+    expect(() => settleHtml(`<ul><li data-ouro-until="listed">x<li>y</ul>`, { listed: false })).toThrow("has no clear end");
+    expect(() => settleHtml(`<p data-ouro-until="listed">x</p>`, {})).toThrow(`pass { "listed": … }`);
+    expect(() => settleHtml(`<p data-ouro-until="listed soon">x</p>`, { listed: false })).toThrow("a fact and a version");
+    expect(() => settleHtml(`<p data-ouro-fact="listed 1.2">x</p>`, { listed: "1.2" })).toThrow("the fact's name alone");
+  });
+});
+
+describe("until and since", () => {
+  it("give the line's attributes while it is true, and null when it isn't or nobody knows", () => {
+    expect(until("listed", { listed: false })).toEqual({ "data-ouro-read": "listed" });
+    expect(since("listed", { listed: false })).toBeNull();
+    expect(until("listed", { listed: "1.0" })).toBeNull();
+    expect(since("listed", { listed: "1.0" })).toEqual({ "data-ouro-read": "listed" });
+    expect([until("listed", { listed: null }), since("listed", { listed: null })]).toEqual([null, null]);
+  });
+});
