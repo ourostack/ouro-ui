@@ -74,11 +74,16 @@ function machines(rows, told) {
   return { name: "browsers at a machine's pace", count: sum(found), agents: [...new Set(found.map(({ dimensions }) => dimensions.userAgent))], addresses: busy.map(([address]) => address) };
 }
 
-/** The filter that keeps a day to one site's own requests when another listed site shares its host: those under its path, without those under a listed site inside it. */
+/** The filter that keeps a day to one site's own requests: those under its path, without those under a listed site inside it. A site's address without its last slash is its own too. */
 export function pathsOf(site, sites) {
   const { host, pathname } = new URL(site.url);
   const inside = sites.map(({ url }) => new URL(url)).filter((other) => other.host === host && other.pathname !== pathname && other.pathname.startsWith(pathname));
-  const kept = [...(pathname === "/" ? [] : [`{ clientRequestPath_like: ${JSON.stringify(`${pathname}%`)} }`]), ...inside.map((other) => `{ clientRequestPath_notlike: ${JSON.stringify(`${other.pathname}%`)} }`)];
+  const bare = (path) => JSON.stringify(path.slice(0, -1));
+  const under = (path) => JSON.stringify(`${path}%`);
+  const kept = [
+    ...(pathname === "/" ? [] : [`{ OR: [{ clientRequestPath: ${bare(pathname)} }, { clientRequestPath_like: ${under(pathname)} }] }`]),
+    ...inside.map((other) => `{ clientRequestPath_neq: ${bare(other.pathname)} }, { clientRequestPath_notlike: ${under(other.pathname)} }`),
+  ];
   return kept.length ? `, AND: [${kept.join(", ")}]` : "";
 }
 
