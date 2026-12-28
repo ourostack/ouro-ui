@@ -2845,6 +2845,62 @@ test("a branch deleted between the read and the write skips the repository for t
   assert.match(gone.reason, /was deleted while this run wrote it \(its pull request merged or closed\), so the next run starts from the new main\./);
 });
 
+// GitHub's rule for an app without the `workflows` permission: a branch cannot take a commit whose workflows no branch
+// holds. `move` runs before each write, as a pull request that merges while Current works.
+const refusingOldWorkflows = (repo, move) => {
+  const CHECKS = ".github/workflows/checks.yml";
+  const writes = [];
+  const guard = (send) => async (path, input) => {
+    if (!/\/git\/refs(\/heads\/|$)/.test(path)) return send(path, input);
+    writes.push(input.sha);
+    move(writes.length);
+    repo.refs.set("candidate", input.sha);
+    const stale = repo.fileAt("candidate", CHECKS) !== repo.fileAt("main", CHECKS);
+    repo.refs.delete("candidate");
+    if (stale) throw Object.assign(new Error(`${path}: 403 {"message":"Resource not accessible by integration"}`), { status: 403 });
+    return send(path, input);
+  };
+  return { gh: { ...repo.gh, patch: guard(repo.gh.patch), post: guard(repo.gh.post) }, writes, CHECKS };
+};
+
+test("an update refused because main's workflows changed under it is built again on the new main (#7429)", async () => {
+  const newer = { ...RELEASES, apple: { ...RELEASES.apple, tag: "v0.10.0", sha: "f".repeat(40) } };
+  for (const open of [false, true]) {
+    const repo = fakeRepo({ "Package.swift": SWIFT, ".github/workflows/checks.yml": "name: Old\n" });
+    if (open) await keepRepo(repo.gh, "o/r", RELEASES, {});
+    const { gh, writes, CHECKS } = refusingOldWorkflows(repo, (write) => write === 1 && repo.setMain({ ".github/workflows/checks.yml": "name: New\n" }));
+    const kept = await keepRepo(gh, "o/r", newer, {});
+    assert.equal(kept.state, "pr");
+    assert.equal(kept.pr.pushed, true);
+    assert.equal(kept.pr.autoMerge, true, "auto-merge is on again after the second push");
+    assert.equal(writes.length, 2);
+    assert.equal(repo.fileAt(BRANCH, CHECKS), "name: New\n");
+    assert.equal(repo.fileAt(BRANCH, "Package.swift"), SWIFT.replace("0.6.0", "0.10.0"));
+    assert.equal(repo.pulls.length, 1);
+    assert.ok(repo.pulls[0].autoMerge);
+  }
+});
+
+test("a refused update fails the repository when main has not moved, or moves under every try", async () => {
+  const files = { "Package.swift": SWIFT, ".github/workflows/checks.yml": "name: 0\n" };
+  const still = fakeRepo(files);
+  let refused = 0;
+  const post = async (path, input) => {
+    if (!path.endsWith("/git/refs")) return still.gh.post(path, input);
+    refused += 1;
+    throw Object.assign(new Error("403 Resource not accessible by integration"), { status: 403 });
+  };
+  await assert.rejects(keepRepo({ ...still.gh, post }, "o/r", RELEASES, {}), /not accessible by integration/);
+  assert.equal(refused, 1);
+
+  const busy = fakeRepo(files);
+  const { gh, writes, CHECKS } = refusingOldWorkflows(busy, (write) => busy.setMain({ ".github/workflows/checks.yml": `name: ${write}\n` }));
+  await assert.rejects(keepRepo(gh, "o/r", RELEASES, {}), { status: 403, message: /not accessible by integration/ });
+  assert.equal(writes.length, 3);
+  assert.equal(busy.fileAt("main", CHECKS), "name: 3\n");
+  assert.equal(busy.refs.has(BRANCH), false);
+});
+
 test("a branch write that fails for any other reason still fails the repository", async () => {
   const repo = fakeRepo({ "Package.swift": SWIFT });
   await keepRepo(repo.gh, "o/r", RELEASES, {});

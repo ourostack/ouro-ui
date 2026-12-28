@@ -675,7 +675,25 @@ const workflowNote = (paths) =>
   `Leaves ${paths.map((path) => `\`${path}\``).join(", ")} alone: ${WORKFLOWS_PERMISSION}. Keep the Ouro UI version in a file the workflow reads at run time, such as \`.github/ouro-hx-installed.json\`.`;
 
 /** One repository: current, or updated through the bot's one pull request. */
-export async function keepRepo(gh, repo, releases, sources, { dryRun = false, now = () => new Date(), fetchImpl = null, early = false, log = console.log } = {}) {
+export async function keepRepo(gh, repo, releases, sources, options = {}) {
+  // Each try reads the repository again, so a moved main can also have merged, closed or edited the pull request.
+  for (let left = MOVED_TRIES; ; left -= 1) {
+    try {
+      return await keepRepoOnce(gh, repo, releases, sources, options);
+    } catch (error) {
+      if (!(error instanceof MovedBase)) throw error;
+      if (left <= 1) throw error.cause;
+    }
+  }
+}
+
+/** How many times one run reads a repository whose default branch keeps moving under it. */
+const MOVED_TRIES = 3;
+
+/** GitHub refused the update's commit, and the default branch has moved since the commit was built on it. */
+class MovedBase extends Error {}
+
+async function keepRepoOnce(gh, repo, releases, sources, { dryRun = false, now = () => new Date(), fetchImpl = null, early = false, log = console.log } = {}) {
   const info = await gh.get(`repos/${repo}`);
   const base = info.default_branch;
   const instant = now();
@@ -1025,6 +1043,15 @@ export async function keepRepo(gh, repo, releases, sources, { dryRun = false, no
       // check above catches when it happens earlier. The next run starts from the new main (ourostack/ouro-ui#1993).
       if (existing && error.status === 422 && /reference does not exist/i.test(error.message)) {
         return { ...result, state: "skipped", reason: `${existingPr ? `#${existingPr.number}'s branch` : `The ${BRANCH} branch`} was deleted while this run wrote it (its pull request merged or closed), so the next run starts from the new main.`, pr: null };
+      }
+      // GitHub refuses a commit whose workflows no branch holds from an app without the `workflows` permission, which is
+      // what an update built on the old main becomes when main's workflows change before this write (#7429).
+      if (error.status === 403 && /not accessible by integration/i.test(error.message)) {
+        const tip = (await gh.get(`repos/${repo}/git/ref/heads/${encodeURIComponent(base)}`)).object.sha;
+        if (tip !== head) {
+          if (disarmed && !review && !manualPackages) await autoMerge(gh, existingPr, moves);
+          throw new MovedBase(`${base} moved from ${head} to ${tip}`, { cause: error });
+        }
       }
       // GitHub keeps the branch of a pull request in a merge queue as it is: the queued update merges, or leaves the
       // queue, and the next run brings it up to date (ourostack/ouro-ui#1809).
