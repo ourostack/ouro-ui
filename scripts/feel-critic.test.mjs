@@ -68,6 +68,27 @@ test('an unanswered or malformed fresh reader pass makes the review incomplete',
   }
 });
 
+test('a flow too long for the fresh reader is halved, and each half says which frames it read', async () => {
+  const dir = scratchDir('critic-reader-long');
+  const frames = path.join(dir, 'long');
+  fs.mkdirSync(frames);
+  for (const n of [1, 2, 3]) fs.writeFileSync(path.join(frames, `${n}.png`), '');
+  const read = [];
+  const models = async ({ prompt, images }) => {
+    if (!prompt.includes('You are somebody who uses')) return '[]';
+    if (images.length > 2) throw new Error('too many images');
+    read.push(prompt.match(/These are frames .*/)?.[0]);
+    return readerReply;
+  };
+  const out = path.join(dir, 'out');
+  const { report } = await critique({ inputs: [frames], out, attempts: 1, models });
+  assert.equal(report.incomplete, false);
+  assert.deepEqual(report.reader.map((r) => r.frames), [['s1-f001', 's1-f002'], ['s1-f003']]);
+  assert.match(read[0], /frames 1 to 2 of 3 .* goes on/);
+  assert.match(read[1], /frames 3 to 3 of 3 .* started before/);
+  assert.match(fs.readFileSync(path.join(out, 'critic-summary.md'), 'utf8'), /Fresh reader: long, s1-f001 to s1-f002/);
+});
+
 test('reader observations have their own recall against expectations', async () => {
   const dir = scratchDir('critic-reader-recall');
   const frames = path.join(dir, 'frames');

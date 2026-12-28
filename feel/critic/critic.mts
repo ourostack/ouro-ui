@@ -251,6 +251,8 @@ interface ReaderQuote {
 
 interface ReaderAnswer {
   source: string;
+  /** The frames this answer is about: the whole flow, or a part of one too long to read at once. */
+  frames: string[];
   happened: string;
   confusing: ReaderQuote[];
   unnecessary: ReaderQuote[];
@@ -258,11 +260,11 @@ interface ReaderAnswer {
 }
 
 /** A reader gets the flow, not the critic's rubric, references, notes or findings. */
-export function readerPrompt(frames: Frame[], app = "an app", purpose = "its purpose is not specified", readerContext?: string): string {
+export function readerPrompt(frames: Frame[], app = "an app", purpose = "its purpose is not specified", readerContext?: string, where = ""): string {
   const list = frames.map((f, i) => `${i + 1}. ${f.id}`).join("\n");
   return `You are somebody who uses ${app}, ${purpose}.${readerContext ? ` You are ${readerContext}.` : ""} You have never seen these screens and nobody has explained them. Look at every attached image in order:
 ${list}
-
+${where ? `${where}\n` : ""}
 Answer plainly, without praise:
 1. What happened, in two sentences?
 2. Quote every word or line that is odd, confusing, or that you had to read twice, and say why.
@@ -272,7 +274,7 @@ Answer plainly, without praise:
 Do not invent problems: leave a list empty when nothing belongs there. Cite only the listed frames. Answer with only a JSON array containing one object: [{"happened":"<two sentences>","confusing":[{"quote":"<exact words>","why":"<why>","frames":["<frame id>"]}],"unnecessary":[{"quote":"<exact words>","why":"<why>","frames":["<frame id>"]}],"questions":["<question>"]}].`;
 }
 
-function readerAnswer(items: unknown[] | null, frames: Frame[]): Omit<ReaderAnswer, "source"> | null {
+function readerAnswer(items: unknown[] | null, frames: Frame[]): Omit<ReaderAnswer, "source" | "frames"> | null {
   if (!items || items.length !== 1 || !items[0] || typeof items[0] !== "object") return null;
   const item = items[0] as Record<string, unknown>;
   const ids = new Set(frames.map((f) => f.id));
@@ -595,23 +597,34 @@ export async function critique({ inputs, out = "critic", everyMs, scene, batchSi
   }
   const errors: { batch: number | null; frames: string[]; error: string }[] = [...placeErrors, ...results.flatMap((r) => (r.error ? [{ batch: r.batch, frames: (batches[r.batch] ?? []).map((f) => f.id), error: r.error }] : []))];
   const reader: ReaderAnswer[] = [];
-  for (const source of [...new Set(frames.map((f) => f.source))]) {
-    const run = frames.filter((f) => f.source === source);
-    let answer: Omit<ReaderAnswer, "source"> | null = null;
+  const readerErrors: typeof errors = [];
+  // Read whole, because words make sense or not in order; a flow the model can't answer for is halved, like a batch.
+  const read = async (part: Frame[], source: string, file: string): Promise<void> => {
     let error = "the model did not answer all four questions in the requested format";
-    for (let attempt = 1; attempt <= attempts && !answer; attempt++) {
+    for (let attempt = 1; attempt <= attempts; attempt++) {
       try {
-        const text = await models({ prompt: readerPrompt(run, app, purpose, readerContext), images: run.map((f) => resolve(f.file)), cmd, model, timeoutMs: timeoutS * 1000 });
+        const text = await models({ prompt: readerPrompt(part, app, purpose, readerContext, whereInRun(part, frames)), images: part.map((f) => resolve(f.file)), cmd, model, timeoutMs: timeoutS * 1000 });
         mkdirSync(join(out, "raw"), { recursive: true });
-        writeFileSync(join(out, "raw", `reader-${source}.txt`), text);
-        answer = readerAnswer(parseItems(text), run);
+        writeFileSync(join(out, "raw", `${file}.txt`), text);
+        const answer = readerAnswer(parseItems(text), part);
+        if (answer) {
+          reader.push({ source, frames: part.map((f) => f.id), ...answer });
+          return;
+        }
       } catch (e) {
         error = (e as Error).message;
       }
     }
-    if (answer) reader.push({ source, ...answer });
-    else errors.push({ batch: null, frames: run.map((f) => f.id), error: `fresh reader for ${source}: ${error} (after ${attempts} tries)` });
-  }
+    if (part.length < 2) {
+      readerErrors.push({ batch: null, frames: part.map((f) => f.id), error: `fresh reader for ${source}: ${error} (after ${attempts} tries)` });
+      return;
+    }
+    const mid = Math.ceil(part.length / 2);
+    await read(part.slice(0, mid), source, `${file}a`);
+    await read(part.slice(mid), source, `${file}b`);
+  };
+  for (const source of new Set(frames.map((f) => f.source))) await read(frames.filter((f) => f.source === source), source, `reader-${source}`);
+  errors.push(...readerErrors);
   const rel = (p: string) => relative(out, p);
   let scored: ReturnType<typeof recall> | null = null;
   if (expect && !findings.length) scored = recall([], expect, null);
@@ -623,7 +636,7 @@ export async function critique({ inputs, out = "critic", everyMs, scene, batchSi
     }
   }
   let readerScored: ReturnType<typeof recall> | null = null;
-  if (expect && reader.length === new Set(frames.map((f) => f.source)).size) {
+  if (expect && !readerErrors.length) {
     const observations = reader.flatMap((r) =>
       toFindings([...r.confusing, ...r.unnecessary].map((q) => ({ class: "other", title: q.quote, observation: q.why, frames: q.frames })), frames).findings,
     );
@@ -680,7 +693,7 @@ function summary(report: { findings: number; frames: unknown[]; sources: Record<
   if (report.unguarded.length) lines.push(`Classes no deterministic check guards yet: ${report.unguarded.join(", ")}.`, "");
   for (const f of findings) lines.push(`- **${f.class}**, ${f.step}${f.frameAtMs === undefined ? "" : ` (${(f.frameAtMs / 1000).toFixed(1)} s)`}: ${f.title}. ${f.measured}${f.fix ? ` Fix: ${f.fix}` : ""}`);
   for (const answer of report.reader) {
-    lines.push("", `## Fresh reader: ${report.sources[answer.source] ?? answer.source}`, "", answer.happened, "", "### Confusing", "");
+    lines.push("", `## Fresh reader: ${report.sources[answer.source] ?? answer.source}${report.reader.filter((r) => r.source === answer.source).length > 1 ? `, ${answer.frames[0]} to ${answer.frames.at(-1)}` : ""}`, "", answer.happened, "", "### Confusing", "");
     for (const q of answer.confusing) lines.push(`- “${q.quote}” (${q.frames.join(", ")}): ${q.why}`);
     lines.push("", "### Could be deleted", "");
     for (const q of answer.unnecessary) lines.push(`- “${q.quote}” (${q.frames.join(", ")}): ${q.why}`);
