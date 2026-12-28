@@ -1938,6 +1938,8 @@ it.each([
   ["a square beside the badge", "adjacent"],
   ["square paint through a translucent badge", "translucent"],
   ["an unnotched surface", "unnotched"],
+  ["the painted cutout under an ancestor's blur", "blurred"],
+  ["an uncovered corner under an ancestor's blur", "blurred leak"],
 ] as const)("checks a round badge against %s", async (_description, scenario) => {
   const shape = "M 0 32 C 0 19.616 -.2944 10.4768 5.0912 5.0912 C 10.4768 -.2944 19.616 0 32 0 H 48 C 60.384 0 69.5232 -.2944 74.9088 5.0912 C 80.2944 10.4768 80 19.616 80 32 V 48 C 80 60.384 80.2944 69.5232 74.9088 74.9088 C 69.5232 80.2944 60.384 80 48 80 H 32 C 19.616 80 10.4768 80.2944 5.0912 74.9088 C -.2944 69.5232 0 60.384 0 48 Z";
   const notch = "M 88 75 A 13 13 0 1 1 62 75 A 13 13 0 1 1 88 75 Z";
@@ -1956,7 +1958,8 @@ it.each([
       element.style.borderTopLeftRadius = "0";
     }
   }
-  if (scenario === "leak" || scenario === "distant") {
+  if (scenario.startsWith("blurred")) root.style.filter = "blur(4px)";
+  if (scenario === "leak" || scenario === "distant" || scenario === "blurred leak") {
     frame.insertAdjacentHTML("beforeend", '<div style="position:absolute;left:-6px;top:-6px;width:8px;height:8px;background:#b44939"></div>');
   }
   if (scenario === "distant") {
@@ -1972,7 +1975,7 @@ it.each([
   }
   if (scenario === "unnotched") surface.style.clipPath = `path("${shape}")`;
   const findings = await findSquirclePaint();
-  if (scenario === "leak" || scenario === "distant" || scenario === "adjacent" || scenario === "translucent") expect(findings.map((issue) => issue.element)).toContain("div.frame");
+  if (scenario === "leak" || scenario === "blurred leak" || scenario === "distant" || scenario === "adjacent" || scenario === "translucent") expect(findings.map((issue) => issue.element)).toContain("div.frame");
   else if (scenario === "unnotched") expect(findings).not.toEqual([]);
   else expect(findings).toEqual([]);
 }, paintTimeout);

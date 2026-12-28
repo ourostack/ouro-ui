@@ -1,0 +1,1 @@
+- Fixed: Ouro check's `squircle-paint` rule no longer reports the round badge in a surface's cut-out as square paint while an ancestor is blurred.
