@@ -1008,7 +1008,15 @@ function hashOf(text: string): string {
 }
 /** What a tooltip's trigger says, but not whether its tooltip is open, so the same trigger is known again shut. */
 const triggerLook = (element: Element) => hashOf(`${element.textContent?.trim() ?? ""}\0${element.getAttribute("aria-label") ?? ""}\0${element.getAttribute("aria-disabled") ?? ""}`);
-const controlLook = (element: Element) => hashOf(`${element.textContent?.trim() ?? ""}\0${element.getAttribute("aria-label") ?? ""}\0${stateOf(element)}`);
+const controlLook = (element: Element) => {
+  const text = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+  let own = "";
+  while (text.nextNode()) {
+    const node = text.currentNode;
+    if (node.parentElement?.closest(selector) === element) own += node.textContent ?? "";
+  }
+  return hashOf(`${own.trim()}\0${element.getAttribute("aria-label") ?? ""}\0${stateOf(element)}`);
+};
 let ownControl: Element | undefined;
 /**
  * The element keyboard focus is on, when it is a tooltip's trigger that is held off with a reason (`aria-disabled`, as Send

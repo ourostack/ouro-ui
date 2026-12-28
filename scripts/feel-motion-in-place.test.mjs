@@ -22,3 +22,14 @@ test("the motion sweep returns to the recorded control in place, including one w
     assert.deepEqual(Object.values(before.controls).map((counts) => [counts.Tab, counts.Enter, counts.Space]), [[1, 1, 1], [1, 1, 1]], JSON.stringify(before.controls));
   }
 });
+
+test("the motion sweep keeps a parent control's identity when a hover adds its child control", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["HoverBar"]);
+  for (const motion of ["normal", "reduced"]) {
+    const bar = attempt("HoverBar", "exercise", motion);
+    assert.deepEqual(bar.incomplete, [], run.output);
+    assert.equal(bar.actions.reset, undefined, JSON.stringify(bar.actions));
+    const children = Object.entries(bar.controls).filter(([name]) => name.endsWith(">button:0"));
+    assert.ok(children.length > 0 && children.every(([, counts]) => counts.Tab && counts.Enter && counts.Space), JSON.stringify(bar.controls));
+  }
+});

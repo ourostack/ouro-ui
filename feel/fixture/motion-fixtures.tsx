@@ -2343,8 +2343,8 @@ function InPlacePopup({ close }: { close: () => void }) {
       <button type="button" {...part("toggle")} aria-pressed={extras} onClick={() => setExtras((value) => !value)}>Extras</button>
       <button type="button" {...part("restore")} onClick={() => { setExtras(true); setRestored(true); }}>Restore</button>
       {extras && (restored
-        ? <button type="button" {...part("extra")} onClick={close}>Extra</button>
-        : <button type="button" {...part("extra")} aria-current={current} style={{ transform: current ? "scale(0.9)" : "none", transition: "transform 200ms ease-out" }} onClick={() => setCurrent((value) => !value)}>Plain</button>)}
+        ? <button type="button" {...part("extra")} onClick={close}><span>Extra</span></button>
+        : <button type="button" {...part("extra")} aria-current={current} style={{ transform: current ? "scale(0.9)" : "none", transition: "transform 200ms ease-out" }} onClick={() => setCurrent((value) => !value)}><span>Plain</span></button>)}
     </div>
   );
 }
