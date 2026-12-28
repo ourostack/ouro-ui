@@ -146,7 +146,7 @@ export interface EmojiPickerBaseProps {
   noResultsLabel?: string | undefined;
   /** The label of the popover's close button, which only screen-reader and keyboard users see. @default "Close" */
   closeLabel?: string | undefined;
-  /** What is announced when the picker's own code can't be fetched and it closes again. @default "The emoji couldn't load. Try again." */
+  /** What is announced when the picker's own code can't be fetched and it closes again. @default "The emoji couldn't load. Try again, or reload the page." */
   failedLabel?: string | undefined;
   /** Layout only, applied to the panel inside the popover: width (`w-full`). Appearance classes warn in development. */
   className?: string | undefined;
@@ -384,7 +384,7 @@ export function EmojiPicker(props: EmojiPickerProps): JSX.Element {
     skinTone: skinToneProp,
     onSkinToneChange,
     presentation = "auto",
-    failedLabel = "The emoji couldn't load. Try again.",
+    failedLabel = "The emoji couldn't load. Try again, or reload the page.",
     className,
     trigger,
     open,

@@ -19,7 +19,6 @@ afterEach(async () => {
   host = undefined;
 });
 
-const panel = () => document.querySelector('[data-ouro="emoji-picker"]');
 async function render() {
   host = document.body.appendChild(document.createElement("div"));
   root = createRoot(host);
@@ -49,6 +48,6 @@ it("closes and says so when the panel is still on its way after the longest wait
   expect(trigger.getAttribute("aria-expanded")).toBe("false");
   await act(async () => vi.advanceTimersByTime(1000));
   vi.useRealTimers();
-  await expect.poll(() => announcements.count("The emoji couldn't load. Try again.")).toBe(1);
+  await expect.poll(() => announcements.count("The emoji couldn't load. Try again, or reload the page.")).toBe(1);
   announcements.stop();
 });

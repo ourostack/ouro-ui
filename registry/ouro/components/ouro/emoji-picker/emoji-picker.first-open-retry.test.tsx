@@ -48,7 +48,7 @@ it("closes and says so when the panel can't be fetched, then opens on the next p
   await act(async () => fail());
   await expect.poll(() => trigger.getAttribute("aria-expanded")).toBe("false");
   expect(trigger.hasAttribute("aria-busy")).toBe(false);
-  await expect.poll(() => announcements.count("The emoji couldn't load. Try again.")).toBe(1);
+  await expect.poll(() => announcements.count("The emoji couldn't load. Try again, or reload the page.")).toBe(1);
   announcements.stop();
 
   await act(async () => trigger.click());
