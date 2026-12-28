@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="640" viewBox="0 0 900 640">
+  <rect width="900" height="640" fill="#f3f4f6"/>
+  <g font-family="sans-serif">
+    <text x="80" y="90" font-size="24" font-weight="bold" fill="#20242c">Tidewell</text>
+    <text x="80" y="175" font-size="42" font-weight="bold" fill="#20242c">Know when the tide turns.</text>
+    <text x="80" y="225" font-size="21" fill="#20242c">Pick your beach, and Tidewell tells you when it's safe to walk round the point.</text>
+    <text x="80" y="265" font-size="21" fill="#20242c">This is 1.2, on its way to the App Store.</text>
+    <text x="80" y="350" font-size="26" font-weight="bold" fill="#20242c">What it does</text>
+    <text x="80" y="395" font-size="20" fill="#20242c">Today's version has high and low water for every harbour in Wales.</text>
+    <text x="80" y="430" font-size="20" fill="#20242c">Coming in 1.2: a warning on your watch an hour before the water covers the path.</text>
+    <text x="80" y="515" font-size="26" font-weight="bold" fill="#20242c">Your beaches stay yours</text>
+    <text x="80" y="560" font-size="20" fill="#20242c">Tidewell keeps the places you save on your phone.</text>
+  </g>
+</svg>
