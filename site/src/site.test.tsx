@@ -43,6 +43,7 @@ import provenance from "../../scripts/parity-data/provenance.json";
 import versions from "../../scripts/parity-data/versions.json";
 import { SHIP_PAGES } from "./docs/ships";
 import readme from "../../README.md?raw";
+import { description as packageDescription } from "../../package.json";
 import registry from "../../registry.json";
 import { siteGroups } from "../../scripts/catalog-groups.mts";
 
@@ -388,7 +389,7 @@ describe("home page", () => {
     // The README opens with the ourostack brand mark every repository shares, then its title, Ouro UI, and what is its own;
     // MCP Apps and A2UI come after, under "Works with", as formats of Ouro's tree.
     const opening = readme.replace(/^<!-- ourostack:brand:start -->[\s\S]*?<!-- ourostack:brand:end -->\n\n/, "");
-    expect(opening.startsWith("# Ouro UI\n\n**Delightful interfaces, by agents, for everyone.**[^for-everyone] A kit for agents to build interfaces people enjoy and other agents can use, on the web, Apple, Windows and Android.")).toBe(true);
+    expect(opening.startsWith("# Ouro UI\n\n**Delightful interfaces, by agents, for everyone.**[^for-everyone] A design system for apps across platforms: accessible React components on Base UI and Tailwind CSS, with native SwiftUI, WinUI and Jetpack Compose kits.")).toBe(true);
     // The composed tree leads beside the one action (core's 2026-11-17 record): it is the first point, before the formats.
     expect(opening).toContain("**Composed UI.**");
     expect(opening.indexOf("**Composed UI.**")).toBeLessThan(opening.indexOf("**One action declaration.**"));
@@ -409,7 +410,7 @@ describe("home page", () => {
     for (const link of ["https://ui.ouroboros.bot/docs/agent-interfaces/", "https://ui.ouroboros.bot/docs/model-reviews/", "docs/platforms/android.md"]) {
       expect(opening.indexOf(link)).toBeLessThan(opening.indexOf("## Ouro HX"));
     }
-    expect(llms.startsWith("# Ouro UI\n\n> A kit for agents to build interfaces people enjoy and other agents can use, on the web, Apple, Windows and Android.")).toBe(true);
+    expect(llms.startsWith("# Ouro UI\n\n> A design system for apps across platforms: accessible React components on Base UI and Tailwind CSS, with native SwiftUI, WinUI and Jetpack Compose kits.[^glance-what][^native] Agents can operate apps through declared command-line and MCP tools.[^one-action]")).toBe(true);
     for (const term of ["design system's tokens and theme", "`ouro-theme`", "A2UI messages", "MCP Apps view"]) {
       expect(llms).toContain(term);
     }
@@ -436,12 +437,16 @@ describe("home page", () => {
     expect([...document.querySelectorAll("[data-site-evidence] a")].map((link) => [link.textContent, link.getAttribute("href")])).toEqual(EVIDENCE.map((item) => [item.text, item.href]));
   });
 
-  it("says in the README's at-a-glance list what Ouro UI is, in the words a search for it uses, without calling it a shadcn registry", () => {
+  it("says what Ouro UI is in the README and package description, without calling it a shadcn registry", () => {
     const bullet = readme.split("\n").find((line) => line.startsWith("- **What it is:**"))!;
     for (const term of ["React", "Base UI", "Tailwind CSS", "SwiftUI", "WinUI", "Jetpack Compose", "A2UI", "MCP Apps", "shadcn CLI"]) {
       expect(bullet).toContain(term);
     }
     expect(bullet).not.toMatch(/shadcn registry/i);
+    for (const term of ["Accessible React components", "Base UI", "Tailwind", "SwiftUI", "WinUI", "Compose", "A2UI", "MCP Apps", "shadcn CLI"]) {
+      expect(packageDescription).toContain(term);
+    }
+    expect(packageDescription).not.toMatch(/shadcn registry/i);
   });
 
   it("uses the approved rich HX artwork decoratively beside its accessible name", async () => {
