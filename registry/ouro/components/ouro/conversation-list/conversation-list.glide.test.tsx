@@ -104,8 +104,15 @@ describe("ConversationList end slots", () => {
     const status = slot(host, "data-ouro-conversation-status")!;
     expect(holdAt(status, 0)).toBeLessThan(1);
     expect(Math.abs(titleWidth() - alone)).toBeLessThan(1);
-    // The opening's own end events come first: one that arrives after the close starts would drop the slot at once.
-    const opened = new Promise((resolve) => status.addEventListener("transitionend", (event) => event.propertyName === "opacity" && resolve(null)));
+    // React must handle the opening's end before the close starts, or it drops the slot at once. It listens on the root, so wait further out.
+    const opened = new Promise<void>((resolve) => {
+      const ended = (event: TransitionEvent) => {
+        if (event.target !== status || event.propertyName !== "opacity") return;
+        document.removeEventListener("transitionend", ended);
+        resolve();
+      };
+      document.addEventListener("transitionend", ended);
+    });
     for (const animation of status.getAnimations()) animation.finish();
     await opened;
     expect(status.getBoundingClientRect().width).toBeCloseTo(40, 0);
