@@ -77,7 +77,7 @@ export const Composer: Story = {
   render: () => (
     <Surface>
       <form
-        style={{ display: "flex", alignItems: "center", gap: 8, border: "1px solid var(--input)", borderRadius: "calc(var(--radius) + 9px)", cornerShape: "var(--ouro-corner-shape)", padding: "8px 8px 8px 12px" } as CSSProperties}
+        style={{ display: "flex", alignItems: "center", gap: "var(--ouro-gap-min)", border: "1px solid var(--input)", borderRadius: "calc(var(--radius) + var(--ouro-gap-min) + 1px)", cornerShape: "var(--ouro-corner-shape)", padding: "var(--ouro-gap-min) var(--ouro-gap-min) var(--ouro-gap-min) 12px" } as CSSProperties}
         onSubmit={(event) => event.preventDefault()}
       >
         <TextArea label="Message" hideLabel name="message" placeholder="Ask about this recipe" variant="plain" autoGrow rows={1} maxRows={6} className="flex-1" />
