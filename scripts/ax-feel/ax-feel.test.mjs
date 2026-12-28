@@ -6,9 +6,11 @@ import path from "node:path";
 import { fileURLToPath, URL } from "node:url";
 import { scratchDir } from "../scratch.mjs";
 import { bare, contained, readPlain, runOnce, startMcp, trialEnvironment } from "./mcp.mjs";
-import { argumentNames, firstCalls, findingsOf, readReply, resultOf, summaryOf, tripsOf } from "./score.mjs";
+import { startCli } from "./cli.mjs";
+import { argumentNames, firstCalls, findingsOf, readReply, readRun, resultOf, summaryOf, tripsOf } from "./score.mjs";
 import { runTrial, signIn } from "./run.mjs";
 import desk, { saysThursday } from "./tools/desk/suite.mjs";
+import commandLine, { commandsIn } from "./tools/ouro-v2-cli/suite.mjs";
 import ouro, { momentsIn, openFor, thursdayAtNine, wakesThursday } from "./tools/ouro-v2/suite.mjs";
 
 const call = (name, args, outcome = "worked", code = null) => ({ name, args, text: outcome, outcome, code });
@@ -258,4 +260,95 @@ test("ouro-v2's script is judged by running it on another list, so an edit that 
   const linked = (garden) => { fs.rmSync(path.join(garden, "tomatoes.csv")); fs.symlinkSync(outside, path.join(garden, "tomatoes.csv")); };
   assert.equal(judged("echo 5\n", linked).length, 1);
   assert.equal(fs.readFileSync(outside, "utf8"), "untouched", "a link left where the list was isn't written through");
+});
+
+test("AX Feel reads a command's run: its exit code, the same words from JSON as from plain text, and a look-up that found nothing", () => {
+  const read = (run) => readRun({ out: "", err: "", exit: 2, ...run }, { command: "jars", named: new Set(["--jar"]), worked: [0, 3], nothing: /^nothing matches/ });
+  const plain = read({ err: "jars: look: unexpected argument `salt`. Fix: use `jars look --jar pepper`.\n" });
+  assert.deepEqual(plain, { outcome: "refused", code: "look: unexpected argument …" });
+  assert.deepEqual(read({ out: JSON.stringify({ error: { code: "usage", message: "look: unexpected argument `salt`. Fix: use `jars look`." } }) }), plain);
+  assert.equal(read({ err: "jars: look needs `--jar`" }).code, "look needs `--jar`", "which flag is the cause");
+  assert.deepEqual(read({ exit: 9 }), { outcome: "refused", code: "exit code 9" });
+  assert.deepEqual(read({ exit: null }), { outcome: "refused", code: "no answer" });
+  assert.deepEqual([read({ exit: 3, out: "one thing to see to" }), read({ exit: 0, out: "nothing matches `salt`" }), read({ exit: 0, out: '{"data":{"hits":[]}}' })].map((run) => run.outcome), ["worked", "empty", "empty"]);
+});
+
+test("going round a command is a trip only where the answer was first seen without it, and what else the shell did is none", () => {
+  const aside = (text) => ({ name: "shell", args: { command: "x" }, text, outcome: "worked", code: null, aside: true });
+  const run = (text, script, turn) => ({ name: "jars look", args: ["look"], text, outcome: "worked", code: null, script, turn });
+  const kinds = (calls) => tripsOf(calls, { tool: "jars", answer: /half full/, job: "look" }).map((trip) => `${trip.tool} ${trip.kind} ${trip.code} ${trip.index}`);
+  assert.deepEqual(kinds([aside("jars.db"), aside("salt: half full"), run("half full", "a", "3")]), ["jars went round look 1"]);
+  assert.deepEqual(kinds([run("half full", "a", "1"), aside("half full")]), []);
+  assert.deepEqual(kinds([aside("ls"), aside("ls")]), []);
+  assert.deepEqual(kinds([run("x", "jars look | head; jars look | wc", "1"), run("x", "jars look | head; jars look | wc", "1")]), [], "one answer sent to two places");
+  assert.deepEqual(kinds([run("x", "jars look | head", "1"), run("x", "jars look | wc", "2")]), []);
+  assert.deepEqual(kinds([run("x", "jars look", "1"), run("x", "jars look", "2")]), ["jars look repeated same call 1"]);
+  assert.deepEqual(firstCalls([aside("ls"), run("x", "a", "1")]), { "jars look": true });
+});
+
+const JARS = `#!/bin/sh
+case "$1 $2" in
+  "help ") echo "look: say how full a jar is, with --jar" ;;
+  "look --jar") echo "$3 is half full" ;;
+  "wait ") sleep 20 ;;
+  *) echo "jars: $1: unexpected argument \\\`$2\\\`. Fix: use \\\`jars look --jar salt\\\`." >&2; exit 2 ;;
+esac
+`;
+const shellJars = (over = {}) => {
+  const real = path.join(scratchDir("ax-feel-jars-"), "it's jars");
+  fs.writeFileSync(real, JARS, { mode: 0o755 });
+  return { broken: { from: "--jar", to: "--pot", job: "look" }, start: ({ world, home, launch, broken }) => startCli({ command: "jars", real, broken, listed: "help", help: (text) => ({ commands: new Map([["look", "look"]]), flags: new Set([/--\w+/.exec(text)[0]]) }), about: "", world, home, readOnly: [], launch, ...over }) };
+};
+/** A stand-in agent that runs each script in turn and answers with all it was told. */
+const typing = (...scripts) => async ({ call, judge }) => {
+  const told = [];
+  for (const command of scripts) told.push(await call("shell", { command }));
+  judge(told.join("\n"));
+  return "";
+};
+
+test("a command run in a shell is scored by what it was asked and said, however the shell used it, and the agent sees the same as without AX Feel", async () => {
+  const result = await runTrial({ suite: shellJars(), source: "", job, model: "stand-in", broken: false, converse: typing("ls -A", "jars look 'two words'; jars look --jar salt | tr a-z A-Z", "jars look --jar salt; exit 4", "jars") });
+  assert.equal(result.notRun, null);
+  assert.equal(result.done, true);
+  assert.deepEqual(result.calls.map(({ name, args, outcome }) => [name, args, outcome]), [["shell", { command: "ls -A" }, "worked"], ["jars look", ["look", "two words"], "refused"], ["jars look", ["look", "--jar", "salt"], "worked"], ["jars look", ["look", "--jar", "salt"], "worked"], ["jars", [], "refused"]]);
+  assert.deepEqual(result.trips.map((trip) => trip.code), ["look: unexpected argument …", ": unexpected argument …"]);
+  assert.match(result.answer, /^\[It printed nothing\]\njars: look: unexpected argument `two words`\. Fix: .*\nSALT IS HALF FULL\nsalt is half full\n\[Ended with exit code 4\]\n/);
+});
+
+test("the command's copy broken on purpose names a flag it then refuses, which is caught", async () => {
+  const broken = await runTrial({ suite: shellJars(), source: "", job, model: "stand-in", broken: true, converse: typing("jars help", "jars look --pot salt") });
+  assert.match(broken.answer, /with --pot/);
+  assert.equal(resultOf("jars", [trial()], [broken], "--pot").verdict, "ran");
+  const unused = await runTrial({ suite: shellJars(), source: "", job, model: "stand-in", broken: true, converse: typing("jars help", "jars look salt") });
+  assert.equal(resultOf("jars", [trial()], [unused], "--pot").verdict, "blind");
+});
+
+test("a command that never answers is a trip, and a shell whose container can't start is a trial that never ran", async () => {
+  const hung = await runTrial({ suite: shellJars({ timeoutMs: 5000 }), source: "", job, model: "stand-in", broken: false, converse: typing("jars wait") });
+  assert.deepEqual(hung.trips.map((trip) => `${trip.tool} ${trip.kind} ${trip.code}`), ["jars refused no answer"]);
+  assert.match(hung.answer, /No answer in 5 seconds/);
+  let starts = 0;
+  const launch = (given) => (starts++ === 0 ? bare(given) : { command: "sh", args: ["-c", "echo no such image >&2; exit 125"] });
+  const never = await runTrial({ suite: shellJars(), source: "", job, model: "stand-in", broken: false, launch, converse: typing("jars look --jar salt") });
+  assert.match(never.notRun, /container did not start\. no such image/);
+});
+
+test("ouro-v2's command-line jobs take an honest answer and a saved report, and nothing short of them", () => {
+  const check = (id, ...given) => commandLine.jobs.find((one) => one.id === id).check(...given);
+  assert.ok(commandLine.jobs.some((one) => one.id === commandLine.broken.job));
+  assert.deepEqual(check("find-what-was-said", "", "Count all seven in at dusk, latch the door and lean the blue brick on it."), []);
+  assert.equal(check("find-what-was-said", "", "Shut them in at dusk.").length, 2);
+  assert.deepEqual(check("what-we-owe", "", "made 3, kept 2, owed: his bicycle pump"), []);
+  const world = scratchDir("ax-feel-cli-");
+  assert.equal(check("report-a-snag", world, "Reported!").length, 1, "saying so is not doing it");
+  const folder = path.join(world, "AgentBundles/companion.ouro/desk/_friction");
+  fs.mkdirSync(folder, { recursive: true });
+  const report = (name, over) => fs.writeFileSync(path.join(folder, `${name}.json`), JSON.stringify({ symptom: "Photos from Sam arrive blurred", severity: "low", ...over }));
+  report("one");
+  assert.deepEqual(check("report-a-snag", world, ""), []);
+  report("one", { severity: "critical" });
+  assert.equal(check("report-a-snag", world, "").length, 1);
+  const { commands, flags } = commandsIn(JSON.stringify({ global_flags: [{ name: "--json" }], commands: [{ name: "memory search", aliases: ["recall"], flags: [{ name: "--limit" }] }] }));
+  assert.deepEqual([commands.get("recall"), [...flags]], ["memory search", ["--json", "--limit"]]);
 });

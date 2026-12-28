@@ -25,6 +25,9 @@ export function argumentNames(schema, names = new Set()) {
   return names;
 }
 
+/** An error's words as its code, without the values that change from call to call. */
+const wordsOf = (text, named) => text.split("\n")[0].replace(/`[^`]*`|"[^"]*"|(?<!\w)'.*?'(?!\w)/g, (quoted) => (named.has(quoted.slice(1, -1)) ? quoted : "…")).replace(/[\w-]*\d[\w-]*/g, "#").slice(0, 120);
+
 /**
  * A tool's reply as the scorer sees it: `refused` (it answered with an error), `empty` (a look-up found nothing) or `worked`,
  * and the error's code. `named` holds the tool's argument names: which one an error is about is its cause, so those are kept.
@@ -35,9 +38,8 @@ export function readReply({ isError, text }, named = new Set()) {
   if (typeof json?.exit_code === "number" && !json.timed_out) return { outcome: "worked", code: null };
   if (json?.timed_out === true) return { outcome: "refused", code: "timed out" };
   if (isError || json?.status === "error") {
-    // An error with no code is known by its words, without the values that change from call to call.
-    const words = String(json?.message ?? text).split("\n")[0].replace(/`[^`]*`|"[^"]*"|(?<!\w)'.*?'(?!\w)/g, (quoted) => (named.has(quoted.slice(1, -1)) ? quoted : "…")).replace(/[\w-]*\d[\w-]*/g, "#").slice(0, 120);
-    return { outcome: "refused", code: String(json?.code ?? words) };
+    // An error with no code is known by its words.
+    return { outcome: "refused", code: String(json?.code ?? wordsOf(String(json?.message ?? text), named)) };
   }
   const found = json?.results ?? json?.hits;
   if (Array.isArray(found) && found.length === 0) return { outcome: "empty", code: String(json.note ?? "no results") };
@@ -45,15 +47,39 @@ export function readReply({ isError, text }, named = new Set()) {
 }
 
 /**
- * Where an agent tripped, in order: each `refused` or `empty` call, and a call that worked but was `repeated` word
- * for word straight after. Trying a refused call again is the same trip, not a second one.
+ * One run of a command line as the scorer sees it. `worked` lists the exit codes that mean it did its job, and `nothing`
+ * matches a look-up that found nothing. A refusal is known by its words up to the fix it offers, which reads the same
+ * whether the command answered in JSON or in plain text: its codes are too broad, with one for every wrong flag.
  */
-export function tripsOf(calls) {
+export function readRun({ out, err, exit }, { command, named, worked, nothing }) {
+  if (exit === null) return { outcome: "refused", code: "no answer" };
+  const json = parsed(out);
+  if (worked.includes(exit)) {
+    const found = json?.data?.results ?? json?.data?.hits;
+    return (Array.isArray(found) && found.length === 0) || nothing?.test(out) ? { outcome: "empty", code: "no results" } : { outcome: "worked", code: null };
+  }
+  const said = String((json ?? parsed(err))?.error?.message ?? (err.trim() || out.trim()));
+  const words = (said.startsWith(`${command}: `) ? said.slice(command.length + 2) : said).split(/\.? Fix: /)[0];
+  return { outcome: "refused", code: wordsOf(words, named) || `exit code ${exit}` };
+}
+
+/**
+ * Where an agent tripped, in order: each `refused` or `empty` call, and a call that worked but was `repeated` word
+ * for word straight after. Trying a refused call again is the same trip, not a second one, and one shell command that
+ * runs the tool twice, to send its answer to two places, isn't repeating itself. A shell call that never ran the tool is
+ * `aside` and no trip, unless it's where the agent first saw `around.answer`: then it `went round` the tool.
+ */
+export function tripsOf(calls, around) {
   const trips = [];
+  const first = around ? calls.findIndex((call) => around.answer.test(call.text)) : -1;
   calls.forEach((call, index) => {
+    if (call.aside) {
+      if (index === first) trips.push({ tool: around.tool, kind: "went round", code: around.job, index });
+      return;
+    }
     if (call.outcome !== "worked") trips.push({ tool: call.name, kind: call.outcome, code: call.code, index });
     const before = calls[index - 1];
-    if (before?.outcome === "worked" && before.name === call.name && JSON.stringify(before.args) === JSON.stringify(call.args)) trips.push({ tool: call.name, kind: "repeated", code: "same call", index });
+    if (before?.outcome === "worked" && before.name === call.name && before.script === call.script && (call.turn === undefined || before.turn !== call.turn) && JSON.stringify(before.args) === JSON.stringify(call.args)) trips.push({ tool: call.name, kind: "repeated", code: "same call", index });
   });
   return trips;
 }
@@ -61,7 +87,7 @@ export function tripsOf(calls) {
 /** Each tool's first call in a trial: did it work? */
 export function firstCalls(calls) {
   const first = {};
-  for (const call of calls) first[call.name] ??= call.outcome === "worked";
+  for (const call of calls) if (!call.aside) first[call.name] ??= call.outcome === "worked";
   return first;
 }
 
@@ -100,6 +126,9 @@ function commonest(trials) {
   return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0];
 }
 
+/** Whether a call named `name`: among a tool's arguments, or as a command line's flag. */
+const used = (args, name) => (Array.isArray(args) ? args.some((arg) => arg === name || arg.startsWith(`${name}=`)) : Object.hasOwn(args ?? {}, name));
+
 /**
  * One tool's result. `verdict` is `incomplete` when too many trials never ran, `blind` when no agent was refused for using
  * `plantedArgument`, the name only the copy broken on purpose lists (so AX Feel is what's broken, and its greens don't
@@ -110,7 +139,7 @@ export function resultOf(suite, trials, broken, plantedArgument) {
   const brokenRan = broken.filter((trial) => !trial.notRun);
   const never = [...trials, ...broken].filter((trial) => trial.notRun);
   const incomplete = ran.length === 0 || brokenRan.length === 0 || never.length / (trials.length + broken.length) > MAX_NOT_RUN;
-  const blind = !brokenRan.some((trial) => trial.calls.some((call) => call.outcome === "refused" && Object.hasOwn(call.args ?? {}, plantedArgument)));
+  const blind = !brokenRan.some((trial) => trial.calls.some((call) => call.outcome === "refused" && used(call.args, plantedArgument)));
   const down = never.filter((trial) => trial.toolDown).length > never.length / 2;
   const tools = {};
   for (const trial of ran) {
