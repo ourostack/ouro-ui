@@ -1741,6 +1741,46 @@ for (const engine of [chromium, webkit]) test(`squircle-paint recognizes a notch
   }
 });
 
+for (const engine of [chromium, webkit]) test(`squircle-paint tells a blurred notch's own edge from paint showing beside its badge in ${engine.name()}`, async () => {
+  const css = `
+    body { margin: 0; }
+    .scene { position: fixed; inset: 0; }
+    .frame { position: absolute; left: 60px; top: 60px; width: 32px; height: 32px; border-radius: 44%; corner-shape: squircle; }
+    .surface { position: absolute; inset: 0; border-radius: inherit; corner-shape: inherit; }
+    .cut { clip-path: shape(nonzero from 0 0, hline to 100%, vline to 100%, hline to 0, close,
+      move to calc(100% + 3.6px) calc(100% - 2.5px),
+      arc to calc(100% - 8.6px) calc(100% - 2.5px) of 6.1px,
+      arc to calc(100% + 3.6px) calc(100% - 2.5px) of 6.1px, close); }
+    .badge { position: absolute; right: -2px; bottom: -2px; width: 9px; height: 9px; border-radius: 50%; corner-shape: round; }
+    .leak { position: absolute; right: -3px; bottom: -3px; }
+  `;
+  const solid = "#149b55";
+  const translucent = "rgba(20,155,85,.5)";
+  const browser = await launchBrowser(engine, { headless: true });
+  try {
+    for (const deviceScaleFactor of [1, 2]) {
+      const tab = await browser.newPage({ viewport: { width: 390, height: 300 }, deviceScaleFactor });
+      await bindCapture(tab);
+      for (const [fill, back] of [["#111", "#fff"], ["#fff", "#111"]] as const) {
+        for (const [name, blur, badge, leak, expected] of [
+          // The clip and the mask blur to 2 levels apart here, the most a clean notch reaches.
+          ["clean", 2, solid, "", false],
+          // The faint leak reaches 5 or 6 levels, so a looser limit misses it.
+          ["faint leak", 4, translucent, "width:12px;height:12px;background:rgba(180,73,57,.06)", true],
+          ["partly covered leak", 4, solid, "width:6px;height:6px;background:#b44939", true],
+        ] as const) {
+          await tab.setContent(`<style>${css}</style><body style="background:${back}"><div class="scene" style="filter:blur(${blur}px)"><div class="frame"><div class="surface cut" style="background:${fill}"></div>${leak ? `<div class="leak" style="${leak}"></div>` : ""}<span class="badge" style="background:${badge}"></span></div></div></body>`);
+          const found = await tab.evaluate(findSquirclePaint);
+          assert.equal(found.length > 0, expected, `dpr=${deviceScaleFactor}, ${fill} on ${back}, ${name}; findings=${JSON.stringify(found)}`);
+        }
+      }
+      await tab.close();
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
 test("squircle-paint does not attribute changing background pixels to a surface", async () => {
   const browser = await launchBrowser(chromium, { headless: true });
   const tab = await browser.newPage({ viewport: { width: 390, height: 300 } });
