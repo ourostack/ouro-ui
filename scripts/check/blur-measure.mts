@@ -40,11 +40,11 @@ for (const engine of [chromium, webkit]) {
       try {
         await tab.setContent(`<style>${css}</style><body style="background:${back}"><div class="scene" style="filter:blur(${blur}px)"><div class="frame"><div class="surface cut" style="background:${fill}"></div>${style ? `<div class="leak" style="${style}"></div>` : ""}${badge === "none" ? "" : `<span class="badge" style="${badge === "translucent" ? "background:rgba(20,155,85,.5)" : ""}"></span>`}</div></div></body>`);
         await tab.evaluate(() => { (globalThis as any).__dbg = []; });
-        await tab.evaluate(findSquirclePaint);
+        const found = await tab.evaluate(findSquirclePaint);
         const dbg = await tab.evaluate(() => (globalThis as any).__dbg) as { needs: boolean; ideal: number; delta: number; contrast: number }[];
         const needs = dbg.filter((d) => d.needs), other = dbg.filter((d) => !d.needs);
         const top = (list: typeof dbg, key: "ideal" | "delta") => list.length ? Math.max(...list.map((d) => d[key])) : 0;
-        out.push({ ...at, needs: needs.length, ideal: top(needs, "ideal"), idealMin: needs.length ? Math.min(...needs.map((d) => d.ideal)) : 0, otherwise: other.length, otherDelta: top(other, "delta"), contrast: Math.max(0, ...dbg.map((d) => d.contrast)) });
+        out.push({ ...at, found: found.length, needs: needs.length, ideal: top(needs, "ideal"), idealMin: needs.length ? Math.min(...needs.map((d) => d.ideal)) : 0, otherwise: other.length, otherDelta: top(other, "delta"), contrast: Math.max(0, ...dbg.map((d) => d.contrast)) });
       } catch (error) { out.push({ ...at, error: String(error).slice(0, 200) }); }
       writeFileSync(".tmp/measure.json", JSON.stringify(out));
     }
