@@ -176,6 +176,7 @@ interface FlagSpec {
   placeholder?: string;
   values?: readonly string[];
   min?: number;
+  exclusiveMinimum?: number;
   max?: number;
   stdin?: boolean;
   unless?: string | readonly string[];
@@ -251,6 +252,7 @@ interface JsonSchema {
   enum?: readonly string[];
   items?: JsonSchema;
   minimum?: number;
+  exclusiveMinimum?: number;
   maximum?: number;
   properties?: Record<string, JsonSchema>;
   required?: string[];

@@ -107,6 +107,7 @@ test("exclusiveMinimum: a number must be more than it, on the command line, in a
   // A number sent as text gets a fix that fits too.
   assert.deepEqual(called("0" as never), ['"factor" is a number, not string', '{"factor":1}']);
   assert.equal(called("2" as never)![1], '{"factor":2}');
+  assert.equal(called("9" as never, scale({ max: 4 }))![1], '{"factor":4}');
   // Where adding one rounds back to the limit, the suggestion still fits.
   for (const [exclusiveMinimum, max] of [[1, 1 + Number.EPSILON], [2 ** 53, undefined], [-1e300, undefined]] as const) {
     const edge = scale({ exclusiveMinimum, ...(max === undefined ? {} : { max }) });

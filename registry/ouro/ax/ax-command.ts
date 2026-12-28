@@ -383,8 +383,8 @@ function wordDefaultProblem(a: ArgSpec): string | null {
 }
 
 /**
- * The least number to suggest: `min`, or the next whole number above `exclusiveMinimum` (halfway to `max` when that is too
- * big). A sum that rounds back to the limit is passed over for `max`, zero or twice the limit.
+ * The lower limit to suggest: `min`, or the next whole number above `exclusiveMinimum` (halfway to `max` when that is too
+ * big). When adding one rounds back to the limit, it suggests `max`, 0 or twice the limit instead.
  */
 function leastOf({ min, exclusiveMinimum: above, max }: Pick<FlagSpec, "min" | "exclusiveMinimum" | "max">): number | undefined {
   if (min !== undefined || above === undefined) return min;
