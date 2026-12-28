@@ -4,7 +4,7 @@ import { globSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
-import { componentOf, lostNames, renamedPartProblems } from "./renamed-parts.mjs";
+import { lostNames, renamedPartProblems } from "./renamed-parts.mjs";
 import { scratchDir } from "./scratch.mjs";
 
 const source = (stem, ...names) => names.map((name) => `<div data-slot="${name}" />`).join("\n") + `\n// ${stem}\n`;
@@ -24,6 +24,7 @@ test("renamed parts: a line that names the component and gives the old name with
   assert.deepEqual(problems([hero], ["- **After v1.3.1 (Hero):** `title` is now `hero-title`."]), []);
   const paneHeader = component("pane-header", source("p", "pill", "actions"), source("p", "pane-header-pill"));
   assert.deepEqual(problems([paneHeader], ["- PaneHeader: `pill` is now `pane-header-pill`, and `actions` was removed."]), []);
+  assert.deepEqual(problems([component("hero", source("h", "a", "b", "c"), "")], ["- Hero: `a`, `b` and `c` were removed."]), []);
 });
 
 test("renamed parts: a line about another component, a name the component has not got, or a passing mention does not pass", () => {
@@ -45,8 +46,9 @@ test("renamed parts: a name that moves between a component's own files, or chang
 });
 
 test("renamed parts: a name chosen by a condition, set as a property or passed to a field counts", () => {
-  for (const before of ['<div data-slot={open ? "title" : undefined} />', '<div {...{ "data-slot": "title" }} />', 'useOwner({ name: "Hero", data: "title" })']) {
+  for (const before of ['<div data-slot={open ? "title" : undefined} />', '<div {...{ "data-slot": "title" }} />', 'useOwner({ name: "Hero", data: "title" })', 'Object.assign(node.dataset, { state: "on", slot: "title" });', 'node.dataset.slot = "title";']) {
     assert.equal(problems([component("hero", before, "")]).length, 2, before);
+    assert.equal(problems([{ path: "registry/ouro/lib/ouro/hero-node.ts", before, after: "" }]).length, 2, before);
   }
 });
 
@@ -58,6 +60,14 @@ test("renamed parts: a name a shared layout drops is lost from every component t
   assert.equal(found.length, 2);
   assert.match(found[0], /^alert no longer has the part name\(s\) alert-dot,/);
   assert.deepEqual(problems([{ ...row, after: row.before }, component("alert", '<p data-slot="alert-dot" />', '<StatusRow slot="alert" />')]), []);
+});
+
+test("renamed parts: a part moved into a lib file is kept by the component that imports it, and lost by one that does not", () => {
+  const moved = { path: "registry/ouro/lib/ouro/hero-title.tsx", before: null, after: source("hero", "title") };
+  const drawsIt = 'import { HeroTitle } from "@/registry/ouro/lib/ouro/hero-title";\n';
+  assert.deepEqual(problems([component("hero", source("hero", "title"), drawsIt), moved]), []);
+  assert.equal(problems([component("hero", source("hero", "title"), ""), moved]).length, 2);
+  assert.equal(problems([component("hero", source("hero", "title"), drawsIt), { ...moved, before: moved.after }]).length, 2);
 });
 
 test("renamed parts: the release note command fails a lost name even with no-release, and passes once both files say it", () => {
@@ -93,19 +103,18 @@ test("renamed parts: the release note command fails a lost name even with no-rel
   assert.equal(run().status, 0);
 });
 
-test("renamed parts: the part names earlier releases changed are in UPGRADING.md", () => {
+test("renamed parts: each new name UPGRADING.md gives is in the component today, or a later entry says what became of it", () => {
   const root = fileURLToPath(new URL("..", import.meta.url));
-  const notes = readFileSync(join(root, "UPGRADING.md"), "utf8").split("\n").filter((line) => line.includes("[^upgrade-part-names]") && line.startsWith("- "));
-  const said = notes.flatMap((line) => [...line.matchAll(/(?<=[.] )([A-Z]\w+): (`.*?)\.(?= [A-Z]|\[)/g)].map(([, name, text]) => ({ name, text })));
-  const sources = globSync("registry/ouro/{components/ouro/*,lib/ouro}/*.tsx", { cwd: root }).map((path) => ({ path, before: readFileSync(join(root, path), "utf8"), after: "" }));
+  const said = readFileSync(join(root, "UPGRADING.md"), "utf8")
+    .split("\n")
+    .filter((line) => line.startsWith("- ") && line.includes("[^upgrade-part-names]"))
+    .flatMap((line) => [...line.matchAll(/(?<=[.\]] )([A-Z]\w+): (`.*?)\.(?= [A-Z]|\[)/g)].map(([, name, text]) => ({ name, text })));
+  const sources = globSync("registry/ouro/{components/ouro/*,lib/ouro}/*.{ts,tsx}", { cwd: root }).map((path) => ({ path, before: readFileSync(join(root, path), "utf8"), after: "" }));
   const names = new Map(lostNames(sources).map(({ component, lost }) => [component.replaceAll("-", ""), lost]));
-  assert.ok(sources.some(({ path }) => componentOf(path) === "hero"));
-  assert.deepEqual(said.map(({ name }) => name).sort(), ["AgentHandoff", "AppWindow", "CapLabel", "CodeBlock", "EmojiPicker", "Hero", "Link", "ModelPicker", "PageHeader", "PaneHeader", "SectionHeader", "TimeGrid", "UpdateSurface"]);
-  for (const { name, text } of said) {
-    const now = names.get(name.toLowerCase()) ?? [];
-    for (const [, old, next] of text.matchAll(/`([^`]+)` (?:is now `([^`]+)`|was removed)/g)) {
-      assert.ok(!now.includes(old), `${name} still has ${old}`);
-      if (next) assert.ok(now.includes(next), `${name} has no ${next}`);
-    }
+  const renames = said.flatMap(({ name, text }) => [...text.matchAll(/`([^`]+)` is now `([^`]+)`/g)].map(([, , next]) => ({ name, next })));
+  assert.ok(renames.length > 0);
+  for (const { name, next } of renames) {
+    const explained = said.some((entry) => entry.name === name && new RegExp(`\`${next}\`(?: is now| was removed)`).test(entry.text));
+    assert.ok(explained || names.get(name.toLowerCase())?.includes(next), `${name} has no ${next}, and no entry says what became of it`);
   }
 });

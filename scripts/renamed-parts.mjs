@@ -5,9 +5,9 @@
 // same component's own names: another component that keeps a part of the same name doesn't count.
 // It reads text, since the check's job installs nothing.
 
-const componentFile = /^registry\/ouro\/components\/ouro\/([^/]+)\/[^/]+\.tsx$/;
-const libFile = /^registry\/ouro\/lib\/ouro\/([^/]+)\.tsx$/;
-const testOrStory = /\.(test|test-d|stories)\.tsx$/;
+const componentFile = /^registry\/ouro\/components\/ouro\/([^/]+)\/[^/]+\.tsx?$/;
+const libFile = /^registry\/ouro\/lib\/ouro\/([^/]+)\.tsx?$/;
+const testOrStory = /\.(test|test-d|stories)\.tsx?$/;
 
 /** The component a shipped file belongs to: its folder's name, or a lib file's own; null for any other file. */
 export function componentOf(path) {
@@ -17,7 +17,7 @@ export function componentOf(path) {
 
 const withoutComments = (text) => text.replace(/^[ \t]*\{?\/\*[\s\S]*?\*\//gm, "").replace(/^[ \t]*\/\/.*$/gm, "");
 
-/** Every part name a file's source writes: a `data-slot` attribute or property, or a Field owner's `data`. */
+/** Every part name a file's source writes: a `data-slot` attribute or property, a `dataset`'s `slot`, or a Field owner's `data`. */
 export function slotNames(text) {
   const names = new Set();
   const source = withoutComments(text ?? "");
@@ -26,6 +26,7 @@ export function slotNames(text) {
   for (const [, expression] of source.matchAll(/(?<!\[)\bdata-slot"?\s*(?:=\s*\{|:\s)([^{}\n]*)/g)) {
     for (const [, name] of expression.replace(/[=!]==?\s*"[^"]*"/g, "").matchAll(/"([^"]+)"/g)) if (!name.startsWith("data-")) names.add(name);
   }
+  for (const [, name] of source.matchAll(/\bdataset(?:\.slot\s*=|,\s*\{[^{}]*?\bslot:)\s*"([^"]+)"/g)) names.add(name);
   for (const [, name] of source.matchAll(/\bname:\s*"[^"]+",\s*data:\s*"([^"]+)"/g)) names.add(name);
   return names;
 }
@@ -34,6 +35,9 @@ export function slotNames(text) {
 const sharedEnds = (text) => [...withoutComments(text ?? "").matchAll(/\bdata-slot=\{`\$\{slot\}([^`$]*)`\}/g)].map(([, end]) => end);
 /** The starts a component passes to a shared layout: `slot="alert"` gives `alert`. */
 const sharedStarts = (text) => [...withoutComments(text ?? "").matchAll(/(?<=\s)slot="([^"]+)"/g)].map(([, start]) => start);
+
+/** The lib/ouro files a component's source imports, by name. */
+const libImports = (text) => [...withoutComments(text ?? "").matchAll(/["']@\/registry\/ouro\/lib\/ouro\/([^/"']+)["']/g)].map(([, name]) => name);
 
 /** The names each component lost: `[{ component, lost, now }]`. `files` holds every runtime file of every component, since a shared layout's names belong to the components that draw it. */
 export function lostNames(files) {
@@ -50,6 +54,18 @@ export function lostNames(files) {
       components.set(component, entry);
     }
   }
+  // A part moved into a lib file the component imports is still on its page.
+  for (const file of files) {
+    const component = componentOf(file.path);
+    if (component === null) continue;
+    for (const lib of libImports(file.after)) {
+      for (const shared of files) {
+        if (libFile.exec(shared.path)?.[1] !== lib || componentOf(shared.path) === component) continue;
+        const had = slotNames(shared.before);
+        for (const name of slotNames(shared.after)) if (!had.has(name)) components.get(component).now.add(name);
+      }
+    }
+  }
   return [...components]
     .map(([component, { before, now }]) => ({ component, lost: [...before].filter((name) => !now.has(name)).sort(), now }))
     .filter(({ lost }) => lost.length > 0);
@@ -63,7 +79,7 @@ function announces(line, component, name, now) {
   const [, ...after] = line.split(`\`${name}\``);
   return after.some((rest) => {
     const next = /^[^`]{1,40}`([^`]+)`/.exec(rest);
-    return (next !== null && now.has(next[1])) || /^[^`.]{0,40}\bremoved\b/.test(rest);
+    return (next !== null && now.has(next[1])) || /^(?:,? (?:and )?`[^`]+`)*[^`.]{0,40}\bremoved\b/.test(rest);
   });
 }
 

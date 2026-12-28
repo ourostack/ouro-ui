@@ -197,19 +197,19 @@ v0.1.0 installed each component with its tests, and v0.2.0 moves some shared hel
 
 What an app on v0.1.0 has to know beyond these steps.[^upgrade-test] The release notes list every change.[^upgrade-releases]
 
-- **v1.3.1339 (part names):** If your CSS or tests select these parts by `data-slot`, update them. AppWindow: `actions` is now `app-window-actions`, `bar` is now `app-window-bar`, `body` is now `app-window-body`, `built-with` is now `app-window-built-with` and `title` is now `app-window-title`. Hero: `actions` is now `hero-actions`, `badge` is now `hero-badge`, `breadcrumb` is now `hero-breadcrumb`, `description` is now `hero-description`, `eyebrow` is now `hero-eyebrow`, `image` is now `hero-image`, `media` is now `hero-media` and `more` is now `hero-more`. PageHeader: `actions` is now `page-header-actions`, `breadcrumb` is now `page-header-breadcrumb`, `description` is now `page-header-description`, `eyebrow` is now `page-header-eyebrow` and `media` is now `page-header-media`. PaneHeader: `actions` is now `pane-header-actions` and `pill` is now `pane-header-pill`. SectionHeader: `actions` is now `section-header-actions` and `meta` is now `section-header-meta`.[^upgrade-part-names]
+- **v1.3.1339 (part names):** If your CSS or tests select these parts by `data-slot`, update them.[^upgrade-part-names] AppWindow: `actions` is now `app-window-actions`, `bar` is now `app-window-bar`, `body` is now `app-window-body`, `built-with` is now `app-window-built-with` and `title` is now `app-window-title`. Hero: `actions` is now `hero-actions`, `badge` is now `hero-badge`, `breadcrumb` is now `hero-breadcrumb`, `description` is now `hero-description`, `eyebrow` is now `hero-eyebrow`, `image` is now `hero-image`, `media` is now `hero-media` and `more` is now `hero-more`. PageHeader: `actions` is now `page-header-actions`, `breadcrumb` is now `page-header-breadcrumb`, `description` is now `page-header-description`, `eyebrow` is now `page-header-eyebrow` and `media` is now `page-header-media`. PaneHeader: `actions` is now `pane-header-actions` and `pill` is now `pane-header-pill`. SectionHeader: `actions` is now `section-header-actions` and `meta` is now `section-header-meta`.[^upgrade-part-names]
 
-- **v1.3.1298 (part names):** If your CSS or tests select these parts by `data-slot`, update them. AgentHandoff: `aside` is now `agent-handoff-aside`, `caption` is now `agent-handoff-caption`, `head` is now `agent-handoff-head`, `label` is now `agent-handoff-label`, `line` is now `agent-handoff-line` and `prompt` is now `agent-handoff-prompt`.[^upgrade-part-names]
+- **v1.3.1298 (part names):** If your CSS or tests select these parts by `data-slot`, update them.[^upgrade-part-names] AgentHandoff: `aside` is now `agent-handoff-aside`, `caption` is now `agent-handoff-caption`, `head` is now `agent-handoff-head`, `label` is now `agent-handoff-label`, `line` is now `agent-handoff-line` and `prompt` is now `agent-handoff-prompt`.[^upgrade-part-names]
 
-- **v1.3.1297 (part names):** If your CSS or tests select these parts by `data-slot`, update them. CodeBlock: `caption` is now `code-block-caption`, `code-clip` is now `code-block-clip` and `rule` is now `code-block-rule`.[^upgrade-part-names]
+- **v1.3.1297 (part names):** If your CSS or tests select these parts by `data-slot`, update them.[^upgrade-part-names] CodeBlock: `caption` is now `code-block-caption`, `code-clip` is now `code-block-clip` and `rule` is now `code-block-rule`.[^upgrade-part-names]
 
-- **v1.3.1242 (part names):** If your CSS or tests select these parts by `data-slot`, update them. TimeGrid: `time-grid-hour-text` was removed.[^upgrade-part-names]
+- **v1.3.1242 (part names):** If your CSS or tests select these parts by `data-slot`, update them.[^upgrade-part-names] TimeGrid: `time-grid-hour-text` was removed.[^upgrade-part-names]
 
-- **v1.3.1196 (part names):** If your CSS or tests select these parts by `data-slot`, update them. EmojiPicker: `emoji-tone-glyph` is now `emoji-picker-tone-glyph`, `emoji-tone-ring` is now `emoji-picker-tone-ring` and `emoji-tone-selected` is now `emoji-picker-tone-selected`.[^upgrade-part-names]
+- **v1.3.1196 (part names):** If your CSS or tests select these parts by `data-slot`, update them.[^upgrade-part-names] EmojiPicker: `emoji-tone-glyph` is now `emoji-picker-tone-glyph`, `emoji-tone-ring` is now `emoji-picker-tone-ring` and `emoji-tone-selected` is now `emoji-picker-tone-selected`.[^upgrade-part-names]
 
-- **v1.3.1181 (part names):** If your CSS or tests select these parts by `data-slot`, update them. ModelPicker: `model-picker-effort-word` was removed, `model-picker-meter` was removed, `model-picker-search-icon` was removed and `model-picker-sizer-icon` was removed.[^upgrade-part-names]
+- **v1.3.1181 (part names):** If your CSS or tests select these parts by `data-slot`, update them.[^upgrade-part-names] ModelPicker: `model-picker-effort-word` was removed, `model-picker-meter` was removed, `model-picker-search-icon` was removed and `model-picker-sizer-icon` was removed.[^upgrade-part-names]
 
-- **v1.3.878 (part names):** If your CSS or tests select these parts by `data-slot`, update them. UpdateSurface: `update-surface-confirmation` was removed.[^upgrade-part-names]
+- **v1.3.878 (part names):** If your CSS or tests select these parts by `data-slot`, update them.[^upgrade-part-names] UpdateSurface: `update-surface-confirmation` was removed.[^upgrade-part-names]
 
 - **After v1.3.820 (testing):** Concurrent `audit` calls wait for the preceding scan and its measurements to finish, even when it throws.[^upgrade-audit-serial]
 
@@ -239,9 +239,11 @@ What an app on v0.1.0 has to know beyond these steps.[^upgrade-test] The release
 
 - **After v1.3.661 (nested corners):** `rounded-ouro-inner` now clamps the outer radius less its inset at zero instead of the `sm` step.[^upgrade-nested-corners] If your updated stylesheet still has the old `sm` clamp in `@utility rounded-ouro-inner`, replace its declarations with `--corner-shape: inherit`, `border-radius: max(0px, calc(var(--ouro-fr, var(--radius-ouro-md)) - var(--ouro-fi, 0px)))` and `corner-shape: var(--corner-shape, var(--ouro-corner-shape))`. Ouro Current may keep existing utility lines when it cannot move `ouro-base` to its own file.[^upgrade-current-utility] Ouro check also reports a fixed length mixed into a radius formula; replace it with a spacing token.[^upgrade-radius-math]
 
-- **v1.3.546 (part names):** If your CSS or tests select these parts by `data-slot`, update them. CapLabel: `cap-label-text` was removed.[^upgrade-part-names]
+- **v1.3.546 (part names):** If your CSS or tests select these parts by `data-slot`, update them.[^upgrade-part-names] CapLabel: `cap-label-text` was removed.[^upgrade-part-names]
 
-- **v1.3.475 (part names):** If your CSS or tests select these parts by `data-slot`, update them. Link: `link-last-word` was removed.[^upgrade-part-names]
+- **v1.3.475 (part names):** If your CSS or tests select these parts by `data-slot`, update them.[^upgrade-part-names] Link: `link-last-word` was removed.[^upgrade-part-names]
+
+- **v1.3.62 (part names):** If your CSS or tests select these parts by `data-slot`, update them.[^upgrade-part-names] CodeBlock: `focus-ring` was removed.[^upgrade-part-names]
 
 - **v0.2.0:** each component's tests became an optional `<name>-tests` item, some helpers moved to new files (step 4), and v0.1.0's self-referential theme lines can go (step 2).[^upgrade-v0.2.0]
 - **v0.3.0:** sheets and dialogs stack at `--ouro-layer`, a z-index of 50 by default, instead of level 0, so an app element at z-index 1 to 49 that used to show above an open sheet or dialog now sits under it.[^upgrade-v0.3.0] Raise the token in a `:root` rule of your own if your app has fixed bars above z-50 (see "Theme" in the README), and drop any portal z-index workaround. A controlled `Dialog` opened by a touch or pen tap focuses its popup instead of its first input, and `ConfirmDialog`'s `finalFocus` applies only after a confirmed action; drop workarounds for either. Every coverage hint is `/* istanbul ignore … @preserve */`, so a build plugin that kept the hints can go.[^upgrade-hints] A `-tests` item sets Vitest to `^5`.
@@ -503,7 +505,7 @@ Then type check and build your app. CI runs steps 1 to 3 on a v0.1.0 app, with t
 [^upgrade-inset-frame]: test/check-design-in-page.test.ts verify:testExists(test/check-design-in-page.test.ts::findDesignIssues: nested-frame > finds a lighter framed card inside a clipping frame even when it is inset well beyond the hug gap)
 [^upgrade-alert-surface]: test:registry/ouro/components/ouro/alert/alert.test.tsx::Alert > uses a surface instead of a border, and keeps an edge in forced colours verify:testExists(registry/ouro/components/ouro/alert/alert.test.tsx::Alert > uses a surface instead of a border, and keeps an edge in forced colours)
 [^upgrade-tool-call-surface]: test:registry/ouro/components/ouro/tool-call/tool-call.test.tsx::ToolCall > shows output on a surface without a second border, keeping its edge in forced colours verify:testExists(registry/ouro/components/ouro/tool-call/tool-call.test.tsx::ToolCall > shows output on a surface without a second border, keeping its edge in forced colours)
-[^upgrade-part-names]: test:scripts/renamed-parts.test.mjs::renamed parts: the part names earlier releases changed are in UPGRADING.md verify:testExists(scripts/renamed-parts.test.mjs::renamed parts: the part names earlier releases changed are in UPGRADING.md)
+[^upgrade-part-names]: test:scripts/renamed-parts.test.mjs::renamed parts: each new name UPGRADING.md gives is in the component today, or a later entry says what became of it verify:testExists(scripts/renamed-parts.test.mjs::renamed parts: each new name UPGRADING.md gives is in the component today, or a later entry says what became of it)
 <!-- upgrade:end -->
 
 ### Items
