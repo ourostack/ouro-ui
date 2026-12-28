@@ -13,8 +13,8 @@
   "windows": {
     "name": "Ouro UI for Windows",
     "repository": "https://github.com/ourostack/ouro-ui-windows",
-    "release": "0.16.0",
-    "releaseUrl": "https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.16.0",
+    "release": "0.16.3",
+    "releaseUrl": "https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.16.3",
     "readme": "https://github.com/ourostack/ouro-ui-windows/blob/65dc6dce47d3e7e8f77164f63e617b9ee3e1b773/README.md",
     "components": [
       "Button",
@@ -47,7 +47,7 @@
     "feedLine": "dotnet nuget add source https://nuget.pkg.github.com/ourostack/index.json --name ourostack --username <your GitHub login> --password <token> --store-password-in-clear-text",
     "packageLine": "dotnet add package Ouro.UI.Windows --source ourostack",
     "generateLine": "node vendor/core/ouro-actions-windows.mts generate my.actions.mts Generated",
-    "attestLine": "gh attestation verify Ouro.UI.Windows.0.16.0.nupkg --repo ourostack/ouro-ui-windows",
+    "attestLine": "gh attestation verify Ouro.UI.Windows.0.16.3.nupkg --repo ourostack/ouro-ui-windows",
     "generated": [
       "OuroActions.g.cs",
       "app-actions.json",
@@ -105,8 +105,8 @@
   "android": {
     "name": "Ouro UI for Android",
     "repository": "https://github.com/ourostack/ouro-ui-android",
-    "release": "0.13.2",
-    "releaseUrl": "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.13.2",
+    "release": "0.15.0",
+    "releaseUrl": "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.15.0",
     "readme": "https://github.com/ourostack/ouro-ui-android/blob/1f47ebe626806473f8c2c971d3e91da32b641dc5/README.md",
     "components": [
       "Button",
@@ -137,8 +137,8 @@
       "ConfirmDialog"
     ],
     "settings": "// settings.gradle.kts\ndependencyResolutionManagement {\n    repositories {\n        google(); mavenCentral()\n    }\n}",
-    "packageLine": "// build.gradle.kts\ndependencies { implementation(\"bot.ouro.ui:ouro-hx:0.13.2\") }",
-    "attestLine": "gh attestation verify ouro-hx-0.13.2.aar --repo ourostack/ouro-ui-android",
+    "packageLine": "// build.gradle.kts\ndependencies { implementation(\"bot.ouro.ui:ouro-hx:0.15.0\") }",
+    "attestLine": "gh attestation verify ouro-hx-0.15.0.aar --repo ourostack/ouro-ui-android",
     "firstButton": "OuroTheme(OuroThemeName.Pearl, dark = isSystemInDarkTheme()) {\n    OuroButton(\"Add to list\", onPress = { /* ... */ }, tone = OuroTone.Primary)\n}",
     "generateLine": "node ouro-actions-android.mts generate <actions.mts> <dir>",
     "confirmInstall": "class MyApp : Application() {\n    override fun onCreate() {\n        super.onCreate()\n        MyActions.bind()                            // each action's perform\n        OuroConfirm.install(this, OuroActions.set)  // the built-in confirmation, for each consequential action without a confirm\n    }\n}",
