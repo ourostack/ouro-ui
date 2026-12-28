@@ -11,8 +11,9 @@ const hosts: HTMLElement[] = [];
 afterEach(async () => {
   vi.restoreAllMocks();
   forgetRichEditor();
-  clearComposerDrafts();
   await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+  // A box that leaves the page keeps its draft, so the drafts are cleared after it has.
+  clearComposerDrafts();
   for (const host of hosts.splice(0)) host.remove();
 });
 

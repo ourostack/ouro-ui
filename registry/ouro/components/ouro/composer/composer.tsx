@@ -6,7 +6,7 @@ import type { ClipboardEvent, FocusEventHandler, FormEventHandler, HTMLAttribute
 import { flushSync } from "react-dom";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import type { RichEditor, RichEditorHandle, RichEditorProps, RichKeys } from "@/registry/ouro/components/ouro/composer/composer-parts";
-import { CARET, armedAfter, armedFormats, armedMarkdown, bindRichControl, composerDrafts, composerShortcuts, drawPicture, formatEdit, inPlainWords, isApple, linkEdit, loadRich, markFormats, pasteMarkdown, pictureMarkdown, pressed, readPictureSource, richEditorModule, richFormatEdit, richShortcuts, safeHref, separateBlocks, type ArmedFormats, type ComposerEdit, type RichControl } from "@/registry/ouro/components/ouro/composer/composer-styles";
+import { armedAfter, armedFormats, armedMarkdown, bindRichControl, composerDrafts, composerShortcuts, drawPicture, formatEdit, formatsAt, htmlRuns, isApple, isMark, linkEdit, loadRich, markFormats, movedRange, pasteEdit, pictureMarkdown, pressed, readPictureSource, richEditorModule, richFormatEdit, richShortcuts, safeHref, separateBlocks, separatedOffset, type ArmedFormats, type ComposerEdit, type RichControl } from "@/registry/ouro/components/ouro/composer/composer-styles";
 import type { EmojiCatalogue } from "@/registry/ouro/components/ouro/emoji/emoji";
 import { emojiTextToTokens } from "@/registry/ouro/components/ouro/emoji/emoji-styles";
 import { Kbd } from "@/registry/ouro/components/ouro/kbd/kbd";
@@ -1036,6 +1036,24 @@ const plainBoxControl: RichControl = {
   },
 };
 
+interface TextRange {
+  start: number;
+  end: number;
+}
+/**
+ * An edit that waits for the editor, with the box's text and the range of it the edit is on: `undefined` for a box with no
+ * caret, and `null` once a change has taken its words.
+ */
+interface PendingEdit {
+  text: string;
+  range: TextRange | null | undefined;
+  /** Made at a caret, so words typed there are its range. */
+  caret: boolean;
+  /** Asks the person something, so it runs after the edits. */
+  asks: boolean;
+  run: (editor: RichEditorHandle, range: TextRange | undefined) => void;
+}
+
 type RichBoxHandle = Pick<RichEditorHandle, "format" | "insert" | "focus">;
 
 type RichBoxProps = Omit<RichEditorProps, "handleRef" | "rootRef" | "frameRef" | "stepsRef" | "keysRef" | "plainPasteRef" | "marksId" | "onEmptyChange" | "onDescribedChange"> & {
@@ -1081,27 +1099,47 @@ function RichBox({ Editor, onNeedEditor, handleRef, label, value, onValueChange,
   // The editor's own key and press handlers, there once it has bound to the box.
   const keysRef = useRef<RichKeys | null>(null);
   // A format, link or rich paste made before the editor binds goes into the box as Markdown at once, so its own
-  // conversation has it whatever happens next. What only the editor can work out, such as a format inside a mark or the
-  // link popover, waits here and is replayed right after RichEditor's mount effect.
-  const pendingRef = useRef<(() => void)[]>([]);
+  // conversation has it whatever happens next. What only the editor can work out, such as a format inside a link or the
+  // link popover, waits here with the text and the range it was made on, and is replayed there right after RichEditor's mount effect.
+  const pendingRef = useRef<PendingEdit[]>([]);
   // A delayed import can outlive its conversation. Activity can also reconnect this effect in the same one.
   const pendingConversation = useRef(editorProps.conversation);
   // Formats turned on at the caret before the editor binds. The box shows the words typed there plain and reports them marked.
   const armedRef = useRef<ArmedFormats | null>(null);
   const stepsRef = useRef<string[]>([]);
+  const held = useRef(value);
+  const [empty, setEmpty] = useState(value === "");
+  // Moves the range of each edit that waits with the box's text.
+  const follow = () => {
+    const now = readBox(rootRef.current!).text;
+    for (const edit of pendingRef.current) {
+      edit.range &&= movedRange(edit.range, edit.text, now, edit.caret) ?? null;
+      edit.text = now;
+    }
+  };
+  // Puts the app's value in the box in place of what it holds.
+  const takeValue = () => {
+    armedRef.current = null;
+    held.current = value;
+    const root = rootRef.current!;
+    if (readBox(root).text === value) return;
+    drawBox(root, value);
+    follow();
+    stepsRef.current.length = 0;
+    setEmpty(value === "");
+    if (document.activeElement === root) selectBox(root, value.length, value.length);
+  };
   useLayoutEffect(() => {
     if (pendingConversation.current !== editorProps.conversation) {
       pendingRef.current.length = 0;
       stepsRef.current.length = 0;
-      if (armedRef.current) drawBox(rootRef.current!, value);
-      armedRef.current = null;
+      // A change the app turned down leaves the same value for this conversation, which the box may not hold.
+      if (!keysRef.current) takeValue();
     }
     pendingConversation.current = editorProps.conversation;
   }, [editorProps.conversation]); // eslint-disable-line react-hooks/exhaustive-deps
   // ⌘⇧V was pressed, so the paste that follows takes the clipboard's text alone; shared with RichEditor in case it binds between keydown and paste.
   const plainPasteRef = useRef(false);
-  const held = useRef(value);
-  const [empty, setEmpty] = useState(value === "");
   // A mount that has the editor already points at the marks' description from its first render, so the editor's report of
   // it changes nothing.
   const [described, setDescribed] = useState(() => Editor !== undefined && describeHighlights(value, normalizeHighlights(highlights, value.length)) !== "");
@@ -1131,20 +1169,13 @@ function RichBox({ Editor, onNeedEditor, handleRef, label, value, onValueChange,
   // A value the app sets, such as a draft read or the empty one after a send, replaces what the box holds, until the editor
   // takes that over.
   useLayoutEffect(() => {
-    if (keysRef.current || (armedRef.current && value === held.current)) return;
-    armedRef.current = null;
-    held.current = value;
-    const root = rootRef.current!;
-    if (readBox(root).text === value) return;
-    stepsRef.current.length = 0;
-    drawBox(root, value);
-    setEmpty(value === "");
-    if (document.activeElement === root) select(value.length, value.length);
-  }, [value]);
+    if (!keysRef.current && !(armedRef.current && value === held.current)) takeValue();
+  }, [value]); // eslint-disable-line react-hooks/exhaustive-deps
   const typed = () => {
     const words = readBox(rootRef.current!).text;
     setEmpty(words === "");
-    armedRef.current &&= armedAfter(armedRef.current, words);
+    follow();
+    armedRef.current &&= armedAfter(armedRef.current, words, read().end);
     const text = armedRef.current ? armedMarkdown(armedRef.current).text : words;
     if (text === held.current) return;
     held.current = text;
@@ -1166,38 +1197,45 @@ function RichBox({ Editor, onNeedEditor, handleRef, label, value, onValueChange,
     if (text === plain) return;
     stepsRef.current.push(armed.before + armed.after, text);
     drawBox(rootRef.current!, text);
+    follow();
     if (document.activeElement === rootRef.current) select(at(start), at(end));
   };
-  /** Makes an edit in the box as Markdown now, unless one is waiting for the editor already or only the editor can make it. */
+  /** Makes an edit in the box as Markdown now, unless only the editor can make it. */
   const capture = (make: (now: ReturnType<typeof read>) => ComposerEdit | undefined): boolean => {
     const root = rootRef.current!;
     commit();
-    if (pendingRef.current.length > 0 || document.activeElement !== root || root.getAttribute("contenteditable") !== "true") return false;
+    if (document.activeElement !== root || root.getAttribute("contenteditable") !== "true") return false;
     const now = read();
     const edit = make(now);
     if (!edit) return false;
     const next = now.value.slice(0, edit.from) + edit.text + now.value.slice(edit.to);
-    const [before, selected, after] = separateBlocks([next.slice(0, edit.start), next.slice(edit.start, edit.end), next.slice(edit.end)].join(CARET)).split(CARET) as [string, string, string];
-    stepsRef.current.push(now.value, before + selected + after);
-    drawBox(root, before + selected + after);
-    select(before.length, before.length + selected.length);
+    const text = separateBlocks(next);
+    stepsRef.current.push(now.value, text);
+    drawBox(root, text);
+    select(separatedOffset(next, text, edit.start), separatedOffset(next, text, edit.end));
     root.dispatchEvent(new InputEvent("input", { bubbles: true }));
     return true;
   };
-  /** Turns a format on or off at the caret, for the words typed next. */
-  const arm = (format: ComposerFormat): boolean => {
+  /** Leaves an edit for the editor to make, on the range it was made on. */
+  const wait = (run: PendingEdit["run"], { on, asks = false }: { on?: TextRange; asks?: boolean } = {}) => {
     const { value: text, start, end } = read();
-    const mark = markFormats.find((one) => one === format);
-    if (!mark || start !== end || pendingRef.current.length > 0 || document.activeElement !== rootRef.current) return false;
+    const range = on ?? (document.activeElement === rootRef.current ? { start, end } : undefined);
+    pendingRef.current.push({ text, range, caret: range !== undefined && range.start === range.end, asks, run });
+  };
+  /** Turns a format on or off at the caret, for the words typed next. */
+  const arm = (format: ArmedFormats["marks"][number]["format"]): boolean => {
+    const { start, end } = read();
+    if (start !== end || document.activeElement !== rootRef.current) return false;
     const armed = armedRef.current;
     if (armed && start === armed.before.length + armed.words.length) {
-      armed.marks.push({ at: armed.words.length, format: mark });
+      armed.marks.push({ at: armed.words.length, format });
       return true;
     }
     commit();
     const now = read();
-    if (!inPlainWords(now.value, now.start)) return false;
-    armedRef.current = { before: now.value.slice(0, now.start), words: "", after: now.value.slice(now.start), marks: [{ at: 0, format: mark }] };
+    const on = formatsAt(now.value, now.start);
+    if (!on) return false;
+    armedRef.current = { before: now.value.slice(0, now.start), words: "", after: now.value.slice(now.start), on, marks: [{ at: 0, format }] };
     return true;
   };
   // Redrawing the box took the browser's own undo with it, so until the editor binds Undo steps back through the edits here.
@@ -1215,38 +1253,40 @@ function RichBox({ Editor, onNeedEditor, handleRef, label, value, onValueChange,
   };
   // Before the editor's own mount effect reads the box, so the editor starts from the marked words.
   useLayoutEffect(() => {
+    if (!Editor) return;
     const armed = armedRef.current;
-    if (!Editor || !armed) return;
     const { start, end } = read();
-    const typing = document.activeElement === rootRef.current && start === end && start === armed.before.length + armed.words.length;
+    const typing = armed && document.activeElement === rootRef.current && start === end && start === armed.before.length + armed.words.length;
     commit();
-    if (typing) pendingRef.current.push(() => editorRef.current!.arm(armedFormats(armed)));
+    if (typing) wait((editor) => editor.arm(armedFormats(armed)), { asks: true });
   }, [Editor]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     // Stryker disable next-line ConditionalExpression: on initial mount before Editor arrives, pendingRef is always empty so splicing it is a no-op.
-    if (Editor) for (const run of pendingRef.current.splice(0)) run();
+    if (!Editor) return;
+    const editor = editorRef.current!;
+    // Every range is found in the text before an edit changes the Markdown. From the end back, no edit moves the range of
+    // the next, and one whose words have changed has nothing left to change.
+    pendingRef.current
+      .splice(0)
+      .filter(({ range }) => range !== null)
+      .map(({ range, asks, run }) => ({ range: range ? editor.place(range) : undefined, asks, run }))
+      .sort((a, b) => Number(a.asks) - Number(b.asks) || (b.range?.start ?? 0) - (a.range?.start ?? 0))
+      .forEach(({ range, run }) => run(editor, range));
   }, [Editor]);
   useImperativeHandle(handleRef, () => ({
     format: (kind) => {
       if (keysRef.current) return editorRef.current!.format(kind);
-      if (readOnly) return;
-      if (arm(kind) || capture(({ value: text, start, end }) => richFormatEdit(text, start, end, kind))) {
-        onNeedEditor();
-        return;
+      // The rich editor has no list, quote or code block to put on.
+      if (readOnly || !isMark(kind)) return;
+      if (!arm(kind) && !capture(({ value: text, start, end }) => richFormatEdit(text, start, end, kind))) {
+        const caret = read().start === read().end;
+        wait((editor, range) => {
+          // Words typed since a press at the caret take the format, which stays on there.
+          if (range && caret && range.end > range.start) editor.format(kind, range);
+          else if (range && !caret) editor.within(range, () => editor.format(kind));
+          else editor.format(kind);
+        });
       }
-      const root = rootRef.current! as HTMLDivElement & { selectionStart: number; selectionEnd: number };
-      const at = document.activeElement === root && root.selectionStart === root.selectionEnd ? { offset: root.selectionStart, before: readBox(root).text.slice(0, root.selectionStart) } : null;
-      pendingRef.current.push(() => {
-        const ed = editorRef.current!;
-        const el = rootRef.current! as HTMLDivElement & { value: string; selectionStart: number; selectionEnd: number };
-        // If a format toggle like Mod+B landed at a collapsed caret and the person kept typing before Lexical bound,
-        // apply the format across what they typed since and keep it active at the caret.
-        if (at !== null && el.selectionStart === el.selectionEnd && el.selectionStart > at.offset && el.value.slice(0, at.offset) === at.before) {
-          ed.format(kind, { start: at.offset, end: el.selectionStart });
-          return;
-        }
-        ed.format(kind);
-      });
       onNeedEditor();
     },
     insert: (text) => (keysRef.current ? editorRef.current!.insert(text) : readOnly || insertPlain(text)),
@@ -1270,7 +1310,7 @@ function RichBox({ Editor, onNeedEditor, handleRef, label, value, onValueChange,
         onSelect={onSelect}
         onFocus={onFocus}
         onBlur={onBlur}
-        // Until the editor binds, plain text (and pasteText Markdown) goes in at once, and HTML without pasteText as Markdown, or once Lexical binds where only it can place it.
+        // Until the editor binds, plain text (and pasteText Markdown) goes in at once, and HTML without pasteText as Markdown, with its formats once Lexical binds where only it can write them.
         onPaste={(event) => {
           if (keysRef.current || event.defaultPrevented) return;
           const plain = plainPasteRef.current;
@@ -1284,13 +1324,20 @@ function RichBox({ Editor, onNeedEditor, handleRef, label, value, onValueChange,
           const html = plain ? "" : event.clipboardData.getData("text/html");
           if (html) {
             const fallback = event.clipboardData.getData("text/plain");
-            const pasted = capture(({ value: text, start, end }) => {
-              // An address over a selection makes the selection a link, as in the editor.
-              if (start !== end && safeHref(fallback)) return linkEdit(text, start, end, fallback);
-              const markdown = inPlainWords(text, start, end) && inPlainWords(text, end) ? pasteMarkdown(html, fallback, text.slice(0, start).slice(-1), text.slice(end, end + 1)) : undefined;
-              return markdown === undefined ? undefined : { from: start, to: end, text: markdown, start: start + markdown.length, end: start + markdown.length };
-            });
-            if (!pasted) pendingRef.current.push(() => editorRef.current!.pasteHtml(html, fallback));
+            // An address over a selection makes the selection a link, as in the editor.
+            const overWords = (start: number, end: number) => start !== end && safeHref(fallback) !== undefined;
+            if (!capture(({ value: text, start, end }) => (overWords(start, end) ? linkEdit(text, start, end, fallback) : pasteEdit(text, start, end, html, fallback)))) {
+              if (document.activeElement !== rootRef.current) focusEnd();
+              const { start, end } = read();
+              if (overWords(start, end)) wait((editor, range) => editor.within(range!, () => editor.pasteHtml(html, fallback)));
+              else {
+                // Its words go in now, so the draft has them whatever happens next, and take their formats once the editor binds.
+                const words = fallback || (htmlRuns(html, "") ?? []).map((line) => line.map((run) => run.text).join("")).join("\n");
+                insertPlain(words);
+                const now = read();
+                wait((editor, range) => editor.within(range!, () => editor.pasteHtml(html, fallback, true)), { on: { start, end: now.end } });
+              }
+            }
             onNeedEditor();
             return;
           }
@@ -1327,7 +1374,7 @@ function RichBox({ Editor, onNeedEditor, handleRef, label, value, onValueChange,
             event.preventDefault();
             event.stopPropagation();
             // A selected web address becomes a link to itself; anything else opens the popover, which is the editor's.
-            if (!capture(({ value: text, start, end }) => linkEdit(text, start, end))) pendingRef.current.push(() => editorRef.current!.openLink());
+            if (!capture(({ value: text, start, end }) => linkEdit(text, start, end))) wait((editor) => editor.openLink(), { asks: true });
             onNeedEditor();
             return;
           }
@@ -1732,8 +1779,13 @@ export function Composer(props: ComposerProps): JSX.Element {
   );
 
   // A controlled composer reads its text from value, so its own copy is never read.
-  const change = (next: string) => {
+  // An app that replaces this composer in the same commit, as with a new key, never draws the text just set, so the draft the cleanup keeps takes it now.
+  const setText = (next: string) => {
+    latest.current = { ...latest.current, own: next };
     setOwn(next);
+  };
+  const change = (next: string) => {
+    setText(next);
     onValueChange?.(next);
   };
   const send = (event: ComposerSendEvent) => {
@@ -1741,7 +1793,7 @@ export function Composer(props: ComposerProps): JSX.Element {
     const queued = sendWhileSending && sending && !disabled && sendDisabledReason === undefined && (text.trim() !== "" || hasAttachments);
     if (!ready && !queued) return;
     onSend(text, event);
-    setOwn("");
+    setText("");
     // After a press of Send, the person goes on writing; after Enter, focus is there already. No
     // box around the composer scrolls for it.
     focusText();

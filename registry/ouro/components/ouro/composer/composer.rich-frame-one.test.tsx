@@ -360,8 +360,8 @@ describe("Composer rich mode, its box before the editor binds", () => {
     data.setData("text/plain", "Kept");
     data.setData("text/html", "<b>Kept</b>");
     await act(async () => void box.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true })));
+    await expect.poll(() => bound(box)).toBe(true);
     await expect.poll(() => seen.at(-1)).toBe("**Kept**");
-    expect(bound(box)).toBe(true);
   });
 
   it("takes a plain paste, a pasteText callback, and ⌘⇧V with HTML as plain text at once", async () => {

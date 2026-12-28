@@ -29,7 +29,7 @@ export type { RichEditorHandle, RichEditorProps, RichKeys };
 
 /** What Composer drives the rich editor with. @internal */
 interface RichEditorHandle {
-  /** Applies a mark to the selection (or the given offset range, keeping the mark active at its end), or takes it away when the selection has it already. */
+  /** Applies a mark to the selection (or the given range of the text, keeping the mark active at its end), or takes it away when the selection has it already. */
   format: (format: ComposerFormat, range?: { start: number; end: number }) => void;
   /** Puts plain text in place of the selection. */
   insert: (text: string) => void;
@@ -39,8 +39,12 @@ interface RichEditorHandle {
   openLink: () => void;
   /** Sets the formats the next words typed at the caret take. */
   arm: (formats: ComposerFormat[]) => void;
-  /** Pastes HTML (or plain text fallback) at the current selection through the allowlist. */
-  pasteHtml: (html: string, text: string) => void;
+  /** Pastes HTML (or plain text fallback) at the current selection through the allowlist, or in place of the words selected. */
+  pasteHtml: (html: string, text: string, instead?: boolean) => void;
+  /** Where a range of the Markdown is in the text, which no format moves. */
+  place: (range: { start: number; end: number }) => { start: number; end: number };
+  /** Runs an edit on a range of the text, then puts the selection back where it was, moved by what the edit put in before it. */
+  within: (range: { start: number; end: number }, edit: () => void) => void;
 }
 
 /** The keys and presses the editor sees before Lexical does, which the box Composer draws hands it once it binds. @internal */
@@ -731,6 +735,12 @@ function $selectText(cleanStart: number, cleanEnd: number) {
   const [focusNode, focusOffset, focusType] = $pointOfText(cleanEnd);
   selection.anchor.set(anchorNode.getKey(), anchorOffset, anchorType);
   selection.focus.set(focusNode.getKey(), focusOffset, focusType);
+  // The formats all of its words have, as Lexical reads a selection of the page's, so a format pressed next is taken off words that have it.
+  const words = selection.isCollapsed() ? [] : selection.getNodes().filter((node): node is TextNode => {
+    const size = node.getTextContentSize();
+    return $isTextNode(node) && size > 0 && !(node.is(anchorNode) && anchorOffset === size) && !(node.is(focusNode) && focusOffset === 0);
+  });
+  if (words.length > 0) selection.format = words.reduce((format, node) => format & node.getFormat(), ~0);
   $setSelection(selection);
 }
 // The selection the person has: the page's when it is inside the editor, else the editor's own.
@@ -1129,7 +1139,7 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
     };
     // The text offset a Markdown offset stands at.
     const place = (offset: number) => (inMarkdown.current ? textOffsetOf(editor, copy(), offset) : offset);
-    placeRef.current = place;
+    placeRef.current = (offset) => textOffsetOf(editor, copy(), offset);
     // Puts Markdown in place of the Markdown between two offsets, and the caret after it.
     const putMarkdown = (text: string, start: number, end: number) => {
       const markdown = toMarkdown(editor);
@@ -1505,10 +1515,12 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
     editorRef.current!.update(() => void (ask = toggleLinkOfSelection()), { discrete: true });
     if (ask) setLinking({ ...(ask as LinkAsk), original: (ask as LinkAsk).label });
   };
-  const pasteHtml = (html: string, text: string) => {
+  const pasteHtml = (html: string, text: string, instead = false) => {
     editorRef.current!.update(
       () => {
         const selection = $getSelection();
+        // Taken out first, or an address would make the words a link instead.
+        if (instead && $isRangeSelection(selection)) selection.removeText();
         $insertHtmlOrText($isRangeSelection(selection) ? selection : $getRoot().selectEnd(), html, text, emoji.current);
       },
       // Stryker disable next-line ObjectLiteral,BooleanLiteral: discrete only flushes the DOM synchronously; a test polling for the pasted Markdown sees the same content either way.
@@ -1544,7 +1556,7 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
       // Stryker disable next-line ConditionalExpression,LogicalOperator: Lexical drops a format command whose type is missing, and a read-only box takes none.
       if (!command || readOnly) return;
       if (range) {
-        const [from, to] = [placeRef.current!(range.start), placeRef.current!(range.end)];
+        const { start: from, end: to } = range;
         editorRef.current!.update(
           () => {
             $selectText(from, to);
@@ -1599,6 +1611,21 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
         { discrete: true },
       ),
     pasteHtml,
+    place: ({ start, end }) => ({ start: placeRef.current!(start), end: placeRef.current!(end) }),
+    within: ({ start: from, end: to }, edit) => {
+      const editor = editorRef.current!;
+      const was = readControl(editor);
+      const select = (start: number, end: number) =>
+        editor.update(() => $selectText(start, end), { tag: document.activeElement === rootRef.current ? [] : SKIP_DOM_SELECTION_TAG, discrete: true });
+      select(from, to);
+      edit();
+      // An edit that waits its turn is in the text before it is measured.
+      editor.update(() => {}, { discrete: true });
+      if (was.start === from && was.end === to) return;
+      const by = readControl(editor).value.length - was.value.length;
+      const moved = (at: number) => (at >= to ? at + by : at);
+      select(moved(was.start), moved(was.end));
+    },
   }));
 
   // The box, its placeholder and its form field are Composer's, drawn before this module arrives; the editor adds the marks
