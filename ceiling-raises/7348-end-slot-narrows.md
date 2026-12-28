@@ -1,4 +1,6 @@
-ceiling-raise: docs CSS, gzip bytes +25 A flag or unread dot that leaves a conversation row narrows to nothing in newer WebKit too, so the title beside it doesn't jump; CI measured 65,462 bytes, 17 over the ceiling.[^slot]
-ceiling-raise: docs-demo CSS, gzip bytes +18 A flag or unread dot that leaves a conversation row narrows to nothing in newer WebKit too, so the title beside it doesn't jump; CI measured 68,071 bytes, 10 over the ceiling.[^slot]
+ceiling-raise: home CSS, gzip bytes +16 A flag or unread dot that leaves a conversation row narrows to nothing in newer WebKit too, so the title beside it doesn't jump; with the one-piece wash CI measured 63,186 bytes on main and 63,290 here.[^slot]
+ceiling-raise: nautilus CSS, gzip bytes +16 A flag or unread dot that leaves a conversation row narrows to nothing in newer WebKit too, so the title beside it doesn't jump; with the one-piece wash CI measured 63,186 bytes on main and 63,290 here.[^slot]
+ceiling-raise: docs CSS, gzip bytes +31 A flag or unread dot that leaves a conversation row narrows to nothing in newer WebKit too, so the title beside it doesn't jump; with the one-piece wash CI measured 65,297 bytes on main and 65,462 here.[^slot]
+ceiling-raise: docs-demo CSS, gzip bytes +29 A flag or unread dot that leaves a conversation row narrows to nothing in newer WebKit too, so the title beside it doesn't jump; with the one-piece wash CI measured 67,911 bytes on main and 68,071 here.[^slot]
 
-[^slot]: https://github.com/ourostack/ouro-ui/actions/runs/52238541341/job/161545365622 verify:fileLine(registry/ouro/components/ouro/conversation-list/conversation-list.tsx, /grid-cols-\[minmax\(0,0fr\)\]/)
+[^slot]: https://github.com/ourostack/ouro-ui/actions/runs/52241262618/job/161563015332 verify:fileLine(registry/ouro/components/ouro/conversation-list/conversation-list.tsx, /grid-cols-\[minmax\(0,0fr\)\]/)
