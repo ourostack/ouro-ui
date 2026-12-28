@@ -126,7 +126,7 @@ export interface UpdateSurfaceProps {
 
 /**
  * The sentence for a state, in sentence case with a typographic ellipsis while work is in progress. `failed` covers a
- * check, a download and an install, so `before`, the state it came from, says which; unknown, the line is true of all.
+ * check, a download and an install, so `before`, the state it came from, says which; unknown, the line names both.
  */
 function statusLine(state: UpdateState, before: UpdateState | null, appName: string, version: string | undefined): string {
   switch (state) {
@@ -149,7 +149,7 @@ function statusLine(state: UpdateState, before: UpdateState | null, appName: str
     case "failed":
       if (before === "checking") return "Couldn't check for updates.";
       if (before === "installing" || before === "readyToRelaunch") return version ? `Update ${version} failed.` : "The update failed.";
-      return `Couldn't update ${appName}.`;
+      return "The update check or install failed.";
   }
 }
 
@@ -173,7 +173,7 @@ function statusLine(state: UpdateState, before: UpdateState | null, appName: str
  * | `readyToRelaunch` | Ready | warning | no | Downloaded; a relaunch finishes it. |
  * | `installed` | Installed | success | no | Updated on this launch; an inline About or settings row. |
  * | `unavailable` | Unavailable | neutral | no | This build can't update itself. |
- * | `failed` | Failed | destructive | no | The check or the update didn't finish, and the line says which when `checking` or `installing` came just before; `warning` or `message` says why, and Try again checks again. |
+ * | `failed` | Failed | destructive | no | The check or the update didn't finish, and the line says which when `checking`, `installing` or `readyToRelaunch` came just before (first rendered as `failed`, it names both); `warning` or `message` says why, and Try again checks again. |
  *
  * An update opens in a compact window of its own (a desktop shell; `presentation="window"` fills it),
  * a compact popover from `UpdateChit` (web) or an About or settings row. Keep it out of a Sheet, a bar and a modal, and don't blur or cover the app or ask

@@ -36,7 +36,7 @@ const table: Record<UpdateState, { label: string; tone: "secondary" | "success" 
   readyToRelaunch: { label: "Ready", tone: "warning", wash: "--warning", withVersion: "Update 1.4 is downloaded and ready to install.", without: "The update is downloaded and ready to install.", buttons: ["Relaunch to update", "Go back to 1.2", "View release notes"] },
   installed: { label: "Installed", tone: "success", wash: null, withVersion: "Updated to 1.4 on this launch.", without: "Updated on this launch.", buttons: ["Check for updates", "Go back to 1.2", "View release notes"] },
   unavailable: { label: "Unavailable", tone: "secondary", wash: null, withVersion: "Updates are unavailable.", without: "Updates are unavailable.", buttons: ["Go back to 1.2", "View release notes"] },
-  failed: { label: "Failed", tone: "destructive", wash: "--destructive", withVersion: "Couldn't update Tandem.", without: "Couldn't update Tandem.", buttons: ["Try again", "Go back to 1.2", "View release notes"] },
+  failed: { label: "Failed", tone: "destructive", wash: "--destructive", withVersion: "The update check or install failed.", without: "The update check or install failed.", buttons: ["Try again", "Go back to 1.2", "View release notes"] },
 };
 
 describe("UpdateSurface states", () => {
@@ -298,7 +298,7 @@ describe("UpdateSurface's data", () => {
       ["installing", "1.4", "Update 1.4 failed."],
       ["installing", undefined, "The update failed."],
       ["readyToRelaunch", "1.4", "Update 1.4 failed."],
-      ["current", "1.4", "Couldn't update Tandem."],
+      ["current", "1.4", "The update check or install failed."],
     ];
     for (const [before, version, line] of lines) {
       const shown = () => view.host.querySelector("[data-ouro-update-line]")!.textContent;
