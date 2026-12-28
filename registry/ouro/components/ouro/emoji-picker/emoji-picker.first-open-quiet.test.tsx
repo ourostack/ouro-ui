@@ -19,15 +19,10 @@ afterEach(async () => {
   document.querySelector("[data-ouro-announcer]")?.remove();
 });
 
-const picker = (props: Partial<EmojiPickerProps>) => (
-  <EmojiPicker
-    label="Add a reaction"
-    presentation="popover"
-    categories={[{ label: "People", emoji: [{ emoji: "👍", name: "thumbs up" }] }]}
-    onSelect={() => {}}
-    {...(props as object)}
-  />
-);
+const picker = (props: Partial<EmojiPickerProps>) => {
+  const all = { label: "Add a reaction", presentation: "popover", categories: [{ label: "People", emoji: [{ emoji: "👍", name: "thumbs up" }] }], onSelect: () => {}, ...props };
+  return <EmojiPicker {...(all as EmojiPickerProps)} />;
+};
 
 /** Draws a picker whose load is held, and returns what makes that load fail. */
 async function renderHeld(props: Partial<EmojiPickerProps>) {
