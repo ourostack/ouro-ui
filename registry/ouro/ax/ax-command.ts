@@ -382,20 +382,22 @@ function wordDefaultProblem(a: ArgSpec): string | null {
   return null;
 }
 
+type Limits = { [K in "min" | "exclusiveMinimum" | "max"]?: number | undefined };
+
 /**
  * The lower limit to suggest: `min`, or the next whole number above `exclusiveMinimum` (halfway to `max` when that is too
  * big). The later candidates are for a limit too large for adding one to change it.
  */
-function leastOf({ min, exclusiveMinimum: above, max }: Pick<FlagSpec, "min" | "exclusiveMinimum" | "max">): number | undefined {
+function leastOf({ min, exclusiveMinimum: above, max }: Limits): number | undefined {
   if (min !== undefined || above === undefined) return min;
   const candidates = [Math.floor(above) + 1, ...(max === undefined ? [] : [(above + max) / 2, max]), 0, above * 2];
   return candidates.find((n) => n > above && (max === undefined || n <= max));
 }
 
-const tooSmall = (n: number, { min, exclusiveMinimum: above }: Pick<FlagSpec, "min" | "exclusiveMinimum">) => (min !== undefined && n < min) || (above !== undefined && n <= above);
+const tooSmall = (n: number, { min, exclusiveMinimum: above }: Limits) => (min !== undefined && n < min) || (above !== undefined && n <= above);
 
 /** The number itself when its limits allow it, else the nearest one to suggest. */
-function numberWithin(n: number, limits: Pick<FlagSpec, "min" | "exclusiveMinimum" | "max">): number {
+function numberWithin(n: number, limits: Limits): number {
   if (limits.max !== undefined && n > limits.max) return limits.max;
   return tooSmall(n, limits) ? leastOf(limits)! : n;
 }
