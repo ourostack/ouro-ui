@@ -10,7 +10,7 @@ export type { LiveFact, LiveFacts };
  */
 type LiveFact = string | boolean | null;
 
-/** Each changing fact by the name the page uses for it. */
+/** The changing facts, by the name the page uses for them. */
 type LiveFacts = Record<string, LiveFact>;
 
 const READ = "data-ouro-read";
@@ -77,7 +77,11 @@ interface Tag {
   kind: "open" | "close" | "alone";
 }
 
-/** Every tag of the page, leaving out comments and what script, style and textarea hold. */
+/**
+ * Every tag of the page, leaving out comments and what script, style and textarea hold.
+ *
+ * @claim "Every tag of the page, leaving out comments" registry/ouro/lib/ouro/live-facts.test.ts verify:testExists(registry/ouro/lib/ouro/live-facts.test.ts::settleHtml > reads tags only, not comments, scripts or another attribute's words)
+ */
 function tagsOf(html: string): Tag[] {
   const tags: Tag[] = [];
   let inTitle = false;
@@ -130,6 +134,7 @@ const escapeText = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "
  *
  * In React, call `until` and `since` where you render the line.
  *
+ * @claim "all three are left out, so the page never guesses" registry/ouro/lib/ouro/live-facts.test.ts verify:testExists(registry/ouro/lib/ouro/live-facts.test.ts::settleHtml > says nothing it can't know when the source didn't answer, or gave no version to compare)
  * @group App setup
  * @see https://ui.ouroboros.bot/docs/settle-html
  * @example

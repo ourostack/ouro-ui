@@ -54,6 +54,7 @@
 @source not "../../../registry/ouro/lib/ouro/hero-preload-script.ts";
 @source not "../../../registry/ouro/lib/ouro/keep-clear.ts";
 @source not "../../../registry/ouro/lib/ouro/keep-focus-clear.ts";
+@source not "../../../registry/ouro/lib/ouro/live-facts.ts";
 @source not "../../../registry/ouro/lib/ouro/measure-interaction.ts";
 @source not "../../../registry/ouro/lib/ouro/ouro-build-source-info.ts";
 @source not "../../../registry/ouro/lib/ouro/ouro-build-source-node.d.ts";
