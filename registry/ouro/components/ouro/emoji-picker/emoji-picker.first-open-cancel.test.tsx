@@ -3,7 +3,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import { EmojiPicker } from "@/registry/ouro/components/ouro/emoji-picker/emoji-picker";
-import { loadEmojiPicker } from "@/registry/ouro/components/ouro/emoji-picker/emoji-picker-loader";
+import { loadEmojiPicker, useWaitDismissal } from "@/registry/ouro/components/ouro/emoji-picker/emoji-picker-loader";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
@@ -96,4 +96,49 @@ it("gives up the wait with Escape, Tab or a press elsewhere, and opens nothing w
   await expect.poll(() => panel()?.contains(document.activeElement)).toBe(true);
   await userEvent.click(panel()!.querySelector("input")!);
   expect(trigger.getAttribute("aria-expanded")).toBe("true");
+});
+
+function Wait({ waiting }: { waiting: boolean }) {
+  useWaitDismissal(waiting, () => {}, () => null);
+  return null;
+}
+
+it("takes every window listener off when a wait ends or its picker goes away", async () => {
+  const listening = new Map<string, Set<unknown>>();
+  const at = (type: string, options: unknown) => {
+    const capture = typeof options === "object" ? !!(options as AddEventListenerOptions | null)?.capture : !!options;
+    const key = `${type} ${capture}`;
+    return listening.get(key) ?? listening.set(key, new Set()).get(key)!;
+  };
+  const { addEventListener, removeEventListener } = window;
+  const add = vi.spyOn(window, "addEventListener").mockImplementation((type: string, listener: unknown, options?: unknown) => {
+    at(type, options).add(listener);
+    addEventListener.call(window, type, listener as EventListener, options as boolean);
+  });
+  const remove = vi.spyOn(window, "removeEventListener").mockImplementation((type: string, listener: unknown, options?: unknown) => {
+    at(type, options).delete(listener);
+    removeEventListener.call(window, type, listener as EventListener, options as boolean);
+  });
+  const counts = () => ["keydown", "pointerdown", "click"].map((type) => at(type, true).size);
+  try {
+    host = document.body.appendChild(document.createElement("div"));
+    root = createRoot(host);
+    await act(async () => root!.render(<Wait waiting={false} />));
+    const before = counts();
+    const during = before.map((count) => count + 1);
+
+    await act(async () => root!.render(<Wait waiting />));
+    expect(counts()).toEqual(during);
+    await act(async () => root!.render(<Wait waiting={false} />));
+    expect(counts()).toEqual(before);
+
+    await act(async () => root!.render(<Wait waiting />));
+    expect(counts()).toEqual(during);
+    await act(async () => root!.unmount());
+    root = undefined;
+    expect(counts()).toEqual(before);
+  } finally {
+    add.mockRestore();
+    remove.mockRestore();
+  }
 });
