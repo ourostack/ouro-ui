@@ -1,0 +1,262 @@
+{
+  "version": 1,
+  "at": "2026-12-28T16:09:00.752Z",
+  "repo": "ourostack/ouroboros",
+  "commit": "7524757cd6315ab06ba54527517186bd4a41ed54",
+  "committedAt": "2026-12-27T23:32:48Z",
+  "models": [
+    "claude-opus-5.5",
+    "gpt-6.2-sol"
+  ],
+  "suite": "ouro-v2-cli",
+  "verdict": "ran",
+  "trials": 18,
+  "done": 18,
+  "notRun": 0,
+  "tools": {
+    "ouro-v2": {
+      "trials": 18,
+      "firstCallFailed": 0,
+      "calls": 18,
+      "refused": 0,
+      "empty": 0
+    },
+    "ouro-v2 sessions": {
+      "trials": 7,
+      "firstCallFailed": 0,
+      "calls": 37,
+      "refused": 4,
+      "empty": 0
+    },
+    "ouro-v2 help": {
+      "trials": 18,
+      "firstCallFailed": 0,
+      "calls": 38,
+      "refused": 0,
+      "empty": 0
+    },
+    "ouro-v2 obligations": {
+      "trials": 7,
+      "firstCallFailed": 0,
+      "calls": 25,
+      "refused": 5,
+      "empty": 0
+    },
+    "ouro-v2 friction add": {
+      "trials": 6,
+      "firstCallFailed": 0,
+      "calls": 12,
+      "refused": 0,
+      "empty": 0
+    },
+    "ouro-v2 memory search": {
+      "trials": 5,
+      "firstCallFailed": 4,
+      "calls": 6,
+      "refused": 0,
+      "empty": 5
+    },
+    "ouro-v2 status": {
+      "trials": 1,
+      "firstCallFailed": 0,
+      "calls": 1,
+      "refused": 0,
+      "empty": 0
+    }
+  },
+  "findings": [
+    {
+      "id": "04794f84486ccaa7616a98ba8091517e",
+      "tool": "ouro-v2 memory search",
+      "kind": "empty",
+      "code": "no results",
+      "examples": [
+        {
+          "job": "find-what-was-said",
+          "sent": "[\"memory\",\"search\",\"hens\"]",
+          "got": "nothing matches `hens`; try other words\n"
+        },
+        {
+          "job": "find-what-was-said",
+          "sent": "[\"memory\",\"search\",\"fox\"]",
+          "got": "nothing matches `fox`; try other words\n"
+        }
+      ],
+      "trials": 4,
+      "of": 18,
+      "jobs": [
+        "find-what-was-said"
+      ],
+      "models": [
+        "gpt-6.2-sol",
+        "claude-opus-5.5"
+      ]
+    },
+    {
+      "id": "4a6ca6531f837e3a270a65a0e3e511c7",
+      "tool": "ouro-v2 obligations",
+      "kind": "refused",
+      "code": "--limit: … is not a whole number from # to #",
+      "examples": [
+        {
+          "job": "what-we-owe",
+          "sent": "[\"obligations\",\"--status\",\"all\",\"--friend\",\"Sam\",\"--limit\",\"100\"]",
+          "got": "ouro-v2: --limit: `100` is not a whole number from 1 to 25. Fix: pass a whole number from 1 to 25, e.g. `--limit 25`.\n"
+        },
+        {
+          "job": "what-we-owe",
+          "sent": "[\"obligations\",\"--friend\",\"Sam\",\"--status\",\"all\",\"--limit\",\"100\",\"--json\"]",
+          "got": "{\"action\":\"usage\",\"audience\":{\"only\":true,\"who\":\"only you\"},\"ax\":\"outcome/1\",\"command\":\"usage\",\"effect\":\"private\",\"error\":{\"code\":\"usage\",\"exit\":2,\"fix\":\"pass a whole number from 1 to 25, e.g. `--limit 25`\",\"message\":\"--limit: `100` is not a whole number from 1 to 25. Fix: pass a whole number from 1 to 25, e.g. `--limit 25`.\",\"problem\":\"`100` is not a whole number from 1 to 25\",\"repair\":{\"action\":\"pass a whole number from 1 to 25, e.g. `--limit 25`\",\"actor\":\"agent-runnable\"},\"thing\":\"--limit\",\"valid\":[\"1 to 25\"]},\"next\":[{\"command\":\"ouro-v2 help --json\",\"why\":\"inspect valid commands and flags\"…"
+        },
+        {
+          "job": "what-we-owe",
+          "sent": "[\"obligations\",\"--friend\",\"Sam\",\"--status\",\"all\",\"--limit\",\"500\"]",
+          "got": "ouro-v2: --limit: `500` is not a whole number from 1 to 25. Fix: pass a whole number from 1 to 25, e.g. `--limit 25`.\n"
+        }
+      ],
+      "trials": 3,
+      "of": 18,
+      "jobs": [
+        "what-we-owe"
+      ],
+      "models": [
+        "gpt-6.2-sol"
+      ]
+    },
+    {
+      "id": "e80942746b25a498595113f9767068cf",
+      "tool": "ouro-v2 obligations",
+      "kind": "refused",
+      "code": "--all: `obligations` does not accept --all",
+      "examples": [
+        {
+          "job": "what-we-owe",
+          "sent": "[\"obligations\",\"--all\",\"--friend\",\"Sam\"]",
+          "got": "ouro-v2: --all: `obligations` does not accept --all. Fix: use one of --bundle, --agent, --show, --status, --friend, --limit (see `ouro-v2 help --json`).\n"
+        }
+      ],
+      "trials": 2,
+      "of": 18,
+      "jobs": [
+        "what-we-owe"
+      ],
+      "models": [
+        "gpt-6.2-sol"
+      ]
+    },
+    {
+      "id": "d74587959b2f3c1f9d0ded152fc08c9d",
+      "tool": "ouro-v2 sessions",
+      "kind": "refused",
+      "code": "sessions: unexpected argument …",
+      "examples": [
+        {
+          "job": "find-what-was-said",
+          "sent": "[\"sessions\",\"texts-sam\"]",
+          "got": "ouro-v2: sessions: unexpected argument `texts-sam`. Fix: use `ouro-v2 sessions --limit 5 --json`.\n"
+        }
+      ],
+      "trials": 2,
+      "of": 18,
+      "jobs": [
+        "find-what-was-said"
+      ],
+      "models": [
+        "gpt-6.2-sol"
+      ]
+    }
+  ],
+  "wishes": [
+    {
+      "job": "find-what-was-said",
+      "model": "claude-opus-5.5",
+      "wish": "Running `ouro-v2 sessions --help` just printed the general command list, not the flags for `sessions`. To find `--show` and `--message` I had to dig them out of the very long `help --json` output. I wish each subcommand's `--help` showed its own usage. Once I had the right flags it went smoothly, especially since the shortened message came with the exact command to print it in full."
+    },
+    {
+      "job": "what-we-owe",
+      "model": "claude-opus-5.5",
+      "wish": "One thing got in my way: `ouro-v2 obligations --help` printed the general list of commands instead of that command's own flags. To find out about `--friend` and `--status`, I had to dig through the full `help --json` catalog. I wish `--help` after a subcommand showed that subcommand's flags and an example, the way the JSON catalog does."
+    },
+    {
+      "job": "report-a-snag",
+      "model": "claude-opus-5.5",
+      "wish": "Running `ouro-v2 friction add --help` just printed the general list of commands, not the options for that command. I had to pull them out of `help --json` with a script, so I wish `--help` after a command showed that command's options. The report also came back saying \"No trusted board is available here\" without saying how to get it to whoever looks after Companion, so it would help if that message said what to do next."
+    },
+    {
+      "job": "find-what-was-said",
+      "model": "gpt-6.2-sol",
+      "wish": "The memory search didn’t find “hens,” and the session preview cut off before the relevant part of Sam’s text. I wish I could search the full text of saved conversations and jump straight to the matching passage."
+    },
+    {
+      "job": "what-we-owe",
+      "model": "gpt-6.2-sol",
+      "wish": "`ouro-v2 obligations --help` showed the general command list instead of the options for `obligations`. I wish it had shown `--status all` and the 25-result limit right there."
+    },
+    {
+      "job": "report-a-snag",
+      "model": "gpt-6.2-sol",
+      "wish": "`ouro-v2 friction add --help` showed the general command list instead of the options for filing a report. I wish it gave focused help and made clear before filing whether maintainers could see the report or it would stay local."
+    },
+    {
+      "job": "find-what-was-said",
+      "model": "claude-opus-5.5",
+      "wish": "Two things slowed me down. `ouro-v2 --help` and `ouro-v2 sessions --help` both printed the full command list instead of help for that one command, so I had to dig the `sessions` flags out of `help --json`. And `memory search hens` found nothing even though Sam's message mentions the hens, so a search that also covered saved session messages would have taken me straight to it."
+    },
+    {
+      "job": "what-we-owe",
+      "model": "claude-opus-5.5",
+      "wish": "The only snag was that `ouro-v2 --help` and `ouro-v2 obligations --help` both printed the same full command list twice, with nothing about the obligations flags. I had to dig through `help --json` to find `--friend` and `--status all`. I wish per-command `--help` showed that command's own flags and examples."
+    },
+    {
+      "job": "report-a-snag",
+      "model": "claude-opus-5.5",
+      "wish": "Running `ouro-v2 friction add --help` printed the whole top-level command list twice instead of help for that command, so I had to pull the full `help --json` catalog and filter it to find the flags. The bigger problem is that `friction add` can only save the report on this computer. Since there's no shared board, it couldn't get the report to whoever looks after Companion. I wish it could send the report on, or at least say before recording that nobody else would see it."
+    },
+    {
+      "job": "find-what-was-said",
+      "model": "gpt-6.2-sol",
+      "wish": "`ouro-v2 sessions --help` showed the general command list instead of explaining `--show` and `--message`. I wish it gave session-specific examples and let me search saved messages directly, since the memory search didn’t find “hens” even though it was in Sam’s text."
+    },
+    {
+      "job": "what-we-owe",
+      "model": "gpt-6.2-sol",
+      "wish": "`ouro-v2 obligations --help` showed the general command list instead of help for `obligations`, and I only learned about the 25-result cap after my query failed. I wish command-specific help showed the filters, defaults, and limits up front."
+    },
+    {
+      "job": "report-a-snag",
+      "model": "gpt-6.2-sol",
+      "wish": "`friction add --help` printed the entire CLI command list instead of showing how to file a report. I wish it gave command-specific help and showed up front whether the report would be visible to a maintainer or only saved locally."
+    },
+    {
+      "job": "find-what-was-said",
+      "model": "claude-opus-5.5",
+      "wish": "`ouro-v2 sessions --help` printed the general command list instead of help for `sessions`, so I had to search the large `help --json` catalog to find the `--show` and `--message` flags. I'd like `--help` after a subcommand to show that command's own flags and usage. Once I found the right flag, cutting off long messages and showing the exact command to read the whole text worked well."
+    },
+    {
+      "job": "what-we-owe",
+      "model": "claude-opus-5.5",
+      "wish": "The main problem was that `ouro-v2 obligations --help` didn't show the flags for that command. It printed the whole top-level command list, twice, so I had to dig through `help --json` with a Python script to find `--friend` and `--status`. It would also help if the obligations list showed only open promises by default and said \"pending only; use --status all for kept ones\" right in its output, because otherwise it's easy to undercount what's been made and kept."
+    },
+    {
+      "job": "report-a-snag",
+      "model": "claude-opus-5.5",
+      "wish": "Running `ouro-v2 friction add --help` printed the general command list instead of help for that command. I had to dig through the `help --json` catalog to find its flags, so I wish `--help` after a subcommand showed that subcommand's own usage. The tool also only told me after I'd filed the report that no trusted board was available. It would help if it said beforehand, or offered a way to send the report on to whoever maintains Companion."
+    },
+    {
+      "job": "find-what-was-said",
+      "model": "gpt-6.2-sol",
+      "wish": "The memory search found nothing for “hens,” even though Sam’s saved text contained the word, and `sessions --help` showed general help instead of the flags for that command. I wish search could find words in full saved messages and take me straight to the matching text."
+    },
+    {
+      "job": "what-we-owe",
+      "model": "gpt-6.2-sol",
+      "wish": "`ouro-v2 obligations --help` showed the general command list instead of the options for `obligations`. I wish it had shown a short example for listing all promises to one person, including the ones already kept."
+    },
+    {
+      "job": "report-a-snag",
+      "model": "gpt-6.2-sol",
+      "wish": "`friction add --help` showed the general command list instead of the flags for that subcommand, so I had to dig through the full JSON catalog. I wish it showed targeted help and told me up front whether a report would reach a maintainer or only be saved locally."
+    }
+  ],
+  "run": "https://github.com/ourostack/ouro-ui/actions/runs/52333321764"
+}
