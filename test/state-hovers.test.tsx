@@ -75,7 +75,8 @@ describe("Button's hover exit", () => {
     expect(getComputedStyle(button).backgroundImage).not.toBe("none");
     // One layer over the whole border box, so a press's scale leaves no seam between the padding box and the border (#7348).
     expect(getComputedStyle(button).backgroundClip).toBe("border-box, border-box");
-    expect(getComputedStyle(button).borderTopColor).toBe(rest);
+    // Mixing in 0% keeps the border transparent but serializes it as color(srgb 0 0 0 / 0), so read its alpha.
+    expect(getComputedStyle(button).borderTopColor).toMatch(/^(rgba\(.*, 0\)|color\(.* \/ 0\))$/);
     await userEvent.unhover(button);
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     const style = getComputedStyle(button);

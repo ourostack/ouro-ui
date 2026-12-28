@@ -122,7 +122,8 @@ for (const fixture of [
       assert.equal(result.measures[fixture.measure], fixture.expected ?? 1);
       assert.equal(result.unmeasured[fixture.measure], undefined);
       assert.equal(result.details.filter((entry) => entry.measure === fixture.measure).length, fixture.details ?? 1);
-      assert.doesNotMatch(JSON.stringify(result), /secret|1284/);
+      // The document's id is random letters and digits, which can spell 1284 by chance.
+      assert.doesNotMatch(JSON.stringify({ ...result, document: null }), /secret|1284/);
     } finally {
       await browser.close();
     }
