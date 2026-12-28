@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { collectFrames, batchFrames, parseItems, toFindings, recall, settle, mergeGroups, critique, principles, promptFor, splitReference, groupByPlace, whereInRun, CLASSES as RUBRIC, main } from '../feel/critic/critic.mts';
 import { scratchDir } from './scratch.mjs';
@@ -93,6 +94,57 @@ test('reader observations have their own recall against expectations', async () 
   assert.match(messages[0], /critic recall 0 of 1; reader recall 1 of 1/);
 });
 
+test('fictional slow and loading copy cases score the critic and reader separately with neutral role context', async () => {
+  const fixture = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../feel/critic/fixtures/reader-cases');
+  const dir = scratchDir('critic-reader-cases');
+  const frames = path.join(dir, 'frames');
+  fs.mkdirSync(frames);
+  for (const n of [1, 2]) fs.writeFileSync(path.join(frames, `${n}.png`), '');
+  const expect = JSON.parse(fs.readFileSync(path.join(fixture, 'expect.json'), 'utf8'));
+  const frameIds = ['s1-f001', 's1-f002'];
+  const readerAnswers = [
+    { quote: "Moss hasn't checked in for 11 minutes. This request stays here until it reconnects.", why: 'It does not explain what happens to the picture request.', frames: [frameIds[0]] },
+    { quote: 'Only the Moss account holder can open its camera from a phone.', why: 'I own Moss and am already using the phone app.', frames: [frameIds[1]] },
+  ];
+  const prompts = [];
+  const models = async ({ prompt }) => {
+    prompts.push(prompt);
+    if (prompt.includes('You are somebody who uses')) {
+      return JSON.stringify([{ happened: 'A person asked Moss to take a picture, then opened its camera.', confusing: readerAnswers, unnecessary: [], questions: [] }]);
+    }
+    if (prompt.includes('Expected defects:')) {
+      return JSON.stringify(expect.map((item, i) => ({ id: item.id, findings: [i + 1] })));
+    }
+    if (prompt.includes('Below are numbered findings')) return '[]';
+    return JSON.stringify([
+      { class: 'boot-slow-or-hang', title: 'The delayed reply status is unclear', observation: 'The status does not say what happens to the picture request.', frames: [frameIds[0]] },
+      { class: 'loading-overlay-clutter', title: 'The owner-only loading line is redundant', observation: 'The line repeats a restriction that is already true of this owner.', frames: [frameIds[1]] },
+    ]);
+  };
+  const { report } = await critique({
+    inputs: [frames], out: path.join(dir, 'out'), app: 'Mosswatch', purpose: 'check on your Moss camera',
+    readerContext: 'the person who owns the Moss camera, using its phone app', expect, models,
+  });
+  assert.equal(report.incomplete, false);
+  assert.equal(report.recall.found, 2);
+  assert.equal(report.readerRecall.found, 2);
+  const readerCall = prompts.find((prompt) => prompt.includes('You are somebody who uses'));
+  assert.match(readerCall, /You are the person who owns the Moss camera, using its phone app/);
+  assert.doesNotMatch(readerCall, /expect\.json|slow-reply|owner-loading|does not explain|already using the phone app/i);
+  const criticCall = prompts.find((prompt) => prompt.includes('Judge cold-launch') && !prompt.includes('Expected defects:'));
+  assert.ok(criticCall);
+  assert.doesNotMatch(criticCall, /person who owns the Moss camera/);
+  assert.match(fs.readFileSync(path.join(fixture, '1.svg'), 'utf8'), /This request stays here until it reconnects/);
+  assert.match(fs.readFileSync(path.join(fixture, '2.svg'), 'utf8'), /Only the Moss account holder can open its camera from a phone/);
+  const contextualPrompts = [...prompts];
+  prompts.length = 0;
+  await critique({
+    inputs: [frames], out: path.join(dir, 'out-without-reader-context'), app: 'Mosswatch',
+    purpose: 'check on your Moss camera', expect, models,
+  });
+  assert.deepEqual(prompts.filter((prompt) => !prompt.includes('You are somebody who uses')), contextualPrompts.filter((prompt) => !prompt.includes('You are somebody who uses')));
+});
+
 test('malformed reader recall answers make the review incomplete', async () => {
   const dir = scratchDir('critic-reader-recall-incomplete');
   const frames = path.join(dir, 'frames');
@@ -118,11 +170,12 @@ test('the reader retries a bad answer and the CLI reports its observations', asy
   const models = async ({ prompt }) => {
     if (!prompt.includes('You are somebody who uses')) return '[]';
     assert.match(prompt, /Lantern, organize errands/);
+    assert.match(prompt, /the person who owns the lantern/);
     if (++tries === 1) return 'not json';
     return JSON.stringify([{ happened: 'A person used the app.', confusing: [], unnecessary: [{ quote: 'Made by us', why: 'Adds nothing', frames: ['s1-f001'] }], questions: [] }]);
   };
   const out = path.join(dir, 'out');
-  assert.equal(await main([frames, '--out', out, '--app', 'Lantern', '--purpose', 'organize errands', '--tries', '2'], models), 1);
+  assert.equal(await main([frames, '--out', out, '--app', 'Lantern', '--purpose', 'organize errands', '--reader', 'the person who owns the lantern', '--tries', '2'], models), 1);
   assert.equal(tries, 2);
   const report = JSON.parse(fs.readFileSync(path.join(out, 'critic-report.json'), 'utf8'));
   assert.equal(report.incomplete, false);

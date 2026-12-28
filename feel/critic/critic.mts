@@ -258,9 +258,9 @@ interface ReaderAnswer {
 }
 
 /** A reader gets the flow, not the critic's rubric, references, notes or findings. */
-export function readerPrompt(frames: Frame[], app = "an app", purpose = "its purpose is not specified"): string {
+export function readerPrompt(frames: Frame[], app = "an app", purpose = "its purpose is not specified", readerContext?: string): string {
   const list = frames.map((f, i) => `${i + 1}. ${f.id}`).join("\n");
-  return `You are somebody who uses ${app}, ${purpose}. You have never seen these screens and nobody has explained them. Look at every attached image in order:
+  return `You are somebody who uses ${app}, ${purpose}.${readerContext ? ` You are ${readerContext}.` : ""} You have never seen these screens and nobody has explained them. Look at every attached image in order:
 ${list}
 
 Answer plainly, without praise:
@@ -415,9 +415,11 @@ export interface CritiqueOptions {
   cmd?: string | undefined;
   model?: string | undefined;
   note?: string | undefined;
-  /** The app's name and one-line purpose, the only context the fresh reader receives. */
+  /** The app's name, purpose and reader's situation, the only context the fresh reader receives. */
   app?: string | undefined;
   purpose?: string | undefined;
+  /** A neutral description of who the reader is in this flow, not what to find. */
+  readerContext?: string | undefined;
   reference?: Reference | undefined;
   expect?: Expectation[] | undefined;
   concurrency?: number;
@@ -503,7 +505,7 @@ export function dedupePrompt(findings: Finding[]): string {
 }
 
 /** Reviews inputs end to end and writes the critic's files to `out`. */
-export async function critique({ inputs, out = "critic", everyMs, scene, batchSize = 8, minConfidence, cmd, model, note, app, purpose, reference, expect, concurrency = 6, timeoutS = 240, attempts = 3, flow, models = runModel }: CritiqueOptions) {
+export async function critique({ inputs, out = "critic", everyMs, scene, batchSize = 8, minConfidence, cmd, model, note, app, purpose, readerContext, reference, expect, concurrency = 6, timeoutS = 240, attempts = 3, flow, models = runModel }: CritiqueOptions) {
   mkdirSync(out, { recursive: true });
   const frames = collectFrames(inputs, join(out, "frames"), { ...(everyMs === undefined ? {} : { everyMs }), ...(scene === undefined ? {} : { scene }) });
   const craft = principles();
@@ -599,7 +601,7 @@ export async function critique({ inputs, out = "critic", everyMs, scene, batchSi
     let error = "the model did not answer all four questions in the requested format";
     for (let attempt = 1; attempt <= attempts && !answer; attempt++) {
       try {
-        const text = await models({ prompt: readerPrompt(run, app, purpose), images: run.map((f) => resolve(f.file)), cmd, model, timeoutMs: timeoutS * 1000 });
+        const text = await models({ prompt: readerPrompt(run, app, purpose, readerContext), images: run.map((f) => resolve(f.file)), cmd, model, timeoutMs: timeoutS * 1000 });
         mkdirSync(join(out, "raw"), { recursive: true });
         writeFileSync(join(out, "raw", `reader-${source}.txt`), text);
         answer = readerAnswer(parseItems(text), run);
@@ -688,7 +690,7 @@ function summary(report: { findings: number; frames: unknown[]; sources: Record<
   return `${lines.join("\n")}\n`;
 }
 
-const USAGE = `usage: node feel/critic/critic.mts <videos or frame folders> [--out critic] [--every seconds] [--batch frames] [--model name] [--cmd shell] [--expect file] [--note text] [--app name] [--purpose text] [--reference folder] [--rules file] [--scene change] [--min-confidence 0-1] [--workers n] [--timeout seconds] [--tries n]
+const USAGE = `usage: node feel/critic/critic.mts <videos or frame folders> [--out critic] [--every seconds] [--batch frames] [--model name] [--cmd shell] [--expect file] [--note text] [--app name] [--purpose text] [--reader context] [--reference folder] [--rules file] [--scene change] [--min-confidence 0-1] [--workers n] [--timeout seconds] [--tries n]
 exit: 0 nothing found, 1 findings, 2 bad input, 3 a batch got no usable answer`;
 
 /** The command line: `node feel/critic/critic.mts`. Returns the exit code. */
@@ -708,7 +710,7 @@ export async function main(argv: string[], models: Model = runModel): Promise<nu
     }
     else inputs.push(a);
   }
-  const bad = Object.keys(flags).filter((f) => !["out", "every", "batch", "model", "cmd", "expect", "note", "app", "purpose", "reference", "rules", "workers", "timeout", "tries", "scene", "min-confidence"].includes(f));
+  const bad = Object.keys(flags).filter((f) => !["out", "every", "batch", "model", "cmd", "expect", "note", "app", "purpose", "reader", "reference", "rules", "workers", "timeout", "tries", "scene", "min-confidence"].includes(f));
   if (!inputs.length || bad.length) {
     console.error(bad.length ? `unknown flag --${bad[0]}.\n${USAGE}` : `Name a recording or a folder of frames to review.\n${USAGE}`);
     return 2;
@@ -746,6 +748,7 @@ export async function main(argv: string[], models: Model = runModel): Promise<nu
       note: flags["note"],
       app: flags["app"],
       purpose: flags["purpose"],
+      readerContext: flags["reader"],
       reference: flags["reference"] ? { images: readdirSync(flags["reference"]).filter((f) => IMAGE.test(f)).sort().map((f) => join(flags["reference"] ?? "", f)), rules: flags["rules"] ? readFileSync(flags["rules"], "utf8") : undefined } : undefined,
       expect: flags["expect"] ? (JSON.parse(readFileSync(flags["expect"], "utf8")) as Expectation[]) : undefined,
       models,

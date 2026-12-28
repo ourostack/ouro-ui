@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="600" viewBox="0 0 900 600">
+  <rect width="900" height="600" fill="#f3f4f6"/>
+  <rect x="125" y="52" width="650" height="496" rx="18" fill="white"/>
+  <g font-family="sans-serif" fill="#20242c">
+    <text x="165" y="105" font-size="24" font-weight="bold">Mosswatch</text>
+    <text x="165" y="165" font-size="30" font-weight="bold">Connecting to Moss</text>
+    <circle cx="450" cy="290" r="38" fill="none" stroke="#aeb7c6" stroke-width="8"/>
+    <path d="M450 252a38 38 0 0 1 38 38" fill="none" stroke="#374c9b" stroke-width="8"/>
+    <text x="165" y="405" font-size="19">Only the Moss account holder can open its camera from a phone.</text>
+  </g>
+</svg>
