@@ -1,0 +1,1 @@
+- New: a number flag in an Ouro AX command takes `exclusiveMinimum`, for a value that must be more than a limit, such as a scale factor. The command line, the MCP input schema, MCP calls and defaults hold to it.

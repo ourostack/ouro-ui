@@ -29,6 +29,12 @@ interface FlagSpec {
   /** The choices of an "enum" flag. */
   values?: readonly string[];
   min?: number;
+  /**
+   * The value must be more than this, in place of `min`: 0 for a scale factor, which can be 0.5 and never 0.
+   *
+   * @claim "The value must be more than this" registry/ouro/ax/ax-command.test.mts verify:testExists(registry/ouro/ax/ax-command.test.mts::exclusiveMinimum: a number must be more than it, on the command line, in an MCP call and as a default)
+   */
+  exclusiveMinimum?: number;
   max?: number;
   /** Whether "-" reads the value from stdin. */
   stdin?: boolean;
@@ -51,7 +57,7 @@ interface FlagSpec {
   /**
    * The value the flag takes when it is left out: `run()` gets it in place of the flag, help shows it as `(default: 90)`,
    * and the input schema carries it. A string for a string flag, one of `values` for an enum, a number for a number flag
-   * (within `min` and `max`), a true or false for a boolean. A required flag, and a list or repeat flag, takes none.
+   * (within its limits), a true or false for a boolean. A required flag, and a list or repeat flag, takes none.
    *
    * @claim "gets it in place of the flag" registry/ouro/ax/ax-command.test.mts verify:testExists(registry/ouro/ax/ax-command.test.mts::a default fills the word or flag left out, and a value given still wins)
    * @claim "A required flag, and a list or repeat flag, takes none" registry/ouro/ax/ax-command.test.mts verify:testExists(registry/ouro/ax/ax-command.test.mts::defineCli refuses a default that does not fit its word or flag, naming the fix)
@@ -376,6 +382,36 @@ function wordDefaultProblem(a: ArgSpec): string | null {
   return null;
 }
 
+type Limits = { [K in "min" | "exclusiveMinimum" | "max"]?: number | undefined };
+
+/**
+ * The lower limit to suggest: `min`, or the next whole number above `exclusiveMinimum` (halfway to `max` when that is too
+ * big). The later candidates are for a limit too large for adding one to change it.
+ */
+function leastOf({ min, exclusiveMinimum: above, max }: Limits): number | undefined {
+  if (min !== undefined || above === undefined) return min;
+  const candidates = [Math.floor(above) + 1, ...(max === undefined ? [] : [(above + max) / 2, max]), 0, above * 2];
+  return candidates.find((n) => n > above && (max === undefined || n <= max));
+}
+
+const tooSmall = (n: number, { min, exclusiveMinimum: above }: Limits) => (min !== undefined && n < min) || (above !== undefined && n <= above);
+
+/** The number itself when its limits allow it, else the nearest one to suggest. */
+function numberWithin(n: number, limits: Limits): number {
+  if (limits.max !== undefined && n > limits.max) return limits.max;
+  return tooSmall(n, limits) ? leastOf(limits)! : n;
+}
+
+/** Why a flag's `exclusiveMinimum` can't hold, or null when it can. */
+function flagLimitProblem(name: string, { type, min, exclusiveMinimum: above, max }: FlagSpec): string | null {
+  if (above === undefined) return null;
+  if (type !== "number") return `--${name} takes no number, so it takes no exclusiveMinimum. Fix: remove it, or type: "number".`;
+  if (!Number.isFinite(above)) return `--${name}'s exclusiveMinimum is ${String(above)}. Fix: a number the value must be more than, such as 0.`;
+  if (min !== undefined) return `--${name} has both min and exclusiveMinimum, two lower limits. Fix: min for "at least", or exclusiveMinimum for "more than".`;
+  if (max !== undefined && max <= above) return `--${name}'s max ${max} leaves no value more than exclusiveMinimum ${above}. Fix: a higher max, or a lower exclusiveMinimum.`;
+  return null;
+}
+
 /** Why a flag's default does not fit the flag's kind and range, as the refusal's problem reads, or null when it fits. */
 function flagDefaultProblem(name: string, spec: FlagSpec): string | null {
   const d = spec.default;
@@ -383,8 +419,8 @@ function flagDefaultProblem(name: string, spec: FlagSpec): string | null {
   if (spec.repeat || spec.type === "list") return `--${name} takes a list of values, so it takes no default. Fix: remove "default".`;
   if (spec.type === "boolean") return typeof d === "boolean" ? null : `--${name} is a flag, so its default is true or false, not ${JSON.stringify(d)}. Fix: default: true or default: false.`;
   if (spec.type === "number") {
-    if (typeof d !== "number") return `--${name} takes a number, so its default is a number, not ${JSON.stringify(d)}. Fix: default: ${spec.min ?? 1}.`;
-    if ((spec.min !== undefined && d < spec.min) || (spec.max !== undefined && d > spec.max)) return `--${name}'s default ${d} is outside its range. Fix: default: ${spec.max !== undefined && d > spec.max ? spec.max : spec.min}.`;
+    if (typeof d !== "number") return `--${name} takes a number, so its default is a number, not ${JSON.stringify(d)}. Fix: default: ${leastOf(spec) ?? 1}.`;
+    if (tooSmall(d, spec) || (spec.max !== undefined && d > spec.max)) return `--${name}'s default ${d} is outside its range. Fix: default: ${spec.max !== undefined && d > spec.max ? spec.max : leastOf(spec)}.`;
     return null;
   }
   if (spec.type === "enum") {
@@ -440,7 +476,7 @@ function defineCli<C extends RunContext = RunContext>(def: CliDef<C>): Cli<C> {
     const where = cmd === defaultCommand ? def.name : `${def.name} ${cmd.name}`;
     for (const [name, spec] of Object.entries(flags)) {
       if (spec.repeat !== undefined && (spec.repeat !== true || spec.type !== "string")) throw new Error(`${where}: --${name} takes repeat only as true on a string flag. Fix: type: "string" with repeat: true, or leave repeat out.`);
-      const problem = spec.default === undefined ? null : flagDefaultProblem(name, spec);
+      const problem = flagLimitProblem(name, spec) ?? (spec.default === undefined ? null : flagDefaultProblem(name, spec));
       if (problem) throw new Error(`${where}: ${problem}`);
     }
     args.forEach((a, i) => {
@@ -766,11 +802,12 @@ function valueOf(cli: Cli, thing: string, name: string, spec: FlagSpec, raw: str
   if (spec.stdin && raw === "-") return raw;
   if (spec.type === "number") {
     const n = Number(raw);
-    const inRange = raw.trim() !== "" && Number.isFinite(n) && (spec.min === undefined || n >= spec.min) && (spec.max === undefined || n <= spec.max);
+    const inRange = raw.trim() !== "" && Number.isFinite(n) && !tooSmall(n, spec) && (spec.max === undefined || n <= spec.max);
     if (!inRange) {
-      const range = spec.min !== undefined && spec.max !== undefined ? ` from ${spec.min} to ${spec.max}` : spec.min !== undefined ? ` of at least ${spec.min}` : "";
+      const above = spec.exclusiveMinimum;
+      const range = above !== undefined ? ` more than ${above}${spec.max !== undefined ? ` and at most ${spec.max}` : ""}` : spec.min !== undefined && spec.max !== undefined ? ` from ${spec.min} to ${spec.max}` : spec.min !== undefined ? ` of at least ${spec.min}` : "";
       // The fix suggests the nearest allowed number: the most for one too big, else the least.
-      const nearest = raw.trim() !== "" && spec.max !== undefined && n > spec.max ? spec.max : (spec.min ?? 1);
+      const nearest = raw.trim() !== "" && spec.max !== undefined && n > spec.max ? spec.max : (leastOf(spec) ?? 1);
       throw new AxError({ code: "bad-value", exit: usage(cli), thing, problem: `--${name} takes a number${range}, not ${said}`, fix: fixWith(String(nearest)) });
     }
     return n;
@@ -914,6 +951,7 @@ interface JsonSchema {
   enum?: readonly string[];
   items?: JsonSchema;
   minimum?: number;
+  exclusiveMinimum?: number;
   maximum?: number;
   properties?: Record<string, JsonSchema>;
   required?: string[];
@@ -941,6 +979,7 @@ function inputSchema(cli: Pick<Cli, "globalFlags">, cmd: CommandDef): JsonSchema
     const type = spec.type === "boolean" ? "boolean" : spec.type === "number" ? "number" : array ? "array" : "string";
     const s: JsonSchema & { type: string } = { type, description: spec.description + (unless.length ? ` Not needed with ${unless.join(" or ")}.` : "") };
     if (spec.min !== undefined) s.minimum = spec.min;
+    if (spec.exclusiveMinimum !== undefined) s.exclusiveMinimum = spec.exclusiveMinimum;
     if (spec.max !== undefined) s.maximum = spec.max;
     if (array) s.items = { type: "string" };
     if (spec.values) s.enum = spec.values;
@@ -981,8 +1020,9 @@ function checkInput(cli: Cli, cmd: CommandDef, raw: unknown, thing: string = cmd
     const value = given[key];
     if (value === undefined || value === null) continue;
     const want = s.type;
+    const limits = { min: s.minimum, exclusiveMinimum: s.exclusiveMinimum, max: s.maximum };
     if (want === "array" ? !Array.isArray(value) || value.some((v) => typeof v !== "string") : typeName(value) !== want) {
-      fixed[key] = want === "array" ? [String(value)] : want === "number" ? Number(value) || 0 : want === "boolean" ? true : String(value);
+      fixed[key] = want === "array" ? [String(value)] : want === "number" ? numberWithin(Number(value) || 0, limits) : want === "boolean" ? true : String(value);
       fail("bad-value", `"${key}" is ${want === "array" ? "an array of strings" : `a ${want}`}, not ${typeName(value)}`);
     }
     if (s.enum && !s.enum.includes(value as string)) {
@@ -995,9 +1035,12 @@ function checkInput(cli: Cli, cmd: CommandDef, raw: unknown, thing: string = cmd
       fixed[key] = (value as string[]).map((v) => (listed.includes(v) ? v : (didYouMean(v, listed) ?? listed[0])));
       fail("bad-value", `"${key}" is one of ${listed.join(", ")}, not "${outside}"`);
     }
-    if (typeof value === "number" && ((s.minimum !== undefined && value < s.minimum) || (s.maximum !== undefined && value > s.maximum))) {
-      fixed[key] = s.minimum ?? s.maximum;
-      fail("bad-value", `"${key}" is out of range (${s.minimum ?? "-"} to ${s.maximum ?? "-"})`);
+    if (typeof value === "number") {
+      if (tooSmall(value, limits) || (s.maximum !== undefined && value > s.maximum)) {
+        fixed[key] = leastOf(limits) ?? s.maximum;
+        const least = s.exclusiveMinimum !== undefined ? `more than ${s.exclusiveMinimum}` : (s.minimum ?? "-");
+        fail("bad-value", `"${key}" is out of range (${least} to ${s.maximum ?? "-"})`);
+      }
     }
     input[key] = value as InputValue;
   }
