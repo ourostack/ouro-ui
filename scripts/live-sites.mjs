@@ -85,14 +85,17 @@ export async function findPages(site, { get }) {
 }
 
 /** The site's own ouro-check.json with its page keys on the address's paths, and the wrong address's status let pass. */
-export function configFor(site, text) {
-  const prefix = new URL(site.url).pathname.replace(/\/$/, "");
+export function configFor(site, text, sites = []) {
+  const url = new URL(site.url);
+  const prefix = url.pathname.replace(/\/$/, "");
   const missing = { "http-error": "An address the site doesn't have, opened on purpose to check the page a person sees there." };
   // GitHub Pages' own host answers plain HTTP and sends no HSTS, which no repository can set.
-  const host = new URL(site.url).hostname.endsWith(".github.io") ? { https: "This is GitHub Pages' host, which the repository can't configure." } : null;
+  const host = url.hostname.endsWith(".github.io") ? { https: "This is GitHub Pages' host, which the repository can't configure." }
+    : prefix && sites.some(({ url: address }) => { const root = new URL(address); return root.origin === url.origin && root.pathname === "/"; })
+      ? { https: "The listed site at this host's root reports host-wide findings." } : null;
   const config = text ? JSON.parse(text) : {};
   const moved = Object.fromEntries(Object.entries(config.waive ?? {}).map(([key, rules]) => [key.startsWith("/") && !key.startsWith(`${prefix}/`) ? `${prefix}${key}` : key, rules]));
-  return { ...config, waive: { ...moved, [`${prefix}/${MISSING}`]: missing, ...(host && { "/": host }) } };
+  return { ...config, waive: { ...moved, [`${prefix}/${MISSING}`]: missing, ...(host && { "/": { ...moved["/"], ...host } }) } };
 }
 
 const cell = (text) => String(text).replace(/\s+/g, " ").replaceAll("|", "\\|").replace(/@(?=\w)/g, "@\u200b");
@@ -217,7 +220,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const token = process.env[TOKEN]?.trim();
   delete process.env[TOKEN];
   const ask = token && ((path, body) => askCloudflare(path, body, token));
-  const write = (file, site, text) => writeFileSync(file, `${JSON.stringify(configFor(site, text), null, 2)}\n`);
+  const write = (file, site, text, sites) => writeFileSync(file, `${JSON.stringify(configFor(site, text, sites), null, 2)}\n`);
   if (command === "pages" && second) {
     const site = { url: new URL(first).href.replace(/\/?$/, "/") };
     write(second, site, third || existsSync("ouro-check.json") ? readFileSync(third || "ouro-check.json", "utf8") : undefined);
@@ -239,7 +242,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       let line;
       try {
         // A repository with no ouro-check.json is checked with no waivers.
-        write(`${out}.json`, site, (await get(`https://raw.githubusercontent.com/${site.repo}/HEAD/${site.config ?? "ouro-check.json"}`))?.html);
+        write(`${out}.json`, site, (await get(`https://raw.githubusercontent.com/${site.repo}/HEAD/${site.config ?? "ouro-check.json"}`))?.html, readSites());
         const { status } = spawnSync(process.execPath, ["registry/ouro/check/check.ts", ...lookAt(site), "--sizes", "390x844", "--themes", "light", "--config", `${out}.json`, "--out", out], { stdio: "inherit" });
         const findings = readFindings(join(out, "report.json"), status);
         if (findings === null) process.exitCode = 1;
