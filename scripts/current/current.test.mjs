@@ -2691,6 +2691,109 @@ test("a pull request someone else pushed to is left to them, never force-pushed 
   assert.equal(kept.pr.edited, true);
 });
 
+/** Pushes one commit that writes `changes` (null deletes) on top of a branch, as a person or an agent would. */
+async function pushFix(repo, changes, message) {
+  const parent = repo.refs.get(BRANCH);
+  const tree = [];
+  for (const [path, text] of Object.entries(changes)) {
+    tree.push({ path, mode: "100644", type: "blob", sha: text === null ? null : (await repo.gh.post("repos/o/r/git/blobs", { content: Buffer.from(text).toString("base64"), encoding: "base64" })).sha });
+  }
+  const made = await repo.gh.post("repos/o/r/git/trees", { base_tree: repo.commitTree(parent), tree });
+  const commit = await repo.gh.post("repos/o/r/git/commits", { message, tree: made.sha, parents: [parent] });
+  await repo.gh.patch(`repos/o/r/git/refs/heads/${BRANCH}`, { sha: commit.sha, force: true });
+  return commit.sha;
+}
+
+const appleAt = (tag, letter) => ({ ...RELEASES, apple: { ...RELEASES.apple, tag, sha: letter.repeat(40) } });
+
+test("a pull request someone else pushed to that conflicts with main is replaced by the current update, with their commit carried over (#7525)", async () => {
+  const lines = (first, last) => `${first}\n2\n3\n4\n5\n6\n7\n${last}\n`;
+  const repo = fakeRepo({ "Package.swift": SWIFT, "test.mjs": lines("1", "8"), "old.txt": "old\n" });
+  const first = await keepRepo(repo.gh, "o/r", RELEASES, {});
+  const fix = await pushFix(repo, { "test.mjs": lines("1", "eight"), "old.txt": null }, "Fix the `test`\n\nMore.");
+  // Main changed another line of the same file, and moved the pin itself.
+  repo.setMain({ "test.mjs": lines("one", "8"), "Package.swift": SWIFT.replace("0.6.0", "0.8.0") });
+  const [newer, newest] = [appleAt("v0.10.0", "f"), appleAt("v0.11.0", "e")];
+
+  // GitHub has not worked out yet whether it merges.
+  repo.pulls[0].mergeable = null;
+  assert.equal((await keepRepo(repo.gh, "o/r", newer, {})).pr.edited, true);
+  assert.equal(repo.refs.get(BRANCH), fix);
+
+  repo.pulls[0].mergeable = false;
+  const replaced = await keepRepo(repo.gh, "o/r", newer, {});
+  assert.equal(replaced.pr.number, first.pr.number);
+  assert.equal(replaced.pr.edited, undefined);
+  assert.equal(replaced.pr.autoMerge, true);
+  assert.match(repo.fileAt(BRANCH, "Package.swift"), /0\.10\.0/);
+  assert.equal(repo.fileAt(BRANCH, "test.mjs"), lines("one", "eight"), "their line and main's");
+  assert.equal(repo.fileAt(BRANCH, "old.txt"), undefined, "their deletion");
+  const note = repo.pulls[0].body.split("\n").find((line) => line.startsWith("- Carries over"));
+  assert.ok(note.includes(`(https://github.com/o/r/commit/${fix}) (\`Fix the 'test'\`)`), note);
+  assert.deepEqual(lintMarkdown(note, { file: "pull request body" }), []);
+
+  // The branch is Ouro Current's again, so the next release needs no conflict to move it, and their commit stays on it.
+  repo.pulls[0].mergeable = true;
+  const pushed = repo.refs.get(BRANCH);
+  assert.equal((await keepRepo(repo.gh, "o/r", newer, {})).pr.pushed, false);
+  assert.equal(repo.refs.get(BRANCH), pushed, "nothing new, so no push");
+  await keepRepo(repo.gh, "o/r", newest, {});
+  assert.match(repo.fileAt(BRANCH, "Package.swift"), /0\.11\.0/);
+  assert.equal(repo.fileAt(BRANCH, "test.mjs"), lines("one", "eight"));
+
+  // A second commit, and a second conflict, keep both.
+  await pushFix(repo, { "added.txt": "added\n" }, "Add a file");
+  repo.setMain({ "other.txt": "main\n" });
+  repo.pulls[0].mergeable = false;
+  await keepRepo(repo.gh, "o/r", newest, {});
+  assert.equal(repo.fileAt(BRANCH, "test.mjs"), lines("one", "eight"));
+  assert.equal(repo.fileAt(BRANCH, "added.txt"), "added\n");
+  assert.equal(repo.fileAt(BRANCH, "other.txt"), "main\n");
+
+  // Once main has the first one's change, only the second is still named.
+  repo.setMain({ "test.mjs": lines("one", "eight"), "old.txt": null });
+  await keepRepo(repo.gh, "o/r", newest, {});
+  const named = repo.pulls[0].body.split("\n").filter((line) => line.startsWith("- Carries over"));
+  assert.equal(named.length, 1);
+  assert.match(named[0], /Add a file/);
+});
+
+test("a commit someone else pushed that no longer applies, or changes a workflow, is linked from the replaced pull request, not lost", async () => {
+  const repo = fakeRepo({ "Package.swift": SWIFT, "test.mjs": "0.6.0\n", "notes.txt": "a\n", ".github/workflows/checks.yml": "name: Old\n" });
+  await keepRepo(repo.gh, "o/r", RELEASES, {});
+  // Half of the first commit still applies: it is left out whole.
+  const stale = await pushFix(repo, { "test.mjs": "0.9.0\n", "notes.txt": "b\n" }, "Follow the pin");
+  const workflow = await pushFix(repo, { ".github/workflows/checks.yml": "name: Theirs\n" }, "Change a check");
+  repo.setMain({ "test.mjs": "0.8.0\n" });
+  repo.pulls[0].mergeable = false;
+  for (const releases of [appleAt("v0.10.0", "f"), appleAt("v0.11.0", "e")]) {
+    const replaced = await keepRepo(repo.gh, "o/r", releases, {});
+    assert.equal(replaced.pr.edited, undefined);
+    assert.ok(repo.fileAt(BRANCH, "Package.swift").includes(releases.apple.tag.slice(1)));
+    assert.equal(repo.fileAt(BRANCH, "test.mjs"), "0.8.0\n");
+    assert.equal(repo.fileAt(BRANCH, "notes.txt"), "a\n");
+    assert.equal(repo.fileAt(BRANCH, ".github/workflows/checks.yml"), "name: Old\n");
+    const left = repo.pulls[0].body.split("\n").filter((line) => line.startsWith("- Leaves out"));
+    assert.equal(left.length, 2);
+    assert.ok(left[0].includes(`/commit/${stale}`) && /no longer applies/.test(left[0]), left[0]);
+    assert.ok(left[1].includes(`/commit/${workflow}`) && /may not write/.test(left[1]), left[1]);
+    assert.deepEqual(left.flatMap((line) => lintMarkdown(line, { file: "pull request body" })), []);
+  }
+});
+
+test("an update branch someone rebuilt without Ouro Current's commit is replaced too when it conflicts, and only their commits are named", async () => {
+  const repo = fakeRepo({ "Package.swift": SWIFT, "test.mjs": "a\n" });
+  repo.setMain({ "main.txt": "main\n" });
+  await keepRepo(repo.gh, "o/r", RELEASES, {});
+  repo.refs.set(BRANCH, repo.refs.get("main"));
+  const theirs = await pushFix(repo, { "test.mjs": "b\n" }, "Mine");
+  repo.setMain({ "Package.swift": SWIFT.replace("0.6.0", "0.8.0") });
+  repo.pulls[0].mergeable = false;
+  await keepRepo(repo.gh, "o/r", RELEASES, {});
+  assert.equal(repo.fileAt(BRANCH, "test.mjs"), "b\n");
+  assert.deepEqual(repo.pulls[0].body.match(/\/commit\/[0-9a-f]+/g), [`/commit/${theirs}`]);
+});
+
 test("a release held while the last push's checks still run moves the pull request once, after they finish (#3573)", async () => {
   const repo = fakeRepo({ "Package.swift": SWIFT });
   const first = await keepRepo(repo.gh, "o/r", RELEASES, {});

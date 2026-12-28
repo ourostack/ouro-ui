@@ -197,7 +197,7 @@ export function fakeRepo(files, { mergeMethods = ["SQUASH"], latestRelease = nul
   const filesAt = (ref) => new Map([...trees.get(commits.get(refs.get(ref)).tree)].map(([path, sha]) => [path, blobs.get(sha)]));
   return { fetch, gh: createGitHub({ token: "t", fetch, sleep: async () => {} }), commitTree: (sha) => commits.get(sha).tree, refs, pulls, calls, fileAt, filesAt, setMain: (changes) => {
     const base = new Map(trees.get(commits.get(refs.get("main")).tree));
-    for (const [path, text] of Object.entries(changes)) base.set(path, blob(text));
+    for (const [path, text] of Object.entries(changes)) text === null ? base.delete(path) : base.set(path, blob(text));
     const sha = id();
     commits.set(sha, { tree: tree([...base]), parents: [refs.get("main")] });
     refs.set("main", sha);

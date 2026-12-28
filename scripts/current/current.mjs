@@ -19,6 +19,7 @@ import { fileURLToPath } from "node:url";
 import { appJwt, createGitHub } from "./github.mjs";
 import { AGENTS_PATH, agentsBar } from "./agents.mjs";
 import { lowerBaseline } from "./baseline.mjs";
+import { carryCommits, keptIn, keptLine } from "./carry.mjs";
 import { GENERATOR, regenerate } from "./generate.mjs";
 import { DESK, NAMES, REPOS, UPDATERS, WORKFLOWS_PERMISSION, appleRequirement, asBytes, findPins, hxSquircleBehind, hxStylesheetBehind, isAppleCommit, isBehind, isCandidate, ourostackPackages, takes } from "./pins.mjs";
 import { bringsCheck, checkConfigs, checkRulesSection, seedKnown } from "./known.mjs";
@@ -509,10 +510,14 @@ async function postGitObject(gh, path, body, missingObject) {
   }
 }
 
-/** Writes the files as one commit on top of `parent`, and returns its sha (or the branch's, when nothing differs). */
-async function commitFiles(gh, repo, parent, baseTree, files, message, existing) {
-  const entries = [];
+/**
+ * Writes the files as one commit on top of `parent`, and returns its sha (or the branch's, when nothing differs).
+ * `carried` holds the tree entries other people's commits set (carry.mjs), which win over the update's own.
+ */
+async function commitFiles(gh, repo, parent, baseTree, files, message, existing, carried = new Map()) {
+  const entries = [...carried].map(([path, entry]) => ({ path, ...(entry ?? { mode: "100644", type: "blob", sha: null }) }));
   for (const [path, value] of Object.entries(files)) {
+    if (carried.has(path)) continue;
     if (value === null) {
       entries.push({ path, mode: "100644", type: "blob", sha: null });
       continue;
@@ -556,11 +561,33 @@ async function mergesBase(gh, repo, commit, base) {
   if (!base || commit.parents?.length !== 2) return false;
   if (!new RegExp(`^Merge (remote-tracking )?branch '(origin/)?${base.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}'`).test(String(commit.message ?? ""))) return false;
   try {
-    const { status } = await gh.get(`repos/${repo}/compare/${commit.parents[1].sha}...${encodeURIComponent(base)}`);
-    return status === "identical" || status === "ahead";
+    return await isOnBase(gh, repo, commit.parents[1].sha, base);
   } catch {
     return false;
   }
+}
+
+async function isOnBase(gh, repo, sha, base) {
+  const { status } = await gh.get(`repos/${repo}/compare/${sha}...${encodeURIComponent(base)}`);
+  return status === "identical" || status === "ahead";
+}
+
+/**
+ * The commits other people pushed to the update branch, oldest first: what sits above Ouro Current's own commit, or
+ * above the default branch when someone rewrote it, plus what that commit already carried or linked. Null when the
+ * branch is too long to read, so it is left alone.
+ */
+async function pushedByOthers(gh, repo, sha, base) {
+  const theirs = [];
+  let at = sha;
+  for (let hops = 0; hops < 50; hops += 1) {
+    if (await isOnBase(gh, repo, at, base)) return theirs;
+    const commit = await gh.get(`repos/${repo}/git/commits/${at}`);
+    if (String(commit.message ?? "").includes(MARK)) return [...keptIn(commit.message), ...theirs];
+    if (!(await mergesBase(gh, repo, commit, base))) theirs.unshift(at);
+    at = commit.parents[0].sha;
+  }
+  return null;
 }
 
 async function openPr(gh, repo, owner) {
@@ -980,8 +1007,12 @@ async function keepRepoOnce(gh, repo, releases, sources, { dryRun = false, now =
     existingPr = await openPr(gh, repo, info.owner.login);
   }
   // Someone pushed to the open pull request's branch (a fix its checks needed): as Dependabot does, leave it to them
-  // rather than force-push their work away. Closing the pull request or deleting the branch hands it back.
-  if (existing && !existing.ours && existingPr) {
+  // rather than force-push their work away. Closing the pull request or deleting the branch hands it back. One that
+  // conflicts with the default branch can't merge, and every later release would wait behind it, so it is replaced by
+  // the current update with their commits carried over, or linked (#7525). GitHub answers null until it has worked that
+  // out, and the next run asks again.
+  const others = !existingPr || !existing ? [] : existing.ours ? keptIn(existing.moves) : existingPr.mergeable === false ? await pushedByOthers(gh, repo, existing.sha, base) : null;
+  if (others === null) {
     return { ...result, state: "pr", pr: { number: existingPr.number, url: existingPr.html_url, title: existingPr.title, autoMerge: Boolean(existingPr.auto_merge), note: "edited by someone else, so left alone", pushed: false, edited: true } };
   }
   // The last push's checks may still be running: force-pushing a newer release over them restarts those checks, so a
@@ -1028,7 +1059,9 @@ async function keepRepoOnce(gh, repo, releases, sources, { dryRun = false, now =
       if (carried.note) notes.push(carried.note);
     }
   }
-  const commit = await commitFiles(gh, repo, head, treeSha, files, `${name}\n\n${moves}`, existing);
+  const carried = await carryCommits(gh, repo, others, { base, treeSha, files, inWorkflows });
+  notes.push(...carried.notes);
+  const commit = await commitFiles(gh, repo, head, treeSha, files, `${name}\n\n${moves}${keptLine(carried.kept)}`, existing, carried.entries);
   // Auto-merge left on from the last push lets a merge queue take the pull request in the same second as this push,
   // and GitHub then started no \`pull_request\` checks for it (ourostack/m365crawl#366, 07:45Z). It is turned off
   // before the push and on again after it, as for a new pull request.
