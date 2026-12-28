@@ -62,7 +62,7 @@ interface Answer {
   note?: unknown;
 }
 
-export type Model = (call: { prompt: string; images: string[]; cmd?: string | undefined; model?: string | undefined; timeoutMs?: number | undefined }) => Promise<string>;
+export type Model = (call: { prompt: string; images: string[]; cmd?: string | undefined; model?: string | undefined; timeoutMs?: number | undefined; code?: string | undefined }) => Promise<string>;
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 export const CLASSES = (JSON.parse(readFileSync(join(here, "classes.json"), "utf8")) as { schema: string; classes: DefectClass[]; notDefects?: string[] });
@@ -311,13 +311,15 @@ export function parseItems(text: string): unknown[] | null {
   return null;
 }
 
-/** Runs the model once: `cmd` (a shell command; the prompt on stdin, the image paths in OURO_FEEL_CRITIC_IMAGES) or the Copilot CLI. */
-export const runModel: Model = ({ prompt, images, cmd, model, timeoutMs = 240000 }) =>
+/** Runs the model once: `cmd` (a shell command; the prompt on stdin, the image paths in OURO_FEEL_CRITIC_IMAGES) or the Copilot CLI. With `code`, a folder, it runs there, and the Copilot CLI may read and search that folder; without it, the CLI has no tools. */
+export const runModel: Model = ({ prompt, images, cmd, model, timeoutMs = 240000, code }) =>
   new Promise((done, fail) => {
     const env = { ...process.env, OURO_FEEL_CRITIC_IMAGES: images.join("\n") };
+    const at = code ? { cwd: code } : {};
+    const tools = code ? ["--no-custom-instructions", "--disallow-temp-dir", "--available-tools", "view", "grep", "glob"] : ["--available-tools", ""];
     const child = cmd
-      ? spawn(cmd, { shell: true, env, stdio: ["pipe", "pipe", "pipe"] })
-      : spawn(process.env["OURO_FEEL_COPILOT"] ?? "copilot", ["-p", prompt, "-s", "--no-ask-user", "--available-tools", "", ...(model ? ["--model", model] : []), ...images.flatMap((p) => ["--attachment", p])], { env, stdio: ["ignore", "pipe", "pipe"] });
+      ? spawn(cmd, { shell: true, env, ...at, stdio: ["pipe", "pipe", "pipe"] })
+      : spawn(process.env["OURO_FEEL_COPILOT"] ?? "copilot", ["-p", prompt, "-s", "--no-ask-user", ...tools, ...(model ? ["--model", model] : []), ...images.flatMap((p) => ["--attachment", p])], { env, ...at, stdio: ["ignore", "pipe", "pipe"] });
     let out = "";
     let err = "";
     const timer = setTimeout(() => {
@@ -395,7 +397,7 @@ ${f}`;
 }
 
 /** Whether an answer to matchPrompt has one item per expectation, each naming only findings that exist. */
-function matchesAll(answer: unknown[], expectations: Expectation[], findings: number): boolean {
+export function matchesAll(answer: unknown[], expectations: Expectation[], findings: number): boolean {
   const left = new Set(expectations.map((e) => e.id));
   return answer.every((raw) => {
     const item = (raw ?? {}) as Answer;

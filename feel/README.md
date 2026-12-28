@@ -322,6 +322,25 @@ done
 node feel/critic/critic.mts /tmp/reader-cases-flow --out /tmp/reader-cases-review --app "Mosswatch" --purpose "check on your Moss camera" --reader "the person who owns the Moss camera, using its phone app" --expect feel/critic/fixtures/reader-cases/expect.json
 ```
 
+### Words against code
+
+The critic and its fresh reader see only the screens, so neither can tell that a line isn't so. This pass ([`critic/truth.mts`](critic/truth.mts)) has the code. It lists the lines that say something happened, is happening or will happen, then follows them to where they are made true: the server, the queue, the other person's phone. It reports only the lines a person can read when they aren't so, each with the case, the words read then, the place in the code and how to see it.[^truth-reports]
+
+```sh
+node feel/critic/truth.mts path/to/app --screens screens --out truth --app "Lantern" --purpose "organize errands"
+```
+
+- **It stays off the merge path.** Run it beside a pull request's checks, or before a release, and try each case it names before you change the words. The words are fixed by making them true, or by saying what is so.
+- **It has to show its place.** Words that aren't in the file they name, and a case with no real line of code behind it, are dropped and counted.[^truth-drops] A line the model never answered for makes the run incomplete (exit 3), never clean.[^truth-incomplete]
+- **It can only read.** The Copilot CLI runs in the app's folder with tools to view and search it, and nothing else.[^truth-tools] With `--cmd`, your command runs in that folder, and what it may do is up to you.
+- **`--screens` helps it list.** The pictures go only to the listing step.[^truth-expect] `--expect` takes the same file of expected defects as the critic, and only the scoring step sees it.[^truth-expect]
+
+[^truth-reports]: test:scripts/feel-truth.test.mjs::words against code: only a line that can be untrue is reported, with its case and how to see it verify:testExists(scripts/feel-truth.test.mjs::words against code: only a line that can be untrue is reported, with its case and how to see it)
+[^truth-drops]: test:scripts/feel-truth.test.mjs::words against code: words that are not in the file, and a case with no real place in the code, are dropped and counted verify:testExists(scripts/feel-truth.test.mjs::words against code: words that are not in the file, and a case with no real place in the code, are dropped and counted)
+[^truth-incomplete]: test:scripts/feel-truth.test.mjs::words against code: a line the model never answered for is asked for again, then makes the run incomplete, never clean verify:testExists(scripts/feel-truth.test.mjs::words against code: a line the model never answered for is asked for again, then makes the run incomplete, never clean)
+[^truth-tools]: test:scripts/feel-truth.test.mjs::words against code: the model runs in the code folder and can only read and search it verify:testExists(scripts/feel-truth.test.mjs::words against code: the model runs in the code folder and can only read and search it)
+[^truth-expect]: test:scripts/feel-truth.test.mjs::words against code: the expected defects reach only the scoring call, and the screens only the listing one verify:testExists(scripts/feel-truth.test.mjs::words against code: the expected defects reach only the scoring call, and the screens only the listing one)
+
 ## Gestures
 
 The gesture check ([`checks/gesture.ts`](checks/gesture.ts)) holds MC-06 in Ouro UI core's [motion standard](https://github.com/ourostack/ouro-ui-core/blob/main/standard/hx/motion-craft.md) on every surface whose `touch-action` takes a drag, closed and with each overlay open.[^gesture-sweep] It drives touch pointer events one move a frame and reads the part that moved with the finger: a slow 24px drag that then holds still must stop within two frames, and nothing it pressed may stop being drawn while still in view (`chase`; a box scrolled out of its scroller's view first, which a windowed list may drop, moved nowhere), some direction must follow the finger at 0.9 or better (`notOneToOne`), a grab two frames into the settle must hold it where it shows (`catchJump`), and a quick flick's first frame after the lift must not turn back against the finger (`dropsVelocity`: it must go on at least half as far as the stiffest settle Ouro ships (Sheet's carried settle, on `STIFFEST_RESPONSE`) would in that frame, let go as far from rest as it was and at the speed the component read at the lift, had it kept the speed, read once on the page's held frame clock so a slow runner can't excuse or fake it).[^gesture] It reads each box at its centre and drags one surface of each kind, and it judges catching and the flick only where the surface follows 1:1 and motion is not reduced, where a settle is immediate.[^gesture-reduced] The events are dispatched in the page, so it judges Chromium and WebKit alike, with no list of known findings ([`test/feel-gesture.test.tsx`](../test/feel-gesture.test.tsx)).[^gesture-sweep]

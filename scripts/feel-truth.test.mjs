@@ -1,0 +1,106 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { runModel } from '../feel/critic/critic.mts';
+import { checkWords, main, placed, toLines, toVerdicts } from '../feel/critic/truth.mts';
+import { scratchDir } from './scratch.mjs';
+
+const app = () => {
+  const dir = scratchDir('truth');
+  const code = path.join(dir, 'code');
+  fs.mkdirSync(path.join(code, 'src'), { recursive: true });
+  fs.writeFileSync(path.join(code, 'src/send.ts'), 'queue.push(note);\nshow("Everybody has your note.");\nshow("Kept on this phone.");\n');
+  fs.writeFileSync(path.join(dir, 'outside.ts'), 'secret\n');
+  return { dir, code };
+};
+const sent = { quote: 'Everybody has your note.', at: 'src/send.ts:2', says: 'the note arrived' };
+const kept = { quote: 'Kept on this phone.', at: 'src/send.ts:3', says: 'it is saved here' };
+const offline = { when: 'there is no signal', reads: 'Everybody has your note.', because: 'It waits in a queue.', evidence: ['src/send.ts:1'], see: 'Turn on airplane mode and send.' };
+const verdicts = [{ line: 1, madeTrue: 'the queue', cases: [offline] }, { line: 2, madeTrue: 'the disk', cases: [] }];
+const replies = (traced = verdicts) => async ({ prompt }) =>
+  JSON.stringify(prompt.includes('List every line') ? [sent, kept] : prompt.includes('Expected defects') ? [{ id: 'note', findings: [1], note: 'same' }] : traced);
+
+test('words against code: only a line that can be untrue is reported, with its case and how to see it', async () => {
+  const { dir, code } = app();
+  const out = path.join(dir, 'out');
+  assert.equal(await main([code, '--out', out], replies()), 1);
+  const summary = fs.readFileSync(path.join(out, 'truth-summary.md'), 'utf8');
+  assert.match(summary, /1 of 2 lines can be untrue/);
+  assert.match(summary, /When there is no signal.*It waits in a queue.*src\/send\.ts:1.*Turn on airplane mode/);
+  assert.doesNotMatch(summary, /Kept on this phone/);
+  assert.equal(await main([code, '--out', out], replies(verdicts.map((v) => ({ ...v, cases: [] })))), 0);
+});
+
+test('words against code: a line the model never answered for is asked for again, then makes the run incomplete, never clean', async () => {
+  const { dir, code } = app();
+  let traces = 0;
+  const half = replies([verdicts[1]]);
+  const models = async (call) => {
+    if (call.prompt.includes('For each line')) traces++;
+    return half(call);
+  };
+  assert.equal(await main([code, '--out', path.join(dir, 'out'), '--tries', '2'], models), 3);
+  assert.equal(traces, 2);
+  assert.match(fs.readFileSync(path.join(dir, 'out/truth-summary.md'), 'utf8'), /Incomplete.*src\/send\.ts:2, src\/send\.ts:3/);
+  assert.equal(await main([code, '--out', path.join(dir, 'out2'), '--tries', '1'], async () => 'I could not say.'), 3);
+  assert.equal(await main([code, '--out', path.join(dir, 'out3'), '--tries', '1'], async () => JSON.stringify([{ ...sent, quote: 'Never written.' }])), 3);
+});
+
+test('words against code: words that are not in the file, and a case with no real place in the code, are dropped and counted', () => {
+  const { code } = app();
+  assert.deepEqual(toLines([sent, sent, { ...sent, quote: 'Never written.' }, { ...kept, at: 'src/none.ts:1' }, null], code), { lines: [sent], rejected: 3 });
+  for (const at of ['src/send.ts:99', '../outside.ts:1', path.join(code, 'src/send.ts:1'), 'src:1', 'src/send.ts', 7]) assert.equal(placed(code, at), false, String(at));
+  const r = toVerdicts([{ line: 1, madeTrue: 'the queue', cases: [offline, { ...offline, evidence: ['src/none.ts:1'] }, { ...offline, see: '' }] }], [sent], code);
+  assert.equal(r.untrue[0].cases.length, 1);
+  assert.equal(r.rejected, 2);
+  assert.equal(toVerdicts([{ line: 1, madeTrue: 'x', cases: [] }, { line: 1, madeTrue: 'x', cases: [] }], [sent, kept], code), null);
+});
+
+test('words against code: the expected defects reach only the scoring call, and the screens only the listing one', async () => {
+  const { dir, code } = app();
+  const screens = path.join(dir, 'screens');
+  fs.mkdirSync(screens);
+  for (const f of ['10.png', '2.png', 'notes.txt']) fs.writeFileSync(path.join(screens, f), '');
+  const calls = [];
+  const answer = replies();
+  const models = async (call) => {
+    calls.push(call);
+    return answer(call);
+  };
+  const report = await checkWords({ code, screens, out: path.join(dir, 'out'), app: 'Lantern', expect: [{ id: 'note', text: 'SECRET EXPECTATION' }], models });
+  assert.equal(report.recall.found, 1);
+  const [list, trace, match] = calls;
+  assert.equal(calls.length, 3);
+  assert.deepEqual(list.images.map((f) => path.basename(f)), ['2.png', '10.png']);
+  assert.deepEqual([trace.images, match.images], [[], []]);
+  for (const c of [list, trace]) {
+    assert.doesNotMatch(c.prompt, /SECRET EXPECTATION/);
+    assert.equal(c.code, code);
+  }
+  assert.match(match.prompt, /SECRET EXPECTATION/);
+  assert.equal(match.code, undefined);
+});
+
+test('words against code: the model runs in the code folder and can only read and search it', async () => {
+  const { dir, code } = app();
+  const fake = path.join(dir, 'copilot');
+  fs.writeFileSync(fake, '#!/bin/sh\npwd -P\nprintf "%s\\n" "$@"\n', { mode: 0o755 });
+  const before = process.env.OURO_FEEL_COPILOT;
+  process.env.OURO_FEEL_COPILOT = fake;
+  try {
+    const args = (await runModel({ prompt: 'hello', images: [], code })).split('\n');
+    assert.equal(args[0], fs.realpathSync(code));
+    assert.deepEqual(args.slice(args.indexOf('--available-tools') + 1).filter(Boolean), ['view', 'grep', 'glob']);
+    assert.ok(args.includes('--no-custom-instructions'));
+    assert.ok(!args.some((a) => a.startsWith('--allow')));
+  } finally {
+    if (before === undefined) delete process.env.OURO_FEEL_COPILOT;
+    else process.env.OURO_FEEL_COPILOT = before;
+  }
+});
+
+test('words against code: bad input exits 2 with the usage', async () => {
+  const { dir, code } = app();
+  for (const argv of [[], [code, code], [code, '--every', '1'], [code, '--out'], [code, '--workers', '0'], [path.join(dir, 'none')], [code, '--screens', code]]) assert.equal(await main(argv, replies()), 2, argv.join(' '));
+});

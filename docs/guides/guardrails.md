@@ -766,6 +766,12 @@ with no visible cause. Fix: settle the layout once.
 node feel/critic/critic.mts recording.mov --every 2 --out critic --note "what the app is"
 ```
 
+A screen can't show that its own words aren't so. For that, give an agent the code: it follows each line that says something happened, is happening or will happen, and reports the ones a person can read when they aren't true, with the case and how to see it.[^feel-truth] Like the critic, it runs beside a pull request's checks and posts what it finds.
+
+```sh
+node feel/critic/truth.mts path/to/app --screens screens --out truth --app "what the app is called"
+```
+
 ## The first-run harness
 
 Ouro check reads pages. A first run also needs a scripted session against the installed app, from a fresh machine, where the person dismisses the dialogs, presses controls early, quits, goes offline and signs out, and the app must still end signed in and synced, or offer one obvious way forward.[^first-run-detours] Ouro check ships that harness for a Mac app beside the check, in `scripts/ouro/check/first-run.ts`.[^first-run-session] It reads what a person reads, so the shipped build needs no test hooks: the system's accessibility tree, through `first-run-ax-tree.swift` (built with `swiftc` on the run's Mac), and the screen's pixels.[^first-run-eyes]
@@ -1113,3 +1119,4 @@ It needs `sudo -n`, as a GitHub-hosted Mac has, and one difference stays: WebKit
 [^live-site-unread]: scripts/live-site-requests.mjs verify:testExists(scripts/live-site-requests.test.mjs::a site whose requests can't be read says so on its issue and never passes as clean) verify:testExists(scripts/live-site-requests.test.mjs::a site with no zone in the list says its requests are not counted, in the run, on an open issue and when it closes) verify:testExists(scripts/live-site-requests.test.mjs::a day no run could read is read by a later one, and an older flood is told once)
 [^check-crawl]: .github/actions/check/action.yml; scripts/live-sites.mjs verify:testExists(scripts/workflows.test.mjs::the check action finds a served app's pages, and keeps an issue in place of failing on findings) verify:testExists(scripts/live-sites.test.mjs::a site's pages are its start, its sitemap's and those its pages link to, each once, and a wrong address)
 [^check-crawl-load]: registry/ouro/check/run.ts verify:testExists(scripts/check/check.test.mts::Ouro check > finds each rule on its fail page and nothing on any pass page, with a report, a contact sheet and close-ups)
+[^feel-truth]: test:scripts/feel-truth.test.mjs::words against code: only a line that can be untrue is reported, with its case and how to see it verify:testExists(scripts/feel-truth.test.mjs::words against code: only a line that can be untrue is reported, with its case and how to see it)
