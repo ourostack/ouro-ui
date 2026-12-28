@@ -1,0 +1,1 @@
+- `ConversationList`: a row's flag, status or unread dot now narrows as it goes, so the title beside it glides into the space. Before, the title jumped by the width of the mark once it had faded.

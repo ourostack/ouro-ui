@@ -42,7 +42,7 @@ describe("ConversationList end slots", () => {
     await rerender(list({ status: <span>Flag</span> }));
     const opened = slot(host, "data-ouro-conversation-status")!;
     expect(opened.hasAttribute("data-open")).toBe(true);
-    expect(opened.className).toContain("data-open:starting:grid-cols-[0fr]");
+    expect(opened.className).toContain("data-open:starting:grid-cols-[minmax(0,0fr)]");
     await rerender(list({}));
     const closing = slot(host, "data-ouro-conversation-status")!;
     expect(closing).toBe(opened);
@@ -83,6 +83,38 @@ describe("ConversationList end slots", () => {
     expect(status.className).toMatch(/motion-reduce:duration-\(--ouro-duration-fast\) $/);
     expect(status.getAnimations()).toHaveLength(0);
     expect(status.getBoundingClientRect().width).toBeGreaterThan(0);
+  });
+
+  it("narrows to nothing as it closes and widens from nothing as it opens, so the title never jumps when it leaves", async () => {
+    const title = "A trail crew whose name is far too long to fit on one line of the list";
+    const { host, rerender } = await render(list({ title }));
+    const titleWidth = () => [...host.querySelectorAll("span")].find((span) => span.childElementCount === 0 && span.textContent === title)!.getBoundingClientRect().width;
+    const holdAt = (element: Element, progress: number) => {
+      const running = element.getAnimations();
+      expect(running.length).toBeGreaterThan(0);
+      for (const animation of running) {
+        animation.pause();
+        animation.currentTime = Number(animation.effect!.getComputedTiming().duration) * progress;
+      }
+      return element.getBoundingClientRect().width;
+    };
+    const alone = titleWidth();
+    const flag = <span style={{ display: "block", width: 40 }}>Flag</span>;
+    await rerender(list({ title, status: flag }));
+    const status = slot(host, "data-ouro-conversation-status")!;
+    expect(holdAt(status, 0)).toBeLessThan(1);
+    expect(Math.abs(titleWidth() - alone)).toBeLessThan(1);
+    // The opening's own end events come first: one that arrives after the close starts would drop the slot at once.
+    const opened = new Promise((resolve) => status.addEventListener("transitionend", (event) => event.propertyName === "opacity" && resolve(null)));
+    for (const animation of status.getAnimations()) animation.finish();
+    await opened;
+    expect(status.getBoundingClientRect().width).toBeCloseTo(40, 0);
+    await rerender(list({ title }));
+    const partWay = holdAt(status, 0.1);
+    expect(partWay).toBeGreaterThan(1);
+    expect(partWay).toBeLessThan(39);
+    expect(holdAt(status, 0.999)).toBeLessThan(1);
+    expect(Math.abs(titleWidth() - alone)).toBeLessThan(1);
   });
 
   it("animates only the opacity under reduced motion, and the width and opacity otherwise", async () => {
