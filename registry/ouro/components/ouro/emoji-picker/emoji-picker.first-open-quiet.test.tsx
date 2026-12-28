@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, it, onTestFinished, vi } from "vitest";
 import { userEvent } from "vitest/browser";
@@ -73,4 +74,28 @@ it("tells the app's newest onOpenChange when a wait is dismissed or fails", asyn
   expect(newest.mock.calls).toEqual([[false], [false]]);
   expect(first).not.toHaveBeenCalled();
   expect(announced()).toBe(true);
+});
+
+it("tells an app nothing more once the app's own button has closed the waiting picker", async () => {
+  const onOpenChange = vi.fn();
+  const App = () => {
+    const [open, setOpen] = useState(false);
+    return (
+      <>
+        <button type="button" aria-pressed={open} onClick={() => setOpen(!open)}>
+          Emoji
+        </button>
+        {picker({ open, onOpenChange, anchor: { current: document.body } })}
+      </>
+    );
+  };
+  await renderHeld({ open: false, onOpenChange, anchor: { current: document.body } });
+  await act(async () => root!.render(<App />));
+  const button = host!.querySelector("button")!;
+  await userEvent.click(button);
+  expect(button.getAttribute("aria-pressed")).toBe("true");
+  await userEvent.click(button);
+  expect(button.getAttribute("aria-pressed")).toBe("false");
+  await userEvent.keyboard("{Escape}");
+  expect(onOpenChange).not.toHaveBeenCalled();
 });
