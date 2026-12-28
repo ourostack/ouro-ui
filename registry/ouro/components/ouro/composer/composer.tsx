@@ -1750,8 +1750,9 @@ export function Composer(props: ComposerProps): JSX.Element {
     // Stryker disable next-line EqualityOperator: a change of exactly half a pixel is no change a person sees.
     if (Math.abs(px - from) < 0.5 && !toolbarElement) return;
     // An expand to a shorter box, or a collapse to a taller one, is drawn at once: there is no edge to open or close.
+    // The leaving toolbar goes once this commit is done, still before the browser paints it.
     if (!reduced && (expanded ? from - px : px - from) >= 0.5) {
-      setLeaving(false);
+      queueMicrotask(() => flushSync(() => setLeaving(false)));
       return;
     }
     const ring = ringRef.current!;

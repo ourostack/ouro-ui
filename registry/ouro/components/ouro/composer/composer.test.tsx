@@ -1424,6 +1424,8 @@ describe("Composer expanded", () => {
     expect(send.getBoundingClientRect().top).toBeGreaterThanOrEqual(textarea.getBoundingClientRect().bottom);
     await rerender(<Composer label="Reply" defaultExpanded onSend={() => {}} />);
     await userEvent.click(expandButton()!);
+    // Until the move ends the text is drawn on its way down from where it was.
+    await expect.poll(() => frame.hasAttribute("data-ouro-moving")).toBe(false);
     expect(send.getBoundingClientRect().top).toBeLessThan(textarea.getBoundingClientRect().bottom);
   });
 
