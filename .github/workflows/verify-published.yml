@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Published stable tag to verify, matching main's recorded latest release
+        description: Published stable tag to verify; one that a newer release has superseded passes and says so
         required: true
         type: string
 permissions:
@@ -33,16 +33,30 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          [ "$(node scripts/latest-release.mjs)" = "$TAG" ] || { echo "::error::Merge the release preparation PR before verifying $TAG."; exit 1; }
           release=$(gh release view "$TAG" --json isDraft,isPrerelease)
           jq -e '.isDraft == false and .isPrerelease == false' <<<"$release" >/dev/null || { echo "::error::$TAG must be a published stable release."; exit 1; }
+          # Main never records a tag it skipped for a newer one, so only the newest release must be recorded.
+          reaches() { [ "$(printf '%s\n' "$1" "$TAG" | sort -V | tail -n 1)" = "$1" ]; }
+          recorded=$(node scripts/latest-release.mjs)
+          if ! reaches "$recorded"; then
+            newest=$(gh release view --json tagName --jq .tagName)
+            if [ "$newest" = "$TAG" ] || ! reaches "$newest"; then
+              echo "::error::Main records $recorded. Merge the pull request that points the docs at $TAG before verifying it."
+              exit 1
+            fi
+          fi
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: pnpm
       - run: pnpm i --frozen-lockfile
+      # Releases can ship faster than this run, so both proofs pass a tag the site has replaced with a newer one.
       - name: Verify published install commands
-        run: node scripts/published-release.mjs "$TAG" --wait 900
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/published-release.mjs "$TAG" --wait 900 --allow-superseded
       - name: Verify every served registry item against the tag
-        run: node scripts/public-registry.mjs verify-live "$TAG" --wait 900
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/public-registry.mjs verify-live "$TAG" --wait 900 --allow-superseded
