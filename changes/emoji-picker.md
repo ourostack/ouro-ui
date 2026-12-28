@@ -1,0 +1,1 @@
+- Changed: [EmojiPicker keeps its trigger ready and loads the panel when first opened](registry/ouro/components/ouro/emoji-picker/emoji-picker.tsx "verify:fileLine(registry/ouro/components/ouro/emoji-picker/emoji-picker.tsx, /useLoadedEmojiPicker\(isOpenNow\)/)").
