@@ -1,0 +1,68 @@
+name: Probe VoiceOver misses
+on:
+  push:
+    branches: ["probe/ouro700-vomiss-3"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          - { name: bar-a }
+          - { name: bar-b }
+    name: ${{ matrix.name }}
+    continue-on-error: true
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      SR_STRICT: "1"
+      SR_TRACE: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm i --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps webkit chromium
+      - run: |
+          bin=$(node -p 'Object.keys(JSON.parse(require("fs").readFileSync("node_modules/@guidepup/setup/package.json", "utf8")).bin)[0]')
+          pnpm exec "$bin" setup --ci || pnpm exec "$bin" setup --ci
+          pnpm exec "$bin" install
+      - run: pnpm build-storybook --output-dir .tmp/storybook-sr
+      - name: Probe
+        run: |
+          set +e
+          cat > probe.config.ts <<'CONFIG'
+          import base from "./playwright.screen-reader.config";
+          export default { ...base, webServer: undefined };
+          CONFIG
+          pnpm exec vite preview --outDir .tmp/storybook-sr --port 6006 --strictPort > "$RUNNER_TEMP/server.log" 2>&1 &
+          curl -s --retry 30 --retry-connrefused --retry-delay 1 -o "$RUNNER_TEMP/iframe.html" http://localhost:6006/iframe.html
+          sw_vers | tee "$RUNNER_TEMP/probe.log"
+          dir=registry/ouro/e2e/screen-reader
+          for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
+            if [ $((i % 2)) = 1 ]; then order="before after"; else order="after before"; fi
+            for arm in $order; do
+              if [ $arm = before ]; then ref=2b4430a91d280fe5fbf3235fb9c5b3ce2b1a9810; else ref=8f6e46fd07cfde597940ba9f5fe7b072d29255e4; fi
+              git checkout -q $ref -- $dir/menu-bar.sr.spec.ts $dir/screen-reader.ts
+              echo "[probe] $arm $i" | tee -a "$RUNNER_TEMP/probe.log"
+              pnpm exec playwright test --config probe.config.ts $dir/menu-bar.sr.spec.ts --project voiceover --no-deps 2>&1 | tee -a "$RUNNER_TEMP/probe.log"
+            done
+          done
+          { echo "### ${{ matrix.name }}"; echo '```'; grep -E '^\[probe\]|^ *[✓✘]|Error: \[sr\]|finding:|heard "File", the bar' "$RUNNER_TEMP/probe.log" | cut -c1-400; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit 0
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: probe-${{ matrix.name }}
+          path: ${{ runner.temp }}/probe.log
+          if-no-files-found: ignore
+          retention-days: 14
