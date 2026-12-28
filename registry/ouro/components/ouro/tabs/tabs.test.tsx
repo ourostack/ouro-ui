@@ -418,6 +418,26 @@ describe("Tabs", () => {
     },
   );
 
+  it("slides the indicator all the way to a tab of the same length", async () => {
+    const r = await render(<Tabs label="Recipe" items={items} />);
+    await expect.poll(() => r.indicator?.hidden).toBe(false);
+    const indicator = r.indicator!;
+    const { start: from, length } = along(indicator);
+    r.tabs[2]!.style.width = `${length}px`;
+    const travel = along(r.tabs[2]!).start - from;
+    const frames = holdFrames();
+    await choose(r.tabs[2]!);
+    let last = from;
+    frames.until(() => {
+      const { start } = along(indicator);
+      // The length has nowhere to go and rests at once, which must not end the slide.
+      expect(start - last).toBeLessThan(travel * 0.3);
+      last = start;
+      return !indicator.hasAttribute("data-ouro-settling");
+    });
+    expect(last).toBeCloseTo(along(r.tabs[2]!).start, 0);
+  });
+
   it("keeps the indicator moving at its current speed when another tab is chosen mid-slide", async () => {
     const r = await render(<Tabs label="Recipe" items={items} />);
     await expect.poll(() => r.indicator?.hidden).toBe(false);
