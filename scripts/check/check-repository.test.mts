@@ -185,7 +185,7 @@ describe("Ouro check's repository rules", () => {
     assert.equal(LABELS["no-feel-look"], "Ouro Feel runs without look()");
     assert.equal(LABELS["no-walk"], "no walked evidence");
     assert.match(HINTS["no-duo-layout"]!, /OuroFoldReader.*duo-tour.*https:\/\/ui\.ouroboros\.bot\/apple\/start\/#iphone-duo/);
-    assert.match(HINTS["no-feel-look"]!, /feel\.expect\(feel\.look\(\)\).*https:\/\/ui\.ouroboros\.bot\/docs\/guardrails\/#ouro-feel-looks-at-each-screen/);
+    assert.match(HINTS["no-feel-look"]!, /feel\.expect\(feel\.look\(\)\).*https:\/\/ui\.ouroboros\.bot\/docs\/guardrails\/#look-at-your-screens-with-ouro-feel/);
     assert.match(HINTS["no-walk"]!, /three seats.*three candidates.*"walks".*https:\/\/ui\.ouroboros\.bot\/docs\/guardrails\/#walked-evidence/);
     // The entry the hint shows is one the rule accepts, so an agent that copies its shape passes.
     const shown = JSON.parse(/An entry, [^{]*(\{.*\})\. Format:/.exec(HINTS["no-walk"]!)![1]!) as Walk;

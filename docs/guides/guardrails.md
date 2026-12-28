@@ -689,7 +689,7 @@ A waived or known finding of theirs stops failing the check, and a check of page
 
 To add both, follow [iPhone Duo on the Apple start page](https://ui.ouroboros.bot/apple/start/#iphone-duo).
 
-### Ouro Feel looks at each screen
+### Look at your screens with Ouro Feel
 
 `no-feel-look` finds an iPhone or Mac app whose Ouro Feel tests never call `look()`, and names those tests.[^repo-feel-look] `look()` runs [the checks that need only a look at the screen](https://github.com/ourostack/ouro-ui-apple/blob/main/docs/ouro-feel/README.md). When Ouro Feel gains another of that kind, an app that calls `look()` runs it after its next update, and an app that calls single checks, such as `clearOfChrome()`, doesn't.
 
