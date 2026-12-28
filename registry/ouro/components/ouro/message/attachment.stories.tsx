@@ -17,7 +17,7 @@ function Surface({ children }: { children: ReactNode }) {
         padding: 24,
         display: "flex",
         flexWrap: "wrap",
-        gap: 8,
+        gap: "var(--ouro-gap-min)",
         maxWidth: 560,
       }}
     >

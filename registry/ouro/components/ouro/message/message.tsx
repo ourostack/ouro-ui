@@ -20,6 +20,7 @@ import {
   type SVGProps,
 } from "react";
 import { Avatar, type AvatarPresence } from "@/registry/ouro/components/ouro/avatar/avatar";
+import { presenceWords } from "@/registry/ouro/components/ouro/avatar/avatar-styles";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Skeleton } from "@/registry/ouro/components/ouro/skeleton/skeleton";
 import type { MenuEntry, MenuShortcut } from "@/registry/ouro/components/ouro/menu/menu";
@@ -388,13 +389,18 @@ export interface MessageOwnProps {
    * second shows it: a small clock fades in beside the message, or after the time on a post or
    * reply, taking no room, so a quick send never flashes and confirming it moves nothing. Screen
    * readers hear "Sending" once, after that second, and as the message's description while it
-   * lasts. `failed` takes its place.
+   * lasts. `failed` takes its place. In a message first shown pending, the text and pictures stay
+   * the same elements when it is sent and gets its `actions`, `menu` or `quickReactions`, so
+   * nothing in it loads or measures again. For a sent message that gains its first action later,
+   * pass `actions={[]}` until then.
    * @claim "a small clock fades in beside the message" registry/ouro/components/ouro/message/message.test.tsx verify:testExists(registry/ouro/components/ouro/message/message.test.tsx::Message pending > shows a %s %s message's clock %s its bubble after a second, taking no room)
    * @claim "or after the time on a post or" registry/ouro/components/ouro/message/message.test.tsx verify:testExists(registry/ouro/components/ouro/message/message.test.tsx::Message pending > puts a pending %s's clock after its time, on the same line, taking no room)
    * @claim "taking no room" registry/ouro/components/ouro/message/message.test.tsx verify:testExists(registry/ouro/components/ouro/message/message.test.tsx::Message pending > puts a continued reply's clock in its gutter, clear of a long first line)
    * @claim "Only a send that takes longer" registry/ouro/components/ouro/message/message.test.tsx verify:testExists(registry/ouro/components/ouro/message/message.test.tsx::Message pending > still waits its second inside OuroProvider's reduced motion, which ends every transition)
    * @claim "once, after that second" registry/ouro/components/ouro/message/message.test.tsx verify:testExists(registry/ouro/components/ouro/message/message.test.tsx::Message pending > announcements > says Sending once a second has passed, once for every message pending together)
    * @claim "once, after that second" registry/ouro/components/ouro/message/message.test.tsx verify:testExists(registry/ouro/components/ouro/message/message.test.tsx::Message pending > announcements > says nothing for a send confirmed within the second)
+   * @claim "the text and pictures stay the same elements" registry/ouro/components/ouro/message/message.test.tsx verify:testExists(registry/ouro/components/ouro/message/message.test.tsx::Message content identity > keeps a %s message's picture the same element as it is sent and gains its menu)
+   * @claim "pass `actions={[]}` until then" registry/ouro/components/ouro/message/message.test.tsx verify:testExists(registry/ouro/components/ouro/message/message.test.tsx::Message content identity > keeps the picture of a sent message given an empty actions list, as it gains its first action and loses it)
    * @claim "`failed` takes its place" registry/ouro/components/ouro/message/message.test.tsx verify:testExists(registry/ouro/components/ouro/message/message.test.tsx::Message pending > describes a pending message as Sending once it shows, gives way to failed, and drops the description once confirmed)
    */
   pending?: boolean | undefined;
@@ -466,8 +472,8 @@ export interface MessageFailed {
 export interface MessagePresenceProps {
   /**
    * The author's presence, as Avatar's dot on the avatar's lower end corner: available,
-   * busy, away, do not disturb, offline or out of office, each in its own shape and tone. It
-   * shows wherever the avatar does, so not on a `continued` message or the user's own `chat`
+   * busy, away, do not disturb, offline or out of office (alone, or with available, busy or do
+   * not disturb), each in its own shape and tone. It shows wherever the avatar does, so not on a `continued` message or the user's own `chat`
    * messages. With an `Avatar` element as `avatar`, pass `presence` to that Avatar instead.
    * @claim "as Avatar's dot on the avatar's" registry/ouro/components/ouro/message/message.test.tsx verify:testExists(registry/ouro/components/ouro/message/message.test.tsx::Message presence > shows the author's presence on the avatar in every variant, and says it)
    * @claim "It shows wherever the avatar does" registry/ouro/components/ouro/message/message.test.tsx verify:testExists(registry/ouro/components/ouro/message/message.test.tsx::Message presence > shows no dot where there is no avatar)
@@ -972,8 +978,12 @@ export function Message(props: MessageProps): JSX.Element {
   ) : null;
   // Room for a bar around the bubble: the message's own bar, or the list's, which goes in while it is on this message. The
   // message's own is kept from the first frame, before its code arrives, so the bar coming moves nothing. A layered message
-  // has a bar too, so a message with a bar has room.
-  const room = hasBar;
+  // has a bar too, so a message with a bar has room. So does one that mounts likely to gain a bar (it is being sent, did not
+  // send, or was given a list with nothing in it), and one that had room keeps it: the content box then stays the same element
+  // as the bar comes and goes, so its pictures, folds and selection stay too. A message that mounted without room gets it only
+  // with its first bar, since giving it room draws its content again. A plain message gets no extra box.
+  const [room, setRoom] = useState(hasBar || isPending || isFailed || actions !== undefined || menu !== undefined || quickReactions !== undefined);
+  if (hasBar && !room) setRoom(true);
   // What the list's bar and menu show for this message, given again on every render, so they show what it shows now.
   // The element the list knows this message by, so the cleanup below takes out the one it set. A mounted message keeps
   // one element: both of its branches draw an article in the same place, so React keeps the node when it switches.
@@ -1253,7 +1263,7 @@ export function Message(props: MessageProps): JSX.Element {
               // The bar beside the bubble is absolutely positioned level with its top, so a bubble shorter than the bar
               // (36px, 40px below the button's sm: breakpoint) would let it overflow past the row's own bottom edge,
               // eating into the gap below: reserve the bar's height so a short bubble's row is never shorter than it (#3617).
-              room && worded && beside !== undefined && "min-h-10 sm:min-h-9",
+              hasBar && worded && beside !== undefined && "min-h-10 sm:min-h-9",
             )}
           >
             {contentBox}
@@ -1281,7 +1291,7 @@ export function Message(props: MessageProps): JSX.Element {
  */
 function avatarSlot(avatar: string | ReactElement | undefined, name: string | null, presence: string | undefined, presenceLabel: string | undefined, className?: string): JSX.Element {
   if (isValidElement(avatar)) return avatar;
-  const dot = presence === undefined ? {} : { presence: presence as AvatarPresence, presenceLabel: presenceLabel || presence.replaceAll("-", " ") };
+  const dot = presence === undefined ? {} : { presence: presence as AvatarPresence, presenceLabel: presenceLabel || presenceWords(presence) };
   return <Avatar name={name} src={avatar} alt="" size="sm" className={className} {...dot} />;
 }
 
@@ -1419,7 +1429,7 @@ function quoteBox(quote: MessageQuote, primaryBubble: boolean): JSX.Element {
 
 /** The words a presence's fix suggests: the app's own label, else the presence's name ("Do not disturb"). */
 function wordsFor(presence: string, label: string | undefined): string {
-  return label || `${presence[0]!.toUpperCase()}${presence.slice(1).replaceAll("-", " ")}`;
+  return label || `${presence[0]!.toUpperCase()}${presenceWords(presence.slice(1))}`;
 }
 
 /**

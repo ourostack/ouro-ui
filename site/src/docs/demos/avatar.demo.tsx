@@ -16,6 +16,7 @@ export default function AvatarDemo(): JSX.Element {
         <Avatar name="Ana Lind" size="sm" presence="available" presenceLabel="Available" />
         <Avatar name="Grace Hopper" presence="busy" presenceLabel="In a meeting" />
         <Avatar name="Alan Turing" size="lg" presence="away" presenceLabel="Away" />
+        <Avatar name="Katherine Johnson" size="lg" presence="available-out-of-office" presenceLabel="Available, out of office" />
         <Avatar name="Design reviews" size="lg" shape="square" />
         <Avatar name="Halden" size="lg" shape="agent" />
         <Avatar name="Platform" size="lg" shape="square" src={coverArt} />
