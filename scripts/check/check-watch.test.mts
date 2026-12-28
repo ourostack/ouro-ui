@@ -86,7 +86,7 @@ describe("Ouro check watch", () => {
     mkdirSync(folder, { recursive: true });
     writeFileSync(join(folder, "index.html"), readFileSync(join(fixtures, "for-now-fail.html"), "utf8"));
     const lines: string[] = [];
-    const code = await main(["watch", folder, "--watch", folder, "--times", "1", "--sizes", "390x844", "--no-axe"], {
+    const code = await main(["watch", folder, "--watch", folder, "--times", "1", "--sizes", "390x844"], {
       cwd: scratch,
       env: { PLAYWRIGHT_MODULE: playwrightModule, BROWSER_EXECUTABLE: browser },
       log: (line) => lines.push(line),

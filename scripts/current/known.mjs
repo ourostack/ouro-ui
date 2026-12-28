@@ -93,10 +93,10 @@ export async function seedKnown({ files, oldCheck, reports, base, branch, widene
   if (!old) return null;
   const fresh = folders.flatMap((folder) => Object.entries(files).filter(([path]) => path.startsWith(folder)).map(([, text]) => String(text))).join("\n");
   // A rule the release widened finds what the app wrote before, as a new rule does, so its findings are recorded too.
-  const brings = (rule) => widened.includes(rule) || (!old.includes(`"${rule}"`) && fresh.includes(`"${rule}"`));
+  const brings = (rule) => !REPORTED.includes(rule) && (widened.includes(rule) || (!old.includes(`"${rule}"`) && fresh.includes(`"${rule}"`)));
   const found = new Map();
   for (const finding of reports.flatMap((report) => report?.findings ?? [])) {
-    if (!finding?.rule || REPORTED.includes(finding.rule) || !brings(finding.rule)) continue;
+    if (!finding?.rule || !brings(finding.rule)) continue;
     found.set(finding.rule, (found.get(finding.rule) ?? new Set()).add(knownKey(finding)));
   }
   const seed = recordKnown({ base, branch, found, brings });

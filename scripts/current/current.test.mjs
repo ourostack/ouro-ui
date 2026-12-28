@@ -3181,7 +3181,7 @@ test("an update records a finding by the name its report gives it, so one pictur
 
 test("an update leaves a rule that only reports out of known, so its findings stay where a person reads them", async () => {
   const finding = { rule: "for-now", detail: 'says what is coming: "Coming soon"' };
-  const seed = await seedKnown({ files: { "scripts/ouro/check/run.ts": '"for-now"' }, oldCheck: async () => ['"overlap"'], reports: [{ findings: [finding] }], base: "{}", branch: null });
+  const seed = await seedKnown({ files: { "scripts/ouro/check/run.ts": '"for-now"' }, oldCheck: async () => ['"overlap"'], reports: [{ findings: [finding] }], base: "{}", branch: JSON.stringify({ known: { "for-now": ["recorded before"] } }) });
   assert.equal(seed, null);
   const part = checkRulesSection([{ rule: "for-now" }], seed);
   assert.match(part, /- `for-now`: It reports what it finds and never fails a run\./);

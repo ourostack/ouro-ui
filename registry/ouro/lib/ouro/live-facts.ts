@@ -80,10 +80,14 @@ interface Tag {
 /** Every tag of the page, leaving out comments and what script, style and textarea hold. */
 function tagsOf(html: string): Tag[] {
   const tags: Tag[] = [];
+  let inTitle = false;
   const pattern = /<!--[\s\S]*?--!?>|<(script|style|textarea)(?=[\s/>])[\s\S]*?<\/\1\s*>|<(\/?)([a-z][^\s/>]*)(?:"[^"]*"|'[^']*'|[^"'>])*>/gi;
   for (const { 0: text, 2: slash, 3: name, index } of html.matchAll(pattern)) {
     if (name === undefined) continue;
     const lower = name.toLowerCase();
+    // A title holds only text, whatever it looks like.
+    if (inTitle && !(slash && lower === "title")) continue;
+    inTitle = !slash && lower === "title";
     tags.push({ start: index, end: index + text.length, name: lower, kind: slash ? "close" : VOID.test(lower) || text.endsWith("/>") ? "alone" : "open" });
   }
   return tags;
@@ -130,7 +134,7 @@ const escapeText = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "
  * @see https://ui.ouroboros.bot/docs/settle-html
  * @example
  * // A Cloudflare Worker. The page has <p data-ouro-until="app-store 1.2">Version 1.2 is on its way.</p>
- * // appStoreVersion comes from github.com/ourostack/get-the-app: false when it is not out, null when Apple did not answer.
+ * // appStoreVersion comes from github.com/ourostack/get-the-app: false when it is not out, and the last version it saw, or null, when Apple does not answer.
  * const [page, version] = await Promise.all([env.ASSETS.fetch(request), appStoreVersion(app)]);
  * const html = settleHtml(await page.text(), { "app-store": version });
  * return new Response(html, { headers: { "content-type": "text/html; charset=utf-8" } });
@@ -146,6 +150,7 @@ function settleHtml(html: string, facts: LiveFacts): string {
     const { "data-ouro-until": before, "data-ouro-since": after, "data-ouro-fact": fact, "data-ouro-read": read } = rulesOf(tag);
     if (before === undefined && after === undefined && fact === undefined) continue;
     if (fact !== undefined && kind === "alone") throw fail(`${tag} holds no text to fill in`, "put data-ouro-fact on an element with an end tag, such as a span");
+    if (kind === "alone" && !VOID.test(tags[i]!.name)) throw fail(`${tag} is not closed in HTML by its slash`, "give it an end tag");
     const last = endOf(tags, i, html);
     const value = fact === undefined ? undefined : reached(fact, facts) === null ? null : facts[fact.trim()];
     if (fact !== undefined && value === undefined) throw fail(`data-ouro-fact="${fact}" names more than a fact`, "write the fact's name alone");

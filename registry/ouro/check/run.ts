@@ -2406,7 +2406,7 @@ function summary({ findings, fixed, pages, sizes, themes, shard, allowances, wai
   if (waivers.length) {
     lines.push("#### Waived, still to fix", "", "Each is a debt: fix what it covers and delete it. One that let nothing pass in a run of every page and size has done its job already.", "", "| Pages | Rule | Let pass here | Reason |", "|---|---|---|---|");
     for (const { pages: glob, rule, reason } of waivers) {
-      const passed = rows.filter((f) => !f.gated && (rule === "*" || f.rule === rule) && globToRegExp(glob.startsWith("/") ? glob : `/${glob}`).test(f.page)).length;
+      const passed = rows.filter((f) => !f.gated && (rule === "*" ? !REPORTED.includes(f.rule) : f.rule === rule) && globToRegExp(glob.startsWith("/") ? glob : `/${glob}`).test(f.page)).length;
       lines.push(`| \`${glob}\` | ${LABELS[rule] ?? rule} | ${passed || "nothing"} | ${reason.replaceAll("|", "\\|")} |`);
     }
     lines.push("");

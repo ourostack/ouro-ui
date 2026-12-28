@@ -43,6 +43,7 @@ describe("findForNowIssues", () => {
   it("finds words split by a tag once, where they are read together", () => {
     expect(found("<p>Desktop sync is coming <strong>soon</strong>.</p>")).toEqual(['says what is coming: "coming soon"']);
     expect(found("<p>Coming soon, in the <b>public beta</b>.</p>")).toHaveLength(2);
+    expect(found("<p>Public beta. Sync is coming <b>soon</b>.</p>")).toEqual(['says a test stage: "Public beta"', 'says what is coming: "coming soon"']);
     expect(found("<h2>Drift <span>Beta</span></h2>")).toEqual(['says a test stage: "Beta"']);
   });
 
@@ -59,12 +60,16 @@ describe("findForNowIssues", () => {
     "Offline maps are coming in 12.4.",
     "Current download: 2.4",
     "Alpha — for early testers",
+    "Meal planning is on the way.",
+    "Something new is on its way.",
+    "Offline maps: not yet available.",
   ])("finds what is only so for now in: %s", (line) => {
     expect(lines([line])).toHaveLength(1);
   });
 
   it.each([
     "Order on its way",
+    "Your order is on its way",
     "Find a café on the way.",
     "Your invoice isn't ready yet",
     "No messages yet",
