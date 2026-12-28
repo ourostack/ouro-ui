@@ -135,6 +135,25 @@ export function readHistory(from, kit, pattern, parse, names) {
   return [...found].sort();
 }
 
+export function collectResults(groups, sources, warnings, bootstrap) {
+  const tables = groups.map(({ kind, names, shown, pattern, parse }) => ({
+    kind, names, columns: Object.fromEntries(shown.map((kit) => [kit.kit, readCurrent(sources[kit.kit], kit, pattern(kit), (log) => parse(kit, log))])),
+  }));
+  const currentWarnings = globalThis.structuredClone(warnings);
+  for (const table of tables) {
+    for (const [kit, column] of Object.entries(table.columns)) {
+      if (currentWarnings[kit].length) table.columns[kit] = { ...column, read: false, results: new Map([...(column.results ?? [])].filter(([, passed]) => !passed)), reason: currentWarnings[kit].join("; ") };
+    }
+  }
+  const history = {};
+  if (bootstrap) {
+    for (const { kind, names, shown, pattern, parse } of groups) {
+      history[kind] = Object.fromEntries(shown.map((kit) => [kit.kit, readHistory(sources[kit.kit], kit, pattern(kit), (log) => parse(kit, log), names)]));
+    }
+  }
+  return { tables, history, warnings: currentWarnings };
+}
+
 function collect(coreRoot, roots, bootstrap) {
   const warnings = {};
   const sources = Object.fromEntries(kits.map((kit) => {
@@ -149,23 +168,10 @@ function collect(coreRoot, roots, bootstrap) {
     { kind: "Behaviour", names: behaviourCaseNames(coreRoot, ["button", "switch", "select", "dialog"]), shown: kits, pattern: (kit) => behaviourJobs[kit.kit], parse: (_kit, log) => parseBehaviour(log) },
   ];
   const rows = kits.map((kit, i) => ({ kit: kit.kit, ...sameCases(coreDir, join(roots[i], kit.dir)), ...latestMain(sources[kit.kit], kit) }));
-  const tables = groups.map(({ kind, names, shown, pattern, parse }) => ({
-    kind, names, columns: Object.fromEntries(shown.map((kit) => [kit.kit, readCurrent(sources[kit.kit], kit, pattern(kit), (log) => parse(kit, log))])),
-  }));
-  const history = {};
-  if (bootstrap) {
-    for (const { kind, names, shown, pattern, parse } of groups) {
-      history[kind] = Object.fromEntries(shown.map((kit) => [kit.kit, readHistory(sources[kit.kit], kit, pattern(kit), (log) => parse(kit, log), names)]));
-    }
-  }
-  for (const table of tables) {
-    for (const [kit, column] of Object.entries(table.columns)) {
-      if (warnings[kit].length) table.columns[kit] = { read: false, results: new Map([...(column.results ?? [])].filter(([, passed]) => !passed)), reason: warnings[kit].join("; ") };
-    }
-  }
+  const result = collectResults(groups, sources, warnings, bootstrap);
   const summary = ["| Kit | Cases identical to core | Latest main CI jobs running them | Commit |", "|---|---|---|---|",
-    ...rows.map((row) => `| ${row.kit} | ${row.same}/${row.cases} | ${warnings[row.kit].length ? "unread" : row.url ? `[${row.result}](${row.url})` : row.result} | ${row.sha || "-"} |`)].join("\n");
-  return { summary, tables, history };
+    ...rows.map((row) => `| ${row.kit} | ${row.same}/${row.cases} | ${result.warnings[row.kit].length ? "unread" : row.url ? `[${row.result}](${row.url})` : row.result} | ${row.sha || "-"} |`)].join("\n");
+  return { summary, tables: result.tables, history: result.history };
 }
 
 export function publish(allIssues, collectGrid, save, summaryFile) {

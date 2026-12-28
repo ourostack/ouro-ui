@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { URL } from "node:url";
 import { parseBehaviour } from "./table.mjs";
-import { decide, monitorIssues, publish, readCurrent, readHistory, reconcile, render, reportFailure } from "./monitor.mjs";
+import { collectResults, decide, monitorIssues, publish, readCurrent, readHistory, reconcile, render, reportFailure } from "./monitor.mjs";
 
 const pass = "behaviour button/press: pass\nbehaviour switch/toggle: pass";
 const failure = "behaviour button/press: FAIL: focus differs\nbehaviour switch/toggle: pass";
@@ -124,6 +124,25 @@ test("the first run finds results older than five matching runs", () => {
     log: (_kit, job) => job.databaseId === 7 ? pass : "",
   };
   assert.deepEqual(readHistory(from, {}, /^windows$/, parseBehaviour, ["button/press"]), ["button/press"]);
+});
+
+test("an expired historical log does not make current columns unread", () => {
+  const kit = { kit: "web" };
+  const warnings = { web: [] };
+  const source = {
+    runs: () => [{ id: 2, headSha: "bbbbbbbb", url: "run/2" }, { id: 1, headSha: "aaaaaaaa", url: "run/1" }],
+    jobs: (_kit, run) => [{ name: "browser", conclusion: "success", databaseId: run.id }],
+    log: (_kit, job) => {
+      if (job.databaseId === 2) return "behaviour switch/toggle: pass";
+      warnings.web.push("Expired historical log");
+      return null;
+    },
+  };
+  const groups = [{ kind: "behaviour", names: ["button/press", "switch/toggle"], shown: [kit], pattern: () => /^browser$/, parse: (_kit, log) => parseBehaviour(log) }];
+  const result = collectResults(groups, { web: source }, warnings, true);
+  assert.equal(result.tables[0].columns.web.read, true);
+  assert.deepEqual(result.warnings.web, []);
+  assert.deepEqual(warnings.web, ["Expired historical log"]);
 });
 
 test("publishing twice keeps the grid and fault in the same issues", () => {
