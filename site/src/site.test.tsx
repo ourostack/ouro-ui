@@ -1701,7 +1701,7 @@ describe("docs running text", () => {
     expect(paragraph.querySelector(".whitespace-nowrap")).toBeNull();
     expect(paragraph.textContent).not.toContain("\u00a0");
     expect(getComputedStyle(paragraph).textWrapStyle).toBe("auto");
-    expect(getComputedStyle(document.querySelector("main h1")!).textWrapStyle).toBe("auto");
+    expect(getComputedStyle(document.querySelector("h1")!).textWrapStyle).toBe("auto");
     expect(getComputedStyle(paragraph).maxWidth).toBe("none");
   });
 });
