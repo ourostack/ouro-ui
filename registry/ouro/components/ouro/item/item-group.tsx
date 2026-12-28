@@ -85,17 +85,22 @@ export type ItemGroupProps = Omit<HTMLAttributes<HTMLDivElement>, keyof ItemGrou
 // The group sets its Items' frame: no outline of their own, and padding in an outlined group.
 // In a divided or plain group a row a person opens or chooses keeps room for its highlight, and every row takes the
 // most room any of them needs, so titles, media and actions line up.
-// Mirrors Item's own tests for a linked row and a row a person chooses from, on the row's props.
-function roomOf(row: ReactNode) {
-  if (!isValidElement<{ href?: unknown; onSelect?: unknown; selected?: unknown }>(row)) return 0;
-  const { href, onSelect, selected } = row.props;
-  if (href === undefined) return onSelect === undefined ? 0 : 2;
-  return selected === undefined ? 1 : 2;
+// Mirrors Item's own tests for a linked row and a row a person chooses from, on the row's props. It looks inside a
+// wrapper (SwipeActions, a fragment) for Items, which have a title, so a plain link in there doesn't count.
+function roomOf(row: ReactNode, wrapped = false): number {
+  if (Array.isArray(row)) return Math.max(0, ...row.map((each: ReactNode) => roomOf(each, wrapped)));
+  if (!isValidElement<{ children?: ReactNode; href?: unknown; onSelect?: unknown; selected?: unknown; title?: unknown }>(row)) return 0;
+  const { children, href, onSelect, selected, title } = row.props;
+  if (!wrapped || title !== undefined) {
+    if (onSelect !== undefined && href === undefined) return 2;
+    if (href !== undefined) return selected === undefined ? 1 : 2;
+  }
+  return roomOf(children, true);
 }
 
 const plain =
   "[&_[data-ouro=item]]:rounded-none [&_[data-ouro=item]]:border-0 [&_[data-ouro=item][data-choosable]]:rounded-ouro-lg [&_[data-ouro=item][data-choosable]]:px-3 ";
-// By roomOf's answer. With no such row among the group's own, one inside another element still gets its own room.
+// By roomOf's answer. With no such row found, one an app's own component renders still gets its own room.
 const rowRoom = [
   "[&_[data-ouro=item]]:px-0 [&_[data-ouro=item]:where([data-linked])]:px-2",
   "[&_[data-ouro=item]]:px-2",
@@ -195,7 +200,7 @@ export function ItemGroup(props: ItemGroupProps): JSX.Element {
   const counts = resolveColumns(columnsProp);
   const gridHairlines = counts !== null && variant !== "plain";
   const rows = Children.toArray(children);
-  const room = Math.max(0, ...rows.map(roomOf));
+  const room = roomOf(rows);
   useAppearanceClassNameCheck(
     "ItemGroup",
     className,

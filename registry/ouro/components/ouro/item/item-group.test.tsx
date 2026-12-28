@@ -120,15 +120,23 @@ describe("ItemGroup", () => {
     }
   });
 
-  it("gives an opened or chosen row inside another element its own room, and keeps the group's padding in an outlined list", async () => {
-    const { group } = await render(
-      <ItemGroup label="Recipes">
-        <div><Item title="Linked" href="#linked" /></div>
-        <div><Item title="Chosen" onSelect={() => {}} /></div>
-      </ItemGroup>,
-    );
+  it("lines up rows inside other elements too, and leaves a row an app's component renders its own room", async () => {
+    const pads = async (children: ReactNode) => {
+      const { group } = await render(<ItemGroup label="Recipes">{children}</ItemGroup>);
+      return [...group.querySelectorAll<HTMLElement>('[data-ouro="item"]')].map((row) => getComputedStyle(row).paddingInlineStart);
+    };
+    const still = <Item key="still" title="Static" />;
+    const linked = <div key="linked"><Item title="Linked" href="#linked" /></div>;
+    expect(await pads([still, linked])).toEqual(["8px", "8px"]);
+    expect(await pads([still, linked, <div key="chosen"><Item title="Chosen" onSelect={() => {}} /></div>])).toEqual(["12px", "12px", "12px"]);
+    expect(await pads(<><Item title="Static" /><Item title="Chosen" onSelect={() => {}} /></>)).toEqual(["12px", "12px"]);
+    expect(await pads([still, <div key="link"><a href="#link">A link</a></div>])).toEqual(["0px"]);
+    const Opaque = () => <Item title="Linked" href="#linked" />;
+    expect(await pads([still, <Opaque key="opaque" />])).toEqual(["0px", "8px"]);
+  });
+
+  it("keeps an outlined group's own padding whatever its rows do", async () => {
     const pads = (scope: HTMLElement) => [...scope.querySelectorAll<HTMLElement>('[data-ouro="item"]')].map((row) => getComputedStyle(row).paddingInlineStart);
-    expect(pads(group)).toEqual(["8px", "12px"]);
     const outlined = await render(
       <ItemGroup label="Recipes" variant="outline">
         <Item title="Static" />
