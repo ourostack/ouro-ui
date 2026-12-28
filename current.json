@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-28T10:03:33.362Z",
+  "generatedAt": "2026-12-28T10:24:58.529Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -100,6 +100,43 @@
     },
     {
       "repo": "ourostack/desk",
+      "state": "current",
+      "pins": [
+        {
+          "file": ".github/ouro-hx-installed.json",
+          "follows": "web",
+          "current": "v1.3.1419",
+          "latest": "v1.3.1419",
+          "behind": false
+        },
+        {
+          "file": "plugins/desk/mcp/src/lib/ouro-actions/dist-manifest.json",
+          "follows": "core",
+          "current": "v1.17.15",
+          "latest": "v1.17.15",
+          "behind": false
+        },
+        {
+          "file": "upstream-sources.lock.json",
+          "follows": "web",
+          "current": "commit 14dbc70",
+          "label": "the 28 Dec build",
+          "latest": "v1.3.1419",
+          "behind": false
+        },
+        {
+          "file": "upstream-sources.lock.json",
+          "follows": "web",
+          "current": "commit 14dbc70",
+          "label": "the 28 Dec build",
+          "latest": "v1.3.1419",
+          "behind": false
+        }
+      ],
+      "pr": null
+    },
+    {
+      "repo": "ourostack/drift",
       "state": "pr",
       "pins": [
         {
@@ -108,49 +145,12 @@
           "current": "v1.3.1416",
           "latest": "v1.3.1419",
           "behind": true
-        },
-        {
-          "file": "plugins/desk/mcp/src/lib/ouro-actions/dist-manifest.json",
-          "follows": "core",
-          "current": "v1.17.14",
-          "latest": "v1.17.15",
-          "behind": true
-        },
-        {
-          "file": "upstream-sources.lock.json",
-          "follows": "web",
-          "current": "commit 4d57bda",
-          "label": "the 27 Dec build",
-          "latest": "v1.3.1419",
-          "behind": true
-        },
-        {
-          "file": "upstream-sources.lock.json",
-          "follows": "web",
-          "current": "commit 4d57bda",
-          "label": "the 27 Dec build",
-          "latest": "v1.3.1419",
-          "behind": true
         }
       ],
       "pr": {
-        "number": 4011,
-        "url": "https://github.com/ourostack/desk/pull/4011"
+        "number": 32,
+        "url": "https://github.com/ourostack/drift/pull/32"
       }
-    },
-    {
-      "repo": "ourostack/drift",
-      "state": "scheduled",
-      "pins": [
-        {
-          "file": ".github/ouro-hx-installed.json",
-          "follows": "web",
-          "current": "v1.3.1416",
-          "latest": "v1.3.1419",
-          "behind": true
-        }
-      ],
-      "pr": null
     },
     {
       "repo": "ourostack/drift-remote",
