@@ -66,6 +66,18 @@ describe("popup-first-frame", () => {
     expect(findPopupJumps()).toEqual([]);
   });
 
+  it("does not judge an inline listbox that has an id but nothing that opens it", async () => {
+    host = document.createElement("div");
+    host.innerHTML = `<div role="dialog" style="position:fixed;top:100px;left:40px;width:200px;height:80px;transform:translateY(9px)"><div role="listbox" id="looks" style="width:100px;height:30px">Looks</div></div>`;
+    const dialog = host.querySelector<HTMLElement>("[role=dialog]")!;
+    document.body.append(host);
+    watchPopups();
+    await frame();
+    dialog.style.transform = "none";
+    await frame();
+    expect(findPopupJumps()).toEqual([]);
+  });
+
   it("does not mistake a sheet's inline search results for a popup when they ride the sheet's entrance", async () => {
     host = document.createElement("div");
     host.innerHTML = `<div role="dialog" aria-modal="true" style="position:fixed;top:100px;left:40px;width:200px;height:80px;transform:translateY(200px)"><input role="combobox" aria-controls="results"><div><div role="listbox" id="results" style="width:100px;height:30px">Results</div></div></div>`;
