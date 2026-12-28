@@ -17,7 +17,7 @@ type Segment = { x: number; y: number; width: number; height: number };
 
 /**
  * Stubs `window.viewport` for the rest of the test. Chrome answers `null` to a page in a frame, as these tests' page is;
- * `scripts/fold-segments.test.mjs` reads the browser's own segments. Each read gets a new array.
+ * a script test reads the browser's own segments in a page of its own. Each read gets a new array.
  */
 function stubSegments(segments: readonly Segment[] | null) {
   stubViewport({
@@ -71,6 +71,7 @@ function reportFromHost(detail: unknown) {
 }
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   delete (window as unknown as Record<string, unknown>).ouroFoldInput;
   reportFoldInput({ hinge: { kind: "none" }, regions: [] });
   document.body.replaceChildren();
@@ -543,6 +544,22 @@ describe("useViewportSegments", () => {
     stubViewport(undefined);
     const { container, unmount } = await mounted();
     expect(container.textContent).toBe("none");
+    await unmount();
+  });
+
+  it("asks for no media query where the browser has no window.viewport, since jsdom has no matchMedia either", async () => {
+    stubViewport(undefined);
+    vi.stubGlobal("matchMedia", undefined);
+    const { container, unmount } = await mounted();
+    expect(container.textContent).toBe("none");
+    await unmount();
+  });
+
+  it("reads the segments, and unmounts, where the browser has no visual viewport", async () => {
+    stubSegments(book);
+    vi.stubGlobal("visualViewport", null);
+    const { container, unmount } = await mounted();
+    expect(container.textContent).toBe(JSON.stringify(book));
     await unmount();
   });
 
