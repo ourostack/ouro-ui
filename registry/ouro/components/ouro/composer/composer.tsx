@@ -528,40 +528,17 @@ const resizeLineClass =
   "absolute inset-x-0 pointer-fine:group-hover/edge:opacity-60 group-data-[dragging]/edge:opacity-100";
 
 // While the box moves, its new layout is already in place under the clip, so what sits above the buttons starts where it was
-// last drawn and goes to where it rests: an inset of its own, from --ouro-composer-ride to 0, on the clip's keyframes and curve.
-// It reads that inset on the main thread, as the clip does, so the two are never a frame apart. The buttons and the
-// attachments keep to the frame's foot, which is where they are drawn both before and after.
-const rideClass =
-  "group-data-[ouro-moving]/frame:motion-safe:[--ouro-composer-gap:var(--ouro-composer-ride)] " +
-  "group-data-[ouro-moving]/frame:motion-safe:[translate:0_var(--ouro-composer-inset)] ";
-const rideMotionClass =
-  "group-data-[ouro-moving]/frame:motion-safe:animate-[ouro-composer-reveal_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both] ";
-
-// The context stays at the clip's edge, over the toolbar, which comes and goes from under it.
-const contextClass =
-  "flex min-w-0 flex-col gap-1 px-3 pt-2 text-sm text-muted-foreground " +
-  rideMotionClass +
-  "group-data-[ouro-moving]/frame:motion-safe:z-1 group-data-[ouro-moving]/frame:motion-safe:bg-card " +
-  "group-data-[ouro-moving]/frame:motion-safe:[--ouro-composer-gap:var(--ouro-composer-context-ride)] " +
-  "group-data-[ouro-moving]/frame:motion-safe:[translate:0_calc(var(--ouro-composer-inset)+var(--ouro-composer-context-rest))]";
-
-const quoteRowClass = "px-2 pt-2 " + rideClass + rideMotionClass;
-
-// The text rides from further down than it rests as the box expands, so its foot is cut where it will rest, above the buttons.
-const textRowClass =
-  "relative flex min-w-[min(12rem,100%)] flex-1 basis-48 " +
-  rideClass +
-  rideMotionClass +
-  "group-data-[ouro-moving]/frame:motion-safe:[clip-path:inset(0_0_var(--ouro-composer-inset))]";
+// last drawn and goes to where it rests: an inset of its own, from its own --ouro-composer-gap to 0, on the clip's keyframes
+// and curve. It reads that inset on the main thread, as the clip does, so the two are never a frame apart. The buttons and
+// the attachments keep to the frame's foot, which is where they are drawn both before and after. The move sets all of it
+// inline, as it does the clip, so the page's stylesheet carries nothing for it.
+const rideAnimation = "ouro-composer-reveal var(--ouro-duration-slow) var(--ouro-ease-drawer) both";
 
 // The toolbar fades and slides up into place when the box expands, and out when it collapses; with
-// reduced motion it only fades in.
+// reduced motion it only fades in. The move itself sets the full-motion entrance and exit inline.
 const toolbarClass =
   "flex min-w-0 flex-wrap items-center gap-0.5 border-0 border-b border-solid border-border px-1 py-1 " +
-  rideClass +
-  "group-data-[ouro-moving=grow]/frame:motion-safe:animate-[ouro-composer-toolbar-in_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both,ouro-composer-reveal_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both] " +
-  "group-data-[ouro-moving=grow]/frame:motion-reduce:animate-[ouro-composer-fade-in_var(--ouro-duration-fast)_var(--ouro-ease-out)] " +
-  "group-data-[ouro-moving=shrink]/frame:motion-safe:animate-[ouro-composer-toolbar-in_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both_reverse,ouro-composer-reveal_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both]";
+  "group-data-[ouro-moving=grow]/frame:motion-reduce:animate-[ouro-composer-fade-in_var(--ouro-duration-fast)_var(--ouro-ease-out)]";
 
 // The quote: a box on the muted surface with a hairline, which fades in when it appears after the
 // composer is on screen (not with reduced motion); a quote there at mount is drawn at once.
@@ -1753,8 +1730,12 @@ export function Composer(props: ComposerProps): JSX.Element {
     growthRef.current!.stop();
     const shown = running ? running.full - clipTop(frame) : frame.offsetHeight;
     const toolbarShown = running?.toolbarShown();
-    running?.end(true);
     const toolbarElement = frame.querySelector<HTMLElement>("[data-ouro-composer-toolbar]");
+    // How far into its entrance the toolbar is drawn, which a move that is turned round goes on from.
+    const entered =
+      toolbarElement?.getAnimations().find((animation) => (animation as CSSAnimation).animationName === "ouro-composer-toolbar-in")?.effect?.getComputedTiming().progress ??
+      (expanded ? 0 : 1);
+    running?.end(true);
     // Stryker disable next-line ConditionalExpression,LogicalOperator,StringLiteral: the hidden toolbar only changes the short height by the toolbar row, which the sampled browser tests cover but a mutant run cannot tell from the long one.
     if (toolbarElement && leaving) toolbarElement.style.display = "none";
     const px = frame.offsetHeight;
@@ -1768,25 +1749,33 @@ export function Composer(props: ComposerProps): JSX.Element {
     const from = running ? shown : before.px;
     // Stryker disable next-line EqualityOperator: a change of exactly half a pixel is no change a person sees.
     if (Math.abs(px - from) < 0.5 && !toolbarElement) return;
+    // An expand to a shorter box, or a collapse to a taller one, is drawn at once: there is no edge to open or close.
+    if (!reduced && (expanded ? from - px : px - from) >= 0.5) {
+      setLeaving(false);
+      return;
+    }
     const ring = ringRef.current!;
+    const riding = [...frame.querySelectorAll<HTMLElement>("[data-ouro-composer-ride]")];
+    const covers = [...frame.querySelectorAll<HTMLElement>("[data-ouro-composer-actions], [data-ouro-composer-attachments]")];
     // Stryker disable next-line ArrayDeclaration,ArrowFunction,ConditionalExpression: the elements only hold the animations' paused state for two frames, which a test cannot sample.
-    const elements = [frame, ring, ...frame.querySelectorAll<HTMLElement>("[data-ouro-composer-ride]")];
+    const elements = [frame, ring, ...riding];
     const full = expanded ? px : Math.max(from, px);
     const gap = Math.abs(px - from);
     // How much of the toolbar shows at the clip's edge as the move starts, and as it ends: what is under it sits that far down.
     const toolbarHeight = toolbarElement ? toolbarElement.offsetHeight : 0;
     const toolbarFrom = toolbarShown ?? (expanded ? 0 : toolbarHeight);
     const toolbarTo = expanded ? toolbarHeight : 0;
-    if (!expanded) frame.style.minHeight = `${full}px`;
+    // Exactly the old height: content taller than it, as the leaving toolbar can make it, runs up under the clip and not down past the foot.
+    if (!expanded) frame.style.minHeight = frame.style.maxHeight = `${full}px`;
     frame.style.setProperty("--ouro-composer-gap", `${gap}px`);
     frame.style.setProperty("--ouro-composer-margin", getComputedStyle(frame).marginBlockStart);
     if (!reduced) {
       // An expand lays the content out from the frame's top, which starts a gap above the clip's edge; a collapse lays it out
       // from the frame's foot, with the toolbar above the short height.
       const below = full - px;
-      frame.style.setProperty("--ouro-composer-ride", `${expanded ? gap + toolbarFrom - toolbarHeight : toolbarFrom - below}px`);
-      frame.style.setProperty("--ouro-composer-context-ride", `${expanded ? gap : -below}px`);
-      frame.style.setProperty("--ouro-composer-context-rest", `${expanded ? 0 : toolbarHeight}px`);
+      const ride = expanded ? gap + toolbarFrom - toolbarHeight : toolbarFrom - below;
+      const textRow = frame.querySelector<HTMLElement>("[data-ouro-composer-body] > [data-ouro-composer-ride]")!;
+      const foot = frame.getBoundingClientRect().bottom - frame.clientTop - textRow.getBoundingClientRect().bottom;
       ring.style.setProperty("--ouro-composer-gap", `${gap}px`);
       // The ring takes the frame's edge as it is drawn now (its border, corners and focus ring, in any state the app's
       // theme gives them) and keeps its foot where the frame's foot is, whatever the page around does with the move.
@@ -1804,6 +1793,31 @@ export function Composer(props: ComposerProps): JSX.Element {
       // the clip shows them, and their soft corner pixels, drawn twice, read as a heavier edge than the box has at rest.
       frame.style.borderColor = "transparent";
       frame.style.outlineColor = "transparent";
+      for (const part of riding) {
+        part.style.setProperty("--ouro-composer-gap", `${ride}px`);
+        part.style.translate = "0 var(--ouro-composer-inset)";
+        part.style.animation = rideAnimation;
+      }
+      // As the box expands the text comes up from beside or behind the buttons, which stay in front of it, and is cut at the frame's foot.
+      if (expanded) {
+        textRow.style.clipPath = `inset(0 0 calc(var(--ouro-composer-inset) - ${foot}px))`;
+        for (const cover of covers) {
+          cover.style.zIndex = "1";
+          cover.style.backgroundColor = style.backgroundColor;
+          cover.style.borderRadius = style.borderRadius;
+        }
+      }
+      // The context stays at the clip's edge, over the toolbar, which comes and goes from under it.
+      const contextElement = frame.querySelector<HTMLElement>("[data-ouro-composer-context]");
+      if (contextElement) {
+        contextElement.style.setProperty("--ouro-composer-gap", `${expanded ? gap : -below}px`);
+        contextElement.style.translate = `0 calc(var(--ouro-composer-inset) + ${expanded ? 0 : toolbarHeight}px)`;
+        contextElement.style.zIndex = "1";
+        contextElement.style.backgroundColor = style.backgroundColor;
+      }
+      // The exit is the entrance played backwards; a delay below zero starts either where the toolbar is drawn.
+      if (toolbarElement)
+        toolbarElement.style.animation = `ouro-composer-toolbar-in var(--ouro-duration-slow) var(--ouro-ease-drawer) calc(var(--ouro-duration-slow) * ${expanded ? -entered : entered - 1}) both${expanded ? "" : " reverse"}, ${rideAnimation}`;
     }
     // Stryker disable next-line StringLiteral: a paused state that is not "paused" only lets the first two frames run, which no test can sample.
     for (const element of elements) element.style.animationPlayState = "paused";
@@ -1833,13 +1847,15 @@ export function Composer(props: ComposerProps): JSX.Element {
       frame.removeAttribute("data-ouro-moving");
       ring.removeAttribute("data-ouro-moving");
       frame.style.minHeight = "";
+      frame.style.maxHeight = "";
       frame.style.clipPath = "";
       frame.style.borderColor = "";
       frame.style.outlineColor = "";
+      for (const part of [...riding, ...covers]) part.removeAttribute("style");
       // The edge's colours return with the transition still off and are read once, so the fade only ever runs between rest and focus, never from the transparent the move left.
       frame.getBoundingClientRect();
       frame.style.transition = "";
-      for (const name of ["gap", "margin", "ride", "context-ride", "context-rest"]) frame.style.removeProperty(`--ouro-composer-${name}`);
+      for (const name of ["gap", "margin"]) frame.style.removeProperty(`--ouro-composer-${name}`);
       // Stryker disable next-line StringLiteral: clearing the paused state or writing any other value plays the animation the same.
       for (const element of elements) element.style.animationPlayState = "";
       ring.removeAttribute("style");
@@ -1986,7 +2002,7 @@ export function Composer(props: ComposerProps): JSX.Element {
       <div ref={frameRef} data-slot="composer-frame" data-ouro-composer-frame="" data-ouro-composer-invalid={frameInvalid} data-ouro-tooltip-boundary="" data-ouro-part="frame" className={frameClass}>
         {resizable && <ComposerEdge label={resizeLabel} read={readEdge} onResize={resizeTo} onPull={pullTo} />}
         {context && (
-          <div data-ouro-composer-context="" data-slot="composer-context" data-ouro-composer-ride="" data-ouro-part="context" className={contextClass}>
+          <div data-ouro-composer-context="" data-slot="composer-context" data-ouro-composer-ride="" data-ouro-part="context" className="flex min-w-0 flex-col gap-1 px-3 pt-2 text-sm text-muted-foreground">
             {context}
           </div>
         )}
@@ -1997,7 +2013,7 @@ export function Composer(props: ComposerProps): JSX.Element {
         )}
         <QuoteStrip key={conversation} quote={quote}>
           {(quote, initialQuote) => (
-          <div data-slot="composer-quote-wrap" data-ouro-composer-ride="" data-ouro-part="quote-row" className={quoteRowClass}>
+          <div data-slot="composer-quote-wrap" data-ouro-composer-ride="" data-ouro-part="quote-row" className="px-2 pt-2">
             <div data-slot="composer-quote" data-ouro-composer-quote="" className={cn(quoteBoxClass, !initialQuote && quoteFadeClass)}>
               {quote.onActivate ? (
                 <button type="button" data-slot="composer-quote-button" data-ouro-control="composer" data-ouro-part="quote" onClick={quote.onActivate} className={quoteButtonClass}>
@@ -2029,7 +2045,7 @@ export function Composer(props: ComposerProps): JSX.Element {
             canExpand && "[--ouro-composer-action-pad:max(var(--ouro-gap-min),calc(var(--spacing)*2))]",
           )}
         >
-          <div data-slot="composer-text-row" data-ouro-composer-ride="" data-ouro-part="text-row" className={cn(textRowClass, expanded && "w-full flex-auto")}>
+          <div data-slot="composer-text-row" data-ouro-composer-ride="" data-ouro-part="text-row" className={cn("relative flex min-w-[min(12rem,100%)] flex-1 basis-48", expanded && "w-full flex-auto")}>
           {richOn ? (
             <RichBox
               Editor={rich?.Editor}
@@ -2101,7 +2117,7 @@ export function Composer(props: ComposerProps): JSX.Element {
           <span ref={thumbRef} aria-hidden="true" hidden data-slot="composer-scroll-thumb" className={scrollThumbClass} />
           </div>
           {/* A ModelPicker steps down as it narrows: with one, the actions ask the row for its smallest form only, so they share the text's row until even that can't fit, and take what the text leaves up to its whole forms, with its buttons at the end, beside the send button. */}
-          <div data-slot="composer-actions" className="ms-auto flex shrink-0 items-center gap-[calc(4px_+_var(--spacing))] pe-(--ouro-composer-action-pad) py-(--ouro-composer-action-pad) has-[[data-ouro=model-picker]]:max-w-max has-[[data-ouro=model-picker]]:grow-[999] has-[[data-ouro=model-picker]]:basis-0 [--ouro-model-picker-align:flex-end] [--ouro-model-picker-flow:row-reverse]">
+          <div data-slot="composer-actions" data-ouro-composer-actions="" className="ms-auto flex shrink-0 items-center gap-[calc(4px_+_var(--spacing))] pe-(--ouro-composer-action-pad) py-(--ouro-composer-action-pad) has-[[data-ouro=model-picker]]:max-w-max has-[[data-ouro=model-picker]]:grow-[999] has-[[data-ouro=model-picker]]:basis-0 [--ouro-model-picker-align:flex-end] [--ouro-model-picker-flow:row-reverse]">
             {canExpand && (
               <Tooltip
                 content={
