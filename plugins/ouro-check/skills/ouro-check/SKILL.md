@@ -42,7 +42,7 @@ It needs Node 22.18 or newer.[^node] Leave out `--sizes` to sweep every size fro
 
 ## Read the findings, not the pictures
 
-The exit code says whether there is anything to fix: 0 nothing, 3 findings, 2 a usage problem, 1 the check itself stopped.[^check-exit] `ouro-check/summary.md` is a table of pages by rule. `ouro-check/report.json` has one entry per finding: `page`, `width`, `height`, `theme`, `rule`, `element` (named the same way at every size), `detail` (this size's numbers), `gated`, and `closeUp`, the path of its captioned picture.[^report]
+The exit code says whether there is anything to fix: 0 nothing, 3 findings, 2 a usage problem, 1 the check itself stopped.[^check-exit] A `for-now` finding, a line that stops being true once something happens, never changes the exit code: it prints under "Worth a look". Leave the line out, or tie it to its source with [`settleHtml`](https://ui.ouroboros.bot/docs/settle-html/). `ouro-check/summary.md` is a table of pages by rule. `ouro-check/report.json` has one entry per finding: `page`, `width`, `height`, `theme`, `rule`, `element` (named the same way at every size), `detail` (this size's numbers), `gated`, and `closeUp`, the path of its captioned picture.[^report]
 
 Group the findings by rule and element, so one fix shows once with every size it appears at:[^report]
 

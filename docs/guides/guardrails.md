@@ -267,6 +267,13 @@ The check reads every drawn text, `title` and `aria-label` for words the program
 | `unknown-value` | The word `unknown` where a value goes: after a label (`Owner: unknown`), as a status (`Status unknown`) or twice. In a sentence it is a word, and a page that means it says so with `data-ouro-allow`.[^check-text] |
 | `for-now` | Words that are only true for now, typed into the page: a version number, what is coming, what isn't ready yet, a beta.[^check-for-now] Say what stays true, or tie the line to its source with [`settleHtml`](../settleHtml.md), and it passes because it goes by itself.[^check-for-now] A version beside its date is history and passes. The rule reads a list of words, so it is reported and never fails; a stale line in other words is the fresh reader's to find.[^check-for-now-reported] |
 
+Prior art for `for-now`:
+
+- [Google's guide to timeless documentation](https://developers.google.com/style/timeless-documentation "verify:urlOk(https://developers.google.com/style/timeless-documentation)"): borrow. Its list of words that date a page is where this rule's list starts, less the ones an app says truthfully, such as "new" and "now".
+- [Vale](https://vale.sh/docs "verify:urlOk(https://vale.sh/docs)"): watch. It checks prose in source files against word lists; this rule reads the page as it is drawn, where a line tied to its source can be told apart.
+- [Edge Side Includes](https://www.w3.org/TR/esi-lang/ "verify:urlOk(https://www.w3.org/TR/esi-lang/)"): borrow. A server fills in marked parts of a page as it goes out, which is how `settleHtml` works in a Worker.
+- [schema.org's `softwareVersion`](https://schema.org/softwareVersion "verify:urlOk(https://schema.org/softwareVersion)"): ignore. It labels a version for machines and leaves the typed number to go stale.
+
 ### Layout a person sees as broken
 
 The check measures the boxes the browser drew for layout that reads as broken: content the screen cuts off, as Apple's [Layout](https://developer.apple.com/design/human-interface-guidelines/layout) guidance asks content to stay in view, and the same control twice, where Refactoring UI asks for one clear way to do a thing.[^check-layout]

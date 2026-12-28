@@ -48,7 +48,7 @@ function reached(rule: string, facts: LiveFacts): boolean | null {
  * @group App setup
  * @see https://ui.ouroboros.bot/docs/settle-html
  * @example
- * const coming = until("app-store 1.2", { "app-store": listing?.version ?? false });
+ * const coming = until("app-store 1.2", { "app-store": await appStoreVersion(app) });
  * return coming && <p {...coming}>Version 1.2 is on its way to the App Store.</p>;
  */
 function until(rule: string, facts: LiveFacts): { "data-ouro-read": string } | null {
@@ -63,7 +63,7 @@ function until(rule: string, facts: LiveFacts): { "data-ouro-read": string } | n
  * @group App setup
  * @see https://ui.ouroboros.bot/docs/settle-html
  * @example
- * const out = since("app-store 1.2", { "app-store": listing?.version ?? false });
+ * const out = since("app-store 1.2", { "app-store": await appStoreVersion(app) });
  * return out && <p {...out}>Split a bill in one tap.</p>;
  */
 function since(rule: string, facts: LiveFacts): { "data-ouro-read": string } | null {
@@ -129,8 +129,9 @@ const escapeText = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "
  * @see https://ui.ouroboros.bot/docs/settle-html
  * @example
  * // A Cloudflare Worker. The page has <p data-ouro-until="app-store 1.2">Version 1.2 is on its way.</p>
- * const [page, listing] = await Promise.all([env.ASSETS.fetch(request), appStorePage(app)]);
- * const html = settleHtml(await page.text(), { "app-store": listing?.version ?? false });
+ * // appStoreVersion comes from github.com/ourostack/get-the-app: false when it is not out, null when Apple did not answer.
+ * const [page, version] = await Promise.all([env.ASSETS.fetch(request), appStoreVersion(app)]);
+ * const html = settleHtml(await page.text(), { "app-store": version });
  * return new Response(html, { headers: { "content-type": "text/html; charset=utf-8" } });
  */
 function settleHtml(html: string, facts: LiveFacts): string {

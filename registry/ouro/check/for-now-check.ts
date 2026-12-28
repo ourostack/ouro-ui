@@ -33,10 +33,10 @@ function findForNowIssues(): PageIssue[] {
   const places = "(?:the )?(?:app store|google play|play store|mac app store|microsoft store|iphone|ipad|ios|android|mac|macos|windows|linux|web)";
   const things = "(?:app|version|release|update|support|build|date)";
   const kinds: [string, RegExp][] = [
-    ["what is coming", new RegExp(`\\bcoming (?:soon|later|(?:in|with) (?:an?|the next|the new|version|v?\\d)|to ${places})\\b|\\b(?:launching|available|arriving|out|here) (?:very )?soon\\b`, "i")],
+    ["what is coming", new RegExp(`\\bcoming (?:soon|later|(?:in|with) (?:an?|the next|the new|version|v?\\d+(?:\\.\\d+)*)|to ${places})\\b|\\b(?:launching|available|arriving|out|here) (?:very )?soon\\b`, "i")],
     ["what is on its way", /\bon (?:its|the|their) way\b(?! (?:home|back|out|in|up|down|there|here|from|over)\b)/i],
     ["what comes later", new RegExp(`\\b(?:the |our |a )?(?:next|later|future|upcoming) (?:version|release|update)\\b|\\blater this (?:week|month|year|spring|summer|autumn|fall|winter)\\b`, "i")],
-    ["how it is for now", /\bfor now\b|\bfor the time being\b|\bat the moment\b/i],
+    ["how it is for now", /\bfor now\b|\bfor the time being\b|\bat the moment\b|\bat present\b|\bas of (?:this writing|today)\b|\bcurrently (?:only|not|un(?:available|supported|released)|in (?:beta|review|testing|development)|being|supports?|working on|testing)\b/i],
     ["what isn't ready", new RegExp(`\\b(?:not|isn['’]t|aren['’]t) yet\\b|\\b(?:isn['’]t|aren['’]t|not) (?:available|supported|ready|released|finished|out)(?: \\w+){0,3} yet\\b|\\bno (?:\\w+ )?${things} yet\\b|\\bstill (?:being built|in development|working on)\\b`, "i")],
     ["a test stage", /\b(?:in|the|our|an?|public|open|closed|private) (?:beta|alpha|early access)\b|\bearly access\b|^\W*(?:beta|alpha)\W*$/i],
     ["which version is out", new RegExp(`\\b(?:today['’]s|the current|the latest|the newest|this) (?:version|release)\\b`, "i")],
