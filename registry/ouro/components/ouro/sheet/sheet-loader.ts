@@ -58,7 +58,7 @@ const subscribe = (l: () => void) => {
 /**
  * The sheet's module once it is here, loading it while `wanted`. Until it arrives, and after a failed load, the caller
  * keeps its wide form. `failed` says the last load failed, for a caller that draws something else then. A failed load is
- * tried again each time `isOpen` changes, so a later press gets the sheet once the network is back.
+ * tried again each time `isOpen` changes, so an overlay that stays on the page can still get its sheet on a later press.
  *
  * @claim "A failed load is tried again each time `isOpen` changes" registry/ouro/components/ouro/sheet/sheet-loader.retry.test.tsx verify:testExists(registry/ouro/components/ouro/sheet/sheet-loader.retry.test.tsx::asks for the sheet's code again when a dialog already on the page opens after a failed load)
  */

@@ -42,7 +42,7 @@ it("asks for the sheet's code again when a dialog already on the page opens afte
 
   // Only the dialog asks from here on. It opens in its wide form at once, rather than wait on a load that just failed.
   await draw(true);
-  await expect.poll(form).toBe("dialog");
+  expect(form()).toBe("dialog");
   await expect.poll(sheetLoad).toBeDefined();
   await act(async () => void (await sheetLoad()));
   // The code came while it was open, and the form a person is using never changes under them.
