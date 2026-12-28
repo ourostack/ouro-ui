@@ -71,9 +71,19 @@ export interface SegmentedControlProps {
   items: readonly SegmentedControlItem[];
   /** The pressed segment's value, when you control it. Pair it with `onValueChange`. */
   value?: string | undefined;
-  /** The segment pressed first, when the component keeps its own state. @default the first enabled item */
+  /**
+   * The segment pressed first, when the component keeps its own state. If the app later takes the pressed segment
+   * away, the first enabled one is pressed instead, and stays pressed if the old one comes back.
+   * @default the first enabled item
+   * @claim "the first enabled one is pressed" registry/ouro/components/ouro/segmented-control/segmented-control.test.tsx verify:testExists(registry/ouro/components/ouro/segmented-control/segmented-control.test.tsx::SegmentedControl > when the app takes away the segment the control chose itself > chooses the first enabled segment, submits it and tells the app once)
+   * @claim "stays pressed if the old one" registry/ouro/components/ouro/segmented-control/segmented-control.test.tsx verify:testExists(registry/ouro/components/ouro/segmented-control/segmented-control.test.tsx::SegmentedControl > when the app takes away the segment the control chose itself > keeps the new choice when the old segment comes back)
+   */
   defaultValue?: string | undefined;
-  /** Called with the new segment's value when the person presses a segment. Pressing the pressed one does nothing. */
+  /**
+   * Called with the new segment's value when the person presses a segment. Pressing the pressed one does nothing.
+   * Without `value`, also called when the pressed segment goes away and another is pressed in its place.
+   * @claim "also called when the pressed segment" registry/ouro/components/ouro/segmented-control/segmented-control.test.tsx verify:testExists(registry/ouro/components/ouro/segmented-control/segmented-control.test.tsx::SegmentedControl > when the app takes away the segment the control chose itself > chooses the first enabled segment, submits it and tells the app once)
+   */
   onValueChange?: ((value: string) => void) | undefined;
   /**
    * Disables every segment.
@@ -274,6 +284,14 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
       process.env.NODE_ENV !== "production" ? "give each item its own value" : /* istanbul ignore next @preserve -- production only */ "",
     );
   }
+  const first = items.find((item) => !item.disabled)?.value;
+  const [own, setOwn] = useState(defaultValue ?? first);
+  const here = items.some((item) => item.value === own);
+  // Whether the control's own choice has had a segment. A default still waiting for its segment is kept.
+  const [had, setHad] = useState(here);
+  if (here && !had) setHad(true);
+  // The app took the chosen segment away: the first enabled one is chosen, once there is one.
+  if (value === undefined && !here && had && first !== undefined) setOwn(first);
   useDevWarnings(
     "SegmentedControl",
     process.env.NODE_ENV !== "production"
@@ -284,7 +302,7 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
             options !== undefined && ["options is not a prop", "<SegmentedControl items={[{ value, label }]}>"],
             onChange !== undefined && ["onChange is not a prop", "<SegmentedControl onValueChange={(value) => …}>"],
             !known(value) && [`value="${value}" matches no item`, `<SegmentedControl value="${first}">`],
-            !known(defaultValue) && [
+            !had && !known(defaultValue) && [
               `defaultValue="${defaultValue}" matches no item`,
               `<SegmentedControl defaultValue="${first}">`,
             ],
@@ -296,10 +314,9 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
         }
       : /* istanbul ignore next @preserve -- production only */ undefined,
   );
-  const [own, setOwn] = useState(() => defaultValue ?? items.find((item) => !item.disabled)?.value);
   const selected = value !== undefined ? value : own;
   const index = items.findIndex((item) => item.value === selected);
-  const tabStop = index === -1 ? items.find((item) => !item.disabled)?.value : selected;
+  const tabStop = index === -1 ? first : selected;
   const labelId = useId();
   const locale = useSyncExternalStore<string | undefined>(noSubscription, inBrowser, onServer);
   // Set while an arrow, Home or End key moves focus, so the segment it lands on gets checked,
@@ -308,13 +325,22 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
   // The values this control asked for since focus came in, so one the app checks late, after a
   // quicker key, still counts as the person's own and does not pull focus back.
   const asked = useRef(new Set<string | undefined>());
+  // The control's own choice, as the app last knew it.
+  const told = useRef(own);
   const choose = (pressed: string) => {
     // Never report the value that is already checked.
     if (pressed === selected) return;
     asked.current.add(pressed);
     setOwn(pressed);
+    told.current = pressed;
     onValueChange?.(pressed);
   };
+  // The app last heard of a segment that is gone, so it hears of the one chosen in its place.
+  useEffect(() => {
+    if (told.current === own) return;
+    told.current = own;
+    onValueChange?.(own!);
+  });
   const thumbRef = useRef<HTMLSpanElement>(null);
   // The segment that has focus. When the app takes it away, focus falls to the page, and it comes
   // back to the segment Tab would reach.
@@ -486,7 +512,7 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
           />
         ))}
       </div>
-      {name !== undefined && <input type="hidden" name={name} value={selected ?? ""} disabled={disabled} />}
+      {name !== undefined && <input type="hidden" name={name} value={shown ?? ""} disabled={disabled} />}
     </div>
   );
 }

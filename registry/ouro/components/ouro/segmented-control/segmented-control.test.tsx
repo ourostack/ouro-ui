@@ -1,4 +1,4 @@
-import { useState, type CSSProperties, type ReactNode } from "react";
+import { StrictMode, useState, type CSSProperties, type ReactNode } from "react";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -641,6 +641,101 @@ describe("SegmentedControl", () => {
     r.host.style.display = "none";
     await r.rerender(<SegmentedControl label="View" items={items} value="map" onValueChange={() => {}} />);
     expect(reads).toBe(0);
+  });
+
+  describe("when the app takes away the segment the control chose itself", () => {
+    const [list, grid, map] = [items[0]!, items[1]!, items[2]!];
+    const setup = async (start: SegmentedControlProps["items"], extra: Partial<SegmentedControlProps> = {}) => {
+      const onValueChange = vi.fn();
+      const ui = (shown: SegmentedControlProps["items"]) => (
+        <StrictMode>
+          <form>
+            <SegmentedControl label="View" name="view" items={shown} onValueChange={onValueChange} {...extra} />
+          </form>
+        </StrictMode>
+      );
+      const r = await render(ui(start));
+      return {
+        ...r,
+        onValueChange,
+        show: (shown: SegmentedControlProps["items"]) => r.rerender(ui(shown)),
+        checked: () => Array.from(r.host.querySelectorAll('[aria-checked="true"]'), (segment) => segment.textContent),
+        submits: () => new FormData(r.host.querySelector("form")!).get("view"),
+      };
+    };
+
+    it("chooses the first enabled segment, submits it and tells the app once", async () => {
+      const r = await setup(items, { defaultValue: "map" });
+      await r.show([{ ...list, disabled: true }, grid]);
+      expect(r.checked()).toEqual([grid.label]);
+      expect(r.submits()).toBe("grid");
+      expect(getComputedStyle(r.thumb).opacity).toBe("1");
+      expect(r.onValueChange.mock.calls).toEqual([["grid"]]);
+      // The default was there at first, so nothing says it matches no item.
+      expect(warn).not.toHaveBeenCalled();
+    });
+
+    it("replaces a choice the person made, and a choice made for them", async () => {
+      const r = await setup(items);
+      await userEvent.click(r.segments[2]!);
+      await r.show([list, grid]);
+      expect(r.checked()).toEqual([list.label]);
+      await r.show([grid]);
+      expect(r.checked()).toEqual([grid.label]);
+      expect(r.onValueChange.mock.calls).toEqual([["map"], ["list"], ["grid"]]);
+    });
+
+    it("keeps the new choice when the old segment comes back", async () => {
+      const r = await setup(items, { defaultValue: "map" });
+      await r.show([list, grid]);
+      await r.show(items);
+      expect(r.checked()).toEqual([list.label]);
+      expect(r.submits()).toBe("list");
+      expect(r.onValueChange.mock.calls).toEqual([["list"]]);
+    });
+
+    it("chooses nothing and submits nothing stale until a segment can be chosen", async () => {
+      const r = await setup(items, { defaultValue: "map" });
+      await r.show([]);
+      expect(r.submits()).toBe("");
+      await r.show([{ ...list, disabled: true }]);
+      expect(r.checked()).toEqual([]);
+      expect(r.submits()).toBe("");
+      expect(r.onValueChange).not.toHaveBeenCalled();
+      await r.show([{ ...list, disabled: true }, grid]);
+      expect(r.checked()).toEqual([grid.label]);
+      expect(r.onValueChange.mock.calls).toEqual([["grid"]]);
+    });
+
+    it("keeps its choice while the segments reload", async () => {
+      const r = await setup(items, { defaultValue: "map" });
+      await r.show([]);
+      await r.show(items);
+      expect(r.checked()).toEqual([map.label]);
+      expect(r.submits()).toBe("map");
+      expect(r.onValueChange).not.toHaveBeenCalled();
+    });
+
+    it("waits for a default whose segment arrives later, then replaces it once it goes", async () => {
+      const r = await setup([list, grid], { defaultValue: "map" });
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(r.checked()).toEqual([]);
+      expect(r.submits()).toBe("");
+      await r.show(items);
+      expect(r.checked()).toEqual([map.label]);
+      expect(r.onValueChange).not.toHaveBeenCalled();
+      await r.show([list, grid]);
+      expect(r.checked()).toEqual([list.label]);
+      expect(r.onValueChange.mock.calls).toEqual([["list"]]);
+    });
+
+    it("leaves the choice to an app that passes value", async () => {
+      const r = await setup(items, { value: "map", defaultValue: "map" });
+      await r.show([list, grid]);
+      expect(r.checked()).toEqual([]);
+      expect(r.submits()).toBe("");
+      expect(r.onValueChange).not.toHaveBeenCalled();
+    });
   });
 
   describe("when the app changes the segments", () => {
