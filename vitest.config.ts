@@ -40,6 +40,8 @@ const conformanceTests = "test/conformance/**";
 // browser by scripts/mutation/setup.ts, from the mutant the runner in scripts/mutation/plugins.mjs
 // is running, which the `ouroMutant` command reads in this process.
 const mutation = process.env["OURO_MUTATION"] === "1";
+// Each of its runners has a Vite cache of its own (scripts/mutation/vite-cache.mjs).
+const mutationCache = mutation ? process.env["OURO_MUTATION_VITE_CACHE"] : undefined;
 const mutationCommands = { ouroMutant: () => (globalThis as { __ouroMutant?: string }).__ouroMutant ?? null };
 // CI's browser test shards (`vitest run --shard=<index>/<count>`, scripts/vitest-shards.mts): each
 // measures part of the coverage, so the thresholds apply where CI merges them
@@ -71,6 +73,7 @@ declare module "vitest" {
 const headroom = new HeadroomReporter();
 
 export default defineConfig({
+  ...(mutationCache ? { cacheDir: mutationCache } : {}),
   plugins: [react(), tailwindcss()],
   css: { postcss: { plugins: [squircleCorners()] } },
   resolve: { alias: { "@": fileURLToPath(new URL(".", import.meta.url)) } },

@@ -1,11 +1,12 @@
 import { commonTokens, declareClassPlugin, declareValuePlugin, PluginKind } from "@stryker-mutator/api/plugin";
 import { DryRunStatus, MutantRunStatus, TestStatus } from "@stryker-mutator/api/test-runner";
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
-import { dirname, join, relative as pathRelative, resolve } from "node:path";
+import { basename, dirname, join, relative as pathRelative, resolve } from "node:path";
 import { clearTimeout, setTimeout } from "node:timers";
 import { createVitest } from "vitest/node";
 import { fileURLToPath } from "node:url";
 import { writeAtomic } from "../write-atomic.mjs";
+import { claimViteCache } from "./vite-cache.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -78,19 +79,61 @@ export function testPhases(byFile, file) {
 /** The repository-relative path of a file Stryker names absolutely. */
 const relative = (file, root) => (file.startsWith(`${root}/`) ? file.slice(root.length + 1) : file);
 
-/** Every test a run reported, as Stryker's results. */
+/** What Vitest, its transport and Playwright say when a page never opened, or was lost. */
+const connectionMessages = [
+  /^Failed to connect to the browser session "/,
+  /^\[vitest\] Browser connection was closed/,
+  /^\[vitest\] The browser .+ did not respond to a heartbeat ping/,
+  /^\[vitest\] The provider was closed/,
+  /^\[birpc\] rpc is closed/,
+  /^\[birpc\]:? rejected pending call/,
+  /^Orchestrator not found for session /,
+  // The page of a test file, before it imports the file.
+  /^The iframe ".+" did not become ready within /,
+  /Target page, context or browser has been closed/,
+];
+
+/**
+ * Whether an error only says that the browser could not be reached, which is no verdict on a mutant.
+ * Vitest wraps such an error in `cause`, and joins several in an AggregateError, which is one only
+ * when every error in it is.
+ */
+export function isConnectionFailure(error) {
+  if (!error) return false;
+  if (error.code === "VITEST_BROWSER_CONNECTION_CLOSED") return true;
+  if (connectionMessages.some((message) => message.test(error.message ?? ""))) return true;
+  if (error.errors?.length > 0) return error.errors.every(isConnectionFailure);
+  return isConnectionFailure(error.cause);
+}
+
+/**
+ * Whether the page could not fetch the test file itself. Every mutant has the same source text, so
+ * none can cause that. What a file throws while it loads is another error, and can be the mutant's.
+ */
+const isUnfetched = (error, file) => {
+  const message = error.cause?.message ?? "";
+  return message.startsWith("Failed to fetch dynamically imported module: ") && message.includes(`/${basename(file)}`);
+};
+
+/** An error and its causes, on one line. */
+const describe = (error) => [error.message ?? String(error), ...(error.errors ?? []).map(describe), ...(error.cause ? [describe(error.cause)] : [])].join(" ");
+
+/** Every test a run reported, as Stryker's results. A failure that only says the browser was lost is `disconnected`. */
 export function results(modules) {
   const tests = [];
   for (const module of modules) {
     for (const test of module.children.allTests()) {
       const result = test.result();
       const base = { id: test.fullName, name: test.fullName, timeSpentMs: Math.round(test.diagnostic()?.duration ?? 0), fileName: module.moduleId };
-      if (result.state === "failed") tests.push({ ...base, status: TestStatus.Failed, failureMessage: (result.errors ?? []).map((error) => error.message).join("\n") || "failed" });
+      if (result.state === "failed") tests.push({ ...base, status: TestStatus.Failed, failureMessage: (result.errors ?? []).map((error) => error.message).join("\n") || "failed", disconnected: result.errors?.length > 0 && result.errors.every(isConnectionFailure) });
       else if (result.state === "passed") tests.push({ ...base, status: TestStatus.Success });
       else tests.push({ ...base, status: TestStatus.Skipped });
     }
     // A file that failed to load has no tests; it still kills the mutant that broke it.
-    for (const error of module.errors()) tests.push({ id: module.moduleId, name: module.moduleId, timeSpentMs: 0, status: TestStatus.Failed, failureMessage: error.message });
+    for (const error of module.errors()) {
+      const disconnected = isConnectionFailure(error) || isUnfetched(error, module.moduleId);
+      tests.push({ id: module.moduleId, name: module.moduleId, timeSpentMs: 0, status: TestStatus.Failed, failureMessage: disconnected ? describe(error) : error.message, disconnected });
+    }
   }
   return tests;
 }
@@ -131,9 +174,11 @@ export class VitestBrowserRunner {
     return { reloadEnvironment: true };
   }
 
-  async init() {
+  async init(create = createVitest) {
     process.env["OURO_MUTATION"] = "1";
-    this.vitest = await createVitest("test", { watch: false, project: ["ouro-chromium", "ouro-touch"], coverage: { enabled: false }, reporters: [], bail: 1 });
+    // vitest.config.ts reads it: runners that start together must not build into one cache.
+    process.env["OURO_MUTATION_VITE_CACHE"] = claimViteCache();
+    this.vitest = await create("test", { watch: false, project: ["ouro-chromium", "ouro-touch"], coverage: { enabled: false }, reporters: [], bail: 1 });
     const glob = async (files) => (files.length > 0 ? await this.vitest.globTestSpecifications(files) : []);
     this.byFile = new Map();
     for (const [file, { own, wider }] of Object.entries(testFiles())) {
@@ -217,9 +262,14 @@ export class VitestBrowserRunner {
         if (run.timeout) return { status: MutantRunStatus.Timeout };
         ran += run.tests.length;
         const failed = run.tests.filter((test) => test.status === TestStatus.Failed);
-        if (failed.length > 0 || run.errors.length > 0) {
-          return { status: MutantRunStatus.Killed, killedBy: failed.map((test) => test.id), failureMessage: failed[0]?.failureMessage ?? String(run.errors[0]), nrOfTests: ran };
+        if (failed.length === 0 && run.errors.length === 0) continue;
+        const proof = failed.filter((test) => !test.disconnected);
+        const thrown = run.errors.filter((error) => !isConnectionFailure(error));
+        if (proof.length === 0 && thrown.length === 0) {
+          // Returned, not thrown: Stryker's own retry would run the mutant again and hide the failure.
+          return { status: MutantRunStatus.Error, errorMessage: [...failed.map((test) => `${test.name}: ${test.failureMessage}`), ...run.errors.map(describe)].join("\n") };
         }
+        return { status: MutantRunStatus.Killed, killedBy: proof.map((test) => test.id), failureMessage: proof[0]?.failureMessage ?? String(thrown[0]), nrOfTests: ran };
       }
       return { status: MutantRunStatus.Survived, nrOfTests: ran };
     } finally {

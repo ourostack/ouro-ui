@@ -19,7 +19,7 @@ import { createRequire } from "node:module";
 import { availableParallelism } from "node:os";
 import { dirname, join, relative, resolve as resolvePath } from "node:path";
 import { fileURLToPath } from "node:url";
-import { componentsDir, dryRunKey, hangRates, libDir, planShards, pruneChangedFiles, recordSources, recordTests, runtimeSource, scopeReport, shardCost, shardCount, testFilesFor, testSeconds, unmeasuredSeconds } from "./mutation/cache.mjs";
+import { componentsDir, dropUnjudged, dryRunKey, hangRates, isUnjudged, libDir, planShards, pruneChangedFiles, recordSources, recordTests, runtimeSource, scopeReport, shardCost, shardCount, testFilesFor, testSeconds, unmeasuredSeconds } from "./mutation/cache.mjs";
 import { ignoreReason, storedDryRun } from "./mutation/plugins.mjs";
 import { pinDiff, pinProblems } from "./pin-only.mjs";
 import { liveEntries } from "./quarantine.mjs";
@@ -617,6 +617,28 @@ export function describeSurvivor(mutant) {
 }
 
 /**
+ * What a finished run says of its mutants, and whether it fails. A mutant whose browser was lost
+ * neither passed nor failed a test, so it fails the run by itself, named with the reason.
+ */
+export function verdict(results) {
+  const unjudged = results.filter(isUnjudged);
+  const surviving = survivors(results);
+  const lines = [];
+  if (unjudged.length > 0) {
+    lines.push(
+      `${unjudged.length} mutant(s) in the changed lines were not judged: the run ended without a verdict, so they count neither as caught nor as survivors. The next run tests them again.\n${unjudged.map((mutant) => `${describeSurvivor(mutant)}\n  ${mutant.status}: ${mutant.statusReason ?? "no reason given"}`).join("\n")}`,
+    );
+  }
+  if (surviving.length > 0) {
+    lines.push(
+      `${surviving.length} mutant(s) in the changed lines failed no test. Add a test that fails on each change, or, when it cannot alter behaviour, write the reason on the line before it: // Stryker disable next-line <Mutator>: <why>\n${surviving.map(describeSurvivor).join("\n")}`,
+    );
+  }
+  if (lines.length > 0) return { passed: false, message: lines.join("\n") };
+  return { passed: true, message: `Every one of ${results.filter((mutant) => mutant.status !== "Ignored").length} mutants in the changed lines failed a test.` };
+}
+
+/**
  * What the dry run's tests run on besides the repository: Node, the runner image and the browser
  * builds Playwright would launch (its `browsers.json`), so a new browser or image misses the
  * stored dry run's key.
@@ -839,23 +861,19 @@ async function main(args) {
     results = await new Stryker(options).runMutationTest();
   } finally {
     // What this run owns, alone: Stryker also writes every kept mutant it did not run, with the
-    // status it had, which another shard's fresh result must not meet in the merge.
-    if (existsSync(incrementalFile)) writeFileSync(incrementalFile, JSON.stringify(recordTests(recordSources(scopeReport(JSON.parse(readFileSync(incrementalFile, "utf8")), changes, excluded, excludedNodes, owned), changedFiles), Object.keys(testsByFile))));
+    // status it had, which another shard's fresh result must not meet in the merge. Unjudged ones
+    // are left out, so the next run tests them.
+    if (existsSync(incrementalFile)) writeFileSync(incrementalFile, JSON.stringify(recordTests(recordSources(dropUnjudged(scopeReport(JSON.parse(readFileSync(incrementalFile, "utf8")), changes, excluded, excludedNodes, owned)), changedFiles), Object.keys(testsByFile))));
   }
   results = results.filter((mutant) => inScope(mutant, changes, excluded, excludedNodes, owned));
-  const surviving = survivors(results);
-  if (pin && !surviving.length && !pinKill(results, storedDryRun(), pin)) {
+  const { passed, message } = verdict(results);
+  if (pin && passed && !pinKill(results, storedDryRun(), pin)) {
     console.error("The full run did not prove a kill of the release command mutant.");
     return 1;
   }
-  if (surviving.length === 0) {
-    console.log(`Every one of ${results.filter((mutant) => mutant.status !== "Ignored").length} mutants in the changed lines failed a test.`);
-    return 0;
-  }
-  console.error(
-    `${surviving.length} mutant(s) in the changed lines failed no test. Add a test that fails on each change, or, when it cannot alter behaviour, write the reason on the line before it: // Stryker disable next-line <Mutator>: <why>\n${surviving.map(describeSurvivor).join("\n")}`,
-  );
-  return 1;
+  if (passed) console.log(message);
+  else console.error(message);
+  return passed ? 0 : 1;
 }
 
 /**

@@ -350,6 +350,18 @@ export function scopeReport(report, changes, excluded = {}, excludedNodes = {}, 
   return { ...report, files };
 }
 
+/** The outcomes that settle a mutant: a test failed or hung on it, none did, or it was left out. */
+const settled = new Set(["Killed", "Timeout", "Survived", "NoCoverage", "Ignored"]);
+
+/** Whether a mutant's run ended without a verdict, as when its browser was lost. */
+export const isUnjudged = ({ status }) => !settled.has(status);
+
+/** The report without its unjudged mutants: Stryker reuses every kept status, and the next run must judge these. */
+export function dropUnjudged(report) {
+  const files = Object.entries(report.files ?? {}).map(([path, file]) => [path, { ...file, mutants: file.mutants.filter((mutant) => !isUnjudged(mutant)) }]);
+  return { ...report, files: Object.fromEntries(files.filter(([, file]) => file.mutants.length > 0)) };
+}
+
 const digest = (text) => createHash("sha256").update(text).digest("hex");
 
 /** Each path's digest, leaving out a path that cannot be read. */

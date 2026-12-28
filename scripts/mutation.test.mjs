@@ -1,16 +1,17 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, matchesGlob } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { scratchDir } from "./scratch.mjs";
-import { changedLines, dryRunMinutes, runtimeIdentity, inScope, mutationRunners, HANG_UNIT_MUTANTS, HEAVY_TEST_SECONDS, SHARD_TARGET_SECONDS, nodeUnits, shardUnits, spanningMutants, splitRange, unitChanges, unitExclusions, unitMutateRanges, unitNodeExclusions, unitOwnedNodes, countDisables, describeSurvivor, disableProblems, estimateMutants, mutateRanges, mutates, parseShard, pinKill, pinMutationLine, runtimeSource, survivors, testFilesFor } from "./mutation.mjs";
+import { changedLines, dryRunMinutes, runtimeIdentity, inScope, mutationRunners, HANG_UNIT_MUTANTS, HEAVY_TEST_SECONDS, SHARD_TARGET_SECONDS, nodeUnits, shardUnits, spanningMutants, splitRange, unitChanges, unitExclusions, unitMutateRanges, unitNodeExclusions, unitOwnedNodes, countDisables, describeSurvivor, disableProblems, estimateMutants, mutateRanges, mutates, parseShard, pinKill, pinMutationLine, runtimeSource, survivors, testFilesFor, verdict } from "./mutation.mjs";
 import { parse } from "@babel/parser";
 import traverse from "@babel/traverse";
 import { DryRunStatus, MutantRunStatus, TestStatus } from "@stryker-mutator/api/test-runner";
-import { ignoreReason, inOtherShard, isClassList, keepDryRun, storedDryRun, SurvivorReporter, testPhases, VitestBrowserRunner } from "./mutation/plugins.mjs";
-import { dependencyFiles, dependencyHash, dryRunKey, harnessFiles, mergeReports, parseTestSeconds, planShards, pruneChangedFiles, recordSources, recordTests, scopeReport, shardCost, shardCount, strykerTimeout, hangRates, testSeconds, testsOf, timeoutRate, unmeasuredSeconds } from "./mutation/cache.mjs";
+import { ignoreReason, inOtherShard, isConnectionFailure, isClassList, keepDryRun, storedDryRun, SurvivorReporter, testPhases, VitestBrowserRunner } from "./mutation/plugins.mjs";
+import { claimViteCache } from "./mutation/vite-cache.mjs";
+import { dependencyFiles, dependencyHash, dropUnjudged, dryRunKey, harnessFiles, mergeReports, parseTestSeconds, planShards, pruneChangedFiles, recordSources, recordTests, scopeReport, shardCost, shardCount, strykerTimeout, hangRates, testSeconds, testsOf, timeoutRate, unmeasuredSeconds } from "./mutation/cache.mjs";
 
 test("only a synchronized install-command pin and its exact test qualify for the short mutation pass", () => {
   const change = (path, text) => ({ path, before: text, after: text.replaceAll("v1.2.3", "v1.2.4") });
@@ -285,6 +286,139 @@ test("mutants try edited tests before the rest of their phase, while the dry run
   assert.equal(survived.status, MutantRunStatus.Survived);
   assert.equal(survived.nrOfTests, 3);
   assert.deepEqual(calls, [[2, arrival], [2, slow], [2, importer]]);
+});
+
+const lost = Object.assign(new Error("[vitest] Browser connection was closed while running tests. Was the page closed unexpectedly?"), { code: "VITEST_BROWSER_CONNECTION_CLOSED" });
+const wrapped = (cause) => new Error("Failed to run the test /repo/one.test.tsx.", { cause });
+const neverOpened = new Error('Failed to connect to the browser session "1" [ouro-chromium] within the timeout.');
+const neverReady = new Error('The iframe "/repo/one.test.tsx" did not become ready within 60000ms. The tester likely failed to initialize.');
+const thrownByMutant = new Error("Cannot read properties of undefined (reading 'focus')");
+
+/** What the runner says of a mutant whose one test file ended as `outcome` says. */
+async function mutantOutcome({ unhandledErrors = [], testErrors, moduleErrors = [] }) {
+  const specification = { project: { name: "ouro-chromium" }, moduleId: "/repo/one.test.tsx" };
+  const runner = new VitestBrowserRunner({});
+  runner.byFile = new Map([["one.tsx", { own: [specification], wider: [] }]]);
+  const module = mutationTestModule(specification, testErrors ? "failed" : "passed");
+  if (testErrors) {
+    const [failed] = module.children.allTests();
+    module.children.allTests = () => [{ ...failed, result: () => ({ state: "failed", errors: testErrors }) }];
+  }
+  module.errors = () => moduleErrors;
+  runner.vitest = { config: { root: "/repo" }, runTestSpecifications: async () => ({ testModules: [module], unhandledErrors }) };
+  return await runner.mutantRun({ activeMutant: { id: "1", fileName: "/repo/one.tsx" }, timeout: 10_000 });
+}
+
+test("a mutant whose browser was lost or never opened is an error that says so, never a kill", async () => {
+  const unfetched = new Error("Failed to import test file /repo/one.test.tsx", { cause: new TypeError("Failed to fetch dynamically imported module: http://localhost:63315/one.test.tsx?import") });
+  for (const [name, outcome, reason] of [
+    ["lost", { unhandledErrors: [lost] }, /connection was closed/],
+    ["lost during a file", { unhandledErrors: [wrapped(lost)] }, /Failed to run the test .+connection was closed/],
+    ["never opened", { unhandledErrors: [neverOpened] }, /Failed to connect to the browser session/],
+    ["page never ready", { unhandledErrors: [wrapped(neverReady)] }, /did not become ready/],
+    ["several", { unhandledErrors: [new AggregateError([wrapped(lost), neverOpened], "Errors occurred while running tests.")] }, /connection was closed.+Failed to connect/],
+    ["a test cut off", { testErrors: [{ message: "locator.click: Target page, context or browser has been closed" }] }, /has been closed/],
+    ["test file not fetched", { moduleErrors: [unfetched] }, /Failed to fetch dynamically imported module/],
+  ]) {
+    const result = await mutantOutcome(outcome);
+    assert.equal(result.status, MutantRunStatus.Error, name);
+    assert.match(result.errorMessage, reason, name);
+  }
+});
+
+test("a mutant's own error is still a kill, beside a lost browser too", async () => {
+  const loading = new Error("Failed to import test file /repo/one.test.tsx", { cause: thrownByMutant });
+  const importing = new Error("Failed to import test file /repo/one.test.tsx", { cause: new TypeError("Failed to fetch dynamically imported module: http://localhost:63315/mutated.ts") });
+  const frozen = new Error('The page stopped answering during "opens" (one.test.tsx).');
+  for (const [name, outcome] of [
+    ["unhandled", { unhandledErrors: [thrownByMutant] }],
+    ["unhandled during a file", { unhandledErrors: [wrapped(thrownByMutant)] }],
+    ["while a module loads", { moduleErrors: [loading] }],
+    ["an import the mutant broke", { moduleErrors: [importing] }],
+    ["failed test, then a lost browser", { testErrors: [{ message: "expected true to be false" }], unhandledErrors: [lost] }],
+    ["unhandled, then a lost browser", { unhandledErrors: [lost, thrownByMutant] }],
+    ["one of several", { unhandledErrors: [new AggregateError([wrapped(lost), thrownByMutant], "Errors occurred while running tests.")] }],
+    ["a page the mutant froze, which the watchdog then closed", { unhandledErrors: [frozen, wrapped(lost)] }],
+  ]) {
+    assert.equal((await mutantOutcome(outcome)).status, MutantRunStatus.Killed, name);
+  }
+  assert.equal(isConnectionFailure(undefined), false);
+});
+
+test("a mutant with no verdict fails the run with its reason, and is neither a survivor nor counted as caught", () => {
+  const at = { fileName: "a.ts", mutatorName: "BooleanLiteral", replacement: "false", location: { start: { line: 1, column: 0 } } };
+  const killed = { ...at, status: "Killed" };
+  const unjudged = { ...at, status: "RuntimeError", statusReason: lost.message };
+  const survived = { ...at, status: "Survived", location: { start: { line: 3, column: 4 } } };
+  assert.deepEqual(verdict([killed, { ...at, status: "Timeout" }, { ...at, status: "Ignored" }]), { passed: true, message: "Every one of 2 mutants in the changed lines failed a test." });
+  const alone = verdict([killed, unjudged]);
+  assert.equal(alone.passed, false);
+  assert.match(alone.message, /^1 mutant\(s\) .+ were not judged/);
+  assert.match(alone.message, /a\.ts:1:1 BooleanLiteral: false\n {2}RuntimeError: \[vitest\] Browser connection was closed/);
+  assert.doesNotMatch(alone.message, /failed no test|Every one of/);
+  const both = verdict([unjudged, survived]);
+  assert.equal(both.passed, false);
+  assert.match(both.message, /1 mutant\(s\) .+ were not judged[^]+1 mutant\(s\) in the changed lines failed no test[^]+a\.ts:3:5/);
+});
+
+test("dropUnjudged leaves a mutant with no verdict out of the kept results, so the next run tests it", () => {
+  const mutants = ["Killed", "Timeout", "Survived", "NoCoverage", "Ignored", "RuntimeError", "Pending"].map((status) => ({ id: status, status }));
+  const report = { schemaVersion: "1", files: { "a.ts": { source: "a", mutants }, "b.ts": { source: "b", mutants: [{ id: "1", status: "RuntimeError" }] } } };
+  assert.deepEqual(dropUnjudged(report), { schemaVersion: "1", files: { "a.ts": { source: "a", mutants: mutants.slice(0, 5) } } });
+});
+
+test("runners that start together each claim a Vite cache of their own", async () => {
+  const parent = join(scratchDir("vite-cache-"), "mutation");
+  mkdirSync(parent);
+  // Every folder starts with an owner that is gone, so the runners race to take them over too.
+  const gone = spawnSync(process.execPath, ["-e", ""]).pid;
+  for (const slot of [1, 2, 3]) writeFileSync(join(parent, `${slot}.pid`), String(gone));
+  const module = JSON.stringify(new URL("./mutation/vite-cache.mjs", import.meta.url).href);
+  const script = `const { claimViteCache } = await import(${module}); process.stdout.write(claimViteCache(process.argv[1]) + "\\n"); process.stdin.resume();`;
+  const runners = Array.from({ length: 6 }, () => spawn(process.execPath, ["--input-type=module", "-e", script, parent], { stdio: ["pipe", "pipe", "inherit"] }));
+  try {
+    const folders = await Promise.all(runners.map((runner) => new Promise((resolve, reject) => {
+      runner.stdout.once("data", (text) => resolve(String(text).trim()));
+      runner.once("exit", (code) => reject(new Error(`the runner exited with ${code}`)));
+    })));
+    assert.equal(new Set(folders).size, runners.length, folders.join("\n"));
+  } finally {
+    for (const runner of runners) runner.kill();
+  }
+});
+
+test("a restarted runner takes over the cache its stopped predecessor built, and no running one's", () => {
+  const parent = join(scratchDir("vite-cache-"), "mutation");
+  const alive = new Set([1, 2]);
+  const claim = (pid) => claimViteCache(parent, pid, (other) => alive.has(other));
+  assert.equal(claim(1), join(parent, "1"));
+  assert.equal(claim(2), join(parent, "2"));
+  assert.equal(claim(1), join(parent, "1"));
+  alive.delete(1);
+  alive.add(3);
+  assert.equal(claim(3), join(parent, "1"));
+  alive.add(4);
+  assert.equal(claim(4), join(parent, "3"));
+  // An owner still being written is an owner.
+  writeFileSync(join(parent, "4.pid"), "");
+  alive.add(5);
+  assert.equal(claim(5), join(parent, "5"));
+  assert.deepEqual(readdirSync(parent).sort(), ["1.pid", "2.pid", "3.pid", "4.pid", "5.pid"]);
+});
+
+test("a runner gives Vitest the cache it claimed", async (t) => {
+  const names = ["OURO_MUTATION", "OURO_MUTATION_VITE_CACHE", "OURO_MUTATION_TESTS"];
+  const before = names.map((name) => process.env[name]);
+  t.after(() => names.forEach((name, index) => (before[index] === undefined ? delete process.env[name] : (process.env[name] = before[index]))));
+  process.env.OURO_MUTATION_TESTS = JSON.stringify({ "one.tsx": { own: ["one.test.tsx"], wider: [] } });
+  let cacheDir;
+  await new VitestBrowserRunner({}).init(async () => {
+    const { loadConfigFromFile } = await import("vite");
+    const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+    ({ config: { cacheDir } } = await loadConfigFromFile({ command: "serve", mode: "test" }, join(root, "vitest.config.ts"), root));
+    return { globTestSpecifications: async () => [{ moduleId: "one.test.tsx" }] };
+  });
+  assert.equal(cacheDir, claimViteCache());
 });
 
 test("VitestBrowserRunner narrows a run to the width it is given and restores the project's own", async () => {
