@@ -197,6 +197,8 @@ v0.1.0 installed each component with its tests, and v0.2.0 moves some shared hel
 
 What an app on v0.1.0 has to know beyond these steps.[^upgrade-test] The release notes list every change.[^upgrade-releases]
 
+- **After v1.3.1423 (Ouro check):** An app whose Ouro Feel tests never call `look()` gets a `no-feel-look` finding.[^upgrade-feel-look] Call `feel.expect(feel.look())` on each main screen.
+
 - **After v1.3.820 (testing):** Concurrent `audit` calls wait for the preceding scan and its measurements to finish, even when it throws.[^upgrade-audit-serial]
 
 - **After v1.3.816 (Resizable):** A returning panel avoids an overlapping second slide when it is shown before the next frame.[^upgrade-resizable-return]
@@ -399,6 +401,7 @@ Then type check and build your app. CI runs steps 1 to 3 on a v0.1.0 app, with t
 [^upgrade-portal-null]: registry/ouro/lib/ouro/portal-container.test.tsx verify:testExists(registry/ouro/lib/ouro/portal-container.test.tsx::usePortalContainer > gives popups Base UI's own place again inside an OuroProvider whose portalContainer is null, as an app's own dialog needs)
 [^upgrade-sidebar-header]: registry/ouro/components/ouro/sidebar/sidebar-layout.test.tsx verify:testExists(registry/ouro/components/ouro/sidebar/sidebar-layout.test.tsx::SidebarLayout > puts the header in the page's banner landmark, and draws no empty landmark without one)
 [^upgrade-audit]: registry/ouro/lib/ouro/testing/axe.test.ts verify:testExists(registry/ouro/lib/ouro/testing/axe.test.ts::audit > fails a violation whatever its impact: content outside every landmark is only moderate)
+[^upgrade-feel-look]: registry/ouro/check/repository-check.ts verify:testExists(scripts/check/check-repository.test.mts::Ouro check's repository rules > an app whose Ouro Feel tests never call look() is found with the tests named, and one call in any of them passes)
 [^upgrade-audit-serial]: registry/ouro/lib/ouro/testing/axe.test.ts verify:testExists(registry/ouro/lib/ouro/testing/axe.test.ts::audit > holds the next audit until a preceding screenshot has finished) verify:testExists(registry/ouro/lib/ouro/testing/axe.test.ts::audit > runs the next audit when the preceding audit throws)
 [^upgrade-axe-core]: scripts/registry.test.mjs verify:testExists(scripts/registry.test.mjs::npm dependencies are pinned to the ranges this repository tests)
 [^upgrade-toast-announcer]: registry/ouro/components/ouro/toast/toaster.test.tsx verify:testExists(registry/ouro/components/ouro/toast/toaster.test.tsx::Toaster > renders an empty Notifications landmark in a portal, which holds its own live regions)
