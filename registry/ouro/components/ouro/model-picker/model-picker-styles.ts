@@ -181,7 +181,7 @@ function markOf(provider: string): string {
 const triggerClass =
   "press relative isolate m-0 box-border inline-flex shrink-0 items-center gap-1.5 h-[max(var(--ouro-button-h),var(--ouro-size-6))] px-2 py-0 " +
   "[--ouro-button-h:calc(var(--spacing)*11)] sm:pointer-fine:[--ouro-button-h:calc(var(--spacing)*7)] " +
-  "rounded-ouro-sm border border-solid bdt [--ouro-bg:color-mix(in_oklab,var(--muted)_70%,transparent)] bg-(--ouro-bg) state-layer " +
+  "rounded-ouro-sm border border-solid bdt [--ouro-bd:transparent] [--ouro-bg:color-mix(in_oklab,var(--muted)_70%,transparent)] bg-(--ouro-bg) state-layer " +
   "text-start text-sm sm:pointer-fine:text-xs leading-5 font-normal font-[inherit] whitespace-nowrap text-foreground " +
   "cursor-pointer select-none touch-manipulation [-webkit-tap-highlight-color:transparent] " +
   "outline-ring outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid " +

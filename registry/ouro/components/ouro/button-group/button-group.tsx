@@ -83,7 +83,7 @@ const groupClass =
 const glassClass =
   "h-(--ouro-glass-h,calc(var(--spacing)*10)) rounded-full [corner-shape:superellipse(1.05)] border border-(--ouro-glass-rim) " +
   "bg-[color-mix(in_oklab,var(--ouro-glass)_var(--ouro-glass-tint),transparent)] shadow-(--shadow-sm) backdrop-blur-xl " +
-  "[&>[data-variant]]:[--ouro-bg:transparent] [&>[data-variant]]:bdt [&>[data-variant]]:shadow-none " +
+  "[&>[data-variant]]:[--ouro-bg:transparent] [&>[data-variant]]:bdt [&>[data-variant]]:[--ouro-bd:transparent] [&>[data-variant]]:shadow-none " +
   "[&>[data-variant]]:backdrop-blur-none [&>[data-variant]]:[--ouro-button-h:calc(var(--ouro-glass-h,calc(var(--spacing)*10))-2px)] " +
   "[&>[data-variant]:first-child]:rounded-s-full [&>[data-variant]:last-child]:rounded-e-full " +
   // Stryker disable next-line StringLiteral: a test cannot emulate reduced transparency (Playwright has no option for it)

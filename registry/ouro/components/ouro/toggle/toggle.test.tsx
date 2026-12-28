@@ -390,7 +390,7 @@ describe("Toggle development messages", () => {
     const props = { label: "Bold", [prop]: value } as unknown as ToggleProps;
     const { toggle } = await render(<Toggle {...props} />);
     expect(warn).toHaveBeenCalledWith(`[ouro-ui] Toggle: ${problem}. Fix: ${fix}.`);
-    expect(toggle.className).toContain("bdt");
+    expect(toggle.className).toContain("[--ouro-bd:transparent]");
     expect(toggle.getAttribute("data-shape")).toBe("rect");
   });
 
@@ -521,6 +521,24 @@ describe("Toggle under forced colours", () => {
       await expect.poll(() => look(on!)).toBe(highlight);
       await expect.poll(() => look(pill!)).toBe(highlight);
       expect(look(off!)).not.toBe(highlight);
+    } finally {
+      await commands.emulateMedia({ forcedColors: "none" });
+    }
+  });
+
+  it("tints a pressed plain toggle's border with its fill on hover, leaving no plain Highlight ring", async () => {
+    try {
+      const { host } = await render(<Toggle label="On" defaultPressed />);
+      await commands.emulateMedia({ forcedColors: "active" });
+      const toggle = host.querySelector<HTMLElement>('[data-ouro="toggle"]')!;
+      const probe = document.body.appendChild(document.createElement("span"));
+      probe.style.cssText = "background-color: Highlight";
+      const highlight = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      await expect.poll(() => getComputedStyle(toggle).borderTopColor).toBe(highlight);
+      await userEvent.hover(toggle);
+      await expect.poll(() => getComputedStyle(toggle).backgroundImage).not.toBe("none");
+      await expect.poll(() => getComputedStyle(toggle).borderTopColor).not.toBe(highlight);
     } finally {
       await commands.emulateMedia({ forcedColors: "none" });
     }

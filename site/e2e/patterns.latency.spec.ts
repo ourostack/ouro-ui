@@ -50,7 +50,8 @@ interface Baseline {
  *
  * Measured again 2026-12-27 on Chromium 161 (CI job 161366861756, pull request #7355), beside a loop of 2.1 to 2.2 ms.
  * On Chromium 158, runners with that loop painted the bare app in 122 to 136 ms and the dashboard in 328 to 356. Every
- * page got faster, the bare app by the largest share, so the ratios rose while the ceilings in ms fell.
+ * page got faster. The bare app sped up by a larger share than the first paints, so their ratios rose, and by a smaller
+ * share than the chart, whose ratio fell. The ceilings in ms fell.
  */
 const BASELINES: Record<string, { paint: Baseline | null; plot?: Baseline | null }> = {
   "dashboard-page": { paint: { median: 252, bare: 72 }, plot: { median: 253, bare: 72 } },

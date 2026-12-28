@@ -660,7 +660,8 @@
    the wash paints there too. A border that is flat or transparent paints its own colour in the layer (--sq-bc), so the tint is
    drawn once; a translucent outline border (bdw, which sets --sq-w) keeps the state mix in the layer and a thinner overlap (--sq-seam).
    Under a transparent border (bdt) the wash is one layer over the whole border box: in two pieces, the press scale leaves their
-   shared edge partway through a device pixel, and a line of the unwashed colour shows there (#7348). */
+   shared edge partway through a device pixel, and a line of the unwashed colour shows there (#7348).
+   The control sets --ouro-bd itself, so under an older copy of this file it still has no outline. */
 @property --ouro-state {
   syntax: "<percentage>";
   inherits: false;
@@ -675,7 +676,6 @@
   inherits: false;
 }
 @utility bdt {
-  --ouro-bd: transparent;
   --ouro-wash-clip: border-box;
   --ouro-wash-bd: var(--ouro-bd);
 }
