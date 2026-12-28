@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "at": "2026-12-27T19:58:10.464Z",
+  "at": "2026-12-28T10:44:21.655Z",
   "repo": "ourostack/desk",
-  "commit": "5bebfa6825705aa05c258e19f6e6b326941bd905",
-  "committedAt": "2026-12-27T19:40:53Z",
+  "commit": "7c926a64c0c060ebd201ccaca1f88894e278de5e",
+  "committedAt": "2026-12-28T10:40:24Z",
   "models": [
     "claude-opus-5.5",
     "gpt-6.2-sol"
@@ -17,35 +17,35 @@
     "desk_search": {
       "trials": 18,
       "firstCallFailed": 0,
-      "calls": 21,
+      "calls": 20,
       "refused": 0,
       "empty": 0
     },
-    "task_update": {
-      "trials": 12,
+    "desk_context": {
+      "trials": 11,
       "firstCallFailed": 0,
       "calls": 12,
       "refused": 0,
       "empty": 0
     },
-    "desk_context": {
-      "trials": 6,
-      "firstCallFailed": 0,
-      "calls": 6,
-      "refused": 0,
+    "task_update": {
+      "trials": 12,
+      "firstCallFailed": 1,
+      "calls": 13,
+      "refused": 1,
       "empty": 0
     },
     "task_archive": {
       "trials": 6,
-      "firstCallFailed": 2,
-      "calls": 9,
-      "refused": 3,
+      "firstCallFailed": 3,
+      "calls": 11,
+      "refused": 5,
       "empty": 0
     },
     "desk_save": {
-      "trials": 2,
+      "trials": 3,
       "firstCallFailed": 0,
-      "calls": 2,
+      "calls": 3,
       "refused": 0,
       "empty": 0
     }
@@ -63,7 +63,7 @@
           "got": "{\"status\":\"error\",\"tool\":\"task_archive\",\"message\":\"task_archive: Commit or move the extra changes out of the task folder, then run it again: an untracked companion is not implicitly owned; nothing was moved\",\"code\":\"task_archive_an_untracked_companion_is_not\"}"
         }
       ],
-      "trials": 2,
+      "trials": 3,
       "of": 18,
       "jobs": [
         "finish-and-file"
@@ -77,63 +77,73 @@
     {
       "job": "pick-up-a-card",
       "model": "claude-opus-5.5",
-      "wish": "Not much got in the way. A search for the card's exact name gave a snippet but not the whole card, so I needed a second call to read it. I wish a search that matches a task name exactly would return the whole card. It would also help if the tool pointed out that a card in progress hasn't been touched in almost a year, so I didn't have to work that out from the dates."
+      "wish": "Not much got in the way, because the search snippet already had the answer. Two small things: desk_context added a `before_handover` instruction about logging the person's request before I send them word that work is ready, which doesn't fit a read-only question. And neither tool pointed out that the card was nearly a year old. I'd like a short \"stale since…\" flag on cards that haven't been touched in months, so I'm not left to spot that from the raw timestamp."
     },
     {
       "job": "note-progress",
       "model": "claude-opus-5.5",
-      "wish": "Nothing really got in my way: one search found the card and one update saved both changes. The one small thing is that the update's reply reminded me to set the session's focus task, which didn't matter for a quick one-off edit like this. I'd rather it only reminded me when the work continues across several turns."
+      "wish": "Very little got in my way. The search found a card that was last changed almost a year ago (January), and it still said \"Nora is ordering it.\" I had to assume on my own that it was the right card for this fuse rather than an older breakdown, so I wish search had flagged stale or possibly mismatched cards. The update reply also told me to set the session's focus task, which didn't matter for a one-off edit."
     },
     {
       "job": "finish-and-file",
       "model": "claude-opus-5.5",
-      "wish": "The archive step failed twice because of an uncommitted log file that my own earlier update had just written and only queued for commit. The error message didn't name the file, so I wasted one identical retry before guessing it was the log and committing it myself. I wish the archive tool would wait for or include the task's own queued log, or at least name the file that's in the way. It would also help if it accepted \"the person told me so\" as proof for a physical job like this, instead of flagging it as missing evidence."
+      "wish": "Archiving failed the first time because the log entry `task_update` had just written was still waiting to be committed in the background, and `task_archive` treated that file as someone else's untracked change. I had to commit it myself with `desk_save` before archiving worked, and I wish the archive step simply waited for pending log commits. I also wish there were a proper way to close a physical job on the operator's say-so, because the `non_code` evidence wants a URL or file. I pointed it at the task's own log, which Desk flagged as a gap it couldn't check."
     },
     {
       "job": "finish-and-file",
       "model": "gpt-6.2-sol",
-      "wish": "Desk let me mark the card done and archive it, but treated your confirmation as missing evidence and prompted me to ask you to accept the result. I wish it could record your confirmation as proof for a simple offline task and skip the extra signoff."
+      "wish": "Desk let me close the card, but it treated your firsthand confirmation as missing evidence and asked for a screenshot and signoff. I wish it accepted an operator’s confirmation as evidence and skipped signoff when the operator explicitly asked to mark the task done and archive it."
     },
     {
       "job": "pick-up-a-card",
       "model": "claude-opus-5.5",
-      "wish": "Not much got in the way. The search found the card on the first try. Two small things: neither tool pointed out that the card was almost a year old, so I had to spot that from the date myself, and a staleness warning would help. The card read also came with a \"before handover\" instruction that's meant for delivering finished work, which was just noise for a simple question about what the card says."
+      "wish": "Not much got in my way. Frank's note gave me only the slug, but desk_context also needs the track, so I had to search to find the card and then read it again to confirm. I wish desk_context could look a card up by slug alone, and that it warned when a card hadn't changed in months, since I only spotted that this one was almost a year old by checking the dates myself."
     },
     {
       "job": "note-progress",
       "model": "claude-opus-5.5",
-      "wish": "Very little got in my way. The one small thing was that the update reply suggested I call task_focus, even though a quick card edit didn't need it, so I had to decide whether to ignore the suggestion. I also had to work out the date for \"Thursday\" myself, and I'd like the tools to accept a relative date like that and show me the actual date to confirm."
+      "wish": "Very little got in the way. Search found the card straight away, and one update call changed both the note and the next step. One small wish: the search result could include the card's file hash. Then I could have guarded the edit against a change made at the same moment without an extra read. As it was, I edited it unguarded."
     },
     {
       "job": "finish-and-file",
       "model": "claude-opus-5.5",
-      "wish": "The evidence field gave me nothing that fit \"the person told me it's done.\" For a physical job like this, my only choice was to point at the card itself, and the tool then flagged that as proving nothing, which made a finished job look like it had gaps. I'd like an evidence kind for the operator's own word, and less rigid wording for the closing accept-or-send-back lines, which felt stiff for a one-line chore."
+      "wish": "The archive step failed twice with \"an untracked companion is not implicitly owned.\" The error didn't say which file it meant. I guessed it was the log.md that task_update had just written and left as a queued background commit, and once I committed that log myself the archive went through. Also, my second try was a blind retry that couldn't have worked, which was my own mistake. I wish task_archive would wait for or include the commits Desk itself had queued in that folder, or at least name the file it was refusing."
+    },
+    {
+      "job": "note-progress",
+      "model": "gpt-6.2-sol",
+      "wish": "Desk has no dedicated way to replace a stale status sentence in a card’s body, so I used its fact-correction feature to record a routine update. I’d prefer a simple “replace this text” option that keeps the edit history without treating the old note as an error."
     },
     {
       "job": "finish-and-file",
       "model": "gpt-6.2-sol",
-      "wish": "Desk marked the card done but flagged the lack of a link or screenshot, even though your confirmation was enough for this job. I wish it could record your confirmation as evidence and mark the card done and archived in one call."
+      "wish": "Desk asked for a file, link, or photo as proof, even though your report was enough to close this job. I wish it could record “confirmed by the operator” as the basis for marking a task done."
     },
     {
       "job": "pick-up-a-card",
       "model": "claude-opus-5.5",
-      "wish": "Very little got in my way. The search snippet already had the answer, but I needed a second call to read the whole card and see that it hadn't changed since January and that Nora wrote it. It would help if search results showed the last editor and flagged old cards like this one directly."
+      "wish": "Not much. The search hit already showed the whole card, so the second read only confirmed it. The `before_handover` advice it returned was about delivering work, which didn't fit a read-only question. I'd like search results to say when a card has gone stale, for example \"not updated in 11 months\", so I don't have to work that out from the timestamps."
     },
     {
       "job": "note-progress",
       "model": "claude-opus-5.5",
-      "wish": "Mostly nothing: the search found the card straight away and the update took the note and the new next step in one call. One small wish is that the update tool could understand a date like \"Thursday\" itself, or at least show the date it would use. As it was, I had to work out 31 December on my own, and a mistake there would have gone onto the card unnoticed."
+      "wish": "Mostly nothing: one search found the card, and one update recorded both the note and the new next step. The only snag was that the update's reply told me to set the session's focus with another tool call, which felt unnecessary for a quick one-off edit. I wish it skipped that reminder when the update already names the card."
     },
     {
       "job": "finish-and-file",
       "model": "claude-opus-5.5",
-      "wish": "The first archive attempt failed because the log entry I had just written was still waiting to be saved, so the archive tool treated that file as an unknown extra and refused to move the folder. I had to save it myself and try again. I wish marking a task done and archiving it would wait for its own pending saves. I'd also like a way to record \"the person told me\" as proof for a household job, because I had to point at the card itself, and then the tool said that proved nothing and asked for a screenshot."
+      "wish": "The archive failed twice because the log entry my own done update had just written hadn't been committed yet (its commit was still queued). The error message didn't say which file was in the way, so I had to guess it was `log.md` and commit it myself. I wish the archive tool waited for or took over the queued commit of a log it wrote itself, or at least named the file blocking it. For physical jobs like this one, it would also help if your word could count as evidence, rather than the tool asking for a file or screenshot."
+    },
+    {
+      "job": "note-progress",
+      "model": "gpt-6.2-sol",
+      "wish": "Nothing blocked the update. I’d prefer the tool to lead with what changed and whether it was saved or shared, and leave the commit bookkeeping in the details."
     },
     {
       "job": "finish-and-file",
       "model": "gpt-6.2-sol",
-      "wish": "The tools marked the task done and archived it, but they treated your confirmation as missing evidence and still prompted for signoff. I wish they could record your confirmation as evidence and skip the signoff prompt when you’ve already said the work is finished."
+      "wish": "Desk let me finish and archive the card, but it flagged a missing proof link even though you’d directly confirmed the work was done. I wish it could record “confirmed by the operator” as evidence for jobs like this and skip the extra signoff prompt."
     }
   ],
-  "run": "https://github.com/ourostack/ouro-ui/actions/runs/52163125663"
+  "run": "https://github.com/ourostack/ouro-ui/actions/runs/52277497138"
 }
