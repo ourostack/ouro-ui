@@ -1319,6 +1319,7 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
   const { categoryActive, setCategoryActive, inView, onScroll, jumpTo } = useCategoryScroll(scrollerRef, sectionRefs, (index) => {
     const cell = cellAt(sections[index]!.start);
     // WebKit scrolls to what gains focus a moment later, which would take back a scroll made in between.
+    // Stryker disable next-line ObjectLiteral,BooleanLiteral: mutation runs in Chromium, which scrolls to what gains focus at once
     cell.focus({ preventScroll: true });
     cell.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
   });

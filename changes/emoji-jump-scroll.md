@@ -1,0 +1,1 @@
+- EmojiPicker: in Safari, scrolling right after you press a category no longer jumps back to that category.

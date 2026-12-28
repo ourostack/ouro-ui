@@ -851,6 +851,31 @@ describe("EmojiPicker categories", () => {
     expect(categoryButtons().filter((button) => button.tabIndex !== 0).every((button) => button.tabIndex === -1)).toBe(true);
   });
 
+  it("leaves the grid where a scroll right after a category's press put it", async () => {
+    await open({ categories: many, frequent });
+    const scroller = panel()!.querySelector<HTMLElement>('[role="grid"]')!.parentElement!.parentElement!;
+    await act(async () => categoryButtons()[4]!.click());
+    expect(focused()).toBe(cells()[75]);
+    expect(scroller.scrollTop).toBeGreaterThan(0);
+    scroller.scrollTop = 0;
+    // WebKit's own scroll to what gained focus comes on a timer after the press: let one started later go first.
+    await new Promise((resolve) => setTimeout(resolve));
+    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    expect(scroller.scrollTop).toBe(0);
+    await expect.poll(() => categoryButtons()[0]!.getAttribute("aria-current")).toBe("true");
+  });
+
+  it("shows all of a category's first emoji when the grid is too short for it and the heading", async () => {
+    await open({ categories: many, frequent });
+    const scroller = panel()!.querySelector<HTMLElement>('[role="grid"]')!.parentElement!.parentElement!;
+    scroller.style.height = "56px";
+    await act(async () => categoryButtons()[2]!.click());
+    const cell = cells()[27]!.getBoundingClientRect();
+    const view = scroller.getBoundingClientRect();
+    expect(cell.top).toBeGreaterThanOrEqual(view.top);
+    expect(cell.bottom).toBeLessThanOrEqual(view.bottom);
+  });
+
   it("marks the category in view however late the scroll event arrives", async () => {
     await open({ categories: many, frequent });
     const scroller = panel()!.querySelector<HTMLElement>('[role="grid"]')!.parentElement!.parentElement!;
