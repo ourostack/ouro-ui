@@ -10,16 +10,23 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 /** Run by a person on their own machine, who sees the failure and runs it again. */
 const local = ["scripts/lane.sh"];
 
-/** `git fetch`, with whatever options come between, and the word before `git`. */
-const gitFetch = /(?:(\S+)\s+)?\bgit(?:\s+-[cC]\s+(?:"[^"]*"|'[^']*'|\S+)|\s+--?[\w-]+(?:=(?:"[^"]*"|\S+))?)*\s+fetch\b/g;
+/** The end of a stretch whose git scripts/retry.sh runs, with no other command begun since. */
+const retried = /retry\.sh"?\s+git\s[^;|&]*$/;
 
-/** Each git fetch in a shell script's text that does not go through scripts/retry.sh. */
+/**
+ * Each command line in a shell script's text with a git fetch that does not go through scripts/retry.sh. It reads no
+ * option between `git` and `fetch`, however quoted: a line it can't be sure of is reported, never passed. Not seen: a
+ * git named by a variable, and what fetches under another name (`git pull`, `git remote update`).
+ */
 const bareFetches = (text) =>
   text
-    .replace(/\\\n/g, " ")
     .split("\n")
     .filter((line) => !/^\s*#/.test(line))
-    .flatMap((line) => [...line.matchAll(gitFetch)].filter((match) => !/retry\.sh"?$/.test(match[1] ?? "")).map(() => line.trim()));
+    .join("\n")
+    .replace(/\\\n/g, " ")
+    .split("\n")
+    .filter((line) => line.split(/(?<=\s)fetch(?![\w-])/).slice(0, -1).some((before) => /\bgit\s/.test(before) && !retried.test(before)))
+    .map((line) => line.trim());
 
 /** The shell scripts git tracks, in any folder. A workflow's own `run:` lines are not read here. */
 const shellScripts = () => spawnSync("git", ["ls-files", "*.sh"], { cwd: root, encoding: "utf8" }).stdout.split("\n").filter(Boolean);
@@ -42,7 +49,18 @@ test("bareFetches finds a git fetch with no retry, whatever options it has, and 
     "git --git-dir=x fetch",
     "git \\\n  fetch origin",
     "tag=$(git fetch origin)",
+    'git -C "$(dirname "$0")/.." fetch origin',
+    'git -C "$(cd "$(dirname "$0")/.." && pwd)" fetch origin',
+    'git -c http.extraHeader="A: b" fetch origin',
+    'git -C $root/"my dir" fetch',
+    "git --git-dir x fetch origin",
+    'git --git-dir "$d" --work-tree "$w" fetch origin',
+    "git --git-dir='my dir' fetch origin",
+    "# note \\\ngit fetch origin",
+    "scripts/retry.sh git fetch a; git fetch b",
+    "scripts/retry.sh git ls-remote a && git fetch b",
+    "git status; git fetch b",
   ])
     assert.equal(bareFetches(line).length, 1, line);
-  for (const line of ['"$root/scripts/retry.sh" git -C "$root" fetch origin', "bash scripts/retry.sh git fetch origin", "scripts/retry.sh \\\n  git fetch origin", "# git fetch origin", "git log --grep fetch"]) assert.deepEqual(bareFetches(line), [], line);
+  for (const line of ['"$root/scripts/retry.sh" git -C "$root" fetch origin', "bash scripts/retry.sh git fetch origin", "scripts/retry.sh \\\n  git fetch origin", "# git fetch origin", "git status; scripts/retry.sh git fetch origin", "git fetch-pack origin", "node fetch.mjs"]) assert.deepEqual(bareFetches(line), [], line);
 });
