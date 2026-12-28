@@ -3964,7 +3964,7 @@ test("the screen-reader lane runs after the tag, and a commit that breaks it twi
   assert.match(text, /if: github\.event\.workflow_run\.event == 'push' && github\.event\.workflow_run\.conclusion == 'failure' && github\.event\.workflow_run\.head_repository\.full_name == github\.repository/);
   assert.doesNotMatch(text, /actions\/checkout/, "it runs no code from the repository");
   const decide = stepScript(text, "Did this commit break the lane?");
-  assert.ok(decide.indexOf("gh run rerun") < decide.indexOf("SR_CLASS=infrastructure"), "the first failure is retried before an infrastructure verdict prevents a revert");
+  assert.ok(decide.indexOf("gh run rerun") < decide.indexOf("SR_CLASS=accessibility"), "the first failure is retried before the verdict decides whether to revert");
   assert.match(decide, /if \[ "\$ATTEMPT" = 1 \]; then\n\s+gh run rerun "\$RUN_ID" --failed\n/, "a first failure reruns the failed jobs once");
   assert.match(decide, /gh run list --workflow screen-reader\.yml --commit "\$parent" --event push/, "only the first red commit is reverted");
   assert.match(decide, /--label red-main-fix --search "Revert in:title #\$pr"/, "one open revert is enough");
@@ -4012,7 +4012,9 @@ esac
   for (const classes of [["infrastructure"], ["accessibility"], ["infrastructure", "accessibility"]]) {
     assert.equal(run(1, classes).calls, "run rerun 123 --failed\n");
   }
-  assert.equal(run(2, ["infrastructure"]).calls, "");
+  for (const classes of [[], ["infrastructure"], ["harness"]]) {
+    assert.equal(run(2, classes).calls, "");
+  }
   for (const classes of [["accessibility"], ["infrastructure", "accessibility"]]) {
     const result = run(2, classes);
     assert.doesNotMatch(result.calls, /run rerun/);
