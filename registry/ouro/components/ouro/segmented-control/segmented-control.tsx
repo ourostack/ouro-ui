@@ -420,7 +420,8 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
     if (old === undefined || shown === undefined) return;
     const thumb = thumbRef.current!;
     const segments = thumb.parentElement!.querySelectorAll<HTMLElement>("[data-ouro-segment]");
-    const [a, b] = [segments[items.findIndex((item) => item.value === old)], segments[index]!];
+    const values = JSON.parse(order) as string[];
+    const [a, b] = [segments[values.indexOf(old)], segments[values.indexOf(shown)]!];
     if (!b.offsetWidth) return;
     thumb.style.transition = "none";
     if (a && a !== b) thumb.style.transform = `translate(${a.offsetLeft - b.offsetLeft + (a.offsetWidth - b.offsetWidth) / 2}px, ${a.offsetTop - b.offsetTop}px) scaleX(${a.offsetWidth / b.offsetWidth})`;
