@@ -175,7 +175,7 @@ function renderGroup(cli: Cli<RunContext>, group: string, width?: number): strin
 
 ### `renderOverview`
 
-The overview: what the tool is, the commands under "Only you see these" and "Other people see these", the words only the person acts on, the footer. A tool defined with `command` shows its one command's usage and summary in place of the command list; a tool with a default command lists the default's usage, arguments and flags under its heading.
+The overview: what the tool is, the commands under "Only you see these" and "Other people see these", the words only the person acts on, the footer. A heading with no commands under it is left out. A tool defined with `command` shows its one command's usage and summary in place of the command list; a tool with a default command lists the default's usage, arguments and flags under its heading.
 
 ```ts
 function renderOverview(cli: Cli<RunContext>, options?: OverviewOptions): string
