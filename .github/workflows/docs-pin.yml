@@ -381,7 +381,7 @@ jobs:
           # Without a pull request the head is a merged pin's, which has nothing left to merge, so it is always built on.
           if [ -n "$HEAD_SHA" ] && [ -n "$NUMBER" ]; then
             git fetch -q --depth=1 origin "$BRANCH"
-            [ "$(git rev-parse FETCH_HEAD)" = "$HEAD_SHA" ] || { echo "::error::$BRANCH moved before the push."; exit 1; }
+            [ "$(git rev-parse FETCH_HEAD)" = "$HEAD_SHA" ] || { echo "::notice::$BRANCH moved before the push; the next run will pin again."; echo "moved=true" >> "$GITHUB_OUTPUT"; exit 0; }
             pinned=$(git show FETCH_HEAD:package.json | jq -er '.ouro.latestRelease | select(test("^v[0-9]+[.][0-9]+[.][0-9]+$"))')
             if [ "$pinned" = "$TAG" ]; then
               rebuild=0
@@ -400,7 +400,7 @@ jobs:
           fi
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           bash scripts/push-pin-branch.sh "$BRANCH" "$HEAD_SHA"
-      - if: steps.pin.outputs.result == 'changed' && steps.opener.outputs.ready == 'true' && steps.same.outputs.same != 'true' && steps.queued.outputs.queued == 'false' && steps.push.outputs.queued != 'true' && steps.push.outputs.sha != ''
+      - if: steps.pin.outputs.result == 'changed' && steps.opener.outputs.ready == 'true' && steps.same.outputs.same != 'true' && steps.queued.outputs.queued == 'false' && steps.push.outputs.queued != 'true' && steps.push.outputs.moved != 'true' && steps.push.outputs.sha != ''
         id: pr
         name: Open or update the pull request, and turn auto-merge on
         env:
@@ -499,7 +499,7 @@ jobs:
           [ -n "$on" ] || { echo "::error::Could not turn auto-merge on for #$number after 5 tries."; exit 1; }
           echo "Auto-merge is on for #$number: it merges once the checks main's ruleset requires pass." >> "$GITHUB_STEP_SUMMARY"
           echo "number=$number" >> "$GITHUB_OUTPUT"
-      - if: steps.pin.outputs.result == 'changed' && steps.opener.outputs.ready == 'true' && steps.same.outputs.same != 'true' && steps.queued.outputs.queued == 'false' && steps.push.outputs.queued != 'true' && steps.push.outputs.sha != '' && steps.pr.outputs.number != ''
+      - if: steps.pin.outputs.result == 'changed' && steps.opener.outputs.ready == 'true' && steps.same.outputs.same != 'true' && steps.queued.outputs.queued == 'false' && steps.push.outputs.queued != 'true' && steps.push.outputs.moved != 'true' && steps.push.outputs.sha != '' && steps.pr.outputs.number != ''
         name: Start the pull request's CI, and fail when it has not started
         env:
           GH_TOKEN: ${{ github.token }}
@@ -538,4 +538,9 @@ jobs:
           # A replacement can open or move the branch while the close is in flight.
           open=$(gh pr list --head "$BRANCH" --state open --json number --jq 'if type == "array" then length else error("Could not verify open pull requests") end')
           [ "$open" = 0 ] || { echo "::notice::Keeping $BRANCH: could not confirm it has no open pull request."; exit 0; }
-          git push -q --force-with-lease="refs/heads/$BRANCH:$HEAD_SHA" origin ":refs/heads/$BRANCH"
+          # One that moved after that look is refused as stale and kept, as push-pin-branch.sh treats a pin's push (#7521).
+          if ! err=$(git push -q --force-with-lease="refs/heads/$BRANCH:$HEAD_SHA" origin ":refs/heads/$BRANCH" 2>&1); then
+            echo "$err" >&2
+            grep -Eq '^[[:space:]]*![[:space:]]+\[rejected\].* \(stale info\)$' <<< "$err" || exit 1
+            echo "::notice::Keeping $BRANCH: it moved before it could be deleted."
+          fi

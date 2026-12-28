@@ -5900,6 +5900,7 @@ test("Docs pin cleans up a current pin only for one unqueued maintainer pull req
   const condition = pin.split("\n      - ").find((block) => block.includes(`name: ${name}\n`)).split("\n")[0];
   assert.match(pin, /if: steps\.pin\.outputs\.result == 'current' \|\| .*\n +id: queued/);
   assert.match(pin, /NUMBER: \$\{\{ steps\.queued\.outputs\.number \}\}\n +HEAD_SHA: \$\{\{ steps\.queued\.outputs\.head \}\}/);
+  let ended;
   const run = (result, env = {}) => {
     const steps = { pin: { outputs: current.output }, queued: { outputs: { number: "", queued: "", ...result.output } } };
     if (result.status !== 0 || !runInNewContext(condition.slice(4), { steps })) return "";
@@ -5910,8 +5911,9 @@ test("Docs pin cleans up a current pin only for one unqueued maintainer pull req
         "pr list "*) echo "$OPEN"; return "$LIST_STATUS" ;;
         *) return 1 ;;
       esac
-    }\ngit() { echo "git $*" >&2; }`;
-    return runStep(`${gh}\n${cleanup}`, { BRANCH: docsPinBranch, TAG: "v1.3.56", NUMBER: result.output.number, HEAD_SHA: result.output.head, CLOSE_STATUS: "0", OPEN: "0", LIST_STATUS: "0", ...env }).calls;
+    }\nexec 3>&2\ngit() { echo "git $*" >&3; echo "$GIT_MESSAGE" >&2; return "$GIT_STATUS"; }`;
+    ended = runStep(`${gh}\n${cleanup}`, { BRANCH: docsPinBranch, TAG: "v1.3.56", NUMBER: result.output.number, HEAD_SHA: result.output.head, CLOSE_STATUS: "0", OPEN: "0", LIST_STATUS: "0", GIT_STATUS: "0", GIT_MESSAGE: "", ...env });
+    return ended.calls;
   };
   for (const other of [{ author: { login: "ouro-current" } }, { author: null }, { headRepository: { nameWithOwner: "fork/ouro-ui" } }, { baseRefName: "other" }, { headRefName: oldPinBranch }, { headRefOid: "" }, { headRefOid: "b".repeat(40) }, { isInMergeQueue: true }, { isInMergeQueue: null }]) {
     assert.doesNotMatch(run(pinQueue([{ ...docsPinPr, ...other }])), /pr close|git push/, JSON.stringify(other));
@@ -5925,6 +5927,12 @@ test("Docs pin cleans up a current pin only for one unqueued maintainer pull req
   assert.match(calls, /gh pr close 7 --comment .*v1\.3\.56/);
   assert.ok(calls.includes(`--force-with-lease=refs/heads/${docsPinBranch}:${docsPinPr.headRefOid}`), calls);
   assert.ok(calls.includes(`:refs/heads/${docsPinBranch}`), calls);
+  // A branch that moved after the look is kept, and the job stays green (#7521); any other refusal still fails it.
+  run(owned, { GIT_STATUS: "1", GIT_MESSAGE: ` ! [rejected] (delete) -> ${docsPinBranch} (stale info)` });
+  assert.equal(ended.status, 0, ended.calls);
+  assert.match(ended.stdout, /::notice::Keeping \S+ it moved before it could be deleted/);
+  run(owned, { GIT_STATUS: "1", GIT_MESSAGE: "remote: error: GH006: Protected branch update failed." });
+  assert.notEqual(ended.status, 0, ended.calls);
 });
 
 test("Core pin leaves the pull request alone, rather than fail, when it is in the merge queue (#2344)", () => {
@@ -5943,7 +5951,7 @@ test("Core pin leaves the pull request alone, rather than fail, when it is in th
   assert.equal(pin.split("steps.queued.outputs.queued != 'true'").length - 1, 3, "the push, the pull request and its CI start all wait on the queue check");
 });
 
-test("The pin workflows push through push-pin-branch.sh: a push refused because the branch just entered the merge queue exits green and skips the rest, any other refusal fails", () => {
+test("The pin workflows skip the rest when a push is refused for the merge queue or a stale lease, and fail on other errors", () => {
   const dir = scratchDir("ouro-push-pin-");
   const bin = join(dir, "bin");
   mkdirSync(bin);
@@ -5952,19 +5960,29 @@ test("The pin workflows push through push-pin-branch.sh: a push refused because 
   const run = (env) => {
     const output = join(dir, "output.txt");
     writeFileSync(output, "");
-    const result = spawnSync("bash", [join(root, "scripts/push-pin-branch.sh"), docsPinBranch], { encoding: "utf8", env: sandboxEnv({ GITHUB_OUTPUT: output, ...env }, [bin]) });
-    return { status: result.status, output: readFileSync(output, "utf8") };
+    const result = spawnSync("bash", [join(root, "scripts/push-pin-branch.sh"), docsPinBranch, "a".repeat(40)], { encoding: "utf8", env: sandboxEnv({ GITHUB_OUTPUT: output, ...env }, [bin]) });
+    return { status: result.status, output: readFileSync(output, "utf8"), stdout: result.stdout };
   };
-  assert.deepEqual(run({}), { status: 0, output: "" });
+  assert.deepEqual(run({}), { status: 0, output: "", stdout: "" });
   const queued = run({ GIT_STATUS: "1", GIT_MESSAGE: "remote: error: GH006: Protected branch update failed.\nremote:   are queued for merging cannot be updated. To modify this branch, dequeue the" });
-  assert.deepEqual(queued, { status: 0, output: "queued=true\n" });
-  assert.deepEqual(run({ GIT_STATUS: "1", GIT_MESSAGE: "remote: error: GH006: Protected branch update failed.\nremote: Cannot force-push to this branch" }), { status: 1, output: "" });
+  assert.equal(queued.status, 0);
+  assert.equal(queued.output, "queued=true\n");
+  const moved = run({ GIT_STATUS: "1", GIT_MESSAGE: ` ! [rejected] ${docsPinBranch} -> ${docsPinBranch} (stale info)\nerror: failed to push some refs` });
+  assert.equal(moved.status, 0);
+  assert.equal(moved.output, "moved=true\n");
+  assert.match(moved.stdout, /::notice::\S+ moved before the push; the next run will pin again/);
+  for (const message of ["remote: error: GH006: Protected branch update failed.\nremote: Cannot force-push to this branch", "fatal: stale information from server"]) {
+    const failed = run({ GIT_STATUS: "1", GIT_MESSAGE: message });
+    assert.equal(failed.status, 1);
+    assert.equal(failed.output, "");
+  }
   for (const name of ["docs-pin", "core-pin", "kit-pin"]) {
     const text = workflow(`${name}.yml`);
     assert.match(text, /bash scripts\/push-pin-branch\.sh "\$BRANCH"/, `${name} pushes through the script`);
     const forced = text.match(/git push [^\n]*--force[^\n]*/g) ?? [];
-    assert.deepEqual(forced, name === "docs-pin" ? ['git push -q --force-with-lease="refs/heads/$BRANCH:$SHA" origin "$PREVIOUS:refs/heads/$BRANCH"; then', 'git push -q --force-with-lease="refs/heads/$BRANCH:$HEAD_SHA" origin ":refs/heads/$BRANCH"'] : [], `${name} permits only the head-checked pushes: taking back one whose pull request never opened, and cleanup`);
+    assert.deepEqual(forced, name === "docs-pin" ? ['git push -q --force-with-lease="refs/heads/$BRANCH:$SHA" origin "$PREVIOUS:refs/heads/$BRANCH"; then', 'git push -q --force-with-lease="refs/heads/$BRANCH:$HEAD_SHA" origin ":refs/heads/$BRANCH" 2>&1); then'] : [], `${name} permits only the head-checked pushes: taking back one whose pull request never opened, and cleanup`);
     assert.match(text, /steps\.push\.outputs\.queued != 'true'/, `${name} skips its later steps when the push was refused for the queue`);
+    assert.equal((text.match(/steps\.push\.outputs\.moved != 'true'/g) ?? []).length, 2, `${name} skips its pull request and CI steps when the branch moved`);
   }
 });
 
@@ -5984,12 +6002,16 @@ test("Docs pin cannot overwrite a branch that appeared or moved after the owners
   assert.equal(send("").status, 0);
   const first = head();
   git("commit", "-q", "--allow-empty", "-m", "next");
-  assert.notEqual(send("").status, 0);
+  const appeared = send("");
+  assert.equal(appeared.status, 0);
+  assert.match(appeared.stdout, /::notice::\S+ exists, though this run could not read it/);
   assert.equal(head(), first);
   assert.equal(send(first).status, 0);
   const next = head();
   git("commit", "-q", "--allow-empty", "-m", "late");
-  assert.notEqual(send(first).status, 0);
+  const moved = send(first);
+  assert.equal(moved.status, 0);
+  assert.match(moved.stdout, /::notice::\S+ moved before the push/);
   assert.equal(head(), next);
 });
 
@@ -6027,11 +6049,11 @@ test("Docs pin reuses an equal tag but never edits or arms a newer pin with the 
   writeFileSync(join(bin, "git"), `#!/usr/bin/env bash
 case "$1" in
   show) printf '{"ouro":{"latestRelease":"%s"}}\\n' "$PIN" ;;
-  rev-parse) if [ "$2" = FETCH_HEAD ]; then echo "$HEAD_SHA"; else echo "$NEW_SHA"; fi ;;
+  rev-parse) if [ "$2" = FETCH_HEAD ]; then echo "\${FETCHED:-$HEAD_SHA}"; else echo "$NEW_SHA"; fi ;;
   switch|add|commit|fetch) ;;
   *) exit 1 ;;
 esac\n`, { mode: 0o755 });
-  const run = (version, number = "7", rebuild = "1") => runStep(`bash() { echo "bash $*" >&2; case "$1" in *pin-needs-rebuild*) return ${rebuild} ;; esac; }\nnode() { command node "$@"; }\n${push}`, { BRANCH: docsPinBranch, NUMBER: number, TAG: "v1.3.99", HEAD_SHA: docsPinPr.headRefOid, NEW_SHA: "b".repeat(40), PIN: version }, { bins: [bin] });
+  const run = (version, number = "7", rebuild = "1", extra = {}) => runStep(`bash() { echo "bash $*" >&2; case "$1" in *pin-needs-rebuild*) return ${rebuild} ;; esac; }\nnode() { command node "$@"; }\n${push}`, { BRANCH: docsPinBranch, NUMBER: number, TAG: "v1.3.99", HEAD_SHA: docsPinPr.headRefOid, NEW_SHA: "b".repeat(40), PIN: version, ...extra }, { bins: [bin] });
   const newer = run("v1.3.100");
   assert.equal(newer.status, 0, newer.calls);
   assert.doesNotMatch(newer.calls, /push-pin-branch/);
@@ -6043,6 +6065,11 @@ esac\n`, { mode: 0o755 });
   assert.ok(conflicting.calls.includes(`push-pin-branch.sh ${docsPinBranch} ${docsPinPr.headRefOid}`), "a pull request that conflicts with main is rebuilt, though it names this release (#7212)");
   assert.equal(conflicting.output.sha, "b".repeat(40));
   assert.doesNotMatch(run("v1.3.100", "7", "0").calls, /push-pin-branch/, "a newer pin is never pushed over with an older one");
+  const moved = run("v1.3.98", "7", "1", { FETCHED: "c".repeat(40) });
+  assert.equal(moved.status, 0, "a branch that moved since the queue check leaves main green (#7521)");
+  assert.deepEqual(moved.output, { moved: "true" });
+  assert.match(moved.stdout, /::notice::\S+ moved before the push/);
+  assert.doesNotMatch(moved.calls, /push-pin-branch/);
   assert.match(stepBlock(pin, "Commit the docs and push their branch"), /GH_TOKEN: \$\{\{ github\.token \}\}/, "the step can ask GitHub about the pull request");
   const merged = run("v1.3.99", "");
   assert.ok(merged.calls.includes(`push-pin-branch.sh ${docsPinBranch} ${docsPinPr.headRefOid}`), "a merged pin's branch is built on, even when it names this release");
