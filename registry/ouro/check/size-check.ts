@@ -553,7 +553,7 @@ async function findSizeIssues({ measures = [], density = Math.min(2, window.devi
     const padded = column.getBoundingClientRect().width >= contentWidth(column.parentElement!) - 1;
     const inline = capSource(column, "padding-inline");
     const padding = inline.value ? inline : capSource(column, "padding");
-    const source = padded ? (padding.value ? padding : inline) : capSource(column, getComputedStyle(column).maxWidth === "none" ? "width" : "max-width");
+    const source = padded ? padding : capSource(column, getComputedStyle(column).maxWidth === "none" ? "width" : "max-width");
     // A measure declared on one paragraph is that paragraph's: the column's is declared on it, around it, or on every text.
     const measured = measureToken.test(source.value) || [column, ...texts].some((el) => el.closest("[data-ouro-measure]")?.contains(column)) || texts.every((el) => el.closest("[data-ouro-measure]"));
     if (measured && width >= chWidth(texts[0]!) - 1) continue;
