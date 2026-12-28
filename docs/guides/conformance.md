@@ -76,7 +76,7 @@ Each survivor is reported as `<file>:<line>:<column> <Mutator>: <replacement>`.[
 
 The tests run in Chromium through `scripts/mutation/plugins.mjs`, a Stryker test runner over one Vitest instance. Each mutant runs only the tests of the file it is in: that file's own tests first (its component folder's, or a `lib/` file's own test file), stopping at the first failure, then, only if those let it survive, the tests of the components that import that `lib/` file.[^mutation-run] Within each phase Stryker tries the test files the change edits first, so a new regression test can catch a mutant before the slower files start.[^mutation-priority] Files that move keep their lines (`git diff -M`), so only what a move changed is mutated.
 
-A mutant whose browser never opened or was lost has no verdict: the run fails and names it with the browser's error, as neither caught nor a survivor.[^mutation-unjudged] Its result is not kept, so the next run tests it again.[^mutation-unjudged] An error the mutant itself causes still counts as caught.[^mutation-unjudged] A change that makes the page itself crash looks the same as a lost browser: when a mutant is named with that error on each run, give the reason in a `Stryker disable` comment.
+A mutant whose browser never opened or was lost has no verdict: the run fails and names it with the browser's error, as neither caught nor a survivor.[^mutation-unjudged] Its result is not kept, so the next run tests it again.[^mutation-unjudged] An error the mutant itself causes still counts as caught.[^mutation-unjudged] A mutant that navigates the whole test page away ends like a lost browser too: when the next run names the same mutant again, give the reason in a `Stryker disable` comment.
 
 ### In CI
 
