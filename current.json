@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-28T10:24:58.529Z",
+  "generatedAt": "2026-12-28T10:49:26.742Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -78,7 +78,7 @@
     },
     {
       "repo": "ourostack/apple-distribution-kit",
-      "state": "scheduled",
+      "state": "pr",
       "pins": [
         {
           "file": "tools/ouro-actions/dist-manifest.json",
@@ -96,7 +96,10 @@
           "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 1072,
+        "url": "https://github.com/ourostack/apple-distribution-kit/pull/1072"
+      }
     },
     {
       "repo": "ourostack/desk",
