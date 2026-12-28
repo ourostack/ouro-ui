@@ -1,0 +1,130 @@
+name: Story paint
+# Ouro check's squircle-paint rule over the stories (test/paint/stories.test.tsx, `pnpm test:paint`): nothing a component paints may
+# show outside its squircle corner, in Chromium and in WebKit, with the corner-shape fallback forced on, closed and with every
+# overlay open. The rule reads screenshots, so it runs here and not in the browser shards. A pull request sweeps the stories its
+# change can reach (scripts/test-impact.mjs); a change every component shares (the theme, a broad lib/ helper) sweeps none there and
+# is read by the next daily run, which sweeps every story. A failed daily run opens or comments on one issue.
+on:
+  pull_request:
+  schedule:
+    - cron: "41 5 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: read
+concurrency:
+  group: story-paint-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+# A git transfer ends after a minute below 1 KB/s, over HTTP/1.1, and actions/checkout fetches again, as in ci.yml (#1765).
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 60
+  GIT_CONFIG_COUNT: "1"
+  GIT_CONFIG_KEY_0: http.version
+  GIT_CONFIG_VALUE_0: HTTP/1.1
+jobs:
+  plan:
+    name: Story paint plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      run: ${{ steps.reach.outputs.run }}
+      shards: ${{ steps.reach.outputs.shards }}
+      stories: ${{ steps.reach.outputs.stories }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # A pull request's merge commit and the base it merges into.
+          fetch-depth: 2
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: ""
+      # The plan reads the imports with the repository's TypeScript.
+      - run: pnpm i --frozen-lockfile || pnpm i --frozen-lockfile
+      - id: reach
+        name: Which stories can the change reach?
+        env:
+          EVENT: ${{ github.event_name }}
+        run: node scripts/story-paint-plan.mjs
+  paint:
+    name: Story paint (${{ matrix.browser }}, ${{ matrix.shard }})
+    needs: [plan]
+    if: ${{ needs.plan.outputs.run == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+        shard: ${{ fromJSON(needs.plan.outputs.shards) }}
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: ""
+      - id: install
+        run: pnpm i --frozen-lockfile
+        continue-on-error: true
+      # A failed install is run once more, as ci.yml's is (ourostack/ouro-ui#1914).
+      - name: pnpm install failed; trying it once more (#1914)
+        if: steps.install.outcome == 'failure'
+        run: echo "::warning title=pnpm install failed::pnpm i failed, which the 1ES feed's HTTP 429s can cause (ourostack/ouro-ui#1914); installing once more."
+      - if: steps.install.outcome == 'failure'
+        run: pnpm i --frozen-lockfile
+      - name: Read the pixels outside the stories' corners
+        env:
+          BROWSER: ${{ matrix.browser }}
+          OURO_PAINT_SHARD: ${{ matrix.shard }}
+          STORIES: ${{ needs.plan.outputs.stories }}
+        run: |
+          if [ -n "$STORIES" ]; then export OURO_STORIES="$STORIES"; fi
+          pnpm test:paint --project "paint-$BROWSER"
+  gate:
+    name: Story paint
+    needs: [plan, paint]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Every slice passed, or the plan skipped them
+        env:
+          RUN: ${{ needs.plan.outputs.run }}
+          PLAN: ${{ needs.plan.result }}
+          PAINT: ${{ needs.paint.result }}
+        run: |
+          if [ "$PLAN" != success ]; then echo "::error::The plan did not pass ($PLAN)."; exit 1; fi
+          if [ "$RUN" = false ] && [ "$PAINT" = skipped ]; then echo "No story was swept here: the plan job says why."; exit 0; fi
+          if [ "$PAINT" = cancelled ]; then echo "::error::A slice was stopped before it finished, so its stories weren't judged: see which step of the Story paint jobs took the time."; exit 1; fi
+          if [ "$PAINT" != success ]; then echo "::error::A story paints outside a squircle corner, or a slice failed ($PAINT): see the Story paint jobs."; exit 1; fi
+  report:
+    needs: [gate]
+    if: failure() && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: scripts/scheduled-failure.sh "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" "Story paint failed" "The daily sweep of the stories' corners (story-paint.yml) failed"

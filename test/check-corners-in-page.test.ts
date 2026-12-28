@@ -1639,6 +1639,20 @@ it.each(["clipped", "explained allowance", "opaque cover"] as const)("passes %s"
   expect(await findSquirclePaint()).toEqual([]);
 }, paintTimeout);
 
+it.each(["in a notch", "without a notch"] as const)("tells a badge drawn by an SVG %s from the surface's own paint", async (kind) => {
+  const restore = forceSquircleFallback();
+  try {
+    // As in Avatar: the root leaves its dot unclipped, and a surface inside it is cut round the dot.
+    const notch = kind === "in a notch" ? "clip-path:path('M 0 0 H 80 V 60 H 60 V 80 H 0 Z')" : "";
+    render(`<div id="root" class="rounded-ouro-xl" style="position:relative;width:80px;height:80px;clip-path:none"><div class="rounded-ouro-xl" style="position:absolute;inset:0;${notch}"></div><span style="position:absolute;right:-2px;bottom:-2px;width:18px;height:18px;display:flex"><svg viewBox="0 0 18 18" width="18" height="18" style="display:block"><rect width="18" height="18" rx="6" fill="#b44939"/></svg></span></div>`);
+    const issues = await findSquirclePaint();
+    if (kind === "in a notch") expect(issues).toEqual([]);
+    else expect(issues.map((issue) => issue.element)).toContain("div#root.rounded-ouro-xl");
+  } finally {
+    restore();
+  }
+}, paintTimeout);
+
 it.each(["badge", "protruding badge paint", "protruding sibling", "full-size fill"] as const)("distinguishes a transparent hit area with %s", async (kind) => {
   const restore = forceSquircleFallback();
   try {
@@ -2234,6 +2248,54 @@ it.each([
       expect(issues.map((issue) => issue.detail)).toEqual(expect.arrayContaining([expect.stringContaining(corner)]));
     }
     expect(path.getAttribute("style")).toBe(original);
+  } finally {
+    restore();
+  }
+}, paintTimeout);
+
+it.each(["curved", "square"] as const)("checks a %s focus ring that the fallback draws", async (ring) => {
+  const restore = forceSquircleFallback();
+  try {
+    const root = render(`<style>.square-ring::after { clip-path: polygon(evenodd, 12px 12px, calc(100% - 12px) 12px, calc(100% - 12px) calc(100% - 12px), 12px calc(100% - 12px), 12px 12px, 14px 14px, calc(100% - 14px) 14px, calc(100% - 14px) calc(100% - 14px), 14px calc(100% - 14px), 14px 14px) !important; }</style>
+      <button id="ringed" class="rounded-ouro-xl border-0 border-s-3 border-solid border-black outline-2 outline-solid outline-offset-2 outline-ring" style="position:relative;width:160px;height:120px;background:white"></button>`);
+    const button = root.querySelector<HTMLElement>("#ringed")!;
+    const drawn = getComputedStyle(button, "::after");
+    expect([drawn.content, drawn.clipPath.slice(0, 5)]).toEqual(['""', "shape"]);
+    if (ring === "square") button.classList.add("square-ring");
+    const html = button.outerHTML;
+    const found = (await findSquirclePaint()).some((issue) => issue.element.startsWith("button#ringed"));
+    expect(found).toBe(ring === "square");
+    // A reported element keeps the check's own reference.
+    button.removeAttribute("data-ouro-check-ref");
+    expect(button.outerHTML).toBe(html);
+  } finally {
+    restore();
+  }
+}, paintTimeout);
+
+it("does not mistake a line behind the fallback's focus ring for paint outside the corner", async () => {
+  const restore = forceSquircleFallback();
+  try {
+    render(`<div style="position:relative;width:220px;height:180px">
+      ${[21, 23, 25, 27].map((y) => `<span style="position:absolute;left:0;top:${y}px;width:220px;height:1px;background:#777"></span>`).join("")}
+      <button id="lined" class="rounded-ouro-xl border-0 border-s-3 border-solid border-black outline-2 outline-solid outline-offset-2 outline-ring" style="position:absolute;left:30px;top:24px;width:160px;height:120px;background:white"></button>
+    </div>`);
+    expect((await findSquirclePaint()).filter((issue) => issue.element.startsWith("button#lined"))).toEqual([]);
+  } finally {
+    restore();
+  }
+}, paintTimeout);
+
+it.each([["round", "16px", "999px", false], ["wide", "30px", "999px", false], ["square", "16px", "0", true]] as const)("checks a %s count on an icon beside the surface", async (_, width, radius, reported) => {
+  const restore = forceSquircleFallback();
+  try {
+    render(`<div style="position:relative;width:48px;height:44px">
+      <span id="hover" class="rounded-ouro-md" style="position:absolute;inset:0;background:#ddd"></span>
+      <span style="position:absolute;left:16px;top:2px;width:24px;height:24px">
+        <span style="position:absolute;right:-11px;top:-4px;width:${width};height:16px;border-radius:${radius};background:#b44939"></span>
+      </span>
+    </div>`);
+    expect((await findSquirclePaint()).some((issue) => issue.element.startsWith("span#hover"))).toBe(reported);
   } finally {
     restore();
   }

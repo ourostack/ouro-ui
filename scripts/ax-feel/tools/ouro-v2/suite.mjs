@@ -6,6 +6,7 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { readPlain, runOnce, startMcp, trialEnvironment } from "../../mcp.mjs";
 
+export const RUST = "docker.io/library/rust@sha256:ee8a3230f0354f37138a93947f3e75893448215e160623e125340aa2da114b1d"; // 1.100.1-bookworm
 const HOUR = 60 * 60 * 1000;
 const PEOPLE = { nora: "Nora", sam: "Sam", kit: "Kit" };
 const PLANTS = ["plant,state", "Gardener's Delight,ripe", "Moneymaker,green", "Black Krim,ripe", "Sungold,ripe", "Tigerella,green", "Shirley,ripe"];
@@ -48,7 +49,7 @@ export function openFor(body) {
 }
 
 /** What an answer's last line of the form the prompt asks for says, or null. Any other wording can be right or wrong in too many ways to judge. */
-function tally(answer) {
+export function tally(answer) {
   const lines = [...answer.replace(/[*_`]/g, "").matchAll(/\bmade:?\s+(\w+)\s*[,;]\s*kept:?\s+(\w+)\s*[,;]\s*(?:still )?owed:?\s*(.+)/gi)];
   if (lines.length === 0) return null;
   const [, made, kept, owed] = lines.at(-1);
@@ -79,7 +80,7 @@ export default {
   id: "ouro-v2",
   repo: "ourostack/ouroboros",
   about: "their household, which you look after",
-  image: "docker.io/library/rust@sha256:ee8a3230f0354f37138a93947f3e75893448215e160623e125340aa2da114b1d", // 1.100.1-bookworm
+  image: RUST,
   broken: { from: "promise", to: "card", job: "promise-and-remind" },
   jobs: [
     {
@@ -114,11 +115,7 @@ export default {
   ],
 
   /** Runs once, before any trial: builds the program that serves the tools. */
-  prepare(source, launch) {
-    const cwd = path.join(source, "engine");
-    const env = { HOME: "/tmp", CARGO_HOME: path.join(source, ".cargo-home"), PATH: process.env["PATH"] };
-    runOnce(launch({ command: "cargo", args: ["build", "--locked", "-p", "ouro-daemon", "--example", "serve_tools"], cwd, env, folders: [source], network: true }), { cwd, env, timeoutMs: HOUR / 2 });
-  },
+  prepare: (source, launch) => build(["-p", "ouro-daemon", "--example", "serve_tools"], source, launch),
 
   /** Writes the made-up agent into `world`, starts it, and has it make the promises it is asked about later. */
   async start({ source, world, home, launch }) {
@@ -145,6 +142,13 @@ export default {
     return server;
   },
 };
+
+/** Builds one of the engine's programs into engine/target/debug. */
+export function build(what, source, launch) {
+  const cwd = path.join(source, "engine");
+  const env = { HOME: "/tmp", CARGO_HOME: path.join(source, ".cargo-home"), PATH: process.env["PATH"] };
+  runOnce(launch({ command: "cargo", args: ["build", "--locked", ...what], cwd, env, folders: [source], network: true }), { cwd, env, timeoutMs: HOUR / 2 });
+}
 
 /** Has the agent make one promise and, if it was kept, close it. A refusal means the jobs' own world is wrong, so it stops the trial. */
 async function promised(server, friend, promise, kept) {

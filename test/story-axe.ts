@@ -224,8 +224,22 @@ function passingOpeners(host: HTMLElement): (PassingOpener & { key: string })[] 
             const nudgeIfCovered = async () => {
               await bringBack();
               if (!target.isConnected) return;
-              const box = target.getBoundingClientRect();
-              const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+              const atCentre = () => {
+                const box = target.getBoundingClientRect();
+                return document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+              };
+              let hit = atCentre();
+              // Leaving the last trigger can put the pointer on another one, whose popup then covers this target and stays open
+              // under every nudge (ReactionBar/ImageCatalogue): take the pointer off the page until it closes.
+              if (hit?.closest(popup)) {
+                await parkPointer();
+                await vi.waitFor(() => {
+                  if (document.querySelector(popup)) throw new Error("the popup covering it did not close");
+                }, { ...waitOptions, timeout: 2_000 }).catch(() => {});
+                await bringBack();
+                if (!target.isConnected) return;
+                hit = atCentre();
+              }
               // The trigger can still go between this check and the hover's own lookup of it, as Message/Chat's Like did in
               // WebKit (#6230): unbounded, the hover would wait out the test for an element that is gone. A nudge is only a
               // nudge, so one that finds nothing ends, and the hover below, or the next nudge, brings the trigger back.
