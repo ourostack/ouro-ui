@@ -466,8 +466,8 @@ export interface MessageFailed {
 export interface MessagePresenceProps {
   /**
    * The author's presence, as Avatar's dot on the avatar's lower end corner: available,
-   * busy, away, do not disturb, offline or out of office, each in its own shape and tone. It
-   * shows wherever the avatar does, so not on a `continued` message or the user's own `chat`
+   * busy, away, do not disturb, offline or out of office (alone, or with available, busy or do
+   * not disturb), each in its own shape and tone. It shows wherever the avatar does, so not on a `continued` message or the user's own `chat`
    * messages. With an `Avatar` element as `avatar`, pass `presence` to that Avatar instead.
    * @claim "as Avatar's dot on the avatar's" registry/ouro/components/ouro/message/message.test.tsx verify:testExists(registry/ouro/components/ouro/message/message.test.tsx::Message presence > shows the author's presence on the avatar in every variant, and says it)
    * @claim "It shows wherever the avatar does" registry/ouro/components/ouro/message/message.test.tsx verify:testExists(registry/ouro/components/ouro/message/message.test.tsx::Message presence > shows no dot where there is no avatar)

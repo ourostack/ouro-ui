@@ -6,6 +6,7 @@ import axe from "axe-core";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { commands, page } from "vitest/browser";
 import { Avatar, AvatarGroup } from "@/registry/ouro/components/ouro/avatar/avatar";
+import { avatarPresenceGlyph, presenceStates } from "@/registry/ouro/components/ouro/avatar/avatar-styles";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { audit, describeFindings } from "@/registry/ouro/lib/ouro/testing/axe";
 
@@ -1285,6 +1286,61 @@ describe("Avatar presence", () => {
     }
   });
 
+  it.each(["xs", "sm", "md", "lg", "xl", "2xl", "3xl"] as const)("draws someone out of office but available, busy or not to be disturbed as a ring in that state's tone (%s)", async (size) => {
+    const states = [
+      ["available", "success", "path"],
+      ["busy", "destructive", null],
+      ["do-not-disturb", "destructive", "rect"],
+    ] as const;
+    const { host } = await render(
+      <>
+        <Avatar name="Ana Lind" size={size} presence="out-of-office" presenceLabel="Out of office" />
+        {states.map(([state]) => (
+          <Avatar key={state} name="Ana Lind" size={size} presence={`${state}-out-of-office`} presenceLabel={`${state}, out of office`} />
+        ))}
+      </>,
+    );
+    const [away, ...glyphs] = [...host.querySelectorAll("[data-ouro-avatar-presence] svg")];
+    const outline = away!.querySelector("[data-ouro-presence-shape]")!.getAttribute("d");
+    for (const [index, [state, tone, tag]] of states.entries()) {
+      const glyph = glyphs[index]!;
+      const ring = glyph.querySelector("[data-ouro-presence-shape]")!;
+      expect(ring.getAttribute("d")).toBe(outline);
+      expect(getComputedStyle(ring).fill).toBe("none");
+      expect(getComputedStyle(ring).stroke).toBe(token(tone));
+      const marks = [...glyph.children].filter((mark) => mark !== ring);
+      expect(marks.map((mark) => mark.tagName)).toEqual(tag ? [tag] : []);
+      if (tag) expect(getComputedStyle(marks[0]!)[tag === "rect" ? "fill" : "stroke"]).toBe(token(tone));
+      expect(glyph.closest('[data-ouro="avatar"]')!.getAttribute("aria-label")).toBe(`Ana Lind, ${state}, out of office`);
+    }
+  });
+
+  it("reads the state's own custom property for a combined out of office state", async () => {
+    const amber = "rgb(193, 156, 0)";
+    const { host } = await render(
+      <div style={{ "--ouro-presence-available": amber, "--ouro-presence-busy": amber } as CSSProperties}>
+        {(["available", "busy", "do-not-disturb"] as const).map((state) => (
+          <Avatar key={state} name="Ana Lind" presence={`${state}-out-of-office`} presenceLabel={state} />
+        ))}
+      </div>,
+    );
+    const rings = [...host.querySelectorAll("[data-ouro-presence-shape]")];
+    expect(rings.map((ring) => getComputedStyle(ring).stroke)).toEqual([amber, amber, amber]);
+  });
+
+  it("gives the same drawing without React, at every size", async () => {
+    for (const size of ["xs", "sm", "md", "3xl"] as const) {
+      for (const presence of presenceStates) {
+        const { host } = await render(<Avatar name="Ana Lind" size={size} presence={presence} presenceLabel={presence} />);
+        const plain = document.createElement("span");
+        plain.innerHTML = avatarPresenceGlyph(presence, size);
+        expect(plain.innerHTML).toBe(host.querySelector("[data-ouro-avatar-presence]")!.innerHTML);
+      }
+    }
+    expect(avatarPresenceGlyph("busy")).toBe(avatarPresenceGlyph("busy", "md"));
+    expect(avatarPresenceGlyph("unknown", "sm")).toBe("");
+  });
+
   it("reads --ouro-presence-<state> before the named tone, so an app can re-point one state alone", async () => {
     const amber = "rgb(193, 156, 0)";
     const { host } = await render(
@@ -1831,7 +1887,7 @@ describe("Avatar development messages", () => {
     [
       "presence",
       { presence: "dnd", presenceLabel: "Do not disturb" },
-      'presence="dnd" is not a presence; use "available", "busy", "away", "do-not-disturb", "offline", "out-of-office", "unknown"',
+      'presence="dnd" is not a presence; use "available", "busy", "away", "do-not-disturb", "offline", "out-of-office", "available-out-of-office", "busy-out-of-office", "do-not-disturb-out-of-office", "unknown"',
       '<Avatar presence="do-not-disturb" presenceLabel="Do not disturb">',
     ],
   ])("renders the default for an unknown %s, with the fix", async (_name, extra, problem, fix) => {
@@ -1851,6 +1907,15 @@ describe("Avatar development messages", () => {
       '[ouro-ui] Avatar: presenceLabel is missing, so screen readers hear no presence. Fix: <Avatar presence="out-of-office" presenceLabel="Out of office">.',
     );
     expect(avatar.getAttribute("aria-label")).toBe("Ana Lind, out of office");
+  });
+
+  it("speaks a combined out of office state in words when its label is missing", async () => {
+    const props = { name: "Ana Lind", presence: "do-not-disturb-out-of-office" } as unknown as Parameters<typeof Avatar>[0];
+    const { avatar } = await render(<Avatar {...props} />);
+    expect(warn).toHaveBeenCalledWith(
+      '[ouro-ui] Avatar: presenceLabel is missing, so screen readers hear no presence. Fix: <Avatar presence="do-not-disturb-out-of-office" presenceLabel="Do not disturb, out of office">.',
+    );
+    expect(avatar.getAttribute("aria-label")).toBe("Ana Lind, do not disturb, out of office");
   });
 
   it("warns once when name is missing", async () => {
