@@ -173,6 +173,7 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
             ...(selectors.size ? [{ selector: ":root", nodes: [{ prop: "--sq-hosts", value: [...new Set([...selectors].filter(queryable).map((s) => s.replace(/(?<!\\):(?:hover|focus-visible|focus-within|focus|active)(?![\w-])/g, "")))].join(",") }] }] : []),
             ...(selectors.size ? [{ selector: `:is(${[...selectors].join(", ")}):is(${REPLACED}, ${SCROLLER}, ${CLIPPER})`, nodes: replacedHost() }] : []),
             ...(selectors.size ? [{ selector: `:is(${[...selectors].join(", ")}):is(${REPLACED}, ${SCROLLER}, ${CLIPPER}):focus-visible`, nodes: ringHost() }] : []),
+            ...(selectors.size ? [{ selector: "[data-ouro-bite]", nodes: notchedHost() }] : []),
           ] }]),
         ],
       };
@@ -639,6 +640,16 @@ function replacedHost(): object[] {
  */
 function ringHost(): object[] {
   return ["tl", "tr", "br", "bl"].map((c, i) => ({ prop: `border-${["top-left", "top-right", "bottom-right", "bottom-left"][i]}-radius`, value: `calc(0.5 * min(var(--sq-${c}), 50%))`, important: true }));
+}
+
+/**
+ * A notched host's end corner (an avatar's, under its presence dot). The clip counts subpaths, so in the strip between the
+ * squircle and the box the notch counts -1, which paints whatever fill the holding circle leaves there: a hairline across the
+ * gap round the dot. A rounder circle leaves none, and the notch has already cut away the arc where it would show inside the
+ * squircle: at 0.7, on every avatar size, the strip and the edge each stay within a tenth of a pixel.
+ */
+function notchedHost(): object[] {
+  return [{ prop: "border-end-end-radius", value: held("var(--sq-br)", "0.7"), important: true }];
 }
 
 /**
