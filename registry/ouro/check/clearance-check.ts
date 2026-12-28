@@ -49,11 +49,23 @@ function findClearanceIssues({ slackPx = 2, state = "" }: { slackPx?: number; st
   const clear = (color: string) => color === "transparent" || /^rgba\(.*, 0\)$|\/ 0\)$/.test(color);
   const solid = (color: string) => color !== "transparent" && !/^rgba\(|\/ /.test(color);
   const isPicture = (el: Element) => el.matches("img, video, canvas");
-  const paints = (el: Element) => {
-    if (isPicture(el)) return true;
+  const paintBoxes = (el: Element, rect: DOMRect): Box[] => {
+    const box = { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom };
+    if (isPicture(el)) return [box];
     const s = styleOf(el);
-    if (s.backgroundImage !== "none" || !clear(s.backgroundColor)) return true;
-    return ["Top", "Right", "Bottom", "Left"].some((side) => parseFloat(s.getPropertyValue(`border-${side.toLowerCase()}-width`)) > 0 && !clear(s.getPropertyValue(`border-${side.toLowerCase()}-color`)));
+    const boxes = s.backgroundImage !== "none" || !clear(s.backgroundColor) ? [box] : [];
+    for (const side of ["Top", "Right", "Bottom", "Left"] as const) {
+      const name = side.toLowerCase();
+      const width = parseFloat(s.getPropertyValue(`border-${name}-width`));
+      if (width <= 0 || ["none", "hidden"].includes(s.getPropertyValue(`border-${name}-style`)) || clear(s.getPropertyValue(`border-${name}-color`))) continue;
+      boxes.push({
+        left: side === "Left" ? rect.left : side === "Right" ? rect.right - width : rect.left,
+        top: side === "Top" ? rect.top : side === "Bottom" ? rect.bottom - width : rect.top,
+        right: side === "Left" ? rect.left + width : side === "Right" ? rect.right : rect.right,
+        bottom: side === "Top" ? rect.top + width : side === "Bottom" ? rect.bottom : rect.bottom,
+      });
+    }
+    return boxes;
   };
   const isSurface = (el: Element) => {
     if (isPicture(el)) return true;
@@ -93,7 +105,8 @@ function findClearanceIssues({ slackPx = 2, state = "" }: { slackPx?: number; st
     const down = (ink.top < outer.top - slackPx && ink.bottom > inner.top + slackPx) || (ink.bottom > outer.bottom + slackPx && ink.top < inner.bottom - slackPx);
     return across ? x : down ? y : 0;
   };
-  const surfaces = [...document.body.querySelectorAll("*")].flatMap((el) => {
+  const elements = [...document.body.querySelectorAll("*")];
+  const surfaces = elements.flatMap((el) => {
     if (el instanceof SVGElement || !judged(el) || (styleOf(el).display === "inline" && !isPicture(el)) || styleOf(el).visibility !== "visible") return [];
     const r = el.getBoundingClientRect();
     return r.width >= 16 && r.height >= 16 && isSurface(el) ? [{ el, box: shown(r, el.parentElement, styleOf(el).position) }] : [];
@@ -113,6 +126,13 @@ function findClearanceIssues({ slackPx = 2, state = "" }: { slackPx?: number; st
   let ringed = document.querySelector(":focus-visible");
   while (ringed && !outlined(ringed)) ringed = ringed.parentElement;
   const grown = (r: Box, by: number): Box => ({ left: r.left - by, top: r.top - by, right: r.right + by, bottom: r.bottom + by });
+  const overlaps = (a: Box, b: Box) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
+  const ringBands = (inner: Box, outer: Box): Box[] => [
+    { left: outer.left, top: outer.top, right: outer.right, bottom: inner.top },
+    { left: outer.left, top: inner.bottom, right: outer.right, bottom: outer.bottom },
+    { left: outer.left, top: inner.top, right: inner.left, bottom: inner.bottom },
+    { left: inner.right, top: inner.top, right: outer.right, bottom: inner.bottom },
+  ];
 
   const seen = new Set<Element>();
   const ringText = new Set<Element>();
@@ -164,13 +184,15 @@ function findClearanceIssues({ slackPx = 2, state = "" }: { slackPx?: number; st
       const inner = grown(piece, parseFloat(outlineOffset));
       return { inner, outer: grown(inner, parseFloat(outlineWidth)) };
     });
+    const paintedRings = rings.flatMap(({ inner, outer }) => ringBands(inner, outer));
     const textCovered = (el: Element) => [...ringText].some((text) => el === text || el.contains(text));
-    for (const el of document.body.querySelectorAll("*")) {
-      if (el === ringed || ringed.contains(el) || el.contains(ringed) || el instanceof SVGElement || !judged(el) || styleOf(el).visibility !== "visible" || !paints(el) || textCovered(el)) continue;
+    for (const el of elements) {
+      if (el === ringed || el.contains(ringed) || el instanceof SVGElement || !judged(el) || styleOf(el).visibility !== "visible" || textCovered(el)) continue;
       const rect = el.getBoundingClientRect();
       if (rect.width <= 0 || rect.height <= 0) continue;
-      const box = shown(rect, el.parentElement, styleOf(el).position);
-      if (!rings.some(({ inner, outer }) => over(box, outer, inner) > 0) || [...below(el, ringed)].some(pinned)) continue;
+      const boxes = paintBoxes(el, rect).map((box) => shown(box, el.parentElement, styleOf(el).position));
+      const crosses = boxes.some((box) => paintedRings.some((band) => overlaps(box, band)));
+      if (!crosses || [...below(el, ringed)].some(pinned)) continue;
       issues.push({ ref: ref(el, ringed), rule: "clearance", element: describe(el), detail: `${state ? `${state}, ` : ""}its painted box crosses the focus ring of ${describe(ringed)}` });
       break;
     }

@@ -1,0 +1,1 @@
+- Improved: [Ouro check reports painted boxes crossing keyboard focus rings](test/check-clearance-in-page.test.ts "verify:testExists(test/check-clearance-in-page.test.ts::findClearanceIssues: clearance > finds an own painted surface that crosses a focus ring even when its words fit on it)").

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { page } from "vitest/browser";
 import { findClearanceIssues } from "@/registry/ouro/check/clearance-check";
 
 // Ouro check's clearance rule in a real browser: the pages that fail it, and the near ones that pass.
@@ -18,6 +19,22 @@ function render(html: string): HTMLDivElement {
   host.innerHTML = html;
   document.body.append(host);
   return host;
+}
+
+async function pixelAt(element: HTMLElement, x: number, y: number): Promise<number[]> {
+  const image = new Image();
+  image.src = `data:image/png;base64,${await page.screenshot({ save: false, element, animations: "disabled", caret: "hide" })}`;
+  await image.decode();
+  const canvas = document.createElement("canvas");
+  canvas.width = image.naturalWidth;
+  canvas.height = image.naturalHeight;
+  const context = canvas.getContext("2d", { willReadFrequently: true })!;
+  context.drawImage(image, 0, 0);
+  const bounds = element.getBoundingClientRect();
+  const scaleX = image.naturalWidth / bounds.width;
+  const scaleY = image.naturalHeight / bounds.height;
+  const pixel = context.getImageData(Math.floor((x - bounds.left) * scaleX), Math.floor((y - bounds.top) * scaleY), 1, 1).data;
+  return [...pixel];
 }
 
 const said = (state?: string) => findClearanceIssues(state ? { state } : undefined).map(({ element, detail }) => [element, detail.replace(/\d+px/, "Npx")]);
@@ -76,14 +93,39 @@ describe("findClearanceIssues: clearance", () => {
     expect(said()).toEqual([['span#late "Sent at 10:42 today"', 'its words cross the focus ring of div#card "Open Sent at 10:42 today"']]);
   });
 
-  it("finds a painted box across the ring of the element with keyboard focus", () => {
-    render(`<div style="position:relative;width:240px;height:80px"><div id="focused" tabindex="0" style="position:absolute;left:0;top:0;width:120px;height:40px;outline:2px solid #2459d6;outline-offset:2px"></div><div id="paint" style="position:absolute;left:116px;top:8px;width:20px;height:24px;background:#e22"></div></div>`);
-    document.getElementById("focused")!.focus({ focusVisible: true } as FocusOptions);
+  it.each([
+    ["a filled box", "left:116px;background:#e22"],
+    ["a border strip", "left:119px;border-left:4px solid #e22"],
+  ])("finds %s across the ring of the element with keyboard focus", async (_, paintStyle) => {
+    render(`<div style="position:relative;width:240px;height:80px"><div id="focused" tabindex="0" style="position:absolute;left:0;top:0;width:120px;height:40px;outline:2px solid #2459d6;outline-offset:2px"></div><div id="paint" style="position:absolute;${paintStyle};top:8px;width:20px;height:24px"></div></div>`);
+    const focused = document.getElementById("focused")!;
+    focused.focus({ focusVisible: true } as FocusOptions);
     const issues = findClearanceIssues({ state: "with keyboard focus in it" });
     expect(issues).toHaveLength(1);
     expect(issues[0]).toMatchObject({ rule: "clearance", element: "div#paint" });
     expect(issues[0]!.detail).toMatch(/^with keyboard focus in it, its painted box crosses the focus ring of div#focused$/);
     for (const id of ["paint", "focused"]) expect(document.getElementById(id)!.getAttribute("data-ouro-check-ref")).toBe(issues[0]!.ref);
+    const ring = focused.getBoundingClientRect();
+    const style = getComputedStyle(focused);
+    const x = ring.right + parseFloat(style.outlineOffset) + 0.5;
+    expect(await pixelAt(host, x, ring.top + ring.height / 2)).toEqual([238, 34, 34, 255]);
+    const paint = document.getElementById("paint")!;
+    paint.style.left = "128px";
+    expect(findClearanceIssues()).toEqual([]);
+    paint.style.left = "116px";
+    document.getElementById("focused")!.blur();
+    expect(findClearanceIssues()).toEqual([]);
+  });
+
+  it("passes a bordered box whose border does not cross the focus ring", async () => {
+    render(`<div style="position:relative;width:240px;height:80px"><div id="focused" tabindex="0" style="position:absolute;left:0;top:0;width:120px;height:40px;outline:2px solid #2459d6;outline-offset:2px"></div><div style="position:absolute;left:116px;top:8px;width:20px;height:24px;border-left:2px solid #e22;border-right:2px solid #e22"></div></div>`);
+    const focused = document.getElementById("focused")!;
+    focused.focus({ focusVisible: true } as FocusOptions);
+    const ring = focused.getBoundingClientRect();
+    const style = getComputedStyle(focused);
+    const x = ring.right + parseFloat(style.outlineOffset) + 0.5;
+    expect(await pixelAt(host, x, ring.top + ring.height / 2)).toEqual([36, 89, 214, 255]);
+    expect(findClearanceIssues()).toEqual([]);
   });
 
   it("passes the words after a link that wraps, whose ring goes round each line's piece", () => {
@@ -94,10 +136,15 @@ describe("findClearanceIssues: clearance", () => {
     expect(said()).toEqual([]);
   });
 
-  it("passes words on their own surface across a focus ring", () => {
+  it("finds an own painted surface that crosses a focus ring even when its words fit on it", async () => {
     render(`<div id="message" tabindex="0" style="position:relative;width:120px;height:40px;outline:2px solid #2459d6;outline-offset:2px"><span style="position:absolute;left:90px;top:0;padding:4px;white-space:nowrap;background:#222;color:#fff">10:42 today</span></div>`);
-    document.getElementById("message")!.focus({ focusVisible: true } as FocusOptions);
-    expect(said()).toEqual([]);
+    const message = document.getElementById("message")!;
+    message.focus({ focusVisible: true } as FocusOptions);
+    const ring = message.getBoundingClientRect();
+    const style = getComputedStyle(message);
+    const x = ring.right + parseFloat(style.outlineOffset) + 0.5;
+    expect(await pixelAt(host, x, ring.top + ring.height / 2)).toEqual([34, 34, 34, 255]);
+    expect(said()).toEqual([['span "10:42 today"', 'its painted box crosses the focus ring of div#message "10:42 today"']]);
   });
 
   it.each([
