@@ -29,6 +29,13 @@ jobs:
           - { job: full, engine: webkit, n: 5 }
           - { job: full, engine: webkit, n: 6 }
           - { job: types, engine: none, n: 1 }
+          - { job: models, engine: chromium, n: 1 }
+          - { job: models, engine: chromium, n: 2 }
+          - { job: models, engine: webkit, n: 1 }
+          - { job: models, engine: webkit, n: 2 }
+          - { job: fixtures, engine: webkit, n: 1 }
+          - { job: tests, engine: chromium, n: 1 }
+          - { job: red, engine: chromium, n: 1 }
     container:
       image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
       credentials:
