@@ -2285,6 +2285,23 @@ it("follows the fallback's focus ring around a box that ends partway through a p
   }
 }, paintTimeout);
 
+it.each([["rounded-ouro-md", 41.796875], ["rounded-ouro-md", 42], ["rounded-ouro-lg", 41.796875], ["rounded-ouro-xl", 90.4]] as const)("ring sweep %s %s", async (radius, width) => {
+  const restore = forceSquircleFallback();
+  const bad: string[] = [];
+  try {
+    for (const side of ["border-s-3", "border-s-0"]) for (let step = 0; step < 16; step++) for (const top of [20, 20.39]) {
+      const left = 30 + step / 16;
+      render(`<div style="position:relative;width:140px;height:140px"><button id="partway" class="${radius} border-0 ${side} border-solid border-black outline-2 outline-solid outline-primary" style="position:absolute;left:${left}px;top:${top}px;width:${width}px;height:94px;background:#9c9c9e"></button></div>`);
+      const box = document.querySelector("#partway")!.getBoundingClientRect();
+      const found = (await findSquirclePaint()).filter((issue) => issue.element.startsWith("button#partway"));
+      if (found.length) bad.push([side, left, top, box.left, box.right, box.top, box.bottom, JSON.stringify(found[0]).slice(0, 200)].join(" "));
+    }
+  } finally {
+    restore();
+  }
+  expect(bad).toEqual([]);
+}, 600_000);
+
 it("does not mistake a line behind the fallback's focus ring for paint outside the corner", async () => {
   const restore = forceSquircleFallback();
   try {
