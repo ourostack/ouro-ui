@@ -62,7 +62,7 @@ const subscribe = (l: () => void) => {
  *
  * @claim "A failed load is tried again each time `isOpen` changes" registry/ouro/components/ouro/sheet/sheet.load-retry.test.tsx verify:testExists(registry/ouro/components/ouro/sheet/sheet.load-retry.test.tsx::asks for the sheet's code again when a dialog already on the page opens after a failed load)
  */
-export function useLoadedSheet(wanted: boolean, isOpen = false): { sheet: SheetModule | undefined; failed: boolean } {
+export function useLoadedSheet(wanted: boolean, isOpen?: boolean): { sheet: SheetModule | undefined; failed: boolean } {
   // Stryker disable next-line ArrowFunction: the server snapshot is read only when rendering on a server, where nothing loads.
   const current = useSyncExternalStore(subscribe, () => state, () => undefined);
   useEffect(() => {
