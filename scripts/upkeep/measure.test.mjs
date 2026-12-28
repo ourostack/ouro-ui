@@ -37,6 +37,9 @@ test("upkeep: public PR and job intervals match their recorded timestamps", () =
   const { observedAt, samples, app } = JSON.parse(readFileSync(new URL("./pr-sample.json", import.meta.url), "utf8"));
   assert.deepEqual(samples.map((sample) => sample.platform), ["web", "apple", "windows", "android"]);
   assert.equal((Date.parse(app.ended) - Date.parse(app.created)) / 1000, app.elapsedSeconds);
+  for (const job of ["appleJob", "windowsTest", "windowsBuild"]) {
+    assert.equal((Date.parse(app[`${job}Completed`]) - Date.parse(app[`${job}Started`])) / 1000, app[`${job}Seconds`]);
+  }
   for (const sample of samples) {
     assert.ok(Date.parse(sample.ended) <= Date.parse(observedAt));
     assert.equal((Date.parse(sample.ended) - Date.parse(sample.created)) / 1000, sample.elapsedSeconds);
