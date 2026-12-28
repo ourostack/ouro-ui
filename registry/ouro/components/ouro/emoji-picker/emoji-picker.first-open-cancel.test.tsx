@@ -81,7 +81,7 @@ it("gives up the wait with Escape, Tab or a press elsewhere, and opens nothing w
   await act(async () => trigger.blur());
   expect(trigger.getAttribute("aria-expanded")).toBe("true");
   await userEvent.click(reply);
-  expect(trigger.getAttribute("aria-expanded")).toBe("false");
+  await expect.poll(() => trigger.getAttribute("aria-expanded")).toBe("false");
 
   arrive();
   await act(async () => void (await load));

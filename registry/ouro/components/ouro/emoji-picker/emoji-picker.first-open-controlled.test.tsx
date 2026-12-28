@@ -29,6 +29,8 @@ function Controlled() {
         React
       </button>
       <input aria-label="Reply" />
+      <button onClick={(event) => event.stopPropagation()}>Pin</button>
+      <button onPointerDown={() => setOpen(true)}>Hold</button>
       <EmojiPicker
         label="Add a reaction"
         open={open}
@@ -52,20 +54,32 @@ it("lets a controlled picker's wait go when the person presses elsewhere or its 
   host = document.body.appendChild(document.createElement("div"));
   root = createRoot(host);
   await act(async () => root!.render(<Controlled />));
-  const button = host.querySelector("button")!;
+  const [button, pin, hold] = host.querySelectorAll("button") as unknown as [HTMLButtonElement, HTMLButtonElement, HTMLButtonElement];
   const reply = host.querySelector("input")!;
 
   await userEvent.click(button);
   expect(button.getAttribute("aria-expanded")).toBe("true");
   await userEvent.click(reply);
-  expect(button.getAttribute("aria-expanded")).toBe("false");
+  await expect.poll(() => button.getAttribute("aria-expanded")).toBe("false");
+
+  // A control in a pressable row often stops its clicks there.
+  await userEvent.click(button);
+  await userEvent.click(pin);
+  await expect.poll(() => button.getAttribute("aria-expanded")).toBe("false");
+
+  // A key's press on another control moves on too.
+  await userEvent.click(button);
+  await act(async () => pin.click());
+  await expect.poll(() => button.getAttribute("aria-expanded")).toBe("false");
 
   await userEvent.click(button);
   await userEvent.click(button);
   expect(button.getAttribute("aria-expanded")).toBe("false");
 
-  // As a menu does when it closes behind the item that opened the picker.
-  await userEvent.click(button);
+  // Letting go of the press that opened the picker is no press elsewhere. The app then moves focus, as a menu does when it
+  // closes behind the item that opened the picker.
+  await userEvent.click(hold);
+  await act(async () => void (await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))));
   await act(async () => reply.focus());
   expect(button.getAttribute("aria-expanded")).toBe("true");
 

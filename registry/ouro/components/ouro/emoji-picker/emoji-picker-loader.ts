@@ -104,23 +104,31 @@ export function useWaitDismissal(waiting: boolean, onDismiss: () => void): void 
   });
   useEffect(() => {
     if (!waiting) return;
-    const since = performance.now();
+    let pressed = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const onKey = (event: KeyboardEvent) => {
       // Stopped, so a dialog around the picker stays open.
       if (event.key === "Escape") event.stopPropagation();
       else if (event.key !== "Tab") return;
       dismiss.current();
     };
-    // The press that opened the picker is still on its way up to the window when this listens, so an earlier event is not one.
-    const onClick = (event: Event) => {
-      if (event.timeStamp > since) dismiss.current();
+    const onPress = () => {
+      pressed = true;
+    };
+    // Letting go of the press that opened the picker, as after a long press, is no new press; a click with no detail is a key's.
+    // Captured, so a control that stops its clicks counts too, and then left until the click is over, so a button that toggles
+    // the picker closes it itself rather than finding it closed and opening it again.
+    const onClick = (event: MouseEvent) => {
+      if (pressed || event.detail === 0) timer = setTimeout(() => dismiss.current());
     };
     window.addEventListener("keydown", onKey, true);
-    // Not captured, so a button that toggles the picker closes it first, rather than finding it closed and opening it again.
-    window.addEventListener("click", onClick);
+    window.addEventListener("pointerdown", onPress, true);
+    window.addEventListener("click", onClick, true);
     return () => {
       window.removeEventListener("keydown", onKey, true);
-      window.removeEventListener("click", onClick);
+      window.removeEventListener("pointerdown", onPress, true);
+      window.removeEventListener("click", onClick, true);
+      clearTimeout(timer);
     };
   }, [waiting]);
 }
