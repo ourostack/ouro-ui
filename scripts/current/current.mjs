@@ -1197,15 +1197,48 @@ export function parseEarlyRepositories(value = "") {
   return [...new Set(repos.map((repo) => repo.toLowerCase()))];
 }
 
+/** Count installations and their private repositories without printing their identities. */
+export async function auditCheckAccess({ appId, privateKey, makeGitHub = createGitHub, now = () => new Date() }) {
+  const app = makeGitHub({ token: appJwt(appId, privateKey, now().getTime()), scheme: "Bearer" });
+  const result = { installations: 0, needApproval: 0, privateRepos: 0, privateReposNeedingApproval: 0 };
+  try {
+    const installations = await app.all("app/installations");
+    result.installations = installations.length;
+    for (const installation of installations) {
+      if (!installation.permissions || typeof installation.permissions !== "object") throw new Error("missing permissions");
+      const needsApproval = !["read", "write"].includes(installation.permissions.checks)
+        || !["read", "write"].includes(installation.permissions.statuses);
+      if (needsApproval) result.needApproval += 1;
+      const { token } = await app.post(`app/installations/${installation.id}/access_tokens`, {});
+      const repos = await makeGitHub({ token }).all("installation/repositories", "repositories");
+      if (repos.some((repo) => typeof repo.private !== "boolean")) throw new Error("missing visibility");
+      const privateCount = repos.filter((repo) => repo.private).length;
+      result.privateRepos += privateCount;
+      if (needsApproval) result.privateReposNeedingApproval += privateCount;
+    }
+  } catch {
+    throw new Error("could not complete the check-access audit; no counts were reported");
+  }
+  return result;
+}
+
 export async function main(argv = process.argv.slice(2), env = process.env, { makeGitHub = createGitHub, log = console.log } = {}) {
   const args = { out: null, only: null, early: "", dryRun: false };
   for (let index = 0; index < argv.length; index += 1) {
     if (argv[index] === "--out") args.out = resolve(argv[++index]);
     else if (argv[index] === "--dry-run") args.dryRun = true;
     else if (argv[index] === "--with-token") args.withToken = true;
+    else if (argv[index] === "--audit-check-access") args.auditCheckAccess = true;
     else if (argv[index] === "--only") args.only = argv[++index].split(",");
     else if (argv[index] === "--early") args.early = argv[++index] ?? "";
     else throw new Error(`unknown argument ${argv[index]}`);
+  }
+  if (args.auditCheckAccess) {
+    if (argv.length !== 1) throw new Error("--audit-check-access cannot be combined with other options");
+    if (!env.OURO_CURRENT_APP_ID || !env.OURO_CURRENT_PRIVATE_KEY) throw new Error("set OURO_CURRENT_APP_ID and OURO_CURRENT_PRIVATE_KEY (the app's ID and private key)");
+    const counts = await auditCheckAccess({ appId: env.OURO_CURRENT_APP_ID, privateKey: env.OURO_CURRENT_PRIVATE_KEY, makeGitHub });
+    log(`${counts.installations} installations, ${counts.needApproval} missing checks or statuses access; ${counts.privateRepos} private repositories, ${counts.privateReposNeedingApproval} in those installations.`);
+    return 0;
   }
   const eventInput = env.GITHUB_EVENT_NAME === "workflow_dispatch" && env.GITHUB_EVENT_PATH
     ? JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, "utf8")).inputs?.repositories ?? ""

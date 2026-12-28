@@ -2995,6 +2995,53 @@ test("the app signs in with a JWT its public key verifies", () => {
   assert.ok(createVerify("RSA-SHA256").update(`${head}.${payload}`).verify(publicKey, Buffer.from(signature, "base64url")));
 });
 
+test("the check-access audit counts all private repositories and installations without revealing their names or changing them", async () => {
+  const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048, privateKeyEncoding: { type: "pkcs1", format: "pem" } });
+  const ok = (data) => ({ status: 200, headers: new Map(), text: async () => JSON.stringify(data) });
+  const calls = [];
+  let fail = false;
+  let missingPermissions = false;
+  let missingVisibility = false;
+  const fetch = async (url, init) => {
+    const path = url.replace("https://api.github.com/", "");
+    calls.push(`${init.method} ${path}`);
+    if (path === "app/installations?per_page=100&page=1") return ok([
+      { id: 1, permissions: { contents: "write" } },
+      { id: 2, permissions: { checks: "read", statuses: "write" } },
+      { id: 3, ...(missingPermissions ? {} : { permissions: { checks: "read" } }) },
+    ]);
+    if (/^app\/installations\/[123]\/access_tokens$/.test(path)) return ok({ token: path.split("/")[2] });
+    if (path.startsWith("installation/repositories?")) {
+      if (fail && init.headers.authorization === "token 2") throw new Error("private name");
+      const firstPage = path.endsWith("&page=1");
+      if (init.headers.authorization === "token 1") return ok({ repositories: firstPage
+        ? Array.from({ length: 100 }, () => ({ private: true, archived: true, full_name: "private/name" }))
+        : [{ private: true, full_name: "private/name" }, { private: false }] });
+      return ok({ repositories: init.headers.authorization === "token 2" ? [missingVisibility ? {} : { private: true }] : [] });
+    }
+    throw new Error(`unexpected request ${path}`);
+  };
+  const makeGitHub = (options) => createGitHub({ ...options, fetch, attempts: 1 });
+  const env = { OURO_CURRENT_APP_ID: "1", OURO_CURRENT_PRIVATE_KEY: privateKey };
+  const lines = [];
+  assert.equal(await main(["--audit-check-access"], env, { makeGitHub, log: (line) => lines.push(line) }), 0);
+  assert.deepEqual(lines, ["3 installations, 2 missing checks or statuses access; 102 private repositories, 101 in those installations."]);
+  assert.ok(calls.includes("GET installation/repositories?per_page=100&page=2"));
+  assert.ok(calls.every((call) => call.startsWith("GET ") || /^POST app\/installations\/[123]\/access_tokens$/.test(call)));
+  fail = true;
+  lines.length = 0;
+  await assert.rejects(main(["--audit-check-access"], env, { makeGitHub, log: (line) => lines.push(line) }), /^Error: could not complete the check-access audit; no counts were reported$/);
+  assert.deepEqual(lines, []);
+  fail = false;
+  missingPermissions = true;
+  await assert.rejects(main(["--audit-check-access"], env, { makeGitHub, log: (line) => lines.push(line) }), /no counts were reported/);
+  missingPermissions = false;
+  missingVisibility = true;
+  await assert.rejects(main(["--audit-check-access"], env, { makeGitHub, log: (line) => lines.push(line) }), /no counts were reported/);
+  assert.deepEqual(lines, []);
+  await assert.rejects(main(["--audit-check-access", "--only", "o/r"], env), /cannot be combined/);
+});
+
 test("every installation runs, a failing repository is reported while the rest go on, and a private one is never named in public", async () => {
   const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048, privateKeyEncoding: { type: "pkcs1", format: "pem" }, publicKeyEncoding: { type: "spki", format: "pem" } });
   const ok = (data) => ({ status: 200, headers: new Map(), text: async () => JSON.stringify(data) });
