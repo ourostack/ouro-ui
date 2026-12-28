@@ -64,12 +64,13 @@ it("checks the reply action's corners with its tooltip open", async () => {
   try {
     const { ReplyActions } = composeStories(messageStories);
     await act(async () => root.render(createElement(ReplyActions)));
-    await userEvent.hover(container.querySelector('[data-ouro="message"]')!);
-    const reply = page.getByRole("button", { name: "Reply" }).first();
-    await expect.element(reply).toBeVisible();
-    await userEvent.hover(reply);
+    const message = container.querySelector<HTMLElement>('[data-ouro="message"]')!;
+    await userEvent.hover(message);
+    await expect.poll(() => message.querySelector('[data-ouro-message-action="reply"]')).not.toBeNull();
+    const button = message.querySelector<HTMLElement>('[data-ouro-message-action="reply"]')!;
+    await userEvent.hover(button);
     await expect.poll(() => document.querySelector('[data-ouro="tooltip"]')?.textContent).toBe("Reply");
-    const button = reply.element() as HTMLElement;
+    expect(button.matches(":hover")).toBe(true);
     const onReply = (issues: Awaited<ReturnType<typeof findSquirclePaint>>) =>
       issues.filter(({ ref }) => button.getAttribute("data-ouro-check-ref")?.split(" ").includes(ref));
     expect(onReply(await findSquirclePaint())).toEqual([]);
@@ -82,10 +83,16 @@ it("checks the reply action's corners with its tooltip open", async () => {
       leak.remove();
     }
   } finally {
-    await commands.parkPointer();
-    await act(async () => root.unmount());
-    document.documentElement.classList.toggle("dark", dark);
-    await page.viewport(390, 844);
+    try {
+      await commands.parkPointer();
+    } finally {
+      try {
+        await act(async () => root.unmount());
+      } finally {
+        document.documentElement.classList.toggle("dark", dark);
+        await page.viewport(390, 844);
+      }
+    }
   }
 }, paintTimeout);
 
