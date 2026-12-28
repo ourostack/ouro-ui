@@ -1,4 +1,4 @@
-import { expect } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { inOneSentence, nameAndRole, withoutHints } from "./phrases";
 import { heard, onOlderMacOS, said, startReading, test, type ScreenReader } from "./screen-reader";
 import { storyIds } from "./stories";
@@ -72,6 +72,17 @@ test.describe("VoiceOver's cursor in an open menu", () => {
     expect(withoutHints(phrase), `${what}: a button with no name`).not.toMatch(/(?:^|\.\s+)(?:no action available )?button\.?(?:\s|$)/i);
   }
 
+  /** Moves the cursor on until `name` has the focus: how many stops lie between depends on where VoiceOver's cursor rests as a submenu opens. */
+  async function moveOnTo(page: Page, sr: ScreenReader, name: string, limit: number): Promise<void> {
+    const item = page.getByRole("menuitem", { name });
+    for (let step = 1; step <= limit; step++) {
+      await move(sr, "next", `as the cursor moves on towards ${name}, step ${step}`);
+      expect(await page.getByRole("menu").count(), `open menus on the way to ${name}`).toBeGreaterThan(0);
+      if (await item.evaluate((element) => element === document.activeElement)) return;
+    }
+    await expect(item).toBeFocused();
+  }
+
   test("VoiceOver's cursor goes through Menu's items, and Escape returns to its trigger", async ({ page, sr }) => {
     await startReading(sr, page);
     const trigger = page.getByRole("button", { name: "Actions" });
@@ -99,14 +110,10 @@ test.describe("VoiceOver's cursor in an open menu", () => {
     await share.focus();
     await page.keyboard.press("ArrowRight");
     await expect(page.getByRole("menuitem", { name: "Copy link" })).toBeFocused();
-    // The cursor is still outside the submenu as it opens: moving back takes it in, at the submenu's start.
+    // The cursor is still outside the submenu as it opens: moving back takes it to Share.
     await move(sr, "previous", "as the cursor goes into Share");
-    await move(sr, "next", "as the cursor moves on to Copy link");
-    await move(sr, "next", "as the cursor moves on to Email");
-    await expect(page.getByRole("menuitem", { name: "Email" })).toBeFocused();
-    await move(sr, "next", "as the cursor reaches the submenu's end");
-    await move(sr, "next", "as the cursor leaves the submenu");
-    await expect(page.getByRole("menuitem", { name: /^Delete/ })).toBeFocused();
+    await moveOnTo(page, sr, "Email", 6);
+    await moveOnTo(page, sr, "Delete", 4);
     await expect(page.getByRole("menu")).toHaveCount(1);
     await page.keyboard.press("Escape");
     await expect(page.getByRole("menu")).toHaveCount(0);
