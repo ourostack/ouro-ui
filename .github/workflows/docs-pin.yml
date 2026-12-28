@@ -538,6 +538,10 @@ jobs:
           NUMBER: ${{ steps.queued.outputs.number }}
           HEAD_SHA: ${{ steps.queued.outputs.head }}
         run: |
+          if bash scripts/pin-has-other-work.sh "$BRANCH" "Point docs at "; then
+            echo "::notice::$BRANCH has commits this job didn't make, or they could not be checked, so it is left alone until its pull request merges."
+            exit 0
+          fi
           gh pr close "$NUMBER" --comment "main already points its docs at $TAG, so this pull request is not needed."
           # A replacement can open or move the branch while the close is in flight.
           open=$(gh pr list --head "$BRANCH" --state open --json number --jq 'if type == "array" then length else error("Could not verify open pull requests") end')

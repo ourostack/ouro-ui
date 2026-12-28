@@ -238,6 +238,10 @@ jobs:
           GH_TOKEN: ${{ steps.app.outputs.token || secrets.DOCS_PIN_TOKEN || github.token }}
           TAG: ${{ steps.check.outputs.tag }}
         run: |
+          if bash scripts/pin-has-other-work.sh "$BRANCH" "Point the $NAME pages at ouro-ui-$KIT "; then
+            echo "::notice::$BRANCH has commits this job didn't make, or they could not be checked, so it is left alone until its pull request merges."
+            exit 0
+          fi
           for number in $(gh pr list --head "$BRANCH" --base main --state open --json number --jq '.[].number'); do
             gh pr close "$number" --comment "main's pages already name ouro-ui-$KIT $TAG, so this pull request is not needed."
           done

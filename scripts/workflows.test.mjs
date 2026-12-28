@@ -5907,7 +5907,7 @@ test("Docs pin cleans up a current pin only for one unqueued maintainer pull req
         "pr list "*) echo "$OPEN"; return "$LIST_STATUS" ;;
         *) return 1 ;;
       esac
-    }\ngit() { echo "git $*" >&2; }`;
+    }\ngit() { echo "git $*" >&2; }\nbash() { case "$1" in *pin-has-other-work*) return 1 ;; esac; }`;
     return runStep(`${gh}\n${cleanup}`, { BRANCH: docsPinBranch, TAG: "v1.3.56", NUMBER: result.output.number, HEAD_SHA: result.output.head, CLOSE_STATUS: "0", OPEN: "0", LIST_STATUS: "0", ...env }).calls;
   };
   for (const other of [{ author: { login: "ouro-current" } }, { author: null }, { headRepository: { nameWithOwner: "fork/ouro-ui" } }, { baseRefName: "other" }, { headRefName: oldPinBranch }, { headRefOid: "" }, { headRefOid: "b".repeat(40) }, { isInMergeQueue: true }, { isInMergeQueue: null }]) {
@@ -6757,6 +6757,26 @@ bash() { case "$1" in *pin-has-other-work*) command bash "$@" ;; *) echo "bash $
   const own = run({ subjects: ["Point docs at v1.3.98"] });
   assert.equal(own.output.sha, pinHeads.fresh);
   assert.match(own.calls, /push-pin-branch/);
+});
+
+test("Kit pin and Docs pin do not clean up a current pin with other work or unreadable commits (#7350)", () => {
+  for (const [file, name, branch, own] of [
+    ["kit-pin.yml", "Close the pull request, since main already pins the kit's newest release", "docs/point-at-apple", "Point the Apple pages at ouro-ui-apple v1.3.98"],
+    ["docs-pin.yml", "Close the docs pull request, since main already names the release", docsPinBranch, "Point docs at v1.3.98"],
+  ]) {
+    const script = stepScript(workflow(file).split("\n  pin:\n")[1], name);
+    const run = (state) => {
+      const { bin, env } = pinGh(scratchDir("ouro-pin-cleanup-work-"), state);
+      const stubs = `gh() { echo "gh $*" >&2; case "$*" in "pr list "*) echo 0 ;; esac; }\ngit() { echo "git $*" >&2; }`;
+      const result = runStep(`${stubs}\n${script}`, { ...env, BRANCH: branch, NUMBER: "7", HEAD_SHA: pinHeads.old, NAME: "Apple", KIT: "apple", TAG: "v1.3.99" }, { bins: [bin] });
+      assert.equal(result.status, 0, result.calls);
+      return result.calls;
+    };
+    for (const state of [{ subjects: [own, "Fix the page"] }, { commitsReadable: false }]) {
+      assert.doesNotMatch(run(state), /gh pr close|git push/, file);
+    }
+    assert.match(run({ subjects: [own] }), /gh pr close/, file);
+  }
 });
 
 test("Docs pin rebuilds docs the merge queue dropped, or leaves them out of the queue (#7330)", () => {
