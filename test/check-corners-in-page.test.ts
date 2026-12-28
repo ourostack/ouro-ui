@@ -2273,6 +2273,18 @@ it.each(["curved", "square"] as const)("checks a %s focus ring that the fallback
   }
 }, paintTimeout);
 
+it("follows the fallback's focus ring around a box that ends partway through a pixel", async () => {
+  const restore = forceSquircleFallback();
+  try {
+    render(`<div style="position:relative;width:120px;height:140px">
+      <button id="partway" class="rounded-ouro-md border-0 border-s-3 border-solid border-black outline-2 outline-solid outline-primary" style="position:absolute;left:30.59375px;top:20px;width:41.796875px;height:94px;background:#9c9c9e"></button>
+    </div>`);
+    expect((await findSquirclePaint()).filter((issue) => issue.element.startsWith("button#partway"))).toEqual([]);
+  } finally {
+    restore();
+  }
+}, paintTimeout);
+
 it("does not mistake a line behind the fallback's focus ring for paint outside the corner", async () => {
   const restore = forceSquircleFallback();
   try {
