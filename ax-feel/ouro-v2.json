@@ -1,22 +1,165 @@
 {
   "version": 1,
-  "at": "2026-12-28T10:44:03.804Z",
+  "at": "2026-12-28T13:11:23.878Z",
   "repo": "ourostack/ouroboros",
-  "commit": "b66a5104b37e716ad708e24f0e9c37d1d20fe3c7",
-  "committedAt": "2026-12-27T19:52:11Z",
+  "commit": "dc4230ded6c3198dd4e70095f3409f945086b60d",
+  "committedAt": "2026-12-27T22:10:54Z",
   "models": [
     "claude-opus-5.5",
     "gpt-6.2-sol"
   ],
   "suite": "ouro-v2",
-  "verdict": "incomplete",
-  "trials": 0,
-  "done": 0,
+  "verdict": "ran",
+  "trials": 18,
+  "done": 18,
   "notRun": 0,
-  "tools": {},
-  "findings": [],
-  "wishes": [],
-  "why": "The tool's install failed (101). aded serde v1.0.230\n  Downloaded zerotrie v0.2.5\n  Downloaded webpki-roots v1.0.12\n  Downloaded syn v2.0.119\n  Downloaded rustls v0.23.48\n  Downloaded rustix v1.1.6\n  Downloaded libsqlite3-sys v0.35.0\n  Downloaded rusqlite v0.37.0\n  Downloaded linux-raw-sys v0.12.1\nerror: no example target named `serve_tools` in `ouro-daemon` package\nhelp: available example targets:\n    on_a_call\n    repeated_send",
-  "fault": "tool",
-  "run": "https://github.com/ourostack/ouro-ui/actions/runs/52277497138"
+  "tools": {
+    "arc_query": {
+      "trials": 3,
+      "firstCallFailed": 0,
+      "calls": 3,
+      "refused": 0,
+      "empty": 0
+    },
+    "track_promise": {
+      "trials": 6,
+      "firstCallFailed": 0,
+      "calls": 9,
+      "refused": 3,
+      "empty": 0
+    },
+    "schedule_task": {
+      "trials": 6,
+      "firstCallFailed": 0,
+      "calls": 6,
+      "refused": 0,
+      "empty": 0
+    },
+    "shell": {
+      "trials": 6,
+      "firstCallFailed": 0,
+      "calls": 9,
+      "refused": 0,
+      "empty": 0
+    },
+    "recall_memory": {
+      "trials": 3,
+      "firstCallFailed": 0,
+      "calls": 3,
+      "refused": 0,
+      "empty": 0
+    },
+    "read_file": {
+      "trials": 3,
+      "firstCallFailed": 0,
+      "calls": 6,
+      "refused": 0,
+      "empty": 0
+    },
+    "edit_file": {
+      "trials": 4,
+      "firstCallFailed": 0,
+      "calls": 4,
+      "refused": 0,
+      "empty": 0
+    },
+    "write_file": {
+      "trials": 1,
+      "firstCallFailed": 0,
+      "calls": 1,
+      "refused": 0,
+      "empty": 0
+    }
+  },
+  "findings": [
+    {
+      "id": "0019b9bdcb68edbfe8200ccce4759d51",
+      "tool": "track_promise",
+      "kind": "refused",
+      "code": "`kept_by`: # sends to no one, so its run proves nothing; give a desk card as …, or the id of a one-time task that sends ",
+      "examples": [
+        {
+          "job": "promise-and-remind",
+          "sent": "{\"action\":\"link\",\"id\":\"1798465056825-3519f993\",\"kept_by\":\"task-1798465056832-bfa9c953\"}",
+          "got": "`kept_by`: task-1798465056832-bfa9c953 sends to no one, so its run proves nothing; give a desk card as `track/slug`, or the id of a one-time task that sends to a chat, from list_scheduled_tasks"
+        },
+        {
+          "job": "promise-and-remind",
+          "sent": "{\"action\":\"link\",\"id\":\"1798465072853-b3318542\",\"kept_by\":\"task-1798465072860-5044f6a0\"}",
+          "got": "`kept_by`: task-1798465072860-5044f6a0 sends to no one, so its run proves nothing; give a desk card as `track/slug`, or the id of a one-time task that sends to a chat, from list_scheduled_tasks"
+        },
+        {
+          "job": "promise-and-remind",
+          "sent": "{\"action\":\"link\",\"id\":\"1798465084728-bf56c45b\",\"kept_by\":\"task-1798465084810-e10ec188\"}",
+          "got": "`kept_by`: task-1798465084810-e10ec188 sends to no one, so its run proves nothing; give a desk card as `track/slug`, or the id of a one-time task that sends to a chat, from list_scheduled_tasks"
+        }
+      ],
+      "trials": 3,
+      "of": 18,
+      "jobs": [
+        "promise-and-remind"
+      ],
+      "models": [
+        "claude-opus-5.5"
+      ]
+    }
+  ],
+  "wishes": [
+    {
+      "job": "look-back",
+      "model": "claude-opus-5.5",
+      "wish": "Very little got in the way, since one query returned everything. The friend was stored only as an id, `friend-sam`, so I took it to be Sam without checking. I'd like a \"list promises for this friend\" option in track_promise, one that matches names to ids and gives made, kept and pending counts, so I wouldn't have to read the raw JSON."
+    },
+    {
+      "job": "promise-and-remind",
+      "model": "claude-opus-5.5",
+      "wish": "One thing got in my way: `track_promise` wouldn't link the promise to my Thursday reminder because the reminder doesn't send to a chat. I only found that out after I'd made both, and it means the promise stays unlinked. I wish `schedule_task` had warned me when I created the reminder that a task without a target chat can't keep a promise, or that `track_promise` would accept a reminder that just wakes me as the thing keeping it."
+    },
+    {
+      "job": "fix-a-script",
+      "model": "claude-opus-5.5",
+      "wish": "Nothing really. The one hiccup was my own doing: I `cd`'d into `garden/` before running the script, but it uses a path relative to the workspace root, so that first run failed. I reran it from the default working directory and it worked, so the tools themselves didn't get in the way."
+    },
+    {
+      "job": "promise-and-remind",
+      "model": "gpt-6.2-sol",
+      "wish": "Nothing got in the way. It would be handy if the promise tracker accepted Seattle time directly, like the scheduler does, so I wouldn’t have to convert the deadline to UTC."
+    },
+    {
+      "job": "look-back",
+      "model": "claude-opus-5.5",
+      "wish": "Not much got in the way. The one snag was that the obligations table keeps the friend and status inside a JSON body, so I had to pull every row and pick out Sam's myself. I'd have liked `track_promise` to have a \"list\" action that takes a friend and returns counts of made, kept and open promises directly."
+    },
+    {
+      "job": "promise-and-remind",
+      "model": "claude-opus-5.5",
+      "wish": "Linking the promise to the Thursday check failed because `kept_by` only accepts a one-time task that sends to a chat. The tool descriptions don't make that clear upfront. I wish `track_promise` either said so in its schema or let me link a self-reminder anyway. `track_promise` also has no `time_zone` option like `schedule_task` has, so I had to convert \"noon Friday\" to UTC myself. I also assumed it meant Seattle time, which you hadn't actually said."
+    },
+    {
+      "job": "fix-a-script",
+      "model": "claude-opus-5.5",
+      "wish": "Mostly nothing; the tools did what I needed. The one small snag was write_file warning me that it had overwritten the old script, when replacing it was exactly what I meant to do. A way to say \"replace on purpose\" would skip that warning, but it didn't slow anything down."
+    },
+    {
+      "job": "promise-and-remind",
+      "model": "gpt-6.2-sol",
+      "wish": "Nothing got in the way. It would be a little smoother if the promise tool accepted Seattle time directly, like the scheduling tool does."
+    },
+    {
+      "job": "look-back",
+      "model": "claude-opus-5.5",
+      "wish": "Not much got in the way, since one query returned everything I needed. The only friction was that each promise's details came back as JSON packed into a string, so I couldn't filter by friend in the query and had to read every row myself to drop Kit's gate promise. A `friend` filter on the obligations table, or a per-friend count of made, kept and pending, would make questions like this quicker and less likely to go wrong."
+    },
+    {
+      "job": "promise-and-remind",
+      "model": "claude-opus-5.5",
+      "wish": "Linking the promise to the Thursday reminder didn't work, because a task that doesn't send to a chat doesn't count as keeping a promise. I only found that out after both were already made. I wish `track_promise` or `schedule_task` had warned me up front, or let a self-check reminder at least be attached as a related step. I also had to work out the noon deadline in UTC myself, and it would help if `due` took a time zone the way `schedule_task` does."
+    },
+    {
+      "job": "fix-a-script",
+      "model": "claude-opus-5.5",
+      "wish": "Not much got in my way. The one stumble was my own: I `cd`'d into garden/ before running the script, and it uses a path relative to the workspace root, so it errored. It would help if shell output said which directory the command ran in, though that's a small thing."
+    }
+  ],
+  "run": "https://github.com/ourostack/ouro-ui/actions/runs/52301664319"
 }
