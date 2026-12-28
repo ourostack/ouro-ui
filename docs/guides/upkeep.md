@@ -1,10 +1,12 @@
 # What the native kits cost to keep in step
 
-A shared core feeds the web, Apple, Windows and Android kits. This page measures part of the work of following the core, from their git history. It does not measure the total cost of maintaining native app codebases.
+A shared core feeds the web, Apple, Windows and Android kits. This page counts their pull requests and Spoonjoy's, and measures part of the work of following the core from their git history. It does not measure the total cost of maintaining native app codebases.
 
-## What the kits' pull requests took
+## What the pull requests took
 
-**These figures don't show that agents make native apps cheap.** They show how often each kit changed, how big the changes were and how much machine time their checks took. They leave out people's hours, tokens and money, and the kits are libraries, not a shipping app.
+**These figures don't show that agents make native apps cheap.** They show how often the code changed, how big the changes were and how much machine time their checks took. They leave out people's hours, tokens and money.
+
+### The kits
 
 The table covers the pull requests opened in each kit's repository from 20 November to 21 December 2026, without the ones labelled as probes.[^pulls]
 
@@ -20,9 +22,25 @@ android  46      45      5 min                 11            139           8
 
 - **The three native kits together merged 149 pull requests while web merged 2674.**[^pweb][^papple][^pwindows][^pandroid] Web's repository also holds the site and the shared checks, so this isn't a like-for-like comparison of kits.
 - **Time to merge starts when the pull request opens.** Work before that isn't in it, so a kit whose changes are finished before they are opened shows a short time.
-- **Check minutes** add up the jobs that ran on a pull request's last commit, for the 30 most recently opened of the merged ones.[^minutes] Earlier commits, replaced reruns and queueing aren't counted.
+- **Check minutes** add up the jobs that ran on a pull request's last commit, for up to 30 of the most recently opened merged ones.[^minutes] Earlier commits, replaced reruns and queueing aren't counted.
 
-To settle the question for a real product, count the same features built both ways over the same period: people's hours, agent use and its bill, failed attempts, and the fixes afterwards. Meanwhile a team can put [Ouro AX beside the app it already has](native-apps.md) without taking the native bet.
+### A shipping app
+
+[Spoonjoy](https://spoonjoy.app) has a web app and a native Apple app. This is the same count, over the same days, of the pull requests in their repositories:[^spulls]
+
+```text
+app      opened  merged  median time to merge  median files  median lines  median check minutes
+web      306     299     160 min               6             193           60
+apple    109     99      95 min                3             54            384
+```
+
+[^sweb][^sapple]
+
+**Checking a change to the Apple app took about six times the machine minutes of one to the web app**, though the change was smaller.[^sweb][^sapple] The repositories have their own checks and their own lists of changes, so this isn't the cost of building one feature twice.
+
+### What would settle it
+
+For a real product, count the same features built both ways over the same period: people's hours, agent use and its bill, failed attempts, and the fixes afterwards. Meanwhile a team can put [Ouro AX beside the app it already has](native-apps.md) without taking the native bet.
 
 ## Historical core-pin measurement
 
@@ -62,10 +80,11 @@ node scripts/upkeep/measure.mjs --core=../core --web=. --apple=../apple \
   --windows=../windows --android=../android --out=scripts/upkeep/results.json
 ```
 
-The pull request table comes from GitHub, and needs a signed-in `gh`:
+The pull request tables come from GitHub, and needs a signed-in `gh`:
 
 ```sh
 node scripts/upkeep/pulls.mjs --from=2026-11-20 --to=2026-12-22 --out=scripts/upkeep/pulls.json
+node scripts/upkeep/pulls.mjs --of=spoonjoy --from=2026-11-20 --to=2026-12-22 --out=scripts/upkeep/spoonjoy-pulls.json
 ```
 
 `measure.mjs` reads the history of a kit's pin file, records each commit that changes its core tag, and measures the lag from the core tagged commit's date, the files and lines that commit touched, and the commits since the previous pin.[^method] It omits pins whose tags it cannot find in core; a missing kit release contributes zero to the maximum release lag, so check the rows before interpreting that maximum.[^method] `scripts/upkeep/results.json` holds the run these numbers come from; a later run has more tags and different numbers.
@@ -86,3 +105,6 @@ node scripts/upkeep/pulls.mjs --from=2026-11-20 --to=2026-12-22 --out=scripts/up
 [^papple]: scripts/upkeep/pulls.json verify:equals(scripts/upkeep/pulls.json#summary.1.opened)=67 verify:equals(scripts/upkeep/pulls.json#summary.1.merged)=67 verify:equals(scripts/upkeep/pulls.json#summary.1.medianMinutesToMerge)=0.7 verify:equals(scripts/upkeep/pulls.json#summary.1.medianFiles)=4 verify:equals(scripts/upkeep/pulls.json#summary.1.medianLines)=87 verify:equals(scripts/upkeep/pulls.json#summary.1.medianJobMinutes)=7.1
 [^pwindows]: scripts/upkeep/pulls.json verify:equals(scripts/upkeep/pulls.json#summary.2.opened)=38 verify:equals(scripts/upkeep/pulls.json#summary.2.merged)=37 verify:equals(scripts/upkeep/pulls.json#summary.2.medianMinutesToMerge)=8.1 verify:equals(scripts/upkeep/pulls.json#summary.2.medianFiles)=8 verify:equals(scripts/upkeep/pulls.json#summary.2.medianLines)=256 verify:equals(scripts/upkeep/pulls.json#summary.2.medianJobMinutes)=8.5
 [^pandroid]: scripts/upkeep/pulls.json verify:equals(scripts/upkeep/pulls.json#summary.3.opened)=46 verify:equals(scripts/upkeep/pulls.json#summary.3.merged)=45 verify:equals(scripts/upkeep/pulls.json#summary.3.medianMinutesToMerge)=5 verify:equals(scripts/upkeep/pulls.json#summary.3.medianFiles)=11 verify:equals(scripts/upkeep/pulls.json#summary.3.medianLines)=139 verify:equals(scripts/upkeep/pulls.json#summary.3.medianJobMinutes)=8
+[^spulls]: https://github.com/spoonjoy/spoonjoy-v2; https://github.com/spoonjoy/spoonjoy-apple; scripts/upkeep/pulls.mjs; scripts/upkeep/spoonjoy-pulls.json verify:equals(scripts/upkeep/spoonjoy-pulls.json#from)=2026-11-20 verify:equals(scripts/upkeep/spoonjoy-pulls.json#to)=2026-12-22
+[^sweb]: scripts/upkeep/spoonjoy-pulls.json verify:equals(scripts/upkeep/spoonjoy-pulls.json#summary.0.opened)=306 verify:equals(scripts/upkeep/spoonjoy-pulls.json#summary.0.merged)=299 verify:equals(scripts/upkeep/spoonjoy-pulls.json#summary.0.medianMinutesToMerge)=160.1 verify:equals(scripts/upkeep/spoonjoy-pulls.json#summary.0.medianFiles)=6 verify:equals(scripts/upkeep/spoonjoy-pulls.json#summary.0.medianLines)=193 verify:equals(scripts/upkeep/spoonjoy-pulls.json#summary.0.medianJobMinutes)=59.5 verify:equals(scripts/upkeep/spoonjoy-pulls.json#summary.0.jobsSampled)=29
+[^sapple]: scripts/upkeep/spoonjoy-pulls.json verify:equals(scripts/upkeep/spoonjoy-pulls.json#summary.1.opened)=109 verify:equals(scripts/upkeep/spoonjoy-pulls.json#summary.1.merged)=99 verify:equals(scripts/upkeep/spoonjoy-pulls.json#summary.1.medianMinutesToMerge)=95.3 verify:equals(scripts/upkeep/spoonjoy-pulls.json#summary.1.medianFiles)=3 verify:equals(scripts/upkeep/spoonjoy-pulls.json#summary.1.medianLines)=54 verify:equals(scripts/upkeep/spoonjoy-pulls.json#summary.1.medianJobMinutes)=384.1 verify:equals(scripts/upkeep/spoonjoy-pulls.json#summary.1.jobsSampled)=30

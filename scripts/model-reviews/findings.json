@@ -938,7 +938,7 @@
       ],
       "issue": 2304,
       "status": "changed",
-      "change": "A guide for teams with a shipping React Native or Flutter app says that Ouro AX and its X-ray work beside it with the steps that were run, and marks Ouro check on those toolkits and composed cards there as not yet. The measurement the finding asks for is still not made, so the issue stays open."
+      "change": "A guide for teams with a shipping React Native or Flutter app says that Ouro AX and its X-ray work beside it with the steps that were run, and marks Ouro check on those toolkits and composed cards there as not yet. The upkeep page now counts the kits' pull requests and those of a shipping app with a web and a native Apple version (#7487). The counts don't show that native apps are cheap: checking a change to the Apple app took about six times the machine minutes. The page says so, and says what a real comparison would have to count."
     },
     {
       "id": "native-kits-drift",

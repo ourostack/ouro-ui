@@ -1,0 +1,31 @@
+{
+  "from": "2026-11-20",
+  "to": "2026-12-22",
+  "readAt": "2026-12-28T18:35:44.282Z",
+  "summary": [
+    {
+      "kit": "web",
+      "opened": 306,
+      "merged": 299,
+      "closedUnmerged": 7,
+      "open": 0,
+      "medianMinutesToMerge": 160.1,
+      "medianFiles": 6,
+      "medianLines": 193,
+      "jobsSampled": 29,
+      "medianJobMinutes": 59.5
+    },
+    {
+      "kit": "apple",
+      "opened": 109,
+      "merged": 99,
+      "closedUnmerged": 10,
+      "open": 0,
+      "medianMinutesToMerge": 95.3,
+      "medianFiles": 3,
+      "medianLines": 54,
+      "jobsSampled": 30,
+      "medianJobMinutes": 384.1
+    }
+  ]
+}
