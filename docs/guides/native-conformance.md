@@ -18,6 +18,8 @@ A last table lists the behaviour cases of core's Button, Switch, Select and Dial
 
 The [Cross-kit grid issue](https://github.com/ourostack/ouro-ui/issues?q=is%3Aissue+%22Cross-kit+grid%22+in%3Atitle) holds the latest scheduled grid; the [workflow runs](https://github.com/ourostack/ouro-ui/actions/workflows/cross-kit.yml) hold their own summaries.[^monitor] A failure or a previously printed case that disappears gets one issue per kit, kind and case; unread logs are shown as unread, not as missing cases.[^monitor] The first run looks back through up to 50 matching runs, and later runs retain the cases they have seen.[^monitor]
 
+Fault issues stay in this repository and name the affected kit's repository, run and commit.[^routing] The workflow's `GITHUB_TOKEN` is scoped to this repository; it lacks issue-write permission in the other kits' repositories.[^token-scope]
+
 Run it with core's checkout first, then the web, Apple, Windows and Android checkouts, in that order: `node scripts/cross-kit/table.mjs <core> <ouro-ui> <ouro-ui-apple> <ouro-ui-windows> <ouro-ui-android>`. It needs `gh` signed in to read the kits' logs. The parsers for web, Apple and Windows have tests against sample logs; Android's has none yet.[^tests]
 
 ## What is not shared
@@ -43,3 +45,5 @@ Run it with core's checkout first, then the web, Apple, Windows and Android chec
 [^behaviour]: scripts/cross-kit/table.mjs verify:fileLine(scripts/cross-kit/table.mjs, /\["button", "switch", "select", "dialog"\]/) verify:testExists(scripts/cross-kit/table.test.mjs::a kit's behaviour lines become results keyed spec/case, and core's specs name the behaviour cases to look for)
 [^tests]: scripts/cross-kit/table.test.mjs verify:testExists(scripts/cross-kit/table.test.mjs::sameCases counts the case files a kit holds byte for byte, and names the ones that differ)
 [^monitor]: .github/workflows/cross-kit.yml; scripts/cross-kit/monitor.mjs verify:testExists(scripts/cross-kit/monitor.test.mjs::the grid workflow runs on a hosted Linux schedule with serialized issue writes) verify:testExists(scripts/cross-kit/monitor.test.mjs::publishing twice keeps the grid and fault in the same issues) verify:testExists(scripts/cross-kit/monitor.test.mjs::unread logs are displayed as unread and cannot turn a previous result into a fault) verify:testExists(scripts/cross-kit/monitor.test.mjs::the first run learns earlier printed cases without treating a never printed kind as a failure) verify:fileLine(scripts/cross-kit/monitor.mjs, /looked === 50/)
+[^routing]: scripts/cross-kit/monitor.mjs verify:testExists(scripts/cross-kit/monitor.test.mjs::a fault from a partially unread run names its kit repository, run and commit) verify:testExists(scripts/cross-kit/monitor.test.mjs::publishing twice keeps the grid and fault in the same issues)
+[^token-scope]: https://docs.github.com/en/actions/concepts/security/github_token verify:urlOk(https://docs.github.com/en/actions/concepts/security/github_token)

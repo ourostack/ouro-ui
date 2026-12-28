@@ -34,8 +34,9 @@ export function readCurrent(from, kit, pattern, parse) {
       }
       for (const [name, passed] of parse(log)) results.set(name, (results.get(name) ?? true) && passed);
     }
-    if (unread.length) return { read: false, results: new Map([...results].filter(([, passed]) => !passed)), reason: unread.join("; ") };
-    return { read: true, results, sha: run.headSha.slice(0, 7), url: run.url };
+    const provenance = { sha: run.headSha.slice(0, 7), commit: run.headSha, url: run.url };
+    if (unread.length) return { read: false, results: new Map([...results].filter(([, passed]) => !passed)), reason: unread.join("; "), ...provenance };
+    return { read: true, results, ...provenance };
   }
   return { read: false, reason: "No completed matching CI jobs found" };
 }
@@ -194,7 +195,9 @@ export function publish(allIssues, collectGrid, save, summaryFile) {
   const saved = save(status?.number, "Cross-kit grid", body, status?.state === "closed");
   for (const { fault, number, reopen } of reconcile(faults, allIssues)) {
     const marker = faultMarker(fault.key);
-    const issueBody = `${marker}\n${fault.kit} ${fault.kind} case \`${fault.name}\`: **${fault.result}**.\n\nSee the [latest cross-kit grid](https://github.com/${repo}/issues/${saved.number}) and its workflow run for details.`;
+    const kit = kits.find((entry) => entry.kit === fault.kit);
+    const column = tables.find((table) => table.kind === fault.kind).columns[fault.kit];
+    const issueBody = `${marker}\n${fault.kit} ([${kit.repo}](https://github.com/${kit.repo})) ${fault.kind} case \`${fault.name}\`: **${fault.result}**.\n\nRun: ${column.url}\nCommit: \`${column.commit}\`\n\nSee the [latest cross-kit grid](https://github.com/${repo}/issues/${saved.number}).`;
     save(number, `Cross-kit: ${fault.kit} ${fault.kind} ${fault.name}`, issueBody, reopen);
   }
 }

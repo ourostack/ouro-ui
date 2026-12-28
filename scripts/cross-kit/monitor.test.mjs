@@ -8,7 +8,7 @@ import { collectResults, decide, monitorIssues, publish, readCurrent, readHistor
 
 const pass = "behaviour button/press: pass\nbehaviour switch/toggle: pass";
 const failure = "behaviour button/press: FAIL: focus differs\nbehaviour switch/toggle: pass";
-const column = (log) => ({ read: true, results: parseBehaviour(log), sha: "abc1234" });
+const column = (log) => ({ read: true, results: parseBehaviour(log), sha: "abc1234", commit: "abc123456789", url: "https://github.com/ourostack/ouro-ui/actions/runs/1" });
 const grid = (columns) => [{ kind: "behaviour", names: ["button/press", "switch/toggle"], columns }];
 const key = (name) => JSON.stringify(["behaviour", "web", name]);
 
@@ -169,6 +169,20 @@ test("publishing twice keeps the grid and fault in the same issues", () => {
   publish(store, collect, save);
   assert.equal(store.length, 2);
   assert.equal(store[1].state, "open");
+});
+
+test("a fault from a partially unread run names its kit repository, run and commit", () => {
+  const run = { headSha: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", url: "https://github.com/ourostack/ouro-ui-apple/actions/runs/2" };
+  const jobs = [{ name: "browser 1", conclusion: "failure", databaseId: 1 }, { name: "browser 2", conclusion: "success", databaseId: 2 }];
+  const from = { runs: () => [run], jobs: () => jobs, log: (_kit, job) => job.databaseId === 1 ? failure : null };
+  const saved = [];
+  publish([], () => ({ summary: "", tables: grid({ apple: readCurrent(from, {}, /^browser/, parseBehaviour) }), history: {} }),
+    (_number, title, body) => { saved.push({ title, body }); return { number: saved.length }; });
+  assert.equal(saved.length, 2);
+  assert.match(saved[1].body, /https:\/\/github\.com\/ourostack\/ouro-ui-apple\b/);
+  assert.ok(saved[1].body.includes(run.url));
+  assert.ok(saved[1].body.includes(run.headSha));
+  assert.match(saved[1].title, /apple/);
 });
 
 test("an unread first run retries history before deciding whether a case disappeared", () => {
