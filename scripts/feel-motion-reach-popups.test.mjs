@@ -47,6 +47,34 @@ test("the motion sweep visits what only a key's popup row opens, one row of a ki
   }
 });
 
+test("the motion sweep visits a menu only a key's popup row opens, though its items are the same part as another menu's", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["KeyShownOtherMenu"]);
+  for (const motion of ["normal", "reduced"]) {
+    const page = attempt("KeyShownOtherMenu", "exercise", motion);
+    const say = `${motion}: ${JSON.stringify([page.controls, page.incomplete, page.skipped], null, 1)}\n${run.output}`;
+    const items = Object.entries(page.controls).filter(([name]) => /\[menu:item\](:\d+)?$/.test(name));
+    // A and B, in the picker's own menu, and Up and Down, in Move's.
+    assert.equal(items.filter(([name]) => !name.includes("[menu:submenu-trigger]")).length, 2, say);
+    assert.equal(items.filter(([name]) => name.includes("[menu:submenu-trigger]")).length, 2, say);
+    for (const [, counts] of items) assert.ok(counts.click >= 1 && counts.Enter >= 1 && counts.Space >= 1, say);
+    assert.deepEqual(page.incomplete, [], say);
+  }
+});
+
+test("the motion sweep visits a choice that joins a menu it visited once a key chooses it", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["ChoiceJoinsList"]);
+  for (const motion of ["normal", "reduced"]) {
+    const page = attempt("ChoiceJoinsList", "exercise", motion);
+    const say = `${motion}: ${JSON.stringify([page.controls, page.incomplete, page.skipped], null, 1)}\n${run.output}`;
+    const choices = Object.entries(page.controls).filter(([name]) => name.includes("[joins:choice]"));
+    // C and D in More's menu, and A, B and the one chosen from More in the picker's own list.
+    assert.equal(choices.filter(([name]) => name.includes("[joins:more]")).length, 2, say);
+    assert.equal(choices.filter(([name]) => !name.includes("[joins:more]")).length, 3, say);
+    for (const [, counts] of choices) assert.ok(counts.click >= 1 && counts.Enter >= 1 && counts.Space >= 1, say);
+    assert.deepEqual(page.incomplete, [], say);
+  }
+});
+
 test("the motion sweep reaches every choice of a list each choice leaves, though visiting one opens the list anew", { timeout: 300_000 }, async () => {
   const { run, attempt } = await sweep(["ChoiceLeavesList"]);
   for (const motion of ["normal", "reduced"]) {

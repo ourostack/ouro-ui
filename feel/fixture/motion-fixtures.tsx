@@ -216,13 +216,15 @@ function KeyShownShared() {
  * does too, and gives focus back to Picker a frame later, so the Space let go there opens the menu again, which then shows
  * what B brings in place of the choices: Model, whose menu holds the same choices, and Effort and Speed, alike rows whose
  * menus hold levels. A press on any of those closes everything. Each menu is an unmarked control itself, as Base UI's popups
- * are. A fresh render chooses A again.
+ * are. A fresh render chooses A again. With `other`, every item is a menu's plain item, and B brings one row, Move, whose
+ * menu holds commands of its own.
  */
-function KeyShownOpener() {
+function KeyShownOpener({ other = false }: { other?: boolean }) {
   const [open, setOpen] = useState(false);
   const [chosen, setChosen] = useState("a");
   const [row, setRow] = useState<string>();
-  const part = (name: string) => ({ "data-ouro-control": "keyopener", "data-ouro-part": name });
+  const plain: Record<string, string> = { choice: "item", level: "item", row: "submenu-trigger" };
+  const part = (name: string) => ({ "data-ouro-control": other ? "menu" : "keyopener", "data-ouro-part": other ? (plain[name] ?? name) : name });
   const close = () => { setRow(undefined); setOpen(false); };
   const picker = useRef<HTMLDivElement>(null);
   const toggle = () => { setRow(undefined); setOpen((was) => !was); };
@@ -240,16 +242,55 @@ function KeyShownOpener() {
       </div>
       {open ? (
         <div id="keyopener-menu" role="menu" tabIndex={-1} style={{ display: "grid", gap: 4, padding: 12 }}>
-          {chosen === "a" ? choices : ["Model", "Effort", "Speed"].map((name) => (
+          {chosen === "a" ? choices : (other ? ["Move"] : ["Model", "Effort", "Speed"]).map((name) => (
             <div key={name} style={{ display: "flex", gap: 4 }}>
               <button type="button" role="menuitem" {...part(name === "Model" ? "model" : "row")} aria-haspopup="menu" aria-expanded={row === name} aria-controls={`keyopener-${name}`} onClick={() => setRow((was) => (was === name ? undefined : name))}>{name}</button>
               {row === name ? (
                 <div id={`keyopener-${name}`} role="menu" tabIndex={-1} style={{ display: "flex", gap: 4, padding: 12 }}>
-                  {name === "Model" ? choices : ["Low", "Medium", "High"].map((level) => <button key={level} type="button" role="menuitem" {...part("level")} onClick={close}>{level}</button>)}
+                  {name === "Model" ? choices : (other ? ["Up", "Down"] : ["Low", "Medium", "High"]).map((level) => <button key={level} type="button" role="menuitem" {...part("level")} onClick={close}>{level}</button>)}
                 </div>
               ) : null}
             </div>
           ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * A picker whose list a choice joins, as a model picker's More models do: More's menu holds C and D, and the one chosen moves
+ * to the end of the picker's own list. A press on a choice closes everything, so only Space shows the list with it: Space
+ * closes the menu too, then gives focus back to Picker, so the Space let go there opens it again. A fresh render chooses A.
+ */
+function ChoiceJoinsList() {
+  const [open, setOpen] = useState(false);
+  const [more, setMore] = useState(false);
+  const [chosen, setChosen] = useState("A");
+  const picker = useRef<HTMLDivElement>(null);
+  const part = (name: string) => ({ "data-ouro-control": "joins", "data-ouro-part": name });
+  const toggle = () => { setMore(false); setOpen((was) => !was); };
+  const choose = (name: string) => { setChosen(name); setMore(false); setOpen(false); };
+  const choice = (name: string) => (
+    <button key={name} type="button" role="menuitem" {...part("choice")} onClick={() => choose(name)}
+      onKeyDown={(event) => { if (event.key === " ") { event.preventDefault(); choose(name); requestAnimationFrame(() => picker.current?.focus()); } }}>
+      {name}
+    </button>
+  );
+  const later = ["C", "D"].filter((name) => name !== chosen);
+  return (
+    <div data-ouro="joins" style={{ display: "grid", gap: 8, justifyItems: "start", paddingBottom: 200 }}>
+      <div ref={picker} role="button" tabIndex={0} {...part("trigger")} aria-haspopup="menu" aria-expanded={open} aria-controls="joins-menu" onClick={toggle}
+        onKeyDown={(event) => { if (event.key === "Enter") toggle(); if (event.key === " ") event.preventDefault(); }} onKeyUp={(event) => { if (event.key === " ") toggle(); }}>
+        Picker
+      </div>
+      {open ? (
+        <div id="joins-menu" role="menu" tabIndex={-1} style={{ display: "grid", gap: 4, padding: 12 }}>
+          {["A", "B", "C", "D"].filter((name) => !later.includes(name)).map(choice)}
+          <div style={{ display: "flex", gap: 4 }}>
+            <button type="button" role="menuitem" {...part("more")} aria-haspopup="menu" aria-expanded={more} aria-controls="joins-more" onClick={() => setMore((was) => !was)}>More</button>
+            {more ? <div id="joins-more" role="menu" tabIndex={-1} style={{ display: "flex", gap: 4, padding: 12 }}>{later.map(choice)}</div> : null}
+          </div>
         </div>
       ) : null}
     </div>
@@ -2809,6 +2850,8 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/KeyShownCatalogue": KeyShownCatalogue,
   "feel-reach-fixture/KeyShownShared": KeyShownShared,
   "feel-reach-fixture/KeyShownOpener": KeyShownOpener,
+  "feel-reach-fixture/KeyShownOtherMenu": () => <KeyShownOpener other />,
+  "feel-reach-fixture/ChoiceJoinsList": ChoiceJoinsList,
   "feel-reach-fixture/ChoiceLeavesList": ChoiceLeavesList,
   "feel-reach-fixture/KeyShownUnderMenu": KeyShownUnderMenu,
   "feel-reach-fixture/TypedReveal": TypedReveal,

@@ -20,7 +20,7 @@ import type { RunResult } from "./probe/probe.ts";
 
 const measures = ["motionProperties", "motionDurations", "motionEasing", "motionKeyboard", "motionFrequent", "motionReduced", "motionGesture", "motionInterruption", "motionSettleJumps"] as const;
 type Measure = (typeof measures)[number];
-type Target = { target: string; undrawn?: boolean; typing: boolean; arrows: boolean; gesture?: "range" | "drag"; menu: boolean; haspopup?: boolean; tooltip?: boolean; tooltipContent?: boolean; plain?: boolean; native?: boolean; tabIndex?: number; catalogue?: string; kind?: string; command?: boolean; popup?: number; moved?: string };
+type Target = { target: string; undrawn?: boolean; typing: boolean; arrows: boolean; gesture?: "range" | "drag"; menu: boolean; haspopup?: boolean; tooltip?: boolean; tooltipContent?: boolean; plain?: boolean; native?: boolean; tabIndex?: number; catalogue?: string; kind?: string; command?: boolean; popup?: number; label?: string; moved?: string };
 /** Whether a press or a hover reached its control, and if not, where it went. */
 type Landing = { landed: boolean; wentTo?: string };
 /** Whether a hover reached its control, and if not, where it went and whether the control moved off the point. */
@@ -37,6 +37,9 @@ const kindNamed = (name: string) => {
   const inside = shapeOf(name).split("⇢").at(-1)!;
   return inside.slice(Math.max(0, inside.lastIndexOf("[")));
 };
+/** What a popup's controls are and say, in order, to tell whether another popup holds the same list; none when one of them says nothing, or all only hold others. */
+const listOf = (items: Target[]) =>
+  items.some((item) => item.label) && items.every((item) => item.label !== "") ? items.map((item) => `${kindNamed(item.target)} ${item.label ?? ""}`).join("\n") : undefined;
 /** The rows of long lists a control's name says it is in (`@<key>`), so a control in one row never answers for another's. */
 const rowsOf = (name: string) => (name.match(/@[^>⇢]*/g) ?? []).join(">");
 type Located = Target & { x: number; y: number; axis: "x" | "y"; reachable: boolean; concealed?: boolean; focused: boolean; focusedOn?: string; blocked?: string; absent?: string; unjudged?: string };
@@ -653,6 +656,8 @@ for (const engine of engines) {
             const keyNotOpeners = new Set<string>();
             // The control of each that stands for the rest, visited through that way.
             const keySamples = new Map<string, string>();
+            // Each popup's list as the sweep set out to visit it, by the popup's name.
+            const popupLists: { popup: string; controls: string[]; list: string }[] = [];
             let rendered = false;
             const look = async () => {
               const found = await call<Target[]>(service, "targets");
@@ -1171,6 +1176,11 @@ for (const engine of engines) {
                 if (item.catalogue !== undefined) catalogues.set(item.target, item.catalogue);
                 if (item.kind !== undefined) kinds.set(item.target, item.kind);
               }
+              for (const popup of new Set(targets.flatMap((item) => popupNamed(item.target) ?? []))) {
+                const inside = targets.filter((item) => popupNamed(item.target) === popup);
+                const list = listOf(inside);
+                if (list !== undefined) popupLists.push({ popup, controls: inside.map((item) => item.target), list });
+              }
               const exercised = sample(targets);
               // Alike controls met in an earlier step: the kinds this step's controls already have `ALIKE` of in full.
               const doneBefore = new Map(alikeDone);
@@ -1350,17 +1360,19 @@ for (const engine of engines) {
                     // through it can end with the popup closed, or without them (a choice that leaves its list).
                     const popup = popupNamed(target.target);
                     if (popup !== undefined) revealed = revealed.filter((item) => popupNamed(item.target) !== popup || !queued.has(item.target) || seen.has(item.target));
-                    // A popup opened from what only a key showed, whose every kind of control the sweep has exercised elsewhere in this
-                    // exercise (a picker's Model row, which opens the list its trigger opened before), is that list again.
+                    // A popup opened from what only a key showed that holds the very list of a popup the sweep has exercised, the same
+                    // controls saying the same in the same order (a picker's Model row, which opens the list its trigger opened
+                    // before), is that list again. The same parts alone are not enough: every menu's items are one part.
                     let shownAlready = false;
                     if ([...keySamples.values()].includes(target.target)) {
                       const opened = revealed.filter((item) => item.target.startsWith(`${target.target}⇢`));
-                      const exercised = new Set(Object.keys(attempt.controls ?? {}).map(kindNamed));
-                      shownAlready = opened.length > 0 && opened.every((item) => exercised.has(kindNamed(item.target)));
-                      if (shownAlready) {
+                      const list = listOf(opened);
+                      const same = popupLists.find((other) => other.list === list && other.controls.every((name) => attempt.controls?.[name] !== undefined));
+                      shownAlready = same !== undefined;
+                      if (same) {
                         for (const item of opened) {
                           seen.add(item.target);
-                          (attempt.skipped ??= []).push(`${item.target}: ${target.target}, which only a key showed, opened it, and the sweep has exercised every kind of control that popup holds elsewhere in this exercise, so not visited`);
+                          (attempt.skipped ??= []).push(`${item.target}: ${target.target}, which only a key showed, opened it, and its popup holds the list of ${same.popup}, which the sweep has exercised, control for control, so not visited`);
                         }
                         revealed = revealed.filter((item) => !opened.includes(item));
                       }
@@ -1404,6 +1416,13 @@ for (const engine of engines) {
                   const moreOfAKind = (item: Target, now: Target[]) => item.catalogue !== undefined && (kindsBeforeKeys.has(item.catalogue) ||
                     (item.kind !== undefined && kindsBeforeKeys.has(item.kind)) || item.menu || item.haspopup ||
                     now.some((other) => other !== item && other.catalogue === item.catalogue));
+                  // A menu's items are each a command of their own, so one a key adds to a menu the sweep visits (a model chosen from
+                  // More models, which then joins the picker's list) is no more of its kind, and is the key's too. A name with a
+                  // copy's suffix is the control it copies.
+                  const metBeforeKeys = new Set(catalogues.values());
+                  const known = (name: string) => seen.has(name) || queued.has(name);
+                  const newCommand = (item: Target) => item.command === true && !item.menu && !item.haspopup && !item.undrawn && item.catalogue !== undefined && metBeforeKeys.has(item.catalogue) &&
+                    !beforeKeys.has(item.target) && !known(item.target) && !known(item.target.replace(/~\d+/g, ""));
                   const keyRevealed = new Map<string, { item: Target; key: string }>();
                   const focusShown: Target[] = [];
                   // A catalogue a key shows that the page showed none of before the keys is left to its sample like any
@@ -1474,7 +1493,7 @@ for (const engine of engines) {
                         else if (!keyOpeners.has(item.catalogue)) keyOpeners.set(item.catalogue, { item, steps: [...ancestors, { target: target.target, key }], route: `${key} on ${target.target}` });
                       }
                       if (item.target === tip?.tip && focusShownBy.get(item.target)?.trigger === tip.trigger && !seen.has(item.target) && !queued.has(item.target) && !focusShown.some((other) => other.target === item.target)) focusShown.push(item);
-                      else if (!focusShownBy.has(item.target) && !focusTipsMissed.has(item.target) && !focusTipsLeft.has(item.target) && !beforeKeys.has(item.target) && !item.undrawn && !moreOfAKind(item, lookedNow) && !shapesBeforeKeys.has(shape(item.target)) && !keyRevealed.has(item.target)) keyRevealed.set(item.target, { item, key });
+                      else if (!focusShownBy.has(item.target) && !focusTipsMissed.has(item.target) && !focusTipsLeft.has(item.target) && !beforeKeys.has(item.target) && !item.undrawn && (newCommand(item) || (!moreOfAKind(item, lookedNow) && !shapesBeforeKeys.has(shape(item.target)))) && !keyRevealed.has(item.target)) keyRevealed.set(item.target, { item, key });
                     }
                   }
                   if (target.typing) {
