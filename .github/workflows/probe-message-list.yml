@@ -40,6 +40,6 @@ jobs:
           F=registry/ouro/components/ouro/message/message-list
           cp $F.tsx /tmp/fixed.tsx
           run() { for p in ouro-webkit ouro-chromium; do echo "VERSION $1 $p"; pnpm exec vitest run --project $p --retry=0 $2 || true; done; }
-          sed 's/Math.abs(moved) < 1);/Math.abs(moved) <= 1);/' /tmp/fixed.tsx > $F.tsx; cmp -s /tmp/fixed.tsx $F.tsx && echo "MUTANT UNCHANGED"; diff /tmp/fixed.tsx $F.tsx; run mutant $F.prepend.test.tsx
+          sed 's/Math.abs(moved) < 1);/Math.abs(moved) <= 1);/' /tmp/fixed.tsx > $F.tsx; cmp -s /tmp/fixed.tsx $F.tsx && echo "MUTANT UNCHANGED" || true; diff /tmp/fixed.tsx $F.tsx || true; run mutant $F.prepend.test.tsx
           cp /tmp/fixed.tsx $F.tsx
           for n in 1 2 3 4 5 6; do run fixed $F.prepend.test.tsx; done
