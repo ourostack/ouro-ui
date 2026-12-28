@@ -466,12 +466,13 @@ if (!internal) {
 } else {
 const supplied = values["internal-story"] && values["internal-allowances"] ? await receiveAllowances() : undefined;
 /**
- * Presses a key as a person does. Space is let go once the page has answered its going down, because a Space let go on a
- * button that has just been given focus presses it: a model picker's option closes its menu and hands focus to the picker,
- * which Space then opens again. Let go at once, whether it did so was a race (#6811).
+ * Presses a key as a person does. Space on a menu's item or an option is let go once the page has answered its going down,
+ * because such a choice acts then, and a Space let go on a button that has just been given focus presses it: a model
+ * picker's option closes its menu and hands focus to the picker, which Space then opens again. Let go at once, whether it
+ * did so was a race (#6811). Anywhere else Space is let go at once, so what it shows only for a moment is still looked at.
  */
 async function pressKey(page: Page, service: ProbeService, key: string) {
-  if (key !== "Space") return page.keyboard.press(key);
+  if (key !== "Space" || !(await call<boolean>(service, "onChoice"))) return page.keyboard.press(key);
   await page.keyboard.down(key);
   await call(service, "focusStays");
   await page.keyboard.up(key);

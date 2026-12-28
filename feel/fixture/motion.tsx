@@ -1110,6 +1110,8 @@ const calls = {
   async still() {
     await drawn(0, STILL_MS);
   },
+  /** Whether focus is on a menu's item or an option, which acts as Space goes down and may hand focus to what Space then presses. */
+  onChoice: () => document.activeElement?.matches("[role^=menuitem], [role=option]") ?? false,
   /** Waits for focus to stay where the key now down put it, before that key is let go. */
   focusStays,
   /** Waits for the story to rest, holding its intervals first when it declares them. */
