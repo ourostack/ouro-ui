@@ -63,7 +63,7 @@ jobs:
     name: Feel corners (${{ matrix.scale }}x${{ matrix.shard != '1/1' && format(', {0}', matrix.shard) || '' }})
     needs: [plan]
     if: ${{ needs.plan.outputs.run == 'true' }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false

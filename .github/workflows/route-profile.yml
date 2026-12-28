@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   profile:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     # In Playwright's image, as ci.yml's e2e shards are (see the note above jobs: there).
     container:

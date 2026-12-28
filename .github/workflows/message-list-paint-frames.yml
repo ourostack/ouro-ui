@@ -18,7 +18,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   frames:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     # In Playwright's image, as ci.yml's e2e shards are (see skeleton-frames.yml, which this probe follows).
     container:
