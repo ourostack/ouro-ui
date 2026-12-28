@@ -6,12 +6,17 @@ import { test } from "node:test";
 import {} from "playwright";
 import { scratchDir } from "./scratch.mjs";
 
-test("the motion report distinguishes a covered replay opener from a missing target before a fresh render (#6844)", { timeout: 300_000 }, async () => {
+test("the motion report distinguishes a covered replay opener from a missing target before a fresh render (#6844)", { timeout: 300_000 }, async (t) => {
+  // WebKit is where #6844 was seen.
+  for (const engine of ["chromium", "webkit"]) await t.test(engine, () => replays(engine));
+});
+
+async function replays(engine) {
   const out = scratchDir("feel-motion-replay-");
   const work = scratchDir("feel-motion-replay-work-");
   try {
     const stories = ["ReplayCoveredOpener", "ReplayMissingTarget"];
-    const args = ["feel/motion.mts", "--engine", "chromium", "--fixtures", "--modes", "normal", ...stories.flatMap((story) => ["--story", `feel-reach-fixture/${story}`]), "--out", out];
+    const args = ["feel/motion.mts", "--engine", engine, "--fixtures", "--modes", "normal", ...stories.flatMap((story) => ["--story", `feel-reach-fixture/${story}`]), "--out", out];
     const run = await new Promise((resolve, reject) => {
       const child = spawn(process.execPath, args, { env: { ...process.env, OURO_FEEL_WORK: work } });
       let output = "";
@@ -35,4 +40,4 @@ test("the motion report distinguishes a covered replay opener from a missing tar
     rmSync(out, { recursive: true, force: true });
     rmSync(work, { recursive: true, force: true });
   }
-});
+}

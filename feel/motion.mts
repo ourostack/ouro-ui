@@ -809,7 +809,7 @@ for (const engine of engines) {
                   await drawnOut();
                   found = await call<Located | undefined>(service, "locate", target, focus, rest, true);
                   if (reached(found)) return found;
-                  failures.push({ opener: ancestor.target, stage: "target", reason: focus && found?.reachable
+                  failures.push({ opener: ancestor.target, stage: "target", reason: focus && found && !found.absent
                     ? `did not take keyboard focus${found.focusedOn ? `; focus went to ${found.focusedOn}` : ""}`
                     : why(found) });
                 }
