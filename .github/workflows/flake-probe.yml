@@ -11,7 +11,7 @@ on:
         required: true
         default: "4641"
         type: choice
-        options: ["4641", "4477", "5543"]
+        options: ["4641", "4477", "5543", "4009", "3944"]
       repeats:
         description: Repeats in each mode
         required: false
@@ -24,6 +24,7 @@ jobs:
   measure:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    continue-on-error: true
     container:
       image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
       credentials:

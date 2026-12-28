@@ -16,6 +16,10 @@ const targets = {
   "4641": { runs: 1, command: ["pnpm", "exec", "playwright", "test", "--project", "site-webkit", "--retries=0", `--repeat-each=${repeats}`, "--trace=retain-on-failure", "site/e2e/demos.spec.ts"] },
   // #5543: the Toaster's stack never moves to the top in WebKit after two Tab presses under a held clock.
   "5543": { runs: repeats, command: ["pnpm", "exec", "vitest", "run", "--project", "ouro-webkit", "--retry=0", "registry/ouro/components/ouro/toast/toaster.test.tsx", "-t", "falls to nothing after it has rested"] },
+  // #4009: a face whose file is missing stays "unloaded" in WebKit.
+  "4009": { runs: repeats, command: ["pnpm", "exec", "vitest", "run", "--project", "ouro-webkit", "--retry=0", "registry/ouro/lib/ouro/testing/fonts.test.ts"] },
+  // #3944: a click on a Select option times out in WebKit.
+  "3944": { runs: repeats, command: ["pnpm", "exec", "vitest", "run", "--project", "ouro-webkit", "--retry=0", "registry/ouro/components/ouro/form/form.unrelated-change.test.tsx"] },
 };
 const spec = targets[target];
 if (!spec || !["unloaded", "loaded"].includes(mode)) {
