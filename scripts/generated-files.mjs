@@ -3,7 +3,8 @@
 // them on the conflict. `pnpm i` writes them (scripts/generate.mjs, package.json's postinstall),
 // so does each generator, and .gitignore keeps them out of commits on main. A release commit adds
 // them (scripts/release-commit.sh), so each tag carries the registry.json that
-// `shadcn add ourostack/ouro-ui/<item>#<tag>` reads.
+// `shadcn add ourostack/ouro-ui/<item>#<tag>` reads. The install-outputs branch lists the checksums of
+// what `pnpm i` writes at each commit on main (scripts/install-outputs.mjs).
 import { execFileSync } from "node:child_process";
 
 export const uncommitted = [

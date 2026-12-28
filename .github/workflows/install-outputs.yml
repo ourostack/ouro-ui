@@ -1,0 +1,122 @@
+name: Install outputs
+# Publishes, for each commit on main, the checksums of the files `pnpm install` writes there and git ignores, on the
+# install-outputs branch (scripts/install-outputs.mjs). Housesitter needs them to clear finished worktrees: without a list
+# it can't tell those files from unsaved work, and main can't commit one, because two queued pull requests that change a
+# generated file would conflict in it (#7356). A push lists the newest commits that have no list yet, and the daily run lists
+# what a failed run left out. Each install is a clean one.
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "41 6 * * *"
+  workflow_dispatch:
+    inputs:
+      days:
+        description: How many days back to look for commits with no list
+        default: "14"
+      limit:
+        description: How many commits to list at most, newest first (GitHub runs up to 256 jobs from one matrix)
+        default: "40"
+      commit:
+        description: List only this commit of main (its full hash), even when it has a list already
+        default: ""
+permissions:
+  contents: read
+concurrency:
+  group: install-outputs
+  cancel-in-progress: false
+  queue: max # every waiting run is kept, so a push never replaces a manual run that names a commit
+jobs:
+  # Names the commits to list. It installs nothing, so no commit's code can choose.
+  plan:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      commits: ${{ steps.plan.outputs.commits }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # Main's whole history, and each file's content only when a commit is checked out.
+          fetch-depth: 0
+          filter: blob:none
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - id: plan
+        env:
+          DAYS: ${{ inputs.days || '14' }}
+          LIMIT: ${{ inputs.limit || '40' }}
+          COMMIT: ${{ inputs.commit }}
+        run: |
+          commits=$(node scripts/install-outputs.mjs plan --days "$DAYS" --limit "$LIMIT" --commit "$COMMIT")
+          echo "commits=$commits" | tee -a "$GITHUB_OUTPUT"
+  # Runs one commit's code, on a machine of its own, so it can't write and can't touch another commit's list.
+  install:
+    needs: plan
+    if: needs.plan.outputs.commits != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        commit: ${{ fromJSON(needs.plan.outputs.commits) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # Main's whole history, and each file's content only when a commit is checked out.
+          fetch-depth: 0
+          filter: blob:none
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Install the commit, and list what its install wrote
+        env:
+          COMMIT: ${{ matrix.commit }}
+        run: node scripts/install-outputs.mjs build "$RUNNER_TEMP/lists" "$COMMIT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: install-list-${{ matrix.commit }}
+          path: ${{ runner.temp }}/lists/${{ matrix.commit }}.sha256
+          if-no-files-found: ignore
+          retention-days: 7
+  # Only this job can write, and it installs nothing. It takes each planned commit's list from that commit's own job and signs
+  # them (GitHub artifact attestations), so a reader can check that this workflow, on main, made exactly this list for the
+  # commit its file is named after.
+  publish:
+    needs: [plan, install]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.install.result != 'skipped' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write # the install-outputs branch
+      id-token: write # sign the attestation
+      attestations: write # store it
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: install-list-*
+          path: ${{ runner.temp }}/artifacts
+      - id: gather
+        env:
+          COMMITS: ${{ needs.plan.outputs.commits }}
+        run: |
+          lists=$(node scripts/install-outputs.mjs gather "$RUNNER_TEMP/artifacts" "$RUNNER_TEMP/lists" "$COMMITS")
+          echo "lists=$lists" | tee -a "$GITHUB_OUTPUT"
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        id: attest
+        if: steps.gather.outputs.lists != '0'
+        with:
+          subject-path: ${{ runner.temp }}/lists/*.sha256
+      - if: steps.gather.outputs.lists != '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+        run: node scripts/install-outputs.mjs publish "$RUNNER_TEMP/lists" "$BUNDLE"
