@@ -56,7 +56,7 @@ describe("fillWidenedText", () => {
     ["text the app caps", `<p style="max-width: 400px">${prose}</p>`],
     ["text with a width wider than the cap", `<p style="width: 700px">${prose}</p>`],
     ["text placed over a picture", `<div style="position: relative; height: 200px"><p style="position: absolute; inset-inline: 0">${prose}</p></div>`],
-    ["text fixed to the screen", `<p style="position: fixed; inset-inline: 0">${prose}</p>`],
+    ["text fixed to the screen", `<div style="transform: translate(0)"><p style="position: fixed; inset-inline: 0">${prose}</p></div>`],
     ["text in a row", `<div style="display: flex"><p>${prose}</p></div>`],
     ["text in a reversed row", `<div style="display: flex; flex-direction: row-reverse"><p>${prose}</p></div>`],
     ["text with a margin before it", `<p style="margin-inline-start: 24px">${prose}</p>`],
@@ -79,9 +79,16 @@ describe("fillWidenedText", () => {
   const changes: [string, (text: HTMLElement) => void][] = [
     ["a class", (text) => text.classList.add("changed")],
     ["text typed in place", (text) => ((text.firstChild as Text).data += "More.")],
-    ["an element added beside it", (text) => text.after(document.createElement("hr"))],
+    ["an element added beside it", (text) => {
+        // Out of the layout, so the dialog's height does not change too.
+        const added = document.createElement("div");
+        added.style.position = "absolute";
+        text.after(added);
+      },
+    ],
     ["the dialog's width", () => (sheet.textContent = cap(700))],
     ["a pane that animated", (text) => text.dispatchEvent(new Event("transitionend", { bubbles: true }))],
+    ["a picture that loaded", (text) => text.dispatchEvent(new Event("load"))],
     ["the window's size", () => window.dispatchEvent(new Event("resize"))],
   ];
 
@@ -107,11 +114,12 @@ describe("fillWidenedText", () => {
     expect(marked()).toEqual([false]);
   });
 
-  it("drops a measurement it had asked for when it is stopped", async () => {
+  it("drops every measurement it had asked for when it is stopped", async () => {
     popup.innerHTML = `<p>${prose}</p>`;
     const end = fillWidenedText(popup);
     await drawn();
     popup.querySelector("p")!.removeAttribute("data-ouro-fill");
+    window.dispatchEvent(new Event("resize"));
     window.dispatchEvent(new Event("resize"));
     end();
     await drawn();

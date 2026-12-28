@@ -47,7 +47,6 @@ function fillWidenedText(popup: HTMLElement): () => void {
   // One measurement a frame, however much changed. A size change waits for the next one, because filling text changes the
   // heights that ResizeObserver reports.
   const refill = () => {
-    // Stryker disable next-line CallExpression: a second measurement in the same frame gives the same marks
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(fill);
   };
@@ -60,13 +59,15 @@ function fillWidenedText(popup: HTMLElement): () => void {
   const size = new ResizeObserver(refill);
   size.observe(popup);
   window.addEventListener("resize", refill);
-  // A pane in it that animated to a new width.
+  // A pane in it that animated to a new width, or that a picture beside it made narrower. A load does not bubble.
   popup.addEventListener("transitionend", refill);
+  popup.addEventListener("load", refill, true);
   return () => {
     changes.disconnect();
     size.disconnect();
     window.removeEventListener("resize", refill);
     popup.removeEventListener("transitionend", refill);
+    popup.removeEventListener("load", refill, true);
     cancelAnimationFrame(frame);
   };
 }
