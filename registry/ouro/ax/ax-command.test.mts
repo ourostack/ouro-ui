@@ -75,6 +75,34 @@ test("a number out of range gets the nearest allowed number as its fix: the most
   assert.equal(fixOf(["wait", "--times", "often"]), "t wait --times 1");
 });
 
+test("exclusiveMinimum: a number must be more than it, on the command line, in an MCP call and as a default", () => {
+  const scale = (over: object) => defineCli({ name: "t", about: [], commands: [defineCommand({ name: "scale", summary: "S.", effect: "private", flags: { factor: { type: "number", description: "F.", exclusiveMinimum: 0, ...over } }, run: () => null })] });
+  const shapeOf = (act: () => unknown) => {
+    try {
+      act();
+    } catch (e) {
+      assert.ok(e instanceof AxError);
+      return [e.shape.problem, e.shape.fix];
+    }
+    return null;
+  };
+  const cli = scale({});
+  const factor = (raw: string, c = cli) => shapeOf(() => parse(c, ["scale", "--factor", raw]));
+  const called = (value: number, c = cli) => shapeOf(() => checkInput(c, c.commands[0]!, { factor: value }));
+  assert.equal(factor("0.5"), null);
+  assert.equal(called(0.5), null);
+  assert.deepEqual(factor("0"), ['--factor takes a number more than 0, not "0"', "t scale --factor 1"]);
+  assert.deepEqual(called(0), ['"factor" is out of range (more than 0 to -)', '{"factor":1}']);
+  assert.deepEqual(inputSchema(cli, cli.commands[0]!).properties.factor, { type: "number", description: "F.", exclusiveMinimum: 0 });
+  // The suggested number fits under a max too: 1 when 1 is allowed, else halfway.
+  assert.deepEqual(factor("0", scale({ max: 1 })), ['--factor takes a number more than 0 and at most 1, not "0"', "t scale --factor 1"]);
+  assert.deepEqual(called(0, scale({ max: 0.5 })), ['"factor" is out of range (more than 0 to 0.5)', '{"factor":0.25}']);
+  assert.equal(factor("9", scale({ max: 4 }))![1], "t scale --factor 4");
+  assert.throws(() => scale({ default: 0 }), /--factor's default 0 is outside its range\. Fix: default: 1\./);
+  assert.throws(() => scale({ default: "2", exclusiveMinimum: 2.5 }), /Fix: default: 3\./);
+  assert.doesNotThrow(() => scale({ default: 0.5 }));
+});
+
 test("multi-word commands: the longest name wins, a bare group word lists its commands", () => {
   const c = defineCli({
     name: "t",
