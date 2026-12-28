@@ -83,17 +83,25 @@ export interface ItemGroupOwnProps {
 export type ItemGroupProps = Omit<HTMLAttributes<HTMLDivElement>, keyof ItemGroupOwnProps> & ItemGroupOwnProps;
 
 // The group sets its Items' frame: no outline of their own, and padding in an outlined group.
-// A row a person chooses keeps its padding and corners in a divided or plain group, so its selected colour has room.
-// Mirrors Item's own test for a row a person chooses from, on the row's props.
-function chooses(row: ReactNode) {
-  if (!isValidElement<{ href?: unknown; onSelect?: unknown; selected?: unknown }>(row)) return false;
+// In a divided or plain group a row a person opens or chooses keeps room for its highlight, and every row takes the
+// most room any of them needs, so titles, media and actions line up.
+// Mirrors Item's own tests for a linked row and a row a person chooses from, on the row's props.
+function roomOf(row: ReactNode) {
+  if (!isValidElement<{ href?: unknown; onSelect?: unknown; selected?: unknown }>(row)) return 0;
   const { href, onSelect, selected } = row.props;
-  return href === undefined ? onSelect !== undefined : selected !== undefined;
+  if (href === undefined) return onSelect === undefined ? 0 : 2;
+  return selected === undefined ? 1 : 2;
 }
 
-const choosable = "[&_[data-ouro=item][data-choosable]]:rounded-ouro-lg [&_[data-ouro=item][data-choosable]]:px-3";
 const plain =
-  "[&_[data-ouro=item]]:rounded-none [&_[data-ouro=item]]:border-0 [&_[data-ouro=item]]:px-0 [&_[data-ouro=item]:where([data-linked])]:px-2 " + choosable;
+  "[&_[data-ouro=item]]:rounded-none [&_[data-ouro=item]]:border-0 [&_[data-ouro=item][data-choosable]]:rounded-ouro-lg [&_[data-ouro=item][data-choosable]]:px-3 ";
+// By roomOf's answer. With no such row among the group's own, one inside another element still gets its own room.
+const rowRoom = [
+  "[&_[data-ouro=item]]:px-0 [&_[data-ouro=item]:where([data-linked])]:px-2",
+  "[&_[data-ouro=item]]:px-2",
+  "[&_[data-ouro=item]]:px-3",
+];
+const labelRoom = [undefined, "px-2", "px-3"];
 // The outlined group doesn't clip what is in it: clipping a whole live list to a squircle repaints all of it on each change (#2349).
 // Its first and last rows round their own outer corners to its radius less its border, and clip only their own highlight.
 const outlineEnds =
@@ -187,7 +195,7 @@ export function ItemGroup(props: ItemGroupProps): JSX.Element {
   const counts = resolveColumns(columnsProp);
   const gridHairlines = counts !== null && variant !== "plain";
   const rows = Children.toArray(children);
-  const hasChoosable = rows.some(chooses);
+  const room = Math.max(0, ...rows.map(roomOf));
   useAppearanceClassNameCheck(
     "ItemGroup",
     className,
@@ -226,8 +234,8 @@ export function ItemGroup(props: ItemGroupProps): JSX.Element {
   return (
     <div data-slot="item-group" {...wrapper} data-ouro="item-group" className={cn("group/item-group flex min-w-0 flex-col gap-2", className)}>
       {label && (
-        // Lined up with the rows' text when they keep padding to show a selected row.
-        <div data-slot="item-group-label" id={labelId} className={cn("text-sm font-medium text-muted-foreground", variant !== "outline" && hasChoosable && "px-3")}>
+        // Lined up with the rows' text when they keep room for a highlight.
+        <div data-slot="item-group-label" id={labelId} className={cn("text-sm font-medium text-muted-foreground", variant !== "outline" && labelRoom[room])}>
           {label}
         </div>
       )}
@@ -254,9 +262,11 @@ export function ItemGroup(props: ItemGroupProps): JSX.Element {
                   counts.sm && "sm:[--ouro-ig-c:var(--ouro-ig-s)]",
                   counts.md && "md:[--ouro-ig-c:var(--ouro-ig-m)]",
                   counts.lg && "lg:[--ouro-ig-c:var(--ouro-ig-l)]",
-                  variant === "outline" ? `${outlineSurfaceClass}px-4 py-1 ${plain}` : plain,
+                  variant === "outline" && `${outlineSurfaceClass}px-4 py-1`,
+                  plain,
+                  rowRoom[room],
                 ]
-              : ["flex flex-col", variants[variant]],
+              : ["flex flex-col", variants[variant], variant !== "outline" && rowRoom[room]],
           )}
         >
           {rows.map((row, index) => (

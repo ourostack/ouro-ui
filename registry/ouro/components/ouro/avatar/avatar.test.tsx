@@ -801,6 +801,18 @@ describe("Avatar shapes and icons", () => {
     expect(getComputedStyle(loading!).color).not.toBe(getComputedStyle(agent!).color);
   });
 
+  it("draws an agent's border along its tile's own corners, in their shape as well as their radius", async () => {
+    const { avatar } = await render(<Avatar name="Halden" shape="agent" size="lg" />);
+    const tile = getComputedStyle(surface(avatar));
+    const border = getComputedStyle(surface(avatar), "::after");
+    expect(border.borderTopWidth).toBe("1px");
+    for (const corner of ["top-left", "top-right", "bottom-right", "bottom-left"]) {
+      expect(border.getPropertyValue(`border-${corner}-radius`)).toBe(tile.getPropertyValue(`border-${corner}-radius`));
+    }
+    expect(border.getPropertyValue("corner-shape")).toBe(tile.getPropertyValue("corner-shape"));
+    if (native) expect(border.getPropertyValue("corner-shape")).toMatch(/squircle|superellipse\(2\)/);
+  });
+
   it("is a circle by default and a rounded square for a team", async () => {
     const { host } = await render(
       <>
