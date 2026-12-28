@@ -8,22 +8,23 @@ A platform gets its own repository and pins a release of [Ouro UI core](https://
 
 - [Ouro HX & AX for web](https://ui.ouroboros.bot/) lives in `ourostack/ouro-ui`: the components, the AX kit for command lines, HTTP and MCP, and this site.[^web-home]
 - [Ouro HX & AX for Apple](apple.md) is a Swift package for iPhone, iPad and Mac, with Siri as the agent at the door.
-- [Ouro HX & AX for Windows](windows.md) is a WinUI kit, at the release the table below names, with App Actions and an MCP server as its agent doors.[^windows-release]
-- [Ouro HX & AX for Android](android.md) is a Compose kit, at the release the table below names, with AppFunctions as its agent door, checked on emulators because nobody here owns an Android device.[^android-release]
+- [Ouro HX & AX for Windows](windows.md) is a WinUI kit, at the release the list below names, with App Actions and an MCP server as its agent doors.[^windows-release]
+- [Ouro HX & AX for Android](android.md) is a Compose kit, at the release the list below names, with AppFunctions as its agent door, checked on emulators because nobody here owns an Android device.[^android-release]
 - [Ouro HX & AX for your platform](your-platform.md) is the door we left open for whatever comes next.
 
 The kits are written in their platforms' own toolkits, and there is no Flutter, React Native or other cross-platform kit, on purpose, and none is planned: agents now write each platform's native app, so sharing one implementation no longer pays for the compromise in how it feels ([the decision](https://github.com/ourostack/ouro-ui-core/blob/5f520a112feb806aa51a8e8bf6a716acdcdf6a54/docs/decisions/2026-11-17-native-kits-no-cross-platform.md)).[^native] Agents compose interfaces for these kits in Ouro's [composed tree](../guides/composed-ui.md), which every kit draws ([Windows](https://github.com/ourostack/ouro-ui-windows/blob/2138b3d29b89e335857da610ae05eab99511faa1/src/Ouro.UI.Windows/OuroComposedSurface.cs), [Android](https://github.com/ourostack/ouro-ui-android/blob/8ba5196a9e9062e495dde8c23f136913094cbdf4/ouro-hx/src/main/kotlin/bot/ouro/ui/hx/OuroComposedSurface.kt)).[^kits-draw]
 
 ## Which core they meet
 
-| Ouro HX & AX | Release checked | The core it meets | How we know |
-| --- | --- | --- | --- |
-| For web | [v1.3.685](https://github.com/ourostack/ouro-ui/releases/tag/v1.3.685)[^web-release] | core v1.17.13, for its tokens[^web-core] | Core's parity check compares its web stylesheets with web's, byte for byte.[^web-core] |
-| For Apple | [v1.22.0](https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.22.0)[^apple-release] | core v1.17.3[^apple-core] | The release's `core-provenance.json` names the tag and each file's SHA-256, and CI checks the hashes.[^apple-core] |
-| For Android | [v0.14.0](https://github.com/ourostack/ouro-ui-android/releases/tag/v0.14.0)[^android-release] | core v1.17.13[^android-core] | The release's `core-provenance.json` names the tag and each file's SHA-256, and CI checks the hashes.[^android-core] |
-| For Windows | [v0.16.3](https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.16.3)[^windows-release] | core v1.17.13[^windows-core] | The release's `core-provenance.json` names the tag and each file's SHA-256, and CI checks the hashes.[^windows-core] |
+- **Web:** [v1.3.685](https://github.com/ourostack/ouro-ui/releases/tag/v1.3.685)[^web-release] meets core v1.17.13, for its tokens. Core's parity check compares its web stylesheets with web's, byte for byte.[^web-core]
 
-Core's newest release is v1.17.13.[^core-latest] Web's row names the web release that core's parity check compares against, which can be older than web's [latest release](https://github.com/ourostack/ouro-ui/releases/latest).
+- **Apple:** [v1.23.0](https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.23.0)[^apple-release] meets core v1.17.7. The release's `core-provenance.json` names the tag and each file's SHA-256, and CI checks the hashes.[^apple-core]
+
+- **Android:** [v0.15.0](https://github.com/ourostack/ouro-ui-android/releases/tag/v0.15.0)[^android-release] meets core v1.17.13. The release's `core-provenance.json` names the tag and each file's SHA-256, and CI checks the hashes.[^android-core]
+
+- **Windows:** [v0.16.3](https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.16.3)[^windows-release] meets core v1.17.13. The release's `core-provenance.json` names the tag and each file's SHA-256, and CI checks the hashes.[^windows-core]
+
+Core's newest release is v1.17.13.[^core-latest] Web's line names the web release that core's parity check compares against, which can be older than web's [latest release](https://github.com/ourostack/ouro-ui/releases/latest).
 
 ## Parity between web and Apple
 
@@ -42,11 +43,19 @@ Start with the [guide for platform builders](contributing.md): the contract a pl
 [^native]: https://github.com/ourostack/ouro-ui-core/blob/5f520a112feb806aa51a8e8bf6a716acdcdf6a54/docs/decisions/2026-11-17-native-kits-no-cross-platform.md verify:urlOk(https://github.com/ourostack/ouro-ui-core/blob/5f520a112feb806aa51a8e8bf6a716acdcdf6a54/docs/decisions/2026-11-17-native-kits-no-cross-platform.md)
 [^kits-draw]: docs/guides/composed-ui.md; https://github.com/ourostack/ouro-ui-windows/blob/2138b3d29b89e335857da610ae05eab99511faa1/src/Ouro.UI.Windows/OuroComposedSurface.cs; https://github.com/ourostack/ouro-ui-android/blob/8ba5196a9e9062e495dde8c23f136913094cbdf4/ouro-hx/src/main/kotlin/bot/ouro/ui/hx/OuroComposedSurface.kt verify:fileLine(docs/guides/composed-ui.md, /Every kit draws the tree natively/) verify:urlOk(https://github.com/ourostack/ouro-ui-windows/blob/2138b3d29b89e335857da610ae05eab99511faa1/src/Ouro.UI.Windows/OuroComposedSurface.cs) verify:urlOk(https://github.com/ourostack/ouro-ui-android/blob/8ba5196a9e9062e495dde8c23f136913094cbdf4/ouro-hx/src/main/kotlin/bot/ouro/ui/hx/OuroComposedSurface.kt)
 [^web-release]: https://github.com/ourostack/ouro-ui/releases/tag/v1.3.685 verify:urlOk(https://github.com/ourostack/ouro-ui/releases/tag/v1.3.685) verify:equals(scripts/parity-data/parity.json#webTag)=v1.3.685
+
 [^web-core]: https://github.com/ourostack/ouro-ui-core/blob/adce88fabea6ea5da423c09df2a571cddecc7f8f/parity.json; https://github.com/ourostack/ouro-ui-core/releases/tag/v1.17.13 verify:urlOk(https://github.com/ourostack/ouro-ui-core/blob/adce88fabea6ea5da423c09df2a571cddecc7f8f/parity.json) verify:urlOk(https://github.com/ourostack/ouro-ui-core/releases/tag/v1.17.13) verify:equals(scripts/parity-data/parity.json#webTag)=v1.3.685 verify:equals(scripts/parity-data/provenance.json#coreTag)=v1.17.13
-[^apple-release]: https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.22.0 verify:urlOk(https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.22.0) verify:equals(scripts/parity-data/versions.json#apple.tag)=v1.22.0
-[^apple-core]: https://github.com/ourostack/ouro-ui-apple/blob/5979c19375f9f069f0cde55dc9b7663f01d60752/core-provenance.json; https://github.com/ourostack/ouro-ui-apple/blob/9931f6d284f44014648482bde69b114e48b7b7de/.github/workflows/ci.yml#L74-L96 verify:urlOk(https://github.com/ourostack/ouro-ui-apple/blob/5979c19375f9f069f0cde55dc9b7663f01d60752/core-provenance.json) verify:urlOk(https://github.com/ourostack/ouro-ui-apple/blob/9931f6d284f44014648482bde69b114e48b7b7de/.github/workflows/ci.yml#L74-L96) verify:equals(scripts/parity-data/versions.json#apple.coreTag)=v1.17.3
+
+[^apple-release]: https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.23.0 verify:urlOk(https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.23.0) verify:equals(scripts/parity-data/versions.json#apple.tag)=v1.23.0
+
+[^apple-core]: https://github.com/ourostack/ouro-ui-apple/blob/e59d23583adea1c883ffd576605e18a0953f6615/core-provenance.json; https://github.com/ourostack/ouro-ui-apple/blob/9931f6d284f44014648482bde69b114e48b7b7de/.github/workflows/ci.yml#L74-L96 verify:urlOk(https://github.com/ourostack/ouro-ui-apple/blob/e59d23583adea1c883ffd576605e18a0953f6615/core-provenance.json) verify:urlOk(https://github.com/ourostack/ouro-ui-apple/blob/9931f6d284f44014648482bde69b114e48b7b7de/.github/workflows/ci.yml#L74-L96) verify:equals(scripts/parity-data/versions.json#apple.coreTag)=v1.17.7
+
 [^windows-release]: https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.16.3 verify:urlOk(https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.16.3) verify:equals(scripts/parity-data/versions.json#windows.tag)=v0.16.3
+
 [^windows-core]: https://github.com/ourostack/ouro-ui-windows/blob/b1fcfd5602e522b76ed37e03182ae006a6fa652a/core-provenance.json; https://github.com/ourostack/ouro-ui-windows/blob/b1fcfd5602e522b76ed37e03182ae006a6fa652a/.github/workflows/ci.yml#L37-L48 verify:urlOk(https://github.com/ourostack/ouro-ui-windows/blob/b1fcfd5602e522b76ed37e03182ae006a6fa652a/core-provenance.json) verify:urlOk(https://github.com/ourostack/ouro-ui-windows/blob/b1fcfd5602e522b76ed37e03182ae006a6fa652a/.github/workflows/ci.yml#L37-L48) verify:equals(scripts/parity-data/versions.json#windows.coreTag)=v1.17.13
-[^android-release]: https://github.com/ourostack/ouro-ui-android/releases/tag/v0.14.0 verify:urlOk(https://github.com/ourostack/ouro-ui-android/releases/tag/v0.14.0) verify:equals(scripts/parity-data/versions.json#android.tag)=v0.14.0
-[^android-core]: https://github.com/ourostack/ouro-ui-android/blob/502f5732f58a9a8c55084ad04a48c61f83b62303/core-provenance.json; https://github.com/ourostack/ouro-ui-android/blob/502f5732f58a9a8c55084ad04a48c61f83b62303/.github/workflows/ci.yml#L37-L48 verify:urlOk(https://github.com/ourostack/ouro-ui-android/blob/502f5732f58a9a8c55084ad04a48c61f83b62303/core-provenance.json) verify:urlOk(https://github.com/ourostack/ouro-ui-android/blob/502f5732f58a9a8c55084ad04a48c61f83b62303/.github/workflows/ci.yml#L37-L48) verify:equals(scripts/parity-data/versions.json#android.coreTag)=v1.17.13
+
+[^android-release]: https://github.com/ourostack/ouro-ui-android/releases/tag/v0.15.0 verify:urlOk(https://github.com/ourostack/ouro-ui-android/releases/tag/v0.15.0) verify:equals(scripts/parity-data/versions.json#android.tag)=v0.15.0
+
+[^android-core]: https://github.com/ourostack/ouro-ui-android/blob/b3e5daf2c124d83fe2f26e6344d03d6bcd623775/core-provenance.json; https://github.com/ourostack/ouro-ui-android/blob/b3e5daf2c124d83fe2f26e6344d03d6bcd623775/.github/workflows/ci.yml#L37-L48 verify:urlOk(https://github.com/ourostack/ouro-ui-android/blob/b3e5daf2c124d83fe2f26e6344d03d6bcd623775/core-provenance.json) verify:urlOk(https://github.com/ourostack/ouro-ui-android/blob/b3e5daf2c124d83fe2f26e6344d03d6bcd623775/.github/workflows/ci.yml#L37-L48) verify:equals(scripts/parity-data/versions.json#android.coreTag)=v1.17.13
+
 [^core-latest]: https://github.com/ourostack/ouro-ui-core/releases/tag/v1.17.13 verify:urlOk(https://github.com/ourostack/ouro-ui-core/releases/tag/v1.17.13) verify:equals(scripts/parity-data/provenance.json#coreTag)=v1.17.13

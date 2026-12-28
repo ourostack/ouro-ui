@@ -1,0 +1,4 @@
+[
+  { "id": "slow-reply", "text": "The slow response line does not explain what happens to the picture request." },
+  { "id": "owner-loading", "text": "The loading screen repeats a restriction to the device owner using their phone." }
+]

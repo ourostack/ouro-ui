@@ -30,7 +30,7 @@ export function compare(a, b) {
 
 /**
  * Every version the repository states for ouro-ui-apple, as { where, version } with no "v": the site's kit.json
- * (its release, its release address and its package line) and the Platforms pages' version table, release links
+ * (its release, its release address and its package line) and the Platforms pages' list of versions, release links
  * and install line. `read` takes a path from the repository root.
  */
 export function statedVersions(read) {
@@ -42,8 +42,9 @@ export function statedVersions(read) {
   const line = /exact: "(\d+\.\d+\.\d+)"/.exec(kit.packageLine);
   found.push({ where: "site/src/apple/kit.json packageLine", version: line?.[1] ?? kit.packageLine });
   const platforms = read("docs/platforms/README.md");
-  const row = /^\| For Apple \| \[v(\d+\.\d+\.\d+)\]/m.exec(platforms);
-  found.push({ where: "docs/platforms/README.md, the For Apple row", version: row?.[1] ?? "(no For Apple row)" });
+  // A base from before the list states it in a table row, and must be read too, or main's own lag is held against the pull request.
+  const listed = /^(?:- \*\*Apple:\*\*|\| For Apple \|) \[v(\d+\.\d+\.\d+)\]/m.exec(platforms);
+  found.push({ where: "docs/platforms/README.md, the Apple line", version: listed?.[1] ?? "(no Apple line)" });
   const apple = read("docs/platforms/apple.md");
   const release = /Release \[v(\d+\.\d+\.\d+)\]/.exec(apple);
   found.push({ where: "docs/platforms/apple.md, Release", version: release?.[1] ?? "(no Release link)" });
