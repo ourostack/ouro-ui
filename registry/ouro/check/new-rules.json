@@ -273,6 +273,6 @@
   },
   {
     "rule": "closes-on-answer",
-    "summary": "A dialog that closes or changes after an answer is picked while it has another question to answer; keep it open, and close it from the control that says it finishes."
+    "summary": "A dialog or page that closes or changes after an answer is picked while it has another question to answer; keep it there, and close it from the control that says it finishes."
   }
 ]

@@ -521,7 +521,7 @@ const HINTS: Record<string, string> = {
   "blank-pane": "show what is coming while it comes: a named progress state (Spinner or Progress with a label, or words such as \"Getting your messages…\"), or the way to get it",
   "dismissable-step": "put a required step on the page (AuthLayout), not in a Dialog or Sheet; or draw the way forward behind it (its progress, or Sign in) before it can be put away",
   "empty-modal": "put the content in the dialog (what it opens for), or show a Spinner or Skeleton with a name while it loads; if there is nothing to show, don't open it, or say why in words that explain, with a way forward",
-  "closes-on-answer": "keep the dialog open while it has another question to ask, and close it from the control that says it finishes, such as Send or Save; where closing is the point, opt it out with data-ouro-allow and say so in data-ouro-allow-why",
+  "closes-on-answer": "keep the page or dialog as it is while it has another question to ask, and close it or move on from the control that says it finishes, such as Send or Save; where closing is the point, opt it out with data-ouro-allow and say so in data-ouro-allow-why",
   "opens-unasked": "open it from the control that asks for it, and put the words on the page at the moment a person would ask; where the page's own address names the dialog, opt it out with data-ouro-allow and say so in data-ouro-allow-why",
   "signed-out-empty": "signed out, replace the empty state with the way in: say the person is signed out and offer Sign in",
   "lone-word": "balance a heading or centred text (text-wrap: balance); in prose, hold the last two words together with a no-break space, as Ouro HX's text does and `ouro-check hold-words <folder>` does for a folder of HTML, since Chromium's text-wrap: pretty leaves a long word alone",
@@ -567,6 +567,9 @@ const WALK_RUNS = 3;
 // How long a run waits for its target to be hittable again (a covered control, a dialog still closing) before its step is
 // left unjudged.
 const WALK_WAIT_MS = 2000;
+// How long closes-on-answer waits after an answer. The page Ari lost closed 0.7 s after his tap (ouro-ui-core#245), and a
+// closing animation comes on top.
+const ANSWER_WAIT_MS = 2000;
 // HSTS asks a year at least, as browsers' preload list does.
 const HSTS_MIN = 31536000;
 // How long a page's finite animations may run before the rules judge it anyway.
@@ -1599,7 +1602,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
   };
   // The rules judged on each open panel: hard-corner too, where the config declares rounded corners.
   const panelRules: ((options: Record<string, never>) => PageIssue[])[] = config.corners === "rounded" ? [findPanelIssues, findHardCornerIssues] : [findPanelIssues];
-  const judgePanels = async (page: Page, target: Target, opener: string, width: number, height: number, theme: string, panelsSeen: Set<string>) => {
+  const judgePanels = async (page: Page, target: Target, opener: string, nth: number, width: number, height: number, theme: string, panelsSeen: Set<string>, asking: (number | null)[]) => {
     let found = 0;
     // A panel still sliding in, on a slow page or a busy machine, is not where it rests.
     await settle(page);
@@ -1612,39 +1615,68 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       found++;
       await record(page, target, { ...issue, element: `opening ${opener}: ${issue.element}` }, width, height, theme);
     }
-    // Picks an answer in the panel while it has another question, waits, and finds whether the panel stayed open.
-    const answer = await page.evaluate(markAnswers).catch(() => null);
-    const point = answer && (await aim(page, answer.answer));
-    if (answer && point) {
-      await page.mouse.click(point.x, point.y);
-      await page.waitForTimeout(800);
-      const stayed = await page.evaluate(readOpen, answer).catch(() => false);
-      const issue: PageIssue = { ref: answer.scope, rule: "closes-on-answer", element: `opening ${opener}: answering ${answer.element}`, detail: "the dialog closed or changed after an answer was picked, with another question still to answer in it" };
-      const key = JSON.stringify([target.site, target.page, width, height, theme, issue.rule, issue.element]);
-      if (!stayed && !panelsSeen.has(key)) {
-        panelsSeen.add(key);
+    // Only noted here: closes-on-answer picks the answer later, on a load of its own, so the press can't move this page or the walk's timing.
+    if (await page.evaluate(markAnswers, { dialogOnly: true })) asking.push(nth);
+    return found;
+  };
+  // closes-on-answer: for each place that asks more than one question (the page as it loads, or what the nth popup opens),
+  // picks an answer on a fresh load, waits, and finds the other question gone.
+  const pickAnswers = async (target: Target, width: number, height: number, theme: string, asking: (number | null)[]) => {
+    let found = 0;
+    for (const nth of asking) {
+      const own = await contextFor(width, height, theme);
+      try {
+        const tab = await own.newPage();
+        await reach(tab, target);
+        let opener = "";
+        if (nth !== null) {
+          const step = (await tab.evaluate(markWalkables, { limit: WALK_EACH, never: NEVER_PRESS })).filter((w) => w.kind === "open")[nth];
+          const at = step && (await aim(tab, step.ref));
+          if (at) {
+            opener = `opening ${step.element}: `;
+            await tab.mouse.click(at.x, at.y);
+            await tab.waitForTimeout(400);
+            await settle(tab);
+          }
+        }
+        const answer = nth !== null && !opener ? null : await tab.evaluate(markAnswers, { dialogOnly: nth !== null });
+        const at = answer && (await aim(tab, answer.answer));
+        if (!answer || !at) {
+          log(`  closes-on-answer ${pageOf(target)} ${width}×${height} ${theme}: the answer it found was not there to pick on a second load, so it was not judged`);
+          continue;
+        }
+        await tab.mouse.click(at.x, at.y);
+        await tab.waitForTimeout(ANSWER_WAIT_MS);
+        // A press that leaves the page can end it while it is read: what it left for is read instead.
+        const stays = await tab.evaluate(readOpen, answer).catch(async () => {
+          await tab.waitForLoadState();
+          return tab.evaluate(readOpen, answer);
+        });
+        if (stays) continue;
         found++;
-        await record(page, target, issue, width, height, theme);
+        await record(tab, target, { ref: answer.scope, rule: "closes-on-answer", element: `${opener}answering ${answer.element}`, detail: `the ${answer.dialog ? "dialog" : "page"} closed or changed after an answer was picked, with another question still to answer in it` }, width, height, theme);
+      } finally {
+        await own.close();
       }
     }
     return found;
   };
   // Opens each popup the walk would, at most WALK_EACH, and judges the panels it opens.
-  const openPanels = async (page: Page, target: Target, width: number, height: number, theme: string, panelsSeen: Set<string>) => {
+  const openPanels = async (page: Page, target: Target, width: number, height: number, theme: string, panelsSeen: Set<string>, asking: (number | null)[]) => {
     let found = 0;
-    for (const step of (await page.evaluate(markWalkables, { limit: WALK_EACH, never: NEVER_PRESS })).filter((w) => w.kind === "open")) {
+    for (const [nth, step] of (await page.evaluate(markWalkables, { limit: WALK_EACH, never: NEVER_PRESS })).filter((w) => w.kind === "open").entries()) {
       await page.mouse.move(0, 0);
       const point = await aim(page, step.ref);
       if (!point) continue;
       await page.mouse.click(point.x, point.y);
       await page.waitForTimeout(400);
-      found += await judgePanels(page, target, step.element, width, height, theme, panelsSeen);
+      found += await judgePanels(page, target, step.element, nth, width, height, theme, panelsSeen, asking);
       await page.keyboard.press("Escape");
       await page.waitForTimeout(400);
     }
     return found;
   };
-  const walk = async (page: Page, target: Target, width: number, height: number, theme: string, known: Set<string>, panelsSeen: Set<string>) => {
+  const walk = async (page: Page, target: Target, width: number, height: number, theme: string, known: Set<string>, panelsSeen: Set<string>, asking: (number | null)[]) => {
     let found = 0;
     const jumped = new Set<string>();
     // At rest first, before anything is hovered or opened. What the page's own visit found here is not found again.
@@ -1654,7 +1686,9 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       await record(page, target, issue, width, height, theme);
     }
     const settle = () => page.waitForTimeout(400);
-    for (const step of await page.evaluate(markWalkables, { limit: WALK_EACH, never: NEVER_PRESS })) {
+    const steps = await page.evaluate(markWalkables, { limit: WALK_EACH, never: NEVER_PRESS });
+    const opens = steps.filter((w) => w.kind === "open");
+    for (const step of steps) {
       const take = async (again: boolean): Promise<MotionReading[]> => {
       const runs: MotionReading[] = [];
       for (let n = 0; n < WALK_RUNS; n++) {
@@ -1682,7 +1716,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
               await record(page, target, issue, width, height, theme);
             }
             // The panel rules on what it opened, once a step.
-            if (n === 0 && !again) found += await judgePanels(page, target, step.element, width, height, theme, panelsSeen);
+            if (n === 0 && !again) found += await judgePanels(page, target, step.element, opens.indexOf(step), width, height, theme, panelsSeen, asking);
             await page.keyboard.press("Escape");
           } else if (step.kind === "pan") {
             await page.mouse.move(point.x, point.y);
@@ -2030,9 +2064,12 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     // Before the check opens this page's popups below, since nothing is judged after a press.
     await openedSince();
     let walked = 0;
+    const walks = measured && !failed && config.walk !== false && [panelsAt, inpAt].includes(`${width}x${height} ${theme}`);
+    // Where closes-on-answer has an answer to pick: null is the page as it loads.
+    const asking: (number | null)[] = walks && (await page.evaluate(markAnswers, {})) ? [null] : [];
     // On the page as checked, after its picture: what a press opens there is judged, then put away.
     if (measured && !failed && config.walk !== false && panelsAt === `${width}x${height} ${theme}` && panelsAt !== inpAt) {
-      walked += await openPanels(page, target, width, height, theme, panelsSeen);
+      walked += await openPanels(page, target, width, height, theme, panelsSeen, asking);
       walked += await recordHeard(page, runtime);
     }
     if (measured && !failed && config.walk !== false && inpAt === `${width}x${height} ${theme}`) {
@@ -2041,12 +2078,13 @@ async function check(options: CheckOptions): Promise<CheckResult> {
         const tab = await own.newPage();
         const walkHeard = listenForRuntime(tab, target.url);
         await reach(tab, target);
-        walked += await walk(tab, target, width, height, theme, new Set(issues.map(({ rule, element }) => `${rule} ${element}`)), panelsSeen);
+        walked += await walk(tab, target, width, height, theme, new Set(issues.map(({ rule, element }) => `${rule} ${element}`)), panelsSeen, asking);
         walked += await recordHeard(tab, walkHeard);
       } finally {
         await own.close();
       }
     }
+    walked += await pickAnswers(target, width, height, theme, asking);
     // The walk ran in a tab of its own while this page sat untouched: one last look at it, once it has been open a while.
     if (inpAt === `${width}x${height} ${theme}`) {
       if (!stopped(target, failed) && !pressedIn.has(page)) await page.waitForTimeout(Math.max(0, stay - (Date.now() - (loadedAt as number))));
