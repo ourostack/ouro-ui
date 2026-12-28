@@ -127,6 +127,11 @@ jobs:
           # The push names the head this run looked at, so one that lands meanwhile is refused, not lost.
           head=""
           if git fetch -q origin "$BRANCH" 2>/dev/null; then head=$(git rev-parse FETCH_HEAD); fi
+          if [ -n "$head" ] && bash scripts/pin-has-other-work.sh "$BRANCH" "Point the $NAME pages at ouro-ui-$KIT "; then
+            echo "::notice::$BRANCH has commits this job didn't make, or they could not be checked, so it is left alone until its pull request merges."
+            echo "kept=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           rebuild=0
           if [ -n "$head" ] && { git diff --quiet FETCH_HEAD HEAD || node scripts/branch-holds-pin.mjs "$KIT" "$TAG"; }; then
             bash scripts/pin-needs-rebuild.sh "$BRANCH" "$head" "Point the $NAME pages at ouro-ui-$KIT " || rebuild=$?
