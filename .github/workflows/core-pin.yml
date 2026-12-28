@@ -185,7 +185,7 @@ jobs:
           git add -A
           git commit -q -m "${SUBJECT//TAG/$TAG}"
           # A branch that already pins this release or a newer one (rebuilt by hand under the attributed account) is never overwritten (#4116),
-          # unless it can't land: its pull request conflicts with main, or main already has all of it (#7212).
+          # unless it can't land: its pull request conflicts with main (#7212), the merge queue dropped its commit and main has moved (#7330), or main already has all of it.
           # The push names the head this run looked at, so one that lands meanwhile is refused, not lost.
           head=""
           if git fetch -q --depth=1 origin "$BRANCH" 2>/dev/null; then head=$(git rev-parse FETCH_HEAD); fi
@@ -193,12 +193,18 @@ jobs:
           if [ "$PIN" != pages ] && bash scripts/pin-has-other-work.sh "$BRANCH" "${SUBJECT%%TAG*}"; then
             echo "::notice::$BRANCH has commits this job didn't make, so it is left alone until its pull request merges."
             echo "kept=true" >> "$GITHUB_OUTPUT"
-          elif [ -n "$head" ] && node scripts/branch-holds-pin.mjs "$PIN" "$TAG" && ! bash scripts/pin-needs-rebuild.sh "$BRANCH" "$head"; then
-            echo "::notice::$BRANCH already pins core $TAG or newer, so it is not pushed over."
-            echo "sha=$head" >> "$GITHUB_OUTPUT"
-          else
+            exit 0
+          fi
+          rebuild=0
+          if [ -n "$head" ] && node scripts/branch-holds-pin.mjs "$PIN" "$TAG"; then bash scripts/pin-needs-rebuild.sh "$BRANCH" "$head" || rebuild=$?; fi
+          if [ "$rebuild" = 0 ]; then
             echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
             bash scripts/push-pin-branch.sh "$BRANCH" "$head"
+          elif [ "$rebuild" = 3 ]; then
+            echo "kept=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::$BRANCH already pins core $TAG or newer, so it is not pushed over."
+            echo "sha=$head" >> "$GITHUB_OUTPUT"
           fi
       - if: steps.pin.outputs.result == 'changed' && steps.queued.outputs.queued != 'true' && steps.push.outputs.queued != 'true' && steps.push.outputs.kept != 'true'
         id: pr
