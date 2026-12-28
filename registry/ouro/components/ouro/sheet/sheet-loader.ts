@@ -60,7 +60,7 @@ const subscribe = (l: () => void) => {
  * keeps its wide form. `failed` says the last load failed, for a caller that draws something else then. A failed load is
  * tried again each time `isOpen` changes, so an overlay that stays on the page can still get its sheet on a later press.
  *
- * @claim "A failed load is tried again each time `isOpen` changes" registry/ouro/components/ouro/sheet/sheet-loader.retry.test.tsx verify:testExists(registry/ouro/components/ouro/sheet/sheet-loader.retry.test.tsx::asks for the sheet's code again when a dialog already on the page opens after a failed load)
+ * @claim "A failed load is tried again each time `isOpen` changes" registry/ouro/components/ouro/sheet/sheet.load-retry.test.tsx verify:testExists(registry/ouro/components/ouro/sheet/sheet.load-retry.test.tsx::asks for the sheet's code again when a dialog already on the page opens after a failed load)
  */
 export function useLoadedSheet(wanted: boolean, isOpen = false): { sheet: SheetModule | undefined; failed: boolean } {
   // Stryker disable next-line ArrowFunction: the server snapshot is read only when rendering on a server, where nothing loads.
