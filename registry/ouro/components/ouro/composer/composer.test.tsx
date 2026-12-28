@@ -1818,11 +1818,29 @@ describe("Composer expanded motion", () => {
       }
     });
 
-    it("ends where it rests, with nothing left on the frame, when the box hardly changes height", async () => {
-      const lines = Array.from({ length: 3 }, (_, i) => `Line ${i}`).join("\n");
-      const { root } = await render(
-        <Composer label="Reply" defaultExpanded={false} defaultValue={lines} rows={3} maxRows={3} expandedRows={1} expandedMaxRows={3} toolbar={<span>Tools</span>} onSend={() => {}} />,
+    /** A composer as tall expanded as collapsed: the toolbar takes the height the hidden lines leave. */
+    const equalHeights = async () => {
+      const lines = Array.from({ length: 6 }, (_, i) => `Line ${i}`).join("\n");
+      const composer = (toolbarHeight: number) => (
+        <Composer label="Reply" defaultExpanded={false} defaultValue={lines} rows={6} maxRows={6} expandedRows={1} expandedMaxRows={1} toolbar={<div style={{ height: toolbarHeight }}>Tools</div>} onSend={() => {}} />
       );
+      const { root, rerender } = await render(composer(20));
+      const frame = frameOf(root);
+      const collapsed = frame.offsetHeight;
+      await act(async () => press());
+      await expect.poll(() => frame.hasAttribute("data-ouro-moving")).toBe(false);
+      const toolbarHeight = 20 + collapsed - frame.offsetHeight;
+      expect(toolbarHeight).toBeGreaterThan(20);
+      await rerender(composer(toolbarHeight));
+      expect(frame.offsetHeight).toBe(collapsed);
+      await act(async () => press());
+      await expect.poll(() => frame.hasAttribute("data-ouro-moving")).toBe(false);
+      expect(frame.offsetHeight).toBe(collapsed);
+      return { root, frame };
+    };
+
+    it("ends where it rests, with nothing left on the frame, when the box keeps its height", async () => {
+      const { root } = await equalHeights();
       for (const expands of [true, false]) {
         const before = parts(root);
         const seen = await watch(root, press);
@@ -1834,6 +1852,37 @@ describe("Composer expanded motion", () => {
       }
     });
 
+    it("goes on from where the text is drawn when a move in a box that keeps its height is turned round", async () => {
+      const { root, frame } = await equalHeights();
+      for (const expands of [true, false]) {
+        await act(async () => press());
+        for (const animation of [...frame.getAnimations({ subtree: true }), ...ringOf(root).getAnimations()]) {
+          animation.pause();
+          animation.currentTime = token("--ouro-duration-slow") / 8;
+        }
+        const held = parts(root);
+        await act(async () => press());
+        const turned = parts(root);
+        expect(turned.moving).toBe(true);
+        near(turned.text, held.text);
+        near(turned.toolbar, held.toolbar);
+        await expect.poll(() => frame.hasAttribute("data-ouro-moving")).toBe(false);
+        // Turned round, it is back where it began: go the rest of the way for the other direction.
+        if (expands) await watch(root, press);
+      }
+    });
+
+    it("ends the move while a message is still sending", async () => {
+      const { root } = await render(<Composer label="Reply" defaultExpanded={false} sending toolbar={<span>Tools</span>} onSend={() => {}} />);
+      const frame = frameOf(root);
+      for (const expands of [true, false]) {
+        await act(async () => press());
+        expect(frame.hasAttribute("data-ouro-moving")).toBe(true);
+        await expect.poll(() => frame.hasAttribute("data-ouro-moving")).toBe(false);
+        expect(root.querySelector("[data-ouro-composer-toolbar]") !== null).toBe(expands);
+      }
+    });
+
     it("is drawn at once when it expands to a shorter box or collapses to a taller one", async () => {
       const lines = Array.from({ length: 8 }, (_, i) => `Line ${i}`).join("\n");
       const { root } = await render(
@@ -1841,9 +1890,14 @@ describe("Composer expanded motion", () => {
       );
       const frame = frameOf(root);
       const tall = frame.offsetHeight;
+      const moves: ComposerMove[] = [];
+      root.addEventListener("ouro-composer-move", (event) => moves.push((event as CustomEvent<ComposerMove>).detail));
       await act(async () => press());
       expect(frame.hasAttribute("data-ouro-moving")).toBe(false);
       expect(frame.offsetHeight).toBeLessThan(tall);
+      // What sits around the box still hears that its height changed, and that nothing is left to wait for.
+      expect(moves.map(({ from, to }) => [from, to])).toEqual([[tall, frame.offsetHeight]]);
+      await moves[0]!.playing;
       expect(root.querySelector("[data-ouro-composer-toolbar]")).not.toBeNull();
       await act(async () => press());
       expect(frame.hasAttribute("data-ouro-moving")).toBe(false);
