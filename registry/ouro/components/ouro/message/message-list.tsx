@@ -2903,8 +2903,14 @@ export function MessageList(props: MessageListProps): JSX.Element {
     // hold()'s write is put back to only for three frames: a stray can arrive in the frame after it or the one after that on a loaded
     // machine, and a scroll later is another's.
     let disarm = 0;
-    const armHeld = (applied: number) => {
-      held.current = applied !== 0;
+    const armHeld = (applied: number, before: boolean) => {
+      // The write itself ended the hold before it. A correction the browser rounded away changed nothing (WebKit scrolls by
+      // whole pixels), so that hold stands for the rest of its three frames.
+      if (applied === 0) {
+        held.current = before;
+        return;
+      }
+      held.current = true;
       // Stryker disable next-line CallExpression: hold() writes again within three frames only in the frame it wrote, whose disarm comes in the same frame either way.
       cancelAnimationFrame(disarm);
       disarm = requestAnimationFrame(() => (disarm = requestAnimationFrame(() => (disarm = requestAnimationFrame(() => (held.current = false))))));
@@ -2972,11 +2978,11 @@ export function MessageList(props: MessageListProps): JSX.Element {
         // Each message held that is still in the page, with where it sat in the content and how far it moved since. With each, how many
         // of the others it passed or fell behind: a message that moved on its own (a post that a reply moved to the end) passed them.
         const origin = contentOrigin();
-        const held = anchors.filter(({ node }) => node.isConnected).map(({ node, at }) => ({ at, moved: boxOf(node).top - origin - at }));
-        const ranked = held.map((message) => ({
+        const placedNow = anchors.filter(({ node }) => node.isConnected).map(({ node, at }) => ({ at, moved: boxOf(node).top - origin - at }));
+        const ranked = placedNow.map((message) => ({
           moved: message.moved,
           // Stryker disable next-line EqualityOperator: two messages never sit at one place, and a message compared with itself is alike either way.
-          passed: held.filter((other) => other.at < message.at !== other.at + other.moved < message.at + message.moved).length,
+          passed: placedNow.filter((other) => other.at < message.at !== other.at + other.moved < message.at + message.moved).length,
         }));
         // The place is held by the messages that moved together, not one that moved away: of those, the one that moved least (with only
         // one other in view, the one that did not go), and the first of those that moved alike.
@@ -3003,11 +3009,13 @@ export function MessageList(props: MessageListProps): JSX.Element {
         owed = moved;
         if (Math.abs(moved) >= 0.5) {
           const before = readTop(scroller);
+          const heldBefore = held.current;
           writeTop(scroller, before + moved);
           ownTop.current = heldTop.current = readTop(scroller);
           if (placed !== null) placed = readTop(scroller);
           const applied = readTop(scroller) - before;
-          armHeld(applied);
+          // A whole pixel or more that did not apply is not rounding: the browser may still apply it, and that is not a stray.
+          armHeld(applied, heldBefore && Math.abs(moved) < 1);
           springsRef.current?.moved(applied);
           // What rounding left over, carried: under a pixel. A move the browser did not apply in full (the list's end or start stopped it, smooth scrolling or snapping took it) is not a debt a later write can pay.
           owed = Math.abs(moved - applied) < 1 ? moved - applied : 0;
