@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-28T11:02:01.601Z",
+  "generatedAt": "2026-12-28T11:31:26.185Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -14,8 +14,8 @@
     },
     "apple": {
       "name": "Ouro UI for Apple",
-      "tag": "v1.24.0",
-      "url": "https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.24.0"
+      "tag": "v1.25.0",
+      "url": "https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.25.0"
     },
     "windows": {
       "name": "Ouro UI for Windows",
@@ -60,8 +60,8 @@
           "file": "project.yml",
           "follows": "apple",
           "current": "1.24.0",
-          "latest": "v1.24.0",
-          "behind": false
+          "latest": "v1.25.0",
+          "behind": true
         },
         {
           "file": "tools/ouro-actions/dist-manifest.json",
@@ -137,34 +137,34 @@
     },
     {
       "repo": "ourostack/drift",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.1416",
+          "current": "v1.3.1419",
           "latest": "v1.3.1419",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 32,
-        "url": "https://github.com/ourostack/drift/pull/32"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/drift-remote",
-      "state": "current",
+      "state": "pr",
       "pins": [
         {
           "file": "project.yml",
           "follows": "apple",
           "current": "1.24.0",
-          "latest": "v1.24.0",
-          "behind": false
+          "latest": "v1.25.0",
+          "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 70,
+        "url": "https://github.com/ourostack/drift-remote/pull/70"
+      }
     },
     {
       "repo": "ourostack/factory",
@@ -249,14 +249,14 @@
     },
     {
       "repo": "ourostack/housesitter",
-      "state": "scheduled",
+      "state": "pr",
       "pins": [
         {
           "file": "app/project.yml",
           "follows": "apple",
           "current": "1.24.0",
-          "latest": "v1.24.0",
-          "behind": false
+          "latest": "v1.25.0",
+          "behind": true
         },
         {
           "file": "tools/ouro-actions/dist-manifest.json",
@@ -274,7 +274,10 @@
           "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 1854,
+        "url": "https://github.com/ourostack/housesitter/pull/1854"
+      }
     },
     {
       "repo": "ourostack/ouro-current-fixture-android",
@@ -326,14 +329,14 @@
           "file": "Package.resolved",
           "follows": "apple",
           "current": "1.23.0",
-          "latest": "v1.24.0",
+          "latest": "v1.25.0",
           "behind": true
         },
         {
           "file": "Package.swift",
           "follows": "apple",
           "current": "1.23.0",
-          "latest": "v1.24.0",
+          "latest": "v1.25.0",
           "behind": true
         },
         {
@@ -429,7 +432,7 @@
           "file": "engine/apps/apple/Package.swift",
           "follows": "apple",
           "current": "1.22.0",
-          "latest": "v1.24.0",
+          "latest": "v1.25.0",
           "behind": true
         },
         {
@@ -497,7 +500,7 @@
     },
     {
       "repo": "ourostack/poopalz",
-      "state": "scheduled",
+      "state": "pr",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
@@ -510,11 +513,14 @@
           "file": "project.yml",
           "follows": "apple",
           "current": "1.24.0",
-          "latest": "v1.24.0",
-          "behind": false
+          "latest": "v1.25.0",
+          "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 352,
+        "url": "https://github.com/ourostack/poopalz/pull/352"
+      }
     },
     {
       "repo": "ourostack/shepherd",
@@ -561,7 +567,7 @@
           "follows": "apple",
           "current": "commit 8652d1c",
           "label": "the 27 Dec build",
-          "latest": "v1.24.0",
+          "latest": "v1.25.0",
           "behind": true
         },
         {
@@ -569,7 +575,7 @@
           "follows": "apple",
           "current": "commit 8652d1c",
           "label": "the 27 Dec build",
-          "latest": "v1.24.0",
+          "latest": "v1.25.0",
           "behind": true
         }
       ],
