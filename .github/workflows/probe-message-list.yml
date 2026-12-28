@@ -1,0 +1,45 @@
+name: Probe message list hold
+on:
+  push:
+    branches: ["probe/message-list-held"]
+permissions:
+  contents: read
+  packages: read
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    continue-on-error: true
+    timeout-minutes: 30
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          fetch-tags: true
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: ""
+      - run: pnpm i --frozen-lockfile
+      - name: Typecheck
+        continue-on-error: true
+        run: pnpm typecheck 2>&1 | tail -30
+      - name: Prepend tests on main's list
+        if: always()
+        continue-on-error: true
+        run: |
+          F=registry/ouro/components/ouro/message/message-list
+          cp $F.tsx /tmp/fixed.tsx
+          run() { for p in ouro-webkit ouro-chromium; do echo "VERSION $1 $p"; pnpm exec vitest run --project $p --retry=0 $2 || true; done; }
+          sed 's/Math.abs(moved) < 1);/Math.abs(moved) <= 1);/' /tmp/fixed.tsx > $F.tsx; cmp -s /tmp/fixed.tsx $F.tsx && echo "MUTANT UNCHANGED"; diff /tmp/fixed.tsx $F.tsx; run mutant $F.prepend.test.tsx
+          cp /tmp/fixed.tsx $F.tsx
+          for n in 1 2 3 4 5 6; do run fixed $F.prepend.test.tsx; done
