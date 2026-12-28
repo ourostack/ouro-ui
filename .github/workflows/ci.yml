@@ -1016,6 +1016,10 @@ jobs:
     runs-on: ubuntu-24.04
     # A hang ends the job in minutes rather than an hour (#671). The step's limit below ends it first.
     timeout-minutes: 15
+    permissions:
+      actions: read # the job's start time, including container setup
+      contents: read
+      packages: read
     # In Playwright's image (see the note above jobs:).
     container:
       image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
@@ -1085,13 +1089,18 @@ jobs:
       - *pnpm-install-stalled
       - *pnpm-install-retry
       - name: Coverage of installed subsets
-        # The watchdog ends a hang a little before the step's limit and names what was running
-        # (subsets (4/5), run 46350540824, went silent for most of the step and was cut off with nothing named).
+        # Reserve two minutes of the job for the watchdog report and artifact uploads, including
+        # time spent setting up the container before the first step (#6888).
         timeout-minutes: 12
         shell: bash
+        env:
+          JOB_ID: ${{ job.check_run_id }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           if [ "$FULL" = true ]; then args=(--shard "$SHARD"); else args=(--touching "$COMPONENTS" --shard "$SHARD"); fi
-          scripts/watchdog.sh 660 "$RUNNER_TEMP/watchdog/report.txt" node scripts/subset-coverage.mjs "${args[@]}"
+          seconds=$(node scripts/subset-watchdog-budget.mjs)
+          unset GH_TOKEN
+          scripts/watchdog.sh "$seconds" "$RUNNER_TEMP/watchdog/report.txt" node scripts/subset-coverage.mjs "${args[@]}"
       - if: failure()
         uses: ./.github/actions/upload-artifact
         with:
