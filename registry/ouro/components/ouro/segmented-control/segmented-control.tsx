@@ -319,6 +319,8 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
   // The segment that has focus. When the app takes it away, focus falls to the page, and it comes
   // back to the segment Tab would reach.
   const focused = useRef<Element | undefined>(undefined);
+  // In a shadow root, the document's active element is only the root's host.
+  const active = () => (thumbRef.current!.getRootNode() as Document | ShadowRoot).activeElement;
   useEffect(() => {
     if (focused.current?.isConnected !== false || document.activeElement !== document.body) return;
     arrowed.current = false;
@@ -329,12 +331,12 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
     // The app checked another segment (a setting changed elsewhere) while a segment has focus:
     // focus follows the check, so the ring is never on a segment beside the thumb's.
     const group = thumbRef.current!.parentElement!;
-    if (!group.contains(document.activeElement) || asked.current.has(selected)) return;
+    if (!group.contains(active()) || asked.current.has(selected)) return;
     group.querySelector<HTMLElement>('[aria-checked="true"]')?.focus();
   }, [selected]);
   useEffect(() => {
     // Read from the page, since a window in the back sends no event for the moves above.
-    focused.current = Array.from(thumbRef.current!.parentElement!.children).find((child) => child === document.activeElement);
+    focused.current = Array.from(thumbRef.current!.parentElement!.children).find((child) => child === active());
   });
   // Whether the segments may take more rows. A full-width track always may, so server HTML fits a phone, and so does a
   // track in a parent that grows with it. One as wide as its labels has equal columns, which CSS can't wrap, so it is
@@ -458,7 +460,7 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
           if (event.currentTarget.contains(event.relatedTarget)) return;
           arrowed.current = false;
           // A window that goes to the back blurs its focused segment too, and the page still counts it as focused.
-          if (document.activeElement !== event.target) focused.current = undefined;
+          if (active() !== event.target) focused.current = undefined;
           // It also ends what the person asked for here: a check the app makes after this is its own.
           asked.current.clear();
         }}

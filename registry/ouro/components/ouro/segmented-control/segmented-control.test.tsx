@@ -804,6 +804,46 @@ describe("SegmentedControl", () => {
         expect(changes).toEqual([]);
       });
 
+      describe("inside a shadow root", () => {
+        const renderInside = async () => {
+          const host = document.createElement("div");
+          document.body.append(host);
+          mounted.push(host);
+          const shadow = host.attachShadow({ mode: "open" });
+          const inside = shadow.appendChild(document.createElement("div"));
+          const root = createRoot(inside);
+          roots.push(root);
+          const changes: string[] = [];
+          const show = (shown: typeof items, value: string) => act(async () => root.render(focusable(shown, value, (next) => changes.push(next))));
+          await show(items, "map");
+          const segment = (at: number) => inside.querySelectorAll<HTMLElement>("[data-ouro-segment]")[at]!;
+          return { shadow, inside, changes, show, segment };
+        };
+
+        it.each([false, true])("moves focus to the new choice after a rerender, with the window in the back: %s", async (back) => {
+          const { shadow, changes, show, segment } = await renderInside();
+          const map = segment(2);
+          map.focus();
+          if (back) await act(async () => void map.dispatchEvent(new FocusEvent("focusout", { bubbles: true, composed: true })));
+          await show(items, "map");
+          expect(shadow.activeElement).toBe(map);
+          await show([list, grid], "list");
+          expect(shadow.activeElement).toBe(segment(0));
+          expect(changes).toEqual([]);
+        });
+
+        it("moves focus with the choice, and leaves it on another element there", async () => {
+          const { shadow, inside, show, segment } = await renderInside();
+          segment(2).focus();
+          await show(items, "grid");
+          expect(shadow.activeElement).toBe(segment(1));
+          const outside = inside.querySelector("button")!;
+          outside.focus();
+          await show([list, map], "list");
+          expect(shadow.activeElement).toBe(outside);
+        });
+      });
+
       it("moves focus to the segment Tab reaches while none is chosen, then to the choice, though it was pressed before", async () => {
         const r = await render(focusable(items, "map", () => {}));
         await userEvent.click(r.segments[1]!);
