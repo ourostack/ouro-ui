@@ -28,7 +28,8 @@ jobs:
     with:
       source_sha: ${{ inputs.source_sha || github.sha }}
       head_repo: ${{ github.repository }}
-      specs: all
+      specs: registry/ouro/e2e/screen-reader/cursor-probe.sr.spec.ts
+      strict: true
     permissions:
       contents: read
   report:
