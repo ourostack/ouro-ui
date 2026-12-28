@@ -1,4 +1,4 @@
-import { StrictMode, useState, type CSSProperties, type ReactNode } from "react";
+import { StrictMode, startTransition, useLayoutEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -726,6 +726,88 @@ describe("SegmentedControl", () => {
       expect(r.onValueChange).not.toHaveBeenCalled();
       await r.show([list, grid]);
       expect(r.checked()).toEqual([list.label]);
+      expect(r.onValueChange.mock.calls).toEqual([["list"]]);
+    });
+
+    const why = "Pick a recipe first";
+    it("passes over segments that are off with a reason, and waits when all are", async () => {
+      const r = await setup([{ ...list, disabledReason: why }, grid, map], { defaultValue: "map" });
+      await r.show([{ ...list, disabledReason: why }, grid]);
+      expect(r.checked()).toEqual([grid.label]);
+      expect(r.submits()).toBe("grid");
+      await r.show([{ ...list, disabledReason: why }]);
+      // Off with a reason, it stays reachable by Tab, so the reason can be read.
+      expect(r.host.querySelectorAll('[tabindex="0"]')).toHaveLength(1);
+      expect(r.host.querySelectorAll('[aria-checked="true"]')).toHaveLength(0);
+      expect(r.submits()).toBe("");
+      expect(r.onValueChange.mock.calls).toEqual([["grid"]]);
+      await r.show([{ ...list, disabledReason: "" }]);
+      expect(r.checked()).toEqual([list.label]);
+      expect(r.onValueChange.mock.calls).toEqual([["grid"], ["list"]]);
+    });
+
+    it("starts on the first segment that can be pressed, telling the app nothing", async () => {
+      const r = await setup([{ ...list, disabledReason: why }, { ...grid, disabled: true }, map]);
+      expect(r.checked()).toEqual([map.label]);
+      expect(r.submits()).toBe("map");
+      expect(r.onValueChange).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["no segments", []],
+      ["every segment off", [{ ...list, disabled: true }, { ...grid, disabled: true }]],
+    ])("chooses once one can be pressed when it starts with %s", async (_name, start) => {
+      const r = await setup(start);
+      expect(r.checked()).toEqual([]);
+      await r.show([list, grid]);
+      expect(r.checked()).toEqual([list.label]);
+      expect(r.submits()).toBe("list");
+      expect(getComputedStyle(r.thumb).opacity).toBe("1");
+      expect(r.onValueChange.mock.calls).toEqual([["list"]]);
+    });
+
+    // A layout effect presses Map in the commit itself, before the browser or a passive effect gets a turn: one placed
+    // after the control runs once the control's own layout effects have, and one before it runs ahead of them.
+    it.each([
+      ["a plain rerender", "after", items, undefined, [["map"]]],
+      ["the app moving value itself", "after", items, "grid", [["map"]]],
+      ["the chosen segment going away", "after", items.slice(1), undefined, [["grid"], ["map"]]],
+      ["the chosen segment going away, ahead of its report,", "before", items.slice(1), undefined, [["map"]]],
+    ])("reports a press right after %s once, with no older choice after it", async (_name, place, shown, value, calls) => {
+      const onValueChange = vi.fn();
+      function Press({ now }: { now: boolean }) {
+        useLayoutEffect(() => {
+          if (now) Array.from(document.querySelectorAll<HTMLElement>('[role="radio"]')).find((segment) => segment.textContent === "Map")!.click();
+        }, [now]);
+        return null;
+      }
+      const ui = (changed: boolean) => (
+        <div>
+          {place === "before" && <Press now={changed} />}
+          <SegmentedControl
+            label="View"
+            items={changed ? shown : items}
+            value={value && (changed ? value : "list")}
+            onValueChange={onValueChange}
+          />
+          {place === "after" && <Press now={changed} />}
+        </div>
+      );
+      const r = await render(ui(false));
+      await act(async () => startTransition(() => roots.at(-1)!.render(ui(true))));
+      expect(onValueChange.mock.calls).toEqual(calls);
+      if (!value) expect(r.root.querySelector('[aria-checked="true"]')!.textContent).toBe("Map");
+    });
+
+    it("moves focus to the new choice even when the person had been on it before", async () => {
+      const r = await setup([list, grid, { ...map, disabledReason: why }], { defaultValue: "grid" });
+      r.segments[1]!.focus();
+      await userEvent.keyboard("{ArrowLeft}{ArrowRight}{ArrowRight}");
+      expect(document.activeElement).toBe(r.segments[2]);
+      r.onValueChange.mockClear();
+      await r.show([list, { ...map, disabledReason: why }]);
+      expect(r.checked()).toEqual([list.label]);
+      expect(document.activeElement).toBe(r.segments[0]);
       expect(r.onValueChange.mock.calls).toEqual([["list"]]);
     });
 
