@@ -3,16 +3,17 @@
 // requests that change a generated file would conflict in it (scripts/generated-files.mjs, #7356). Housesitter reads the
 // lists to tell a finished worktree's generated files from unsaved work, so a list names only what a clean install wrote.
 //
-//   node scripts/install-outputs.mjs list [folder]          the list for an installed checkout
-//   node scripts/install-outputs.mjs build <out> [options]  install each unlisted commit on main afresh and write its list
-//       --days 14    how far back to look
-//       --limit 40   how many commits to list at most, newest first
-//       --minutes 40 when to stop starting installs, so the lists made so far are still published
-//   node scripts/install-outputs.mjs publish <out> <bundle> commit the lists in <out> to the branch, each with the signed proof
-//                                                           that this workflow on main made it: <bundle>, whose subjects name them
+//   node scripts/install-outputs.mjs list [folder]               the list for an installed checkout
+//   node scripts/install-outputs.mjs plan [--days n] [--limit n] the commits on main with no proven list, newest first, as JSON
+//   node scripts/install-outputs.mjs build <out> <commit>        install one commit afresh and write its list
+//   node scripts/install-outputs.mjs gather <artifacts> <out> <commits>
+//                                                                keep each planned commit's list from its own job, and nothing else
+//   node scripts/install-outputs.mjs publish <out> <bundle>      commit the lists in <out> to the branch, each with the signed proof
+//                                                                that this workflow on main made it: <bundle>, whose subjects name them
+import { Buffer } from "node:buffer";
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -45,14 +46,43 @@ export function checksums(root) {
     .join("");
 }
 
-/** The commits on main's first-parent history in the last `days` days that the branch has no list for, newest first. */
+/** Whether `proof`, an attestation bundle's text, names `sha`'s list with exactly these bytes. */
+function covers(proof, sha, text) {
+  const { subject } = JSON.parse(Buffer.from(JSON.parse(proof).dsseEnvelope.payload, "base64").toString());
+  const digest = createHash("sha256").update(text).digest("hex");
+  return subject.some((one) => one.name === `${sha}.sha256` && one.digest.sha256 === digest);
+}
+
+/** The commits in `shas` whose list on the branch has a proof that names it. A list without one is made again. */
+function proven(root, shas) {
+  if (git(root, ["for-each-ref", remoteBranch]).trim() === "") return new Set();
+  const paths = new Set(git(root, ["ls-tree", "-r", "-z", "--name-only", remoteBranch]).split("\0"));
+  const listed = shas.filter((sha) => paths.has(listPath(sha)) && paths.has(proofPath(sha)));
+  if (listed.length === 0) return new Set();
+  // One checkout, so a clone without file contents fetches them all at once.
+  const dir = join(mkdtempSync(join(tmpdir(), "install-outputs-")), "lists");
+  git(root, ["worktree", "add", "--quiet", "--detach", "--no-checkout", dir, remoteBranch]);
+  try {
+    git(dir, ["checkout", "--quiet", "HEAD", "--pathspec-from-file=-"], { input: listed.flatMap((sha) => [listPath(sha), proofPath(sha)]).join("\n") });
+    return new Set(
+      listed.filter((sha) => {
+        try {
+          return covers(readFileSync(join(dir, proofPath(sha)), "utf8"), sha, readFileSync(join(dir, listPath(sha))));
+        } catch {
+          return false;
+        }
+      }),
+    );
+  } finally {
+    git(root, ["worktree", "remove", "--force", dir]);
+  }
+}
+
+/** The commits on main's first-parent history in the last `days` days that the branch has no proven list for, newest first. */
 export function unlisted(root, { days, limit }) {
-  const published = git(root, ["for-each-ref", remoteBranch]).trim() !== "";
-  const listed = new Set(published ? git(root, ["ls-tree", "-r", "-z", "--name-only", remoteBranch]).split("\0") : []);
-  return git(root, ["log", "--first-parent", `--since=${days} days ago`, "--format=%H", "refs/remotes/origin/main"])
-    .split("\n")
-    .filter((sha) => sha && !listed.has(listPath(sha)))
-    .slice(0, limit);
+  const shas = git(root, ["log", "--first-parent", `--since=${days} days ago`, "--format=%H", "refs/remotes/origin/main"]).split("\n").filter(Boolean);
+  const done = proven(root, shas);
+  return shas.filter((sha) => !done.has(sha)).slice(0, limit);
 }
 
 /** `sha`'s list, from a clean checkout and install of it in a folder of its own, or null when its install fails twice. */
@@ -70,34 +100,37 @@ function installAndList(root, sha) {
   }
 }
 
-/** Writes the missing lists under `out`. Fails when main's newest commit still has none, so a broken install is seen. */
-export function build(root, out, { minutes = Infinity, ...options }, list = installAndList, now = Date.now) {
-  const stop = now() + minutes * 60_000;
-  const todo = unlisted(root, options);
-  const tip = git(root, ["rev-parse", "refs/remotes/origin/main"]).trim();
-  mkdirSync(out, { recursive: true });
-  let written = 0;
-  for (const sha of todo) {
-    if (now() >= stop) {
-      console.log(`Stopped after ${minutes} minutes. The next run lists the rest.`);
-      break;
-    }
-    let text = null;
-    let why = "it did not install or wrote no files";
-    try {
-      text = list(root, sha);
-    } catch (error) {
-      why = error.message.split("\n")[0];
-    }
-    if (!text) {
-      console.log(`::warning title=No install list::${sha} has no list, so its worktrees are kept: ${why}`);
-      if (sha === tip) process.exitCode = 1;
-      continue;
-    }
-    writeFileSync(join(out, `${sha}.sha256`), text);
-    written++;
+/** Writes `sha`'s list under `out`. Fails only for main's newest commit, so a broken install is seen and an old one is just skipped. */
+export function build(root, out, sha, list = installAndList) {
+  let text = null;
+  let why = "it did not install or wrote no files";
+  try {
+    text = list(root, sha);
+  } catch (error) {
+    why = error.message.split("\n")[0];
   }
-  console.log(`Wrote ${written} of ${todo.length} missing lists.`);
+  if (text) {
+    mkdirSync(out, { recursive: true });
+    writeFileSync(join(out, `${sha}.sha256`), text);
+    return;
+  }
+  console.log(`::warning title=No install list::${sha} has no list, so its worktrees are kept: ${why}`);
+  if (sha === git(root, ["rev-parse", "refs/remotes/origin/main"]).trim()) process.exitCode = 1;
+}
+
+/**
+ * Copies each planned commit's list to `out` from the artifact its own job uploaded, `install-list-<sha>`. Any other file is
+ * left out, so what one commit's install writes can't stand in for another commit's list. Returns how many it kept.
+ */
+export function gather(artifacts, out, shas) {
+  mkdirSync(out, { recursive: true });
+  const found = shas.filter((sha) => existsSync(join(artifacts, `install-list-${sha}`, `${sha}.sha256`)));
+  for (const sha of found) {
+    const text = readFileSync(join(artifacts, `install-list-${sha}`, `${sha}.sha256`), "utf8");
+    if (!/^(?:[0-9a-f]{64} {2}[^\n]+\n)+$/.test(text)) throw new Error(`${sha}'s list isn't in the form this script writes.`);
+    writeFileSync(join(out, `${sha}.sha256`), text);
+  }
+  return found.length;
 }
 
 const ghApi = (path, body, method = "POST") => {
@@ -113,20 +146,18 @@ export function publish(out, bundle, repo, api = ghApi) {
     return;
   }
   const proof = readFileSync(bundle, "utf8");
-  const { subject } = JSON.parse(Buffer.from(JSON.parse(proof).dsseEnvelope.payload, "base64").toString());
-  const lists = names.map((name) => ({ name, content: readFileSync(join(out, name), "utf8") }));
-  for (const { name, content } of lists) {
-    const digest = createHash("sha256").update(content).digest("hex");
-    if (!subject.some((one) => one.name === name && one.digest.sha256 === digest)) throw new Error(`The proof does not cover ${name}, so nothing is published.`);
+  const lists = names.map((name) => ({ sha: name.slice(0, 40), content: readFileSync(join(out, name), "utf8") }));
+  for (const { sha, content } of lists) {
+    if (!covers(proof, sha, content)) throw new Error(`The proof does not cover ${sha}.sha256, so nothing is published.`);
   }
   // matching-refs answers with an empty list, not a 404, when the branch does not exist yet.
   const ref = api(`repos/${repo}/git/matching-refs/heads/${branch}`).find((found) => found.ref === `refs/heads/${branch}`);
   const parent = ref?.object.sha;
   const { sha: proofSha } = api(`repos/${repo}/git/blobs`, { content: proof, encoding: "utf-8" });
   const file = { mode: "100644", type: "blob" };
-  const tree = lists.flatMap(({ name, content }) => [
-    { path: listPath(name.slice(0, 40)), ...file, content },
-    { path: proofPath(name.slice(0, 40)), ...file, sha: proofSha },
+  const tree = lists.flatMap(({ sha, content }) => [
+    { path: listPath(sha), ...file, content },
+    { path: proofPath(sha), ...file, sha: proofSha },
   ]);
   const base = parent && api(`repos/${repo}/git/commits/${parent}`).tree.sha;
   const { sha: treeSha } = api(`repos/${repo}/git/trees`, { tree, ...(base && { base_tree: base }) });
@@ -138,14 +169,16 @@ export function publish(out, bundle, repo, api = ghApi) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  const { values, positionals } = parseArgs({ allowPositionals: true, options: { days: { type: "string", default: "14" }, limit: { type: "string", default: "40" }, minutes: { type: "string", default: "40" } } });
-  const [command, folder, bundle] = positionals;
-  const [days, limit, minutes] = [Number(values.days), Number(values.limit), Number(values.minutes)];
-  if (command === "list") process.stdout.write(checksums(resolve(folder ?? ".")));
-  else if (command === "build" && folder && days > 0 && limit > 0 && minutes > 0) build(resolve("."), resolve(folder), { days, limit, minutes });
-  else if (command === "publish" && folder && bundle && process.env.GITHUB_REPOSITORY) publish(resolve(folder), resolve(bundle), process.env.GITHUB_REPOSITORY);
+  const { values, positionals } = parseArgs({ allowPositionals: true, options: { days: { type: "string", default: "14" }, limit: { type: "string", default: "40" } } });
+  const [command, first, second, third] = positionals;
+  const [days, limit] = [Number(values.days), Number(values.limit)];
+  if (command === "list") process.stdout.write(checksums(resolve(first ?? ".")));
+  else if (command === "plan" && days > 0 && limit > 0) console.log(JSON.stringify(unlisted(resolve("."), { days, limit })));
+  else if (command === "build" && first && /^[0-9a-f]{40}$/.test(second ?? "")) build(resolve("."), resolve(first), second);
+  else if (command === "gather" && first && second && third) console.log(gather(resolve(first), resolve(second), JSON.parse(third)));
+  else if (command === "publish" && first && second && process.env.GITHUB_REPOSITORY) publish(resolve(first), resolve(second), process.env.GITHUB_REPOSITORY);
   else {
-    process.stderr.write("Use: node scripts/install-outputs.mjs list [folder] | build <out> [--days n] [--limit n] [--minutes n] | publish <out> <bundle> (with GITHUB_REPOSITORY set)\n");
+    process.stderr.write("Use: node scripts/install-outputs.mjs list [folder] | plan [--days n] [--limit n] | build <out> <commit> | gather <artifacts> <out> <commits> | publish <out> <bundle> (with GITHUB_REPOSITORY set)\n");
     process.exitCode = 2;
   }
 }

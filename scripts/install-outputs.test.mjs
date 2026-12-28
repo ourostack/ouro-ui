@@ -1,14 +1,16 @@
 // The lists of what `pnpm install` writes, which Housesitter reads to clear finished worktrees (scripts/install-outputs.mjs).
 import assert from "node:assert/strict";
+import { Buffer } from "node:buffer";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { build, checksums, listPath, publish, unlisted } from "./install-outputs.mjs";
+import { build, checksums, gather, listPath, proofPath, publish, unlisted } from "./install-outputs.mjs";
 import { scratchDir } from "./scratch.mjs";
 
 const hash = (text) => createHash("sha256").update(text).digest("hex");
+const bundleFor = (...subject) => JSON.stringify({ dsseEnvelope: { payload: Buffer.from(JSON.stringify({ subject })).toString("base64") } });
 const window = { days: 14, limit: 40 };
 
 function repository() {
@@ -49,8 +51,8 @@ test("a list refuses a link, whose target it can't vouch for", () => {
   assert.throws(() => checksums(root), /generated\/link\.json can't be listed/);
 });
 
-test("the commits to list are main's own first-parent commits with no list on the branch, newest first", () => {
-  const { root, git, commit } = repository();
+test("the commits to list are main's own first-parent commits with no proven list on the branch, newest first", () => {
+  const { root, git, write, commit } = repository();
   const first = commit("first");
   git("switch", "-q", "-c", "topic");
   const side = commit("side");
@@ -62,51 +64,56 @@ test("the commits to list are main's own first-parent commits with no list on th
   assert.deepEqual(unlisted(root, window), [merge, second, first], `${side} came from a pull request`);
   assert.deepEqual(unlisted(root, { ...window, limit: 1 }), [merge]);
 
+  // Second's proof names its list. First's names other bytes, as when somebody replaced the list, so it is made again.
   git("switch", "-q", "--orphan", "lists");
-  mkdirSync(dirname(join(root, listPath(second))), { recursive: true });
-  writeFileSync(join(root, listPath(second)), "list\n");
+  for (const [sha, signed] of [[second, "list\n"], [first, "the list before\n"]]) {
+    write(listPath(sha), "list\n");
+    write(proofPath(sha), bundleFor({ name: `${sha}.sha256`, digest: { sha256: hash(signed) } }));
+  }
+  write(listPath(merge), "a list with no proof\n");
   git("update-ref", "refs/remotes/origin/install-outputs", commit("lists"));
   assert.deepEqual(unlisted(root, window), [merge, first]);
 });
 
-test("a build skips a commit whose install fails, and fails only when main's newest commit has no list", (t) => {
+test("a build writes one commit's list, skips a commit it can't list, and fails only for main's newest", (t) => {
   const { root, git, commit } = repository();
   const old = commit("old");
   const tip = commit("tip");
   git("update-ref", "refs/remotes/origin/main", tip);
-  t.mock.method(console, "log", () => {});
+  const log = t.mock.method(console, "log", () => {});
   const before = process.exitCode;
+  const out = join(root, "out");
   try {
-    const out = join(root, "out");
-    build(root, out, window, (_, sha) => (sha === old ? null : "tip's\n"));
-    assert.deepEqual(readdirSync(out), [`${tip}.sha256`]);
+    build(root, out, tip, () => "tip's\n");
     assert.equal(readFileSync(join(out, `${tip}.sha256`), "utf8"), "tip's\n");
+    build(root, out, old, () => { throw new Error("generated/link can't be listed: it isn't a regular file."); });
+    assert.match(log.mock.calls[0].arguments[0], new RegExp(`${old} has no list.*generated/link can't be listed`));
+    assert.deepEqual(readdirSync(out), [`${tip}.sha256`]);
     assert.equal(process.exitCode, before);
-    build(root, out, window, () => null);
+    build(root, out, tip, () => null);
     assert.equal(process.exitCode, 1);
   } finally {
     process.exitCode = before;
   }
 });
 
-test("a build carries on past a commit that can't be listed, and stops at its time limit with the lists it has", (t) => {
-  const { root, git, commit } = repository();
-  const [oldest, middle, tip] = ["oldest", "middle", "tip"].map(commit);
-  git("update-ref", "refs/remotes/origin/main", tip);
-  const log = t.mock.method(console, "log", () => {});
-  const before = process.exitCode;
-  const list = (_, sha) => {
-    if (sha === middle) throw new Error("generated/link can't be listed: it isn't a regular file.");
-    return "list\n";
+test("only a planned commit's list from its own job is kept, so one commit's install can't write another's", () => {
+  const dir = scratchDir("install-artifacts-");
+  const [a, b, unplanned] = ["a", "b", "c"].map((letter) => letter.repeat(40));
+  const put = (job, sha, text) => {
+    mkdirSync(join(dir, `install-list-${job}`), { recursive: true });
+    writeFileSync(join(dir, `install-list-${job}`, `${sha}.sha256`), text);
   };
-  build(root, join(root, "all"), window, list);
-  assert.deepEqual(readdirSync(join(root, "all")).sort(), [`${oldest}.sha256`, `${tip}.sha256`].sort());
-  assert.match(log.mock.calls[0].arguments[0], new RegExp(`${middle} has no list.*generated/link can't be listed`));
-
-  let clock = 0;
-  build(root, join(root, "some"), { ...window, minutes: 1 }, () => { clock += 60_000; return "list\n"; }, () => clock);
-  assert.deepEqual(readdirSync(join(root, "some")), [`${tip}.sha256`]);
-  assert.equal(process.exitCode, before);
+  const line = (text) => `${hash(text)}  docs/Button.md\n`;
+  put(a, a, line("a"));
+  put(a, b, line("written by a's install"));
+  put(unplanned, unplanned, line("c"));
+  const out = join(dir, "out");
+  assert.equal(gather(dir, out, [a, b]), 1);
+  assert.deepEqual(readdirSync(out), [`${a}.sha256`]);
+  assert.equal(readFileSync(join(out, `${a}.sha256`), "utf8"), line("a"));
+  put(b, b, "not a list\n");
+  assert.throws(() => gather(dir, out, [a, b]), /isn't in the form/);
 });
 
 test("publishing adds one commit on top of the branch, starts the branch when there is none, and never forces it", (t) => {
@@ -116,7 +123,7 @@ test("publishing adds one commit on top of the branch, starts the branch when th
   writeFileSync(join(out, `${sha}.sha256`), "list\n");
   writeFileSync(join(out, "notes.txt"), "not a list");
   const bundle = join(scratchDir("install-proof-"), "bundle.json");
-  const prove = (...subject) => writeFileSync(bundle, JSON.stringify({ dsseEnvelope: { payload: Buffer.from(JSON.stringify({ subject })).toString("base64") } }));
+  const prove = (...subject) => writeFileSync(bundle, bundleFor(...subject));
   prove({ name: `${sha}.sha256`, digest: { sha256: hash("list\n") } });
   const proof = readFileSync(bundle, "utf8");
   const run = (refs) => {

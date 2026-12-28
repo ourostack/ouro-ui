@@ -15,7 +15,7 @@ on:
         description: How many days back to look for commits with no list
         default: "14"
       limit:
-        description: How many commits to list at most, newest first
+        description: How many commits to list at most, newest first (GitHub runs up to 256 jobs from one matrix)
         default: "40"
 permissions:
   contents: read
@@ -23,11 +23,41 @@ concurrency:
   group: install-outputs
   cancel-in-progress: false
 jobs:
-  # This job runs main's code, so it can't write.
-  install:
+  # Names the commits to list. It installs nothing, so no commit's code can choose.
+  plan:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 15
+    outputs:
+      commits: ${{ steps.plan.outputs.commits }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # Main's whole history, and each file's content only when a commit is checked out.
+          fetch-depth: 0
+          filter: blob:none
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - id: plan
+        env:
+          DAYS: ${{ inputs.days || '14' }}
+          LIMIT: ${{ inputs.limit || '40' }}
+        run: |
+          commits=$(node scripts/install-outputs.mjs plan --days "$DAYS" --limit "$LIMIT")
+          echo "commits=$commits" | tee -a "$GITHUB_OUTPUT"
+  # Runs one commit's code, on a machine of its own, so it can't write and can't touch another commit's list.
+  install:
+    needs: plan
+    if: needs.plan.outputs.commits != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        commit: ${{ fromJSON(needs.plan.outputs.commits) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -39,23 +69,22 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-      - name: Install each commit that has no list, and list what its install wrote
+      - name: Install the commit, and list what its install wrote
         env:
-          DAYS: ${{ inputs.days || '14' }}
-          LIMIT: ${{ inputs.limit || '40' }}
-        run: node scripts/install-outputs.mjs build "$RUNNER_TEMP/lists" --days "$DAYS" --limit "$LIMIT"
+          COMMIT: ${{ matrix.commit }}
+        run: node scripts/install-outputs.mjs build "$RUNNER_TEMP/lists" "$COMMIT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: ${{ !cancelled() }}
         with:
-          name: install-lists
-          path: ${{ runner.temp }}/lists/
+          name: install-list-${{ matrix.commit }}
+          path: ${{ runner.temp }}/lists/${{ matrix.commit }}.sha256
           if-no-files-found: ignore
           retention-days: 7
-  # Only this job can write, and it installs nothing. It signs the lists first (GitHub artifact attestations), so a reader can
-  # check that this workflow, on main, made exactly this list for the commit its file is named after.
+  # Only this job can write, and it installs nothing. It takes each planned commit's list from that commit's own job and signs
+  # them (GitHub artifact attestations), so a reader can check that this workflow, on main, made exactly this list for the
+  # commit its file is named after.
   publish:
-    needs: install
-    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+    needs: [plan, install]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.install.result != 'skipped' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -68,17 +97,20 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: install-list*
-          path: ${{ runner.temp }}/lists
-          merge-multiple: true
-      - id: found
-        run: if compgen -G "$RUNNER_TEMP/lists/*.sha256" > /dev/null; then echo "lists=true" >> "$GITHUB_OUTPUT"; else echo "There is no new list to publish."; fi
+          pattern: install-list-*
+          path: ${{ runner.temp }}/artifacts
+      - id: gather
+        env:
+          COMMITS: ${{ needs.plan.outputs.commits }}
+        run: |
+          lists=$(node scripts/install-outputs.mjs gather "$RUNNER_TEMP/artifacts" "$RUNNER_TEMP/lists" "$COMMITS")
+          echo "lists=$lists" | tee -a "$GITHUB_OUTPUT"
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         id: attest
-        if: steps.found.outputs.lists == 'true'
+        if: steps.gather.outputs.lists != '0'
         with:
           subject-path: ${{ runner.temp }}/lists/*.sha256
-      - if: steps.found.outputs.lists == 'true'
+      - if: steps.gather.outputs.lists != '0'
         env:
           GH_TOKEN: ${{ github.token }}
           BUNDLE: ${{ steps.attest.outputs.bundle-path }}
