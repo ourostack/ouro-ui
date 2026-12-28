@@ -246,7 +246,7 @@ Answer with only a JSON array, no prose. Each item: {"class": "<id>", "title": "
 interface ReaderQuote {
   quote: string;
   why: string;
-  /** On a confusing line: the reader still didn't know what it meant after seeing every screen, or would have done the wrong thing. */
+  /** On a confusing line: the reader would have done the wrong thing because of it, or still didn't know what it meant after every screen it was given. */
   stopped?: boolean;
   frames: string[];
 }
@@ -269,7 +269,7 @@ ${list}
 ${where ? `${where}\n` : ""}
 Answer plainly, without praise:
 1. What happened, in two sentences?
-2. Quote every word or line that is odd, confusing, or that you had to read twice, and say why. Mark it stopped if, after seeing every screen, you still don't know what it means or you'd have done the wrong thing because of it. A line you worked out is not stopped.
+2. Quote every word or line that is odd, confusing, or that you had to read twice, and say why. Mark it stopped if you'd have done the wrong thing because of it, even if a later screen put you right, or if you still don't know what it means after seeing every screen here. A line you worked out before it could mislead you is not stopped.${where ? " You have only part of the run, so don't mark a line stopped when a screen you weren't given could explain it." : ""}
 3. Quote every line, switch or label that could be deleted with nothing lost, and say why.
 4. What would you wonder that the screens do not answer?
 

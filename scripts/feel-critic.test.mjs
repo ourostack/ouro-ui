@@ -39,7 +39,8 @@ test('a fresh reader sees each whole flow in order without the design context an
     assert.doesNotMatch(call.prompt, /SECRET DESIGN REASON|SECRET TEAM RULE|Find the one thing/);
     assert.deepEqual(call.images.map((f) => path.basename(f)), ['1.png', '2.png', '10.png']);
     assert.match(call.prompt, new RegExp(`s${i + 1}-f001[\\s\\S]*s${i + 1}-f002[\\s\\S]*s${i + 1}-f003`));
-    for (const question of [/what happened/i, /odd|confusing/i, /delet/i, /wonder/i]) assert.match(call.prompt, question);
+    for (const question of [/what happened/i, /odd|confusing/i, /delet/i, /wonder/i, /mark it stopped if/i, /"stopped":<true or false>/]) assert.match(call.prompt, question);
+    assert.doesNotMatch(call.prompt, /screen you weren't given/);
   }
   assert.equal(report.incomplete, false);
   assert.equal(report.reader.length, 2);
@@ -94,6 +95,7 @@ test('a flow too long for the fresh reader is halved, and each half says which f
     if (!prompt.includes('You are somebody who uses')) return '[]';
     if (images.length > 2) throw new Error('too many images');
     read.push(prompt.match(/These are frames .*/)?.[0]);
+    assert.match(prompt, /don't mark a line stopped when a screen you weren't given could explain it/);
     return readerReply;
   };
   const out = path.join(dir, 'out');
