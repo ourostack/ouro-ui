@@ -98,7 +98,7 @@ For `empty-modal`, give a dialog something to read or do beyond its title and cl
 
 ## Read the repository too
 
-Run from a repository's root, the check also reads its tracked files and reports two findings no page shows: `no-duo-layout`, an iPhone app with no iPhone Duo layout, and `no-walk`, an app, site, email, command-line tool or MCP server that no `ouro-check.json` records a walk of. For a repository with no pages, run them alone, with no browser:
+Run from a repository's root, the check also reads its tracked files and reports three findings no page shows: `no-duo-layout`, an iPhone app with no iPhone Duo layout, `no-feel-look`, an iPhone app whose Ouro Feel tests never call `look()`, and `no-walk`, an app, site, email, command-line tool or MCP server that no `ouro-check.json` records a walk of. For a repository with no pages, run them alone, with no browser:
 
 ```sh
 node scripts/ouro/check/check.ts repository

@@ -430,6 +430,7 @@ const LABELS: Record<string, string> = {
   "panel-clip": "panel cuts off its words",
   https: "no HTTPS",
   "no-duo-layout": "no iPhone Duo layout",
+  "no-feel-look": "Ouro Feel runs without look()",
   "no-walk": "no walked evidence",
 };
 const RULES = Object.keys(LABELS);
@@ -443,6 +444,8 @@ const EXIT = Object.freeze({ ok: 0, error: 1, usage: 2, findings: 3 });
 const HINTS: Record<string, string> = {
   "no-duo-layout":
     "read the fold with OuroFoldReader (OuroHX) and lay the screen out open, half-open and closed, then call ouro-ui-apple's duo-tour workflow from .github/workflows so CI runs the app on an iPhone Duo. Steps: https://ui.ouroboros.bot/apple/start/#iphone-duo",
+  "no-feel-look":
+    "in the UI tests, call feel.expect(feel.look()) on each main screen, once it has settled. It runs every check of a screen Ouro Feel has, those added later too. Fix in the app what it finds. Steps: https://ui.ouroboros.bot/docs/guardrails/#ouro-feel-looks-at-each-screen",
   "no-walk":
     "look at it from at least three seats, write three candidates for each piece of copy and keep one, walk it for real (screenshots of a screen; a transcript of an agent doing a real job for a command-line tool or an MCP server), and record that as an entry of \"walks\" in ouro-check.json. A test is not a walk. An entry, with \"surface\" one of app, site, email, cli or mcp: {\"surface\":\"site\",\"flow\":\"signing up\",\"seats\":{\"a new person\":\"found the button\",\"someone on a screen reader\":\"the form had no name; named it\",\"a bad actor\":\"cannot see another person's page\"},\"copy\":[{\"where\":\"the button\",\"candidates\":[\"Go\",\"Start\",\"Begin\"],\"chosen\":\"Start\"}],\"walked\":[\"walks/signing-up.png\"]}. Format: https://ui.ouroboros.bot/docs/guardrails/#walked-evidence",
   "blurry-image": "often a wrong `sizes` on a cropped, height-driven image",
@@ -2513,7 +2516,7 @@ interface Args {
 const ABOUT = [
   "ouro-check: checks every page at every screen size, light and dark, for overlap, sideways scroll, clipped text, broken, blurry and stretched pictures and videos, pictures that fade into the page, pages that fail to load or draw, serious accessibility problems, and design problems: a banner where content belongs, a cramped heading, a frame inside a frame, mismatched nested corners and paint beyond squircle curves, a recording's own corner inside its frame, too many text sizes, weights or shadows, running text drawn too large to read, grey text on colour and a heading larger than the one above it; text that leaks a value (undefined, NaN, [object Object], an id, a translation key, TODO) or shows a time no one should read (Invalid Date, 1 January 1970, a raw timestamp); errors and warnings in the console and requests to the page's own server that fail; content the screen cuts off, the same control twice in view and a region that scrolls by a few pixels; a control that shows no keyboard focus and a light surface left on a dark page; a disabled control with no reason given; a linked card that a click on some spot of opens nothing, and a card whose revealed part moves the page; a first run's dead ends: a blank screen with no progress, a dialog that can be put away onto a blank or signed-out page, and an empty state shown while signed out; text that wraps by accident (a lone last word, a tall h1, a one-word line in big text, a heading broken by hand or held narrow) and hero art with no night twin; long lines only where ouro-check.json declares a measure; and narrow text, prose held by a max-width to under three quarters of a column at least 900px wide.",
   "It also finds content cut off mid-surface, panes without a surface step, and endless animations running on invisible elements.",
-  "Run from a repository's root, it also reads the repository: an iPhone app with no iPhone Duo layout, and an app, site, email, command-line tool or MCP server that no ouro-check.json records a walk of. The repository command runs those two rules alone, with no browser.",
+  "Run from a repository's root, it also reads the repository: an iPhone app with no iPhone Duo layout or whose Ouro Feel tests never call look(), and an app, site, email, command-line tool or MCP server that no ouro-check.json records a walk of. The repository command runs those rules alone, with no browser.",
   "A site on the web must move http:// to https:// and ask for HSTS. It measures layout shift, first content, the presses the app lists and jank as it walks each page (hovering cards, opening popups, scrolling and panning) against their budgets, and finds a control the first frames draw that a later frame swaps for another, with no input. It writes report.json, summary.md (with --handoff, handoff.md too), a contact sheet per page and a captioned close-up per finding. merge joins the out folders of a sharded run into one.",
 ];
 
