@@ -3,8 +3,9 @@
 //
 // - web's components, from each folder's component.json (scripts/components.mts reads the same manifests);
 // - the other platforms' components, recorded in scripts/parity-data/platforms.json: Apple's from the SwiftUI views in
-//   ouro-ui-apple's Sources/OuroHX/Components at the release versions.json names (WebNames.swift gives web's name where
-//   Apple's differs), and Windows's from the WinUI controls in ouro-ui-windows' src/Ouro.UI.Windows at its newest release
+//   ouro-ui-apple's Sources/OuroHX/Components and ComposedSurface in Sources/OuroA2UI at the release versions.json names
+//   (WebNames.swift gives web's name where Apple's differs), and Windows's from the WinUI controls in
+//   ouro-ui-windows' src/Ouro.UI.Windows at its newest release
 //   (Ouro<Name>.cs, under web's name in kebab case), with the claims its vendored component specs name, which its CI
 //   checks on Windows (tools/claims.mts), and Android's from the Compose functions in ouro-ui-android's ouro-hx at its
 //   newest release (Ouro<Name>.kt, under web's name in kebab case), with the claims its vendored component specs name;
@@ -34,7 +35,7 @@ export const PLATFORMS = "scripts/parity-data/platforms.json";
 const VERSIONS = "scripts/parity-data/versions.json";
 const COMPONENTS_DIR = "registry/ouro/components/ouro";
 const APPLE = "ourostack/ouro-ui-apple";
-const APPLE_FILES = /^Sources\/OuroHX\/Components\/[^/]+\.swift$/;
+const APPLE_FILES = /^Sources\/(?:OuroHX\/Components\/[^/]+|OuroA2UI\/ComposedSurface)\.swift$/;
 const KITS = { android: "ourostack/ouro-ui-android", windows: "ourostack/ouro-ui-windows" };
 /** Where a kit's component sources are, and how they become components. */
 const KIT_SOURCES = {
@@ -62,7 +63,7 @@ export function webComponents(dir = join(root, COMPONENTS_DIR)) {
 }
 
 /**
- * Apple's components from the files of Sources/OuroHX/Components: each Ouro<Name>.swift that declares the component itself,
+ * Apple's components from Sources/OuroHX/Components and the composed surface in Sources/OuroA2UI: each Ouro<Name>.swift that declares the component itself,
  * a public struct Ouro<Name> (a view such as OuroButton, or a value a modifier shows, such as OuroToast) or a public
  * ouro<Name>( modifier (OuroSheet), and every other public struct Ouro<Other> that is a View, since one file can hold a
  * family (OuroLoading.swift: OuroSkeleton, OuroSpinner and OuroProgress), under web's name. Support types (OuroTone's
@@ -77,12 +78,16 @@ export function appleComponents(files) {
   }
   const views = new Set();
   for (const [path, text] of Object.entries(files)) {
+    if (path === "Sources/OuroA2UI/ComposedSurface.swift") {
+      if (/public struct ComposedSurface\s*:\s*View\b/.test(text)) views.add("ComposedSurface");
+      continue;
+    }
     const name = /(?:^|\/)Ouro(\w+)\.swift$/.exec(path)?.[1];
     if (!name) continue;
     if (new RegExp(`public struct Ouro${name}\\b`).test(text) || new RegExp(`public func ouro${name}\\b`).test(text)) views.add(name);
     for (const match of text.matchAll(/public struct Ouro(\w+)(?:<[^{]*?>)?\s*:[^{]*\bView\b/g)) views.add(match[1]);
   }
-  return [...views].filter((name) => !APPLE_PARTS.has(name)).sort().map((name) => ({ name: `Ouro${name}`, web: webName.get(name) ?? kebab(name) }));
+  return [...views].filter((name) => !APPLE_PARTS.has(name)).sort().map((name) => ({ name: name === "ComposedSurface" ? name : `Ouro${name}`, web: webName.get(name) ?? kebab(name) }));
 }
 
 /**
@@ -169,7 +174,7 @@ export function claimMatrix(componentClaims, actionClaims, platforms = {}) {
 }
 
 const PLATFORM_NAMES = { web: "Web", apple: "Apple", android: "Android", windows: "Windows" };
-const CLAIM_CELL = { checked: "Covered", partly: "Partly", none: "Not yet" };
+const CLAIM_CELL = { checked: "Mapped", partly: "Partly", none: "Not yet" };
 
 /** The generated part of docs/platforms/parity.md. */
 export function renderMatrix({ web, platforms, componentClaims, actionClaims }) {
@@ -177,7 +182,7 @@ export function renderMatrix({ web, platforms, componentClaims, actionClaims }) 
   const claims = claimMatrix(componentClaims, actionClaims, platforms);
   const ids = ["web", "apple", "android", "windows"];
   const have = (id) => components.filter((row) => row[id]).length;
-  const covered = (id) => claims.filter((row) => row[id] === "checked").length;
+  const mapped = (id) => claims.filter((row) => row[id] === "checked").length;
   const gaps = components.reduce((sum, row) => sum + ids.filter((id) => !row[id]).length, 0) + claims.reduce((sum, row) => sum + ids.filter((id) => row[id] !== "checked").length, 0);
   const kit = (id) => {
     if (id === "web") return "this repository";
@@ -190,19 +195,19 @@ export function renderMatrix({ web, platforms, componentClaims, actionClaims }) 
     "",
     // A blank line after each, so two kits' new versions don't conflict (#7302).
     ...ids.flatMap((id) => [`- **${PLATFORM_NAMES[id]}:** ${kit(id)}`, ""]),
-    `Components: ${ids.map((id) => `${PLATFORM_NAMES[id]} has ${have(id)} of ${components.length}`).join(", ")}.[^matrix]`,
+    `Component names: ${ids.map((id) => `${PLATFORM_NAMES[id]} has ${have(id)} of ${components.length}`).join(", ")}.[^matrix]`,
     "",
-    `Claims covered: ${ids.map((id) => `${PLATFORM_NAMES[id]} ${covered(id)} of ${claims.length}`).join(", ")}.[^matrix]`,
+    `Claim mappings: ${ids.map((id) => `${PLATFORM_NAMES[id]} ${mapped(id)} of ${claims.length}`).join(", ")}.[^matrix]`,
     "",
-    `Gap cells: ${gaps}.[^matrix]`,
+    `Missing implementation-name or claim-check entries: ${gaps}.[^matrix]`,
     "",
-    "### Components",
+    "### Component implementations (source names only)",
     "",
-    `| Component | ${ids.map((id) => PLATFORM_NAMES[id]).join(" | ")} |`,
+    `| Component | ${ids.map((id) => `${PLATFORM_NAMES[id]} name`).join(" | ")} |`,
     `|---|${ids.map(() => "---").join("|")}|`,
     ...components.map((row) => `| ${row.web ? `[${row.name}](https://ui.ouroboros.bot/docs/${row.name}/)` : row.name} | ${ids.map((id) => (row[id] ? `\`${id === "web" ? row.name : row[id]}\`` : "Not yet")).join(" | ")} |`),
     "",
-    "### Claims",
+    "### Claim mappings (not test results)",
     "",
     `| Claim | Tier | Kind | ${ids.map((id) => PLATFORM_NAMES[id]).join(" | ")} |`,
     `|---|---|---|${ids.map(() => "---").join("|")}|`,

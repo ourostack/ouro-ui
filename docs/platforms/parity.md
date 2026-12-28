@@ -1,6 +1,10 @@
 # Parity across platforms
 
-Every Ouro HX component and every core claim, on web, Apple, Android and Windows.[^matrix] A component or a claim a platform lacks is a "Not yet" cell here, not an item in a backlog somewhere else.[^generated]
+Every Ouro HX component and every core claim, on web, Apple, Android and Windows.[^matrix] The component rows are an inventory of source names; the claim rows show platform mappings. Component claims name checks, while action claims name surfaces where they apply.
+
+The matrix has no per-case test-result feed. A name in a cell is not proof that a component matches its spec, and a named claim check is not a report that the test passed. Read the core spec and its cases before treating a component as complete on a platform.
+
+A missing name or check is shown as "Not yet", but the current data does not distinguish a missing implementation from a part that does not apply or is covered by another platform feature. Do not treat every such cell as a build request.
 
 ## The matrix
 
@@ -14,15 +18,15 @@ Every Ouro HX component and every core claim, on web, Apple, Android and Windows
 
 - **Windows:** [ourostack/ouro-ui-windows v0.16.4](https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.16.4 "verify:equals(scripts/parity-data/platforms.json#windows.tag)=v0.16.4")
 
-Components: Web has 154 of 159, Apple has 35 of 159, Android has 29 of 159, Windows has 32 of 159.[^matrix]
+Component names: Web has 154 of 159, Apple has 35 of 159, Android has 29 of 159, Windows has 32 of 159.[^matrix]
 
-Claims covered: Web 11 of 20, Apple 17 of 20, Android 12 of 20, Windows 12 of 20.[^matrix]
+Claim mappings: Web 11 of 20, Apple 17 of 20, Android 12 of 20, Windows 12 of 20.[^matrix]
 
-Gap cells: 414.[^matrix]
+Missing implementation-name or claim-check entries: 414.[^matrix]
 
-### Components
+### Component implementations (source names only)
 
-| Component | Web | Apple | Android | Windows |
+| Component | Web name | Apple name | Android name | Windows name |
 |---|---|---|---|---|
 | [button](https://ui.ouroboros.bot/docs/button/) | `button` | `OuroButton` | `OuroButton` | `OuroButton` |
 | [text](https://ui.ouroboros.bot/docs/text/) | `text` | Not yet | Not yet | Not yet |
@@ -146,7 +150,7 @@ Gap cells: 414.[^matrix]
 | [a2ui-surface](https://ui.ouroboros.bot/docs/a2ui-surface/) | `a2ui-surface` | Not yet | Not yet | Not yet |
 | [thread-rail](https://ui.ouroboros.bot/docs/thread-rail/) | `thread-rail` | Not yet | Not yet | Not yet |
 | [ouro-mcp-app](https://ui.ouroboros.bot/docs/ouro-mcp-app/) | `ouro-mcp-app` | Not yet | Not yet | Not yet |
-| [composed-surface](https://ui.ouroboros.bot/docs/composed-surface/) | `composed-surface` | Not yet | `OuroComposedSurface` | `OuroComposedSurface` |
+| [composed-surface](https://ui.ouroboros.bot/docs/composed-surface/) | `composed-surface` | Not yet | `ComposedSurface` | `OuroComposedSurface` |
 | [unread-dot](https://ui.ouroboros.bot/docs/unread-dot/) | `unread-dot` | Not yet | Not yet | Not yet |
 | [agent-handoff](https://ui.ouroboros.bot/docs/agent-handoff/) | `agent-handoff` | Not yet | Not yet | Not yet |
 | [app-window](https://ui.ouroboros.bot/docs/app-window/) | `app-window` | Not yet | Not yet | Not yet |
@@ -184,41 +188,54 @@ Gap cells: 414.[^matrix]
 | select-box | Not yet | Not yet | Not yet | `OuroSelectBox` |
 | sidebar-button | Not yet | Not yet | Not yet | `OuroSidebarButton` |
 
-### Claims
+### Claim mappings (not test results)
 
 | Claim | Tier | Kind | Web | Apple | Android | Windows |
 |---|---|---|---|---|---|---|
-| `target.touch` | must | component | Partly | Covered | Covered | Covered |
-| `keyboard.operable` | must | component | Partly | Partly | Covered | Covered |
-| `focus.order` | must | component | Partly | Partly | Covered | Covered |
-| `focus.returns` | must | component | Covered | Partly | Covered | Covered |
-| `motion.reduced` | must | component | Partly | Covered | Covered | Covered |
-| `name.spoken` | must | component | Partly | Covered | Covered | Covered |
-| `name.well-formed` | must | component | Covered | Covered | Covered | Covered |
-| `text.reflows` | must | component | Not yet | Covered | Covered | Covered |
-| `contrast.text` | must | component | Partly | Covered | Covered | Covered |
-| `announce.urgency` | should | component | Partly | Covered | Covered | Covered |
-| `toast.action-stays` | must | component | Covered | Covered | Not yet | Not yet |
-| `dismiss.reachable` | must | component | Covered | Covered | Covered | Covered |
-| `content.holds-still` | must | component | Not yet | Covered | Not yet | Not yet |
-| `theme.same-tree` | must | component | Covered | Covered | Covered | Covered |
-| `action.one-declaration` | should | action | Covered | Covered | Not yet | Not yet |
-| `action.projections-match` | must | action | Covered | Covered | Not yet | Not yet |
-| `action.person-only-refuses` | must | action | Covered | Covered | Not yet | Not yet |
-| `action.consequential-confirms` | must | action | Covered | Covered | Not yet | Not yet |
-| `action.gate-source` | must | action | Covered | Covered | Not yet | Not yet |
-| `action.agent-description` | should | action | Covered | Covered | Not yet | Not yet |
+| `target.touch` | must | component | Partly | Mapped | Mapped | Mapped |
+| `keyboard.operable` | must | component | Partly | Partly | Mapped | Mapped |
+| `focus.order` | must | component | Partly | Partly | Mapped | Mapped |
+| `focus.returns` | must | component | Mapped | Partly | Mapped | Mapped |
+| `motion.reduced` | must | component | Partly | Mapped | Mapped | Mapped |
+| `name.spoken` | must | component | Partly | Mapped | Mapped | Mapped |
+| `name.well-formed` | must | component | Mapped | Mapped | Mapped | Mapped |
+| `text.reflows` | must | component | Not yet | Mapped | Mapped | Mapped |
+| `contrast.text` | must | component | Partly | Mapped | Mapped | Mapped |
+| `announce.urgency` | should | component | Partly | Mapped | Mapped | Mapped |
+| `toast.action-stays` | must | component | Mapped | Mapped | Not yet | Not yet |
+| `dismiss.reachable` | must | component | Mapped | Mapped | Mapped | Mapped |
+| `content.holds-still` | must | component | Not yet | Mapped | Not yet | Not yet |
+| `theme.same-tree` | must | component | Mapped | Mapped | Mapped | Mapped |
+| `action.one-declaration` | should | action | Mapped | Mapped | Not yet | Not yet |
+| `action.projections-match` | must | action | Mapped | Mapped | Not yet | Not yet |
+| `action.person-only-refuses` | must | action | Mapped | Mapped | Not yet | Not yet |
+| `action.consequential-confirms` | must | action | Mapped | Mapped | Not yet | Not yet |
+| `action.gate-source` | must | action | Mapped | Mapped | Not yet | Not yet |
+| `action.agent-description` | should | action | Mapped | Mapped | Not yet | Not yet |
 
 <!-- parity-matrix:end -->
 
 ## How it is made
 
-The rows come from data, and nothing in the matrix is typed by hand.[^generated] Web's components are the ones its registry lists. Apple's are the SwiftUI views in `Sources/OuroHX/Components` of the ouro-ui-apple release the [Platforms page](README.md) names, under web's name where Apple's differs. Windows's are the WinUI controls `Ouro<Name>` in `src/Ouro.UI.Windows` of the ouro-ui-windows release the table names, under web's name in kebab case.[^windows] The claims are core's component and action claims, the same copies the [Apple page's parity tables](https://ui.ouroboros.bot/apple/#parity) use. A component claim counts as covered on a platform when core names that platform's test for it. An action claim counts as covered where it applies to a surface that runs there. Android's are the composables `Ouro<Name>` in `ouro-hx` of the ouro-ui-android release the table names, under web's name in kebab case.[^matrix]
+The rows come from data, and nothing in the matrix is typed by hand.[^generated] Web's components are the ones its registry lists. Apple's are the SwiftUI views in `Sources/OuroHX/Components` and the composed surface in `Sources/OuroA2UI` of the ouro-ui-apple release the [Platforms page](README.md) names, under web's name where Apple's differs. Windows's are the WinUI controls `Ouro<Name>` in `src/Ouro.UI.Windows` of the ouro-ui-windows release the table names, under web's name in kebab case.[^windows] The claims are core's component and action claims, the same copies the [Apple page's parity tables](https://ui.ouroboros.bot/apple/#parity) use. A component claim counts as a named check where core gives that platform a check. An action claim counts as applicable where it names a surface that runs there. Android's are the composables `Ouro<Name>` in `ouro-hx` of the ouro-ui-android release the table names, under web's name in kebab case.[^matrix]
 
 The hourly Apple release check holds the Apple components this page pins to GitHub, and fails when they differ. Each kit's newest release is written in when the Pages build runs, so a kit's new release does not fail that check.[^hourly][^pages-matrix]
+
+### Foundations
+
+These foundational behaviors are not component rows, and this matrix does not record their per-platform implementations or tests. Bring them into a shared core inventory with cases before counting parity.[^foundations]
+
+| Foundation | Status in this matrix |
+|---|---|
+| Press feedback | Not tracked |
+| Spring settling | Not tracked |
+| Haptics | Not tracked |
+| Gestures | Not tracked |
+| Rotation | Not tracked |
 
 [^matrix]: scripts/parity-matrix.test.mjs verify:testExists(scripts/parity-matrix.test.mjs::the parity page shows what its data renders)
 [^generated]: scripts/parity-matrix.test.mjs verify:testExists(scripts/parity-matrix.test.mjs::the parity page shows what its data renders)
 [^hourly]: .github/workflows/apple-release.yml verify:fileLine(.github/workflows/apple-release.yml, /node scripts\/parity-matrix\.mjs --live/)
 [^pages-matrix]: .github/workflows/pages.yml verify:testExists(scripts/workflows.test.mjs::Pages writes the other kits' newest releases into the parity matrix before it builds, and keeps main's copy when GitHub cannot be read)
+[^foundations]: scripts/parity-matrix.mjs; scripts/parity-matrix.test.mjs verify:fileLine(scripts/parity-matrix.mjs, /export function renderMatrix/) verify:testExists(scripts/parity-matrix.test.mjs::the parity page separates implementation names and claim mappings from case-pass results)
 [^windows]: scripts/parity-matrix.test.mjs verify:testExists(scripts/parity-matrix.test.mjs::Windows's components are the Ouro<Name> controls that derive from a XAML control, under web's name)

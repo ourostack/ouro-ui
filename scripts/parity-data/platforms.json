@@ -169,7 +169,7 @@
         "web": "checkbox"
       },
       {
-        "name": "OuroComposedSurface",
+        "name": "ComposedSurface",
         "web": "composed-surface"
       },
       {

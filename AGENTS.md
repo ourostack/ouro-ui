@@ -195,11 +195,13 @@ In JSDoc, add `@claim "<words of the sentence>" <source> verify:<check>` to the 
 
 ## Adding a component
 
-A component touches only its own files, so parallel pull requests do not conflict. Create:
+A new component or part, and any change to its public API, behavior, states, motion or conformance, is one cross-platform change: update its core spec and cases first, then coordinate the web, Apple, Android and Windows implementations and tests against those same cases. A component's name in a kit is inventory, not proof of parity; the shared cases must pass there. The steps below are this repository's web files only, not a substitute for the other kits' work ([core's decision](https://github.com/ourostack/ouro-ui-core/blob/main/docs/decisions/2026-11-14-native-kits.md)).
+
+The web-side files for a component are:
 
 1. `registry/ouro/components/ouro/<folder>/component.json`: `{ "order": <the highest order of any folder>, "components": ["<stem>"] }`. Equal orders sort by folder name. That makes conflicts rarer, not impossible: pull requests whose components fall in the same gap still conflict there, so regenerate after a rebase.[^a-component-json]
 2. `registry/ouro/components/ouro/<folder>/<stem>.tsx` (and `<stem>-parts.tsx`, `<stem>-styles.ts` as needed), with JSDoc on each export including `@example` and `@group <group>`, one of Actions, Text, Forms, Overlays, Menus, Feedback, Display, Lists, Layout, Navigation, Data or Chat (`scripts/catalog-groups.mts`).[^a-gen-docs-fails]
-3. In the same folder: `<stem>.test.tsx`, `<stem>.test-d.ts` and `<stem>.stories.tsx` (story `parameters` for `plainOpeners` and `screenshot` where they apply), plus `registry/ouro/e2e/ouro/<stem>.spec.ts`.
+3. In the same folder: `<stem>.test.tsx`, `<stem>.test-d.ts` and `<stem>.stories.tsx` (story `parameters` for `plainOpeners` and `screenshot` where they apply), plus `registry/ouro/e2e/ouro/<stem>.spec.ts`. When changing an existing component, update its shared spec and cases first if its public API, behavior, states, motion or conformance change.
 4. `site/src/docs/demos/<stem>.demo.tsx`: the docs page's live demo, as its default export.
 5. `test/install-fixture-next/src/app/sections/<stem>.tsx`: a Server Component section with `// expect: <text>` lines.
 6. `scripts/fixtures/agent-types/<stem>.snippets.tsx` and `<stem>.cases.ts`, with snippet ids named after the component.
