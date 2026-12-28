@@ -682,8 +682,12 @@ test("a command that needs a switch the person owns is refused while it is off, 
     const code = await runCli(tool, argv, { stdout: { write: (s: string) => (o.out += s) }, stderr: { write: (s: string) => (o.err += s) } });
     return { code, ...o };
   };
+  const help = JSON.parse((await go(["help", "--json"])).out);
+  assert.equal(help.exitCodes[2].meaning, "usage: a missing or wrong argument, or a refusal before anything ran; nothing was done");
   assert.deepEqual(await go(["archive"]), { code: 2, out: "", err: "mail: archive: Sending is off, and only the person turns it on. You can't turn Sending on; only the person can. Ask the person, who does it in Settings, under Sending.\n" });
-  const json = JSON.parse((await go(["archive", "--json"])).out);
+  const refused = await go(["archive", "--json"]);
+  assert.equal(refused.code, 2);
+  const json = JSON.parse(refused.out);
   assert.deepEqual([json.state, json.error.code], ["refused", "switch-off"]);
   assert.equal(ran, 0);
   assert.equal((await go(["list"])).code, 0);
