@@ -66,7 +66,7 @@ describe("Ouro check's repository rules", () => {
     assert.equal(duo({ ...iphone, "project.yml": "platform: iOS" }).length, 1);
   });
 
-  test("an iPhone app whose Ouro Feel tests never call look() is found with the tests named, and one call in any of them passes", () => {
+  test("an app whose Ouro Feel tests never call look() is found with the tests named, and one call in any of them passes", () => {
     const app = { "project.yml": "platform: iOS" };
     const feel = (files: Record<string, string>) => issuesOf(files).filter((i) => i.rule === "no-feel-look");
     // As drift-remote's tests were: two of look()'s checks by name, and none of the rest.
@@ -74,7 +74,7 @@ describe("Ouro check's repository rules", () => {
     const [found, ...more] = feel({ ...app, "AppUITests/FeelUITests.swift": single, "AppUITests/DuoUITests.swift": single });
     assert.deepEqual(more, []);
     assert.equal(found!.element, "iPhone app (project.yml)");
-    assert.equal(found!.detail, "its Ouro Feel tests (AppUITests/DuoUITests.swift, AppUITests/FeelUITests.swift) never call look(), so a screen check Ouro Feel adds never runs on it");
+    assert.equal(found!.detail, "its Ouro Feel tests (AppUITests/DuoUITests.swift, AppUITests/FeelUITests.swift) never call look(), so a check of that kind Ouro Feel adds never runs on it");
 
     for (const call of ["feel.expect(feel.look())", "onEveryScreen { $0.expect($0.look()) }", "for result in feel.look(on: panel, floating: ignoring) {"])
       assert.deepEqual(feel({ ...app, "AppUITests/FeelUITests.swift": single, "AppUITests/DuoUITests.swift": `import OuroFeel\n${call}` }), [], call);
@@ -82,14 +82,20 @@ describe("Ouro check's repository rules", () => {
     assert.deepEqual(feel({ ...app, "AppUITests/FeelUITests.swift": single, "AppUITests/Screens.swift": "feel.expect(feel.look())" }), []);
 
     // A comment runs nothing, and another type's look() is not Feel's.
-    for (const other of ["// feel.expect(feel.look())", "/* feel.look()\n   later */", "Self.look(pixels)"])
+    for (const other of ["// feel.expect(feel.look())", "/* feel.look()\n   later */", "Self.look(pixels)", "camera.look(at: target)", 'print("feel.look()")'])
       assert.equal(feel({ ...app, "AppUITests/FeelUITests.swift": `${single}\n${other}` }).length, 1, other);
     assert.equal(feel({ ...app, "AppUITests/FeelUITests.swift": single, "AppTests/FolderTests.swift": "await phone.folder.look()" }).length, 1);
 
-    // No Feel walk, a unit test of a shape, and a Mac app.
+    // The import can name its access level, a string that holds comment marks hides no call, and an extension of
+    // OuroFeel calls look() on itself.
+    assert.equal(feel({ ...app, "AppUITests/FeelUITests.swift": single.replace("import OuroFeel\n", "internal import OuroFeel\n") }).length, 1);
+    for (const call of ['open("https://x"); feel.expect(feel.look())', 'let a = "image/*"\nfeel.expect(feel.look())\nlet b = "*/*"', "extension OuroFeel {\n  func page() { expect(look()) }\n}"])
+      assert.deepEqual(feel({ ...app, "AppUITests/FeelUITests.swift": `${single}\n${call}` }), [], call);
+
+    // A Mac app runs look() too. No Feel walk and a unit test of a shape are left alone.
+    assert.equal(feel({ "project.yml": "platform: macOS", "UITests/FeelTests.swift": single })[0]!.element, "app (project.yml)");
     assert.deepEqual(feel({ ...app, "AppUITests/HomeUITests.swift": "import XCTest" }), []);
     assert.deepEqual(feel({ ...app, "AppTests/WheelTests.swift": "import OuroFeelCore" }), []);
-    assert.deepEqual(feel({ "project.yml": "platform: macOS", "UITests/FeelTests.swift": single }), []);
   });
 
   test("each surface people or agents use is found where the repository shows it: an app, a site, an email, a command-line tool and an MCP server", () => {

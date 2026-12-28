@@ -25,7 +25,7 @@ export const REPO_LIMIT_MS = 90_000;
 const LABELS = { "no-duo-layout": "No iPhone Duo layout", "no-feel-look": "Ouro Feel runs without look()", "no-walk": "No walked evidence" };
 const FIXES = {
   "no-duo-layout": `read the fold with \`OuroFoldReader\` (OuroHX), lay the screen out open, half-open and closed, and call ouro-ui-apple's \`duo-tour.yml\` from this repository's workflows. Steps with code: https://ui.ouroboros.bot/apple/start/#iphone-duo`,
-  "no-feel-look": `in the UI tests, call \`feel.expect(feel.look())\` on each main screen, once it has settled. It runs every check of a screen Ouro Feel has, those added later too. Fix in the app what it finds. More: ${GUIDE}#ouro-feel-looks-at-each-screen`,
+  "no-feel-look": `in the UI tests, call \`feel.expect(feel.look())\` on each main screen, once it has settled. It runs the checks that need only a look at the screen, and those added later. Keep any other check you call, such as \`clockStaysReadable()\`. Fix in the app what it finds. More: ${GUIDE}#ouro-feel-looks-at-each-screen`,
   "no-walk": `go through it as each person or agent who will meet it, such as a first-time user, someone invited, someone using VoiceOver, or an agent calling it. The check asks for at least three of them. Draft at least three versions of its main words and keep the best. Then use it for real and keep the proof: pictures of a screen, or a transcript of an agent doing a real job with a command-line tool or MCP server. Record that under \`walks\` in \`ouro-check.json\`. The entry's shape: ${GUIDE}#walked-evidence`,
 };
 
@@ -156,7 +156,7 @@ export async function keepIssue(gh, repo, owed, { found = null, hold = false, dr
       // Closed first: if the comment then fails, the next run has nothing left to do and adds no second comment.
       await gh.patch(`repos/${repo}/issues/${issue.number}`, { state: "closed", state_reason: "completed" });
       try {
-        await gh.post(`repos/${repo}/issues/${issue.number}/comments`, { body: "Nothing is owed any more: every surface here has a walk on record, and the iPhone app lays out for iPhone Duo." });
+        await gh.post(`repos/${repo}/issues/${issue.number}/comments`, { body: "Nothing is owed any more: Ouro check's repository rules find nothing here." });
       } catch (error) {
         return { state: "closed", ...where, comment: "failed", status: error.status ?? null };
       }

@@ -253,7 +253,7 @@
   },
   {
     "rule": "no-feel-look",
-    "summary": "An iPhone app whose Ouro Feel tests never call look(), so a screen check Ouro Feel adds later never runs on it. Found by reading the repository the check runs in."
+    "summary": "An app whose Ouro Feel tests never call look(), so a check of that kind Ouro Feel adds later never runs on it. Found by reading the repository the check runs in."
   },
   {
     "rule": "no-walk",
