@@ -179,13 +179,16 @@ function passingOpeners(host: HTMLElement): (PassingOpener & { key: string })[] 
       const scopes = [...owners, host].filter((root) =>
         matchesIn(root).length === 1 && owners.every((owner) =>
           owner === root || !root.contains(owner) ||
-          [...root.querySelectorAll<HTMLElement>("[data-ouro]")].filter((candidate) => candidate.dataset["ouro"] === owner.dataset["ouro"]).length === 1,
+          ![...root.querySelectorAll<HTMLElement>("[data-ouro]")].some((candidate) =>
+            !candidate.contains(owner) && !owner.contains(candidate),
+          ),
         ),
       );
       const findIn = (root: HTMLElement) => {
         const matches = matchesIn(root);
         const candidate = matches[0];
-        return matches.length === 1 && candidate && usable(candidate) ? candidate : undefined;
+        const owner = candidate?.parentElement?.closest<HTMLElement>("[data-ouro]");
+        return matches.length === 1 && candidate && usable(candidate) && (!owners[0] || owner?.dataset["ouro"] === owners[0].dataset["ouro"]) ? candidate : undefined;
       };
       return {
         key: `${name} #${nth}`,

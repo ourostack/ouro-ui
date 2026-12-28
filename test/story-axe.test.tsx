@@ -478,7 +478,11 @@ it("does not credit a different row when the original tooltip owner disappears (
   }
 }, 30_000);
 
-it("does not credit a row whose matching trigger appears only after the original owner disappears (#6897)", async () => {
+it.each([
+  { peer: "row", present: true },
+  { peer: "panel", present: true },
+  { peer: "panel", present: false },
+])("does not credit a $peer peer (initially present: $present) whose trigger appears after the original owner disappears (#6897)", async ({ peer, present }) => {
   await page.viewport(390, 844);
   let swap: (() => void) | undefined;
   const Rows = () => {
@@ -488,9 +492,11 @@ it("does not credit a row whose matching trigger appears only after the original
     });
     return (
       <div data-ouro="list">
-        <div data-ouro="row" data-row="first" style={{ height: 80 }}>
-          {swapped && <Tooltip content="first tooltip"><button type="button">Like</button></Tooltip>}
-        </div>
+        {(present || swapped) && (
+          <div data-ouro={peer} data-row="first" style={{ height: 80 }}>
+            {swapped && <Tooltip content="first tooltip"><button type="button">Like</button></Tooltip>}
+          </div>
+        )}
         {!swapped && (
           <div data-ouro="row" data-row="second" style={{ height: 80 }}>
             <Tooltip content="second tooltip"><button type="button">Like</button></Tooltip>
