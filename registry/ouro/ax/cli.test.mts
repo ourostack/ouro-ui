@@ -142,6 +142,10 @@ test("the help an unknown command under a group recommends lists that group's co
   assert.match((await call(["draft", "tag", "ad"])).err, /Fix: t draft tag add\.\n$/);
   assert.match((await call(["draft", "tga", "add"])).err, /Fix: t draft tag add\.\n$/);
   assert.match((await call(["show"])).err, /Fix: t show all\.\n$/);
+  assert.match((await call(["show", "al"])).err, /Fix: t show all --help\.\n$/);
+  assert.match((await call(["show", "allison"])).err, /Fix: t show all --help\.\n$/);
+  assert.match((await call(["sho", "all"])).err, /Fix: t show all\.\n$/);
+  assert.equal((await call(["show", "all", "--help"])).code, 0);
   assert.equal((await call(["show", "all"])).code, 0);
   assert.equal((await call(["draft", "nosuch", "--help"])).code, 2);
 });

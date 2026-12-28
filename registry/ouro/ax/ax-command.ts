@@ -614,7 +614,7 @@ function parse(cli: Cli, argv: readonly string[]): Parsed | HelpAsked {
   if (theirs && (!found || wordsOf(theirs).length > found.used)) throw personOnlyError(cli, theirs);
   if (!found) {
     if (helpIn(globals) && groupCommands(cli, leading).length) return { kind: "help", topic: leading.join(" "), json };
-    throw unknownCommand(cli, leading);
+    throw unknownCommand(cli, leading, tokens.slice(leading.length));
   }
   const { command, used } = found;
   if (helpIn(flagsOf(cli, command))) {
@@ -630,15 +630,7 @@ function parse(cli: Cli, argv: readonly string[]): Parsed | HelpAsked {
   const unchecked: Record<string, string | true> = {};
   const positional: string[] = [];
   const positionalAt: number[] = [];
-  // What a fix shows of the words: a sensitive flag's value as its placeholder.
-  const shown = rest.map((t, j) => {
-    const prev = rest[j - 1];
-    const prevSpec = prev?.startsWith("--") && !prev.includes("=") ? flags[prev.slice(2)] : undefined;
-    if (prevSpec?.sensitive && prevSpec.type !== "boolean") return placeholderOf(prev!.slice(2), prevSpec);
-    const eq = t.indexOf("=");
-    const own = t.startsWith("--") && eq !== -1 ? flags[t.slice(2, eq)] : undefined;
-    return own?.sensitive ? `${t.slice(0, eq)}=${placeholderOf(t.slice(2, eq), own)}` : t;
-  });
+  const shown = shownOf(rest, flags);
   /** The command line with `count` tokens from `start` replaced: the fix an error prints. */
   const at = (start: number, replacement: readonly string[], count: number = 1) => commandLine([cli.name, ...words, ...shown.slice(0, start), ...replacement, ...shown.slice(start + count)]);
   /** Whether a token is one of this command's flags, so it cannot be the value of the flag before it. */
@@ -885,7 +877,21 @@ function ambiguousError(cli: Cli, word: string, after: readonly string[]): AxErr
   });
 }
 
-/** The listed commands whose names start with `words` and go on ("draft set" for `["draft"]`); none when it is no group. */
+/** What a fix shows of the words after a command: a sensitive flag's value as its placeholder. */
+function shownOf(rest: readonly string[], flags: Readonly<Record<string, FlagSpec>>): string[] {
+  return rest.map((t, j) => {
+    const prev = rest[j - 1];
+    const prevSpec = prev?.startsWith("--") && !prev.includes("=") ? flags[prev.slice(2)] : undefined;
+    // A flag right after a sensitive one is not its value: hiding it would drop a --dry-run from the fix.
+    const isFlag = t.startsWith("--") && Object.hasOwn(flags, t.slice(2).split("=")[0]!);
+    if (prevSpec?.sensitive && prevSpec.type !== "boolean" && !isFlag) return placeholderOf(prev!.slice(2), prevSpec);
+    const eq = t.indexOf("=");
+    const own = t.startsWith("--") && eq !== -1 ? flags[t.slice(2, eq)] : undefined;
+    return own?.sensitive ? `${t.slice(0, eq)}=${placeholderOf(t.slice(2, eq), own)}` : t;
+  });
+}
+
+/** The listed commands under a group: `draft set` and `draft send` for `["draft"]`. */
 function groupCommands(cli: Cli, words: readonly string[]): readonly CommandDef[] {
   if (!words.length) return [];
   return cli.commands.filter((c) => {
@@ -894,20 +900,30 @@ function groupCommands(cli: Cli, words: readonly string[]): readonly CommandDef[
   });
 }
 
-/** How many of the leading words name a group, taking the longest: 2 for `draft tag nosuch` when "draft tag add" exists. */
+/** How many of the leading words name a group, taking the longest group. */
 function groupDepth(cli: Cli, leading: readonly string[]): number {
   let depth = 0;
   while (depth < leading.length && groupCommands(cli, leading.slice(0, depth + 1)).length) depth++;
   return depth;
 }
 
-/** The command line for words with a typo corrected, or the help of the group they name when they still name no command. */
-function correctedLine(cli: Cli, words: readonly string[]): string {
-  const depth = findCommand(cli, words) ? 0 : groupDepth(cli, words);
-  return commandLine(depth ? [cli.name, "help", ...words.slice(0, depth)] : [cli.name, ...words]);
+/**
+ * The fix for a mistyped command: the corrected `words`, then `after`, the flags the agent gave. Words that name only a
+ * group get that group's help. When the command lacks one of the flags the fix is its `--help`, since a line without
+ * the agent's `--dry-run` would offer the real act.
+ *
+ * @claim "a line without the agent's `--dry-run` would offer the real act" registry/ouro/ax/ax-command.test.mts verify:testExists(registry/ouro/ax/ax-command.test.mts::the fix for a mistyped command keeps the flags given, hides a sensitive value, and is --help when the command lacks one)
+ */
+function correctedLine(cli: Cli, words: readonly string[], after: readonly string[]): string {
+  const found = findCommand(cli, words);
+  if (!found) return commandLine([cli.name, "help", ...words.slice(0, groupDepth(cli, words))]);
+  const flags = flagsOf(cli, found.command);
+  const end = after.indexOf("--");
+  const lacks = after.slice(0, end === -1 ? undefined : end).some((t) => t.startsWith("--") && !Object.hasOwn(flags, t.slice(2).split("=")[0]!));
+  return commandLine(lacks ? [cli.name, ...words.slice(0, found.used), "--help"] : [cli.name, ...words, ...shownOf(after, flags)]);
 }
 
-function unknownCommand(cli: Cli, leading: readonly string[]): AxError {
+function unknownCommand(cli: Cli, leading: readonly string[], after: readonly string[]): AxError {
   const word = leading[0]!;
   const depth = groupDepth(cli, leading);
   if (depth) {
@@ -922,17 +938,22 @@ function unknownCommand(cli: Cli, leading: readonly string[]): AxError {
       exit: usage(cli),
       thing: name,
       problem: sub ? `there is no "${name} ${sub}"; it is ${known}` : `"${name}" needs one of ${known}`,
-      fix: near ? correctedLine(cli, [...group, near, ...leading.slice(depth + 1)]) : `${cli.name} help ${name}`,
+      fix: near ? correctedLine(cli, [...group, near, ...leading.slice(depth + 1)], after) : `${cli.name} help ${name}`,
     });
   }
   const names = cli.commands.filter((c) => !c.hidden).flatMap((c) => [wordsOf(c.name)[0]!, ...(c.aliases ?? [])]);
   const near = didYouMean(word, [...new Set(names)]);
+  const corrected = near ? wordsOf(near) : [];
+  const next = leading.slice(1);
+  const rest = corrected.slice(1);
+  // After "show", "al" may be a slip for the alias "show all" or a name to act on, so the fix is help, which guesses neither.
+  const unsure = next.length > 0 && !rest.every((w, i) => next[i] === w);
   return new AxError({
     code: "unknown-command",
     exit: usage(cli),
     thing: word,
     problem: `there is no command "${word}"; the commands are ${[...new Set(names)].join(", ")}`,
-    fix: near ? correctedLine(cli, [...wordsOf(near), ...leading.slice(1)]) : `${cli.name} --help`,
+    fix: near ? unsure ? commandLine([cli.name, ...corrected, "--help"]) : correctedLine(cli, [...corrected, ...next.slice(rest.length)], after) : `${cli.name} --help`,
   });
 }
 

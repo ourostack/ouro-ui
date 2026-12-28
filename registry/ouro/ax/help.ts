@@ -67,7 +67,7 @@ function rows(cli: Cli, effect: "private" | "others"): { name: string; summary: 
   return out;
 }
 
-/** Prints a row as its name and summary, in columns that fit all `rows`; a summary longer than the line wraps under itself. */
+/** Prints a row as its name, then its summary in a column that starts after the longest name and wraps under itself. */
 function rowLine(all: readonly { name: string }[], width: number) {
   const pad = Math.max(...all.map((r) => r.name.length)) + 2;
   return (r: { name: string; summary: string }) => {
