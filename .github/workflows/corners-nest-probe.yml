@@ -41,10 +41,10 @@ jobs:
         run: node --test --test-reporter=spec scripts/check/check-corners.test.mts > .tmp/rules.txt 2>&1
       - if: always()
         continue-on-error: true
-        run: pnpm typecheck > .tmp/typecheck.txt 2>&1
+        run: pnpm typecheck > .tmp/typecheck.txt 2>&1 && echo "exit 0" >> .tmp/typecheck.txt || echo "exit failed" >> .tmp/typecheck.txt
       - if: always()
         continue-on-error: true
-        run: timeout 15m pnpm exec vitest run test/stories.test.tsx --project ouro-chromium --project ouro-webkit -t "(Select|Combobox|SegmentedControl|MessageList|ReadReceipt|Avatar|Attachment|Lightbox|Card|NavigationRail|TextArea|ThreadLayout)/" --reporter=default --reporter=json --outputFile.json=.tmp/stories.json
+        run: timeout 15m pnpm exec vitest run test/stories.test.tsx --project ouro-chromium --project ouro-webkit -t "(Select|Combobox|SegmentedControl|MessageList|ReadReceipt|Avatar|Attachment|Lightbox|Card|NavigationRail|TextArea|ThreadLayout|Toaster)/" --reporter=default --reporter=json --outputFile.json=.tmp/stories.json
       - if: always()
         continue-on-error: true
         run: OURO_THEMES=1 timeout 10m pnpm exec vitest run test/themes/nova-check.test.tsx -t "ThemePicker/InPopover" --reporter=default --reporter=json --outputFile.json=.tmp/nova.json
