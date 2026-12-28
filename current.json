@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-27T23:31:13.310Z",
+  "generatedAt": "2026-12-28T00:03:30.243Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -24,8 +24,8 @@
     },
     "android": {
       "name": "Ouro UI for Android",
-      "tag": "v0.14.0",
-      "url": "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.14.0"
+      "tag": "v0.15.0",
+      "url": "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.15.0"
     }
   },
   "installations": 3,
@@ -114,7 +114,7 @@
     },
     {
       "repo": "ourostack/desk",
-      "state": "scheduled",
+      "state": "pr",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
@@ -147,7 +147,10 @@
           "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 3907,
+        "url": "https://github.com/ourostack/desk/pull/3907"
+      }
     },
     {
       "repo": "ourostack/drift",
@@ -301,14 +304,14 @@
           "file": "app/build.gradle.kts",
           "follows": "android",
           "current": "0.13.1",
-          "latest": "v0.14.0",
+          "latest": "v0.15.0",
           "behind": true
         },
         {
           "file": "gradle/libs.versions.toml",
           "follows": "android",
           "current": "0.13.1",
-          "latest": "v0.14.0",
+          "latest": "v0.15.0",
           "behind": true
         }
       ],
@@ -343,7 +346,7 @@
     },
     {
       "repo": "ourostack/ouro-md",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "Package.resolved",
@@ -362,15 +365,12 @@
         {
           "file": "tools/ouro-actions/dist-manifest.json",
           "follows": "core",
-          "current": "v1.17.12",
+          "current": "v1.17.13",
           "latest": "v1.17.13",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 353,
-        "url": "https://github.com/ourostack/ouro-md/pull/353"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/ouro-ui-android",
@@ -578,29 +578,28 @@
     },
     {
       "repo": "spoonjoy/spoonjoy-apple",
-      "state": "pr",
+      "state": "skipped",
       "pins": [
         {
           "file": "Package.swift",
           "follows": "apple",
-          "current": "commit 9ec683b",
-          "label": "the 26 Dec build",
+          "current": "commit 8652d1c",
+          "label": "the 27 Dec build",
           "latest": "v1.23.0",
-          "behind": true
+          "behind": false,
+          "waiting": true
         },
         {
           "file": "Spoonjoy.xcodeproj/project.pbxproj",
           "follows": "apple",
-          "current": "commit 9ec683b",
-          "label": "the 26 Dec build",
+          "current": "commit 8652d1c",
+          "label": "the 27 Dec build",
           "latest": "v1.23.0",
-          "behind": true
+          "behind": false,
+          "waiting": true
         }
       ],
-      "pr": {
-        "number": 753,
-        "url": "https://github.com/spoonjoy/spoonjoy-apple/pull/753"
-      }
+      "pr": null
     },
     {
       "repo": "spoonjoy/spoonjoy-v2",
