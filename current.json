@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-28T17:19:31.652Z",
+  "generatedAt": "2026-12-28T17:30:32.740Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -47,7 +47,7 @@
     },
     {
       "repo": "ourostack/anyhoo",
-      "state": "pr",
+      "state": "skipped",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
@@ -71,10 +71,7 @@
           "behind": true
         }
       ],
-      "pr": {
-        "number": 1577,
-        "url": "https://github.com/ourostack/anyhoo/pull/1577"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/apple-distribution-kit",
