@@ -332,13 +332,15 @@ describe("Composer edits made as Markdown before the rich editor binds", () => {
       for (const [index, step] of steps.entries()) {
         const next = steps[index + 1];
         if ("type" in step) await userEvent.keyboard(step.type === "\n" ? "{Shift>}{Enter}{/Shift}" : step.type);
-        else run(box, ["select" in step ? { select: [plain(step.select[0]), plain(step.select[1])] } : step]);
-        await settle();
-        // A caret the keys bring takes the formats of the words it is in, as a person's does; one a script puts there takes none.
-        if ("select" in step && step.select[0] === step.select[1] && next && "type" in next) {
-          await userEvent.keyboard(step.select[0] === 0 ? "{ArrowRight}{ArrowLeft}" : "{ArrowLeft}{ArrowRight}");
+        else if ("select" in step && step.select[0] === step.select[1] && next && "type" in next) {
+          // A caret the keys bring takes the formats of the words it is in, as a person's does; one a script puts there takes
+          // none, and the editor gives that back to a caret that returns within 200 ms. So the script puts it one letter off.
+          const at = plain(step.select[0]);
+          run(box, [{ select: at === 0 ? [1, 1] : [at - 1, at - 1] }]);
           await settle();
-        }
+          await userEvent.keyboard(at === 0 ? "{ArrowLeft}" : "{ArrowRight}");
+        } else run(box, ["select" in step ? { select: [plain(step.select[0]), plain(step.select[1])] } : step]);
+        await settle();
       }
       await expect.poll(shown).toBe(written);
     });
