@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, onTestFinished } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { commands } from "vitest/browser";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { cleanupStories, isVisible, renderStory, settle, stories } from "./stories.tsx";
@@ -526,13 +526,19 @@ describe("the motion matrix", () => {
   it.each(animatedParts)("$stem renders its animated part $part", async ({ stem, part }) => {
     const own = stories.filter((entry) => entry.id.startsWith(`${pascal(stem)}/`));
     expect(own.length).toBeGreaterThan(0);
-    // Some story renders it (Checklist's Empty story renders no row); stop once one does.
+    // Some story renders it (Checklist's Empty story renders no row); stop once one does. A part can mount a few frames
+    // after its story, as a Moment's sparkles do, and a busy runner draws it after the page first looks settled: when no
+    // story showed it, go through them once more and wait for it in each.
+    const shown = () => document.querySelector(`[data-ouro-part="${part}"]`) !== null;
     let found = false;
-    for (const { Story } of own) {
-      const host = await renderStory(Story);
-      if (!host.ownerDocument.querySelector(`[data-ouro-part="${part}"]`)) await settle();
-      if (host.ownerDocument.querySelector(`[data-ouro-part="${part}"]`)) found = true;
-      await cleanupStories();
+    for (const wait of [false, true]) {
+      for (const { Story } of own) {
+        await renderStory(Story);
+        if (!shown()) await settle();
+        found = shown() || (wait && (await vi.waitFor(() => expect(shown()).toBe(true), { timeout: 1000 }).then(() => true, () => false)));
+        await cleanupStories();
+        if (found) break;
+      }
       if (found) break;
     }
     expect(found, `no ${stem} story renders data-ouro-part="${part}"`).toBe(true);
