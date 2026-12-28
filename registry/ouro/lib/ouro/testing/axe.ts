@@ -303,6 +303,7 @@ const unkeptPasses = new WeakMap<Element, string>();
  * Why the latest audit that keeps passes had to measure `element`: why its kept pass did not hold, or why none was kept.
  * Undefined when a kept pass held.
  *
+ * @claim "Why the latest audit that keeps passes" registry/ouro/lib/ouro/testing/axe.test.ts verify:testExists(registry/ouro/lib/ouro/testing/axe.test.ts::audit > a kept pass > says why a scan measured the text again, whether or not that scan kept the new pass)
  * @internal
  */
 function keptPassMiss(element: Element): string | undefined {
