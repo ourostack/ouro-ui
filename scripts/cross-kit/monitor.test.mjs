@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
+import { Buffer } from "node:buffer";
+import { readFileSync } from "node:fs";
 import test from "node:test";
+import { URL } from "node:url";
 import { parseBehaviour } from "./table.mjs";
-import { decide, readCurrent, reconcile, render } from "./monitor.mjs";
+import { decide, monitorIssues, publish, readCurrent, readHistory, reconcile, render, reportFailure } from "./monitor.mjs";
 
 const pass = "behaviour button/press: pass\nbehaviour switch/toggle: pass";
 const failure = "behaviour button/press: FAIL: focus differs\nbehaviour switch/toggle: pass";
@@ -29,7 +32,7 @@ test("unread logs are displayed as unread and cannot turn a previous result into
   const result = decide(tables, seen);
   assert.deepEqual(result.faults, []);
   assert.deepEqual(result.seen, seen);
-  assert.match(render(tables, seen), /unread/);
+  assert.match(render(tables, seen), /\| button\/press \| unread \|/);
   assert.match(render(tables, seen), /HTTP 403/);
 });
 
@@ -62,4 +65,120 @@ test("an unavailable log or jobs list is unread rather than a dash or an older p
   const jobs = [{ name: "windows", conclusion: "success", databaseId: 2 }];
   assert.equal(readCurrent({ runs: () => [run], jobs: () => jobs, log: () => null }, {}, /^windows$/, parseBehaviour).read, false);
   assert.equal(readCurrent({ runs: () => [run], jobs: () => null }, {}, /^windows$/, parseBehaviour).read, false);
+});
+
+test("a readable failure is reported even when another shard's log is unread", () => {
+  const run = { headSha: "bbbbbbbb", url: "run/2" };
+  const jobs = [{ name: "browser 1", conclusion: "failure", databaseId: 1 }, { name: "browser 2", conclusion: "success", databaseId: 2 }];
+  const from = { runs: () => [run], jobs: () => jobs, log: (_kit, job) => job.databaseId === 1 ? failure : null };
+  const tables = grid({ web: readCurrent(from, {}, /^browser/, parseBehaviour) });
+  const result = decide(tables, {});
+  assert.equal(result.faults.length, 1);
+  assert.equal(result.faults[0].result, "FAIL");
+  assert.match(render(tables, result.seen), /\| button\/press \| FAIL \|/);
+  assert.match(render(tables, result.seen), /\| switch\/toggle \| unread \|/);
+});
+
+test("the first run learns earlier printed cases without treating a never printed kind as a failure", () => {
+  const runs = [{ headSha: "bbbbbbbb", url: "run/2", id: 2 }, { headSha: "aaaaaaaa", url: "run/1", id: 1 }];
+  const from = {
+    runs: () => runs,
+    jobs: (_kit, run) => [{ name: "windows", conclusion: "success", databaseId: run.id }],
+    log: (_kit, job) => job.databaseId === 2 ? "behaviour switch/toggle: pass" : pass,
+  };
+  const prior = readHistory(from, {}, /^windows$/, parseBehaviour, ["button/press", "switch/toggle"]);
+  const tables = grid({ web: readCurrent(from, {}, /^windows$/, parseBehaviour), apple: column("") });
+  const result = decide(tables, { behaviour: { web: prior, apple: [] } });
+  assert.equal(result.faults.length, 1);
+  assert.equal(result.faults[0].result, "missing");
+  assert.equal(result.faults[0].name, "button/press");
+});
+
+test("the first run finds results older than five matching runs", () => {
+  const runs = Array.from({ length: 7 }, (_, index) => ({ id: index + 1 }));
+  const from = {
+    runs: () => runs,
+    jobs: (_kit, run) => [{ name: "windows", conclusion: "success", databaseId: run.id }],
+    log: (_kit, job) => job.databaseId === 7 ? pass : "",
+  };
+  assert.deepEqual(readHistory(from, {}, /^windows$/, parseBehaviour, ["button/press"]), ["button/press"]);
+});
+
+test("publishing twice keeps the grid and fault in the same issues", () => {
+  const store = [];
+  const save = (number, title, body, reopen) => {
+    const issue = store.find((item) => item.number === number);
+    if (issue) {
+      issue.body = body;
+      if (reopen) issue.state = "open";
+      return issue;
+    }
+    const created = { number: store.length + 1, title, body, state: "open" };
+    store.push(created);
+    return created;
+  };
+  const collect = (bootstrap) => {
+    assert.equal(bootstrap, store.length === 0);
+    return { summary: "grid", tables: grid({ web: column(failure) }), history: {} };
+  };
+  publish(store, collect, save);
+  assert.equal(store.length, 2);
+  assert.match(store[1].body, /issues\/1\)/);
+  store[1].state = "closed";
+  publish(store, collect, save);
+  assert.equal(store.length, 2);
+  assert.equal(store[1].state, "open");
+});
+
+test("an unread first run retries history before deciding whether a case disappeared", () => {
+  const store = [];
+  const save = (number, title, body) => {
+    const issue = store.find((item) => item.number === number);
+    if (issue) { issue.body = body; return issue; }
+    const created = { number: store.length + 1, title, body, state: "open" };
+    store.push(created);
+    return created;
+  };
+  publish(store, () => ({ summary: "", tables: grid({ web: { read: false, reason: "HTTP 403" } }), history: {} }), save);
+  assert.equal(store.length, 1);
+  publish(store, (bootstrap) => {
+    assert.equal(bootstrap, true);
+    return { summary: "", tables: grid({ web: column("behaviour switch/toggle: pass") }), history: { behaviour: { web: ["button/press", "switch/toggle"] } } };
+  }, save);
+  assert.equal(store.length, 2);
+  assert.match(store[1].body, /button\/press.*missing/);
+});
+
+test("the grid workflow runs on a hosted Linux schedule with serialized issue writes", () => {
+  const workflow = readFileSync(new URL("../../.github/workflows/cross-kit.yml", import.meta.url), "utf8");
+  assert.match(workflow, /schedule:\s+- cron:/);
+  assert.match(workflow, /runs-on: ubuntu-latest/);
+  assert.match(workflow, /group: cross-kit-grid/);
+  assert.match(workflow, /issues: write/);
+  assert.match(workflow, /node scripts\/cross-kit\/monitor\.mjs/);
+  assert.match(workflow, /if: failure\(\)[\s\S]*--report-failure/);
+});
+
+test("a broken grid opens or reopens one monitoring issue", () => {
+  const store = [];
+  const save = (number, title, body, reopen) => {
+    const issue = store.find((item) => item.number === number);
+    if (issue) { issue.body = body; if (reopen) issue.state = "open"; return issue; }
+    const created = { number: 1, title, body, state: "open" };
+    store.push(created);
+    return created;
+  };
+  reportFailure(store, save, "https://github.com/ourostack/ouro-ui/actions/runs/1");
+  store[0].state = "closed";
+  reportFailure(store, save, "https://github.com/ourostack/ouro-ui/actions/runs/2");
+  assert.equal(store.length, 1);
+  assert.equal(store[0].state, "open");
+  assert.match(store[0].body, /runs\/2/);
+});
+
+test("only workflow-created issues can supply the grid history and fault markers", () => {
+  const bot = { number: 1, user: { login: "github-actions[bot]" } };
+  const person = { number: 2, user: { login: "someone" } };
+  const pull = { number: 3, user: { login: "github-actions[bot]" }, pull_request: {} };
+  assert.deepEqual(monitorIssues([[bot, person], [pull]]), [bot]);
 });

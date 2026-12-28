@@ -1,9 +1,10 @@
 import { execFileSync } from "node:child_process";
+import { Buffer } from "node:buffer";
 import { appendFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
-  behaviourCaseNames, behaviourJobs, caseTable, componentCaseNames, jobLog, kits,
+  behaviourCaseNames, behaviourJobs, componentCaseNames, jobLog, kits,
   latestMain, parseBehaviour, parseCases, parseComponentCases, sameCases, source,
 } from "./table.mjs";
 
@@ -19,32 +20,39 @@ export function readCurrent(from, kit, pattern, parse) {
     const jobs = all.filter((job) => pattern.test(job.name) && job.conclusion !== "skipped");
     if (!jobs.length) continue;
     const results = new Map();
+    const unread = [];
     for (const job of jobs) {
       if (!["success", "failure"].includes(job.conclusion)) {
-        return { read: false, reason: `Job ${job.name} did not finish: ${run.url}` };
+        unread.push(`Job ${job.name} did not finish: ${run.url}`);
+        continue;
       }
       const log = from.log(kit, job);
-      if (log === null) return { read: false, reason: `Log unread for ${job.name}: ${run.url}` };
+      if (log === null) {
+        unread.push(`Log unread for ${job.name}: ${run.url}`);
+        continue;
+      }
       for (const [name, passed] of parse(log)) results.set(name, (results.get(name) ?? true) && passed);
     }
+    if (unread.length) return { read: false, results: new Map([...results].filter(([, passed]) => !passed)), reason: unread.join("; ") };
     return { read: true, results, sha: run.headSha.slice(0, 7), url: run.url };
   }
   return { read: false, reason: "No completed matching CI jobs found" };
 }
 
 export function decide(tables, previous) {
-  const seen = structuredClone(previous);
+  const seen = globalThis.structuredClone(previous);
   const faults = [];
   for (const { kind, names, columns } of tables) {
     seen[kind] ??= {};
     for (const [kit, column] of Object.entries(columns)) {
       const old = new Set(previous[kind]?.[kit] ?? []);
-      if (!column.read) continue;
-      const current = new Set([...old, ...column.results.keys()]);
+      const results = column.results ?? new Map();
+      const current = new Set([...old, ...[...results.keys()].filter((name) => names.includes(name))]);
+      if (!column.read && ![...results].some(([name, passed]) => !passed && current.has(name))) continue;
       seen[kind][kit] = [...current].sort();
       for (const name of new Set([...names, ...old])) {
-        const value = column.results.get(name);
-        const result = value === false ? "FAIL" : value === undefined && old.has(name) ? "missing" : "";
+        const value = results.get(name);
+        const result = value === false ? "FAIL" : column.read && value === undefined && old.has(name) ? "missing" : "";
         if (result) faults.push({ key: JSON.stringify([kind, kit, name]), kind, kit, name, result });
       }
     }
@@ -59,11 +67,24 @@ export function reconcile(faults, issues) {
   });
 }
 
+export function reportFailure(allIssues, save, runUrl) {
+  const key = JSON.stringify(["monitor"]);
+  const existing = allIssues.find((issue) => issue.body?.includes(faultMarker(key)));
+  return save(existing?.number, "Cross-kit grid could not run",
+    `${faultMarker(key)}\nThe cross-kit grid could not be updated. Check [the workflow run](${runUrl}).`,
+    existing?.state === "closed");
+}
+
 export function render(tables, seen) {
   return tables.map(({ kind, names, columns }) => {
     const allNames = [...new Set([...names, ...Object.values(seen[kind] ?? {}).flat()])].sort();
-    const results = Object.fromEntries(Object.entries(columns).map(([kit, column]) => [kit, column.read ? column.results : new Map()]));
-    let table = caseTable(allNames, results, Object.fromEntries(Object.entries(columns).map(([kit, column]) => [kit, column.read ? column.sha : "unread"])));
+    const entries = Object.entries(columns);
+    let table = [
+      `| Case | ${entries.map(([kit]) => kit).join(" | ")} |`,
+      `|---|${entries.map(() => "---|").join("")}`,
+      `| Commit | ${entries.map(([, column]) => column.read ? column.sha : "unread").join(" | ")} |`,
+      ...allNames.map((name) => `| ${name} | ${entries.map(([, column]) => column.results?.get(name) === false ? "FAIL" : !column.read ? "unread" : column.results.has(name) ? "pass" : "-").join(" | ")} |`),
+    ].join("\n");
     for (const [kit, column] of Object.entries(columns)) {
       if (!column.read) table += `\n\n${kit}: unread (${column.reason}).`;
     }
@@ -79,9 +100,12 @@ function api(...args) {
   return JSON.parse(gh("api", ...args));
 }
 
+export function monitorIssues(pages) {
+  return pages.flat().filter((issue) => !issue.pull_request && issue.user?.login === "github-actions[bot]");
+}
+
 function issues() {
-  return api("--paginate", "--slurp", `repos/${repo}/issues?state=all&per_page=100`)
-    .flat().filter((issue) => !issue.pull_request);
+  return monitorIssues(api("--paginate", "--slurp", `repos/${repo}/issues?state=all&per_page=100`));
 }
 
 function writeIssue(number, title, body, reopen = false) {
@@ -92,7 +116,24 @@ function writeIssue(number, title, body, reopen = false) {
   return api(...args);
 }
 
-function collect(coreRoot, roots) {
+export function readHistory(from, kit, pattern, parse, names) {
+  const found = new Set();
+  let looked = 0;
+  for (const run of from.runs(kit)) {
+    const all = from.jobs(kit, run);
+    if (!all) break;
+    const jobs = all.filter((job) => pattern.test(job.name) && ["success", "failure"].includes(job.conclusion));
+    if (!jobs.length) continue;
+    for (const job of jobs) {
+      const log = from.log(kit, job);
+      if (log !== null) for (const name of parse(log).keys()) if (names.includes(name)) found.add(name);
+    }
+    if (++looked === 50 || names.every((name) => found.has(name))) break;
+  }
+  return [...found].sort();
+}
+
+function collect(coreRoot, roots, bootstrap) {
   const warnings = {};
   const sources = Object.fromEntries(kits.map((kit) => {
     const messages = warnings[kit.kit] = [];
@@ -109,36 +150,56 @@ function collect(coreRoot, roots) {
   const tables = groups.map(({ kind, names, shown, pattern, parse }) => ({
     kind, names, columns: Object.fromEntries(shown.map((kit) => [kit.kit, readCurrent(sources[kit.kit], kit, pattern(kit), (log) => parse(kit, log))])),
   }));
+  const history = {};
+  if (bootstrap) {
+    for (const { kind, names, shown, pattern, parse } of groups) {
+      history[kind] = Object.fromEntries(shown.map((kit) => [kit.kit, readHistory(sources[kit.kit], kit, pattern(kit), (log) => parse(kit, log), names)]));
+    }
+  }
   for (const table of tables) {
     for (const [kit, column] of Object.entries(table.columns)) {
-      if (warnings[kit].length) table.columns[kit] = { read: false, reason: warnings[kit].join("; ") };
+      if (warnings[kit].length) table.columns[kit] = { read: false, results: new Map([...(column.results ?? [])].filter(([, passed]) => !passed)), reason: warnings[kit].join("; ") };
     }
   }
   const summary = ["| Kit | Cases identical to core | Latest main CI jobs running them | Commit |", "|---|---|---|---|",
-    ...rows.map((row) => `| ${row.kit} | ${row.same}/${row.cases} | ${row.url ? `[${row.result}](${row.url})` : row.result} | ${row.sha || "-"} |`)].join("\n");
-  return { summary, tables };
+    ...rows.map((row) => `| ${row.kit} | ${row.same}/${row.cases} | ${warnings[row.kit].length ? "unread" : row.url ? `[${row.result}](${row.url})` : row.result} | ${row.sha || "-"} |`)].join("\n");
+  return { summary, tables, history };
+}
+
+export function publish(allIssues, collectGrid, save, summaryFile) {
+  const status = allIssues.find((issue) => issue.body?.includes(statusMarker));
+  const encoded = status?.body?.match(statePattern)?.[1];
+  if (status && !encoded) throw new Error("The cross-kit grid issue has lost its history; restore it before running again");
+  const stored = encoded ? JSON.parse(Buffer.from(encoded, "base64url").toString("utf8")) : { seen: {}, bootstrap: true };
+  const { summary, tables, history } = collectGrid(stored.bootstrap);
+  const previous = globalThis.structuredClone(stored.seen);
+  for (const [kind, columns] of Object.entries(history)) {
+    previous[kind] ??= {};
+    for (const [kit, names] of Object.entries(columns)) previous[kind][kit] = [...new Set([...(previous[kind][kit] ?? []), ...names])];
+  }
+  const { seen, faults } = decide(tables, previous);
+  const output = `${summary}\n\n${render(tables, seen)}`;
+  const bootstrap = stored.bootstrap && tables.some((table) => Object.values(table.columns).some((column) => !column.read));
+  const state = Buffer.from(JSON.stringify({ seen, bootstrap })).toString("base64url");
+  const body = `${statusMarker}\n<!-- cross-kit-seen ${state} -->\nLatest cross-kit grid, updated by [the scheduled workflow](https://github.com/${repo}/actions/workflows/cross-kit.yml).\n\n${output}`;
+  if (summaryFile) appendFileSync(summaryFile, `# Cross-kit grid\n\n${output}\n`);
+  const saved = save(status?.number, "Cross-kit grid", body, status?.state === "closed");
+  for (const { fault, number, reopen } of reconcile(faults, allIssues)) {
+    const marker = faultMarker(fault.key);
+    const issueBody = `${marker}\n${fault.kit} ${fault.kind} case \`${fault.name}\`: **${fault.result}**.\n\nSee the [latest cross-kit grid](https://github.com/${repo}/issues/${saved.number}) and its workflow run for details.`;
+    save(number, `Cross-kit: ${fault.kit} ${fault.kind} ${fault.name}`, issueBody, reopen);
+  }
 }
 
 function main() {
   const [coreRoot, ...roots] = process.argv.slice(2);
-  if (!coreRoot || roots.length !== kits.length) throw new Error("usage: node scripts/cross-kit/monitor.mjs <core> <web> <apple> <windows> <android>");
-  const allIssues = issues();
-  const status = allIssues.find((issue) => issue.body?.includes(statusMarker));
-  const encoded = status?.body?.match(statePattern)?.[1];
-  if (status && !encoded) throw new Error("The cross-kit grid issue has lost its history; restore it before running again");
-  const previous = encoded ? JSON.parse(Buffer.from(encoded, "base64url").toString("utf8")) : {};
-  const { summary, tables } = collect(coreRoot, roots);
-  const { seen, faults } = decide(tables, previous);
-  const output = `${summary}\n\n${render(tables, seen)}`;
-  const state = Buffer.from(JSON.stringify(seen)).toString("base64url");
-  const body = `${statusMarker}\n<!-- cross-kit-seen ${state} -->\nLatest cross-kit grid, updated by [the scheduled workflow](https://github.com/${repo}/actions/workflows/cross-kit.yml).\n\n${output}`;
-  writeIssue(status?.number, "Cross-kit grid", body, status?.state === "closed");
-  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `# Cross-kit grid\n\n${output}\n`);
-  for (const { fault, number, reopen } of reconcile(faults, allIssues)) {
-    const marker = faultMarker(fault.key);
-    const issueBody = `${marker}\n${fault.kit} ${fault.kind} case \`${fault.name}\`: **${fault.result}**.\n\nSee the [latest cross-kit grid](https://github.com/${repo}/issues/${status?.number ?? "?"}) and its workflow run for details.`;
-    writeIssue(number, `Cross-kit: ${fault.kit} ${fault.kind} ${fault.name}`, issueBody, reopen);
+  if (coreRoot === "--report-failure") {
+    const run = /^\d+$/.test(process.env.GITHUB_RUN_ID ?? "") ? process.env.GITHUB_RUN_ID : "";
+    reportFailure(issues(), writeIssue, run ? `https://github.com/${repo}/actions/runs/${run}` : `https://github.com/${repo}/actions/workflows/cross-kit.yml`);
+    return;
   }
+  if (!coreRoot || roots.length !== kits.length) throw new Error("usage: node scripts/cross-kit/monitor.mjs <core> <web> <apple> <windows> <android>");
+  publish(issues(), (bootstrap) => collect(coreRoot, roots, bootstrap), writeIssue, process.env.GITHUB_STEP_SUMMARY);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();
