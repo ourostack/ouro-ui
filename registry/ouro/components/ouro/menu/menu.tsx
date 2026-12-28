@@ -462,10 +462,12 @@ function pressing(on: boolean) {
   return (event: TouchEvent<HTMLElement>) => event.currentTarget.toggleAttribute("data-ouro-pressing", on);
 }
 
-/** Hides the Base UI focus guards in `holder` from screen readers as they take a role; Tab still stops on them. */
-function hideGuards(holder: HTMLElement | null): (() => void) | undefined {
-  // Stryker disable next-line ConditionalExpression: React calls a ref that returned a cleanup with the element only.
-  if (holder === null) return undefined;
+/**
+ * Hides the Base UI focus guards in `element` from screen readers as they take a role; Tab still stops on them. As a ref it
+ * never gets `null`: React runs the cleanup it returns instead.
+ */
+function hideGuards(element: HTMLElement | null): () => void {
+  const holder = element!;
   const observer = new MutationObserver(() => {
     for (const guard of holder.querySelectorAll("[data-base-ui-focus-guard][role]")) {
       guard.removeAttribute("role");
