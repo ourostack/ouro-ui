@@ -8,7 +8,8 @@
 //       --days 14    how far back to look
 //       --limit 40   how many commits to list at most, newest first
 //       --minutes 40 when to stop starting installs, so the lists made so far are still published
-//   node scripts/install-outputs.mjs publish <out>          commit the lists in <out> to the branch and push it
+//   node scripts/install-outputs.mjs publish <out> <bundle> commit the lists in <out> to the branch, each with the signed proof
+//                                                           that this workflow on main made it: <bundle>, whose subjects name them
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
@@ -22,6 +23,9 @@ const remoteBranch = `refs/remotes/origin/${branch}`;
 
 /** Where the branch keeps `sha`'s list. */
 export const listPath = (sha) => `${sha.slice(0, 2)}/${sha}.sha256`;
+
+/** Where the branch keeps the proof that the workflow made `sha`'s list. */
+export const proofPath = (sha) => `${sha.slice(0, 2)}/${sha}.sigstore.json`;
 
 const git = (cwd, args, options = {}) => execFileSync("git", args, { cwd, encoding: "utf8", maxBuffer: 256 * 1024 * 1024, ...options });
 
@@ -101,17 +105,29 @@ const ghApi = (path, body, method = "POST") => {
   return JSON.parse(execFileSync("gh", args, { input: body && JSON.stringify(body), encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }));
 };
 
-/** Adds the lists in `out` to the branch as one commit, through GitHub's API so that GitHub signs it. */
-export function publish(out, repo, api = ghApi) {
+/** Adds the lists in `out`, and `bundle`, which proves who made them, to the branch as one commit, through GitHub's API so that GitHub signs it. */
+export function publish(out, bundle, repo, api = ghApi) {
   const names = readdirSync(out).filter((name) => /^[0-9a-f]{40}\.sha256$/.test(name)).sort();
   if (names.length === 0) {
     console.log("There is no new list to publish.");
     return;
   }
+  const proof = readFileSync(bundle, "utf8");
+  const { subject } = JSON.parse(Buffer.from(JSON.parse(proof).dsseEnvelope.payload, "base64").toString());
+  const lists = names.map((name) => ({ name, content: readFileSync(join(out, name), "utf8") }));
+  for (const { name, content } of lists) {
+    const digest = createHash("sha256").update(content).digest("hex");
+    if (!subject.some((one) => one.name === name && one.digest.sha256 === digest)) throw new Error(`The proof does not cover ${name}, so nothing is published.`);
+  }
   // matching-refs answers with an empty list, not a 404, when the branch does not exist yet.
   const ref = api(`repos/${repo}/git/matching-refs/heads/${branch}`).find((found) => found.ref === `refs/heads/${branch}`);
   const parent = ref?.object.sha;
-  const tree = names.map((name) => ({ path: listPath(name.slice(0, 40)), mode: "100644", type: "blob", content: readFileSync(join(out, name), "utf8") }));
+  const { sha: proofSha } = api(`repos/${repo}/git/blobs`, { content: proof, encoding: "utf-8" });
+  const file = { mode: "100644", type: "blob" };
+  const tree = lists.flatMap(({ name, content }) => [
+    { path: listPath(name.slice(0, 40)), ...file, content },
+    { path: proofPath(name.slice(0, 40)), ...file, sha: proofSha },
+  ]);
   const base = parent && api(`repos/${repo}/git/commits/${parent}`).tree.sha;
   const { sha: treeSha } = api(`repos/${repo}/git/trees`, { tree, ...(base && { base_tree: base }) });
   const message = `List what pnpm install writes at ${names.length === 1 ? names[0].slice(0, 9) : `${names.length} commits`}`;
@@ -123,13 +139,13 @@ export function publish(out, repo, api = ghApi) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const { values, positionals } = parseArgs({ allowPositionals: true, options: { days: { type: "string", default: "14" }, limit: { type: "string", default: "40" }, minutes: { type: "string", default: "40" } } });
-  const [command, folder] = positionals;
+  const [command, folder, bundle] = positionals;
   const [days, limit, minutes] = [Number(values.days), Number(values.limit), Number(values.minutes)];
   if (command === "list") process.stdout.write(checksums(resolve(folder ?? ".")));
   else if (command === "build" && folder && days > 0 && limit > 0 && minutes > 0) build(resolve("."), resolve(folder), { days, limit, minutes });
-  else if (command === "publish" && folder && process.env.GITHUB_REPOSITORY) publish(resolve(folder), process.env.GITHUB_REPOSITORY);
+  else if (command === "publish" && folder && bundle && process.env.GITHUB_REPOSITORY) publish(resolve(folder), resolve(bundle), process.env.GITHUB_REPOSITORY);
   else {
-    process.stderr.write("Use: node scripts/install-outputs.mjs list [folder] | build <out> [--days n] [--limit n] [--minutes n] | publish <out> (with GITHUB_REPOSITORY set)\n");
+    process.stderr.write("Use: node scripts/install-outputs.mjs list [folder] | build <out> [--days n] [--limit n] [--minutes n] | publish <out> <bundle> (with GITHUB_REPOSITORY set)\n");
     process.exitCode = 2;
   }
 }

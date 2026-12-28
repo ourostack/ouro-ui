@@ -51,7 +51,8 @@ jobs:
           path: ${{ runner.temp }}/lists/
           if-no-files-found: ignore
           retention-days: 7
-  # Only this job can write, and it installs nothing.
+  # Only this job can write, and it installs nothing. It signs the lists first (GitHub artifact attestations), so a reader can
+  # check that this workflow, on main, made exactly this list for the commit its file is named after.
   publish:
     needs: install
     if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
@@ -59,6 +60,8 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write # the install-outputs branch
+      id-token: write # sign the attestation
+      attestations: write # store it
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -68,8 +71,15 @@ jobs:
           pattern: install-list*
           path: ${{ runner.temp }}/lists
           merge-multiple: true
-      - env:
+      - id: found
+        run: if compgen -G "$RUNNER_TEMP/lists/*.sha256" > /dev/null; then echo "lists=true" >> "$GITHUB_OUTPUT"; else echo "There is no new list to publish."; fi
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        id: attest
+        if: steps.found.outputs.lists == 'true'
+        with:
+          subject-path: ${{ runner.temp }}/lists/*.sha256
+      - if: steps.found.outputs.lists == 'true'
+        env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          mkdir -p "$RUNNER_TEMP/lists"
-          node scripts/install-outputs.mjs publish "$RUNNER_TEMP/lists"
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+        run: node scripts/install-outputs.mjs publish "$RUNNER_TEMP/lists" "$BUNDLE"

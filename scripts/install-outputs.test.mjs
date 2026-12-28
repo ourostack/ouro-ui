@@ -115,25 +115,41 @@ test("publishing adds one commit on top of the branch, starts the branch when th
   const sha = "ab".repeat(20);
   writeFileSync(join(out, `${sha}.sha256`), "list\n");
   writeFileSync(join(out, "notes.txt"), "not a list");
+  const bundle = join(scratchDir("install-proof-"), "bundle.json");
+  const prove = (...subject) => writeFileSync(bundle, JSON.stringify({ dsseEnvelope: { payload: Buffer.from(JSON.stringify({ subject })).toString("base64") } }));
+  prove({ name: `${sha}.sha256`, digest: { sha256: hash("list\n") } });
+  const proof = readFileSync(bundle, "utf8");
   const run = (refs) => {
     const calls = [];
-    publish(out, "o/r", (path, body, method = "POST") => {
+    publish(out, bundle, "o/r", (path, body, method = "POST") => {
       calls.push([path, body, method]);
       if (path.includes("matching-refs")) return refs;
-      return path.endsWith("/commits/parent") ? { tree: { sha: "base" } } : { sha: path.endsWith("/trees") ? "tree" : "new" };
+      return path.endsWith("/commits/parent") ? { tree: { sha: "base" } } : { sha: path.endsWith("/trees") ? "tree" : path.endsWith("/blobs") ? "proof" : "new" };
     });
     return calls.filter(([, body]) => body);
   };
-  const tree = [{ path: `ab/${sha}.sha256`, mode: "100644", type: "blob", content: "list\n" }];
+  const tree = [
+    { path: `ab/${sha}.sha256`, mode: "100644", type: "blob", content: "list\n" },
+    { path: `ab/${sha}.sigstore.json`, mode: "100644", type: "blob", sha: "proof" },
+  ];
+  const blob = ["repos/o/r/git/blobs", { content: proof, encoding: "utf-8" }, "POST"];
   const message = "List what pnpm install writes at ababababa";
   assert.deepEqual(run([{ ref: "refs/heads/install-outputs-old", object: { sha: "x" } }]), [
+    blob,
     ["repos/o/r/git/trees", { tree }, "POST"],
     ["repos/o/r/git/commits", { message, tree: "tree", parents: [] }, "POST"],
     ["repos/o/r/git/refs", { ref: "refs/heads/install-outputs", sha: "new" }, "POST"],
   ]);
   assert.deepEqual(run([{ ref: "refs/heads/install-outputs", object: { sha: "parent" } }]), [
+    blob,
     ["repos/o/r/git/trees", { tree, base_tree: "base" }, "POST"],
     ["repos/o/r/git/commits", { message, tree: "tree", parents: ["parent"] }, "POST"],
     ["repos/o/r/git/refs/heads/install-outputs", { sha: "new", force: false }, "PATCH"],
   ]);
+
+  // A list the proof names with other bytes, or doesn't name, is not published.
+  prove({ name: `${sha}.sha256`, digest: { sha256: hash("other\n") } });
+  assert.throws(() => run([]), /does not cover/);
+  prove({ name: `${"cd".repeat(20)}.sha256`, digest: { sha256: hash("list\n") } });
+  assert.throws(() => run([]), /does not cover/);
 });
