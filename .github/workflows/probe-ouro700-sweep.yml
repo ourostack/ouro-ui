@@ -1,0 +1,94 @@
+# Probe only, never merged: the motion sweep's reach, ending green with the verdict in the step summary and artifacts.
+name: Probe motion sweep reach
+on:
+  push:
+    branches: ["probe/ouro700-sweep-*"]
+permissions:
+  contents: read
+  packages: read
+jobs:
+  probe:
+    name: ${{ matrix.job }} ${{ matrix.engine }} ${{ matrix.n }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { job: models, engine: chromium, n: 1 }
+          - { job: models, engine: chromium, n: 2 }
+          - { job: models, engine: webkit, n: 1 }
+          - { job: models, engine: webkit, n: 2 }
+          - { job: fixtures, engine: webkit, n: 1 }
+          - { job: trace, engine: chromium, n: 1 }
+          - { job: trace, engine: webkit, n: 1 }
+          - { job: tests, engine: chromium, n: 1 }
+          - { job: red, engine: chromium, n: 1 }
+          - { job: types, engine: none, n: 1 }
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: ""
+      - run: pnpm i --frozen-lockfile
+      - name: Probe
+        continue-on-error: true
+        env:
+          JOB: ${{ matrix.job }}
+          ENGINE: ${{ matrix.engine }}
+          N: ${{ matrix.n }}
+        run: |
+          mkdir -p .tmp/probe
+          set +e
+          note() { echo "$1" >> "$GITHUB_STEP_SUMMARY"; echo "$1"; }
+          case "$JOB" in
+            models)
+              for repeat in 1 2; do
+                node feel/motion.mts --engine "$ENGINE" --reuse-build --workers 2 --story-timeout 90 --story model-picker/MoreModels --out ".tmp/probe/$repeat" > ".tmp/probe/$repeat.log" 2>&1
+                note "sweep $ENGINE $N.$repeat exit $?"
+                node .github/probe-verdict.mjs ".tmp/probe/$repeat/motion-report.json" | tee -a "$GITHUB_STEP_SUMMARY"
+              done ;;
+            fixtures)
+              node feel/motion.mts --engine "$ENGINE" --fixtures --workers 2 --story-timeout 90 --story feel-reach-fixture/KeyShownOpener --story feel-reach-fixture/ChoiceLeavesList --story feel-reach-fixture/KeyShownCatalogue --story feel-reach-fixture/KeyShownShared --story feel-reach-fixture/KeyShownUnderMenu --out .tmp/probe/1 > .tmp/probe/1.log 2>&1
+              note "fixtures $ENGINE exit $?"
+              node .github/probe-verdict.mjs .tmp/probe/1/motion-report.json | tee -a "$GITHUB_STEP_SUMMARY" ;;
+            tests)
+              node --test --test-reporter=spec scripts/feel-motion-reach-*.test.mjs 2>&1 | tee .tmp/probe/tests.log
+              note "reach tests exit ${PIPESTATUS[0]}"
+              { echo '```'; grep -E '^(ℹ|✖)' .tmp/probe/tests.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY" ;;
+            red)
+              git checkout -q "$(git merge-base origin/main HEAD)" -- feel/motion.mts
+              node --test --test-reporter=spec --test-name-pattern="only a key's popup row opens|each choice leaves" scripts/feel-motion-reach-popups.test.mjs 2>&1 | tee .tmp/probe/red.log
+              note "new tests against main's sweep exit ${PIPESTATUS[0]} (1 expected)"
+              { echo '```'; grep -E '^(ℹ|✖)' .tmp/probe/red.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY" ;;
+            types)
+              pnpm typecheck > .tmp/probe/types.log 2>&1; note "typecheck exit $?"; tail -20 .tmp/probe/types.log
+              pnpm claims:check > .tmp/probe/claims.log 2>&1; note "claims exit $?"; tail -20 .tmp/probe/claims.log ;;
+            trace)
+              pnpm exec playwright test --project "$ENGINE" --workers 1 --retries 0 registry/ouro/e2e/ouro/zz-probe.spec.ts > .tmp/probe/trace.log 2>&1
+              note "trace $ENGINE exit $?"
+              { echo '```'; grep -A8 '^SPACE' .tmp/probe/trace.log; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY" ;;
+            full)
+              node feel/motion.mts --engine "$ENGINE" --shard "$N/6" --workers 2 --story-timeout 90 --out .tmp/probe/1 > .tmp/probe/1.log 2>&1
+              note "full $ENGINE $N/6 exit $?" ;;
+          esac
+          exit 0
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: probe-${{ matrix.job }}-${{ matrix.engine }}-${{ matrix.n }}
+          path: .tmp/probe
+          include-hidden-files: true
+          if-no-files-found: warn
