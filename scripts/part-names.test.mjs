@@ -41,6 +41,10 @@ test("the named components carry the shadcn names their roots and parts use, and
   assert.ok(names.get("field")?.includes("label"));
   assert.ok(names.get("select")?.includes("select-content"));
   assert.ok(names.get("sheet")?.includes("sheet-scroller"));
+  assert.ok(names.get("avatar")?.includes("avatar-badge"));
+  assert.ok(names.get("combobox")?.includes("combobox-content"));
+  assert.ok(names.get("command")?.includes("command-input-wrapper"));
+  assert.ok(names.get("resizable")?.includes("resizable-handle"));
 });
 
 test("the part-name scan fails a named component's unnamed element, a name that is not a literal, not kebab case, not its stem's, or after a spread", () => {
