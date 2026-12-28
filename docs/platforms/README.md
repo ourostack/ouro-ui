@@ -18,7 +18,7 @@ The kits are written in their platforms' own toolkits, and there is no Flutter, 
 
 - **Web:** [v1.3.685](https://github.com/ourostack/ouro-ui/releases/tag/v1.3.685)[^web-release] meets core v1.17.13, for its tokens. Core's parity check compares its web stylesheets with web's, byte for byte.[^web-core]
 
-- **Apple:** [v1.23.0](https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.23.0)[^apple-release] meets core v1.17.7. The release's `core-provenance.json` names the tag and each file's SHA-256, and CI checks the hashes.[^apple-core]
+- **Apple:** [v1.24.0](https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.24.0)[^apple-release] meets core v1.17.13. The release's `core-provenance.json` names the tag and each file's SHA-256, and CI checks the hashes.[^apple-core]
 
 - **Android:** [v0.15.0](https://github.com/ourostack/ouro-ui-android/releases/tag/v0.15.0)[^android-release] meets core v1.17.13. The release's `core-provenance.json` names the tag and each file's SHA-256, and CI checks the hashes.[^android-core]
 
@@ -46,9 +46,9 @@ Start with the [guide for platform builders](contributing.md): the contract a pl
 
 [^web-core]: https://github.com/ourostack/ouro-ui-core/blob/adce88fabea6ea5da423c09df2a571cddecc7f8f/parity.json; https://github.com/ourostack/ouro-ui-core/releases/tag/v1.17.13 verify:urlOk(https://github.com/ourostack/ouro-ui-core/blob/adce88fabea6ea5da423c09df2a571cddecc7f8f/parity.json) verify:urlOk(https://github.com/ourostack/ouro-ui-core/releases/tag/v1.17.13) verify:equals(scripts/parity-data/parity.json#webTag)=v1.3.685 verify:equals(scripts/parity-data/provenance.json#coreTag)=v1.17.13
 
-[^apple-release]: https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.23.0 verify:urlOk(https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.23.0) verify:equals(scripts/parity-data/versions.json#apple.tag)=v1.23.0
+[^apple-release]: https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.24.0 verify:urlOk(https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.24.0) verify:equals(scripts/parity-data/versions.json#apple.tag)=v1.24.0
 
-[^apple-core]: https://github.com/ourostack/ouro-ui-apple/blob/e59d23583adea1c883ffd576605e18a0953f6615/core-provenance.json; https://github.com/ourostack/ouro-ui-apple/blob/9931f6d284f44014648482bde69b114e48b7b7de/.github/workflows/ci.yml#L74-L96 verify:urlOk(https://github.com/ourostack/ouro-ui-apple/blob/e59d23583adea1c883ffd576605e18a0953f6615/core-provenance.json) verify:urlOk(https://github.com/ourostack/ouro-ui-apple/blob/9931f6d284f44014648482bde69b114e48b7b7de/.github/workflows/ci.yml#L74-L96) verify:equals(scripts/parity-data/versions.json#apple.coreTag)=v1.17.7
+[^apple-core]: https://github.com/ourostack/ouro-ui-apple/blob/f7a6d9e0f0e2f93a1e81b159d55137033a274de6/core-provenance.json; https://github.com/ourostack/ouro-ui-apple/blob/9931f6d284f44014648482bde69b114e48b7b7de/.github/workflows/ci.yml#L74-L96 verify:urlOk(https://github.com/ourostack/ouro-ui-apple/blob/f7a6d9e0f0e2f93a1e81b159d55137033a274de6/core-provenance.json) verify:urlOk(https://github.com/ourostack/ouro-ui-apple/blob/9931f6d284f44014648482bde69b114e48b7b7de/.github/workflows/ci.yml#L74-L96) verify:equals(scripts/parity-data/versions.json#apple.coreTag)=v1.17.13
 
 [^windows-release]: https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.16.3 verify:urlOk(https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.16.3) verify:equals(scripts/parity-data/versions.json#windows.tag)=v0.16.3
 

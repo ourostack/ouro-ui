@@ -491,10 +491,6 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.23.0": {
-    "status": 200,
-    "checked": "2026-12-28"
-  },
   "https://github.com/ourostack/ouro-ui-apple/blob/dfdcc158b659e6448beec6a290fa161911e04d93/README.md": {
     "status": 200,
     "checked": "2026-12-14"
@@ -666,6 +662,10 @@
   "https://github.com/ourostack/ouro-ui-core/blob/a8d6c3076a342bfcede72d874de9354dcaa4e2fa/test/composed.test.mts#L74-L80": {
     "status": 200,
     "checked": "2026-12-14"
+  },
+  "https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.24.0": {
+    "status": 200,
+    "checked": "2026-12-28"
   },
   "https://github.com/ourostack/ouro-ui-core/blob/a8d6c3076a342bfcede72d874de9354dcaa4e2fa/test/composed.test.mts#L81-L98": {
     "status": 200,
@@ -1279,10 +1279,6 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-apple/blob/e59d23583adea1c883ffd576605e18a0953f6615/core-provenance.json": {
-    "status": 200,
-    "checked": "2026-12-28"
-  },
   "https://ui.shadcn.com/docs/cli": {
     "status": 200,
     "checked": "2026-12-14"
@@ -1298,6 +1294,10 @@
   "https://github.com/ourostack/ouro-ui-core/releases/tag/v1.17.13": {
     "status": 200,
     "checked": "2026-12-27"
+  },
+  "https://github.com/ourostack/ouro-ui-apple/blob/f7a6d9e0f0e2f93a1e81b159d55137033a274de6/core-provenance.json": {
+    "status": 200,
+    "checked": "2026-12-28"
   },
   "https://ui.shadcn.com/docs/components/toggle": {
     "status": 200,
