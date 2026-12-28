@@ -151,14 +151,14 @@ export async function checkWords({ code, out = "truth", screens, app, purpose, b
   if (inside(resolve(code), resolve(out))) throw new Error(`${out} is inside ${code}, where the next review would read it: pass --out a folder outside`);
   mkdirSync(join(out, "raw"), { recursive: true });
   const errors: string[] = [];
-  const ask = async <T,>(what: string, file: string, prompt: string, pictures: string[], reading: boolean, use: (items: unknown[]) => T | null): Promise<T | null> => {
+  const ask = async <T,>(what: string, file: string, prompt: string, pictures: string[], reading: boolean, settle: (items: unknown[]) => T | null): Promise<T | null> => {
     let error = "";
     for (let attempt = 1; attempt <= attempts; attempt++) {
       try {
         const answer = await models({ prompt, images: pictures, cmd, model, timeoutMs: timeoutS * 1000, ...(reading ? { code: resolve(code) } : {}) });
         writeFileSync(join(out, "raw", `${file}.txt`), answer);
         const items = parseItems(answer);
-        const used = items && use(items);
+        const used = items && settle(items);
         if (used) return used;
         error = "no usable answer";
       } catch (e) {
