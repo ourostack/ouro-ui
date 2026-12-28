@@ -1657,6 +1657,7 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
       if (shownConversation.current === asking && editor.getEditorState() === at && document.activeElement === rootRef.current) show();
     });
   };
+  // Stryker disable next-line ArrayDeclaration: a constant dependency runs the effect once, as an empty list does.
   useEffect(() => void loadLinkForm(), []);
   const pasteHtml = (html: string, text: string) => {
     editorRef.current!.update(

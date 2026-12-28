@@ -8,9 +8,10 @@ import { act } from "@/registry/ouro/lib/ouro/testing/act";
 const code = vi.hoisted(() => {
   let arrive = () => {};
   const arrived = new Promise<void>((resolve) => (arrive = resolve));
-  return { arrive, arrived };
+  return { arrive, arrived, asked: false };
 });
 vi.mock("./composer-lazy", async (importOriginal) => {
+  code.asked = true;
   await code.arrived;
   return importOriginal();
 });
@@ -39,6 +40,8 @@ it("opens the link popover once its code arrives, in the editor the person is st
     ),
   );
   await expect.poll(() => editors().length).toBe(2);
+  // Fetched as the editor mounts, before anyone asks for a link.
+  await expect.poll(() => code.asked).toBe(true);
   const [first, second] = editors();
   await userEvent.click(first!);
   await askForLink();
