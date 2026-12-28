@@ -9,7 +9,7 @@ name: Apple release
 # Hourly, since a release in another repository starts no workflow here, and on a change to the pages
 # that state a version. Behind on main warns for two hours after ouro-ui-apple's release came out, while the kit pin
 # (kit-pin.yml) catches main up; after that it opens, or comments on (at most daily), one "Apple pages are
-# behind" issue; an API error fails the run but is no drift.
+# behind" issue; an API error fails the run but is no drift. The next run that passes on main closes that issue.
 # On a pull request the check judges what the pull request changed (scripts/apple-release.mjs judge): a fresh
 # release that main is still behind on only warns, and the kit pin pull request (kit-pin.yml) catches main up.
 # It fails the pull request when main has been behind for more than two hours, or when the pull request itself
@@ -162,3 +162,22 @@ jobs:
           GH_REPO: ${{ github.repository }}
           QUIET_HOURS: 24
         run: scripts/scheduled-failure.sh "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" "Apple pages are behind" "The Apple or Platforms pages state a version other than the newest release of ouro-ui-apple, the Platforms pages pin an Apple release GitHub does not match, or the parity matrix's pinned Apple components are not that release's"
+  resolve:
+    # The issue ends when main's check passes, so nobody has to close it by hand (#7363).
+    needs: [compare]
+    if: needs.compare.result == 'success' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      issues: write
+    steps:
+      - name: Close the issue once main's check passes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          title="Apple pages are behind"
+          number=$(gh issue list --state open --search "in:title \"$title\"" --json number,title --jq "map(select(.title == \"$title\")) | .[0].number // empty")
+          [ -z "$number" ] || gh issue close "$number" --comment "The Apple release check passed on main: $RUN_URL"
