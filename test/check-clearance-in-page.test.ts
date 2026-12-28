@@ -43,6 +43,18 @@ describe("findClearanceIssues: clearance", () => {
     expect(said()).toEqual([['div "10:42 today"', "its words run Npx over the edge of div#wash"]]);
   });
 
+  it("finds words over a fill on a page that paints nothing behind it, and shortens long words", () => {
+    render(row("10:42 today, and edited at a quarter past eleven", bubble("Ready")));
+    const painted = [host, document.body, document.documentElement];
+    const before = painted.map((el) => el.style.background);
+    for (const el of painted) el.style.background = "transparent";
+    try {
+      expect(said()).toEqual([['div "10:42 today, and edited at a quarter pas…"', 'its words run Npx over the edge of p#bubble "Ready"']]);
+    } finally {
+      painted.forEach((el, i) => { el.style.background = before[i]!; });
+    }
+  });
+
   it("finds words across the ring of the element with keyboard focus, and nothing once it lets go", () => {
     render(`<div id="message" tabindex="0" style="width:120px;outline:2px solid #2459d6;outline-offset:2px;white-space:nowrap"><span id="late">Sent at 10:42 today</span></div>`);
     expect(said()).toEqual([]);
