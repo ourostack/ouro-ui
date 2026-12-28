@@ -11,6 +11,7 @@ Every element an Ouro HX component styles carries a name.[^named] The names are 
 - A part is named as shadcn/ui names the same part: `dialog-title`, `card-header`, `sheet-content`, `select-trigger`. Where shadcn's name is for a different element, Ouro's part takes shadcn's name for the same thing: `input` is TextField's control and `label` is Field's label.[^alias]
 - A part Ouro has and shadcn does not is named for its component and the part: `alert-body`, `card-rise`, `dialog-scroller`.
 - A component's root carries the component's name, as `button` and `card` do.[^roots] Dialog, Popover, Select, Sheet and Tooltip name their popup `<component>-content`, as shadcn names it.[^popups] A Field's root is named for its owner: `text-field`, `checkbox`.[^alias]
+- An icon a component draws inside a part is named for that part: `message-pending-icon`.[^icons]
 - Names are kebab case, and a component's own parts start with its name.[^scan]
 
 A parent can rename a part by passing its own `data-slot`. Ouro writes the name before the props it spreads, so the parent's name wins: `<Button data-slot="save-button">` renders `save-button`, not `button`.[^parent-wins]
@@ -58,3 +59,4 @@ To rename or remove a part name, add a "- " line to a `changes/` fragment and on
 [^alias]: test:test/part-names.test.tsx::part names > name a TextField's input and label, and a Checkbox's box and indicator, as shadcn names them verify:testExists(test/part-names.test.tsx::part names > name a TextField's input and label, and a Checkbox's box and indicator, as shadcn names them)
 [^parent-wins]: test:test/part-names.test.tsx::part names > keep a name a parent passes, so an app can rename a part of a component verify:testExists(test/part-names.test.tsx::part names > keep a name a parent passes, so an app can rename a part of a component)
 [^unlayered]: test:test/part-names.test.tsx::part names > let an app's plain CSS, outside any layer, restyle a named part over the component's own utilities verify:testExists(test/part-names.test.tsx::part names > let an app's plain CSS, outside any layer, restyle a named part over the component's own utilities)
+[^icons]: registry/ouro/components/ouro/message/message.tsx verify:fileLine(registry/ouro/components/ouro/message/message.tsx, /data-slot="message-pending-icon"/)

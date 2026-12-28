@@ -281,7 +281,7 @@ export function MessageActionBar({
     if (key !== null) setCurrent({ row, key });
   };
   const iconButton = "w-(--ouro-button-h) px-0";
-  const more = <MoreIcon aria-hidden="true" className="size-ouro-4" />;
+  const more = <MoreIcon data-slot="message-more-icon" aria-hidden="true" className="size-ouro-4" />;
   const bar = (
     <div
       data-slot="message-actions"

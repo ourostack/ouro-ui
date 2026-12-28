@@ -1537,7 +1537,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
             className={multiple ? chipsGroupClass : groupClass}
           >
             {multiple ? (
-              <BaseCombobox.Chips data-slot="combobox-chip-list" className="contents">
+              <BaseCombobox.Chips data-slot="combobox-chips" className="contents">
                 <BaseCombobox.Value>
                   {(picked: Option[]) => (
                     <>

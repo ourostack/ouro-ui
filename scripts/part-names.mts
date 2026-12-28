@@ -3,10 +3,10 @@
 // shadcn/ui's parts do. A root's name is its stem (`dialog`); a part's is the stem and the part
 // (`dialog-title`), or shadcn's own name where Ouro's part is the same thing (`input`, `label`).
 //
-// The named components (`named` in part-names-baseline.json) are strict: every styled element in
-// them carries a name, and each name is a literal, kebab case, starts with its stem or is one of
-// its shadcn names (`shadcnNames`). Every other component is a ratchet: `unnamed` in the baseline
-// counts its styled elements with no name, and the count may only shrink. `node scripts/part-names.mts`
+// Components are strict: every styled element in them carries a name, and each name is a literal,
+// kebab case, starts with its stem or is one of its shadcn names (`shadcnNames`). A component with
+// a count in part-names-baseline.json's `unnamed` is a ratchet instead: the count of its styled
+// elements with no name may only shrink. `node scripts/part-names.mts`
 // lists the problems, `--list` every unnamed element, and `--write` rewrites the baseline's counts
 // once a component's parts are named.
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -27,9 +27,9 @@ export const shadcnNames: Record<string, string[]> = {
 };
 
 export interface Baseline {
-  /** Components whose every styled element is named. */
+  /** Components that may not go back to an unnamed count. */
   named: string[];
-  /** Each other component's count of styled elements with no name, for components with any. */
+  /** The components still being named, each with its count of styled elements with no name. */
   unnamed: Record<string, number>;
 }
 
@@ -121,9 +121,35 @@ function packageImports(source: ts.SourceFile): Set<string> {
 const typography = new Set(["Heading", "Text"]);
 
 /**
+ * A file's own components that pass their props to an element with no name (`function MoreIcon(props)
+ * { return <svg {...props}>`): the name comes from where one is drawn, so it is needed there.
+ */
+function passThrough(source: ts.SourceFile, outside: Set<string>): Set<string> {
+  const found = new Set<string>();
+  for (const statement of source.statements) {
+    if (!ts.isFunctionDeclaration(statement) || !statement.name || !statement.body) continue;
+    const parameter = statement.parameters[0]?.name;
+    if (!parameter) continue;
+    const rest = ts.isObjectBindingPattern(parameter) ? parameter.elements.find((element) => element.dotDotDotToken)?.name : parameter;
+    if (!rest) continue;
+    const props = rest.getText(source);
+    const visit = (node: ts.Node): void => {
+      if ((ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) && styledHere(node.tagName.getText(source), outside)) {
+        const spreads = node.attributes.properties.some((entry) => ts.isJsxSpreadAttribute(entry) && entry.expression.getText(source) === props);
+        const slot = node.attributes.properties.some((entry) => ts.isJsxAttribute(entry) && entry.name.getText(source) === "data-slot");
+        if (spreads && !slot) found.add(statement.name!.text);
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(statement.body);
+  }
+  return found;
+}
+
+/**
  * Whether an element's classes land on an element this file must name: an HTML or SVG element
  * (`div`, `svg`), or a package's component (`BaseDialog.Popup`), which names nothing itself. An
- * Ouro component (`Button`, a local `Bar`) names its own root where it is written, so a
+ * Ouro component (`Button`, a local `Bar`) that `passThrough` does not list names its own root where it is written, so a
  * `data-slot` on it is optional: a parent gives one only to rename that part (`<Button
  * data-slot="carousel-next">`), and only where the component passes it on.
  */
@@ -141,19 +167,18 @@ function nameProblem(name: string, stem: string, prefixes: Set<string>): string 
 
 export interface PartScan {
   names: PartName[];
-  /** Problems in the named components: an unnamed styled element, or a name that is not valid. */
+  /** Problems in the strict components: an unnamed styled element, or a name that is not valid. */
   problems: string[];
-  /** Each unnamed styled element of the other components, by stem: `<file>:<line>`. */
+  /** Each unnamed styled element of the counted components, by stem: `<file>:<line>`. */
   unnamed: Map<string, string[]>;
 }
 
 /**
- * Every `data-slot` name the registry's runtime source writes, the problems in the named
- * components, and each other component's unnamed styled elements.
+ * Every `data-slot` name the registry's runtime source writes, the problems in the strict
+ * components, and each counted component's unnamed styled elements.
  */
 export function partNames(root: string = repoRoot): PartScan {
-  const { named } = readBaseline(root);
-  const strict = new Set(named);
+  const counted = readBaseline(root).unnamed;
   const names: PartName[] = [];
   const problems: string[] = [];
   const unnamed = new Map<string, string[]>();
@@ -162,10 +187,11 @@ export function partNames(root: string = repoRoot): PartScan {
       problems.push(`${relative(root, file)} belongs to no component its folder's component.json lists, so its parts have no stem. Fix: name the file <stem>.tsx or <stem>-<part>.tsx.`);
       continue;
     }
-    const isStrict = strict.has(stem);
+    const isStrict = !(stem in counted);
     const text = readFileSync(file, "utf8");
     const source = ts.createSourceFile(file, text, ts.ScriptKind.TSX);
     const outside = packageImports(source);
+    const open = passThrough(source, outside);
     const at = (node: ts.Node) => `${relative(root, file)}:${source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1}`;
     const missing = (where: string, message: string): void => {
       if (isStrict) problems.push(`${where} ${message}`);
@@ -191,12 +217,14 @@ export function partNames(root: string = repoRoot): PartScan {
           const name = literal(slot);
           // A shared root that writes its owner's `data-ouro` (Field's `owner.data`) is named the same.
           const sameAsRoot = name === undefined && slot.initializer !== undefined && named("data-ouro")?.initializer?.getText(source) === slot.initializer.getText(source);
-          if (sameAsRoot) {
-            // Its names are the owners' literal `data-slot`s where they render it.
+          // A part several components share (StatusRow) takes its owner's name first: `${slot}-title`.
+          const sharedPart = file.startsWith(join(root, libDir)) && /^\{`\$\{\w+\}(?:-[a-z0-9]+)+`\}$/.test(slot.initializer?.getText(source) ?? "");
+          if (sameAsRoot || sharedPart) {
+            // Its names are the owners', where they render it.
           } else if (name === undefined) {
             if (isStrict) problems.push(`${where} <${tag}>'s data-slot is not a string literal. Fix: data-slot="${stem}-<part>".`);
           } else check(where, `<${tag} data-slot="${name}">`, name);
-        } else if (named("className") && styledHere(tag, outside)) {
+        } else if (named("className") && (styledHere(tag, outside) || open.has(tag))) {
           missing(where, `<${tag}> carries classes but no part name. Fix: data-slot="${stem}-<part>" (docs/guides/part-names.md).`);
         } else if (typography.has(tag) && !outside.has(tag)) {
           missing(where, `<${tag}> draws a part with no name of its own. Fix: data-slot="${stem}-<part>", such as "${stem}-title" (docs/guides/part-names.md).`);
@@ -229,7 +257,7 @@ export function partNames(root: string = repoRoot): PartScan {
   return { names, problems, unnamed };
 }
 
-/** The baseline: the named components and each other component's unnamed count. */
+/** The baseline: the components that stay strict and each counted component's unnamed count. */
 export function readBaseline(root: string = repoRoot): Baseline {
   return JSON.parse(readFileSync(join(root, baselinePath), "utf8")) as Baseline;
 }

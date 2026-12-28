@@ -1111,7 +1111,7 @@ export function Command(props: CommandProps): JSX.Element {
             suppressMetricsRef={suppressListMetrics}
           >
             {(group: Group, index: number, offset: number) => (
-              <Autocomplete.Group key={group.label ?? `loose-${index}`} items={group.items} data-ouro-command-group="">
+              <Autocomplete.Group key={group.label ?? `loose-${index}`} items={group.items} data-slot="command-group" data-ouro-command-group="">
                 {group.label !== undefined && (
                   <Autocomplete.GroupLabel data-slot="command-group-label" data-ouro-command-group-label="" className={commandGroupLabelClass}>
                     {group.label}

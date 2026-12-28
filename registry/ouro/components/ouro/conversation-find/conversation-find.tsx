@@ -202,10 +202,10 @@ export function ConversationFind({
         <span data-slot="conversation-find-result-reserve" className="invisible [grid-area:1/1]">{`${resultWords(count - 1, count, noMatchesLabel, resultLabel)}${partial && count > 0 ? "+" : ""}`}</span>
       </span>
       <Button data-ouro-control="conversation-find" data-ouro-part="previous-match" variant="plain" tone="secondary" size="sm" aria-label={previousLabel} disabledReason={count === 0 ? noMatchesLabel : undefined} onClick={() => step(-1)}>
-        <ChevronIcon className="rotate-180" />
+        <ChevronIcon data-slot="conversation-find-previous-icon" className="rotate-180" />
       </Button>
       <Button data-ouro-control="conversation-find" data-ouro-part="next-match" variant="plain" tone="secondary" size="sm" aria-label={nextLabel} disabledReason={count === 0 ? noMatchesLabel : undefined} onClick={() => step(1)}>
-        <ChevronIcon />
+        <ChevronIcon data-slot="conversation-find-next-icon" />
       </Button>
       <Button data-ouro-control="conversation-find" data-ouro-part="close-find" variant="plain" tone="secondary" size="sm" aria-label={closeLabel} onClick={close}>
         <CloseIcon />

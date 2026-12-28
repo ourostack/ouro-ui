@@ -899,7 +899,7 @@ export function Message(props: MessageProps): JSX.Element {
   const sending = (place: string) =>
     showing && (
       <span data-slot="message-pending" data-ouro-message-pending="" className={cn(pendingClass, place)}>
-        <PendingIcon aria-hidden="true" className="size-ouro-3_5 shrink-0" />
+        <PendingIcon data-slot="message-pending-icon" aria-hidden="true" className="size-ouro-3_5 shrink-0" />
         <span data-slot="message-pending-label" id={pendingId} className="sr-only">
           {pendingLabel}
         </span>
@@ -908,7 +908,7 @@ export function Message(props: MessageProps): JSX.Element {
   const notSent = failed !== false && (
     <div data-slot="message-failed" data-ouro-message-failed="" className={cn("flex max-w-full flex-wrap items-center gap-x-1 text-xs", variant === "post" && postRow)}>
       <span data-slot="message-failed-label" id={failedId} className="inline-flex items-center gap-1 font-medium text-destructive [[data-ouro=message-list]_&]:text-[color-mix(in_oklab,var(--destructive)_80%,var(--foreground))]">
-        <NotSentIcon aria-hidden="true" className="size-ouro-3_5 shrink-0" />
+        <NotSentIcon data-slot="message-failed-icon" aria-hidden="true" className="size-ouro-3_5 shrink-0" />
         {failedLabel}
       </span>
       <Button data-ouro-control="message" data-ouro-part="retry" tone="primary" variant="plain" size="sm" onClick={() => ((retried.current = true), failed.onRetry())}>
@@ -1207,7 +1207,7 @@ export function Message(props: MessageProps): JSX.Element {
         <span data-slot="message-gutter" data-ouro-message-gutter="" className="flex w-ouro-8 shrink-0 justify-end">
           {continued ? (
             // A continued reply's line holds its text, so its pending clock sits in the gutter.
-            showing && <PendingIcon data-ouro-message-pending-gutter="" aria-hidden="true" className={cn(pendingClass, "mt-1.5 size-ouro-3_5")} />
+            showing && <PendingIcon data-slot="message-pending-icon" data-ouro-message-pending-gutter="" aria-hidden="true" className={cn(pendingClass, "mt-1.5 size-ouro-3_5")} />
           ) : (
             avatarSlot(avatar, nameLoading ? null : name, presence, presenceLabel)
           )}
