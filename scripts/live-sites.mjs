@@ -227,15 +227,17 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   } else if (command === "issue" && fourth) {
     console.log(report({ url: first, repo: process.env.GH_REPO }, readFindings(second, Number(third)), fourth, run("gh")));
   } else if (command === "requests" && first) {
-    for (const site of readSites()) {
-      const counted = await countRequests(site, [first], ask);
+    const sites = readSites();
+    for (const site of sites) {
+      const counted = await countRequests(site, [first], ask, sites);
       console.log([`${nameOf(site)}: ${counted[0].line}`, counted[0].findings.length > 0 && requestsPart(site, counted, "https://github.com/ourostack/ouro-ui/actions")].filter(Boolean).join("\n\n"));
     }
   } else if (command === "look" && second) {
     const days = daysBefore(Date.now());
-    for (const site of readSites()) {
+    const sites = readSites();
+    for (const site of sites) {
       const out = join(first, nameOf(site).replace(/\W+/g, "-"));
-      const counted = await countRequests(site, days, ask);
+      const counted = await countRequests(site, days, ask, sites);
       let line;
       try {
         // A repository with no ouro-check.json is checked with no waivers.

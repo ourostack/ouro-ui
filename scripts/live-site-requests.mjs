@@ -74,11 +74,19 @@ function machines(rows, told) {
   return { name: "browsers at a machine's pace", count: sum(found), agents: [...new Set(found.map(({ dimensions }) => dimensions.userAgent))], addresses: busy.map(([address]) => address) };
 }
 
+/** The filter that keeps a day to one site's own requests when another listed site shares its host: those under its path, without those under a listed site inside it. */
+export function pathsOf(site, sites) {
+  const { host, pathname } = new URL(site.url);
+  const inside = sites.map(({ url }) => new URL(url)).filter((other) => other.host === host && other.pathname !== pathname && other.pathname.startsWith(pathname));
+  const kept = [...(pathname === "/" ? [] : [`{ clientRequestPath_like: ${JSON.stringify(`${pathname}%`)} }`]), ...inside.map((other) => `{ clientRequestPath_notlike: ${JSON.stringify(`${other.pathname}%`)} }`)];
+  return kept.length ? `, AND: [${kept.join(", ")}]` : "";
+}
+
 /** A day's total, each sender over the limit, the busiest tool, and why the ordinary browsers in it couldn't be counted, if they couldn't. */
-async function readDay(zone, site, day, ask) {
+async function readDay(zone, site, paths, day, ask) {
   const from = `${day}T00:00:00Z`;
   const variables = { zone, host: new URL(site.url).hostname, from, to: new Date(Date.parse(from) + 86_400_000).toISOString() };
-  const query = async (text, more) => (await ask("/graphql", { query: text, variables: { ...variables, ...more } })).data.viewer.zones[0];
+  const query = async (text, more) => (await ask("/graphql", { query: text.replaceAll(WHERE, WHERE + paths), variables: { ...variables, ...more } })).data.viewer.zones[0];
 
   const { total, senders } = await query(SENDERS);
   // The daily look opens every site, so a day without a request is a day that wasn't read.
@@ -130,9 +138,10 @@ const unread = (day, why) => ({ day, findings: [{ rule: "requests-unread", day, 
 
 /**
  * What each of a site's days comes to, in the order given (the newest first): a line for the run's summary, and what
- * belongs on its issue. A day that can't be read is a finding. ask(path, body) returns Cloudflare's answer.
+ * belongs on its issue. A day that can't be read is a finding. ask(path, body) returns Cloudflare's answer,
+ * and sites is the whole list, so two sites that share a host are counted apart.
  */
-export async function countRequests(site, days, ask) {
+export async function countRequests(site, days, ask, sites = []) {
   if (!site.zone) return [{ findings: [], uncounted: true, line: "its requests are not counted, because .github/live-sites.json names no Cloudflare zone for it" }];
   if (!ask) return [unread(days[0], `the run has no ${TOKEN}`)];
   const counted = [];
@@ -141,7 +150,7 @@ export async function countRequests(site, days, ask) {
     if (!zone) throw new Error(`the token can't read the zone ${site.zone}`);
     for (const day of days) {
       try {
-        const { total, floods, busiest, missed } = await readDay(zone.id, site, day, ask);
+        const { total, floods, busiest, missed } = await readDay(zone.id, site, pathsOf(site, sites), day, ask);
         let most = "none from a tool";
         if (floods.length) most = floods.map((flood) => `\`${flood.name}\` sent ${number(flood.count)}`).join(", ");
         else if (busiest) most = `${missed ? "no tool" : "nothing"} flooded it; the busiest tool, \`${busiest.name}\`, sent ${number(busiest.count)}`;
