@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import { kitPins, median, stat } from "./measure.mjs";
@@ -31,4 +31,15 @@ test("upkeep: a kit's pins are the commits that change the core tag, with the fi
   const pins = kitPins("kit", dir, "core-provenance.json");
   assert.deepEqual(pins.map((p) => p.tag), ["v0.1.0", "v0.2.0"]);
   assert.deepEqual(stat(dir, `${pins[1].sha}^..${pins[1].sha}`), { files: 2, lines: 5 });
+});
+
+test("upkeep: public PR and job intervals match their recorded timestamps", () => {
+  const { observedAt, samples, app } = JSON.parse(readFileSync(new URL("./pr-sample.json", import.meta.url), "utf8"));
+  assert.deepEqual(samples.map((sample) => sample.platform), ["web", "apple", "windows", "android"]);
+  assert.equal((Date.parse(app.ended) - Date.parse(app.created)) / 1000, app.elapsedSeconds);
+  for (const sample of samples) {
+    assert.ok(Date.parse(sample.ended) <= Date.parse(observedAt));
+    assert.equal((Date.parse(sample.ended) - Date.parse(sample.created)) / 1000, sample.elapsedSeconds);
+    assert.equal((Date.parse(sample.jobCompleted) - Date.parse(sample.jobStarted)) / 1000, sample.jobSeconds);
+  }
 });
