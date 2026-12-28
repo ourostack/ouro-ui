@@ -61,6 +61,27 @@ describe("watchSquircleHosts", () => {
     }
   });
 
+  it("keeps physical border-box dimensions for normalized hosts, including vertical writing modes", async () => {
+    const normalized = document.createElement("style");
+    normalized.textContent = ":root { --sq-normalized-hosts: .sq-host }";
+    document.head.append(normalized);
+    cleanups.push(() => normalized.remove());
+    setup();
+    const host = document.createElement("div");
+    host.className = "sq-host";
+    host.style.cssText = "width:120px;height:24px;writing-mode:vertical-rl";
+    document.body.append(host);
+    await frame();
+    expect(host.style.getPropertyValue("--sq-box-w")).toBe("120px");
+    expect(host.style.getPropertyValue("--sq-box-h")).toBe("24px");
+    expect(host.style.getPropertyValue("--sq-ready")).toBe("1");
+    host.style.width = "90px";
+    host.style.height = "40px";
+    await frame();
+    expect(host.style.getPropertyValue("--sq-box-w")).toBe("90px");
+    expect(host.style.getPropertyValue("--sq-box-h")).toBe("40px");
+  });
+
   it("leaves a box that no fallback rule clips alone", async () => {
     setup();
     const plain = document.createElement("div");

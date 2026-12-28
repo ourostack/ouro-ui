@@ -78,6 +78,7 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
       });
       const selectors = new Set<string>();
       const lone = new Set<string>();
+      const normalized = new Set<string>();
       // Squared rules' selectors, which get only the native corner-shape.
       const native = new Set<string>();
       const nativeLone = new Set<string>();
@@ -125,6 +126,10 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
           const sibling = { selector: group.selectors.join(","), nodes: [] as object[] };
           for (const v of group.vars) sibling.nodes.push({ prop: v.split(": ")[0], value: v.split(": ")[1] });
           sibling.nodes.push({ prop: "border-radius", value: group.radii.join(" ") });
+          const absolute = group.vars.every((v) => !/%|var\(/i.test(v.slice(v.indexOf(": ") + 2)));
+          sibling.nodes.push({ prop: "--sq-scale", value: absolute ? overlapFactor() : "-1" });
+          for (const k of KEYS) sibling.nodes.push({ prop: `--sq-radius-${k}`, value: normalizedRadius(k) });
+          if (absolute) group.selectors.forEach((selector) => normalized.add(selector));
           const wrap = { name: "supports", params: MISSING, nodes: [sibling] };
           parent.append(wrap);
         }
@@ -171,6 +176,7 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
             { name: "container", params: DRAWS_RING, nodes: layered(lists, "after", ringLayer()) },
             // The hosts' selectors, once, for the runtime that sizes their corners; a state pseudo-class would match a host only while it is in that state.
             ...(selectors.size ? [{ selector: ":root", nodes: [{ prop: "--sq-hosts", value: [...new Set([...selectors].filter(queryable).map((s) => s.replace(/(?<!\\):(?:hover|focus-visible|focus-within|focus|active)(?![\w-])/g, "")))].join(",") }] }] : []),
+            ...(normalized.size ? [{ selector: ":root", nodes: [{ prop: "--sq-normalized-hosts", value: [...new Set([...normalized].filter(queryable).map((s) => s.replace(/(?<!\\):(?:hover|focus-visible|focus-within|focus|active)(?![\w-])/g, "")))].join(",") }] }] : []),
             ...(selectors.size ? [{ selector: `:is(${[...selectors].join(", ")}):is(${REPLACED}, ${SCROLLER}, ${CLIPPER})`, nodes: replacedHost() }] : []),
             ...(selectors.size ? [{ selector: `:is(${[...selectors].join(", ")}):is(${REPLACED}, ${SCROLLER}, ${CLIPPER}):focus-visible`, nodes: ringHost() }] : []),
           ] }]),
@@ -182,7 +188,7 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
         return;
       }
       for (const k of KEYS) root.prepend({ name: "property", params: `--sq-${k}`, nodes: [{ prop: "syntax", value: '"<length-percentage>"' }, { prop: "inherits", value: "false" }, { prop: "initial-value", value: "0px" }] });
-      for (const [name, syntax, initial] of PROPERTIES) root.prepend({ name: "property", params: name, nodes: [{ prop: "syntax", value: syntax }, { prop: "inherits", value: "false" }, ...(initial ? [{ prop: "initial-value", value: initial }] : [])] });
+      for (const [name, syntax, initial] of [...PROPERTIES, ...(normalized.size ? NORMALIZATION_PROPERTIES : [])]) root.prepend({ name: "property", params: name, nodes: [{ prop: "syntax", value: syntax }, { prop: "inherits", value: "false" }, ...(initial ? [{ prop: "initial-value", value: initial }] : [])] });
       root.prepend({ name: "property", params: "--sq-notch", nodes: [{ prop: "syntax", value: '"*"' }, { prop: "inherits", value: "false" }] });
       root.prepend({ name: "layer", params: "squircle-corners" });
     },
@@ -193,10 +199,26 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
 // sets a copy the layers can: widths, offset, colours, and whether the style draws at all (Tailwind's via --tw-*-style).
 const PROPERTIES: [string, string, string | null][] = [
   ["--sq-m", '"<length-percentage>"', "50%"],
+  ...KEYS.map((key): [string, string, string] => [`--sq-radius-${key}`, '"<length-percentage>"', "0px"]),
   ["--sq-ow", '"<length>"', "0px"], ["--sq-oo", '"<length>"', "0px"], ["--sq-oi", '"<number>"', "0"], ["--sq-on", '"<number>"', "0"], ["--sq-tw-on", '"<number>"', "1"], ["--sq-oc", '"*"', null],
   ["--sq-wt", '"<length>"', "0px"], ["--sq-wr", '"<length>"', "0px"], ["--sq-wb", '"<length>"', "0px"], ["--sq-wl", '"<length>"', "0px"],
   ["--sq-bon", '"<number>"', "0"], ["--sq-tw-bon", '"<number>"', "1"], ["--sq-bc", '"*"', null],
 ];
+const NORMALIZATION_PROPERTIES: [string, string, string | null][] = [
+  ["--sq-box-w", '"<length>"', "0px"], ["--sq-box-h", '"<length>"', "0px"], ["--sq-ready", '"<number>"', "0"], ["--sq-scale", '"<number>"', "-1"],
+];
+function overlapFactor(): string {
+  const ratio = (dimension: "w" | "h", first: string, second: string) =>
+    `calc(var(--sq-box-${dimension}) / max(0.000001px, calc(var(--sq-${first}, 0px) + var(--sq-${second}, 0px))))`;
+  return `calc(var(--sq-ready) * min(1, ${ratio("w", "tl", "tr")}, ${ratio("w", "bl", "br")}, ${ratio("h", "tl", "bl")}, ${ratio("h", "tr", "br")}) - (1 - var(--sq-ready)))`;
+}
+function scaledRadius(k: string): string {
+  const scale = "var(--sq-scale, -1)";
+  return `calc(${normalizedRadius(k)} + min(var(--sq-${k}, 0px), var(--sq-m), 50%) * max(0, calc(-1 * ${scale})))`;
+}
+function normalizedRadius(k: string): string {
+  return `calc(var(--sq-${k}, 0px) * max(0, var(--sq-scale, -1)))`;
+}
 const WIDTHS: Record<string, string> = { thin: "1px", medium: "3px", thick: "5px" };
 const STYLES = /^(none|hidden|dotted|dashed|solid|double|groove|ridge|inset|outset|auto)$/;
 // 0 draws nothing, 1 is solid, which the layers can draw, and 2 is any other style, which the host draws itself.
@@ -267,7 +289,7 @@ function mirrored(prop: string, value: string): [string, string][] {
  * cascade layer comes first, and Tailwind's preflight, which resets the pseudo-elements' borders, would otherwise win.
  */
 function layered(lists: string[], pseudo: "before" | "after", layer: object[]): object[] {
-  const nodes = [...["--sq-tl", "--sq-tr", "--sq-br", "--sq-bl", ...PROPERTIES.map(([name]) => name)].map((prop) => ({ prop, value: "inherit", important: true })), ...layer];
+  const nodes = [...["--sq-tl", "--sq-tr", "--sq-br", "--sq-bl", ...PROPERTIES.map(([name]) => name), ...NORMALIZATION_PROPERTIES.map(([name]) => name)].map((prop) => ({ prop, value: "inherit", important: true })), ...layer];
   return guarded(lists, pseudo, `::${pseudo}`, nodes);
 }
 
@@ -533,11 +555,8 @@ function squircle(out: Sides, shift = "0px", start = "move to", reverse = false,
     return terms.length ? `calc(${terms.join(" + ")})` : "0px";
   };
   const points = corners.flatMap(([k, ex, ey, far, low], i) => {
-    // A radius past half the box is drawn at half, as the engines scale radii that overlap (exact for a square box), and one
-    // shrunk past zero is a square corner. Keeping 50% (minus shift on an inset layer) beside var(--sq-m) guarantees neither
-    // axis ever crosses half the box even when --sq-m is stale or wider than an axis, and stops a host-sized --sq-m from
-    // having shift subtracted off it.
-    const radius = stroke ? `var(--sq-r-${k})` : `min(var(--sq-${k}, 0px), var(--sq-m), ${zero(shift) ? "50%" : `50% - ${shift}`})`;
+    const fallback = `min(var(--sq-${k}, 0px), var(--sq-m), ${zero(shift) ? "50%" : `50% - ${shift}`})`;
+    const radius = stroke ? `var(--sq-r-${k})` : `calc(var(--sq-radius-${k}, 0px) + ${fallback} * max(0, calc(-1 * var(--sq-scale, -1))))`;
     const axis = (grow: string, t: number) => {
       const size = zero(grow) ? radius : `max(0px, ${radius} + ${grow})`;
       const scaled = t === 0 ? "" : t === 1 ? size : `${t} * ${size}`;
@@ -575,7 +594,7 @@ const REACH = "16px";
 function strokeVars(): [string, string][] {
   return [
     ["--sq-f", "var(--ouro-sf, 100%)"],
-    ...KEYS.map((k): [string, string] => [`--sq-r-${k}`, `min(var(--sq-${k}, 0px), var(--sq-m), 50%)`]),
+    ...KEYS.map((k): [string, string] => [`--sq-r-${k}`, scaledRadius(k)]),
     ...sideNames.map((side): [string, string] => [`--sq-s${side[0]}`, `calc(-1 * clamp(0px, var(--ouro-squircle-stroke-${side}, 1px), 50%))`]),
   ];
 }
