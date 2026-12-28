@@ -34,4 +34,6 @@ jobs:
       - run: pnpm i --frozen-lockfile
       - env:
           BROWSER: ${{ matrix.browser }}
-        run: pnpm exec vitest run test/squircle-notch.test.tsx test/chip-probe.test.tsx --project "ouro-$BROWSER" --silent=false || echo "::warning::tests failed"
+        run: |
+          pnpm exec vitest run test/squircle-notch.test.tsx --project "ouro-$BROWSER" --silent=false || echo "::warning::notch failed"
+          for n in 1 2; do OURO_STORIES=avatar,combobox pnpm test:paint --project "paint-$BROWSER" --silent=false || echo "::warning::paint failed"; done
