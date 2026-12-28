@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-28T18:35:41.390Z",
+  "generatedAt": "2026-12-28T19:04:35.649Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -33,7 +33,7 @@
   "repos": [
     {
       "repo": "arimendelow/mendelow.me",
-      "state": "scheduled",
+      "state": "pr",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
@@ -43,7 +43,10 @@
           "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 785,
+        "url": "https://github.com/arimendelow/mendelow.me/pull/785"
+      }
     },
     {
       "repo": "ourostack/anyhoo",
@@ -97,7 +100,7 @@
     },
     {
       "repo": "ourostack/desk",
-      "state": "pr",
+      "state": "scheduled",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
@@ -109,9 +112,9 @@
         {
           "file": "plugins/desk/mcp/src/lib/ouro-actions/dist-manifest.json",
           "follows": "core",
-          "current": "v1.17.17",
+          "current": "v1.17.18",
           "latest": "v1.17.18",
-          "behind": true
+          "behind": false
         },
         {
           "file": "upstream-sources.lock.json",
@@ -130,10 +133,7 @@
           "behind": true
         }
       ],
-      "pr": {
-        "number": 4089,
-        "url": "https://github.com/ourostack/desk/pull/4089"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/drift",
@@ -275,27 +275,24 @@
     },
     {
       "repo": "ourostack/ouro-current-fixture-android",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "app/build.gradle.kts",
           "follows": "android",
-          "current": "0.16.6",
+          "current": "0.17.0",
           "latest": "v0.17.0",
-          "behind": true
+          "behind": false
         },
         {
           "file": "gradle/libs.versions.toml",
           "follows": "android",
-          "current": "0.16.6",
+          "current": "0.17.0",
           "latest": "v0.17.0",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 10,
-        "url": "https://github.com/ourostack/ouro-current-fixture-android/pull/10"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/ouro-current-fixture-windows",
