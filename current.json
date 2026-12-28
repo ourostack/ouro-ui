@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-28T06:55:46.518Z",
+  "generatedAt": "2026-12-28T07:34:24.360Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -33,7 +33,7 @@
   "repos": [
     {
       "repo": "arimendelow/mendelow.me",
-      "state": "scheduled",
+      "state": "pr",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
@@ -43,7 +43,10 @@
           "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 783,
+        "url": "https://github.com/arimendelow/mendelow.me/pull/783"
+      }
     },
     {
       "repo": "ourostack/anyhoo",
@@ -59,9 +62,9 @@
         {
           "file": "project.yml",
           "follows": "apple",
-          "current": "1.23.0",
+          "current": "1.24.0",
           "latest": "v1.24.0",
-          "behind": true
+          "behind": false
         },
         {
           "file": "tools/ouro-actions/dist-manifest.json",
@@ -227,7 +230,7 @@
     },
     {
       "repo": "ourostack/hackamore",
-      "state": "scheduled",
+      "state": "pr",
       "pins": [
         {
           "file": "tools/ouro-actions/dist-manifest.json",
@@ -245,7 +248,10 @@
           "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 1175,
+        "url": "https://github.com/ourostack/hackamore/pull/1175"
+      }
     },
     {
       "repo": "ourostack/housesitter",
@@ -278,51 +284,45 @@
     },
     {
       "repo": "ourostack/ouro-current-fixture-android",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "app/build.gradle.kts",
           "follows": "android",
-          "current": "0.15.0",
+          "current": "0.16.2",
           "latest": "v0.16.2",
-          "behind": true
+          "behind": false
         },
         {
           "file": "gradle/libs.versions.toml",
           "follows": "android",
-          "current": "0.15.0",
+          "current": "0.16.2",
           "latest": "v0.16.2",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 6,
-        "url": "https://github.com/ourostack/ouro-current-fixture-android/pull/6"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/ouro-current-fixture-windows",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "src/FixtureApp/FixtureApp.csproj",
           "follows": "windows",
-          "current": "0.16.3",
+          "current": "0.16.4",
           "latest": "v0.16.4",
-          "behind": true
+          "behind": false
         },
         {
           "file": "src/FixtureApp/FixtureApp.csproj",
           "follows": "windows",
-          "current": "0.16.3",
+          "current": "0.16.4",
           "latest": "v0.16.4",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 6,
-        "url": "https://github.com/ourostack/ouro-current-fixture-windows/pull/6"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/ouro-md",
