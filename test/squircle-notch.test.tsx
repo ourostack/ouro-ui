@@ -73,6 +73,16 @@ it.each([
   restore = forceSquircleFallback();
   const found = [];
   for (const [i, surface] of surfaces.entries()) found.push({ size: sizes[i], ...read(surface, dir === "rtl", await darkness(surface.getBoundingClientRect()), drawn[i]!) });
+  console.info("PROBE", shape, dir, "fix", JSON.stringify(found));
+  for (const k of [0.55, 0.65, 0.75]) {
+    const style = document.createElement("style");
+    style.textContent = `@layer squircle-corners { [data-ouro-bite][data-ouro-bite] { border-end-end-radius: calc(${k} * min(var(--sq-br), 50%)) !important; } }`;
+    document.head.append(style);
+    const out = [];
+    for (const [i, surface] of surfaces.entries()) out.push({ size: sizes[i], r: getComputedStyle(surface).borderEndEndRadius, ...read(surface, dir === "rtl", await darkness(surface.getBoundingClientRect()), drawn[i]!) });
+    console.info("PROBE", shape, dir, k, JSON.stringify(out));
+    style.remove();
+  }
   expect(found.filter(({ inGap }) => inGap > 24), "paint in the gap").toEqual([]);
   expect(found.filter(({ onEdge }) => onEdge > 40), "the avatar's edge moved").toEqual([]);
 });
