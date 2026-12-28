@@ -681,8 +681,8 @@ it.each([
 ] as const)("finds a mark between two wrapped lines at the corner of %s", async (_description, gap, corner) => {
   if (!CSS.supports("corner-shape", "squircle")) return;
   const root = render(`<style>
-    code { font:14px/${20 + gap}px monospace; background:#f5f5f7; border-radius:4px; corner-shape:squircle; -webkit-box-decoration-break:clone; box-decoration-break:clone; }
-  </style><div><code>grep<br>two words</code></div>`);
+    code { font:inherit; background:#f5f5f7; border-radius:4px; corner-shape:squircle; -webkit-box-decoration-break:clone; box-decoration-break:clone; }
+  </style><div style="font:14px/${20 + gap}px monospace"><code>grep<br>two words</code></div>`);
   const code = root.querySelector("code")!;
   code.style.paddingBlock = `${(20 - code.getClientRects()[0]!.height) / 2}px`;
   root.style.top = `${40 + Math.ceil(code.getClientRects()[0]!.top) - code.getClientRects()[0]!.top}px`;
