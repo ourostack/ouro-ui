@@ -34,9 +34,6 @@ jobs:
           (cd /tmp/base && pnpm exec storybook dev -p 6007 --ci --no-open > /tmp/before.log 2>&1) &
           for port in 6006 6007; do timeout 240 bash -c "until curl -sf localhost:$port/iframe.html >/dev/null; do sleep 2; done"; done
           node shots.mjs 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"; tail -20 /tmp/after.log /tmp/before.log
-      - name: Tests
-        continue-on-error: true
-        run: pnpm exec vitest run --project ouro-chromium --project ouro-webkit registry/ouro/components/ouro/avatar registry/ouro/components/ouro/message/message.test.tsx 2>&1 | tail -60
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with: { name: shots, path: shots/ }

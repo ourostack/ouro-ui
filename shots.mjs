@@ -4,9 +4,8 @@ mkdirSync("shots", { recursive: true });
 const browser = await chromium.launch();
 const shoot = async (port, story, name, scheme) => {
   const page = await browser.newPage({ viewport: { width: 520, height: 700 }, deviceScaleFactor: 3, colorScheme: scheme, reducedMotion: "reduce" });
-  await page.goto(`http://localhost:${port}/iframe.html?id=${story}&viewMode=story`, { waitUntil: "load", timeout: 180000 });
+  await page.goto(`http://localhost:${port}/iframe.html?id=${story}&viewMode=story&globals=theme:${scheme}`, { waitUntil: "load", timeout: 180000 });
   await page.locator('[data-ouro="avatar"]').first().waitFor({ timeout: 180000 });
-  if (scheme === "dark") await page.evaluate(() => { document.documentElement.classList.add("dark"); document.body.style.background = "var(--background)"; });
   await page.evaluate(() => document.fonts.ready);
   await page.waitForLoadState("networkidle");
   await page.locator("#storybook-root").screenshot({ path: `shots/${name}-${scheme}.png` });
