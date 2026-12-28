@@ -1,4 +1,4 @@
-export { argUsage, BUILTIN_FLAGS, checkInput, checkSwitch, commandWords, defineCli, defineCommand, exampleArgv, findCommand, flagsOf, flagUsage, inputSchema, invocation, parse, switchStatus, toArgv, usageOf };
+export { argUsage, BUILTIN_FLAGS, checkInput, checkSwitch, commandWords, defineCli, defineCommand, exampleArgv, findCommand, groupCommands, flagsOf, flagUsage, inputSchema, invocation, parse, switchStatus, toArgv, usageOf };
 export type { ArgSpec, Cli, CliDef, CommandDef, FlagSpec, FlagType, HelpAsked, Input, InputValue, JsonSchema, Meaning, Parsed, PersonOnly, PersonSwitch, RunContext, SwitchStatus };
 
 // The export list comes first because the shadcn CLI drops comments before a file's
@@ -544,7 +544,7 @@ interface Parsed {
 }
 interface HelpAsked {
   kind: "help";
-  /** The command or topic asked about; undefined for the overview. */
+  /** The command, group or topic asked about; undefined for the overview. */
   topic: string | undefined;
   json: boolean;
   /** The command whose `--help` was asked: the one command of a tool defined with `command`, or the command named before it. */
@@ -612,7 +612,10 @@ function parse(cli: Cli, argv: readonly string[]): Parsed | HelpAsked {
   if (refused && (!found || wordsOf(refused).length > found.used)) throw ambiguousError(cli, refused, tokens.slice(wordsOf(refused).length));
   const theirs = longestKey(cli.personOnly, leading);
   if (theirs && (!found || wordsOf(theirs).length > found.used)) throw personOnlyError(cli, theirs);
-  if (!found) throw unknownCommand(cli, leading);
+  if (!found) {
+    if (helpIn(globals) && groupCommands(cli, leading).length) return { kind: "help", topic: leading.join(" "), json };
+    throw unknownCommand(cli, leading);
+  }
   const { command, used } = found;
   if (helpIn(flagsOf(cli, command))) {
     // A tool with a default command shows its overview for --help, which lists the default and its commands.
@@ -882,18 +885,33 @@ function ambiguousError(cli: Cli, word: string, after: readonly string[]): AxErr
   });
 }
 
+/** The listed commands whose names start with `words` and go on ("draft set" for `["draft"]`); none when it is no group. */
+function groupCommands(cli: Cli, words: readonly string[]): readonly CommandDef[] {
+  if (!words.length) return [];
+  return cli.commands.filter((c) => {
+    const w = wordsOf(c.name);
+    return !c.hidden && c !== cli.defaultCommand && w.length > words.length && words.every((x, i) => w[i] === x);
+  });
+}
+
 function unknownCommand(cli: Cli, leading: readonly string[]): AxError {
   const word = leading[0]!;
-  const group = cli.commands.filter((c) => !c.hidden && wordsOf(c.name)[0] === word && wordsOf(c.name).length > 1);
-  if (group.length) {
-    const sub = leading[1];
-    const near = sub ? didYouMean(sub, group.map((c) => wordsOf(c.name)[1]!)) : null;
+  // The longest group the words name, so a group inside a group is never offered as its own fix.
+  let depth = 0;
+  while (depth < leading.length && groupCommands(cli, leading.slice(0, depth + 1)).length) depth++;
+  if (depth) {
+    const group = leading.slice(0, depth);
+    const name = group.join(" ");
+    const commands = groupCommands(cli, group);
+    const sub = leading[depth];
+    const near = sub ? didYouMean(sub, [...new Set(commands.map((c) => wordsOf(c.name)[depth]!))]) : null;
+    const known = commands.map((c) => c.name).join(", ");
     return new AxError({
       code: "unknown-command",
       exit: usage(cli),
-      thing: word,
-      problem: sub ? `there is no "${word} ${sub}"; it is ${group.map((c) => c.name).join(", ")}` : `"${word}" needs one of ${group.map((c) => c.name).join(", ")}`,
-      fix: near ? commandLine([cli.name, word, near, ...leading.slice(2)]) : `${cli.name} help ${word}`,
+      thing: name,
+      problem: sub ? `there is no "${name} ${sub}"; it is ${known}` : `"${name}" needs one of ${known}`,
+      fix: near ? commandLine([cli.name, ...group, near, ...leading.slice(depth + 1)]) : `${cli.name} help ${name}`,
     });
   }
   const names = cli.commands.filter((c) => !c.hidden).flatMap((c) => [wordsOf(c.name)[0]!, ...(c.aliases ?? [])]);

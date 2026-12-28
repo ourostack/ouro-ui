@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { defineCli, defineCommand, findCommand, parse, usageOf } from "#ouro-ax/ax-command.ts";
 import { exampleCli as cli } from "#ouro-ax/example-cli.ts";
-import { helpJson, renderCommand, renderOverview, wrap } from "#ouro-ax/help.ts";
+import { groupJson, helpJson, renderCommand, renderGroup, renderOverview, wrap } from "#ouro-ax/help.ts";
 
 test("the overview is the two headings, one line per command, and the exit codes", () => {
   assert.equal(
@@ -39,6 +39,31 @@ test("a multi-word command with no group summary is listed by its whole name, ne
   assert.match(text, /\n {2}peer inbox {3}Read new messages\.\n {2}peer watch {3}Watch for new messages\.\n/);
   assert.match(text, /\n {2}peer send {4}Send a message\.\n/);
   assert.doesNotMatch(text, /\n {2}peer {2}/);
+});
+
+test("a group's help lists its commands by whole name with what each is for, and leaves out hidden ones", () => {
+  const c = defineCli({ name: "t", about: ["t"], groups: { draft: "Edit the draft." }, personOnly: { "draft sign": { reason: "It is yours.", how: "in the app" } }, commands: [
+    defineCommand({ name: "draft set", summary: "Set the text.", effect: "private" }),
+    defineCommand({ name: "draft send", summary: "Send it.", effect: "others" }),
+    defineCommand({ name: "draft raw", summary: "Internal.", effect: "private", hidden: true }),
+    defineCommand({ name: "drafts", summary: "List drafts.", effect: "private" }),
+  ] });
+  assert.equal(renderGroup(c, "draft"), [
+    "t draft: Edit the draft.",
+    "",
+    "Only you see these",
+    "  draft set    Set the text.",
+    "",
+    "Other people see these",
+    "  draft send   Send it.",
+    "",
+    "Only the person does these, never you: draft sign.",
+    "",
+    "Details: t help draft <command>",
+    "",
+  ].join("\n"));
+  const j = groupJson(c, "draft");
+  assert.deepEqual([j.group, j.summary, j.commands.map((x) => [x.name, x.summary]), j.personOnly], ["draft", "Edit the draft.", [["draft set", "Set the text."], ["draft send", "Send it."]], [{ name: "draft sign", reason: "It is yours.", how: "in the app" }]]);
 });
 
 test("an overview line too long for the width wraps its summary under itself", () => {

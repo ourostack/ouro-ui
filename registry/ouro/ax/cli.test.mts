@@ -111,6 +111,35 @@ test("help: the overview, a command, a topic, as text and --json; an unknown top
   assert.match(bad.err, /Fix: notes --help\.\n$/);
 });
 
+test("the help an unknown command under a group recommends lists that group's commands, for a group inside a group too", async () => {
+  const command = (name: string, summary: string) => defineCommand({ name, summary, effect: "private", run: () => ({}) });
+  const t = defineCli({ name: "t", about: ["t"], groups: { draft: "Edit the draft." }, commands: [command("draft set", "Set the text."), command("draft tag add", "Add a tag."), command("draft tag drop", "Drop a tag."), command("ls", "List.")] });
+  const call = async (argv: string[]) => {
+    let out = "";
+    let err = "";
+    const code = await runCli(t, argv, { stdout: { write: (s) => (out += s) }, stderr: { write: (s) => (err += s) } });
+    return { code, out, err };
+  };
+  const cases: [string[], RegExp, string[]][] = [
+    [["draft"], /draft set +Set the text\./, ["draft set", "draft tag add", "draft tag drop"]],
+    [["draft", "nosuch"], /draft set +Set the text\./, ["draft set", "draft tag add", "draft tag drop"]],
+    [["draft", "tag"], /draft tag add +Add a tag\./, ["draft tag add", "draft tag drop"]],
+    [["draft", "tag", "nosuch"], /draft tag add +Add a tag\./, ["draft tag add", "draft tag drop"]],
+  ];
+  for (const [argv, line, names] of cases) {
+    const refused = await call(argv);
+    assert.equal(refused.code, 2, argv.join(" "));
+    const fix = /Fix: t (.*)\.\n$/.exec(refused.err)![1]!.split(" ");
+    const help = await call(fix);
+    assert.equal(help.code, 0, `${argv.join(" ")} recommends ${fix.join(" ")}: ${help.err}`);
+    assert.match(help.out, line);
+    assert.deepEqual(JSON.parse((await call([...fix, "--json"])).out).commands.map((c: { name: string }) => c.name), names);
+    assert.equal((await call([...fix.slice(1), "--help"])).out, help.out);
+  }
+  assert.match((await call(["draft", "tag", "ad"])).err, /Fix: t draft tag add\.\n$/);
+  assert.equal((await call(["draft", "nosuch", "--help"])).code, 2);
+});
+
 test("--dry-run runs the plan, never run(): a planned outcome, exit 0, nothing posted", async () => {
   const r = await run(["post", "abc123", "hi", "--why", "Jo asked", "--dry-run", "--json"]);
   assert.equal(r.code, 0);
