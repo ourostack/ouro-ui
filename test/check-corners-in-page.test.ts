@@ -674,6 +674,25 @@ it("judges paint beside a wrapped fragment by that fragment's own corners", asyn
   expect((await findSquirclePaint()).map((issue) => issue.detail)).toEqual([expect.stringContaining("bottom left")]);
 }, paintTimeout);
 
+it.each([
+  ["the line above, which is nearer by half a pixel", 5.25, "bottom left"],
+  ["the line below, which is nearer by half a pixel", 4.75, "top left"],
+  ["the line above, when both are as near", 5, "bottom left"],
+] as const)("finds a mark between two wrapped lines at the corner of %s", async (_description, gap, corner) => {
+  if (!CSS.supports("corner-shape", "squircle")) return;
+  const root = render(`<style>
+    code { font:14px/${20 + gap}px monospace; background:#f5f5f7; border-radius:4px; corner-shape:squircle; -webkit-box-decoration-break:clone; box-decoration-break:clone; }
+  </style><div><code>grep<br>two words</code></div>`);
+  const code = root.querySelector("code")!;
+  code.style.paddingBlock = `${(20 - code.getClientRects()[0]!.height) / 2}px`;
+  root.style.top = `${40 + Math.ceil(code.getClientRects()[0]!.top) - code.getClientRects()[0]!.top}px`;
+  const [first, second] = code.getClientRects();
+  expect([first!.top % 1, first!.height, second!.top - first!.bottom, second!.left - first!.left]).toEqual([0, 20, gap, 0]);
+  expect(await findSquirclePaint()).toEqual([]);
+  code.insertAdjacentHTML("beforeend", `<b style="position:fixed;left:${first!.left}px;top:${first!.bottom + 2}px;width:2px;height:1px;background:#c43"></b>`);
+  expect((await findSquirclePaint()).map((issue) => issue.detail)).toEqual([expect.stringContaining(corner)]);
+}, paintTimeout);
+
 function renderDivider() {
   const root = render(`<style>
     .divider-surface { position:absolute; left:5px; top:29.25px; width:300px; height:200px; }

@@ -1,0 +1,1 @@
+- Fixed: Ouro check's `squircle-paint` checks a mark in the gap between two wrapped lines against the corners of the nearer line, and of the first when both are as near. Before, a pixel in that gap could be skipped for both lines.
