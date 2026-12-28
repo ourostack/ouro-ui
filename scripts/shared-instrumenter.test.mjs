@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { test } from "node:test";
 import { runInThisContext } from "node:vm";
@@ -64,4 +65,9 @@ test("coverage that arrived whole passes through, and counts nobody can restore 
   const whole = { "/c.tsx": { path: "/c.tsx", hash: "unknown", statementMap: {}, fnMap: {}, branchMap: {}, s: {}, f: {}, b: {} } };
   assert.deepEqual(await readBack([whole]), [whole]);
   await assert.rejects(readBack([{ "/c.tsx": { path: "/c.tsx", hash: "unknown", s: {}, f: {}, b: {} } }]), /\/c\.tsx came back with no statement map/);
+});
+
+test("the test run's reporters include the one that lets pages send only their counts", () => {
+  const config = readFileSync(new URL("../vitest.config.ts", import.meta.url), "utf8");
+  assert.match(config, /reporters: \[\n\s+\.\.\.configDefaults\.reporters,\n\s+new CoverageMaps\(\),/);
 });
