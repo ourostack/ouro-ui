@@ -254,6 +254,8 @@ interface ReaderAnswer {
   happened: string;
   confusing: ReaderQuote[];
   unnecessary: ReaderQuote[];
+  /** Lines true only for now, each with what will make it wrong. */
+  forNow: ReaderQuote[];
   questions: string[];
 }
 
@@ -268,8 +270,9 @@ Answer plainly, without praise:
 2. Quote every word or line that is odd, confusing, or that you had to read twice, and say why.
 3. Quote every line, switch or label that could be deleted with nothing lost, and say why.
 4. What would you wonder that the screens do not answer?
+5. Quote every line that only says how things stand for now, which its own makers already expect to change: what's coming, what isn't ready yet, which version this is, where something has got to. For each, say what will make it wrong. Leave out anything that would need somebody else to change something, or the makers to change their minds. If there are none, just say none.
 
-Do not invent problems: leave a list empty when nothing belongs there. Cite only the listed frames. Answer with only a JSON array containing one object: [{"happened":"<two sentences>","confusing":[{"quote":"<exact words>","why":"<why>","frames":["<frame id>"]}],"unnecessary":[{"quote":"<exact words>","why":"<why>","frames":["<frame id>"]}],"questions":["<question>"]}].`;
+Do not invent problems: leave a list empty when nothing belongs there. Cite only the listed frames. Answer with only a JSON array containing one object: [{"happened":"<two sentences>","confusing":[{"quote":"<exact words>","why":"<why>","frames":["<frame id>"]}],"unnecessary":[{"quote":"<exact words>","why":"<why>","frames":["<frame id>"]}],"questions":["<question>"],"for_now":[{"quote":"<exact words>","why":"<what will make it wrong>","frames":["<frame id>"]}]}]. An empty list is how you say none.`;
 }
 
 function readerAnswer(items: unknown[] | null, frames: Frame[]): Omit<ReaderAnswer, "source"> | null {
@@ -280,9 +283,9 @@ function readerAnswer(items: unknown[] | null, frames: Frame[]): Omit<ReaderAnsw
     q && typeof q === "object" && typeof q.quote === "string" && q.quote.trim() && typeof q.why === "string" && q.why.trim()
     && Array.isArray(q.frames) && q.frames.length > 0 && q.frames.every((id: unknown) => typeof id === "string" && ids.has(id)),
   );
-  if (typeof item.happened !== "string" || !item.happened.trim() || !quotes(item.confusing) || !quotes(item.unnecessary)
+  if (typeof item.happened !== "string" || !item.happened.trim() || !quotes(item.confusing) || !quotes(item.unnecessary) || !quotes(item.for_now)
     || !Array.isArray(item.questions) || !item.questions.every((q) => typeof q === "string" && q.trim())) return null;
-  return { happened: item.happened, confusing: item.confusing, unnecessary: item.unnecessary, questions: item.questions };
+  return { happened: item.happened, confusing: item.confusing, unnecessary: item.unnecessary, forNow: item.for_now, questions: item.questions };
 }
 
 /** The model's items from its text: a JSON array, bare or fenced, the last one in the text. */
@@ -598,7 +601,7 @@ export async function critique({ inputs, out = "critic", everyMs, scene, batchSi
   for (const source of [...new Set(frames.map((f) => f.source))]) {
     const run = frames.filter((f) => f.source === source);
     let answer: Omit<ReaderAnswer, "source"> | null = null;
-    let error = "the model did not answer all four questions in the requested format";
+    let error = "the model did not answer all five questions in the requested format";
     for (let attempt = 1; attempt <= attempts && !answer; attempt++) {
       try {
         const text = await models({ prompt: readerPrompt(run, app, purpose, readerContext), images: run.map((f) => resolve(f.file)), cmd, model, timeoutMs: timeoutS * 1000 });
@@ -625,7 +628,7 @@ export async function critique({ inputs, out = "critic", everyMs, scene, batchSi
   let readerScored: ReturnType<typeof recall> | null = null;
   if (expect && reader.length === new Set(frames.map((f) => f.source)).size) {
     const observations = reader.flatMap((r) =>
-      toFindings([...r.confusing, ...r.unnecessary].map((q) => ({ class: "other", title: q.quote, observation: q.why, frames: q.frames })), frames).findings,
+      toFindings([...r.confusing, ...r.unnecessary, ...r.forNow].map((q) => ({ class: "other", title: q.quote, observation: q.why, frames: q.frames })), frames).findings,
     );
     if (!observations.length) readerScored = recall([], expect, null);
     else {
@@ -686,6 +689,9 @@ function summary(report: { findings: number; frames: unknown[]; sources: Record<
     for (const q of answer.unnecessary) lines.push(`- “${q.quote}” (${q.frames.join(", ")}): ${q.why}`);
     lines.push("", "### Questions", "");
     for (const q of answer.questions) lines.push(`- ${q}`);
+    lines.push("", "### Only true for now", "");
+    if (answer.forNow.length) lines.push("Take each line out, or have the page read it from where it changes. Leave a line the page already takes away by itself, and say so where you report this review.", "");
+    for (const q of answer.forNow) lines.push(`- “${q.quote}” (${q.frames.join(", ")}): ${q.why}`);
   }
   return `${lines.join("\n")}\n`;
 }
@@ -753,7 +759,7 @@ export async function main(argv: string[], models: Model = runModel): Promise<nu
       expect: flags["expect"] ? (JSON.parse(readFileSync(flags["expect"], "utf8")) as Expectation[]) : undefined,
       models,
     });
-    const readerFindings = report.reader.reduce((n, r) => n + r.confusing.length + r.unnecessary.length + r.questions.length, 0);
+    const readerFindings = report.reader.reduce((n, r) => n + r.confusing.length + r.unnecessary.length + r.forNow.length + r.questions.length, 0);
     console.log(`${report.findings} critic findings and ${readerFindings} reader observations from ${report.frames.length} frames; wrote ${flags["out"] ?? "critic"}/critic-summary.md${report.recall ? `; critic recall ${report.recall.found} of ${report.recall.expected}` : ""}${report.readerRecall ? `; reader recall ${report.readerRecall.found} of ${report.readerRecall.expected}` : ""}`);
     if (report.incomplete) {
       console.error(`Incomplete: ${report.errors.length} review errors. Run again, or check --model and --cmd.`);
