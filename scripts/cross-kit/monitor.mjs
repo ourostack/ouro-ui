@@ -22,10 +22,11 @@ export function readCurrent(from, kit, pattern, parse) {
     const results = new Map();
     const unread = [];
     for (const job of jobs) {
-      if (!["success", "failure"].includes(job.conclusion)) {
+      if (!["success", "failure", "timed_out"].includes(job.conclusion)) {
         unread.push(`Job ${job.name} did not finish: ${run.url}`);
         continue;
       }
+      if (job.conclusion === "timed_out") unread.push(`Job ${job.name} timed out: ${run.url}`);
       const log = from.log(kit, job);
       if (log === null) {
         unread.push(`Log unread for ${job.name}: ${run.url}`);
@@ -44,13 +45,14 @@ export function decide(tables, previous) {
   const faults = [];
   for (const { kind, names, columns } of tables) {
     seen[kind] ??= {};
+    for (const kit of Object.keys(seen[kind])) seen[kind][kit] = seen[kind][kit].filter((name) => names.includes(name));
     for (const [kit, column] of Object.entries(columns)) {
-      const old = new Set(previous[kind]?.[kit] ?? []);
+      const old = new Set(seen[kind][kit] ?? []);
       const results = column.results ?? new Map();
       const current = new Set([...old, ...[...results.keys()].filter((name) => names.includes(name))]);
       if (!column.read && ![...results].some(([name, passed]) => !passed && current.has(name))) continue;
       seen[kind][kit] = [...current].sort();
-      for (const name of new Set([...names, ...old])) {
+      for (const name of names) {
         const value = results.get(name);
         const result = value === false ? "FAIL" : column.read && value === undefined && old.has(name) ? "missing" : "";
         if (result) faults.push({ key: JSON.stringify([kind, kit, name]), kind, kit, name, result });
@@ -77,7 +79,7 @@ export function reportFailure(allIssues, save, runUrl) {
 
 export function render(tables, seen) {
   return tables.map(({ kind, names, columns }) => {
-    const allNames = [...new Set([...names, ...Object.values(seen[kind] ?? {}).flat()])].sort();
+    const allNames = [...names].sort();
     const entries = Object.entries(columns);
     let table = [
       `| Case | ${entries.map(([kit]) => kit).join(" | ")} |`,

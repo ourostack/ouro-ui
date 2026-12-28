@@ -79,6 +79,28 @@ test("a readable failure is reported even when another shard's log is unread", (
   assert.match(render(tables, result.seen), /\| switch\/toggle \| unread \|/);
 });
 
+test("a timed-out shard retains explicit failures but not passes", () => {
+  const run = { headSha: "bbbbbbbb", url: "run/2" };
+  const from = {
+    runs: () => [run],
+    jobs: () => [{ name: "browser 1", conclusion: "timed_out" }],
+    log: () => failure,
+  };
+  const tables = grid({ web: readCurrent(from, {}, /^browser/, parseBehaviour) });
+  assert.equal(tables[0].columns.web.read, false);
+  assert.equal(tables[0].columns.web.results.get("button/press"), false);
+  assert.equal(tables[0].columns.web.results.has("switch/toggle"), false);
+  assert.equal(decide(tables, {}).faults[0].result, "FAIL");
+});
+
+test("retired core cases leave saved history and cannot produce faults or grid rows", () => {
+  const tables = [{ kind: "behaviour", names: ["switch/toggle"], columns: { web: column("behaviour button/press: FAIL: old") } }];
+  const result = decide(tables, { behaviour: { web: ["button/press", "switch/toggle"] } });
+  assert.deepEqual(result.seen, { behaviour: { web: ["switch/toggle"] } });
+  assert.deepEqual(result.faults.map((fault) => fault.name), ["switch/toggle"]);
+  assert.doesNotMatch(render(tables, result.seen), /button\/press/);
+});
+
 test("the first run learns earlier printed cases without treating a never printed kind as a failure", () => {
   const runs = [{ headSha: "bbbbbbbb", url: "run/2", id: 2 }, { headSha: "aaaaaaaa", url: "run/1", id: 1 }];
   const from = {
