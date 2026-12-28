@@ -390,7 +390,7 @@ describe("Toggle development messages", () => {
     const props = { label: "Bold", [prop]: value } as unknown as ToggleProps;
     const { toggle } = await render(<Toggle {...props} />);
     expect(warn).toHaveBeenCalledWith(`[ouro-ui] Toggle: ${problem}. Fix: ${fix}.`);
-    expect(toggle.className).toContain("[--ouro-bd:transparent]");
+    expect(toggle.className).toContain("bdt");
     expect(toggle.getAttribute("data-shape")).toBe("rect");
   });
 

@@ -658,11 +658,26 @@
    contrast checker such as axe can read its label against its background. --ouro-state is registered, so a change of state fades
    over --ouro-duration-fast. Under the squircle fallback the border's layer overlaps the padding box along the corner arcs, so
    the wash paints there too. A border that is flat or transparent paints its own colour in the layer (--sq-bc), so the tint is
-   drawn once; a translucent outline border (bdw, which sets --sq-w) keeps the state mix in the layer and a thinner overlap (--sq-seam). */
+   drawn once; a translucent outline border (bdw, which sets --sq-w) keeps the state mix in the layer and a thinner overlap (--sq-seam).
+   Under a transparent border (bdt) the wash is one layer over the whole border box: in two pieces, the press scale leaves their
+   shared edge partway through a device pixel, and a line of the unwashed colour shows there (#7348). */
 @property --ouro-state {
   syntax: "<percentage>";
   inherits: false;
   initial-value: 0%;
+}
+@property --ouro-wash-clip {
+  syntax: "*";
+  inherits: false;
+}
+@property --ouro-wash-bd {
+  syntax: "*";
+  inherits: false;
+}
+@utility bdt {
+  --ouro-bd: transparent;
+  --ouro-wash-clip: border-box;
+  --ouro-wash-bd: var(--ouro-bd);
 }
 @utility state-layer {
   border-color: var(--ouro-bd);
@@ -679,8 +694,8 @@
 @utility state-wash {
   /* gradient-ok: one flat colour, the state layer, not a drawn gradient. fade-ok: a flat tint on a control, over no picture. */
   background-image: linear-gradient(color-mix(in srgb, currentColor var(--ouro-state), transparent) 0 0), none;
-  background-clip: padding-box, border-box;
-  border-color: color-mix(in srgb, currentColor var(--ouro-state), var(--ouro-bd));
+  background-clip: var(--ouro-wash-clip, padding-box), border-box;
+  border-color: var(--ouro-wash-bd, color-mix(in srgb, currentColor var(--ouro-state), var(--ouro-bd)));
   --sq-bc: var(--sq-w, var(--ouro-bd));
 }
 /* A trigger whose sheet is still loading (aria-busy) is drawn pressed: one rule on the attribute, so no utility gains a twin. */
@@ -689,8 +704,8 @@
     --ouro-state: var(--ouro-state-pressed, 14%);
     /* gradient-ok: one flat colour, the state layer, not a drawn gradient. fade-ok: a flat tint on a control, over no picture. */
     background-image: linear-gradient(color-mix(in srgb, currentColor var(--ouro-state), transparent) 0 0), none;
-    background-clip: padding-box, border-box;
-    border-color: color-mix(in srgb, currentColor var(--ouro-state), var(--ouro-bd));
+    background-clip: var(--ouro-wash-clip, padding-box), border-box;
+    border-color: var(--ouro-wash-bd, color-mix(in srgb, currentColor var(--ouro-state), var(--ouro-bd)));
     --sq-bc: var(--sq-w, var(--ouro-bd));
   }
 }

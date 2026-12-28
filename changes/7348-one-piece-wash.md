@@ -1,0 +1,1 @@
+- Fixed: [a pressed or hovered Button, Badge, Toggle or ModelPicker with no border paints its wash in one piece](test/state-hovers.test.tsx "verify:testExists(test/state-hovers.test.tsx::Button's hover exit > drops the wash and the ring together, leaving no outline behind a plain button's fill)"), so the press's scale leaves no faint line just inside its edge in WebKit.

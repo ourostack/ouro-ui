@@ -73,12 +73,24 @@ describe("Button's hover exit", () => {
     await userEvent.hover(button);
     await settled(button);
     expect(getComputedStyle(button).backgroundImage).not.toBe("none");
-    expect(getComputedStyle(button).borderTopColor).not.toBe(rest);
+    // One layer over the whole border box, so a press's scale leaves no seam between the padding box and the border (#7348).
+    expect(getComputedStyle(button).backgroundClip).toBe("border-box, border-box");
+    expect(getComputedStyle(button).borderTopColor).toBe(rest);
     await userEvent.unhover(button);
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     const style = getComputedStyle(button);
     expect(style.backgroundImage).toBe("none");
     expect(style.borderTopColor).toBe(rest);
+  });
+
+  it("mixes the wash into an outline button's border, inside a transparent-bordered control too", async () => {
+    const host = await mount(<div className="bdt"><Button variant="outline">Flag</Button></div>);
+    const button = host.querySelector("button")!;
+    const rest = getComputedStyle(button).borderTopColor;
+    await userEvent.hover(button);
+    await settled(button);
+    expect(getComputedStyle(button).backgroundClip).toBe("padding-box, border-box");
+    expect(getComputedStyle(button).borderTopColor).not.toBe(rest);
   });
 });
 

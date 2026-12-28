@@ -406,7 +406,7 @@ describe("ToggleGroup development messages", () => {
     expect(warn).toHaveBeenCalledWith('[ouro-ui] ToggleGroup: variant="default" is not a variant. Fix: <ToggleGroup>.');
     expect(warn).toHaveBeenCalledWith('[ouro-ui] ToggleGroup: size="lg2" is not a size. Fix: <ToggleGroup size="md">.');
     expect(warn).toHaveBeenCalledWith('[ouro-ui] ToggleGroup: shape="round" is not a shape. Fix: <ToggleGroup shape="pill">.');
-    expect(toggles[0]!.className).toContain("[--ouro-bd:transparent]");
+    expect(toggles[0]!.className).toContain("bdt");
     expect(toggles[0]!.getAttribute("data-shape")).toBe("rect");
   });
 
