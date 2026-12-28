@@ -14,8 +14,8 @@ type OuroFoldHostInput = { hinge: OuroFoldHinge; regions: OuroFoldRegion[] };
  * The event a native host dispatches on `window` to report the fold: `new CustomEvent(FOLD_INPUT_EVENT, { detail })`,
  * with `detail` an {@link OuroFoldHostInput}. The host redispatches it whenever the hinge or the regions change.
  *
- * Before each dispatch the host also sets `window.ouroFoldInput` to the same report, as a new object. A page that
- * starts listening after the first report, such as one still loading, reads the fold from there.
+ * Set `window.ouroFoldInput` to the same report, as a new object, before dispatching. A page that starts listening
+ * after the first report, such as one still loading, reads the fold from there.
  *
  * @claim "reads the fold from there" registry/ouro/lib/ouro/use-fold-posture.test.tsx verify:testExists(registry/ouro/lib/ouro/use-fold-posture.test.tsx::useFoldHostInput > reads the report a host left on window before the page mounted)
  */
