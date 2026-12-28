@@ -93,7 +93,8 @@ describe("closes-on-answer", () => {
     expect(readOpen(labelled)).toBe(true);
     host.remove();
     draw(`<form><input ${dot}>${MESSAGE}</form>`);
-    expect(find("input").getAttribute("data-ouro-check-ref")).toBe(answer()!.answer);
+    const bare = answer()!;
+    expect(find("input").getAttribute("data-ouro-check-ref")).toBe(bare.answer);
   });
 
   it("keeps an earlier mark when it marks a control again", () => {
