@@ -1,7 +1,7 @@
 import { useState, type ComponentProps, type ReactNode } from "react";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
 import { SegmentedControl } from "@/registry/ouro/components/ouro/segmented-control/segmented-control";
 import { Tabs, type TabsProps } from "@/registry/ouro/components/ouro/tabs/tabs";
@@ -61,6 +61,17 @@ const items = [
 /** Waits until the element's spring has finished. */
 async function settled(element: Element) {
   await expect.poll(() => element.hasAttribute("data-ouro-settling")).toBe(false);
+}
+
+/** Records whether the line slides from here on, so a slide that ends before the next look still counts. */
+function watchSlide(indicator: Element) {
+  let slid = false;
+  const observer = new MutationObserver(() => {
+    slid ||= indicator.hasAttribute("data-ouro-settling");
+  });
+  observer.observe(indicator, { attributeFilter: ["data-ouro-settling", "style"] });
+  onTestFinished(() => observer.disconnect());
+  return () => slid;
 }
 
 describe("Tabs", () => {
@@ -357,10 +368,9 @@ describe("Tabs", () => {
       return [Math.round(a.left - b.left) + 0, Math.round(a.width - b.width) + 0];
     };
     expect(under(r.tabs[0]!)).toEqual([0, 0]);
-    const start = indicator.getBoundingClientRect().left;
+    const slid = watchSlide(indicator);
     await userEvent.click(r.tabs[2]!);
-    await expect.poll(() => indicator.hasAttribute("data-ouro-settling")).toBe(true);
-    await expect.poll(() => indicator.getBoundingClientRect().left).toBeGreaterThan(start + 8);
+    await expect.poll(slid).toBe(true);
     await settled(indicator);
     expect(under(r.tabs[2]!)).toEqual([0, 0]);
   });
@@ -512,20 +522,16 @@ describe("Tabs", () => {
     await expect.poll(() => Math.abs(indicator.getBoundingClientRect().width - r.tabs[0]!.getBoundingClientRect().width)).toBeLessThan(0.5);
     const widths = new Set<number>();
     const sizes: number[] = [];
-    let sampling = true;
-    const sample = () => {
+    const frames = holdFrames();
+    await choose(r.tabs[1]!);
+    frames.until(() => {
       widths.add(indicator.offsetWidth);
       sizes.push(indicator.getBoundingClientRect().width);
-      if (sampling) requestAnimationFrame(sample);
-    };
-    requestAnimationFrame(sample);
-    await userEvent.click(r.tabs[1]!);
-    await expect.poll(() => indicator.hasAttribute("data-ouro-settling")).toBe(true);
-    await settled(indicator);
-    sampling = false;
+      return !indicator.hasAttribute("data-ouro-settling");
+    });
     // Only transforms changed: the box stayed 1px wide, and the drawn width moved between the two tabs.
     expect([...widths]).toEqual([1]);
-    // Smooth: some sampled time draws between the old width and the new one, not just the two ends.
+    // Smooth: some frame draws between the old width and the new one, not just the two ends.
     const final = r.tabs[1]!.getBoundingClientRect().width;
     expect(sizes.some((size) => size > final + 5 && size < r.tabs[0]!.getBoundingClientRect().width - 5)).toBe(true);
     expect(Math.abs(indicator.getBoundingClientRect().width - r.tabs[1]!.getBoundingClientRect().width)).toBeLessThan(0.5);
@@ -545,9 +551,10 @@ describe("Tabs", () => {
     expect(r.root.hasAttribute("data-ouro-keyboard")).toBe(true);
     expect(getComputedStyle(r.indicator!).transitionDuration).toBe("0s");
     expect(Math.abs(r.indicator!.getBoundingClientRect().left - r.tabs[1]!.getBoundingClientRect().left)).toBeLessThan(0.5);
+    const slid = watchSlide(r.indicator!);
     await userEvent.click(r.tabs[2]!);
     expect(r.root.hasAttribute("data-ouro-keyboard")).toBe(false);
-    await expect.poll(() => r.indicator!.hasAttribute("data-ouro-settling")).toBe(true);
+    await expect.poll(slid).toBe(true);
     expect(getComputedStyle(panel()).transitionDuration).toBe("0s");
   });
 

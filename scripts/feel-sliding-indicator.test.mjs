@@ -190,6 +190,33 @@ describe("Ouro Feel sliding indicator: missing-data controls", () => {
     assert.match(result.unmeasured.slidingIndicatorJumps, /below minimum/);
   });
 
+  const retargetObs = (xs, extra) => ({ ...slideObs(xs, false), retargetFrameIndex: 3, ...extra });
+
+  test("a stop that shows a frame after the click fails slidingIndicatorKeepsMoving, and a slide that speeds on passes", () => {
+    const stopped = judgeSlidingIndicator([retargetObs([10, 20, 30, 40, 41, 50, 80, 110])]);
+    assert.equal(stopped.measures.slidingIndicatorKeepsMoving, 1, JSON.stringify(stopped));
+    const finding = stopped.findings.find((f) => f.measure === "slidingIndicatorKeepsMoving");
+    assert.equal(finding.kind, "velocity-drop");
+    assert.equal(finding.measurements.frame, 4);
+    const carried = judgeSlidingIndicator([retargetObs([10, 20, 30, 40, 52, 66, 90, 110])]);
+    assert.equal(carried.measures.slidingIndicatorKeepsMoving, 0, JSON.stringify(carried));
+  });
+
+  test("a frame between the press and the click does not hide the stop", () => {
+    const result = judgeSlidingIndicator([
+      retargetObs([10, 20, 30, 40, 41, 50, 80, 110], { retargetPressFrameIndex: 2 }),
+    ]);
+    assert.equal(result.measures.slidingIndicatorKeepsMoving, 1, JSON.stringify(result));
+  });
+
+  test("frames too far apart to show a stop leave slidingIndicatorKeepsMoving unmeasured", () => {
+    const obs = retargetObs([10, 20, 30, 40, 52, 66, 90, 110]);
+    obs.frames.forEach((frame, i) => { if (i >= 3) frame.atMs += 40; });
+    const result = judgeSlidingIndicator([obs]);
+    assert.equal(result.measures.slidingIndicatorKeepsMoving, undefined, JSON.stringify(result));
+    assert.match(result.unmeasured.slidingIndicatorKeepsMoving, /too far apart/);
+  });
+
   test("a late frame that repeats the last box does not hide motion that is still running", () => {
     const result = judgeSlidingIndicator([slideObs([10, 22, 36, 52, 52], true)]);
     assert.equal(result.findings[0]?.kind, "unsettled", JSON.stringify(result));
@@ -248,15 +275,19 @@ for (const scale of SCALES) {
     });
 
     test(`retargeting an eased slide that drops its speed fails slidingIndicatorKeepsMoving at ${scale}x`, async () => {
-      const { result } = await runIndicatorFixture(
-        "bad-retarget-speed-drop",
-        scale,
-        tabsShell({
-          transitionCss: "transition: transform 220ms cubic-bezier(0.77,0,0.175,1), width 220ms cubic-bezier(0.77,0,0.175,1);",
-          onClickJs: "place(tab, true);",
-        }),
-        { to: "#tab-1", retargetWith: "#tab-2" },
-      );
+      let result;
+      // A busy machine can draw too few frames to judge. Look again then, and only then.
+      for (let look = 0; look < 8 && result?.measures.slidingIndicatorKeepsMoving === undefined; look++) {
+        ({ result } = await runIndicatorFixture(
+          "bad-retarget-speed-drop",
+          scale,
+          tabsShell({
+            transitionCss: "transition: transform 600ms cubic-bezier(0.77,0,0.175,1), width 600ms cubic-bezier(0.77,0,0.175,1);",
+            onClickJs: "place(tab, true);",
+          }),
+          { to: "#tab-1", retargetWith: "#tab-2" },
+        ));
+      }
       assert.equal(result.measures.slidingIndicatorKeepsMoving, 1, JSON.stringify(result));
       assert.equal(result.findings.find((finding) => finding.measure === "slidingIndicatorKeepsMoving")?.kind, "velocity-drop");
     });
