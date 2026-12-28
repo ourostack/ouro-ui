@@ -178,9 +178,67 @@ test("squircle corners: every outline and border declaration also sets the copy 
   assert.match(tw, /\.i\{[^}]*--sq-oi:1/);
   assert.match(tw, /\.o\{[^}]*--sq-oi:0/);
   assert.match(out, /\.y\{border-width:2px 3px;--sq-wl:3px;--sq-wb:2px;--sq-wr:3px;--sq-wt:2px\}/);
-  assert.match(out, /\.v\{border-inline-start:4px solid red;--sq-wl:4px;--sq-bon:1\}/);
+  assert.match(out, /\.v\{border-inline-start:4px solid red;--sq-bon:1\}/);
   assert.match(out, /\.l\{border-left:none;--sq-wl:0px\}/);
   assert.match(out, /\.w\{outline-style:none;--sq-on:0\}/);
+});
+
+test("squircle corners: a start or end border and radius is copied to the side it is on in each direction, at the rule's own specificity", async () => {
+  const border = await run(".s{border-inline-start-width:3px}.e::before{border-inline-end:2px solid red}.two{border-inline-width:1px 4px}.same{border-inline-width:2px}");
+  assert.match(border, /\.s\{border-inline-start-width:3px\}\.s:where\(:dir\(ltr\)\)\{--sq-wl:3px\}\.s:where\(:dir\(rtl\)\)\{--sq-wr:3px\}/);
+  assert.match(border, /\.e:where\(:dir\(ltr\)\)::before\{--sq-wr:2px\}\.e:where\(:dir\(rtl\)\)::before\{--sq-wl:2px\}/);
+  assert.match(border, /\.two:where\(:dir\(ltr\)\)\{--sq-wl:1px;--sq-wr:4px\}\.two:where\(:dir\(rtl\)\)\{--sq-wr:1px;--sq-wl:4px\}/);
+  assert.match(border, /\.same\{border-inline-width:2px;--sq-wr:2px;--sq-wl:2px\}$/);
+  // A declaration after it in the same rule wins, and an escaped or quoted colon is no pseudo-element.
+  assert.doesNotMatch(await run(".o{border-inline-start-width:3px;border-width:1px}"), /:dir/);
+  assert.match(await run('.before\\:x[data-a="::b"]{border-inline-start-width:3px}'), /\.before\\:x\[data-a="::b"\]:where\(:dir\(ltr\)\)\{/);
+  const radius = await run(".r{border-start-start-radius:8px;border-end-start-radius:8px}.t{border-start-start-radius:6px;border-start-end-radius:6px}");
+  assert.match(radius, /\.r:where\(:dir\(ltr\)\)\{--sq-tl:8px;--sq-tr:0px;--sq-br:0px;--sq-bl:8px;/);
+  assert.match(radius, /\.r:where\(:dir\(rtl\)\)\{--sq-tl:0px;--sq-tr:8px;--sq-br:8px;--sq-bl:0px;/);
+  assert.match(radius, /\.t\{--sq-tl:6px;--sq-tr:6px;--sq-br:0px;--sq-bl:0px;/);
+});
+
+test("squircle corners: a focus ring keeps the same gap on both sides of a box with a start-side border, right to left as left to right", async () => {
+  const css = (await run(`
+    .box{box-sizing:border-box;width:120px;height:60px;margin:20px;border-radius:12px;background:rgb(0,0,255);border:0 solid rgb(0,0,255)}
+    .thin{border-width:1px}
+    .start{border-inline-start-width:6px}
+    .ring{outline:2px solid rgb(255,0,0);outline-offset:3px}
+  `)).replaceAll("(corner-shape: squircle)", "(ouro-check-native-shape: squircle)");
+  for (const engine of [chromium, webkit]) {
+    const browser = await launchBrowser(engine, { headless: true });
+    try {
+      const page = await browser.newPage({ viewport: { width: 200, height: 420 } });
+      const boxes = '<div class="box start ring"></div><div class="box thin start ring"></div>';
+      await page.setContent(`<style>body{margin:0;background:#fff}${css}</style><div dir="rtl">${boxes}<div dir="ltr">${boxes}</div></div>`);
+      const png = (await page.screenshot()).toString("base64");
+      const rows = await page.evaluate(async (base64) => {
+        const { document, getComputedStyle, Image } = globalThis;
+        const image = new Image();
+        image.src = `data:image/png;base64,${base64}`;
+        await image.decode();
+        const canvas = document.createElement("canvas");
+        canvas.width = image.naturalWidth;
+        canvas.height = image.naturalHeight;
+        const context = canvas.getContext("2d");
+        context.drawImage(image, 0, 0);
+        return [...document.querySelectorAll(".box")].map((box) => {
+          const { left, top, width, height } = box.getBoundingClientRect();
+          const { data } = context.getImageData(left - 10, top + height / 2, width + 20, 1);
+          let row = "";
+          for (let i = 0; i < data.length; i += 4) row += data[i] > 200 && data[i + 1] < 60 ? "r" : data[i + 2] > 200 && data[i] < 60 ? "b" : data[i + 1] > 200 ? "." : "?";
+          return { row, ringed: getComputedStyle(box, "::after").content };
+        });
+      }, png);
+      assert.equal(rows.length, 4);
+      for (const [i, { row, ringed }] of rows.entries()) {
+        assert.equal(ringed, '""', `${engine.name()}: box ${i}'s ring is the fallback's layer`);
+        assert.equal(row, `${".".repeat(5)}rr...${"b".repeat(120)}...rr${".".repeat(5)}`, `${engine.name()}: box ${i}`);
+      }
+    } finally {
+      await browser.close();
+    }
+  }
 });
 
 test("squircle corners: in the fallback only a host whose rules set an outline hides its own; the browser's focus ring, an offset alone and an outline set elsewhere still draw", async () => {
