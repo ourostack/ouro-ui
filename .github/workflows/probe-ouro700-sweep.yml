@@ -16,15 +16,18 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { job: models, engine: chromium, n: 1 }
-          - { job: models, engine: chromium, n: 2 }
-          - { job: models, engine: webkit, n: 1 }
-          - { job: models, engine: webkit, n: 2 }
-          - { job: fixtures, engine: webkit, n: 1 }
-          - { job: trace, engine: chromium, n: 1 }
-          - { job: trace, engine: webkit, n: 1 }
-          - { job: tests, engine: chromium, n: 1 }
-          - { job: red, engine: chromium, n: 1 }
+          - { job: full, engine: chromium, n: 1 }
+          - { job: full, engine: chromium, n: 2 }
+          - { job: full, engine: chromium, n: 3 }
+          - { job: full, engine: chromium, n: 4 }
+          - { job: full, engine: chromium, n: 5 }
+          - { job: full, engine: chromium, n: 6 }
+          - { job: full, engine: webkit, n: 1 }
+          - { job: full, engine: webkit, n: 2 }
+          - { job: full, engine: webkit, n: 3 }
+          - { job: full, engine: webkit, n: 4 }
+          - { job: full, engine: webkit, n: 5 }
+          - { job: full, engine: webkit, n: 6 }
           - { job: types, engine: none, n: 1 }
     container:
       image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
@@ -83,7 +86,8 @@ jobs:
               { echo '```'; grep -A8 '^SPACE' .tmp/probe/trace.log; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY" ;;
             full)
               node feel/motion.mts --engine "$ENGINE" --shard "$N/6" --workers 2 --story-timeout 90 --out .tmp/probe/1 > .tmp/probe/1.log 2>&1
-              note "full $ENGINE $N/6 exit $?" ;;
+              note "full $ENGINE $N/6 exit $?"
+              node scripts/motion-actions.mjs check .tmp/probe/1/motion-report.json > .tmp/probe/actions.log 2>&1; note "actions exit $?"; head -40 .tmp/probe/actions.log ;;
           esac
           exit 0
       - if: always()
