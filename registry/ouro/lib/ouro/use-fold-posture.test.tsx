@@ -546,10 +546,13 @@ describe("useViewportSegments", () => {
     matchMedia.mockRestore();
   });
 
-  it("stops listening for the window's resize when it unmounts", async () => {
+  it.each([
+    ["window", () => window],
+    ["visual viewport", () => window.visualViewport!],
+  ] as const)("stops listening for the %s's resize when it unmounts", async (_name, target) => {
     stubSegments(book);
-    const add = vi.spyOn(window, "addEventListener");
-    const remove = vi.spyOn(window, "removeEventListener");
+    const add = vi.spyOn(target(), "addEventListener");
+    const remove = vi.spyOn(target(), "removeEventListener");
     const { unmount } = await mounted();
     const [, listener] = add.mock.calls.find(([type]) => type === "resize")!;
     await unmount();
@@ -573,6 +576,33 @@ describe("useFoldPosture reads the Viewport Segments API ahead of a native host'
     ]);
     await act(reportResize);
     expect(container.textContent).toBe("book");
+    await act(async () => root.unmount());
+  });
+
+  it("keeps a book's two panes, and reads the shorter segments, while an on-screen keyboard is open", async () => {
+    const container = document.body.appendChild(document.createElement("div"));
+    const root = createRoot(container);
+    await act(async () =>
+      root.render(
+        <>
+          <Probe width={820} height={800} />
+          <SegmentsProbe />
+        </>,
+      ),
+    );
+    const [posture, segments] = container.querySelectorAll("span");
+    const halves = (height: number) => [
+      { x: 0, y: 0, width: 400, height },
+      { x: 420, y: 0, width: 400, height },
+    ];
+    stubSegments(halves(800));
+    await act(reportResize);
+    expect(posture!.textContent).toBe("book");
+    // Chrome on Android resizes only the visual viewport for its keyboard.
+    stubSegments(halves(300));
+    await act(async () => void window.visualViewport!.dispatchEvent(new Event("resize")));
+    expect(segments!.textContent).toBe(JSON.stringify(halves(300)));
+    expect(posture!.textContent).toBe("book");
     await act(async () => root.unmount());
   });
 
