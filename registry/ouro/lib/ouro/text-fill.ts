@@ -34,6 +34,8 @@ function spans(text: HTMLElement, parent: HTMLElement): boolean {
  * a row's other items out and beat a width the app set. So only text that would span its container anyway is marked, by
  * its layout and not its class names. Text left unmarked keeps the cap.
  *
+ * @claim "The dialog caps text at 65ch so a long line does not widen it" registry/ouro/components/ouro/dialog/dialog-parts.tsx verify:fileLine(registry/ouro/components/ouro/dialog/dialog-parts.tsx, /:max-w-\[65ch\]/)
+ *
  * @internal
  */
 function fillWidenedText(popup: HTMLElement): () => void {

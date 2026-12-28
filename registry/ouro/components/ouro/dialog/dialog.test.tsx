@@ -1,4 +1,4 @@
-import { createRef, StrictMode, useState, type CSSProperties, type ReactElement, type ReactNode } from "react";
+import { createRef, StrictMode, useEffect, useState, type CSSProperties, type ReactElement, type ReactNode } from "react";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -926,7 +926,9 @@ describe("centered dialog", () => {
     let update!: (step: number) => void;
     function Steps() {
       const [step, setStep] = useState(0);
-      update = setStep;
+      useEffect(() => {
+        update = setStep;
+      }, []);
       return (
         <>
           <div style={{ width: 600, height: 40 }} />
@@ -962,7 +964,9 @@ describe("centered dialog", () => {
     let update!: (step: number) => void;
     function Steps() {
       const [step, setStep] = useState(0);
-      update = setStep;
+      useEffect(() => {
+        update = setStep;
+      }, []);
       return (
         <>
           <div className="@container">

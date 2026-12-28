@@ -1,0 +1,3 @@
+ceiling-raise: settings-page JavaScript +573 A dialog marks the running text that its line-length limit alone stops short, so text above a wide table lines up with it (#7333). CSS alone can't tell that text from text an app or a row keeps narrow. CI measured 116,972 bytes over a ceiling of 116,418.[^size]
+
+[^size]: https://github.com/ourostack/ouro-ui/actions/runs/52228334046/job/161511541445 verify:urlOk(https://github.com/ourostack/ouro-ui/actions/runs/52228334046/job/161511541445) verify:testExists(registry/ouro/components/ouro/dialog/dialog.test.tsx::centered dialog > fills the dialog's width with running text beside a wide table in size %s)
