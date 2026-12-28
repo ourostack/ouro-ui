@@ -1742,20 +1742,21 @@ describe("platforms", () => {
     expect(page.getByRole("heading", { level: 1 }).element().querySelector("[data-platform-for]")).toBeNull();
   });
 
-  it("shows which core release each platform meets, in a table on the Platforms page", async () => {
+  it("shows which core release each platform meets, in one list on the Platforms page", async () => {
     await renderPage("/docs/platforms/");
-    // Each cell's text without its footnote marks.
-    const text = (cell: Element) => {
-      const copy = cell.cloneNode(true) as Element;
+    // Each line's text up to the core it meets, without its footnote marks.
+    const text = (item: Element) => {
+      const copy = item.cloneNode(true) as Element;
       for (const mark of copy.querySelectorAll("sup")) mark.remove();
-      return copy.textContent!.trim();
+      return copy.textContent!.trim().replace(/\. .*$/, "");
     };
-    const rows = [...document.querySelectorAll("main table tbody tr")].map((row) => [...row.querySelectorAll("td")].slice(0, 3).map(text));
-    expect(rows).toEqual([
-      ["For web", parity.webTag, `core ${provenance.coreTag}, for its tokens`],
-      ["For Apple", versions.apple.tag, versions.apple.treeCoreTag === versions.apple.coreTag ? `core ${versions.apple.coreTag}` : `core ${versions.apple.coreTag}, and ${versions.apple.treeCoreTag} for its A2UI conformance cases`],
-      ["For Android", versions.android.tag, versions.android.treeCoreTag === versions.android.coreTag ? `core ${versions.android.coreTag}` : `core ${versions.android.coreTag}, and ${versions.android.treeCoreTag} for its A2UI conformance cases`],
-      ["For Windows", versions.windows.tag, versions.windows.treeCoreTag === versions.windows.coreTag ? `core ${versions.windows.coreTag}` : `core ${versions.windows.coreTag}, and ${versions.windows.treeCoreTag} for its A2UI conformance cases`],
+    const web = [...document.querySelectorAll("main li")].find((item) => item.textContent!.startsWith("Web:"))!;
+    const met = ({ tag, coreTag, treeCoreTag }: { tag: string; coreTag: string; treeCoreTag: string }) => `${tag} meets core ${coreTag}${treeCoreTag === coreTag ? "" : `, and ${treeCoreTag} for its A2UI conformance cases`}`;
+    expect([...web.parentElement!.children].map(text)).toEqual([
+      `Web: ${parity.webTag} meets core ${provenance.coreTag}, for its tokens`,
+      `Apple: ${met(versions.apple)}`,
+      `Android: ${met(versions.android)}`,
+      `Windows: ${met(versions.windows)}`,
     ]);
   });
 
