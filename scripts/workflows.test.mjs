@@ -1639,6 +1639,24 @@ test("the scheduled Apple check holds only what is pinned, through --live, and o
   assert.match(workflow("pages.yml"), /node scripts\/parity-matrix\.mjs --write/);
 });
 
+test("a passing Apple check on main closes its open issue, and nothing else does", () => {
+  const job = workflow("apple-release.yml").split("\n  resolve:\n")[1];
+  assert.match(job, /^ {4}needs: \[compare\]\n {4}if: needs\.compare\.result == 'success' && github\.event_name != 'pull_request' && github\.ref == 'refs\/heads\/main'$/m);
+  assert.match(job, /^ {4}permissions:\n {6}issues: write\n {4}steps:$/m);
+  const bin = scratchDir("ouro-gh-");
+  writeFileSync(join(bin, "gh"), `#!/usr/bin/env bash\nprintf 'CALL gh %s\\n' "$*" >&2\nif [ "$1 $2" = "issue list" ]; then printf '%s' "$ISSUES" | jq -r "\${@: -1}"; fi\n`);
+  chmodSync(join(bin, "gh"), 0o755);
+  const run = (issues) => {
+    const result = runStep(stepScript(job, "Close the issue once main's check passes"), { ISSUES: JSON.stringify(issues), RUN_URL: "https://github.com/o/r/actions/runs/1" }, { bins: [bin] });
+    assert.equal(result.status, 0, result.calls);
+    return result.calls.split("\n").filter((line) => line.startsWith("CALL gh issue close"));
+  };
+  const other = { number: 7, title: "The Apple pages are behind on phones" };
+  assert.deepEqual(run([other, { number: 42, title: "Apple pages are behind" }]), ["CALL gh issue close 42 --comment The Apple release check passed on main: https://github.com/o/r/actions/runs/1"]);
+  assert.deepEqual(run([other]), [], "an issue that only resembles it stays open");
+  assert.deepEqual(run([]), []);
+});
+
 test("Pages writes the other kits' newest releases into the parity matrix before it builds, and keeps main's copy when GitHub cannot be read", () => {
   const pages = workflow("pages.yml");
   const core = pages.indexOf("node scripts/platform-versions.mjs --write || code=$?");
