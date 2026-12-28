@@ -1,0 +1,75 @@
+name: Install outputs
+# Publishes, for each commit on main, the checksums of the files `pnpm install` writes there and git ignores, on the
+# install-outputs branch (scripts/install-outputs.mjs). Housesitter needs them to clear finished worktrees: without a list
+# it can't tell those files from unsaved work, and main can't commit one, because two queued pull requests that change a
+# generated file would conflict in it (#7356). A push lists every commit that has no list yet, so commits a waiting run was
+# replaced for are caught up. The daily run lists what a failed run left out. Each install is a clean one.
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "41 6 * * *"
+  workflow_dispatch:
+    inputs:
+      days:
+        description: How many days back to look for commits with no list
+        default: "14"
+      limit:
+        description: How many commits to list at most, newest first
+        default: "40"
+permissions:
+  contents: read
+concurrency:
+  group: install-outputs
+  cancel-in-progress: false
+jobs:
+  # This job runs main's code, so it can't write.
+  install:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # Main's whole history, and each file's content only when a commit is checked out.
+          fetch-depth: 0
+          filter: blob:none
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Install each commit that has no list, and list what its install wrote
+        env:
+          DAYS: ${{ inputs.days || '14' }}
+          LIMIT: ${{ inputs.limit || '40' }}
+        run: node scripts/install-outputs.mjs build "$RUNNER_TEMP/lists" --days "$DAYS" --limit "$LIMIT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: install-lists
+          path: ${{ runner.temp }}/lists/
+          if-no-files-found: ignore
+          retention-days: 7
+  # Only this job can write, and it installs nothing.
+  publish:
+    needs: install
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write # the install-outputs branch
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: install-list*
+          path: ${{ runner.temp }}/lists
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/lists"
+          node scripts/install-outputs.mjs publish "$RUNNER_TEMP/lists"
