@@ -897,6 +897,8 @@ describe("findSizeIssues: narrow-text", () => {
         expect(narrow(await findSizeIssues())).toEqual([]);
         host.innerHTML = `<div style="margin-inline:calc(50% - 50vw);display:flex"><main style="width:44rem"><p>${LONG} ${LONG}</p><p>${LONG}</p></main><div style="flex:1">A picture</div></div>`;
         expect(narrow(await findSizeIssues())).toEqual([]);
+        host.innerHTML = `<div style="margin-inline:calc(50% - 50vw)"><header style="width:44rem"><p>${LONG} ${LONG}</p><p>${LONG}</p></header></div>`;
+        expect(narrow(await findSizeIssues())).toEqual([]);
       });
       await filled(800, async () => {
         host.innerHTML = column("max-width:20rem");
