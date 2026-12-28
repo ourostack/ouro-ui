@@ -293,10 +293,13 @@ interface Keeping {
 }
 
 const keptPasses = new WeakMap<Element, { required: number; paint: PaintSnapshot }>();
+// Why the latest audit that read each text had to measure it.
 const keptPassMisses = new WeakMap<Element, string>();
+// Why the latest audit that measured each text kept no pass of it, which the next audit gives as its reason to measure.
+const unkeptPasses = new WeakMap<Element, string>();
 
 /**
- * Why the latest audit that read `element` had to measure it: why no kept pass held, or why the audit before stored none.
+ * Why the latest audit that keeps passes had to measure `element`: why its kept pass did not hold, or why none was kept.
  * Undefined when a kept pass held.
  *
  * @internal
@@ -766,7 +769,7 @@ function reaches(reach: Reached[], element: Element, snapshot: PaintSnapshot): b
 function stillPasses(element: Element, required: number, kept: Keeping): boolean {
   const pass = keptPasses.get(element);
   if (!pass) {
-    if (!keptPassMisses.has(element)) keptPassMisses.set(element, "stillPasses: no kept pass stored");
+    keptPassMisses.set(element, unkeptPasses.get(element) ?? "stillPasses: no kept pass stored");
     return false;
   }
   if (pass.required !== required || closestAcross(element, "[data-base-ui-portal]") !== null) {
@@ -794,16 +797,16 @@ function keepPasses(kept: Keeping): void {
   const reach = changedReach(kept.before, after);
   if (reach === null) {
     const reason = `keepPasses: whole-page change (${describeSnapshotDiff(kept.before, after)})`;
-    for (const { element } of kept.passed) keptPassMisses.set(element, reason);
+    for (const { element } of kept.passed) unkeptPasses.set(element, reason);
     return;
   }
   for (const { element, required } of kept.passed) {
     if (!element.isConnected) continue;
     if (reaches(reach, element, after)) {
-      keptPassMisses.set(element, `keepPasses: change reached ${describe(element)} (${describeSnapshotDiff(kept.before, after)})`);
+      unkeptPasses.set(element, `keepPasses: change reached ${describe(element)} (${describeSnapshotDiff(kept.before, after)})`);
       continue;
     }
-    // A miss keeps its reason here: the audit that measures the text again is the one whose caller asks why.
+    unkeptPasses.delete(element);
     keptPasses.set(element, { required, paint: after });
   }
 }
@@ -875,6 +878,7 @@ async function auditOnce(context: axe.ElementContext, last: boolean, kept: Keepi
         }
         measured.set(item.node, verdict);
         if (verdict.pass && keepable) kept.passed.push({ element: item.element, required: item.required });
+        else if (kept.before) unkeptPasses.set(item.element, verdict.pass ? "auditOnce: a popup or a held page left no pass to keep" : "auditOnce: it did not pass");
       }
     }
     // A link in a block of text whose colors axe could not read, as when an open list lies over the

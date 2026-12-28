@@ -910,29 +910,42 @@ describe("audit", () => {
       expect(keptPassMiss(kept)).toBeUndefined();
     });
 
-    it("says why a scan measured the text again, though that scan kept the new pass", async () => {
-      mountPage(`<div id="behind"><p id="kept" style="${onGradient}">Measured once</p></div>`);
+    it("says why a scan measured the text again, whether or not that scan kept the new pass", async () => {
+      const main = mountPage(`<div id="behind"><p id="kept" style="${onGradient}">Measured once</p></div>`);
       const kept = document.querySelector("#kept")!;
       const behind = document.querySelector<HTMLElement>("#behind")!;
-      const take = page.screenshot.bind(page);
-      // The surface changes while the first scan measures, so that scan stores no pass.
-      const shots = vi.spyOn(page, "screenshot").mockImplementation((options) => {
-        behind.style.backgroundColor = "#fff";
-        return take(options);
-      });
-      try {
-        expect(await keepingScan()).toEqual([]);
-      } finally {
-        shots.mockRestore();
-      }
-      expect(await shotsDuring(async () => expect(await keepingScan()).toEqual([]))).toBeGreaterThan(0);
+      /** A scan during whose measuring `change` runs, so the scan keeps no pass. */
+      const scanChanging = async (change: () => void) => {
+        const take = page.screenshot.bind(page);
+        const shots = vi.spyOn(page, "screenshot").mockImplementation((options) => {
+          change();
+          return take(options);
+        });
+        try {
+          expect(await keepingScan()).toEqual([]);
+          expect(shots).toHaveBeenCalled();
+        } finally {
+          shots.mockRestore();
+        }
+      };
+      await scanChanging(() => void (behind.style.backgroundColor = "#fff"));
+      // This scan keeps no pass either, for another reason: it was made to measure by the first change, not its own.
+      await scanChanging(() => void (behind.style.opacity = "0.99"));
       expect(keptPassMiss(kept)).toMatch(/^keepPasses: .*background-color/);
-      // A kept pass that no longer holds says so too.
+      expect(await keepingScan()).toEqual([]);
+      expect(keptPassMiss(kept)).toMatch(/^keepPasses: .*opacity/);
+      // A kept pass that no longer holds says what changed, though this scan keeps the new one.
       behind.style.backgroundColor = "#fefefe";
-      expect(await shotsDuring(async () => expect(await keepingScan()).toEqual([]))).toBeGreaterThan(0);
+      expect(await keepingScan()).toEqual([]);
       expect(keptPassMiss(kept)).toMatch(/^stillPasses: .*background-color/);
       expect(await shotsDuring(async () => expect(await keepingScan()).toEqual([])), keptPassMiss(kept)).toBe(0);
       expect(keptPassMiss(kept)).toBeUndefined();
+      // A text first scanned with a popup open is kept by no scan, and the next one says so.
+      main.insertAdjacentHTML("beforeend", `<p id="late" style="${onGradient}">Measured late</p><div data-base-ui-portal=""><div role="group" aria-label="Panel" style="position:fixed;right:0;bottom:0;width:20px;height:20px;background:#222"></div></div>`);
+      expect(await keepingScan()).toEqual([]);
+      main.querySelector("[data-base-ui-portal]")!.remove();
+      expect(await keepingScan()).toEqual([]);
+      expect(keptPassMiss(document.querySelector("#late")!)).toBe("auditOnce: a popup or a held page left no pass to keep");
     });
 
     it("holds when a web font is still loading as the first scan starts, waiting for it before snapshotting", async () => {
