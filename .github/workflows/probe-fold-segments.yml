@@ -1,0 +1,34 @@
+name: Probe fold segments
+on:
+  push:
+    branches: ["probe/fold-segments-3591"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm i --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium webkit
+      - name: Checks
+        run: |
+          run() { name="$1"; shift; if "$@" > out.log 2>&1; then echo "PASS $name" >> verdict.txt; else echo "FAIL $name" >> verdict.txt; fi; echo "== $name"; tail -80 out.log; }
+          run "browser test, fixed hook" node --test scripts/fold-segments.test.mjs
+          run "hook tests, Chromium and WebKit" pnpm exec vitest run --project ouro-chromium --project ouro-webkit registry/ouro/lib/ouro/use-fold-posture.test.tsx
+          run "typecheck" pnpm typecheck
+          run "lint" pnpm lint
+          run "claims" pnpm claims:check
+          git checkout origin/main -- registry/ouro/lib/ouro/use-fold-posture.ts
+          run "browser test, main's hook (should fail)" node --test scripts/fold-segments.test.mjs
+          cat verdict.txt | tee -a "$GITHUB_STEP_SUMMARY"
