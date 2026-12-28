@@ -25,9 +25,11 @@
 // request ahead of it in the merge queue may use. Two that raise nothing and fit alone can still go over together. The base's report records
 // the raises it carried, so only this pull request's own raise is judged. When the base's report cannot say (it
 // predates raise recording, or was measured commits back), the raise files the pull request adds or edits since the
-// commit it merges into say its own raise instead. A base measured commits back cannot say this change's own growth, so
-// it fails only a raise the size does not need, and a run on a direct base judges the rest (#7440). Only then does the base step read them with git, once for all the
+// commit it merges into say its own raise instead. Only then does the base step read them with git, once for all the
 // checks, and write .tmp/size/own-raises.json. If the comparison fails, only the rows that need it fail exactness.
+//
+// A base measured commits back cannot say this change's own growth, so no raise is judged over one: that is left to a run
+// whose base is the commit it merges into. Judging it there failed correct raises, with no figure that passed both (#7440).
 //
 //   node scripts/size-gate.mjs base <check>   fetch the base commit's report (CI, on a pull request or in the merge queue)
 //   node scripts/size-gate.mjs main <check>…  list the sizes over their ceilings in this commit's tree (CI, on main)
@@ -185,8 +187,7 @@ export function mainBreaches(sizes, raises = readRaises()) {
  * request's own run, `exactRaise()`), a size whose ceiling this pull request raised also fails when its raise exceeds
  * what this run measured by more than twice DRIFT (allowing up to the growth over its base when crossing that base's
  * ceiling, so concurrent raising pull requests do not double-spend base headroom when stacked), or, where it leaves the
- * ceiling's constant alone, is short of that growth. Both need a direct base; over one measured commits back, only a
- * raise the size does not need fails. Its own raise is what
+ * ceiling's constant alone, is short of that growth. Neither is judged over a base measured commits back. Its own raise is what
  * its base's report says, or else what `own` (its raise files, `readOwnRaises()`) says.
  */
 export function judgeSizes(rawSizes, { mode, base, raises = readRaises(), exact = exactRaise(), own = readOwnRaises() }) {
@@ -217,7 +218,7 @@ export function judgeSizes(rawSizes, { mode, base, raises = readRaises(), exact 
       } else if (exact && raised === null) {
         failures.push(`${name}: cannot verify this pull request's ceiling raise. The Git comparison is unavailable. See "No own raises read" in the base size step.`);
         lines.push(failures.at(-1));
-      } else if (exact && raised > 0 && (needed > 0 ? !behind && raised > needed + 2 * DRIFT : true)) {
+      } else if (exact && !behind && raised > 0 && raised > (needed > 0 ? needed + 2 * DRIFT : 0)) {
         const fix = needed > 0 ? `Set the raise to +${needed + DRIFT}, the ${needed} this run measured and ${DRIFT} spare` : "Drop the raise: this run measured it under the ceiling without one";
         failures.push(`${name}: ${size.bytes} bytes, under the ceiling of ${size.ceiling} this pull request raised by ${raised}: ${raised - needed} bytes of slack. ${fix}`);
         lines.push(failures.at(-1));
