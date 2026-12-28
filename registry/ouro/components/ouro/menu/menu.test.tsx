@@ -963,7 +963,7 @@ describe("Menu items", () => {
     expect(guardsIn(parent!).map((guard) => guard.getAttribute("tabindex"))).toEqual(["0", "0"]);
   });
 
-  it("hides the focus guards around a submenu's items, so VoiceOver's cursor goes on to the parent menu's next item, and leaves the parent menu's as buttons", async () => {
+  it("hides the focus guards around a submenu's items from VoiceOver's cursor, and leaves the parent menu's as buttons", async () => {
     await render(
       <Menu trigger={<Button>Actions</Button>}>
         <MenuItem>Edit</MenuItem>

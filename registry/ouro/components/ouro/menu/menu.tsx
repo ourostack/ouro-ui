@@ -463,8 +463,9 @@ function pressing(on: boolean) {
 }
 
 /**
- * Hides the Base UI focus guards in `element` from screen readers as they take a role; Tab still stops on them. As a ref it
- * never gets `null`: React runs the cleanup it returns instead.
+ * Hides the Base UI focus guards in `element` from screen readers as they take a role; Tab still stops on them. It returns
+ * a cleanup, so React runs that instead of calling the ref with `null`
+ * (https://react.dev/reference/react-dom/components/common#ref-callback).
  */
 function hideGuards(element: HTMLElement | null): () => void {
   const holder = element!;
@@ -543,7 +544,7 @@ function MenuSurface({
   // and out of it: they sit in the owned popup, beside the menu, not among the bar's own children. A dropdown's guards
   // beside its trigger are left alone too, as its trigger sits in no container that limits its children. A submenu's own
   // are hidden: past its last item the cursor met one, said only "button", and was sent on through every guard to the
-  // page, which closed the parent menu too (issue #666). Without them it goes on to the parent menu's next item.
+  // page, which closed the parent menu too (issue #666). Without them it stays among the menus' items.
   const inMenu = useContext(MenuContext) !== null;
   const inBar = useContext(MenuBarContext);
   const inside = inMenu || inBar;
