@@ -17,8 +17,10 @@ describe("ComposerDemo", () => {
       const editor = findEditor()!;
       expect(editor.querySelector("strong")).not.toBeNull();
       expect(editor.querySelector("ol > li")).not.toBeNull();
-      expect(host.querySelector('[role="separator"][aria-label="Resize the reply"]')).not.toBeNull();
-      expect(host.querySelector('[aria-label="Long compose"]')?.getAttribute("aria-pressed")).toBe("true");
+      const expand = host.querySelector<HTMLButtonElement>('[aria-label="Long compose"]')!;
+      expect(expand.getAttribute("aria-pressed")).toBe("false");
+      await userEvent.click(expand);
+      expect(expand.getAttribute("aria-pressed")).toBe("true");
 
       editor.focus();
       await userEvent.keyboard(" @Jor");

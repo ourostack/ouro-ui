@@ -37,10 +37,9 @@ export default function ComposerDemo(): JSX.Element {
           description="Type @ to mention someone."
           format="rich"
           defaultValue={draft}
-          defaultExpanded
+          rows={4}
+          defaultExpanded={false}
           expandLabel="Long compose"
-          resizable
-          resizeLabel="Resize the reply"
           editorRef={editor}
           toolbar={<Toolbar label="Formatting" size="sm" keepFocus items={[
             { label: "Bold", icon: BoldIcon, hideLabel: true, onClick: () => editor.current?.format("bold") },
