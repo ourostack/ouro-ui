@@ -107,7 +107,7 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
       // same fallback declarations: grouped by parent and by those declarations, they share one sibling rule
       // instead of each writing its own, which is the only duplication this pass can safely remove (a rule's own
       // class is unique, so no other group ever claims its selector).
-      const groups = new Map<Node, Map<string, { vars: string[]; radii: string[]; selectors: string[] }>>();
+      const groups = new Map<Node, Map<string, { vars: string[]; radius: string | null; selectors: string[] }>>();
       root.walkRules((rule) => {
         if (skipped(rule)) return;
         const ltr = cornersOf(rule);
@@ -134,15 +134,21 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
           const radii = drawn.map((c, i) => {
             const round = c === null || isRound(c, rule);
             vars.push(`--sq-${KEYS[i]}: ${round ? "0px" : c}`);
-            return round ? (c ?? "0") : held(c!);
+            return round ? (c ?? "0") : held(`var(--sq-${KEYS[i]})`);
           });
+          // Read through the variables set beside it, the radius is the same text in most rules, which compresses well.
+          // A CSS-wide keyword such as inherit can't go in calc(): on every corner it is written as it is, so it still
+          // beats an earlier rule's radius, and on some corners only no shorthand can hold it, so none is written.
+          const same = new Set(drawn).size === 1;
+          const wide = drawn.some((c) => c !== null && /^(?:inherit|initial|unset|revert|revert-layer)$/i.test(c));
+          const radius = wide ? (same ? drawn[0]! : null) : same ? radii[0]! : radii.join(" ");
           // Directions never share a group, or one's rule could move ahead of a rule it follows in the source.
-          const key = `${direction ?? ""}|${vars.join(";")}|${radii.join(" ")}`;
+          const key = `${direction ?? ""}|${vars.join(";")}|${radius}`;
           for (const s of rule.selectors ?? [rule.selector!]) {
             const own = vendorOnly(s);
             const groupKey = own ? `${key}|${s}` : key;
             let group = byBody.get(groupKey);
-            if (!group) byBody.set(groupKey, (group = { vars, radii, selectors: [] }));
+            if (!group) byBody.set(groupKey, (group = { vars, radius, selectors: [] }));
             group.selectors.push(direction ? inDirection(s, direction) : s);
             (own ? lone : selectors).add(s);
           }
@@ -152,7 +158,7 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
         for (const group of byBody.values()) {
           const sibling = { selector: group.selectors.join(","), nodes: [] as object[] };
           for (const v of group.vars) sibling.nodes.push({ prop: v.split(": ")[0], value: v.split(": ")[1] });
-          sibling.nodes.push({ prop: "border-radius", value: new Set(group.radii).size === 1 ? group.radii[0]! : group.radii.join(" ") });
+          if (group.radius !== null) sibling.nodes.push({ prop: "border-radius", value: group.radius });
           const wrap = { name: "supports", params: MISSING, nodes: [sibling] };
           parent.append(wrap);
         }
