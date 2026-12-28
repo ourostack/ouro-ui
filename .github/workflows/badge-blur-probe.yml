@@ -8,7 +8,7 @@ permissions:
 jobs:
   corners:
     runs-on: ubuntu-24.04
-    timeout-minutes: 100
+    timeout-minutes: 160
     continue-on-error: true
     container:
       image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
@@ -31,24 +31,21 @@ jobs:
       - run: mkdir -p .tmp
       - continue-on-error: true
         run: |
-          python3 - <<'PY'
-          p='registry/ouro/check/squircle-paint.ts'; s=open(p).read()
-          a="difference(noBadges.data, idealBody.data, index) <= 2) continue;"
-          assert s.count(a)==1
-          s=s.replace(a,"false) continue;")
-          a="return { corner: cornerIndex, x: Math.round(px - rect.left), y: Math.round(py - rect.top) };"
-          assert s.count(a)==1
-          s=s.replace(a,"""if (noBadges && roundBadges && idealBody) {
-              const dbg = ((globalThis as any).__dbg ??= []);
-              let contrast = (globalThis as any).__contrast ?? 0;
-              if (!dbg.length) { contrast = 0; for (let i = 0; i < c.data.length; i += 4) contrast = Math.max(contrast, difference(noBadges.data, c.data, i)); (globalThis as any).__contrast = contrast; }
-              dbg.push({ delta, contrast, needs: !!(noBadges && roundBadges && idealBody && difference(a.data, noBadges.data, index) >= 2 && difference(a.data, roundBadges.data, index) < 2), ideal: noBadges && idealBody ? difference(noBadges.data, idealBody.data, index) : -1 });
-              if ((globalThis as any).__dbgAll !== false) continue;
-            }
-            """+a)
-          open(p,'w').write(s)
-          PY
-          timeout 80m node scripts/check/blur-measure.mts > .tmp/measure.txt 2>&1 || true
+          F=registry/ouro/check/squircle-paint.ts
+          cp "$F" .tmp/paint.orig
+          for limit in 2 1 5; do
+            cp .tmp/paint.orig "$F"
+            sed -i "s/idealBody.data, index) <= 2) continue;/idealBody.data, index) <= $limit) continue;/" "$F"
+            grep -c "index) <= $limit) continue;" "$F" > .tmp/applied-$limit.txt
+            timeout 25m node --test --test-reporter=tap --test-name-pattern='blurred notch|under ancestor blur' scripts/check/check-corners.test.mts > .tmp/limit-$limit.txt 2>&1
+            echo "exit $?" >> .tmp/limit-$limit.txt
+          done
+          cp .tmp/paint.orig "$F"
+          timeout 40m node --test --test-reporter=tap scripts/check/check-corners.test.mts > .tmp/full.txt 2>&1
+          echo "exit $?" >> .tmp/full.txt
+          timeout 20m pnpm typecheck > .tmp/typecheck.txt 2>&1
+          echo "exit $?" >> .tmp/typecheck.txt
+          for f in .tmp/limit-*.txt .tmp/full.txt .tmp/typecheck.txt; do echo "$f $(tail -1 $f)" >> "$GITHUB_STEP_SUMMARY"; done
       - if: always()
         run: echo "The findings are in the corners artifact" >> "$GITHUB_STEP_SUMMARY"
       - if: always()
