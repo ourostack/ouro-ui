@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "at": "2026-12-28T10:44:03.804Z",
+  "repo": "ourostack/ouroboros",
+  "commit": "b66a5104b37e716ad708e24f0e9c37d1d20fe3c7",
+  "committedAt": "2026-12-27T19:52:11Z",
+  "models": [
+    "claude-opus-5.5",
+    "gpt-6.2-sol"
+  ],
+  "suite": "ouro-v2",
+  "verdict": "incomplete",
+  "trials": 0,
+  "done": 0,
+  "notRun": 0,
+  "tools": {},
+  "findings": [],
+  "wishes": [],
+  "why": "The tool's install failed (101). aded serde v1.0.230\n  Downloaded zerotrie v0.2.5\n  Downloaded webpki-roots v1.0.12\n  Downloaded syn v2.0.119\n  Downloaded rustls v0.23.48\n  Downloaded rustix v1.1.6\n  Downloaded libsqlite3-sys v0.35.0\n  Downloaded rusqlite v0.37.0\n  Downloaded linux-raw-sys v0.12.1\nerror: no example target named `serve_tools` in `ouro-daemon` package\nhelp: available example targets:\n    on_a_call\n    repeated_send",
+  "fault": "tool",
+  "run": "https://github.com/ourostack/ouro-ui/actions/runs/52277497138"
+}
