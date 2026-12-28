@@ -45,15 +45,16 @@ type PresenceState = (typeof presenceStates)[number];
 // orange) can re-point one state's color without changing every other use of that tone. Unset,
 // every dot draws exactly as it did before these existed.
 const available = "fill-(--ouro-presence-available,var(--success))";
-const availableInk = "stroke-(--ouro-presence-available-foreground,var(--success-foreground))";
-const availableLine = "stroke-(--ouro-presence-available,var(--success))";
+const availableInk = { className: "stroke-(--ouro-presence-available-foreground,var(--success-foreground))" } as const;
 const busy = "fill-(--ouro-presence-busy,var(--destructive))";
 const busyInk = "fill-(--ouro-presence-busy-foreground,var(--destructive-foreground))";
-const busyLine = "stroke-(--ouro-presence-busy,var(--destructive))";
 const away = "fill-(--ouro-presence-away,var(--warning))";
-const awayInk = "stroke-(--ouro-presence-away-foreground,var(--warning-foreground))";
-const offline = "stroke-(--ouro-presence-offline,var(--muted-foreground))";
-const outOfOffice = "stroke-(--ouro-presence-out-of-office,var(--primary))";
+const awayInk = { className: "stroke-(--ouro-presence-away-foreground,var(--warning-foreground))" } as const;
+const offline = { className: "stroke-(--ouro-presence-offline,var(--muted-foreground))" } as const;
+const outOfOffice = { className: "stroke-(--ouro-presence-out-of-office,var(--primary))" } as const;
+// Only the combined states draw these lines, so they are stroke attributes rather than classes, which would add two rules to every page's CSS.
+const availableLine = { stroke: "var(--ouro-presence-available,var(--success))" } as const;
+const busyLine = { stroke: "var(--ouro-presence-busy,var(--destructive))" } as const;
 
 // The dot's outline is the avatar's own squircle (corner-shape: superellipse(2), |x|^4 + |y|^4 = r^4 on this 16-unit viewBox),
 // drawn as four cubic Bézier quarters (0.9185r handles, within 0.03px of the exact curve at 11px) so every engine shows the same shape
@@ -63,6 +64,9 @@ const dotFill = "M16 8C16 15.35 15.35 16 8 16C0.65 16 0 15.35 0 8C0 0.65 0.65 0 
 const dotRing = "M15 8C15 14.43 14.43 15 8 15C1.57 15 1 14.43 1 8C1 1.57 1.57 1 8 1C14.43 1 15 1.57 15 8Z";
 const checkMark = "M4.75 8.25 7 10.5l4.25-4.5";
 const barMark = { x: "5", y: "7", width: "6", height: "2", rx: "1" } as const;
+
+/** A line's color: a class, or the stroke attribute itself. */
+type LineColor = { readonly className: string } | { readonly stroke: string };
 
 /** One shape of a dot: its SVG element and that element's attributes, named as React names them. */
 type PresenceMark = readonly ["path" | "rect", Readonly<Record<string, string | number>>];
@@ -82,8 +86,8 @@ function presenceMarks(state: PresenceState, small: boolean): readonly PresenceM
   // filled rect rather than a stroke for the same reason, at every size, as it always was.
   const line = { fill: "none", strokeWidth: small ? 2.5 : 1.75, strokeLinecap: "round", strokeLinejoin: "round" };
   const dot = (className: string): PresenceMark => ["path", { "data-ouro-presence-shape": "", d: dotFill, className }];
-  const ring = (className: string): PresenceMark => ["path", { "data-ouro-presence-shape": "", d: dotRing, ...line, strokeWidth: 2, className }];
-  const mark = (d: string, className: string): PresenceMark => ["path", { d, ...line, className }];
+  const ring = (color: LineColor): PresenceMark => ["path", { "data-ouro-presence-shape": "", d: dotRing, ...line, strokeWidth: 2, ...color }];
+  const mark = (d: string, color: LineColor): PresenceMark => ["path", { d, ...line, ...color }];
   const bar = (className: string): PresenceMark => ["rect", { ...barMark, className }];
   switch (state) {
     case "available":

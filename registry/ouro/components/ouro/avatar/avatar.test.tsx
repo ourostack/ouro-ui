@@ -1248,7 +1248,7 @@ describe("Avatar presence", () => {
     const glyphs = [...host.querySelectorAll<HTMLElement>("[data-ouro-avatar-presence] svg")];
     expect(glyphs).toHaveLength(states.length);
     // Every state draws different marks, so none relies on color alone.
-    expect(new Set(glyphs.map((glyph) => glyph.innerHTML.replace(/ class="[^"]*"/g, ""))).size).toBe(states.length);
+    expect(new Set(glyphs.map((glyph) => glyph.innerHTML.replace(/ (?:class|stroke)="[^"]*"/g, ""))).size).toBe(states.length);
     for (const [index, [presence, tone]] of states.entries()) {
       const glyph = glyphs[index]!;
       expect(glyph.getAttribute("aria-hidden")).toBe("true");
@@ -1291,7 +1291,7 @@ describe("Avatar presence", () => {
 
   it("draws no two presences alike, so none relies on color alone", () => {
     for (const size of ["xs", "md"] as const) {
-      const shapes = presenceStates.map((presence) => avatarPresenceGlyph(presence, size).replace(/ class="[^"]*"/g, ""));
+      const shapes = presenceStates.map((presence) => avatarPresenceGlyph(presence, size).replace(/ (?:class|stroke)="[^"]*"/g, ""));
       expect(new Set(shapes).size).toBe(presenceStates.length);
     }
   });
