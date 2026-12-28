@@ -544,7 +544,8 @@ const escapeMarks = (text: string) =>
 
 /**
  * Writes runs as Markdown. A mark opens and closes against a word, never a space or a line break, which would leave it
- * unread. `places` takes where each run's words start and end in what is written.
+ * unread. `places` takes where the runs' words start and end in what is written.
+ * @claim "A mark opens and closes against a word" registry/ouro/components/ouro/composer/composer.rich-prebind.test.tsx verify:fileLine(registry/ouro/components/ouro/composer/composer.rich-prebind.test.tsx, /name: "spaces round a selection".* expected: "a \*\*b\*\* c"/)
  */
 function runsMarkdown(runs: readonly HtmlRun[], places: [start: number, end: number][] = []): string {
   const pieces = runs.flatMap(({ text, formats, raw }, run) => (text.match(/\n|[^\S\n]+|\S+(?:[^\S\n]+\S+)*/g) ?? []).map((part) => ({ text: part, formats, raw, run })));
@@ -631,7 +632,7 @@ function lineRuns(line: string): LineRun[] | undefined {
 
 const markTokens: Readonly<Record<string, MarkFormat>> = { "**": "bold", __: "bold", _: "italic", "*": "italic", "++": "underline", "~~": "strike", "`": "code" };
 
-/** The part of a run between two offsets of its line; `null` where that would cut a link or an escaped character in two. */
+/** The part of a run from `start` to `end` in its line; `null` where that would split a link or an escaped character. */
 function runPart(run: LineRun, start: number, end: number): LineRun | null | undefined {
   const [from, to] = [Math.max(start, run.from), Math.min(end, run.from + run.text.length)];
   if (from > to) return undefined;
@@ -675,7 +676,7 @@ function formatsAt(value: string, at: number): readonly MarkFormat[] | undefined
   return formats?.includes("code") ? undefined : formats;
 }
 
-/** Each link's runs written as one, its label's marks inside it; `undefined` where Markdown cannot hold the link. */
+/** A link's runs written as one, its label's marks inside it; `undefined` where Markdown cannot hold the link. */
 function writeLinks(runs: readonly HtmlRun[]): HtmlRun[] | undefined {
   const out: HtmlRun[] = [];
   for (let i = 0; i < runs.length; ) {
@@ -714,7 +715,7 @@ function pasteEdit(value: string, start: number, end: number, html: string, plai
   return { from: first.from, to: last.to, text, start: caret, end: caret };
 }
 
-/** The runs of each line between two offsets, those between them marked; `undefined` where only the editor can tell. */
+/** The runs of the lines `start` to `end` touches, those between them marked; `undefined` where only the editor can tell. */
 function selectedRuns(value: string, start: number, end: number): { from: number; to: number; lines: (LineRun & { selected: boolean })[][] } | undefined {
   const lines: (LineRun & { selected: boolean })[][] = [];
   const first = value.lastIndexOf("\n", start - 1) + 1;
@@ -764,7 +765,7 @@ function richFormatEdit(value: string, start: number, end: number, format: MarkF
 }
 
 /**
- * The selection made a link to `address`, or to itself; `undefined` where it is no address or only the editor can tell.
+ * The selection made a link to `address`, or to itself; `undefined` where that is not an address or only the editor can tell.
  *
  * @internal
  */
@@ -808,7 +809,7 @@ function movedRange({ start, end }: { start: number; end: number }, before: stri
 
 /**
  * Formats turned on or off at a caret before the editor binds, and the `words` typed there since, between `before` and
- * `after`; `on` is the formats the caret was in already, and `marks` says at which of those words' offsets each was pressed.
+ * `after`; `on` is the formats the caret was in already, and `marks` says which was pressed, and at what offset in those words.
  *
  * @internal
  */

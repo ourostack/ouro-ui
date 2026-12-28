@@ -466,6 +466,103 @@ describe("Composer edits made as Markdown before the rich editor binds", () => {
     }
   });
 
+  it("puts a later edit only on the words a paste left the person, and on all of it where the paste's words stay", async () => {
+    // The clipboard's text goes in first, then the formatted words, which here are not the same ones.
+    const other = paste("<i>a`b</i>", "XX`and more");
+    for (const [start, steps, text, query, on] of [
+      // A link over words the paste took has nothing left to go on.
+      ["", [other, { select: [0, 2] }, paste("<b>x</b>", "https://x.test/")], "a`b", "a", ""],
+      // Bold over some of them and the words beside them goes on those beside them.
+      ["one two", [{ select: [4, 4] }, other, { select: [11, 18] }, press("b")], "one a`btwo", "strong", "two"],
+      ["one two", [{ select: [4, 4] }, other, { select: [0, 6] }, press("b")], "one a`btwo", "strong", "one "],
+      // Bold over the whole paste goes on what it became.
+      ["one two", [{ select: [4, 4] }, other, { select: [4, 15] }, press("b")], "one a`btwo", "strong", "a`b"],
+      // The same words with formats are still the person's.
+      ["", [paste("<i>a`b, c</i>", "a`b, c"), { select: [5, 6] }, press("b")], "a`b, c", "strong", "c"],
+    ] as [string, Step[], string, string, string][]) {
+      forgetRichEditor();
+      clearComposerDrafts();
+      const { host } = setup("uncontrolled", "reused", start);
+      const box = boxOf(host);
+      box.focus();
+      run(box, steps);
+      await expect.poll(() => bound(box)).toBe(true);
+      await settle();
+      expect.soft(box.textContent).toBe(text);
+      expect.soft([...box.querySelectorAll(query)].map((element) => element.textContent).join("")).toBe(on);
+    }
+  });
+
+  it("puts a paste's formats on the words that took the place of a selection, and not on ones typed after them", async () => {
+    const { host, shown } = setup("uncontrolled", "reused", "one two");
+    const box = boxOf(host);
+    box.focus();
+    run(box, [{ select: [4, 7] }, paste("<i>a`b</i>", "a`b"), { type: "z" }]);
+    expect(shown()).toBe("one a`bz");
+    await expect.poll(() => bound(box)).toBe(true);
+    await settle();
+    expect(box.textContent).toBe("one a`bz");
+    expect(box.querySelector("em")!.textContent).toBe("a`b");
+  });
+
+  for (const swap of swaps)
+    it(`leaves the next conversation's draft alone when the app shows it as it hears of a paste, editor ${swap}`, async () => {
+      const host = document.body.appendChild(document.createElement("div"));
+      hosts.push(host);
+      const root = createRoot(host);
+      roots.push(root);
+      const reports: Report[] = [];
+      composerDrafts.set("c", C);
+      const show = (conversation: string) =>
+        flushSync(() =>
+          root.render(
+            <Composer
+              key={swap === "remounted" ? conversation : undefined}
+              label="Message"
+              format="rich"
+              name="message"
+              onSend={() => {}}
+              conversation={conversation}
+              defaultValue=""
+              onValueChange={(next) => {
+                reports.push([conversation, next]);
+                show("c");
+              }}
+            />,
+          ),
+        );
+      show("b");
+      const first = boxOf(host);
+      first.focus();
+      run(first, [paste("<i>a`b</i>", "a`b")]);
+      expect(reports).toEqual([["b", "a`b"]]);
+      const box = boxOf(host);
+      expect(box === first).toBe(swap === "reused");
+      expect(bound(box)).toBe(false);
+      box.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+      await expect.poll(() => bound(box)).toBe(true);
+      await settle();
+      expect(box.textContent).toBe(C);
+      expect(host.querySelector<HTMLInputElement>('input[name="message"]')!.value).toBe(C);
+      expect(reports).toEqual([["b", "a`b"]]);
+    });
+
+  it("puts nothing in a read-only box, before the editor binds or after", async () => {
+    const host = document.body.appendChild(document.createElement("div"));
+    hosts.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    flushSync(() => root.render(<Composer label="Message" format="rich" onSend={() => {}} readOnly defaultValue="one two" />));
+    const box = boxOf(host);
+    box.focus();
+    run(box, [{ select: [4, 7] }, paste("<i>a`b</i>", "a`b")]);
+    expect(box.textContent).toBe("one two");
+    box.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    await expect.poll(() => bound(box)).toBe(true);
+    await settle();
+    expect(box.textContent).toBe("one two");
+  });
+
   it("keeps the words of such a paste in their own conversation when the person leaves before the editor binds", async () => {
     const harness = setup("uncontrolled", "reused", "");
     const box = boxOf(harness.host);

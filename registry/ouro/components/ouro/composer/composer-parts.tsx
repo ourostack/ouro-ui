@@ -41,10 +41,13 @@ interface RichEditorHandle {
   arm: (formats: ComposerFormat[]) => void;
   /** Pastes HTML (or plain text fallback) at the current selection through the allowlist, or in place of the words selected. */
   pasteHtml: (html: string, text: string, instead?: boolean) => void;
-  /** Where a range of the box's text, as the editor found it, is in the editor's own, which no format moves. */
+  /** Where a range of the box's text, as the editor found it, is in the editor's own text. */
   place: (range: { start: number; end: number }) => { start: number; end: number };
-  /** Runs an edit on a range of the text, then puts the selection back where it was, moved by what the edit put in before it. Returns where an offset in the text is after it. */
-  within: (range: { start: number; end: number }, edit: () => void) => (at: number) => number;
+  /**
+   * Runs an edit on a range of the text, then puts the selection back where it was, moved by what the edit put in before it. Returns where a range of the text is after it: what is left of it, where the edit put other words in place of some, and an end before its start where it put them in place of all.
+   * @claim "what is left of it, where the edit put other words" registry/ouro/components/ouro/composer/composer.rich-prebind.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.rich-prebind.test.tsx::Composer edits made as Markdown before the rich editor binds > puts a later edit only on the words a paste left the person, and on all of it where the paste's words stay)
+   */
+  within: (range: { start: number; end: number }, edit: () => void) => (range: { start: number; end: number }) => { start: number; end: number };
 }
 
 /** The keys and presses the editor sees before Lexical does, which the box Composer draws hands it once it binds. @internal */
@@ -84,7 +87,7 @@ interface RichEditorProps {
   handleRef: Ref<RichEditorHandle>;
   /** The box Composer drew from its first frame: the editor binds to it, taking the words, caret and focus the person left there. */
   rootRef: RefObject<HTMLDivElement | null>;
-  /** The box's text before and after each edit made as Markdown before the editor bound, which Undo then steps back through. */
+  /** The texts Undo steps back through: the box's before and after an edit made as Markdown before the editor bound. */
   stepsRef: RefObject<string[]>;
   /** The box's frame, which the marks are measured in and the link popover is anchored to. */
   frameRef: RefObject<HTMLDivElement | null>;
@@ -1643,10 +1646,13 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
       edit();
       // An edit that waits its turn is in the text before it is measured.
       editor.update(() => {}, { discrete: true });
-      const by = readControl(editor).value.length - was.value.length;
+      const now = readControl(editor).value;
+      const by = now.length - was.value.length;
       const moved = (at: number) => (at >= to ? at + by : Math.min(at, to + by));
       if (was.start !== from || was.end !== to) select(moved(was.start), moved(was.end));
-      return moved;
+      if (now === was.value) return (range) => range;
+      const inside = (at: number) => at > from && at < to;
+      return ({ start, end }) => ({ start: inside(start) ? to + by : moved(start), end: inside(end) ? from : moved(end) });
     },
   }));
 

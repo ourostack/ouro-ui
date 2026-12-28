@@ -1009,8 +1009,8 @@ interface TextRange {
   end: number;
 }
 /**
- * An edit that waits for the editor, with the box's text and the range of it the edit is on: `undefined` for a box with no
- * caret, and `null` once a change has taken its words.
+ * An edit that waits for the editor, with the box's text and the range of it the edit is on: `undefined` when the box
+ * was not focused, and `null` once a change has taken its words.
  */
 interface PendingEdit {
   text: string;
@@ -1019,8 +1019,8 @@ interface PendingEdit {
   caret: boolean;
   /** Asks the person something, so it runs after the edits. */
   asks: boolean;
-  /** Makes the edit, and returns where an offset in the text is after it when it may have moved. */
-  run: (editor: RichEditorHandle, range: TextRange | undefined) => ((at: number) => number) | void;
+  /** Makes the edit, and returns where a range of the text is after it when it may have moved. */
+  run: (editor: RichEditorHandle, range: TextRange | undefined) => ((range: TextRange) => TextRange) | void;
 }
 
 type RichBoxHandle = Pick<RichEditorHandle, "format" | "insert" | "focus">;
@@ -1187,10 +1187,12 @@ function RichBox({ Editor, onNeedEditor, handleRef, label, value, onValueChange,
     return true;
   };
   /** Leaves an edit for the editor to make, on the range it was made on. */
-  const wait = (run: PendingEdit["run"], { on, asks = false }: { on?: TextRange; asks?: boolean } = {}) => {
+  const wait = (run: PendingEdit["run"], { asks = false }: { asks?: boolean } = {}): PendingEdit => {
     const { value: text, start, end } = read();
-    const range = on ?? (document.activeElement === rootRef.current ? { start, end } : undefined);
-    pendingRef.current.push({ text, range, caret: range !== undefined && range.start === range.end, asks, run });
+    const range = document.activeElement === rootRef.current ? { start, end } : undefined;
+    const edit = { text, range, caret: range !== undefined && start === end, asks, run };
+    pendingRef.current.push(edit);
+    return edit;
   };
   /** Turns a format on or off at the caret, for the words typed next. */
   const arm = (format: ArmedFormats["marks"][number]["format"]): boolean => {
@@ -1243,10 +1245,10 @@ function RichBox({ Editor, onNeedEditor, handleRef, label, value, onValueChange,
       .sort((a, b) => Number(a.asks) - Number(b.asks));
     edits.forEach(({ range, caret, run }, index) => {
       // An edit before this one took its words.
-      if (range && !caret && range.start === range.end) return;
+      if (range && !caret && range.start >= range.end) return;
       const moved = run(editor, range);
       if (!moved) return;
-      for (const later of edits.slice(index + 1)) later.range &&= { start: moved(later.range.start), end: moved(later.range.end) };
+      for (const later of edits.slice(index + 1)) later.range &&= moved(later.range);
     });
   }, [Editor]);
   useImperativeHandle(handleRef, () => ({
@@ -1292,6 +1294,7 @@ function RichBox({ Editor, onNeedEditor, handleRef, label, value, onValueChange,
           const plain = plainPasteRef.current;
           plainPasteRef.current = false;
           event.preventDefault();
+          if (event.currentTarget.getAttribute("contenteditable") !== "true") return;
           const given = pasteText?.(event.clipboardData);
           if (given !== undefined) {
             insertPlain(given);
@@ -1309,9 +1312,12 @@ function RichBox({ Editor, onNeedEditor, handleRef, label, value, onValueChange,
               else {
                 // Its words go in now, so the draft has them whatever happens next, and take their formats once the editor binds.
                 const words = fallback || (htmlRuns(html, "") ?? []).map((line) => line.map((run) => run.text).join("")).join("\n");
+                // It waits before they go in, as the app may show another conversation when it hears of them, which drops what waits.
+                const edit = words ? wait((editor, range) => editor.within(range!, () => editor.pasteHtml(html, fallback, true))) : undefined;
+                // The words that go in are its range, as ones typed at a caret are, and words typed after them are not.
+                if (edit) edit.caret = true;
                 insertPlain(words);
-                const now = read();
-                if (words) wait((editor, range) => editor.within(range!, () => editor.pasteHtml(html, fallback, true)), { on: { start, end: now.end } });
+                if (edit) edit.caret = false;
               }
             }
             onNeedEditor();
