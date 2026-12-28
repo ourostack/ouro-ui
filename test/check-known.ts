@@ -470,4 +470,42 @@ export const knownFindings: KnownFinding[] = [
  * The corners the paint sweep (test/paint/stories.test.tsx, `pnpm test:paint`) finds and can't pass yet. A list of its own,
  * because the sweep over every story in test/stories.test.tsx never reads the pixels, so an entry there would always be stale.
  */
-export const knownPaint: KnownFinding[] = [];
+export const knownPaint: KnownFinding[] = [
+  {
+    story: "ConversationList/RowMenu",
+    rule: "squircle-paint",
+    issue: 4682,
+    sometimes: true,
+    reason:
+      "Where corner-shape is missing, the menu's shadow follows the smaller circle the fallback holds the host to, not the squircle, so it shows past the corner; #4682 tracks the gap. Chromium shows it and WebKit does not.",
+  },
+  {
+    story: "Inspector/InContext",
+    rule: "squircle-paint",
+    issue: 4682,
+    reason:
+      "Where corner-shape is missing, the panel's shadow follows the smaller circle the fallback holds the host to, not the squircle, so it shows past the corner; #4682 tracks the gap.",
+  },
+  {
+    story: "Popover/Glass",
+    rule: "squircle-paint",
+    issue: 4682,
+    sometimes: true,
+    reason:
+      "Where corner-shape is missing, the glass rim follows the smaller circle the fallback holds the host to, not the squircle, so it shows past the corner; #4682 tracks the gap. Chromium shows it and WebKit does not.",
+  },
+  {
+    story: "SegmentedControl/Glass",
+    rule: "squircle-paint",
+    issue: 4682,
+    reason:
+      "Where corner-shape is missing, the glass highlight follows the smaller circle the fallback holds the host to, not the squircle, so it shows past the corner; #4682 tracks the gap.",
+  },
+  {
+    story: "TimeGrid/LocaleArabic",
+    rule: "squircle-paint",
+    issue: 7519,
+    reason:
+      "Where corner-shape is missing, the fallback reads border-inline-start as the left border in a right-to-left page, so an event's focus ring sits off centre and shows past its corner.",
+  },
+];

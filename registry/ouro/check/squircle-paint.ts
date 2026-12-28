@@ -172,10 +172,13 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
     const sameBox = (rect: DOMRect) =>
       [rect.left - bounds.left, rect.top - bounds.top, rect.right - bounds.right, rect.bottom - bounds.bottom].every((distance) => Math.abs(distance) < 0.5);
     const drawn = new Set<HTMLElement>();
-    const candidates = [...el.querySelectorAll("*"), ...siblings].filter((candidate): candidate is HTMLElement => {
+    // A count on an icon beside the surface: its pill is a shape of its own, however wide the number makes it.
+    const beside = new Set(siblings.flatMap((sibling) => [...sibling.querySelectorAll("*")]));
+    const candidates = [...el.querySelectorAll("*"), ...siblings, ...beside].filter((candidate): candidate is HTMLElement => {
       if (!(candidate instanceof HTMLElement)) return false;
       const rect = candidate.getBoundingClientRect();
-      if (rect.width < 2 || Math.abs(rect.width - rect.height) > 0.5 || rect.width > Math.min(bounds.width, bounds.height) / 2) return false;
+      const pill = beside.has(candidate) && rect.width > rect.height && rect.width < bounds.width;
+      if (rect.width < 2 || (!pill && Math.abs(rect.width - rect.height) > 0.5) || (pill ? rect.height : rect.width) > Math.min(bounds.width, bounds.height) / 2) return false;
       if (rect.right <= bounds.left || rect.left >= bounds.right || rect.bottom <= bounds.top || rect.top >= bounds.bottom) return false;
       if (!initial.corners.some((corner, index) => {
         if (!corner.squircle) return false;
@@ -191,9 +194,9 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
       if (names.every(({ property }) => {
         const [x, y] = radiusParts(style[`border${property}Radius`]);
         const length = radiusLength;
-        return length(x!, width) >= width / 2 && length(y ?? x!, height) >= height / 2;
+        return length(x!, width) >= (pill ? height : width) / 2 && length(y ?? x!, height) >= height / 2;
       })) return true;
-      if (!drawnBadge(candidate)) return false;
+      if (beside.has(candidate) || !drawnBadge(candidate)) return false;
       drawn.add(candidate);
       return true;
     });
@@ -207,7 +210,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
     });
     return candidates.filter((candidate) => {
       // A picture's box has no corners to read, so only a notch cut round it shows that it is a badge of its own.
-      if (siblings.includes(candidate) && !drawn.has(candidate)) return true;
+      if ((siblings.includes(candidate) || beside.has(candidate)) && !drawn.has(candidate)) return true;
       const badge = candidate.getBoundingClientRect();
       const cx = (badge.left + badge.right) / 2;
       const cy = (badge.top + badge.bottom) / 2;

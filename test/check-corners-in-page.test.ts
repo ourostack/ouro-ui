@@ -2271,6 +2271,21 @@ it.each(["curved", "square"] as const)("checks a %s focus ring that the fallback
   }
 }, paintTimeout);
 
+it.each([["round", "16px", "999px", false], ["wide", "30px", "999px", false], ["square", "16px", "0", true]] as const)("checks a %s count on an icon beside the surface", async (_, width, radius, reported) => {
+  const restore = forceSquircleFallback();
+  try {
+    render(`<div style="position:relative;width:48px;height:44px">
+      <span id="hover" class="rounded-ouro-md" style="position:absolute;inset:0;background:#ddd"></span>
+      <span style="position:absolute;left:16px;top:2px;width:24px;height:24px">
+        <span style="position:absolute;right:-11px;top:-4px;width:${width};height:16px;border-radius:${radius};background:#b44939"></span>
+      </span>
+    </div>`);
+    expect((await findSquirclePaint()).some((issue) => issue.element.startsWith("span#hover"))).toBe(reported);
+  } finally {
+    restore();
+  }
+}, paintTimeout);
+
 it("does not excuse a filled SVG shape beside a curved independent stroke", async () => {
   const restore = forceSquircleFallback();
   try {
