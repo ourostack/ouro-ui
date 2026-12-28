@@ -614,6 +614,8 @@ test("no job in a container uses setup-node's own cache, whose saved path does n
   }
 });
 
+const queueRunner = "${{ github.event_name == 'merge_group' && 'ubuntu-latest' || 'ubuntu-24.04' }}";
+
 test("CI's browser jobs run in the pinned Playwright image without a browser install", () => {
   const { devDependencies } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
   const lock = readFileSync(join(root, "pnpm-lock.yaml"), "utf8");
@@ -632,8 +634,8 @@ test("CI's browser jobs run in the pinned Playwright image without a browser ins
     assert.match(jobs[id], new RegExp(`^ {4}container:\\n {6}image: ghcr\\.io/ourostack/ouro-ui-playwright@sha256:[0-9a-f]{64} # ${tag.replace(/[.]/g, "\\.")}\\n {6}credentials:\\n {8}username: \\$\\{\\{ github\\.actor \\}\\}\\n {8}password: \\$\\{\\{ github\\.token \\}\\}\\n {6}options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro\\n {6}env:\\n {8}OURO_SYSTEM_PACKAGES: image\\n`, "m"), id);
     // The pnpm store's path differs in the image, so the runner's cache of it never matches: it is off.
     assert.match(jobs[id], /uses: actions\/setup-node@[^\n]*\n {8}with:\n {10}node-version: 24\n {10}cache: ""\n/, id);
-    // The runner's zstd needs the libraries of the image's Ubuntu (24.04, noble).
-    assert.match(jobs[id], /^ {4}runs-on: ubuntu-24\.04$/m, id);
+    // A merge group's jobs take another label's machines, so they don't wait behind pull requests' jobs (#7468).
+    assert.equal(jobs[id].match(/^ {4}runs-on: (.+)$/m)?.[1], queueRunner, id);
     assert.doesNotMatch(jobs[id], /playwright-browsers|browser-deps|sudo|apt-get/, id);
   }
   assert.doesNotMatch(workflow("ci.yml"), /uses: \.\/\.github\/actions\/playwright-browsers|\bplaywright\s+install\b/);
@@ -1538,8 +1540,8 @@ test("published-release verification validates its tag, reads protected main and
   assert.match(text, /^permissions:\n {2}contents: read\n/m);
   assert.doesNotMatch(text, /^\s+(contents|actions|pages|id-token|pull-requests): write$/m);
   assert.match(text, /ref: main\n\s+persist-credentials: false/);
-  assert.match(text, /node scripts\/published-release\.mjs "\$TAG" --wait 900/);
-  assert.match(text, /node scripts\/public-registry\.mjs verify-live "\$TAG" --wait 900/);
+  assert.match(text, /node scripts\/published-release\.mjs "\$TAG" --wait 900 --allow-superseded\n/);
+  assert.match(text, /node scripts\/public-registry\.mjs verify-live "\$TAG" --wait 900 --allow-superseded\n/);
   const block = /- name: Validate the release tag\n[\s\S]*?run: \|\n((?: {10}[^\n]*\n)+)/.exec(text)?.[1];
   assert.ok(block, "The tag validator must run before repository setup.");
   const script = block.replace(/^ {10}/gm, "");
@@ -1561,17 +1563,20 @@ test("published-release verification refuses unfinished main, drafts, prerelease
   const script = block.replace(/^ {10}/gm, "");
   const bin = scratchDir("ouro-verify-release-");
   writeFileSync(join(bin, "node"), '#!/usr/bin/env bash\nprintf "%s\\n" "$RECORDED_TAG"\n');
-  writeFileSync(join(bin, "gh"), '#!/usr/bin/env bash\nif [ "${GH_EXIT:-0}" != 0 ]; then echo "release not found" >&2; exit "$GH_EXIT"; fi\nprintf "%s\\n" "$RELEASE_JSON"\n');
+  writeFileSync(join(bin, "gh"), '#!/usr/bin/env bash\nif [ "${GH_EXIT:-0}" != 0 ]; then echo "release not found" >&2; exit "$GH_EXIT"; fi\ncase "$*" in *tagName*) printf "%s\\n" "$NEWEST_TAG" ;; *) printf "%s\\n" "$RELEASE_JSON" ;; esac\n');
   chmodSync(join(bin, "node"), 0o755);
   chmodSync(join(bin, "gh"), 0o755);
   const run = (extra = {}) => spawnSync("bash", ["-e", "-c", script], {
     encoding: "utf8",
-    env: sandboxEnv({ TAG: "v1.2.1", RECORDED_TAG: "v1.2.1", RELEASE_JSON: '{"isDraft":false,"isPrerelease":false}', GH_EXIT: "0", ...extra }, [bin]),
+    env: sandboxEnv({ TAG: "v1.2.1", RECORDED_TAG: "v1.2.1", NEWEST_TAG: "v1.2.1", RELEASE_JSON: '{"isDraft":false,"isPrerelease":false}', GH_EXIT: "0", ...extra }, [bin]),
   });
   assert.equal(run().status, 0);
   const unfinished = run({ RECORDED_TAG: "v1.2.0" });
   assert.equal(unfinished.status, 1);
-  assert.match(unfinished.stdout, /Merge the release preparation PR/);
+  assert.match(unfinished.stdout, /::error::Main records v1\.2\.0\. Merge the pull request that points the docs at v1\.2\.1/);
+  const superseded = [{ RECORDED_TAG: "v1.2.10", NEWEST_TAG: "v1.2.10" }, { RECORDED_TAG: "v1.2.0", NEWEST_TAG: "v1.2.10" }];
+  for (const tags of superseded) assert.equal(run(tags).status, 0, `a newer release superseded the tag: ${JSON.stringify(tags)}`);
+  assert.equal(run({ RECORDED_TAG: "v1.2.0", NEWEST_TAG: "v1.2.0" }).status, 1, "a newest release older than the tag supersedes nothing");
   for (const metadata of ['{"isDraft":true,"isPrerelease":false}', '{"isDraft":false,"isPrerelease":true}', "{}"]) {
     const result = run({ RELEASE_JSON: metadata });
     assert.equal(result.status, 1);
@@ -1639,9 +1644,10 @@ test("the scheduled Apple check holds only what is pinned, through --live, and o
   assert.match(workflow("pages.yml"), /node scripts\/parity-matrix\.mjs --write/);
 });
 
-test("a passing Apple check on main closes its open issue, and nothing else does", () => {
+test("an Apple check on main that finds nothing behind closes its open issue, and nothing else does", () => {
   const job = workflow("apple-release.yml").split("\n  resolve:\n")[1];
-  assert.match(job, /^ {4}needs: \[compare\]\n {4}if: needs\.compare\.result == 'success' && github\.event_name != 'pull_request' && github\.ref == 'refs\/heads\/main'$/m);
+  assert.match(job, /^ {4}needs: \[compare\]\n {4}if: needs\.compare\.result == 'success' && needs\.compare\.outputs\.current == 'true' && github\.event_name != 'pull_request' && github\.ref == 'refs\/heads\/main'$/m);
+  assert.match(workflow("apple-release.yml"), /^ {6}current: \$\{\{ steps\.compare\.outputs\.current \}\}$/m);
   assert.match(job, /^ {4}permissions:\n {6}issues: write\n {4}steps:$/m);
   const bin = scratchDir("ouro-gh-");
   writeFileSync(join(bin, "gh"), `#!/usr/bin/env bash\nprintf 'CALL gh %s\\n' "$*" >&2\nif [ "$1 $2" = "issue list" ]; then printf '%s' "$ISSUES" | jq -r "\${@: -1}"; fi\n`);
@@ -6398,6 +6404,13 @@ test("Live sites looks at the listed sites daily and never crawls one", () => {
   const text = readFileSync(join(dir, "live-sites.yml"), "utf8");
   assert.match(text, /^on:\n {2}schedule:\n {4}- cron: "\d+ \d+ \* \* \*"\n {2}workflow_dispatch:\n\npermissions: \{\}$/m);
   assert.deepEqual(text.match(/live-sites\.mjs \w+ /g), ["live-sites.mjs look "]);
+});
+
+test("Live sites takes its Cloudflare token from the environment only main can use, and gives it to the look alone", () => {
+  const text = readFileSync(join(dir, "live-sites.yml"), "utf8");
+  assert.match(text, /^ {4}environment: live-sites$/m);
+  assert.equal(text.match(/secrets\./g).length, 1);
+  assert.match(text, /^ {10}CLOUDFLARE_ANALYTICS_TOKEN: \$\{\{ secrets\.CLOUDFLARE_ANALYTICS_TOKEN \}\}\n {8}run: \|\n[^]*?live-sites\.mjs look /m);
 });
 
 test("the check action finds a served app's pages, and keeps an issue in place of failing on findings", () => {
