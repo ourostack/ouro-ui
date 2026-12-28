@@ -1,0 +1,51 @@
+name: Badge blur probe
+on:
+  push:
+    branches: [probe/ouro700-badge-blur]
+permissions:
+  contents: read
+  packages: read
+jobs:
+  corners:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    continue-on-error: true
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: ""
+      - run: pnpm i --frozen-lockfile || pnpm i --frozen-lockfile
+      - run: mkdir -p .tmp
+      - continue-on-error: true
+        run: pnpm typecheck > .tmp/typecheck.txt 2>&1
+      - continue-on-error: true
+        run: |
+          node --test --test-reporter=spec scripts/check/check-corners.test.mts > .tmp/rules-fixed.txt 2>&1 || true
+          timeout 25m pnpm exec vitest run test/check-corners-in-page.test.ts --project ouro-chromium --project ouro-webkit --reporter=default --reporter=json --outputFile.json=.tmp/inpage-fixed.json || true
+      - run: git fetch -q --depth=1 origin main && git show FETCH_HEAD:registry/ouro/check/squircle-paint.ts > registry/ouro/check/squircle-paint.ts
+      - continue-on-error: true
+        run: |
+          node --test --test-reporter=spec scripts/check/check-corners.test.mts > .tmp/rules-before.txt 2>&1 || true
+          timeout 25m pnpm exec vitest run test/check-corners-in-page.test.ts --project ouro-chromium --project ouro-webkit --reporter=default --reporter=json --outputFile.json=.tmp/inpage-before.json || true
+      - if: always()
+        run: echo "The findings are in the corners artifact" >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: corners
+          path: .tmp/*.*
+          include-hidden-files: true
+          if-no-files-found: warn
