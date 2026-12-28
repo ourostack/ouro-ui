@@ -11,10 +11,8 @@ name: Apple release
 # hourly run warns for two hours after ouro-ui-apple's release came out, while the kit pin (kit-pin.yml) catches main up;
 # after that it fails and opens, or comments on (at most daily), one "Apple pages are
 # behind" issue; an API error fails the run but is no drift. A run on main that finds nothing behind closes that issue.
-# On a pull request the check judges what the pull request changed (scripts/apple-release.mjs judge): a fresh
-# release that main is still behind on only warns, and the kit pin pull request (kit-pin.yml) catches main up.
-# It fails the pull request when main has been behind for more than two hours, or when the pull request itself
-# states a wrong version.
+# On a pull request the check judges what the pull request changed (scripts/apple-release.mjs judge): it
+# fails when the pull request itself states a wrong version, and only warns about a release main is already behind on.
 on:
   schedule:
     - cron: "17 * * * *"

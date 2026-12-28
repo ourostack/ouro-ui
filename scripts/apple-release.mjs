@@ -6,7 +6,7 @@
 //   node scripts/apple-release.mjs                 needs network; GH_TOKEN optional on a public repository.
 //   node scripts/apple-release.mjs --base <dir>    on a pull request, with the base branch checked out at <dir>.
 //   Exits 1 when a page states another version (and writes behind=true to GITHUB_OUTPUT; current=true when none does), 2 when GitHub
-//   cannot be read, which is no drift. On a pull request, judge() decides: a fresh release only warns.
+//   cannot be read, which is no drift. On a pull request, judge() decides: lag main already has only warns.
 import { appendFileSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -127,7 +127,7 @@ export async function listReleases({ fetch = globalThis.fetch, token, repository
   }
 }
 
-/** How long a behind pin may stay a warning after the newest release came out, on a pull request and on the hourly run. */
+/** How long a behind pin may stay a warning after the newest release came out, on the hourly run. */
 export const LAG_LIMIT_MS = 2 * 60 * 60 * 1000;
 
 /**
@@ -136,8 +136,7 @@ export const LAG_LIMIT_MS = 2 * 60 * 60 * 1000;
  * came out, and then fails the check (and files the issue the workflow opens): the pin workflow has had its window.
  * Anything else that is stale (`ahead` or `unreadable`) fails at once. On a pull request a statement fails it when the pull
  * request makes it wrong (`ahead` or `unreadable`, or behind where the base is not), and a statement that is behind on the base
- * too is main's lag: a warning until the newest release is over LAG_LIMIT_MS old, then a failure, since the pin pull request
- * should have landed it by then. Without `baseStale` every behind statement is the pull request's own.
+ * too is main's lag, which only warns. Without `baseStale` every behind statement is the pull request's own.
  */
 export function judge({ event, latest, stale, baseStale, publishedAt, now = Date.now() }) {
   const age = now - Date.parse(publishedAt);
@@ -156,11 +155,7 @@ export function judge({ event, latest, stale, baseStale, publishedAt, now = Date
   const messages = own.map((item) => ({ level: "error", text: describe(item, latest) }));
   if (lag.length > 0) {
     const where = lag.map((item) => item.where).join("; ");
-    if (age > LAG_LIMIT_MS) {
-      messages.push({ level: "error", text: `main has been behind ouro-ui-apple's newest release, ${latest}, for ${hours} hours (since it came out at ${publishedAt}), more than 2: ${where}. The Apple pin pull request (kit-pin.yml) should have landed it; check that workflow.` });
-    } else {
-      messages.push({ level: "warning", text: `main is behind ouro-ui-apple's newest release, ${latest}, which came out ${hours} hours ago: ${where}. The Apple pin pull request will catch it up, so this pull request is not held for it.` });
-    }
+    messages.push({ level: "warning", text: `main has been behind ouro-ui-apple's newest release, ${latest}, for ${hours} hours: ${where}. The Apple pin pull request (kit-pin.yml) will catch it up, so this pull request is not held for it.` });
   }
   return { fail: messages.some((message) => message.level === "error"), messages };
 }
