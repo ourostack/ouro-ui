@@ -32,7 +32,7 @@ type Step = { target: string; shifted?: { path: string; revealed: Set<string> };
 const shapeOf = (name: string) => name.replace(/~\d+$/, "").replace(/(?::\d+|@[^>⇢]*)(?=(?:>|⇢|$))/g, "");
 /** The rows of long lists a control's name says it is in (`@<key>`), so a control in one row never answers for another's. */
 const rowsOf = (name: string) => (name.match(/@[^>⇢]*/g) ?? []).join(">");
-type Located = Target & { x: number; y: number; axis: "x" | "y"; reachable: boolean; concealed?: boolean; focused: boolean; focusedOn?: string; blocked?: string; absent?: string; unjudged?: string };
+type Located = Target & { x: number; y: number; axis: "x" | "y"; reachable: boolean; concealed?: boolean; focused: boolean; focusedOn?: string; blocked?: string; absent?: string; otherLook?: boolean; unjudged?: string };
 type Finished = RunResult & { stillMoving?: string[] };
 /**
  * A catalogue: more than `CATALOGUE` controls that are one Ouro part in one shape inside one instance of a component
@@ -794,6 +794,8 @@ for (const engine of engines) {
                 if (fromAt?.reachable) from = index;
                 break;
               }
+              // Whether a control under this one's name was passed over on the way because it says something else.
+              let passedOver = false;
               for (const start of from > 0 ? [from, 0] : [0]) {
                 for (const [index, ancestor] of ancestors.entries()) {
                   if (index < start) continue;
@@ -803,9 +805,14 @@ for (const engine of engines) {
                   await page.mouse.click(opener.x, opener.y);
                   await paint(page);
                   await drawnOut();
-                  // A popup that holds its own state may show another control under this one's name: that one is not
-                  // taken for it, and the fresh render below makes every press on the way to the one that was visited.
-                  found = await call<Located | undefined>(service, "locate", target, focus, rest, true, looks.get(target));
+                  // A popup that holds its own state may show another control under this one's name until the rest of the
+                  // way is pressed (#6820), so one that says something else is not taken while steps remain. After the
+                  // last step it is: a control's own words can change (a calendar's day, a picker's row after a choice).
+                  // Not when one was passed over on the way: that may have been this control with new words, and the presses
+                  // after it may have put another in its place, so only one that says what the visit read is taken.
+                  const look = target.includes("⇢") && (passedOver || index < ancestors.length - 1) ? looks.get(target) : undefined;
+                  found = await call<Located | undefined>(service, "locate", target, focus, rest, true, look);
+                  if (found?.otherLook) passedOver = true;
                   if (reached(found)) return found;
                 }
               }

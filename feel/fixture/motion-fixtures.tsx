@@ -2355,18 +2355,21 @@ function OwnedPanels() {
  * Two popups that are opened again in place. The first holds its own state, so opening it again puts that state back:
  * Restore swaps Plain for Extra in the same place and under the same name, and Extra's press closes the popup, which then
  * opens on Plain, which a key moves (#6820). In the second (`toggle`), the control is the same one each time: its own
- * press changes its state, which outlives the popup, and Enter closes the popup.
+ * press changes its state and its words (Pin, Unpin), which outlive the popup, and Enter closes the popup. In the third
+ * (`swap`), a sibling's presses show Pin and Plain by turns, and Pin's own press changes its words and closes the popup:
+ * the popup opens again on Unpin, and one more press on the sibling puts Plain under its name.
  */
-function InPlace({ toggle = false }: { toggle?: boolean }) {
+function InPlace({ toggle = false, swap = false }: { toggle?: boolean; swap?: boolean }) {
   const [open, setOpen] = useState(false);
   const [pressed, setPressed] = useState(false);
+  const [turns, setTurns] = useState(0);
   const close = () => setOpen(false);
   return (
     <div style={{ position: "fixed", left: 48, top: 48, width: 200 }}>
       <button type="button" data-ouro-control="fixture-in-place" data-ouro-part="trigger" aria-haspopup="dialog" aria-expanded={open} aria-controls="in-place-popup" style={{ height: 40 }} onClick={() => setOpen((value) => !value)}>Options</button>
       {open && createPortal(
         <div id="in-place-popup" role="dialog" aria-label="Options" style={{ position: "fixed", left: 48, top: 120, width: 200, display: "grid", gap: 8, padding: 8 }}>
-          {toggle ? <InPlaceToggle pressed={pressed} press={() => setPressed((value) => !value)} close={close} /> : <InPlaceOptions close={close} />}
+          {swap ? <InPlaceSwap turns={turns} turn={() => setTurns((value) => value + 1)} pressed={pressed} press={() => { setPressed((value) => !value); close(); }} /> : toggle ? <InPlaceToggle pressed={pressed} press={() => setPressed((value) => !value)} close={close} /> : <InPlaceOptions close={close} />}
         </div>,
         document.body,
       )}
@@ -2390,8 +2393,21 @@ function InPlaceOptions({ close }: { close: () => void }) {
   );
 }
 
+function InPlaceSwap({ turns, turn, pressed, press }: { turns: number; turn: () => void; pressed: boolean; press: () => void }) {
+  const [current, setCurrent] = useState(false);
+  const part = (name: string) => ({ "data-ouro-control": "fixture-in-place", "data-ouro-part": name });
+  return (
+    <>
+      <button type="button" {...part("swap")} style={{ height: 40 }} onClick={turn}>Swap</button>
+      {turns > 0 && (turns % 2 === 1
+        ? <button key="pin" type="button" {...part("extra")} style={{ height: 40 }} onClick={press}>{pressed ? "Unpin" : "Pin"}</button>
+        : <button key="plain" type="button" {...part("extra")} aria-current={current} style={{ height: 40, transform: current ? "scale(0.9)" : "none", transition: "transform 200ms ease-out" }} onClick={() => setCurrent((value) => !value)}>Plain</button>)}
+    </>
+  );
+}
+
 function InPlaceToggle({ pressed, press, close }: { pressed: boolean; press: () => void; close: () => void }) {
-  return <button type="button" data-ouro-control="fixture-in-place" data-ouro-part="extra" aria-pressed={pressed} style={{ height: 40 }} onClick={press} onKeyDown={(event) => { if (event.key === "Enter") close(); }}>Pin</button>;
+  return <button type="button" data-ouro-control="fixture-in-place" data-ouro-part="extra" aria-pressed={pressed} style={{ height: 40 }} onClick={press} onKeyDown={(event) => { if (event.key === "Enter") close(); }}>{pressed ? "Unpin" : "Pin"}</button>;
 }
 
 /**
@@ -2895,6 +2911,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/OwnedPanels": OwnedPanels,
   "feel-reach-fixture/InPlaceStandIn": InPlace,
   "feel-reach-fixture/InPlaceOwnState": () => <InPlace toggle />,
+  "feel-reach-fixture/InPlaceSwap": () => <InPlace swap />,
   "feel-reach-fixture/UntilFound": UntilFound,
   "feel-reach-fixture/UntilFoundPress": UntilFoundPress,
   "feel-reach-fixture/CoveredOnHover": CoveredOnHover,

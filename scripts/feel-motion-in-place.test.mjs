@@ -4,7 +4,7 @@ import { sweep } from "./feel-reach-sweep.mjs";
 
 const extra = (row) => Object.entries(row.controls).find(([name]) => name.includes("[fixture-in-place:extra]"))?.[1];
 
-test("the motion sweep never keys another control that a reopened popup shows under a visited control's name (#6820)", { timeout: 300_000 }, async () => {
+test("the motion sweep finishes the way before it keys a control that a reopened popup shows under a visited control's name (#6820)", { timeout: 300_000 }, async () => {
   const { run, attempt } = await sweep(["InPlaceStandIn"]);
   for (const motion of ["normal", "reduced"]) {
     const row = attempt("InPlaceStandIn", "exercise", motion);
@@ -16,7 +16,7 @@ test("the motion sweep never keys another control that a reopened popup shows un
   }
 });
 
-test("the motion sweep returns in place, with no fresh render, to a control whose own press changed its state (#6820)", { timeout: 300_000 }, async () => {
+test("the motion sweep returns in place, with no fresh render, to a control whose own press changed its words (#6820)", { timeout: 300_000 }, async () => {
   const { run, attempt } = await sweep(["InPlaceOwnState"]);
   for (const motion of ["normal", "reduced"]) {
     const row = attempt("InPlaceOwnState", "exercise", motion);
@@ -24,5 +24,17 @@ test("the motion sweep returns in place, with no fresh render, to a control whos
     const counts = extra(row);
     assert.ok(counts?.click && counts.Tab && counts.Enter && counts.Space, `${motion}: ${JSON.stringify(row.controls)}`);
     assert.equal(row.actions.reset, undefined, `${motion}: ${JSON.stringify(row.actions)}`);
+  }
+});
+
+test("the motion sweep does not key the control a sibling's press put in place of one whose own press changed its words (#6820)", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["InPlaceSwap"]);
+  for (const motion of ["normal", "reduced"]) {
+    const row = attempt("InPlaceSwap", "exercise", motion);
+    assert.deepEqual(row.incomplete, [], run.output);
+    const counts = extra(row);
+    assert.ok(counts?.click && counts.Tab && counts.Enter && counts.Space, `${motion}: ${JSON.stringify(row.controls)}`);
+    // Only Plain moves on a key, and the control visited here is Pin.
+    assert.equal(row.result.measures.motionKeyboard ?? 0, 0, `${motion}: ${JSON.stringify(row.result.motionDetails)}`);
   }
 });
