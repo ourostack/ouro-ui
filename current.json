@@ -1,11 +1,11 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-28T01:06:41.117Z",
+  "generatedAt": "2026-12-28T01:18:05.236Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
-      "tag": "v1.3.1416",
-      "url": "https://github.com/ourostack/ouro-ui/releases/tag/v1.3.1416"
+      "tag": "v1.3.1417",
+      "url": "https://github.com/ourostack/ouro-ui/releases/tag/v1.3.1417"
     },
     "core": {
       "name": "Ouro UI core",
@@ -39,7 +39,7 @@
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
           "current": "v1.3.1401",
-          "latest": "v1.3.1416",
+          "latest": "v1.3.1417",
           "behind": true
         }
       ],
@@ -56,7 +56,7 @@
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
           "current": "v1.3.1411",
-          "latest": "v1.3.1416",
+          "latest": "v1.3.1417",
           "behind": true
         }
       ],
@@ -70,7 +70,7 @@
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
           "current": "v1.3.1403",
-          "latest": "v1.3.1416",
+          "latest": "v1.3.1417",
           "behind": true
         },
         {
@@ -95,7 +95,7 @@
     },
     {
       "repo": "ourostack/apple-distribution-kit",
-      "state": "current",
+      "state": "scheduled",
       "pins": [
         {
           "file": "tools/ouro-actions/dist-manifest.json",
@@ -109,21 +109,21 @@
           "follows": "web",
           "current": "commit 4d57bda",
           "label": "the 27 Dec build",
-          "latest": "v1.3.1416",
-          "behind": false
+          "latest": "v1.3.1417",
+          "behind": true
         }
       ],
       "pr": null
     },
     {
       "repo": "ourostack/desk",
-      "state": "pr",
+      "state": "scheduled",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.1415",
-          "latest": "v1.3.1416",
+          "current": "v1.3.1416",
+          "latest": "v1.3.1417",
           "behind": true
         },
         {
@@ -136,24 +136,21 @@
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit d67d44a",
+          "current": "commit 4d57bda",
           "label": "the 27 Dec build",
-          "latest": "v1.3.1416",
+          "latest": "v1.3.1417",
           "behind": true
         },
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit d67d44a",
+          "current": "commit 4d57bda",
           "label": "the 27 Dec build",
-          "latest": "v1.3.1416",
+          "latest": "v1.3.1417",
           "behind": true
         }
       ],
-      "pr": {
-        "number": 3907,
-        "url": "https://github.com/ourostack/desk/pull/3907"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/drift",
@@ -163,7 +160,7 @@
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
           "current": "v1.3.1399",
-          "latest": "v1.3.1416",
+          "latest": "v1.3.1417",
           "behind": true
         }
       ],
@@ -197,7 +194,7 @@
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
           "current": "v1.3.1406",
-          "latest": "v1.3.1416",
+          "latest": "v1.3.1417",
           "behind": true
         }
       ],
@@ -212,7 +209,7 @@
           "follows": "web",
           "current": "commit da0b3ab",
           "label": "the 27 Dec build",
-          "latest": "v1.3.1416",
+          "latest": "v1.3.1417",
           "behind": true
         },
         {
@@ -242,7 +239,7 @@
           "follows": "web",
           "current": "commit da0b3ab",
           "label": "the 27 Dec build",
-          "latest": "v1.3.1416",
+          "latest": "v1.3.1417",
           "behind": true
         }
       ],
@@ -264,7 +261,7 @@
           "follows": "web",
           "current": "commit 5fc55bc",
           "label": "the 27 Dec build",
-          "latest": "v1.3.1416",
+          "latest": "v1.3.1417",
           "behind": true
         }
       ],
@@ -293,7 +290,7 @@
           "follows": "web",
           "current": "commit 0e32d59",
           "label": "the 27 Dec build",
-          "latest": "v1.3.1416",
+          "latest": "v1.3.1417",
           "behind": true
         }
       ],
@@ -433,7 +430,7 @@
           "follows": "web",
           "current": "commit da0b3ab",
           "label": "the 27 Dec build",
-          "latest": "v1.3.1416",
+          "latest": "v1.3.1417",
           "behind": true
         },
         {
@@ -485,7 +482,7 @@
           "follows": "web",
           "current": "commit f16255d",
           "label": "the 27 Dec build",
-          "latest": "v1.3.1416",
+          "latest": "v1.3.1417",
           "behind": true
         }
       ],
@@ -502,7 +499,7 @@
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
           "current": "v1.3.1412",
-          "latest": "v1.3.1416",
+          "latest": "v1.3.1417",
           "behind": true
         }
       ],
@@ -516,7 +513,7 @@
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
           "current": "v1.3.1407",
-          "latest": "v1.3.1416",
+          "latest": "v1.3.1417",
           "behind": true
         }
       ],
@@ -530,7 +527,7 @@
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
           "current": "v1.3.1407",
-          "latest": "v1.3.1416",
+          "latest": "v1.3.1417",
           "behind": true
         },
         {
@@ -559,7 +556,7 @@
           "follows": "web",
           "current": "commit dbde50b",
           "label": "the 27 Dec build",
-          "latest": "v1.3.1416",
+          "latest": "v1.3.1417",
           "behind": true
         }
       ],
@@ -573,7 +570,7 @@
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
           "current": "v1.3.1404",
-          "latest": "v1.3.1416",
+          "latest": "v1.3.1417",
           "behind": true
         }
       ],
@@ -612,7 +609,7 @@
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
           "current": "v1.3.1404",
-          "latest": "v1.3.1416",
+          "latest": "v1.3.1417",
           "behind": true
         },
         {
