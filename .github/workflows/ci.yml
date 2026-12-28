@@ -48,9 +48,9 @@ env:
 # mirror (OURO_SYSTEM_PACKAGES=image). The image has no zstd, so actions/cache there used gzip and
 # missed the caches the runner saved, Stryker's among them: the runner's own zstd is lent to it
 # (Ubuntu 26.04's runs on the image's 24.04 libraries). A merge group's run on ubuntu-latest and every
-# other run's on ubuntu-24.04: GitHub hands out each repository's machines separately for each label, so the
-# queue doesn't wait behind pull requests' jobs. On 2026-12-28 it did, for 45 to 52 minutes, and groups were
-# dropped (#7468). Their pnpm store cache is
+# other run's on ubuntu-24.04, so the queue doesn't wait behind pull requests' jobs. On 2026-12-28
+# it did, for 45 to 52 minutes, and groups were dropped, while ubuntu-latest jobs created in the same second
+# waited under one (#7468). Their pnpm store cache is
 # off, as the store's path differs there: pnpm i takes about 5 seconds from the network, and a
 # cache that missed cost 10 more to save. The runner pulls a job's container before any step, so no step
 # can retry that pull, and pulls from mcr.microsoft.com timed out often enough to drop merge groups
