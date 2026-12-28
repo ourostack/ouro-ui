@@ -3996,10 +3996,10 @@ esac
 `);
   chmodSync(join(bin, "gh"), 0o755);
   const output = join(dir, "output");
-  const run = (attempt, classes) => {
+  const run = (attempt, classes, reported = attempt) => {
     rmSync(sr, { recursive: true, force: true });
     mkdirSync(sr);
-    classes.forEach((value, i) => writeFileSync(join(sr, `${i}.txt`), `SR_CLASS=${value}\n`));
+    classes.forEach((value, i) => writeFileSync(join(sr, `${i}.txt`), `SR_CLASS=${value}\nSR_ATTEMPT=${reported}\n`));
     writeFileSync(calls, "");
     writeFileSync(output, "");
     const result = spawnSync("bash", ["-e", "-c", stepScript(workflow("screen-reader-revert.yml"), "Did this commit break the lane?")], {
@@ -4020,6 +4020,9 @@ esac
     assert.doesNotMatch(result.calls, /run rerun/);
     assert.match(result.output, /^pr=42$/m);
   }
+  assert.equal(run(2, ["accessibility"], 1).calls, "", "a finding left by the first attempt reverts nothing when the second reported none");
+  assert.match(workflow("screen-reader-revert.yml"), /- if: github\.event\.workflow_run\.run_attempt != 1\n\s+uses: actions\/download-artifact@/, "the first failure's rerun waits for no download");
+  assert.match(stepScript(srJobs().lane, "Classify the result"), /echo "SR_ATTEMPT=\$GITHUB_RUN_ATTEMPT" >> "\$RUNNER_TEMP\/sr-class\.txt"\n/);
 });
 
 test("the screen-reader packages are pinned exactly, and test:sr runs its own config", () => {
