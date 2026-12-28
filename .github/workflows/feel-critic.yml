@@ -1,0 +1,73 @@
+name: Feel critic
+on:
+  workflow_run:
+    workflows: [Feel critic capture]
+    types: [completed]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  critic:
+    if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Download the pull request's frames
+        id: download
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: feel-critic-frames
+          path: ${{ runner.temp }}/feel-critic-download
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+      - name: Prepare frames without running pull request code
+        if: steps.download.outcome == 'success'
+        id: frames
+        run: node feel/critic/pr-frames.mjs prepare "$RUNNER_TEMP/feel-critic-download" "$RUNNER_TEMP/feel-critic-report/inputs"
+      - name: Review the frames
+        id: review
+        if: steps.frames.outcome == 'success'
+        continue-on-error: true
+        env:
+          COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          frames=("$RUNNER_TEMP"/feel-critic-report/inputs/*)
+          if [ "${#frames[@]}" -eq 0 ]; then
+            echo "No usable frames; no review was run." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if [ -z "$COPILOT_GITHUB_TOKEN" ]; then
+            echo "No COPILOT_GITHUB_TOKEN is available; no model review was run." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          (unset COPILOT_GITHUB_TOKEN; npm i --prefix "$RUNNER_TEMP/feel-copilot" --ignore-scripts --no-save --no-audit --no-fund @github/copilot@1.0.129)
+          export OURO_FEEL_COPILOT="$RUNNER_TEMP/feel-copilot/node_modules/.bin/copilot"
+          node feel/critic/critic.mts "${frames[@]}" --out "$RUNNER_TEMP/feel-critic-report" --app "Ouro UI" --purpose "help people build interfaces" || result=$?
+          if [ -f "$RUNNER_TEMP/feel-critic-report/critic-summary.md" ]; then
+            cat "$RUNNER_TEMP/feel-critic-report/critic-summary.md" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "The critic did not produce a report (exit ${result:-0})." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: No capture available
+        if: steps.download.outcome != 'success'
+        run: echo "No frames were available from the capture run; no review was run." >> "$GITHUB_STEP_SUMMARY"
+      - name: Review status
+        if: always() && (steps.frames.outcome == 'failure' || steps.review.outcome == 'failure')
+        run: echo "The review could not finish; see the job log." >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: feel-critic-report
+          path: ${{ runner.temp }}/feel-critic-report/
+          if-no-files-found: ignore
