@@ -72,10 +72,11 @@ test("the motion sweep leaves a chart tooltip's noninteractive wrapper alone wit
   for (const motion of ["normal", "reduced"]) {
     const page = attempt("ChartTooltipWrapper", "exercise", motion);
     const names = Object.keys(page.controls);
-    assert.ok(names.some((name) => name.includes("[fixture:real]")), JSON.stringify(page.controls));
+    assert.ok(names.some((name) => name.includes("[fixture:marked]")), JSON.stringify(page.controls));
+    assert.ok(names.some((name) => !name.includes("[fixture:") && name.endsWith("div:1")), JSON.stringify(page.controls));
     assert.ok(names.some((name) => name.includes("[fixture:blocked]")), JSON.stringify(page.controls));
     assert.ok((page.skipped ?? []).some((entry) => entry.includes("[fixture:blocked]") && entry.includes("takes no pointer events")), run.output);
-    assert.equal(names.length, 2, JSON.stringify(page.controls));
+    assert.equal(names.length, 3, JSON.stringify(page.controls));
     assert.deepEqual(page.incomplete, [], run.output);
   }
 });
