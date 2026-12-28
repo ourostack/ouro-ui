@@ -99,10 +99,10 @@ function roomOf(row: ReactNode, wrapped = false): number {
 }
 
 const plain =
-  "[&_[data-ouro=item]]:rounded-none [&_[data-ouro=item]]:border-0 [&_[data-ouro=item][data-choosable]]:rounded-ouro-lg [&_[data-ouro=item][data-choosable]]:px-3 ";
-// By roomOf's answer. With no such row found, one an app's own component renders still gets its own room.
+  "[&_[data-ouro=item]]:rounded-none [&_[data-ouro=item]]:border-0 [&_[data-ouro=item][data-choosable]]:rounded-ouro-lg";
+// By roomOf's answer. With no such row found, one an app's own component renders still keeps its own room.
 const rowRoom = [
-  "[&_[data-ouro=item]]:px-0 [&_[data-ouro=item]:where([data-linked])]:px-2",
+  "[&_[data-ouro=item]:not([data-linked])]:px-0",
   "[&_[data-ouro=item]]:px-2",
   "[&_[data-ouro=item]]:px-3",
 ];
