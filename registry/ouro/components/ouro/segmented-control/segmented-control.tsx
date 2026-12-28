@@ -390,14 +390,16 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
     event.preventDefault();
     segments.at(target % segments.length)!.focus();
   };
-  const before = useRef(-1);
+  const before = useRef<string | undefined>(undefined);
   // When the choice changes, the thumb slides from the old segment's layout box to the new one's as
   // a transform (a layout box, unlike the drawn one, ignores a press's shrink). The first commit
-  // reads nothing: anchor positioning already places the thumb.
+  // reads nothing: anchor positioning already places the thumb. The old choice is kept by value,
+  // since the app can take segments away or reorder them: with its segment gone, or the choice
+  // still the same, the thumb just appears where it belongs.
   useLayoutEffect(() => {
-    const from = before.current;
-    before.current = index;
-    if (from === -1 || index === -1) return;
+    const from = items.findIndex((item) => item.value === before.current);
+    before.current = items[index]?.value;
+    if (from === -1 || index === -1 || from === index) return;
     const thumb = thumbRef.current!;
     const segments = thumb.parentElement!.querySelectorAll<HTMLElement>("[data-ouro-segment]");
     const [a, b] = [segments[from]!, segments[index]!];
@@ -407,7 +409,7 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
     void thumb.offsetWidth;
     thumb.style.transition = "";
     thumb.style.transform = "";
-  }, [index]);
+  });
   const thumbStyle: CSSProperties = { opacity: index === -1 ? 0 : undefined };
   return (
     <div data-slot="segmented-control" data-ouro="segmented-control" className={cn(rootClass, fullWidth && "justify-items-stretch", revealOnHover && revealClass, className)}>

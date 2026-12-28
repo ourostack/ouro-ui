@@ -643,6 +643,63 @@ describe("SegmentedControl", () => {
     expect(reads).toBe(0);
   });
 
+  describe("when the app changes the segments", () => {
+    const [list, grid, map] = [items[0]!, items[1]!, items[2]!];
+    const control = (shown: typeof items, value: string) => (
+      <SegmentedControl label="View" items={shown} value={value} onValueChange={() => {}} />
+    );
+    // Each slide reads the thumb's width once, with its starting transform set.
+    const slidesOf = (thumb: HTMLElement) => {
+      const slides: string[] = [];
+      Object.defineProperty(thumb, "offsetWidth", { configurable: true, get: () => (slides.push(matrix(thumb.style.transform)), 1) });
+      return slides;
+    };
+    const expectThumbOn = async (thumb: HTMLElement, name: string) => {
+      const checked = thumb.parentElement!.querySelector('[aria-checked="true"]')!;
+      expect(checked.textContent).toContain(name);
+      expect(getComputedStyle(thumb).opacity).toBe("1");
+      expect(Math.abs(thumb.getBoundingClientRect().left - checked.getBoundingClientRect().left)).toBeLessThanOrEqual(1);
+    };
+
+    it("puts the thumb on the new choice without a slide when the chosen segment goes away", async () => {
+      const r = await render(control(items, "map"));
+      const slides = slidesOf(r.thumb);
+      await r.rerender(control([list, grid], "list"));
+      expect(slides).toEqual([]);
+      await expectThumbOn(r.thumb, "List");
+    });
+
+    it("does not slide from a segment that took the old choice's place", async () => {
+      const r = await render(control(items, "list"));
+      const slides = slidesOf(r.thumb);
+      await r.rerender(control([grid, map], "map"));
+      expect(slides).toEqual([]);
+      await expectThumbOn(r.thumb, "Map");
+    });
+
+    it("keeps the thumb on the same choice without a slide when another segment goes away", async () => {
+      const r = await render(control(items, "map"));
+      const slides = slidesOf(r.thumb);
+      await r.rerender(control([grid, map], "map"));
+      expect(slides).toEqual([]);
+      await expectThumbOn(r.thumb, "Map");
+    });
+
+    it("slides from where the old choice is now when the segments are reordered first", async () => {
+      const r = await render(control(items, "grid"));
+      const slides = slidesOf(r.thumb);
+      await r.rerender(control([list, map, grid], "grid"));
+      expect(slides).toEqual([]);
+      await r.rerender(control([list, map, grid], "list"));
+      const { segments } = r;
+      const [a, b] = [segments[2]!, segments[0]!];
+      expect(a.offsetLeft).toBeGreaterThan(b.offsetLeft);
+      expect(slides).toEqual([
+        matrix(`translate(${a.offsetLeft - b.offsetLeft + (a.offsetWidth - b.offsetWidth) / 2}px, 0px) scaleX(${a.offsetWidth / b.offsetWidth})`),
+      ]);
+    });
+  });
+
   it("slides the thumb under the pressed segment with a transition", async () => {
     const r = await render(<SegmentedControl label="View" items={items} />);
     const thumb = r.thumb;
