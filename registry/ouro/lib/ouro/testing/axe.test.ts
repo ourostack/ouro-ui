@@ -953,6 +953,34 @@ describe("audit", () => {
       expect(keptPassMiss(document.querySelector("#late")!)).toBe("auditOnce: a popup or a held page left no pass to keep");
     });
 
+    it("keeps the reason a scan first gave when the page changes partway and the scan starts over", async () => {
+      // Too far apart to share a picture, so #kept is measured and passes before #gone leaves the page.
+      mountPage(
+        `<div style="height:120px"><p id="kept" style="${onGradient}">Measured once</p></div><div style="height:${innerHeight * 2}px"></div>` +
+          `<div style="height:120px"><p id="gone" style="${onGradient}">Searching…</p></div>`,
+      );
+      const kept = document.querySelector("#kept")!;
+      const gone = document.querySelector("#gone")!;
+      expect(await keepingScan()).toEqual([]);
+      kept.parentElement!.style.backgroundColor = "#fefefe";
+      gone.parentElement!.style.backgroundColor = "#fefefe";
+      const take = page.screenshot.bind(page);
+      let measuredFirst = false;
+      const shots = vi.spyOn(page, "screenshot").mockImplementation((options) => {
+        const { element } = options as { element: Element };
+        if (element.contains(kept)) measuredFirst ||= gone.isConnected;
+        if (element.contains(gone)) gone.remove();
+        return take(options);
+      });
+      try {
+        expect(await keepingScan()).toEqual([]);
+      } finally {
+        shots.mockRestore();
+      }
+      expect([measuredFirst, gone.isConnected]).toEqual([true, false]);
+      expect(keptPassMiss(kept)).toMatch(/^stillPasses: .*background-color/);
+    });
+
     it("holds when a web font is still loading as the first scan starts, waiting for it before snapshotting", async () => {
       mountPage(`<p id="kept" style="${onGradient}">Measured once</p>`);
       const fakeFace = { status: "loading" };
