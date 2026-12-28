@@ -8,7 +8,7 @@ permissions:
   issues: read
 jobs:
   holds:
-    name: holds (${{ matrix.projects }}, coverage ${{ matrix.coverage }}, ${{ matrix.shard }})
+    name: holds (${{ matrix.code }}, ${{ matrix.shard }}, copy ${{ matrix.copy }})
     continue-on-error: true
     runs-on: ubuntu-24.04
     timeout-minutes: 40
@@ -24,8 +24,8 @@ jobs:
       fail-fast: false
       matrix:
         shard: ["5/18", "11/18"]
-        projects: [all, ouro-chromium, ouro-webkit, ouro-touch, site]
-        coverage: ["on", "off"]
+        code: [before, after]
+        copy: [1, 2]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -36,19 +36,20 @@ jobs:
         with:
           node-version: 24
           cache: ""
+      - if: matrix.code == 'before'
+        run: |
+          git config --global --add safe.directory "$PWD"
+          git checkout 6cb9f6518 -- vitest.config.ts scripts/shared-instrumenter.mts
       - run: pnpm i --frozen-lockfile
       - env:
           SHARD: ${{ matrix.shard }}
-          PROJECTS: ${{ matrix.projects }}
-          COVERAGE: ${{ matrix.coverage }}
-          PROBE_NAME: ${{ matrix.projects }}, coverage ${{ matrix.coverage }}, shard ${{ matrix.shard }}
+          PROBE_NAME: ${{ matrix.code }}, shard ${{ matrix.shard }}, copy ${{ matrix.copy }}
           OURO_CI_STEP_BUDGET_MS: "1800000"
           GH_TOKEN: ${{ github.token }}
         run: |
-          set -- run --shard="$SHARD"
-          if [ "$COVERAGE" = on ]; then set -- "$@" --coverage; fi
-          if [ "$PROJECTS" != all ]; then set -- "$@" --project "$PROJECTS"; fi
-          node --import ./probe/holds.mjs node_modules/vitest/vitest.mjs "$@"
+          node --import ./probe/holds.mjs node_modules/vitest/vitest.mjs run --shard="$SHARD" --coverage
+      - if: always()
+        run: mkdir -p probe-out && cp coverage/coverage-final.json probe-out/
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -56,101 +57,30 @@ jobs:
           path: probe-out/
           if-no-files-found: ignore
           retention-days: 30
-  connect:
-    name: connect (${{ matrix.mode }}, ${{ matrix.at.version }})
+  checks:
     continue-on-error: true
     runs-on: ubuntu-24.04
-    timeout-minutes: 70
-    container:
-      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
-      credentials:
-        username: ${{ github.actor }}
-        password: ${{ github.token }}
-      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
-      env:
-        OURO_SYSTEM_PACKAGES: image
-    strategy:
-      fail-fast: false
-      matrix:
-        mode: [dry, both]
-        at:
-          - { version: before-one-page, ref: "6979c4cf1^" }
-          - { version: vitest-5.0.3, ref: "fa408112a^" }
-          - { version: vitest-5.0.5, ref: 6cb9f6518 }
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
-      - run: |
-          git config --global --add safe.directory "$PWD"
-          cp -r probe .probe-kept
-          git checkout --detach "$REF"
-          rm -rf probe && mv .probe-kept probe
-        env:
-          REF: ${{ matrix.at.ref }}
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: ""
       - run: pnpm i --frozen-lockfile
-      - env:
-          PROBE_NAME: ${{ matrix.mode }}, ${{ matrix.at.version }}
-          MODE: ${{ matrix.mode }}
-        run: node probe/connect.mjs "$MODE" 50
-      - if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: connect-${{ strategy.job-index }}
-          path: probe-out/
-          if-no-files-found: ignore
-          retention-days: 30
-  handoff:
-    name: handoff (${{ matrix.at.version }}, ${{ matrix.copy }})
-    continue-on-error: true
-    runs-on: ubuntu-24.04
-    timeout-minutes: 70
-    container:
-      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
-      credentials:
-        username: ${{ github.actor }}
-        password: ${{ github.token }}
-      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
-      env:
-        OURO_SYSTEM_PACKAGES: image
-    strategy:
-      fail-fast: false
-      matrix:
-        copy: [1, 2]
-        at:
-          - { version: vitest-5.0.3, ref: "fa408112a^" }
-          - { version: vitest-5.0.5, ref: 6cb9f6518 }
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
       - run: |
-          git config --global --add safe.directory "$PWD"
-          cp -r probe .probe-kept
-          git checkout --detach "$REF"
-          rm -rf probe && mv .probe-kept probe
-        env:
-          REF: ${{ matrix.at.ref }}
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+          mkdir -p probe-out
+          for c in "pnpm typecheck" "node --test scripts/shared-instrumenter.test.mjs" "node --test scripts/ci-relevance.test.mjs" "node --test scripts/source-rules.test.mjs"; do
+            if $c > out.txt 2>&1; then r=passed; else r=FAILED; fi
+            echo "- \`$c\`: $r" | tee -a "$GITHUB_STEP_SUMMARY" probe-out/verdict.md
+            { echo "== $c"; tail -80 out.txt; } >> probe-out/log.txt
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          node-version: 24
-          cache: ""
-      - run: pnpm i --frozen-lockfile
-      - env:
-          PROBE_NAME: ${{ matrix.at.version }}, copy ${{ matrix.copy }}
-        run: node probe/handoff.mjs 50
-      - if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: handoff-${{ strategy.job-index }}
+          name: checks
           path: probe-out/
-          if-no-files-found: ignore
           retention-days: 30
