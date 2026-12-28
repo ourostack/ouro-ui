@@ -36,14 +36,17 @@ test('words against code: only a line that can be untrue is reported, with its c
 test('words against code: a line the model never answered for is asked for again, then makes the run incomplete, never clean', async () => {
   const { dir, code } = app();
   let traces = 0;
-  const half = replies([verdicts[1]]);
+  const half = replies([verdicts[0]]);
   const models = async (call) => {
-    if (call.prompt.includes('For each line')) traces++;
+    if (call.prompt.includes('For each line') && ++traces > 1) {
+      assert.ok(!call.prompt.includes(sent.quote) && call.prompt.includes(kept.quote));
+      return '[]';
+    }
     return half(call);
   };
   assert.equal(await main([code, '--out', path.join(dir, 'out'), '--tries', '2'], models), 3);
   assert.equal(traces, 2);
-  assert.match(fs.readFileSync(path.join(dir, 'out/truth-summary.md'), 'utf8'), /Incomplete.*src\/send\.ts:2, src\/send\.ts:3/);
+  assert.match(fs.readFileSync(path.join(dir, 'out/truth-summary.md'), 'utf8'), /1 of 2 lines can be untrue[^]*Incomplete.*following src\/send\.ts:3:/);
   assert.equal(await main([code, '--out', path.join(dir, 'out2'), '--tries', '1'], async () => 'I could not say.'), 3);
   assert.equal(await main([code, '--out', path.join(dir, 'out3'), '--tries', '1'], async () => JSON.stringify([{ ...sent, quote: 'Never written.' }])), 3);
   assert.equal(await main([code, '--out', path.join(dir, 'out4'), '--tries', '1'], async () => '[]'), 3);
@@ -61,19 +64,58 @@ test('words against code: a second look, told to prove each case wrong, sets asi
   assert.match(fs.readFileSync(path.join(out, 'truth-summary.md'), 'utf8'), /Set aside by the second look \(1\)[^]*Nothing reads the clock/);
   assert.equal(await main([code, '--out', out], replies(verdicts, [{ ...falls, case: 1 }])), 0);
   assert.equal(await main([code, '--out', out, '--tries', '1'], replies(two, [falls])), 3);
-  assert.equal(JSON.parse(fs.readFileSync(path.join(out, 'truth-report.json'), 'utf8')).untrue[0].cases.length, 2);
-  for (const bad of [[falls], [falls, falls], [stands[0], { ...falls, stands: 'no' }], [stands[0], { ...falls, why: '' }], [stands[0], { ...falls, case: 3 }]]) assert.equal(toStands(bad, 2), null);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(out, 'truth-report.json'), 'utf8')).untrue[0].cases.map((c) => c.unchecked), [true]);
+  assert.match(fs.readFileSync(path.join(out, 'truth-summary.md'), 'utf8'), /there is no signal.*No second look was taken/);
+  for (const bad of [[], [falls, falls], [{ ...falls, stands: 'no' }], [{ ...falls, why: '' }], [{ ...falls, case: 3 }]]) assert.deepEqual(toStands([stands[0], ...bad], 2), [{ stands: true, why: stands[0].why }, null]);
 });
 
-test('words against code: words that are not in the file, and a case with no real place in the code, are dropped and counted', () => {
+test('words against code: the second look gets the whole claim, and each answer goes to its own case', async () => {
+  const { dir, code } = app();
+  const looks = [];
+  const models = async ({ prompt }) => {
+    if (prompt.includes('List every line')) return JSON.stringify([sent, kept]);
+    const mine = prompt.includes(sent.quote) ? sent : kept;
+    if (!prompt.includes('prove each one wrong')) return JSON.stringify([{ line: 1, madeTrue: 'x', cases: [{ ...offline, reads: `now ${mine.quote}` }] }]);
+    looks.push(prompt);
+    return JSON.stringify([{ case: 1, stands: mine === kept, why: 'Read.' }]);
+  };
+  const report = await checkWords({ code, out: path.join(dir, 'out'), batchSize: 1, models });
+  assert.deepEqual([report.untrue.map((u) => u.at), report.setAside.map((a) => a.at)], [[kept.at], [sent.at]]);
+  const look = looks.find((p) => p.includes(sent.quote));
+  for (const part of [sent.at, offline.when, `now ${sent.quote}`, offline.because, offline.evidence[0]]) assert.ok(look.includes(part), part);
+});
+
+test('words against code: a listed line with misquoted words is found again, set down as gone, or leaves the run incomplete', async () => {
+  const { dir, code } = app();
+  const wrong = { ...kept, quote: 'Kept on your phone.' };
+  const run = async (n, place) => {
+    const out = path.join(dir, `out${n}`);
+    const models = async ({ prompt }) => {
+      if (prompt.includes('List every line')) return JSON.stringify([sent, wrong]);
+      if (prompt.includes('not at the place given')) return JSON.stringify(place);
+      return JSON.stringify([1, 2].filter((l) => prompt.includes(`\n${l}. "`)).map((line) => ({ line, madeTrue: 'x', cases: [] })));
+    };
+    const exit = await main([code, '--out', out, '--tries', '1'], models);
+    return { exit, report: JSON.parse(fs.readFileSync(path.join(out, 'truth-report.json'), 'utf8')) };
+  };
+  const found = await run(1, [{ line: 1, ...kept }]);
+  assert.deepEqual([found.exit, found.report.lines], [0, [sent, kept]]);
+  const gone = await run(2, [{ line: 1, gone: 'Nothing writes it.' }]);
+  assert.deepEqual([gone.exit, gone.report.gone], [0, [{ quote: wrong.quote, why: 'Nothing writes it.' }]]);
+  const lost = await run(3, [{ line: 1, ...wrong }]);
+  assert.equal(lost.exit, 3);
+  assert.match(lost.report.errors[0], /Kept on your phone/);
+});
+
+test('words against code: words that are not in the file, and a case with no real place in the code, never count', () => {
   const { code } = app();
-  assert.deepEqual(toLines([sent, sent, { ...sent, quote: 'Never written.' }, { ...kept, at: 'src/none.ts:1' }, null], code), { lines: [sent], rejected: 3 });
+  assert.deepEqual(toLines([sent, sent, { ...sent, quote: 'Never written.' }, { ...kept, at: 'src/none.ts:1' }, null], code), { lines: [sent], unplaced: [{ ...sent, quote: 'Never written.' }, { ...kept, at: 'src/none.ts:1' }, {}] });
   for (const at of ['src/send.ts:99', '../outside.ts:1', path.join(code, 'src/send.ts:1'), 'src:1', 'src/send.ts', 7]) assert.equal(placed(code, at), false, String(at));
   const r = toVerdicts([{ line: 1, madeTrue: 'the queue', cases: [offline, { ...offline, evidence: ['src/none.ts:1'] }, { ...offline, see: '' }] }], [sent], code);
   assert.equal(r.untrue[0].cases.length, 1);
   assert.equal(r.rejected, 2);
-  assert.equal(toVerdicts([{ line: 1, madeTrue: 'x', cases: [{ ...offline, evidence: [] }] }], [sent], code), null);
-  assert.equal(toVerdicts([{ line: 1, madeTrue: 'x', cases: [] }, { line: 1, madeTrue: 'x', cases: [] }], [sent, kept], code), null);
+  assert.deepEqual(toVerdicts([{ line: 1, madeTrue: 'x', cases: [{ ...offline, evidence: [] }] }], [sent], code).left, [sent]);
+  assert.deepEqual(toVerdicts([{ line: 1, madeTrue: 'x', cases: [] }, { line: 1, madeTrue: 'x', cases: [] }], [sent, kept], code).left, [sent, kept]);
 });
 
 test('words against code: the same words in two places are two lines, each at the place nearest the one named', () => {
