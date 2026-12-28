@@ -93,6 +93,10 @@
     "summary": "A pointer cursor on an element that is no control and holds none: a person expects a press to do something, and a keyboard can't reach it."
   },
   {
+    "rule": "clearance",
+    "summary": "Words drawn across the edge of a surface they don't belong to, or across a focus ring, at rest or when a card that reveals a part is hovered or focused."
+  },
+  {
     "rule": "near-miss",
     "summary": "Two separate surfaces, or a surface and the edge of the one it sits in, that are neither touching nor at least the minimum gap (--ouro-gap-min) apart."
   },

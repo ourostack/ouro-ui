@@ -1,0 +1,117 @@
+import { afterEach, describe, expect, it } from "vitest";
+import { findClearanceIssues } from "@/registry/ouro/check/clearance-check";
+
+// Ouro check's clearance rule in a real browser: the pages that fail it, and the near ones that pass.
+// scripts/check/check.test.mts runs the whole check on its fixture pages, where the words show only on hover.
+
+let host: HTMLDivElement;
+
+afterEach(() => {
+  host?.remove();
+  delete (window as unknown as { __ouroCheckRef?: number }).__ouroCheckRef;
+});
+
+function render(html: string): HTMLDivElement {
+  host?.remove();
+  host = document.createElement("div");
+  host.style.cssText = "position:relative;width:360px;padding:40px;font:16px/24px monospace;background:#fff;color:#111";
+  host.innerHTML = html;
+  document.body.append(host);
+  return host;
+}
+
+const said = (state?: string) => findClearanceIssues(state ? { state } : undefined).map(({ element, detail }) => [element, detail.replace(/\d+px/, "Npx")]);
+const bubble = (words: string, style = "") => `<p id="bubble" style="margin:0;padding:12px;background:#ddd;${style}">${words}</p>`;
+const row = (time: string, after: string) => `<div style="display:flex;align-items:center"><div style="flex:none;width:32px;white-space:nowrap">${time}</div>${after}</div>`;
+
+describe("findClearanceIssues: clearance", () => {
+  it("finds a time that runs out of its narrow gutter onto the bubble beside it, once, naming both and the state", () => {
+    render(row(`<span id="time">10:42 today</span>`, bubble("Ready")));
+    const issues = findClearanceIssues({ state: "with the pointer over the row" });
+    expect(issues).toHaveLength(1);
+    expect(issues[0]).toMatchObject({ rule: "clearance", element: 'span#time "10:42 today"' });
+    expect(issues[0]!.detail).toMatch(/^with the pointer over the row, its words run \d+px over the edge of p#bubble "Ready"$/);
+    for (const id of ["time", "bubble"]) expect(document.getElementById(id)!.getAttribute("data-ouro-check-ref")).toBe(issues[0]!.ref);
+  });
+
+  it("finds words that leave their own box for another surface, across or down, whether a fill, a frame or a picture draws it", () => {
+    render(`<div style="display:flex"><button id="own" style="flex:none;width:60px;padding:0;border:0;white-space:nowrap;font:inherit;text-align:left;background:#bbb">Save the draft</button><div id="frame" style="flex:none;width:200px;height:48px;border:1px solid #333"></div></div>`);
+    expect(said()).toEqual([['button#own "Save the draft"', "its words run Npx over the edge of div#frame"]]);
+    render(`<p id="above" style="margin:0 0 -12px">A line that sits too low</p><canvas id="art" width="200" height="60" style="display:block"></canvas>`);
+    expect(said()).toEqual([['p#above "A line that sits too low"', "its words run Npx over the edge of canvas#art"]]);
+    render(row("10:42 today", `<div id="wash" style="width:100px;height:40px;background:linear-gradient(#ddd,#ccc)"></div>`));
+    expect(said()).toEqual([['div "10:42 today"', "its words run Npx over the edge of div#wash"]]);
+  });
+
+  it("finds words over a fill on a page that paints nothing behind it, and shortens long words", () => {
+    render(row("10:42 today, and edited at a quarter past eleven", bubble("Ready")));
+    const painted = [host, document.body, document.documentElement];
+    const before = painted.map((el) => el.style.background);
+    for (const el of painted) el.style.background = "transparent";
+    try {
+      expect(said()).toEqual([['div "10:42 today, and edited at a quarter pas…"', 'its words run Npx over the edge of p#bubble "Ready"']]);
+    } finally {
+      painted.forEach((el, i) => { el.style.background = before[i]!; });
+    }
+  });
+
+  it("finds words across the ring of the element with keyboard focus, and nothing once it lets go", () => {
+    render(`<div id="message" tabindex="0" style="width:120px;outline:2px solid #2459d6;outline-offset:2px;white-space:nowrap"><span id="late">Sent at 10:42 today</span></div>`);
+    expect(said()).toEqual([]);
+    const message = document.getElementById("message")!;
+    message.focus({ focusVisible: true } as FocusOptions);
+    expect(said("with keyboard focus in it")).toEqual([['span#late "Sent at 10:42 today"', 'with keyboard focus in it, its words cross the focus ring of div#message "Sent at 10:42 today"']]);
+    message.style.outlineColor = "transparent";
+    expect(said()).toEqual([]);
+    message.style.outline = "2px solid #2459d6";
+    message.style.width = "300px";
+    expect(said()).toEqual([]);
+    message.blur();
+    expect(said()).toEqual([]);
+  });
+
+  it("finds words across the ring a linked card draws around the link that has focus", () => {
+    render(`<div id="card" style="width:120px;outline:2px solid #2459d6;outline-offset:2px;white-space:nowrap"><a id="link" href="#open" style="outline:none">Open</a> <span id="late">Sent at 10:42 today</span></div>`);
+    document.getElementById("link")!.focus({ focusVisible: true } as FocusOptions);
+    expect(said()).toEqual([['span#late "Sent at 10:42 today"', 'its words cross the focus ring of div#card "Open Sent at 10:42 today"']]);
+  });
+
+  it("passes the words after a link that wraps, whose ring goes round each line's piece", () => {
+    render(`<p style="margin:0;width:200px">Read the <a id="link" href="#guide" style="outline:2px solid #2459d6;outline-offset:2px">guide to proofing bread</a> before you start.</p>`);
+    const link = document.getElementById("link")!;
+    link.focus({ focusVisible: true } as FocusOptions);
+    expect(link.getClientRects().length).toBeGreaterThan(1);
+    expect(said()).toEqual([]);
+  });
+
+  it("passes words on their own surface across a focus ring", () => {
+    render(`<div id="message" tabindex="0" style="position:relative;width:120px;height:40px;outline:2px solid #2459d6;outline-offset:2px"><span style="position:absolute;left:90px;top:0;padding:4px;white-space:nowrap;background:#222;color:#fff">10:42 today</span></div>`);
+    document.getElementById("message")!.focus({ focusVisible: true } as FocusOptions);
+    expect(said()).toEqual([]);
+  });
+
+  it.each([
+    ["words that fit their gutter", row("9:4", bubble("Ready"))],
+    ["a caption wholly on a picture", `<div style="position:relative;width:240px"><canvas width="240" height="80" style="display:block"></canvas><span style="position:absolute;left:12px;top:12px">Bread</span></div>`],
+    ["a badge on a surface of its own", `<div style="position:relative">${bubble("Inbox", "width:100px")}<span style="position:absolute;left:90px;top:10px;padding:4px;background:#222;color:#fff">12 new</span></div>`],
+    ["a field's label whose fill hides the border under it", `<div style="position:relative;width:240px;height:48px"><div style="box-sizing:border-box;height:48px;border:1px solid #333"></div><label style="position:absolute;top:-12px;left:12px;background:#fff">Email</label></div>`],
+    ["words in a closed disclosure", `<details><summary>More</summary><p style="margin:0">One line<br>Two lines<br>Three lines</p></details><div style="height:60px;background:#ddd"></div>`],
+    ["words their gutter clips", row(`<div style="overflow:hidden">10:42 today</div>`, bubble("Ready"))],
+    ["a popover that floats over the words", `<p style="margin:0">A long line of words on the page</p><div style="position:absolute;left:100px;top:30px;width:120px;height:60px;border:1px solid #333;background:#eee"></div>`],
+    ["a surface that scrolling put there", `<div style="position:relative;height:60px"><div style="height:60px;overflow:auto"><div style="width:80px;height:200px;background:#ddd"></div></div><span style="position:absolute;left:60px;top:10px">Jump to latest</span></div>`],
+    ["words pinned over the page", `<span style="position:sticky;top:0;display:block;width:32px;white-space:nowrap;float:left">10:42 today</span>${bubble("Ready", "margin-left:32px")}`],
+    ["a box filled as what is behind it is", row("10:42 today", `<div style="width:100px;height:40px;background:#fff"></div>`)],
+    ["words the page hides", row(`<span style="opacity:0">10:42 today</span><span hidden>10:43 today</span><span style="visibility:hidden">10:44 today</span>`, bubble("Ready"))],
+    ["words on their way", row(`<span id="moving" style="display:inline-block">10:42 today</span>`, bubble("Ready"))],
+    ["words allowed with a reason", `<div data-ouro-allow="clearance" data-ouro-allow-why="A stamp drawn across the card on purpose">${row("10:42 today", bubble("Ready"))}</div>`],
+  ])("passes %s", (_, html) => {
+    render(html);
+    document.getElementById("moving")?.animate([{ transform: "none" }, { transform: "translateX(4px)" }], 60_000);
+    expect(said()).toEqual([]);
+  });
+
+  it("still finds words whose allowance gives no reason", () => {
+    render(`<div data-ouro-allow="clearance">${row("10:42 today", bubble("Ready"))}</div>`);
+    expect(said()).toHaveLength(1);
+  });
+});

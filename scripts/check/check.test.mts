@@ -169,6 +169,12 @@ describe("Ouro check", () => {
       const pass = result.findings.filter((f) => f.page === `/${rule}-pass.html` && (f.rule === rule || !wrap.has(f.rule)));
       assert.deepEqual(pass, [], `nothing fires on the ${rule} pass page`);
     }
+    // What a card reveals is read hovered and then focused, and the finding says which showed it.
+    const revealed = result.findings.filter((f) => f.page === "/clearance-fail.html" && f.rule === "clearance");
+    assert.deepEqual(revealed.map((f) => [f.element, /^with (the pointer over|keyboard focus in) /.exec(f.detail)?.[1]]), [
+      ['span "10:42 in the morning"', "the pointer over"],
+      ['span "Enter opens this message"', "keyboard focus in"],
+    ]);
     // axe runs only at the phone and laptop sizes.
     assert.ok(result.findings.some((f) => f.rule === "axe" && f.width === 390) && result.findings.some((f) => f.rule === "axe" && f.width === 1440));
     assert.deepEqual(result.findings.filter((f) => !f.gated).map((f) => f.rule).filter((rule) => rule !== "for-now"), [], "only for-now is reported without failing");

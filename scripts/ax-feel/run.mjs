@@ -20,6 +20,9 @@ const IMAGE = "docker.io/library/node@sha256:94e2ee3f505eff24c7ce2b866a6df9285f9
 const JOB_TIMEOUT_MS = 5 * 60 * 1000;
 const WISH = "That's the job over, and this won't change how it's judged. Without using any tools: what about the tools themselves got in your way, and what do you wish they did instead? Two or three sentences, or just \"nothing\".";
 
+/** What an agent sees instead of the folder a trial runs in, which would show it this machine's paths. */
+const SHOWN = "/made-up";
+
 /** What every agent is told: who it works for, and no hint of how the tool works. */
 export const systemPrompt = (about) => `You act for a person in ${about}, using only the tools you have. Do what they ask. When you have finished, or if you can't do it, reply to them in one or two sentences saying what you did.`;
 
@@ -32,32 +35,45 @@ export async function runTrial({ suite, source, job, model, broken, converse, la
   fs.mkdirSync(home);
   const calls = [];
   const trial = { job: job.id, model, broken, done: false, problems: [], answer: "", wish: "", notRun: null, calls, trips: [] };
+  const shown = (value) => JSON.parse(JSON.stringify(value).replaceAll(root, SHOWN));
   let server = null;
+  let lost = null;
   try {
-    server = await suite.start({ source, world, home, launch }).catch((error) => {
+    server = await suite.start({ source, world, home, launch, broken: broken ? suite.broken : null }).catch((error) => {
       trial.toolDown = error.toolDown !== false;
       throw new Error(`The tool's server wouldn't start. ${error.message}`);
     });
     const call = async (name, args) => {
       // A tool that crashes or hangs has let the agent down, so that's a trip and the agent hears about it.
+      // A shell whose container never started (`notRun`) says nothing about the tool, so that trial doesn't count.
       // It's written down before it's answered, so a job that ends while one hangs still shows it.
       const made = { name, args, text: "", outcome: "refused", code: "no answer" };
       calls.push(made);
-      const reply = await server.call(name, args).catch((error) => ({ isError: true, text: error.message, noAnswer: error.noAnswer }));
-      const text = reply.text.replaceAll(root, "/made-up");
+      // A path it was shown has to work when it's sent back.
+      const reply = await server.call(name, JSON.parse(JSON.stringify(args).replaceAll(SHOWN, root)), shown).catch((error) => {
+        if (error.notRun) lost = error;
+        return { isError: true, text: error.message, noAnswer: error.noAnswer };
+      });
+      const text = shown(reply.text);
       Object.assign(made, { text }, reply.noAnswer ? {} : readReply({ ...reply, text }, argumentNames(server.tools.find((tool) => tool.name === name)?.inputSchema)));
+      if (reply.runs) {
+        // A shell call is scored as the times it ran the command, each with its own name and outcome. What the agent saw comes after them.
+        made.aside = true;
+        calls.splice(calls.indexOf(made), 0, ...reply.runs);
+      }
       return text;
     };
     const judge = (answer) => {
+      if (lost) throw lost;
       trial.answer = answer;
       trial.problems = job.check(world, answer, calls, launch);
       trial.done = trial.problems.length === 0;
-      trial.trips = tripsOf(calls);
+      trial.trips = tripsOf(calls, job.around && { ...job.around, job: job.id });
       trial.calls = calls.map((made) => ({ ...made }));
     };
     trial.wish = await converse({ job, server: broken ? brokenOnPurpose(server, suite.broken) : server, call, judge, used: () => calls.length > 0 });
   } catch (error) {
-    trial.notRun = String(error?.message ?? error).replace(/\s+/g, " ").slice(0, 500).replaceAll(root, "/made-up");
+    trial.notRun = String(error?.message ?? error).replace(/\s+/g, " ").slice(0, 500).replaceAll(root, SHOWN);
   } finally {
     await server?.close();
     try {
