@@ -133,8 +133,9 @@ describe("ItemGroup", () => {
     expect(await pads([still, <div key="link"><a href="#link">A link</a></div>])).toEqual(["0px"]);
     const Opaque = () => <Item title="Linked" href="#linked" />;
     expect(await pads([still, <Opaque key="opaque" />])).toEqual(["0px", "8px"]);
-    const AppRow = ({ href }: { href: string }) => <Item title="Linked" href={href} />;
+    const AppRow = ({ href }: { href: string; onSelect?: () => void }) => <Item title="Linked" href={href} />;
     expect(await pads([still, <AppRow key="app" href="#linked" />])).toEqual(["8px", "8px"]);
+    expect(await pads([still, <AppRow key="app" href="#linked" onSelect={() => {}} />])).toEqual(["8px", "8px"]);
   });
 
   it("keeps an outlined group's own padding whatever its rows do", async () => {
