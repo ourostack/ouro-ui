@@ -1,0 +1,18 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { sweep } from "./feel-reach-sweep.mjs";
+
+test("the motion sweep returns to the recorded control in place, including one whose own press changes its state", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["InPlaceStandIn", "InPlaceOwnState"]);
+  for (const motion of ["normal", "reduced"]) {
+    const standIn = attempt("InPlaceStandIn", "exercise", motion);
+    assert.deepEqual(standIn.incomplete, [], run.output);
+    assert.equal(standIn.result.measures.motionKeyboard, 0, JSON.stringify(standIn, null, 2));
+    const extra = Object.entries(standIn.controls).find(([name]) => name.includes("[fixture-sibling:extra]"));
+    assert.ok(extra && extra[1].click && extra[1].Tab && extra[1].Enter && extra[1].Space, JSON.stringify(standIn.controls));
+    const own = attempt("InPlaceOwnState", "exercise", motion);
+    assert.deepEqual(own.incomplete, [], run.output);
+    const control = Object.entries(own.controls).find(([name]) => name.includes("[fixture-sibling:extra]"));
+    assert.ok(control && control[1].Tab && control[1].Enter && control[1].Space, JSON.stringify(own.controls));
+  }
+});

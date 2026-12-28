@@ -2333,6 +2333,37 @@ function HiddenInRow() {
  * Two triggers whose panels are drawn in one spot, one at a time, each trigger naming its own with `aria-controls`; a
  * panel's link closes it, as a link that navigates does.
  */
+function InPlacePopup({ close }: { close: () => void }) {
+  const [extras, setExtras] = useState(true);
+  const [restored, setRestored] = useState(false);
+  const [current, setCurrent] = useState(false);
+  const part = (name: string) => ({ "data-ouro-control": "fixture-sibling", "data-ouro-part": name });
+  return (
+    <div id="in-place-popup" role="dialog" aria-label="Options" style={{ position: "fixed", left: 48, top: 120, width: 200, display: "grid", gap: 8, padding: 8 }}>
+      <button type="button" {...part("toggle")} aria-pressed={extras} onClick={() => setExtras((value) => !value)}>Extras</button>
+      <button type="button" {...part("restore")} onClick={() => { setExtras(true); setRestored(true); }}>Restore</button>
+      {extras && (restored
+        ? <button type="button" {...part("extra")} onClick={close}>Extra</button>
+        : <button type="button" {...part("extra")} aria-current={current} style={{ transform: current ? "scale(0.9)" : "none", transition: "transform 200ms ease-out" }} onClick={() => setCurrent((value) => !value)}>Plain</button>)}
+    </div>
+  );
+}
+
+function InPlace({ ownState = false }: { ownState?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [pressed, setPressed] = useState(false);
+  return (
+    <div style={{ position: "fixed", left: 48, top: 48, width: 200 }}>
+      <button type="button" data-ouro-control="fixture-sibling" data-ouro-part="trigger" aria-haspopup="dialog" aria-expanded={open} aria-controls="in-place-popup" onClick={() => setOpen((value) => !value)}>Options</button>
+      {open && createPortal(ownState
+        ? <div id="in-place-popup" role="dialog" aria-label="Options" style={{ position: "fixed", left: 48, top: 120 }}>
+            <button type="button" data-ouro-control="fixture-sibling" data-ouro-part="extra" aria-pressed={pressed} onClick={() => setPressed((value) => !value)} onKeyDown={(event) => { if (event.key === "Enter") setOpen(false); }}>Toggle</button>
+          </div>
+        : <InPlacePopup close={() => setOpen(false)} />, document.body)}
+    </div>
+  );
+}
+
 function OwnedPanels() {
   const [open, setOpen] = useState<string | null>(null);
   return (
@@ -2850,6 +2881,8 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/ShutWhileClosing": ShutWhileClosing,
   "feel-reach-fixture/PanelSwitch": PanelSwitch,
   "feel-reach-fixture/OwnedPanels": OwnedPanels,
+  "feel-reach-fixture/InPlaceStandIn": InPlace,
+  "feel-reach-fixture/InPlaceOwnState": () => <InPlace ownState />,
   "feel-reach-fixture/UntilFound": UntilFound,
   "feel-reach-fixture/UntilFoundPress": UntilFoundPress,
   "feel-reach-fixture/CoveredOnHover": CoveredOnHover,

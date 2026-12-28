@@ -20,7 +20,7 @@ import type { RunResult } from "./probe/probe.ts";
 
 const measures = ["motionProperties", "motionDurations", "motionEasing", "motionKeyboard", "motionFrequent", "motionReduced", "motionGesture", "motionInterruption", "motionSettleJumps"] as const;
 type Measure = (typeof measures)[number];
-type Target = { target: string; undrawn?: boolean; typing: boolean; arrows: boolean; gesture?: "range" | "drag"; menu: boolean; haspopup?: boolean; tooltip?: boolean; tooltipContent?: boolean; plain?: boolean; native?: boolean; tabIndex?: number; catalogue?: string; kind?: string; command?: boolean; popup?: number; moved?: string };
+type Target = { target: string; look: string; undrawn?: boolean; typing: boolean; arrows: boolean; gesture?: "range" | "drag"; menu: boolean; haspopup?: boolean; tooltip?: boolean; tooltipContent?: boolean; plain?: boolean; native?: boolean; tabIndex?: number; catalogue?: string; kind?: string; command?: boolean; popup?: number; moved?: string };
 /** Whether a press or a hover reached its control, and if not, where it went. */
 type Landing = { landed: boolean; wentTo?: string };
 /** Whether a hover reached its control, and if not, where it went and whether the control moved off the point. */
@@ -583,6 +583,7 @@ for (const engine of engines) {
           // exists on the fresh render and `place()` shortens its path with `…`.
           const catalogues = new Map<string, string>();
           const kinds = new Map<string, string>();
+          const controlLooks = new Map<string, string>();
           // The controls a resting pointer showed (a tooltip), each with the control the pointer rested on.
           const restedOn = new Map<string, string>();
           // The controls a hover showed (a message's action bar), each with the control the pointer was on.
@@ -801,7 +802,7 @@ for (const engine of engines) {
                   await page.mouse.click(opener.x, opener.y);
                   await paint(page);
                   await drawnOut();
-                  found = await call<Located | undefined>(service, "locate", target, focus, rest, true);
+                  found = await call<Located | undefined>(service, "locate", target, focus, rest, true, controlLooks.get(target));
                   if (reached(found)) return found;
                 }
               }
@@ -1148,6 +1149,7 @@ for (const engine of engines) {
                   if (parent !== undefined && !(attempt.skipped ?? []).includes(again)) (attempt.skipped ??= []).push(again);
                   continue;
                 }
+                controlLooks.set(target.target, target.look);
                 // One found in a panel hidden until found, which nothing before it opened, is left out: no one can operate it there.
                 if (target.undrawn && await call<boolean>(service, "undrawn", target.target)) {
                   seen.add(target.target);
@@ -1268,7 +1270,10 @@ for (const engine of engines) {
                     for (let i = 0; i < 2; i++) if (await hover(target.target, position, attempt, i + 1, away, ancestors)) count("hover", target.target);
                     const hovered = await look();
                     const expandedBefore = await call<string | null>(service, "expanded", target.target);
+                    await call(service, "rememberOwn", target.target);
                     const { presses, landed, reversed, after: state, between, restingTrigger } = await press(target.target, position, attempt, true);
+                    const ownLook = await call<string | undefined>(service, "ownLook", target.target);
+                    if (landed && ownLook !== undefined) controlLooks.set(target.target, ownLook);
                     // What the presses draw a frame at a time (the rows a list draws where they scrolled it) is all there
                     // before the looks that name what they revealed, as it is when a press opens the way to it again.
                     await drawnOut();
@@ -1392,10 +1397,13 @@ for (const engine of engines) {
                       attempt.incomplete.push(`${target.target}: ${located?.absent ? `gone before ${key}` : `takes focus but did not for ${key}`}`);
                       continue;
                     }
+                    await call(service, "rememberOwn", target.target);
                     await page.keyboard.press(key);
                     count(key, target.target);
                     await paint(page);
                     await drawnOut();
+                    const ownLook = await call<string | undefined>(service, "ownLook", target.target);
+                    if (ownLook !== undefined) controlLooks.set(target.target, ownLook);
                     // A Tab that lands keyboard focus on a tooltip's trigger shows that trigger's tooltip, which may come a
                     // moment later (a page's first tooltip loads its popup first): it is waited for, up to 1.5 s while focus
                     // stays there, and is the trigger's, not this key's.
