@@ -323,21 +323,18 @@ for (const scale of SCALES) {
           transitionCss: "transition: transform 120ms ease-out, width 120ms ease-out;",
           onClickJs: `
             const from = ind.getBoundingClientRect().x;
-            const began = performance.now();
             place(tab, true);
-            // The stall starts once the slide has been seen under way, so the frames before it hold an in-between box however early the first frame lands.
-            const stall = () => {
+            // Held a quarter of the way through until the recorder has sampled it, so a slow runner can't skip the in-between frames.
+            const slide = ind.getAnimations();
+            for (const part of slide) { part.pause(); part.currentTime = 30; }
+            requestAnimationFrame(() => requestAnimationFrame(() => {
               const x = ind.getBoundingClientRect().x;
-              const under = Math.abs(x - from) >= 20 && Math.abs(x - tab.getBoundingClientRect().x) > 4;
-              if (under) globalThis.__sampledInBetween = true;
-              if (!under && performance.now() - began < 100) {
-                requestAnimationFrame(stall);
-                return;
-              }
+              globalThis.__sampledInBetween = Math.abs(x - from) >= 20 && Math.abs(x - tab.getBoundingClientRect().x) > 4;
+              // A start time takes effect at once, where play() would wait for the frame after the stall.
+              for (const part of slide) part.startTime = document.timeline.currentTime - 30;
               const end = performance.now() + 900;
               while (performance.now() < end);
-            };
-            requestAnimationFrame(stall);`,
+            }));`,
         }),
       );
       assert.deepEqual(result.findings, [], JSON.stringify(result));
