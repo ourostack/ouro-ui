@@ -74,7 +74,7 @@ These came from work the person rejected: a chat app's shell mocks, and a scope 
 | A favourite among equals | One item in a list of peers drawn larger than the rest, because of its kind or because an odd number left a gap in the grid. | Give peers one size. Let the one that needs a person stand out by its words and colour. |
 | A name only a machine would use | A tile titled with a hostname or a model, or with a name its caption repeats. | Title it as its owner would say it, once, and give the next one a good name where names are made. |
 | A page people only tap through | Next opens a page asking who to tell, with the friends already ticked and the message already written, so there is nothing left to do but press Send. | Show who gets it and what it says on the screen before, where both can still be changed, and let that screen's button send. |
-| A line that goes stale | A page says "Coming in 1.2" and "on its way to the App Store", and both are false the minute 1.2 comes out. | Say what the app does. If a line really is only for now, have the page take it away when the thing it waits for happens. |
+| A line that goes stale | A page says a feature is "coming soon" and a version is "on its way to the App Store", and both are false the minute they arrive. | Say what the app does. If a line really is only for now, have the page take it away when the thing it waits for happens. |
 | A screen stitched from parts | A shell stitched from one product's rail, another's tabs and a third's composer. | Steal, don't copy: see below. |
 | A mock shown before it is beautiful | A capture sent as soon as it renders. | Pass the beauty gate first. |
 
