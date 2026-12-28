@@ -32,10 +32,16 @@ export const scoped = [
     reason: "a CI or release helper that only the workflows and the Node script tests run",
   },
   {
-    pattern: /^scripts\/(run-jobs\.mjs|retry\.sh)$/,
+    pattern: /^scripts\/run-jobs\.mjs$/,
     tiers: ["install-current"],
     components: false,
     reason: "a helper Ouro Current and the workflows read, which only install-current and the Node script tests exercise",
+  },
+  {
+    pattern: /^scripts\/retry\.sh$/,
+    tiers: ["installs", "install-current"],
+    components: false,
+    reason: "the retry around the workflows' downloads and the install test's git fetches, which the installs and the Node script tests exercise",
   },
   {
     pattern: /^scripts\/(check-node-coverage|check-node-coverage-merge|download-newest-artifacts)\.mjs$/,

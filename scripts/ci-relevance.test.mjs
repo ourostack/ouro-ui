@@ -304,10 +304,11 @@ test("Ouro Current reaches the install test and no browser, design or heavy tier
     assert.equal(runs("install-current", [path]), true, path);
     for (const target of ["browser", "screens", "heavy"]) assert.equal(runs(target, [path]), false, `${target} ${path}`);
   }
-  for (const path of ["scripts/run-jobs.mjs", "scripts/retry.sh"]) {
-    assert.equal(runs("install-current", [path]), true, path);
-    for (const target of ["browser", "screens", "installs", "heavy"]) assert.equal(runs(target, [path]), false, `${target} ${path}`);
-  }
+  assert.equal(runs("install-current", ["scripts/run-jobs.mjs"]), true);
+  for (const target of ["browser", "screens", "installs", "heavy"]) assert.equal(runs(target, ["scripts/run-jobs.mjs"]), false, target);
+  // The install test fetches the release tag through it (scripts/namespace.sh, #7533).
+  for (const target of ["installs", "install-current"]) assert.equal(runs(target, ["scripts/retry.sh"]), true, target);
+  for (const target of ["browser", "screens", "heavy"]) assert.equal(runs(target, ["scripts/retry.sh"]), false, target);
 });
 
 test("the platform parity data reaches the site and the heavy tier but no install and no component's tests", () => {
