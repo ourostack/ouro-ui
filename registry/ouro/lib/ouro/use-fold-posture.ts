@@ -44,7 +44,11 @@ type OuroViewportSegment = { x: number; y: number; width: number; height: number
 /** The Viewport Segments API's `window.viewport`, which the DOM lib types don't carry yet. Its `segments` is `null` in a frame. */
 type OuroWindowWithViewport = Window & { viewport?: { readonly segments: readonly DOMRectReadOnly[] | null } };
 
-/** The media features that change with the segments, one for each way a screen folds. */
+/**
+ * The media features that change with the segments, one for each way a screen folds.
+ *
+ * @claim "one for each way a screen folds" registry/ouro/lib/ouro/use-fold-posture.test.tsx verify:testExists(registry/ouro/lib/ouro/use-fold-posture.test.tsx::useViewportSegments > reads the segments again when %s changes, with no resize, until it unmounts)
+ */
 const segmentQueries = ["(horizontal-viewport-segments: 2)", "(vertical-viewport-segments: 2)"];
 
 let lastReadSegments: readonly OuroViewportSegment[] | undefined;
