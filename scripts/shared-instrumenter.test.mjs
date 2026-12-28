@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { runInThisContext } from "node:vm";
 import { CoverageMaps, sharedInstrumenter } from "./shared-instrumenter.mts";
 
@@ -35,7 +36,7 @@ async function readBack(files) {
 /** The merged, source-mapped coverage of `files`, cloned first because merging changes the first one. */
 const report = async (files) => {
   const map = createCoverageMap({});
-  for (const file of files) map.merge(structuredClone(file));
+  for (const file of files) map.merge(JSON.parse(JSON.stringify(file)));
   return JSON.parse(JSON.stringify(await createSourceMapStore().transformCoverage(map)));
 };
 
@@ -68,6 +69,6 @@ test("coverage that arrived whole passes through, and counts nobody can restore 
 });
 
 test("the test run's reporters include the one that lets pages send only their counts", () => {
-  const config = readFileSync(new URL("../vitest.config.ts", import.meta.url), "utf8");
+  const config = readFileSync(fileURLToPath(import.meta.resolve("../vitest.config.ts")), "utf8");
   assert.match(config, /reporters: \[\n\s+\.\.\.configDefaults\.reporters,\n\s+new CoverageMaps\(\),/);
 });
