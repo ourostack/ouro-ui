@@ -49,19 +49,10 @@ jobs:
           cp .tmp/test.ts.txt test/check-corners-in-page.test.ts
       - continue-on-error: true
         run: |
-          for v in one none; do
-            cp .tmp/fixed.ts.txt registry/ouro/check/squircle-paint.ts
-            V=$v python3 - <<'PY'
-          import os
-          p='registry/ouro/check/squircle-paint.ts'; s=open(p).read()
-          a="            difference(a.data, noBadges.data, index) >= 2 &&\n            difference(a.data, roundBadges"
-          assert s.count(a)==1
-          s=s.replace(a,("            difference(a.data, noBadges.data, index) >= 1 &&\n" if os.environ["V"]=="one" else "")+"            difference(a.data, roundBadges")
-          open(p,'w').write(s)
-          PY
-            node --test --test-reporter=spec scripts/check/check-corners.test.mts > .tmp/rules-$v.txt 2>&1 || true
-            timeout 25m pnpm exec vitest run test/check-corners-in-page.test.ts --project ouro-chromium --project ouro-webkit --reporter=default --reporter=json --outputFile.json=.tmp/inpage-$v.json || true
-          done
+          cp .tmp/fixed.ts.txt registry/ouro/check/squircle-paint.ts
+          node --test --test-reporter=spec scripts/check/check-corners.test.mts > .tmp/rules.txt 2>&1 || true
+          timeout 25m pnpm exec vitest run test/check-corners-in-page.test.ts --project ouro-chromium --project ouro-webkit --reporter=default --reporter=json --outputFile.json=.tmp/inpage.json || true
+          pnpm typecheck > .tmp/typecheck.txt 2>&1; echo "exit $?" >> .tmp/typecheck.txt
       - if: always()
         run: echo "The findings are in the corners artifact" >> "$GITHUB_STEP_SUMMARY"
       - if: always()
