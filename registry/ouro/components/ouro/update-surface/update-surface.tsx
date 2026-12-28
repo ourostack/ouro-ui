@@ -226,9 +226,13 @@ export function UpdateSurface(props: UpdateSurfaceProps): JSX.Element {
   const state: UpdateState = (updateStates as readonly string[]).includes(stateProp) ? (stateProp as UpdateState) : "notChecked";
   const presentation = presentationProp === "window" ? "window" : presentationProp === "prominent" && state !== "installed" ? "prominent" : "inline";
   const info = stateInfo[state];
-  const [seen, setSeen] = useState<{ state: UpdateState; before: UpdateState | null }>({ state, before: null });
-  if (seen.state !== state) setSeen({ state, before: seen.state });
-  const line = statusLine(state, seen.before, appName, version);
+  const [last, setLast] = useState(state);
+  const [before, setBefore] = useState<UpdateState | null>(null);
+  if (last !== state) {
+    setLast(state);
+    setBefore(last);
+  }
+  const line = statusLine(state, before, appName, version);
   const text = warning ?? message ?? detail;
   const word = { check: "Check for updates", retry: "Try again", download: "Download update", relaunch: "Relaunch to update", goBack: "Go back", releaseNotes: "View release notes", ...labels };
   useAppearanceClassNameCheck(
