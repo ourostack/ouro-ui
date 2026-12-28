@@ -478,6 +478,45 @@ it("does not credit a different row when the original tooltip owner disappears (
   }
 }, 30_000);
 
+it("does not credit a row whose matching trigger appears only after the original owner disappears (#6897)", async () => {
+  await page.viewport(390, 844);
+  let swap: (() => void) | undefined;
+  const Rows = () => {
+    const [swapped, setSwapped] = useState(false);
+    useEffect(() => {
+      swap = () => flushSync(() => setSwapped(true));
+    });
+    return (
+      <div data-ouro="list">
+        <div data-ouro="row" data-row="first" style={{ height: 80 }}>
+          {swapped && <Tooltip content="first tooltip"><button type="button">Like</button></Tooltip>}
+        </div>
+        {!swapped && (
+          <div data-ouro="row" data-row="second" style={{ height: 80 }}>
+            <Tooltip content="second tooltip"><button type="button">Like</button></Tooltip>
+          </div>
+        )}
+      </div>
+    );
+  };
+  const originalHover = userEvent.hover;
+  let swapped = false;
+  const hover = vi.spyOn(userEvent, "hover").mockImplementation(async (...args) => {
+    const [target, options] = args;
+    if (!options?.force && target instanceof HTMLElement && target.closest('[data-row="second"]') && !swapped) {
+      swapped = true;
+      swap?.();
+    }
+    return originalHover.apply(userEvent, args);
+  });
+  try {
+    await expect(scanStoryViolations("Tooltip/Playground", Rows)).rejects.toThrow('the tooltip of "Like" left the page or its identity cannot be established');
+    expect(swapped).toBe(true);
+  } finally {
+    hover.mockRestore();
+  }
+}, 30_000);
+
 it("reports a live tooltip trigger's hover failure after the bounded retry (#6897)", async () => {
   await page.viewport(390, 844);
   const originalHover = userEvent.hover;

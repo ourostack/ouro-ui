@@ -175,8 +175,13 @@ function passingOpeners(host: HTMLElement): (PassingOpener & { key: string })[] 
       let target = element;
       const matchesIn = (root: HTMLElement) =>
         [...root.querySelectorAll<HTMLElement>(trigger)].filter((candidate) => accessibleName(candidate) === label);
-      // An ancestor that originally held two alike cannot identify either one after a removal or reorder.
-      const scopes = [...owners, host].filter((root) => matchesIn(root).length === 1);
+      // Neither matching triggers nor peer owners identify one row after a removal or reorder.
+      const scopes = [...owners, host].filter((root) =>
+        matchesIn(root).length === 1 && owners.every((owner) =>
+          owner === root || !root.contains(owner) ||
+          [...root.querySelectorAll<HTMLElement>("[data-ouro]")].filter((candidate) => candidate.dataset["ouro"] === owner.dataset["ouro"]).length === 1,
+        ),
+      );
       const findIn = (root: HTMLElement) => {
         const matches = matchesIn(root);
         const candidate = matches[0];
