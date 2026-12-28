@@ -1042,9 +1042,9 @@ function useCategoryScroll(scrollerRef: RefObject<HTMLDivElement | null>, sectio
     setCategoryActive(index);
     setInView(index);
     scrollerRef.current!.scrollTop = sectionRefs.current[index]!.offsetTop;
-    jumpedTo.current = scrollerRef.current!.scrollTop;
     // The heading stays above the first cell, and the cell's scroll margin keeps it clear.
     focusFirst(index);
+    jumpedTo.current = scrollerRef.current!.scrollTop;
   };
   return { categoryActive, setCategoryActive, inView, onScroll, jumpTo };
 }
@@ -1313,9 +1313,15 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
   const barShown = (frequent?.length ? 1 : 0) + categories.filter((category) => category.emoji.length).length > 1;
 
   // The grid's focus handler makes the cell that gains focus the Tab stop.
-  const focusCell = (index: number) => scrollerRef.current!.querySelector<HTMLElement>(`[data-cell="${index}"]`)!.focus();
+  const cellAt = (index: number) => scrollerRef.current!.querySelector<HTMLElement>(`[data-cell="${index}"]`)!;
+  const focusCell = (index: number) => cellAt(index).focus();
   const onGridKey = useGridKeys(rows, sections.length, () => searchRef.current!.focus(), focusCell);
-  const { categoryActive, setCategoryActive, inView, onScroll, jumpTo } = useCategoryScroll(scrollerRef, sectionRefs, (index) => focusCell(sections[index]!.start));
+  const { categoryActive, setCategoryActive, inView, onScroll, jumpTo } = useCategoryScroll(scrollerRef, sectionRefs, (index) => {
+    const cell = cellAt(sections[index]!.start);
+    // WebKit scrolls to what gains focus a moment later, which would take back a scroll made in between.
+    cell.focus({ preventScroll: true });
+    cell.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+  });
 
   const focusedPreview = (gridFocus || searching) && total ? itemAt(active) : undefined;
   const preview = hovered ?? focusedPreview;
