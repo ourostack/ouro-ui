@@ -382,6 +382,18 @@ test("a pnpm i that fails is run once more: its warning and its retry are setup 
   assert.match(readFileSync(join(root, ".github/workflows/ci.yml"), "utf8"), /^ {8}name: pnpm install failed; trying it once more \(#1914\)$/m);
 });
 
+test("every step the screen-reader lane runs before its tests is setup, so a slow download there cannot fail its budget (#2017)", () => {
+  const steps = readFileSync(join(root, ".github/workflows/screen-reader-lane.yml"), "utf8").split("\n    steps:\n")[1].split(/^(?= {6}- )/m);
+  // A step's name as GitHub reports it: its own, or "Run" and its action or command.
+  const named = steps.map((step) => step.match(/^ {6}(?:- | {2})name: (.+)$/m)?.[1] ?? `Run ${step.match(/^ {6}(?:- | {2})(?:uses|run): (.+?)(?: # .*)?$/m)[1]}`);
+  const guard = steps.findIndex((step) => step.includes("- id: guard"));
+  const tests = named.indexOf("Screen-reader tests");
+  assert.ok(guard >= 0 && tests > guard);
+  const before = named.slice(0, tests).filter((_, index) => index !== guard);
+  assert.ok(before.includes("Run pnpm exec playwright install --with-deps webkit chromium"));
+  for (const name of before) assert.equal(workSeconds(stepped("screen-reader / nvda", [[name, 30], ["Screen-reader tests", 6]])), 6 * 60, name);
+});
+
 test("install prep's bringing the cached test app up to the tree is setup, and the install shards' tests are work (#3927)", () => {
   const prep = stepped("install prep (shadcn, nova)", [["Set up job", 0.5], ["Run pnpm i --frozen-lockfile", 0.5], ["Add the shipped tests", 8], ["Run actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9", 0.25]]);
   assert.equal(workSeconds(prep), 0.25 * 60);

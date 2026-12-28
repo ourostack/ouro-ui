@@ -54,9 +54,10 @@ export const budget = { targetMinutes: 10, margin: 0.2, baselineRuns: 5, regress
  * them. Install prep's "Add the shipped tests" is setup too: it brings the cached test app up to
  * this tree, so its time grows with how many items the app must add again since the cache (every
  * item an `ouro-base` change reaches), once per pull request, while the install shards that test
- * the app stay in the work time (#3927).
+ * the app stay in the work time (#3927). So are the screen-reader lane's browsers, its OS setup
+ * and that setup's retry (#2396), and its screen reader download (#2017).
  */
-export const setupSteps = [/^Set up job$/, /^Initialize containers$/, /^Run actions\/checkout@/, /^actions\/checkout stalled\b/, /^Run pnpm\/action-setup@/, /^pnpm setup failed\b/, /^Run actions\/setup-node@/, /^Run pnpm i\b/, /^pnpm install failed\b/, /^Run \.\/\.github\/actions\/playwright-browsers\b/, /^Browser system packages\b/, /install-deps/, /^Add the shipped tests$/];
+export const setupSteps = [/^Set up job$/, /^Initialize containers$/, /^Run actions\/checkout@/, /^actions\/checkout stalled\b/, /^Run pnpm\/action-setup@/, /^pnpm setup failed\b/, /^Run actions\/setup-node@/, /^Run pnpm i\b/, /^pnpm install failed\b/, /^Run \.\/\.github\/actions\/playwright-browsers\b/, /^Browser system packages\b/, /install-deps/, /^Add the shipped tests$/, /^Run pnpm exec playwright install\b/, /^Find Guidepup's setup command$/, /^Set up the OS for screen reader automation$/, /^Guidepup's OS setup failed\b/, /^Run pnpm exec "\$GUIDEPUP" setup\b/, /^Install the screen reader assets$/];
 
 /**
  * The steps that wait for runners rather than use one for the change: the plan's yield to the
