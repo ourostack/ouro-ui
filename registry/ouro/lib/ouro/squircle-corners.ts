@@ -136,7 +136,8 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
             vars.push(`--sq-${KEYS[i]}: ${round ? "0px" : c}`);
             return round ? (c ?? "0") : held(c!);
           });
-          const key = `${vars.join(";")}|${radii.join(" ")}`;
+          // Directions never share a group, or one's rule could move ahead of a rule it follows in the source.
+          const key = `${direction ?? ""}|${vars.join(";")}|${radii.join(" ")}`;
           for (const s of rule.selectors ?? [rule.selector!]) {
             const own = vendorOnly(s);
             const groupKey = own ? `${key}|${s}` : key;
@@ -236,7 +237,7 @@ type Direction = "ltr" | "rtl";
 
 /**
  * A selector that matches only in one direction, at the specificity it had. The test goes on the element, since a
- * pseudo-element takes no `:where()` after it.
+ * pseudo-element takes no `:where()` after it. The direction is the one `dir` sets; CSS `direction` alone doesn't change it.
  */
 function inDirection(selector: string, direction: Direction): string {
   let at = selector.length;

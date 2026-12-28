@@ -196,6 +196,12 @@ test("squircle corners: a start or end border and radius is copied to the side i
   assert.match(radius, /\.r:where\(:dir\(ltr\)\)\{--sq-tl:8px;--sq-tr:0px;--sq-br:0px;--sq-bl:8px;/);
   assert.match(radius, /\.r:where\(:dir\(rtl\)\)\{--sq-tl:0px;--sq-tr:8px;--sq-br:8px;--sq-bl:0px;/);
   assert.match(radius, /\.t\{--sq-tl:6px;--sq-tr:6px;--sq-br:0px;--sq-bl:0px;/);
+  // Each direction keeps the source's order, though .a right to left and .y left to right round the same corner.
+  const order = await run(".a{border-start-start-radius:8px}.x{border-end-start-radius:8px}.y{border-start-end-radius:8px}");
+  for (const direction of ["ltr", "rtl"]) {
+    const at = [".a", ".x", ".y"].map((name) => order.indexOf(`${name}:where(:dir(${direction})){--sq-`));
+    assert.ok(at[0] >= 0 && at[0] < at[1] && at[1] < at[2], `${direction}: ${at}`);
+  }
 });
 
 test("squircle corners: a focus ring keeps the same gap on both sides of a box with a start-side border, right to left as left to right", async () => {
