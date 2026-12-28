@@ -8,7 +8,7 @@ v0.1.0 installed each component with its tests, and v0.2.0 moves some shared hel
 
 What an app on v0.1.0 has to know beyond these steps.[^upgrade-test] The release notes list every change.[^upgrade-releases]
 
-- **After v1.3.1419 (part names):** If your CSS or tests select this part by `data-slot`, update them.[^upgrade-part-names] ReactionBar: `reaction-count` is now `reaction-bar-count`.
+- **After v1.3.1419 (part names):** If your CSS or tests select these parts by `data-slot`, update them.[^upgrade-part-names] ReactionBar: `reaction-count` is now `reaction-bar-count`. TextArea: `field-control` is now `textarea`.
 
 - **v1.3.1339 (part names):** If your CSS or tests select these parts by `data-slot`, update them.[^upgrade-part-names] AppWindow: `actions` is now `app-window-actions`, `bar` is now `app-window-bar`, `body` is now `app-window-body`, `built-with` is now `app-window-built-with` and `title` is now `app-window-title`. Hero: `actions` is now `hero-actions`, `badge` is now `hero-badge`, `breadcrumb` is now `hero-breadcrumb`, `description` is now `hero-description`, `eyebrow` is now `hero-eyebrow`, `image` is now `hero-image`, `media` is now `hero-media` and `more` is now `hero-more`. PageHeader: `actions` is now `page-header-actions`, `breadcrumb` is now `page-header-breadcrumb`, `description` is now `page-header-description`, `eyebrow` is now `page-header-eyebrow` and `media` is now `page-header-media`. PaneHeader: `actions` is now `pane-header-actions` and `pill` is now `pane-header-pill`. SectionHeader: `actions` is now `section-header-actions` and `meta` is now `section-header-meta`.[^upgrade-part-names]
 

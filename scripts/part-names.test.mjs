@@ -114,6 +114,29 @@ test("the part-name scan is strict for a component the baseline does not list, a
   assert.deepEqual(partNames(dir).problems.map((problem) => problem.split(" ")[0].split("/").at(-1)), ["chip.tsx:3", "chip.tsx:6", "chip.tsx:7"]);
 });
 
+test("the part-name scan follows a component that passes its props on, into another file and through memo, a const and another such component", () => {
+  const dir = registry({
+    "registry/ouro/components/ouro/chip/component.json": JSON.stringify({ order: 1, components: ["chip"] }),
+    "registry/ouro/components/ouro/chip/chip.tsx": [
+      'import { NativeButton, NativeToggle as Toggle, Named } from "@/registry/ouro/lib/ouro/native-button";',
+      "const Raw = memo(function Raw(props) { return <textarea {...props} />; });",
+      "const Arrow = (props) => { const { size, ...rest } = props; return <svg {...rest} />; };",
+      'export const a = <NativeButton className="x" />;',
+      'export const b = <Toggle className="x" />;',
+      'export const c = <Raw className="x" />;',
+      'export const d = <Arrow className="x" />;',
+      'export const e = <Named className="x" />;',
+      'export const f = <Toggle data-slot="chip-toggle" className="x" />;',
+    ].join("\n"),
+    "registry/ouro/lib/ouro/native-button.tsx": [
+      "export function NativeToggle({ pressed, ...rest }) { return <NativeButton {...rest} />; }",
+      "export function NativeButton({ type, ...rest }) { return <button {...rest} />; }",
+      'export function Named(props) { return <button data-slot="native-button" {...props} />; }',
+    ].join("\n"),
+  });
+  assert.deepEqual(partNames(dir).problems.map((problem) => problem.split(" ")[0].split("/").at(-1)), ["chip.tsx:4", "chip.tsx:5", "chip.tsx:6", "chip.tsx:7"]);
+});
+
 test("the ratchet fails when a component's unnamed count rises or falls, and writes the count back when it falls", () => {
   const files = {
     "registry/ouro/components/ouro/hero/component.json": JSON.stringify({ order: 1, components: ["hero"] }),

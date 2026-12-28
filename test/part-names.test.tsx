@@ -12,8 +12,12 @@ import { Dialog } from "@/registry/ouro/components/ouro/dialog/dialog";
 import { Lightbox } from "@/registry/ouro/components/ouro/lightbox/lightbox";
 import { Menu, MenuItem } from "@/registry/ouro/components/ouro/menu/menu";
 import { Sidebar } from "@/registry/ouro/components/ouro/sidebar/sidebar";
+import { SegmentedControl } from "@/registry/ouro/components/ouro/segmented-control/segmented-control";
+import { TextArea } from "@/registry/ouro/components/ouro/text-field/text-area";
 import { TextField } from "@/registry/ouro/components/ouro/text-field/text-field";
 import { TimeGrid } from "@/registry/ouro/components/ouro/time-grid/time-grid";
+import { Toggle } from "@/registry/ouro/components/ouro/toggle/toggle";
+import { ToggleGroup } from "@/registry/ouro/components/ouro/toggle/toggle-group";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 
 // Part names (docs/guides/part-names.md): an app that styles with plain CSS, or ports shadcn/ui code,
@@ -101,6 +105,21 @@ describe("part names", () => {
     expect(host.querySelector('[data-slot="text-field"] input[data-slot="input"]'), "input").not.toBeNull();
     expect(host.querySelector('[data-slot="checkbox"]'), "checkbox").not.toBeNull();
     expect(host.querySelector('[data-slot="checkbox"] [data-slot="checkbox-indicator"]'), "checkbox-indicator").not.toBeNull();
+  });
+
+  it("name the controls drawn through a shared button or text area", async () => {
+    const items = [{ value: "a", label: "A" }, { value: "b", label: "B" }];
+    const host = await render(
+      <div>
+        <Toggle label="Bold" />
+        <Toggle label="Pin" data-slot="pin-button" />
+        <ToggleGroup label="Style" items={items} />
+        <SegmentedControl label="View" items={items} defaultValue="a" />
+        <TextArea label="Notes" name="notes" />
+      </div>,
+    );
+    const names = [...host.querySelectorAll("button, textarea")].map((element) => element.getAttribute("data-slot"));
+    expect(names).toEqual(["toggle", "pin-button", "toggle-group-item", "toggle-group-item", "segmented-control-segment", "segmented-control-segment", "textarea"]);
   });
 
   it("keep a name a parent passes, so an app can rename a part of a component", async () => {
