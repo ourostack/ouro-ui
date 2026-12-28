@@ -84,7 +84,7 @@ export const knownFindings: KnownFinding[] = [
   {
     story: "ThemePicker/InPopover",
     rule: "corners-nest",
-    issue: 4077,
+    issue: 7505,
     theme: "nova",
     reason:
       "At 2560px the trigger's wordmark tile touches the button's top and bottom edges, so it takes a horizontal inset but no vertical one; a circular radius cannot match the button's corner on both axes. It stays until the tile's height is set from the button's.",
@@ -92,77 +92,77 @@ export const knownFindings: KnownFinding[] = [
   {
     story: "Attachment/Preview",
     rule: "corners-nest",
-    issue: 4077,
+    issue: 7505,
     reason:
       "A painted corner inside a rounded surface does not take the outer radius less the inset, or is square where the surface is rounded; the rule found it once the story sweep began running the corner checks, and it stays until the component's corner is fixed.",
   },
   {
     story: "Avatar/Group",
     rule: "corners-nest",
-    issue: 4077,
+    issue: 7505,
     reason:
       "A painted corner inside a rounded surface does not take the outer radius less the inset, or is square where the surface is rounded; the rule found it once the story sweep began running the corner checks, and it stays until the component's corner is fixed.",
   },
   {
     story: "Avatar/NameLoading",
     rule: "corners-nest",
-    issue: 4077,
+    issue: 7505,
     reason:
       "A painted corner inside a rounded surface does not take the outer radius less the inset, or is square where the surface is rounded; the rule found it once the story sweep began running the corner checks, and it stays until the component's corner is fixed.",
   },
   {
     story: "Avatar/Shapes",
     rule: "corners-nest",
-    issue: 4077,
+    issue: 7505,
     reason:
       "A painted corner inside a rounded surface does not take the outer radius less the inset, or is square where the surface is rounded; the rule found it once the story sweep began running the corner checks, and it stays until the component's corner is fixed.",
   },
   {
     story: "Card/InAChatBubble",
     rule: "corners-nest",
-    issue: 4077,
+    issue: 7505,
     reason:
       "A painted corner inside a rounded surface does not take the outer radius less the inset, or is square where the surface is rounded; the rule found it once the story sweep began running the corner checks, and it stays until the component's corner is fixed.",
   },
   {
     story: "ColorSchemeToggle/InContext",
     rule: "corners-nest",
-    issue: 4077,
+    issue: 7505,
     reason:
       "A painted corner inside a rounded surface does not take the outer radius less the inset, or is square where the surface is rounded; the rule found it once the story sweep began running the corner checks, and it stays until the component's corner is fixed.",
   },
   {
     story: "ColorSchemeToggle/Segmented",
     rule: "corners-nest",
-    issue: 4077,
+    issue: 7505,
     reason:
       "A painted corner inside a rounded surface does not take the outer radius less the inset, or is square where the surface is rounded; the rule found it once the story sweep began running the corner checks, and it stays until the component's corner is fixed.",
   },
   {
     story: "Combobox/Highlighted",
     rule: "corners-nest",
-    issue: 4077,
+    issue: 7505,
     reason:
       "A painted corner inside a rounded surface does not take the outer radius less the inset, or is square where the surface is rounded; the rule found it once the story sweep began running the corner checks, and it stays until the component's corner is fixed.",
   },
   {
     story: "Combobox/People",
     rule: "corners-nest",
-    issue: 4077,
+    issue: 7505,
     reason:
       "A painted corner inside a rounded surface does not take the outer radius less the inset, or is square where the surface is rounded; the rule found it once the story sweep began running the corner checks, and it stays until the component's corner is fixed.",
   },
   {
     story: "Lightbox/ChatMosaic",
     rule: "corners-nest",
-    issue: 4077,
+    issue: 7505,
     reason:
       "A painted corner inside a rounded surface does not take the outer radius less the inset, or is square where the surface is rounded; the rule found it once the story sweep began running the corner checks, and it stays until the component's corner is fixed.",
   },
   {
     story: "MessageList/LongConversation",
     rule: "corners-nest",
-    issue: 4077,
+    issue: 7505,
     sometimes: true,
     reason:
       "A painted corner inside a rounded surface does not take the outer radius less the inset, or is square where the surface is rounded; the rule found it once the story sweep began running the corner checks, and it stays until the component's corner is fixed.",
@@ -170,99 +170,158 @@ export const knownFindings: KnownFinding[] = [
   {
     story: "MessageList/ReadingWidth",
     rule: "corners-nest",
-    issue: 4077,
+    issue: 7505,
     reason:
       "A painted corner inside a rounded surface does not take the outer radius less the inset, or is square where the surface is rounded; the rule found it once the story sweep began running the corner checks, and it stays until the component's corner is fixed.",
   },
   {
     story: "NavigationRail/IconsOnly",
     rule: "corners-nest",
-    issue: 4077,
+    issue: 7505,
     reason:
       "A painted corner inside a rounded surface does not take the outer radius less the inset, or is square where the surface is rounded; the rule found it once the story sweep began running the corner checks, and it stays until the component's corner is fixed.",
   },
   {
     story: "NavigationRail/LongLabels",
     rule: "corners-nest",
-    issue: 4077,
+    issue: 7505,
     reason:
       "A painted corner inside a rounded surface does not take the outer radius less the inset, or is square where the surface is rounded; the rule found it once the story sweep began running the corner checks, and it stays until the component's corner is fixed.",
   },
   {
     story: "NavigationRail/Overflow",
     rule: "corners-nest",
-    issue: 4077,
+    issue: 7505,
     reason:
       "A painted corner inside a rounded surface does not take the outer radius less the inset, or is square where the surface is rounded; the rule found it once the story sweep began running the corner checks, and it stays until the component's corner is fixed.",
   },
   {
     story: "NavigationRail/Playground",
     rule: "corners-nest",
-    issue: 4077,
+    issue: 7505,
     reason:
       "A painted corner inside a rounded surface does not take the outer radius less the inset, or is square where the surface is rounded; the rule found it once the story sweep began running the corner checks, and it stays until the component's corner is fixed.",
   },
   {
     story: "NavigationRail/Views",
     rule: "corners-nest",
-    issue: 4077,
+    issue: 7505,
     reason:
       "A painted corner inside a rounded surface does not take the outer radius less the inset, or is square where the surface is rounded; the rule found it once the story sweep began running the corner checks, and it stays until the component's corner is fixed.",
   },
   {
     story: "ReadReceipt/InAChat",
     rule: "corners-nest",
-    issue: 4077,
+    issue: 7505,
     reason:
       "A painted corner inside a rounded surface does not take the outer radius less the inset, or is square where the surface is rounded; the rule found it once the story sweep began running the corner checks, and it stays until the component's corner is fixed.",
   },
   {
     story: "SegmentedControl/InContext",
     rule: "corners-nest",
-    issue: 4077,
+    issue: 7505,
     reason:
       "A painted corner inside a rounded surface does not take the outer radius less the inset, or is square where the surface is rounded; the rule found it once the story sweep began running the corner checks, and it stays until the component's corner is fixed.",
   },
   {
     story: "SegmentedControl/Playground",
     rule: "corners-nest",
-    issue: 4077,
+    issue: 7505,
     reason:
       "A painted corner inside a rounded surface does not take the outer radius less the inset, or is square where the surface is rounded; the rule found it once the story sweep began running the corner checks, and it stays until the component's corner is fixed.",
   },
   {
     story: "SegmentedControl/States",
     rule: "corners-nest",
-    issue: 4077,
+    issue: 7505,
     reason:
       "A painted corner inside a rounded surface does not take the outer radius less the inset, or is square where the surface is rounded; the rule found it once the story sweep began running the corner checks, and it stays until the component's corner is fixed.",
   },
   {
     story: "TextArea/Composer",
     rule: "corners-nest",
-    issue: 4077,
+    issue: 7505,
     reason:
       "A painted corner inside a rounded surface does not take the outer radius less the inset, or is square where the surface is rounded; the rule found it once the story sweep began running the corner checks, and it stays until the component's corner is fixed.",
   },
   {
     story: "ThreadLayout/Default",
     rule: "corners-nest",
-    issue: 4077,
+    issue: 7505,
     reason:
       "A painted corner inside a rounded surface does not take the outer radius less the inset, or is square where the surface is rounded; the rule found it once the story sweep began running the corner checks, and it stays until the component's corner is fixed.",
   },
   {
     story: "Toaster/AtTheTop",
     rule: "corners-nest",
-    issue: 4077,
+    issue: 7505,
     reason:
       "A painted corner inside a rounded surface does not take the outer radius less the inset, or is square where the surface is rounded; the rule found it once the story sweep began running the corner checks, and it stays until the component's corner is fixed.",
   },
   {
     story: "TypingIndicator/Writers",
     rule: "corners-nest",
-    issue: 4077,
+    issue: 7505,
     reason:
       "A painted corner inside a rounded surface does not take the outer radius less the inset, or is square where the surface is rounded; the rule found it once the story sweep began running the corner checks, and it stays until the component's corner is fixed.",
+  },
+];
+
+/**
+ * The corners the paint sweep (test/paint/stories.test.tsx, `pnpm test:paint`) finds and can't pass yet. A list of its own,
+ * because the sweep over every story in test/stories.test.tsx never reads the pixels, so an entry there would always be stale.
+ */
+export const knownPaint: KnownFinding[] = [
+  {
+    story: "Avatar/Presence",
+    rule: "squircle-paint",
+    issue: 7526,
+    reason:
+      "Where corner-shape is missing, the clip path paints the strip between the avatar's squircle and its box inside the presence notch, so a hairline crosses the gap round the dot.",
+  },
+  {
+    story: "Combobox/SelectedDetails",
+    rule: "squircle-paint",
+    issue: 7526,
+    sometimes: true,
+    reason:
+      "Where corner-shape is missing, a line 6 levels from its background runs down a chip's start edge past its corner. Chromium shows it in the dark theme and WebKit does not.",
+  },
+  {
+    story: "ConversationList/RowMenu",
+    rule: "squircle-paint",
+    issue: 4682,
+    sometimes: true,
+    reason:
+      "Where corner-shape is missing, the menu's shadow follows the smaller circle the fallback holds the host to, not the squircle, so it shows past the corner; #4682 tracks the gap. Chromium shows it and WebKit does not.",
+  },
+  {
+    story: "Inspector/InContext",
+    rule: "squircle-paint",
+    issue: 4682,
+    reason:
+      "Where corner-shape is missing, the panel's shadow follows the smaller circle the fallback holds the host to, not the squircle, so it shows past the corner; #4682 tracks the gap.",
+  },
+  {
+    story: "Popover/Glass",
+    rule: "squircle-paint",
+    issue: 4682,
+    sometimes: true,
+    reason:
+      "Where corner-shape is missing, the glass rim follows the smaller circle the fallback holds the host to, not the squircle, so it shows past the corner; #4682 tracks the gap. Chromium shows it and WebKit does not.",
+  },
+  {
+    story: "SegmentedControl/Glass",
+    rule: "squircle-paint",
+    issue: 4682,
+    reason:
+      "Where corner-shape is missing, the glass highlight follows the smaller circle the fallback holds the host to, not the squircle, so it shows past the corner; #4682 tracks the gap.",
+  },
+  {
+    story: "TimeGrid/LocaleArabic",
+    rule: "squircle-paint",
+    issue: 7519,
+    reason:
+      "Where corner-shape is missing, the fallback reads border-inline-start as the left border in a right-to-left page, so an event's focus ring sits off centre and shows past its corner.",
   },
 ];

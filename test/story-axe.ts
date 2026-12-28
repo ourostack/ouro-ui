@@ -65,6 +65,17 @@ export async function scanStoryViolations(id: string, Story: ComponentType): Pro
   // with none is scanned once, and keeping would only cost it the page's paint snapshots.
   const keepPasses = overlayOpeners(id, host).length > 0 || passingOpeners(host).length > 0;
   record("closed", await scan(undefined, { keepPasses }));
+  await visitStoryOverlays(id, host, async (phase, openedBy) => {
+    record(phase, [...(await scan(undefined, { keepPasses })), ...(openedBy === "trigger" ? tintsOverLivePage() : [])]);
+  });
+  return { violations, text: found.join("\n\n"), phases };
+}
+
+/**
+ * Opens each overlay of a rendered story in turn, calls `visit` while it shows, and closes it: the overlays a trigger with
+ * `aria-haspopup` (or a story's `plainOpeners`) opens, then those that open in passing (a tooltip, a hover card).
+ */
+export async function visitStoryOverlays(id: string, host: HTMLElement, visit: (phase: string, openedBy: "trigger" | "passing") => Promise<void>): Promise<void> {
   for (const opener of overlayOpeners(id, host)) {
     // The rail re-partitions as fonts settle, so More can be replaced between the listing and the press: find it again.
     for (let pressed = opener, until = Date.now() + waitOptions.timeout; ; ) {
@@ -80,7 +91,7 @@ export async function scanStoryViolations(id: string, Story: ComponentType): Pro
         }, waitOptions);
       }
     }
-    record(`with "${opener.name}" open`, [...(await scan(undefined, { keepPasses })), ...tintsOverLivePage()]);
+    await visit(`with "${opener.name}" open`, "trigger");
     await closeOverlay();
   }
   // Found afresh after each one closes: a trigger that mounts only while its row is hovered or focused
@@ -92,14 +103,13 @@ export async function scanStoryViolations(id: string, Story: ComponentType): Pro
       if (!opener.popup()) throw new Error(`${opener.name} opened nothing`);
     }, waitOptions);
     await settle();
-    record(`with ${opener.name} open`, await scan(undefined, { keepPasses }));
+    await visit(`with ${opener.name} open`, "passing");
     await opener.close();
     await vi.waitFor(() => {
       if (opener.popup()) throw new Error(`${opener.name} did not close`);
     }, waitOptions);
     if (passingOpeners(host).some(({ key }) => !opened.has(key))) await settle();
   }
-  return { violations, text: found.join("\n\n"), phases };
 }
 
 /**
@@ -214,8 +224,22 @@ function passingOpeners(host: HTMLElement): (PassingOpener & { key: string })[] 
             const nudgeIfCovered = async () => {
               await bringBack();
               if (!target.isConnected) return;
-              const box = target.getBoundingClientRect();
-              const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+              const atCentre = () => {
+                const box = target.getBoundingClientRect();
+                return document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+              };
+              let hit = atCentre();
+              // Leaving the last trigger can put the pointer on another one, whose popup then covers this target and stays open
+              // under every nudge (ReactionBar/ImageCatalogue): take the pointer off the page until it closes.
+              if (hit?.closest(popup)) {
+                await parkPointer();
+                await vi.waitFor(() => {
+                  if (document.querySelector(popup)) throw new Error("the popup covering it did not close");
+                }, { ...waitOptions, timeout: 2_000 }).catch(() => {});
+                await bringBack();
+                if (!target.isConnected) return;
+                hit = atCentre();
+              }
               // The trigger can still go between this check and the hover's own lookup of it, as Message/Chat's Like did in
               // WebKit (#6230): unbounded, the hover would wait out the test for an element that is gone. A nudge is only a
               // nudge, so one that finds nothing ends, and the hover below, or the next nudge, brings the trigger back.
