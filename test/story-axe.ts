@@ -173,8 +173,15 @@ function passingOpeners(host: HTMLElement): (PassingOpener & { key: string })[] 
       const owners: HTMLElement[] = [];
       for (let owner = element.parentElement?.closest<HTMLElement>("[data-ouro]"); owner; owner = owner.parentElement?.closest<HTMLElement>("[data-ouro]")) owners.push(owner);
       let target = element;
-      const findIn = (root: HTMLElement) =>
-        [...root.querySelectorAll<HTMLElement>(trigger)].find((candidate) => usable(candidate) && accessibleName(candidate) === label);
+      const matchesIn = (root: HTMLElement) =>
+        [...root.querySelectorAll<HTMLElement>(trigger)].filter((candidate) => accessibleName(candidate) === label);
+      // An ancestor that originally held two alike cannot identify either one after a removal or reorder.
+      const scopes = [...owners, host].filter((root) => matchesIn(root).length === 1);
+      const findIn = (root: HTMLElement) => {
+        const matches = matchesIn(root);
+        const candidate = matches[0];
+        return matches.length === 1 && candidate && usable(candidate) ? candidate : undefined;
+      };
       return {
         key: `${name} #${nth}`,
         name,
@@ -191,15 +198,15 @@ function passingOpeners(host: HTMLElement): (PassingOpener & { key: string })[] 
             // brings it back by pointing at the owner again, and a locator for it would only wait out its timeout.
             const bringBack = async () => {
               if (target.isConnected) return;
-              const owner = owners.find((candidate) => candidate.isConnected);
+              const owner = scopes.find((candidate) => candidate.isConnected);
               const take = async (replacement: HTMLElement) => {
                 target = replacement;
                 target.scrollIntoView({ block: "nearest", inline: "nearest" });
                 // A new owner can mount under the pointer before :hover matches. Leave first so
                 // Chromium sends pointerenter, but don't leave a live owner holding a bar open.
-                if (!owner?.isConnected || target.matches(":hover")) await parkPointer();
+                if (!owner?.isConnected || owner === host || target.matches(":hover")) await parkPointer();
               };
-              const existing = (owner && findIn(owner)) ?? findIn(host);
+              const existing = owner && findIn(owner);
               if (existing) {
                 await take(existing);
                 return;
@@ -208,7 +215,7 @@ function passingOpeners(host: HTMLElement): (PassingOpener & { key: string })[] 
               owner.scrollIntoView({ block: "nearest", inline: "nearest" });
               await userEvent.hover(owner, { force: true, position: { x: 1, y: 1 }, timeout: 2_000 }).catch(() => {});
               // The bar mounts a new trigger: a hover on the one from before has no element to find.
-              const again = (owner.isConnected ? findIn(owner) : undefined) ?? findIn(host);
+              const again = owner.isConnected ? findIn(owner) : undefined;
               if (again) await take(again);
             };
             const nudgeIfCovered = async () => {
@@ -233,7 +240,7 @@ function passingOpeners(host: HTMLElement): (PassingOpener & { key: string })[] 
               if (!target.isConnected) {
                 await bringBack();
                 if (!target.isConnected) {
-                  if (Date.now() >= deadline) throw new Error(`${name} left the page before it could be hovered`);
+                  if (Date.now() >= deadline) throw new Error(`${name} left the page or its identity cannot be established before it could be hovered`);
                   await new Promise((done) => requestAnimationFrame(done));
                   continue;
                 }

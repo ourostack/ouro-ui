@@ -471,7 +471,7 @@ it("does not credit a different row when the original tooltip owner disappears (
     return originalHover.apply(userEvent, args);
   });
   try {
-    await expect(scanStoryViolations("Tooltip/Playground", Rows)).rejects.toThrow('the tooltip of "Like" left the page');
+    await expect(scanStoryViolations("Tooltip/Playground", Rows)).rejects.toThrow('the tooltip of "Like" left the page or its identity cannot be established');
     expect(removed).toBe(true);
   } finally {
     hover.mockRestore();
