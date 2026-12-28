@@ -48,7 +48,7 @@ A VoiceOver start that fails because VoiceOver cannot be started, or was not run
 ## When it runs
 
 - Nightly, on main (`.github/workflows/screen-reader.yml`).
-- After every release's tag: main's push runs the lane on the commit `release.yml` tagged, which no longer waits for it.[^sr-release] When the lane fails twice on a commit after passing on the one before, `screen-reader-revert.yml` reverts the pull request behind it through a pull request that merges on green, and the next release carries the revert.[^sr-release]
+- After every release's tag: main's push runs the lane on the commit `release.yml` tagged, which no longer waits for it.[^sr-release] A failed run on main is rerun once, whatever its cause. When the second attempt also fails, on an accessibility finding, and the lane passed on the commit before, `screen-reader-revert.yml` reverts the pull request behind it through a pull request that merges on green, and the next release carries the revert.[^sr-release]
 - By hand: `gh workflow run screen-reader.yml --ref <branch> -f source_sha=<the branch's tip SHA>`. The lane refuses any other commit.
 - On a pull request only when it changes the lane's own files: a spec, the harness in `registry/ouro/e2e/screen-reader/`, `playwright.screen-reader.config.ts`, the lane's workflows or its `scripts/sr-*` scripts (`laneFiles` in `scripts/sr-impact.mjs`), so a spec is proven on VoiceOver and NVDA before it merges ([ourostack/ouro-ui#666](https://github.com/ourostack/ouro-ui/issues/666)). Every other pull request waits for main's push run, as macOS and Windows runners are scarce, and a red push run is the red-main alarm ([below](#on-a-pull-request)).[^sr-pr-none]
 
