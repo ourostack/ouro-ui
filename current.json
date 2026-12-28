@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-28T13:32:05.328Z",
+  "generatedAt": "2026-12-28T13:42:21.832Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -449,7 +449,7 @@
           "file": "engine/crates/ouro-daemon/desk.lock.json",
           "follows": "desk",
           "current": "v3.2.1603",
-          "latest": "v3.2.1604",
+          "latest": "v3.2.1591",
           "behind": true
         },
         {
@@ -527,7 +527,7 @@
     },
     {
       "repo": "ourostack/shepherd",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "tools/ouro-actions/dist-manifest.json",
@@ -539,20 +539,17 @@
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit ad74040",
+          "current": "commit a7a7624",
           "label": "the 28 Dec build",
           "latest": "v1.3.1420",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 1421,
-        "url": "https://github.com/ourostack/shepherd/pull/1421"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/theonlywaytocook",
-      "state": "scheduled",
+      "state": "pr",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
@@ -562,7 +559,10 @@
           "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 62,
+        "url": "https://github.com/ourostack/theonlywaytocook/pull/62"
+      }
     },
     {
       "repo": "spoonjoy/spoonjoy-apple",
