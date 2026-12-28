@@ -7,7 +7,7 @@ const files = 300;
 const folder = "registry/ouro/components/ouro/button";
 const names = Array.from({ length: files }, (_, index) => `${folder}/zz-handoff-${index}.test.tsx`);
 names.forEach((name, index) =>
-  writeFileSync(name, `import { expect, test } from "vitest";\nimport { render } from "vitest-browser-react";\nimport { Button } from "@/registry/ouro/components/ouro/button/button";\ntest("handoff ${index}", async () => {\n  const screen = await render(<Button>Save</Button>);\n  await expect.element(screen.getByRole("button")).toBeVisible();\n});\n`),
+  writeFileSync(name, `import { createRoot } from "react-dom/client";\nimport { expect, test } from "vitest";\nimport { page } from "vitest/browser";\nimport { act } from "@/registry/ouro/lib/ouro/testing/act";\nimport { Button } from "@/registry/ouro/components/ouro/button/button";\ntest("handoff ${index}", async () => {\n  const host = document.body.appendChild(document.createElement("div"));\n  const root = createRoot(host);\n  await act(async () => root.render(<Button>Save</Button>));\n  await expect.element(page.getByRole("button")).toBeVisible();\n  await act(async () => root.unmount());\n  host.remove();\n});\n`),
 );
 mkdirSync("probe-out", { recursive: true });
 let rounds = 0;
@@ -32,6 +32,10 @@ while (Date.now() < until) {
   clearInterval(timer);
   const done = (output.match(/zz-handoff-\d+\.test\.tsx \(1 test/g) ?? []).length;
   started += done;
+  if (rounds === 1 && !stalled && done === 0) {
+    console.log(output.slice(0, 4000));
+    process.exit(1);
+  }
   if (stalled || code !== 0) {
     bad.push({ round: rounds, stalled, code, done });
     writeFileSync(`probe-out/round-${rounds}.log`, output);
