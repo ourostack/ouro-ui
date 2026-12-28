@@ -2,37 +2,27 @@
 
 A shared core feeds the web, Apple, Windows and Android kits. This page measures part of the work of following the core, from their git history. It does not measure the total cost of maintaining native app codebases.
 
-## An agent-work snapshot
+## What the kits' pull requests took
 
-**The claim that agents make native apps cheaper remains unproven.** The public records below show elapsed time and change size, not engineering hours or money. The kits are products in their own right, not a customer's shipping app. The examples are deliberately small, not a representative sample or a comparison with a shared implementation.
+**These figures don't show that agents make native apps cheap.** They show how often each kit changed, how big the changes were and how much machine time their checks took. They leave out people's hours, tokens and money, and the kits are libraries, not a shipping app.
 
-On 28 December 2026, we inspected one closed pull request in each public kit repository with a Copilot assignment and an original agent prompt.[^pr-sample] We chose the examples to include both delivered work and work closed without a fix, not by drawing a random sample. They share a single day and author and use the same prompt template; the requests concern different tasks. The elapsed column is from PR creation to closure or merge; it includes waiting and review and excludes work before the PR. Diff lines are additions and deletions, not effort.
+The table covers the pull requests opened in each kit's repository from 20 November to 21 December 2026, without the ones labelled as probes.[^pulls]
 
-| Kit and PR | Outcome | Elapsed | Files; lines +/− |
-| --- | --- | --- | --- |
-| [Web #7476](https://github.com/ourostack/ouro-ui/pull/7476) | Draft closed, no fix[^p0] | 1038s[^p0] | 0; +0/−0[^p0] |
-| [Apple #693](https://github.com/ourostack/ouro-ui-apple/pull/693) | Draft closed, no fix[^p1] | 7593s[^p1] | 0; +0/−0[^p1] |
-| [Windows #147](https://github.com/ourostack/ouro-ui-windows/pull/147) | Draft closed, blocked[^p2] | 15290s[^p2] | 0; +0/−0[^p2] |
-| [Android #158](https://github.com/ourostack/ouro-ui-android/pull/158) | Merged, Sheet fix | 8891s[^p3] | 5; +288/−5[^p3] |
+```text
+kit      opened  merged  median time to merge  median files  median lines  median check minutes
+web      3044    2674    161 min               4             60            518
+apple    67      67      1 min                 4             87            7
+windows  38      37      8 min                 8             256           9
+android  46      45      5 min                 11            139           8
+```
 
-One successful CI job on each PR took the time below, from job start to completion, excluding queue time.[^pr-sample] These are individual jobs, not totals for a PR, and their work differs. Other jobs, attempts and parallel runs are not counted.
+[^pweb][^papple][^pwindows][^pandroid]
 
-| Kit | Job | Duration |
-| --- | --- | --- |
-| Web | [mutation](https://github.com/ourostack/ouro-ui/actions/runs/52291084329/job/161718328098) | 3s[^p0] |
-| Apple | [core provenance](https://github.com/ourostack/ouro-ui-apple/actions/runs/52262404565/job/161619271095) | 212s[^p1] |
-| Windows | [windows](https://github.com/ourostack/ouro-ui-windows/actions/runs/52258080418/job/161604946262) | 1173s[^p2] |
-| Android | [emulator](https://github.com/ourostack/ouro-ui-android/actions/runs/52280786970/job/161680334744) | 351s[^p3] |
+- **The three native kits together merged 149 pull requests while web merged 2674.**[^pweb][^papple][^pwindows][^pandroid] Web's repository also holds the site and the shared checks, so this isn't a like-for-like comparison of kits.
+- **Time to merge starts when the pull request opens.** Work before that isn't in it, so a kit whose changes are finished before they are opened shows a short time.
+- **Check minutes** add up the jobs that ran on a pull request's last commit, for the 30 most recently opened of the merged ones.[^minutes] Earlier commits, replaced reruns and queueing aren't counted.
 
-The web job skipped its checkout and shard-result steps, so its successful result is not evidence that mutation tests ran.[^web-job] A green job does not mean a fix shipped: the Apple and Windows examples closed without one.[^pr-sample]
-
-The snapshot records the timestamps, diff counts and job links in `scripts/upkeep/pr-sample.json`. To check an example again, open its PR, inspect its files and checks, and subtract `created_at` from `closed_at` or `merged_at`; for the linked job subtract `started_at` from `completed_at`. The snapshot is fixed at 13:06 UTC; later changes do not update it.[^pr-sample] Assignment and an agent prompt show agent involvement, not the share of work done by the agent. This omits other agent tools, failed and abandoned work without PRs, human review time, tokens, billing, maintenance after merge, and a matched human or Flutter/React Native baseline. These records alone cannot establish cost or savings.
-
-### A change in an app
-
-[Ouroboros #3904](https://github.com/ourostack/ouroboros/pull/3904) removed the same obsolete notice from its Apple and Windows companions: three deleted lines in Apple files and two in Windows files, plus a one-line change note.[^app-example] Creation to merge took 17989s.[^app-example] Its [CI run](https://github.com/ourostack/ouroboros/actions/runs/52082306052) included a 100s Apple test job, a 45s Windows core test job and a 75s Windows build job; these are job durations, not total CI use.[^app-example] The PR reports a separate agent review, but does not quantify the work split. It also says neither companion was carried in a release, so this is not evidence from a shipping cross-platform app.[^app-example]
-
-For a decision, collect complete tasks across the same features and release period for a shipping product, including failed attempts, person-hours, agent usage and billing, CI usage and subsequent fixes, then compare against a shared-code alternative with equivalent quality and scope. Until then, a team can use [Ouro AX beside an existing app](native-apps.md) without treating the native-cost bet as established.
+To settle the question for a real product, count the same features built both ways over the same period: people's hours, agent use and its bill, failed attempts, and the fixes afterwards. Meanwhile a team can put [Ouro AX beside the app it already has](native-apps.md) without taking the native bet.
 
 ## Historical core-pin measurement
 
@@ -72,7 +62,13 @@ node scripts/upkeep/measure.mjs --core=../core --web=. --apple=../apple \
   --windows=../windows --android=../android --out=scripts/upkeep/results.json
 ```
 
-The script reads the history of a kit's pin file, records each commit that changes its core tag, and measures the lag from the core tagged commit's date, the files and lines that commit touched, and the commits since the previous pin.[^method] It omits pins whose tags it cannot find in core; a missing kit release contributes zero to the maximum release lag, so check the rows before interpreting that maximum.[^method] `scripts/upkeep/results.json` holds the run these numbers come from; a later run has more tags and different numbers.
+The pull request table comes from GitHub, and needs a signed-in `gh`:
+
+```sh
+node scripts/upkeep/pulls.mjs --from=2026-11-20 --to=2026-12-22 --out=scripts/upkeep/pulls.json
+```
+
+`measure.mjs` reads the history of a kit's pin file, records each commit that changes its core tag, and measures the lag from the core tagged commit's date, the files and lines that commit touched, and the commits since the previous pin.[^method] It omits pins whose tags it cannot find in core; a missing kit release contributes zero to the maximum release lag, so check the rows before interpreting that maximum.[^method] `scripts/upkeep/results.json` holds the run these numbers come from; a later run has more tags and different numbers.
 
 [^core]: scripts/upkeep/results.json verify:count(scripts/upkeep/results.json#releases)=39
 [^web]: scripts/upkeep/results.json verify:equals(scripts/upkeep/results.json#summary.0.medianBumpLines)=363
@@ -84,10 +80,9 @@ The script reads the history of a kit's pin file, records each commit that chang
 [^skip]: scripts/upkeep/results.json verify:equals(scripts/upkeep/results.json#summary.2.pins)=8
 [^current]: scripts/upkeep/results.json verify:equals(scripts/upkeep/results.json#latestCoreTag)=v1.1.0 verify:equals(scripts/upkeep/results.json#summary.0.currentPin)=v0.21.0 verify:equals(scripts/upkeep/results.json#summary.1.currentPin)=v0.21.0 verify:equals(scripts/upkeep/results.json#summary.2.currentPin)=v0.21.0 verify:equals(scripts/upkeep/results.json#summary.3.currentPin)=v0.21.0
 [^method]: scripts/upkeep/measure.mjs verify:testExists(scripts/upkeep/measure.test.mjs::upkeep: a kit's pins are the commits that change the core tag, with the files and lines each touched) verify:fileLine(scripts/upkeep/measure.mjs, /if \(!coreDate\) return;/) verify:fileLine(scripts/upkeep/measure.mjs, /r\.releaseLagDays \?\? 0/)
-[^pr-sample]: https://github.com/ourostack/ouro-ui/pull/7476; https://github.com/ourostack/ouro-ui-apple/pull/693; https://github.com/ourostack/ouro-ui-windows/pull/147; https://github.com/ourostack/ouro-ui-android/pull/158; scripts/upkeep/pr-sample.json verify:testExists(scripts/upkeep/measure.test.mjs::upkeep: public PR and job intervals match their recorded timestamps) verify:count(scripts/upkeep/pr-sample.json#samples)=4 verify:fileLine(scripts/upkeep/pr-sample.json, /2026-12-28T13:06:00Z/)
-[^p0]: https://github.com/ourostack/ouro-ui/pull/7476; https://github.com/ourostack/ouro-ui/actions/runs/52291084329/job/161718328098; scripts/upkeep/pr-sample.json verify:equals(scripts/upkeep/pr-sample.json#samples.0.draft)=true verify:equals(scripts/upkeep/pr-sample.json#samples.0.merged)=false verify:equals(scripts/upkeep/pr-sample.json#samples.0.elapsedSeconds)=1038 verify:equals(scripts/upkeep/pr-sample.json#samples.0.files)=0 verify:equals(scripts/upkeep/pr-sample.json#samples.0.jobSeconds)=3 verify:testExists(scripts/upkeep/measure.test.mjs::upkeep: public PR and job intervals match their recorded timestamps)
-[^p1]: https://github.com/ourostack/ouro-ui-apple/pull/693; https://github.com/ourostack/ouro-ui-apple/actions/runs/52262404565/job/161619271095; scripts/upkeep/pr-sample.json verify:equals(scripts/upkeep/pr-sample.json#samples.1.draft)=true verify:equals(scripts/upkeep/pr-sample.json#samples.1.merged)=false verify:equals(scripts/upkeep/pr-sample.json#samples.1.elapsedSeconds)=7593 verify:equals(scripts/upkeep/pr-sample.json#samples.1.files)=0 verify:equals(scripts/upkeep/pr-sample.json#samples.1.jobSeconds)=212 verify:testExists(scripts/upkeep/measure.test.mjs::upkeep: public PR and job intervals match their recorded timestamps)
-[^p2]: https://github.com/ourostack/ouro-ui-windows/pull/147; https://github.com/ourostack/ouro-ui-windows/actions/runs/52258080418/job/161604946262; scripts/upkeep/pr-sample.json verify:equals(scripts/upkeep/pr-sample.json#samples.2.draft)=true verify:equals(scripts/upkeep/pr-sample.json#samples.2.merged)=false verify:equals(scripts/upkeep/pr-sample.json#samples.2.elapsedSeconds)=15290 verify:equals(scripts/upkeep/pr-sample.json#samples.2.files)=0 verify:equals(scripts/upkeep/pr-sample.json#samples.2.jobSeconds)=1173 verify:testExists(scripts/upkeep/measure.test.mjs::upkeep: public PR and job intervals match their recorded timestamps)
-[^p3]: https://github.com/ourostack/ouro-ui-android/pull/158; https://github.com/ourostack/ouro-ui-android/actions/runs/52280786970/job/161680334744; scripts/upkeep/pr-sample.json verify:equals(scripts/upkeep/pr-sample.json#samples.3.elapsedSeconds)=8891 verify:equals(scripts/upkeep/pr-sample.json#samples.3.files)=5 verify:equals(scripts/upkeep/pr-sample.json#samples.3.additions)=288 verify:equals(scripts/upkeep/pr-sample.json#samples.3.deletions)=5 verify:equals(scripts/upkeep/pr-sample.json#samples.3.jobSeconds)=351 verify:testExists(scripts/upkeep/measure.test.mjs::upkeep: public PR and job intervals match their recorded timestamps)
-[^web-job]: https://github.com/ourostack/ouro-ui/actions/runs/52291084329/job/161718328098 verify:equals(scripts/upkeep/pr-sample.json#samples.0.jobSeconds)=3
-[^app-example]: https://github.com/ourostack/ouroboros/pull/3904; https://github.com/ourostack/ouroboros/actions/runs/52082306052; scripts/upkeep/pr-sample.json verify:equals(scripts/upkeep/pr-sample.json#app.elapsedSeconds)=17989 verify:equals(scripts/upkeep/pr-sample.json#app.appleDeleted)=3 verify:equals(scripts/upkeep/pr-sample.json#app.windowsDeleted)=2 verify:equals(scripts/upkeep/pr-sample.json#app.noteAdded)=1 verify:equals(scripts/upkeep/pr-sample.json#app.appleJobSeconds)=100 verify:equals(scripts/upkeep/pr-sample.json#app.windowsTestSeconds)=45 verify:equals(scripts/upkeep/pr-sample.json#app.windowsBuildSeconds)=75 verify:testExists(scripts/upkeep/measure.test.mjs::upkeep: public PR and job intervals match their recorded timestamps)
+[^pulls]: scripts/upkeep/pulls.mjs; scripts/upkeep/pulls.json verify:equals(scripts/upkeep/pulls.json#from)=2026-11-20 verify:equals(scripts/upkeep/pulls.json#to)=2026-12-22 verify:testExists(scripts/upkeep/pulls.test.mjs::upkeep pulls: the window holds its first day, not its last, reads the pages it needs and leaves probes out)
+[^minutes]: scripts/upkeep/pulls.mjs; scripts/upkeep/pulls.json verify:equals(scripts/upkeep/pulls.json#summary.0.jobsSampled)=30 verify:testExists(scripts/upkeep/pulls.test.mjs::upkeep pulls: job minutes add up the jobs that ran, over both pages, and are null with no checks)
+[^pweb]: scripts/upkeep/pulls.json verify:equals(scripts/upkeep/pulls.json#summary.0.opened)=3044 verify:equals(scripts/upkeep/pulls.json#summary.0.merged)=2674 verify:equals(scripts/upkeep/pulls.json#summary.0.medianMinutesToMerge)=160.9 verify:equals(scripts/upkeep/pulls.json#summary.0.medianFiles)=4 verify:equals(scripts/upkeep/pulls.json#summary.0.medianLines)=60 verify:equals(scripts/upkeep/pulls.json#summary.0.medianJobMinutes)=517.5
+[^papple]: scripts/upkeep/pulls.json verify:equals(scripts/upkeep/pulls.json#summary.1.opened)=67 verify:equals(scripts/upkeep/pulls.json#summary.1.merged)=67 verify:equals(scripts/upkeep/pulls.json#summary.1.medianMinutesToMerge)=0.7 verify:equals(scripts/upkeep/pulls.json#summary.1.medianFiles)=4 verify:equals(scripts/upkeep/pulls.json#summary.1.medianLines)=87 verify:equals(scripts/upkeep/pulls.json#summary.1.medianJobMinutes)=7.1
+[^pwindows]: scripts/upkeep/pulls.json verify:equals(scripts/upkeep/pulls.json#summary.2.opened)=38 verify:equals(scripts/upkeep/pulls.json#summary.2.merged)=37 verify:equals(scripts/upkeep/pulls.json#summary.2.medianMinutesToMerge)=8.1 verify:equals(scripts/upkeep/pulls.json#summary.2.medianFiles)=8 verify:equals(scripts/upkeep/pulls.json#summary.2.medianLines)=256 verify:equals(scripts/upkeep/pulls.json#summary.2.medianJobMinutes)=8.5
+[^pandroid]: scripts/upkeep/pulls.json verify:equals(scripts/upkeep/pulls.json#summary.3.opened)=46 verify:equals(scripts/upkeep/pulls.json#summary.3.merged)=45 verify:equals(scripts/upkeep/pulls.json#summary.3.medianMinutesToMerge)=5 verify:equals(scripts/upkeep/pulls.json#summary.3.medianFiles)=11 verify:equals(scripts/upkeep/pulls.json#summary.3.medianLines)=139 verify:equals(scripts/upkeep/pulls.json#summary.3.medianJobMinutes)=8
