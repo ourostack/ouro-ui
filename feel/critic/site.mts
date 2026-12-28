@@ -2,6 +2,7 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium, devices, webkit, type Browser, type Page } from "playwright";
+import { launchBrowser } from "../../scripts/chromium-launch.mjs";
 
 export interface SitePicture {
   id: string;
@@ -10,6 +11,8 @@ export interface SitePicture {
   dark: boolean;
   file: string;
   title: string;
+  /** Whether the page goes on below what the picture shows. */
+  cut: boolean;
   links: string[];
 }
 
@@ -35,7 +38,7 @@ const plain = (address: string) => {
 };
 
 /** One page as a picture of its columns, read left to right; what is past the last column is left out and said so. */
-async function sheet(page: Page, paper: Page, device: "phone" | "laptop"): Promise<{ png: Buffer; raw: string }> {
+async function sheet(page: Page, paper: Page, device: "phone" | "laptop"): Promise<{ png: Buffer; raw: string; cut: boolean }> {
   const { width, height } = await page.evaluate(async () => {
     for (let y = 0; y < document.documentElement.scrollHeight; y += innerHeight) {
       scrollTo(0, y);
@@ -46,11 +49,11 @@ async function sheet(page: Page, paper: Page, device: "phone" | "laptop"): Promi
   });
   const png = (await page.screenshot({ fullPage: true, scale: "css" })).toString("base64");
   const columns = Math.min(COLUMNS[device], Math.ceil(height / COLUMN));
-  const cut = height > columns * COLUMN ? "<p>The page goes on below this.</p>" : "";
+  const cut = height > columns * COLUMN;
   await paper.setContent(
-    `<style>body{margin:0;background:#888;display:inline-flex;gap:12px;padding:12px;font:20px sans-serif}div{width:${width}px;height:${Math.min(COLUMN, height)}px;background:url(data:image/png;base64,${png}) 0 0/${width}px no-repeat}</style>${Array.from({ length: columns }, (_, i) => `<div style="background-position-y:${-i * COLUMN}px"></div>`).join("")}${cut}`,
+    `<style>body{margin:0;background:#888;display:inline-flex;gap:12px;padding:12px;font:20px sans-serif}div{width:${width}px;height:${Math.min(COLUMN, height)}px;background:url(data:image/png;base64,${png}) 0 0/${width}px no-repeat}</style>${Array.from({ length: columns }, (_, i) => `<div style="background-position-y:${-i * COLUMN}px"></div>`).join("")}${cut ? "<p>The page goes on below this.</p>" : ""}`,
   );
-  return { png: await paper.locator("body").screenshot(), raw: png };
+  return { png: await paper.locator("body").screenshot(), raw: png, cut };
 }
 
 /** Looks at every page linked from `addresses` on the same hosts, nearest first, up to `most` pages. */
@@ -58,13 +61,15 @@ export async function lookAtSite(addresses: string[], out: string, { most = 12, 
   rmSync(out, { recursive: true, force: true });
   mkdirSync(out, { recursive: true });
   const hosts = new Set(addresses.map((a) => new URL(a).host));
-  const found = addresses.map(plain);
+  const given = new Set(addresses.map(plain));
+  const found = [...given];
+  const landed = new Set<string>();
   const pictures: SitePicture[] = [];
   const left: string[] = [];
   let dark = false;
   const open: Browser[] = [];
   try {
-    const [phones, laptops] = await Promise.all([webkit.launch(), chromium.launch()]);
+    const [phones, laptops] = await Promise.all([launchBrowser(webkit), launchBrowser(chromium)]);
     open.push(phones, laptops);
     const paper = await laptops.newPage();
     const phone = { ...devices["iPhone 15"], reducedMotion: "reduce" as const };
@@ -86,11 +91,19 @@ export async function lookAtSite(addresses: string[], out: string, { most = 12, 
         const page = await look.browser.newPage(look.options);
         try {
           const answer = await page.goto(address, { timeout: timeoutMs });
-          if (answer && !(answer.headers()["content-type"] ?? "text/html").includes("html")) break;
-          const { png, raw } = await sheet(page, paper, look.device);
+          if (answer && !(answer.headers()["content-type"] ?? "text/html").includes("html")) {
+            if (given.has(address)) throw new Error("it is a file, not a page");
+            break;
+          }
+          const at = plain(page.url());
+          // Two addresses that lead to one page are one page, and a site may live on another host than the one typed (www).
+          if (!pictured && landed.has(at)) break;
+          landed.add(at);
+          if (given.has(address)) hosts.add(new URL(at).host);
+          const { png, raw, cut } = await sheet(page, paper, look.device);
           if (look.dark && raw === light) continue;
           if (look.device === "phone" && !look.dark) light = raw;
-          const ownPage = hosts.has(new URL(page.url()).host);
+          const ownPage = hosts.has(new URL(at).host);
           dark ||= look.dark && ownPage;
           if (!pictured) looked++;
           pictured = true;
@@ -98,15 +111,15 @@ export async function lookAtSite(addresses: string[], out: string, { most = 12, 
           const file = join(out, `${id}.png`);
           writeFileSync(file, png);
           const links = await page.$$eval("a[href]", (as) => as.filter((a) => a.checkVisibility()).map((a) => [(a.textContent || a.querySelector("img")?.alt || "").trim().replace(/\s+/g, " ").slice(0, 60), (a as HTMLAnchorElement).href] as const));
-          pictures.push({ id, address: ownPage ? address : `${address}, which leads to ${page.url()}`, device: look.device, dark: look.dark, file, title: await page.title(), links: [...new Set(links.map(([words, to]) => `${words} → ${to}`))] });
+          pictures.push({ id, address: ownPage ? address : `${address}, which leads to ${at}`, device: look.device, dark: look.dark, file, title: await page.title(), cut, links: [...new Set(links.map(([words, to]) => `${words} → ${to}`))] });
           for (const [, to] of links) {
-            if (!/^https?:/.test(to) || !hosts.has(new URL(to).host) || ASSET.test(new URL(to).pathname)) continue;
+            if (!/^https?:/.test(to) || !URL.canParse(to) || !hosts.has(new URL(to).host) || ASSET.test(new URL(to).pathname)) continue;
             if (!found.includes(plain(to))) found.push(plain(to));
           }
         } catch (error) {
-          if (addresses.map(plain).includes(address)) throw new Error(`could not open ${address}: ${(error as Error).message.split("\n")[0]}`);
+          if (given.has(address) && !pictured) throw new Error(`could not open ${address}: ${(error as Error).message.split("\n")[0]}`, { cause: error });
           left.push(pictured ? `${address} on a ${look.device}${look.dark ? " in the dark" : ""}` : address);
-          break;
+          if (!pictured) break;
         } finally {
           await page.close();
         }

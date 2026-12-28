@@ -166,8 +166,8 @@ export const projectOf = (key) => key.slice(0, key.indexOf(") ") + 1);
 const runtimeImports = (file, rootDir) => {
   const source = readFileSync(join(rootDir, file), "utf8");
   return [
-    ...source.matchAll(/^import (?!type )[^;]*?from "([^"]+)";/gms),
-    ...source.matchAll(/\bimport\(\s*"([^"]+)"\s*\)/g),
+    ...source.matchAll(/^import (?!type )[^;]*?from ["']([^"']+)["'];/gms),
+    ...source.matchAll(/\bimport\(\s*["']([^"']+)["']\s*\)/g),
   ].map((match) => match[1]);
 };
 

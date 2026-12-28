@@ -248,9 +248,9 @@ Answer with only a JSON array, no prose. Each item: {"class": "<id>", "title": "
 
 /** Asks about a whole website at once: who turns up, and where each of them is let down. */
 export function sitePrompt({ pictures, left, dark }: SiteLook, { note, craft = principles(GUIDE, "Judge a website") }: { note?: string | undefined; craft?: string } = {}): string {
-  const list = pictures.map((p, i) => `${i + 1}. ${p.id}: ${p.address}, "${p.title}", on a ${p.device}${p.dark ? " in dark mode" : ""}${p.device === "laptop" ? `\n   Links: ${p.links.join("; ")}` : ""}`).join("\n");
+  const list = pictures.map((p, i) => `${i + 1}. ${p.id}: ${p.address}, "${p.title}", on a ${p.device}${p.dark ? " in dark mode" : ""}${p.cut ? ", cut off before its end" : ""}${p.device === "laptop" ? `\n   Links: ${p.links.join("; ")}` : ""}`).join("\n");
   const hosts = new Set(pictures.map((p) => new URL(p.address.split(",")[0] ?? p.address).host));
-  return `Each attached picture is one page of a website, whole, from its top to its end. A long page is cut into columns: read down the first, then down the next. In order:
+  return `Each attached picture is one page of a website, from its top to its end unless its line says it is cut off; don't say what a cut page lacks below that. A long page is cut into columns: read down the first, then down the next. In order:
 ${list}
 ${left.length ? `\nPages found and not pictured, so don't say what is on them: ${left.join(", ")}\n` : ""}${dark ? "" : "\nThe site looks the same in dark mode.\n"}${note ? `\nContext: ${note}\n` : ""}
 You are not its designer or its critic. You are the people who arrive on it. Judge it this way:
@@ -484,6 +484,7 @@ export function dedupePrompt(findings: Finding[]): string {
 export async function critique({ inputs, out = "critic", everyMs, scene, batchSize = 8, minConfidence, cmd, model, note, reference, expect, concurrency = 6, timeoutS = 240, attempts = 3, flow, models = runModel, look = lookAtSite }: CritiqueOptions) {
   mkdirSync(out, { recursive: true });
   if (inputs.some(isAddress) && !inputs.every(isAddress)) throw new Error("review a website's addresses and an app's recordings in separate runs");
+  if (inputs.some(isAddress) && reference) throw new Error("a reference goes with an app's recording; a website is judged by its visitors, so leave --reference out");
   const site = inputs.some(isAddress) ? await look(inputs, join(out, "frames")) : undefined;
   const frames = site ? site.pictures.map((p): Frame => ({ id: p.id, source: "site", input: p.address, file: p.file, atMs: null })) : collectFrames(inputs, join(out, "frames"), { ...(everyMs === undefined ? {} : { everyMs }), ...(scene === undefined ? {} : { scene }) });
   const craft = principles();
@@ -568,9 +569,10 @@ export async function critique({ inputs, out = "critic", everyMs, scene, batchSi
     }),
   );
   const found = results.flatMap((r) => r.findings);
-  // A website is judged in one answer, worst first, so it keeps that order, has no other batch to repeat, and keeps what the reader was less sure of.
-  const settled = settle(found, minConfidence ?? (site ? 0.3 : undefined));
-  let findings = site ? found.filter((f) => settled.kept.some((k) => k.title === f.title)) : settled.kept;
+  // A website is judged in one answer, worst first, so it keeps that order, repeats nothing to merge, and keeps what the reader was less sure of.
+  const sure = found.filter((f) => (f.confidence ?? 1) >= (minConfidence ?? 0.3));
+  const settled = site ? { kept: sure, merged: 0, lowConfidence: found.length - sure.length } : settle(found, minConfidence);
+  let findings = settled.kept;
   if (!site && findings.length > 1) {
     try {
       const grouped = mergeGroups(findings, parseItems(await models({ prompt: dedupePrompt(findings), images: [], cmd, model, timeoutMs: timeoutS * 1000 })));
@@ -596,8 +598,8 @@ export async function critique({ inputs, out = "critic", everyMs, scene, batchSi
     classes: CLASSES.schema,
     // Which input each source id stands for, by its file or folder name, so a report reads without the command line that
     // made it. The model never sees these: its prompts name frames by id only.
-    sources: Object.fromEntries([...new Map(frames.map((f) => [f.source, basename(f.input)]))]),
-    frames: frames.map((f) => ({ id: f.id, source: f.source, file: rel(f.file), atMs: f.atMs })),
+    sources: site ? { site: inputs.join(", ") } : Object.fromEntries([...new Map(frames.map((f) => [f.source, basename(f.input)]))]),
+    frames: frames.map((f) => ({ id: f.id, source: f.source, file: rel(f.file), atMs: f.atMs, ...(site ? { address: f.input, cut: site.pictures.find((p) => p.id === f.id)?.cut } : {}) })),
     ...(site ? { visitors, whole, left: site.left } : {}),
     batches: batches.length,
     findings: findings.length,
@@ -616,7 +618,7 @@ export async function critique({ inputs, out = "critic", everyMs, scene, batchSi
   return { report, findings };
 }
 
-function summary(report: { findings: number; frames: unknown[]; visitors?: unknown[] | undefined; whole?: Record<string, string> | undefined; left?: string[]; incomplete: boolean; errors: { error: string }[]; batches: number; recall?: ReturnType<typeof recall>; unguarded: string[] }, findings: Finding[]): string {
+function summary(report: { findings: number; frames: { id: string; address?: string }[]; visitors?: unknown[] | undefined; whole?: Record<string, string> | undefined; left?: string[]; incomplete: boolean; errors: { error: string }[]; batches: number; recall?: ReturnType<typeof recall>; unguarded: string[] }, findings: Finding[]): string {
   const lines = [`# Critic: ${report.findings} findings from ${report.frames.length} frames`, ""];
   if (report.incomplete) lines.push(`**Incomplete:** ${report.errors.length} of ${report.batches} batches got no usable answer (${report.errors.map((e) => e.error).join("; ")}). This is not a clean review.`, "");
   if (report.recall) lines.push(`Recall against the expectation list: ${report.recall.found} of ${report.recall.expected} (${(report.recall.recall * 100).toFixed(0)}%); ${report.recall.unmatchedFindings} findings matched no expectation. Missed: ${report.recall.missed.map((m) => m.id).join(", ") || "none"}.`, "");
@@ -625,7 +627,8 @@ function summary(report: { findings: number; frames: unknown[]; visitors?: unkno
   for (const [what, seen] of Object.entries(report.whole ?? {})) lines.push(`- ${what.replaceAll("_", " ")}: ${seen}`);
   if (report.left?.length) lines.push(`- Not looked at: ${report.left.join(", ")}`);
   if (report.visitors) lines.push("");
-  for (const f of findings) lines.push(`- **${f.class}**${report.visitors && (f.confidence ?? 1) < 0.5 ? " (less sure)" : ""}, ${f.step}${f.frameAtMs === undefined ? "" : ` (${(f.frameAtMs / 1000).toFixed(1)} s)`}: ${f.title}. ${f.measured}${f.fix ? ` Fix: ${f.fix}` : ""}`);
+  const page = (f: Finding) => (report.visitors ? ` on ${[...new Set(f.frames.map((id) => report.frames.find((x) => x.id === id)?.address))].join(" and ")}` : "");
+  for (const f of findings) lines.push(`- **${f.class}**${report.visitors && (f.confidence ?? 1) < 0.5 ? " (less sure)" : ""}, ${f.step}${page(f)}${f.frameAtMs === undefined ? "" : ` (${(f.frameAtMs / 1000).toFixed(1)} s)`}: ${f.title}. ${f.measured}${f.fix ? ` Fix: ${f.fix}` : ""}`);
   return `${lines.join("\n")}\n`;
 }
 

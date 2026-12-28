@@ -429,13 +429,13 @@ test('batches keep the final frame last, bound to its source, for a short clip a
 
 test("a website's addresses are judged whole, in one look, by who arrives, and its faults keep the order the model gave them", async () => {
   const out = scratchDir('critic-site-');
-  const picture = (id, device) => ({ id, address: 'http://made.up/', device, dark: false, file: path.join(out, `${id}.png`), title: 'Home', links: ['Prices → http://made.up/prices'] });
+  const picture = (id, device) => ({ id, address: 'http://made.up/', device, dark: false, file: path.join(out, `${id}.png`), title: 'Home', cut: device === 'laptop', links: ['Prices → http://made.up/prices'] });
   const look = async () => ({ pictures: [picture('p1-phone', 'phone'), picture('p1-laptop', 'laptop'), picture('p2-phone', 'phone')], left: ['http://made.up/old'], dark: false });
   const seen = [];
   const fault = (title, id, confidence) => ({ class: 'visitor-let-down', title, frames: [id], observation: 'o', fix: 'f', confidence });
   const models = async ({ prompt, images }) => {
     seen.push({ prompt, images: images.length });
-    return JSON.stringify([{ visitors: [{ who: 'A swimmer', came_for: 'today\'s hours', leaves_with: 'a guess' }], whole: { starts_from: 'the regulars', laptop: 'half the width' } }, fault('No hours anywhere', 'p2-phone', 0.7), fault('Price is missing', 'p1-phone', 0.9), fault('No way back', 'p1-laptop', 0.35), fault('A hunch', 'p1-phone', 0.2)]);
+    return JSON.stringify([{ visitors: [{ who: 'A swimmer', came_for: 'today\'s hours', leaves_with: 'a guess' }], whole: { starts_from: 'the regulars', laptop: 'half the width' } }, fault('No hours on the home page', 'p2-phone', 0.7), fault('No price on the home page', 'p2-phone', 0.9), fault('No way back', 'p1-laptop', 0.35), fault('A hunch', 'p1-phone', 0.2)]);
   };
   const { report, findings } = await critique({ inputs: ['http://made.up/'], out, models, look });
   assert.equal(seen.length, 1, 'one look at the whole site, never a part of it');
@@ -445,9 +445,13 @@ test("a website's addresses are judged whole, in one look, by who arrives, and i
   assert.match(seen[0].prompt, /not pictured, so don't say what is on them: http:\/\/made\.up\/old/);
   assert.match(seen[0].prompt, /looks the same in dark mode/);
   assert.match(seen[0].prompt, /A site that serves its visitors well has no findings/);
-  assert.deepEqual(findings.map((f) => f.title), ['No hours anywhere', 'Price is missing', 'No way back'], 'a fault the reader was less sure of is kept, and a hunch is not');
+  assert.deepEqual(findings.map((f) => f.title), ['No hours on the home page', 'No price on the home page', 'No way back'], 'a fault the reader was less sure of is kept, and a hunch is not');
   assert.equal(report.visitors[0].who, 'A swimmer');
+  assert.match(seen[0].prompt, /p1-laptop: http:\/\/made\.up\/, "Home", on a laptop, cut off before its end/);
+  assert.deepEqual(report.sources, { site: 'http://made.up/' });
+  assert.deepEqual(report.frames.map((f) => [f.address, f.cut]), [['http://made.up/', false], ['http://made.up/', true], ['http://made.up/', false]]);
   const summary = fs.readFileSync(path.join(out, 'critic-summary.md'), 'utf8');
+  assert.match(summary, /p2-phone on http:\/\/made\.up\/: No hours/);
   assert.match(summary, /A swimmer came for today's hours and leaves with a guess/);
   assert.match(summary, /starts from: the regulars\n- laptop: half the width/);
   assert.match(summary, /\(less sure\)[^\n]*No way back/);
@@ -463,6 +467,7 @@ test('a website whose review never answers is incomplete, never clean, and an ad
   const { report } = await critique({ inputs: ['http://made.up/'], out, look, attempts: 1, models: async () => 'no' });
   assert.equal(report.incomplete, true);
   await assert.rejects(critique({ inputs: ['http://made.up/', out], out, look }), /separate runs/);
+  await assert.rejects(critique({ inputs: ['http://made.up/'], out, look, reference: { images: ['x.png'] } }), /leave --reference out/);
 });
 
 test("the look at a website follows its own links, on a phone and a laptop, and takes a page's dark look only when it has one", async () => {
@@ -485,10 +490,33 @@ test("the look at a website follows its own links, on a phone and a laptop, and 
     assert.equal(dark, true);
     assert.deepEqual(left, [`${at}/app`, `${at}/three`], 'a link that opens an app is named, and a drawing or a file is no page');
     assert.ok(pictures.every((p) => fs.statSync(p.file).size > 0));
+    assert.deepEqual(pictures.map((p) => p.cut), [true, true, false, false, false]);
     assert.ok(pictures[1].links.includes(`Two → ${at}/two#part`));
     const two = await lookAtSite([`${at}/three`, `${at.replace('127.0.0.1', 'localhost')}/three`], path.join(scratchDir('critic-look-two-'), 'frames'));
     assert.deepEqual(two.pictures.map((p) => p.id), ['p1-phone', 'p1-laptop', 'p2-phone', 'p2-laptop'], 'two addresses that belong together are looked at in one go');
     await assert.rejects(lookAtSite(['http://127.0.0.1:1/'], path.join(scratchDir('critic-look-none-'), 'frames')), /could not open/);
+  } finally {
+    server.close();
+  }
+});
+
+test('a website that answers on another host is followed there, a picture that fails is named and costs no other, and a file is refused', async () => {
+  let twice = 0;
+  const server = http.createServer((req, res) => {
+    const { host } = req.headers;
+    if (host.startsWith('127.')) return res.writeHead(302, { location: `http://${host.replace('127.0.0.1', 'localhost')}${req.url}` }).end();
+    if (req.url === '/file') return res.writeHead(200, { 'content-type': 'application/json' }).end('{}');
+    if (req.url === '/two' && /iPhone/.test(req.headers['user-agent']) && ++twice >= 2) return req.socket.destroy();
+    res.writeHead(200, { 'content-type': 'text/html' }).end(req.url === '/two' ? '<title>Two</title>Two' : '<title>One</title><a href="http://">Broken</a><a href="/">Home</a><a href="/two">Two</a>');
+  });
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  try {
+    const typed = `http://127.0.0.1:${server.address().port}`;
+    const real = typed.replace('127.0.0.1', 'localhost');
+    const { pictures, left } = await lookAtSite([`${typed}/`], path.join(scratchDir('critic-look-moved-'), 'frames'));
+    assert.deepEqual(pictures.map((p) => [p.id, p.title]), [['p1-phone', 'One'], ['p1-laptop', 'One'], ['p2-phone', 'Two'], ['p2-laptop', 'Two']], 'the home page the redirect led to is not looked at twice');
+    assert.deepEqual(left, [`${real}/two on a phone in the dark`]);
+    await assert.rejects(lookAtSite([`${typed}/file`], path.join(scratchDir('critic-look-file-'), 'frames')), /it is a file, not a page/);
   } finally {
     server.close();
   }

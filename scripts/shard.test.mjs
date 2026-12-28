@@ -50,6 +50,8 @@ test("the script tests that drive a browser are those that import Playwright's r
   writeFileSync(join(dir, "dynamic.test.mjs"), 'import { load } from "./lib/dynamic.mjs";\n');
   writeFileSync(join(dir, "lib/dynamic.mjs"), 'export const load = () => import("playwright");\n');
   assert.equal(drivesBrowser("drives.test.mjs", dir), true);
+  writeFileSync(join(dir, "single.test.mjs"), "import { run } from './lib/run.mjs';\n");
+  assert.equal(drivesBrowser("single.test.mjs", dir), true, "either quote counts");
   // A type-only import, and an import cycle, drive nothing.
   assert.equal(drivesBrowser("types.test.mjs", dir), false);
   assert.equal(drivesBrowser("dynamic.test.mjs", dir), true);
