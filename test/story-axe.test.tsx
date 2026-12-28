@@ -386,6 +386,114 @@ it("enters the replacement tooltip trigger when its owner remounts under the poi
   await scanReplacedTrigger("under pointer");
 });
 
+it.each([false, true])("recovers the same row's tooltip after its trigger detaches (reordered: %s, #6897)", async (reorder) => {
+  await page.viewport(390, 844);
+  let drop: (() => void) | undefined;
+  const entered: string[] = [];
+  const scanned: string[] = [];
+  const Rows = () => {
+    const [shown, setShown] = useState(true);
+    const [reversed, setReversed] = useState(false);
+    useEffect(() => {
+      drop = () => flushSync(() => {
+        setShown(false);
+        setReversed(reorder);
+      });
+    });
+    return (
+      <div data-ouro="list">
+        {(reversed ? ["second", "first"] : ["first", "second"]).map((row) => (
+          <div key={row} data-ouro="row" data-row={row} style={{ height: 80 }} onPointerMove={() => row === "second" && setShown(true)}>
+            {row === "first" || shown ? (
+              <Tooltip content={`${row} tooltip`}>
+                <button type="button" onPointerEnter={() => entered.push(row)}>Like</button>
+              </Tooltip>
+            ) : null}
+          </div>
+        ))}
+      </div>
+    );
+  };
+  const originalHover = userEvent.hover;
+  const originalUnhover = userEvent.unhover;
+  let dropped = false;
+  const hover = vi.spyOn(userEvent, "hover").mockImplementation(async (...args) => {
+    const [target, options] = args;
+    if (!options?.force && target instanceof HTMLElement && target.closest('[data-row="second"]') && !dropped) {
+      dropped = true;
+      drop?.();
+    }
+    return originalHover.apply(userEvent, args);
+  });
+  const unhover = vi.spyOn(userEvent, "unhover").mockImplementation(async (...args) => {
+    scanned.push(document.querySelector('[data-ouro="tooltip"][data-open]')?.textContent ?? "");
+    return originalUnhover.apply(userEvent, args);
+  });
+  try {
+    const { phases, text } = await scanStoryViolations("Tooltip/Playground", Rows);
+    expect(dropped).toBe(true);
+    expect(entered.at(-1)).toBe("second");
+    expect(scanned).toEqual(["first tooltip", "second tooltip"]);
+    expect(phases.filter((phase) => phase === 'with the tooltip of "Like" open')).toHaveLength(2);
+    expect(text).toBe("");
+  } finally {
+    hover.mockRestore();
+    unhover.mockRestore();
+  }
+}, 30_000);
+
+it("does not credit a different row when the original tooltip owner disappears (#6897)", async () => {
+  await page.viewport(390, 844);
+  let remove: (() => void) | undefined;
+  const Rows = () => {
+    const [second, setSecond] = useState(true);
+    useEffect(() => {
+      remove = () => flushSync(() => setSecond(false));
+    });
+    return (
+      <div data-ouro="list">
+        {["first", ...(second ? ["second"] : [])].map((row) => (
+          <div key={row} data-ouro="row" data-row={row} style={{ height: 80 }}>
+            <Tooltip content={`${row} tooltip`}><button type="button">Like</button></Tooltip>
+          </div>
+        ))}
+      </div>
+    );
+  };
+  const originalHover = userEvent.hover;
+  let removed = false;
+  const hover = vi.spyOn(userEvent, "hover").mockImplementation(async (...args) => {
+    const [target, options] = args;
+    if (!options?.force && target instanceof HTMLElement && target.closest('[data-row="second"]') && !removed) {
+      removed = true;
+      remove?.();
+    }
+    return originalHover.apply(userEvent, args);
+  });
+  try {
+    await expect(scanStoryViolations("Tooltip/Playground", Rows)).rejects.toThrow('the tooltip of "Like" left the page');
+    expect(removed).toBe(true);
+  } finally {
+    hover.mockRestore();
+  }
+}, 30_000);
+
+it("reports a live tooltip trigger's hover failure after the bounded retry (#6897)", async () => {
+  await page.viewport(390, 844);
+  const originalHover = userEvent.hover;
+  const hover = vi.spyOn(userEvent, "hover").mockImplementation(async (...args) => {
+    const [target, options] = args;
+    if (!options?.force && target instanceof HTMLButtonElement) throw new Error("live hover failed");
+    return originalHover.apply(userEvent, args);
+  });
+  try {
+    await expect(scanStoryViolations("Tooltip/Playground", () => <Tooltip content="Help"><button type="button">Help</button></Tooltip>))
+      .rejects.toThrow("live hover failed");
+  } finally {
+    hover.mockRestore();
+  }
+}, 30_000);
+
 it("lists the tooltips to open once a closing list has left the page, since a multiple Combobox empties its text, and drops its clear button, only then (#7016)", async () => {
   await page.viewport(390, 844);
   // A list that is still closing for a while after Escape, as on a loaded runner, with the clear button that goes with it.
