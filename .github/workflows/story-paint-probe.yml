@@ -1,0 +1,51 @@
+name: Story paint probe
+on:
+  push:
+    branches: [probe/ouro700-story-paint]
+permissions:
+  contents: read
+  packages: read
+jobs:
+  paint:
+    name: paint ${{ matrix.browser }} (${{ matrix.shard }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: ""
+      - run: pnpm i --frozen-lockfile || pnpm i --frozen-lockfile
+      - id: paint
+        continue-on-error: true
+        env:
+          OURO_PAINT_SHARD: ${{ matrix.shard }}/8
+          BROWSER: ${{ matrix.browser }}
+        run: timeout 45m pnpm test:paint --project "paint-$BROWSER" --reporter=default --reporter=json --outputFile.json=.tmp/paint.json
+      - if: always()
+        run: echo "paint ${{ matrix.browser }} ${{ matrix.shard }}/8 ${{ steps.paint.outcome }}" >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: paint-${{ matrix.browser }}-${{ matrix.shard }}
+          path: .tmp/paint.json
+          include-hidden-files: true
+          if-no-files-found: warn
