@@ -14,6 +14,8 @@ It installs `lib/ouro/ax/exit-codes.ts`. Its tests are `ax-exit-codes-tests`. Ev
 
 ### `BASE_EXIT_CODES`
 
+The shared codes: 2 (`usage`) covers a missing or wrong argument, or a refusal before anything ran; nothing was done.
+
 ```ts
 const BASE_EXIT_CODES: readonly ExitCode[]
 ```
