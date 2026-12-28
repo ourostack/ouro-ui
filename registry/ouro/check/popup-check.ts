@@ -14,8 +14,8 @@ import type { PageIssue } from "./size-check.ts";
 // were drawn in one place and it then moved to another, as a popup does when it is measured against the viewport and
 // drawn inside a layer further down the page.
 //
-// A listbox with no opener (no aria-controls or aria-owns naming it, no popover or placement markers) is page content
-// inside its container, not a popup, so it rides the container's opening motion unjudged.
+// A listbox with no opener, or an in-flow listbox whose opener is in the same dialog, is content inside its container,
+// not a popup, so it rides the container's opening motion unjudged. A separately positioned listbox is still judged.
 //
 // A page opts a popup out with data-ouro-allow="popup-first-frame" and data-ouro-allow-why="<reason>" on it or a box
 // around it; an allow without a reason does not count.
@@ -39,11 +39,18 @@ function watchPopups(): void {
   if (state.__ouroPopups) cancelAnimationFrame(state.__ouroPopups.handle);
   const watching: Watching = { frames: new Map(), handle: 0 };
   state.__ouroPopups = watching;
-  // A listbox is a popup only when something opens it: a control that names it with aria-controls or aria-owns, a
-  // popover of its own, or Base UI's placement markers. One with no opener is page content, judged with its container.
+  // An in-flow listbox and its opener in the same dialog are the dialog's content, not a separately opened popup.
   const isOpened = (el: Element) => {
     if (el.getAttribute("role") !== "listbox" || el.matches("[popover], [data-side]")) return true;
-    return !!el.id && !!document.querySelector(`[aria-controls~="${CSS.escape(el.id)}"], [aria-owns~="${CSS.escape(el.id)}"]`);
+    if (!el.id) return false;
+    const openers = [...document.querySelectorAll(`[aria-controls~="${CSS.escape(el.id)}"], [aria-owns~="${CSS.escape(el.id)}"]`)];
+    if (!openers.length) return false;
+    const dialog = el.closest('[role="dialog"], [role="alertdialog"], dialog');
+    if (!dialog || openers.some((opener) => !dialog.contains(opener))) return true;
+    for (let node: Element | null = el; node && node !== dialog; node = node.parentElement) {
+      if (node.matches("[popover], [data-side]") || ["absolute", "fixed"].includes(getComputedStyle(node).position)) return true;
+    }
+    return false;
   };
   const layout = (el: Element): Seen | null => {
     const r = el.getBoundingClientRect();
