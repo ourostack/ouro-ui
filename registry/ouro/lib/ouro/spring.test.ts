@@ -255,6 +255,20 @@ describe("spring", () => {
       handle.stop();
     });
 
+    it("does not leap when a slow render comes before the retarget", () => {
+      const seen: number[] = [];
+      const handle = spring({ from: 0, to: 300, onUpdate: (value) => seen.push(value) });
+      frames.step(16);
+      frames.step(16);
+      const before = springAt(0, 300, 0, 32);
+      const clock = vi.spyOn(performance, "now").mockReturnValue(performance.now() + 100);
+      handle.retarget(600);
+      clock.mockRestore();
+      frames.step(116);
+      expect(seen.at(-1)).toBeCloseTo(springAt(before.value, 600, before.velocity, 34 + 16).value, 9);
+      handle.stop();
+    });
+
     it("does nothing in a frame that outlives its stop", () => {
       const seen: number[] = [];
       const asked: FrameRequestCallback[] = [];

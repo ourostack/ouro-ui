@@ -544,7 +544,8 @@ export interface SlidingIndicatorProbeSpec {
 /**
  * Captures baseline geometry, clicks `toItemSelector`, and samples every animation frame of the sliding indicator
  * until settled (or `maxSampleMs`), returning an observation ready for {@link judgeSlidingIndicator}. When
- * `retargetWithSelector` is set, it selects that tab once the first slide has visibly started.
+ * `retargetWithSelector` is set, it selects that tab once the first slide has visibly started. Give it a tab farther on
+ * than the first: a slide sent on to a nearer one has to slow, which would read as lost speed.
  */
 export async function probeSlidingIndicatorOnPage(
   page: SlidingIndicatorPage,

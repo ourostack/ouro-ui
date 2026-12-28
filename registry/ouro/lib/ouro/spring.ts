@@ -80,9 +80,9 @@ interface SpringHandle {
   stop(): SpringState;
   /**
    * Moves the target and keeps the current value and velocity. While it runs, the time since the last frame still counts,
-   * so the next frame moves as far as any other.
+   * up to two frames' worth: the next frame goes on at the same speed, and a slow render does not make it leap.
    *
-   * @claim "While it runs, the time since" registry/ouro/lib/ouro/spring.test.ts verify:testExists(registry/ouro/lib/ouro/spring.test.ts::spring > on animation frames > loses no time when retargeted between two frames)
+   * @claim "While it runs, the time since" registry/ouro/lib/ouro/spring.test.ts verify:testExists(registry/ouro/lib/ouro/spring.test.ts::spring > on animation frames > loses no time when retargeted between two frames) verify:testExists(registry/ouro/lib/ouro/spring.test.ts::spring > on animation frames > does not leap when a slow render comes before the retarget)
    */
   retarget(to: number): void;
   /** Whether it is still moving. Pass `element` and it carries `data-ouro-settling` for as long. */
@@ -91,7 +91,7 @@ interface SpringHandle {
 
 // A spring this close to its target, in px, and this slow, in px/ms, is at rest.
 /**
- * The response, in seconds, of the stiffest settle Ouro ships: a release that keeps its speed (Sheet's) settles on a critically
+ * The response, in seconds, of the stiffest settle Ouro ships after a drag: a release that keeps its speed (Sheet's) settles on a critically
  * damped spring this quick, and Ouro Feel's gesture check judges a flick's first frame against it.
  * @internal
  */
@@ -101,6 +101,8 @@ const REST_VELOCITY = 0.01;
 // A spring with no damping never rests, and one with no response time divides by zero.
 const MIN_DAMPING = 0.1;
 const MIN_RESPONSE = 0.01;
+// The most time, in ms, a retarget takes over from before it: two frames at 60 a second.
+const MAX_CARRIED = 34;
 
 /**
  * Where a spring that left `from` toward `to` at `velocity` (px/ms) is after `elapsed`
@@ -192,7 +194,8 @@ function spring({ from, to, velocity = 0, damping, response, onUpdate, onRest, e
     stop,
     retarget(next) {
       // Starting over from now would drop the time since the last frame, and the next one would hardly move.
-      start = running ? at : performance.now();
+      const now = performance.now();
+      start = running ? Math.max(at, now - MAX_CARRIED) : now;
       ({ value: from, velocity } = stop());
       to = next;
       run();
