@@ -1,0 +1,45 @@
+name: Probe tabs speed
+on:
+  push:
+    branches: ['probe/tabs-speed-7425']
+permissions:
+  contents: read
+  packages: read
+jobs:
+  tabs:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [tests, film, static]
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Run
+        continue-on-error: true
+        shell: bash
+        env:
+          WHAT: ${{ matrix.what }}
+        run: |
+          npm i -g --prefix "$HOME/npm" "$(node -p 'require("./package.json").packageManager.split("+")[0]')"
+          export PATH="$HOME/npm/bin:$PATH"
+          pnpm i --frozen-lockfile 2>&1 | tail -3
+          bash scripts/probe-tabs.sh "$WHAT" 2>&1 | tee /tmp/out.txt || true
+          { echo '```'; tail -c 60000 /tmp/out.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tabs-${{ matrix.what }}
+          path: film
+          if-no-files-found: ignore
