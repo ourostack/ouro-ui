@@ -76,6 +76,16 @@ describe("findClearanceIssues: clearance", () => {
     expect(said()).toEqual([['span#late "Sent at 10:42 today"', 'its words cross the focus ring of div#card "Open Sent at 10:42 today"']]);
   });
 
+  it("finds a painted box across the ring of the element with keyboard focus", () => {
+    render(`<div style="position:relative;width:240px;height:80px"><div id="focused" tabindex="0" style="position:absolute;left:0;top:0;width:120px;height:40px;outline:2px solid #2459d6;outline-offset:2px"></div><div id="paint" style="position:absolute;left:116px;top:8px;width:20px;height:24px;background:#e22"></div></div>`);
+    document.getElementById("focused")!.focus({ focusVisible: true } as FocusOptions);
+    const issues = findClearanceIssues({ state: "with keyboard focus in it" });
+    expect(issues).toHaveLength(1);
+    expect(issues[0]).toMatchObject({ rule: "clearance", element: "div#paint" });
+    expect(issues[0]!.detail).toMatch(/^with keyboard focus in it, its painted box crosses the focus ring of div#focused$/);
+    for (const id of ["paint", "focused"]) expect(document.getElementById(id)!.getAttribute("data-ouro-check-ref")).toBe(issues[0]!.ref);
+  });
+
   it("passes the words after a link that wraps, whose ring goes round each line's piece", () => {
     render(`<p style="margin:0;width:200px">Read the <a id="link" href="#guide" style="outline:2px solid #2459d6;outline-offset:2px">guide to proofing bread</a> before you start.</p>`);
     const link = document.getElementById("link")!;
