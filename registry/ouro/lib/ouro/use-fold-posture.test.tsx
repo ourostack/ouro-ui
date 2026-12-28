@@ -1,5 +1,5 @@
 import { createRoot } from "react-dom/client";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   foldInputFromSegments,
   isFoldHostInput,
@@ -13,19 +13,31 @@ import { act } from "@/registry/ouro/lib/ouro/testing/act";
 
 const restoreSegments: Array<() => void> = [];
 
-/** Stubs `window.visualViewport.segments` for the rest of the test, as the Viewport Segments API would report it. */
-function stubSegments(segments: ReadonlyArray<{ x: number; y: number; width: number; height: number }> | undefined) {
-  const viewport = window.visualViewport!;
-  const own = Object.getOwnPropertyDescriptor(viewport, "segments");
-  Object.defineProperty(viewport, "segments", { configurable: true, get: () => segments });
-  restoreSegments.push(() => {
-    if (own) Object.defineProperty(viewport, "segments", own);
-    else delete (viewport as unknown as Record<string, unknown>).segments;
+type Segment = { x: number; y: number; width: number; height: number };
+
+/**
+ * Stubs `window.viewport` for the rest of the test. Chrome answers `null` to a page in a frame, as these tests' page is;
+ * `scripts/fold-segments.test.mjs` reads the browser's own segments. Each read gets a new array.
+ */
+function stubSegments(segments: readonly Segment[] | null) {
+  stubViewport({
+    get segments() {
+      return segments === null ? null : segments.map((segment) => ({ ...segment }));
+    },
   });
 }
 
-function reportViewportResize() {
-  window.visualViewport!.dispatchEvent(new Event("resize"));
+function stubViewport(viewport: { readonly segments: readonly Segment[] | null } | undefined) {
+  const own = Object.getOwnPropertyDescriptor(window, "viewport");
+  Object.defineProperty(window, "viewport", { configurable: true, get: () => viewport });
+  restoreSegments.push(() => {
+    if (own) Object.defineProperty(window, "viewport", own);
+    else delete (window as unknown as Record<string, unknown>).viewport;
+  });
+}
+
+function reportResize() {
+  window.dispatchEvent(new Event("resize"));
 }
 
 function Probe({ width, height }: { width: number; height: number }) {
@@ -45,7 +57,7 @@ function HostInputProbe() {
 
 function SegmentsProbe() {
   const segments = useViewportSegments();
-  return <span data-testid="probe">{segments === undefined ? "none" : String(segments.length)}</span>;
+  return <span data-testid="probe">{segments === undefined ? "none" : JSON.stringify(segments)}</span>;
 }
 
 function reportFoldInput(detail: unknown) {
@@ -466,59 +478,90 @@ describe("foldInputFromSegments", () => {
 });
 
 describe("useViewportSegments", () => {
-  it("reads undefined where the browser reports no segments", async () => {
+  const book = [
+    { x: 0, y: 0, width: 400, height: 800 },
+    { x: 420, y: 0, width: 400, height: 800 },
+  ];
+
+  async function mounted() {
     const container = document.body.appendChild(document.createElement("div"));
     const root = createRoot(container);
     await act(async () => root.render(<SegmentsProbe />));
+    return { container, unmount: () => act(async () => root.unmount()) };
+  }
+
+  it("reads undefined where the browser reports no segments", async () => {
+    stubSegments(null);
+    const { container, unmount } = await mounted();
     expect(container.textContent).toBe("none");
-    await act(async () => root.unmount());
+    await unmount();
+  });
+
+  it("reads undefined where the browser has no window.viewport", async () => {
+    stubViewport(undefined);
+    const { container, unmount } = await mounted();
+    expect(container.textContent).toBe("none");
+    await unmount();
   });
 
   it("reads the segments the browser reports, and again as they change", async () => {
-    const container = document.body.appendChild(document.createElement("div"));
-    const root = createRoot(container);
-    await act(async () => root.render(<SegmentsProbe />));
+    stubSegments(null);
+    const { container, unmount } = await mounted();
     expect(container.textContent).toBe("none");
-    stubSegments([
-      { x: 0, y: 0, width: 400, height: 800 },
-      { x: 420, y: 0, width: 400, height: 800 },
-    ]);
-    await act(reportViewportResize);
-    expect(container.textContent).toBe("2");
-    await act(async () => root.unmount());
+    stubSegments(book);
+    await act(reportResize);
+    expect(container.textContent).toBe(JSON.stringify(book));
+    stubSegments([book[0]!]);
+    await act(reportResize);
+    expect(container.textContent).toBe(JSON.stringify([book[0]]));
+    await unmount();
   });
 
-  it("reads undefined, and subscribes to nothing, where the browser has no visualViewport", async () => {
-    const own = Object.getOwnPropertyDescriptor(window, "visualViewport");
-    Object.defineProperty(window, "visualViewport", { configurable: true, get: () => null });
-    restoreSegments.push(() => {
-      if (own) Object.defineProperty(window, "visualViewport", own);
-      else delete (window as unknown as Record<string, unknown>).visualViewport;
+  it.each(["x", "y", "width", "height"] as const)("reads the segments again when only the second one's %s changes", async (side) => {
+    stubSegments(book);
+    const { container, unmount } = await mounted();
+    const moved = [book[0]!, { ...book[1]!, [side]: 300 }];
+    stubSegments(moved);
+    await act(reportResize);
+    expect(container.textContent).toBe(JSON.stringify(moved));
+    await unmount();
+  });
+
+  it.each(["(horizontal-viewport-segments: 2)", "(vertical-viewport-segments: 2)"])("reads the segments again when %s changes, with no resize, until it unmounts", async (query) => {
+    stubSegments(null);
+    const lists = new Map<string, EventTarget>();
+    const matchMedia = vi.spyOn(window, "matchMedia").mockImplementation((asked) => {
+      const list = new EventTarget();
+      lists.set(asked, list);
+      return list as MediaQueryList;
     });
-    const container = document.body.appendChild(document.createElement("div"));
-    const root = createRoot(container);
-    await act(async () => root.render(<SegmentsProbe />));
-    expect(container.textContent).toBe("none");
-    await act(async () => root.unmount());
+    const { container, unmount } = await mounted();
+    const list = lists.get(query)!;
+    const remove = vi.spyOn(list, "removeEventListener");
+    stubSegments(book);
+    await act(async () => void list.dispatchEvent(new Event("change")));
+    expect(container.textContent).toBe(JSON.stringify(book));
+    await unmount();
+    expect(remove).toHaveBeenCalledWith("change", expect.any(Function));
+    matchMedia.mockRestore();
   });
 
-  it("subscribes to the visual viewport's resize event once on mount and unsubscribes once on unmount", async () => {
-    const viewport = window.visualViewport!;
-    const addSpy = vi.spyOn(viewport, "addEventListener");
-    const removeSpy = vi.spyOn(viewport, "removeEventListener");
-    const container = document.body.appendChild(document.createElement("div"));
-    const root = createRoot(container);
-    await act(async () => root.render(<SegmentsProbe />));
-    expect(addSpy).toHaveBeenCalledWith("resize", expect.any(Function));
-    const [, listener] = addSpy.mock.calls.find(([type]) => type === "resize")!;
-    await act(async () => root.unmount());
-    expect(removeSpy).toHaveBeenCalledWith("resize", listener);
-    addSpy.mockRestore();
-    removeSpy.mockRestore();
+  it("stops listening for the window's resize when it unmounts", async () => {
+    stubSegments(book);
+    const add = vi.spyOn(window, "addEventListener");
+    const remove = vi.spyOn(window, "removeEventListener");
+    const { unmount } = await mounted();
+    const [, listener] = add.mock.calls.find(([type]) => type === "resize")!;
+    await unmount();
+    expect(remove).toHaveBeenCalledWith("resize", listener);
+    add.mockRestore();
+    remove.mockRestore();
   });
 });
 
 describe("useFoldPosture reads the Viewport Segments API ahead of a native host's report", () => {
+  beforeEach(() => stubSegments(null));
+
   it("resolves a book posture from reported segments, with no native host reporting anything", async () => {
     const container = document.body.appendChild(document.createElement("div"));
     const root = createRoot(container);
@@ -528,7 +571,7 @@ describe("useFoldPosture reads the Viewport Segments API ahead of a native host'
       { x: 0, y: 0, width: 400, height: 800 },
       { x: 420, y: 0, width: 400, height: 800 },
     ]);
-    await act(reportViewportResize);
+    await act(reportResize);
     expect(container.textContent).toBe("book");
     await act(async () => root.unmount());
   });
@@ -545,7 +588,7 @@ describe("useFoldPosture reads the Viewport Segments API ahead of a native host'
       { x: 0, y: 0, width: 400, height: 800 },
       { x: 420, y: 0, width: 400, height: 800 },
     ]);
-    await act(reportViewportResize);
+    await act(reportResize);
     expect(container.textContent).toBe("book");
     await act(async () => root.unmount());
   });
@@ -558,10 +601,10 @@ describe("useFoldPosture reads the Viewport Segments API ahead of a native host'
       { x: 0, y: 0, width: 800, height: 390 },
       { x: 0, y: 410, width: 800, height: 390 },
     ]);
-    await act(reportViewportResize);
+    await act(reportResize);
     expect(container.textContent).toBe("tabletop");
-    stubSegments(undefined);
-    await act(reportViewportResize);
+    stubSegments(null);
+    await act(reportResize);
     expect(container.textContent).toBe("single");
     await act(async () =>
       reportFoldInput({
