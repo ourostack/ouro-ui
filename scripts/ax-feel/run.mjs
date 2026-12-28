@@ -50,7 +50,7 @@ export async function runTrial({ suite, source, job, model, broken, converse, la
       const made = { name, args, text: "", outcome: "refused", code: "no answer" };
       calls.push(made);
       // A path it was shown has to work when it's sent back.
-      const reply = await server.call(name, JSON.parse(JSON.stringify(args).replaceAll(SHOWN, root))).catch((error) => {
+      const reply = await server.call(name, JSON.parse(JSON.stringify(args).replaceAll(SHOWN, root)), shown).catch((error) => {
         if (error.notRun) lost = error;
         return { isError: true, text: error.message, noAnswer: error.noAnswer };
       });
@@ -59,7 +59,7 @@ export async function runTrial({ suite, source, job, model, broken, converse, la
       if (reply.runs) {
         // A shell call is scored as the times it ran the command, each with its own name and outcome. What the agent saw comes after them.
         made.aside = true;
-        calls.splice(calls.indexOf(made), 0, ...shown(reply.runs));
+        calls.splice(calls.indexOf(made), 0, ...reply.runs);
       }
       return text;
     };

@@ -26,14 +26,15 @@ n=1
 until mkdir "$AX_FEEL_CALLS/$n" 2>/dev/null; do n=$((n + 1)); [ "$n" -lt 1000 ] || exec "$real" "$@"; done
 at="$AX_FEEL_CALLS/$n"
 [ $# -eq 0 ] || printf '%s\\0' "$@" > "$at/args"
+# An agent's script can close the input, and exec would end this one if it copied that.
+if (exec 3<&0) 2>/dev/null; then exec 3<&0; else exec 3</dev/null; fi
 mkfifo "$at/out.now" "$at/err.now"
 # A reader that has seen enough, such as head, stops tee's copy to it but not the record.
 keep() { trap '' PIPE; ${broken ? `sed -u ${quoted(`s/${broken.from}/${broken.to}/g`)} | ` : ""}tee "$at/$1" 2>/dev/null; : > "$at/$1.done"; }
-keep out < "$at/out.now" &
-keep err < "$at/err.now" >&2 &
+keep out < "$at/out.now" 3<&- &
+keep err < "$at/err.now" >&2 3<&- &
 stopped=
 trap 'stopped=1; kill "$ran" 2>/dev/null' TERM INT HUP
-exec 3<&0
 "$real" "$@" <&3 3<&- > "$at/out.now" 2> "$at/err.now" &
 ran=$!
 wait "$ran"
@@ -138,10 +139,11 @@ export async function startCli({ command, real, broken, listed, help, worked = [
       if (code !== 0) throw new Error(`Setting up failed: \`${script}\` ended with ${code}. ${text.slice(0, 400)}`);
       return text;
     },
-    async call(_name, { command: script }) {
+    /** `shown` hides the trial's own folder, whose name is new each time, before a run's words become its code. */
+    async call(_name, { command: script }, shown = (value) => value) {
       const { text, code, folder } = await shell(String(script ?? ""));
       const ended = code === null ? `[No answer in ${timeoutMs / 1000} seconds, so it was stopped]` : code === 0 ? "" : `[Ended with exit code ${code}]`;
-      const runs = runsIn(folder, code === null).map((run) => ({ name: nameOf(run.args), args: run.args, text: [run.out, run.err].filter(Boolean).join("\n"), run: true, ...readRun(run, { command, named, worked, nothing, lists }) }));
+      const runs = shown(runsIn(folder, code === null)).map((run) => ({ name: nameOf(run.args), args: run.args, text: [run.out, run.err].filter(Boolean).join("\n"), run: true, ...readRun(run, { command, named, worked, nothing, lists }) }));
       return { isError: false, text: [middleOut(text).trimEnd(), ended].filter(Boolean).join("\n") || "[It printed nothing]", runs };
     },
     async close() {

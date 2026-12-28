@@ -300,6 +300,7 @@ case "$1 $2" in
   "look --jar") echo "$3 is half full" ;;
   "wait ") echo "waiting"; sleep 20 ;;
   "where ") pwd ;;
+  "at ") echo "jars: at: no shelf in $PWD/shelves. Fix: build one." >&2; exit 2 ;;
   "many ") i=0; while [ "$i" -lt 5000 ]; do echo "jar $i"; i=$((i + 1)); done ;;
   *) echo "jars: $1: unexpected argument \\\`$2\\\`. Fix: use \\\`jars look --jar salt\\\`." >&2; exit 2 ;;
 esac
@@ -328,10 +329,10 @@ test("a command run in a shell is scored by what it was asked and said, however 
 });
 
 test("a path a shell shows an agent works when it's sent back, and a reader that has seen enough doesn't end the command", async () => {
-  const result = await runTrial({ suite: shellJars(), source: "", job, model: "stand-in", broken: false, converse: typing("jars where", "cd /made-up/desk && jars where", "jars many | head -1") });
-  assert.equal(result.answer, "/made-up/desk\n/made-up/desk\njar 0");
-  assert.deepEqual(result.trips, []);
-  assert.match(result.calls.at(-2).text, /jar 4999\n$/);
+  const result = await runTrial({ suite: shellJars(), source: "", job, model: "stand-in", broken: false, converse: typing("jars where", "cd /made-up/desk && jars where", "jars many | head -1", "jars look --jar salt <&-", "jars at") });
+  assert.match(result.answer, /^\/made-up\/desk\n\/made-up\/desk\njar 0\nsalt is half full\njars: at: /, "with its input closed, a command still answers");
+  assert.deepEqual(result.trips.map((trip) => trip.code), ["…: no shelf in /made-up/desk/shelves"], "a refusal is the same whatever the trial's folder is called");
+  assert.match(result.calls.find((call) => call.args[0] === "many").text, /jar 4999\n$/);
 });
 
 test("the command's copy broken on purpose names a flag it then refuses, which is caught", async () => {

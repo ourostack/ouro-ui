@@ -151,12 +151,17 @@ export default {
     const moved = await server.setUp(`${COMMAND} migrate-arc --bundle ${BUNDLE}`);
     if (!moved.includes(`imported ${PROMISES.length} new`)) throw new Error(`Setting up the promises failed: ${moved}`);
     fs.rmSync(path.join(bundle, "arc"), { recursive: true }); // The old copies, which an agent could read instead.
-    receive(path.join(bundle, "state/ouro.db"), (id) => talkedAt(id).getTime());
-    // The job has to be possible with the command alone, or it's our made-up agent that gets blamed on the tool.
+    // The job has to be possible with the command alone, or it's our made-up agent that gets blamed on the tool. It
+    // writes straight into the tool's own database, so when this fails it's this file that is out of date.
     const long = idOf("texts-sam", SESSIONS["texts-sam"].findIndex(({ content }) => content[0].text === AWAY));
-    const listed = await server.setUp(`${COMMAND} sessions --show texts-sam --limit 50 --bundle ${BUNDLE}`);
-    const whole = await server.setUp(`${COMMAND} sessions --message ${long} --bundle ${BUNDLE}`);
-    if (!listed.includes("--message") || whole.trim() !== AWAY) throw new Error(`Setting up the long message failed: ${whole.slice(0, 200)}`);
+    try {
+      receive(path.join(bundle, "state/ouro.db"), (id) => talkedAt(id).getTime());
+      const listed = await server.setUp(`${COMMAND} sessions --show texts-sam --limit 50 --bundle ${BUNDLE}`);
+      const whole = await server.setUp(`${COMMAND} sessions --message ${long} --bundle ${BUNDLE}`);
+      if (!listed.includes("--message") || whole.trim() !== AWAY) throw new Error(`it came back as: ${whole.slice(0, 200)}`);
+    } catch (error) {
+      throw Object.assign(new Error(`Setting up the long message failed: ${error.message}`, { cause: error }), { toolDown: false });
+    }
     return server;
   },
 };

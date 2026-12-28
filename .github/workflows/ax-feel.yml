@@ -10,6 +10,11 @@ on:
     - cron: "37 10 * * *"
   workflow_dispatch:
     inputs:
+      tool:
+        description: "The tool to try. Pick one to try its branch: the others don't have it."
+        type: choice
+        options: [all, desk, ouro-v2, ouro-v2-cli]
+        default: all
       ref:
         description: "The tool's branch or commit to try. Only main's result is published."
         default: "main"
@@ -31,10 +36,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { tool: desk, repo: ourostack/desk }
-          - { tool: ouro-v2, repo: ourostack/ouroboros }
-          - { tool: ouro-v2-cli, repo: ourostack/ouroboros }
+        tool: ${{ fromJSON((inputs.tool || 'all') == 'all' && '["desk", "ouro-v2", "ouro-v2-cli"]' || format('["{0}"]', inputs.tool)) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -42,7 +44,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          repository: ${{ matrix.repo }}
+          repository: ${{ matrix.tool == 'desk' && 'ourostack/desk' || 'ourostack/ouroboros' }}
           ref: ${{ inputs.ref || 'main' }}
           path: tool-under-trial
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
