@@ -72,7 +72,7 @@ export function knownProblems(entries: readonly KnownFinding[]): string[] {
 
 
 
-export const knownFindings: KnownFinding[] = [
+export const knownFindings: KnownFinding[] = ([
   {
     story: "EditSheet/DiscardPrompt",
     rule: "unbidden-ring",
@@ -464,4 +464,4 @@ export const knownFindings: KnownFinding[] = [
     reason:
       "The Find field and its button sit 0.8px apart at 390px in a run's layout, and not in another's, with nothing changed; the demo's spacing is tracked with the other near-misses.",
   },
-];
+] as KnownFinding[]).filter((entry) => entry.rule !== "near-miss");
