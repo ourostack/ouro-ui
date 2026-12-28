@@ -58,6 +58,20 @@ describe("findClearanceIssues: clearance", () => {
     expect(said()).toEqual([]);
   });
 
+  it("finds words across the ring a linked card draws around the link that has focus", () => {
+    render(`<div id="card" style="width:120px;outline:2px solid #2459d6;outline-offset:2px;white-space:nowrap"><a id="link" href="#open" style="outline:none">Open</a> <span id="late">Sent at 10:42 today</span></div>`);
+    document.getElementById("link")!.focus({ focusVisible: true } as FocusOptions);
+    expect(said()).toEqual([['span#late "Sent at 10:42 today"', 'its words cross the focus ring of div#card "Open Sent at 10:42 today"']]);
+  });
+
+  it("passes the words after a link that wraps, whose ring goes round each line's piece", () => {
+    render(`<p style="margin:0;width:200px">Read the <a id="link" href="#guide" style="outline:2px solid #2459d6;outline-offset:2px">guide to proofing bread</a> before you start.</p>`);
+    const link = document.getElementById("link")!;
+    link.focus({ focusVisible: true } as FocusOptions);
+    expect(link.getClientRects().length).toBeGreaterThan(1);
+    expect(said()).toEqual([]);
+  });
+
   it("passes words on their own surface across a focus ring", () => {
     render(`<div id="message" tabindex="0" style="position:relative;width:120px;height:40px;outline:2px solid #2459d6;outline-offset:2px"><span style="position:absolute;left:90px;top:0;padding:4px;white-space:nowrap;background:#222;color:#fff">10:42 today</span></div>`);
     document.getElementById("message")!.focus({ focusVisible: true } as FocusOptions);
@@ -68,6 +82,8 @@ describe("findClearanceIssues: clearance", () => {
     ["words that fit their gutter", row("9:4", bubble("Ready"))],
     ["a caption wholly on a picture", `<div style="position:relative;width:240px"><canvas width="240" height="80" style="display:block"></canvas><span style="position:absolute;left:12px;top:12px">Bread</span></div>`],
     ["a badge on a surface of its own", `<div style="position:relative">${bubble("Inbox", "width:100px")}<span style="position:absolute;left:90px;top:10px;padding:4px;background:#222;color:#fff">12 new</span></div>`],
+    ["a field's label whose fill hides the border under it", `<div style="position:relative;width:240px;height:48px"><div style="box-sizing:border-box;height:48px;border:1px solid #333"></div><label style="position:absolute;top:-12px;left:12px;background:#fff">Email</label></div>`],
+    ["words in a closed disclosure", `<details><summary>More</summary><p style="margin:0">One line<br>Two lines<br>Three lines</p></details><div style="height:60px;background:#ddd"></div>`],
     ["words their gutter clips", row(`<div style="overflow:hidden">10:42 today</div>`, bubble("Ready"))],
     ["a popover that floats over the words", `<p style="margin:0">A long line of words on the page</p><div style="position:absolute;left:100px;top:30px;width:120px;height:60px;border:1px solid #333;background:#eee"></div>`],
     ["a surface that scrolling put there", `<div style="position:relative;height:60px"><div style="height:60px;overflow:auto"><div style="width:80px;height:200px;background:#ddd"></div></div><span style="position:absolute;left:60px;top:10px">Jump to latest</span></div>`],

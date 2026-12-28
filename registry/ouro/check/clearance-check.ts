@@ -5,7 +5,7 @@ import type { PageIssue } from "./size-check.ts";
 // Runs in the page (page.evaluate), so nothing in it may close over anything outside its function.
 //
 //   clearance   words drawn across the edge of a surface they don't belong to (a fill unlike what is behind it, a
-//               border on every side, or a picture), or across the ring of the element that has keyboard focus, by more
+//               border on every side, or a picture), or across the outline keyboard focus draws, by more
 //               than `slackPx` on both sides of that edge. Words wholly on a picture are an overlay, and words that fit
 //               a surface of their own (a badge, a tooltip) are on it, so both pass. So does a surface that floats over
 //               the words, and words or a surface that scrolling brings together
@@ -42,13 +42,15 @@ function findClearanceIssues({ slackPx = 2, state = "" }: { slackPx?: number; st
     const rules = (el.getAttribute("data-ouro-allow") ?? "").split(/\s+/);
     const allowed = (rules.includes("clearance") || rules.includes("all")) && (el.getAttribute("data-ouro-allow-why") ?? "").trim() !== "";
     const moving = el.getAnimations().some((a) => a.playState === "running" && Number.isFinite(a.effect?.getComputedTiming().endTime as number));
-    const result = !allowed && !moving && s.display !== "none" && Number(s.opacity) > 0.05 && s.clipPath !== "inset(50%)" && !el.matches("[hidden], [inert]") && (el.parentElement ? judged(el.parentElement) : true);
+    const result = !allowed && !moving && s.display !== "none" && Number(s.opacity) > 0.05 && s.clipPath !== "inset(50%)" && !el.matches("[hidden], [inert], details:not([open]) > :not(summary)") && (el.parentElement ? judged(el.parentElement) : true);
     judgedMemo.set(el, result);
     return result;
   };
   const clear = (color: string) => color === "transparent" || /^rgba\(.*, 0\)$|\/ 0\)$/.test(color);
+  const solid = (color: string) => color !== "transparent" && !/^rgba\(|\/ /.test(color);
+  const isPicture = (el: Element) => el.matches("img, video, canvas");
   const isSurface = (el: Element) => {
-    if (el.matches("img, video, canvas")) return true;
+    if (isPicture(el)) return true;
     const s = styleOf(el);
     if (s.backgroundImage !== "none") return true;
     if (["Top", "Right", "Bottom", "Left"].every((side) => parseFloat(s.getPropertyValue(`border-${side.toLowerCase()}-width`)) > 0 && !clear(s.getPropertyValue(`border-${side.toLowerCase()}-color`)))) return true;
@@ -86,7 +88,7 @@ function findClearanceIssues({ slackPx = 2, state = "" }: { slackPx?: number; st
     return across ? x : down ? y : 0;
   };
   const surfaces = [...document.body.querySelectorAll("*")].flatMap((el) => {
-    if (el instanceof SVGElement || !judged(el) || (styleOf(el).display === "inline" && !el.matches("img, video, canvas")) || styleOf(el).visibility !== "visible") return [];
+    if (el instanceof SVGElement || !judged(el) || (styleOf(el).display === "inline" && !isPicture(el)) || styleOf(el).visibility !== "visible") return [];
     const r = el.getBoundingClientRect();
     return r.width >= 16 && r.height >= 16 && isSurface(el) ? [{ el, box: shown(r, el.parentElement, styleOf(el).position) }] : [];
   });
@@ -100,9 +102,10 @@ function findClearanceIssues({ slackPx = 2, state = "" }: { slackPx?: number; st
   const scrolls = (el: Element) => /auto|scroll/.test(styleOf(el).overflowX + styleOf(el).overflowY) && (el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight);
   const pinned = (el: Element) => /fixed|sticky/.test(styleOf(el).position);
 
-  const active = document.activeElement;
-  const ringStyle = active && active !== document.body && active.matches(":focus-visible") ? styleOf(active) : undefined;
-  const ringWidth = ringStyle && ringStyle.outlineStyle !== "none" && !clear(ringStyle.outlineColor) ? parseFloat(ringStyle.outlineWidth) : 0;
+  const outlined = (el: Element) => styleOf(el).outlineStyle !== "none" && !clear(styleOf(el).outlineColor) && parseFloat(styleOf(el).outlineWidth) > 0;
+  // What draws the focus ring: the focused element, or the box around it that draws one for it, as a linked card does.
+  let ringed = document.querySelector(":focus-visible");
+  while (ringed && !outlined(ringed)) ringed = ringed.parentElement;
   const grown = (r: Box, by: number): Box => ({ left: r.left - by, top: r.top - by, right: r.right + by, bottom: r.bottom + by });
 
   const seen = new Set<Element>();
@@ -119,7 +122,8 @@ function findClearanceIssues({ slackPx = 2, state = "" }: { slackPx?: number; st
       const middle = (line.top + line.bottom) / 2;
       const ink = shown({ left: line.left, right: line.right, top: middle - half, bottom: middle + half }, el, "static");
       if (ink.right - ink.left <= slackPx || ink.bottom - ink.top <= slackPx) continue;
-      const onOwn = (chain: Element[]) => chain.some((n) => surfaceBoxes.has(n) && inside(ink, surfaceBoxes.get(n)!));
+      // A solid fill behind the words hides the edge under them, even one the page's own color.
+      const onOwn = (chain: Element[]) => chain.some((n) => inside(ink, surfaceBoxes.get(n) ?? n.getBoundingClientRect()) && (surfaceBoxes.has(n) || solid(styleOf(n).backgroundColor)));
       const hit = surfaces.find(({ el: other, box }) => {
         if (!over(ink, box, box) || other.contains(el) || el.contains(other)) return false;
         const mine = below(el, other);
@@ -132,14 +136,17 @@ function findClearanceIssues({ slackPx = 2, state = "" }: { slackPx?: number; st
         issues.push({ ref: ref(el, hit.el), rule: "clearance", element: describe(el), detail: `${when}its words run ${Math.round(over(ink, hit.box, hit.box))}px over the edge of ${describe(hit.el)}` });
         break;
       }
-      if (!ringWidth) continue;
-      const inner = grown(active!.getBoundingClientRect(), parseFloat(ringStyle!.outlineOffset));
-      if (!over(ink, grown(inner, ringWidth), inner)) continue;
-      const mine: Element[] = [];
-      for (let n: Element | null = el; n && n !== active && !n.contains(active); n = n.parentElement) mine.push(n);
-      if (onOwn(mine) || mine.some(pinned)) continue;
+      if (!ringed) continue;
+      const { outlineOffset, outlineWidth } = styleOf(ringed);
+      // A link that wraps draws its ring around each line's piece.
+      const crosses = [...ringed.getClientRects()].some((piece) => {
+        const inner = grown(piece, parseFloat(outlineOffset));
+        return over(ink, grown(inner, parseFloat(outlineWidth)), inner) > 0;
+      });
+      const mine = below(el, ringed);
+      if (!crosses || onOwn(mine) || mine.some(pinned)) continue;
       seen.add(el);
-      issues.push({ ref: ref(el, active!), rule: "clearance", element: describe(el), detail: `${when}its words cross the focus ring of ${describe(active!)}` });
+      issues.push({ ref: ref(el, ringed), rule: "clearance", element: describe(el), detail: `${when}its words cross the focus ring of ${describe(ringed)}` });
       break;
     }
   }

@@ -997,7 +997,7 @@ const UNWAIVABLE = ["blurry-image"];
 // The rules whose finding says how large or how far apart things are drawn, which changes with the screen's width, or says
 // the same words of everything it finds.
 const DRAWN = new Set([
-  "blank-row", "corners-nest", "count-badge", "doubled-line", "edge-gutter", "hard-corner", "idle-card", "moves-under-press", "near-miss", "nested-frame", "narrow-text", "off-centre-ink", "off-centre-text",
+  "blank-row", "clearance", "corners-nest", "count-badge", "doubled-line", "edge-gutter", "hard-corner", "idle-card", "moves-under-press", "near-miss", "nested-frame", "narrow-text", "off-centre-ink", "off-centre-text",
   "off-pivot", "person-shape", "squircle-missing", "squircle-paint", "linked-card-dead-zone", "popup-first-frame", "empty-panel", "panel-clip", "panel-off-screen",
   "still-toggle", "uneven-rows", "unused-width", "wrapped-short-line", "backtrack", "dropped-frames", "jump", "off-curve", "opacity-step", "overshoot", "text-rewrap",
 ]);
@@ -1011,6 +1011,7 @@ const wordsKey = (detail: string) => WIDTH_MEASURES.reduce((key, measure) => key
 // here: its numbers move from run to run with no change to the page.
 const OFFSETS: Record<string, [RegExp, "more" | "less"]> = {
   "blank-row": [/^keeps ([\d.]+)px/g, "more"],
+  clearance: [/ run ([\d.]+)px over/g, "more"],
   "edge-gutter": [/([\d.]+)px from the (?:left|right) edge/g, "less"],
   "empty-panel": [/^([\d.]+)%/g, "less"],
   "near-miss": [/^([\d.]+)px apart/g, "less"],
@@ -1717,13 +1718,10 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     // clearance is read in both states too, since what a card reveals is not there at rest.
     const crossed = new Set(known);
     const judgeClearance = async (state: string) => {
-      for (const issue of await page.evaluate(findClearanceIssues, { state })) {
-        const key = `${issue.rule} ${issue.element}`;
-        if (crossed.has(key)) continue;
-        crossed.add(key);
-        found++;
-        await record(page, target, issue, width, height, theme);
-      }
+      const issues = await page.evaluate(findClearanceIssues, { state });
+      const refs = issues.map(({ ref }) => ref);
+      const hidden = new Set([...(await page.evaluate(behindModal, refs)), ...(await page.evaluate(veiled, refs))]);
+      return issues.filter(({ ref, rule, element }) => !hidden.has(ref) && !crossed.has(`${rule} ${element}`) && Boolean(crossed.add(`${rule} ${element}`)));
     };
     for (const reveal of await page.evaluate(markReveals, WALK_EACH)) {
       await page.mouse.move(0, 0);
@@ -1737,13 +1735,16 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       await page.mouse.move(point.x, point.y);
       await settle();
       const hovered = movedSince(rest, await page.evaluate(revealLayout, { ref: reveal.ref }));
-      await judgeClearance(`with the pointer over ${reveal.element}`);
+      const crossings = await judgeClearance(`with the pointer over ${reveal.element}`);
       await page.mouse.move(0, 0);
       await settle();
       await page.evaluate(revealLayout, { ref: reveal.ref, focus: true });
       await settle();
       const focused = movedSince(rest, await page.evaluate(revealLayout, { ref: reveal.ref }));
-      await judgeClearance(`with keyboard focus in ${reveal.element}`);
+      crossings.push(...(await judgeClearance(`with keyboard focus in ${reveal.element}`)));
+      // Recorded only after both readings: a close-up scrolls to what it photographs, which would read as the card moving.
+      found += crossings.length;
+      for (const issue of crossings) await record(page, target, issue, width, height, theme);
       await page.evaluate(revealLayout, { ref: reveal.ref, blur: true });
       // A page that changed shape (it loaded more as it scrolled) is not judged.
       if (hovered < 0 || focused < 0) continue;
@@ -1825,8 +1826,8 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       elements = await page.evaluate(`document.querySelectorAll("*").length`);
       // The rules that run at every page, size and theme below: overlap, size, image-fades, design, text, layout,
       // theme, interaction, decision, wrap, panel, first-run, dead-zones, dark-art, image corners, hidden-animation, off-pivot,
-      // eye and corner checks (20), plus the ones that run only sometimes.
-      rulesRun = 20 + (config.corners === "rounded" ? 1 : 0) + (measured ? 1 : 0) + (axe && axeAt.has(`${width}x${height}`) ? 1 : 0) + (inpAt === `${width}x${height} ${theme}` ? 3 : 0);
+      // eye, corner and clearance checks (21), plus the ones that run only sometimes.
+      rulesRun = 21 + (config.corners === "rounded" ? 1 : 0) + (measured ? 1 : 0) + (axe && axeAt.has(`${width}x${height}`) ? 1 : 0) + (inpAt === `${width}x${height} ${theme}` ? 3 : 0);
       issues.push(...await page.evaluate(findHiddenAnimations), ...await page.evaluate(findOffPivot));
       // The loading measures first, before any rule scrolls: a script's scroll doesn't end largest-contentful-paint as a
       // person's does, so a picture far down that a later rule scrolls to would otherwise read as the first content.
