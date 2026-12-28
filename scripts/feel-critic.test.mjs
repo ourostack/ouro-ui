@@ -185,6 +185,8 @@ test('malformed reader recall answers make the review incomplete', async () => {
 test('an answer the CLI prints more than once counts once, as its last copy', () => {
   assert.deepEqual(parseItems('[{"id":"a"},\n {"id":"b"}]\n\n[{"id":"a"},\n {"id":"c"}]\n'), [{ id: 'a' }, { id: 'c' }]);
   assert.deepEqual(parseItems('[{"id":"a","note":"two\nlines"}]\n[{"id":"b","note":"two\nlines"}]'), [{ id: 'b', note: 'two lines' }]);
+  assert.equal(parseItems('[{"class":"x","frames":\n["a-f001"]'), null, 'an answer cut off after an inner list is not that list');
+  assert.equal(parseItems('[\n  [0,4],\n  [2,7]'), null);
 });
 
 test('an unreadable matching answer is asked for again, and never scored as a miss', async () => {

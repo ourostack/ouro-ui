@@ -292,8 +292,8 @@ export function parseItems(text: string): unknown[] | null {
   const fenced = [...String(text).matchAll(/```(?:json)?\s*([\s\S]*?)```/g)].map((m) => m[1] ?? "");
   for (const candidate of [...fenced.reverse(), String(text)]) {
     const end = candidate.lastIndexOf("]") + 1;
-    // The Copilot CLI may print an answer more than once, so an array may also start on any later line, the last first.
-    const starts = [...candidate.matchAll(/^[ \t]*\[/gm)].map((m) => m.index).reverse();
+    // The Copilot CLI may print an answer more than once, so an array may also start where another has just ended, the last first.
+    const starts = [...candidate.matchAll(/(?<=\]\s*)\[/g)].map((m) => m.index).reverse();
     for (const start of [candidate.indexOf("["), ...starts]) {
       if (start < 0 || end <= start) continue;
       const body = candidate.slice(start, end);
