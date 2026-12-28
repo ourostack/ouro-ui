@@ -152,7 +152,7 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
         for (const group of byBody.values()) {
           const sibling = { selector: group.selectors.join(","), nodes: [] as object[] };
           for (const v of group.vars) sibling.nodes.push({ prop: v.split(": ")[0], value: v.split(": ")[1] });
-          sibling.nodes.push({ prop: "border-radius", value: group.radii.join(" ") });
+          sibling.nodes.push({ prop: "border-radius", value: new Set(group.radii).size === 1 ? group.radii[0]! : group.radii.join(" ") });
           const wrap = { name: "supports", params: MISSING, nodes: [sibling] };
           parent.append(wrap);
         }
@@ -236,8 +236,10 @@ const LOGICAL: Record<string, number[]> = { inline: [3, 1], block: [0, 2], "inli
 type Direction = "ltr" | "rtl";
 
 /**
- * A selector that matches only in one direction, at the specificity it had. The test goes on the element, since a
- * pseudo-element takes no `:where()` after it. The direction is the one `dir` sets; CSS `direction` alone doesn't change it.
+ * A selector that matches only in one direction, at the specificity it had. The test goes on the element,
+ * before any pseudo-element. The direction is the one `dir` sets; CSS `direction` alone doesn't change it.
+ * It's written as `:nth-child(n of :dir())`, which matches what `:dir()` does, because a default Vite build's minifier
+ * turns a plain `:dir()` into a test of `lang`, which misses a `dir` that differs from the language.
  */
 function inDirection(selector: string, direction: Direction): string {
   let at = selector.length;
@@ -255,7 +257,7 @@ function inDirection(selector: string, direction: Direction): string {
       break;
     }
   }
-  return `${selector.slice(0, at)}:where(:dir(${direction}))${selector.slice(at)}`;
+  return `${selector.slice(0, at)}:where(:nth-child(n of :dir(${direction})))${selector.slice(at)}`;
 }
 
 // The copies one declaration sets, if it sets an outline or a border, for an element that reads left to right or, with `rtl`, right to left.
@@ -696,7 +698,7 @@ function replacedHost(): object[] {
  * measured, the circle whose ring sits closest to a squircle ring.
  */
 function ringHost(): object[] {
-  return ["tl", "tr", "br", "bl"].map((c, i) => ({ prop: `border-${["top-left", "top-right", "bottom-right", "bottom-left"][i]}-radius`, value: `calc(0.5 * min(var(--sq-${c}), 50%))`, important: true }));
+  return [{ prop: "border-radius", value: KEYS.map((k) => `calc(0.5 * min(var(--sq-${k}), 50%))`).join(" "), important: true }];
 }
 
 /**
