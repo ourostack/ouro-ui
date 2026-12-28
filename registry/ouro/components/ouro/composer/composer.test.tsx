@@ -1631,6 +1631,15 @@ describe("Composer expanded motion", () => {
     return most;
   };
 
+  it("keeps the toolbar in place on the first frame of collapse", async () => {
+    const { root } = await render(<Composer label="Reply" defaultExpanded toolbar={<span>Tools</span>} onSend={() => {}} />);
+    const toolbar = root.querySelector<HTMLElement>("[data-ouro-composer-toolbar]")!;
+    const before = toolbar.getBoundingClientRect().top;
+    await act(async () => expandButton()!.click());
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    expect(Math.abs(toolbar.getBoundingClientRect().top - before)).toBeLessThanOrEqual(1);
+  });
+
   /** Runs `change` while sampling the frame on every animation frame, until the move it starts has ended. */
   async function sampled(frame: HTMLElement, others: Element[], change: () => Promise<void>) {
     const samples: Array<{ at: number; height: number; moving: boolean; others: string[]; duration: number }> = [];
