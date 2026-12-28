@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-28T16:33:30.263Z",
+  "generatedAt": "2026-12-28T17:00:58.686Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -205,7 +205,7 @@
     },
     {
       "repo": "ourostack/friends",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "tools/ouro-actions/dist-manifest.json",
@@ -217,16 +217,13 @@
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit 6821add",
+          "current": "commit 529500b",
           "label": "the 28 Dec build",
           "latest": "v1.3.1421",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 1102,
-        "url": "https://github.com/ourostack/friends/pull/1102"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/hackamore",
@@ -281,27 +278,24 @@
     },
     {
       "repo": "ourostack/ouro-current-fixture-android",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "app/build.gradle.kts",
           "follows": "android",
-          "current": "0.16.5",
+          "current": "0.16.6",
           "latest": "v0.16.6",
-          "behind": true
+          "behind": false
         },
         {
           "file": "gradle/libs.versions.toml",
           "follows": "android",
-          "current": "0.16.5",
+          "current": "0.16.6",
           "latest": "v0.16.6",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 9,
-        "url": "https://github.com/ourostack/ouro-current-fixture-android/pull/9"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/ouro-current-fixture-windows",
@@ -509,14 +503,14 @@
     },
     {
       "repo": "ourostack/poopalz",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.1418",
+          "current": "v1.3.1421",
           "latest": "v1.3.1421",
-          "behind": true
+          "behind": false
         },
         {
           "file": "project.yml",
@@ -526,10 +520,7 @@
           "behind": false
         }
       ],
-      "pr": {
-        "number": 359,
-        "url": "https://github.com/ourostack/poopalz/pull/359"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/shepherd",
