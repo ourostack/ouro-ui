@@ -46,8 +46,23 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/cross-kit/monitor.mjs .tmp/cross-kit/core . .tmp/cross-kit/apple .tmp/cross-kit/windows .tmp/cross-kit/android
+  report:
+    needs: grid
+    if: always() && needs.grid.result == 'failure'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
       - name: Report a grid that could not run
-        if: failure()
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node scripts/cross-kit/monitor.mjs --report-failure
+        run: |
+          marker="<!-- cross-kit-fault $(printf '["monitor"]' | base64 -w0 | tr '+/' '-_' | tr -d '=') -->"
+          issue=$(gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/issues?state=all&per_page=100" |
+            jq -r --arg marker "$marker" '[.[][] | select(.pull_request == null and .user.login == "github-actions[bot]" and (.body // "" | contains($marker)))] | first | .number // empty')
+          body="${marker}
+          The cross-kit grid could not be updated. Check [the workflow run](https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID})."
+          if [ -n "$issue" ]; then
+            gh api --method PATCH "repos/${GITHUB_REPOSITORY}/issues/${issue}" -f "body=${body}" -f state=open
+          else
+            gh api --method POST "repos/${GITHUB_REPOSITORY}/issues" -f "title=Cross-kit grid could not run" -f "body=${body}"
+          fi

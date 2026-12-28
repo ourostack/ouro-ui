@@ -156,7 +156,11 @@ test("the grid workflow runs on a hosted Linux schedule with serialized issue wr
   assert.match(workflow, /group: cross-kit-grid/);
   assert.match(workflow, /issues: write/);
   assert.match(workflow, /node scripts\/cross-kit\/monitor\.mjs/);
-  assert.match(workflow, /if: failure\(\)[\s\S]*--report-failure/);
+  assert.match(workflow, /report:\s*\n\s*needs: grid\s*\n\s*if: .*needs\.grid\.result == 'failure'/);
+  const report = workflow.slice(workflow.indexOf("\n  report:"));
+  assert.match(report, /timeout-minutes:/);
+  assert.doesNotMatch(report, /actions\/checkout|monitor\.mjs/);
+  assert.match(report, /cross-kit-fault/);
 });
 
 test("a broken grid opens or reopens one monitoring issue", () => {
