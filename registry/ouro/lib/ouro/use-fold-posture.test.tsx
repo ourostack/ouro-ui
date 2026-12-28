@@ -230,13 +230,14 @@ describe("useFoldHostInput", () => {
   });
 
   it("reads the report a host left on window before the page mounted", async () => {
-    reportFromHost({ hinge: { kind: "fullyOpen" }, regions: [] });
+    // "closed", because the last event an earlier test's listener heard may have said "fullyOpen".
+    reportFromHost({ hinge: { kind: "closed" }, regions: [] });
     const container = document.body.appendChild(document.createElement("div"));
     const root = createRoot(container);
     await act(async () => root.render(<HostInputProbe />));
-    expect(container.textContent).toBe("fullyOpen");
-    await act(async () => reportFromHost({ hinge: { kind: "closed" }, regions: [] }));
     expect(container.textContent).toBe("closed");
+    await act(async () => reportFromHost({ hinge: { kind: "fullyOpen" }, regions: [] }));
+    expect(container.textContent).toBe("fullyOpen");
     await act(async () => root.unmount());
   });
 
