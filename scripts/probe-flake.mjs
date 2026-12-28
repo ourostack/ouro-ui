@@ -16,6 +16,8 @@ const targets = {
   "4641": { runs: 1, command: ["pnpm", "exec", "playwright", "test", "--project", "site-webkit", "--retries=0", `--repeat-each=${repeats}`, "--trace=retain-on-failure", "site/e2e/demos.spec.ts"] },
   // #5543: the Toaster's stack never moves to the top in WebKit after two Tab presses under a held clock.
   "5543": { runs: repeats, command: ["pnpm", "exec", "vitest", "run", "--project", "ouro-webkit", "--retry=0", "registry/ouro/components/ouro/toast/toaster.test.tsx", "-t", "falls to nothing after it has rested"] },
+  "6898": { runs: repeats, command: ["pnpm", "exec", "vitest", "run", "--project", "ouro-webkit", "--retry=0", "registry/ouro/components/ouro/message/message-list.at-bottom.test.tsx"] },
+  "6916": { runs: Math.min(repeats, 6), command: ["pnpm", "exec", "vitest", "run", "--project", "ouro-chromium", "--retry=0", "registry/ouro/components/ouro/message/message-list.reader-place.test.tsx"] },
 };
 const spec = targets[target];
 if (!spec || !["unloaded", "loaded"].includes(mode)) {

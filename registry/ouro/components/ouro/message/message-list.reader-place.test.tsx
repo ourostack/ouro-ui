@@ -105,6 +105,9 @@ async function open(count = 300, timed = false) {
       expect(shifted).toBe(true);
       return shiftedTop;
     },
+    commitBand() {
+      flushSync(() => root.render(list("one")));
+    },
     appendDuringUnchangedBand(top: number) {
       target = top;
       shifted = false;
@@ -253,6 +256,20 @@ it("leaves a layout move alone when messages change but the band does not", asyn
   expect(appendDuringUnchangedBand(chosen)).toBe(chosen - 500);
   expect(writes, `drawingBeforeAppend=${drawingBeforeAppend}\n${restoreStack ?? "restore stack unavailable"}`).not.toHaveBeenCalledWith(chosen);
   document.dispatchEvent(new PointerEvent("pointerup", { pointerType: "mouse" }));
+});
+
+it.each([false, true])("probe 6916: a band set but not drawn at the append, committed first: %s", async (commitFirst) => {
+  const { scroller, appendDuringUnchangedBand, commitBand } = await open();
+  await act(async () => void scroller.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse" })));
+  scroller.scrollTop -= 4000;
+  scroller.dispatchEvent(new Event("scroll"));
+  if (commitFirst) commitBand();
+  const chosen = scroller.scrollTop;
+  const writes = vi.spyOn(scroller, "scrollTop", "set");
+  expect(appendDuringUnchangedBand(chosen)).toBe(chosen - 500);
+  const restored = writes.mock.calls.some(([top]) => top === chosen);
+  document.dispatchEvent(new PointerEvent("pointerup", { pointerType: "mouse" }));
+  expect(restored).toBe(!commitFirst);
 });
 
 it("leaves a layout move alone when a windowed list becomes whole", async () => {
