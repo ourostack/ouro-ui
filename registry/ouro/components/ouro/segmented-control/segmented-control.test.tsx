@@ -778,6 +778,32 @@ describe("SegmentedControl", () => {
         expect(document.activeElement).toBe(r.segments[0]);
       });
 
+      it.each([
+        ["the new choice goes away too", [list, grid], [grid], "grid"],
+        ["the choice changed first", items, [grid, map], "grid"],
+      ])("keeps focus on the choice through changes while the window is in the back: %s", async (_, first, second, value) => {
+        const changes: string[] = [];
+        const change = (next: string) => changes.push(next);
+        const r = await render(focusable(items, "map", change));
+        const segment = r.segments[2]!;
+        segment.focus();
+        await act(async () => void segment.dispatchEvent(new FocusEvent("focusout", { bubbles: true })));
+        // A window in the back moves the page's active element without an event.
+        const silence = (event: Event) => event.stopPropagation();
+        window.addEventListener("focusin", silence, true);
+        window.addEventListener("focusout", silence, true);
+        try {
+          await r.rerender(focusable(first, "list", change));
+          expect(document.activeElement).toBe(r.segments[0]);
+          await r.rerender(focusable(second, value, change));
+          expect(document.activeElement).toBe(r.segments[0]);
+        } finally {
+          window.removeEventListener("focusin", silence, true);
+          window.removeEventListener("focusout", silence, true);
+        }
+        expect(changes).toEqual([]);
+      });
+
       it("moves focus to the segment Tab reaches while none is chosen, then to the choice, though it was pressed before", async () => {
         const r = await render(focusable(items, "map", () => {}));
         await userEvent.click(r.segments[1]!);

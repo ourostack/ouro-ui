@@ -318,11 +318,9 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
   const thumbRef = useRef<HTMLSpanElement>(null);
   // The segment that has focus. When the app takes it away, focus falls to the page, and it comes
   // back to the segment Tab would reach.
-  const focused = useRef<Element | null>(null);
+  const focused = useRef<Element | undefined>(undefined);
   useEffect(() => {
-    if (focused.current?.isConnected !== false) return;
-    focused.current = null;
-    if (document.activeElement !== document.body) return;
+    if (focused.current?.isConnected !== false || document.activeElement !== document.body) return;
     arrowed.current = false;
     asked.current.clear();
     thumbRef.current!.parentElement!.querySelector<HTMLElement>('[tabindex="0"]')?.focus();
@@ -334,6 +332,10 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
     if (!group.contains(document.activeElement) || asked.current.has(selected)) return;
     group.querySelector<HTMLElement>('[aria-checked="true"]')?.focus();
   }, [selected]);
+  useEffect(() => {
+    // Read from the page, since a window in the back sends no event for the moves above.
+    focused.current = Array.from(thumbRef.current!.parentElement!.children).find((child) => child === document.activeElement);
+  });
   // Whether the segments may take more rows. A full-width track always may, so server HTML fits a phone, and so does a
   // track in a parent that grows with it. One as wide as its labels has equal columns, which CSS can't wrap, so it is
   // measured once laid out: its segments wrap when it is wider than its room (by more than the pixel two rounded widths
@@ -456,7 +458,7 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
           if (event.currentTarget.contains(event.relatedTarget)) return;
           arrowed.current = false;
           // A window that goes to the back blurs its focused segment too, and the page still counts it as focused.
-          if (document.activeElement !== event.target) focused.current = null;
+          if (document.activeElement !== event.target) focused.current = undefined;
           // It also ends what the person asked for here: a check the app makes after this is its own.
           asked.current.clear();
         }}
