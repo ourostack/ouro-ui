@@ -16,7 +16,8 @@ const retried = /retry\.sh"?\s+git\s[^;|&]*$/;
 /**
  * Each command line in a shell script's text with a git fetch that does not go through scripts/retry.sh. It reads no
  * option between `git` and `fetch`, however quoted: a line it can't be sure of is reported, never passed. Not seen: a
- * git named by a variable, and what fetches under another name (`git pull`, `git remote update`).
+ * git and its fetch on different lines, a git named by a variable, arguments passed through an array or a function, and
+ * what fetches under another name (`git pull`, `git remote update`).
  */
 const bareFetches = (text) =>
   text
