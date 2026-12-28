@@ -113,7 +113,7 @@ test("help: the overview, a command, a topic, as text and --json; an unknown top
 
 test("the help an unknown command under a group recommends lists that group's commands, for a group inside a group too", async () => {
   const command = (name: string, summary: string) => defineCommand({ name, summary, effect: "private", run: () => ({}) });
-  const t = defineCli({ name: "t", about: ["t"], groups: { draft: "Edit the draft." }, commands: [command("draft set", "Set the text."), command("draft tag add", "Add a tag."), command("draft tag drop", "Drop a tag."), command("ls", "List.")] });
+  const t = defineCli({ name: "t", about: ["t"], groups: { draft: "Edit the draft." }, commands: [command("draft set", "Set the text."), command("draft tag add", "Add a tag."), command("draft tag drop", "Drop a tag."), { ...command("ls", "List."), aliases: ["show all"] }] });
   const call = async (argv: string[]) => {
     let out = "";
     let err = "";
@@ -125,6 +125,9 @@ test("the help an unknown command under a group recommends lists that group's co
     [["draft", "nosuch"], /draft set +Set the text\./, ["draft set", "draft tag add", "draft tag drop"]],
     [["draft", "tag"], /draft tag add +Add a tag\./, ["draft tag add", "draft tag drop"]],
     [["draft", "tag", "nosuch"], /draft tag add +Add a tag\./, ["draft tag add", "draft tag drop"]],
+    [["drfat"], /draft set +Set the text\./, ["draft set", "draft tag add", "draft tag drop"]],
+    [["drfat", "nosuch"], /draft set +Set the text\./, ["draft set", "draft tag add", "draft tag drop"]],
+    [["draft", "tga"], /draft tag add +Add a tag\./, ["draft tag add", "draft tag drop"]],
   ];
   for (const [argv, line, names] of cases) {
     const refused = await call(argv);
@@ -137,6 +140,9 @@ test("the help an unknown command under a group recommends lists that group's co
     assert.equal((await call([...fix.slice(1), "--help"])).out, help.out);
   }
   assert.match((await call(["draft", "tag", "ad"])).err, /Fix: t draft tag add\.\n$/);
+  assert.match((await call(["draft", "tga", "add"])).err, /Fix: t draft tag add\.\n$/);
+  assert.match((await call(["show"])).err, /Fix: t show all\.\n$/);
+  assert.equal((await call(["show", "all"])).code, 0);
   assert.equal((await call(["draft", "nosuch", "--help"])).code, 2);
 });
 

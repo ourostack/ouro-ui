@@ -894,11 +894,22 @@ function groupCommands(cli: Cli, words: readonly string[]): readonly CommandDef[
   });
 }
 
-function unknownCommand(cli: Cli, leading: readonly string[]): AxError {
-  const word = leading[0]!;
-  // The longest group the words name, so a group inside a group is never offered as its own fix.
+/** How many of the leading words name a group, taking the longest: 2 for `draft tag nosuch` when "draft tag add" exists. */
+function groupDepth(cli: Cli, leading: readonly string[]): number {
   let depth = 0;
   while (depth < leading.length && groupCommands(cli, leading.slice(0, depth + 1)).length) depth++;
+  return depth;
+}
+
+/** The command line for words with a typo corrected, or the help of the group they name when they still name no command. */
+function correctedLine(cli: Cli, words: readonly string[]): string {
+  const depth = findCommand(cli, words) ? 0 : groupDepth(cli, words);
+  return commandLine(depth ? [cli.name, "help", ...words.slice(0, depth)] : [cli.name, ...words]);
+}
+
+function unknownCommand(cli: Cli, leading: readonly string[]): AxError {
+  const word = leading[0]!;
+  const depth = groupDepth(cli, leading);
   if (depth) {
     const group = leading.slice(0, depth);
     const name = group.join(" ");
@@ -911,7 +922,7 @@ function unknownCommand(cli: Cli, leading: readonly string[]): AxError {
       exit: usage(cli),
       thing: name,
       problem: sub ? `there is no "${name} ${sub}"; it is ${known}` : `"${name}" needs one of ${known}`,
-      fix: near ? commandLine([cli.name, ...group, near, ...leading.slice(depth + 1)]) : `${cli.name} help ${name}`,
+      fix: near ? correctedLine(cli, [...group, near, ...leading.slice(depth + 1)]) : `${cli.name} help ${name}`,
     });
   }
   const names = cli.commands.filter((c) => !c.hidden).flatMap((c) => [wordsOf(c.name)[0]!, ...(c.aliases ?? [])]);
@@ -921,7 +932,7 @@ function unknownCommand(cli: Cli, leading: readonly string[]): AxError {
     exit: usage(cli),
     thing: word,
     problem: `there is no command "${word}"; the commands are ${[...new Set(names)].join(", ")}`,
-    fix: near ? commandLine([cli.name, near, ...leading.slice(1)]) : `${cli.name} --help`,
+    fix: near ? correctedLine(cli, [...wordsOf(near), ...leading.slice(1)]) : `${cli.name} --help`,
   });
 }
 
