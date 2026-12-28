@@ -73,13 +73,16 @@ function subscribeViewportSegments(onChange: () => void) {
   /* istanbul ignore if @preserve -- server only, which has no window to subscribe on */
   if (typeof window === "undefined") return () => {};
   if ((window as OuroWindowWithViewport).viewport === undefined) return () => {};
-  // Bending a flat screen splits the page without resizing it, which only the media queries report.
+  // Bending a flat screen splits the page without resizing it: the media queries report that. An on-screen keyboard
+  // shortens the segments without resizing the window: the visual viewport's resize reports that.
   const lists = segmentQueries.map((query) => window.matchMedia(query));
   for (const list of lists) list.addEventListener("change", onChange);
   window.addEventListener("resize", onChange);
+  window.visualViewport?.addEventListener("resize", onChange);
   return () => {
     for (const list of lists) list.removeEventListener("change", onChange);
     window.removeEventListener("resize", onChange);
+    window.visualViewport?.removeEventListener("resize", onChange);
   };
 }
 
@@ -106,15 +109,16 @@ function useViewportSegments(): readonly OuroViewportSegment[] | undefined {
 /**
  * Turns a pair of adjacent {@link OuroViewportSegment}s into the fold region between them, side by side (a
  * vertical, book-style fold) or stacked (a horizontal, tabletop-style fold). `null` for anything else: a lone
- * segment, more than a pair, or a pair that shares neither a row nor a column.
+ * segment, more than a pair, or a pair that shares neither a row nor a column. A fold side by side is at least
+ * `leastHeight` tall.
  */
-function foldRegionFromSegments(segments: readonly OuroViewportSegment[]): OuroFoldRegion | null {
+function foldRegionFromSegments(segments: readonly OuroViewportSegment[], leastHeight: number): OuroFoldRegion | null {
   if (segments.length !== 2) return null;
   const [first, second] = [...segments].sort((a, b) => a.x - b.x || a.y - b.y) as [OuroViewportSegment, OuroViewportSegment];
   const sameRow = Math.abs(first.y - second.y) < 1 && Math.abs(first.height - second.height) < 1 && second.x >= first.x + first.width;
   if (sameRow) {
     return {
-      frame: { x: first.x + first.width, y: first.y, width: second.x - (first.x + first.width), height: first.height },
+      frame: { x: first.x + first.width, y: first.y, width: second.x - (first.x + first.width), height: Math.max(first.height, leastHeight) },
       isActive: true,
     };
   }
@@ -132,14 +136,15 @@ function foldRegionFromSegments(segments: readonly OuroViewportSegment[]): OuroF
  * Turns `window.viewport.segments` into an {@link OuroFoldHostInput}, the same shape a native host reports:
  * `{ kind: "fullyOpen" }` with the region between the pair of segments. `null` without a pair to fold between
  * (a lone segment, or a browser without the Viewport Segments API), so {@link useFoldPosture} falls back to the
- * native host's report.
+ * native host's report. Pass the container's height as `leastHeight`, so that two panes side by side stay two while an
+ * on-screen keyboard shortens the segments.
  *
  * @example
  * foldInputFromSegments([{ x: 0, y: 0, width: 400, height: 800 }, { x: 420, y: 0, width: 400, height: 800 }])
  */
-function foldInputFromSegments(segments: readonly OuroViewportSegment[] | undefined): OuroFoldHostInput | null {
+function foldInputFromSegments(segments: readonly OuroViewportSegment[] | undefined, leastHeight = 0): OuroFoldHostInput | null {
   if (segments === undefined) return null;
-  const region = foldRegionFromSegments(segments);
+  const region = foldRegionFromSegments(segments, leastHeight);
   return region === null ? null : { hinge: { kind: "fullyOpen" }, regions: [region] };
 }
 
@@ -194,7 +199,7 @@ function useFoldHostInput(): OuroFoldHostInput | null {
 function useFoldPosture(size: { width: number; height: number }, rules?: OuroFoldRules): OuroFoldPosture {
   const segments = useViewportSegments();
   const hostInputValue = useFoldHostInput();
-  const input = foldInputFromSegments(segments) ?? hostInputValue;
+  const input = foldInputFromSegments(segments, size.height) ?? hostInputValue;
   return useMemo(
     () =>
       resolveFoldPosture(
