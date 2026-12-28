@@ -20,7 +20,7 @@ import type { RunResult } from "./probe/probe.ts";
 
 const measures = ["motionProperties", "motionDurations", "motionEasing", "motionKeyboard", "motionFrequent", "motionReduced", "motionGesture", "motionInterruption", "motionSettleJumps"] as const;
 type Measure = (typeof measures)[number];
-type Target = { target: string; undrawn?: boolean; typing: boolean; arrows: boolean; gesture?: "range" | "drag"; menu: boolean; haspopup?: boolean; tooltip?: boolean; tooltipContent?: boolean; plain?: boolean; native?: boolean; tabIndex?: number; catalogue?: string; kind?: string; command?: boolean; popup?: number; moved?: string };
+type Target = { target: string; look: string; undrawn?: boolean; typing: boolean; arrows: boolean; gesture?: "range" | "drag"; menu: boolean; haspopup?: boolean; tooltip?: boolean; tooltipContent?: boolean; plain?: boolean; native?: boolean; tabIndex?: number; catalogue?: string; kind?: string; command?: boolean; popup?: number; moved?: string };
 /** Whether a press or a hover reached its control, and if not, where it went. */
 type Landing = { landed: boolean; wentTo?: string };
 /** Whether a hover reached its control, and if not, where it went and whether the control moved off the point. */
@@ -583,6 +583,8 @@ for (const engine of engines) {
           // exists on the fresh render and `place()` shortens its path with `…`.
           const catalogues = new Map<string, string>();
           const kinds = new Map<string, string>();
+          // What each visited control said when its visit's way to it was recorded.
+          const looks = new Map<string, string>();
           // The controls a resting pointer showed (a tooltip), each with the control the pointer rested on.
           const restedOn = new Map<string, string>();
           // The controls a hover showed (a message's action bar), each with the control the pointer was on.
@@ -801,7 +803,9 @@ for (const engine of engines) {
                   await page.mouse.click(opener.x, opener.y);
                   await paint(page);
                   await drawnOut();
-                  found = await call<Located | undefined>(service, "locate", target, focus, rest, true);
+                  // A popup that holds its own state may show another control under this one's name: that one is not
+                  // taken for it, and the fresh render below makes every press on the way to the one that was visited.
+                  found = await call<Located | undefined>(service, "locate", target, focus, rest, true, looks.get(target));
                   if (reached(found)) return found;
                 }
               }
@@ -1148,6 +1152,7 @@ for (const engine of engines) {
                   if (parent !== undefined && !(attempt.skipped ?? []).includes(again)) (attempt.skipped ??= []).push(again);
                   continue;
                 }
+                looks.set(target.target, target.look);
                 // One found in a panel hidden until found, which nothing before it opened, is left out: no one can operate it there.
                 if (target.undrawn && await call<boolean>(service, "undrawn", target.target)) {
                   seen.add(target.target);

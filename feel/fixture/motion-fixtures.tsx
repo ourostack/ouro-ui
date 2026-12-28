@@ -2352,6 +2352,49 @@ function OwnedPanels() {
 }
 
 /**
+ * Two popups that are opened again in place. The first holds its own state, so opening it again puts that state back:
+ * Restore swaps Plain for Extra in the same place and under the same name, and Extra's press closes the popup, which then
+ * opens on Plain, which a key moves (#6820). In the second (`toggle`), the control is the same one each time: its own
+ * press changes its state, which outlives the popup, and Enter closes the popup.
+ */
+function InPlace({ toggle = false }: { toggle?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [pressed, setPressed] = useState(false);
+  const close = () => setOpen(false);
+  return (
+    <div style={{ position: "fixed", left: 48, top: 48, width: 200 }}>
+      <button type="button" data-ouro-control="fixture-in-place" data-ouro-part="trigger" aria-haspopup="dialog" aria-expanded={open} aria-controls="in-place-popup" style={{ height: 40 }} onClick={() => setOpen((value) => !value)}>Options</button>
+      {open && createPortal(
+        <div id="in-place-popup" role="dialog" aria-label="Options" style={{ position: "fixed", left: 48, top: 120, width: 200, display: "grid", gap: 8, padding: 8 }}>
+          {toggle ? <InPlaceToggle pressed={pressed} press={() => setPressed((value) => !value)} close={close} /> : <InPlaceOptions close={close} />}
+        </div>,
+        document.body,
+      )}
+    </div>
+  );
+}
+
+function InPlaceOptions({ close }: { close: () => void }) {
+  const [extras, setExtras] = useState(true);
+  const [restored, setRestored] = useState(false);
+  const [current, setCurrent] = useState(false);
+  const part = (name: string) => ({ "data-ouro-control": "fixture-in-place", "data-ouro-part": name });
+  return (
+    <>
+      <button type="button" {...part("toggle")} aria-pressed={extras} style={{ height: 40 }} onClick={() => setExtras((value) => !value)}>Extras</button>
+      <button type="button" {...part("restore")} style={{ height: 40 }} onClick={() => { setExtras(true); setRestored(true); }}>Restore</button>
+      {extras && (restored
+        ? <button type="button" {...part("extra")} style={{ height: 40 }} onClick={close}>Extra</button>
+        : <button type="button" {...part("extra")} aria-current={current} style={{ height: 40, transform: current ? "scale(0.9)" : "none", transition: "transform 200ms ease-out" }} onClick={() => setCurrent((value) => !value)}>Plain</button>)}
+    </>
+  );
+}
+
+function InPlaceToggle({ pressed, press, close }: { pressed: boolean; press: () => void; close: () => void }) {
+  return <button type="button" data-ouro-control="fixture-in-place" data-ouro-part="extra" aria-pressed={pressed} style={{ height: 40 }} onClick={press} onKeyDown={(event) => { if (event.key === "Enter") close(); }}>Pin</button>;
+}
+
+/**
  * A stand-in for Tooltip's trigger on a control disabled with a reason, as Send is with nothing to send, that shows its
  * tooltip a few frames after keyboard focus, as a page's first tooltip does while its popup's code loads, and hides it as
  * focus leaves. `menu` gives it an open menu, which keeps the tooltip shut, as Tooltip does; `hop` hands focus straight on
@@ -2850,6 +2893,8 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/ShutWhileClosing": ShutWhileClosing,
   "feel-reach-fixture/PanelSwitch": PanelSwitch,
   "feel-reach-fixture/OwnedPanels": OwnedPanels,
+  "feel-reach-fixture/InPlaceStandIn": InPlace,
+  "feel-reach-fixture/InPlaceOwnState": () => <InPlace toggle />,
   "feel-reach-fixture/UntilFound": UntilFound,
   "feel-reach-fixture/UntilFoundPress": UntilFoundPress,
   "feel-reach-fixture/CoveredOnHover": CoveredOnHover,
