@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-28T15:36:13.130Z",
+  "generatedAt": "2026-12-28T16:00:31.287Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -19,8 +19,8 @@
     },
     "windows": {
       "name": "Ouro UI for Windows",
-      "tag": "v0.17.3",
-      "url": "https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.17.3"
+      "tag": "v0.17.4",
+      "url": "https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.17.4"
     },
     "android": {
       "name": "Ouro UI for Android",
@@ -182,7 +182,7 @@
     },
     {
       "repo": "ourostack/flow-review",
-      "state": "scheduled",
+      "state": "pr",
       "pins": [
         {
           "file": "upstream-sources.lock.json",
@@ -201,7 +201,10 @@
           "behind": false
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 1131,
+        "url": "https://github.com/ourostack/flow-review/pull/1131"
+      }
     },
     {
       "repo": "ourostack/friends",
@@ -302,24 +305,27 @@
     },
     {
       "repo": "ourostack/ouro-current-fixture-windows",
-      "state": "current",
+      "state": "pr",
       "pins": [
         {
           "file": "src/FixtureApp/FixtureApp.csproj",
           "follows": "windows",
           "current": "0.17.3",
-          "latest": "v0.17.3",
-          "behind": false
+          "latest": "v0.17.4",
+          "behind": true
         },
         {
           "file": "src/FixtureApp/FixtureApp.csproj",
           "follows": "windows",
           "current": "0.17.3",
-          "latest": "v0.17.3",
-          "behind": false
+          "latest": "v0.17.4",
+          "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 10,
+        "url": "https://github.com/ourostack/ouro-current-fixture-windows/pull/10"
+      }
     },
     {
       "repo": "ourostack/ouro-md",
@@ -396,7 +402,7 @@
     },
     {
       "repo": "ourostack/ouro-work-substrate",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "tools/ouro-actions/dist-manifest.json",
@@ -408,10 +414,10 @@
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit 6821add",
+          "current": "commit 529500b",
           "label": "the 28 Dec build",
           "latest": "v1.3.1421",
-          "behind": true
+          "behind": false
         },
         {
           "file": "upstream-sources.lock.json",
@@ -422,10 +428,7 @@
           "behind": false
         }
       ],
-      "pr": {
-        "number": 1209,
-        "url": "https://github.com/ourostack/ouro-work-substrate/pull/1209"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/ouroboros",
@@ -442,7 +445,7 @@
           "file": "engine/apps/windows/OuroCompanion.WinUI/OuroCompanion.WinUI.csproj",
           "follows": "windows",
           "current": "0.14.1",
-          "latest": "v0.17.3",
+          "latest": "v0.17.4",
           "behind": true
         },
         {
