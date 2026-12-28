@@ -130,7 +130,7 @@ function Remembered() {
   const name = useRef<HTMLParagraphElement>(null);
   return (
     <div style={{ display: "grid", gap: 12 }}>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--ouro-gap-min)", alignItems: "center" }}>
         <Button size="sm" variant="outline" tone="secondary" onClick={() => setCorner("top-left")}>
           Top left
         </Button>
