@@ -36,6 +36,10 @@ const themeTests = "test/themes/**";
 // announcements), only with OURO_CONFORMANCE=1 (`pnpm conformance`, CI's sharded `conformance` job).
 const conformance = process.env["OURO_CONFORMANCE"] === "1";
 const conformanceTests = "test/conformance/**";
+// test/paint/: every story's squircle corners read pixel by pixel in Chromium and WebKit, a screenshot or more a surface, only
+// with OURO_PAINT=1 (`pnpm test:paint`, the Story paint workflow, whose jobs each take a slice of the stories, OURO_PAINT_SHARD).
+const paint = process.env["OURO_PAINT"] === "1";
+const paintTests = "test/paint/**";
 // A mutation run (`pnpm mutation`, scripts/mutation.mjs): Stryker's mutants are switched on in the
 // browser by scripts/mutation/setup.ts, from the mutant the runner in scripts/mutation/plugins.mjs
 // is running, which the `ouroMutant` command reads in this process.
@@ -137,7 +141,7 @@ export default defineConfig({
     // A mutation run's quarantined tests, which scripts/mutation/setup.ts skips (scripts/mutation.mjs reads which apply now).
     provide: {
       ouroStories: process.env["OURO_STORIES"] ?? null,
-      ouroSlice: shard,
+      ouroSlice: paint ? (process.env["OURO_PAINT_SHARD"] ?? null) : shard,
       ouroShard: process.env["OURO_CONFORMANCE_SHARD"] ?? null,
       hostPlatform: process.platform,
       ouroQuarantined: mutation ? JSON.parse(process.env["OURO_MUTATION_QUARANTINED"] ?? "[]") : [],
@@ -145,7 +149,7 @@ export default defineConfig({
     // Each shard's files by measured time (scripts/shard-timings.json), and every shard the sliced suites.
     sequence: { sequencer: TimedSequencer },
     // Vitest's own reporters, and the motion evidence each run writes to .tmp/motion/ for
-    // `pnpm motion:coverage` (scripts/motion-reporter.mts). A themes or conformance run proves no
+    // `pnpm motion:coverage` (scripts/motion-reporter.mts). A themes, conformance or paint run proves no
     // motion and writes none, so it leaves `pnpm test`'s partitions as they were. A shard also writes
     // how long each file took, for the next split (`node scripts/shard.mjs refresh`).
     // A shard also fails a stall in minutes, naming the tests in flight (scripts/stall-reporter.mts, issue #671).
@@ -154,7 +158,7 @@ export default defineConfig({
     reporters: [
       ...configDefaults.reporters,
       ...(browserShard ? [new WarmStories()] : []),
-      ...(themes || conformance ? [] : [new MotionReporter()]),
+      ...(themes || conformance || paint ? [] : [new MotionReporter()]),
       ...(shard && !themes && !conformance ? [new TimingsReporter(), new StallReporter(), ...(browserShard ? [headroom, new QuarantineReporter([headroom])] : [])] : []),
     ],
     coverage: {
@@ -186,7 +190,7 @@ export default defineConfig({
           browser: { ...project.test?.browser, commands: { ...project.test?.browser?.commands, ...squircleCommands, ...behaviourCommands, ...(mutation ? mutationCommands : {}) } },
           // A whole-file quarantine entry's file runs only in the one non-blocking job (OURO_QUARANTINED_ONLY=1).
           ...(quarantinedOnly ? { include: quarantinedList } : {}),
-          exclude: [...(project.test?.exclude ?? configDefaults.exclude), themeTests, conformanceTests, ...(quarantinedOnly ? [] : quarantinedList)],
+          exclude: [...(project.test?.exclude ?? configDefaults.exclude), themeTests, conformanceTests, paintTests, ...(quarantinedOnly ? [] : quarantinedList)],
           ...(mutation
             ? {
                 // A dry run over a shared file's 100-odd importers runs their touch files side by
@@ -276,6 +280,28 @@ export default defineConfig({
                   provider: chromiumPlaywright(),
                   instances: [{ browser: "chromium" as const }],
                   commands: { ...commands, ...conformanceCommands },
+                },
+              },
+            },
+          ]
+        : []),
+      ...(paint
+        ? [
+            {
+              extends: true as const,
+              test: {
+                name: "paint",
+                expect: { poll: { timeout: 10_000 } },
+                setupFiles: [css, "./registry/ouro/lib/ouro/testing/setup.ts"],
+                include: [`${paintTests}/*.test.{ts,tsx}`],
+                browser: {
+                  enabled: true,
+                  headless: true,
+                  instances: [
+                    { browser: "chromium" as const, name: "paint-chromium", provider: chromiumPlaywright() },
+                    { browser: "webkit" as const, name: "paint-webkit", provider: playwright() },
+                  ],
+                  commands: { ...commands, ...squircleCommands },
                 },
               },
             },
