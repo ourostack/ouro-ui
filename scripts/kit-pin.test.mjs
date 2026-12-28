@@ -42,7 +42,7 @@ test("Windows's bump moves its own lines and its release link, and leaves Androi
   assert.equal(moved[3], `The Windows kit is at [0.11](${WINDOWS}v0.11.0) now.`);
 });
 
-test("a row where every kit shares one line, as parity.md's Kit row does, bumps only the cell that names the kit, leaving another kit's cell alone even on the same version", () => {
+test("a row where every kit shares one line bumps only the cell that names the kit, leaving another kit's cell alone even on the same version", () => {
   const android = "https://github.com/ourostack/ouro-ui-android/releases/tag/";
   const apple = "https://github.com/ourostack/ouro-ui-apple/releases/tag/";
   const row = `| Kit | this repository | [ourostack/ouro-ui-apple v1.10.1](${apple}v1.10.1) | [ourostack/ouro-ui-android v0.12.0](${android}v0.12.0) | [ourostack/ouro-ui-windows v0.12.0](${WINDOWS}v0.12.0) |`;

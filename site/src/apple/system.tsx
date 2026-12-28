@@ -153,7 +153,7 @@ export function SystemBand(): JSX.Element {
         <a className="apple-inline-link" href={href("/docs/platforms/")}>
           Platforms page
         </a>{" "}
-        has the version table.
+        has the list of versions.
       </p>
     </AppleBand>
   );

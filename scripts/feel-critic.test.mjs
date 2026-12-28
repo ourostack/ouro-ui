@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
+import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { collectFrames, batchFrames, parseItems, toFindings, recall, settle, mergeGroups, critique, principles, promptFor, sitePrompt, splitReference, groupByPlace, whereInRun, CLASSES as RUBRIC, main } from '../feel/critic/critic.mts';
 import { lookAtSite } from '../feel/critic/site.mts';
@@ -10,6 +11,239 @@ import { scratchDir } from './scratch.mjs';
 
 const haveFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0;
 const frame = (id, source = 's1') => ({ id, source, input: 'in', file: `${id}.jpg`, atMs: 0 });
+const readerReply = JSON.stringify([{ happened: 'A person used the app.', confusing: [], unnecessary: [], questions: [] }]);
+
+test('a fresh reader sees each whole flow in order without the design context and its answers reach the report', async () => {
+  const dir = scratchDir('critic-reader');
+  const inputs = ['first', 'second'].map((name) => {
+    const folder = path.join(dir, name);
+    fs.mkdirSync(folder);
+    for (const n of [10, 2, 1]) fs.writeFileSync(path.join(folder, `${n}.png`), '');
+    return folder;
+  });
+  const calls = [];
+  const models = async ({ prompt, images }) => {
+    calls.push({ prompt, images });
+    if (!prompt.includes('You are somebody who uses')) return '[]';
+    const id = prompt.match(/s\d-f001/)[0];
+    return JSON.stringify([{ happened: 'A person made a request.', confusing: [{ quote: 'Somebody asked', why: 'Who?', frames: [id] }], unnecessary: [], questions: ['What happens next?'] }]);
+  };
+  const out = path.join(dir, 'out');
+  const reference = path.join(dir, 'approved.png');
+  fs.writeFileSync(reference, '');
+  const { report } = await critique({ inputs, out, batchSize: 2, app: 'Lantern', purpose: 'organize errands', note: 'SECRET DESIGN REASON', reference: { images: [reference], rules: 'SECRET TEAM RULE' }, models });
+  const readers = calls.filter((c) => c.prompt.includes('You are somebody who uses'));
+  assert.ok(calls.some((c) => c.images.includes(reference) && c.prompt.includes('SECRET TEAM RULE')));
+  assert.equal(readers.length, 2);
+  for (const [i, call] of readers.entries()) {
+    assert.match(call.prompt, /Lantern/);
+    assert.match(call.prompt, /organize errands/);
+    assert.doesNotMatch(call.prompt, /SECRET DESIGN REASON|SECRET TEAM RULE|Find the one thing/);
+    assert.deepEqual(call.images.map((f) => path.basename(f)), ['1.png', '2.png', '10.png']);
+    assert.match(call.prompt, new RegExp(`s${i + 1}-f001[\\s\\S]*s${i + 1}-f002[\\s\\S]*s${i + 1}-f003`));
+    for (const question of [/what happened/i, /odd|confusing/i, /delet/i, /wonder/i]) assert.match(call.prompt, question);
+  }
+  assert.equal(report.incomplete, false);
+  assert.equal(report.reader.length, 2);
+  assert.equal(report.reader[0].confusing[0].quote, 'Somebody asked');
+  assert.match(fs.readFileSync(path.join(out, 'critic-summary.md'), 'utf8'), /Fresh reader: first/);
+  assert.match(fs.readFileSync(path.join(out, 'critic-summary.md'), 'utf8'), /Somebody asked/);
+  assert.match(fs.readFileSync(path.join(out, 'critic-summary.md'), 'utf8'), /What happens next/);
+});
+
+test('an unanswered or malformed fresh reader pass makes the review incomplete', async () => {
+  const dir = scratchDir('critic-reader-incomplete');
+  const frames = path.join(dir, 'frames');
+  fs.mkdirSync(frames);
+  fs.writeFileSync(path.join(frames, '1.png'), '');
+  for (const answer of [
+    'not json',
+    JSON.stringify([{ happened: 'Done', confusing: [], unnecessary: [] }]),
+    JSON.stringify([{ happened: 'Done', confusing: [{ quote: 'Bad', why: 'Odd', frames: ['s9-f001'] }], unnecessary: [], questions: [] }]),
+  ]) {
+    const { report } = await critique({
+      inputs: [frames], out: path.join(dir, `out-${answer.length}`), attempts: 1,
+      models: async ({ prompt }) => prompt.includes('You are somebody who uses') ? answer : '[]',
+    });
+    assert.equal(report.incomplete, true);
+    assert.ok(report.errors.some((e) => /reader/i.test(e.error)));
+  }
+});
+
+test('a flow too long for the fresh reader is halved, and each half says which frames it read', async () => {
+  const dir = scratchDir('critic-reader-long');
+  const frames = path.join(dir, 'long');
+  fs.mkdirSync(frames);
+  for (const n of [1, 2, 3]) fs.writeFileSync(path.join(frames, `${n}.png`), '');
+  const read = [];
+  const models = async ({ prompt, images }) => {
+    if (!prompt.includes('You are somebody who uses')) return '[]';
+    if (images.length > 2) throw new Error('too many images');
+    read.push(prompt.match(/These are frames .*/)?.[0]);
+    return readerReply;
+  };
+  const out = path.join(dir, 'out');
+  const { report } = await critique({ inputs: [frames], out, attempts: 1, models });
+  assert.equal(report.incomplete, false);
+  assert.deepEqual(report.reader.map((r) => r.frames), [['s1-f001', 's1-f002'], ['s1-f003']]);
+  assert.match(read[0], /frames 1 to 2 of 3 .* goes on/);
+  assert.match(read[1], /frames 3 to 3 of 3 .* started before/);
+  assert.match(fs.readFileSync(path.join(out, 'critic-summary.md'), 'utf8'), /Fresh reader: long, s1-f001 to s1-f002/);
+});
+
+test('reader observations have their own recall against expectations', async () => {
+  const dir = scratchDir('critic-reader-recall');
+  const frames = path.join(dir, 'frames');
+  fs.mkdirSync(frames);
+  fs.writeFileSync(path.join(frames, '1.png'), '');
+  const models = async ({ prompt }) => {
+    if (prompt.includes('You are somebody who uses')) return JSON.stringify([{ happened: 'A person used the app.', confusing: [{ quote: 'Somebody asked', why: 'Who asked?', frames: ['s1-f001'] }], unnecessary: [], questions: [] }]);
+    if (prompt.includes('Expected defects:')) return JSON.stringify([{ id: 'odd', findings: [1] }]);
+    return '[]';
+  };
+  const { report } = await critique({ inputs: [frames], out: path.join(dir, 'out'), expect: [{ id: 'odd', text: 'Somebody asked is unclear' }], models });
+  assert.equal(report.recall.found, 0);
+  assert.equal(report.readerRecall.found, 1);
+  const expected = path.join(dir, 'expect.json');
+  fs.writeFileSync(expected, JSON.stringify([{ id: 'odd', text: 'Somebody asked is unclear' }]));
+  const messages = [];
+  const log = console.log;
+  try {
+    console.log = (message) => messages.push(message);
+    assert.equal(await main([frames, '--out', path.join(dir, 'cli'), '--expect', expected], models), 1);
+  } finally {
+    console.log = log;
+  }
+  assert.match(messages[0], /critic recall 0 of 1; reader recall 1 of 1/);
+});
+
+test('fictional slow and loading copy cases score the critic and reader separately with neutral role context', async () => {
+  const fixture = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../feel/critic/fixtures/reader-cases');
+  const dir = scratchDir('critic-reader-cases');
+  const frames = path.join(dir, 'frames');
+  fs.mkdirSync(frames);
+  for (const n of [1, 2]) fs.writeFileSync(path.join(frames, `${n}.png`), '');
+  const expect = JSON.parse(fs.readFileSync(path.join(fixture, 'expect.json'), 'utf8'));
+  const frameIds = ['s1-f001', 's1-f002'];
+  const readerAnswers = [
+    { quote: "Moss hasn't checked in for 11 minutes. This request stays here until it reconnects.", why: 'It does not explain what happens to the picture request.', frames: [frameIds[0]] },
+    { quote: 'Only the Moss account holder can open its camera from a phone.', why: 'I own Moss and am already using the phone app.', frames: [frameIds[1]] },
+  ];
+  const prompts = [];
+  const models = async ({ prompt }) => {
+    prompts.push(prompt);
+    if (prompt.includes('You are somebody who uses')) {
+      return JSON.stringify([{ happened: 'A person asked Moss to take a picture, then opened its camera.', confusing: readerAnswers, unnecessary: [], questions: [] }]);
+    }
+    if (prompt.includes('Expected defects:')) {
+      return JSON.stringify(expect.map((item, i) => ({ id: item.id, findings: [i + 1] })));
+    }
+    if (prompt.includes('Below are numbered findings')) return '[]';
+    return JSON.stringify([
+      { class: 'boot-slow-or-hang', title: 'The delayed reply status is unclear', observation: 'The status does not say what happens to the picture request.', frames: [frameIds[0]] },
+      { class: 'loading-overlay-clutter', title: 'The owner-only loading line is redundant', observation: 'The line repeats a restriction that is already true of this owner.', frames: [frameIds[1]] },
+    ]);
+  };
+  const { report } = await critique({
+    inputs: [frames], out: path.join(dir, 'out'), app: 'Mosswatch', purpose: 'check on your Moss camera',
+    readerContext: 'the person who owns the Moss camera, using its phone app', expect, models,
+  });
+  assert.equal(report.incomplete, false);
+  assert.equal(report.recall.found, 2);
+  assert.equal(report.readerRecall.found, 2);
+  const readerCall = prompts.find((prompt) => prompt.includes('You are somebody who uses'));
+  assert.match(readerCall, /You are the person who owns the Moss camera, using its phone app/);
+  assert.doesNotMatch(readerCall, /expect\.json|slow-reply|owner-loading|does not explain|already using the phone app/i);
+  const criticCall = prompts.find((prompt) => prompt.includes('Judge cold-launch') && !prompt.includes('Expected defects:'));
+  assert.ok(criticCall);
+  assert.doesNotMatch(criticCall, /person who owns the Moss camera/);
+  assert.match(fs.readFileSync(path.join(fixture, '1.svg'), 'utf8'), /This request stays here until it reconnects/);
+  assert.match(fs.readFileSync(path.join(fixture, '2.svg'), 'utf8'), /Only the Moss account holder can open its camera from a phone/);
+  const contextualPrompts = [...prompts];
+  prompts.length = 0;
+  await critique({
+    inputs: [frames], out: path.join(dir, 'out-without-reader-context'), app: 'Mosswatch',
+    purpose: 'check on your Moss camera', expect, models,
+  });
+  assert.deepEqual(prompts.filter((prompt) => !prompt.includes('You are somebody who uses')), contextualPrompts.filter((prompt) => !prompt.includes('You are somebody who uses')));
+});
+
+test('malformed reader recall answers make the review incomplete', async () => {
+  const dir = scratchDir('critic-reader-recall-incomplete');
+  const frames = path.join(dir, 'frames');
+  fs.mkdirSync(frames);
+  fs.writeFileSync(path.join(frames, '1.png'), '');
+  const models = async ({ prompt }) => {
+    if (prompt.includes('You are somebody who uses')) return JSON.stringify([{ happened: 'A person used the app.', confusing: [{ quote: 'Somebody asked', why: 'Who asked?', frames: ['s1-f001'] }], unnecessary: [], questions: [] }]);
+    if (prompt.includes('Expected defects:')) return '[{}]';
+    return '[]';
+  };
+  const { report } = await critique({ inputs: [frames], out: path.join(dir, 'out'), expect: [{ id: 'odd', text: 'Somebody asked is unclear' }], models });
+  assert.equal(report.incomplete, true);
+  assert.equal(report.readerRecall, undefined);
+  assert.ok(report.errors.some((e) => /matching reader expectations/.test(e.error)));
+});
+
+test('an answer the CLI prints more than once counts once, as its last copy', () => {
+  assert.deepEqual(parseItems('[{"id":"a"},\n {"id":"b"}]\n\n[{"id":"a"},\n {"id":"c"}]\n'), [{ id: 'a' }, { id: 'c' }]);
+  assert.deepEqual(parseItems('[{"id":"a","note":"two\nlines"}]\n[{"id":"b","note":"two\nlines"}]'), [{ id: 'b', note: 'two lines' }]);
+  assert.equal(parseItems('[{"class":"x","frames":\n["a-f001"]'), null, 'an answer cut off after an inner list is not that list');
+  assert.equal(parseItems('[\n  [0,4],\n  [2,7]'), null);
+});
+
+test('an unreadable matching answer is asked for again, and never scored as a miss', async () => {
+  const dir = scratchDir('critic-match-retry');
+  const frames = path.join(dir, 'frames');
+  fs.mkdirSync(frames);
+  fs.writeFileSync(path.join(frames, '1.png'), '');
+  const run = (out, answers) => critique({
+    inputs: [frames], out: path.join(dir, out), expect: [{ id: 'sep', text: 'separator' }], attempts: 2,
+    models: async ({ prompt }) => {
+      if (prompt.includes('You are somebody who uses')) return readerReply;
+      if (prompt.includes('Expected defects:')) return answers.shift();
+      return JSON.stringify([{ class: 'missing-separator', title: 'No divider', frames: ['s1-f001'], observation: 'panes share one surface' }]);
+    },
+  });
+  const retried = (await run('retried', ['The first finding matches.', '[{"id":"sep","findings":[1]}]'])).report;
+  assert.equal(retried.recall.found, 1);
+  assert.equal(retried.incomplete, false);
+  const never = (await run('never', ['The first finding matches.', '[]'])).report;
+  assert.equal(never.recall, undefined);
+  assert.equal(never.incomplete, true);
+  assert.match(never.errors[0].error, /^matching expectations: .* \(after 2 tries\)$/);
+});
+
+test('the reader retries a bad answer and the CLI reports its observations', async () => {
+  const dir = scratchDir('critic-reader-cli');
+  const frames = path.join(dir, 'frames');
+  fs.mkdirSync(frames);
+  fs.writeFileSync(path.join(frames, '1.png'), '');
+  let tries = 0;
+  const models = async ({ prompt }) => {
+    if (!prompt.includes('You are somebody who uses')) return '[]';
+    assert.match(prompt, /Lantern, organize errands/);
+    assert.match(prompt, /the person who owns the lantern/);
+    if (++tries === 1) return 'not json';
+    return JSON.stringify([{ happened: 'A person used the app.', confusing: [], unnecessary: [{ quote: 'Made by us', why: 'Adds nothing', frames: ['s1-f001'] }], questions: [] }]);
+  };
+  const out = path.join(dir, 'out');
+  assert.equal(await main([frames, '--out', out, '--app', 'Lantern', '--purpose', 'organize errands', '--reader', 'the person who owns the lantern', '--tries', '2'], models), 1);
+  assert.equal(tries, 2);
+  const report = JSON.parse(fs.readFileSync(path.join(out, 'critic-report.json'), 'utf8'));
+  assert.equal(report.incomplete, false);
+  assert.equal(report.reader[0].unnecessary[0].quote, 'Made by us');
+});
+
+test('the CLI reports a reader question even when no words were flagged', async () => {
+  const dir = scratchDir('critic-reader-question');
+  const frames = path.join(dir, 'frames');
+  fs.mkdirSync(frames);
+  fs.writeFileSync(path.join(frames, '1.png'), '');
+  const models = async ({ prompt }) => prompt.includes('You are somebody who uses')
+    ? JSON.stringify([{ happened: 'A person used the app.', confusing: [], unnecessary: [], questions: ['What happens next?'] }])
+    : '[]';
+  assert.equal(await main([frames, '--out', path.join(dir, 'out')], models), 1);
+});
 
 test('the prompt names what is not a defect, so the critic stays quiet on a recorder start, a Sent status and a corner badge', () => {
   assert.ok(RUBRIC.notDefects.length >= 3);
@@ -73,8 +307,12 @@ test("a part of a long run says where it sits, and a folder's pictures are read 
   for (const n of [10, 2, 1]) fs.writeFileSync(path.join(steps, `${n}.png`), '');
   assert.deepEqual(collectFrames([steps], path.join(dir, 'f')).map((f) => path.basename(f.file)), ['1.png', '2.png', '10.png']);
   const out = path.join(dir, 'out');
-  await critique({ inputs: [steps], out, batchSize: 2, cmd: `cat > ${path.join(dir, 'prompt-$$.txt')}; echo '[]'`, concurrency: 1, attempts: 1 });
-  const prompts = fs.readdirSync(dir).filter((f) => f.startsWith('prompt-')).map((f) => fs.readFileSync(path.join(dir, f), 'utf8'));
+  const prompts = [];
+  await critique({ inputs: [steps], out, batchSize: 2, models: async ({ prompt }) => {
+    if (prompt.includes('You are somebody who uses')) return readerReply;
+    prompts.push(prompt);
+    return '[]';
+  }, concurrency: 1, attempts: 1 });
   assert.equal(prompts.length, 2);
   assert.ok(prompts.some((p) => p.includes('These are frames 1 to 2 of 3 in one run. It goes on')));
 });
@@ -118,7 +356,10 @@ test('a batch the model cannot answer is halved and reviewed, so a heavy batch l
   const video = path.join(dir, 'made-up.mp4');
   assert.equal(spawnSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc=size=320x200:rate=10:duration=4', '-pix_fmt', 'yuv420p', video]).status, 0);
   const fake = path.join(dir, 'model.mjs');
-  fs.writeFileSync(fake, `const imgs = (process.env.OURO_FEEL_CRITIC_IMAGES || '').split('\\n').filter(Boolean);
+  fs.writeFileSync(fake, `let prompt = '';
+for await (const chunk of process.stdin) prompt += chunk;
+if (prompt.includes('You are somebody who uses')) { process.stdout.write(${JSON.stringify(readerReply)}); process.exit(0); }
+const imgs = (process.env.OURO_FEEL_CRITIC_IMAGES || '').split('\\n').filter(Boolean);
 if (!imgs.length) process.exit(0);
 if (imgs.length > 2) process.exit(1);
 const id = imgs[0].match(/([^/]+)\\.jpg$/)[1];
@@ -167,7 +408,9 @@ test('a recording is reviewed end to end by a model command, and a failed batch 
   const video = path.join(dir, 'made-up.mp4');
   assert.equal(spawnSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc=size=320x200:rate=10:duration=6', '-pix_fmt', 'yuv420p', video]).status, 0);
   const fake = path.join(dir, 'model.mjs');
-  fs.writeFileSync(fake, `import fs from 'node:fs';
+  fs.writeFileSync(fake, `let prompt = '';
+for await (const chunk of process.stdin) prompt += chunk;
+if (prompt.includes('You are somebody who uses')) { process.stdout.write(${JSON.stringify(readerReply)}); process.exit(0); }
 const imgs = process.env.OURO_FEEL_CRITIC_IMAGES.split('\\n');
 if (!process.env.OURO_FEEL_CRITIC_IMAGES) { process.stdout.write('[{"id":"sep","findings":[1]}]'); process.exit(0); }
 const id = imgs[1].match(/([^/]+)\\.jpg$/)[1];
@@ -215,7 +458,8 @@ test('a batch the model fails once is tried again instead of dropped', { skip: !
   const video = path.join(dir, 'v.mp4');
   spawnSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc=size=160x100:rate=5:duration=2', '-pix_fmt', 'yuv420p', video]);
   let calls = 0;
-  const models = async ({ images }) => {
+  const models = async ({ prompt, images }) => {
+    if (prompt.includes('You are somebody who uses')) return readerReply;
     calls++;
     if (calls === 1) throw new Error('the model took over 240 s');
     const id = images[0].match(/([^/]+)\.jpg$/)[1];
@@ -285,12 +529,13 @@ test('a run with Place pictures tags frames, judges each Place against its own p
   const calls = [];
   const models = async ({ prompt, images }) => {
     calls.push({ prompt, images });
+    if (prompt.includes('You are somebody who uses')) return readerReply;
     if (prompt.includes('Say which Place')) return JSON.stringify([{ frame: 's1-f001', place: 'mail' }, { frame: 's1-f002', place: 'chat' }]);
     return '[]';
   };
   const rulesRef = { images: [path.join(ref, 'place-mail.png'), path.join(ref, 'place-chat.png')], rules: 'Never a dot.' };
   const { report } = await critique({ inputs: [frames], out: path.join(dir, 'out'), reference: rulesRef, models });
-  const judged = calls.filter((c) => !c.prompt.includes('Say which Place'));
+  const judged = calls.filter((c) => !c.prompt.includes('Say which Place') && !c.prompt.includes('You are somebody who uses'));
   assert.ok(judged.some((c) => c.images[0].endsWith('place-mail.png') && c.images.length === 2 && /shows the mail Place/.test(c.prompt) && /Never a dot/.test(c.prompt)));
   assert.ok(judged.some((c) => c.images[0].endsWith('place-chat.png')));
   assert.ok(judged.some((c) => /Never a dot/.test(c.prompt) && !/shows the/.test(c.prompt)), 'unplaced frames keep the rules');
@@ -309,7 +554,7 @@ test('the report names the input each source stands for, by its file or folder n
   const prompts = [];
   const models = async ({ prompt }) => {
     prompts.push(prompt);
-    return '[]';
+    return prompt.includes('You are somebody who uses') ? readerReply : '[]';
   };
   const out = path.join(dir, 'out');
   await critique({ inputs, out, models });
@@ -468,6 +713,7 @@ test('a website whose review never answers is incomplete, never clean, and an ad
   assert.equal(report.incomplete, true);
   await assert.rejects(critique({ inputs: ['http://made.up/', out], out, look }), /separate runs/);
   await assert.rejects(critique({ inputs: ['http://made.up/'], out, look, reference: { images: ['x.png'] } }), /leave --reference out/);
+  await assert.rejects(critique({ inputs: ['http://made.up/'], out, look, purpose: 'share pictures' }), /put what they can't show in --note/);
 });
 
 test("the look at a website follows its own links, on a phone and a laptop, and takes a page's dark look only when it has one", async () => {

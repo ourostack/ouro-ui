@@ -39,6 +39,24 @@ const box = (element: Element) => {
   const { x, y, width, height } = element.getBoundingClientRect();
   return [x, y, width, height].map(Math.round);
 };
+/** The opacity an element shows, once no fade of its opacity is running. */
+const shownAtOnce = (element: Element) => {
+  expect(element.getAnimations().map((animation) => (animation as CSSTransition).transitionProperty)).not.toContain("opacity");
+  return style(element).opacity;
+};
+/** Whether resting a mouse on the row runs a fade of the element's opacity. */
+const fadesOnHover = async (row: Element, element: Element) => {
+  let faded = false;
+  const onRun = (event: Event) => {
+    faded ||= event.target === element && (event as TransitionEvent).propertyName === "opacity";
+  };
+  element.addEventListener("transitionrun", onRun);
+  await userEvent.hover(row);
+  await expect.poll(() => style(element).opacity).toBe("1");
+  element.removeEventListener("transitionrun", onRun);
+  await userEvent.unhover(row);
+  return faded;
+};
 const color = (value: string) => {
   const probe = document.createElement("i");
   probe.style.background = value;
@@ -134,6 +152,43 @@ describe("ConversationList hover", () => {
     row.focus();
     await expect.poll(() => style(more).opacity).toBe("1");
     await expect.poll(() => style(time).opacity).toBe("0");
+  });
+
+  it("shows a row's more button at once to keyboard focus, and fades it in for a mouse", async () => {
+    const host = await render(list());
+    const row = rowOf(host, "Ana Lind");
+    const more = moreOf(row)!;
+    const time = row.querySelector<HTMLElement>("[data-ouro-conversation-time]")!;
+    await act(async () => rowOf(host, "Trail crew").focus());
+    await userEvent.keyboard("{ArrowDown}");
+    expect(document.activeElement).toBe(row);
+    expect([shownAtOnce(more), shownAtOnce(time)]).toEqual(["1", "0"]);
+    await userEvent.keyboard("{ArrowRight}");
+    expect(document.activeElement).toBe(more);
+    expect(shownAtOnce(more)).toBe("1");
+    await act(async () => more.blur());
+    await expect.poll(() => style(more).opacity).toBe("0");
+    expect(await fadesOnHover(row, more)).toBe(true);
+  });
+
+  it("shows a section's more button and handle at once to keyboard focus", async () => {
+    const host = await render(
+      <ConversationList
+        label="Conversations"
+        items={items.map((item) => ({ ...item, section: "recent" }))}
+        sections={[{ id: "recent", title: "Recent", reorderable: true, menu: [{ label: "Rename", onClick: () => {} }] }, { id: "older", title: "Older", reorderable: true }]}
+        onSectionsReorder={() => {}}
+        onSelect={() => {}}
+      />,
+    );
+    const header = host.querySelector<HTMLElement>('[data-ouro-part="section"]')!;
+    const more = moreOf(header)!;
+    const handle = header.parentElement!.querySelector<HTMLElement>('[data-ouro-part="section-handle"]')!;
+    expect([style(more).opacity, style(handle).opacity]).toEqual(["0", "0"]);
+    await act(async () => rowOf(host, "Trail crew").focus());
+    await userEvent.keyboard("{ArrowUp}");
+    expect(document.activeElement).toBe(header);
+    expect([shownAtOnce(more), shownAtOnce(handle)]).toEqual(["1", "1"]);
   });
 
   it("holds the row and the time's slot steady through hover and focus", async () => {
@@ -325,6 +380,23 @@ describe("ConversationList actions", () => {
     expect(document.activeElement).toBe(row);
     await expect.poll(() => style(bar).opacity).toBe("1");
     await expect.poll(() => style(time).opacity).toBe("0");
+  });
+
+  it("shows a row's bar at once to keyboard focus, and fades it in for a mouse", async () => {
+    const host = await render(<ConversationList label="Mail" items={mail()} onSelect={() => {}} />);
+    const row = rowOf(host, "Alex Rivera");
+    const bar = barOf(row);
+    const time = row.querySelector<HTMLElement>("[data-ouro-conversation-time]")!;
+    await act(async () => rowOf(host, "Jordan Lee").focus());
+    await userEvent.keyboard("{ArrowDown}");
+    expect(document.activeElement).toBe(row);
+    expect([shownAtOnce(bar), shownAtOnce(time)]).toEqual(["1", "0"]);
+    await userEvent.keyboard("{ArrowRight}");
+    expect(bar.contains(document.activeElement)).toBe(true);
+    expect(shownAtOnce(bar)).toBe("1");
+    await act(async () => (document.activeElement as HTMLElement).blur());
+    await expect.poll(() => style(bar).opacity).toBe("0");
+    expect(await fadesOnHover(row, bar)).toBe(true);
   });
 
   it("keeps a clicked row's time, with no bar, once the mouse has left it", async () => {

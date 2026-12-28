@@ -1,0 +1,1 @@
+- Changed: [Ouro AX's base exit code 2 also describes a request refused before anything ran](registry/ouro/ax/exit-codes.test.mts "verify:testExists(registry/ouro/ax/exit-codes.test.mts::code 2 covers a usage mistake or a refusal before anything ran)"); its `usage` name and existing exit mappings stay the same.
