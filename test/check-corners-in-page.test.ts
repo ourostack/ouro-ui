@@ -1639,6 +1639,20 @@ it.each(["clipped", "explained allowance", "opaque cover"] as const)("passes %s"
   expect(await findSquirclePaint()).toEqual([]);
 }, paintTimeout);
 
+it.each(["in a notch", "without a notch"] as const)("tells a badge drawn by an SVG %s from the surface's own paint", async (kind) => {
+  const restore = forceSquircleFallback();
+  try {
+    // As in Avatar: the root leaves its dot unclipped, and a surface inside it is cut round the dot.
+    const notch = kind === "in a notch" ? "clip-path:path('M 0 0 H 80 V 60 H 60 V 80 H 0 Z')" : "";
+    render(`<div id="root" class="rounded-ouro-xl" style="position:relative;width:80px;height:80px;clip-path:none"><div class="rounded-ouro-xl" style="position:absolute;inset:0;${notch}"></div><span style="position:absolute;right:-2px;bottom:-2px;width:18px;height:18px;display:flex"><svg viewBox="0 0 18 18" width="18" height="18" style="display:block"><rect width="18" height="18" rx="6" fill="#b44939"/></svg></span></div>`);
+    const issues = await findSquirclePaint();
+    if (kind === "in a notch") expect(issues).toEqual([]);
+    else expect(issues.map((issue) => issue.element)).toContain("div#root.rounded-ouro-xl");
+  } finally {
+    restore();
+  }
+}, paintTimeout);
+
 it.each(["badge", "protruding badge paint", "protruding sibling", "full-size fill"] as const)("distinguishes a transparent hit area with %s", async (kind) => {
   const restore = forceSquircleFallback();
   try {

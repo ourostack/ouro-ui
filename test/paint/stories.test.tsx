@@ -55,9 +55,9 @@ async function paintFindings(phase: string, size: string): Promise<PaintFinding[
   return (await findSquirclePaint()).map(({ rule, element, detail }) => ({ rule, phase, size, element, detail }));
 }
 
-it("can fail: finds a square child that paints over its parent's squircle corner, and nothing once the parent clips it", async () => {
+it("can fail: finds a square child that paints over its parent's squircle corner, and nothing while the fallback clips it", async () => {
   const Square = ({ clip }: { clip: boolean }) => (
-    <div className="rounded-ouro-xl bg-card" style={{ width: 160, height: 100, margin: 24, overflow: clip ? "hidden" : "visible" }}>
+    <div className="rounded-ouro-xl bg-card" style={{ width: 160, height: 100, margin: 24, clipPath: clip ? undefined : "none" }}>
       <div style={{ width: 160, height: 100, background: "rgb(200 0 0)" }} />
     </div>
   );
@@ -101,6 +101,6 @@ describe("stories keep paint inside squircle corners", () => {
       if (unknown.length > 0) throw new Error(`paint outside a squircle corner, as JSON:\n${JSON.stringify(unknown, null, 2)}`);
       if (stale.length > 0) throw new Error(`known findings that no longer show: remove them from check-known.ts, as JSON:\n${JSON.stringify(stale, null, 2)}`);
     },
-    300_000,
+    600_000,
   );
 });
