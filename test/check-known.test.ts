@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { judgedOn, knownFindings, knownFor, knownProblems, staleEntries, sweepVerdict, type KnownFinding } from "./check-known.ts";
+import { judgedOn, knownFindings, knownFor, knownPaint, knownProblems, staleEntries, sweepVerdict, type KnownFinding } from "./check-known.ts";
 
 // Every known finding names the open issue that tracks it, by a positive issue number, and says why it stays. A cast or
 // a missing field must not get past the type, so the data itself is checked here, and the check is proved to fail.
 describe("known findings name an issue and a reason", () => {
   it("gives every entry a positive issue number and a reason", () => {
-    expect(knownProblems(knownFindings)).toEqual([]);
+    expect(knownProblems([...knownFindings, ...knownPaint])).toEqual([]);
+    expect(knownPaint.filter(({ rule }) => rule !== "squircle-paint")).toEqual([]);
   });
 
   it("fails an entry a cast left without its issue", () => {

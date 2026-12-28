@@ -130,10 +130,10 @@ test("a CI git transfer over HTTP/1.1 that stalls ends after a minute below 1 KB
   });
 });
 
-test("Feel corners and Pages end a git transfer that falls below 1 KB/s for a minute, as ci.yml does (#7285)", () => {
+test("Feel corners, Story paint and Pages end a git transfer that falls below 1 KB/s for a minute, as ci.yml does (#7285)", () => {
   const guard = /^env:\n(?: {2}GIT_\S+: .+\n)+/m;
   const expected = workflow("ci.yml").match(guard)[0];
-  for (const file of ["feel-corners.yml", "pages.yml"]) {
+  for (const file of ["feel-corners.yml", "story-paint.yml", "pages.yml"]) {
     assert.equal(workflow(file).match(guard)?.[0], expected, file);
     assert.doesNotMatch(workflow(file), /^ {3,}GIT_(?:CONFIG|HTTP)_/m, `${file}: no job or step overrides them`);
   }
@@ -1453,6 +1453,25 @@ test("the route profile probe runs by hand only, in WebKit, and no CI shard runs
   assert.deepEqual([...on.matchAll(/^ {2}(\w+):/gm)].map((match) => match[1]), ["workflow_dispatch"]);
   assert.match(profile, /playwright test --config playwright\.route-profile\.config\.ts/);
   assert.doesNotMatch(workflow("ci.yml"), /route-profile/);
+});
+
+test("Story paint sweeps the stories in Chromium and WebKit on pull requests and daily, fails on a slice that failed or was stopped, and files a failed daily run in one issue", () => {
+  const paint = workflow("story-paint.yml");
+  const on = paint.split(/^on:\n/m)[1].split(/\n(?=\S)/)[0];
+  assert.deepEqual([...on.matchAll(/^ {2}(\w+):/gm)].map((match) => match[1]), ["pull_request", "schedule", "workflow_dispatch"]);
+  assert.match(on, /^ {4}- cron: "(?!0 )\d+ \d+ \* \* \*"$/m);
+  const sweep = jobIn(paint, "paint", "story-paint.yml");
+  assert.match(sweep, /^ {8}browser: \[chromium, webkit\]$/m);
+  assert.match(sweep, /pnpm test:paint --project "paint-\$BROWSER"/);
+  assert.doesNotMatch(paint, /continue-on-error/, "no step hides a failure, beyond a first install that is retried");
+  const gate = jobIn(paint, "gate", "story-paint.yml").split(/^ {8}run: \|\n/m)[1].replace(/^ {10}/gm, "");
+  const verdict = (RUN, PLAN, PAINT) => spawnSync("bash", ["-e", "-c", gate], { env: { ...process.env, RUN, PLAN, PAINT }, encoding: "utf8" }).status;
+  assert.deepEqual([verdict("true", "success", "success"), verdict("false", "success", "skipped")], [0, 0]);
+  for (const failed of [["true", "success", "failure"], ["true", "success", "cancelled"], ["true", "success", "skipped"], ["", "failure", "skipped"]]) assert.equal(verdict(...failed), 1, failed.join(" "));
+  const report = jobIn(paint, "report", "story-paint.yml");
+  assert.match(report, /^ {4}if: failure\(\) && github\.event_name == 'schedule'$/m);
+  assert.match(report, /scripts\/scheduled-failure\.sh "[^"]+" "Story paint failed" /);
+  assert.equal(paint.match(/issues: write/g).length, 1);
 });
 
 test("the skeleton frame probe runs daily and by hand, never on a pull request or a push", () => {
@@ -3674,7 +3693,7 @@ test("browser shards share four tabs, mutation runs use two, and other runs keep
   const configUrl = new URL("../vitest.config.ts", import.meta.url).href;
   const maxWorkers = (args, env = {}) => {
     const probe = `const config = (await import(${JSON.stringify(configUrl)})).default; console.log(JSON.stringify(config.test.maxWorkers ?? null));`;
-    const clean = { ...process.env, OURO_THEMES: "", OURO_CONFORMANCE: "", OURO_MUTATION: "", CI_VISUAL: "" };
+    const clean = { ...process.env, OURO_THEMES: "", OURO_CONFORMANCE: "", OURO_MUTATION: "", OURO_PAINT: "", CI_VISUAL: "" };
     const run = spawnSync(process.execPath, ["--input-type=module", "-e", probe, "--", ...args], { cwd: root, env: { ...clean, ...env }, encoding: "utf8" });
     assert.equal(run.status, 0, run.stderr);
     return JSON.parse(run.stdout.trim().split("\n").at(-1));
@@ -4134,6 +4153,7 @@ test("the workflows beside CI cancel only a pull request's superseded run: never
     "chromium-floor-smoke.yml": "  group: chromium-floor-smoke-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}",
     "lcd-text-windows.yml": "  group: lcd-text-windows-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}",
     "feel-corners.yml": "  group: feel-corners-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}",
+    "story-paint.yml": "  group: story-paint-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}",
     "feel-stability.yml": "  group: feel-stability-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}",
     "mirror-playwright-image.yml": "  group: mirror-playwright-image-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}",
   };

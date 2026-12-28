@@ -2,11 +2,11 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { commands, page } from "vitest/browser";
 import { decodeImages } from "@/registry/ouro/check/in-page";
 import { findSquirclePaint, type PaintCapture } from "@/registry/ouro/check/squircle-paint";
-import { knownFindings, knownFor, sweepVerdict } from "../check-known.ts";
+import { knownFor, knownPaint, sweepVerdict } from "../check-known.ts";
 import { sliced } from "../slice.ts";
 import { forceSquircleFallback } from "../squircle-fallback.ts";
 import { parkPointer, visitStoryOverlays } from "../story-axe.ts";
-import { cleanupStories, renderStoryPage, selectedStories, setScheme, settle, type ComposedStory } from "../stories.tsx";
+import { cleanupStories, renderStoryPage, selectedStories, setScheme, settle, stories, type ComposedStory } from "../stories.tsx";
 
 // Ouro check's squircle-paint rule over every story, closed and with each overlay open, with the corner-shape fallback forced on
 // (Playwright's browsers draw corner-shape themselves, and the Safari people have does not): nothing a component paints may show
@@ -69,6 +69,11 @@ it("can fail: finds a square child that paints over its parent's squircle corner
 });
 
 describe("stories keep paint inside squircle corners", () => {
+  it("lists known corners only in stories that exist", () => {
+    const ids = stories.map((entry) => entry.id);
+    for (const { story, rule } of knownPaint) expect(ids, `${story} (${rule})`).toContain(story);
+  });
+
   it.each(sliced(selectedStories, "paint"))(
     "$id paints nothing outside its squircle corners, closed and with each overlay open",
     async ({ id, Story }) => {
@@ -91,7 +96,7 @@ describe("stories keep paint inside squircle corners", () => {
         await cleanupStories();
         await parkPointer();
       }
-      const own = knownFor(knownFindings, id).filter(({ rule }) => rule === "squircle-paint");
+      const own = knownFor(knownPaint, id);
       const { unknown, stale } = sweepVerdict(found, own);
       if (unknown.length > 0) throw new Error(`paint outside a squircle corner, as JSON:\n${JSON.stringify(unknown, null, 2)}`);
       if (stale.length > 0) throw new Error(`known findings that no longer show: remove them from check-known.ts, as JSON:\n${JSON.stringify(stale, null, 2)}`);

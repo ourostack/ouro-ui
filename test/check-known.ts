@@ -465,3 +465,9 @@ export const knownFindings: KnownFinding[] = [
       "The Find field and its button sit 0.8px apart at 390px in a run's layout, and not in another's, with nothing changed; the demo's spacing is tracked with the other near-misses.",
   },
 ];
+
+/**
+ * The corners the paint sweep (test/paint/stories.test.tsx, `pnpm test:paint`) finds and can't pass yet. A list of its own,
+ * because the sweep over every story in test/stories.test.tsx never reads the pixels, so an entry there would always be stale.
+ */
+export const knownPaint: KnownFinding[] = [];
