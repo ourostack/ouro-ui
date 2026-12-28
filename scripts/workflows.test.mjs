@@ -4525,6 +4525,10 @@ test("Quarantine retry judges every run with main's own script and list, never t
   assert.doesNotMatch(text, /workflow_run\.head_sha/);
 });
 
+test("Quarantine retry reads a cancelled run too, as a lost runner leaves it, except a merge group's", () => {
+  assert.match(workflow("quarantine-retry.yml"), /if: \(github\.event\.workflow_run\.conclusion == 'failure' \|\| \(github\.event\.workflow_run\.conclusion == 'cancelled' && github\.event\.workflow_run\.event != 'merge_group'\)\) &&/);
+});
+
 test("Release and its rehearsal retry once only a failure of quarantined tests with open issues, and any other failure stops them", () => {
   const ciYml = workflow("ci.yml");
   // The name GitHub gave install-latest's unnamed test step in run 41270773113.

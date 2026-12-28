@@ -18,7 +18,9 @@ concurrency:
   cancel-in-progress: false
 jobs:
   retry:
-    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.head_repository.full_name == github.repository
+    # A lost runner ends its run as cancelled, not failed (#4293). So does every run a newer push replaced, which
+    # quarantine.mjs leaves alone. The merge queue has already dropped its own, so no rerun helps it.
+    if: (github.event.workflow_run.conclusion == 'failure' || (github.event.workflow_run.conclusion == 'cancelled' && github.event.workflow_run.event != 'merge_group')) && github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

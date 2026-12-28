@@ -4,7 +4,7 @@ import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { judgeOwnRun, readJobLog, retryPlan, RUNNER_SHUTDOWN_LOG, runnerShutdown } from "./quarantine.mjs";
+import { judgeOwnRun, readJobLog, retryPlan, RUNNER_SHUTDOWN_LOG, runnerLost, runnerShutdown } from "./quarantine.mjs";
 import { scratchDir } from "./scratch.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -78,6 +78,41 @@ test("retryPlan retries a runner-evicted shard once through ci's live continue-o
 
   // judgeOwnRun never forgives an evicted shard: its tests did not finish, so ci stays red until rerun.
   assert.equal(judgeOwnRun({ run: runs([evicted])[0], ids: ["browser-fallback"], entries: [] }).explained, false);
+});
+
+// As GitHub reported job 152439486307 (#4293): 35 minutes of a 30 minute limit, and no steps.
+const lostJob = (extra = {}) =>
+  job(4, "install (shadcn, nova, 6/10)", "cancelled", { steps: 0, startedAt: "2026-12-15T10:09:22Z", completedAt: "2026-12-15T10:44:22Z", ...extra });
+
+test("runnerLost recognizes a job GitHub cancelled at its time limit with no steps, and rejects one that timed out or was replaced", () => {
+  assert.equal(runnerLost(lostJob(), 30), true);
+  // A job that ran too long lists its steps; one a newer push replaced ends early.
+  assert.equal(runnerLost(lostJob({ steps: 12 }), 30), false);
+  assert.equal(runnerLost(lostJob({ completedAt: "2026-12-15T10:20:00Z" }), 30), false);
+  assert.equal(runnerLost(lostJob({ conclusion: "failure" }), 30), false);
+  // Without a limit or times to compare, the job stays unexplained.
+  assert.equal(runnerLost(lostJob(), undefined), false);
+  assert.equal(runnerLost(lostJob({ startedAt: undefined }), 30), false);
+});
+
+test("retryPlan retries a lost runner's job once through the install gates that read it, and judgeOwnRun never forgives it", () => {
+  const gate = (id, name) => job(id, name, "failure", { failedSteps: ["Every shard passed, or was forgiven as quarantined"], log: "" });
+  const gates = [gate(1, "install (shadcn, nova)"), gate(2, "install (ouro, nova)"), gate(3, "install (shadcn, vega)")];
+  const contexts = gates.map((one) => one.name);
+  const plan = (jobs, attempt = 1) => retryPlan({ runs: [{ id: "5", attempt, workflow: ciYml, jobs }], contexts, entries: [] });
+
+  const first = plan([lostJob(), ...gates]);
+  assert.equal(first.retry, true, first.problems.join("; "));
+  assert.deepEqual(first.lost.map((one) => one.job), ["install (shadcn, nova, 6/10)"]);
+
+  assert.match(plan([lostJob(), ...gates], 2).problems.join("\n"), /already on attempt 2/);
+  assert.equal(plan([lostJob({ steps: 12 }), ...gates]).retry, false);
+
+  // A run a newer push replaced leaves other jobs cancelled early, which nothing explains.
+  const replaced = job(6, "install (shadcn, nova, 7/10)", "cancelled", { steps: 3, startedAt: "2026-12-15T10:40:00Z", completedAt: "2026-12-15T10:44:22Z" });
+  assert.equal(plan([lostJob(), replaced, ...gates]).retry, false);
+
+  assert.equal(judgeOwnRun({ run: { id: "5", attempt: 1, workflow: ciYml, jobs: [lostJob()] }, ids: ["install-shard"], entries: [] }).explained, false);
 });
 
 test("quarantine.mjs retry reruns a run whose only failure was a runner shutdown once and records it in the step summary", () => {
