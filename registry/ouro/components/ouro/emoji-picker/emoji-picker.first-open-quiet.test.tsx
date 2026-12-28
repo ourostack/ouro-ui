@@ -132,3 +132,30 @@ it("keeps a waiting picker that several buttons share open when another of them 
   await userEvent.click(second);
   await expect.poll(() => onOpenChange.mock.calls).toEqual([[false]]);
 });
+
+it("ends the wait when the press takes the picker's anchor away, or there is none", async () => {
+  const onOpenChange = vi.fn();
+  const App = () => {
+    const [deleted, setDeleted] = useState(false);
+    const anchor = useRef<HTMLParagraphElement>(null);
+    return (
+      <>
+        {!deleted && <p ref={anchor}>Lunch?</p>}
+        <button type="button" onClick={() => setDeleted(true)}>
+          Delete
+        </button>
+        {picker({ open: true, onOpenChange, anchor })}
+      </>
+    );
+  };
+  await renderHeld({ open: false, onOpenChange, anchor: { current: document.body } });
+  await act(async () => root!.render(<App />));
+  await userEvent.click(host!.querySelector("button")!);
+  await expect.poll(() => onOpenChange.mock.calls).toEqual([[false]]);
+  expect(host!.querySelector("p")).toBeNull();
+
+  // The types ask for an anchor; an app without them can leave it out.
+  await act(async () => root!.render(picker({ open: true, onOpenChange })));
+  await userEvent.click(document.body);
+  await expect.poll(() => onOpenChange.mock.calls).toEqual([[false], [false]]);
+});

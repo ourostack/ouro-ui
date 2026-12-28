@@ -458,8 +458,8 @@ export function EmojiPicker(props: EmojiPickerProps): JSX.Element {
   const { asSheet, waiting } = useLatchedSheet(useSheetPresentation(presentation), shown);
   const pending = isOpenNow && (!shown || waiting);
   const triggerRef = useRef<HTMLElement>(null);
-  const anchorRef = controlled ? anchor! : triggerRef;
-  useWaitDismissal(pending, () => setOpen(false), () => anchorRef.current);
+  const anchorRef = controlled ? anchor : triggerRef;
+  useWaitDismissal(pending, () => setOpen(false), () => anchorRef?.current);
 
   // A Server Component's trigger can arrive as a lazy wrapper; resolve it before cloning.
   const triggerElement = serverElement(trigger);
@@ -482,7 +482,7 @@ export function EmojiPicker(props: EmojiPickerProps): JSX.Element {
     <>
       {triggerNode}
       {loaded && (
-        <loaded.EmojiPickerLoaded picker={props} tone={tone} setTone={setTone} asSheet={asSheet} open={shown} setOpen={setOpen} anchor={anchorRef} />
+        <loaded.EmojiPickerLoaded picker={props} tone={tone} setTone={setTone} asSheet={asSheet} open={shown} setOpen={setOpen} anchor={anchorRef!} />
       )}
     </>
   );

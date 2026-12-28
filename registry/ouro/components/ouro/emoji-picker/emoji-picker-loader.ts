@@ -99,7 +99,7 @@ export function useLoadedEmojiPicker(isOpen: boolean, onFail: () => void): { loa
  *
  * @internal
  */
-export function useWaitDismissal(waiting: boolean, onDismiss: () => void, target: () => Element | null): void {
+export function useWaitDismissal(waiting: boolean, onDismiss: () => void, target: () => Element | null | undefined): void {
   const latest = useRef({ onDismiss, target });
   useLayoutEffect(() => {
     latest.current = { onDismiss, target };
@@ -124,7 +124,9 @@ export function useWaitDismissal(waiting: boolean, onDismiss: () => void, target
       if (!pressed && event.detail !== 0) return;
       const before = latest.current.target();
       timer = setTimeout(() => {
-        if (latest.current.target() === before) latest.current.onDismiss();
+        const now = latest.current.target();
+        // One the press took away, as when it deletes the message, is no request to open elsewhere.
+        if (!now || now === before) latest.current.onDismiss();
       });
     };
     window.addEventListener("keydown", onKey, true);
