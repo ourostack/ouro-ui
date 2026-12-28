@@ -29,17 +29,39 @@ jobs:
           cache: ""
       - run: pnpm i --frozen-lockfile || pnpm i --frozen-lockfile
       - run: mkdir -p .tmp
-      - continue-on-error: true
-        run: pnpm typecheck > .tmp/typecheck.txt 2>&1
-      - continue-on-error: true
-        run: |
-          node --test --test-reporter=spec scripts/check/check-corners.test.mts > .tmp/rules-fixed.txt 2>&1 || true
-          timeout 25m pnpm exec vitest run test/check-corners-in-page.test.ts --project ouro-chromium --project ouro-webkit --reporter=default --reporter=json --outputFile.json=.tmp/inpage-fixed.json || true
-      - run: git fetch -q --depth=1 origin main && git show FETCH_HEAD:registry/ouro/check/squircle-paint.ts > registry/ouro/check/squircle-paint.ts
+      - run: cp registry/ouro/check/squircle-paint.ts .tmp/fixed.ts.txt && cp test/check-corners-in-page.test.ts .tmp/test.ts.txt
       - continue-on-error: true
         run: |
-          node --test --test-reporter=spec scripts/check/check-corners.test.mts > .tmp/rules-before.txt 2>&1 || true
-          timeout 25m pnpm exec vitest run test/check-corners-in-page.test.ts --project ouro-chromium --project ouro-webkit --reporter=default --reporter=json --outputFile.json=.tmp/inpage-before.json || true
+          # What each condition reads where the check reports.
+          python3 - <<'PY'
+          p='registry/ouro/check/squircle-paint.ts'; s=open(p).read()
+          a="return { corner: cornerIndex, x: Math.round(px - rect.left), y: Math.round(py - rect.top) };"
+          assert s.count(a)==1
+          s=s.replace(a,"((globalThis as any).__dbg ??= []).push({ full: !!(noBadges && roundBadges && idealBody), corner: cornerIndex, px, py, delta, outsideCorner, badge: noBadges && difference(a.data, noBadges.data, index), round: roundBadges && difference(a.data, roundBadges.data, index), ideal: noBadges && idealBody && difference(noBadges.data, idealBody.data, index), hidden: difference(a.data, c.data, index), masked: difference(a.data, b.data, index) }); "+a)
+          open(p,'w').write(s)
+          p='test/check-corners-in-page.test.ts'; s=open(p).read()
+          a='else if (scenario === "unnotched") expect(findings).not.toEqual([]);'
+          assert s.count(a)==1
+          s=s.replace(a,'else if (scenario === "blurred") expect(JSON.stringify({ findings, dbg: (globalThis as any).__dbg })).toBe("none");\n  '+a)
+          open(p,'w').write(s)
+          PY
+          timeout 10m pnpm exec vitest run test/check-corners-in-page.test.ts -t "checks a round badge against the painted cutout under" --project ouro-chromium --reporter=default --reporter=json --outputFile.json=.tmp/debug.json || true
+          cp .tmp/test.ts.txt test/check-corners-in-page.test.ts
+      - continue-on-error: true
+        run: |
+          for v in one none; do
+            cp .tmp/fixed.ts.txt registry/ouro/check/squircle-paint.ts
+            V=$v python3 - <<'PY'
+          import os
+          p='registry/ouro/check/squircle-paint.ts'; s=open(p).read()
+          a="            difference(a.data, noBadges.data, index) >= 2 &&\n            difference(a.data, roundBadges"
+          assert s.count(a)==1
+          s=s.replace(a,("            difference(a.data, noBadges.data, index) >= 1 &&\n" if os.environ["V"]=="one" else "")+"            difference(a.data, roundBadges")
+          open(p,'w').write(s)
+          PY
+            node --test --test-reporter=spec scripts/check/check-corners.test.mts > .tmp/rules-$v.txt 2>&1 || true
+            timeout 25m pnpm exec vitest run test/check-corners-in-page.test.ts --project ouro-chromium --project ouro-webkit --reporter=default --reporter=json --outputFile.json=.tmp/inpage-$v.json || true
+          done
       - if: always()
         run: echo "The findings are in the corners artifact" >> "$GITHUB_STEP_SUMMARY"
       - if: always()
