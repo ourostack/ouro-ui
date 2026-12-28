@@ -242,9 +242,9 @@ export async function checkWords({ code, out = "truth", screens, app, purpose, b
       unplaced = unplaced.filter((_, i) => !answers[i]);
       return unplaced.length ? null : true;
     });
-  const inBatches = async <T, R>(items: T[], each: (batch: T[], file: string) => Promise<R>): Promise<R[]> => {
+  const inBatches = async <T, R>(items: T[], each: (batch: T[], file: string) => Promise<R>, size = batchSize): Promise<R[]> => {
     const batches: T[][] = [];
-    for (let at = 0; at < items.length; at += batchSize) batches.push(items.slice(at, at + batchSize));
+    for (let at = 0; at < items.length; at += size) batches.push(items.slice(at, at + size));
     const results: R[] = [];
     let next = 0;
     await Promise.all(
@@ -306,11 +306,25 @@ export async function checkWords({ code, out = "truth", screens, app, purpose, b
     frames: [],
     measured: u.cases.map((c) => `When ${c.when}, a person reads "${c.reads}". ${c.because}`).join(" "),
   }));
-  const scored = !expect
-    ? null
-    : asFindings.length
-      ? await ask(() => "matching expectations", "match", () => matchPrompt(asFindings, expect), [], false, (items) => (matchesAll(items, expect, asFindings.length) ? recall(asFindings, expect, items) : null))
-      : recall([], expect, null);
+  const score = async (expected: Expectation[]) => {
+    // A command line holds only so much, so a long list of reports is matched a part at a time.
+    const parts = await inBatches(
+      asFindings.map((finding, i) => ({ finding, i })),
+      (batch, n) =>
+        ask(() => "matching expectations", `match-${n}`, () => matchPrompt(batch.map((b) => b.finding), expected), [], false, (items) =>
+          matchesAll(items, expected, batch.length) ? recall(batch.map((b) => b.finding), expected, items).results.map((r) => ({ ...r, findings: r.findings.map((k) => (batch[k - 1]?.i ?? 0) + 1) })) : null,
+        ),
+      40,
+    );
+    if (parts.some((part) => !part)) return null;
+    const joined = expected.map(({ id }) => {
+      const hits = parts.flatMap((part) => part?.filter((r) => r.id === id) ?? []);
+      const named = hits.filter((r) => r.found);
+      return { id, findings: hits.flatMap((r) => r.findings), note: (named.length ? named : hits).map((r) => r.note).filter((note) => typeof note === "string").join(" ") || undefined };
+    });
+    return recall(asFindings, expected, joined);
+  };
+  const scored = expect ? await score(expect) : null;
   const report = {
     schema: "ouro-feel-truth/0",
     lines,

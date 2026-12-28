@@ -150,6 +150,35 @@ test('words against code: the expected defects reach only the scoring call, and 
   assert.equal(match.code, undefined);
 });
 
+test('words against code: a long list of reports is scored a part at a time, and each match points at its own report', async () => {
+  const { dir, code } = app();
+  const many = Array.from({ length: 85 }, (_, i) => ({ quote: `Sent ${i + 1}.`, at: `src/many.ts:${i + 1}`, says: 'it went' }));
+  fs.writeFileSync(path.join(code, 'src/many.ts'), many.map((l) => `show("${l.quote}");`).join('\n'));
+  const parts = [];
+  const run = (out, unanswered = '') =>
+    checkWords({
+      code,
+      out: path.join(dir, out),
+      attempts: 1,
+      expect: [{ id: 'late', text: 'late' }, { id: 'none', text: 'none' }],
+      models: async ({ prompt }) => {
+        if (prompt.includes('List every line')) return JSON.stringify(many);
+        if (prompt.includes('prove each one wrong')) return JSON.stringify([1, 2, 3, 4, 5, 6].filter((n) => prompt.includes(`\n${n}. "Sent`)).map((n) => ({ case: n, stands: true, why: 'Read.' })));
+        if (!prompt.includes('Expected defects')) return JSON.stringify([1, 2, 3, 4, 5, 6].filter((n) => prompt.includes(`\n${n}. "Sent`)).map((line) => ({ line, madeTrue: 'x', cases: [offline] })));
+        parts.push(prompt);
+        if (unanswered && prompt.includes(unanswered)) return 'I could not say.';
+        const hits = prompt.split('\n').filter((l) => /Sent (2|83)\./.test(l)).map((l) => parseInt(l, 10));
+        return JSON.stringify([{ id: 'late', findings: hits, note: hits.length ? 'same' : 'no' }, { id: 'none', findings: [], note: 'no' }]);
+      },
+    });
+  const report = await run('out');
+  assert.equal(report.untrue.length, 85);
+  assert.equal(parts.length, 3);
+  assert.deepEqual([report.recall.found, report.recall.results[0].by, report.recall.missed.map((m) => m.id)], [1, ['src/many.ts:2', 'src/many.ts:83'], ['none']]);
+  const unscored = await run('out2', 'Sent 83.');
+  assert.deepEqual([unscored.recall, unscored.incomplete], [undefined, true]);
+});
+
 test('words against code: the model runs in the code folder and can only read and search it', async () => {
   const { dir, code } = app();
   const fake = path.join(dir, 'copilot');
