@@ -22,7 +22,7 @@ jobs:
     # Fail-fast cancels a merge group's run once a job fails, so a dropped entry's run ends cancelled as often as failed.
     if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.event == 'merge_group' && github.event.workflow_run.conclusion != 'success')
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 80 # it waits up to an hour when GitHub's API allowance is down to Release's share
     permissions:
       actions: read # the run's jobs and their logs
       checks: read # the group's other required checks
@@ -45,6 +45,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             .github/workflows/ci.yml
+            scripts/api-reserve.mjs
             scripts/ci-budget.mjs
             scripts/quarantine.mjs
             scripts/queue-requeue.mjs

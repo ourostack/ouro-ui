@@ -520,23 +520,39 @@ export function judgeOwnRun({ run, ids, entries }) {
   return { explained: problems.length === 0, problems, retried };
 }
 
+/** A failed test as it is printed while its job still runs: Vitest's file line and test line, and node --test's. */
+const EARLY_FAILURES = [/^\s*❯ .*\(\d+ tests?\b.*\| \d+ failed\b/, /^\s*× \S/, /^\s*✖ .+ \([\d.]+ms\)\s*$/];
+
+/**
+ * Whether a cancelled job's log shows that a test had already failed. The cancel cuts off the summary at the end, so this
+ * reads the lines printed as each test ends too. A script shard's own tests print other runners' failures on purpose,
+ * so only node --test's line counts there.
+ */
+export function failedEarly(job) {
+  const lines = (job.log ?? "").split("\n").map(text);
+  if (/^scripts \(/.test(job.name)) return lines.some((line) => EARLY_FAILURES.at(-1).test(line));
+  const found = failedTests(job.log ?? "");
+  return found.tests.length + found.failed + found.unexplained.length > 0 || hungTests(job.log ?? "") !== undefined || lines.some((line) => EARLY_FAILURES.some((one) => one.test(line)));
+}
+
 /**
  * Whether a merge group's run failed for its runners alone: `{ runner, problems, jobs }`, where `jobs` says
  * each such job and why. Every failed job must be one `retry` would run again for its runner (an unjudged
  * check, a failed image pull, a runner shutdown), or a gate on those. A quarantined test is no runner's
  * fault, so none is forgiven here. Fail-fast cancels the rest of a merge group's run, so a cancelled job is
- * no reason against it, unless it had already failed a step or a test.
+ * no reason against it by itself. One that had already failed a step is judged as a failed job is, and one whose
+ * log shows a failed test, or cannot be read, counts against it.
  */
 export function runnerFailure(run) {
-  const failed = run.jobs.filter((job) => job.conclusion === "failure" || job.conclusion === "timed_out");
-  if (failed.length === 0) return { runner: false, problems: ["no job failed"], jobs: [] };
+  if (!run.jobs.some((job) => job.conclusion === "failure" || job.conclusion === "timed_out")) return { runner: false, problems: ["no job failed"], jobs: [] };
   const { explain, problems, pulls, shutdowns, unjudged } = makeExplainer([], { pullRetry: true });
-  const settled = { ...run, jobs: run.jobs.filter((job) => job.conclusion !== "cancelled") };
-  for (const job of failed) explain(settled, job, jobGraph(run.workflow));
-  for (const job of run.jobs.filter((one) => one.conclusion === "cancelled")) {
-    const found = failedTests(job.log ?? "");
-    if (job.failedSteps.length > 0) problems.push(`${job.name} failed in "${job.failedSteps[0]}" before it was cancelled`);
-    else if (found.tests.length + found.failed + found.unexplained.length > 0) problems.push(`${job.name} had a failed test before it was cancelled`);
+  const cancelled = run.jobs.filter((job) => job.conclusion === "cancelled" && job.failedSteps.length === 0);
+  const settled = { ...run, jobs: run.jobs.filter((job) => !cancelled.includes(job)).map((job) => (job.conclusion === "cancelled" ? { ...job, conclusion: "failure" } : job)) };
+  const graph = jobGraph(run.workflow);
+  for (const job of settled.jobs) if (job.conclusion === "failure" || job.conclusion === "timed_out") explain(settled, job, graph);
+  for (const job of cancelled) {
+    if (job.started && !job.log?.trim()) problems.push(`the log of ${job.name}, which was cancelled, could not be read`);
+    else if (failedEarly(job)) problems.push(`${job.name} had a failed test before it was cancelled`);
   }
   const jobs = [
     ...unjudged.map(({ job, url, why }) => ({ job, url, why })),
@@ -606,11 +622,11 @@ export async function readJobLog(job, read, { tries = 5, delayMs = 10_000, log =
 
 /**
  * Reads one run's own jobs (and, for each failed one, its log) and the workflow text it ran. `cancelled` reads the log of
- * each cancelled job that had started too, once: one that cannot be read has nothing to say.
+ * each cancelled job that had started too. `first` reads the run's first attempt, whatever has been run again since.
  */
-export async function buildRun(repo, id, { cancelled = false } = {}) {
+export async function buildRun(repo, id, { cancelled = false, first = false } = {}) {
   const [attempt, path] = gh(["api", `repos/${repo}/actions/runs/${id}`, "--jq", "[.run_attempt, .path] | @tsv"]).trim().split("\t");
-  const jobs = gh(["api", `repos/${repo}/actions/runs/${id}/jobs?per_page=${JOBS_PER_PAGE}`, "--paginate", "--jq", ".jobs[] | {id, name, conclusion, url: .html_url, started: ((.steps | length) > 0), failedSteps: [.steps[] | select(.conclusion == \"failure\") | .name]} | tojson"])
+  const jobs = gh(["api", `repos/${repo}/actions/runs/${id}${first ? "/attempts/1" : ""}/jobs?per_page=${JOBS_PER_PAGE}`, "--paginate", "--jq", ".jobs[] | {id, name, conclusion, url: .html_url, started: ((.steps | length) > 0), failedSteps: [.steps[] | select(.conclusion == \"failure\") | .name]} | tojson"])
     .split("\n")
     .filter(Boolean)
     .map((line) => JSON.parse(line));
@@ -618,10 +634,12 @@ export async function buildRun(repo, id, { cancelled = false } = {}) {
     // From the jobs API, not `gh run view --log`: that refuses while the run is still going, which
     // is always so for `judge`, called from inside the run it judges, and would leave the log empty.
     // gh refuses a log with colours in it, which every job's has, without --allow-escape-sequences.
-    if (job.conclusion === "failure") job.log = await readJobLog(job, () => ghWithError(["api", `repos/${repo}/actions/jobs/${job.id}/logs`, "--allow-escape-sequences"]));
-    else if (cancelled && job.conclusion === "cancelled" && job.started) job.log = ghWithError(["api", `repos/${repo}/actions/jobs/${job.id}/logs`, "--allow-escape-sequences"]).text ?? "";
+    const read = () => ghWithError(["api", `repos/${repo}/actions/jobs/${job.id}/logs`, "--allow-escape-sequences"]);
+    if (job.conclusion === "failure") job.log = await readJobLog(job, read);
+    // A cancelled browser shard names no failed test, which readJobLog would take for a log cut short.
+    else if (cancelled && job.conclusion === "cancelled" && job.started) job.log = await readJobLog({ ...job, name: `cancelled ${job.name}` }, read, { tries: 3, delayMs: 5000 });
   }
-  return { id, attempt: Number(attempt), workflow: readFileSync(join(root, path), "utf8"), jobs };
+  return { id, attempt: first ? 1 : Number(attempt), workflow: readFileSync(join(root, path), "utf8"), jobs };
 }
 
 /**

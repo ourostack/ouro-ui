@@ -22,7 +22,7 @@ const errors = (...said) => lines(...said.map((one) => `##[error]${one}`), "##[e
 const slow = "Ouro check could not judge every page: runner slow (calibration 93 ms vs baseline 15 ms). Out of time: /docs/ at 390×844 dark. Run this job again on another runner.";
 const finding = "Ouro check found what the job's summary lists: fix it, or waive it with a reason in ouro-check.json. It also could not judge every page: runner slow (calibration 93 ms vs baseline 15 ms).";
 const failedTest = lines(" FAIL  ouro-chromium (chromium) registry/ouro/components/ouro/tabs/tabs.test.tsx > Tabs > moves", "      Tests  1 failed | 20 passed (21)");
-const job = (id, name, conclusion, extra = {}) => ({ id, name, conclusion, started: true, url: `https://github.com/o/r/actions/runs/5/job/${id}`, failedSteps: [], log: "", ...extra });
+const job = (id, name, conclusion, extra = {}) => ({ id, name, conclusion, started: true, url: `https://github.com/o/r/actions/runs/5/job/${id}`, failedSteps: [], log: lines("Set up job"), ...extra });
 const design = (said) => job(4, "design (4/28)", "failure", { failedSteps: ["Run ./.github/actions/check"], log: errors(said) });
 const gate = (part = "design") => job(1, "ci", "failure", { failedSteps: ["Every part passed, or was forgiven as quarantined"], log: errors(`The ${part} jobs did not pass (failure): see them above this run's ci check.`) });
 const install = (extra) => job(6, "install (shadcn, nova, 3/10)", "cancelled", extra);
@@ -36,6 +36,13 @@ test("a merge group's run failed for its runner when the slow shard and its gate
   assert.match(verdict.jobs[0].why, /^runner slow \(calibration 93 ms/);
   const shutdown = job(9, "browser (3/12)", "failure", { log: lines("##[error]The runner has received a shutdown signal. This can happen when the runner service is stopped.") });
   const pull = job(10, "design (5/28)", "failure", { failedSteps: ["Initialize containers"], log: lines("##[error]Docker pull failed with exit code 1") });
+  // A second slow shard, and a failed pull, that were cancelled before their last steps ended.
+  const late = runnerFailure(run(design(slow), { ...design(slow), id: 5, name: "design (5/28)", conclusion: "cancelled" }, gate(), { ...pull, id: 11, name: "design (6/28)", conclusion: "cancelled" }));
+  assert.deepEqual(late.problems, []);
+  assert.deepEqual(late.jobs.map((one) => one.job), ["design (4/28)", "design (5/28)", "design (6/28)"]);
+  // A script shard prints other runners' failures as its fixtures, and a job that never started has no log.
+  const fixtures = job(9, "scripts (2/3)", "cancelled", { log: lines("  ✘  1 [site-latency] › a.spec.ts:1:3 › depth (1.2s)", "✔ a failing spec is reported (3.1ms)") });
+  assert.deepEqual(runnerFailure(run(design(slow), gate(), fixtures, install({ started: false, log: "" }))).problems, []);
   assert.deepEqual(runnerFailure(run(shutdown, pull)).jobs.map((one) => one.why), ["its container image could not be pulled", "GitHub shut its runner down"]);
 });
 
@@ -50,7 +57,14 @@ test("a finding, a failed test or another workflow's failed check keeps the entr
   assert.match(stays(design(slow), browser, gate()), /tabs\.test\.tsx > Tabs > moves failed in browser \(3\/12\)/);
   // Fail-fast cancelled these, after they had already failed a test or a step.
   assert.match(stays(design(slow), gate(), install({ log: failedTest })), /install \(shadcn, nova, 3\/10\) had a failed test before it was cancelled/);
-  assert.match(stays(design(slow), gate(), install({ failedSteps: ["Lint"] })), /failed in "Lint" before it was cancelled/);
+  assert.match(stays(design(slow), gate(), install({ failedSteps: ["Lint"] })), /install \(shadcn, nova, 3\/10\) \(run 5\) failed without a test failure in its log/);
+  // The cancel came before the runner's summary, so only the lines printed as each test ended say it.
+  assert.match(stays(design(slow), gate(), install({ log: lines(" ❯  ouro-webkit (webkit)  test/a.bench.test.tsx (3 tests | 1 failed | 1 skipped) 2390ms") })), /failed test before it was cancelled/);
+  assert.match(stays(design(slow), gate(), install({ log: lines("     × lands a page of 200 older rows 1739ms") })), /failed test before it was cancelled/);
+  assert.match(stays(design(slow), gate(), job(9, "scripts (2/3)", "cancelled", { log: lines("✖ AGENTS.md stays within its byte budget (2.02202ms)") })), /failed test before it was cancelled/);
+  assert.match(stays(design(slow), gate(), install({ log: "" })), /the log of install \(shadcn, nova, 3\/10\), which was cancelled, could not be read/);
+  // A second design shard that found something, cancelled in its later steps.
+  stays(design(slow), gate(), { ...design(finding), id: 5, name: "design (5/28)", conclusion: "cancelled" });
   // A job that timed out, a gate with nothing behind it, and a run that was only cancelled.
   assert.match(stays(design(slow), job(9, "lint", "timed_out")), /lint .* is timed_out/);
   stays(gate(), install());
@@ -89,7 +103,7 @@ test("only an entry the queue itself dropped, unchanged since, goes back", () =>
 });
 
 /** Runs the script on #7344's run with a gh that answers from files, and returns what it said and did. */
-function play({ command = "run", jobs = [design(slow), gate(), install()], request = {}, refuse = "", token = "app" } = {}) {
+function play({ command = "run", jobs = [design(slow), gate(), install()], request = {}, refuse = "", token = "app", later = {}, core = { remaining: 900, reset: 0 } } = {}) {
   const dir = scratchDir("ouro-queue-requeue-");
   try {
     mkdirSync(join(dir, "bin"));
@@ -102,12 +116,14 @@ function play({ command = "run", jobs = [design(slow), gate(), install()], reque
     const answers = file("answers.json", JSON.stringify({
       run: JSON.stringify({ event: "merge_group", path: ".github/workflows/ci.yml", head_branch: `gh-readonly-queue/main/pr-7344-${parents[0]}`, head_sha: group, html_url: "https://github.com/o/r/actions/runs/5" }),
       commit: JSON.stringify({ sha: group, parents }),
-      pull: JSON.stringify({ data: { repository: { pullRequest: node } } }),
+      pulls: [node, { ...node, ...later }].map((one) => JSON.stringify({ data: { repository: { pullRequest: one } } })),
+      core: JSON.stringify(core),
       jobs: all.map((one) => JSON.stringify({ ...one, log: undefined })).join("\n"),
       checks: all.map((one) => JSON.stringify({ name: one.name, conclusion: one.conclusion })).join("\n"),
       logs: Object.fromEntries(all.map((one) => [one.id, one.log])),
     }));
     const calls = file("calls", "");
+    const reads = file("reads", "");
     file("bin/gh", `#!${process.execPath}
 const { appendFileSync, readFileSync } = require("node:fs");
 const args = process.argv.slice(2).join(" ");
@@ -115,13 +131,15 @@ const a = JSON.parse(readFileSync(${JSON.stringify(answers)}, "utf8"));
 const did = (what) => appendFileSync(${JSON.stringify(calls)}, what + " as " + process.env.GH_TOKEN + "\\n");
 const answer = () => {
   if (args.includes("enablePullRequestAutoMerge")) { did("enable " + /head=(\\S+)/.exec(args)[1]); if (process.env.REFUSE) { console.error(process.env.REFUSE); process.exit(1); } return ""; }
-  if (args.startsWith("api graphql")) return a.pull;
+  if (args.startsWith("api graphql")) { const reads = readFileSync(${JSON.stringify(reads)}, "utf8").length; appendFileSync(${JSON.stringify(reads)}, "."); return a.pulls[Math.min(reads, 1)]; }
+  if (args.startsWith("api rate_limit")) return a.core;
   if (args.includes("-X POST")) { did(args.includes("goes back") || args.includes("going back") ? "comment" : "comment refused"); return ""; }
   if (args.includes("/rules/branches/main")) return "ci\\nci-budget\\n";
   if (args.includes("/check-runs")) return a.checks;
   if (args.includes("/commits/")) return a.commit;
-  if (args.includes("[.run_attempt, .path]")) return "1\\t.github/workflows/ci.yml\\n";
-  if (args.includes("/runs/5/jobs")) return a.jobs;
+  if (args.includes("[.run_attempt, .path]")) return "2\\t.github/workflows/ci.yml\\n";
+  // A rerun has started: the latest attempt's jobs are not the ones that dropped the entry.
+  if (args.includes("/runs/5/attempts/1/jobs")) return a.jobs;
   const log = /\\/jobs\\/(\\d+)\\/logs --allow-escape-sequences/.exec(args);
   if (log) return a.logs[log[1]];
   if (args.endsWith("/actions/runs/5")) return a.run;
@@ -164,6 +182,14 @@ test("the requeue does nothing for a finding or in a plan, and says so when GitH
   const refused = play({ refuse: "refusing to allow a GitHub App to update workflow without `workflows` permission" });
   assert.equal(refused.status, 1);
   assert.deepEqual(refused.calls, ["comment as actions", `enable ${head} as app`, "comment refused as actions"]);
+  // A person queued it while the logs were read.
+  const beaten = play({ later: { isInMergeQueue: true } });
+  assert.match(beaten.stdout, /#7344 is left as it is: it is in the queue/);
+  assert.deepEqual(beaten.calls, []);
+  // With GitHub's allowance down to Release's share it waits for the reset, which here has just passed.
+  const short = play({ core: { remaining: 100, reset: 1 } });
+  assert.match(short.stdout, /Waiting for GitHub's API allowance: 100 calls are left/);
+  assert.deepEqual(short.calls, ["comment as actions", `enable ${head} as app`]);
   const tokenless = play({ token: "" });
   assert.equal(tokenless.status, 1);
   assert.deepEqual(tokenless.calls, []);
@@ -179,5 +205,5 @@ test("the workflow reads every merge group run that did not pass, from main, and
   assert.match(text, /QUEUE_TOKEN: \$\{\{ steps\.app\.outputs\.token \}\}/);
   assert.match(text, /node scripts\/queue-requeue\.mjs run "\$RUN_ID"/);
   // Every module the script imports is in the sparse checkout.
-  for (const name of ["queue-requeue", "quarantine", "ci-budget", "run-jobs"]) assert.ok(text.includes(`            scripts/${name}.mjs\n`), name);
+  for (const name of ["queue-requeue", "quarantine", "api-reserve", "ci-budget", "run-jobs"]) assert.ok(text.includes(`            scripts/${name}.mjs\n`), name);
 });

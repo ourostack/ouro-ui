@@ -5,8 +5,8 @@
 // request's auto-merge on again, which queues it, once for each head commit. Nothing passes unjudged: its new
 // group runs every check again.
 //
-// It stays out, with nothing done, when anything else failed: a finding, a failed test, a job that had failed
-// before it was cancelled, or a required check of another workflow. So does an entry a person took out, one
+// It stays out, with nothing done, when anything else failed: a finding, a failed test, a cancelled job whose log
+// shows a failure or cannot be read, or a required check of another workflow. So does an entry a person took out, one
 // already back in the queue, one whose branch has moved since, and one this has put back before.
 //
 //   node scripts/queue-requeue.mjs run <run id>
@@ -18,6 +18,7 @@
 import { execFileSync } from "node:child_process";
 import { setTimeout as wait } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { RELEASE_RESERVE } from "./api-reserve.mjs";
 import { buildRun, runnerFailure } from "./quarantine.mjs";
 
 /** The pull request a merge group's branch is for, or undefined. */
@@ -93,7 +94,14 @@ export async function requeue(id, { repo, dryRun = false, queueToken, log = cons
     await sleep(15_000);
   }
   if (!state.dropped) return log(`#${number} is left as it is: ${state.why}.`);
-  const built = await buildRun(repo, id, { cancelled: true });
+  // A drop missed is a pull request out of the queue, so this waits for Release's share of the API rather than skip.
+  const { remaining, reset } = JSON.parse(gh(["api", "rate_limit", "--jq", ".resources.core"]));
+  if (remaining < RELEASE_RESERVE) {
+    log(`Waiting for GitHub's API allowance: ${remaining} calls are left, and Release keeps ${RELEASE_RESERVE}.`);
+    await sleep(Math.max(0, reset * 1000 - Date.now()) + 5000);
+  }
+  // The first attempt is the one that dropped the entry: quarantine-retry.yml may have started another by now.
+  const built = await buildRun(repo, id, { cancelled: true, first: true });
   const verdict = runnerFailure(built);
   if (!verdict.runner) return log(`#${number} stays out of the queue: ${verdict.problems.join("; ")}.`);
   const required = gh(["api", `repos/${repo}/rules/branches/main`, "--jq", '.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[].context']).split("\n").filter(Boolean);
@@ -102,12 +110,17 @@ export async function requeue(id, { repo, dryRun = false, queueToken, log = cons
   if (others.length > 0) return log(`#${number} stays out of the queue: ${others.join(", ")} failed too.`);
   const said = verdict.jobs.map(({ job, why }) => `${job}: ${why}`).join("; ");
   if (dryRun) return log(`Would queue #${number} again, because only its runner failed: ${said}`);
+  // Reading the logs takes a while, and a person may have acted meanwhile.
+  pull = readPull(repo, number);
+  state = entryState(pull, group);
+  if (!state.dropped) return log(`#${number} is left as it is: ${state.why}.`);
   // The comment first: it is what stops a second time, so an entry is never queued again without it.
   const say = (body) => gh(["api", "-X", "POST", `repos/${repo}/issues/${number}/comments`, "-f", `body=${body}`]);
   say(comment({ head: pull.headRefOid, run: run.html_url, jobs: verdict.jobs }));
   try {
     gh(["api", "graphql", "-f", `query=${ENABLE}`, "-f", `id=${pull.id}`, "-f", `head=${pull.headRefOid}`], queueToken);
   } catch (error) {
+    if (readPull(repo, number).isInMergeQueue) return log(`#${number} is back in the queue already.`);
     // The app may not queue a pull request that changes a workflow file, so its owner has to.
     const reason = String(error.stderr || error.message).trim().split("\n")[0];
     say(`GitHub refused to queue this again (${reason}), so it is still out of the queue. Queue it with \`gh ouro-pr merge\`.`);
