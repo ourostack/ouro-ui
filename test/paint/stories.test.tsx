@@ -51,8 +51,26 @@ afterEach(async () => {
   await page.viewport(390, 844);
 });
 
+let shot = 0;
 async function paintFindings(phase: string, size: string): Promise<PaintFinding[]> {
-  return (await findSquirclePaint()).map(({ rule, element, detail }) => ({ rule, phase, size, element, detail }));
+  const found: PaintFinding[] = [];
+  for (const issue of await findSquirclePaint()) {
+    const { rule, element, detail } = issue;
+    const marked = document.querySelector(`[data-ouro-check-ref~="${issue.ref}"]`);
+    let picture = "none";
+    if (marked) {
+      const r = marked.getBoundingClientRect();
+      const x = Math.max(0, Math.floor(r.left - 16)), y = Math.max(0, Math.floor(r.top - 16));
+      const clip = { x, y, width: Math.ceil(Math.min(innerWidth, r.right + 16) - x), height: Math.ceil(Math.min(innerHeight, r.bottom + 16) - y) };
+      if (clip.width < 1 || clip.height < 1) { found.push({ rule, phase, size, element, detail: `${detail} [off screen]` }); continue; }
+      const data = await commands.squircleCapture(clip as never);
+      const story = (expect.getState().currentTestName ?? "").match(/> (\S+\/\S+) /)?.[1]?.replace("/", "-") ?? "proof";
+      picture = `${story}-${++shot}-${size.replace(" ", "-")}.png`;
+      await commands.writeFile(`/__w/ouro-ui/ouro-ui/.tmp/shots/${picture}`, data.replace(/^data:image\/png;base64,/, ""), "base64");
+    }
+    found.push({ rule, phase, size, element, detail: `${detail} [${picture}] ${JSON.stringify((globalThis as any).__dbg?.slice(-8))}` });
+  }
+  return found;
 }
 
 it("can fail: finds a square child that paints over its parent's squircle corner, and nothing while the fallback clips it", async () => {

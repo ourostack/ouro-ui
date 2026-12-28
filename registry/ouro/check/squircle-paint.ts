@@ -460,7 +460,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
           }
           if (outsideCorner && !attributable(px, py)) continue;
           if (delta >= 64 || (x > startX && row[x - startX - 1]) || previous[x - startX]) {
-            return { corner: cornerIndex, x: Math.round(px - rect.left), y: Math.round(py - rect.top) };
+            ((globalThis as any).__dbg ??= []).push({ corner: cornerIndex, px, py, box: [box.left, box.top, box.right, box.bottom], rect: [rect.left, rect.top, rect.width, rect.height], cr: [corner.x, corner.y], delta, outsideCorner, a: [...a.data.slice(index, index + 4)], b: [...b.data.slice(index, index + 4)], c: [...c.data.slice(index, index + 4)], own: own && [...own.data.slice(index, index + 4)], ns: noStrokes && [...noStrokes.data.slice(index, index + 4)], pads: strokePads }); return { corner: cornerIndex, x: Math.round(px - rect.left), y: Math.round(py - rect.top) };
           }
           row[x - startX] = 1;
         }
