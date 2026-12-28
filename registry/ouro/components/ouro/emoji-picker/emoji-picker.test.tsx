@@ -844,8 +844,13 @@ describe("EmojiPicker categories", () => {
     let settled = await frame();
     await expect.poll(async () => { const now = await frame(); const same = now === settled; settled = now; return same; }).toBe(true);
     const bottom = scroller.scrollTop;
+    // A failure here lists what moved the grid: WebKit has once carried it back to the bottom, and why isn't known (ouro-ui#5469).
+    const from = performance.now();
+    const moves: string[] = [];
+    const record = (event: Event) => moves.push(`${event.type} at ${Math.round(performance.now() - from)} ms: ${scroller.scrollTop} of ${scroller.scrollHeight - scroller.clientHeight}, focus on ${focused().getAttribute("aria-label")}`);
+    for (const type of ["scroll", "focusin", "focusout"]) scroller.addEventListener(type, record);
     scroller.scrollTop = 0;
-    await expect.poll(() => categoryButtons()[0]!.getAttribute("aria-current")).toBe("true");
+    await expect.poll(() => categoryButtons()[0]!.getAttribute("aria-current") ?? `not marked; ${moves.join("; ") || "nothing moved"}`).toBe("true");
     scroller.scrollTop = bottom;
     await expect.poll(() => categoryButtons()[3]!.getAttribute("aria-current")).toBe("true");
     expect(categoryButtons().filter((button) => button.tabIndex !== 0).every((button) => button.tabIndex === -1)).toBe(true);
