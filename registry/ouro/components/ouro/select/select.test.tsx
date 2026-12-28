@@ -510,9 +510,11 @@ describe("Select", () => {
   it("rounds an option to the popup's corner less the inset between them", async () => {
     const { trigger } = await render(<Select label="Course" options={courses} />);
     await open(trigger);
-    const [item, list] = [option("Main").element(), popup()!].map((el) => getComputedStyle(el));
-    const inset = parseFloat(list!.paddingTop) + parseFloat(list!.borderTopWidth);
-    expect(parseFloat(item!.borderTopLeftRadius)).toBeCloseTo(parseFloat(list!.borderTopLeftRadius) - inset, 1);
+    const [item, list] = [option("Main").element() as HTMLElement, popup()!];
+    // Layout widths, which the popup's opening scale leaves alone.
+    const inset = (list.offsetWidth - item.offsetWidth) / 2;
+    expect(inset).toBeGreaterThan(0);
+    expect(parseFloat(getComputedStyle(item).borderTopLeftRadius)).toBeCloseTo(parseFloat(getComputedStyle(list).borderTopLeftRadius) - inset, 1);
   });
 
   it("stops a form submit while required and empty, and focuses the trigger", async () => {

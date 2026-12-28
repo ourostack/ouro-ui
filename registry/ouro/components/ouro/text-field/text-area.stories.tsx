@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { useState, type ReactNode } from "react";
+import { useState, type CSSProperties, type ReactNode } from "react";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { TextArea, type TextAreaHighlight } from "@/registry/ouro/components/ouro/text-field/text-area";
 
@@ -77,7 +77,7 @@ export const Composer: Story = {
   render: () => (
     <Surface>
       <form
-        style={{ display: "flex", alignItems: "center", gap: 8, border: "1px solid var(--input)", borderRadius: "calc(var(--radius) + 9px)", padding: "8px 8px 8px 12px" }}
+        style={{ display: "flex", alignItems: "center", gap: 8, border: "1px solid var(--input)", borderRadius: "calc(var(--radius) + 9px)", cornerShape: "var(--ouro-corner-shape)", padding: "8px 8px 8px 12px" } as CSSProperties}
         onSubmit={(event) => event.preventDefault()}
       >
         <TextArea label="Message" hideLabel name="message" placeholder="Ask about this recipe" variant="plain" autoGrow rows={1} maxRows={6} className="flex-1" />
