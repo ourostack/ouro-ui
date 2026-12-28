@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-28T01:33:54.757Z",
+  "generatedAt": "2026-12-28T02:00:13.886Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -542,7 +542,7 @@
     },
     {
       "repo": "ourostack/shepherd",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "tools/ouro-actions/dist-manifest.json",
@@ -554,20 +554,17 @@
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit dbde50b",
-          "label": "the 27 Dec build",
+          "current": "commit ad74040",
+          "label": "the 28 Dec build",
           "latest": "v1.3.1417",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 1396,
-        "url": "https://github.com/ourostack/shepherd/pull/1396"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/theonlywaytocook",
-      "state": "scheduled",
+      "state": "pr",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
@@ -577,7 +574,10 @@
           "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 61,
+        "url": "https://github.com/ourostack/theonlywaytocook/pull/61"
+      }
     },
     {
       "repo": "spoonjoy/spoonjoy-apple",
