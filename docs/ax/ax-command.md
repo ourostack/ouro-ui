@@ -5,7 +5,7 @@
 One definition of a command: its words, effect, arguments and flags, examples and output. From it come the parser (whose refusals name the exact fix), the usage and help, `help --json` and the MCP tool's input schema, so the CLI and the MCP server can never disagree.
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ax-command#v1.3.1418
+npx shadcn@latest add ourostack/ouro-ui/ax-command#v1.3.1419
 ```
 
 It installs `lib/ouro/ax/ax-command.ts` and `lib/ouro/ax/ax-moved.d.ts`, with `ax-effects`, `ax-exit-codes`, `ax-outcome`, `ax-problem`, `ax-voice`, `ax-wait`. Its tests are `ax-command-tests`. Every item runs on Node 22.18 or later as it is copied: the files import each other as `./<file>.ts`. The [Ouro AX guide](../guides/ax.md) shows how they fit together.
@@ -176,6 +176,7 @@ interface FlagSpec {
   placeholder?: string;
   values?: readonly string[];
   min?: number;
+  exclusiveMinimum?: number;
   max?: number;
   stdin?: boolean;
   unless?: string | readonly string[];
@@ -251,6 +252,7 @@ interface JsonSchema {
   enum?: readonly string[];
   items?: JsonSchema;
   minimum?: number;
+  exclusiveMinimum?: number;
   maximum?: number;
   properties?: Record<string, JsonSchema>;
   required?: string[];
