@@ -766,10 +766,10 @@ with no visible cause. Fix: settle the layout once.
 node feel/critic/critic.mts recording.mov --every 2 --out critic --note "what the app is"
 ```
 
-A screen can't show that its own words aren't so. For that, give an agent the code: it follows each line that says something happened, is happening or will happen, and reports the ones a person can read when they aren't true, with the case and how to see it.[^feel-truth] Like the critic, it runs beside a pull request's checks and posts what it finds.
+A screen can't show that its own words aren't so. For that, give an agent the code: it follows each line that says something happened, is happening or will happen, and reports the ones a person can read when they aren't true, with the case and how to see it.[^feel-truth] You run it by hand, and it writes a report.
 
 ```sh
-node feel/critic/truth.mts path/to/app --screens screens --out truth --app "what the app is called"
+node feel/critic/truth.mts path/to/app --screens screens --out /tmp/truth --app "what the app is called"
 ```
 
 ## The first-run harness

@@ -45,6 +45,7 @@ test('words against code: a line the model never answered for is asked for again
   assert.match(fs.readFileSync(path.join(dir, 'out/truth-summary.md'), 'utf8'), /Incomplete.*src\/send\.ts:2, src\/send\.ts:3/);
   assert.equal(await main([code, '--out', path.join(dir, 'out2'), '--tries', '1'], async () => 'I could not say.'), 3);
   assert.equal(await main([code, '--out', path.join(dir, 'out3'), '--tries', '1'], async () => JSON.stringify([{ ...sent, quote: 'Never written.' }])), 3);
+  assert.equal(await main([code, '--out', path.join(dir, 'out4'), '--tries', '1'], async () => '[]'), 3);
 });
 
 test('words against code: words that are not in the file, and a case with no real place in the code, are dropped and counted', () => {
@@ -54,7 +55,15 @@ test('words against code: words that are not in the file, and a case with no rea
   const r = toVerdicts([{ line: 1, madeTrue: 'the queue', cases: [offline, { ...offline, evidence: ['src/none.ts:1'] }, { ...offline, see: '' }] }], [sent], code);
   assert.equal(r.untrue[0].cases.length, 1);
   assert.equal(r.rejected, 2);
+  assert.equal(toVerdicts([{ line: 1, madeTrue: 'x', cases: [{ ...offline, evidence: [] }] }], [sent], code), null);
   assert.equal(toVerdicts([{ line: 1, madeTrue: 'x', cases: [] }, { line: 1, madeTrue: 'x', cases: [] }], [sent, kept], code), null);
+});
+
+test('words against code: the same words in two places are two lines, each at the place nearest the one named', () => {
+  const { code } = app();
+  fs.writeFileSync(path.join(code, 'src/two.ts'), 'await sent;\nshow("Sent.");\n\nqueue.push(note);\nshow("Sent.");\n');
+  const at = (n) => ({ quote: 'Sent.', at: `src/two.ts:${n}`, says: 'it went' });
+  assert.deepEqual(toLines([at(1), at(5), at(4)], code).lines.map((l) => l.at), ['src/two.ts:2', 'src/two.ts:5']);
 });
 
 test('words against code: the expected defects reach only the scoring call, and the screens only the listing one', async () => {
@@ -85,22 +94,27 @@ test('words against code: the expected defects reach only the scoring call, and 
 test('words against code: the model runs in the code folder and can only read and search it', async () => {
   const { dir, code } = app();
   const fake = path.join(dir, 'copilot');
-  fs.writeFileSync(fake, '#!/bin/sh\npwd -P\nprintf "%s\\n" "$@"\n', { mode: 0o755 });
+  fs.writeFileSync(fake, '#!/bin/sh\npwd -P\nprintf "all=%s\\n" "$COPILOT_ALLOW_ALL"\nprintf "%s\\n" "$@"\n', { mode: 0o755 });
   const before = process.env.OURO_FEEL_COPILOT;
+  const allow = process.env.COPILOT_ALLOW_ALL;
   process.env.OURO_FEEL_COPILOT = fake;
+  process.env.COPILOT_ALLOW_ALL = 'true';
   try {
     const args = (await runModel({ prompt: 'hello', images: [], code })).split('\n');
     assert.equal(args[0], fs.realpathSync(code));
     assert.deepEqual(args.slice(args.indexOf('--available-tools') + 1).filter(Boolean), ['view', 'grep', 'glob']);
+    assert.equal(args[1], 'all=');
     assert.ok(args.includes('--no-custom-instructions'));
     assert.ok(!args.some((a) => a.startsWith('--allow')));
   } finally {
     if (before === undefined) delete process.env.OURO_FEEL_COPILOT;
     else process.env.OURO_FEEL_COPILOT = before;
+    if (allow === undefined) delete process.env.COPILOT_ALLOW_ALL;
+    else process.env.COPILOT_ALLOW_ALL = allow;
   }
 });
 
 test('words against code: bad input exits 2 with the usage', async () => {
   const { dir, code } = app();
-  for (const argv of [[], [code, code], [code, '--every', '1'], [code, '--out'], [code, '--workers', '0'], [path.join(dir, 'none')], [code, '--screens', code]]) assert.equal(await main(argv, replies()), 2, argv.join(' '));
+  for (const argv of [[], [code, code], [code, '--every', '1'], [code, '--out'], [code, '--workers', '0'], [path.join(dir, 'none')], [code, '--screens', code], [code, '--out', path.join(code, 'truth')], [code, '--expect', path.join(code, 'src/send.ts')]]) assert.equal(await main(argv, replies()), 2, argv.join(' '));
 });

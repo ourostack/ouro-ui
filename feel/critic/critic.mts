@@ -314,7 +314,8 @@ export function parseItems(text: string): unknown[] | null {
 /** Runs the model once: `cmd` (a shell command; the prompt on stdin, the image paths in OURO_FEEL_CRITIC_IMAGES) or the Copilot CLI. With `code`, a folder, it runs there, and the Copilot CLI may read and search that folder; without it, the CLI has no tools. */
 export const runModel: Model = ({ prompt, images, cmd, model, timeoutMs = 240000, code }) =>
   new Promise((done, fail) => {
-    const env = { ...process.env, OURO_FEEL_CRITIC_IMAGES: images.join("\n") };
+    // COPILOT_ALLOW_ALL=true would trust the code's folder, and with it the hooks and tools its files set up.
+    const env = { ...process.env, OURO_FEEL_CRITIC_IMAGES: images.join("\n"), ...(code ? { COPILOT_ALLOW_ALL: undefined } : {}) };
     const at = code ? { cwd: code } : {};
     const tools = code ? ["--no-custom-instructions", "--disallow-temp-dir", "--available-tools", "view", "grep", "glob"] : ["--available-tools", ""];
     const child = cmd

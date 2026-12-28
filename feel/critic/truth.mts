@@ -2,7 +2,7 @@
 // line saying something happened isn't so. This pass has the code: it lists the lines that say something happened, is
 // happening or will happen, then follows each one to where it is made true. It reports and never gates a merge.
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
-import { isAbsolute, join, relative, resolve } from "node:path";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type Expectation, type Finding, matchesAll, matchPrompt, type Model, parseItems, recall, runModel } from "./critic.mts";
 
@@ -31,15 +31,29 @@ const IMAGE = /\.(jpe?g|png|webp)$/i;
 const said = (v: unknown): v is string => typeof v === "string" && v.trim().length > 0;
 const squash = (s: string) => s.replace(/\s+/g, " ").trim();
 const fileOf = (at: string) => at.replace(/:[\d-]+$/, "");
+const inside = (folder: string, path: string) => {
+  const from = relative(folder, path);
+  return from !== ".." && !from.startsWith(`..${sep}`) && !isAbsolute(from);
+};
 
 /** Whether `at` ("path:line") names a line of a file inside the code folder. */
 export function placed(code: string, at: unknown): at is string {
   const m = /^(.+?):(\d+)(?:-\d+)?$/.exec(typeof at === "string" ? at : "");
   if (!m?.[1] || isAbsolute(m[1])) return false;
   const file = join(code, m[1]);
-  if (!existsSync(file) || !statSync(file).isFile() || relative(realpathSync(code), realpathSync(file)).startsWith("..")) return false;
+  if (!existsSync(file) || !statSync(file).isFile() || !inside(realpathSync(code), realpathSync(file))) return false;
   const line = Number(m[2]);
   return line >= 1 && line <= readFileSync(file, "utf8").split("\n").length;
+}
+
+/** Where the words stand in the file `at` names: the place nearest the line it gives, or null when they aren't there. */
+function wordsAt(code: string, quote: string, at: string): string | null {
+  const file = fileOf(at);
+  const text = readFileSync(join(code, file), "utf8");
+  const near = Number(/:(\d+)/.exec(at.slice(file.length))?.[1]);
+  const places = text.split("\n").flatMap((l, i) => (squash(l).includes(squash(quote)) ? [i + 1] : []));
+  if (!places.length) return squash(text).includes(squash(quote)) ? at : null;
+  return `${file}:${places.reduce((a, b) => (Math.abs(b - near) < Math.abs(a - near) ? b : a))}`;
 }
 
 /** The listed lines whose words are in the file they name, one per place; the rest are counted, not kept. */
@@ -48,16 +62,14 @@ export function toLines(items: unknown[], code: string): { lines: Line[]; reject
   let rejected = 0;
   for (const raw of items) {
     const it = (raw ?? {}) as Partial<Record<keyof Line, unknown>>;
-    if (!said(it.quote) || !said(it.says) || !placed(code, it.at) || !squash(readFileSync(join(code, fileOf(it.at)), "utf8")).includes(squash(it.quote))) {
-      rejected++;
-      continue;
-    }
-    lines.set(`${fileOf(it.at)} ${squash(it.quote)}`, { quote: it.quote, at: it.at, says: it.says });
+    const at = said(it.quote) && said(it.says) && placed(code, it.at) ? wordsAt(code, it.quote, it.at) : null;
+    if (!at) rejected++;
+    else lines.set(`${at} ${squash(it.quote as string)}`, { quote: it.quote as string, at, says: it.says as string });
   }
   return { lines: [...lines.values()], rejected };
 }
 
-/** The verdicts on a batch of lines, or null unless every line has one. A case with no real place in the code behind it is dropped and counted. */
+/** The verdicts on a batch of lines, or null unless every line has one. A case with no real place in the code behind it is dropped and counted; a line left with none of its cases has no verdict. */
 export function toVerdicts(items: unknown[], lines: Line[], code: string): { untrue: Untrue[]; rejected: number } | null {
   const left = new Set(lines.map((_, i) => i + 1));
   const untrue: Untrue[] = [];
@@ -73,6 +85,7 @@ export function toVerdicts(items: unknown[], lines: Line[], code: string): { unt
       rejected++;
       return [];
     });
+    if (it.cases.length && !cases.length) return null;
     if (cases.length) untrue.push({ ...line, madeTrue: it.madeTrue, cases });
   }
   return left.size ? null : { untrue, rejected };
@@ -134,6 +147,8 @@ export async function checkWords({ code, out = "truth", screens, app, purpose, b
         .map((f) => resolve(screens, f))
     : [];
   if (screens && !images.length) throw new Error(`${screens} has no pictures`);
+  // What is in the folder can be read by the model, so an earlier report or the expected defects there would be read as well.
+  if (inside(resolve(code), resolve(out))) throw new Error(`${out} is inside ${code}, where the next review would read it: pass --out a folder outside`);
   mkdirSync(join(out, "raw"), { recursive: true });
   const errors: string[] = [];
   const ask = async <T,>(what: string, file: string, prompt: string, pictures: string[], reading: boolean, use: (items: unknown[]) => T | null): Promise<T | null> => {
@@ -153,10 +168,10 @@ export async function checkWords({ code, out = "truth", screens, app, purpose, b
     errors.push(`${what}: ${error} (after ${attempts} tries)`);
     return null;
   };
-  // An app that says nothing of the kind answers with an empty list; a list with no line in the code is no answer.
+  // With no line listed nothing was checked, and that must not read as clean.
   const listed = (await ask("listing the lines", "lines", listPrompt({ app, purpose, pictures: images.length }), images, true, (items) => {
     const r = toLines(items, code);
-    return items.length && !r.lines.length ? null : r;
+    return r.lines.length ? r : null;
   })) ?? { lines: [], rejected: 0 };
   const batches: Line[][] = [];
   for (let at = 0; at < listed.lines.length; at += batchSize) batches.push(listed.lines.slice(at, at + batchSize));
@@ -206,9 +221,10 @@ export async function checkWords({ code, out = "truth", screens, app, purpose, b
   return report;
 }
 
-function summary(report: { lines: Line[]; incomplete: boolean; errors: string[]; untrue: Untrue[]; recall?: ReturnType<typeof recall> }): string {
+function summary(report: { lines: Line[]; rejected: { lines: number; cases: number }; incomplete: boolean; errors: string[]; untrue: Untrue[]; recall?: ReturnType<typeof recall> }): string {
   const out = [`# Words against code: ${report.untrue.length} of ${report.lines.length} lines can be untrue`, ""];
   if (report.incomplete) out.push(`**Incomplete:** ${report.errors.join("; ")}. What this names was not checked.`, "");
+  if (report.rejected.lines || report.rejected.cases) out.push(`Dropped because the code named doesn't hold them: ${report.rejected.lines} listed lines, ${report.rejected.cases} cases.`, "");
   if (report.recall) out.push(`Recall against the expectation list: ${report.recall.found} of ${report.recall.expected}. Missed: ${report.recall.missed.map((m) => m.id).join(", ") || "none"}.`, "");
   for (const u of report.untrue) {
     out.push(`## “${u.quote}”`, "", `${u.at}. Made true by: ${u.madeTrue}`, "");
@@ -246,6 +262,7 @@ export async function main(argv: string[], models: Model = runModel): Promise<nu
   for (const n of ["batch", "workers", "timeout", "tries"]) if (flags[n] !== undefined && !(Number.isInteger(Number(flags[n])) && Number(flags[n]) >= 1)) return bad(`--${n} must be a whole number of at least 1.`);
   const { screens, app, purpose, model, cmd } = flags;
   const out = flags["out"] ?? "truth";
+  if (flags["expect"] && existsSync(code) && inside(resolve(code), resolve(flags["expect"]))) return bad(`${flags["expect"]} is inside ${code}, where the review would read it. Move it out.`);
   try {
     const report = await checkWords({
       code,

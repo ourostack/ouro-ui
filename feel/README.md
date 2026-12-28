@@ -327,13 +327,13 @@ node feel/critic/critic.mts /tmp/reader-cases-flow --out /tmp/reader-cases-revie
 The critic and its fresh reader see only the screens, so neither can tell that a line isn't so. This pass ([`critic/truth.mts`](critic/truth.mts)) has the code. It lists the lines that say something happened, is happening or will happen, then follows them to where they are made true: the server, the queue, the other person's phone. It reports only the lines a person can read when they aren't so, each with the case, the words read then, the place in the code and how to see it.[^truth-reports]
 
 ```sh
-node feel/critic/truth.mts path/to/app --screens screens --out truth --app "Lantern" --purpose "organize errands"
+node feel/critic/truth.mts path/to/app --screens screens --out /tmp/truth --app "Lantern" --purpose "organize errands"
 ```
 
 - **It stays off the merge path.** Run it beside a pull request's checks, or before a release, and try each case it names before you change the words. The words are fixed by making them true, or by saying what is so.
-- **It has to show its place.** Words that aren't in the file they name, and a case with no real line of code behind it, are dropped and counted.[^truth-drops] A line the model never answered for makes the run incomplete (exit 3), never clean.[^truth-incomplete]
-- **It can only read.** The Copilot CLI runs in the app's folder with tools to view and search it, and nothing else.[^truth-tools] With `--cmd`, your command runs in that folder, and what it may do is up to you.
-- **`--screens` helps it list.** The pictures go only to the listing step.[^truth-expect] `--expect` takes the same file of expected defects as the critic, and only the scoring step sees it.[^truth-expect]
+- **It has to show its place.** Words that aren't in the file they name, and a case with no real line of code behind it, are dropped and counted.[^truth-drops] A line the model never answered for, or a run that listed no line at all, is incomplete (exit 3), never clean.[^truth-incomplete]
+- **It can only read.** The Copilot CLI runs in the app's folder with tools to view and search it, and nothing else.[^truth-tools] It reads the whole folder, so keep reports and expected defects outside it. If you told the Copilot CLI to trust that folder, its hooks still run. With `--cmd`, your command runs in that folder, and what it may do is up to you.
+- **Pictures help it list.** With `--screens`, the pictures go only to the listing step.[^truth-expect] `--expect` takes the same file of expected defects as the critic, and only the scoring step sees it.[^truth-expect]
 
 [^truth-reports]: test:scripts/feel-truth.test.mjs::words against code: only a line that can be untrue is reported, with its case and how to see it verify:testExists(scripts/feel-truth.test.mjs::words against code: only a line that can be untrue is reported, with its case and how to see it)
 [^truth-drops]: test:scripts/feel-truth.test.mjs::words against code: words that are not in the file, and a case with no real place in the code, are dropped and counted verify:testExists(scripts/feel-truth.test.mjs::words against code: words that are not in the file, and a case with no real place in the code, are dropped and counted)
