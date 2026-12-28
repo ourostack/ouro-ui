@@ -1212,7 +1212,7 @@ const Announcements = memo(function Announcements({ announce }: { announce: Ref<
     [],
   );
   return (
-    <div data-ouro-message-list-live="" aria-live="polite" className="sr-only">
+    <div data-slot="message-list-live" data-ouro-message-list-live="" aria-live="polite" className="sr-only">
       {spoken.map((item) => (
         <p key={item.id}>{item.text}</p>
       ))}
@@ -1246,14 +1246,15 @@ const JumpToLatest = memo(function JumpToLatest({
   if (!shown) return null;
   return (
     <div
+      data-slot="message-list-jump-overlay"
       className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center"
       // Stryker disable next-line ConditionalExpression,EqualityOperator: forcing this true, or reading 0 as a foot, when footHeight is 0 computes calc(0.75rem + 0px), which equals the bottom-3 class it would otherwise fall back to.
       style={footHeight > 0 ? { bottom: `calc(0.75rem + ${footHeight}px)` } : undefined}
     >
-      <button ref={buttonRef} type="button" data-ouro-message-list-jump="" data-ouro-control="message-list" data-ouro-part="jump" onClick={onJump} className={cn(jumpClass, painted && jumpFadeClass)}>
+      <button data-slot="message-list-jump" ref={buttonRef} type="button" data-ouro-message-list-jump="" data-ouro-control="message-list" data-ouro-part="jump" onClick={onJump} className={cn(jumpClass, painted && jumpFadeClass)}>
         <TouchTarget />
         {label}
-        <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="size-ouro-4">
+        <svg data-slot="message-list-jump-icon" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="size-ouro-4">
           <path d="M8 3v10M4 9l4 4 4-4" />
         </svg>
       </button>
@@ -1885,7 +1886,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
     }
     // Children that draw nothing take no space, and no gap either.
     // Stryker disable next-line ConditionalExpression,EqualityOperator: a run of only such children lies between two kept children far from the view, which the window then draws together.
-    if (height > 0) slots.push(<div key={`space:${keys[run!]}`} aria-hidden="true" data-ouro-message-list-space="" className="shrink-0" style={{ height: Math.max(0, height - (run! > 0 ? measured.gap : 0)) }} />);
+    if (height > 0) slots.push(<div data-slot="message-list-space" key={`space:${keys[run!]}`} aria-hidden="true" data-ouro-message-list-space="" className="shrink-0" style={{ height: Math.max(0, height - (run! > 0 ? measured.gap : 0)) }} />);
     run = null;
   };
   // Where each key starts counting from, among all of them, by the messages each held last sync (one, until counted
@@ -1951,7 +1952,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
         );
     drawnNow.add(key);
     slots.push(
-      <div key={key} {...{ [SLOT]: key }} className="contents">
+      <div data-slot="message-list-slot" key={key} {...{ [SLOT]: key }} className="contents">
         {divider}
         {drawn}
       </div>,
@@ -4792,7 +4793,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
   );
 
   return (
-    <div {...rest} data-ouro="message-list" className={cn("relative box-border flex min-h-0 flex-col [--ouro-message-list-bubble:var(--ouro-message-list-bubble-default,var(--background))]", hasFind && findMarks, className)}>
+    <div data-slot="message-list" {...rest} data-ouro="message-list" className={cn("relative box-border flex min-h-0 flex-col [--ouro-message-list-bubble:var(--ouro-message-list-bubble-default,var(--background))]", hasFind && findMarks, className)}>
       {guardEnabled && (
         <BeforeBand
           read={() => {
@@ -4807,11 +4808,12 @@ export function MessageList(props: MessageListProps): JSX.Element {
         />
       )}
       {/* Holds the scroller and its focus ring, drawn over it, so content that sticks to an edge never covers the ring. */}
-      <div className="relative flex min-h-0 flex-1 flex-col">
+      <div data-slot="message-list-frame" className="relative flex min-h-0 flex-1 flex-col">
         {/* No browser scroll anchoring; the layout effect above keeps the reader's place instead. Positioned, so
             parts placed absolutely inside it (screen-reader text, the list's edges) stay in its overflow, not its
             ancestors': there they would let focus or scrollIntoView scroll the page around the list. */}
         <div
+          data-slot="message-list-scroller"
           ref={setScroller}
           role="region"
           aria-label={label}
@@ -4828,8 +4830,9 @@ export function MessageList(props: MessageListProps): JSX.Element {
           // Stryker disable next-line ConditionalExpression,EqualityOperator: a scroll-padding of 0 is the same as none.
           style={{ touchAction: "pan-y pinch-zoom", ...(footHeight > 0 ? { scrollPaddingBottom: footHeight } : null) }}
         >
-          <span ref={startRef} tabIndex={-1} aria-hidden="true" data-ouro-message-list-edge="" className="absolute outline-none" />
+          <span data-slot="message-list-edge" ref={startRef} tabIndex={-1} aria-hidden="true" data-ouro-message-list-edge="" className="absolute outline-none" />
           <div
+            data-slot="message-list-content"
             ref={contentRef}
             data-ouro-message-list-content=""
             className="box-border flex min-h-full flex-col justify-end gap-4 p-4 [&>[data-ouro-message-list-slot]>[data-continued]]:-mt-[calc(1rem-var(--ouro-message-run-gap,var(--ouro-size-2)))] [&>[data-ouro-message-list-slot]>*:focus-within]:z-1"
@@ -4840,12 +4843,12 @@ export function MessageList(props: MessageListProps): JSX.Element {
             }}
           >
             {/* With the content's own padding, keeps the first message below "Loading older messages", which sits over the list's top. */}
-            {room && <div ref={roomRef} aria-hidden="true" data-ouro-message-list-older-room="" className="-mb-4 h-11 shrink-0" />}
+            {room && <div data-slot="message-list-older-room" ref={roomRef} aria-hidden="true" data-ouro-message-list-older-room="" className="-mb-4 h-11 shrink-0" />}
             <RowLayerContext.Provider value={layer as RowLayer<unknown>}>{slots}</RowLayerContext.Provider>
             {/* While "Jump to latest" shows, keeps the newest message clear of its own raised pill at the list's bottom. */}
             <JumpRoom key={stateTrack.switches} roomRef={jumpRoomRef} control={jumpRoomControl} />
           </div>
-          <span ref={endRef} tabIndex={-1} aria-hidden="true" data-ouro-message-list-edge="" className="absolute outline-none" />
+          <span data-slot="message-list-edge" ref={endRef} tabIndex={-1} aria-hidden="true" data-ouro-message-list-edge="" className="absolute outline-none" />
           {/* The one bar and menu: portals, so nothing of theirs is here in the page; inside the scroller in React, so a key
               in the bar (Tab, the arrows) reaches the list's keyboard handling as a key in its message would. */}
           {/* The layer portals into the scroller, which server HTML can't hold: it joins once hydration is done. */}
@@ -4853,6 +4856,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
           {/* The slide draws nothing until a press, so it can hydrate with the list: server HTML has nothing of it either. */}
           {Slide && <Slide handleRef={slideRef} scroller={scrollerRef} content={contentRef} reduced={() => reducesMotion(motionRef.current)} />}
           <span
+            data-slot="message-list-floor"
             ref={floorRef}
             aria-hidden="true"
             data-ouro-message-list-floor=""
@@ -4864,6 +4868,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
         </div>
         {/* There only while the scroller has focus: at rest nothing lies over the content, so a contrast check sees the text's own background. */}
         <span
+          data-slot="message-list-focus-ring"
           aria-hidden="true"
           data-ouro-message-list-focus-ring=""
           className="pointer-events-none absolute inset-0 hidden rounded-[inherit] outline-ring -outline-offset-2 peer-focus-visible:block peer-focus-visible:outline-2 peer-focus-visible:outline-solid"
@@ -4873,12 +4878,12 @@ export function MessageList(props: MessageListProps): JSX.Element {
       {/* Outside the list, in the body once hydrated, so no live region sits deep in the page for a modal to walk past. */}
       {hydrating ? <Announcements announce={announce} /> : createPortal(<Announcements announce={announce} />, document.body)}
       {/* Over the list, never in it, so it moves no message. Said through the page's shared announcer, so no live region sits inside the list for a modal to walk past. Marked, so an app can set it lower, below a header of its own over the list. */}
-      <div data-ouro-message-list-older="" className="pointer-events-none absolute inset-x-0 top-3 flex justify-center">
+      <div data-slot="message-list-older" data-ouro-message-list-older="" className="pointer-events-none absolute inset-x-0 top-3 flex justify-center">
         <div>
           {loadingOlder && (
             // eslint-disable-next-line react-hooks/refs -- ref only tells initial mount from later loadingOlder flips without scheduling an extra post-mount commit
-            <span className={cn(olderClass, mountedRef.current && olderFadeClass)}>
-              <svg ref={visibleAnimation} data-ouro-spinner="" aria-hidden="true" viewBox="0 0 24 24" fill="none" className="size-ouro-4 animate-[ouro-spin_0.8s_linear_infinite] motion-reduce:animate-none">
+            <span data-slot="message-list-older-pill" className={cn(olderClass, mountedRef.current && olderFadeClass)}>
+              <svg data-slot="message-list-older-spinner" ref={visibleAnimation} data-ouro-spinner="" aria-hidden="true" viewBox="0 0 24 24" fill="none" className="size-ouro-4 animate-[ouro-spin_0.8s_linear_infinite] motion-reduce:animate-none">
                 <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="2.5" opacity="0.25" />
                 <path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
               </svg>

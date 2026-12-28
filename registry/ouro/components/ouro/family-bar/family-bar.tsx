@@ -153,13 +153,13 @@ export function FamilyBar(props: FamilyBarProps): JSX.Element {
   }
 
   return (
-    <nav ref={ref} data-ouro="family-bar" aria-label={label} className={cn(familyBarClass, className)}>
+    <nav data-slot="family-bar" ref={ref} data-ouro="family-bar" aria-label={label} className={cn(familyBarClass, className)}>
       {brand !== undefined && (
-        <div data-ouro-family-brand="" className="flex shrink-0 items-center">
+        <div data-slot="family-bar-brand" data-ouro-family-brand="" className="flex shrink-0 items-center">
           {brand}
         </div>
       )}
-      <div ref={scroller} data-ouro-family-row="" className={familyScrollerClass}>
+      <div data-slot="family-bar-scroller" ref={scroller} data-ouro-family-row="" className={familyScrollerClass}>
         {heading !== null && (
           // The nav's name says it already; read twice, it would be noise.
           <span aria-hidden="true" data-ouro-family-heading="" data-slot="family-bar-heading" className={familyHeadingClass}>
@@ -168,9 +168,9 @@ export function FamilyBar(props: FamilyBarProps): JSX.Element {
         )}
         {/* Room after the last link: the row's scroll width rounds the list's down, which would clip the last link and
             its outline by a fraction of a pixel when the row is scrolled to its end. */}
-        <ul onFocus={clearOfEdge} className="m-0 flex w-max shrink-0 list-none items-stretch gap-2 p-0 pe-1">
+        <ul data-slot="family-bar-list" onFocus={clearOfEdge} className="m-0 flex w-max shrink-0 list-none items-stretch gap-2 p-0 pe-1">
           {links.map((link, index) => (
-            <li key={index} className="relative flex snap-start">
+            <li data-slot="family-bar-item" key={index} className="relative flex snap-start">
               <RouterLink
                 href={link.href}
                 aria-current={link.id === current ? "true" : undefined}
@@ -185,7 +185,7 @@ export function FamilyBar(props: FamilyBarProps): JSX.Element {
                 // Where the row starts with no script: the browser scrolls a scroll-initial-target to the row's start,
                 // so this mark sits a row's width less twice the scroll padding before the link's end. The row starts
                 // scrolled just far enough to bring the link clear of the edge, and not at all when it already is.
-                <span aria-hidden="true" data-ouro-family-start="" className="pointer-events-none absolute top-0 end-[calc(100cqw-6rem)] size-px [scroll-initial-target:nearest]" />
+                <span data-slot="family-bar-start" aria-hidden="true" data-ouro-family-start="" className="pointer-events-none absolute top-0 end-[calc(100cqw-6rem)] size-px [scroll-initial-target:nearest]" />
               )}
             </li>
           ))}

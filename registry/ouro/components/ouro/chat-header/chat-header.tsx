@@ -189,7 +189,7 @@ export function ChatHeader(props: ChatHeaderProps): JSX.Element {
     <div data-slot="chat-header" {...rest} data-ouro="chat-header" data-group={group ? "" : undefined} className={cn("box-border flex min-w-0 items-center gap-3", className)}>
       {onBack !== undefined && (
         <Button data-ouro-control="chat-header" data-ouro-part="back" variant="plain" tone="secondary" size="sm" aria-label={backLabel} onClick={onBack}>
-          <BackIcon className="rtl:-scale-x-100" />
+          <BackIcon data-slot="chat-header-back-icon" className="rtl:-scale-x-100" />
         </Button>
       )}
       <Avatar

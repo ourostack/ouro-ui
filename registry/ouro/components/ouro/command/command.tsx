@@ -989,6 +989,7 @@ export function Command(props: CommandProps): JSX.Element {
       }}
     >
       <div
+        data-slot="command"
         data-ouro="command"
         ref={inSheet ? sizePhone : undefined}
         // Stryker disable next-line ConditionalExpression,StringLiteral: the stylesheet reads only that the attribute is present, and the chips' own mark carries the visible state.
@@ -996,6 +997,7 @@ export function Command(props: CommandProps): JSX.Element {
         className="group/command flex min-h-0 flex-1 flex-col"
       >
         <div
+          data-slot="command-input-wrapper"
           ref={setSearchRef}
           data-ouro-command-search=""
           onKeyDownCapture={(event) => {
@@ -1013,7 +1015,7 @@ export function Command(props: CommandProps): JSX.Element {
           className={cn(inSheet ? commandSheetSearchClass : commandSearchClass, searchDivider === "focus" && "border-transparent")}
         >
           <SearchIcon />
-          <Autocomplete.Input ref={setSearchInputRef} aria-label={searchLabel} placeholder={placeholder} data-ouro-control="command" data-ouro-part="input" className={commandInputClass}
+          <Autocomplete.Input data-slot="command-input" ref={setSearchInputRef} aria-label={searchLabel} placeholder={placeholder} data-ouro-control="command" data-ouro-part="input" className={commandInputClass}
             style={{ caretColor: "var(--primary)" }}
             onKeyDown={(event) => {
               // A letter, Backspace or Delete only edits the text, and onChange carries it; Base UI's key handlers would read layout before finding that out.
@@ -1023,7 +1025,7 @@ export function Command(props: CommandProps): JSX.Element {
           />
           {loading && <SearchingLabel label={loadingLabel} />}
 
-          <span data-ouro-command-status="" role="status" aria-live="polite" className="sr-only">
+          <span data-slot="command-status" data-ouro-command-status="" role="status" aria-live="polite" className="sr-only">
             {announcement === "on" ? loadingLabel : ""}
           </span>
         </div>
@@ -1083,6 +1085,7 @@ export function Command(props: CommandProps): JSX.Element {
           </div>
         )}
         <div
+          data-slot="command-list"
           data-ouro-command-list=""
           aria-busy={listBusy || undefined}
           onPointerMove={(event) => {
@@ -1094,9 +1097,9 @@ export function Command(props: CommandProps): JSX.Element {
           {/* Nothing here yet is said at once; while more is on its way, the loading line says so under it. */}
           {/* With nothing typed and the recents showing, the list is empty and silent: no label, no announcement. */}
           <CommandEmpty hidden={showRecents}>
-            <div data-ouro-command-empty="" className={commandEmptyClass}>
+            <div data-slot="command-empty" data-ouro-command-empty="" className={commandEmptyClass}>
               {empty ?? emptyLabel}
-              {loading && <span className="mt-1 block text-xs">{loadingLabel}</span>}
+              {loading && <span data-slot="command-empty-loading" className="mt-1 block text-xs">{loadingLabel}</span>}
             </div>
           </CommandEmpty>
           <NoMatchNote query={query}>{empty ?? emptyLabel}</NoMatchNote>
@@ -1108,9 +1111,9 @@ export function Command(props: CommandProps): JSX.Element {
             suppressMetricsRef={suppressListMetrics}
           >
             {(group: Group, index: number, offset: number) => (
-              <Autocomplete.Group key={group.label ?? `loose-${index}`} items={group.items} data-ouro-command-group="">
+              <Autocomplete.Group key={group.label ?? `loose-${index}`} items={group.items} data-slot="command-group" data-ouro-command-group="">
                 {group.label !== undefined && (
-                  <Autocomplete.GroupLabel data-ouro-command-group-label="" className={commandGroupLabelClass}>
+                  <Autocomplete.GroupLabel data-slot="command-group-label" data-ouro-command-group-label="" className={commandGroupLabelClass}>
                     {group.label}
                   </Autocomplete.GroupLabel>
                 )}
@@ -1235,7 +1238,7 @@ function Marked({ text, ranges }: { text: string; ranges: readonly TextRange[] }
     const from = Math.max(start, at);
     const to = Math.min(end, text.length);
     if (to <= from) continue;
-    parts.push(text.slice(at, from), <mark key={from} className={commandMarkClass}>{text.slice(from, to)}</mark>);
+    parts.push(text.slice(at, from), <mark data-slot="command-match" key={from} className={commandMarkClass}>{text.slice(from, to)}</mark>);
     at = to;
   }
   parts.push(text.slice(at));
@@ -1273,11 +1276,12 @@ const CommandRow = memo(function CommandRow({
     ) : (
       <>
         <span aria-hidden="true">{item.labelContent}</span>
-        <span className="sr-only">{item.label}</span>
+        <span data-slot="command-item-name" className="sr-only">{item.label}</span>
       </>
     );
   return (
     <Autocomplete.Item
+      data-slot="command-item"
       value={item}
       index={index}
       data-ouro-command-value={valueOf(item)}
@@ -1289,32 +1293,32 @@ const CommandRow = memo(function CommandRow({
       {...(item.shortcut ? { "aria-keyshortcuts": ariaKeyShortcuts(item.shortcut, platform) } : {})}
     >
       {item.avatar !== undefined ? (
-        <span data-ouro-command-avatar="" className="flex shrink-0">
+        <span data-slot="command-item-avatar" data-ouro-command-avatar="" className="flex shrink-0">
           {typeof item.avatar === "string" ? <Avatar name={item.label} src={item.avatar} alt="" size="xs" /> : item.avatar}
         </span>
       ) : (
         shown(item.icon) && (
-          <span data-ouro-command-icon="" aria-hidden="true" className={cn("flex w-ouro-6 shrink-0 items-center justify-center [&_svg]:size-ouro-4", quiet)}>
+          <span data-slot="command-item-icon" data-ouro-command-icon="" aria-hidden="true" className={cn("flex w-ouro-6 shrink-0 items-center justify-center [&_svg]:size-ouro-4", quiet)}>
             {item.icon}
           </span>
         )
       )}
       {item.description === undefined ? (
-        <span data-ouro-command-label="" className={cn("min-w-0 flex-1 truncate", item.unread ? "font-semibold" : "font-normal")}>
+        <span data-slot="command-item-label" data-ouro-command-label="" className={cn("min-w-0 flex-1 truncate", item.unread ? "font-semibold" : "font-normal")}>
           {label}
         </span>
       ) : (
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span data-ouro-command-label="" className={cn("block truncate", item.unread ? "font-semibold" : "font-normal")}>
+        <span data-slot="command-item-text" className="flex min-w-0 flex-1 flex-col">
+          <span data-slot="command-item-label" data-ouro-command-label="" className={cn("block truncate", item.unread ? "font-semibold" : "font-normal")}>
             {label}
           </span>
-          <span data-ouro-command-description="" className={cn("block truncate text-xs leading-4", quiet)}>
+          <span data-slot="command-item-description" data-ouro-command-description="" className={cn("block truncate text-xs leading-4", quiet)}>
             <Marked text={item.description} ranges={descRanges} />
           </span>
         </span>
       )}
       {shown(item.mark) && (
-        <span data-ouro-command-mark="" className={cn("flex shrink-0 items-center text-xs", quiet)}>
+        <span data-slot="command-item-mark" data-ouro-command-mark="" className={cn("flex shrink-0 items-center text-xs", quiet)}>
           {item.mark}
         </span>
       )}
@@ -1439,7 +1443,7 @@ function ResultCount({ query, loading, label }: { query: string; loading: boolea
   // Stryker disable next-line ArrayDeclaration: a constant dependency runs the cleanup on unmount only, as an empty list does.
   []);
   return (
-    <span data-ouro-command-results="" role="status" aria-live="polite" className="sr-only">
+    <span data-slot="command-results" data-ouro-command-results="" role="status" aria-live="polite" className="sr-only">
       {said}
     </span>
   );
@@ -1453,7 +1457,7 @@ function ResultCount({ query, loading, label }: { query: string; loading: boolea
 function SearchingLabel({ label }: { label: string }): JSX.Element | null {
   if (Autocomplete.useFilteredItems().length === 0) return null;
   return (
-    <span data-ouro-command-loading="" aria-hidden="true" className={commandLoadingClass}>
+    <span data-slot="command-loading" data-ouro-command-loading="" aria-hidden="true" className={commandLoadingClass}>
       {label}
     </span>
   );
@@ -1479,7 +1483,7 @@ function NoMatchNote({ query, children }: { query: string; children: ReactNode }
   return (
     // Shown (zero height while empty) rather than display: none, so the region is in the accessibility tree before its note comes.
     <div data-ouro-command-no-match="" role="status" aria-live="polite" aria-atomic="true">
-      {only && <div className={commandNoMatchClass}>{children}</div>}
+      {only && <div data-slot="command-no-match" className={commandNoMatchClass}>{children}</div>}
     </div>
   );
 }
@@ -1487,7 +1491,7 @@ function NoMatchNote({ query, children }: { query: string; children: ReactNode }
 /** The empty state: it takes the room the results had while nothing matches, and shares it with them otherwise. */
 function CommandEmpty({ hidden, children }: { hidden: boolean; children: ReactNode }): JSX.Element {
   const none = Autocomplete.useFilteredItems().length === 0 && !hidden;
-  return <Autocomplete.Empty className={none ? `${commandEmptyRoomClass} flex-1` : commandEmptyRoomClass}>{hidden ? null : children}</Autocomplete.Empty>;
+  return <Autocomplete.Empty data-slot="command-empty-room" className={none ? `${commandEmptyRoomClass} flex-1` : commandEmptyRoomClass}>{hidden ? null : children}</Autocomplete.Empty>;
 }
 
 /** How long the list keeps its busy mark and held height after results land, in milliseconds: longer than the gap between fast keys. */
@@ -1699,7 +1703,7 @@ function CommandList({
     for (const part of list.current!.querySelectorAll("[data-ouro-command-group-label], [data-ouro-command-value]")) watch.observe(part, { box: "border-box" });
   });
   return (
-    <Autocomplete.List ref={list} hidden={empty} className={className}>
+    <Autocomplete.List data-slot="command-items" ref={list} hidden={empty} className={className}>
       <Autocomplete.Collection>{(group: Group, index: number) => children(group, index, offsets[index]!)}</Autocomplete.Collection>
     </Autocomplete.List>
   );
