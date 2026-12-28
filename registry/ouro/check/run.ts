@@ -18,7 +18,7 @@ import { ALIASES, behindModal, boxOf, veiled, decodeImages, findFragmentFocusIss
 import { AUTO_PRESS, findLoadingIssues, interactionSince, listenForMeasures, markPressables, NEVER_PRESS, pressPoint } from "./measure.ts";
 import { findPanelIssues } from "./panel-check.ts";
 import { findPopupJumps, watchPopups } from "./popup-check.ts";
-import { markAnswers, NEVER_ANSWER, readOpen } from "./stays-open-check.ts";
+import { markAnswers, NEVER_ANSWER, noteDialogs, readOpen } from "./stays-open-check.ts";
 import { beginTrace, findTransitionFaults, stepTrace, TRANSITION_LIMITS } from "./transition-check.ts";
 import { findRepaints, listenForMotion, markWalkables, readMotion, resetMotion, type MotionReading } from "./motion-check.ts";
 import { findOverlaps } from "./overlap-check.ts";
@@ -1631,23 +1631,27 @@ async function check(options: CheckOptions): Promise<CheckResult> {
         let opener = "";
         if (nth !== null) {
           const step = (await tab.evaluate(markWalkables, { limit: WALK_EACH, never: NEVER_PRESS })).filter((w) => w.kind === "open")[nth];
-          const at = await aim(tab, step?.ref ?? "");
-          /* node:coverage ignore next */
-          if (!step || !at) continue; // A popup that only some loads offer.
+          /* node:coverage disable */
+          const at = step && (await aim(tab, step.ref));
+          if (!at) continue; // A popup that only some loads offer.
+          /* node:coverage enable */
+          await tab.evaluate(noteDialogs);
           opener = `opening ${step.element}: `;
           await tab.mouse.click(at.x, at.y);
           await tab.waitForTimeout(400);
           await settle(tab);
         }
         const answer = await tab.evaluate(markAnswers, { dialogOnly: nth !== null, never: NEVER_ANSWER });
-        const at = await aim(tab, answer?.answer ?? "");
-        /* node:coverage ignore next */
-        if (!answer || !at) continue; // A question that only some loads ask.
+        /* node:coverage disable */
+        const at = answer && (await aim(tab, answer.answer));
+        if (!at) continue; // A question that only some loads ask, or a dialog this popup didn't open.
+        /* node:coverage enable */
         await tab.mouse.click(at.x, at.y);
         await tab.waitForTimeout(ANSWER_WAIT_MS);
         // A press that leaves the page can end it while it is read: what it left for is read instead.
-        /* node:coverage ignore next */
+        /* node:coverage disable */
         const stays = await tab.evaluate(readOpen, answer).catch(() => tab.waitForLoadState().then(() => tab.evaluate(readOpen, answer)));
+        /* node:coverage enable */
         if (stays) continue;
         found++;
         await record(tab, target, { ref: answer.scope, rule: "closes-on-answer", element: `${opener}answering ${answer.element}`, detail: `the ${answer.dialog ? "dialog" : "page"} closed or changed after an answer was picked, with another question still to answer in it` }, width, height, theme);

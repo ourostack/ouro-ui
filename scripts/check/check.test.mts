@@ -433,12 +433,16 @@ describe("Ouro check", () => {
       "fails-second-group.html": dialog(aria("Size", "d.close()") + aria("Colour")),
       "fails-page-moves-on.html": html(`<form>${radios("size", `onchange="location.href='next.html'"`)}${note}</form>`),
       "fails-behind-a-notice.html": html(`<form>${radios("size", `onchange="location.href='next.html'"`)}${note}</form><div role="dialog" aria-label="Cookies">Cookies<button>Fine</button></div>`),
+      "fails-hidden-radio.html": html(`<button aria-haspopup="dialog" onclick="d.showModal()">Open</button><dialog id="d" aria-label="Form"><label><input type="radio" name="s" onchange="d.close()" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)"> Small</label>${note}</dialog><div role="dialog" aria-label="Cookies">Cookies<button>Fine</button></div>`),
+      "fails-same-elements.html": html(`<form><fieldset><legend id="q">Size</legend><label><input type="radio" name="a" onchange="q.textContent='Colour';n.textContent='Address';this.checked=false"> One</label></fieldset><label for="t" id="n">Note</label><textarea id="t"></textarea></form>`),
+      "fails-already-open.html": html(`<button aria-expanded="false" onclick="m.hidden = false">Menu</button><p id="m" hidden>Links</p><div role="dialog" id="s" aria-label="Survey">${radios("size", `onchange="s.remove()"`)}${note}</div>`),
       "next.html": html(`<form><fieldset><legend>Later</legend><label><input type="radio" name="later" checked> One</label></fieldset></form>`),
       "stays.html": dialog(radios("size") + note),
       "stays-redrawn.html": dialog(`<div id="r">${radios("size", `onchange="r.innerHTML = R"`)}${note}</div><script>const R = r.innerHTML</script>`),
       "stays-without-a-field.html": html(`<form>${radios("contact", `onchange="m.hidden = true"`)}<label id="m">Address <input type="email"></label></form>`),
       "never-picked.html": dialog(`<div data-ouro-check-no-press>${radios("size", `onchange="d.close()"`)}</div>${note}`),
       "one-question.html": dialog(`<input type="search" aria-label="Find">${aria("Size", "d.close()")}`),
+      "one-question-filter.html": dialog(`<input placeholder="Search sizes">${radios("size", `onchange="d.close()"`)}`),
       "one-question-page.html": html(`<form>${radios("size", `onchange="location.href='next.html'"`)}</form><form><label>Email <input type="email"></label></form>`),
       "one-question-no-form.html": html(`${radios("size", `onchange="location.href='next.html'"`)}<label>Email <input type="email"></label>`),
       "allowed.html": dialog(`<div data-ouro-allow="closes-on-answer" data-ouro-allow-why="a test">${radios("size", `onchange="d.close()"`)}</div>${note}`),
@@ -447,9 +451,12 @@ describe("Ouro check", () => {
     const found = result.findings.filter((f) => f.rule === "closes-on-answer").map((f) => `${f.page} ${f.width} ${f.element}: ${f.detail.split(" closed")[0]}`);
     const at = (page: string, rest: string) => [390, 1440].map((width) => `/${page}.html ${width} ${rest}`);
     assert.deepEqual(found.sort(), [
+      ...at("fails-already-open", 'answering "One": the dialog'),
       ...at("fails-behind-a-notice", 'answering "One": the page'),
+      ...at("fails-hidden-radio", 'opening button "Open": answering "Small": the dialog'),
       ...at("fails-late", 'opening button "Open": answering "One": the dialog'),
       ...at("fails-page-moves-on", 'answering "One": the page'),
+      ...at("fails-same-elements", 'answering "One": the page'),
       ...at("fails-second-group", 'opening button "Open": answering "One": the dialog'),
     ].sort());
   });
