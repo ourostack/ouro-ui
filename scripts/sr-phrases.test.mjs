@@ -354,7 +354,7 @@ test("the describe fallback is the Checkbox and Checklist toggles' (#118), the D
   assert.equal(silentOrHintOnlyMiss(hints), true);
   assert.deepEqual(saidInMiss(miss('"Edit"')), ["Edit"]);
   assert.equal(silentOrHintOnlyMiss(miss('"Edit"')), false);
-  assert.equal(silentOrHintOnlyMiss("[sr] infrastructure: VoiceOver\'s speech stopped being read"), false);
+  assert.equal(silentOrHintOnlyMiss("[sr] infrastructure: VoiceOver's speech stopped being read"), false);
   const guide = readFileSync(join(import.meta.dirname, "../docs/guides/screen-reader-lane.md"), "utf8");
   assert.match(guide, /ourostack\/ouro-ui#118/);
   assert.match(guide, /ourostack\/ouro-ui#119/);
