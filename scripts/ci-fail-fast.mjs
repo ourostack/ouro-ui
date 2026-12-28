@@ -19,7 +19,8 @@
 // jobs whose failure the run tolerates (TOLERATED), or on pull requests latency's (RERUN_ALONE):
 // its gate reads runner speed, so a slow runner can fail it with the change sound, and a re-run of
 // it alone is cheaper than a pull request run cancelled for it. Nor, on pull requests, does a job
-// whose runner was too slow for Ouro check to judge its pages (isUnjudged). A run whose LAST job has finished
+// whose runner was too slow for Ouro check to judge its pages (isUnjudged), or whose runner GitHub lost
+// (isRunnerLost). A run whose LAST job has finished
 // is left alone: nothing is left to free. It never fails: a failed call is a warning and the next
 // read tries again, and it gives up at SWEEP_DEADLINE_MS, under its job's time limit. It calls gh
 // with fixed arguments, never through a shell.
@@ -84,15 +85,42 @@ const failuresOf = (job) => (job.annotations ?? []).filter((a) => String(a.annot
 export function isUnjudged(job) {
   return job.conclusion === "failure" && failuresOf(job).some((message) => UNJUDGED.test(message));
 }
+/** What GitHub says of a job it cancelled at its time limit. */
+const TIME_LIMIT = /^The job has exceeded the maximum execution time of /;
+/**
+ * Whether GitHub lost the job's runner (#4293): it cancelled the job at its time limit with none of
+ * its steps reported. A job that only ran too long lists its steps, and one that was replaced or
+ * never left the queue says nothing of a time limit. quarantine-retry.yml runs it once more, as above.
+ */
+export function isRunnerLost(job) {
+  const failures = failuresOf(job);
+  return job.conclusion === "cancelled" && job.steps === 0 && failures.length > 0 && failures.every((message) => TIME_LIMIT.test(message));
+}
+/** A job's name without its shard: "design (5/28)" is "design", "install (ouro, nova, 6/10)" is "install (ouro, nova)". */
+const partOf = (name) => name.replace(/(?: \(|, )\d+\/\d+\)$/, (end) => (end.startsWith(",") ? ")" : ""));
 /** The gate that reads the shards' results, and what it says of each part that did not pass. */
 export const GATE = "ci";
-const PART = /^The ([\w-]+) jobs did not pass \(failure\)/;
-/** Whether the gate failed only on parts whose failed jobs are all unjudged: its failure is theirs, said again. */
-function repeatsUnjudged(job, unjudged) {
+const PART = /^The ([\w-]+) jobs did not pass \((?:failure|cancelled)\)/;
+/** The install gates, which each read every install shard, and what one says when a shard was lost. */
+const INSTALL_GATE = /^install \((?:shadcn|ouro), (?:nova|vega)\)$/;
+const INSTALL_SHARDS = /^an install shard of this attempt did not pass \(cancelled\): |^a retry of only some jobs leaves a cancelled or skipped shard in place: /;
+const INSTALL_SHARD = /^(install \(\w+, \w+, \d+\/\d+\)) did not pass: see that job\.$/;
+/** Whether an install gate failed only on shards whose runner GitHub lost: its failure is theirs, said again. */
+function repeatsLostInstall(job, lost) {
+  if (!INSTALL_GATE.test(job.name) || job.conclusion !== "failure") return false;
+  const failures = failuresOf(job);
+  return (
+    [...lost].some((name) => INSTALL_GATE.test(partOf(name))) &&
+    failures.some((message) => INSTALL_SHARDS.test(message)) &&
+    failures.every((message) => INSTALL_SHARDS.test(message) || EXIT_LINE.test(message) || lost.has(INSTALL_SHARD.exec(message)?.[1]))
+  );
+}
+/** Whether the gate failed only on parts whose failed jobs are all left for a rerun: its failure is theirs, said again. */
+function repeatsLeft(job, left) {
   if (job.name !== GATE || job.conclusion !== "failure") return false;
   const failures = failuresOf(job);
   const parts = failures.flatMap((message) => PART.exec(message)?.[1] ?? []);
-  return parts.length > 0 && parts.every((part) => unjudged.has(part)) && failures.every((message) => PART.test(message) || EXIT_LINE.test(message));
+  return parts.length > 0 && parts.every((part) => left.has(part)) && failures.every((message) => PART.test(message) || EXIT_LINE.test(message));
 }
 /** A finished job with one of these conclusions means the run cannot pass. */
 export const FAILED = ["failure", "timed_out", "cancelled"];
@@ -114,8 +142,8 @@ export function hasLiveQuarantine(entries, nowMs = Date.now()) {
  * What to do about this attempt's jobs as they stand (`{ name, status, conclusion, run_attempt, annotations }`
  * from the jobs API): leave the run ("done", LAST has finished, so a failure would free nothing),
  * cancel the run (a counted job failed and finished), or wait. On `pull_request`, RERUN_ALONE jobs
- * (`latency`) and jobs whose runner was too slow for Ouro check to judge (isUnjudged), with the gate
- * that repeats them, are left for a rerun; on `merge_group`, a failed check evicts the queue entry
+ * (`latency`) and jobs whose runner was too slow for Ouro check to judge (isUnjudged) or was lost
+ * (isRunnerLost), with the gates that repeat them, are left for a rerun; on `merge_group`, a failed check evicts the queue entry
  * anyway, so they cancel too.
  * @returns {{ kind: "done" } | { kind: "cancel", failed: string[] } | { kind: "wait" }}
  */
@@ -123,10 +151,14 @@ export function decide(jobs, attempt, { event = "pull_request" } = {}) {
   const current = jobs.filter((job) => (job.run_attempt === undefined || Number(job.run_attempt) === Number(attempt)));
   if (current.some((job) => job.name === LAST && job.status === "completed")) return { kind: "done" };
   const rerunAlone = event === "pull_request" ? RERUN_ALONE : [];
-  const unjudged = new Set(event === "pull_request" ? current.filter(isUnjudged).map((job) => job.name.replace(/ \(\d+\/\d+\)$/, "")) : []);
+  const left = event === "pull_request" ? current.filter((job) => isUnjudged(job) || isRunnerLost(job)) : [];
+  const parts = new Set(left.map((job) => partOf(job.name)));
+  const lost = new Set(left.filter(isRunnerLost).map((job) => job.name));
   const failed = current.filter(
     (job) =>
-      !(event === "pull_request" && (isUnjudged(job) || repeatsUnjudged(job, unjudged))) &&
+      !left.includes(job) &&
+      !repeatsLeft(job, parts) &&
+      !repeatsLostInstall(job, lost) &&
       !TOLERATED.includes(job.name) &&
       !rerunAlone.includes(job.name.replace(/ \(\d+\/\d+\)$/, "")) &&
       !isRunnerShutdown(job) &&
@@ -191,7 +223,7 @@ export const QUERY = `query($ids: [ID!]!) {
     ... on WorkflowRun {
       databaseId
       checkSuite {
-        failed: checkRuns(first: 100, filterBy: { checkType: LATEST, status: COMPLETED, conclusions: [FAILURE, TIMED_OUT, CANCELLED] }) { nodes { name conclusion completedAt annotations(first: 10) { nodes { annotationLevel message } } } }
+        failed: checkRuns(first: 100, filterBy: { checkType: LATEST, status: COMPLETED, conclusions: [FAILURE, TIMED_OUT, CANCELLED] }) { nodes { name conclusion completedAt steps(first: 1) { totalCount } annotations(first: 10) { nodes { annotationLevel message } } } }
         last: checkRuns(first: 1, filterBy: { checkType: LATEST, checkName: "${LAST}", status: COMPLETED }) { nodes { name conclusion completedAt } }
       }
     }
@@ -213,6 +245,7 @@ export function checksOf(node, started) {
       name: check.name,
       status: "completed",
       conclusion: String(check.conclusion).toLowerCase(),
+      ...(check.steps ? { steps: check.steps.totalCount } : {}),
       ...(check.annotations?.nodes?.length ? { annotations: check.annotations.nodes } : {}),
     }));
 }

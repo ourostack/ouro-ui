@@ -31,6 +31,8 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       RUN_ID: ${{ github.event.workflow_run.id }}
+      # Set for a cancelled run only: its jobs are looked at for a lost runner before anything else is read.
+      CANCELLED_SUITE: ${{ github.event.workflow_run.conclusion == 'cancelled' && github.event.workflow_run.check_suite_node_id || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

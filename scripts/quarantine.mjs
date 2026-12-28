@@ -283,10 +283,11 @@ function minutesAllowed(workflow, id) {
 /**
  * Whether a job's runner went silent and never came back (#4293). GitHub then cancels the job once its
  * time is up, with no log and none of its steps, so nothing says what it had tested. A job that only ran
- * too long still lists its steps, and one cancelled for a newer push ends before its time is up.
+ * too long still lists its steps, one cancelled for a newer push ends before its time is up, and one
+ * that never left the queue has no runner.
  */
 export function runnerLost(job, minutes) {
-  if (job.conclusion !== "cancelled" || job.steps !== 0 || minutes === undefined) return false;
+  if (job.conclusion !== "cancelled" || job.steps !== 0 || !job.runner || minutes === undefined) return false;
   return Date.parse(job.completedAt) - Date.parse(job.startedAt) >= minutes * 60_000;
 }
 
@@ -388,6 +389,10 @@ function makeExplainer(entries, { pullRetry = false } = {}) {
   const lost = [];
   const unjudged = [];
   const explained = new Map();
+  const isLost = (run, job, graph) => {
+    const node = graph.find((candidate) => candidate.pattern.test(job.name) || candidate.template === job.name);
+    return node !== undefined && runnerLost(job, minutesAllowed(run.workflow, node.id));
+  };
   const explain = (run, job, graph, seen = new Set()) => {
     const key = `${run.id}/${job.id}`;
     if (explained.has(key)) return explained.get(key);
@@ -414,7 +419,7 @@ function makeExplainer(entries, { pullRetry = false } = {}) {
     if (job.conclusion === "skipped" && node && node.needs.length > 0) {
       // Skipped because a job it needs failed: a rerun of the failed jobs runs it again too.
       ok = upstreamExplained(new Set(node.needs));
-    } else if (pullRetry && node && runnerLost(job, minutesAllowed(run.workflow, node.id))) {
+    } else if (pullRetry && isLost(run, job, graph)) {
       // GitHub lost the job's runner: a single rerun tests what the lost one never reported (#4293).
       ok = true;
       lost.push({ run: run.id, job: job.name, url: job.url });
@@ -432,8 +437,8 @@ function makeExplainer(entries, { pullRetry = false } = {}) {
       // The job's runner was too slow to judge: a rerun judges the whole job again, on another runner (#7199, #6980).
       ok = true;
       unjudged.push({ run: run.id, job: job.name, url: job.url, why: unjudgedCheck(job) });
-    } else if (pullRetry && job.name === "ci-budget" && run.jobs.some((other) => unconfirmedPath(job).includes(other.name) && unjudgedCheck(other) !== undefined)) {
-      // The slow runner's own time took the critical path past the budget: the rerun measures it again.
+    } else if (pullRetry && job.name === "ci-budget" && run.jobs.some((other) => unconfirmedPath(job).includes(other.name) && (unjudgedCheck(other) !== undefined || isLost(run, other, graph)))) {
+      // The slow or lost runner's own time took the critical path past the budget: the rerun measures it again.
       ok = true;
     } else if (found.tests.length > 0) {
       const block = node ? jobBlock(run.workflow, node.id) : undefined;
@@ -602,7 +607,7 @@ export async function readJobLog(job, read, { tries = 5, delayMs = 10_000, log =
 /** Reads one run's own jobs (and, for each failed one, its log) and the workflow text it ran. */
 async function buildRun(repo, id) {
   const [attempt, path] = gh(["api", `repos/${repo}/actions/runs/${id}`, "--jq", "[.run_attempt, .path] | @tsv"]).trim().split("\t");
-  const jobs = gh(["api", `repos/${repo}/actions/runs/${id}/jobs?per_page=${JOBS_PER_PAGE}`, "--paginate", "--jq", ".jobs[] | {id, name, conclusion, url: .html_url, startedAt: .started_at, completedAt: .completed_at, steps: (.steps | length), failedSteps: [.steps[] | select(.conclusion == \"failure\") | .name]} | tojson"])
+  const jobs = gh(["api", `repos/${repo}/actions/runs/${id}/jobs?per_page=${JOBS_PER_PAGE}`, "--paginate", "--jq", ".jobs[] | {id, name, conclusion, url: .html_url, startedAt: .started_at, completedAt: .completed_at, runner: .runner_name, steps: (.steps | length), failedSteps: [.steps[] | select(.conclusion == \"failure\") | .name]} | tojson"])
     .split("\n")
     .filter(Boolean)
     .map((line) => JSON.parse(line));
@@ -631,7 +636,23 @@ function prepareEntries(entries, runs) {
   return entries;
 }
 
+/** A check suite's cancelled jobs, for `lostJobs`. */
+const CANCELLED_QUERY = `query($suite: ID!, $endCursor: String) { node(id: $suite) { ... on CheckSuite { checkRuns(first: 100, after: $endCursor, filterBy: { checkType: LATEST, conclusions: [CANCELLED] }) { pageInfo { hasNextPage endCursor } nodes { name steps(first: 1) { totalCount } annotations(first: 5) { nodes { message } } } } } } }`;
+
+/** The jobs of a cancelled run that GitHub ended at their time limit with no steps, in a GraphQL request for each 100 cancelled jobs. */
+function lostJobs(suite) {
+  return gh(["api", "graphql", "--paginate", "-f", `query=${CANCELLED_QUERY}`, "-f", `suite=${suite}`, "--jq", '.data.node.checkRuns.nodes[] | select(.steps.totalCount == 0 and any(.annotations.nodes[]; .message | startswith("The job has exceeded the maximum execution time of "))) | .name'])
+    .split("\n")
+    .filter(Boolean);
+}
+
 async function retry(args, { dryRun = false } = {}) {
+  // Every push to a pull request cancels the run before it, and only a lost runner makes one worth a full read.
+  const suite = process.env["CANCELLED_SUITE"];
+  if (suite && lostJobs(suite).length === 0) {
+    console.log("Not retried: the run was cancelled, and GitHub lost none of its runners.");
+    return 0;
+  }
   const also = [];
   while (args[0] === "--also") {
     also.push(args[1]);

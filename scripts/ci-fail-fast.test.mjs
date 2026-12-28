@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { blobId, cancelNote, checksOf, decide, FAILED, hasLiveQuarantine, isRunnerShutdown, LAST, QUARANTINE, QUERY, rateLimited, requestsLeft, RERUN_ALONE, RESERVE, RUNNER_SHUTDOWN, SELF, SELF_EVERY_MS, SWEEP_DEADLINE_MS, SWEEP_MS, sweep, TOLERATED, WATCHED_EVENTS } from "./ci-fail-fast.mjs";
+import { blobId, cancelNote, checksOf, decide, FAILED, hasLiveQuarantine, isRunnerLost, isRunnerShutdown, LAST, QUARANTINE, QUERY, rateLimited, requestsLeft, RERUN_ALONE, RESERVE, RUNNER_SHUTDOWN, SELF, SELF_EVERY_MS, SWEEP_DEADLINE_MS, SWEEP_MS, sweep, TOLERATED, WATCHED_EVENTS } from "./ci-fail-fast.mjs";
 
 // Fail fast for a pull request's CI (scripts/ci-fail-fast.mjs): when it cancels a run, that it
 // waits for the failed job to finish, that it never fails a run itself, and that one watcher
@@ -70,6 +70,39 @@ test("a job aborted only by GitHub's runner shutdown signal cancels nothing, whi
   assert.deepEqual(checksOf(node, STARTED), [{ name: "browser fallback (4/28)", status: "completed", conclusion: "failure", annotations: shutdownAnnotations }]);
   assert.deepEqual(decide(checksOf(node, STARTED), 1), { kind: "wait" });
   assert.match(QUERY, /annotations\(first: 10\) \{ nodes \{ annotationLevel message \} \}/);
+});
+
+test("a job whose runner GitHub lost cancels no pull request's run, nor do the gates that repeat it, while any other failure still does", () => {
+  const says = (name, conclusion, messages, steps) => ({ ...job(name, "completed", conclusion), steps, annotations: messages.map((message) => ({ annotationLevel: "FAILURE", message })) });
+  const limit = "The job has exceeded the maximum execution time of 30m0s";
+  const exit = "Process completed with exit code 1.";
+  const running = job("e2e (1/4)");
+  // As GitHub reported run 49861835471 and run 49514602425 (#4293).
+  const design = says("design (5/28)", "cancelled", [limit], 0);
+  const ci = says("ci", "failure", [exit, exit, exit, "The design jobs did not pass (cancelled): see them above this run's ci check."], 40);
+  const shard = says("install (shadcn, nova, 6/10)", "cancelled", [limit], 0);
+  const shards = "an install shard of this attempt did not pass (cancelled): see the install (…, n/N) jobs.";
+  const partial = "a retry of only some jobs leaves a cancelled or skipped shard in place: re-run all jobs of the workflow run, or push for a fresh attempt.";
+  const own = says("install (shadcn, nova)", "failure", [exit, exit, "install (shadcn, nova, 6/10) did not pass: see that job.", partial, shards], 11);
+  const other = says("install (ouro, nova)", "failure", [exit, exit, partial, shards], 11);
+  assert.equal(isRunnerLost(design), true);
+  assert.deepEqual(decide([design, ci, running], 1), { kind: "wait" });
+  assert.deepEqual(decide([shard, own, other, running], 1), { kind: "wait" });
+  // One that ran too long lists its steps; a queued or replaced one says nothing of a time limit.
+  assert.equal(isRunnerLost({ ...design, steps: 12 }), false);
+  assert.equal(isRunnerLost({ ...design, steps: undefined }), false);
+  assert.equal(isRunnerLost({ ...design, annotations: [] }), false);
+  assert.equal(isRunnerLost(says("design (5/28)", "cancelled", [limit, "The operation was canceled."], 0)), false);
+  // A gate that fails for anything else, or with no lost job behind it, still cancels the run.
+  assert.deepEqual(decide([design, says("ci", "failure", [...ci.annotations.map((one) => one.message), "Coverage is 99%"], 40), running], 1), { kind: "cancel", failed: ["ci"] });
+  assert.deepEqual(decide([design, other, running], 1), { kind: "cancel", failed: ["install (ouro, nova)"] });
+  assert.deepEqual(decide([shard, says("install (shadcn, nova)", "failure", [shards, "install (shadcn, nova, 7/10) did not pass: see that job."], 11), running], 1), { kind: "cancel", failed: ["install (shadcn, nova)"] });
+  assert.deepEqual(decide([design, job("checks", "completed", "failure"), running], 1), { kind: "cancel", failed: ["checks"] });
+  // The merge queue drops its entry at the first failure, so nothing is saved by letting it end.
+  assert.deepEqual(decide([design, running], 1, { event: "merge_group" }), { kind: "cancel", failed: ["design (5/28)"] });
+  const node = { checkSuite: { failed: { nodes: [{ name: design.name, conclusion: "CANCELLED", completedAt: AFTER, steps: { totalCount: 0 }, annotations: { nodes: design.annotations } }] }, last: { nodes: [] } } };
+  assert.deepEqual(decide(checksOf(node, STARTED), 1), { kind: "wait" });
+  assert.match(QUERY, /steps\(first: 1\) \{ totalCount \}/);
 });
 
 test("it never counts a failed plan (everything then runs), or what an earlier attempt failed or had cancelled", () => {

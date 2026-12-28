@@ -82,7 +82,7 @@ test("retryPlan retries a runner-evicted shard once through ci's live continue-o
 
 // As GitHub reported job 152439486307 (#4293): 35 minutes of a 30 minute limit, and no steps.
 const lostJob = (extra = {}) =>
-  job(4, "install (shadcn, nova, 6/10)", "cancelled", { steps: 0, startedAt: "2026-12-15T10:09:22Z", completedAt: "2026-12-15T10:44:22Z", ...extra });
+  job(4, "install (shadcn, nova, 6/10)", "cancelled", { runner: "GitHub Actions 1000123", steps: 0, startedAt: "2026-12-15T10:09:22Z", completedAt: "2026-12-15T10:44:22Z", ...extra });
 
 test("runnerLost recognizes a job GitHub cancelled at its time limit with no steps, and rejects one that timed out or was replaced", () => {
   assert.equal(runnerLost(lostJob(), 30), true);
@@ -90,6 +90,8 @@ test("runnerLost recognizes a job GitHub cancelled at its time limit with no ste
   assert.equal(runnerLost(lostJob({ steps: 12 }), 30), false);
   assert.equal(runnerLost(lostJob({ completedAt: "2026-12-15T10:20:00Z" }), 30), false);
   assert.equal(runnerLost(lostJob({ conclusion: "failure" }), 30), false);
+  // A job that never left the queue has no steps either, and GitHub gives it a start: no runner ever took it.
+  assert.equal(runnerLost(lostJob({ runner: "" }), 30), false);
   // Without a limit or times to compare, the job stays unexplained.
   assert.equal(runnerLost(lostJob(), undefined), false);
   assert.equal(runnerLost(lostJob({ startedAt: undefined }), 30), false);
@@ -113,6 +115,40 @@ test("retryPlan retries a lost runner's job once through the install gates that 
   assert.equal(plan([lostJob(), replaced, ...gates]).retry, false);
 
   assert.equal(judgeOwnRun({ run: { id: "5", attempt: 1, workflow: ciYml, jobs: [lostJob()] }, ids: ["install-shard"], entries: [] }).explained, false);
+});
+
+// Run 49861835471's first attempt, had fail-fast let it end: the design shard was lost, and only ci's gate repeats it.
+test("retryPlan retries a lost design shard through ci's gate, and past a CI budget that asks for its path to be measured again", () => {
+  const design = lostJob({ name: "design (5/28)" });
+  const gate = job(1, "ci", "failure", { failedSteps: ["Every part passed, or was forgiven as quarantined"], log: "##[error]The design jobs did not pass (cancelled): see them above this run's ci check." });
+  const budget = (shard) => job(5, "ci-budget", "failure", { failedSteps: ["Critical path"], log: `##[error]The critical path took 41.0 min, past its bar, with no earlier attempt or full run of this pull request to confirm it: plan 1.0 min → ${shard} 35.0 min → ci 1.0 min. Re-run all jobs to confirm it.` });
+  const plan = (jobs, contexts = ["ci-budget", "ci"]) => retryPlan({ runs: [{ id: "5", attempt: 1, workflow: ciYml, jobs }], contexts, entries: [] });
+  for (const last of [job(5, "ci-budget", "success"), budget("design (5/28)")]) {
+    const { retry, problems, lost } = plan([design, gate, last]);
+    assert.equal(retry, true, problems.join("; "));
+    assert.deepEqual(lost.map((one) => one.job), ["design (5/28)"]);
+  }
+  assert.equal(plan([design, gate, budget("browser (2/14)")]).retry, false);
+});
+
+test("quarantine.mjs retry leaves a cancelled run that lost no runner after one request", () => {
+  const dir = scratchDir("ouro-quarantine-cancelled-");
+  try {
+    const bin = join(dir, "bin");
+    const calls = join(dir, "calls");
+    mkdirSync(bin);
+    writeFileSync(join(bin, "gh"), `#!/usr/bin/env bash\necho "$1 $2" >> "${calls}"\n[ "$2" = graphql ] || exit 1\n`);
+    chmodSync(join(bin, "gh"), 0o755);
+    const result = spawnSync(process.execPath, [join(root, "scripts/quarantine.mjs"), "retry", "5"], {
+      encoding: "utf8",
+      env: { ...process.env, PATH: `${bin}:${process.env["PATH"]}`, GITHUB_REPOSITORY: "o/r", CANCELLED_SUITE: "CS_1" },
+    });
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.match(result.stdout, /GitHub lost none of its runners/);
+    assert.equal(readFileSync(calls, "utf8"), "api graphql\n");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("quarantine.mjs retry reruns a run whose only failure was a runner shutdown once and records it in the step summary", () => {
