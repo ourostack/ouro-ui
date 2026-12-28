@@ -386,10 +386,11 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
             py < box.top - clip.height / a.height / 2 || py >= box.bottom + clip.height / a.height / 2;
           if (detached && noLines && difference(a.data, noLines.data, index) >= 2 && difference(noLines.data, c.data, index) < 2) continue;
           // A separate rounded badge or detached indicator is not paint from the surface.
+          // The body is cut by its own clip in one picture and by a mask in the other, and an ancestor's blur spreads that edge's antialiasing to 2 levels.
           if (noBadges && roundBadges && idealBody &&
             difference(a.data, noBadges.data, index) >= 2 &&
             difference(a.data, roundBadges.data, index) < 2 &&
-            difference(noBadges.data, idealBody.data, index) < 2) continue;
+            difference(noBadges.data, idealBody.data, index) <= 2) continue;
           if (noBadges && difference(a.data, noBadges.data, index) >= 2 && badges.some((badge) => {
             const radius = Math.min(badge.width, badge.height) / 2;
             const dx = Math.max(0, Math.abs(px - (badge.left + badge.right) / 2) - (badge.width / 2 - radius));
