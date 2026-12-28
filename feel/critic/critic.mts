@@ -6,7 +6,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { lookAtSite, type SiteLook } from "./site.mts";
+import type { lookAtSite, SiteLook } from "./site.mts";
 
 export interface DefectClass {
   id: string;
@@ -469,6 +469,9 @@ export interface CritiqueOptions {
 
 const isAddress = (input: string) => /^https?:\/\//.test(input);
 
+/** Loaded only for a website, because it needs a browser installed and an app's recording doesn't. */
+const openSite: typeof lookAtSite = async (...args) => (await import("./site.mts")).lookAtSite(...args);
+
 /** A batch whose every item was rejected got no usable answer, so it can't read as clean. */
 function answered(r: { findings: Finding[]; rejected: number }, batch: number) {
   return r.findings.length === 0 && r.rejected > 0 ? { ...r, batch, error: `${r.rejected} items cited no frame shown or no listed class` } : { ...r, batch };
@@ -543,7 +546,7 @@ export function dedupePrompt(findings: Finding[]): string {
 }
 
 /** Reviews inputs end to end and writes the critic's files to `out`. */
-export async function critique({ inputs, out = "critic", everyMs, scene, batchSize = 8, minConfidence, cmd, model, note, app, purpose, readerContext, reference, expect, concurrency = 6, timeoutS = 240, attempts = 3, flow, models = runModel, look = lookAtSite }: CritiqueOptions) {
+export async function critique({ inputs, out = "critic", everyMs, scene, batchSize = 8, minConfidence, cmd, model, note, app, purpose, readerContext, reference, expect, concurrency = 6, timeoutS = 240, attempts = 3, flow, models = runModel, look = openSite }: CritiqueOptions) {
   mkdirSync(out, { recursive: true });
   if (inputs.some(isAddress) && !inputs.every(isAddress)) throw new Error("review a website's addresses and an app's recordings in separate runs");
   if (inputs.some(isAddress) && reference) throw new Error("a reference goes with an app's recording; a website is judged by its visitors, so leave --reference out");

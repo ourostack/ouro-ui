@@ -682,7 +682,7 @@ test("a website's addresses are judged whole, in one look, by who arrives, and i
     seen.push({ prompt, images: images.length });
     return JSON.stringify([{ visitors: [{ who: 'A swimmer', came_for: 'today\'s hours', leaves_with: 'a guess' }], whole: { starts_from: 'the regulars', laptop: 'half the width' } }, fault('No hours on the home page', 'p2-phone', 0.7), fault('No price on the home page', 'p2-phone', 0.9), fault('No way back', 'p1-laptop', 0.35), fault('A hunch', 'p1-phone', 0.2)]);
   };
-  const { report, findings } = await critique({ inputs: ['http://made.up/'], out, models, look });
+  const { report, findings } = await critique({ inputs: ['http://made.up/'], out, models, look, batchSize: 2 });
   assert.equal(seen.length, 1, 'one look at the whole site, never a part of it');
   assert.equal(seen[0].images, 3);
   assert.ok(seen[0].prompt.includes(principles(undefined, 'Judge a website')));
@@ -708,12 +708,21 @@ test("a website's addresses are judged whole, in one look, by who arrives, and i
 
 test('a website whose review never answers is incomplete, never clean, and an address is not mixed with a recording', async () => {
   const out = scratchDir('critic-site-none-');
-  const look = async () => ({ pictures: [{ id: 'p1-phone', address: 'http://made.up/', device: 'phone', dark: false, file: 'x.png', title: '', links: [] }], left: [], dark: true });
-  const { report } = await critique({ inputs: ['http://made.up/'], out, look, attempts: 1, models: async () => 'no' });
+  const look = async () => ({ pictures: ['p1-phone', 'p2-phone'].map((id) => ({ id, address: 'http://made.up/', device: 'phone', dark: false, file: 'x.png', title: '', links: [] })), left: [], dark: true });
+  let asked = 0;
+  const { report } = await critique({ inputs: ['http://made.up/'], out, look, attempts: 1, models: async () => (asked++, 'no') });
   assert.equal(report.incomplete, true);
+  assert.equal(asked, 1, 'half a website is never judged as if it were the whole');
   await assert.rejects(critique({ inputs: ['http://made.up/', out], out, look }), /separate runs/);
   await assert.rejects(critique({ inputs: ['http://made.up/'], out, look, reference: { images: ['x.png'] } }), /leave --reference out/);
   await assert.rejects(critique({ inputs: ['http://made.up/'], out, look, purpose: 'share pictures' }), /put what they can't show in --note/);
+});
+
+test("an app's recording is reviewed where no browser package is installed", () => {
+  const missing = 'data:text/javascript,import{registerHooks}from"node:module";registerHooks({resolve(s,c,next){if(s==="playwright")throw new Error("no playwright");return next(s,c)}})';
+  const { status, stderr } = spawnSync(process.execPath, ['--import', missing, fileURLToPath(new URL('../feel/critic/critic.mts', import.meta.url))], { encoding: 'utf8' });
+  assert.equal(status, 2, stderr);
+  assert.match(stderr, /^usage: /m);
 });
 
 test("the look at a website follows its own links, on a phone and a laptop, and takes a page's dark look only when it has one", async () => {
@@ -759,9 +768,11 @@ test('a website that answers on another host is followed there, a picture that f
   try {
     const typed = `http://127.0.0.1:${server.address().port}`;
     const real = typed.replace('127.0.0.1', 'localhost');
-    const { pictures, left } = await lookAtSite([`${typed}/`], path.join(scratchDir('critic-look-moved-'), 'frames'));
+    const { pictures, left, dark } = await lookAtSite([`${typed}/`], path.join(scratchDir('critic-look-moved-'), 'frames'));
     assert.deepEqual(pictures.map((p) => [p.id, p.title]), [['p1-phone', 'One'], ['p1-laptop', 'One'], ['p2-phone', 'Two'], ['p2-laptop', 'Two']], 'the home page the redirect led to is not looked at twice');
     assert.deepEqual(left, [`${real}/two on a phone in the dark`]);
+    assert.equal(dark, true, 'a dark picture that failed is never told to the model as looking the same');
+    assert.deepEqual([...new Set(pictures.map((p) => new URL(p.address).origin))], [real], 'one site that moved to another host is not two');
     await assert.rejects(lookAtSite([`${typed}/file`], path.join(scratchDir('critic-look-file-'), 'frames')), /it is a file, not a page/);
   } finally {
     server.close();

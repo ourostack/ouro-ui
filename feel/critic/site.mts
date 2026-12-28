@@ -20,7 +20,7 @@ export interface SiteLook {
   pictures: SitePicture[];
   /** Pages that were found and not looked at, so a report can't read as if they were. */
   left: string[];
-  /** Whether any page looks different in dark mode. */
+  /** Whether any page looks different in dark mode, or its dark picture failed and it might. */
   dark: boolean;
 }
 
@@ -111,7 +111,7 @@ export async function lookAtSite(addresses: string[], out: string, { most = 12, 
           const file = join(out, `${id}.png`);
           writeFileSync(file, png);
           const links = await page.$$eval("a[href]", (as) => as.filter((a) => a.checkVisibility()).map((a) => [(a.textContent || a.querySelector("img")?.alt || "").trim().replace(/\s+/g, " ").slice(0, 60), (a as HTMLAnchorElement).href] as const));
-          pictures.push({ id, address: ownPage ? address : `${address}, which leads to ${at}`, device: look.device, dark: look.dark, file, title: await page.title(), cut, links: [...new Set(links.map(([words, to]) => `${words} → ${to}`))] });
+          pictures.push({ id, address: ownPage ? at : `${address}, which leads to ${at}`, device: look.device, dark: look.dark, file, title: await page.title(), cut, links: [...new Set(links.map(([words, to]) => `${words} → ${to}`))] });
           for (const [, to] of links) {
             if (!/^https?:/.test(to) || !URL.canParse(to) || !hosts.has(new URL(to).host) || ASSET.test(new URL(to).pathname)) continue;
             if (!found.includes(plain(to))) found.push(plain(to));
@@ -120,6 +120,7 @@ export async function lookAtSite(addresses: string[], out: string, { most = 12, 
           if (given.has(address) && !pictured) throw new Error(`could not open ${address}: ${(error as Error).message.split("\n")[0]}`, { cause: error });
           left.push(pictured ? `${address} on a ${look.device}${look.dark ? " in the dark" : ""}` : address);
           if (!pictured) break;
+          dark ||= look.dark;
         } finally {
           await page.close();
         }

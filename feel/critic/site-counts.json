@@ -1,5 +1,5 @@
 {
-  "about": "How many of the faults written down beforehand each run found, December 27, 2026. One number is one run. Runs whose model never answered are left out.",
+  "about": "How many of the faults written down beforehand each run found, December 27, 2026. One number is one run. Runs whose model never answered are left out. Taken at commit 8499c6c52; since then the critic also marks a page cut off, follows a redirect and keeps every fault it finds, and it hasn't been counted again.",
   "before, today's critic": {
     "poopalz.com, of 4": [0, 0, 0, 0, 0],
     "poopalz.org, of 5": [0, 0, 0, 0, 1]
