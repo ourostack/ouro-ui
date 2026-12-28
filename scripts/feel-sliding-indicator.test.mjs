@@ -178,10 +178,10 @@ describe("Ouro Feel sliding indicator: missing-data controls", () => {
     const result = judgeSlidingIndicator([
       {
         id: "short-retarget",
-        fromItemBox: { x: 0, y: 0, width: 40, height: 32 },
-        toItemBox: { x: 4, y: 0, width: 40, height: 32 },
-        baselineIndicatorBox: { x: 0, y: 0, width: 10, height: 2 },
-        frames: slideFrames([0, 4, 8], false),
+        fromItemBox: { x: 0, y: 4, width: 60, height: 32 },
+        toItemBox: { x: 4, y: 4, width: 60, height: 32 },
+        baselineIndicatorBox: { x: 0, y: 4, width: 60, height: 32 },
+        frames: slideFrames([0, 1, 2], false),
         retargetFrameIndex: 2,
       },
     ]);
@@ -207,6 +207,13 @@ describe("Ouro Feel sliding indicator: missing-data controls", () => {
       retargetObs([10, 20, 30, 40, 41, 50, 80, 110], { retargetPressFrameIndex: 2 }),
     ]);
     assert.equal(result.measures.slidingIndicatorKeepsMoving, 1, JSON.stringify(result));
+  });
+
+  test("a slide sent back leaves slidingIndicatorKeepsMoving unmeasured, because it has to slow", () => {
+    const back = { ...retargetObs([10, 40, 80, 120, 124, 110, 80, 60]), toItemBox: { x: 60, y: 4, width: 60, height: 32 } };
+    const result = judgeSlidingIndicator([back]);
+    assert.equal(result.measures.slidingIndicatorKeepsMoving, undefined, JSON.stringify(result));
+    assert.match(result.unmeasured.slidingIndicatorKeepsMoving, /sent the indicator back/);
   });
 
   test("frames too far apart to show a stop leave slidingIndicatorKeepsMoving unmeasured", () => {
@@ -290,6 +297,17 @@ for (const scale of SCALES) {
       }
       assert.equal(result.measures.slidingIndicatorKeepsMoving, 1, JSON.stringify(result));
       assert.equal(result.findings.find((finding) => finding.measure === "slidingIndicatorKeepsMoving")?.kind, "velocity-drop");
+    });
+
+    test(`a slide that ends just after it starts is reported, never waited for, at ${scale}x`, async () => {
+      const { result } = await runIndicatorFixture(
+        "bad-stuck-before-retarget",
+        scale,
+        tabsShell({ transitionCss: "", onClickJs: 'ind.style.transform = "translateX(9px)";' }),
+        { to: "#tab-1", retargetWith: "#tab-2" },
+      );
+      assert.equal(result.measures.slidingIndicatorKeepsMoving, undefined, JSON.stringify(result));
+      assert.ok(result.unmeasured.slidingIndicatorKeepsMoving);
     });
 
     test(`reduced-motion immediate landing passes start, non-collapse, and settle without teleport fault at ${scale}x`, async () => {

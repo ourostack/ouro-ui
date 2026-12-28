@@ -144,12 +144,14 @@ function inferExpectedEndBox(fromItem: Box, toItem: Box, baseline: Box): Box {
 }
 
 /**
- * Judges sliding active-indicator transitions (tabs underlines, segmented-control thumbs, nav pills) under one plural
- * measure, `slidingIndicatorJumps`, with `phase` (`"start" | "collapse" | "settle"`) and `kind` in every finding:
+ * Judges sliding active-indicator transitions (tabs underlines, segmented-control thumbs, nav pills) under
+ * `slidingIndicatorJumps` and, for a slide sent on to another item, `slidingIndicatorKeepsMoving`, with `phase` and `kind`
+ * in every finding:
  * - `start`: starts from the wrong origin (e.g. `(0, 0)` or backtracking away from target) or teleports with zero
  *   intermediate frames under normal motion (`prefers-reduced-motion: reduce` permits immediate landing).
  * - `collapse`: width collapse, height collapse, or visibility/opacity drop on any sampled frame.
  * - `settle`: fails to settle cleanly on the predicted target box, remains unsettled at window end, or overshoots.
+ * - `retarget`: loses its speed when sent on, the same way, mid-slide. A slide sent back must slow, so it is unmeasured.
  *
  * Missing-data and positive-visibility controls omit unmeasured transitions from `measures` rather than reporting `0`.
  */
@@ -233,6 +235,8 @@ export function judgeSlidingIndicator(
         const previousSpeed = speed(prior!, before!);
         if (Math.abs(previousSpeed) < 0.05) {
           unmeasuredRetarget ??= "indicator had no measurable speed immediately before the retarget";
+        } else if ((centerOf(obs.toItemBox)[axis] - centerOf(before!.box!)[axis]) * previousSpeed <= 0) {
+          unmeasuredRetarget ??= "the retarget sent the indicator back, so it had to slow";
         } else {
           measuredRetargets++;
           const shares = judged.slice(1).map((sample, i) => speed(judged[i]!, sample) / previousSpeed);
@@ -631,6 +635,8 @@ export async function probeSlidingIndicatorOnPage(
         let done = false;
         const finish = () => {
           done = true;
+          // Whoever waits to retarget must not wait for a slide that has ended.
+          signalRetarget();
           globalThis.document.removeEventListener("pointerdown", onInput, true);
           globalThis.document.removeEventListener("click", onInput, true);
           delete (globalThis as Record<string, unknown>)[key];
@@ -648,9 +654,10 @@ export async function probeSlidingIndicatorOnPage(
             finish();
           },
         };
-        const step = () => {
+        const step = (frameTime: number) => {
           if (done) return;
-          const now = globalThis.performance.now() - start;
+          // The frame's own time, which motion is drawn for, however late this callback runs.
+          const now = frameTime - start;
           const el = globalThis.document.querySelector(indSel);
           let box: Box | null = null;
           let opacity = 0;

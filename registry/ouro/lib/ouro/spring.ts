@@ -78,7 +78,12 @@ interface SpringState {
 interface SpringHandle {
   /** Stops at once and returns the value last written and its velocity: what is on screen, for a new drag or a new spring to start from. */
   stop(): SpringState;
-  /** Moves the target and keeps the current value and velocity. */
+  /**
+   * Moves the target and keeps the current value and velocity. While it runs, the time since the last frame still counts,
+   * so the next frame moves as far as any other.
+   *
+   * @claim "While it runs, the time since" registry/ouro/lib/ouro/spring.test.ts verify:testExists(registry/ouro/lib/ouro/spring.test.ts::spring > on animation frames > loses no time when retargeted between two frames)
+   */
   retarget(to: number): void;
   /** Whether it is still moving. Pass `element` and it carries `data-ouro-settling` for as long. */
   readonly running: boolean;
@@ -148,6 +153,8 @@ function spring({ from, to, velocity = 0, damping, response, onUpdate, onRest, e
   let running = false;
   // The value last written and its velocity: what is on screen.
   let last: SpringState = { value: from, velocity };
+  // The time `last` is for.
+  let at = start;
   const mark = (on: boolean) => element?.toggleAttribute("data-ouro-settling", on);
   const rest = () => {
     running = false;
@@ -160,7 +167,8 @@ function spring({ from, to, velocity = 0, damping, response, onUpdate, onRest, e
     // A frame that outlived `stop()` does nothing.
     if (!running) return;
     // A frame's time can be a little before the call that asked for it.
-    last = springAt(from, to, velocity, Math.max(now - start, 0), { damping, response });
+    at = Math.max(now, start);
+    last = springAt(from, to, velocity, at - start, { damping, response });
     if (Math.abs(last.value - to) < REST_DISTANCE && Math.abs(last.velocity) < REST_VELOCITY) return rest();
     onUpdate(last.value, last.velocity);
     frame = requestAnimationFrame(tick);
@@ -183,9 +191,10 @@ function spring({ from, to, velocity = 0, damping, response, onUpdate, onRest, e
   return {
     stop,
     retarget(next) {
+      // Starting over from now would drop the time since the last frame, and the next one would hardly move.
+      start = running ? at : performance.now();
       ({ value: from, velocity } = stop());
       to = next;
-      start = performance.now();
       run();
     },
     get running() {

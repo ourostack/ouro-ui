@@ -426,7 +426,11 @@ describe("Tabs", () => {
     const before = start();
     frames.step(8);
     const at = start();
+    // The press lands late in the frame, which must not cost the line that time.
+    const drawn = performance.now();
+    const clock = vi.spyOn(performance, "now").mockReturnValue(drawn + 7);
     await choose(r.tabs[2]!);
+    clock.mockRestore();
     expect(start()).toBeCloseTo(at, 1);
     frames.step(8);
     expect(start() - at).toBeGreaterThan((at - before) * 0.75);
@@ -472,6 +476,21 @@ describe("Tabs", () => {
     await choose(r.tabs[0]!);
     expect(r.indicator!.hasAttribute("data-ouro-settling")).toBe(true);
     frames.until(() => !r.indicator!.hasAttribute("data-ouro-settling"));
+  });
+
+  it("puts the indicator straight on its tab when hidden tabs are shown", async () => {
+    const tabs = (shown: boolean) => (
+      <div style={{ display: shown ? "block" : "none" }}>
+        <Tabs label="Recipe" items={items} defaultValue="notes" />
+      </div>
+    );
+    const r = await render(tabs(false));
+    await expect.poll(() => r.indicator?.style.getPropertyValue("--active-tab-width")).toBe("0px");
+    const slid = watchSlide(r.indicator!);
+    await r.rerender(tabs(true));
+    await expect.poll(() => along(r.indicator!).length).toBeGreaterThan(0);
+    expect(slid()).toBe(false);
+    expect(along(r.indicator!).start).toBeCloseTo(along(r.tabs[2]!).start, 0);
   });
 
   it("resizes the indicator with its tab when only the tab's width changes", async () => {

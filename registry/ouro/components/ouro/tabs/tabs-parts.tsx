@@ -328,7 +328,7 @@ const SLIDE_RESPONSE = 0.2;
  */
 function slideIndicator(indicator: HTMLElement, reduced: boolean): () => void {
   const vertical = () => indicator.dataset.orientation === "vertical";
-  // Base UI's place for the line: how far along the row it starts, and its length. NaN while it has none.
+  // Base UI's place for the line: how far along the row it starts, and its length. NaN before it has one, and no length while the tabs are hidden.
   const read = () =>
     (vertical() ? ["--active-tab-top", "--active-tab-height"] : ["--active-tab-left", "--active-tab-width"]).map((name) =>
       Number.parseFloat(indicator.style.getPropertyValue(name)),
@@ -350,7 +350,7 @@ function slideIndicator(indicator: HTMLElement, reduced: boolean): () => void {
     const from = place;
     place = read();
     if (place.every((value, index) => value === from[index])) return;
-    if (reduced || indicator.closest("[data-ouro-keyboard]") || [...from, ...place].some(Number.isNaN)) return settle();
+    if (reduced || indicator.closest("[data-ouro-keyboard]") || !from[1] || !place[1]) return settle();
     if (springs.length > 0) return springs.forEach((each, index) => each.retarget(place[index]!));
     const drawn = [...from];
     draw(drawn);
