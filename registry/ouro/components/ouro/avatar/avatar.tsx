@@ -9,7 +9,7 @@ import { firstCharacter } from "@/registry/ouro/lib/ouro/first-character";
 import { forgetPicture, isPictureKnown, rememberPicture } from "@/registry/ouro/lib/ouro/avatar-pictures";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import { Skeleton } from "@/registry/ouro/components/ouro/skeleton/skeleton";
-import { groupChatWith, plainSizes, presenceMarks, presenceStates, type PresenceState } from "@/registry/ouro/components/ouro/avatar/avatar-styles";
+import { groupChatWith, plainSizes, presenceMarks, presenceStates, presenceWords, type PresenceState } from "@/registry/ouro/components/ouro/avatar/avatar-styles";
 
 /**
  * Avatar sizes: 24, 32, 40, 48, 64, 72 and 112px.
@@ -587,9 +587,6 @@ function presenceGlyph(state: PresenceState, small: boolean): JSX.Element {
 const PRESENCE_GLYPHS = Object.fromEntries(
   presenceStates.map((state) => [state, [presenceGlyph(state, false), presenceGlyph(state, true)] as const]),
 ) as Record<PresenceState, readonly [JSX.Element, JSX.Element]>;
-
-/** A presence in words: "Do not disturb, out of office". */
-const presenceWords = (presence: string): string => presence.replace(/-(out-of-office)$/, ", $1").replaceAll("-", " ");
 
 // Stryker disable next-line ArrayDeclaration: the slices are read only for a group, so what a non-group holds here is never drawn.
 const NO_SLICES: readonly never[] = [];

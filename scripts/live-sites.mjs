@@ -6,14 +6,16 @@
 //
 // Live sites (.github/workflows/live-sites.yml) opens the deployed sites in .github/live-sites.json, and only for what a
 // build can't show: the host's HTTPS answers, a file that never deployed, the page at a wrong address. That is two pages
-// at one size each.
+// at one size each. It also counts the past week's requests per sender (scripts/live-site-requests.mjs).
 //
 //   node scripts/live-sites.mjs look <folder> <run url>
+//   node scripts/live-sites.mjs requests <YYYY-MM-DD>   that day's requests, printed only: no issue changes
 /* global AbortSignal, fetch, URL */
 import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { askCloudflare, countRequests, daysBefore, requestsPart, TOKEN, toldIn, toldMark, untold } from "./live-site-requests.mjs";
 
 /** The label Slugger and the site's own lane watch. */
 export const LABEL = "ouro-check";
@@ -99,10 +101,28 @@ const cell = (text) => String(text).replace(/\s+/g, " ").replaceAll("|", "\\|").
 const routeOf = (page) => page.replace(/^https?:\/\/[^/]+/, "").replace(/^(\/[^/]+)\/[^/]+/, "$1/*");
 
 /** What an issue tells its next reader the last run found: each rule on each route, so a new one is news and a repeat is not. */
-const keysOf = (findings) => [...new Set(findings.map((finding) => `${finding.rule} ${routeOf(finding.page)}`))].sort();
+const keysOf = (findings) => [...new Set(findings.map((finding) => (finding.page ? `${finding.rule} ${routeOf(finding.page)}` : [finding.rule, finding.name].filter(Boolean).join(" "))))].sort();
 
-/** The issue's text: a line per rule, the worst first, with one finding of each to start from. */
-export function issueBody(site, findings, run) {
+/** The issue's text: a line per rule, the worst first, with one finding of each to start from, then what its requests came to. */
+export function issueBody(site, findings, run, counted = [], told = []) {
+  const requests = requestsPart(site, counted, run);
+  const parts = findings === null ? [requests, COULD_NOT_RUN] : [findings.length > 0 && checkPart(site, findings, run), requests];
+  return `${parts.filter(Boolean).join("\n\n")}
+
+Each run brings this issue up to date and closes it when the site is clean.
+
+<!-- ouro-check ${JSON.stringify(keysOf([...(findings ?? []), ...counted.flatMap((one) => one.findings)]))} -->
+${toldMark(counted, told)}`;
+}
+const COULD_NOT_RUN = "The check of its pages could not run, so this says nothing about them.";
+
+/** An issue's text as it was, but for its hidden lists, which now hold what a comment has told. */
+function withLists(body, seen, mark) {
+  const text = (body ?? "").replace(/<!-- ouro-(check|requests) \[.*\] -->\n?/g, "").trimEnd();
+  return `${text}\n\n<!-- ouro-check ${JSON.stringify([...seen])} -->\n${mark}`;
+}
+
+function checkPart(site, findings, run) {
   const byRule = Map.groupBy(findings, (finding) => finding.rule);
   const rows = [...byRule].sort((a, b) => b[1].length - a[1].length).map(([rule, found]) => {
     const [first] = found;
@@ -115,44 +135,57 @@ export function issueBody(site, findings, run) {
 | --- | ---: | ---: | --- |
 ${rows.join("\n")}
 
-Fix each in the shared layer it comes from (a token, the page's column, a component), then check your build of the page before you open a pull request: \`curl -fsSL https://ui.ouroboros.bot/check.sh | bash -s -- <built folder or localhost address>\`. [What each rule means](https://ui.ouroboros.bot/docs/guardrails/#the-screen-check).
-
-Each run brings this issue up to date and closes it when the site is clean.
-
-<!-- ouro-check ${JSON.stringify(keysOf(findings))} -->
-`;
+Fix each in the shared layer it comes from (a token, the page's column, a component), then check your build of the page before you open a pull request: \`curl -fsSL https://ui.ouroboros.bot/check.sh | bash -s -- <built folder or localhost address>\`. [What each rule means](https://ui.ouroboros.bot/docs/guardrails/#the-screen-check).`;
 }
 
 const seenIn = (body) => new Set(JSON.parse(/<!-- ouro-check (\[.*\]) -->/.exec(body ?? "")?.[1] ?? "[]"));
 
 /**
  * Brings the site's one issue in step with what the check found. gh(...args) runs the GitHub CLI and returns its output.
- * findings is null when the check could not run: the issue then stays as it is.
+ * findings is null when the check could not run: the issue then keeps what it says, and only news of its requests is added.
+ * days is what countRequests found, the newest day first.
  */
-export function report(site, findings, run, gh) {
-  if (findings === null) return `${nameOf(site)}: the check could not run, so its issue stays as it is: ${run}`;
+export function report(site, findings, run, gh, days = []) {
+  const noted = (counted) => counted.map(({ line }) => `; ${line}`).join("");
+  const stuck = `${nameOf(site)}: the check could not run, so its issue stays as it is: ${run}`;
+  if (findings === null && days.every((one) => one.findings.length === 0)) return stuck + noted(days.slice(0, 1));
   const title = titleOf(site);
   const issue = JSON.parse(gh("issue", "list", "--label", LABEL, "--state", "all", "--limit", "200", "--json", "number,title,state,body")).find((item) => item.title === title);
-  if (findings.length === 0) {
-    if (issue?.state === "OPEN") gh("issue", "close", String(issue.number), "--comment", `Clean: ${run}`);
-    return `${nameOf(site)}: clean`;
+  const told = toldIn(issue?.body);
+  const counted = untold(days, told);
+  const note = noted(counted);
+  // With no look to report, a day the issue has told is no news, the newest too: a failed run is often run again.
+  const news = findings === null ? counted.filter(({ day }) => !told.includes(day)) : counted;
+  const all = [...(findings ?? []), ...news.flatMap((one) => one.findings)];
+  const seen = seenIn(issue?.body);
+  if (findings === null && (issue?.state === "OPEN" || all.length === 0)) {
+    if (all.some(({ rule }) => rule === "request-flood") || keysOf(all).some((key) => !seen.has(key))) {
+      gh("issue", "comment", String(issue.number), "--body", `${requestsPart(site, news, run)}\n\n${COULD_NOT_RUN}`);
+      gh("issue", "edit", String(issue.number), "--body", withLists(issue.body, new Set([...seen, ...keysOf(all)]), toldMark(news, told)));
+    }
+    return stuck + note;
   }
-  const body = issueBody(site, findings, run);
+  if (all.length === 0) {
+    if (issue?.state === "OPEN") gh("issue", "close", String(issue.number), "--comment", `${note ? "The check found nothing" : "Clean"}: ${run}${note}`);
+    return `${nameOf(site)}: ${note ? "the check found nothing" : "clean"}${note}`;
+  }
+  const blind = findings === null ? "; the check could not run" : "";
+  const body = issueBody(site, findings, run, news, told);
   if (!issue) {
     try {
       gh("label", "create", LABEL);
     } catch {
       // The repository has the label already.
     }
-    return gh("issue", "create", "--title", title, "--label", LABEL, "--body", body).trim();
+    return gh("issue", "create", "--title", title, "--label", LABEL, "--body", body).trim() + blind + note;
   }
   const number = String(issue.number);
-  gh("issue", "edit", number, "--body", body);
-  const seen = seenIn(issue.body);
-  const fresh = issue.state === "OPEN" ? keysOf(findings).filter((key) => !seen.has(key)) : [];
+  const fresh = issue.state === "OPEN" ? keysOf(all).filter((key) => !seen.has(key)) : [];
   if (issue.state !== "OPEN") gh("issue", "reopen", number, "--comment", `Found again: ${run}`);
   else if (fresh.length > 0) gh("issue", "comment", number, "--body", `New since the last run (${run}):\n\n${fresh.slice(0, 20).map((key) => `- \`${key}\``).join("\n")}`);
-  return `${nameOf(site)}: issue #${number}, ${findings.length} findings, ${fresh.length} new`;
+  // Last, so a flood whose news failed to go out is still untold on the next run.
+  gh("issue", "edit", number, "--body", body);
+  return `${nameOf(site)}: issue #${number}, ${all.length} findings, ${fresh.length} new${blind}${note}`;
 }
 
 /** The check's gated findings, or null when it could not finish: it can write its report first, without the pages it never judged. */
@@ -180,6 +213,10 @@ const get = async (url, hops = 5) => {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [command, first, second, third, fourth] = process.argv.slice(2);
+  // Kept out of the environment, so the browser the look starts never has it.
+  const token = process.env[TOKEN]?.trim();
+  delete process.env[TOKEN];
+  const ask = token && ((path, body) => askCloudflare(path, body, token));
   const write = (file, site, text) => writeFileSync(file, `${JSON.stringify(configFor(site, text), null, 2)}\n`);
   if (command === "pages" && second) {
     const site = { url: new URL(first).href.replace(/\/?$/, "/") };
@@ -189,9 +226,16 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     console.log(pages.join(" "));
   } else if (command === "issue" && fourth) {
     console.log(report({ url: first, repo: process.env.GH_REPO }, readFindings(second, Number(third)), fourth, run("gh")));
+  } else if (command === "requests" && first) {
+    for (const site of readSites()) {
+      const counted = await countRequests(site, [first], ask);
+      console.log([`${nameOf(site)}: ${counted[0].line}`, counted[0].findings.length > 0 && requestsPart(site, counted, "https://github.com/ourostack/ouro-ui/actions")].filter(Boolean).join("\n\n"));
+    }
   } else if (command === "look" && second) {
+    const days = daysBefore(Date.now());
     for (const site of readSites()) {
       const out = join(first, nameOf(site).replace(/\W+/g, "-"));
+      const counted = await countRequests(site, days, ask);
       let line;
       try {
         // A repository with no ouro-check.json is checked with no waivers.
@@ -199,16 +243,16 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         const { status } = spawnSync(process.execPath, ["registry/ouro/check/check.ts", ...lookAt(site), "--sizes", "390x844", "--themes", "light", "--config", `${out}.json`, "--out", out], { stdio: "inherit" });
         const findings = readFindings(join(out, "report.json"), status);
         if (findings === null) process.exitCode = 1;
-        line = report(site, findings, second, run("gh"));
+        line = report(site, findings, second, run("gh"), counted);
       } catch (error) {
         process.exitCode = 1;
-        line = `${nameOf(site)}: its look failed: ${error.message}`;
+        line = `${nameOf(site)}: its look failed: ${error.message}; ${counted[0].line}`;
       }
       console.log(line);
       appendFileSync(process.env.GITHUB_STEP_SUMMARY, `- ${line}\n`);
     }
   } else {
-    console.error("usage: live-sites.mjs pages <address> <config file> [waivers file] | issue <name> <report.json> <exit code> <run url> | look <folder> <run url>");
+    console.error("usage: live-sites.mjs pages <address> <config file> [waivers file] | issue <name> <report.json> <exit code> <run url> | look <folder> <run url> | requests <YYYY-MM-DD>");
     process.exit(2);
   }
 }

@@ -191,6 +191,7 @@ const reachable = [
 
 /** Out of office, and still available, busy or not to be disturbed: the presence's mark in a ring. Away or offline shows the arrow. */
 export const OutOfOffice: Story = {
+  parameters: { screenshot: { name: "avatar-out-of-office" } },
   render: () => (
     <Surface>
       {(["xs", "sm", "md", "lg", "3xl"] as const).map((size) => (

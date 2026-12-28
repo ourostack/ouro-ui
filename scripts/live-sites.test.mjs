@@ -91,12 +91,12 @@ test("a site's issue opens on the first finding, comments on what is new, and cl
 
   const more = open();
   report(SITE, [finding("edge-gutter"), finding("overlap", "/x")], run, more.gh);
-  assert.deepEqual(more.calls.map((call) => call[1]), ["edit", "comment"]);
-  assert.match(more.calls[1].at(-1), /- `overlap \/x`$/);
+  assert.deepEqual(more.calls.map((call) => call[1]), ["comment", "edit"]);
+  assert.match(more.calls[0].at(-1), /- `overlap \/x`$/);
 
   const back = open("CLOSED");
   report(SITE, [finding("edge-gutter")], run, back.gh);
-  assert.deepEqual(back.calls.map((call) => call[1]), ["edit", "reopen"]);
+  assert.deepEqual(back.calls.map((call) => call[1]), ["reopen", "edit"]);
 
   const clean = open();
   assert.equal(report(SITE, [], run, clean.gh), "a.example: clean");

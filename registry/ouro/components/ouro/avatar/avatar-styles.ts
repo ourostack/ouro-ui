@@ -1,6 +1,6 @@
 import type { AvatarPresence, AvatarSize } from "@/registry/ouro/components/ouro/avatar/avatar";
 
-export { avatarPresenceGlyph, groupChatWith, plainSizes, presenceMarks, presenceStates, type PresenceState };
+export { avatarPresenceGlyph, groupChatWith, plainSizes, presenceMarks, presenceStates, presenceWords, type PresenceState };
 
 // Shared helpers for Avatar and the components that draw one. They live apart from the
 // components so each component file exports only components, which React Fast Refresh needs.
@@ -107,6 +107,15 @@ function presenceMarks(state: PresenceState, small: boolean): readonly PresenceM
   }
 }
 
+/**
+ * A presence in words, for when an app leaves out its label: "do not disturb, out of office".
+ *
+ * @internal
+ */
+function presenceWords(presence: string): string {
+  return presence.replace("-out-of-office", ", out of office").replaceAll("-", " ");
+}
+
 /** React's names for the attributes above, as SVG writes them. */
 const svgNames: Readonly<Record<string, string>> = { className: "class", strokeWidth: "stroke-width", strokeLinecap: "stroke-linecap", strokeLinejoin: "stroke-linejoin" };
 
@@ -118,6 +127,7 @@ const svgNames: Readonly<Record<string, string>> = { className: "class", strokeW
  * @example
  * dot.innerHTML = avatarPresenceGlyph("available-out-of-office", "sm");
  */
+// Stryker disable next-line StringLiteral: only "xs" and "sm" draw a bolder mark, so any other default draws the same.
 function avatarPresenceGlyph(presence: AvatarPresence, size: AvatarSize = "md"): string {
   if (presence === "unknown") return "";
   const marks = presenceMarks(presence, plainSizes.includes(size)).map(
