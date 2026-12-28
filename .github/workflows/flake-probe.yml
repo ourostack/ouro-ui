@@ -26,6 +26,13 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 24, cache: "" }
       - run: mv base /tmp/base && pnpm i --frozen-lockfile && cd /tmp/base && git init -q . 2>/dev/null; cd /tmp/base && pnpm i --frozen-lockfile
+      - name: Tests
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -o pipefail
+          pnpm exec vitest run --project ouro-chromium --project ouro-webkit registry/ouro/components/ouro/avatar registry/ouro/components/ouro/message registry/ouro/components/ouro/chat-header 2>&1 | tail -80 | tee /tmp/t.log && v=passed || v=FAILED
+          { echo "tests $v"; echo '```'; tail -60 /tmp/t.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"; echo "tests $v"
       - name: Capture
         continue-on-error: true
         shell: bash
