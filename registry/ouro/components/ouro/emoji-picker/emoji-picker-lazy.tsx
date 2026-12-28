@@ -39,6 +39,7 @@ import {
   bodyClass,
   cellClass,
   COLUMNS,
+  emojiSkinTones,
   FIRST_CELLS,
   fillCount,
   gridClass,
