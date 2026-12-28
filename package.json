@@ -2,7 +2,7 @@
   "name": "ouro-ui",
   "private": true,
   "version": "0.0.1",
-  "description": "React components for coding agents, as a shadcn registry. Install: npx shadcn@latest add ourostack/ouro-ui/<item>#v1.3.1419",
+  "description": "Accessible React components on Base UI and Tailwind CSS, with SwiftUI, WinUI and Jetpack Compose kits, for agents building apps and A2UI and MCP Apps interfaces. The React kit installs with the shadcn CLI: npx shadcn@latest add ourostack/ouro-ui/<item>#v1.3.1419",
   "license": "MIT",
   "repository": {
     "type": "git",

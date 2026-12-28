@@ -43,6 +43,7 @@ import provenance from "../../scripts/parity-data/provenance.json";
 import versions from "../../scripts/parity-data/versions.json";
 import { SHIP_PAGES } from "./docs/ships";
 import readme from "../../README.md?raw";
+import { description as packageDescription } from "../../package.json";
 import registry from "../../registry.json";
 import { siteGroups } from "../../scripts/catalog-groups.mts";
 
@@ -436,12 +437,16 @@ describe("home page", () => {
     expect([...document.querySelectorAll("[data-site-evidence] a")].map((link) => [link.textContent, link.getAttribute("href")])).toEqual(EVIDENCE.map((item) => [item.text, item.href]));
   });
 
-  it("says in the README's at-a-glance list what Ouro UI is, in the words a search for it uses, without calling it a shadcn registry", () => {
+  it("says in the README, llms.txt and package.json what Ouro UI is, in the words a search for it uses, and the README's line and the package's never call it a shadcn registry", () => {
     const bullet = readme.split("\n").find((line) => line.startsWith("- **What it is:**"))!;
-    for (const term of ["React", "Base UI", "Tailwind CSS", "SwiftUI", "WinUI", "Jetpack Compose", "A2UI", "MCP Apps", "shadcn CLI"]) {
-      expect(bullet).toContain(term);
+    const withoutFootnotes = (text: string) => text.replace(/\[\^[\w-]+\]/g, "");
+    expect(withoutFootnotes(llms)).toContain(withoutFootnotes(bullet.replaceAll("**", "")));
+    for (const text of [bullet, packageDescription]) {
+      for (const term of ["React", "Base UI", "Tailwind CSS", "SwiftUI", "WinUI", "Jetpack Compose", "A2UI", "MCP Apps", "shadcn CLI"]) {
+        expect(text).toContain(term);
+      }
+      expect(text).not.toMatch(/shadcn registry/i);
     }
-    expect(bullet).not.toMatch(/shadcn registry/i);
   });
 
   it("uses the approved rich HX artwork decoratively beside its accessible name", async () => {
