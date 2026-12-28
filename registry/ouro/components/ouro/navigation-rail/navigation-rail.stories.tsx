@@ -62,7 +62,7 @@ function Frame({ children, height = 560, page = "The page for the current item."
   return (
     <div style={{ display: "flex", height, background: "var(--muted)", color: "var(--foreground)", borderRadius: "calc(var(--radius) + 4px)", overflow: "hidden" }}>
       {children}
-      <div style={{ flex: 1, margin: 8, marginInlineStart: 0, padding: 24, background: "var(--background)", borderRadius: "var(--radius)", border: "1px solid var(--border)" }}>
+      <div style={{ flex: 1, margin: "var(--ouro-gap-min)", marginInlineStart: 0, padding: 24, background: "var(--background)", borderRadius: "var(--radius)", border: "1px solid var(--border)" }}>
         <Text>{page}</Text>
       </div>
     </div>

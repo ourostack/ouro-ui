@@ -321,11 +321,9 @@ test("a base report that records no raise, or was measured commits back, leaves 
   assert.deepEqual(sizeGate.ownRaises({ [named]: 100 }, { [named]: 100 }), {}, "no raise file added or edited: no raise of its own");
 });
 
-test("when the base report cannot say, the raise files the pull request adds name its own raise, and slack under it fails", () => {
-  for (const base of [docs(192_003), behind()]) {
-    const verdict = judgeSizes(docs(192_080), { mode: "pull", base, raises: { [named]: 100 }, own: { [named]: 100 }, exact: true });
-    assert.deepEqual(verdict.failures, [`${named}: 192080 bytes, under the ceiling of 192103 this pull request raised by 100: 23 bytes of slack. Set the raise to +85, the 77 this run measured and 8 spare`]);
-  }
+test("when the base report records no raise, the raise files the pull request adds name its own raise, and slack under it fails", () => {
+  const verdict = judgeSizes(docs(192_080), { mode: "pull", base: docs(192_003), raises: { [named]: 100 }, own: { [named]: 100 }, exact: true });
+  assert.deepEqual(verdict.failures, [`${named}: 192080 bytes, under the ceiling of 192103 this pull request raised by 100: 23 bytes of slack. Set the raise to +85, the 77 this run measured and 8 spare`]);
   const own = sizeGate.ownRaises({ [named]: 150 }, { [named]: 50 });
   assert.deepEqual(own, { [named]: 100 }, "the raise its base already carried is not its own");
   assert.equal(judgeSizes(docs(192_136), { mode: "pull", base: docs(192_053), raises: { [named]: 150 }, own, exact: true }).ok, false, "own raise 100, measured 83");
@@ -435,9 +433,11 @@ test("mixed checks use one raise diff against the merge parent only after readin
       const base = readBase(check, dir);
       if (check === "shell-css") assert.deepEqual(base.origin, { commit: "older", behind: 1 });
       const options = { mode: "pull", raises: { [named]: 100 }, exact: true, base };
-      const verdict = judgeSizes(docs(192_080), { ...options, own: sizeGate.readOwnRaises(dir) });
-      assert.deepEqual(verdict, judgeSizes(docs(192_080), { ...options, own: { [named]: 100 } }));
-      assert.match(verdict.failures[0], /23 bytes of slack/);
+      // Over an older base the raise is read for the advice alone, so shell-css is measured over its ceiling.
+      const [bytes, failure] = check === "shell-css" ? [192_110, /Set its raise in ceiling-raises\/ to \+115, the 107 it needs/] : [192_080, /23 bytes of slack/];
+      const verdict = judgeSizes(docs(bytes), { ...options, own: sizeGate.readOwnRaises(dir) });
+      assert.deepEqual(verdict, judgeSizes(docs(bytes), { ...options, own: { [named]: 100 } }));
+      assert.match(verdict.failures[0], failure);
     }
   }
   const group = baseFixture(reports);
@@ -513,7 +513,7 @@ test("a required Git timeout fails exact raises only for rows that need the diff
     return run(args);
   };
   await write(checks, { run: (args) => (args[0] === "show" ? `ceiling-raise: ${named} +30 Card` : run(args)) });
-  assert.match(judge("stale").failures[0], /29 bytes of slack/);
+  assert.equal(judge("stale").ok, true, "an older base cannot call it slack");
   assert.match(judge("legacy").failures[0], /24 bytes of slack/);
   await write(checks, { run: timeout });
   assert.equal(sizeGate.readOwnRaises(dir), null, "the prior comparison must not survive");
@@ -606,30 +606,52 @@ test("only a pull request's own run names a raise, and never one it would then r
   const group = homeRun(63_009, { was: 62_969 });
   assert.match(group.failures[0], /tips it over\. Update the branch from main once what is ahead of it has merged: its own run then names the raise to set, if it needs one, or make it smaller$/);
   assert.match(homeRun(62_979, { raise: 40, exact: true }).failures[0], /Drop the raise/);
-  // Measured commits back, the growth includes other pull requests', so only the bytes over the ceiling are asked for.
   const stale = cssSize(62_939, 62_989, 0);
   Object.defineProperty(stale, "origin", { value: { commit: "abcdef1234567890", behind: 2 }, enumerable: false });
-  assert.match(homeRun(63_192, { base: stale, exact: true }).failures[0], /to \+211, the 203 it needs and 8 spare/);
-  assert.equal(homeRun(63_192, { base: stale, own: { [docsDemoCss]: 211 }, raise: 211, exact: true }).ok, true, "and accepted");
+  assert.match(homeRun(63_192, { base: stale, exact: true }).failures[0], /to \+261, the 253 it needs and 8 spare/);
   assert.match(homeRun(63_192, { base: stale, own: null, exact: true }).failures[0], /Raise the ceiling with the new measurement and why, or make it smaller$/);
   // The constant was lowered under the size: no raise fixes that, so none is named.
   assert.match(judgeSizes(cssSize(90, 80), { mode: "pull", base: cssSize(70, 100, 0), exact: true }).failures[0], /Raise the ceiling with the new measurement and why/);
 });
 
-test("exact-raise still rejects unneeded raises, stale-base growth, and slack above a base already over ceiling", () => {
+// #7355's home page (#7440): under a ceiling of 63,207, it grew 63,186 bytes on main by 104. The commits between the older
+// base and the one merged into may have grown the size, shrunk it or left it alone.
+test("a raise that passes over the commit merged into passes over a base measured commits before it, whatever they changed", () => {
+  const run = (was, raise, stale) => {
+    const base = cssSize(was, 63_207, 0);
+    if (stale) Object.defineProperty(base, "origin", { value: { commit: "abcdef1234567890", behind: 1 }, enumerable: false });
+    return judgeSizes(cssSize(63_290, 63_207), { mode: "pull", base, raises: { [docsDemoCss]: raise }, own: { [docsDemoCss]: raise }, exact: true });
+  };
+  for (const raise of [104, 112, 120]) {
+    assert.equal(run(63_186, raise, false).ok, true);
+    for (const older of [63_086, 63_186, 63_286]) assert.equal(run(older, raise, true).ok, true, `+${raise} over an older base of ${older}`);
+  }
+  // Growth over the 512 budget needs a raise under the ceiling too: 24 for 536 bytes, though an older base shows only 436.
+  const roomy = (was, stale) => {
+    const base = cssSize(was, 200_000, 0);
+    if (stale) Object.defineProperty(base, "origin", { value: { commit: "abcdef1234567890", behind: 1 }, enumerable: false });
+    return judgeSizes(cssSize(197_340, 200_000), { mode: "pull", base, raises: { [docsDemoCss]: 24 }, own: { [docsDemoCss]: 24 }, exact: true }).ok;
+  };
+  assert.equal(roomy(196_804, false), true);
+  assert.equal(roomy(196_904, true), true);
+  assert.match(run(63_186, 121, false).failures[0], /: 17 bytes of slack\. Set the raise to \+112, the 104 this run measured and 8 spare$/, "a direct base still fails slack");
+  assert.match(run(63_086, 0, true).failures[0], /to \+212, the 204 it needs and 8 spare, and say why \(that growth includes other commits', so a run compared with the commit it merges into may name another figure\)/);
+});
+
+test("exact-raise still rejects unneeded raises and slack above a base already over ceiling", () => {
   // Still under base ceiling and within budget: Drop the raise even though grew > 0.
   const base = cssSize(66_361, 66_368, 0);
   assert.deepEqual(
     judgeSizes(cssSize(66_365), { mode: "pull", base, raises: { [docsDemoCss]: 4 }, exact: true }).failures,
     [`${docsDemoCss}: 66365 bytes, under the ceiling of 66372 this pull request raised by 4: 4 bytes of slack. Drop the raise: this run measured it under the ceiling without one`],
   );
-  // Stale base (behind > 0): grew includes intermediate commits, so cap stays at bytes - baseCeiling (+18, not +36).
+  // Stale base (behind > 0): the growth includes other commits', so no raise is judged.
   const stale = cssSize(66_350, 66_368, 0);
   Object.defineProperty(stale, "origin", { value: { commit: "abcdef1234567890", behind: 2 }, enumerable: false });
   assert.equal(judgeSizes(cssSize(66_386), { mode: "pull", base: stale, raises: { [docsDemoCss]: 18 }, own: { [docsDemoCss]: 18 }, exact: true }).ok, true);
   assert.deepEqual(
-    judgeSizes(cssSize(66_386), { mode: "pull", base: stale, raises: { [docsDemoCss]: 35 }, own: { [docsDemoCss]: 35 }, exact: true }).failures,
-    [`${docsDemoCss}: 66386 bytes, under the ceiling of 66403 this pull request raised by 35: 17 bytes of slack. Set the raise to +26, the 18 this run measured and 8 spare`],
+    judgeSizes(cssSize(66_386), { mode: "pull", base: stale, raises: { [docsDemoCss]: 53 }, own: { [docsDemoCss]: 53 }, exact: true }).failures,
+    [],
   );
   // Base already over ceiling: cap is bytes - baseCeiling (+32 > grew +20), and more than 16 over it is slack.
   const overBase = cssSize(66_380, 66_368, 0);
