@@ -77,10 +77,10 @@ interface Tag {
   kind: "open" | "close" | "alone";
 }
 
-/** Every tag of the page, leaving out comments and what script, style, textarea and title hold. */
+/** Every tag of the page, leaving out comments and what script, style and textarea hold. */
 function tagsOf(html: string): Tag[] {
   const tags: Tag[] = [];
-  const pattern = /<!--[\s\S]*?-->|<(script|style|textarea|title)\b[\s\S]*?<\/\1\s*>|<(\/?)([a-z][^\s/>]*)(?:"[^"]*"|'[^']*'|[^"'>])*>/gi;
+  const pattern = /<!--[\s\S]*?--!?>|<(script|style|textarea)(?=[\s/>])[\s\S]*?<\/\1\s*>|<(\/?)([a-z][^\s/>]*)(?:"[^"]*"|'[^']*'|[^"'>])*>/gi;
   for (const { 0: text, 2: slash, 3: name, index } of html.matchAll(pattern)) {
     if (name === undefined) continue;
     const lower = name.toLowerCase();
@@ -116,6 +116,7 @@ const escapeText = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "
 
 /**
  * Settles a page's HTML against what is true now, as it is served or built, so nobody has to edit it when that changes.
+ * Served from a Worker, a page changes with its source. A built page changes at its next build, so build it on a schedule.
  * Reach for it when a page says which version is out, or what is coming.
  *
  * On any element, `data-ouro-until="app-store 1.2"` keeps it until that version is out and then removes it,
@@ -144,6 +145,7 @@ function settleHtml(html: string, facts: LiveFacts): string {
     const tag = html.slice(start, end);
     const { "data-ouro-until": before, "data-ouro-since": after, "data-ouro-fact": fact, "data-ouro-read": read } = rulesOf(tag);
     if (before === undefined && after === undefined && fact === undefined) continue;
+    if (fact !== undefined && kind === "alone") throw fail(`${tag} holds no text to fill in`, "put data-ouro-fact on an element with an end tag, such as a span");
     const last = endOf(tags, i, html);
     const value = fact === undefined ? undefined : reached(fact, facts) === null ? null : facts[fact.trim()];
     if (fact !== undefined && value === undefined) throw fail(`data-ouro-fact="${fact}" names more than a fact`, "write the fact's name alone");

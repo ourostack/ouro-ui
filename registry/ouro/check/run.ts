@@ -2400,7 +2400,7 @@ function summary({ findings, fixed, pages, sizes, themes, shard, allowances, wai
   if (unjudged) lines.push("", `**Some pages were not judged: ${unjudged}.** Run the check again on a runner that is not starved.`, "");
   if (!cornerChecks) lines.push("", "Corner checks were not run on every visit; run Ouro check again with the current version.", "");
   lines.push("", "This check proves the floor: states, focus, names, contrast, targets and motion work as measured. It can't tell you the screen is good for a person.", "", `Before a person sees it, pass the beauty gate: ${BEAUTY_GATE}`, "");
-  lines.push("✗ fails; · is waived, or known, in ouro-check.json. Each finding has a captioned close-up in `findings/`, and each page a contact sheet in `sheets/`.", "");
+  lines.push("✗ fails; · is waived, known or only reported. Each finding has a captioned close-up in `findings/`, and each page a contact sheet in `sheets/`.", "");
   if (fixed.length) lines.push(`Fixed since the earlier report: ${fixed.length}, each with a before and after in \`pairs/\`.`, "");
   if (allowances.length) lines.push(`Opted out on purpose: ${allowances.length}, each with its reason in \`report.json\` (\`allowances\`).`, "");
   if (waivers.length) {
@@ -2936,7 +2936,7 @@ async function runRepository(context: Env, cli: Cli, cmd: CommandDef, input: Inp
   const lines = findings.map((f, i) => `${f.gated ? "✗" : "·"} ${LABELS[f.rule]}, ${f.element} (${f.detail})${findings.findIndex((g) => g.rule === f.rule) === i ? `: ${HINTS[f.rule]}` : ""}`);
   if (env.GITHUB_STEP_SUMMARY) await appendFile(env.GITHUB_STEP_SUMMARY, `### Ouro check: the repository\n\n${lines.map((line) => `- ${line}`).join("\n") || "Nothing found."}\n`);
   const gated = findings.filter((f) => f.gated).length;
-  lines.push(`\n${findings.length} finding(s), ${gated} gated. ✗ fails; · is waived, or known, in ouro-check.json.`);
+  lines.push(`\n${findings.length} finding(s), ${gated} gated. ✗ fails; · is waived, known or only reported.`);
   return outcome({ action: cmd.name, state: gated ? "needs-human" : "done", summary: lines.join("\n") });
 }
 
@@ -2983,13 +2983,17 @@ async function runHoldWords(context: Env, cli: Cli, cmd: CommandDef, input: Inpu
 async function watchChecks(args: Args, options: CheckOptions, log: (line: string) => void): Promise<Outcome> {
   const scratch = await mkdtemp(join(tmpdir(), "ouro-watch-"));
   try {
+    const advice = new Set<string>();
     const open = await watchLoop({
       times: args.times,
       log,
       wait: () => waitForChange(args.folders, args.every),
-      run: async () => new Map((await check({ ...options, out: scratch, log: () => undefined })).findings.map((f) => [spotOf(f), `${f.rule} ${f.page} ${f.width}x${f.height} ${f.theme} ${f.element}: ${f.detail}`])),
+      run: async () => new Map((await check({ ...options, out: scratch, log: () => undefined })).findings.map((f) => {
+        if (REPORTED.includes(f.rule)) advice.add(spotOf(f));
+        return [spotOf(f), `${f.rule} ${f.page} ${f.width}x${f.height} ${f.theme} ${f.element}: ${f.detail}`];
+      })),
     });
-    return outcome({ action: "watch", state: open.size ? "needs-human" : "done", summary: `${open.size} finding(s) open after ${args.times} run(s).` });
+    return outcome({ action: "watch", state: [...open.keys()].some((spot) => !advice.has(spot)) ? "needs-human" : "done", summary: `${open.size} finding(s) open after ${args.times} run(s).` });
   } finally {
     await rm(scratch, { recursive: true, force: true });
   }

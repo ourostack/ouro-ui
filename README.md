@@ -1083,6 +1083,9 @@ Each component has a page in `docs/` with its purpose, an example, every prop, i
 - **measureInteraction** — Runs `fn` in an event handler and names the interaction it belongs to, so the reports `onInteraction` sends carry `name`. [Docs](docs/measureInteraction.md)
 - **onInteraction** — Sends the page's interactions to `sink`, measured from the input to the next paint, so an app can hold them to a budget. [Docs](docs/onInteraction.md)
 - **OuroProvider** — Optional app-level provider that routes internal `href`s through your router's link and groups tooltips: once one `Tooltip` shows, its neighbours open instantly instead of each waiting its own delay. [Docs](docs/OuroProvider.md)
+- **settleHtml** — Settles a page's HTML against what is true now, as it is served or built, so nobody has to edit it when that changes. [Docs](docs/settleHtml.md)
+- **since** — Whether to show a line that is only true from when something happens. [Docs](docs/since.md)
+- **until** — Whether to show a line that is only true until something happens. [Docs](docs/until.md)
 - **useViewTransition** — Runs a navigation as a same-document view transition, for a router adapter to call. [Docs](docs/useViewTransition.md)
 
 ### Parts

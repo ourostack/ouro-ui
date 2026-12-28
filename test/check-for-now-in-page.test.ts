@@ -27,7 +27,7 @@ describe("findForNowIssues", () => {
       lines(["Coming in 1.2", "On its way to the App Store", "It comes in a later release.", "There is no app yet.", "Watch faces aren't available on iPad yet.", "Join the beta.", "Works best for now on iPhone.", "Later this year it will learn your route.", "The latest version is quicker.", "You need version 4", "This is 1.2"]),
     ).toEqual([
       'says what is coming: "Coming in 1.2"',
-      'says what is on its way: "On its way"',
+      'says what is on its way: "On its way to the App Store"',
       'says what comes later: "a later release"',
       `says what isn't ready: "no app yet"`,
       `says what isn't ready: "aren't available on iPad yet"`,
@@ -38,6 +38,45 @@ describe("findForNowIssues", () => {
       'says a version number: "version 4"',
       'says a version number: "This is 1.2"',
     ]);
+  });
+
+  it("finds words split by a tag once, where they are read together", () => {
+    expect(found("<p>Desktop sync is coming <strong>soon</strong>.</p>")).toEqual(['says what is coming: "coming soon"']);
+    expect(found("<p>Coming soon, in the <b>public beta</b>.</p>")).toHaveLength(2);
+    expect(found("<h2>Drift <span>Beta</span></h2>")).toEqual(['says a test stage: "Beta"']);
+  });
+
+  it.each([
+    "Currently iPhone only.",
+    "Waiting for review",
+    "Version 1.2 is waiting for review.",
+    "Android is next.",
+    "Not on the App Store yet.",
+    "We don't support Windows yet.",
+    "We haven't shipped sync yet.",
+    "Launching in spring.",
+    "Support for French is planned.",
+    "Offline maps are coming in 12.4.",
+    "Current download: 2.4",
+    "Alpha — for early testers",
+  ])("finds what is only so for now in: %s", (line) => {
+    expect(lines([line])).toHaveLength(1);
+  });
+
+  it.each([
+    "Order on its way",
+    "Find a café on the way.",
+    "Your invoice isn't ready yet",
+    "No messages yet",
+    "No apps yet",
+    "Not yet",
+    "You're currently signed in as Sam.",
+    "Save this version",
+    "Read the current version of the policy.",
+    "Out soon after sunrise, back by noon.",
+    "This version is from 12 December 2026.",
+  ])("lets through what a page says truthfully on any day: %s", (line) => {
+    expect(lines([line])).toEqual([]);
   });
 
   it("finds one in a name, a tooltip and a picture's words, and says where", () => {

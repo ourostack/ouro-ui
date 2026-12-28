@@ -3179,6 +3179,15 @@ test("an update records a finding by the name its report gives it, so one pictur
   assert.deepEqual(JSON.parse(seed.file).known, { "heavy-image": ["a 345 KB file of 3164×2828"] });
 });
 
+test("an update leaves a rule that only reports out of known, so its findings stay where a person reads them", async () => {
+  const finding = { rule: "for-now", detail: 'says what is coming: "Coming soon"' };
+  const seed = await seedKnown({ files: { "scripts/ouro/check/run.ts": '"for-now"' }, oldCheck: async () => ['"overlap"'], reports: [{ findings: [finding] }], base: "{}", branch: null });
+  assert.equal(seed, null);
+  const part = checkRulesSection([{ rule: "for-now" }], seed);
+  assert.match(part, /- `for-now`: It reports what it finds and never fails a run\./);
+  assert.doesNotMatch(part, /a new one fails/);
+});
+
 test("a check vendored in a monorepo's package has its findings recorded in that package's ouro-check.json, the one it reads, not the root's", async () => {
   const lockOf = (commit, text) => JSON.stringify({ schemaVersion: 1, sources: [{ id: "check", repository: "ourostack/ouro-ui", commit, files: [{ sourcePath: "registry/ouro/check/run.ts", generatedPath: "packages/app/scripts/ouro/check/run.ts", sha256: sha256(text) }] }] }, null, 2);
   const old = 'const RULES = ["overlap"];\n';
