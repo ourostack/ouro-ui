@@ -36,8 +36,8 @@ On Apple, Siri is the agent and App Intents are the door.[^siri] Siri AI arrived
 
 These parts need that SDK. With an older one they compile to nothing, and the rest of your app builds the same:[^fenced]
 
-- Tool intents: `OuroAXToolIntent`.
-- SiriEvaluations: scenario sets built from `OuroAXTesting`'s wordings, with a pass rate for each set of wordings.[^evals]
+- Tool intents. Use `OuroAXToolIntent`.
+- SiriEvaluations. Scenario sets built from `OuroAXTesting`'s wordings, with a pass rate for each set of wordings.[^evals]
 
 These work without it:
 
