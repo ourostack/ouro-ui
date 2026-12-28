@@ -2,9 +2,8 @@ name: Screen-reader revert
 # The screen-reader lane is off the tag's path (Ari, 2026-11-19): Release tags a commit of main once CI passes, and the lane
 # (screen-reader.yml) runs on that commit right after. When the lane's push run fails, this decides whether the commit
 # broke it, and if so reverts the pull request behind it, and Release auto releases the revert like any other commit.
-# - A failure the lane classes as infrastructure (SR_CLASS=infrastructure in its artifacts, as screen-reader.yml's report
-#   job reads it) reverts nothing.
 # - A first failure reruns the failed jobs once; the rerun's end starts this again, and only a second failure counts.
+# - After the retry, only a confirmed accessibility finding can lead to a revert.
 # - Only the first red commit is reverted: the commit before it must have passed the lane. A later commit's failure that
 #   follows a red one is the earlier commit's, and that commit's own run decides.
 # - The revert is GitHub's own (revertPullRequest) of the pull request merged as the commit, opened by the Ouro
@@ -45,12 +44,12 @@ jobs:
       - id: decide
         name: Did this commit break the lane?
         run: |
-          if grep -rqs '^SR_CLASS=infrastructure$' "$RUNNER_TEMP/sr"; then
-            echo "::notice::The lane failed on infrastructure, not on the components; nothing is reverted."; exit 0
-          fi
           if [ "$ATTEMPT" = 1 ]; then
             gh run rerun "$RUN_ID" --failed
             echo "::notice::The lane failed on $SHA; its failed jobs run once more, and their end decides."; exit 0
+          fi
+          if ! grep -rqs '^SR_CLASS=accessibility$' "$RUNNER_TEMP/sr"; then
+            echo "::notice::The lane has no confirmed accessibility finding; nothing is reverted."; exit 0
           fi
           parent=$(gh api "repos/$GH_REPO/commits/$SHA" --jq '.parents[0].sha')
           before=$(gh run list --workflow screen-reader.yml --commit "$parent" --event push --json conclusion --jq '[.[] | select(.conclusion == "success")] | length')
