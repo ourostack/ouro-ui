@@ -8,6 +8,7 @@ import { forceSquircleFallback } from "./squircle-fallback";
 // The gap round an avatar's presence dot shows what's behind the avatar. Where corner-shape is missing, the clip path once painted a
 // hairline across it, along the avatar's squircle (#7526). A black avatar on white with its dot hidden leaves only that line in the gap.
 
+const black = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><rect width="96" height="96"/></svg>')}`;
 const sizes = ["xs", "sm", "md", "lg", "xl", "2xl", "3xl"] as const;
 let root: Root | undefined;
 let host: HTMLElement | undefined;
@@ -51,17 +52,19 @@ function read(surface: HTMLElement, rtl: boolean, fallback: Awaited<ReturnType<t
 }
 
 it.each([
-  ["circle", "ltr"],
-  ["circle", "rtl"],
-  ["square", "ltr"],
-] as const)("leaves the gap round the presence dot of a %s avatar clear without corner-shape, %s", async (shape, dir) => {
+  ["initials", "ltr"],
+  ["initials", "rtl"],
+  ["a picture", "ltr"],
+  ["a picture", "rtl"],
+] as const)("leaves the gap round the presence dot of an avatar with %s clear without corner-shape, %s", async (content, dir) => {
   host = document.createElement("div");
   host.dir = dir;
   host.style.cssText = "position:fixed;left:0;top:0;padding:16px;display:grid;gap:16px;background:#fff";
   document.body.append(host);
   root = createRoot(host);
-  await act(async () => root!.render(sizes.map((size) => <Avatar key={size} name="Ana Lind" shape={shape} size={size} presence="available" presenceLabel="Available" />)));
+  await act(async () => root!.render(sizes.map((size) => <Avatar key={size} name="Ana Lind" src={content === "a picture" ? black : undefined} size={size} presence="available" presenceLabel="Available" />)));
   for (const dot of host.querySelectorAll<HTMLElement>("[data-ouro-avatar-presence]")) dot.style.visibility = "hidden";
+  if (content === "a picture") await expect.poll(() => [...host!.querySelectorAll("img")].filter((img) => img.naturalWidth > 0).length).toBe(sizes.length);
   const surfaces = [...host.querySelectorAll<HTMLElement>("[data-ouro-bite]")];
   expect(surfaces).toHaveLength(sizes.length);
   for (const surface of surfaces) {

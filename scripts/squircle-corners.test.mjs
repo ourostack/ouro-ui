@@ -101,6 +101,14 @@ test("squircle corners: keyframes, nested rules, slash radii, longhands and var 
   assert.doesNotMatch(await run(".h{.i{border-radius:4px}}"), /--sq/);
 });
 
+test("squircle corners: a notched host's clip fills the strip between its squircle and its box, on the side its notch is, so the notch leaves no fill there", async () => {
+  const out = await run("@layer utilities{.card{border-radius:12px}}");
+  const clip = (selector) => out.split(`${selector}{--sq-clip:`)[1]?.split("}")[0];
+  assert.match(clip("[data-ouro-bite]"), /close, move to 100% calc\(100% - 0\.60\d+ \* min\(var\(--sq-br, 0px\).*, close, var\(--sq-notch, move to 0 0, close\)\) !important$/);
+  assert.match(clip('[dir="rtl"] [data-ouro-bite]'), /close, move to calc\(0\.00\d+ \* min\(var\(--sq-bl, 0px\).*, close, var\(--sq-notch, move to 0 0, close\)\) !important$/);
+  assert.doesNotMatch(await run(".x{color:red}"), /data-ouro-bite/);
+});
+
 test("squircle corners: only a host that sets --sq-hold reads it, so every other host keeps the literal factor", async () => {
   const out = await run("@layer utilities{.card{border-radius:12px}.glass{--sq-hold:0.9}}");
   assert.match(out, /\.card\{--sq-tl:12px;--sq-tr:12px;--sq-br:12px;--sq-bl:12px;border-radius:(calc\(0\.55 \* min\(12px, 50%\)\) ?){4}\}/);
@@ -128,10 +136,10 @@ test("squircleCornersDedupe: merges two source files' complete squircle-corners 
   const b = await run("@layer utilities{.b{border-radius:8px}.c{border-radius:4px}}");
   const bundled = a + b;
   const out = dedupe(bundled);
-  // one merged layer, one corner-shape rule and one --sq-clip rule each for hosts and for hosts with no pseudo-elements, covering every selector from both files
+  // one merged layer, one corner-shape rule and one --sq-clip rule each for hosts, for hosts with no pseudo-elements and for a notched host's two sides, covering every selector from both files
   assert.equal((out.match(/@layer squircle-corners\{/g) ?? []).length, 1);
   assert.equal((out.match(/corner-shape:squircle\}/g) ?? []).length, 1);
-  assert.equal((out.match(/--sq-clip:/g) ?? []).length, 2);
+  assert.equal((out.match(/--sq-clip:/g) ?? []).length, 4);
   for (const sel of [".a", ".b", ".c"]) assert.match(out, new RegExp(`${sel}[,{]`));
 });
 
@@ -140,7 +148,7 @@ test("squircleCornersDedupe: within one chunk, collapses the same selector list 
   const out = dedupe(a + a);
   assert.equal((out.match(/@layer squircle-corners\{/g) ?? []).length, 1);
   assert.equal((out.match(/corner-shape:squircle\}/g) ?? []).length, 1);
-  assert.equal((out.match(/--sq-clip:/g) ?? []).length, 2);
+  assert.equal((out.match(/--sq-clip:/g) ?? []).length, 4);
   const layer = out.match(/@layer squircle-corners\{(.*?)\}\}(?=@layer squircle-corners;|$)/s)[1];
   // once per @supports group, once for each of the fallback's two layers, once for an element with no pseudo-elements and
   // once for its focus ring, and once in the list of hosts the size runtime reads, not once per source file (it sets no outline, so it keeps its own)
