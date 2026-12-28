@@ -843,7 +843,7 @@ export class StallReporter implements Reporter {
     process.stderr.write(`[ouro-ui] Vitest: ${where} failed${timing}: ${failureReason(result.errors[0])}\n`);
   }
 
-  onTestRunEnd(_testModules: ReadonlyArray<TestModule> = [], unhandledErrors: ReadonlyArray<SerializedError> = []): void {
+  onTestRunEnd(...[, unhandledErrors = []]: [testModules?: ReadonlyArray<TestModule>, unhandledErrors?: ReadonlyArray<SerializedError>]): void {
     clearInterval(this.#timer);
     clearInterval(this.#ticker);
     const memory = { leastFree: this.#least.free, leastAt: this.#least.at, total: totalmem() };
