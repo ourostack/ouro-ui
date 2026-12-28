@@ -910,6 +910,31 @@ describe("audit", () => {
       expect(keptPassMiss(kept)).toBeUndefined();
     });
 
+    it("says why a scan measured the text again, though that scan kept the new pass", async () => {
+      mountPage(`<div id="behind"><p id="kept" style="${onGradient}">Measured once</p></div>`);
+      const kept = document.querySelector("#kept")!;
+      const behind = document.querySelector<HTMLElement>("#behind")!;
+      const take = page.screenshot.bind(page);
+      // The surface changes while the first scan measures, so that scan stores no pass.
+      const shots = vi.spyOn(page, "screenshot").mockImplementation((options) => {
+        behind.style.backgroundColor = "#fff";
+        return take(options);
+      });
+      try {
+        expect(await keepingScan()).toEqual([]);
+      } finally {
+        shots.mockRestore();
+      }
+      expect(await shotsDuring(async () => expect(await keepingScan()).toEqual([]))).toBeGreaterThan(0);
+      expect(keptPassMiss(kept)).toMatch(/^keepPasses: .*background-color/);
+      // A kept pass that no longer holds says so too.
+      behind.style.backgroundColor = "#fefefe";
+      expect(await shotsDuring(async () => expect(await keepingScan()).toEqual([]))).toBeGreaterThan(0);
+      expect(keptPassMiss(kept)).toMatch(/^stillPasses: .*background-color/);
+      expect(await shotsDuring(async () => expect(await keepingScan()).toEqual([])), keptPassMiss(kept)).toBe(0);
+      expect(keptPassMiss(kept)).toBeUndefined();
+    });
+
     it("holds when a web font is still loading as the first scan starts, waiting for it before snapshotting", async () => {
       mountPage(`<p id="kept" style="${onGradient}">Measured once</p>`);
       const fakeFace = { status: "loading" };
@@ -1094,7 +1119,8 @@ describe("audit", () => {
     async function afterKeeping(content: string, change: (main: HTMLElement) => void): Promise<string[]> {
       const main = mountPage(content);
       expect(await keepingScan()).toEqual([]);
-      expect(await shotsDuring(async () => expect(await keepingScan()).toEqual([]))).toBe(0);
+      const shots = await shotsDuring(async () => expect(await keepingScan()).toEqual([]));
+      expect(shots, keptPassMiss(document.querySelector("#kept")!)).toBe(0);
       change(main);
       return (await keepingScan()).map((finding) => `${finding.undecided ? "undecided " : ""}${finding.rule} ${finding.target}`);
     }

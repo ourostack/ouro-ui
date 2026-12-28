@@ -296,7 +296,8 @@ const keptPasses = new WeakMap<Element, { required: number; paint: PaintSnapshot
 const keptPassMisses = new WeakMap<Element, string>();
 
 /**
- * Why a kept pass was not stored or did not hold for `element` on the latest audit, or undefined when it held.
+ * Why the latest audit that read `element` had to measure it: why no kept pass held, or why the audit before stored none.
+ * Undefined when a kept pass held.
  *
  * @internal
  */
@@ -802,7 +803,7 @@ function keepPasses(kept: Keeping): void {
       keptPassMisses.set(element, `keepPasses: change reached ${describe(element)} (${describeSnapshotDiff(kept.before, after)})`);
       continue;
     }
-    keptPassMisses.delete(element);
+    // A miss keeps its reason here: the audit that measures the text again is the one whose caller asks why.
     keptPasses.set(element, { required, paint: after });
   }
 }
