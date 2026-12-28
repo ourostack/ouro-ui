@@ -457,9 +457,10 @@ export function EmojiPicker(props: EmojiPickerProps): JSX.Element {
   // here, Popover draws its wide form, and keeps it while open: the panel follows the form Popover draws.
   const { asSheet, waiting } = useLatchedSheet(useSheetPresentation(presentation), shown);
   const pending = isOpenNow && (!shown || waiting);
-  useWaitDismissal(pending, () => setOpen(false));
-
   const triggerRef = useRef<HTMLElement>(null);
+  const anchorRef = controlled ? anchor! : triggerRef;
+  useWaitDismissal(pending, () => setOpen(false), () => anchorRef.current);
+
   // A Server Component's trigger can arrive as a lazy wrapper; resolve it before cloning.
   const triggerElement = serverElement(trigger);
   const triggerProps = (triggerElement?.props ?? {}) as TriggerProps;
@@ -481,7 +482,7 @@ export function EmojiPicker(props: EmojiPickerProps): JSX.Element {
     <>
       {triggerNode}
       {loaded && (
-        <loaded.EmojiPickerLoaded picker={props} tone={tone} setTone={setTone} asSheet={asSheet} open={shown} setOpen={setOpen} anchor={controlled ? anchor! : triggerRef} />
+        <loaded.EmojiPickerLoaded picker={props} tone={tone} setTone={setTone} asSheet={asSheet} open={shown} setOpen={setOpen} anchor={anchorRef} />
       )}
     </>
   );

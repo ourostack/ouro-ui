@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, it, onTestFinished, vi } from "vitest";
 import { userEvent } from "vitest/browser";
@@ -98,4 +98,37 @@ it("tells an app nothing more once the app's own button has closed the waiting p
   expect(button.getAttribute("aria-pressed")).toBe("false");
   await userEvent.keyboard("{Escape}");
   expect(onOpenChange).not.toHaveBeenCalled();
+});
+
+it("keeps a waiting picker that several buttons share open when another of them asks for it, and lets it go on a press of the same one", async () => {
+  const onOpenChange = vi.fn();
+  const App = () => {
+    const [open, setOpen] = useState(false);
+    const anchor = useRef<HTMLElement>(null);
+    const ask = (button: HTMLElement) => {
+      anchor.current = button;
+      setOpen(true);
+    };
+    return (
+      <>
+        <button type="button" onClick={(event) => ask(event.currentTarget)}>
+          React to the first
+        </button>
+        <button type="button" onClick={(event) => ask(event.currentTarget)}>
+          React to the second
+        </button>
+        {picker({ open, onOpenChange, anchor })}
+      </>
+    );
+  };
+  await renderHeld({ open: false, onOpenChange, anchor: { current: document.body } });
+  await act(async () => root!.render(<App />));
+  const [first, second] = host!.querySelectorAll("button") as unknown as [HTMLButtonElement, HTMLButtonElement];
+  await userEvent.click(first);
+  await userEvent.click(second);
+  // Set after the click's own dismissal would have been, so it runs after it.
+  await new Promise((resolve) => setTimeout(resolve));
+  expect(onOpenChange).not.toHaveBeenCalled();
+  await userEvent.click(second);
+  await expect.poll(() => onOpenChange.mock.calls).toEqual([[false]]);
 });

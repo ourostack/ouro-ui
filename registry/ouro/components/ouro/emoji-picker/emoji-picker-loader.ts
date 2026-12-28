@@ -94,14 +94,15 @@ export function useLoadedEmojiPicker(isOpen: boolean, onFail: () => void): { loa
 
 /**
  * While `waiting`, calls `onDismiss` when the person moves on: Escape, Tab, or a press anywhere. Focus an app moves does not
- * count, so a picker opened from a menu still opens after the menu hands focus back.
+ * count, so a picker opened from a menu still opens after the menu hands focus back. Nor does a press that has the app point
+ * the picker at another element, given by `target`: it asked for the picker there.
  *
  * @internal
  */
-export function useWaitDismissal(waiting: boolean, onDismiss: () => void): void {
-  const dismiss = useRef(onDismiss);
+export function useWaitDismissal(waiting: boolean, onDismiss: () => void, target: () => Element | null): void {
+  const latest = useRef({ onDismiss, target });
   useLayoutEffect(() => {
-    dismiss.current = onDismiss;
+    latest.current = { onDismiss, target };
   });
   useEffect(() => {
     if (!waiting) return;
@@ -111,7 +112,7 @@ export function useWaitDismissal(waiting: boolean, onDismiss: () => void): void 
       // Stopped, so a dialog around the picker stays open.
       if (event.key === "Escape") event.stopPropagation();
       else if (event.key !== "Tab") return;
-      dismiss.current();
+      latest.current.onDismiss();
     };
     const onPress = () => {
       pressed = true;
@@ -120,7 +121,11 @@ export function useWaitDismissal(waiting: boolean, onDismiss: () => void): void 
     // Captured, so a control that stops its clicks counts too, and then left until the click is over, so a button that toggles
     // the picker closes it itself rather than finding it closed and opening it again.
     const onClick = (event: MouseEvent) => {
-      if (pressed || event.detail === 0) timer = setTimeout(() => dismiss.current());
+      if (!pressed && event.detail !== 0) return;
+      const before = latest.current.target();
+      timer = setTimeout(() => {
+        if (latest.current.target() === before) latest.current.onDismiss();
+      });
     };
     window.addEventListener("keydown", onKey, true);
     window.addEventListener("pointerdown", onPress, true);
