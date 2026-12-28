@@ -384,7 +384,7 @@ function wordDefaultProblem(a: ArgSpec): string | null {
 
 /**
  * The lower limit to suggest: `min`, or the next whole number above `exclusiveMinimum` (halfway to `max` when that is too
- * big). When adding one rounds back to the limit, it suggests `max`, 0 or twice the limit instead.
+ * big). The later candidates are for a limit too large for adding one to change it.
  */
 function leastOf({ min, exclusiveMinimum: above, max }: Pick<FlagSpec, "min" | "exclusiveMinimum" | "max">): number | undefined {
   if (min !== undefined || above === undefined) return min;
