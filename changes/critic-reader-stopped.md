@@ -1,0 +1,1 @@
+- Improved: [Ouro Feel's critic lists first the words that stopped its fresh reader](scripts/feel-critic.test.mjs "verify:testExists(scripts/feel-critic.test.mjs::what stopped the fresh reader comes before the lines it worked out)"), and the lines it worked out after, so a long report starts with what to fix.
