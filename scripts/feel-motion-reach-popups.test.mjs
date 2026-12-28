@@ -26,6 +26,39 @@ test("the motion sweep lists a catalogue two controls' keys show in parts once, 
   }
 });
 
+test("the motion sweep visits what only a key's popup row opens, one row of a kind, and not a list it opens again", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["KeyShownOpener"]);
+  for (const motion of ["normal", "reduced"]) {
+    const page = attempt("KeyShownOpener", "exercise", motion);
+    const visited = (part) => Object.entries(page.controls).filter(([name]) => new RegExp(`\\[keyopener:${part}\\](:\\d+)?$`).test(name));
+    const say = `${motion}: ${JSON.stringify([page.controls, page.incomplete, page.skipped], null, 1)}\n${run.output}`;
+    const [[row, counts] = []] = visited("row");
+    assert.equal(visited("row").length, 1, say);
+    assert.equal(visited("model").length, 1, say);
+    for (const each of [counts, visited("model")[0][1]]) assert.ok(each.click >= 1 && each.Tab >= 1 && each.Enter >= 1 && each.Space >= 1, say);
+    // Effort's three levels, each by pointer and by key, all under Effort.
+    assert.equal(visited("level").length, 3, say);
+    for (const [name, level] of visited("level")) assert.ok(name.startsWith(`${row}⇢`) && level.click >= 1 && level.Enter >= 1 && level.Space >= 1, say);
+    // Speed is alike to Effort, and Model's list is the trigger's own again: neither is credited, and both are said.
+    assert.equal(visited("choice").length, 2, say);
+    assert.equal(page.skipped.filter((line) => line.includes(`: alike to ${row}, which Space on `)).length, 1, say);
+    assert.equal(page.skipped.filter((line) => line.includes("[keyopener:choice]") && line.includes("which only a key showed, opened it")).length, 2, say);
+    assert.deepEqual(page.incomplete, [], say);
+  }
+});
+
+test("the motion sweep reaches every choice of a list each choice leaves, though visiting one opens the list anew", { timeout: 300_000 }, async () => {
+  const { run, attempt } = await sweep(["ChoiceLeavesList"]);
+  for (const motion of ["normal", "reduced"]) {
+    const page = attempt("ChoiceLeavesList", "exercise", motion);
+    const say = `${motion}: ${JSON.stringify([page.controls, page.incomplete, page.skipped], null, 1)}\n${run.output}`;
+    const options = Object.entries(page.controls).filter(([name]) => name.includes("[leaves:option]"));
+    assert.equal(options.length, 3, say);
+    for (const [, counts] of options) assert.ok(counts.click >= 1 && counts.Tab >= 1 && counts.Enter >= 1 && counts.Space >= 1, say);
+    assert.deepEqual(page.incomplete, [], say);
+  }
+});
+
 test("the motion sweep goes back to what a key showed through a key that opens nothing, not one whose popup covers it", { timeout: 300_000 }, async () => {
   const { run, attempt } = await sweep(["KeyShownUnderMenu"]);
   for (const motion of ["normal", "reduced"]) {

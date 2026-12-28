@@ -30,6 +30,10 @@ type Pressed = Landing & { present: boolean; under: boolean; cover?: string; hid
 type Step = { target: string; shifted?: { path: string; revealed: Set<string> }; selected?: string | null; key?: string; type?: string; typedInto?: string };
 /** A control's structural path without copy suffixes, sibling indices or rows, to match a control shifted by an unplayed sibling on reset. */
 const shapeOf = (name: string) => name.replace(/~\d+$/, "").replace(/(?::\d+|@[^>⇢]*)(?=(?:>|⇢|$))/g, "");
+/** The popup a control's name says it is in, by its innermost popup's name; none for a control in the page. */
+const popupNamed = (name: string) => /^(.*⇢[^>⇢]*)/.exec(name)?.[1];
+/** The Ouro part a control's name ends in (`[model-picker:option]`), wherever on the page it is drawn; none for an unmarked one. */
+const partNamed = (name: string) => /(\[[^\]]+\])(?::\d+|@[^>⇢]*)?(?:~\d+)?$/.exec(name)?.[1];
 /** The rows of long lists a control's name says it is in (`@<key>`), so a control in one row never answers for another's. */
 const rowsOf = (name: string) => (name.match(/@[^>⇢]*/g) ?? []).join(">");
 type Located = Target & { x: number; y: number; axis: "x" | "y"; reachable: boolean; concealed?: boolean; focused: boolean; focusedOn?: string; blocked?: string; absent?: string; unjudged?: string };
@@ -629,6 +633,11 @@ for (const engine of engines) {
             // The catalogues keys showed, each member with every key and control it was pressed on that showed it, for the last
             // look to account for once per catalogue, whichever keys and controls showed which of it.
             const keyShownCatalogues = new Map<string, Map<string, Set<string>>>();
+            // Of those, the first way a key showed each one, and the ones some of whose controls open nothing.
+            const keyOpeners = new Map<string, { item: Target; steps: Step[]; route: string }>();
+            const keyNotOpeners = new Set<string>();
+            // The control of each that stands for the rest, visited through that way.
+            const keySamples = new Map<string, string>();
             let rendered = false;
             const look = async () => {
               const found = await call<Target[]>(service, "targets");
@@ -795,6 +804,17 @@ for (const engine of engines) {
               for (const start of from > 0 ? [from, 0] : [0]) {
                 for (const [index, ancestor] of ancestors.entries()) {
                   if (index < start) continue;
+                  // A key's way is its key: a press may do something else (choose an option and close its menu, where Space keeps it open).
+                  if (ancestor.key) {
+                    const keyed = await call<Located | undefined>(service, "locate", ancestor.target, true);
+                    if (!keyed?.focused) continue;
+                    await page.keyboard.press(ancestor.key);
+                    await paint(page);
+                    await drawnOut();
+                    found = await call<Located | undefined>(service, "locate", target, focus, rest, true);
+                    if (reached(found)) return found;
+                    continue;
+                  }
                   // The control a hover brought back is pressed where it was found, while the hover still holds it.
                   const opener = start > 0 && index === start ? fromAt : await call<Located | undefined>(service, "locate", ancestor.target, false);
                   if (!opener?.reachable) continue;
@@ -1309,7 +1329,26 @@ for (const engine of engines) {
                     // opens under the pointer, which the press then closes), and is reached again through this control; a
                     // plain popup is left to the rest above. What the presses left open (`pressedAwayTargets`) is kept even
                     // if `restOn` closed that popup with Escape so the trigger's tooltip could show.
-                    const revealed = revealedBy(shown, after, [...between, ...pressedAwayTargets.filter((item) => !plain(item)), ...hovered.filter((item) => !plain(item))]).sort((a, b) => Number(rested.has(b.target)) - Number(rested.has(a.target)));
+                    let revealed = revealedBy(shown, after, [...between, ...pressedAwayTargets.filter((item) => !plain(item)), ...hovered.filter((item) => !plain(item))]).sort((a, b) => Number(rested.has(b.target)) - Number(rested.has(a.target)));
+                    // A popup that closed and opened again around this control's own press shows its other controls anew. Those an
+                    // earlier step has yet to visit are left to that step, whose way opens the popup without this press: a way
+                    // through it can end with the popup closed, or without them (a choice that leaves its list).
+                    const popup = popupNamed(target.target);
+                    if (popup !== undefined) revealed = revealed.filter((item) => popupNamed(item.target) !== popup || !queued.has(item.target) || seen.has(item.target));
+                    // A popup opened from what only a key showed, whose every part the sweep has exercised elsewhere in this
+                    // exercise (a picker's Model row, which opens the list its trigger opened before), is that list again.
+                    if ([...keySamples.values()].includes(target.target)) {
+                      const opened = revealed.filter((item) => item.target.startsWith(`${target.target}⇢`));
+                      const parts = opened.map((item) => partNamed(item.target));
+                      const exercised = new Set(Object.keys(attempt.controls ?? {}).map(partNamed));
+                      if (parts.length > 0 && parts.every((part) => part !== undefined && exercised.has(part))) {
+                        for (const item of opened) {
+                          seen.add(item.target);
+                          (attempt.skipped ??= []).push(`${item.target}: ${target.target}, which only a key showed, opened it, and the sweep has exercised every part that popup holds elsewhere in this exercise, so not visited`);
+                        }
+                        revealed = revealed.filter((item) => !opened.includes(item));
+                      }
+                    }
                     // A control the press only moved keeps its name and is not visited again; `skipped` says where it went.
                     for (const item of after) {
                       const note = `${item.target}: moved to ${item.moved}, the same control, so not visited again`;
@@ -1415,6 +1454,8 @@ for (const engine of engines) {
                         const members = keyCatalogues.get(item.catalogue) ?? new Map<string, Set<string>>();
                         members.set(item.target, (members.get(item.target) ?? new Set<string>()).add(key));
                         keyCatalogues.set(item.catalogue, members);
+                        if (!item.menu && !item.haspopup) keyNotOpeners.add(item.catalogue);
+                        else if (!keyOpeners.has(item.catalogue)) keyOpeners.set(item.catalogue, { item, steps: [...ancestors, { target: target.target, key }], route: `${key} on ${target.target}` });
                       }
                       if (item.target === tip?.tip && focusShownBy.get(item.target)?.trigger === tip.trigger && !seen.has(item.target) && !queued.has(item.target) && !focusShown.some((other) => other.target === item.target)) focusShown.push(item);
                       else if (!focusShownBy.has(item.target) && !focusTipsMissed.has(item.target) && !focusTipsLeft.has(item.target) && !beforeKeys.has(item.target) && !item.undrawn && !moreOfAKind(item, lookedNow) && !shapesBeforeKeys.has(shape(item.target)) && !keyRevealed.has(item.target)) keyRevealed.set(item.target, { item, key });
@@ -1475,9 +1516,28 @@ for (const engine of engines) {
               if (missed.length > 0) attempt.incomplete.push(`no control the sweep can operate, though the page has ${missed.length}: ${missed.slice(0, 5).join("; ")}`);
             }
             await visit(first, []);
-            for (let index = 0; index < keyedLater.length; index++) {
-              const { item, steps } = keyedLater[index]!;
-              if (!seen.has(item.target) && !queued.has(item.target)) await visit([item], steps);
+            let keyedNext = 0;
+            const visitKeyed = async () => {
+              for (; keyedNext < keyedLater.length; keyedNext++) {
+                const { item, steps } = keyedLater[keyedNext]!;
+                if (!seen.has(item.target) && !queued.has(item.target)) await visit([item], steps);
+              }
+            };
+            await visitKeyed();
+            // What opens a popup and only a key showed (a picker's Effort row, once Space on a model kept its menu open) leads to
+            // controls no other way reaches, so one of each such catalogue is visited through that key, once every other path has
+            // had its turn and all that keys showed of it is known. They are queued together, so none is visited through another.
+            for (;;) {
+              const metNow = new Set(catalogues.values());
+              const samples = [...keyOpeners].filter(([catalogue]) => !keyNotOpeners.has(catalogue) && !keySamples.has(catalogue) && !metNow.has(catalogue) &&
+                ![...keyShownCatalogues.get(catalogue)?.keys() ?? []].some((name) => seen.has(name) || queued.has(name)));
+              if (samples.length === 0) break;
+              for (const [catalogue, { item }] of samples) {
+                keySamples.set(catalogue, item.target);
+                queued.add(item.target);
+              }
+              for (const [, { item, steps }] of samples) await visit([item], steps);
+              await visitKeyed();
             }
             // A control the sweep never queued showed up after its last look, or between two looks and was gone by its last
             // (an alike one any look before a fresh render found): said, so it is no silent loss.
@@ -1495,6 +1555,16 @@ for (const engine of engines) {
             // silent loss. Each key and control that showed some of it is named with how many it showed.
             for (const [catalogue, shown] of keyShownCatalogues) {
               const members = [...shown.keys()];
+              const sample = keySamples.get(catalogue);
+              if (sample !== undefined) {
+                const visited = attempt.controls?.[sample] !== undefined;
+                for (const name of members) {
+                  if (seen.has(name) || queued.has(name)) continue;
+                  if (visited) (attempt.skipped ??= []).push(`${name}: alike to ${sample}, which ${keyOpeners.get(catalogue)!.route} showed and the sweep visited, so not visited`);
+                  else attempt.incomplete.push(`${name}: left to ${sample}, alike to it, which was not visited`);
+                }
+                continue;
+              }
               if (members.some((name) => seen.has(name) || queued.has(name)) || met.has(catalogue)) continue;
               const first = members.find((name) => !attempt.incomplete.some((entry) => entry.startsWith(`${name}: `)));
               if (first === undefined) continue;

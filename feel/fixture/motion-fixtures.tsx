@@ -212,6 +212,69 @@ function KeyShownShared() {
 }
 
 /**
+ * A picker whose menu a key changes, as a model picker's does. A press on a choice chooses it and closes the menu; Space on B
+ * chooses it and keeps the menu open, which then shows what B brings in place of the choices: Model, whose menu holds the same
+ * choices, and Effort and Speed, alike rows whose menus hold levels. A press on any of those closes everything. A fresh render
+ * chooses A again.
+ */
+function KeyShownOpener() {
+  const [open, setOpen] = useState(false);
+  const [chosen, setChosen] = useState("a");
+  const [row, setRow] = useState<string>();
+  const part = (name: string) => ({ "data-ouro-control": "keyopener", "data-ouro-part": name });
+  const close = () => { setRow(undefined); setOpen(false); };
+  const choices = ["a", "b"].map((choice) => (
+    <button key={choice} type="button" role="menuitem" {...part("choice")} onClick={() => { setChosen(choice); close(); }}
+      onKeyDown={(event) => { if (event.key === " " && choice === "b") { event.preventDefault(); setChosen("b"); } }}>
+      {choice.toUpperCase()}
+    </button>
+  ));
+  return (
+    <div data-ouro="keyopener" style={{ display: "grid", gap: 8, justifyItems: "start", paddingBottom: 200 }}>
+      <button type="button" {...part("trigger")} aria-haspopup="menu" aria-expanded={open} aria-controls="keyopener-menu" onClick={() => { setRow(undefined); setOpen((was) => !was); }}>Picker</button>
+      {open ? (
+        <div id="keyopener-menu" role="menu" style={{ display: "grid", gap: 4 }}>
+          {chosen === "a" ? choices : ["Model", "Effort", "Speed"].map((name) => (
+            <div key={name} style={{ display: "flex", gap: 4 }}>
+              <button type="button" role="menuitem" {...part(name === "Model" ? "model" : "row")} aria-haspopup="menu" aria-expanded={row === name} aria-controls={`keyopener-${name}`} onClick={() => setRow((was) => (was === name ? undefined : name))}>{name}</button>
+              {row === name ? (
+                <div id={`keyopener-${name}`} role="menu" style={{ display: "flex", gap: 4 }}>
+                  {name === "Model" ? choices : ["Low", "Medium", "High"].map((level) => <button key={level} type="button" role="menuitem" {...part("level")} onClick={close}>{level}</button>)}
+                </div>
+              ) : null}
+            </div>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * A menu that closes as the pointer leaves it and whose choices leave its list, as a model picker's More models do: a press
+ * on one chooses it, closes the menu and leaves the other two in it. Moving the pointer out and back in, as each hover does,
+ * opens the menu anew while a choice is visited, so it shows the other choices again. A fresh render lists all three.
+ */
+function ChoiceLeavesList() {
+  const [open, setOpen] = useState(false);
+  const [chosen, setChosen] = useState<string>();
+  const part = (name: string) => ({ "data-ouro-control": "leaves", "data-ouro-part": name });
+  return (
+    <div data-ouro="leaves" style={{ minHeight: 240 }}>
+      <button type="button" {...part("trigger")} aria-haspopup="menu" aria-expanded={open} aria-controls="leaves-menu" onClick={() => setOpen((was) => !was)}>More</button>
+      {open && createPortal(
+        <div data-ouro="leaves-menu" id="leaves-menu" role="menu" onPointerLeave={() => setOpen(false)} style={{ position: "fixed", left: 24, top: 80, width: 160, display: "grid", gap: 4, background: "var(--popover)" }}>
+          {["One", "Two", "Three"].filter((name) => name !== chosen).map((name) => (
+            <button key={name} type="button" role="menuitem" {...part("option")} onClick={() => { setChosen(name); setOpen(false); }}>{name}</button>
+          ))}
+        </div>,
+        document.body,
+      )}
+    </div>
+  );
+}
+
+/**
  * Jump, as in `KeyShownPart`, shown by two keys: first Space on Actions, which also opens Actions' menu over Jump (as a
  * message's menu opens over a list's Jump to latest), then Space on Scroll, which opens nothing. The menu's items and End
  * hide Jump again, as a scroll back to the end does, so the sweep comes back to Jump through a key; it closes no popup its
@@ -2739,6 +2802,8 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/KeyShownPart": KeyShownPart,
   "feel-reach-fixture/KeyShownCatalogue": KeyShownCatalogue,
   "feel-reach-fixture/KeyShownShared": KeyShownShared,
+  "feel-reach-fixture/KeyShownOpener": KeyShownOpener,
+  "feel-reach-fixture/ChoiceLeavesList": ChoiceLeavesList,
   "feel-reach-fixture/KeyShownUnderMenu": KeyShownUnderMenu,
   "feel-reach-fixture/TypedReveal": TypedReveal,
   "feel-reach-fixture/TypedElsewhere": TypedElsewhere,
