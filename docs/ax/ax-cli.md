@@ -131,6 +131,14 @@ One line per flag: usage on the left, what it does on the right; the built-ins a
 function flagLines(cli: Cli<RunContext>, cmd: CommandDef<unknown, RunContext>, width?: number): string[]
 ```
 
+### `groupJson`
+
+A group's help as data: its name, its summary or null, its commands as `help --json` gives them, and its person-only words.
+
+```ts
+function groupJson(cli: Cli<RunContext>, group: string): { group: string; summary: string; commands: CommandManifest[]; personOnly: { name: string; reason: string; how: string; }[]; }
+```
+
 ### `helpJson`
 
 The help as data: the tool, its headings, the commands, the words only the person acts on (`personOnly`: name, reason and how), the exit codes, the tool's fixed voice lines (for a checker that looks for them in an agent's output) and the one error shape.
@@ -155,6 +163,14 @@ One command's whole help, from its definition alone, and under it the flags the 
 
 ```ts
 function renderCommand(cli: Cli<RunContext>, cmd: CommandDef<unknown, RunContext>, width?: number): string
+```
+
+### `renderGroup`
+
+A group's help (`help draft`): its summary when the tool gives it one, then each command by its whole name with what it is for, under the overview's headings. An unknown command under a group sends the reader here.
+
+```ts
+function renderGroup(cli: Cli<RunContext>, group: string, width?: number): string
 ```
 
 ### `renderOverview`

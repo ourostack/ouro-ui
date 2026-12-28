@@ -893,7 +893,6 @@ function shownOf(rest: readonly string[], flags: Readonly<Record<string, FlagSpe
 
 /** The listed commands under a group: `draft set` and `draft send` for `["draft"]`. */
 function groupCommands(cli: Cli, words: readonly string[]): readonly CommandDef[] {
-  if (!words.length) return [];
   return cli.commands.filter((c) => {
     const w = wordsOf(c.name);
     return !c.hidden && c !== cli.defaultCommand && w.length > words.length && words.every((x, i) => w[i] === x);
