@@ -47,7 +47,7 @@ These switch on when you build with the Siri AI SDK. Until then they are written
 
 - [The README](https://github.com/ourostack/ouro-ui-apple#readme), with an example screen and the theme gallery.
 - [Ouro AX for Apple's standard](https://github.com/ourostack/ouro-ui-core/blob/9f6a0aa65c3e74b2d6b3287bc621c8cd12f66d52/standard/ax/surfaces/apple.md), in core.
-- [The Platforms page](README.md) and its version table.
+- [The Platforms page](README.md) and its list of versions.
 
 [^core]: https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.23.0; https://github.com/ourostack/ouro-ui-apple/blob/e59d23583adea1c883ffd576605e18a0953f6615/core-provenance.json; https://github.com/ourostack/ouro-ui-apple/blob/9931f6d284f44014648482bde69b114e48b7b7de/.github/workflows/ci.yml#L74-L96 verify:urlOk(https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.23.0) verify:urlOk(https://github.com/ourostack/ouro-ui-apple/blob/e59d23583adea1c883ffd576605e18a0953f6615/core-provenance.json) verify:urlOk(https://github.com/ourostack/ouro-ui-apple/blob/9931f6d284f44014648482bde69b114e48b7b7de/.github/workflows/ci.yml#L74-L96) verify:equals(scripts/parity-data/versions.json#apple.coreTag)=v1.17.7
 [^a2ui]: https://github.com/ourostack/ouro-ui-apple/releases/tag/v0.5.0; https://github.com/ourostack/ouro-ui-apple/blob/d096f5f2ac6ada9fcb5fafcd531f287401880d2e/README.md#agent-composed-ui-a2ui verify:urlOk(https://github.com/ourostack/ouro-ui-apple/releases/tag/v0.5.0) verify:urlOk(https://github.com/ourostack/ouro-ui-apple/blob/d096f5f2ac6ada9fcb5fafcd531f287401880d2e/README.md#agent-composed-ui-a2ui)
