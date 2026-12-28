@@ -67,7 +67,7 @@ async function firstGraph(omit, includePanelStatic = false) {
   return { bytes, modules };
 }
 
-test("the example records the modules and bytes loaded in its first graph", async () => {
+test("EmojiPicker's panel stays out of an app's first load", async () => {
   const { bytes, modules } = await firstGraph();
   assert.ok(bytes > 0 && modules.length > 0);
   console.log(`First graph: ${bytes} bytes, ${modules.length} modules`);

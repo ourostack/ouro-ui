@@ -54,8 +54,17 @@ it("keeps the trigger and page still while the first touch open loads, then focu
   expect({ x: trigger.offsetLeft, y: trigger.offsetTop, width: trigger.offsetWidth, height: trigger.offsetHeight }).toEqual(bounds);
   expect(document.body.scrollHeight).toBe(pageHeight);
 
+  // Whether the surface had its starting style when it first drew: mounted open, it would first draw at rest, with no entrance.
+  const starts: boolean[] = [];
+  const watch = new MutationObserver(() => {
+    const surface = document.querySelector('[data-ouro="sheet"]');
+    if (surface) starts.push(surface.hasAttribute("data-starting-style"));
+  });
+  watch.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-starting-style"] });
   await act(async () => delayed.release());
   await expect.poll(() => document.querySelector('[data-ouro="emoji-picker"]')).not.toBeNull();
   const sheet = document.querySelector<HTMLElement>('[data-ouro="sheet"]')!;
   await expect.poll(() => document.activeElement).toBe(sheet);
+  watch.disconnect();
+  expect(starts[0]).toBe(true);
 });

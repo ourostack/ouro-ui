@@ -83,7 +83,7 @@ export const sheetWaitMs = 3000;
  * @claim "`entering` is true, and the caller draws" registry/ouro/components/ouro/sheet/sheet.wait-enters.touch.test.tsx verify:testExists(registry/ouro/components/ouro/sheet/sheet.wait-enters.touch.test.tsx::enters for one render once the code arrives after a wait, so the caller opens its sheet in the render after)
  * @claim "so the sheet slides in as it does" registry/ouro/components/ouro/dialog/dialog.wait.touch.test.tsx verify:testExists(registry/ouro/components/ouro/dialog/dialog.wait.touch.test.tsx::shows the trigger busy and pressed while a tap waits for the sheet's code, then opens as a sheet that slides in)
  */
-export function useLatchedSheet(wanted: boolean, isOpen: boolean, typedIn = false): { sheet: SheetModule | undefined; asSheet: boolean; waiting: boolean; pending: boolean; entering: boolean } {
+export function useLatchedSheet(wanted: boolean, isOpen: boolean, typedIn = false): { sheet: SheetModule | undefined; asSheet: boolean; waiting: boolean; entering: boolean } {
   const { sheet, failed } = useLoadedSheet(wanted);
   const [held, setHeld] = useState<boolean | null>(null);
   const heldNow = isOpen ? (held ?? (wanted && sheet === undefined)) : null;
@@ -106,6 +106,6 @@ export function useLatchedSheet(wanted: boolean, isOpen: boolean, typedIn = fals
     // Stryker disable next-line ConditionalExpression: clearing it while nothing enters changes nothing, as a wait sets it again in its render.
     if (entering) requestAnimationFrame(() => setWaited(false));
   }, [entering]);
-  if (typedIn) return { sheet, asSheet: wanted && sheet !== undefined && heldNow !== true, waiting: false, pending: waiting, entering };
-  return { sheet, asSheet: wanted && sheet !== undefined && !gaveUp, waiting, pending: waiting, entering };
+  if (typedIn) return { sheet, asSheet: wanted && sheet !== undefined && heldNow !== true, waiting: false, entering };
+  return { sheet, asSheet: wanted && sheet !== undefined && !gaveUp, waiting, entering };
 }

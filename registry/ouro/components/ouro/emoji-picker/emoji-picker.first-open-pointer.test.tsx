@@ -53,7 +53,17 @@ it("keeps the trigger and page still while the first pointer open loads, then fo
   expect(trigger.getBoundingClientRect().toJSON()).toEqual(bounds);
   expect(document.body.scrollHeight).toBe(pageHeight);
 
+  // Whether the surface had its starting style when it first drew: mounted open, it would first draw at rest, with no entrance.
+  const starts: boolean[] = [];
+  const watch = new MutationObserver(() => {
+    const surface = document.querySelector('[data-ouro="popover"]');
+    if (surface) starts.push(surface.hasAttribute("data-starting-style"));
+  });
+  watch.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-starting-style"] });
   await act(async () => delayed.release());
   await expect.poll(() => document.querySelector<HTMLInputElement>('[data-ouro="emoji-picker"] input[type="search"]')).not.toBeNull();
   expect(document.activeElement).toBe(document.querySelector('[data-ouro="emoji-picker"] input[type="search"]'));
+  watch.disconnect();
+  expect(starts[0]).toBe(true);
+  expect(trigger.hasAttribute("aria-busy")).toBe(false);
 });
