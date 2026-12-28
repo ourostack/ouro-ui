@@ -2364,6 +2364,19 @@ function InPlace({ ownState = false }: { ownState?: boolean }) {
   );
 }
 
+function StandInBeforeVisit() {
+  const [replaced, setReplaced] = useState(false);
+  const [current, setCurrent] = useState(false);
+  return (
+    <div>
+      <button type="button" onClick={() => setReplaced(true)}>Replace</button>
+      {replaced
+        ? <button key="plain" type="button" aria-current={current} style={{ transform: current ? "scale(0.9)" : "none", transition: "transform 200ms ease-out" }} onClick={() => setCurrent((value) => !value)}>Plain</button>
+        : <button key="extra" type="button">Extra</button>}
+    </div>
+  );
+}
+
 function OwnedPanels() {
   const [open, setOpen] = useState<string | null>(null);
   return (
@@ -2883,6 +2896,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/OwnedPanels": OwnedPanels,
   "feel-reach-fixture/InPlaceStandIn": InPlace,
   "feel-reach-fixture/InPlaceOwnState": () => <InPlace ownState />,
+  "feel-reach-fixture/StandInBeforeVisit": StandInBeforeVisit,
   "feel-reach-fixture/UntilFound": UntilFound,
   "feel-reach-fixture/UntilFoundPress": UntilFoundPress,
   "feel-reach-fixture/CoveredOnHover": CoveredOnHover,

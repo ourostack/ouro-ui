@@ -32,7 +32,7 @@ type Step = { target: string; shifted?: { path: string; revealed: Set<string> };
 const shapeOf = (name: string) => name.replace(/~\d+$/, "").replace(/(?::\d+|@[^>⇢]*)(?=(?:>|⇢|$))/g, "");
 /** The rows of long lists a control's name says it is in (`@<key>`), so a control in one row never answers for another's. */
 const rowsOf = (name: string) => (name.match(/@[^>⇢]*/g) ?? []).join(">");
-type Located = Target & { x: number; y: number; axis: "x" | "y"; reachable: boolean; concealed?: boolean; focused: boolean; focusedOn?: string; blocked?: string; absent?: string; unjudged?: string };
+type Located = Target & { x: number; y: number; axis: "x" | "y"; reachable: boolean; concealed?: boolean; focused: boolean; focusedOn?: string; blocked?: string; absent?: string; different?: boolean; unjudged?: string };
 type Finished = RunResult & { stillMoving?: string[] };
 /**
  * A catalogue: more than `CATALOGUE` controls that are one Ouro part in one shape inside one instance of a component
@@ -584,6 +584,8 @@ for (const engine of engines) {
           const catalogues = new Map<string, string>();
           const kinds = new Map<string, string>();
           const controlLooks = new Map<string, string>();
+          const firstLooks = new Map<string, string>();
+          const freshLooks = (target: string) => [firstLooks.get(target), controlLooks.get(target)].filter((value): value is string => value !== undefined);
           // The controls a resting pointer showed (a tooltip), each with the control the pointer rested on.
           const restedOn = new Map<string, string>();
           // The controls a hover showed (a message's action bar), each with the control the pointer was on.
@@ -727,7 +729,7 @@ for (const engine of engines) {
                 // already in `incomplete`.
                 return undefined;
               }
-              let found = await call<Located | undefined>(service, "locate", target, focus, rest);
+              let found = await call<Located | undefined>(service, "locate", target, focus, rest, false, controlLooks.get(target));
               let stuck = false;
               // A control the pointer reaches that takes no focus, or one only the keyboard reaches, is where it should be.
               if (reached(found) || found?.concealed || (focus && found?.reachable)) return found;
@@ -737,7 +739,7 @@ for (const engine of engines) {
                 await page.keyboard.press("Escape");
                 await paint(page);
                 if (await call<boolean>(service, "unhidden", target)) {
-                  found = await call<Located | undefined>(service, "locate", target, focus, rest);
+                  found = await call<Located | undefined>(service, "locate", target, focus, rest, false, controlLooks.get(target));
                   if (reached(found)) return found;
                 } else {
                   stuck = true;
@@ -746,7 +748,7 @@ for (const engine of engines) {
               // Still hidden once its close had ended: if nothing else reaches the control, it was never judged, which is
               // not the same as having no keys.
               const settled = async (result: Located | undefined) => stuck && result?.absent && !reached(result) && await call<boolean>(service, "hiddenByModal", target) ? { ...result, unjudged: "still hidden by a modal after Escape and its close" } : result;
-              found = await uncover(target, found, focus, rest);
+              found = await uncover(target, found, focus, rest, attempt, controlLooks.get(target));
               if (reached(found)) return found;
               // One a resting pointer showed is shown again the same way, never by a press, which would close it: the way
               // to the control it rests on is opened first, then the pointer rests there.
@@ -754,7 +756,7 @@ for (const engine of engines) {
               if (trigger !== undefined && trigger !== target) {
                 const at = ancestors.findLastIndex((step) => step.target === trigger);
                 const way = await locate(trigger, at >= 0 ? ancestors.slice(0, at) : ancestors.slice(0, -1), false);
-                if (way?.reachable && await restOn(trigger)) found = await call<Located | undefined>(service, "locate", target, focus, rest);
+                if (way?.reachable && await restOn(trigger)) found = await call<Located | undefined>(service, "locate", target, focus, rest, false, controlLooks.get(target));
                 return settled(found);
               }
               // One a hover showed (a message's action bar, which follows the pointer to another message) is shown again
@@ -767,7 +769,7 @@ for (const engine of engines) {
                 if (way) {
                   await page.mouse.move(way.x, way.y);
                   await call(service, "appears", target);
-                  found = await call<Located | undefined>(service, "locate", target, focus, rest);
+                  found = await call<Located | undefined>(service, "locate", target, focus, rest, false, controlLooks.get(target));
                   if (reached(found)) return found;
                   hoverNotShownAgain.add(target);
                 }
@@ -809,7 +811,8 @@ for (const engine of engines) {
               // What the sweep did since it found the control took it away or covered it (a choice that closed its popup,
               // a filter, a dismissal, another popup): render the story afresh and open the way to it again.
               // The fresh render shows the story's own popups again, so a control one covers is uncovered there too.
-              return settled(await uncover(target, await reset(target, ancestors, focus, rest), focus, rest));
+              const expected = freshLooks(target);
+              return settled(await uncover(target, await reset(target, ancestors, focus, rest), focus, rest, attempt, expected.length ? expected : undefined));
             }
             /**
              * After a press took its control away, the trigger whose tooltip shows for the pointer resting at `at`, over what
@@ -972,11 +975,11 @@ for (const engine of engines) {
              * Rests the pointer on a control something covers, and looks again: a stack of toasts fans out under the
              * pointer, so a person reaches the one behind. A control still covered stays unreached.
              */
-            async function uncover(target: string, found: Located | undefined, focus: boolean, rest: boolean, record: Attempt = attempt): Promise<Located | undefined> {
+            async function uncover(target: string, found: Located | undefined, focus: boolean, rest: boolean, record: Attempt = attempt, expectedLook?: string | string[]): Promise<Located | undefined> {
               if (!found || found.absent || found.reachable || found.concealed || !found.blocked?.includes("its middle hits")) return found;
               await page.mouse.move(found.x, found.y);
               await paint(page);
-              const rested = await call<Located | undefined>(service, "locate", target, focus, rest);
+              const rested = await call<Located | undefined>(service, "locate", target, focus, rest, false, expectedLook);
               // An open popup the control is not in, which the story opened itself, covers it (a story that renders with its
               // menu open): a person closes the popup with Escape and reaches the control behind it, closing each popup a closed one uncovers in turn, up to
               // three. A popup Escape leaves open is not tried again in this exercise, so one that ignores the key costs one
@@ -995,7 +998,7 @@ for (const engine of engines) {
                   escapeLeftOpen.add(layer);
                   break;
                 }
-                reached = await call<Located | undefined>(service, "locate", target, focus, rest);
+                reached = await call<Located | undefined>(service, "locate", target, focus, rest, false, expectedLook);
                 layer = reached?.reachable ? null : now;
               }
               return reached;
@@ -1093,17 +1096,19 @@ for (const engine of engines) {
                   for (const [original, name] of matches) await call(service, "alias", original, name);
                 }
               }
-              let found = await call<Located | undefined>(service, "locate", target, focus, rest, opened);
+              const expected = freshLooks(target);
+              const expectedLook = expected.length ? expected : undefined;
+              let found = await call<Located | undefined>(service, "locate", target, focus, rest, opened, expectedLook);
               // A popup the way just opened (a sheet from another side) may mount a moment after its press: a control whose keys
               // are tried waits for it, up to a second and a half, rather than reading gone before them.
-              if (found?.absent && focus && opened) {
+              if (found?.absent && !found.different && focus && opened) {
                 await call(service, "appears", target);
-                found = await call<Located | undefined>(service, "locate", target, focus, rest, opened);
+                found = await call<Located | undefined>(service, "locate", target, focus, rest, opened, expectedLook);
               }
               // A control whose sibling index shifted on the fresh render because an unplayed sibling is absent (a chip
               // added at index 2 in the exercise that lands at index 1 on reset) is uniquely identified by its catalogue or
               // shape among the controls the last ancestor press just added. Never guess across a popup boundary.
-              if (found?.absent && ancestors.length > 0 && !target.includes("⇢")) {
+              if (found?.absent && !found.different && ancestors.length > 0 && !target.includes("⇢")) {
                 const beforeNames = new Set(beforeLast.map((item) => item.target));
                 const added = (await look()).filter((item) => !beforeNames.has(item.target));
                 const cat = catalogues.get(target);
@@ -1111,7 +1116,7 @@ for (const engine of engines) {
                 const match = added.filter((item) => rowsOf(item.target) === rowsOf(target) && (cat !== undefined ? item.catalogue === cat : shapeOf(item.target) === shapeOf(target)));
                 if (match.length === 1) {
                   await call(service, "alias", target, match[0]!.target);
-                  found = await call<Located | undefined>(service, "locate", target, focus, rest, opened);
+                  found = await call<Located | undefined>(service, "locate", target, focus, rest, opened, expectedLook);
                 }
               }
               return found?.absent && shut !== undefined ? { ...found, absent: `${found.absent}; ${shut} stayed shut after a fourth press` } : found;
@@ -1150,6 +1155,7 @@ for (const engine of engines) {
                   continue;
                 }
                 controlLooks.set(target.target, target.look);
+                firstLooks.set(target.target, target.look);
                 // One found in a panel hidden until found, which nothing before it opened, is left out: no one can operate it there.
                 if (target.undrawn && await call<boolean>(service, "undrawn", target.target)) {
                   seen.add(target.target);

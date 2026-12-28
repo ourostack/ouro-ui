@@ -1398,7 +1398,7 @@ const calls = {
   /** Elements a person could operate that the sweep cannot (an element of another kind, a popup's closing contents). */
   unoperated: () => [...document.querySelectorAll(selector)].filter((element) => present(element) && !operable(element) && !undrawn(element))
     .map((element) => `${describe(element)}${element.closest("[data-ending-style]") ? " (in a closing popup)" : " (neither an HTML nor an SVG element)"}`),
-  async locate(target: string, focus: boolean, rest = !focus, opened = false, expectedLook?: string) {
+  async locate(target: string, focus: boolean, rest = !focus, opened = false, expectedLook?: string | string[] | null) {
     await busyEnded();
     let element = find(target);
     // A popup that is still opening or closing (a menu pressed shut and open again) may not hold it yet: wait for that
@@ -1417,7 +1417,9 @@ const calls = {
       element = find(target);
     }
     if (!element) return { target, absent: absent(target) };
-    if (expectedLook !== undefined && controlLook(element) !== expectedLook) return { target, absent: "a different control holds its name" };
+    if (expectedLook != null && !(Array.isArray(expectedLook) ? expectedLook : [expectedLook]).includes(controlLook(element))) {
+      return { target, absent: "a different control holds its name", different: true };
+    }
     bringIntoView(element);
     if (focus) element.focus();
     let before = element.getBoundingClientRect();
