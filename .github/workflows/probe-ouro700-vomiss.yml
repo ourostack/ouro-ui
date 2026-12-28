@@ -1,7 +1,7 @@
 name: Probe VoiceOver misses
 on:
   push:
-    branches: ["probe/ouro700-vomiss-*"]
+    branches: ["probe/ouro700-vomiss-2"]
 permissions:
   contents: read
 jobs:
@@ -11,10 +11,12 @@ jobs:
       max-parallel: 2
       matrix:
         include:
-          - { name: pair-main, ref: 6cb9f65182e92f9c1cab00a303340dc0adfdf36c, kind: pair }
-          - { name: pair-november, ref: f9f290354b4783d9dcb9be7608e18939afae9f8a, kind: pair }
-          - { name: menubar-a, ref: "", kind: arms }
-          - { name: menubar-b, ref: "", kind: arms }
+          - { name: cold-main-1, ref: 6cb9f65182e92f9c1cab00a303340dc0adfdf36c, kind: pair }
+          - { name: cold-november-1, ref: f9f290354b4783d9dcb9be7608e18939afae9f8a, kind: pair }
+          - { name: cold-main-2, ref: 6cb9f65182e92f9c1cab00a303340dc0adfdf36c, kind: pair }
+          - { name: cold-november-2, ref: f9f290354b4783d9dcb9be7608e18939afae9f8a, kind: pair }
+          - { name: cold-main-3, ref: 6cb9f65182e92f9c1cab00a303340dc0adfdf36c, kind: pair }
+          - { name: cold-november-3, ref: f9f290354b4783d9dcb9be7608e18939afae9f8a, kind: pair }
     name: ${{ matrix.name }}
     continue-on-error: true
     runs-on: macos-26
@@ -53,7 +55,20 @@ jobs:
           sw_vers | tee "$RUNNER_TEMP/probe.log"
           dir=registry/ouro/e2e/screen-reader
           if [ "$KIND" = pair ]; then
-            for i in 1 2 3 4 5 6 7 8; do
+            node - <<'PATCH'
+            const fs = require("fs");
+            const file = "registry/ouro/e2e/screen-reader/menu.sr.spec.ts";
+            const line = "  await startReading(sr, page);\n";
+            const log = `  page.on("console", (m) => { if (m.text().startsWith("[probe] key")) console.log(m.text()); });
+              await page.evaluate(() => {
+                for (const type of ["keydown", "focusin", "focusout"]) addEventListener(type, (e) => {
+                  const text = (n) => (n?.textContent ?? "").slice(0, 16);
+                  console.log("[probe] key", Math.round(performance.now()), type, e.key ?? "", "on", text(e.target), "| active", text(document.activeElement));
+                }, true);
+              });\n`;
+            fs.writeFileSync(file, fs.readFileSync(file, "utf8").replace(line, () => line + log));
+          PATCH
+            for i in 1 2; do
               echo "[probe] pair $i" | tee -a "$RUNNER_TEMP/probe.log"
               pnpm exec playwright test --config probe.config.ts $dir/dialog.sr.spec.ts $dir/menu.sr.spec.ts --project voiceover --no-deps -g "Dialog is announced|Menu is announced" 2>&1 | tee -a "$RUNNER_TEMP/probe.log"
             done
