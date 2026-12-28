@@ -2,8 +2,8 @@ name: Install outputs
 # Publishes, for each commit on main, the checksums of the files `pnpm install` writes there and git ignores, on the
 # install-outputs branch (scripts/install-outputs.mjs). Housesitter needs them to clear finished worktrees: without a list
 # it can't tell those files from unsaved work, and main can't commit one, because two queued pull requests that change a
-# generated file would conflict in it (#7356). A push lists every commit that has no list yet, so commits a waiting run was
-# replaced for are caught up. The daily run lists what a failed run left out. Each install is a clean one.
+# generated file would conflict in it (#7356). A push lists the newest commits that have no list yet, and the daily run lists
+# what a failed run left out. Each install is a clean one.
 on:
   push:
     branches: [main]
@@ -17,11 +17,15 @@ on:
       limit:
         description: How many commits to list at most, newest first (GitHub runs up to 256 jobs from one matrix)
         default: "40"
+      commit:
+        description: List only this commit of main (its full hash), even when it has a list already
+        default: ""
 permissions:
   contents: read
 concurrency:
   group: install-outputs
   cancel-in-progress: false
+  queue: max # every waiting run is kept, so a push never replaces a manual run that names a commit
 jobs:
   # Names the commits to list. It installs nothing, so no commit's code can choose.
   plan:
@@ -44,8 +48,9 @@ jobs:
         env:
           DAYS: ${{ inputs.days || '14' }}
           LIMIT: ${{ inputs.limit || '40' }}
+          COMMIT: ${{ inputs.commit }}
         run: |
-          commits=$(node scripts/install-outputs.mjs plan --days "$DAYS" --limit "$LIMIT")
+          commits=$(node scripts/install-outputs.mjs plan --days "$DAYS" --limit "$LIMIT" --commit "$COMMIT")
           echo "commits=$commits" | tee -a "$GITHUB_OUTPUT"
   # Runs one commit's code, on a machine of its own, so it can't write and can't touch another commit's list.
   install:

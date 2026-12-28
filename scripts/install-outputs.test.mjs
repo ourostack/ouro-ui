@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { build, checksums, gather, listPath, proofPath, publish, unlisted } from "./install-outputs.mjs";
+import { build, checksums, gather, installAndList, listPath, proofPath, publish, unlisted } from "./install-outputs.mjs";
 import { scratchDir } from "./scratch.mjs";
 
 const hash = (text) => createHash("sha256").update(text).digest("hex");
@@ -73,6 +73,24 @@ test("the commits to list are main's own first-parent commits with no proven lis
   write(listPath(merge), "a list with no proof\n");
   git("update-ref", "refs/remotes/origin/install-outputs", commit("lists"));
   assert.deepEqual(unlisted(root, window), [merge, first]);
+  assert.deepEqual(unlisted(root, { ...window, commit: second }), [second], "a named commit is listed again");
+  assert.throws(() => unlisted(root, { ...window, commit: side }), /is not a commit on main's first-parent history/);
+});
+
+test("an install that fails is tried again in a fresh checkout, so what it left behind is never listed", () => {
+  const { root, commit } = repository();
+  const sha = commit("one");
+  let tries = 0;
+  const run = (dir) => {
+    tries++;
+    mkdirSync(join(dir, "generated"));
+    writeFileSync(join(dir, "generated", tries === 1 ? "left behind.json" : "whole.json"), "{}\n");
+    return tries === 2;
+  };
+  assert.equal(installAndList(root, sha, run), `${hash("{}\n")}  generated/whole.json\n`);
+  tries = 2;
+  assert.equal(installAndList(root, sha, run), null);
+  assert.equal(tries, 4);
 });
 
 test("a build writes one commit's list, skips a commit it can't list, and fails only for main's newest", (t) => {

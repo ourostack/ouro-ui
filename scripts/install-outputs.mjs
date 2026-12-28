@@ -5,6 +5,7 @@
 //
 //   node scripts/install-outputs.mjs list [folder]               the list for an installed checkout
 //   node scripts/install-outputs.mjs plan [--days n] [--limit n] the commits on main with no proven list, newest first, as JSON
+//       --commit <commit>                                        only this one, even when it has a list already
 //   node scripts/install-outputs.mjs build <out> <commit>        install one commit afresh and write its list
 //   node scripts/install-outputs.mjs gather <artifacts> <out> <commits>
 //                                                                keep each planned commit's list from its own job, and nothing else
@@ -78,26 +79,34 @@ function proven(root, shas) {
   }
 }
 
-/** The commits on main's first-parent history in the last `days` days that the branch has no proven list for, newest first. */
-export function unlisted(root, { days, limit }) {
+/** The commits on main's first-parent history in the last `days` days that the branch has no proven list for, newest first, or just `commit`. */
+export function unlisted(root, { days, limit, commit }) {
+  if (commit) {
+    // Its proof is not looked at, so a list that a reader refuses can be made again.
+    if (!git(root, ["rev-list", "--first-parent", "refs/remotes/origin/main"]).split("\n").includes(commit)) throw new Error(`${commit} is not a commit on main's first-parent history.`);
+    return [commit];
+  }
   const shas = git(root, ["log", "--first-parent", `--since=${days} days ago`, "--format=%H", "refs/remotes/origin/main"]).split("\n").filter(Boolean);
   const done = proven(root, shas);
   return shas.filter((sha) => !done.has(sha)).slice(0, limit);
 }
 
-/** `sha`'s list, from a clean checkout and install of it in a folder of its own, or null when its install fails twice. */
-function installAndList(root, sha) {
-  const dir = join(mkdtempSync(join(tmpdir(), "install-outputs-")), "checkout");
-  git(root, ["worktree", "add", "--quiet", "--detach", dir, sha]);
-  try {
-    // The registry's feed answers some installs with HTTP 429 (#1914).
-    for (let attempt = 1; attempt <= 2; attempt++) {
-      if (spawnSync("pnpm", ["i", "--frozen-lockfile"], { cwd: dir, stdio: "inherit" }).status === 0) return checksums(dir);
+const install = (dir) => spawnSync("pnpm", ["i", "--frozen-lockfile"], { cwd: dir, stdio: "inherit" }).status === 0;
+
+/** `sha`'s list, from a clean checkout and install of it, or null when its install fails twice. */
+export function installAndList(root, sha, run = install) {
+  // The registry's feed answers some installs with HTTP 429 (#1914). Each try has its own checkout, so a file that a failed
+  // install left behind is never listed.
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    const dir = join(mkdtempSync(join(tmpdir(), "install-outputs-")), "checkout");
+    git(root, ["worktree", "add", "--quiet", "--detach", dir, sha]);
+    try {
+      if (run(dir)) return checksums(dir);
+    } finally {
+      git(root, ["worktree", "remove", "--force", dir]);
     }
-    return null;
-  } finally {
-    git(root, ["worktree", "remove", "--force", dir]);
   }
+  return null;
 }
 
 /** Writes `sha`'s list under `out`. Fails only for main's newest commit, so a broken install is seen and an old one is just skipped. */
@@ -172,16 +181,16 @@ export function publish(out, bundle, repo, api = ghApi) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  const { values, positionals } = parseArgs({ allowPositionals: true, options: { days: { type: "string", default: "14" }, limit: { type: "string", default: "40" } } });
+  const { values, positionals } = parseArgs({ allowPositionals: true, options: { days: { type: "string", default: "14" }, limit: { type: "string", default: "40" }, commit: { type: "string", default: "" } } });
   const [command, first, second, third] = positionals;
   const [days, limit] = [Number(values.days), Number(values.limit)];
   if (command === "list") process.stdout.write(checksums(resolve(first ?? ".")));
-  else if (command === "plan" && days > 0 && limit > 0) console.log(JSON.stringify(unlisted(resolve("."), { days, limit })));
+  else if (command === "plan" && days > 0 && limit > 0) console.log(JSON.stringify(unlisted(resolve("."), { days, limit, commit: values.commit })));
   else if (command === "build" && first && /^[0-9a-f]{40}$/.test(second ?? "")) build(resolve("."), resolve(first), second);
   else if (command === "gather" && first && second && third) console.log(gather(resolve(first), resolve(second), JSON.parse(third)));
   else if (command === "publish" && first && second && process.env.GITHUB_REPOSITORY) publish(resolve(first), resolve(second), process.env.GITHUB_REPOSITORY);
   else {
-    process.stderr.write("Use: node scripts/install-outputs.mjs list [folder] | plan [--days n] [--limit n] | build <out> <commit> | gather <artifacts> <out> <commits> | publish <out> <bundle> (with GITHUB_REPOSITORY set)\n");
+    process.stderr.write("Use: node scripts/install-outputs.mjs list [folder] | plan [--days n] [--limit n] [--commit c] | build <out> <commit> | gather <artifacts> <out> <commits> | publish <out> <bundle> (with GITHUB_REPOSITORY set)\n");
     process.exitCode = 2;
   }
 }
