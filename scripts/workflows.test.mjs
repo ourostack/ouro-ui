@@ -1455,6 +1455,17 @@ test("the route profile probe runs by hand only, in WebKit, and no CI shard runs
   assert.doesNotMatch(workflow("ci.yml"), /route-profile/);
 });
 
+test("Time tests, which the shard check names for a test with no time, runs by hand, takes its files as data and keeps the times only of a run that passed", () => {
+  const times = workflow("time-tests.yml");
+  const on = times.split(/^on:\n/m)[1].split(/\n(?=\S)/)[0];
+  assert.deepEqual([...on.matchAll(/^ {2}(\w+):/gm)].map((match) => match[1]), ["workflow_dispatch"]);
+  assert.match(on, /^ {6}files:$/m);
+  assert.match(times, /^ {10}FILES: \$\{\{ inputs\.files \}\}\n {8}run: node scripts\/shard\.mjs time "\$FILES"$/m);
+  assert.equal(times.split("inputs.files").length, 2);
+  assert.match(times, /if: steps\.time\.outcome == 'success'\n {8}uses: [^\n]+\n {8}with:\n {10}name: timings\n {10}path: \.tmp\/timings\/\n {10}include-hidden-files: true\n {10}if-no-files-found: error/);
+  assert.match(readFileSync(join(root, "scripts/shard.test.mjs"), "utf8"), /gh workflow run time-tests\.yml --ref <branch> -f files=.*gh run download <run id> -n timings /);
+});
+
 test("the skeleton frame probe runs daily and by hand, never on a pull request or a push", () => {
   assert.deepEqual([...probeOn.matchAll(/^ {2}(\w+):/gm)].map((match) => match[1]), ["schedule", "workflow_dispatch"]);
   const cron = /^ {4}- cron: "(\d+) (\d+) \* \* \*"$/m.exec(probeOn);
