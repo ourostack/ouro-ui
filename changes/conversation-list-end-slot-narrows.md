@@ -1,1 +1,1 @@
-- `ConversationList`: a row's flag, status or unread dot now narrows as it goes, so the title beside it glides into the space. Before, the title jumped by the width of the mark once it had faded.
+- `ConversationList`: a row's flag, status or unread dot now narrows as it goes, so the title beside it glides into the space. Before, in newer versions of WebKit (Safari's engine), the title jumped by the width of the mark once it had faded.
