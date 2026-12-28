@@ -36,6 +36,7 @@ jobs:
           - { job: fixtures, engine: webkit, n: 1 }
           - { job: tests, engine: chromium, n: 1 }
           - { job: red, engine: chromium, n: 1 }
+          - { job: redold, engine: chromium, n: 1 }
     container:
       image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
       credentials:
@@ -71,7 +72,7 @@ jobs:
                 node .github/probe-verdict.mjs ".tmp/probe/$repeat/motion-report.json" | tee -a "$GITHUB_STEP_SUMMARY"
               done ;;
             fixtures)
-              node feel/motion.mts --engine "$ENGINE" --fixtures --workers 2 --story-timeout 90 --story feel-reach-fixture/KeyShownOpener --story feel-reach-fixture/ChoiceLeavesList --story feel-reach-fixture/KeyShownCatalogue --story feel-reach-fixture/KeyShownShared --story feel-reach-fixture/KeyShownUnderMenu --out .tmp/probe/1 > .tmp/probe/1.log 2>&1
+              node feel/motion.mts --engine "$ENGINE" --fixtures --workers 2 --story-timeout 90 --story feel-reach-fixture/KeyShownOpener --story feel-reach-fixture/ChoiceLeavesList --story feel-reach-fixture/KeyShownCatalogue --story feel-reach-fixture/KeyShownShared --story feel-reach-fixture/KeyShownUnderMenu --story feel-reach-fixture/KeyShownOtherMenu --story feel-reach-fixture/ChoiceJoinsList --out .tmp/probe/1 > .tmp/probe/1.log 2>&1
               note "fixtures $ENGINE exit $?"
               node .github/probe-verdict.mjs .tmp/probe/1/motion-report.json | tee -a "$GITHUB_STEP_SUMMARY" ;;
             tests)
@@ -80,8 +81,13 @@ jobs:
               { echo '```'; grep -E '^(ℹ|✖)' .tmp/probe/tests.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY" ;;
             red)
               git checkout -q "$(git merge-base origin/main HEAD)" -- feel/motion.mts
-              node --test --test-reporter=spec --test-name-pattern="only a key's popup row opens|each choice leaves" scripts/feel-motion-reach-popups.test.mjs 2>&1 | tee .tmp/probe/red.log
+              node --test --test-reporter=spec --test-name-pattern="only a key's popup row opens|each choice leaves|joins a menu" scripts/feel-motion-reach-popups.test.mjs 2>&1 | tee .tmp/probe/red.log
               note "new tests against main's sweep exit ${PIPESTATUS[0]} (1 expected)"
+              { echo '```'; grep -E '^(ℹ|✖)' .tmp/probe/red.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY" ;;
+            redold)
+              git checkout -q 516d4f09a -- feel/motion.mts feel/fixture/motion.tsx
+              node --test --test-reporter=spec --test-name-pattern="though its items are the same part|joins a menu" scripts/feel-motion-reach-popups.test.mjs 2>&1 | tee .tmp/probe/red.log
+              note "the two newest tests against 516d4f09a's sweep exit ${PIPESTATUS[0]} (1 expected)"
               { echo '```'; grep -E '^(ℹ|✖)' .tmp/probe/red.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY" ;;
             types)
               pnpm typecheck > .tmp/probe/types.log 2>&1; note "typecheck exit $?"; tail -20 .tmp/probe/types.log
