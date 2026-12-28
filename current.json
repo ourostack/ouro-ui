@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-28T15:25:22.967Z",
+  "generatedAt": "2026-12-28T15:36:13.130Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -24,8 +24,8 @@
     },
     "android": {
       "name": "Ouro UI for Android",
-      "tag": "v0.16.5",
-      "url": "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.16.5"
+      "tag": "v0.16.6",
+      "url": "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.16.6"
     }
   },
   "installations": 3,
@@ -168,20 +168,17 @@
     },
     {
       "repo": "ourostack/factory",
-      "state": "pr",
+      "state": "scheduled",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.1418",
+          "current": "v1.3.1420",
           "latest": "v1.3.1421",
           "behind": true
         }
       ],
-      "pr": {
-        "number": 2154,
-        "url": "https://github.com/ourostack/factory/pull/2154"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/flow-review",
@@ -281,24 +278,27 @@
     },
     {
       "repo": "ourostack/ouro-current-fixture-android",
-      "state": "current",
+      "state": "pr",
       "pins": [
         {
           "file": "app/build.gradle.kts",
           "follows": "android",
           "current": "0.16.5",
-          "latest": "v0.16.5",
-          "behind": false
+          "latest": "v0.16.6",
+          "behind": true
         },
         {
           "file": "gradle/libs.versions.toml",
           "follows": "android",
           "current": "0.16.5",
-          "latest": "v0.16.5",
-          "behind": false
+          "latest": "v0.16.6",
+          "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 9,
+        "url": "https://github.com/ourostack/ouro-current-fixture-android/pull/9"
+      }
     },
     {
       "repo": "ourostack/ouro-current-fixture-windows",
@@ -396,7 +396,7 @@
     },
     {
       "repo": "ourostack/ouro-work-substrate",
-      "state": "scheduled",
+      "state": "pr",
       "pins": [
         {
           "file": "tools/ouro-actions/dist-manifest.json",
@@ -422,7 +422,10 @@
           "behind": false
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 1209,
+        "url": "https://github.com/ourostack/ouro-work-substrate/pull/1209"
+      }
     },
     {
       "repo": "ourostack/ouroboros",
