@@ -354,7 +354,7 @@ function slideIndicator(indicator: HTMLElement, reduced: boolean): () => void {
     if (springs.length > 0) return springs.forEach((each, index) => each.retarget(place[index]!));
     const drawn = [...from];
     draw(drawn);
-    indicator.setAttribute("data-ouro-settling", "");
+    indicator.toggleAttribute("data-ouro-settling", true);
     springs = place.map((to, index) =>
       spring({
         from: from[index]!,

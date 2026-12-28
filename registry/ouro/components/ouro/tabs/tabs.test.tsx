@@ -390,12 +390,15 @@ describe("Tabs", () => {
       const r = await render(<Tabs label="Recipe" items={items} orientation={orientation} />);
       await expect.poll(() => r.indicator?.hidden).toBe(false);
       const indicator = r.indicator!;
-      const from = along(indicator, vertical).start;
+      const { start: from, length } = along(indicator, vertical);
+      // A longer last tab, so the line's length changes on the way there in either orientation.
+      r.tabs[2]!.style[vertical ? "height" : "width"] = `${length + 40}px`;
       const travel = along(r.tabs[2]!, vertical).start - from;
       const across = vertical ? indicator.offsetWidth : indicator.offsetHeight;
       const frames = holdFrames();
       await choose(r.tabs[2]!);
       expect(along(indicator, vertical).start).toBeCloseTo(from, 1);
+      expect(along(indicator, vertical).length).toBeCloseTo(length, 1);
       expect(indicator.hasAttribute("data-ouro-settling")).toBe(true);
       let last = from;
       frames.until(() => {
@@ -434,7 +437,15 @@ describe("Tabs", () => {
     expect(start()).toBeCloseTo(at, 1);
     frames.step(8);
     expect(start() - at).toBeGreaterThan((at - before) * 0.75);
-    frames.until(() => !indicator.hasAttribute("data-ouro-settling"));
+    // It slides on to the newly chosen tab: it doesn't stop at the first one and jump the rest of the way.
+    const travel = along(r.tabs[2]!).start - at;
+    let last = start();
+    frames.until(() => {
+      const now = start();
+      expect(now - last).toBeLessThan(travel * 0.3);
+      last = now;
+      return !indicator.hasAttribute("data-ouro-settling");
+    });
     expect(start()).toBeCloseTo(along(r.tabs[2]!).start, 0);
   });
 
@@ -515,13 +526,17 @@ describe("Tabs", () => {
     const r = await render(tabs("full"));
     await expect.poll(() => r.indicator?.hidden).toBe(false);
     const indicator = r.indicator!;
-    holdFrames();
+    const frames = holdFrames();
     await choose(r.tabs[1]!);
     expect(indicator.hasAttribute("data-ouro-settling")).toBe(true);
     await r.rerender(tabs("reduced"));
     expect(indicator.hasAttribute("data-ouro-settling")).toBe(false);
     await choose(r.tabs[2]!);
     expect(indicator.hasAttribute("data-ouro-settling")).toBe(false);
+    // Nothing left from before moves it on a later frame either.
+    frames.step(16);
+    expect([indicator.style.translate, indicator.style.scale]).toEqual(["", ""]);
+    expect(along(indicator).start).toBeCloseTo(along(r.tabs[2]!).start, 0);
     await r.rerender(tabs("full"));
     await choose(r.tabs[1]!);
     expect(indicator.hasAttribute("data-ouro-settling")).toBe(true);
