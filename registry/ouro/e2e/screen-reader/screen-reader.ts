@@ -7,7 +7,7 @@ import { promisify } from "node:util";
 import { navigateWithRetry, waitUntil } from "./navigation";
 import { nvdaFor, startNVDA, stopNVDA } from "./nvda";
 import { installVoiceOverStartRetry, voiceOverRunning } from "./start-retry";
-import { describeReadyFailure, firstMatch, type FocusMove, HINT_ONLY_PREFIX, hintOnlyMiss, MARK, missedPhrase, readRecords, saidInMiss, RECORD_END, RECORD_START, readyForAction, speechTimeline, speechVerdict, spokenAfter, withTimeline, WATCH_LIMIT_SECONDS, type WatchEnd } from "./phrases";
+import { describeReadyFailure, firstMatch, type FocusMove, HINT_ONLY_PREFIX, hintOnlyMiss, MARK, missedPhrase, readRecords, saidInMiss, silentOrHintOnlyMiss, RECORD_END, RECORD_START, readyForAction, speechTimeline, speechVerdict, spokenAfter, withTimeline, WATCH_LIMIT_SECONDS, type WatchEnd } from "./phrases";
 
 // The screen-reader lane's fixtures (playwright.screen-reader.config.ts): VoiceOver on macOS and
 // NVDA on Windows, through Guidepup. VoiceOver starts for each test; NVDA once for each worker
@@ -379,8 +379,8 @@ export async function heard(sr: ScreenReader, action: () => Promise<unknown>, ma
  * under the same strict rule; the miss is logged as `[sr] finding:` with `finding`, the issue that
  * tracks it. `from: "focus"` describes the focused element (`describesFocus`); `from: "container"`
  * describes the element around it (`describesContainer`). A miss in which VoiceOver said something
- * `contradicts` accepts (the old state, say) fails as it is: the fallback is for silence, not for a
- * wrong announcement. Only for a step VoiceOver is known to skip at times: the Checkbox and
+ * `contradicts` accepts (the old state, say) fails as it is: the fallback is for silence or VoiceOver's
+ * usage hints, not for a wrong announcement. Only for a step VoiceOver is known to skip at times: the Checkbox and
  * Checklist toggles (ourostack/ouro-ui#118, on macOS 15 only: `olderMacOS`) and the Dialog's opening
  * (ourostack/ouro-ui#119). A miss of nothing but hints falls back in `heard` itself, for every step (ourostack/ouro-ui#2085). On NVDA it is `heard`, and so it is on newer macOS for an `olderMacOS` finding.
  */
@@ -390,7 +390,7 @@ export async function heardOrDescribed(
   matches: (phrase: string) => boolean,
   described: (phrase: string) => boolean,
   what: string,
-  { finding, from = "focus", contradicts, olderMacOS = false, silentOnly = false }: { finding: string; from?: "focus" | "container"; contradicts?: (phrase: string) => boolean; olderMacOS?: boolean; silentOnly?: boolean },
+  { finding, from = "focus", contradicts, olderMacOS = false, silentOrHintOnly = false }: { finding: string; from?: "focus" | "container"; contradicts?: (phrase: string) => boolean; olderMacOS?: boolean; silentOrHintOnly?: boolean },
 ): Promise<string> {
   if (!isVoiceOver(sr) || (olderMacOS && !onOlderMacOS())) return heard(sr, action, matches, what);
   try {
@@ -398,8 +398,8 @@ export async function heardOrDescribed(
   } catch (error) {
     if (!(error instanceof Error) || !missedPhrase(error.message)) throw error;
     if (contradicts && saidInMiss(error.message).some(contradicts)) throw error;
-    // For a step where only silence is known: any other speech, a wrong announcement, still fails.
-    if (silentOnly && saidInMiss(error.message).length > 0) throw error;
+    // For a step where only silence or a usage hint is known: any other speech, a wrong announcement, still fails.
+    if (silentOrHintOnly && !silentOrHintOnlyMiss(error.message)) throw error;
     const description = from === "container" ? await describesContainer(sr, described, `${what}, described`) : await describesFocus(sr, described, `${what}, described`);
     const spoke = error.message.slice(error.message.indexOf("; heard: ") + "; heard: ".length);
     console.log(`[sr] finding: ${finding}: VoiceOver did not announce ${what} (it said: ${spoke}); described, the ${from === "container" ? "focus's container" : "focus"} is "${description}"`);

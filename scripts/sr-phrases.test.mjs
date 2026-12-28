@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { CHECKBOX, CHECKED, CURRENT_PAGE, describeReadyFailure, firstMatch, HINT_ONLY_PREFIX, hintOnlyMiss, LINK, RADIO_CHECKED, inOneSentence, MARK, missedPhrase, nameAndRole, readRecords, readsBrowser, quietFor, readyForAction, saidInMiss, saysValue, speechTimeline, speechVerdict, spokenAfter, UNCHECKED, WATCH_LIMIT_SECONDS, withoutHints, withTimeline } from "../registry/ouro/e2e/screen-reader/phrases.ts";
+import { CHECKBOX, CHECKED, CURRENT_PAGE, describeReadyFailure, firstMatch, HINT_ONLY_PREFIX, hintOnlyMiss, LINK, RADIO_CHECKED, inOneSentence, MARK, missedPhrase, nameAndRole, readRecords, readsBrowser, quietFor, readyForAction, saidInMiss, saysValue, speechTimeline, speechVerdict, spokenAfter, silentOrHintOnlyMiss, UNCHECKED, WATCH_LIMIT_SECONDS, withoutHints, withTimeline } from "../registry/ouro/e2e/screen-reader/phrases.ts";
 
 // The screen-reader specs' matchers (registry/ouro/e2e/screen-reader/phrases.ts), against phrases
 // VoiceOver and NVDA said in the lane's runs. A matcher takes one phrase at a time, without
@@ -343,13 +343,18 @@ test("the describe fallback is the Checkbox and Checklist toggles' (#118), the D
   // The Dialog's is its opening step, which describes the focus's container, not the closing one.
   assert.match(dialog, /heardOrDescribed\(sr, \(\) => page\.keyboard\.press\("Enter"\)[^\n]*from: "container"/);
   assert.doesNotMatch(checklist, /from: "container"/);
-  // The MenuBar's falls back for silence alone: a wrong announcement ("Edit") before a right description still fails (#3895).
+  // The MenuBar's fallback accepts silence or usage hints, but a wrong announcement ("Edit") still fails (#3895).
   const menuBar = readFileSync(join(dir, "menu-bar.sr.spec.ts"), "utf8");
-  assert.match(menuBar, /finding: "ourostack\/ouro-ui#3895", silentOnly: true/);
+  assert.match(menuBar, /finding: "ourostack\/ouro-ui#3895", silentOrHintOnly: true/);
   const helpers = readFileSync(join(dir, "screen-reader.ts"), "utf8");
-  assert.match(helpers, /if \(silentOnly && saidInMiss\(error\.message\)\.length > 0\) throw error;/);
-  assert.deepEqual(saidInMiss('[sr] no utterance matched "File"; heard: "Edit"'), ["Edit"]);
-  assert.deepEqual(saidInMiss('[sr] no utterance matched "File"; heard: nothing'), []);
+  assert.match(helpers, /if \(silentOrHintOnly && !silentOrHintOnlyMiss\(error\.message\)\) throw error;/);
+  const miss = (heard) => `[sr] no utterance matched "File"; heard: ${heard}`;
+  assert.equal(silentOrHintOnlyMiss(miss("nothing")), true);
+  const hints = miss('"You are currently on a button, inside of web content." | "To click this button, press Control-Option-Space."');
+  assert.equal(silentOrHintOnlyMiss(hints), true);
+  assert.deepEqual(saidInMiss(miss('"Edit"')), ["Edit"]);
+  assert.equal(silentOrHintOnlyMiss(miss('"Edit"')), false);
+  assert.equal(silentOrHintOnlyMiss("[sr] infrastructure: VoiceOver\'s speech stopped being read"), false);
   const guide = readFileSync(join(import.meta.dirname, "../docs/guides/screen-reader-lane.md"), "utf8");
   assert.match(guide, /ourostack\/ouro-ui#118/);
   assert.match(guide, /ourostack\/ouro-ui#119/);

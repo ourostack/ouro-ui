@@ -272,6 +272,12 @@ export function hintOnlyMiss(message: string): string[] | null {
   return said.length > 0 && said.every((phrase) => withoutHints(phrase).trim() === "") ? said : null;
 }
 
+/** Whether a missed step contains no speech or only VoiceOver's usage hints. */
+export function silentOrHintOnlyMiss(message: string): boolean {
+  if (!missedPhrase(message)) return false;
+  return saidInMiss(message).length === 0 || hintOnlyMiss(message) !== null;
+}
+
 /** The separator `withTimeline` puts before a timeline, after a miss's `heard:` list. */
 const TIMELINE_SEPARATOR = " timeline: ";
 
