@@ -519,6 +519,10 @@
     "status": 200,
     "checked": "2026-12-14"
   },
+  "https://github.com/ourostack/ouro-ui-apple/blob/f836d24ff01a2bc274bc3f2179a4975d2bad9a72/core-provenance.json": {
+    "status": 200,
+    "checked": "2026-12-28"
+  },
   "https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.4.0": {
     "status": 200,
     "checked": "2026-12-14"
@@ -678,10 +682,6 @@
   "https://github.com/ourostack/ouro-ui-core/blob/a8d6c3076a342bfcede72d874de9354dcaa4e2fa/test/composed.test.mts#L74-L80": {
     "status": 200,
     "checked": "2026-12-14"
-  },
-  "https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.24.0": {
-    "status": 200,
-    "checked": "2026-12-28"
   },
   "https://github.com/ourostack/ouro-ui-core/blob/a8d6c3076a342bfcede72d874de9354dcaa4e2fa/test/composed.test.mts#L81-L98": {
     "status": 200,
@@ -1263,6 +1263,10 @@
     "status": 200,
     "checked": "2026-12-14"
   },
+  "https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.25.0": {
+    "status": 200,
+    "checked": "2026-12-28"
+  },
   "https://learn.microsoft.com/en-us/windows/ai/mcp/overview": {
     "status": 200,
     "checked": "2026-12-14"
@@ -1326,10 +1330,6 @@
   "https://github.com/ourostack/ouro-ui-core/releases/tag/v1.17.13": {
     "status": 200,
     "checked": "2026-12-27"
-  },
-  "https://github.com/ourostack/ouro-ui-apple/blob/f7a6d9e0f0e2f93a1e81b159d55137033a274de6/core-provenance.json": {
-    "status": 200,
-    "checked": "2026-12-28"
   },
   "https://ui.shadcn.com/docs/components/toggle": {
     "status": 200,
