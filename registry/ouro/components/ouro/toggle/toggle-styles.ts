@@ -126,7 +126,7 @@ const squareClass = "aspect-square px-0 pointer-fine:min-w-ouro-6";
 const looks = {
   plain: "bdt [--ouro-bd:transparent] [--ouro-bg:transparent] text-foreground forced-colors:not-data-pressed:border-0 " +
     // Pressed, its border is an opaque Highlight over the wash, so the border takes the wash too.
-    "forced-colors:data-pressed:[--ouro-wash-bd:color-mix(in_srgb,currentColor_var(--ouro-state),var(--ouro-bd))]",
+    "forced-colors:data-pressed:[--ouro-wash-b:initial]",
   outline: "[--ouro-bd:var(--border)] [--ouro-bg:transparent] text-foreground data-pressed:[--ouro-bd:color-mix(in_oklab,var(--primary)_45%,transparent)]",
 } as const;
 
