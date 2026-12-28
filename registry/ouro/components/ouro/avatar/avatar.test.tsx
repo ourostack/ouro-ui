@@ -1254,6 +1254,7 @@ describe("Avatar presence", () => {
       expect(glyph.getAttribute("aria-hidden")).toBe("true");
       expect(glyph.getAttribute("focusable")).toBe("false");
       const circle = glyph.querySelector("[data-ouro-presence-shape]")!;
+      expect(circle.getAttribute("data-ouro-presence-shape")).toBe("");
       const style = getComputedStyle(circle);
       const ring = style.fill === "none";
       expect(ring).toBe(presence === "offline" || presence === "out-of-office");
@@ -1281,8 +1282,17 @@ describe("Avatar presence", () => {
         }
         const drawn = mark.getBBox();
         expect(Math.max(drawn.width, drawn.height)).toBeGreaterThan(4);
+        // Do not disturb's bar: rounded, level and in the middle of the 16-unit dot.
+        if (filled) expect([drawn.x, drawn.y, drawn.width, drawn.height, mark.getAttribute("rx")]).toEqual([5, 7, 6, 2, "1"]);
       }
       expect(marks).toHaveLength(presence === "busy" ? 0 : 1);
+    }
+  });
+
+  it("draws no two presences alike, so none relies on color alone", () => {
+    for (const size of ["xs", "md"] as const) {
+      const shapes = presenceStates.map((presence) => avatarPresenceGlyph(presence, size).replace(/ class="[^"]*"/g, ""));
+      expect(new Set(shapes).size).toBe(presenceStates.length);
     }
   });
 
@@ -1306,6 +1316,7 @@ describe("Avatar presence", () => {
       const glyph = glyphs[index]!;
       const ring = glyph.querySelector("[data-ouro-presence-shape]")!;
       expect(ring.getAttribute("d")).toBe(outline);
+      expect(ring.getAttribute("data-ouro-presence-shape")).toBe("");
       expect(getComputedStyle(ring).fill).toBe("none");
       expect(getComputedStyle(ring).stroke).toBe(token(tone));
       const marks = [...glyph.children].filter((mark) => mark !== ring);
@@ -1337,7 +1348,7 @@ describe("Avatar presence", () => {
         expect(plain.innerHTML).toBe(host.querySelector("[data-ouro-avatar-presence]")!.innerHTML);
       }
     }
-    expect(avatarPresenceGlyph("busy")).toBe(avatarPresenceGlyph("busy", "md"));
+    expect(avatarPresenceGlyph("available")).toBe(avatarPresenceGlyph("available", "md"));
     expect(avatarPresenceGlyph("unknown", "sm")).toBe("");
   });
 

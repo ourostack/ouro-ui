@@ -20,6 +20,7 @@ import {
   type SVGProps,
 } from "react";
 import { Avatar, type AvatarPresence } from "@/registry/ouro/components/ouro/avatar/avatar";
+import { presenceWords } from "@/registry/ouro/components/ouro/avatar/avatar-styles";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Skeleton } from "@/registry/ouro/components/ouro/skeleton/skeleton";
 import type { MenuEntry, MenuShortcut } from "@/registry/ouro/components/ouro/menu/menu";
@@ -1281,7 +1282,7 @@ export function Message(props: MessageProps): JSX.Element {
  */
 function avatarSlot(avatar: string | ReactElement | undefined, name: string | null, presence: string | undefined, presenceLabel: string | undefined, className?: string): JSX.Element {
   if (isValidElement(avatar)) return avatar;
-  const dot = presence === undefined ? {} : { presence: presence as AvatarPresence, presenceLabel: presenceLabel || presence.replaceAll("-", " ") };
+  const dot = presence === undefined ? {} : { presence: presence as AvatarPresence, presenceLabel: presenceLabel || presenceWords(presence) };
   return <Avatar name={name} src={avatar} alt="" size="sm" className={className} {...dot} />;
 }
 
@@ -1419,7 +1420,7 @@ function quoteBox(quote: MessageQuote, primaryBubble: boolean): JSX.Element {
 
 /** The words a presence's fix suggests: the app's own label, else the presence's name ("Do not disturb"). */
 function wordsFor(presence: string, label: string | undefined): string {
-  return label || `${presence[0]!.toUpperCase()}${presence.slice(1).replaceAll("-", " ")}`;
+  return label || `${presence[0]!.toUpperCase()}${presenceWords(presence.slice(1))}`;
 }
 
 /**
