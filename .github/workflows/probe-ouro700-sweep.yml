@@ -77,6 +77,7 @@ jobs:
               pnpm typecheck > .tmp/probe/types.log 2>&1; note "typecheck exit $?"; tail -20 .tmp/probe/types.log
               pnpm claims:check > .tmp/probe/claims.log 2>&1; note "claims exit $?"; tail -20 .tmp/probe/claims.log ;;
             trace)
+              cp .github/zz-probe.spec.ts.txt registry/ouro/e2e/ouro/zz-probe.spec.ts
               pnpm exec playwright test --project "$ENGINE" --workers 1 --retries 0 registry/ouro/e2e/ouro/zz-probe.spec.ts > .tmp/probe/trace.log 2>&1
               note "trace $ENGINE exit $?"
               { echo '```'; grep -A8 '^SPACE' .tmp/probe/trace.log; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY" ;;
