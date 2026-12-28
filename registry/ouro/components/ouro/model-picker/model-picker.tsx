@@ -837,6 +837,7 @@ export function ModelPicker(props: ModelPickerProps): JSX.Element {
   // menu of Model, Effort and Context window. The menu is made anew as the two change places (or the search comes or goes), and the button, outside it,
   // stays the same, with its focus.
   const [handle] = useState(() => BaseMenu.createHandle());
+  // Base UI activates this non-native button on Space release, even when the press began on a menu item.
   const spaceDown = useRef(false);
   const [{ anchor, ref: anchorRef }] = useState(layoutAnchor);
   const buttonRef = useMergedRef(ref, anchorRef);

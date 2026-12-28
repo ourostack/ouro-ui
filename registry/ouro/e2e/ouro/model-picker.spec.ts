@@ -30,6 +30,17 @@ test("a held Space chooses a model without reopening the menu", async ({ page })
   await expect(page.getByRole("menu")).toHaveCount(0);
 });
 
+test("a Space released after focus leaves and returns does not open ModelPicker", async ({ page }) => {
+  await openStory(page, "chat-modelpicker--more-models");
+  const trigger = page.getByRole("button", { name: /^Model/ });
+  await trigger.focus();
+  await page.keyboard.down("Space");
+  await trigger.evaluate((element) => element.blur());
+  await trigger.focus();
+  await page.keyboard.up("Space");
+  await expect(trigger).toHaveAttribute("aria-expanded", "false");
+});
+
 test("picks a model in a compose box and puts the caret back in the text", async ({ page }) => {
   await openStory(page, "chat-modelpicker--in-composer");
   const text = page.getByRole("textbox", { name: "Ask Copilot" });
