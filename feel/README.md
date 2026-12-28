@@ -268,7 +268,7 @@ The modal-body check ([`checks/modal-body.ts`](checks/modal-body.ts)) opens the 
 [^critic-tapped]: test:scripts/feel-critic.test.mjs::the critic asks for a screen people only tap through, and leaves alone a real choice, a cost, a loss and a page to read verify:testExists(scripts/feel-critic.test.mjs::the critic asks for a screen people only tap through, and leaves alone a real choice, a cost, a loss and a page to read)
 [^critic-where]: test:scripts/feel-critic.test.mjs::a part of a long run says where it sits, and a folder's pictures are read in number order verify:testExists(scripts/feel-critic.test.mjs::a part of a long run says where it sits, and a folder's pictures are read in number order)
 [^critic-recall]: test:scripts/feel-critic.test.mjs::recall counts expectations a finding matches and says which it missed verify:testExists(scripts/feel-critic.test.mjs::recall counts expectations a finding matches and says which it missed)
-[^critic-reader]: test:scripts/feel-critic.test.mjs::a fresh reader sees each whole flow in order without the design context and its answers reach the report verify:testExists(scripts/feel-critic.test.mjs::a fresh reader sees each whole flow in order without the design context and its answers reach the report) verify:testExists(scripts/feel-critic.test.mjs::an unanswered or malformed fresh reader pass makes the review incomplete) verify:testExists(scripts/feel-critic.test.mjs::reader observations have their own recall against expectations) verify:testExists(scripts/feel-critic.test.mjs::fictional slow and loading copy cases score the critic and reader separately with neutral role context)
+[^critic-reader]: test:scripts/feel-critic.test.mjs::a fresh reader sees each whole flow in order without the design context and its answers reach the report verify:testExists(scripts/feel-critic.test.mjs::a fresh reader sees each whole flow in order without the design context and its answers reach the report) verify:testExists(scripts/feel-critic.test.mjs::an unanswered or malformed fresh reader pass makes the review incomplete) verify:testExists(scripts/feel-critic.test.mjs::reader observations have their own recall against expectations) verify:testExists(scripts/feel-critic.test.mjs::fictional slow and loading copy cases score the critic and reader separately with neutral role context) verify:testExists(scripts/feel-critic.test.mjs::a flow too long for the fresh reader is halved, and each half says which frames it read)
 [^modal-body]: test:test/feel-modal-body.test.tsx::modal body check proves it can fail > faults a body with no text and no control verify:testExists(test/feel-modal-body.test.tsx::modal body check proves it can fail > faults a body with no text and no control) verify:testExists(test/feel-modal-body.test.tsx::modal body check proves it can fail > lets a declared placeholder through, but never an empty body)
 
 ## Cut text
@@ -293,7 +293,7 @@ The measures and checks above judge what a probe can count. The critic ([`critic
 - **It stays quiet when nothing is wrong.** `classes.json` lists what is not a defect (the recorder's blank first frame, a Sent status, a corner count badge, floating header cards, a list scrolling under its edge) and the prompt carries the list.[^critic-quiet] A batch the model cannot answer is halved and each half reviewed, so one heavy batch leaves no hole.[^critic-halve] Each frame the sampler catches on a change is retaken a beat later, so the model judges the settled picture and not a mid-crossfade catch.[^critic-settle]
 - **Its report says what it looked at.** `critic-report.json` names the input each source id (`s1`, `s2`) stands for, by its file or folder name, so the report reads without the command that made it; the model's prompts still name frames by id only.[^critic-sources]
 - **It follows the main job.** Give it the app's main job from opening it to done, one recording or one picture per step in a folder, named by number (`1.png`, `2.png`), and it questions a screen people only tap through: one they pass with nothing changed on it.[^critic-tapped] A long run goes to the model in parts, and each part says where in the run it sits.[^critic-where] A script can count the steps but can't pick that screen out, because a payment page also lets you straight through. The rule is core's [as few taps as the job needs](https://github.com/ourostack/ouro-ui-core/blob/main/standard/hx/fewest-taps.md).
-- **A fresh reader reads the words.** For each input flow, a separate pass sees its frames in order and answers what happened, what was confusing, what could be deleted and what remains unanswered.[^critic-reader] It receives the app name and purpose, not the critic's notes, references or design rules; its answers appear in the report, and a failed answer makes the review incomplete.[^critic-reader] Keep `--app` to the app's name, `--purpose` to one line about what it is for, and `--reader` to neutral facts about who is using the app in this flow; do not put the expected problem there.[^critic-reader] If omitted, the reader is told the name or purpose is unspecified. With `--expect`, the reader's recall is scored separately from the design critic's.[^critic-reader]
+- **A fresh reader reads the words.** For each input flow, a separate pass sees its frames in order and answers what happened, what was confusing, what could be deleted and what remains unanswered.[^critic-reader] It receives the app name and purpose, not the critic's notes, references or design rules; its answers appear in the report, and a failed answer makes the review incomplete.[^critic-reader] A flow too long to read at once is halved.[^critic-reader] Keep `--app` to the app's name, `--purpose` to one line about what it is for, and `--reader` to neutral facts about who is using the app in this flow; do not put the expected problem there.[^critic-reader] If omitted, the reader is told the name or purpose is unspecified. With `--expect`, the reader's recall is scored separately from the design critic's.[^critic-reader]
 - **It scores itself.** Given `--expect`, a file of `{ "id", "text" }` expectations, it asks the model which findings describe each one and reports recall, so a change to the rubric is measured, not hoped for.[^critic-recall]
 
 ```sh
@@ -302,12 +302,12 @@ node feel/critic/critic.mts recording.mov --every 2 --out critic --app "Lantern"
 
 It frames a video with `ffmpeg`, and asks the model through the Copilot CLI, or through `--cmd`, a shell command that reads the prompt on stdin and the image paths from `OURO_FEEL_CRITIC_IMAGES`. A recording may show real data, so keep its output out of any repository: use made-up data for what you commit. The exit code says what happened: clean, findings, bad input or incomplete.
 
-To try the made-up words flow, render its SVGs to a temporary folder with `ffmpeg`, then review that folder. Keep the expectation list out of the reader's context.
+To try the made-up words flow, render its SVGs to a temporary folder, then review that folder. These commands use `sips`, which comes with macOS, because Homebrew's `ffmpeg` can't read SVG. On Linux, use `rsvg-convert "$image" -o` with the same output path. Keep the expectation list out of the reader's context.
 
 ```sh
 mkdir -p /tmp/words-flow
 for image in feel/critic/fixtures/words/*.svg; do
-  ffmpeg -y -i "$image" -frames:v 1 -threads 1 "/tmp/words-flow/$(basename "${image%.svg}").png"
+  sips -s format png "$image" --out "/tmp/words-flow/$(basename "${image%.svg}").png"
 done
 node feel/critic/critic.mts /tmp/words-flow --out /tmp/words-review --app "Lantern" --purpose "organize errands" --expect feel/critic/fixtures/words/expect.json
 ```
@@ -317,7 +317,7 @@ The made-up slow-reply and loading-state cases in `feel/critic/fixtures/reader-c
 ```sh
 mkdir -p /tmp/reader-cases-flow
 for image in feel/critic/fixtures/reader-cases/*.svg; do
-  ffmpeg -y -i "$image" -frames:v 1 -threads 1 "/tmp/reader-cases-flow/$(basename "${image%.svg}").png"
+  sips -s format png "$image" --out "/tmp/reader-cases-flow/$(basename "${image%.svg}").png"
 done
 node feel/critic/critic.mts /tmp/reader-cases-flow --out /tmp/reader-cases-review --app "Mosswatch" --purpose "check on your Moss camera" --reader "the person who owns the Moss camera, using its phone app" --expect feel/critic/fixtures/reader-cases/expect.json
 ```
