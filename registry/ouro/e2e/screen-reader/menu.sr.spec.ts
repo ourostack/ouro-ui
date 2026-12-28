@@ -65,7 +65,10 @@ test.describe("VoiceOver's cursor in an open menu", () => {
 
   /** Moves VoiceOver's cursor one item, and fails if all it met was a button with no name. */
   async function move(sr: ScreenReader, way: "next" | "previous", what: string): Promise<void> {
-    const phrase = await said(sr, () => sr[way]({ capture: true }), what);
+    // Not through said(): its capture and the move wait in one queue, so the move would never start.
+    await sr[way]({ capture: true });
+    const phrase = await sr.lastSpokenPhrase();
+    console.log(`[sr] ${what}: "${phrase}"`);
     expect(withoutHints(phrase), `${what}: a button with no name`).not.toMatch(/(?:^|\.\s+)(?:no action available )?button\.?(?:\s|$)/i);
   }
 
