@@ -5960,7 +5960,7 @@ test("The pin workflows push through push-pin-branch.sh: a push refused because 
     const text = workflow(`${name}.yml`);
     assert.match(text, /bash scripts\/push-pin-branch\.sh "\$BRANCH"/, `${name} pushes through the script`);
     const forced = text.match(/git push [^\n]*--force[^\n]*/g) ?? [];
-    assert.deepEqual(forced, name === "docs-pin" ? ['git push -q --force-with-lease="refs/heads/$BRANCH:$SHA" origin "$PREVIOUS:refs/heads/$BRANCH"; then', 'git push -q --force-with-lease="refs/heads/$BRANCH:$HEAD_SHA" origin ":refs/heads/$BRANCH"'] : [], `${name} permits only the head-checked pushes: taking back one whose pull request never opened, and cleanup`);
+    assert.deepEqual(forced, name === "docs-pin" ? ['git push -q --force-with-lease="refs/heads/$BRANCH:$SHA" origin "$PREVIOUS:refs/heads/$BRANCH"; then', 'git push -q --force-with-lease="refs/heads/$BRANCH:$HEAD_SHA" origin ":refs/heads/$BRANCH"'] : name === "kit-pin" ? ['git push -q --force-with-lease="refs/heads/$BRANCH:$head" origin ":refs/heads/$BRANCH"'] : [], `${name} permits only the head-checked pushes: taking back one whose pull request never opened, and cleanup`);
     assert.match(text, /steps\.push\.outputs\.queued != 'true'/, `${name} skips its later steps when the push was refused for the queue`);
   }
 });
@@ -6713,7 +6713,7 @@ test("Core pin and Kit pin keep a commit the merge queue dropped out of the queu
   const other = pushPin(kit, { events: droppedPin, subjects: [own, "Say what the new release changes"] });
   assert.equal(other.pushed, undefined);
   assert.equal(other.output.kept, "true");
-  assert.equal(pushPin(kit, { events: droppedPin, subjects: [own, "Merge branch 'main' into docs/point-at-apple"] }).pushed, `docs/point-at-apple ${pinHeads.old}`);
+  assert.equal(pushPin(kit, { events: droppedPin, subjects: [own, "Merge branch 'main' into docs/point-at-apple"] }).output.kept, "true");
   for (const [file] of rebuiltPins) {
     const step = workflow(file).split("\n  pin:\n")[1];
     for (const name of ["Open or update the pull request, and turn auto-merge on", "Start the pull request's CI, and fail when it has not started"]) {
@@ -6749,7 +6749,7 @@ bash() { case "$1" in *pin-has-other-work*) command bash "$@" ;; *) echo "bash $
     assert.equal(result.status, 0, result.calls);
     return result;
   };
-  for (const state of [{ subjects: ["Point docs at v1.3.98", "Fix the page"] }, { commitsReadable: false }]) {
+  for (const state of [{ subjects: ["Point docs at v1.3.98", "Fix the page"] }, { subjects: ["Point docs at v1.3.98", "Merge branch 'main' into docs/maintainer-pin"] }, { commitsReadable: false }]) {
     const result = run(state);
     assert.equal(result.output.sha, undefined);
     assert.doesNotMatch(result.calls, /push-pin-branch/);
@@ -6767,15 +6767,17 @@ test("Kit pin and Docs pin do not clean up a current pin with other work or unre
     const script = stepScript(workflow(file).split("\n  pin:\n")[1], name);
     const run = (state) => {
       const { bin, env } = pinGh(scratchDir("ouro-pin-cleanup-work-"), state);
-      const stubs = `gh() { echo "gh $*" >&2; case "$*" in "pr list "*) echo 0 ;; esac; }\ngit() { echo "git $*" >&2; }`;
+      const stubs = `gh() { echo "gh $*" >&2; case "$*" in "pr list "*) echo 0 ;; esac; }\ngit() { echo "git $*" >&2; [ "$1" != ls-remote ] || echo "${pinHeads.old} refs/heads/$BRANCH"; }`;
       const result = runStep(`${stubs}\n${script}`, { ...env, BRANCH: branch, NUMBER: "7", HEAD_SHA: pinHeads.old, NAME: "Apple", KIT: "apple", TAG: "v1.3.99" }, { bins: [bin] });
       assert.equal(result.status, 0, result.calls);
       return result.calls;
     };
-    for (const state of [{ subjects: [own, "Fix the page"] }, { commitsReadable: false }]) {
+    for (const state of [{ subjects: [own, "Fix the page"] }, { subjects: [own, "Merge branch 'main' into pin"] }, { commitsReadable: false }]) {
       assert.doesNotMatch(run(state), /gh pr close|git push/, file);
     }
-    assert.match(run({ subjects: [own] }), /gh pr close/, file);
+    const calls = run({ subjects: [own] });
+    assert.match(calls, /gh pr close/, file);
+    if (file === "kit-pin.yml") assert.ok(calls.includes(`--force-with-lease=refs/heads/${branch}:${pinHeads.old}`), calls);
   }
 });
 

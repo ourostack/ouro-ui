@@ -127,7 +127,7 @@ jobs:
           # The push names the head this run looked at, so one that lands meanwhile is refused, not lost.
           head=""
           if git fetch -q origin "$BRANCH" 2>/dev/null; then head=$(git rev-parse FETCH_HEAD); fi
-          if [ -n "$head" ] && bash scripts/pin-has-other-work.sh "$BRANCH" "Point the $NAME pages at ouro-ui-$KIT "; then
+          if [ -n "$head" ] && bash scripts/pin-has-other-work.sh "$BRANCH" "Point the $NAME pages at ouro-ui-$KIT " strict; then
             echo "::notice::$BRANCH has commits this job didn't make, or they could not be checked, so it is left alone until its pull request merges."
             echo "kept=true" >> "$GITHUB_OUTPUT"
             exit 0
@@ -238,11 +238,14 @@ jobs:
           GH_TOKEN: ${{ steps.app.outputs.token || secrets.DOCS_PIN_TOKEN || github.token }}
           TAG: ${{ steps.check.outputs.tag }}
         run: |
-          if bash scripts/pin-has-other-work.sh "$BRANCH" "Point the $NAME pages at ouro-ui-$KIT "; then
+          head=$(git ls-remote origin "refs/heads/$BRANCH") || exit 1
+          head=${head%%[[:space:]]*}
+          [ -n "$head" ] || exit 0
+          if bash scripts/pin-has-other-work.sh "$BRANCH" "Point the $NAME pages at ouro-ui-$KIT " strict; then
             echo "::notice::$BRANCH has commits this job didn't make, or they could not be checked, so it is left alone until its pull request merges."
             exit 0
           fi
           for number in $(gh pr list --head "$BRANCH" --base main --state open --json number --jq '.[].number'); do
             gh pr close "$number" --comment "main's pages already name ouro-ui-$KIT $TAG, so this pull request is not needed."
           done
-          git push -q origin --delete "$BRANCH" 2>/dev/null || true
+          git push -q --force-with-lease="refs/heads/$BRANCH:$head" origin ":refs/heads/$BRANCH"

@@ -382,7 +382,7 @@ jobs:
           if [ -n "$HEAD_SHA" ] && [ -n "$NUMBER" ]; then
             git fetch -q --depth=1 origin "$BRANCH"
             [ "$(git rev-parse FETCH_HEAD)" = "$HEAD_SHA" ] || { echo "::error::$BRANCH moved before the push."; exit 1; }
-            if bash scripts/pin-has-other-work.sh "$BRANCH" "Point docs at "; then
+            if bash scripts/pin-has-other-work.sh "$BRANCH" "Point docs at " strict; then
               echo "::notice::$BRANCH has commits this job didn't make, or they could not be checked, so it is left alone until its pull request merges."
               exit 0
             fi
@@ -538,7 +538,7 @@ jobs:
           NUMBER: ${{ steps.queued.outputs.number }}
           HEAD_SHA: ${{ steps.queued.outputs.head }}
         run: |
-          if bash scripts/pin-has-other-work.sh "$BRANCH" "Point docs at "; then
+          if bash scripts/pin-has-other-work.sh "$BRANCH" "Point docs at " strict; then
             echo "::notice::$BRANCH has commits this job didn't make, or they could not be checked, so it is left alone until its pull request merges."
             exit 0
           fi
