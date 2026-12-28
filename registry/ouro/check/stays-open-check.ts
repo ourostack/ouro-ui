@@ -31,11 +31,11 @@ function markAnswers(): Answer | null {
     }
     return false;
   };
-  const words = (el: Element) => (el.getAttribute("aria-label") || (el as HTMLElement).labels?.[0]?.textContent || el.textContent || "").trim().replace(/\s+/g, " ").slice(0, 40);
+  const words = (el: Element) => (el.getAttribute("aria-label") || (el as HTMLInputElement).labels?.[0]?.textContent || el.textContent || "").trim().replace(/\s+/g, " ").slice(0, 40);
   const scope = [...document.querySelectorAll('dialog[open], [role="dialog"], [role="alertdialog"], [aria-modal="true"]')].filter(shown).at(-1);
   if (!scope || optedOut(scope)) return null;
   const finishes = /^(send|save|done|ok|okay|submit|finish|confirm|apply|continue|next|add|create|post|publish)\b/i;
-  const radios = [...scope.querySelectorAll('input[type="radio"], [role="radio"]')].filter((el) => shown(el) || ((el as HTMLElement).labels?.[0] && shown((el as HTMLElement).labels![0]!)));
+  const radios = [...scope.querySelectorAll('input[type="radio"], [role="radio"]')].filter((el) => shown(el) || ((el as HTMLInputElement).labels?.[0] && shown((el as HTMLInputElement).labels![0]!)));
   const groups = new Map<string, Element[]>();
   for (const el of radios) {
     if (el.matches(':disabled, [aria-disabled="true"]') || el.closest('[role="menu"], [role="menubar"], [role="listbox"]')) continue;
