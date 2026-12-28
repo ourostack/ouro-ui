@@ -1,6 +1,6 @@
 import { expect } from "@playwright/test";
-import { inOneSentence, nameAndRole } from "./phrases";
-import { heard, onOlderMacOS, said, startReading, test } from "./screen-reader";
+import { inOneSentence, nameAndRole, withoutHints } from "./phrases";
+import { heard, onOlderMacOS, said, startReading, test, type ScreenReader } from "./screen-reader";
 import { storyIds } from "./stories";
 
 test.use({ storyId: storyIds.menu });
@@ -58,4 +58,55 @@ test("Menu's submenu opens from the keyboard on its first item, and the left arr
   // Closed, and still closed under a pointer that rests where the submenu lay (ourostack/ouro-ui#2652).
   await expect(share).toHaveAttribute("aria-expanded", "false");
   await expect(share).toBeFocused();
+});
+
+test.describe("VoiceOver's cursor in an open menu", () => {
+  test.skip(process.platform !== "darwin", "NVDA has no cursor that moves apart from the focus in a menu");
+
+  /** Moves VoiceOver's cursor one item, and fails if all it met was a button with no name. */
+  async function move(sr: ScreenReader, way: "next" | "previous", what: string): Promise<void> {
+    const phrase = await said(sr, () => sr[way]({ capture: true }), what);
+    expect(withoutHints(phrase), `${what}: a button with no name`).not.toMatch(/(?:^|\.\s+)(?:no action available )?button\.?(?:\s|$)/i);
+  }
+
+  test("VoiceOver's cursor goes through Menu's items, and Escape returns to its trigger", async ({ page, sr }) => {
+    await startReading(sr, page);
+    const trigger = page.getByRole("button", { name: "Actions" });
+    await trigger.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("menuitem", { name: /^Edit/ })).toBeFocused();
+    for (const name of [/^Duplicate/, /^Print/]) {
+      await move(sr, "next", `as the cursor moves on to ${name.source.slice(1)}`);
+      await expect(page.getByRole("menuitem", { name })).toBeFocused();
+    }
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("menu")).toBeHidden();
+    await expect(trigger).toBeFocused();
+  });
+
+  test("VoiceOver's cursor goes from a submenu's last item to the parent menu's next item, and the parent menu stays open", async ({ page, sr }) => {
+    await startReading(sr, page);
+    const trigger = page.getByRole("button", { name: "Actions" });
+    await trigger.focus();
+    await page.keyboard.press("Enter");
+    const menu = page.getByRole("menu").first();
+    await expect(page.getByRole("menuitem", { name: /^Edit/ })).toBeFocused();
+    await menu.evaluate((element) => Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished)));
+    const share = page.getByRole("menuitem", { name: "Share" });
+    await share.focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(page.getByRole("menuitem", { name: "Copy link" })).toBeFocused();
+    // The cursor is still outside the submenu as it opens: moving back takes it in, at the submenu's start.
+    await move(sr, "previous", "as the cursor goes into Share");
+    await move(sr, "next", "as the cursor moves on to Copy link");
+    await move(sr, "next", "as the cursor moves on to Email");
+    await expect(page.getByRole("menuitem", { name: "Email" })).toBeFocused();
+    await move(sr, "next", "as the cursor reaches the submenu's end");
+    await move(sr, "next", "as the cursor leaves the submenu");
+    await expect(page.getByRole("menuitem", { name: /^Delete/ })).toBeFocused();
+    await expect(page.getByRole("menu")).toHaveCount(1);
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+  });
 });
