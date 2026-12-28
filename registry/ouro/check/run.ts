@@ -25,6 +25,7 @@ import { globToRegExp, listPages, serve } from "./serve.ts";
 import { findSizeIssues, type ImageMeasure, type Measure, type PageIssue } from "./size-check.ts";
 import { findSquirclePaint, type PaintClip, type PaintSlice } from "./squircle-paint.ts";
 import { findTextIssues } from "./text-check.ts";
+import { findClearanceIssues } from "./clearance-check.ts";
 import { findLayoutIssues } from "./layout-check.ts";
 import { findThemeIssues } from "./theme-check.ts";
 import { findOffThemeIssues } from "./token-check.ts";
@@ -396,6 +397,7 @@ const LABELS: Record<string, string> = {
   decision: "decision no longer holds",
   "pointer-not-control": "pointer on no control",
   "near-miss": "surfaces nearly touching",
+  clearance: "words over an edge",
   "linked-card-dead-zone": "card link dead zone",
   "reveal-reflow": "reveal moves the page",
   "blank-pane": "blank screen",
@@ -505,6 +507,7 @@ const HINTS: Record<string, string> = {
   "pointer-not-control": "make it a Button or a Link if pressing it does something, or take cursor: pointer off it",
   "near-miss": "make them touch, or leave at least the minimum gap (--ouro-gap-min, 0.5rem; in Tailwind, gap-ouro-2) between them and between a surface and the edge it sits in",
   "linked-card-dead-zone": "use Ouro's Card, Item or Table, which open from a click anywhere on them; or keep the card's parts unpositioned so the link's layer covers the whole card; or open the link from any click on the card's root and mark the root data-follows-link",
+  clearance: "give the words a box they fit in, or put them on a surface of their own such as a Tooltip",
   "reveal-reflow": "lay the revealed part over the card (absolute, or Card's revealDescription=\"rise\") or keep its room at rest, so revealing it changes no box",
   "covered-control": "leave the bar's height clear at that end of the page: padding on the page, or scroll-padding with PageShell's own header and footer",
   "blank-row": "render the row's content, a Skeleton while it loads, or its error; a row with nothing to say leaves the list",
@@ -1711,6 +1714,17 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     }
     // reveal-reflow: each card that reveals a part, hovered and then given keyboard focus, must keep its own box and
     // move nothing outside it. A page that moves on its own between two readings at rest is not judged.
+    // clearance is read in both states too, since what a card reveals is not there at rest.
+    const crossed = new Set(known);
+    const judgeClearance = async (state: string) => {
+      for (const issue of await page.evaluate(findClearanceIssues, { state })) {
+        const key = `${issue.rule} ${issue.element}`;
+        if (crossed.has(key)) continue;
+        crossed.add(key);
+        found++;
+        await record(page, target, issue, width, height, theme);
+      }
+    };
     for (const reveal of await page.evaluate(markReveals, WALK_EACH)) {
       await page.mouse.move(0, 0);
       // Aimed first, as aiming scrolls the card into view: every reading after it is at the same scroll.
@@ -1723,11 +1737,13 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       await page.mouse.move(point.x, point.y);
       await settle();
       const hovered = movedSince(rest, await page.evaluate(revealLayout, { ref: reveal.ref }));
+      await judgeClearance(`with the pointer over ${reveal.element}`);
       await page.mouse.move(0, 0);
       await settle();
       await page.evaluate(revealLayout, { ref: reveal.ref, focus: true });
       await settle();
       const focused = movedSince(rest, await page.evaluate(revealLayout, { ref: reveal.ref }));
+      await judgeClearance(`with keyboard focus in ${reveal.element}`);
       await page.evaluate(revealLayout, { ref: reveal.ref, blur: true });
       // A page that changed shape (it loaded more as it scrolled) is not judged.
       if (hovered < 0 || focused < 0) continue;
@@ -1936,6 +1952,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       await page.evaluate(resetScrollers);
       shown.push(...(await page.evaluate(findTextIssues)));
       shown.push(...(await page.evaluate(findLayoutIssues, {})));
+      shown.push(...(await page.evaluate(findClearanceIssues, {})));
       shown.push(...(await page.evaluate(findThemeIssues, {})));
       // off-theme and off-scale read the page's style rules, the same at every size and theme: at one, inp's. Every one
       // is reported, not the first 40 (close-ups have their own limit), so the findings an update records as known are

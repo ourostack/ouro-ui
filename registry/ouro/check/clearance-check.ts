@@ -1,0 +1,147 @@
+export { findClearanceIssues };
+
+import type { PageIssue } from "./size-check.ts";
+
+// Runs in the page (page.evaluate), so nothing in it may close over anything outside its function.
+//
+//   clearance   words drawn across the edge of a surface they don't belong to (a fill unlike what is behind it, a
+//               border on every side, or a picture), or across the ring of the element that has keyboard focus, by more
+//               than `slackPx` on both sides of that edge. Words wholly on a picture are an overlay, and words that fit
+//               a surface of their own (a badge, a tooltip) are on it, so both pass. So does a surface that floats over
+//               the words, and words or a surface that scrolling brings together
+//
+// The runner reads it at rest, and again with each card that reveals a part hovered and then focused, naming that in
+// `state`. An element opts out with data-ouro-allow="clearance" and a reason in data-ouro-allow-why.
+
+function findClearanceIssues({ slackPx = 2, state = "" }: { slackPx?: number; state?: string } = {}): PageIssue[] {
+  interface Box { left: number; top: number; right: number; bottom: number }
+  const issues: PageIssue[] = [];
+  const counter = window as unknown as { __ouroCheckRef?: number };
+  const ref = (...els: Element[]) => {
+    counter.__ouroCheckRef = (counter.__ouroCheckRef ?? 0) + 1;
+    const id = `q${counter.__ouroCheckRef}`;
+    for (const el of els) el.setAttribute("data-ouro-check-ref", `${el.getAttribute("data-ouro-check-ref") ?? ""} ${id}`.trim());
+    return id;
+  };
+  const describe = (el: Element) => {
+    const words = (el.getAttribute("aria-label") || el.textContent || el.getAttribute("alt") || "").trim().replace(/\s+/g, " ");
+    return `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ""}${words ? ` "${words.slice(0, 40)}${words.length > 40 ? "…" : ""}"` : ""}`;
+  };
+  const styles = new Map<Element, CSSStyleDeclaration>();
+  const styleOf = (el: Element) => {
+    const known = styles.get(el) ?? getComputedStyle(el);
+    styles.set(el, known);
+    return known;
+  };
+  // Judged: shown, still, and with no opt-out on it or around it.
+  const judgedMemo = new Map<Element, boolean>();
+  const judged = (el: Element): boolean => {
+    const known = judgedMemo.get(el);
+    if (known != null) return known;
+    const s = styleOf(el);
+    const rules = (el.getAttribute("data-ouro-allow") ?? "").split(/\s+/);
+    const allowed = (rules.includes("clearance") || rules.includes("all")) && (el.getAttribute("data-ouro-allow-why") ?? "").trim() !== "";
+    const moving = el.getAnimations().some((a) => a.playState === "running" && Number.isFinite(a.effect?.getComputedTiming().endTime as number));
+    const result = !allowed && !moving && s.display !== "none" && Number(s.opacity) > 0.05 && s.clipPath !== "inset(50%)" && !el.matches("[hidden], [inert]") && (el.parentElement ? judged(el.parentElement) : true);
+    judgedMemo.set(el, result);
+    return result;
+  };
+  const clear = (color: string) => color === "transparent" || /^rgba\(.*, 0\)$|\/ 0\)$/.test(color);
+  const isSurface = (el: Element) => {
+    if (el.matches("img, video, canvas")) return true;
+    const s = styleOf(el);
+    if (s.backgroundImage !== "none") return true;
+    if (["Top", "Right", "Bottom", "Left"].every((side) => parseFloat(s.getPropertyValue(`border-${side.toLowerCase()}-width`)) > 0 && !clear(s.getPropertyValue(`border-${side.toLowerCase()}-color`)))) return true;
+    if (clear(s.backgroundColor)) return false;
+    for (let n = el.parentElement; n; n = n.parentElement) {
+      const behind = styleOf(n);
+      if (behind.backgroundImage !== "none") return true;
+      if (!clear(behind.backgroundColor)) return behind.backgroundColor !== s.backgroundColor;
+    }
+    return true;
+  };
+  // What a box shows once `first` and each box around it that clips has cut it. An absolutely positioned one passes a
+  // clip on an ancestor that isn't positioned, and a fixed one passes them all.
+  const shown = (box: Box, first: Element | null, position: string): Box => {
+    let { left, top, right, bottom } = box;
+    let from = position;
+    for (let n = first; n && n !== document.body && from !== "fixed"; n = n.parentElement) {
+      const s = styleOf(n);
+      if (from === "absolute" && s.position === "static") continue;
+      from = s.position;
+      const r = n.getBoundingClientRect();
+      if (s.overflowX !== "visible") [left, right] = [Math.max(left, r.left), Math.min(right, r.right)];
+      if (s.overflowY !== "visible") [top, bottom] = [Math.max(top, r.top), Math.min(bottom, r.bottom)];
+    }
+    return { left, top, right, bottom };
+  };
+  const inside = (a: Box, b: Box) => a.left >= b.left - slackPx && a.right <= b.right + slackPx && a.top >= b.top - slackPx && a.bottom <= b.bottom + slackPx;
+  // How far words run over an edge between `outer` and `inner`: 0 unless they show on both sides of it.
+  const over = (ink: Box, outer: Box, inner: Box) => {
+    const x = Math.min(ink.right, outer.right) - Math.max(ink.left, outer.left);
+    const y = Math.min(ink.bottom, outer.bottom) - Math.max(ink.top, outer.top);
+    if (x <= slackPx || y <= slackPx) return 0;
+    const across = (ink.left < outer.left - slackPx && ink.right > inner.left + slackPx) || (ink.right > outer.right + slackPx && ink.left < inner.right - slackPx);
+    const down = (ink.top < outer.top - slackPx && ink.bottom > inner.top + slackPx) || (ink.bottom > outer.bottom + slackPx && ink.top < inner.bottom - slackPx);
+    return across ? x : down ? y : 0;
+  };
+  const surfaces = [...document.body.querySelectorAll("*")].flatMap((el) => {
+    if (el instanceof SVGElement || !judged(el) || (styleOf(el).display === "inline" && !el.matches("img, video, canvas")) || styleOf(el).visibility !== "visible") return [];
+    const r = el.getBoundingClientRect();
+    return r.width >= 16 && r.height >= 16 && isSurface(el) ? [{ el, box: shown(r, el.parentElement, styleOf(el).position) }] : [];
+  });
+  const surfaceBoxes = new Map(surfaces.map(({ el, box }) => [el, box]));
+  // Between an element and the ancestor it shares with another one, that ancestor left out.
+  const below = (el: Element, other: Element) => {
+    const chain: Element[] = [];
+    for (let n: Element | null = el; n && !n.contains(other); n = n.parentElement) chain.push(n);
+    return chain;
+  };
+  const scrolls = (el: Element) => /auto|scroll/.test(styleOf(el).overflowX + styleOf(el).overflowY) && (el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight);
+  const pinned = (el: Element) => /fixed|sticky/.test(styleOf(el).position);
+
+  const active = document.activeElement;
+  const ringStyle = active && active !== document.body && active.matches(":focus-visible") ? styleOf(active) : undefined;
+  const ringWidth = ringStyle && ringStyle.outlineStyle !== "none" && !clear(ringStyle.outlineColor) ? parseFloat(ringStyle.outlineWidth) : 0;
+  const grown = (r: Box, by: number): Box => ({ left: r.left - by, top: r.top - by, right: r.right + by, bottom: r.bottom + by });
+
+  const seen = new Set<Element>();
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) {
+    const node = walker.currentNode;
+    const el = node.parentElement!;
+    if (!node.textContent!.trim() || seen.has(el) || el instanceof SVGElement || !judged(el) || styleOf(el).visibility !== "visible") continue;
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    // A line's box is taller than its letters: 0.35 of the font size either side of its middle is about a capital's height.
+    const half = parseFloat(styleOf(el).fontSize) * 0.35;
+    for (const line of range.getClientRects()) {
+      const middle = (line.top + line.bottom) / 2;
+      const ink = shown({ left: line.left, right: line.right, top: middle - half, bottom: middle + half }, el, "static");
+      if (ink.right - ink.left <= slackPx || ink.bottom - ink.top <= slackPx) continue;
+      const onOwn = (chain: Element[]) => chain.some((n) => surfaceBoxes.has(n) && inside(ink, surfaceBoxes.get(n)!));
+      const hit = surfaces.find(({ el: other, box }) => {
+        if (!over(ink, box, box) || other.contains(el) || el.contains(other)) return false;
+        const mine = below(el, other);
+        const theirs = below(other, el);
+        return !onOwn(mine) && !mine.some(pinned) && !theirs.some((n) => scrolls(n) || /absolute|fixed|sticky/.test(styleOf(n).position));
+      });
+      const when = state ? `${state}, ` : "";
+      if (hit) {
+        seen.add(el);
+        issues.push({ ref: ref(el, hit.el), rule: "clearance", element: describe(el), detail: `${when}its words run ${Math.round(over(ink, hit.box, hit.box))}px over the edge of ${describe(hit.el)}` });
+        break;
+      }
+      if (!ringWidth) continue;
+      const inner = grown(active!.getBoundingClientRect(), parseFloat(ringStyle!.outlineOffset));
+      if (!over(ink, grown(inner, ringWidth), inner)) continue;
+      const mine: Element[] = [];
+      for (let n: Element | null = el; n && n !== active && !n.contains(active); n = n.parentElement) mine.push(n);
+      if (onOwn(mine) || mine.some(pinned)) continue;
+      seen.add(el);
+      issues.push({ ref: ref(el, active!), rule: "clearance", element: describe(el), detail: `${when}its words cross the focus ring of ${describe(active!)}` });
+      break;
+    }
+  }
+  return issues;
+}
