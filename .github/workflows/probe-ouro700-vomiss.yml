@@ -1,0 +1,71 @@
+name: Probe VoiceOver misses
+on:
+  push:
+    branches: ["probe/ouro700-vomiss-*"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          - { name: pair-main, ref: 6cb9f65182e92f9c1cab00a303340dc0adfdf36c, kind: pair }
+          - { name: pair-november, ref: f9f290354b4783d9dcb9be7608e18939afae9f8a, kind: pair }
+          - { name: menubar-a, ref: "", kind: arms }
+          - { name: menubar-b, ref: "", kind: arms }
+    name: ${{ matrix.name }}
+    continue-on-error: true
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      SR_STRICT: "1"
+      SR_TRACE: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ matrix.ref || github.sha }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm i --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps webkit chromium
+      - run: |
+          bin=$(node -p 'Object.keys(JSON.parse(require("fs").readFileSync("node_modules/@guidepup/setup/package.json", "utf8")).bin)[0]')
+          pnpm exec "$bin" setup --ci || pnpm exec "$bin" setup --ci
+          pnpm exec "$bin" install
+      - run: pnpm build-storybook --output-dir .tmp/storybook-sr
+      - name: Probe
+        env:
+          KIND: ${{ matrix.kind }}
+        run: |
+          set +e
+          cat > probe.config.ts <<'CONFIG'
+          import base from "./playwright.screen-reader.config";
+          export default { ...base, webServer: undefined };
+          CONFIG
+          pnpm exec vite preview --outDir .tmp/storybook-sr --port 6006 --strictPort > "$RUNNER_TEMP/server.log" 2>&1 &
+          curl -s --retry 30 --retry-connrefused --retry-delay 1 -o "$RUNNER_TEMP/iframe.html" http://localhost:6006/iframe.html
+          sw_vers | tee "$RUNNER_TEMP/probe.log"
+          dir=registry/ouro/e2e/screen-reader
+          if [ "$KIND" = pair ]; then
+            for i in 1 2 3 4 5 6 7 8; do
+              echo "[probe] pair $i" | tee -a "$RUNNER_TEMP/probe.log"
+              pnpm exec playwright test --config probe.config.ts $dir/dialog.sr.spec.ts $dir/menu.sr.spec.ts --project voiceover --no-deps -g "Dialog is announced|Menu is announced" 2>&1 | tee -a "$RUNNER_TEMP/probe.log"
+            done
+          else
+            pnpm exec playwright test --config probe.config.ts $dir/zz-probe.sr.spec.ts --project voiceover --no-deps 2>&1 | tee -a "$RUNNER_TEMP/probe.log"
+          fi
+          { echo "### ${{ matrix.name }}"; echo '```'; grep -E '^\[probe\]|^ *[✓✘]|Error: \[sr\]' "$RUNNER_TEMP/probe.log" | cut -c1-400; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit 0
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: probe-${{ matrix.name }}
+          path: ${{ runner.temp }}/probe.log
+          if-no-files-found: ignore
+          retention-days: 14
