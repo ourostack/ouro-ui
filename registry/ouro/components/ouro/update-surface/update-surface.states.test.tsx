@@ -36,7 +36,7 @@ const table: Record<UpdateState, { label: string; tone: "secondary" | "success" 
   readyToRelaunch: { label: "Ready", tone: "warning", wash: "--warning", withVersion: "Update 1.4 is downloaded and ready to install.", without: "The update is downloaded and ready to install.", buttons: ["Relaunch to update", "Go back to 1.2", "View release notes"] },
   installed: { label: "Installed", tone: "success", wash: null, withVersion: "Updated to 1.4 on this launch.", without: "Updated on this launch.", buttons: ["Check for updates", "Go back to 1.2", "View release notes"] },
   unavailable: { label: "Unavailable", tone: "secondary", wash: null, withVersion: "Updates are unavailable.", without: "Updates are unavailable.", buttons: ["Go back to 1.2", "View release notes"] },
-  failed: { label: "Failed", tone: "destructive", wash: "--destructive", withVersion: "Update 1.4 failed.", without: "Couldn't check for updates.", buttons: ["Try again", "Go back to 1.2", "View release notes"] },
+  failed: { label: "Failed", tone: "destructive", wash: "--destructive", withVersion: "Couldn't update Tandem.", without: "Couldn't update Tandem.", buttons: ["Try again", "Go back to 1.2", "View release notes"] },
 };
 
 describe("UpdateSurface states", () => {
@@ -289,6 +289,26 @@ describe("UpdateSurface's data", () => {
     await render(<UpdateSurface {...base} state="current" ref={object} />);
     expect(seen[0]?.getAttribute("data-ouro")).toBe("update-surface");
     expect(object.current?.getAttribute("data-ouro")).toBe("update-surface");
+  });
+
+  it("says which step failed from the state before it, whether or not a version is passed", async () => {
+    const lines: [before: UpdateState, version: string | undefined, line: string][] = [
+      ["checking", undefined, "Couldn't check for updates."],
+      ["checking", "1.4", "Couldn't check for updates."],
+      ["installing", "1.4", "Update 1.4 failed."],
+      ["installing", undefined, "The update failed."],
+      ["readyToRelaunch", "1.4", "Update 1.4 failed."],
+      ["current", "1.4", "Couldn't update Tandem."],
+    ];
+    for (const [before, version, line] of lines) {
+      const shown = () => view.host.querySelector("[data-ouro-update-line]")!.textContent;
+      const view = await render(<UpdateSurface {...base} state="installed" version={version} />);
+      await view.rerender(<UpdateSurface {...base} state={before} version={version} />);
+      await view.rerender(<UpdateSurface {...base} state="failed" version={version} />);
+      expect(shown(), `${before}, version ${version}`).toBe(line);
+      await view.rerender(<UpdateSurface {...base} state="failed" version={version} warning="No network" />);
+      expect(shown(), `${before}, version ${version}, rerendered`).toBe(line);
+    }
   });
 
   it("announces once per state change, not for a rerender in the same state", async () => {
