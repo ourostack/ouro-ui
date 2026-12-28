@@ -2253,6 +2253,24 @@ it.each([
   }
 }, paintTimeout);
 
+it.each(["curved", "square"] as const)("checks a %s focus ring that the fallback draws", async (ring) => {
+  const restore = forceSquircleFallback();
+  try {
+    const root = render(`<style>.square-ring::after { clip-path: polygon(evenodd, 12px 12px, calc(100% - 12px) 12px, calc(100% - 12px) calc(100% - 12px), 12px calc(100% - 12px), 12px 12px, 14px 14px, calc(100% - 14px) 14px, calc(100% - 14px) calc(100% - 14px), 14px calc(100% - 14px), 14px 14px) !important; }</style>
+      <button id="ringed" class="rounded-ouro-xl border-0 border-s-3 border-solid border-black outline-2 outline-solid outline-offset-2 outline-ring" style="position:relative;width:160px;height:120px;background:white"></button>`);
+    const button = root.querySelector<HTMLElement>("#ringed")!;
+    const drawn = getComputedStyle(button, "::after");
+    expect([drawn.content, drawn.clipPath.slice(0, 5)]).toEqual(['""', "shape"]);
+    if (ring === "square") button.classList.add("square-ring");
+    const html = button.outerHTML;
+    const found = (await findSquirclePaint()).some((issue) => issue.element.startsWith("button#ringed"));
+    expect(found).toBe(ring === "square");
+    expect(button.outerHTML).toBe(html);
+  } finally {
+    restore();
+  }
+}, paintTimeout);
+
 it("does not excuse a filled SVG shape beside a curved independent stroke", async () => {
   const restore = forceSquircleFallback();
   try {

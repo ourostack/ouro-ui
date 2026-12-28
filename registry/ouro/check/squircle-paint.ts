@@ -795,7 +795,14 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
         y: width / 2 * (nonScaling ? 1 : Math.hypot(matrix.b, matrix.d)) + 1,
       }];
     }));
-      return { el, initial, nested, style, ownEffects, ownBorderImage, scaleX, scaleY, siblings, outlines, surfaceLayers, clipped, clippedContents, strokes };
+      // The fallback makes the outline transparent and draws the focus ring in ::after, which a picture of the surface alone hides.
+      const after = getComputedStyle(el, "::after");
+      const ringWidth = parseFloat(style.getPropertyValue("--sq-ow"));
+      const ringReach = (parseFloat(style.getPropertyValue("--sq-oo")) || 0) + ringWidth;
+      const ring = !initial.native && style.getPropertyValue("--sq-on").trim() === "1" && style.getPropertyValue("--sq-oi").trim() === "0" &&
+        ringWidth > 0 && after.content === '""' && after.clipPath !== "none"
+        ? { x: ringReach * scaleX + 1, y: ringReach * scaleY + 1 } : null;
+      return { el, initial, nested, style, ownEffects, ownBorderImage, scaleX, scaleY, siblings, outlines, surfaceLayers, clipped, clippedContents, strokes, ring };
     } finally {
       showNested();
     }
@@ -985,7 +992,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
           }
         }
       }
-      const { initial, nested, style, ownEffects, ownBorderImage, scaleX, scaleY, siblings, outlines, surfaceLayers, clipped, clippedContents, strokes } = single;
+      const { initial, nested, style, ownEffects, ownBorderImage, scaleX, scaleY, siblings, outlines, surfaceLayers, clipped, clippedContents, strokes, ring } = single;
       const layers = [el, ...siblings, ...outlines].map((layer) => ({
         el: layer,
         originalStyle: layer.getAttribute("style"),
@@ -1342,7 +1349,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
               try {
                 for (const fragment of fragments) {
                   const otherFragments = fragments.filter((other) => other !== fragment).map((other) => other.rect);
-                  const result = await differences(current, masked ?? solo!, hidden ?? masked ?? solo!, solo, withoutBadges, badges, clippedBadgeBackground, withoutStrokes, strokes, clip, fragment.rect, fragment.width, fragment.height, fragment.corners, initial.native, clipped, clippedContents, ownBorderImage, otherFragments, fragmented, attributable, restored, withoutEffects, withoutNativePaint, roundedEffects, clippedEffects, withoutLines);
+                  const result = await differences(current, masked ?? solo!, hidden ?? masked ?? solo!, solo, withoutBadges, badges, clippedBadgeBackground, withoutStrokes, ring ? [...strokes, ring] : strokes, clip, fragment.rect, fragment.width, fragment.height, fragment.corners, initial.native, clipped, clippedContents, ownBorderImage, otherFragments, fragmented, attributable, restored, withoutEffects, withoutNativePaint, roundedEffects, clippedEffects, withoutLines);
                   checkConnected();
                   if (result) return { ...result, x: Math.round(result.x + fragment.rect.left - r.left), y: Math.round(result.y + fragment.rect.top - r.top) };
                 }
@@ -1606,7 +1613,11 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
               }
             }
             let withoutStrokes: string | null = null;
-            if (differs && strokes.length) {
+            if (differs && (strokes.length || ring)) {
+              const attribute = "data-ouro-paint-ringless";
+              const previous = el.getAttribute(attribute);
+              const ringless = new CSSStyleSheet();
+              ringless.replaceSync(`[${attribute}]:not(#ouro-paint-a#ouro-paint-b#ouro-paint-c)::after { opacity: 0 !important; transition: none !important; }`);
               const saved = strokes.map(({ node }) => ({
                 node,
                 style: node.getAttribute("style"),
@@ -1619,8 +1630,17 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
                   node.style.setProperty("transition", "none", "important");
                   node.style.setProperty("opacity", "0", "important");
                 }
+                if (ring) {
+                  el.setAttribute(attribute, "");
+                  document.adoptedStyleSheets = [...document.adoptedStyleSheets, ringless];
+                }
                 withoutStrokes = await captureFrame();
               } finally {
+                if (ring) {
+                  document.adoptedStyleSheets = document.adoptedStyleSheets.filter((sheet) => sheet !== ringless);
+                  if (previous === null) el.removeAttribute(attribute);
+                  else el.setAttribute(attribute, previous);
+                }
                 for (const { node, style, normalized, opacity, transition } of saved) {
                   restore(node, "opacity", opacity);
                   restore(node, "transition", transition);
