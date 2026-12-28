@@ -27,9 +27,9 @@ export default function AndroidStart(): JSX.Element {
             <CodeBlock code={kit.settings} label="settings.gradle.kts" wrap copy />
             <CodeBlock code={kit.packageLine} label="build.gradle.kts" wrap copy />
             <p className="apple-fine">
-              {claim("Release 0.14.0.", {
-                source: { spec: "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.14.0" },
-                verify: { equals: "site/src/platforms/kits.json#android.release", is: "0.14.0" },
+              {claim("Release 0.15.0.", {
+                source: { spec: "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.15.0" },
+                verify: { equals: "site/src/platforms/kits.json#android.release", is: "0.15.0" },
               })}{" "}
               {claim("Your app needs compileSdk 37 or later.", {
                 source: { spec: "https://github.com/ourostack/ouro-ui-android/blob/2a2349bb3b689d665d2c58a061e8f20d25fc8232/ouro-hx/build.gradle.kts" },
