@@ -10,6 +10,7 @@ import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
 import { settled } from "@/registry/ouro/lib/ouro/testing/settled";
 import { effortsOf } from "@/registry/ouro/components/ouro/model-picker/model-picker-styles";
 import { itemFor } from "@/registry/ouro/components/ouro/inspector/inspector-styles";
+import { holdPageAtPress } from "@/registry/ouro/lib/ouro/page-scroll-hold";
 
 const roots: Root[] = [];
 let mounted: Element[] = [];
@@ -185,6 +186,14 @@ describe("ModelPicker", () => {
     await userEvent.keyboard("{Escape}");
     await closed();
     expect(document.activeElement).toBe(trigger());
+  });
+
+  it.each(["Enter", " ", "ArrowDown", "ArrowUp"])("holds the page on a trigger's %s keydown", async (key) => {
+    const hold = vi.spyOn(holdPageAtPress.listButton, "onKeyDown");
+    const { trigger } = await render(<ModelPicker label="Model" models={models} defaultValue="haiku-5" />);
+    trigger().focus();
+    await userEvent.keyboard(key === " " ? " " : `{${key}}`);
+    expect(hold).toHaveBeenCalledOnce();
   });
 
   it("shows why a model is off on its row, which can't be chosen", async () => {

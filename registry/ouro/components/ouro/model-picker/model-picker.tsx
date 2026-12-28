@@ -898,6 +898,7 @@ export function ModelPicker(props: ModelPickerProps): JSX.Element {
       onFocus={(event) => returnTo.onFocus(event.relatedTarget)}
       onBlur={() => { spaceDown.current = false; }}
       onKeyDown={(event) => {
+        holdPageAtPress.listButton.onKeyDown(event);
         if (event.key === " ") spaceDown.current = !event.defaultPrevented;
       }}
       onKeyUp={(event) => {
