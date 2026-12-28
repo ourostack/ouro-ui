@@ -288,8 +288,9 @@ describe("MessageList prepending older history", () => {
     expect(scroller.scrollTop).toBe(at);
   });
 
-  it("does not undo a second correction the browser applied later", async () => {
-    const { scroller, at } = await held();
+  // One pixel is the least a browser that scrolls by whole pixels can apply late.
+  it.each([1, 12])("does not undo a second correction of %i px the browser applied later", async (by) => {
+    const { scroller, at, left } = await held();
     const property = Object.getOwnPropertyDescriptor(scroller, "scrollTop")!;
     let requested: number | undefined;
     let deferred = true;
@@ -302,14 +303,13 @@ describe("MessageList prepending older history", () => {
         property.set!.call(scroller, deferred ? property.get!.call(scroller) : top);
       },
     });
-    await growTop(scroller, 12);
-    expect(requested).toBeGreaterThan(at + 10);
+    await growTop(scroller, by - left);
+    expect(requested).toBe(at + by);
     deferred = false;
     Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!.set!.call(scroller, requested);
-    const late = scroller.scrollTop;
-    expect(late).toBeGreaterThan(at + 10);
+    expect(scroller.scrollTop).toBe(at + by);
     await act(() => scroller.dispatchEvent(new Event("scroll")));
-    expect(scroller.scrollTop).toBe(late);
+    expect(scroller.scrollTop).toBe(at + by);
   });
 
   it("does not reclaim a scroll at the end of the reader's input grace period after a new layout hold", async () => {
