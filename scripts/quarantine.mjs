@@ -525,7 +525,7 @@ const NODE_FAILURE = /^\s*✖ .+ \([\d.]+ms\)\s*$/;
 /** A failed test as it is printed while its job still runs: Vitest's file line and test line, and node --test's, as spec and as TAP. */
 const EARLY_FAILURES = [/^\s*❯ .*\(\d+ tests?\b.*\| \d+ failed\b/, /^\s*× \S/, NODE_FAILURE, /^\s*not ok \d+(?!.*# (?:TODO|SKIP)\b)/i];
 /** Playwright's line for one try of a test: whether it passed, and the test, without the retry's number or the time. */
-const playwrightTry = /^\s*([✓✘])\s+\d+\s+(\[\S+\] › .+?)(?: \(retry #\d+\))?(?: \([\d.]+m?s\))?\s*$/;
+const playwrightTry = /^\s*([✓✘])\s+\d+\s+(\[\S+\] › .+?)(?: \(retry #\d+\))?(?: \([\d.]+(?:ms|s|m|h)\))?\s*$/;
 
 /**
  * Whether a cancelled job's log shows that a test had already failed. The cancel cuts off the summary at the end, so this

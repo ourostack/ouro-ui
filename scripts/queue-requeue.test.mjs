@@ -65,12 +65,13 @@ test("a finding, a failed test or another workflow's failed check keeps the entr
   const check = (...said) => job(9, "check (node 1/2)", "cancelled", { log: lines("TAP version 13", "# Subtest: a rule holds", ...said) });
   assert.match(stays(design(slow), gate(), check("ok 3 - another", "not ok 4 - a rule holds")), /check \(node 1\/2\) had a failed test before it was cancelled/);
   assert.deepEqual(runnerFailure(run(design(slow), gate(), check("ok 3 - another", "not ok 4 - later # TODO"))).problems, []);
-  const spec = (mark, retry = "") => `  ${mark}  7 [chromium] › registry/ouro/e2e/ouro/tabs.spec.ts:12:3 › Tabs › moves${retry} (1.2s)`;
+  const spec = (mark, retry = "", took = "1.2s") => `  ${mark}  7 [chromium] › registry/ouro/e2e/ouro/tabs.spec.ts:12:3 › Tabs › moves${retry} (${took})`;
   const e2e = (...said) => job(9, "e2e (3/8)", "cancelled", { log: lines(...said) });
   assert.match(stays(design(slow), gate(), e2e(spec("✘"))), /e2e \(3\/8\) had a failed test/);
   assert.match(stays(design(slow), gate(), e2e(spec("✘"), spec("✘", " (retry #1)"))), /e2e \(3\/8\) had a failed test/);
   // It passed on its retry, so it has not failed.
   assert.deepEqual(runnerFailure(run(design(slow), gate(), e2e(spec("✘"), spec("✓", " (retry #1)")))).problems, []);
+  assert.deepEqual(runnerFailure(run(design(slow), gate(), e2e(spec("✘", "", "1.0m"), spec("✓", " (retry #1)")))).problems, []);
   assert.match(stays(design(slow), gate(), install({ log: "" })), /the log of install \(shadcn, nova, 3\/10\), which was cancelled, could not be read/);
   // A second design shard that found something, cancelled in its later steps.
   stays(design(slow), gate(), { ...design(finding), id: 5, name: "design (5/28)", conclusion: "cancelled" });
