@@ -30,7 +30,7 @@
 // the reporter tighten its fail (and warn) threshold so the fail path, including the page diagnostic and a safety
 // margin for the exit to land, always finishes before the step's own deadline, however late a stall begins.
 // When a browser page crashes, Vitest's error says neither which test was on it nor how much memory was left (#865),
-// so the run's end names the tests that never finished in that browser and the least memory the machine had free.
+// so the run's end names what that browser's pages last reported running, and when the machine had least memory free.
 import { freemem, totalmem } from "node:os";
 import { relative, sep } from "node:path";
 import type { Reporter, ReportedHookContext, SerializedError, TestCase, TestModule, TestSpecification, TestSuite, Vitest } from "vitest/node";
@@ -47,6 +47,8 @@ export interface InFlight {
   phase?: Phase;
   /** The hook running with no test in flight: `beforeAll`, `afterAll`, or either of a suite (`afterAll of "Dialog"`). */
   hook?: string;
+  /** The last test in the file that reported a result, when none is running. */
+  lastFinished?: string;
 }
 
 /** The run's files that have not started, and how many of its files have finished. */
@@ -147,13 +149,24 @@ const describeInFlight = ({ project, file, name, startedAt, phase = "running", h
   return `${head} > (no test running: its setup, hooks or teardown) (running ${time})`;
 };
 
-/** The least memory the machine had free while the run was on, and all it has, in bytes. */
+/** The least memory the machine had free while the run was on, when that was, and all it has, in bytes. */
 export interface MemoryReading {
   leastFree: number;
+  leastAt: number;
   total: number;
 }
 
 const gigabytes = (bytes: number) => (bytes / 1024 ** 3).toFixed(1);
+/** A time of day as a job log stamps it, in UTC: `02:55:19Z`. */
+const clock = (at: number) => `${new Date(at).toISOString().slice(11, 19)}Z`;
+
+/** One entry on a lost page, with when it began: the run goes on after a page is lost, so a running time would grow past it. */
+function describeLost({ project, file, name, startedAt, phase = "running", hook, lastFinished }: InFlight): string {
+  const head = label(project, file);
+  if (name !== null) return oneLine(`${head} > ${name}`, 280) + ` (started ${clock(startedAt)})`;
+  const doing = hook ? `in ${hook} since ${clock(startedAt)}` : phase === "collecting" ? `loading its module since ${clock(startedAt)}` : phase === "waiting" ? "loaded, not started" : "no test running";
+  return oneLine(head, 280) + ` (${doing}${lastFinished ? `; last finished: ${oneLine(lastFinished, 200)}` : ""})`;
+}
 
 /** The browser page error in an error or its causes: Vitest wraps a closed connection in "Failed to run the test". */
 function pageLoss(error: unknown): { message: string } | undefined {
@@ -166,17 +179,24 @@ function pageLoss(error: unknown): { message: string } | undefined {
 
 /**
  * The line written at the run's end for a browser page that crashed or closed, or undefined when `error` is something
- * else. A test on a lost page never reports a result, so it is still in `inFlight`. Vitest names the browser of a
- * page that crashed, and only that browser's tests are listed; a closed connection names none, so all of them are.
+ * else. A lost page sends no more results, so what it ran is still in `inFlight`, and files it never opened are in
+ * `notStarted`. Vitest names the browser of a page that crashed, and only that browser's are listed; a closed
+ * connection names none, so all of them are. A page sends its test events up to 100 ms late, so the line says what was
+ * last reported, not what the page was doing. Other browsers run on after a crash, so the memory low carries its time.
  */
-export function pageLossText(error: unknown, inFlight: readonly InFlight[], now: number, memory: MemoryReading): string | undefined {
+export function pageLossText(error: unknown, inFlight: readonly InFlight[], notStarted: PendingRun["notStarted"], memory: MemoryReading): string | undefined {
   const lost = pageLoss(error);
   if (!lost) return undefined;
   const browser = /^The (\w+) page crashed/.exec(lost.message)?.[1];
-  const what = browser ? `the ${browser} page crashed` : "a browser page closed while its tests ran";
-  const unfinished = browser ? inFlight.filter(({ project }) => project.endsWith(`(${browser})`)) : inFlight;
-  const list = unfinished.length === 0 ? "No test was left unfinished there." : `Never finished: ${unfinished.map((entry) => oneLine(describeInFlight(entry, now), 280)).join("; ")}.`;
-  return `[ouro-ui] Vitest: ${what}. ${list} Least memory free during the run: ${gigabytes(memory.leastFree)} of ${gigabytes(memory.total)} GB.`;
+  const there = ({ project }: { project: string }) => !browser || project.endsWith(`(${browser})`);
+  const entries = inFlight.filter(there).map(describeLost);
+  const waiting = notStarted.filter(there).length;
+  return [
+    `[ouro-ui] Vitest: ${browser ? `the ${browser} page crashed` : "a browser page closed while its tests ran"}.`,
+    entries.length === 0 ? "It had reported no test or file running." : `Last reported running there, up to 100 ms late: ${entries.join("; ")}.`,
+    ...(waiting > 0 ? [`Files that never started there: ${waiting}.`] : []),
+    `Least memory free during the run: ${gigabytes(memory.leastFree)} of ${gigabytes(memory.total)} GB, at ${clock(memory.leastAt)}.`,
+  ].join(" ");
 }
 
 /**
@@ -694,6 +714,8 @@ interface ModuleEntry {
   phase: Phase;
   phaseAt: number;
   hook?: { name: string; startedAt: number };
+  /** The last test in it that reported a result. */
+  lastFinished?: string;
 }
 
 /** Watches for a stall, and for a test that has run long, every second, from the run's start to its end (see the file's comment). */
@@ -709,7 +731,7 @@ export class StallReporter implements Reporter {
   readonly #cases = new Map<string, { moduleKey: string; entry: InFlight; timeout: number; due: boolean; named: boolean }>();
   readonly #pending = new Map<string, { project: string; file: string }>();
   readonly #holds: { endedAt: number; ms: number }[] = [];
-  #leastFree = Infinity;
+  #least = { free: Infinity, at: Date.now() };
   #finished = 0;
   #total = 0;
   #root = process.cwd();
@@ -757,7 +779,7 @@ export class StallReporter implements Reporter {
     this.#cases.clear();
     this.#pending.clear();
     this.#holds.length = 0;
-    this.#leastFree = this.#freeMemory();
+    this.#least = { free: this.#freeMemory(), at: this.#runStartedAt };
     for (const { project, moduleId } of specifications) {
       this.#pending.set(`${project.name}\0${moduleId}`, { project: project.name, file: this.#file(moduleId) });
     }
@@ -807,6 +829,8 @@ export class StallReporter implements Reporter {
 
   onTestCaseResult(testCase: TestCase): void {
     this.#cases.delete(testCase.id);
+    const module = this.#modules.get(this.#moduleKey(testCase.module));
+    if (module) module.lastFinished = testCase.fullName;
     this.#lastFinish = Date.now();
     this.#warned = false;
     // A job deadline can cut off Vitest's end-of-run failure details (#6888).
@@ -822,9 +846,9 @@ export class StallReporter implements Reporter {
   onTestRunEnd(_testModules: ReadonlyArray<TestModule> = [], unhandledErrors: ReadonlyArray<SerializedError> = []): void {
     clearInterval(this.#timer);
     clearInterval(this.#ticker);
-    const memory = { leastFree: Math.min(this.#leastFree, this.#freeMemory()), total: totalmem() };
+    const memory = { leastFree: this.#least.free, leastAt: this.#least.at, total: totalmem() };
     for (const error of unhandledErrors) {
-      const text = pageLossText(error, this.#inFlight(), Date.now(), memory);
+      const text = pageLossText(error, this.#inFlight(), [...this.#pending.values()], memory);
       if (text) process.stderr.write(`${text}\n`);
     }
   }
@@ -883,13 +907,14 @@ export class StallReporter implements Reporter {
     const running = new Set(cases.map(({ moduleKey }) => moduleKey));
     const files = [...this.#modules]
       .filter(([key]) => !running.has(key))
-      .map(([, { project, file, phase, phaseAt, hook }]): InFlight => ({
+      .map(([, { project, file, phase, phaseAt, hook, lastFinished }]): InFlight => ({
         project,
         file,
         name: null,
         startedAt: hook?.startedAt ?? phaseAt,
         phase,
         ...(hook ? { hook: hook.name } : {}),
+        ...(lastFinished ? { lastFinished } : {}),
       }));
     return [...cases.map(({ entry }) => entry), ...files];
   }
@@ -916,7 +941,8 @@ export class StallReporter implements Reporter {
 
   #check(): void {
     const now = Date.now();
-    this.#leastFree = Math.min(this.#leastFree, this.#freeMemory());
+    const free = this.#freeMemory();
+    if (free < this.#least.free) this.#least = { free, at: now };
     this.#watchCases(now);
     const pending: PendingRun = { notStarted: [...this.#pending.values()], finished: this.#finished, total: this.#total };
     const options = effectiveStallOptions(this.#options, now - this.#runStartedAt, this.#budgetMs, this.#diagnosticMs);
