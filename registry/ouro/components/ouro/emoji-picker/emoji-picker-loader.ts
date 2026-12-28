@@ -78,6 +78,7 @@ export function useLoadedEmojiPicker(isOpen: boolean, onFail: () => void): { loa
     const timer = setTimeout(fail, emojiPickerWaitMs);
     return () => {
       over = true;
+      // Stryker disable next-line CallExpression: a timer left running finds the wait over and does nothing.
       clearTimeout(timer);
     };
   }, [waiting]);

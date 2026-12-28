@@ -175,6 +175,7 @@ const hand = { emoji: "✋", skinTones: true };
 const entries = new WeakMap<EmojiItem, CatalogueEntry>();
 function entryOf(item: EmojiItem): CatalogueEntry {
   let entry = entries.get(item);
+  // Stryker disable next-line ConditionalExpression: a new entry each time draws the same cells, only more often.
   if (entry === undefined) {
     entry = {
       emoji: item.id,
@@ -185,6 +186,7 @@ function entryOf(item: EmojiItem): CatalogueEntry {
       skinTones: item.skinTones?.length ? item.skinTones.map((form) => form.id) : undefined,
       image: item,
     };
+    // Stryker disable next-line CallExpression: a new entry each time draws the same cells, only more often.
     entries.set(item, entry);
   }
   return entry;
@@ -242,7 +244,7 @@ function usePickerContent(
     if (!catalogue) {
       const given = { categories: categories ?? [], frequent: frequentKey as readonly EmojiPickerEmoji[] | undefined, quick: quickKey as readonly EmojiPickerEmoji[] | undefined };
       // With the app's own art, the tones show on its first emoji with tones, drawn by it; else on a raised hand.
-      const sample = renderEmoji && [...(given.quick ?? []), ...(given.frequent ?? []), ...given.categories.flatMap((category) => category.emoji)].find((item) => item.skinTones);
+      const sample = renderEmoji && [given.quick, given.frequent, ...given.categories.map((category) => category.emoji)].flat().find((item) => item?.skinTones);
       return {
         ...given,
         render: renderEmoji as GlyphRender | undefined,

@@ -61,8 +61,7 @@ it("keeps the trigger and page still while the first pointer open loads, then fo
   });
   watch.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-starting-style"] });
   await act(async () => delayed.release());
-  await expect.poll(() => document.querySelector<HTMLInputElement>('[data-ouro="emoji-picker"] input[type="search"]')).not.toBeNull();
-  expect(document.activeElement).toBe(document.querySelector('[data-ouro="emoji-picker"] input[type="search"]'));
+  await expect.poll(() => document.activeElement?.matches('[data-ouro="emoji-picker"] input[type="search"]')).toBe(true);
   watch.disconnect();
   expect(starts[0]).toBe(true);
   expect(trigger.hasAttribute("aria-busy")).toBe(false);
