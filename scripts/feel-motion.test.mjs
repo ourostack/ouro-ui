@@ -765,6 +765,37 @@ test("Feel motion judges a key's motion on focus, selection and text only, and l
   } finally { await page.close(); }
 });
 
+test("Feel motion lets a selected control's own press scale acknowledge the key, and still counts any other motion of a selection", async () => {
+  const page = await pageWithProbe();
+  try {
+    const results = await page.evaluate(async () => {
+      const el = document.querySelector("#item");
+      el.innerHTML = '<button id="tab" aria-current="true" aria-controls="list">Food</button><div id="list"><div id="option" data-highlighted></div></div>';
+      const run = async (moves, keyframes, { duration = 160, token = "160ms" } = {}) => {
+        const target = el.querySelector(moves);
+        el.style.setProperty("--ouro-duration-press", token);
+        ouroFeel.watchMotion({ case: "press" });
+        el.querySelector("#tab").dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true }));
+        const animation = target.animate(keyframes, { duration });
+        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+        const result = ouroFeel.stopMotion(true);
+        animation.cancel();
+        return result.measures.motionKeyboard;
+      };
+      const press = [{ scale: "1" }, { scale: "0.97" }];
+      return {
+        press: await run("#tab", press),
+        release: await run("#tab", [{ scale: "0.97" }, { scale: "1" }]),
+        slower: await run("#tab", press, { duration: 200 }),
+        noToken: await run("#tab", press, { token: "" }),
+        slides: await run("#tab", [{ scale: "1", translate: "0 0" }, { scale: "0.97", translate: "4px 0" }]),
+        option: await run("#option", press),
+      };
+    });
+    assert.deepEqual(results, { press: 0, release: 0, slower: 1, noToken: 1, slides: 1, option: 1 });
+  } finally { await page.close(); }
+});
+
 test("Feel motion leaves a hover's colour on the focused element to the hover, but never a late focus ring, nor once the pointer left or lifted", async () => {
   const page = await pageWithProbe();
   try {

@@ -182,7 +182,7 @@ export function createMotionProbe(options: MotionOptions) {
   const supportsAnimations = typeof document.getAnimations === "function" && typeof KeyframeEffect !== "undefined";
   let keyboard = false;
   const keyboardTargets = new Set<Element>();
-  // The control a key was pressed on: its colour or an icon turning in it acknowledges the key, and delays neither focus,
+  // The control a key was pressed on: its colour, its press scale or an icon turning in it acknowledges the key, and delays neither focus,
   // selection, text nor the action's result (MC-02), so only its other motion counts.
   let pressedKey: Element | null = null;
   let keyName = "keyboard input";
@@ -966,7 +966,9 @@ export function createMotionProbe(options: MotionOptions) {
         const moving = keys.filter((key) => !metadata.has(key) && changes(key));
         // Nothing changes, or only the state wash, which shows hover, press or open and never focus or selection: no key waits on it.
         const acknowledges = moving.every((key) => key === "--ouro-state") || (!!pressedKey?.contains(el) &&
-          (moving.every((key) => color.test(key)) || (el instanceof SVGElement && moving.every((key) => key === "rotate"))));
+          (moving.every((key) => color.test(key)) || (el instanceof SVGElement && moving.every((key) => key === "rotate")))) ||
+          // The pressed control's own press feedback, which a selected one (the current tab, say) gives as any button does.
+          (el === pressedKey && moving.every((key) => key === "scale") && press !== undefined && duration <= press + 0.1);
         const typedIn = pressedKey?.closest(textEntry);
         const dims = toggledDisabled.has(el) && moving.every((key) => key === "opacity");
         // A colour the pointer's hover changes as focus arrives (a popup closed from over the trigger) is the hover's; a focus
