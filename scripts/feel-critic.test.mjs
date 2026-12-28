@@ -182,6 +182,28 @@ test('malformed reader recall answers make the review incomplete', async () => {
   assert.ok(report.errors.some((e) => /matching reader expectations/.test(e.error)));
 });
 
+test('an unreadable matching answer is asked for again, and never scored as a miss', async () => {
+  const dir = scratchDir('critic-match-retry');
+  const frames = path.join(dir, 'frames');
+  fs.mkdirSync(frames);
+  fs.writeFileSync(path.join(frames, '1.png'), '');
+  const run = (out, answers) => critique({
+    inputs: [frames], out: path.join(dir, out), expect: [{ id: 'sep', text: 'separator' }], attempts: 2,
+    models: async ({ prompt }) => {
+      if (prompt.includes('You are somebody who uses')) return readerReply;
+      if (prompt.includes('Expected defects:')) return answers.shift();
+      return JSON.stringify([{ class: 'missing-separator', title: 'No divider', frames: ['s1-f001'], observation: 'panes share one surface' }]);
+    },
+  });
+  const retried = (await run('retried', ['The first finding matches.', '[{"id":"sep","findings":[1]}]'])).report;
+  assert.equal(retried.recall.found, 1);
+  assert.equal(retried.incomplete, false);
+  const never = (await run('never', ['The first finding matches.', '[]'])).report;
+  assert.equal(never.recall, undefined);
+  assert.equal(never.incomplete, true);
+  assert.match(never.errors[0].error, /^matching expectations: .* \(after 2 tries\)$/);
+});
+
 test('the reader retries a bad answer and the CLI reports its observations', async () => {
   const dir = scratchDir('critic-reader-cli');
   const frames = path.join(dir, 'frames');

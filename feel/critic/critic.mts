@@ -391,6 +391,16 @@ Findings:
 ${f}`;
 }
 
+/** Whether an answer to matchPrompt has one item per expectation, each naming only findings that exist. */
+function matchesAll(answer: unknown[], expectations: Expectation[], findings: number): boolean {
+  const left = new Set(expectations.map((e) => e.id));
+  return answer.every((raw) => {
+    const item = (raw ?? {}) as Answer;
+    return typeof item.id === "string" && left.delete(item.id) && Array.isArray(item.findings)
+      && item.findings.every((n) => /^\d+$/.test(String(n)) && Number(n) >= 1 && Number(n) <= findings);
+  }) && !left.size;
+}
+
 /** Recall against an expectation list, from a model's answer to matchPrompt. */
 export function recall(findings: Finding[], expectations: Expectation[], answer: unknown[] | null) {
   const byId = new Map((answer ?? []).map((a) => (a ?? {}) as Answer).filter((a) => typeof a.id === "string").map((a) => [a.id as string, a]));
@@ -626,39 +636,32 @@ export async function critique({ inputs, out = "critic", everyMs, scene, batchSi
   for (const source of new Set(frames.map((f) => f.source))) await read(frames.filter((f) => f.source === source), source, `reader-${source}`);
   errors.push(...readerErrors);
   const rel = (p: string) => relative(out, p);
-  let scored: ReturnType<typeof recall> | null = null;
-  if (expect && !findings.length) scored = recall([], expect, null);
-  else if (expect) {
-    try {
-      scored = recall(findings, expect, parseItems(await models({ prompt: matchPrompt(findings, expect), images: [], cmd, model, timeoutMs: timeoutS * 1000 })));
-    } catch (e) {
-      errors.push({ batch: null, frames: [], error: `matching expectations: ${(e as Error).message}` });
-    }
-  }
-  let readerScored: ReturnType<typeof recall> | null = null;
-  if (expect && !readerErrors.length) {
-    const observations = reader.flatMap((r) =>
-      toFindings([...r.confusing, ...r.unnecessary].map((q) => ({ class: "other", title: q.quote, observation: q.why, frames: q.frames })), frames).findings,
-    );
-    if (!observations.length) readerScored = recall([], expect, null);
-    else {
+  // An answer that can't be read says nothing about what was found, so it is asked for again and then reported, never scored as a miss.
+  const match = async (list: Finding[], whose: string, file: string): Promise<ReturnType<typeof recall> | null> => {
+    if (!expect) return null;
+    if (!list.length) return recall([], expect, null);
+    let error = "";
+    for (let attempt = 1; attempt <= attempts; attempt++) {
       try {
-        const answer = parseItems(await models({ prompt: matchPrompt(observations, expect), images: [], cmd, model, timeoutMs: timeoutS * 1000 }));
-        const ids = new Set(expect.map((e) => e.id));
-        const seen = new Set<string>();
-        if (!answer || answer.length !== expect.length || !answer.every((raw) => {
-          const item = (raw ?? {}) as Answer;
-          if (typeof item.id !== "string" || !ids.has(item.id) || seen.has(item.id) || !Array.isArray(item.findings)
-            || !item.findings.every((n) => /^\d+$/.test(String(n)) && Number(n) >= 1 && Number(n) <= observations.length)) return false;
-          seen.add(item.id);
-          return true;
-        })) throw new Error("the model did not match every expectation with a findings list");
-        readerScored = recall(observations, expect, answer);
+        const text = await models({ prompt: matchPrompt(list, expect), images: [], cmd, model, timeoutMs: timeoutS * 1000 });
+        mkdirSync(join(out, "raw"), { recursive: true });
+        writeFileSync(join(out, "raw", `${file}.txt`), text);
+        const answer = parseItems(text);
+        if (answer && matchesAll(answer, expect, list.length)) return recall(list, expect, answer);
+        error = "the model did not match every expectation with a findings list";
       } catch (e) {
-        errors.push({ batch: null, frames: [], error: `matching reader expectations: ${(e as Error).message}` });
+        error = (e as Error).message;
       }
     }
-  }
+    errors.push({ batch: null, frames: [], error: `matching ${whose}expectations: ${error} (after ${attempts} tries)` });
+    return null;
+  };
+  const scored = await match(findings, "", "match-critic");
+  const readerScored = readerErrors.length ? null : await match(
+    reader.flatMap((r) => toFindings([...r.confusing, ...r.unnecessary].map((q) => ({ class: "other", title: q.quote, observation: q.why, frames: q.frames })), frames).findings),
+    "reader ",
+    "match-reader",
+  );
   const report = {
     schema: "ouro-feel-critic/0",
     classes: CLASSES.schema,
