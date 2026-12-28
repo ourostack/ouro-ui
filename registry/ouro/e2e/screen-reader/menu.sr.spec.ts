@@ -102,11 +102,13 @@ test.describe("VoiceOver's cursor in an open menu", () => {
     await startReading(sr, page);
     const trigger = page.getByRole("button", { name: "Actions" });
     await trigger.focus();
-    await page.keyboard.press("Enter");
     const menu = page.getByRole("menu").first();
-    await expect(page.getByRole("menuitem", { name: /^Edit/ })).toBeFocused();
+    // Each step waits for VoiceOver's speech: its cursor trails the focus, and can take the focus back to Edit as it catches up.
+    await said(sr, async () => {
+      await page.keyboard.press("Enter");
+      await expect(page.getByRole("menuitem", { name: /^Edit/ })).toBeFocused();
+    }, "as the menu opens on Edit");
     await menu.evaluate((element) => Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished)));
-    // Each step waits for VoiceOver's speech: an arrow key pressed while its cursor still trails the focus can leave Copy link without it.
     const share = page.getByRole("menuitem", { name: "Share" });
     await said(sr, () => share.focus(), "as the focus moves to Share");
     await expect(share).toBeFocused();
