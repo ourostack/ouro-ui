@@ -648,10 +648,16 @@ describe("SegmentedControl", () => {
     const control = (shown: typeof items, value: string) => (
       <SegmentedControl label="View" items={shown} value={value} onValueChange={() => {}} />
     );
-    // Each slide reads the thumb's width once, with its starting transform set.
+    // A slide sets its starting transform, then reads the thumb's width.
     const slidesOf = (thumb: HTMLElement) => {
       const slides: string[] = [];
-      Object.defineProperty(thumb, "offsetWidth", { configurable: true, get: () => (slides.push(matrix(thumb.style.transform)), 1) });
+      Object.defineProperty(thumb, "offsetWidth", {
+        configurable: true,
+        get: () => {
+          if (thumb.style.transform) slides.push(matrix(thumb.style.transform));
+          return 1;
+        },
+      });
       return slides;
     };
     const expectThumbOn = async (thumb: HTMLElement, name: string) => {
@@ -697,6 +703,108 @@ describe("SegmentedControl", () => {
       expect(slides).toEqual([
         matrix(`translate(${a.offsetLeft - b.offsetLeft + (a.offsetWidth - b.offsetWidth) / 2}px, 0px) scaleX(${a.offsetWidth / b.offsetWidth})`),
       ]);
+    });
+
+    const slideOf = (thumb: HTMLElement) =>
+      thumb.getAnimations().find((animation) => (animation as CSSTransition).transitionProperty === "transform");
+
+    it.each([
+      ["the chosen segment goes away", "list", "map", [list, grid], "list", "List"],
+      ["the segment it left goes away", "list", "grid", [grid, map], "grid", "Grid"],
+      ["a segment between goes away", "list", "map", [list, map], "map", "Map"],
+      ["the segments are reordered", "list", "grid", [grid, map, list], "grid", "Grid"],
+    ])("ends a slide under way when %s", async (_, first, second, left, value, name) => {
+      const r = await render(control(items, first));
+      r.host.style.setProperty("--ouro-duration-base", "10s");
+      await r.rerender(control(items, second));
+      const slide = slideOf(r.thumb);
+      expect(slide?.playState).toBe("running");
+      await r.rerender(control(left, value));
+      expect(slide!.playState).toBe("idle");
+      await expectThumbOn(r.thumb, name);
+    });
+
+    it("lets a slide run on when the segments are only made again", async () => {
+      const r = await render(control(items, "list"));
+      r.host.style.setProperty("--ouro-duration-base", "10s");
+      await r.rerender(control(items, "map"));
+      const slide = slideOf(r.thumb);
+      expect(slide?.playState).toBe("running");
+      await r.rerender(control(items.map((item) => ({ ...item })), "map"));
+      expect(slideOf(r.thumb)).toBe(slide);
+      expect(slide!.playState).toBe("running");
+    });
+
+    describe("while one has focus", () => {
+      const focusable = (shown: SegmentedControlProps["items"], value: string, onValueChange: (next: string) => void) => (
+        <>
+          <button type="button">Before</button>
+          <SegmentedControl label="View" items={shown} value={value} onValueChange={onValueChange} />
+        </>
+      );
+
+      it("moves focus to the new choice when the focused segment goes away, and the arrow keys go on from it", async () => {
+        const changes: string[] = [];
+        const change = (next: string) => changes.push(next);
+        const r = await render(focusable(items, "map", change));
+        r.segments[2]!.focus();
+        await r.rerender(focusable([list, grid], "list", change));
+        expect(document.activeElement).toBe(r.segments[0]);
+        expect(changes).toEqual([]);
+        await userEvent.keyboard("{ArrowRight}");
+        expect(changes).toEqual(["grid"]);
+      });
+
+      it("moves focus to the segment Tab reaches while none is chosen, then to the choice, though it was pressed before", async () => {
+        const r = await render(focusable(items, "map", () => {}));
+        await userEvent.click(r.segments[1]!);
+        r.segments[2]!.focus();
+        await r.rerender(focusable([list, grid], "map", () => {}));
+        expect(document.activeElement).toBe(r.segments[0]);
+        await r.rerender(focusable([list, grid], "grid", () => {}));
+        expect(document.activeElement).toBe(r.segments[1]);
+        expect(warn).toHaveBeenCalled();
+      });
+
+      it("chooses nothing by moving focus, even after an arrow key that moved nowhere", async () => {
+        const changes: string[] = [];
+        const change = (next: string) => changes.push(next);
+        const r = await render(focusable([{ ...list, disabled: true }, { ...grid, disabled: true }, map], "map", change));
+        r.segments[2]!.focus();
+        await userEvent.keyboard("{ArrowRight}");
+        await r.rerender(focusable([list, grid], "map", change));
+        expect(document.activeElement).toBe(r.segments[0]);
+        expect(changes).toEqual([]);
+      });
+
+      it("leaves focus alone when it had left before the segment went, or the app has put it elsewhere", async () => {
+        const r = await render(focusable(items, "map", () => {}));
+        const outside = r.host.querySelector("button")!;
+        r.segments[2]!.focus();
+        r.segments[2]!.blur();
+        await r.rerender(focusable([list, grid], "list", () => {}));
+        expect(document.activeElement).toBe(document.body);
+        r.segments[1]!.focus();
+        const moveOn = (element: HTMLElement | null) => {
+          if (element) outside.focus();
+        };
+        await r.rerender(
+          <>
+            <button type="button">Before</button>
+            <SegmentedControl label="View" items={[list]} value="list" onValueChange={() => {}} />
+            <span ref={moveOn} />
+          </>,
+        );
+        expect(document.activeElement).toBe(outside);
+      });
+
+      it("puts focus nowhere when no segment is left", async () => {
+        const r = await render(focusable(items, "map", () => {}));
+        r.segments[2]!.focus();
+        await r.rerender(focusable([], "map", () => {}));
+        expect(document.activeElement).toBe(document.body);
+        expect(warn).toHaveBeenCalled();
+      });
     });
   });
 

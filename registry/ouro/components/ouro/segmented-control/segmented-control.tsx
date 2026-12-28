@@ -316,6 +316,17 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
     onValueChange?.(pressed);
   };
   const thumbRef = useRef<HTMLSpanElement>(null);
+  // The segment that has focus. When the app takes it away, focus falls to the page, and it comes
+  // back to the segment Tab would reach.
+  const focused = useRef<Element | null>(null);
+  useEffect(() => {
+    if (focused.current?.isConnected !== false) return;
+    focused.current = null;
+    if (document.activeElement !== document.body) return;
+    arrowed.current = false;
+    asked.current.clear();
+    thumbRef.current!.parentElement!.querySelector<HTMLElement>('[tabindex="0"]')?.focus();
+  });
   useEffect(() => {
     // The app checked another segment (a setting changed elsewhere) while a segment has focus:
     // focus follows the check, so the ring is never on a segment beside the thumb's.
@@ -390,26 +401,29 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
     event.preventDefault();
     segments.at(target % segments.length)!.focus();
   };
+  const shown = items[index]?.value;
+  const order = JSON.stringify(items.map((item) => item.value));
   const before = useRef<string | undefined>(undefined);
   // When the choice changes, the thumb slides from the old segment's layout box to the new one's as
   // a transform (a layout box, unlike the drawn one, ignores a press's shrink). The first commit
   // reads nothing: anchor positioning already places the thumb. The old choice is kept by value,
-  // since the app can take segments away or reorder them: with its segment gone, or the choice
-  // still the same, the thumb just appears where it belongs.
+  // since the app can take segments away or reorder them. With its segment gone, or the choice
+  // still the same, the thumb just appears where it belongs, ending a slide measured on the old
+  // segments.
   useLayoutEffect(() => {
-    const from = items.findIndex((item) => item.value === before.current);
-    before.current = items[index]?.value;
-    if (from === -1 || index === -1 || from === index) return;
+    const old = before.current;
+    before.current = shown;
+    if (old === undefined || shown === undefined) return;
     const thumb = thumbRef.current!;
     const segments = thumb.parentElement!.querySelectorAll<HTMLElement>("[data-ouro-segment]");
-    const [a, b] = [segments[from]!, segments[index]!];
+    const [a, b] = [segments[items.findIndex((item) => item.value === old)], segments[index]!];
     if (!b.offsetWidth) return;
     thumb.style.transition = "none";
-    thumb.style.transform = `translate(${a.offsetLeft - b.offsetLeft + (a.offsetWidth - b.offsetWidth) / 2}px, ${a.offsetTop - b.offsetTop}px) scaleX(${a.offsetWidth / b.offsetWidth})`;
+    if (a && a !== b) thumb.style.transform = `translate(${a.offsetLeft - b.offsetLeft + (a.offsetWidth - b.offsetWidth) / 2}px, ${a.offsetTop - b.offsetTop}px) scaleX(${a.offsetWidth / b.offsetWidth})`;
     void thumb.offsetWidth;
     thumb.style.transition = "";
     thumb.style.transform = "";
-  });
+  }, [shown, order]);
   const thumbStyle: CSSProperties = { opacity: index === -1 ? 0 : undefined };
   return (
     <div data-slot="segmented-control" data-ouro="segmented-control" className={cn(rootClass, fullWidth && "justify-items-stretch", revealOnHover && revealClass, className)}>
@@ -434,10 +448,14 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
           arrowed.current = false;
           event.currentTarget.toggleAttribute("data-ouro-keyboard", false);
         }}
+        onFocusCapture={(event) => {
+          focused.current = event.target;
+        }}
         onBlurCapture={(event) => {
           // Focus leaving the group (by pointer, say) ends the arrow key's move.
           if (event.currentTarget.contains(event.relatedTarget)) return;
           arrowed.current = false;
+          focused.current = null;
           // It also ends what the person asked for here: a check the app makes after this is its own.
           asked.current.clear();
         }}
