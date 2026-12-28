@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Toaster } from "@/registry/ouro/components/ouro/toast/toaster";
 import { toast } from "@/registry/ouro/lib/ouro/toast";
@@ -13,13 +13,15 @@ function Surface({ children }: { children: ReactNode }) {
         background: "var(--background)",
         color: "var(--foreground)",
         border: "1px solid var(--border)",
-        borderRadius: "calc(var(--radius) + 4px)",
+        // On a phone a toast at the top lies along this frame's edge, so the two take one corner.
+        borderRadius: "var(--radius-ouro-lg)",
+        cornerShape: "var(--ouro-corner-shape)",
         padding: 24,
         display: "flex",
         flexWrap: "wrap",
         gap: 12,
         alignItems: "center",
-      }}
+      } as CSSProperties}
     >
       {children}
     </div>
