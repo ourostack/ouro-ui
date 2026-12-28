@@ -111,7 +111,7 @@ export async function scanStoryViolations(id: string, Story: ComponentType): Pro
  */
 export function tintsOverLivePage(): GateFinding[] {
   const findings: GateFinding[] = [];
-  for (const element of document.body.querySelectorAll<HTMLElement>("[data-base-ui-portal], [data-base-ui-portal] *")) {
+  for (const element of document.body.querySelectorAll<HTMLElement>("*")) {
     const style = getComputedStyle(element);
     if (style.position !== "fixed" || style.pointerEvents !== "none" || style.visibility === "hidden" || Number(style.opacity) === 0) continue;
     const box = element.getBoundingClientRect();

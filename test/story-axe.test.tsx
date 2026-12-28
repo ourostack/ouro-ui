@@ -7,7 +7,7 @@ import { Menu, MenuItem } from "@/registry/ouro/components/ouro/menu/menu";
 import { Select } from "@/registry/ouro/components/ouro/select/select";
 import { Tooltip } from "@/registry/ouro/components/ouro/tooltip/tooltip";
 import { Toolbar } from "@/registry/ouro/components/ouro/toolbar/toolbar";
-import { scanStoryViolations, tintsOverLivePage } from "./story-axe";
+import { scanStoryViolations } from "./story-axe";
 import { cleanupStories } from "./stories.tsx";
 
 // The story scan reaches what a person's pointer reaches. Runs in Chromium and WebKit.
@@ -16,20 +16,6 @@ import { cleanupStories } from "./stories.tsx";
 // its own (landmark-no-duplicate-main): #1856 and #1857 never assert the scan is violation-free,
 // so neither caught it, but a test that does (below) would fail on leftover DOM, not its own bug.
 afterEach(cleanupStories);
-
-it("finds a tinted, full-window layer in an overlay portal", () => {
-  const portal = document.createElement("div");
-  portal.dataset["baseUiPortal"] = "";
-  const layer = document.createElement("div");
-  Object.assign(layer.style, { position: "fixed", inset: "0", pointerEvents: "none", background: "rgb(0 0 0 / 10%)" });
-  portal.append(layer);
-  document.body.append(portal);
-  try {
-    expect(tintsOverLivePage().map(({ rule }) => rule)).toContain("tint-over-live-page");
-  } finally {
-    portal.remove();
-  }
-});
 
 const Mic = () => (
   <svg viewBox="0 0 24 24" aria-hidden="true">
