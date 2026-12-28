@@ -4,6 +4,7 @@ import { Hero } from "@/registry/ouro/components/ouro/hero/hero";
 import { claim } from "@/registry/ouro/lib/ouro/claims";
 import { href } from "../paths";
 import { Container } from "../components/container";
+import { coverage } from "../hx/coverage";
 import kit from "./kit.json";
 import { LayersBand } from "./layers";
 import { Loop } from "./loop";
@@ -219,15 +220,19 @@ export default function AppleHome(): JSX.Element {
       <Container className="apple-soon">
         <p className="site-eyebrow">Where it stands</p>
         <p className="apple-soon-line">
-          {claim("Ouro UI for Apple 1.23.0 has twenty components, the foundations, the X-ray, Ouro Feel, Ouro Reins and OuroA2UI (agent-composed UI, with fields and ComposedTree since 1.1, and an agent's updates to a card since 1.2). From 1.0, its public API is source-stable, and 1.1 and 1.2 only add to it.", {
+          {claim("Ouro UI for Apple 1.23.0 has the foundations, the X-ray, Ouro Feel, Ouro Reins and OuroA2UI (agent-composed UI, with fields and ComposedTree since 1.1, and an agent's updates to a card since 1.2). From 1.0, its public API is source-stable, and 1.1 and 1.2 only add to it.", {
             source: { spec: "https://github.com/ourostack/ouro-ui-apple/blob/29d041d01bbba2088fb8990a42d617bb31745eaa/README.md#whats-in-the-box" },
             verify: [
               { equals: "site/src/apple/kit.json#release", is: "1.23.0" },
-              { count: "site/src/apple/kit.json#components", is: 20 },
               { urlOk: "https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.23.0" },
               { urlOk: "https://github.com/ourostack/ouro-ui-apple/blob/29d041d01bbba2088fb8990a42d617bb31745eaa/README.md#whats-in-the-box" },
             ],
           })}{" "}
+          Its {coverage.counts.apple} SwiftUI components are in{" "}
+          <a className="apple-inline-link" href={href("/docs/platforms/parity/")}>
+            the parity matrix
+          </a>
+          .{" "}
           {claim("Since 1.4.0 every corner is a squircle, and the checkbox moves like web Ouro's: its box fills, then its tick draws along its path.", {
             source: { spec: "https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.4.0" },
             verify: [

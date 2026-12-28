@@ -375,3 +375,39 @@ test("no hand-written page states web's component count: the parity matrix holds
   });
   assert.deepEqual(stating, []);
 });
+
+// The Apple page said thirteen components "come in a later release" for releases after they had shipped, because
+// AGENTS.md asked for that line and nobody came back to it (#7397).
+const number = String.raw`(?:\d+|(?:[a-z]+teen|ten|eleven|twelve|twenty|thirty|forty|fifty|sixty)(?:-[a-z]+)?)`;
+const staleLines = [
+  new RegExp(String.raw`\b${number}(?: more)? (?:SwiftUI|\`OuroHX\`) components`, "i"),
+  new RegExp(String.raw`Ouro UI for Apple [\d.]+ has ${number} components`, "i"),
+  new RegExp(String.raw`Components per platform:.*\bApple ${number}\b`, "i"),
+  new RegExp(String.raw`ouro-ui-apple\)*[,:]+ \[?${number} components`, "i"),
+  /kit\.json#components/,
+  /\b(?:comes?|coming) in (?:a later|the next) release\b/i,
+  /^#+ What(?: i|')s coming/im,
+];
+const stale = (text) => staleLines.some((line) => line.test(text));
+
+test("no page types Apple's component count or says something is coming in a later release, and no instruction asks for it", async () => {
+  const { execFileSync } = await import("node:child_process");
+  const files = execFileSync("git", ["ls-files", "README.md", "AGENTS.md", "contributing", "docs/platforms", "docs/guides/*.md", "site/llms.txt", "site/src"], { encoding: "utf8" })
+    .split("\n")
+    .filter((file) => /\.(md|txt|tsx?|json)$/.test(file) && !file.startsWith("docs/guides/evidence/"));
+  assert.deepEqual(files.filter((file) => stale(real(file))), []);
+});
+
+test("the stale-line check finds each way the old pages said it, and passes a count read from the release", () => {
+  for (const text of [
+    "Thirteen more `OuroHX` components are on `ouro-ui-apple`'s `main` branch",
+    "and come in a later release: `OuroDialog`",
+    "## What is coming",
+    "Components per platform: web, every one in the catalog; Apple 20,[^glance-apple] Windows 26",
+    "Apple (SwiftUI, https://github.com/ourostack/ouro-ui-apple), 20 components;",
+    "[ourostack/ouro-ui-apple](https://github.com/ourostack/ouro-ui-apple)): [20 components](x)",
+    "20 SwiftUI components and App Intents Siri can call",
+    "Ouro UI for Apple 1.23.0 has twenty components",
+  ]) assert.ok(stale(text), text);
+  for (const text of ["{coverage.counts.apple} SwiftUI components", "Components: Web has 154 of 159, Apple has 35 of 159", "Later merges go out in the next release."]) assert.ok(!stale(text), text);
+});

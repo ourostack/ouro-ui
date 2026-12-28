@@ -6,7 +6,6 @@ import parity from "../../../scripts/parity-data/parity.json";
 import provenance from "../../../scripts/parity-data/provenance.json";
 import { cellText, componentRows, surfaceRows, totals } from "../../../scripts/parity-rows.mjs";
 import { href } from "../paths";
-import kit from "./kit.json";
 import { AppleBand } from "./shell";
 
 const CORE = `https://github.com/${provenance.coreRepo}`;
@@ -17,7 +16,7 @@ const GRID = [
     who: "People",
     name: "Ouro HX",
     web: "React components you copy into your app with the shadcn CLI.",
-    apple: `SwiftUI: ${kit.components.join(", ")}, plus the spring, the press, haptics and six themes.`,
+    apple: "SwiftUI views you add as a Swift package, plus the spring, the press, haptics and six themes.",
   },
   {
     who: "Agents",

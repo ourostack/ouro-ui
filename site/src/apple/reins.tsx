@@ -243,12 +243,7 @@ export default function AppleReins(): JSX.Element {
           <p className="apple-fine">
             In a running debug build the same lines work over a local socket, so an agent can drive the real app on a simulator. Release builds leave it out
             entirely, and CI keeps it that way.{" "}
-            {kit.feelReinsRelease ? (
-              <>Ouro Reins ships in ouro-ui-apple {kit.feelReinsRelease}.</>
-            ) : (
-              <>Ouro Reins is on ouro-ui-apple's main branch now, and comes in a later release.</>
-            )}{" "}
-            Read the{" "}
+            Ouro Reins ships in ouro-ui-apple {kit.feelReinsRelease}. Read the{" "}
             <a className="apple-inline-link" href={GUIDE}>
               guide
             </a>{" "}

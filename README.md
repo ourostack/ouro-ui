@@ -6,7 +6,7 @@
 
 # Ouro UI
 
-**Delightful interfaces, by agents, for everyone.**[^for-everyone] A kit for agents to build interfaces people enjoy and other agents can use, on the web, Apple, Windows and Android.[^native] MIT.[^glance-licence] Components per platform: web, every one in [the catalog](#components); Apple 20,[^glance-apple] Windows 26[^glance-windows] and Android 26.[^glance-android] Which ones, including chat: https://ui.ouroboros.bot/docs/platforms/parity/
+**Delightful interfaces, by agents, for everyone.**[^for-everyone] A kit for agents to build interfaces people enjoy and other agents can use, on the web, Apple, Windows and Android.[^native] MIT.[^glance-licence] Web's components are in [the catalog](#components). Which ones each platform has, including chat: https://ui.ouroboros.bot/docs/platforms/parity/
 
 - **Ouro HX** (human experience): components. Web: copy-in source from a shadcn registry, start at https://ui.ouroboros.bot/docs/agent-quickstart.md. Apple: Swift package, start at https://ui.ouroboros.bot/apple/start/. Windows: WinUI 3,[^glance-windows] start at https://ui.ouroboros.bot/docs/platforms/windows/. Android: Compose, start at https://ui.ouroboros.bot/docs/platforms/android/. Ouro Current keeps all four up to date with one pull request per release.[^open-current]
 - **Ouro AX** (agent experience): the doors agents use (CLIs, HTTP APIs, MCP servers, App Intents, AppFunctions, Windows App Actions), with a kit and an AX X-ray. Guide: https://ui.ouroboros.bot/docs/ax.md
@@ -24,7 +24,7 @@
 - **What it is:** accessible React components on Base UI and Tailwind CSS, with SwiftUI, WinUI and Jetpack Compose kits, for agents building apps and A2UI and MCP Apps interfaces.[^glance-what] It installs with the shadcn CLI.
 - **Licence:** MIT ([LICENSE](LICENSE)). Maintained by Ari Mendelow, who holds its copyright.[^glance-licence]
 - **Web** (React, this repository): the components in [the catalog](#components).
-- **Apple** (SwiftUI, [ourostack/ouro-ui-apple](https://github.com/ourostack/ouro-ui-apple)): [20 components](site/src/apple/kit.json "verify:count(site/src/apple/kit.json#components)=20").[^glance-apple]
+- **Apple** (SwiftUI, [ourostack/ouro-ui-apple](https://github.com/ourostack/ouro-ui-apple)): [its components](https://ui.ouroboros.bot/docs/platforms/parity/).
 - **Windows** (WinUI 3, [ourostack/ouro-ui-windows](https://github.com/ourostack/ouro-ui-windows)): 26 of core's components, [per the Windows page](docs/platforms/windows.md).[^glance-windows]
 - **Android** (Compose, [ourostack/ouro-ui-android](https://github.com/ourostack/ouro-ui-android)): 26 of core's components, checked on emulators in GitHub's CI and not on a real device.[^glance-android]
 - **Accessibility:** every story passes axe.[^glance-axe] VoiceOver on macOS and NVDA on Windows read the components on every released commit, right after its tag, and a commit that breaks them is reverted and the revert released.[^glance-sr]
@@ -72,7 +72,7 @@ Ouro UI has a kit for the web (this repository) and one for Apple ([ourostack/ou
 
 | | Web | Apple |
 |---|---|---|
-| People (Ouro HX) | React components you copy in, below | [20 SwiftUI components](site/src/apple/kit.json "verify:count(site/src/apple/kit.json#components)=20"), from `OuroButton` and `OuroTextField` to `.ouroSheet` and toasts, with the spring, haptics and themes[^apple-1] |
+| People (Ouro HX) | React components you copy in, below | [SwiftUI components](https://ui.ouroboros.bot/docs/platforms/parity/), from `OuroButton` and `OuroTextField` to `.ouroSheet` and toasts, with the spring, haptics and themes[^apple-1] |
 | Agents (Ouro AX) | [the kit and X-ray](#ouro-ax) for command lines, HTTP APIs and MCP servers | typed outcomes, an X-ray for an app's App Intents, and Ouro Reins to drive its screens[^apple-box] |
 | Both, from one declaration | a command line, MCP and WebMCP tools and a web control | an App Intent, a SwiftUI button and a Reins action[^actions] |
 
@@ -1124,7 +1124,6 @@ MIT
 
 [^glance-what]: test/stories.test.tsx verify:testExists(test/stories.test.tsx::at $width px > %s > $id has no axe violations, closed and with each overlay open) verify:fileLine(package.json, /"@base-ui\/react"/) verify:fileLine(package.json, /"tailwindcss"/) verify:fileLine(docs/platforms/apple.md, /Swift/) verify:fileLine(docs/platforms/windows.md, /WinUI/) verify:fileLine(docs/platforms/android.md, /Compose/) verify:testExists(registry/ouro/components/ouro/a2ui-surface/a2ui-surface.test.tsx::A2UISurface > renders the agent's card with HX components, its data bound and its template repeated) verify:testExists(registry/ouro/components/ouro/mcp-app/ouro-mcp-app.test.tsx::OuroMcpApp > draws a composed tree in structuredContent.ouro with ComposedSurface) verify:fileLine(scripts/install-test.sh, /shadcn@4\.21\.1/)
 [^glance-licence]: LICENSE verify:fileLine(LICENSE, /^MIT License$/) verify:fileLine(LICENSE, /Copyright \(c\) 2026 Ari Mendelow/)
-[^glance-apple]: site/src/apple/kit.json verify:fileLine(site/src/apple/kit.json, /"components"/)
 [^glance-windows]: docs/platforms/windows.md verify:fileLine(docs/platforms/windows.md, /The kit has twenty-six of core's components as WinUI 3 controls/)
 [^glance-android]: docs/platforms/android.md verify:fileLine(docs/platforms/android.md, /The kit has twenty-six of core's components as composables/) verify:fileLine(docs/platforms/android.md, /checked on emulators in GitHub's CI, not on a real device/)
 [^glance-axe]: test:test/stories.test.tsx::at $width px > %s > $id has no axe violations, closed and with each overlay open verify:testExists(test/stories.test.tsx::at $width px > %s > $id has no axe violations, closed and with each overlay open)

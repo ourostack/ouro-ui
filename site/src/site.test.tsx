@@ -1760,10 +1760,10 @@ describe("platforms", () => {
     ]);
   });
 
-  it("gives the Apple page its install line, and what is coming with Siri AI", async () => {
+  it("gives the Apple page its install line, and what it has for Siri", async () => {
     await renderPage("/docs/platforms/apple/");
     expect(document.body.innerText).toContain(`.package(url: "https://github.com/ourostack/ouro-ui-apple.git", exact: "${versions.apple.tag.replace(/^v/, "")}")`);
-    for (const name of ["What ships today", "What is coming"]) await expect.element(page.getByRole("heading", { level: 2, name })).toBeVisible();
+    for (const name of ["What ships today", "For Siri"]) await expect.element(page.getByRole("heading", { level: 2, name })).toBeVisible();
     for (const words of ["Tool intents.", "App skills.", "SiriEvaluations.", "The App Intents X-ray."]) expect(document.body.innerText).toContain(words);
   });
 

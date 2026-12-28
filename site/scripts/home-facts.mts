@@ -4,7 +4,7 @@
 //     "Trials that placed the order anyway" gives the errand. The sentences the home page says about the numbers (within a
 //     point of the best, the fewest steps and tokens, under half the bridge's tokens) are checked here, and the build fails
 //     when one stops holding, so the page never says what the runs no longer show.
-//   - the components per platform (`counts`): registry.json's registry:ui items (web), site/src/apple/kit.json (Apple), and
+//   - the components per platform (`counts`): registry.json's registry:ui items (web), the release's list in scripts/parity-data/platforms.json (Apple), and
 //     the sentence each of docs/platforms/windows.md and android.md opens its kit with ("The kit has twenty-six of core's
 //     components").
 // proof.mts serves both in `virtual:site-proof`.
@@ -88,8 +88,8 @@ export interface Counts {
   android: number;
 }
 
-/** Components per platform, from registry.json, the Apple kit's list and the Windows and Android pages. */
-export function deriveCounts(files: { registry: string; appleKit: string; windows: string; android: string }): Counts {
+/** Components per platform, from registry.json, the Apple release's list and the Windows and Android pages. */
+export function deriveCounts(files: { registry: string; platforms: string; windows: string; android: string }): Counts {
   const kit = (page: string, platform: string) => {
     const words = /The kit has ([a-z-]+) of core's components/.exec(page)?.[1];
     const count = words === undefined ? undefined : SPELLED[words];
@@ -98,7 +98,7 @@ export function deriveCounts(files: { registry: string; appleKit: string; window
   };
   return {
     web: (JSON.parse(files.registry) as { items: Array<{ type: string }> }).items.filter((item) => item.type === "registry:ui").length,
-    apple: (JSON.parse(files.appleKit) as { components: unknown[] }).components.length,
+    apple: (JSON.parse(files.platforms) as { apple: { components: unknown[] } }).apple.components.length,
     windows: kit(files.windows, "windows"),
     android: kit(files.android, "android"),
   };
@@ -108,6 +108,6 @@ export function currentHomeFacts(root: string): { benchmark: Benchmark; counts: 
   const read = (path: string) => readFileSync(join(root, path), "utf8");
   return {
     benchmark: deriveBenchmark(read("docs/guides/agent-interfaces.md")),
-    counts: deriveCounts({ registry: read("registry.json"), appleKit: read("site/src/apple/kit.json"), windows: read("docs/platforms/windows.md"), android: read("docs/platforms/android.md") }),
+    counts: deriveCounts({ registry: read("registry.json"), platforms: read("scripts/parity-data/platforms.json"), windows: read("docs/platforms/windows.md"), android: read("docs/platforms/android.md") }),
   };
 }
