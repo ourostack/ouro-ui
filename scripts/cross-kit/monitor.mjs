@@ -78,7 +78,7 @@ export function reportFailure(allIssues, save, runUrl) {
     existing?.state === "closed");
 }
 
-export function render(tables, seen) {
+export function render(tables) {
   return tables.map(({ kind, names, columns }) => {
     const allNames = [...names].sort();
     const entries = Object.entries(columns);
@@ -187,7 +187,7 @@ export function publish(allIssues, collectGrid, save, summaryFile) {
     for (const [kit, names] of Object.entries(columns)) previous[kind][kit] = [...new Set([...(previous[kind][kit] ?? []), ...names])];
   }
   const { seen, faults } = decide(tables, previous);
-  const output = `${summary}\n\n${render(tables, seen)}`;
+  const output = `${summary}\n\n${render(tables)}`;
   const bootstrap = stored.bootstrap && tables.some((table) => Object.values(table.columns).some((column) => !column.read));
   const state = Buffer.from(JSON.stringify({ seen, bootstrap })).toString("base64url");
   const body = `${statusMarker}\n<!-- cross-kit-seen ${state} -->\nLatest cross-kit grid, updated by [the scheduled workflow](https://github.com/${repo}/actions/workflows/cross-kit.yml).\n\n${output}`;

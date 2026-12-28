@@ -16,7 +16,7 @@ test("the newest readable grid publishes passes and creates one fault per failed
   const tables = grid({ web: column(failure), apple: column("") });
   const result = decide(tables, {});
   assert.deepEqual(result.faults, [{ key: key("button/press"), kind: "behaviour", kit: "web", name: "button/press", result: "FAIL" }]);
-  assert.match(render(tables, result.seen), /\| button\/press \| FAIL \| - \|/);
+  assert.match(render(tables), /\| button\/press \| FAIL \| - \|/);
 });
 
 test("a missing previously printed case is a fault, but a never printed kind is not", () => {
@@ -32,8 +32,8 @@ test("unread logs are displayed as unread and cannot turn a previous result into
   const result = decide(tables, seen);
   assert.deepEqual(result.faults, []);
   assert.deepEqual(result.seen, seen);
-  assert.match(render(tables, seen), /\| button\/press \| unread \|/);
-  assert.match(render(tables, seen), /HTTP 403/);
+  assert.match(render(tables), /\| button\/press \| unread \|/);
+  assert.match(render(tables), /HTTP 403/);
 });
 
 test("a repeated fault updates its existing issue, including a closed issue", () => {
@@ -75,8 +75,8 @@ test("a readable failure is reported even when another shard's log is unread", (
   const result = decide(tables, {});
   assert.equal(result.faults.length, 1);
   assert.equal(result.faults[0].result, "FAIL");
-  assert.match(render(tables, result.seen), /\| button\/press \| FAIL \|/);
-  assert.match(render(tables, result.seen), /\| switch\/toggle \| unread \|/);
+  assert.match(render(tables), /\| button\/press \| FAIL \|/);
+  assert.match(render(tables), /\| switch\/toggle \| unread \|/);
 });
 
 test("a timed-out shard retains explicit failures but not passes", () => {
@@ -98,7 +98,7 @@ test("retired core cases leave saved history and cannot produce faults or grid r
   const result = decide(tables, { behaviour: { web: ["button/press", "switch/toggle"] } });
   assert.deepEqual(result.seen, { behaviour: { web: ["switch/toggle"] } });
   assert.deepEqual(result.faults.map((fault) => fault.name), ["switch/toggle"]);
-  assert.doesNotMatch(render(tables, result.seen), /button\/press/);
+  assert.doesNotMatch(render(tables), /button\/press/);
 });
 
 test("the first run learns earlier printed cases without treating a never printed kind as a failure", () => {
