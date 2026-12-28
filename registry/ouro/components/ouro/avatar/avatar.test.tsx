@@ -1344,7 +1344,10 @@ describe("Avatar presence", () => {
       for (const presence of presenceStates) {
         const { host } = await render(<Avatar name="Ana Lind" size={size} presence={presence} presenceLabel={presence} />);
         const plain = document.createElement("span");
-        plain.innerHTML = avatarPresenceGlyph(presence, size);
+        const glyph = avatarPresenceGlyph(presence, size);
+        // HTML forgives attributes that run together, which an SVG file does not.
+        expect(new DOMParser().parseFromString(glyph, "image/svg+xml").querySelector("parsererror"), glyph).toBeNull();
+        plain.innerHTML = glyph;
         expect(plain.innerHTML).toBe(host.querySelector("[data-ouro-avatar-presence]")!.innerHTML);
       }
     }
