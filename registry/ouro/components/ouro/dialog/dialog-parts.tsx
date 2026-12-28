@@ -272,13 +272,15 @@ export function DialogPopup({ size: sizeProp = "auto", ...props }: DialogPopupPr
 export function DialogPopupUnchecked({
   className,
   size,
+  // Off for a popup of rows, such as Command, which would measure its text on every letter typed.
+  fillText = true,
   ref,
   children,
   ...props
-}: Omit<DialogPopupProps, "size"> & { size: DialogSize }): JSX.Element {
+}: Omit<DialogPopupProps, "size"> & { size: DialogSize; fillText?: boolean }): JSX.Element {
   useDialogPart("DialogPopup");
   const handoff = useExitHandoff(props.finalFocus, props.initialFocus);
-  const holdRef = useMergedRef(useMergedRef(useMergedRef(ref, useHeldTop()), fillWidenedText), handoff.ref);
+  const holdRef = useMergedRef(useMergedRef(useMergedRef(ref, useHeldTop()), fillText ? fillWidenedText : null), handoff.ref);
   return (
     <BaseDialog.Popup
       data-slot="dialog-content"

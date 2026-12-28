@@ -13,6 +13,7 @@ import {
   DialogDescription,
   DialogFooter,
   DialogPopup,
+  DialogPopupUnchecked,
   DialogPortal,
   AlertDialogRoot,
   DialogRoot,
@@ -1039,6 +1040,30 @@ describe("centered dialog", () => {
     window.dispatchEvent(new Event("resize"));
     await drawn();
     expect(text.hasAttribute("data-ouro-fill")).toBe(false);
+  });
+
+  it("measures no text in a popup that turns filling off, so typing in one costs nothing", async () => {
+    const row = (fillText?: boolean) => (
+      <DialogRoot open>
+        <DialogPortal>
+          <DialogViewport>
+            <DialogPopupUnchecked size="auto" {...(fillText === undefined ? {} : { fillText })}>
+              <DialogTitle>Go to</DialogTitle>
+              <div style={{ width: 300 }}>
+                <p>{"A sentence that runs on. ".repeat(40)}</p>
+              </div>
+            </DialogPopupUnchecked>
+          </DialogViewport>
+        </DialogPortal>
+      </DialogRoot>
+    );
+    const filled = () => dialogPopup()!.querySelector("p")!.hasAttribute("data-ouro-fill");
+    const { rerender } = await render(row());
+    await expect.poll(filled).toBe(true);
+    await rerender(null);
+    await render(row(false));
+    await settled();
+    expect(filled()).toBe(false);
   });
 
   it("leaves running text its full width in the fixed sizes", async () => {

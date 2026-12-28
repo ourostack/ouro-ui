@@ -1179,6 +1179,7 @@ export function Command(props: CommandProps): JSX.Element {
               <DialogPopupUnchecked
                 ref={holdOnOpen}
                 size="auto"
+                fillText={false}
                 className={cn("max-w-[min(100%,40rem)]", className)}
                 // The palette itself after a touch or pen tap, so no software keyboard pops up. Once the search
                 // has focus (above), Base UI focuses nothing: its focus comes a frame later and would pull back a
