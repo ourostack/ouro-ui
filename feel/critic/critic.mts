@@ -249,6 +249,8 @@ Answer with only a JSON array, no prose. Each item: {"class": "<id>", "title": "
 interface ReaderQuote {
   quote: string;
   why: string;
+  /** On a confusing line: the reader would have done the wrong thing because of it, or still didn't know what it meant after every screen it was given. */
+  stopped?: boolean;
   frames: string[];
 }
 
@@ -270,11 +272,11 @@ ${list}
 ${where ? `${where}\n` : ""}
 Answer plainly, without praise:
 1. What happened, in two sentences?
-2. Quote every word or line that is odd, confusing, or that you had to read twice, and say why.
+2. Quote every word or line that is odd, confusing, or that you had to read twice, and say why. Mark it stopped if you'd have done the wrong thing because of it, even if a later screen put you right, or if you still don't know what it means after seeing every screen here. A line you worked out before it could mislead you is not stopped.${where ? " You have only part of the run, so don't mark a line stopped when a screen you weren't given could explain it." : ""}
 3. Quote every line, switch or label that could be deleted with nothing lost, and say why.
 4. What would you wonder that the screens do not answer?
 
-Do not invent problems: leave a list empty when nothing belongs there. Cite only the listed frames. Answer with only a JSON array containing one object: [{"happened":"<two sentences>","confusing":[{"quote":"<exact words>","why":"<why>","frames":["<frame id>"]}],"unnecessary":[{"quote":"<exact words>","why":"<why>","frames":["<frame id>"]}],"questions":["<question>"]}].`;
+Do not invent problems: leave a list empty when nothing belongs there. Cite only the listed frames. Answer with only a JSON array containing one object: [{"happened":"<two sentences>","confusing":[{"quote":"<exact words>","why":"<why>","stopped":<true or false>,"frames":["<frame id>"]}],"unnecessary":[{"quote":"<exact words>","why":"<why>","frames":["<frame id>"]}],"questions":["<question>"]}].`;
 }
 
 function readerAnswer(items: unknown[] | null, frames: Frame[]): Omit<ReaderAnswer, "source" | "frames"> | null {
@@ -285,7 +287,7 @@ function readerAnswer(items: unknown[] | null, frames: Frame[]): Omit<ReaderAnsw
     q && typeof q === "object" && typeof q.quote === "string" && q.quote.trim() && typeof q.why === "string" && q.why.trim()
     && Array.isArray(q.frames) && q.frames.length > 0 && q.frames.every((id: unknown) => typeof id === "string" && ids.has(id)),
   );
-  if (typeof item.happened !== "string" || !item.happened.trim() || !quotes(item.confusing) || !quotes(item.unnecessary)
+  if (typeof item.happened !== "string" || !item.happened.trim() || !quotes(item.confusing) || !item.confusing.every((q) => typeof q.stopped === "boolean") || !quotes(item.unnecessary)
     || !Array.isArray(item.questions) || !item.questions.every((q) => typeof q === "string" && q.trim())) return null;
   return { happened: item.happened, confusing: item.confusing, unnecessary: item.unnecessary, questions: item.questions };
 }
@@ -746,8 +748,11 @@ function summary(report: { findings: number; frames: { id: string; address?: str
   const page = (f: Finding) => (report.visitors ? ` on ${[...new Set(f.frames.map((id) => report.frames.find((x) => x.id === id)?.address))].join(" and ")}` : "");
   for (const f of findings) lines.push(`- **${f.class}**${report.visitors && (f.confidence ?? 1) < 0.5 ? " (less sure)" : ""}, ${f.step}${page(f)}${f.frameAtMs === undefined ? "" : ` (${(f.frameAtMs / 1000).toFixed(1)} s)`}: ${f.title}. ${f.measured}${f.fix ? ` Fix: ${f.fix}` : ""}`);
   for (const answer of report.reader) {
-    lines.push("", `## Fresh reader: ${report.sources[answer.source] ?? answer.source}${report.reader.filter((r) => r.source === answer.source).length > 1 ? `, ${answer.frames[0]} to ${answer.frames.at(-1)}` : ""}`, "", answer.happened, "", "### Confusing", "");
-    for (const q of answer.confusing) lines.push(`- “${q.quote}” (${q.frames.join(", ")}): ${q.why}`);
+    lines.push("", `## Fresh reader: ${report.sources[answer.source] ?? answer.source}${report.reader.filter((r) => r.source === answer.source).length > 1 ? `, ${answer.frames[0]} to ${answer.frames.at(-1)}` : ""}`, "", answer.happened, "", "### Stopped the reader", "");
+    const said = (q: ReaderQuote) => `- “${q.quote}” (${q.frames.join(", ")}): ${q.why}`;
+    const stopped = answer.confusing.filter((q) => q.stopped);
+    const workedOut = answer.confusing.filter((q) => !q.stopped);
+    lines.push(...(stopped.length ? stopped.map(said) : ["Nothing did."]), "", "### Took a second look", "", ...workedOut.map(said));
     lines.push("", "### Could be deleted", "");
     for (const q of answer.unnecessary) lines.push(`- “${q.quote}” (${q.frames.join(", ")}): ${q.why}`);
     lines.push("", "### Questions", "");
@@ -820,7 +825,8 @@ export async function main(argv: string[], models: Model = runModel): Promise<nu
       models,
     });
     const readerFindings = report.reader.reduce((n, r) => n + r.confusing.length + r.unnecessary.length + r.questions.length, 0);
-    console.log(`${report.findings} critic findings and ${readerFindings} reader observations from ${report.frames.length} frames; wrote ${flags["out"] ?? "critic"}/critic-summary.md${report.recall ? `; critic recall ${report.recall.found} of ${report.recall.expected}` : ""}${report.readerRecall ? `; reader recall ${report.readerRecall.found} of ${report.readerRecall.expected}` : ""}`);
+    const stopped = report.reader.reduce((n, r) => n + r.confusing.filter((q) => q.stopped).length, 0);
+    console.log(`${report.findings} critic findings and ${readerFindings} reader observations (${stopped} stopped the reader) from ${report.frames.length} frames; wrote ${flags["out"] ?? "critic"}/critic-summary.md${report.recall ? `; critic recall ${report.recall.found} of ${report.recall.expected}` : ""}${report.readerRecall ? `; reader recall ${report.readerRecall.found} of ${report.readerRecall.expected}` : ""}`);
     if (report.incomplete) {
       console.error(`Incomplete: ${report.errors.length} review errors. Run again, or check --model and --cmd.`);
       return 3;
