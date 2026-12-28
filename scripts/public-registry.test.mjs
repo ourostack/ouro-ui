@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { clearInterval, clearTimeout, setInterval, setTimeout } from "node:timers";
 import { fileURLToPath } from "node:url";
 import { scratchDir } from "./scratch.mjs";
-import { buildProblems, ITEM_SCHEMA, liveProblems, namespaceDependency, waitForLive } from "./public-registry.mjs";
+import { buildProblems, ITEM_SCHEMA, liveProblems, namespaceDependency, servedRelease, waitForLive } from "./public-registry.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const REPO = "ourostack/ouro-ui";
@@ -217,6 +217,13 @@ test("--wait gives up when the wait ends, with the stale item", async () => {
   assert.equal(rounds, 3);
 });
 
+test("the served release is the index's version, and unknown when the index can't be read", async () => {
+  assert.equal(await servedRelease(serving(asServed(built()))), "v9.9.9");
+  assert.equal(await servedRelease(serving({})), undefined);
+  assert.equal(await servedRelease(serving({ "registry.json": "Not JSON" })), undefined);
+  assert.equal(await servedRelease(async () => { throw new Error("socket hang up"); }), undefined);
+});
+
 /** A git repository holding the fixture registry and files, and a namespace folder built from it. */
 function fixtureRepo(namespace = built()) {
   const scratch = join(root, ".tmp");
@@ -258,21 +265,22 @@ test("verify-build fails with a GitHub error line per problem", () => {
  * against a site that serves `served`, with its temporary folder in `temp`. `stop` is a signal and the text that has to
  * be printed, or the file that has to be there, before it is sent.
  */
-async function verifyLive(script, { served = built(), args = [], stop } = {}) {
+async function verifyLive(script, { served = built(), args = [], stop, releases = {} } = {}) {
   const { repo, ns } = fixtureRepo();
   execFileSync("git", ["-C", repo, "tag", "v9.9.9"]);
   const copy = realpathSync(scratchDir("ouro-verify-live-")); // The command compares its own path, so not through a link (macOS's /var).
   const temp = join(copy, "temp");
   mkdirSync(join(copy, "scripts"));
   mkdirSync(temp);
-  copyFileSync(join(root, "scripts/public-registry.mjs"), join(copy, "scripts/public-registry.mjs"));
+  for (const name of ["public-registry.mjs", "published-release.mjs", "latest-release.mjs"]) copyFileSync(join(root, "scripts", name), join(copy, "scripts", name));
   writeFileSync(join(copy, "scripts/namespace.sh"), `#!/usr/bin/env bash\nset -euo pipefail\n${script}\n`, { mode: 0o755 });
   const files = Object.fromEntries([...served].map(([name, bytes]) => [name, bytes.toString("utf8")]));
   writeFileSync(join(copy, "site.mjs"), `const files = ${JSON.stringify(files)};
-globalThis.fetch = async (url) => { const name = new URL(url).pathname.split("/").at(-1); return name in files ? new Response(files[name]) : new Response("", { status: 404 }); };
+const releases = ${JSON.stringify(releases)};
+globalThis.fetch = async (url) => { const name = new URL(url).pathname.split("/").at(-1); if (new URL(url).host === "api.github.com") return name in releases ? Response.json(releases[name]) : new Response("", { status: 404 }); return name in files ? new Response(files[name]) : new Response("", { status: 404 }); };
 `);
   const child = spawn(process.execPath, ["--import", join(copy, "site.mjs"), join(copy, "scripts/public-registry.mjs"), "verify-live", "v9.9.9", ...args], {
-    cwd: repo, env: { ...process.env, GITHUB_REPOSITORY: REPO, RUNNER_TEMP: temp, NS: ns, COPY: copy },
+    cwd: repo, env: { ...process.env, GITHUB_REPOSITORY: REPO, RUNNER_TEMP: temp, NS: ns, COPY: copy, GH_TOKEN: "secret", GITHUB_STEP_SUMMARY: join(copy, "summary") },
   });
   let output = "";
   let sent = false;
@@ -288,7 +296,8 @@ globalThis.fetch = async (url) => { const name = new URL(url).pathname.split("/"
   const status = await new Promise((done) => child.on("close", done));
   clearInterval(poll);
   clearTimeout(limit);
-  return { status, output, copy, left: readdirSync(temp) };
+  const summary = existsSync(join(copy, "summary")) ? readFileSync(join(copy, "summary"), "utf8") : "";
+  return { status, output, summary, copy, left: readdirSync(temp) };
 }
 // Fills the folder as the real script does: the namespace, and the tag's source beside it.
 const buildsIt = 'mkdir -p "$1" "$3" && cp "$NS"/* "$1" && echo source > "$3/file" && ls -d "$1" "$3" > "$COPY/made"';
@@ -307,6 +316,28 @@ test("verify-live removes its temporary folder when it passes and when the site 
   assert.equal(broken.status, 1, broken.output);
   assert.match(broken.output, /npm said no[\s\S]*namespace\.sh ended with exit code 7/);
   assert.deepEqual(broken.left, []);
+});
+
+test("verify-live --allow-superseded passes once the site serves a newer published release, and says so in the summary (#7354)", async () => {
+  const serves = (version) => built({ ...registry, version });
+  const stable = { draft: false, prerelease: false };
+  const args = ["--allow-superseded"];
+  // The build must not see the token.
+  const superseded = await verifyLive(`${buildsIt}; [ -z "\${GH_TOKEN:-}" ]`, { served: serves("9.9.10"), args: ["--wait", "600", ...args], releases: { "v9.9.10": stable } });
+  assert.equal(superseded.status, 0, superseded.output);
+  assert.match(superseded.summary, /^v9\.9\.9 has been superseded: .* serves v9\.9\.10, a newer published release/);
+  const failures = [
+    ["an older release", serves("9.9.8"), args, { "v9.9.8": stable }, /serves the index of v9\.9\.8, not v9\.9\.9/],
+    ["an unknown tag", serves("9.9.10"), args, {}, /::error::v9\.9\.10 is not a published release\./],
+    ["a newer release without the flag", serves("9.9.10"), [], { "v9.9.10": stable }, /serves the index of v9\.9\.10, not v9\.9\.9/],
+    ["a changed item in the tag's own release", edit(built(), "dialog.json", (json) => { json.docs = "old"; }), args, { "v9.9.9": stable }, /::error::dialog: /],
+  ];
+  for (const [what, served, flags, releases, message] of failures) {
+    const failed = await verifyLive(buildsIt, { served, args: flags, releases });
+    assert.equal(failed.status, 1, `${what}: ${failed.output}`);
+    assert.match(failed.output, message, what);
+    assert.equal(failed.summary, "", what);
+  }
 });
 
 test("verify-live removes its temporary folder when it is stopped, and stops the build it started first (#7282)", async () => {
