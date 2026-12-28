@@ -4807,7 +4807,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
         />
       )}
       {/* Holds the scroller and its focus ring, drawn over it, so content that sticks to an edge never covers the ring. */}
-      <div className="relative flex min-h-0 flex-1 flex-col">
+      <div className="relative flex min-h-0 flex-1 flex-col rounded-[inherit]">
         {/* No browser scroll anchoring; the layout effect above keeps the reader's place instead. Positioned, so
             parts placed absolutely inside it (screen-reader text, the list's edges) stay in its overflow, not its
             ancestors': there they would let focus or scrollIntoView scroll the page around the list. */}

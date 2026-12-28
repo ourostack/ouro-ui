@@ -217,6 +217,11 @@ describe("MessageList", () => {
     }
   });
 
+  it("rounds its focus ring with the list, so a rounded frame that clips it cuts nothing off", async () => {
+    const { list } = await render(<MessageList label="Notes" style={{ height: 300, borderRadius: 21 }}>{null}</MessageList>);
+    expect(getComputedStyle(list.querySelector("[data-ouro-message-list-focus-ring]")!).borderTopLeftRadius).toBe("21px");
+  });
+
   it("draws its focus ring whole over content that sticks to an edge, and leaves the pointer to the content", async () => {
     // Without messages the region itself is the Tab stop while it scrolls.
     const { list, scroller } = await render(

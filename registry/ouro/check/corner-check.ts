@@ -391,8 +391,6 @@ function findCornerIssues({ windowRadius, windowBounds, windowInsets }: CornerOp
         if (outer === inner || (outer.el && optedOut(outer.el))) return false;
         // A round sibling action over a picture is not the picture's inset surface.
         if (roundAction && outer.el && !outer.el.contains(inner.el!)) return false;
-        // A toast fixed over the page only passes over a panel that is not around it.
-        if (layer && outer.el && !outer.el.contains(inner.el!) && !layer.contains(outer.el)) return false;
         const o = outer.rect;
         return i.left >= o.left - 1 && i.top >= o.top - 1 && i.right <= o.right + 1 && i.bottom <= o.bottom + 1 &&
           (outer.el === null || o.width > i.width + 0.5 || o.height > i.height + 0.5 || (outer.el.contains(inner.el!) && !inner.el!.contains(outer.el)));
@@ -410,6 +408,9 @@ function findCornerIssues({ windowRadius, windowBounds, windowInsets }: CornerOp
         const dx = left ? i.left - o.left : o.right - i.right;
         const dy = top ? i.top - o.top : o.bottom - i.bottom;
         if (dx < -1 || dy < -1 || dx >= oc.x / 2 || dy >= oc.y / 2) continue;
+        // A toast fixed over the page only passes over a panel that is not around it. Two fixed boxes keep their places, and one
+        // that sits right on the panel's corner covers it, so those are still compared.
+        if (layer && outer.el && !outer.el.contains(inner.el!) && !layer.contains(outer.el) && !fixedLayer(outer.el) && (dx > 1 || dy > 1)) continue;
         // A small box well inside the curve is content, not a nested corner.
         const exponent = oc.squircle ? 4 : 2;
         const norm = ((1 - Math.max(0, dx) / oc.x) ** exponent + (1 - Math.max(0, dy) / oc.y) ** exponent) ** (1 / exponent);

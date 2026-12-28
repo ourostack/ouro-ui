@@ -1230,7 +1230,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
       render={(chip) => <div {...chip} aria-readonly={undefined} onKeyDown={sheet ? undefined : chip.onKeyDown} />}
     >
       {option.media != null && (
-        <div data-ouro-combobox-chip-media="" className="-ms-1 flex shrink-0 sm:pointer-fine:has-[[data-ouro=avatar]]:-ms-2">
+        <div data-ouro-combobox-chip-media="" className="-ms-1 flex shrink-0 sm:pointer-fine:has-[[data-ouro=avatar][data-shape=circle]]:-ms-2">
           {option.media}
         </div>
       )}
