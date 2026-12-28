@@ -115,10 +115,6 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.15.0": {
-    "status": 200,
-    "checked": "2026-12-28"
-  },
   "https://developer.mozilla.org/en-US/docs/Web/API/Navigator/share": {
     "status": 200,
     "checked": "2026-12-14"
@@ -199,10 +195,6 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-android/blob/b3e5daf2c124d83fe2f26e6344d03d6bcd623775/.github/workflows/ci.yml#L37-L48": {
-    "status": 200,
-    "checked": "2026-12-28"
-  },
   "https://github.com/BuilderIO/agent-native/blob/99491ba2c96f39df5ad36cc7ebbd53b7dabf5064/README.md": {
     "status": 200,
     "checked": "2026-12-14"
@@ -250,10 +242,6 @@
   "https://github.com/ourostack/.github/blob/31422b9b73c66b7df4820bd749f520b247c00c6d/tools/red-main/auto-revert.mjs#L158": {
     "status": 200,
     "checked": "2026-12-14"
-  },
-  "https://github.com/ourostack/ouro-ui-android/blob/b3e5daf2c124d83fe2f26e6344d03d6bcd623775/core-provenance.json": {
-    "status": 200,
-    "checked": "2026-12-28"
   },
   "https://github.com/ourostack/.github/blob/551500a3e133845fbd2f85b531cc035e73439619/agents/images-load-on-mobile.md#L1": {
     "status": 200,
@@ -634,6 +622,10 @@
   "https://github.com/ourostack/ouro-ui-core/blob/9f6a0aa65c3e74b2d6b3287bc621c8cd12f66d52/standard/ax/surfaces/apple.md#how-each-claim-is-checked": {
     "status": 200,
     "checked": "2026-12-14"
+  },
+  "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.16.2": {
+    "status": 200,
+    "checked": "2026-12-28"
   },
   "https://github.com/ourostack/ouro-ui-core/blob/a8d6c3076a342bfcede72d874de9354dcaa4e2fa/AGENTS.md#agent-composed-ui": {
     "status": 200,
@@ -1187,6 +1179,10 @@
     "status": 200,
     "checked": "2026-12-14"
   },
+  "https://github.com/ourostack/ouro-ui-android/blob/1f8c02a30aff9b421a63e1c2337d889320ee08ab/core-provenance.json": {
+    "status": 200,
+    "checked": "2026-12-28"
+  },
   "https://github.com/ourostack/ouroboros/blob/9969ef6168c6d36eee8473ee91a5dce76e42a568/src/repertoire/tools.ts#L432-L441": {
     "status": 200,
     "checked": "2026-12-14"
@@ -1418,6 +1414,10 @@
   "https://www.w3.org/TR/event-timing/": {
     "status": 200,
     "checked": "2026-12-14"
+  },
+  "https://github.com/ourostack/ouro-ui-android/blob/1f8c02a30aff9b421a63e1c2337d889320ee08ab/.github/workflows/ci.yml#L37-L48": {
+    "status": 200,
+    "checked": "2026-12-28"
   },
   "https://www.w3.org/TR/html-aria/#el-input-password": {
     "status": 200,
