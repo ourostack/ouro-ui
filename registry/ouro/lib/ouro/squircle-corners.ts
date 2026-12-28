@@ -173,7 +173,7 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
             ...(selectors.size ? [{ selector: ":root", nodes: [{ prop: "--sq-hosts", value: [...new Set([...selectors].filter(queryable).map((s) => s.replace(/(?<!\\):(?:hover|focus-visible|focus-within|focus|active)(?![\w-])/g, "")))].join(",") }] }] : []),
             ...(selectors.size ? [{ selector: `:is(${[...selectors].join(", ")}):is(${REPLACED}, ${SCROLLER}, ${CLIPPER})`, nodes: replacedHost() }] : []),
             ...(selectors.size ? [{ selector: `:is(${[...selectors].join(", ")}):is(${REPLACED}, ${SCROLLER}, ${CLIPPER}):focus-visible`, nodes: ringHost() }] : []),
-            ...(selectors.size ? [{ selector: "[data-ouro-bite]", nodes: notchedHost() }] : []),
+            ...(selectors.size ? [{ selector: "[data-ouro-bite]", nodes: notchedHost(false) }, { selector: '[dir="rtl"] [data-ouro-bite]', nodes: notchedHost(true) }] : []),
           ] }]),
         ],
       };
@@ -562,6 +562,7 @@ function squircle(out: Sides, shift = "0px", start = "move to", reverse = false,
 const uniform = (length: string): Sides => [length, length, length, length];
 const negate = (sides: Sides): Sides => sides.map((s) => `(-1 * ${s})`) as Sides;
 const BIG = "from -9999px -9999px, hline to calc(100% + 9999px), vline to calc(100% + 9999px), hline to -9999px, close";
+const BOX = "move to 0 0, vline to 100%, hline to 100%, vline to 0, close";
 
 /** The host's border widths and focus ring, as the mirrored custom properties carry them; a width whose style is unset counts for nothing. */
 const BORDER: Sides = (["t", "r", "b", "l"] as const).map((s) => `(var(--sq-w${s}) * min(var(--sq-bon), 1))`) as Sides;
@@ -593,7 +594,7 @@ function strokePath(): string {
 // var(), and --sq-notch's fallback here is exactly that (ourostack/ouro-ui#3491).
 function clipPath(): string {
   return [
-    `shape(nonzero ${BIG}`, "move to 0 0, vline to 100%, hline to 100%, vline to 0, close",
+    `shape(nonzero ${BIG}`, BOX,
     squircle(uniform("0px")), squircle(uniform(RING_OUTER)), squircle(uniform("var(--sq-oo)"), "0px", "move to", true),
     "var(--sq-notch, move to 0 0, close))",
   ].join(", ");
@@ -630,7 +631,7 @@ const held = (radius: string, hold: string = `${HOLDING}`) => `calc(${hold} * mi
 function replacedHost(): object[] {
   return [
     { prop: "outline-color", value: "var(--sq-oc, currentColor)", important: true },
-    { prop: "--sq-clip", value: `shape(nonzero ${BIG}, move to 0 0, vline to 100%, hline to 100%, vline to 0, close, ${squircle(uniform("0px"))}, var(--sq-notch, move to 0 0, close))` },
+    { prop: "--sq-clip", value: `shape(nonzero ${BIG}, ${BOX}, ${squircle(uniform("0px"))}, var(--sq-notch, move to 0 0, close))` },
   ];
 }
 
@@ -643,13 +644,37 @@ function ringHost(): object[] {
 }
 
 /**
- * A notched host's end corner (an avatar's, under its presence dot). The clip counts subpaths, so in the strip between the
- * squircle and the box the notch counts -1, which paints whatever fill the holding circle leaves there: a hairline across the
- * gap round the dot. A rounder circle leaves none, and the notch has already cut away the arc where it would show inside the
- * squircle: at 0.7, on every avatar size, the strip and the edge each stay within a tenth of a pixel.
+ * A notched host's clip (an avatar's, under its presence dot), for its end corner on the right or, in a right-to-left page, the
+ * left. The clip counts subpaths, so in the strip between the squircle and the box the notch counts -1, which paints whatever
+ * fill the holding circle leaves there: a hairline across the gap round the dot. One more subpath fills that strip, from where
+ * the notch crosses the box's edges, so the notch takes it back to nothing. Such a host draws no ring, so its clip has no band.
  */
-function notchedHost(): object[] {
-  return [{ prop: "border-end-end-radius", value: held("var(--sq-br)", "0.7"), important: true }];
+function notchedHost(left: boolean): object[] {
+  // Every avatar size's notch crosses the edge at 0.6 to 0.7 of the radius, where the squircle is a tenth of a pixel or two inside.
+  const [start, a, b, middle] = curveFrom(0.35);
+  const radius = `min(var(--sq-${left ? "bl" : "br"}, 0px), var(--sq-m), 50%)`;
+  const x = (u: number) => (left ? `calc(${u} * ${radius})` : `calc(100% - ${u} * ${radius})`);
+  const y = (v: number) => `calc(100% - ${v} * ${radius})`;
+  const point = ([u, v]: Point) => `${x(u)} ${y(v)}`;
+  const flip = ([u, v]: Point): Point => [v, u];
+  const [side, reach] = start;
+  // Clockwise, as the squircle runs, so the two add.
+  const strip = left
+    ? [`move to ${point(start)}`, `curve to ${point(middle)} with ${point(a)} / ${point(b)}`, `curve to ${point(flip(start))} with ${point(flip(b))} / ${point(flip(a))}`, "vline to 100%", "hline to 0px", `vline to ${y(reach)}`, "close"]
+    : [`move to 100% ${y(reach)}`, "vline to 100%", `hline to ${x(reach)}`, `vline to ${y(side)}`, `curve to ${point(middle)} with ${point(flip(a))} / ${point(flip(b))}`, `curve to ${point(start)} with ${point(b)} / ${point(a)}`, "close"];
+  return [{ prop: "--sq-clip", value: `shape(nonzero ${BIG}, ${BOX}, ${squircle(uniform("0px"))}, ${strip.join(", ")}, var(--sq-notch, move to 0 0, close))`, important: true }];
+}
+
+type Point = readonly [number, number];
+
+/** The first half of the squircle's corner from `t` along it to its middle, as one Bézier (de Casteljau's split). */
+function curveFrom(t: number): [Point, Point, Point, Point] {
+  const mix = (p: Point, q: Point): Point => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
+  const [p0, p1, p2, p3] = squircleCorner;
+  const [ab, bc, cd] = [mix(p0, p1), mix(p1, p2), mix(p2, p3)];
+  const [abc, bcd] = [mix(ab, bc), mix(bc, cd)];
+  const round = ([u, v]: Point): Point => [Number(u.toFixed(5)), Number(v.toFixed(5))];
+  return [round(mix(abc, bcd)), round(bcd), round(cd), p3];
 }
 
 /**

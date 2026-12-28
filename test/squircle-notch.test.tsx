@@ -8,6 +8,7 @@ import { forceSquircleFallback } from "./squircle-fallback";
 // The gap round an avatar's presence dot shows what's behind the avatar. Where corner-shape is missing, the clip path once painted a
 // hairline across it, along the avatar's squircle (#7526). A black avatar on white with its dot hidden leaves only that line in the gap.
 
+const black = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><rect width="96" height="96"/></svg>')}`;
 const sizes = ["xs", "sm", "md", "lg", "xl", "2xl", "3xl"] as const;
 let root: Root | undefined;
 let host: HTMLElement | undefined;
@@ -51,16 +52,19 @@ function read(surface: HTMLElement, rtl: boolean, fallback: Awaited<ReturnType<t
 }
 
 it.each([
-  ["circle", "ltr"],
-  ["circle", "rtl"],
-] as const)("leaves the gap round the presence dot of a %s avatar clear without corner-shape, %s", async (shape, dir) => {
+  ["initials", "ltr"],
+  ["initials", "rtl"],
+  ["a picture", "ltr"],
+  ["a picture", "rtl"],
+] as const)("leaves the gap round the presence dot of an avatar with %s clear without corner-shape, %s", async (content, dir) => {
   host = document.createElement("div");
   host.dir = dir;
   host.style.cssText = "position:fixed;left:0;top:0;padding:16px;display:grid;gap:16px;background:#fff";
   document.body.append(host);
   root = createRoot(host);
-  await act(async () => root!.render(sizes.map((size) => <Avatar key={size} name="Ana Lind" shape={shape} size={size} presence="available" presenceLabel="Available" />)));
+  await act(async () => root!.render(sizes.map((size) => <Avatar key={size} name="Ana Lind" src={content === "a picture" ? black : undefined} size={size} presence="available" presenceLabel="Available" />)));
   for (const dot of host.querySelectorAll<HTMLElement>("[data-ouro-avatar-presence]")) dot.style.visibility = "hidden";
+  if (content === "a picture") await expect.poll(() => [...host!.querySelectorAll("img")].filter((img) => img.naturalWidth > 0).length).toBe(sizes.length);
   const surfaces = [...host.querySelectorAll<HTMLElement>("[data-ouro-bite]")];
   expect(surfaces).toHaveLength(sizes.length);
   for (const surface of surfaces) {
@@ -72,30 +76,6 @@ it.each([
   restore = forceSquircleFallback();
   const found = [];
   for (const [i, surface] of surfaces.entries()) found.push({ size: sizes[i], ...read(surface, dir === "rtl", await darkness(surface.getBoundingClientRect()), drawn[i]!) });
-  const own = [];
-  for (const [i, surface] of surfaces.entries()) own.push(read(surface, dir === "rtl", drawn[i]!, drawn[i]!).inGap);
-  console.info("PROBE", dir, "native gap", JSON.stringify(own));
-  const at = async (k: number) => {
-    const style = document.createElement("style");
-    style.textContent = `@layer squircle-corners { [data-ouro-bite][data-ouro-bite] { border-end-end-radius: calc(${k} * min(var(--sq-br), 50%)) !important; } }`;
-    document.head.append(style);
-    const out = [];
-    for (const surface of surfaces) out.push(await darkness(surface.getBoundingClientRect()));
-    style.remove();
-    return out;
-  };
-  const today = await at(0.55);
-  for (const k of [0.55, 0.65, 0.7, 0.75, 0.8, 0.85]) {
-    const now = await at(k);
-    const rows = surfaces.map((surface, i) => {
-      const r = read(surface, dir === "rtl", now[i]!, today[i]!);
-      let worst = 0, where = "";
-      const style = getComputedStyle(surface), c = parseFloat(style.getPropertyValue("--ouro-bite-c")), rad = parseFloat(style.getPropertyValue("--ouro-bite-r")), box = surface.offsetWidth;
-      now[i]!.at.forEach((v, n) => { const x = ((n % now[i]!.width) + 0.5) / now[i]!.scale, y = (Math.floor(n / now[i]!.width) + 0.5) / now[i]!.scale; const q = (Math.abs((dir === "rtl" ? x : box - x) - c) ** 4 + Math.abs(box - y - c) ** 4) ** 0.25; if (q < rad - 1 && v > worst) { worst = v; where = `${x},${y} of ${box} reach ${q.toFixed(1)}/${rad}`; } });
-      return `${sizes[i]} gap ${r.inGap} lost ${r.onEdge} [${where}]`;
-    });
-    console.info("PROBE", dir, k, "\n  " + rows.join("\n  "));
-  }
-  expect(found.filter(({ inGap }) => inGap > 24), "paint in the gap").toEqual([]);
-  expect(found.filter(({ onEdge }) => onEdge > 40), "the avatar's edge moved").toEqual([]);
+  expect.soft(found.filter(({ inGap }) => inGap > -1), "paint in the gap").toEqual([]);
+  expect.soft(found.filter(({ onEdge }) => onEdge > -1), "the avatar's edge moved").toEqual([]);
 });
