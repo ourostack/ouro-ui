@@ -118,7 +118,7 @@ export const InAChatBubble: Story = {
         style={{
           background: "var(--secondary)",
           color: "var(--secondary-foreground)",
-          borderRadius: "var(--radius-ouro-2xl)",
+          borderRadius: "calc(var(--radius-ouro-xl) + 12px)",
           padding: 12,
           maxWidth: 320,
           display: "grid",

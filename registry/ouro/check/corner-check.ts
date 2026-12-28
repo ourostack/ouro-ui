@@ -313,7 +313,8 @@ function findCornerIssues({ windowRadius, windowBounds, windowInsets }: CornerOp
     const o = outer.rect;
     const horizontal = index === 0 || index === 3 ? i.left - o.left : o.right - i.right;
     const vertical = index < 2 ? i.top - o.top : o.bottom - i.bottom;
-    if (Math.abs(horizontal) > 1 || Math.abs(vertical) > 1) return false;
+    // A 1px border is a hair over 1px where the layout lands on part of a pixel.
+    if (Math.abs(horizontal) > 1.05 || Math.abs(vertical) > 1.05) return false;
     if (outer.el) {
       const outside = getComputedStyle(outer.el);
       const covered = cutoutOwners.some((owner) => {
@@ -372,17 +373,26 @@ function findCornerIssues({ windowRadius, windowBounds, windowInsets }: CornerOp
     return corners.length === 1 ? corners[0]! : { ...corners[0]!, clippingCorners: corners };
   };
   const issues: PageIssue[] = [];
+  // The nearest of same-size surfaces comes first, so a clip that rounds a picture is read before the unclipped box around it.
+  const nearestFirst = [...surfaces].reverse();
+  const fixedLayer = (el: Element) => {
+    for (let node: Element | null = el; node; node = node.parentElement) if (getComputedStyle(node).position === "fixed") return node;
+    return null;
+  };
   for (const inner of surfaces) {
     if (optedOut(inner.el!)) continue;
     const i = inner.rect;
+    const layer = fixedLayer(inner.el!);
     const roundAction = inner.el!.matches('button, [role="button"]') && Math.abs(i.width - i.height) < 1 &&
       inner.corners.every((corner) => corner.round && !corner.squircle &&
         Math.abs(corner.x - i.width / 2) < 1 && Math.abs(corner.y - i.height / 2) < 1);
-    const outers = [...surfaces, ...(windowSurface ? [windowSurface] : [])]
+    const outers = [...nearestFirst, ...(windowSurface ? [windowSurface] : [])]
       .filter((outer) => {
         if (outer === inner || (outer.el && optedOut(outer.el))) return false;
         // A round sibling action over a picture is not the picture's inset surface.
         if (roundAction && outer.el && !outer.el.contains(inner.el!)) return false;
+        // A toast fixed over the page only passes over a panel that is not around it.
+        if (layer && outer.el && !outer.el.contains(inner.el!) && !layer.contains(outer.el)) return false;
         const o = outer.rect;
         return i.left >= o.left - 1 && i.top >= o.top - 1 && i.right <= o.right + 1 && i.bottom <= o.bottom + 1 &&
           (outer.el === null || o.width > i.width + 0.5 || o.height > i.height + 0.5 || (outer.el.contains(inner.el!) && !inner.el!.contains(outer.el)));

@@ -237,6 +237,40 @@ test("corners-nest accepts the rounded surface in the nested-frame pass fixture"
   assert.deepEqual(report.findings.filter((finding) => finding.rule === "corners-nest"), []);
 });
 
+test("corners-nest reads the rounded clip around a picture before a box of the same size that does not clip", async () => {
+  const picture = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"><path fill="#557799" d="M0 0h80v80H0z"/></svg>')}`;
+  const css = await styles(`
+    .root { position: relative; width: 80px; height: 80px; border-radius: 24px; background: #dce5ef; }
+    .face { position: absolute; inset: 0; border-radius: 24px; background: #dce5ef; }
+    .clips { overflow: hidden; }
+    .face img { display: block; width: 100%; height: 100%; }
+  `);
+  const fixture = (clips: boolean) => page(`<h1>People</h1><div class="root"><span class="face${clips ? " clips" : ""}"><img src="${picture}" alt="Ana"></span></div>`, `<style>${css}</style>`);
+  const nest = async (name: string, clips: boolean) => (await scan(name, fixture(clips))).findings.filter((finding) => finding.rule === "corners-nest");
+  assert.deepEqual(await nest("picture-clipped", true), []);
+  assert.notDeepEqual(await nest("picture-square", false), []);
+});
+
+test("corners-nest accepts a clip whose hairline lands on part of a pixel", async () => {
+  const css = await styles(`
+    .shell { box-sizing: border-box; width: 240.02px; height: 180px; overflow: hidden; border: 1px solid #334455; border-radius: 24px; background: #dce5ef; }
+    .panel { width: 238px; height: 178px; background: #557799; }
+  `);
+  const report = await scan("clip-part-pixel", page(`<h1>Projects</h1><div class="shell"><div class="panel">Notes</div></div>`, `<style>${css}</style>`));
+  assert.deepEqual(report.findings.filter((finding) => finding.rule === "corners-nest"), []);
+});
+
+test("corners-nest leaves out a panel that a toast fixed over the page only passes over", async () => {
+  const css = await styles(`
+    .panel { position: absolute; inset: 16px 16px auto; height: 200px; border-radius: 24px; background: #dce5ef; }
+    .toast { position: fixed; inset: 16px 16px auto; height: 60px; border-radius: 12px; background: #557799; }
+  `);
+  const fixture = (inside: boolean) => page(`<h1>Projects</h1><div class="panel">${inside ? '<div class="toast">Saved</div></div>' : '</div><div class="toast">Saved</div>'}`, `<style>${css}</style>`);
+  const nest = async (name: string, inside: boolean) => (await scan(name, fixture(inside))).findings.filter((finding) => finding.rule === "corners-nest");
+  assert.deepEqual(await nest("toast-over", false), []);
+  assert.equal((await nest("toast-inside", true)).length, 1);
+});
+
 test("corners-nest compares a surface with the native window only when its radius is supplied", async () => {
   const css = await styles(`
     .window-panel { position: fixed; inset: 4px; border-radius: 8px; background: #557799; }

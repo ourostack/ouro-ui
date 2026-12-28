@@ -507,6 +507,14 @@ describe("Select", () => {
     expect(document.querySelector('[data-ouro="select-backdrop"]')).toBeNull();
   });
 
+  it("rounds an option to the popup's corner less the inset between them", async () => {
+    const { trigger } = await render(<Select label="Course" options={courses} />);
+    await open(trigger);
+    const [item, list] = [option("Main").element(), popup()!].map((el) => getComputedStyle(el));
+    const inset = parseFloat(list!.paddingTop) + parseFloat(list!.borderTopWidth);
+    expect(parseFloat(item!.borderTopLeftRadius)).toBeCloseTo(parseFloat(list!.borderTopLeftRadius) - inset, 1);
+  });
+
   it("stops a form submit while required and empty, and focuses the trigger", async () => {
     const submitted = vi.fn((event: FormEvent) => event.preventDefault());
     const { trigger } = await render(

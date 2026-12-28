@@ -84,7 +84,7 @@ const rowsGroupStyle = { "--ouro-control-h": "calc(var(--ouro-segmented-h) - var
 const wrapSegmentClass = "min-h-9 pointer-coarse:min-w-max sm:pointer-fine:min-h-7";
 
 /**
- * The raised thumb behind the pressed segment. Server HTML places it by CSS anchor positioning
+ * The raised thumb behind the pressed segment. Its corner, like the segment's, is the track's less the inset. Server HTML places it by CSS anchor positioning
  * (the pressed segment is the anchor, Baseline since January 2026), so it is right before any
  * script runs. When the choice changes it slides as a transform from the old segment's layout box
  * to the new one's, on the ease-out token, and only transform and opacity animate; with reduced motion, or on an arrow key, it moves at once.
@@ -94,7 +94,7 @@ const wrapSegmentClass = "min-h-9 pointer-coarse:min-w-max sm:pointer-fine:min-h
  * @claim "so it is right before any script runs" registry/ouro/components/ouro/segmented-control/segmented-control.test.tsx verify:testExists(registry/ouro/components/ouro/segmented-control/segmented-control.test.tsx::SegmentedControl > keeps the label id and pressed state in server HTML and hydrates without a mismatch)
  */
 const thumbClass =
-  "pointer-events-none absolute -z-1 rounded-ouro-control-md " +
+  "pointer-events-none absolute -z-1 rounded-ouro-inner [--ouro-fi:calc(var(--spacing)*0.5)] [--ouro-fr:var(--ouro-control-r)] " +
   "[position-anchor:--ouro-segment] inset-[anchor(inside)] " +
   "bg-background dark:bg-[color-mix(in_oklab,var(--foreground)_16%,var(--muted))] " +
   // Comes after dark:, so under forced colours the fill is Highlight in either theme: the dark fill
@@ -122,7 +122,7 @@ const segmentClass =
   "press relative m-0 box-border flex cursor-pointer items-center justify-center px-3 pointer-coarse:min-w-ouro-11 " +
   // Where the track wraps: a new row when the label doesn't fit on this one, and a row's segments share it. A grid ignores these.
   "grow basis-0 pointer-coarse:basis-ouro-11 " +
-  "rounded-ouro-control-md border-0 bg-transparent text-base font-medium whitespace-nowrap text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))] sm:pointer-fine:text-sm " +
+  "rounded-ouro-inner [--ouro-fi:calc(var(--spacing)*0.5)] [--ouro-fr:var(--ouro-control-r)] border-0 bg-transparent text-base font-medium whitespace-nowrap text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))] sm:pointer-fine:text-sm " +
   "select-none touch-manipulation [-webkit-tap-highlight-color:transparent] " +
   "not-data-disabled:not-data-pressed:pointer-fine:hover:text-foreground data-pressed:text-foreground " +
   "forced-colors:data-pressed:forced-color-adjust-none forced-colors:data-pressed:text-[HighlightText] " +

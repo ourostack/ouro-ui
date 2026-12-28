@@ -1521,6 +1521,33 @@ describe("Combobox looks", () => {
     await expect.poll(() => group.getBoundingClientRect().height).toBeLessThan(44);
   });
 
+  it("rounds an item to the popup's corner less the inset between them", async () => {
+    const { input } = await render(<Combobox label="Herb" items={herbs} />);
+    await userEvent.click(input);
+    await expect.poll(options).not.toHaveLength(0);
+    const list = document.querySelector<HTMLElement>('[role="listbox"]')!;
+    const item = getComputedStyle(list.querySelector('[role="option"]')!);
+    const frame = getComputedStyle(popup()!);
+    const inset = parseFloat(getComputedStyle(list).paddingTop) + parseFloat(frame.borderTopWidth);
+    expect(parseFloat(item.borderTopLeftRadius)).toBeCloseTo(parseFloat(frame.borderTopLeftRadius) - inset, 1);
+  });
+
+  it.each([
+    ["with a mouse", 1280],
+    ["on a phone", 390],
+  ])("rounds a chip's start to fit its avatar's corner, %s", async (_, width) => {
+    await page.viewport(width, 800);
+    const { host } = await render(<Combobox label="To" multiple items={people} defaultValue={["iris"]} />);
+    const chip = host.querySelector<HTMLElement>("[data-ouro-combobox-chip]")!;
+    const face = chip.querySelector<HTMLElement>("[data-ouro-avatar-surface]")!;
+    const [box, at] = [chip.getBoundingClientRect(), face.getBoundingClientRect()];
+    // 44% is the avatar's corner; the space around the avatar is the same at its side as above it.
+    expect(at.left - box.left).toBeCloseTo(at.top - box.top, 1);
+    expect(Math.abs(parseFloat(getComputedStyle(chip).borderTopLeftRadius) - at.width * 0.44 - (at.left - box.left))).toBeLessThan(0.5);
+    const remove = chip.querySelector("[data-ouro-combobox-chip-remove]")!;
+    expect(getComputedStyle(remove).borderTopRightRadius).toBe(getComputedStyle(chip).borderTopRightRadius);
+  });
+
   it("outlines the box when the input has keyboard focus and marks it when invalid", async () => {
     const { host } = await render(
       <>

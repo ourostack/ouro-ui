@@ -442,6 +442,14 @@ describe("Attachment", () => {
 });
 
 describe("Attachment preview", () => {
+  it("rounds the picture to the card's corner less the inset between them", async () => {
+    const { attachment } = await render(<Attachment name="crumb.jpg" preview="/crumb-thumb.jpg" />);
+    const preview = attachment.querySelector<HTMLElement>("[data-ouro-attachment-preview]")!;
+    const card = getComputedStyle(attachment);
+    const inset = preview.getBoundingClientRect().left - attachment.getBoundingClientRect().left;
+    expect(Math.abs(parseFloat(getComputedStyle(preview).borderTopLeftRadius) - parseFloat(card.borderTopLeftRadius) + inset)).toBeLessThanOrEqual(1);
+  });
+
   it("shows the picture itself, about 56px square, instead of the kind's icon", async () => {
     const { attachment } = await render(<Attachment name="crumb.jpg" preview="/crumb-thumb.jpg" />);
     const preview = attachment.querySelector<HTMLElement>("[data-ouro-attachment-preview]")!;

@@ -33,7 +33,7 @@ type Story = StoryObj<typeof meta>;
 export const InAChat: Story = {
   parameters: { screenshot: { name: "read-receipt" } },
   render: () => (
-    <div style={{ background: "var(--background)", color: "var(--foreground)", border: "1px solid var(--border)", borderRadius: "calc(var(--radius) + 4px)", maxWidth: 480 }}>
+    <div style={{ background: "var(--background)", color: "var(--foreground)", border: "1px solid var(--border)", borderRadius: "calc(var(--radius) + 4px)", maxWidth: 480, overflow: "hidden" }}>
       <MessageList label="Messages" style={{ height: 320 }}>
         <Message variant="chat" role="assistant" name="Reader A" avatar={readerA.src}>
           Is the launch still at ten?

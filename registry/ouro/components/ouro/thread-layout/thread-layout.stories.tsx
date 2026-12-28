@@ -20,7 +20,8 @@ function Page({ width, children }: { width?: number; children: ReactNode }) {
         background: "var(--background)",
         color: "var(--foreground)",
         border: "1px solid var(--border)",
-        borderRadius: "calc(var(--radius) + 4px)",
+        // The reply box sits 8px inside the hairline, with the controls' corner.
+        borderRadius: "calc(var(--radius) + 9px)",
       }}
     >
       {children}
