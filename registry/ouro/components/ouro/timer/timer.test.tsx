@@ -463,7 +463,7 @@ describe("Timer", () => {
         { label: "Simmer the tomato and basil sauce", hint: "Start" },
         { label: "Rice", labels: { done: "Take the rice off the heat now" } },
       ]) {
-        const { host, primary, secondary, caption } = await render(<Timer duration={60} variant={variant} {...texts} />);
+        const { host, primary, secondary, caption } = await render(<Timer duration={2} variant={variant} {...texts} />);
         host.style.width = "144px";
         // Measured against the timer itself, which keeps its height too.
         const at = (button: HTMLButtonElement) => button.getBoundingClientRect().top - host.getBoundingClientRect().top;
@@ -473,7 +473,7 @@ describe("Timer", () => {
         lines.add(caption().textContent);
         expect(at(primary())).toBe(start);
         const cancel = at(secondary()!);
-        await advance(60_000);
+        await advance(2_000);
         lines.add(caption().textContent);
         expect(lines.size).toBeGreaterThan(1);
         expect(at(primary())).toBe(start);
