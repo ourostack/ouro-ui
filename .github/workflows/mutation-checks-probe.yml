@@ -1,0 +1,51 @@
+name: Mutation checks probe
+on:
+  push:
+    branches: ["probe/ouro700-stalls-checks-mutation"]
+permissions:
+  contents: read
+  pull-requests: read
+  issues: read
+jobs:
+  check:
+    name: check (${{ matrix.code }}, ${{ matrix.check }})
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        code: [before, after]
+        check:
+          - node --test scripts/workflows.test.mjs scripts/source-rules.test.mjs scripts/links.test.mjs
+          - pnpm claims:check
+        exclude:
+          - { code: before, check: "pnpm claims:check" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: ""
+      - env:
+          CODE: ${{ matrix.code }}
+          CHECK: ${{ matrix.check }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          out="$RUNNER_TEMP/probe-out"; mkdir -p "$out"
+          if [ "$CODE" = before ]; then git checkout -q --detach ed8f720cc; else git checkout -q --detach HEAD~1; fi
+          git log --oneline -1
+          pnpm i --frozen-lockfile
+          status=0; $CHECK > "$out/log.txt" 2>&1 || status=$?
+          { echo "**$CHECK ($CODE, $(git rev-parse --short HEAD))**: exit $status"; echo '```'; grep -E "^(# |ℹ )(tests|pass|fail)|^\s*(not ok|✖)" "$out/log.txt" | head -60; tail -15 "$out/log.txt"; echo '```'; } | tee "$out/summary.md" >> "$GITHUB_STEP_SUMMARY"
+          cat "$out/summary.md"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: checks-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/probe-out/
+          retention-days: 30
