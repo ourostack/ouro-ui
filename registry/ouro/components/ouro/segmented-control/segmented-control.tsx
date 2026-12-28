@@ -409,7 +409,7 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
   // reads nothing: anchor positioning already places the thumb. The old choice is kept by value,
   // since the app can take segments away or reorder them. With its segment gone, or the choice
   // still the same, the thumb just appears where it belongs, ending a slide measured on the old
-  // segments.
+  // segments or, once they wrap, on the old rows.
   useLayoutEffect(() => {
     const old = before.current;
     before.current = shown;
@@ -423,7 +423,7 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
     void thumb.offsetWidth;
     thumb.style.transition = "";
     thumb.style.transform = "";
-  }, [shown, order]);
+  }, [shown, order, tight]);
   const thumbStyle: CSSProperties = { opacity: index === -1 ? 0 : undefined };
   return (
     <div data-slot="segmented-control" data-ouro="segmented-control" className={cn(rootClass, fullWidth && "justify-items-stretch", revealOnHover && revealClass, className)}>
@@ -455,7 +455,8 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
           // Focus leaving the group (by pointer, say) ends the arrow key's move.
           if (event.currentTarget.contains(event.relatedTarget)) return;
           arrowed.current = false;
-          focused.current = null;
+          // A window that goes to the back blurs its focused segment too, and the page still counts it as focused.
+          if (document.activeElement !== event.target) focused.current = null;
           // It also ends what the person asked for here: a check the app makes after this is its own.
           asked.current.clear();
         }}

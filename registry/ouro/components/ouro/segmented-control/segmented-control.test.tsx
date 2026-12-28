@@ -735,6 +735,18 @@ describe("SegmentedControl", () => {
       expect(slide!.playState).toBe("running");
     });
 
+    it.each(["ltr", "rtl"])("ends a slide measured on one row once a new choice wraps the segments: %s", async (dir) => {
+      const page = (shown: typeof items, value: string) => <div dir={dir}>{control(shown, value)}</div>;
+      const r = await render(page([list, grid], "list"));
+      const group = r.thumb.parentElement!;
+      r.root.style.width = `${group.offsetWidth + 4}px`;
+      r.host.style.setProperty("--ouro-duration-base", "10s");
+      await r.rerender(page(items, "map"));
+      await expect.poll(() => r.segments[2]!.offsetTop).toBeGreaterThan(r.segments[0]!.offsetTop);
+      expect(slideOf(r.thumb)).toBeUndefined();
+      await expectThumbOn(r.thumb, "Map");
+    });
+
     describe("while one has focus", () => {
       const focusable = (shown: SegmentedControlProps["items"], value: string, onValueChange: (next: string) => void) => (
         <>
@@ -753,6 +765,17 @@ describe("SegmentedControl", () => {
         expect(changes).toEqual([]);
         await userEvent.keyboard("{ArrowRight}");
         expect(changes).toEqual(["grid"]);
+      });
+
+      it("moves focus to the new choice when the focused segment goes away while the window is in the back", async () => {
+        const r = await render(focusable(items, "map", () => {}));
+        const segment = r.segments[2]!;
+        segment.focus();
+        // What a window that goes to the back sends: the segment stays the page's active element.
+        await act(async () => void segment.dispatchEvent(new FocusEvent("focusout", { bubbles: true })));
+        expect(document.activeElement).toBe(segment);
+        await r.rerender(focusable([list, grid], "list", () => {}));
+        expect(document.activeElement).toBe(r.segments[0]);
       });
 
       it("moves focus to the segment Tab reaches while none is chosen, then to the choice, though it was pressed before", async () => {
