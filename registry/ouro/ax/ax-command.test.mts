@@ -75,6 +75,52 @@ test("a number out of range gets the nearest allowed number as its fix: the most
   assert.equal(fixOf(["wait", "--times", "often"]), "t wait --times 1");
 });
 
+test("exclusiveMinimum: a number must be more than it, on the command line, in an MCP call and as a default", () => {
+  const scale = (over: object) => defineCli({ name: "t", about: [], commands: [defineCommand({ name: "scale", summary: "S.", effect: "private", flags: { factor: { type: "number", description: "F.", exclusiveMinimum: 0, ...over } }, run: () => null })] });
+  const shapeOf = (act: () => unknown) => {
+    try {
+      act();
+    } catch (e) {
+      assert.ok(e instanceof AxError);
+      return [e.shape.problem, e.shape.fix];
+    }
+    return null;
+  };
+  const cli = scale({});
+  const factor = (raw: string, c = cli) => shapeOf(() => parse(c, ["scale", "--factor", raw]));
+  const called = (value: number, c = cli) => shapeOf(() => checkInput(c, c.commands[0]!, { factor: value }));
+  assert.equal(factor("0.5"), null);
+  assert.equal(called(0.5), null);
+  assert.deepEqual(factor("0"), ['--factor takes a number more than 0, not "0"', "t scale --factor 1"]);
+  assert.deepEqual(called(0), ['"factor" is out of range (more than 0 to -)', '{"factor":1}']);
+  assert.deepEqual(inputSchema(cli, cli.commands[0]!).properties.factor, { type: "number", description: "F.", exclusiveMinimum: 0 });
+  // The suggested number fits under a max too: 1 when 1 is allowed, else halfway.
+  assert.deepEqual(factor("0", scale({ max: 1 })), ['--factor takes a number more than 0 and at most 1, not "0"', "t scale --factor 1"]);
+  assert.deepEqual(called(0, scale({ max: 0.5 })), ['"factor" is out of range (more than 0 to 0.5)', '{"factor":0.25}']);
+  assert.equal(factor("9", scale({ max: 4 }))![1], "t scale --factor 4");
+  assert.throws(() => scale({ default: 0 }), /--factor's default 0 is outside its range\. Fix: default: 1\./);
+  assert.throws(() => scale({ default: "2", exclusiveMinimum: 2.5 }), /Fix: default: 3\./);
+  assert.throws(() => scale({ default: -1 }), /--factor's default -1 is outside its range\. Fix: default: 1\./);
+  assert.doesNotThrow(() => scale({ default: 0.5 }));
+  assert.equal(factor("-1")![1], "t scale --factor 1");
+  assert.deepEqual(called(-1), ['"factor" is out of range (more than 0 to -)', '{"factor":1}']);
+  // A number sent as text gets a fix that fits too.
+  assert.deepEqual(called("0" as never), ['"factor" is a number, not string', '{"factor":1}']);
+  assert.equal(called("2" as never)![1], '{"factor":2}');
+  assert.equal(called("9" as never, scale({ max: 4 }))![1], '{"factor":4}');
+  // Where adding one rounds back to the limit, the suggestion still fits.
+  for (const [exclusiveMinimum, max] of [[1, 1 + Number.EPSILON], [2 ** 53, undefined], [-1e300, undefined]] as const) {
+    const edge = scale({ exclusiveMinimum, ...(max === undefined ? {} : { max }) });
+    const { factor: fixed } = JSON.parse(called(exclusiveMinimum, edge)![1]!) as { factor: number };
+    assert.equal(called(fixed, edge), null, `${fixed} is refused`);
+  }
+  // Limits no value can meet, and two lower limits, are refused where the command is declared.
+  assert.throws(() => scale({ max: 0 }), /--factor's max 0 leaves no value more than exclusiveMinimum 0\./);
+  assert.throws(() => scale({ min: 0 }), /--factor has both min and exclusiveMinimum, two lower limits\./);
+  assert.throws(() => scale({ exclusiveMinimum: NaN }), /--factor's exclusiveMinimum is NaN\. Fix: a number/);
+  assert.throws(() => scale({ type: "string" }), /--factor takes no number, so it takes no exclusiveMinimum\./);
+});
+
 test("multi-word commands: the longest name wins, a bare group word lists its commands", () => {
   const c = defineCli({
     name: "t",
