@@ -1,8 +1,10 @@
 // Yield to the merge queue (.github/workflows/ci.yml, the plan job's "Yield to the merge queue"
 // step, on a pull request only). The organisation's GitHub-hosted Linux and Windows runners are one
 // pool of about 500 jobs at once (467 concurrent ci.yml non-macOS jobs measured at 2026-12-16T18:39Z
-// across 40 runs, p90 460 active during >=60 s waits while non-CI workflows take the rest), and a
-// run's jobs take runners in the order they were queued. Before a pull request's run queues its
+// across 40 runs, p90 460 active during >=60 s waits while non-CI workflows take the rest). GitHub
+// also hands out each label's machines separately (#7468), so the plan's own wait stands for the
+// run's other jobs only while they name the plan's label, ubuntu-latest. A run's jobs take runners
+// in the order they were queued. Before a pull request's run queues its
 // jobs, this script waits while a merge group's CI run of this repository has a job waiting for a
 // Linux or Windows runner, so the queue's jobs go first.
 //

@@ -632,8 +632,8 @@ test("CI's browser jobs run in the pinned Playwright image without a browser ins
     assert.match(jobs[id], new RegExp(`^ {4}container:\\n {6}image: ghcr\\.io/ourostack/ouro-ui-playwright@sha256:[0-9a-f]{64} # ${tag.replace(/[.]/g, "\\.")}\\n {6}credentials:\\n {8}username: \\$\\{\\{ github\\.actor \\}\\}\\n {8}password: \\$\\{\\{ github\\.token \\}\\}\\n {6}options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro\\n {6}env:\\n {8}OURO_SYSTEM_PACKAGES: image\\n`, "m"), id);
     // The pnpm store's path differs in the image, so the runner's cache of it never matches: it is off.
     assert.match(jobs[id], /uses: actions\/setup-node@[^\n]*\n {8}with:\n {10}node-version: 24\n {10}cache: ""\n/, id);
-    // The runner's zstd needs the libraries of the image's Ubuntu (24.04, noble).
-    assert.match(jobs[id], /^ {4}runs-on: ubuntu-24\.04$/m, id);
+    // The label whose machines come soonest: ubuntu-24.04's took 45 minutes and more, which dropped merge groups (#7468).
+    assert.match(jobs[id], /^ {4}runs-on: ubuntu-latest$/m, id);
     assert.doesNotMatch(jobs[id], /playwright-browsers|browser-deps|sudo|apt-get/, id);
   }
   assert.doesNotMatch(workflow("ci.yml"), /uses: \.\/\.github\/actions\/playwright-browsers|\bplaywright\s+install\b/);
@@ -658,7 +658,7 @@ test("visual baselines are recorded and checked in the same pinned Linux rendere
   for (const job of [visual, baselines]) {
     assert.match(job, /^ {4}steps:\n {6}- run: test "\$\(fc-match -f '%\{family\}' system-ui\)" = "DejaVu Sans"$/m);
   }
-  assert.match(baselines, /^ {4}runs-on: ubuntu-24\.04$/m);
+  for (const job of [visual, baselines]) assert.match(job, /^ {4}runs-on: ubuntu-latest$/m);
   assert.match(baselines, /^ {10}node-version: 24\n {10}cache: ""$/m);
   assert.doesNotMatch(baselines, /playwright-browsers|browser-deps|\bplaywright\s+install\b|apt-get/);
   assert.match(baselines, /^ {6}- run: pnpm test:visual --update\n {6}- run: pnpm test:visual$/m);

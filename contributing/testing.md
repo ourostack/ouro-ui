@@ -86,7 +86,7 @@ When a docs pin changes only the version in the install command and its matching
 
 ## Screenshot baselines
 
-- Screenshot baselines (`test/__screenshots__/**/*-linux.png`, light, dark and reduced motion at 390px and 1280px) come from Linux CI only.[^a-visual] To refresh them, run the `visual-baselines.yml` workflow on your branch, download its `visual-baselines` artifact into `test/__screenshots__`, review and commit. CI compares with `pnpm test:visual` in its `visual` job. Both workflows use the same pinned Playwright image and mount the `ubuntu-24.04` runner's DejaVu fonts read-only.[^a-renderer] Check the renderer and fonts before replacing references after an image change. Local runs on macOS write `*-darwin.png` files, which git ignores.
+- Screenshot baselines (`test/__screenshots__/**/*-linux.png`, light, dark and reduced motion at 390px and 1280px) come from Linux CI only.[^a-visual] To refresh them, run the `visual-baselines.yml` workflow on your branch, download its `visual-baselines` artifact into `test/__screenshots__`, review and commit. CI compares with `pnpm test:visual` in its `visual` job. Both workflows use the same pinned Playwright image and mount the `ubuntu-latest` runner's DejaVu fonts read-only.[^a-renderer] Check the renderer and fonts before replacing references after an image change. Local runs on macOS write `*-darwin.png` files, which git ignores.
 
 ## Vitest projects
 
