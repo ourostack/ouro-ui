@@ -7,7 +7,6 @@
     { "url": "https://theonlywaytocook.com/", "repo": "ourostack/theonlywaytocook" },
     { "url": "https://ourostack.github.io/factory/", "repo": "ourostack/factory" },
     { "url": "https://mendelow.me/anyhoo/", "repo": "ourostack/anyhoo" },
-    { "url": "https://mendelow.me/drift/", "repo": "ourostack/drift" },
-    { "url": "https://arimendelow.github.io/drift-remote-privacy/", "repo": "arimendelow/drift-remote-privacy" }
+    { "url": "https://mendelow.me/drift/", "repo": "ourostack/drift" }
   ]
 }
