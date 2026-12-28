@@ -183,7 +183,7 @@ function EmojiTokensStory() {
   const anchor = useRef<HTMLButtonElement>(null);
   return (
     <Surface>
-      <ol aria-label="Sent" style={{ margin: 0, padding: 0, listStyle: "none", display: "grid", gap: 8, justifyItems: "end" }}>
+      <ol aria-label="Sent" style={{ margin: 0, padding: 0, listStyle: "none", display: "grid", gap: "var(--ouro-gap-min)", justifyItems: "end" }}>
         {sent.map((message, index) => (
           <li key={index} style={{ background: "var(--muted)", borderRadius: "calc(var(--radius) + 4px)", padding: "var(--ouro-gap-min) 12px", whiteSpace: "pre-wrap", maxWidth: "80%" }}>
             <EmojiText text={message} catalogue={catalogue} enlarge />
