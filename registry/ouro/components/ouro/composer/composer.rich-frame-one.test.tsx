@@ -544,7 +544,7 @@ describe("Composer rich mode, its box before the editor binds", () => {
     expect(editedSeen.at(-1)).toBe("xyz");
     expect(editedBox.querySelector("strong")).toBeNull();
 
-    // Selecting a range after collapsed Mod+B + typing replays format on that selection rather than the typed range.
+    // Selecting some of the words typed after Mod+B leaves them bold, as it does once the editor has bound.
     forgetRichEditor();
     const rangeSeen: string[] = [];
     const rangeHost = draw({ onValueChange: (value) => void rangeSeen.push(value) });
@@ -554,9 +554,9 @@ describe("Composer rich mode, its box before the editor binds", () => {
     flushSync(() => document.execCommand("insertText", false, "ab"));
     rangeBox.setSelectionRange(1, 2);
     await expect.poll(() => bound(rangeBox)).toBe(true);
-    await expect.poll(() => rangeSeen.at(-1)).toBe("a**b**");
+    await expect.poll(() => rangeSeen.at(-1)).toBe("**ab**");
 
-    // A non-collapsed selection formatted before bind formats that selection; collapsing it before bind leaves it unformatted.
+    // A non-collapsed selection formatted before bind formats that selection, which stays formatted when the caret moves on before bind.
     forgetRichEditor();
     const selSeen: string[] = [];
     const selHandle = createRef<ComposerEditor>();
@@ -577,7 +577,7 @@ describe("Composer rich mode, its box before the editor binds", () => {
     collapsedHandle.current!.format("bold");
     collapsedBox.setSelectionRange(2, 2);
     await expect.poll(() => bound(collapsedBox)).toBe(true);
-    expect(collapsedBox.querySelector("strong")).toBeNull();
+    await expect.poll(() => collapsedBox.querySelector("strong")?.textContent).toBe("ab");
 
     // Unfocused format before bind does not range-format text typed after focusing.
     forgetRichEditor();

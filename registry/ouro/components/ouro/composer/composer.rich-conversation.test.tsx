@@ -74,7 +74,10 @@ describe("Composer rich editor across conversations", () => {
     await act(async () => {});
     if (action === "switch") {
       expect(box.textContent).toBe("");
-      expect(changes).not.toHaveBeenCalled();
+      // The paste was reported while its own conversation was still the one shown.
+      expect(changes.mock.calls).toEqual([["**First**"]]);
+      await show("a", "visible");
+      await expect.poll(() => box.textContent).toBe("First");
     } else {
       await expect.poll(() => box.textContent).toBe("First");
       expect(changes).toHaveBeenCalledWith("**First**");

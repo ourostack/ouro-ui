@@ -7,7 +7,7 @@ import { $isListItemNode, $isListNode, ListItemNode, ListNode, registerList } fr
 import { $convertFromMarkdownString, $convertToMarkdownString, registerMarkdownShortcuts, BOLD_STAR, CODE, INLINE_CODE, ITALIC_UNDERSCORE, LINK, ORDERED_LIST, QUOTE, STRIKETHROUGH, UNORDERED_LIST, type ElementTransformer, type TextFormatTransformer, type TextMatchTransformer, type Transformer } from "@lexical/markdown";
 import { $isQuoteNode, QuoteNode, registerRichText } from "@lexical/rich-text";
 import { $findMatchingParent } from "@lexical/utils";
-import { $addUpdateTag, $getNodeByKey, $createLineBreakNode, $createParagraphNode, $createTextNode, $getRoot, $isLineBreakNode, $isTextNode, $getSelection, $getPreviousSelection, $isRangeSelection, $isElementNode, $createRangeSelection, $createRangeSelectionFromDom, $setSelection, $getState, $setState, createState, CLEAR_HISTORY_COMMAND, COMMAND_PRIORITY_HIGH, COMMAND_PRIORITY_LOW, INDENT_CONTENT_COMMAND, OUTDENT_CONTENT_COMMAND, KEY_DOWN_COMMAND, KEY_TAB_COMMAND, createEditor, FOCUS_COMMAND, INPUT_COMMAND, SKIP_DOM_SELECTION_TAG, SKIP_SCROLL_INTO_VIEW_TAG, FORMAT_TEXT_COMMAND, INSERT_LINE_BREAK_COMMAND, INSERT_PARAGRAPH_COMMAND, KEY_ESCAPE_COMMAND, PASTE_COMMAND, type EditorState, type ElementNode, type LexicalEditor, type LexicalNode, type TextFormatType, type TextNode, type RangeSelection, type NodeKey, type SerializedLexicalNode, type Spread, CONTROLLED_TEXT_INSERTION_COMMAND, SELECTION_CHANGE_COMMAND, DecoratorNode, $isDecoratorNode, $isParagraphNode, $createTabNode, $nodesOfType } from "lexical";
+import { $addUpdateTag, $getNodeByKey, $createLineBreakNode, $createParagraphNode, $createTextNode, $getRoot, $isLineBreakNode, $isTextNode, $getSelection, $getPreviousSelection, $isRangeSelection, $isElementNode, $createRangeSelection, $createRangeSelectionFromDom, $setSelection, $getState, $setState, createState, CLEAR_HISTORY_COMMAND, HISTORY_PUSH_TAG, COMMAND_PRIORITY_HIGH, COMMAND_PRIORITY_LOW, INDENT_CONTENT_COMMAND, OUTDENT_CONTENT_COMMAND, KEY_DOWN_COMMAND, KEY_TAB_COMMAND, createEditor, FOCUS_COMMAND, INPUT_COMMAND, SKIP_DOM_SELECTION_TAG, SKIP_SCROLL_INTO_VIEW_TAG, FORMAT_TEXT_COMMAND, INSERT_LINE_BREAK_COMMAND, INSERT_PARAGRAPH_COMMAND, KEY_ESCAPE_COMMAND, PASTE_COMMAND, type EditorState, type ElementNode, type LexicalEditor, type LexicalNode, type TextFormatType, type TextNode, type RangeSelection, type NodeKey, type SerializedLexicalNode, type Spread, CONTROLLED_TEXT_INSERTION_COMMAND, SELECTION_CHANGE_COMMAND, DecoratorNode, $isDecoratorNode, $isParagraphNode, $createTabNode, $nodesOfType } from "lexical";
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import type { JSX, KeyboardEvent, MutableRefObject, Ref, RefObject } from "react";
 import type { ComposerFormat, ComposerPicture } from "@/registry/ouro/components/ouro/composer/composer";
@@ -20,7 +20,7 @@ import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Popover } from "@/registry/ouro/components/ouro/popover/popover";
 import { TextField } from "@/registry/ouro/components/ouro/text-field/text-field";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
-import { bindRichControl, drawPicture, pictureMarkdown, readPictureSource, writePictureSource, type PictureSize } from "@/registry/ouro/components/ouro/composer/composer-styles";
+import { CARET, bindRichControl, drawPicture, htmlRuns, normalizeLineBreaks, pictureMarkdown, readPictureSource, safeHref, separateBlocks, unescapeSafeMarkText, writePictureSource, type HtmlRun, type PictureSize } from "@/registry/ouro/components/ouro/composer/composer-styles";
 
 export { RichEditor };
 export type { RichEditorHandle, RichEditorProps, RichKeys };
@@ -37,6 +37,8 @@ interface RichEditorHandle {
   focus: () => void;
   /** Opens or toggles a link on the current selection, as Mod+K does. */
   openLink: () => void;
+  /** Sets the formats the next words typed at the caret take. */
+  arm: (formats: ComposerFormat[]) => void;
   /** Pastes HTML (or plain text fallback) at the current selection through the allowlist. */
   pasteHtml: (html: string, text: string) => void;
 }
@@ -78,6 +80,8 @@ interface RichEditorProps {
   handleRef: Ref<RichEditorHandle>;
   /** The box Composer drew from its first frame: the editor binds to it, taking the words, caret and focus the person left there. */
   rootRef: RefObject<HTMLDivElement | null>;
+  /** The box's text before and after each edit made as Markdown before the editor bound, which Undo then steps back through. */
+  stepsRef: RefObject<string[]>;
   /** The box's frame, which the marks are measured in and the link popover is anchored to. */
   frameRef: RefObject<HTMLDivElement | null>;
   /** Where the editor puts its own key and press handlers, which the box calls first. */
@@ -112,20 +116,6 @@ function escapeMarkText(text: string): string {
     const runAfter = whole.slice(index + 1).match(new RegExp(`^\\${char}+`))?.[0].length ?? 0;
     // Stryker disable next-line ConditionalExpression: unescapeSafeMarkText strips any escape here back to bare unless an escaped same-mark neighbor sits right beside it in the exported string, so forcing an escape for a mark with no such neighbor leaves the final output unchanged.
     return runStart === 0 && runAfter === 0 ? char : `\\${char}`;
-  });
-}
-
-// Finds a backslash this library put in front of a `* _ ~` that could not have meant a mark, and takes it back off, so a URL, a handle or a product name comes back the way it was typed.
-function unescapeSafeMarkText(markdown: string): string {
-  return markdown.replaceAll(/\\([*_~])/g, (whole, char: string, index: number) => {
-    if (char === "_") {
-      const before = markdown[index - 1];
-      const after = markdown[index + 2];
-      return before !== undefined && after !== undefined && /\w/.test(before) && /\w/.test(after) ? char : whole;
-    }
-    const escapedBefore = markdown.slice(0, index).endsWith(`\\${char}`);
-    const escapedAfter = markdown.slice(index + 2).startsWith(`\\${char}`);
-    return escapedBefore || escapedAfter ? whole : char;
   });
 }
 
@@ -478,152 +468,19 @@ function leaveOrContinueBlock(editor: LexicalEditor): boolean {
   return editor.dispatchCommand(INSERT_PARAGRAPH_COMMAND, undefined);
 }
 
-// A private-use character that stands for a caret while the Markdown is written, so its place in it can be read.
-const CARET = "\uE000";
-
-// Stryker disable next-line StringLiteral: Lexical already writes a blank line where a text line meets a block, so naming a text line "" leaves the output as it was.
-const textKind = "text";
-const lineKind = (line: string) => (/^\s*(?:[-*+]|\d+\.) /.test(line) ? "list" : line.startsWith(">") ? "quote" : textKind);
-
-// Lexical writes the line after a block with no blank line between, which a reader of Markdown takes to be part of the block: a line after a list item belongs to the item. A blank line keeps each block its own.
-function separateBlocks(markdown: string): string {
-  const out: string[] = [];
-  let fenced = false;
-  let before = "";
-  for (const marked of markdown.split("\n")) {
-    // A caret mark on a line is no text of it, so it takes the place of nothing in what kind the line is.
-    const line = marked.replaceAll(CARET, "");
-    const fence = line.startsWith("```");
-    // Stryker disable next-line StringLiteral: a fence line is told apart by `fence`, not by its kind, so the kind's name is never compared.
-    // A line indented under a list item is the item's own next line.
-    const kind = fence ? "fence" : before === "list" && /^\s/.test(line) ? "list" : lineKind(line);
-    // The line that closes a fence is a fence too; one inside it is the code's.
-    if (!fenced && line !== "" && before !== "" && (kind !== before || fence)) out.push("");
-    if (fence) fenced = !fenced;
-    out.push(marked);
-    // Stryker disable next-line StringLiteral: only that it is not empty matters, since a fence line is separated by `fence` whatever it follows.
-    before = fenced ? "" : fence ? "fence" : line === "" ? "" : kind;
+// The editor's nodes for a line of a paste, a link's runs in one link.
+function $nodesOfRuns(runs: HtmlRun[]): LexicalNode[] {
+  const nodes: LexicalNode[] = [];
+  let link: HtmlRun["link"];
+  for (const run of runs) {
+    const node = run.text === "\n" ? $createLineBreakNode() : $createTextNode(run.text);
+    if ($isTextNode(node)) run.formats.forEach((format) => node.toggleFormat(markCommands[format]!));
+    if (!run.link) nodes.push(node);
+    else if (run.link === link) (nodes.at(-1) as LinkNode).append(node);
+    else nodes.push($createLinkNode(run.link.href).append(node));
+    link = run.link;
   }
-  return out.join("\n");
-}
-
-// Only these addresses become links: a pasted `javascript:` address never does.
-const safeHref = (text: string): string | undefined => {
-  try {
-    const url = new URL(text);
-    if (["http:", "https:", "mailto:"].includes(url.protocol)) return url.href;
-  } catch {
-    /* not an address */
-  }
-  return undefined;
-};
-
-const htmlFormats: Record<string, TextFormatType> = { B: "bold", STRONG: "bold", I: "italic", EM: "italic", U: "underline", S: "strikethrough", DEL: "strikethrough", STRIKE: "strikethrough", CODE: "code" };
-const htmlBlocks = new Set(["P", "DIV", "LI", "BLOCKQUOTE", "PRE", "H1", "H2", "H3", "H4", "H5", "H6", "UL", "OL", "TR"]);
-const htmlRichBlocks = new Set(["LI", "UL", "OL", "BLOCKQUOTE", "PRE"]);
-const htmlSkipped = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "IFRAME", "OBJECT", "NOEMBED", "NOFRAMES", "TITLE", "SVG"]);
-const normalizeLineBreaks = (text: string) => text.replace(/\r\n?|\u2028|\u2029/g, "\n");
-
-type HtmlWhiteSpace = "normal" | "pre" | "pre-line";
-
-const whiteSpaceText: Record<HtmlWhiteSpace, (raw: string) => string> = {
-  normal: (raw) => raw.replace(/\s+/g, " "),
-  "pre-line": (raw) => normalizeLineBreaks(raw).replace(/[ \t\f]+/g, " "),
-  pre: normalizeLineBreaks,
-};
-
-function htmlWhiteSpace(element: Element, inherited: HtmlWhiteSpace): HtmlWhiteSpace {
-  const style = element.getAttribute("style");
-  if (!style) return inherited;
-  let mode = inherited;
-  for (const m of style.matchAll(/(?:^|;)\s*white-space\s*:\s*([a-z-]+)/gi)) {
-    const v = m[1]!.toLowerCase();
-    if (v === "pre" || v === "pre-wrap" || v === "break-spaces") mode = "pre";
-    else if (v === "pre-line") mode = "pre-line";
-    else if (v === "normal" || v === "nowrap" || v === "collapse") mode = "normal";
-  }
-  return mode;
-}
-
-function hasRichHtml(root: Element): boolean {
-  for (const child of root.children) {
-    const tag = child.tagName.toUpperCase();
-    if (htmlSkipped.has(tag)) continue;
-    if (tag in htmlFormats || htmlRichBlocks.has(tag)) return true;
-    if (child.matches("a[href]") && safeHref(child.getAttribute("href")!)) return true;
-    if (hasRichHtml(child)) return true;
-  }
-  return false;
-}
-
-// The allowlist for a formatted paste: bold, italic, underline, strikethrough, code, links to http, https and mailto addresses, line breaks and paragraphs. A list item, quote or heading comes in as a line, a list item and a quote with the Markdown that starts them; every other tag, style and attribute is dropped, keeping its text.
-function $nodesFromHtml(html: string, fallbackPlain: string): LexicalNode[][] {
-  const lines: LexicalNode[][] = [];
-  let line: LexicalNode[] = [];
-  let pending = "";
-  const endLine = () => {
-    const first = line[0];
-    if ($isTextNode(first)) first.setTextContent(first.getTextContent().trimStart());
-    const last = line.at(-1);
-    if ($isTextNode(last)) last.setTextContent(last.getTextContent().trimEnd());
-    if (line.some((node) => !$isTextNode(node) || node.getTextContent() !== "")) {
-      // Stryker disable next-line ConditionalExpression: an empty text node put in front of a line with no marker is dropped when the editor normalizes.
-      if (pending) line.unshift($createTextNode(pending));
-      pending = "";
-      lines.push(line);
-    }
-    line = [];
-  };
-  const walk = (node: Node, formats: TextFormatType[], ws: HtmlWhiteSpace): LexicalNode[] => {
-    if (node.nodeType === Node.TEXT_NODE) {
-      const raw = node.textContent!;
-      const text = whiteSpaceText[ws](raw);
-      return text.split("\n").flatMap((part, index) => {
-        const out = $createTextNode(part);
-        formats.forEach((format) => out.toggleFormat(format));
-        return index === 0 ? [out] : [$createLineBreakNode(), out];
-      });
-    }
-    if (node.nodeType !== Node.ELEMENT_NODE) return [];
-    const element = node as Element;
-    const tag = element.tagName.toUpperCase();
-    if (htmlSkipped.has(tag)) return [];
-    if (tag === "BR") return [$createLineBreakNode()];
-    const format = htmlFormats[tag];
-    const next = format && !formats.includes(format) ? [...formats, format] : formats;
-    const nextWs: HtmlWhiteSpace = tag === "PRE" ? "pre" : htmlWhiteSpace(element, ws);
-    const block = htmlBlocks.has(tag);
-    if (block) endLine();
-    if (tag === "LI") {
-      const parent = element.parentElement;
-      // Stryker disable next-line OptionalChaining: a list item parsed from a body has a parent element, so the access never meets null.
-      pending = parent?.tagName === "OL" ? `${[...parent.children].indexOf(element) + 1}. ` : "- ";
-    }
-    if (tag === "BLOCKQUOTE") pending = "> ";
-    const children = [...element.childNodes].flatMap((child) => {
-      const made = walk(child, next, nextWs);
-      if (block) line.push(...made);
-      // Stryker disable next-line ArrayDeclaration: a block's children are never read, so what it returns here is unused.
-      return block ? [] : made;
-    });
-    if (block) {
-      endLine();
-      return [];
-    }
-    // Stryker disable next-line StringLiteral: a missing href read as any other text is no address, so safeHref rejects both alike.
-    const href = tag === "A" ? safeHref(element.getAttribute("href") ?? "") : undefined;
-    if (!href) return children;
-    const link = $createLinkNode(href);
-    link.append(...children);
-    return [link];
-  };
-  const body = new DOMParser().parseFromString(html, "text/html").body;
-  // Unformatted HTML (spans/divs/paragraphs with no allowlisted marks or links) yields to text/plain so exact line breaks and blank lines survive.
-  if (fallbackPlain && !hasRichHtml(body)) return [];
-  // Stryker disable next-line ArrayDeclaration: an unknown format name toggles nothing.
-  body.childNodes.forEach((child) => void line.push(...walk(child, [], "normal")));
-  endLine();
-  return lines;
+  return nodes;
 }
 
 // ⌘K: takes a link off a selection that holds one, makes a selected web address a link to itself, and otherwise gives back
@@ -636,8 +493,8 @@ function $insertHtmlOrText(selection: RangeSelection, html: string, text: string
     $toggleLink(href);
     return;
   }
-  const lines = html ? $nodesFromHtml(html, text) : [];
-  if (lines.length === 0) {
+  const lines = html ? htmlRuns(html, text)?.map($nodesOfRuns) : undefined;
+  if (!lines) {
     $insertWithEmoji(selection, text, catalogue, (run) => selection.insertRawText(run));
     return;
   }
@@ -1018,7 +875,7 @@ function measureMarks(editor: LexicalEditor, scratch: LexicalEditor, frame: HTML
  *
  * @internal
  */
-function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onValueChange, disabled, readOnly, onKeyDown, enterSends, composedRef, handleRef, rootRef, frameRef, keysRef, plainPasteRef, marksId, onEmptyChange, onDescribedChange, markdownOffsets, catalogue, highlights, onHighlightsChange, pasteText }: RichEditorProps): JSX.Element {
+function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onValueChange, disabled, readOnly, onKeyDown, enterSends, composedRef, handleRef, rootRef, frameRef, stepsRef, keysRef, plainPasteRef, marksId, onEmptyChange, onDescribedChange, markdownOffsets, catalogue, highlights, onHighlightsChange, pasteText }: RichEditorProps): JSX.Element {
   const editorRef = useRef<LexicalEditor | null>(null);
   const shownConversation = useRef(conversation);
   // The Markdown the editor holds, and the callbacks as of the last render, which its listeners read.
@@ -1506,14 +1363,17 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
         if (!tags.has(hadInput)) rootRef.current!.dispatchEvent(new InputEvent("input", { bubbles: true }));
       }),
     ];
+    const [first, ...later] = [...stepsRef.current.splice(0), held.current].filter((text, index, all) => text !== all[index - 1]);
     editor.update(
       () => {
-        $fromMarkdown(held.current, reading, undefined, true);
+        $fromMarkdown(first!, reading, undefined, true);
       },
       // Stryker disable next-line ObjectLiteral,ArrayDeclaration,StringLiteral,BooleanLiteral: the history keeps nothing for the update that fills an empty editor, so no test can tell its tag, and an update that waits a microtask instead of running at once shows the same content by the time a test or a person looks.
       // A box the person isn't in keeps out of the page's selection, which would move focus into it.
       { tag: focused ? [synced, "history-merge"] : [synced, "history-merge", SKIP_DOM_SELECTION_TAG], discrete: true },
     );
+    // Each edit made before the editor bound is a step of its own to undo.
+    for (const text of later) editor.update(() => $fromMarkdown(text, reading, undefined, true), { tag: [synced, HISTORY_PUSH_TAG, SKIP_DOM_SELECTION_TAG], discrete: true });
     // Attach the DOM root after initial markdown state is built so Lexical's initial update never calls window.getSelection() on a dirty DOM (forcing synchronous layout on mount/reveal).
     // Stryker disable next-line BooleanLiteral: the editor's own listener sees no change while the root attaches to a state it already holds, so this guard is never read
     attaching = true;
@@ -1726,6 +1586,18 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
     },
     focus,
     openLink,
+    arm: (formats) =>
+      editorRef.current!.update(
+        () => {
+          const selection = $getSelection();
+          /* istanbul ignore if @preserve -- the editor has just put the box's caret in place */
+          if (!$isRangeSelection(selection)) return;
+          selection.format = 0;
+          selection.dirty = true;
+          formats.forEach((format) => selection.toggleFormat(markCommands[format]!));
+        },
+        { discrete: true },
+      ),
     pasteHtml,
   }));
 

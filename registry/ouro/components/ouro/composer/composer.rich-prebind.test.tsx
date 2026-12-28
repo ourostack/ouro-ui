@@ -1,0 +1,400 @@
+import { useLayoutEffect, useState } from "react";
+import { flushSync } from "react-dom";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { userEvent } from "vitest/browser";
+import { Composer } from "@/registry/ouro/components/ouro/composer/composer";
+import { clearComposerDrafts, composerDrafts, forgetRichEditor, isApple } from "@/registry/ouro/components/ouro/composer/composer-styles";
+import { act } from "@/registry/ouro/lib/ouro/testing/act";
+
+// A file of its own: each box first draws before Composer's cache holds the rich editor's module, and every step up to the
+// conversation switch runs in one synchronous turn, so the editor is still unbound when the switch commits (ourostack/ouro-ui#6807).
+const roots: Root[] = [];
+const hosts: HTMLElement[] = [];
+beforeEach(() => forgetRichEditor());
+afterEach(async () => {
+  for (const root of roots.splice(0)) await act(async () => root.unmount());
+  for (const host of hosts.splice(0)) host.remove();
+  clearComposerDrafts();
+});
+
+type Box = HTMLElement & { value: string; selectionStart: number; selectionEnd: number; setSelectionRange(start: number, end: number): void };
+type Mode = "uncontrolled" | "controlled";
+type Swap = "reused" | "remounted";
+type Report = [conversation: string, value: string];
+type Store = { drafts: Record<string, string>; set: (next: (drafts: Record<string, string>) => Record<string, string>) => void };
+
+const C = "other";
+const bound = (box: HTMLElement) => box.hasAttribute("data-lexical-editor");
+const boxOf = (host: Element) => host.querySelector<Box>("[data-ouro-composer-editor]")!;
+const linkForm = () => document.querySelector<HTMLFormElement>("[data-ouro-composer-link]");
+const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+async function settle() {
+  for (let i = 0; i < 3; i++) await act(frame);
+}
+
+// The controlled app's drafts, read and set from outside it.
+const store: Store = { drafts: {}, set: () => {} };
+
+/** A controlled app that keeps a draft for each conversation, and saves each report to the conversation it rendered. */
+function Controlled({ conversation, swap, start, reports }: { conversation: string; swap: Swap; start: Record<string, string>; reports: Report[] }) {
+  const [drafts, setDrafts] = useState(start);
+  useLayoutEffect(() => {
+    store.drafts = drafts;
+    store.set = setDrafts;
+  }, [drafts]);
+  return (
+    <Composer
+      key={swap === "remounted" ? conversation : undefined}
+      label="Message"
+      format="rich"
+      name="message"
+      onSend={() => {}}
+      conversation={conversation}
+      value={drafts[conversation]!}
+      onValueChange={(next) => {
+        reports.push([conversation, next]);
+        setDrafts((all) => ({ ...all, [conversation]: next }));
+      }}
+    />
+  );
+}
+
+/** An uncontrolled box on Composer's own draft memory, which logs each report against the conversation it rendered. */
+function Uncontrolled({ conversation, swap, reports }: { conversation: string; swap: Swap; reports: Report[] }) {
+  return <Composer key={swap === "remounted" ? conversation : undefined} label="Message" format="rich" name="message" onSend={() => {}} conversation={conversation} defaultValue="" onValueChange={(next) => void reports.push([conversation, next])} />;
+}
+
+/** Draws conversation B in one synchronous commit, before the editor's module can load. */
+function setup(mode: Mode, swap: Swap, b: string) {
+  const host = document.createElement("div");
+  host.style.width = "480px";
+  document.body.append(host);
+  hosts.push(host);
+  const root = createRoot(host);
+  roots.push(root);
+  const reports: Report[] = [];
+  store.drafts = {};
+  if (mode === "uncontrolled") {
+    composerDrafts.set("b", b);
+    composerDrafts.set("c", C);
+  }
+  const show = (conversation: string) =>
+    flushSync(() => root.render(mode === "controlled" ? <Controlled conversation={conversation} swap={swap} start={{ b, c: C }} reports={reports} /> : <Uncontrolled conversation={conversation} swap={swap} reports={reports} />));
+  show("b");
+  // The Markdown the box holds for the conversation it shows, as its form field submits it (the box's own value is its plain text).
+  const shown = () => host.querySelector<HTMLInputElement>('input[name="message"]')!.value;
+  // B's value as its owner holds it: the app's draft, or what the box holds once the person is back in B.
+  const valueOfB = () => (mode === "controlled" ? store.drafts.b : shown());
+  return { host, reports, store, show, shown, valueOfB };
+}
+
+const modKey = (key: "b" | "k") => new KeyboardEvent("keydown", { key, code: `Key${key.toUpperCase()}`, ctrlKey: !isApple(), metaKey: isApple(), bubbles: true, cancelable: true });
+
+/** Types text over the box's selection as the browser does before the editor binds: the key, then its input. */
+function typeNative(box: Box, text: string) {
+  flushSync(() => {
+    box.dispatchEvent(new KeyboardEvent("keydown", { key: text.slice(-1), code: `Key${text.slice(-1).toUpperCase()}`, bubbles: true, cancelable: true }));
+    document.execCommand("insertText", false, text);
+  });
+}
+
+type Kind = "typing (control)" | "Mod+B" | "HTML paste" | "Mod+K";
+
+/** Each edit's draft of B, the range it holds, and B as its owner should end it. */
+const cases: Record<Kind, { b: string; range: [number, number]; edit: (box: Box) => void; expected: string }> = {
+  "typing (control)": { b: "one two", range: [4, 7], edit: (box) => typeNative(box, "s"), expected: "one s" },
+  "Mod+B": {
+    b: "one two",
+    range: [4, 7],
+    edit: (box) => {
+      const event = modKey("b");
+      flushSync(() => box.dispatchEvent(event));
+      expect(event.defaultPrevented).toBe(true);
+    },
+    expected: "one **two**",
+  },
+  "HTML paste": {
+    b: "one two",
+    range: [4, 7],
+    edit: (box) => {
+      const data = new DataTransfer();
+      data.setData("text/plain", "new");
+      data.setData("text/html", "<b>new</b>");
+      const event = new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true });
+      flushSync(() => box.dispatchEvent(event));
+      expect(event.defaultPrevented).toBe(true);
+    },
+    expected: "one **new**",
+  },
+  "Mod+K": {
+    // A selected address is linked to itself at once, with no popover: an edit, not a question.
+    b: "see https://x.test/ now",
+    range: [4, 19],
+    edit: (box) => {
+      const event = modKey("k");
+      flushSync(() => box.dispatchEvent(event));
+      expect(event.defaultPrevented).toBe(true);
+    },
+    expected: "see [https://x.test/](https://x.test/) now",
+  },
+};
+
+/** Draws B, focuses it on the case's range and makes the edit, all before the editor binds. */
+function captureInB(mode: Mode, swap: Swap, kind: Kind) {
+  const harness = setup(mode, swap, cases[kind].b);
+  const box = boxOf(harness.host);
+  expect(bound(box)).toBe(false);
+  box.focus();
+  box.setSelectionRange(...cases[kind].range);
+  cases[kind].edit(box);
+  expect(bound(box)).toBe(false);
+  return { ...harness, box };
+}
+
+/** Switches to C before the editor binds, lets it bind and drain, and checks that C got nothing of B's edit. */
+async function switchToC(harness: ReturnType<typeof captureInB>, swap: Swap) {
+  harness.show("c");
+  const box = boxOf(harness.host);
+  if (swap === "reused") expect(box).toBe(harness.box);
+  else expect(box).not.toBe(harness.box);
+  expect(bound(box)).toBe(false);
+  await expect.poll(() => bound(box)).toBe(true);
+  await settle();
+  expect.soft(harness.shown(), "C's draft after the editor binds").toBe(C);
+  expect.soft(linkForm(), "a link popover over C").toBeNull();
+  // A format left pending at C's caret shows only in what is typed next there.
+  if (document.activeElement === box && !linkForm()) {
+    await userEvent.keyboard("z");
+    await settle();
+    expect.soft(harness.shown(), "C's draft after typing z").toBe(`${C}z`);
+  }
+  expect.soft(harness.reports.filter(([conversation, value]) => conversation === "c" && value !== `${C}z`), "reports for C").toEqual([]);
+  if (harness.store.drafts.c !== undefined) expect.soft(harness.store.drafts.c.replace(/z$/, ""), "the app's draft of C").toBe(C);
+  return box;
+}
+
+/** Back in B (uncontrolled), or straight from the app's draft (controlled), B ends with exactly the edit. */
+async function expectB(harness: ReturnType<typeof captureInB>, expected: string, mode: Mode) {
+  if (mode === "uncontrolled") {
+    harness.show("b");
+    await settle();
+  }
+  await expect.poll(harness.valueOfB).toBe(expected);
+}
+
+const kinds = Object.keys(cases) as Kind[];
+const modes: Mode[] = ["uncontrolled", "controlled"];
+const swaps: Swap[] = ["reused", "remounted"];
+
+describe("Composer edits made before the rich editor binds, with no switch and nothing newer (ourostack/ouro-ui#6807 harness check)", () => {
+  for (const kind of kinds)
+    for (const mode of modes)
+      it(`${kind}, ${mode}: B gets the edit once the editor binds`, async () => {
+        const harness = captureInB(mode, "reused", kind);
+        await expect.poll(() => bound(harness.box)).toBe(true);
+        await settle();
+        expect.soft(linkForm(), "a link popover over B").toBeNull();
+        await expect.poll(harness.valueOfB).toBe(cases[kind].expected);
+      });
+});
+
+describe("Composer edits made before the rich editor binds, across a conversation switch (ourostack/ouro-ui#6807)", () => {
+  for (const kind of kinds)
+    for (const mode of modes)
+      for (const swap of swaps)
+        it(`${kind}, ${mode}, editor ${swap}: B keeps the edit once, and C never gets it`, async () => {
+          const harness = captureInB(mode, swap, kind);
+          await switchToC(harness, swap);
+          await expectB(harness, cases[kind].expected, mode);
+        });
+});
+
+type Stale = "newer B selection" | "newer B value";
+const queued: Exclude<Kind, "typing (control)">[] = ["Mod+B", "HTML paste", "Mod+K"];
+
+/** B as its owner should end it when the queued edit is reconciled against the newer B. */
+function staleExpected(kind: (typeof queued)[number], stale: Stale, mode: Mode): string {
+  const base = cases[kind].expected;
+  if (stale === "newer B selection") return base;
+  // The person typed over B's first word (uncontrolled), or the app sent B with more text at the end (controlled).
+  return mode === "uncontrolled" ? base.replace(/^\w+/, (word) => word.toUpperCase()) : `${base} later`;
+}
+
+function makeStale(harness: ReturnType<typeof captureInB>, stale: Stale, mode: Mode) {
+  if (stale === "newer B selection") harness.box.setSelectionRange(0, 3);
+  else if (mode === "uncontrolled") {
+    harness.box.setSelectionRange(0, 3);
+    typeNative(harness.box, harness.box.value.slice(0, 3).toUpperCase());
+  } else flushSync(() => harness.store.set((all) => ({ ...all, b: `${all.b} later` })));
+  expect(bound(harness.box)).toBe(false);
+}
+
+describe("Composer edits queued before the rich editor binds, against a newer B (ourostack/ouro-ui#6807)", () => {
+  for (const kind of queued)
+    for (const stale of ["newer B selection", "newer B value"] as Stale[])
+      for (const mode of modes) {
+        it(`${kind}, ${mode}, ${stale}, staying on B: the edit is reconciled against the newer B`, async () => {
+          const harness = captureInB(mode, "reused", kind);
+          makeStale(harness, stale, mode);
+          await expect.poll(() => bound(harness.box)).toBe(true);
+          await settle();
+          expect.soft(linkForm(), "a link popover over B's newer selection").toBeNull();
+          await expect.poll(harness.valueOfB).toBe(staleExpected(kind, stale, mode));
+        });
+        it(`${kind}, ${mode}, ${stale}, then a switch to C: C never gets it, and B reconciles it`, async () => {
+          const harness = captureInB(mode, "reused", kind);
+          makeStale(harness, stale, mode);
+          await switchToC(harness, "reused");
+          await expectB(harness, staleExpected(kind, stale, mode), mode);
+        });
+      }
+});
+
+type Step = { key: string; mods?: KeyboardEventInit } | { type: string } | { select: [number, number] } | { html: string; text: string };
+const mod = isApple() ? { metaKey: true } : { ctrlKey: true };
+const press = (key: string, more: KeyboardEventInit = {}): Step => ({ key, mods: { ...mod, ...more } });
+
+function run(box: Box, steps: Step[]) {
+  for (const step of steps) {
+    if ("select" in step) box.setSelectionRange(...step.select);
+    else if ("type" in step) typeNative(box, step.type);
+    else if ("html" in step) {
+      const data = new DataTransfer();
+      data.setData("text/plain", step.text);
+      data.setData("text/html", step.html);
+      flushSync(() => box.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true })));
+    } else flushSync(() => box.dispatchEvent(new KeyboardEvent("keydown", { key: step.key, code: `Key${step.key.toUpperCase()}`, bubbles: true, cancelable: true, ...step.mods })));
+  }
+}
+
+const paste = (html: string, text = "x"): Step => ({ html, text });
+
+/** Edits that go into the box as Markdown before the editor binds, and that Markdown. */
+const captured: { name: string; start: string; steps: Step[]; expected: string }[] = [
+  { name: "bold for the words typed next", start: "a c", steps: [{ select: [2, 2] }, press("b"), { type: "b" }], expected: "a **b**c" },
+  { name: "bold off again for the words after", start: "", steps: [press("b"), { type: "ab" }, press("b"), { type: "c" }], expected: "**ab**c" },
+  { name: "bold on and off with nothing typed between", start: "", steps: [press("b"), press("b"), { type: "c" }], expected: "c" },
+  { name: "italic added to bold part way", start: "", steps: [press("b"), { type: "ab" }, press("i"), { type: "cd" }], expected: "**ab_cd_**" },
+  { name: "a space typed last stays outside the marks", start: "", steps: [press("b"), { type: "ab " }], expected: "**ab** " },
+  { name: "words typed before and after the bold ones", start: "", steps: [press("b"), { type: "mid" }, { select: [0, 0] }, press("i"), { type: "z" }], expected: "_z_**mid**" },
+  { name: "bold taken off a bold selection", start: "a **b** c", steps: [{ select: [4, 5] }, press("b")], expected: "a b c" },
+  { name: "italic added to a bold selection", start: "a **b** c", steps: [{ select: [4, 5] }, press("i")], expected: "a **_b_** c" },
+  { name: "italic inside a word", start: "abc", steps: [{ select: [1, 2] }, press("i")], expected: "a*b*c" },
+  { name: "bold over lines and past a list's markers", start: "- one\n- two", steps: [{ select: [0, 11] }, press("b")], expected: "- **one**\n- **two**" },
+  { name: "spaces round a selection", start: "a b c", steps: [{ select: [1, 4] }, press("b")], expected: "a **b** c" },
+  { name: "a paste of each mark", start: "", steps: [paste("<b>b</b> <i>i</i> <u>u</u> <s>s</s> <code>c</code>")], expected: "**b** _i_ ++u++ ~~s~~ `c`" },
+  { name: "a paste of nested marks", start: "", steps: [paste("<b>one <i>two</i></b> three")], expected: "**one _two_** three" },
+  { name: "a pasted link among words", start: "see  now", steps: [{ select: [4, 4] }, paste('<a href="https://x.test/a">the <b>page</b></a>')], expected: "see [the **page**](https://x.test/a) now" },
+  { name: "a pasted link the allowlist refuses", start: "", steps: [paste('<a href="javascript:void 0">x</a> <b>y</b>')], expected: "x **y**" },
+  { name: "a pasted list after a line", start: "one", steps: [{ select: [3, 3] }, { type: "\n" }, paste("<ul><li>a</li><li><b>b</b></li></ul>")], expected: "one\n\n- a\n- **b**" },
+  { name: "pasted characters that Markdown reads as marks", start: "", steps: [paste("<b>x</b> a_b *c*")], expected: "**x** a_b \\*c\\*" },
+  { name: "an address pasted over a selection", start: "see this now", steps: [{ select: [4, 8] }, paste("<b>x</b>", "https://x.test/")], expected: "see [this](https://x.test/) now" },
+];
+
+describe("Composer edits made as Markdown before the rich editor binds", () => {
+  for (const { name, start, steps, expected } of captured) {
+    it(`has ${name} at once, and the editor keeps it as it is`, async () => {
+      const { host, reports, show, shown } = setup("uncontrolled", "reused", start);
+      const box = boxOf(host);
+      box.focus();
+      run(box, steps);
+      expect(bound(box)).toBe(false);
+      expect(shown()).toBe(expected);
+      const before = reports.length;
+      await expect.poll(() => bound(box)).toBe(true);
+      await settle();
+      expect(shown()).toBe(expected);
+      expect(reports.length).toBe(before);
+      show("c");
+      await settle();
+      show("b");
+      await settle();
+      expect(shown()).toBe(expected);
+    });
+
+    it(`has ${name} as the editor writes it once bound`, async () => {
+      const { host, shown } = setup("uncontrolled", "reused", start);
+      const box = boxOf(host);
+      box.focus();
+      box.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+      await expect.poll(() => bound(box)).toBe(true);
+      await settle();
+      // The bound box counts words without their marks.
+      const plain = (offset: number) => start.slice(0, offset).replace(/\*\*|^- /gm, "").length;
+      for (const step of steps) {
+        if ("type" in step) await userEvent.keyboard(step.type === "\n" ? "{Shift>}{Enter}{/Shift}" : step.type);
+        else run(box, ["select" in step ? { select: [plain(step.select[0]), plain(step.select[1])] } : step]);
+        await settle();
+      }
+      await expect.poll(shown).toBe(expected);
+    });
+  }
+
+  it("goes on typing in the formats that were on at the caret when the editor bound", async () => {
+    for (const [steps, expected] of [
+      [[press("b"), { type: "ab" }], "**abz**"],
+      [[press("b"), { type: "ab" }, press("b")], "**ab**z"],
+      [[press("b")], "**z**"],
+      [[press("b"), press("i"), { type: "ab" }], "**_abz_**"],
+    ] as [Step[], string][]) {
+      forgetRichEditor();
+      clearComposerDrafts();
+      const { host, shown } = setup("uncontrolled", "reused", "");
+      const box = boxOf(host);
+      box.focus();
+      run(box, steps);
+      await expect.poll(() => bound(box)).toBe(true);
+      await settle();
+      await userEvent.keyboard("z");
+      await expect.poll(shown).toBe(expected);
+    }
+  });
+
+  it("takes each edit back with Undo, before the editor binds and after", async () => {
+    for (const early of [true, false]) {
+      forgetRichEditor();
+      clearComposerDrafts();
+      const { host, shown } = setup("uncontrolled", "reused", "one two");
+      const box = boxOf(host);
+      box.focus();
+      run(box, [{ select: [0, 3] }, press("b"), { select: [8, 11] }, press("i")]);
+      expect(shown()).toBe("**one** _two_");
+      const undo = async () => {
+        if (early) run(box, [press("z")]);
+        else {
+          await userEvent.keyboard(isApple() ? "{Meta>}z{/Meta}" : "{Control>}z{/Control}");
+          await settle();
+        }
+      };
+      if (!early) {
+        await expect.poll(() => bound(box)).toBe(true);
+        await settle();
+      }
+      await undo();
+      expect(shown()).toBe("**one** two");
+      await undo();
+      expect(shown()).toBe("one two");
+      await undo();
+      expect(shown()).toBe("one two");
+    }
+  });
+
+  it("leaves an edit only the editor can place to the editor, once it binds", async () => {
+    for (const [start, steps, expected] of [
+      ["a **bcd** e", [{ select: [5, 6] }, press("b")], "a **b**c**d** e"],
+      ["", [paste("<code>a`b</code>")], undefined],
+    ] as [string, Step[], string | undefined][]) {
+      forgetRichEditor();
+      clearComposerDrafts();
+      const { host, shown } = setup("uncontrolled", "reused", start);
+      const box = boxOf(host);
+      box.focus();
+      run(box, steps);
+      expect(shown()).toBe(start);
+      await expect.poll(() => bound(box)).toBe(true);
+      if (expected) await expect.poll(shown).toBe(expected);
+      else await expect.poll(() => box.querySelector("code")?.textContent).toBe("a`b");
+    }
+  });
+});
