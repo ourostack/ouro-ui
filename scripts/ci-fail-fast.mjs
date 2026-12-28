@@ -80,7 +80,7 @@ const EXIT_LINE = /^Process completed with exit code \d+\.$/;
 const failuresOf = (job) => (job.annotations ?? []).filter((a) => String(a.annotationLevel ?? a.annotation_level ?? "").toUpperCase() === "FAILURE").map((a) => String(a.message ?? "").trim());
 /**
  * Whether a job failed only because Ouro check's runner was too slow to judge (#7199). Once the run
- * ends, quarantine-retry.yml runs the job once more, which a cancelled run would never get.
+ * ends, quarantine-retry.yml runs the job once more, which a run that fail-fast cancelled would never get.
  */
 export function isUnjudged(job) {
   return job.conclusion === "failure" && failuresOf(job).some((message) => UNJUDGED.test(message));
@@ -96,31 +96,65 @@ export function isRunnerLost(job) {
   const failures = failuresOf(job);
   return job.conclusion === "cancelled" && job.steps === 0 && failures.length > 0 && failures.every((message) => TIME_LIMIT.test(message));
 }
-/** A job's name without its shard: "design (5/28)" is "design", "install (ouro, nova, 6/10)" is "install (ouro, nova)". */
-const partOf = (name) => name.replace(/(?: \(|, )\d+\/\d+\)$/, (end) => (end.startsWith(",") ? ")" : ""));
-/** The gate that reads the shards' results, and what it says of each part that did not pass. */
-export const GATE = "ci";
-const PART = /^The ([\w-]+) jobs did not pass \((?:failure|cancelled)\)/;
-/** The install gates, which each read every install shard, and what one says when a shard was lost. */
-const INSTALL_GATE = /^install \((?:shadcn|ouro), (?:nova|vega)\)$/;
-const INSTALL_SHARDS = /^an install shard of this attempt did not pass \(cancelled\): |^a retry of only some jobs leaves a cancelled or skipped shard in place: /;
-const INSTALL_SHARD = /^(install \(\w+, \w+, \d+\/\d+\)) did not pass: see that job\.$/;
-/** Whether an install gate failed only on shards whose runner GitHub lost: its failure is theirs, said again. */
-function repeatsLostInstall(job, lost) {
-  if (!INSTALL_GATE.test(job.name) || job.conclusion !== "failure") return false;
-  const failures = failuresOf(job);
-  return (
-    [...lost].some((name) => INSTALL_GATE.test(partOf(name))) &&
-    failures.some((message) => INSTALL_SHARDS.test(message)) &&
-    failures.every((message) => INSTALL_SHARDS.test(message) || EXIT_LINE.test(message) || lost.has(INSTALL_SHARD.exec(message)?.[1]))
-  );
-}
-/** Whether the gate failed only on parts whose failed jobs are all left for a rerun: its failure is theirs, said again. */
+/** ci.yml's id for each sharded job that a gate reads, by the name its shards report. The rest report their id. */
+const SHARDS = [
+  ["design", /^design \(\d+\/\d+\)$/],
+  ["feel-gate", /^feel gate \([^()]+\)$/],
+  ["browser", /^browser \(\d+\/\d+\)$/],
+  ["browser-fallback", /^browser fallback \(\d+\/\d+\)$/],
+  ["subsets", /^subsets \(\d+\/\d+\)$/],
+  ["scripts", /^scripts \(\d+\/\d+\)$/],
+  ["scripts-browser", /^scripts \(browser \d+\/\d+\)$/],
+  ["themes-shard", /^themes \(\d+\/\d+\)$/],
+  ["conformance-shard", /^conformance \(\d+\/\d+\)$/],
+  ["mutation-shard", /^mutation \(\d+\/\d+\)$/],
+  ["e2e-shard", /^e2e \(\d+\/\d+\)$/],
+  ["sweep-shard", /^sweeps \(\d+\/\d+\)$/],
+  ["install-shard", /^install \(\w+, \w+, \d+\/\d+\)$/],
+  ["install-checks", /^install checks \(shadcn, nova, \d+\)$/],
+  ["install-checks-vega", /^install checks \(shadcn, vega, \d+\)$/],
+  ["install-checks-ouro", /^install checks \(ouro, nova, \d+\)$/],
+  ["install-gate", /^install \((?:shadcn|ouro), (?:nova|vega)\)$/],
+];
+/** A job's id in ci.yml, from the name it reports. */
+export const idOf = (name) => SHARDS.find(([, pattern]) => pattern.test(name))?.[0] ?? name;
+/**
+ * The jobs that only report others' results: which they read, and the lines each may fail with when
+ * those are what failed. A line that captures a part must name one that is left for a rerun.
+ */
+export const GATES = {
+  ci: { reads: ["checks", "release-rehearsal", "attribution", "design", "feel-gate", "browser", "subsets", "scripts", "scripts-browser", "check-node", "check-node-merge", "coverage", "browser-fallback", "screen-reader"], says: [/^The ([\w-]+) jobs did not pass \((?:failure|cancelled)\): /] },
+  coverage: { reads: ["browser"], says: [/^The browser jobs did not pass \((?:failure|cancelled)\): /] },
+  themes: { reads: ["themes-shard"], says: [] },
+  conformance: { reads: ["conformance-shard"], says: [] },
+  mutation: { reads: ["mutation-shard"], says: [] },
+  // The comparison is skipped when a sweeps shard did not pass; one that ran and failed is a finding.
+  e2e: { reads: ["e2e-shard", "sweep-shard"], says: [/^An e2e shard did not pass \((?:failure|cancelled)\): /, /^A sweeps shard did not pass \((?:failure|cancelled)\): /, /^The sweeps comparison did not pass \(skipped\): /] },
+  "install-gate": {
+    reads: ["install-shard", "install-checks", "install-checks-vega", "install-checks-ouro"],
+    says: [
+      /^an install shard of this attempt did not pass \((?:failure|cancelled)\): /,
+      /^a retry of only some jobs leaves a cancelled or skipped shard in place: /,
+      /^(install \(\w+, \w+, \d+\/\d+\)) did not pass: see that job\.$/,
+      /^Prepared app checks did not pass \((?:[\w/]+: (?:success|failure|cancelled)(?:, )?)+\)\. /,
+    ],
+  },
+};
+/**
+ * Whether a gate failed only on jobs that are left for a rerun: its failure is theirs, said again.
+ * `left` holds those jobs' names and ids. Another job that failed beside them cancels the run itself.
+ */
 function repeatsLeft(job, left) {
-  if (job.name !== GATE || job.conclusion !== "failure") return false;
+  const gate = GATES[idOf(job.name)];
+  if (!gate || job.conclusion !== "failure") return false;
   const failures = failuresOf(job);
-  const parts = failures.flatMap((message) => PART.exec(message)?.[1] ?? []);
-  return parts.length > 0 && parts.every((part) => left.has(part)) && failures.every((message) => PART.test(message) || EXIT_LINE.test(message));
+  const named = failures.filter((message) => !EXIT_LINE.test(message));
+  // A gate that says what did not pass must say it: an exit code alone is then a failure of its own.
+  if (failures.length === 0 || (gate.says.length > 0 && named.length === 0) || !gate.reads.some((id) => left.has(id))) return false;
+  return named.every((message) => {
+    const match = gate.says.map((line) => line.exec(message)).find(Boolean);
+    return match != null && (match[1] === undefined || left.has(match[1]));
+  });
 }
 /** A finished job with one of these conclusions means the run cannot pass. */
 export const FAILED = ["failure", "timed_out", "cancelled"];
@@ -152,13 +186,16 @@ export function decide(jobs, attempt, { event = "pull_request" } = {}) {
   if (current.some((job) => job.name === LAST && job.status === "completed")) return { kind: "done" };
   const rerunAlone = event === "pull_request" ? RERUN_ALONE : [];
   const left = event === "pull_request" ? current.filter((job) => isUnjudged(job) || isRunnerLost(job)) : [];
-  const parts = new Set(left.map((job) => partOf(job.name)));
-  const lost = new Set(left.filter(isRunnerLost).map((job) => job.name));
+  const names = new Set(left.flatMap((job) => [job.name, idOf(job.name)]));
+  // A gate may read another gate (ci reads coverage), so look until no more are found.
+  for (let gates = current; gates.length > 0; ) {
+    gates = current.filter((job) => !left.includes(job) && repeatsLeft(job, names));
+    left.push(...gates);
+    for (const gate of gates) names.add(gate.name).add(idOf(gate.name));
+  }
   const failed = current.filter(
     (job) =>
       !left.includes(job) &&
-      !repeatsLeft(job, parts) &&
-      !repeatsLostInstall(job, lost) &&
       !TOLERATED.includes(job.name) &&
       !rerunAlone.includes(job.name.replace(/ \(\d+\/\d+\)$/, "")) &&
       !isRunnerShutdown(job) &&

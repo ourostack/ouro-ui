@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { blobId, cancelNote, checksOf, decide, FAILED, hasLiveQuarantine, isRunnerLost, isRunnerShutdown, LAST, QUARANTINE, QUERY, rateLimited, requestsLeft, RERUN_ALONE, RESERVE, RUNNER_SHUTDOWN, SELF, SELF_EVERY_MS, SWEEP_DEADLINE_MS, SWEEP_MS, sweep, TOLERATED, WATCHED_EVENTS } from "./ci-fail-fast.mjs";
+import { blobId, cancelNote, checksOf, decide, FAILED, GATES, hasLiveQuarantine, idOf, isRunnerLost, isRunnerShutdown, LAST, QUARANTINE, QUERY, rateLimited, requestsLeft, RERUN_ALONE, RESERVE, RUNNER_SHUTDOWN, SELF, SELF_EVERY_MS, SWEEP_DEADLINE_MS, SWEEP_MS, sweep, TOLERATED, WATCHED_EVENTS } from "./ci-fail-fast.mjs";
+import { jobGraph } from "./ci-budget.mjs";
 
 // Fail fast for a pull request's CI (scripts/ci-fail-fast.mjs): when it cancels a run, that it
 // waits for the failed job to finish, that it never fails a run itself, and that one watcher
@@ -103,6 +104,59 @@ test("a job whose runner GitHub lost cancels no pull request's run, nor do the g
   const node = { checkSuite: { failed: { nodes: [{ name: design.name, conclusion: "CANCELLED", completedAt: AFTER, steps: { totalCount: 0 }, annotations: { nodes: design.annotations } }] }, last: { nodes: [] } } };
   assert.deepEqual(decide(checksOf(node, STARTED), 1), { kind: "wait" });
   assert.match(QUERY, /steps\(first: 1\) \{ totalCount \}/);
+});
+
+test("a lost shard of any gate leaves a pull request's run to end, whatever its shards are called, and a gate's own finding cancels it", () => {
+  const exit = "Process completed with exit code 1.";
+  const says = (name, conclusion, messages, steps) => ({ ...job(name, "completed", conclusion), steps, annotations: messages.map((message) => ({ annotationLevel: "FAILURE", message })) });
+  const lost = (name) => says(name, "cancelled", ["The job has exceeded the maximum execution time of 30m0s"], 0);
+  const ci = (...parts) => says("ci", "failure", [exit, ...parts.map((part) => `The ${part} jobs did not pass (${part === "coverage" ? "failure" : "cancelled"}): see them above this run's ci check.`)], 40);
+  const running = job("visual");
+  const cases = [
+    [lost("feel gate (webkit 9/12)"), ci("feel-gate")],
+    [lost("scripts (1/3)"), ci("scripts")],
+    [lost("scripts (browser 4/4)"), ci("scripts-browser")],
+    [lost("subsets (2/5)"), ci("subsets")],
+    [lost("browser fallback (4/28)"), ci("browser-fallback")],
+    // ci is listed before the coverage gate it reads.
+    [ci("browser", "coverage"), lost("browser (2/18)"), says("coverage", "failure", ["The browser jobs did not pass (cancelled): see the browser (n/18) jobs.", exit], 30)],
+    [lost("themes (2/6)"), says("themes", "failure", [exit], 3)],
+    [lost("conformance (2/6)"), says("conformance", "failure", [exit], 3)],
+    [lost("mutation (2/6)"), says("mutation", "failure", [exit], 3)],
+    [lost("e2e (1/4)"), says("e2e", "failure", ["An e2e shard did not pass (cancelled): see the e2e (n/N) jobs.", exit], 12)],
+    [lost("sweeps (1/4)"), says("e2e", "failure", ["A sweeps shard did not pass (cancelled): see the sweeps (n/N) jobs.", "The sweeps comparison did not pass (skipped): a component looks different on two pages, see its log.", exit], 12)],
+    [lost("install checks (shadcn, nova, 1)"), says("install (ouro, nova)", "failure", ["Prepared app checks did not pass (shadcn/nova: cancelled, shadcn/vega: success, ouro/nova: success). See the install checks jobs.", exit], 11)],
+  ];
+  for (const failed of cases) {
+    assert.deepEqual(decide([...failed, running], 1), { kind: "wait" }, failed.map((one) => one.name).join(", "));
+    // The same gate with no lost job behind it, or with one more thing to say, cancels the run.
+    const gates = failed.filter((one) => one.conclusion === "failure");
+    assert.equal(decide([...gates, running], 1).kind, "cancel", `${gates[0].name} alone`);
+    const more = failed.map((one) => (one === gates[0] ? { ...one, annotations: [...one.annotations, { annotationLevel: "FAILURE", message: "Coverage is 99%" }] } : one));
+    assert.deepEqual(decide([...more, running], 1), { kind: "cancel", failed: [gates[0].name] });
+  }
+  // A comparison that ran and failed is a finding, and so is a part that is not the lost one's.
+  assert.equal(decide([lost("e2e (1/4)"), says("e2e", "failure", ["The sweeps comparison did not pass (failure): a component looks different on two pages, see its log.", exit], 12), running], 1).kind, "cancel");
+  assert.equal(decide([lost("scripts (1/3)"), ci("scripts", "scripts-browser"), running], 1).kind, "cancel");
+});
+
+test("fail-fast's gates read what ci.yml's do, and it knows each job they read by the name ci.yml gives it", () => {
+  const graph = jobGraph(yml);
+  for (const [id, { reads }] of Object.entries(GATES)) {
+    const read = needsOf(id).filter((need) => jobs[id].includes(`needs.${need}.result`));
+    assert.deepEqual([...reads].sort(), read.sort(), id);
+    for (const need of [id, ...reads]) {
+      const node = graph.find((one) => one.id === need);
+      const name = node.template.replace(/\$\{\{([^}]*)\}\}/g, (_, expression) => {
+        const key = /^ *matrix\.(\w+) *$/.exec(expression)?.[1];
+        const first = key && new RegExp(`^ {8}${key}: \\[([^\\],]*)`, "m").exec(jobs[need])?.[1];
+        return first ?? (key === "variant" ? "shadcn" : key === "preset" ? "nova" : key === "engine" ? "webkit" : "3");
+      });
+      // A called workflow, or a job no message can name, keeps its own name and is never taken for a shard.
+      if (["screen-reader", "check-node", "check-node-merge"].includes(need)) continue;
+      assert.equal(idOf(name), need, name);
+    }
+  }
 });
 
 test("it never counts a failed plan (everything then runs), or what an earlier attempt failed or had cancelled", () => {
