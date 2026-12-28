@@ -1,12 +1,15 @@
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, beforeAll, expect, it } from "vitest";
 import { server } from "vitest/browser";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import type { EmojiCatalogue, EmojiItem } from "@/registry/ouro/components/ouro/emoji/emoji";
 import { splitEmojiText } from "@/registry/ouro/components/ouro/emoji/emoji-styles";
 import { EmojiPicker } from "@/registry/ouro/components/ouro/emoji-picker/emoji-picker";
+import { loadEmojiPicker } from "@/registry/ouro/components/ouro/emoji-picker/emoji-picker-loader";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+
+beforeAll(async () => void (await loadEmojiPicker()));
 
 // What a large emoji catalogue costs as an app switches conversations: each conversation's reply box mounts a closed
 // EmojiPicker, and a catalogue whose pictures get new addresses (a CDN's signed addresses) is indexed again. Recorded in

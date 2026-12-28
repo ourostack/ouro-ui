@@ -9,9 +9,12 @@ import {
   type EmojiPickerProps,
   type EmojiSkinTone,
 } from "@/registry/ouro/components/ouro/emoji-picker/emoji-picker";
+import { loadEmojiPicker } from "@/registry/ouro/components/ouro/emoji-picker/emoji-picker-loader";
 import { EmojiText, type EmojiCatalogue, type EmojiItem } from "@/registry/ouro/components/ouro/emoji/emoji";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+
+beforeAll(async () => void (await loadEmojiPicker()));
 
 // Runs in Chromium and WebKit: EmojiPicker with an image catalogue in place of the platform's emoji.
 

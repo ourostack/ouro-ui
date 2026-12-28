@@ -4,6 +4,7 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { inject, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { emojiPickerLoad } from "@/registry/ouro/components/ouro/emoji-picker/emoji-picker-loader";
 import { sheetLoad } from "@/registry/ouro/components/ouro/sheet/sheet-loader";
 import { OuroProvider } from "@/registry/ouro/lib/ouro/ouro-provider";
 import { scrollOwed } from "@/registry/ouro/lib/ouro/scroll-thumb";
@@ -559,6 +560,9 @@ export async function settle(): Promise<void> {
     // settled only once the code it asked for is here. A failed load leaves the popup, which is settled too.
     const load = sheetLoad();
     if (load !== undefined) await load.catch(() => undefined);
+    // An EmojiPicker's panel is not in the page until its code arrives, so an opener pressed before then shows nothing yet.
+    const picker = emojiPickerLoad();
+    if (picker !== undefined) await picker.catch(() => undefined);
     // A surface whose first scroll is still to come (MessageList waiting for its find layer to load and bring its match into
     // view) has not settled yet: reading or dragging it before that scroll lands sees its unopened end, or catches the scroll
     // mid-gesture (#6039).

@@ -1,10 +1,13 @@
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { page } from "vitest/browser";
 import { EmojiPicker, type EmojiPickerEmoji } from "@/registry/ouro/components/ouro/emoji-picker/emoji-picker";
+import { loadEmojiPicker } from "@/registry/ouro/components/ouro/emoji-picker/emoji-picker-loader";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { loadSheet } from "@/registry/ouro/components/ouro/sheet/sheet-loader";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+
+beforeAll(async () => void (await loadEmojiPicker()));
 
 // Runs in Chromium and WebKit. This file imports no sheet itself, so the sheet's code arrives only through sheet-loader.ts,
 // as it does in an app whose first load leaves it out.

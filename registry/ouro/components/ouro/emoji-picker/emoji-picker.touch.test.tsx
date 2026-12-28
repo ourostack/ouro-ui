@@ -1,10 +1,13 @@
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { commands, userEvent } from "vitest/browser";
 import { EmojiPicker, type EmojiPickerCategory } from "@/registry/ouro/components/ouro/emoji-picker/emoji-picker";
+import { loadEmojiPicker } from "@/registry/ouro/components/ouro/emoji-picker/emoji-picker-loader";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { rotate } from "@/registry/ouro/lib/ouro/testing/rotate";
+
+beforeAll(async () => void (await loadEmojiPicker()));
 
 // Runs in the `touch` project: Chromium as a 390x844 phone with a coarse pointer.
 

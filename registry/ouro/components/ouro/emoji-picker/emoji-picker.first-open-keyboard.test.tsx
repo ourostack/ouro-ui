@@ -56,5 +56,5 @@ it("keeps the trigger and page still while the first keyboard open loads, then f
 
   await act(async () => delayed.release());
   await expect.poll(() => document.querySelector<HTMLInputElement>('[data-ouro="emoji-picker"] input[type="search"]')).not.toBeNull();
-  expect(document.activeElement).toBe(document.querySelector('[data-ouro="emoji-picker"] input[type="search"]'));
+  await expect.poll(() => document.activeElement?.matches('[data-ouro="emoji-picker"] input[type="search"]')).toBe(true);
 });

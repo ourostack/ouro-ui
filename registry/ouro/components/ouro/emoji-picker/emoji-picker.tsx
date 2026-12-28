@@ -49,14 +49,15 @@ type TriggerProps = {
 const loadFailure = "EmojiPicker couldn't load. Try opening it again.";
 
 /**
- * An emoji picker for reactions and for putting emoji into text. Its trigger is drawn immediately; the picker panel
- * loads the first time it opens.
+ * An emoji picker for reactions and for putting emoji into text. Its trigger is drawn immediately; the picker panel's
+ * code loads right after, outside the page's first load.
  *
  * Use `ReactionBar` instead to show a message's reactions and its few quick ones, with an EmojiPicker beside it for the
  * rest. Use `Command` instead for a searchable list of actions.
  *
  * @claim "Its trigger is drawn immediately" registry/ouro/components/ouro/emoji-picker/emoji-picker.tsx verify:fileLine(registry/ouro/components/ouro/emoji-picker/emoji-picker.tsx, /triggerNode/)
- * @claim "the picker panel loads the first time it opens" registry/ouro/components/ouro/emoji-picker/emoji-picker.tsx verify:fileLine(registry/ouro/components/ouro/emoji-picker/emoji-picker.tsx, /useLoadedEmojiPicker\(isOpenNow\)/)
+ * @claim "the picker panel's" registry/ouro/components/ouro/emoji-picker/emoji-picker.load.test.tsx verify:testExists(registry/ouro/components/ouro/emoji-picker/emoji-picker.load.test.tsx::starts to load the panel when the picker mounts, before anyone opens it)
+ * @claim "outside the page's first load" registry/ouro/components/ouro/emoji-picker/emoji-picker-loader.ts verify:fileLine(registry/ouro/components/ouro/emoji-picker/emoji-picker-loader.ts, /=> import\("@\/registry\/ouro\/components\/ouro\/emoji-picker\/emoji-picker-lazy"\)/)
  * @group Chat
  * @see https://ui.ouroboros.bot/docs/emoji-picker
  *
@@ -82,14 +83,26 @@ export function EmojiPicker(props: EmojiPickerProps): JSX.Element {
   const [ownOpen, setOwnOpen] = useState(false);
   const isOpenNow = controlled ? open : ownOpen;
   const setOpen = controlled ? onOpenChange! : setOwnOpen;
-  const { module, failed } = useLoadedEmojiPicker(isOpenNow);
-  const { pending: sheetPending } = useLatchedSheet(useSheetPresentation(presentation), isOpenNow);
+  const Picker = useLoadedEmojiPicker(isOpenNow, () => {
+    setOpen(false);
+    announce(loadFailure);
+  })?.EmojiPickerLoaded;
+  // Set while an open waits for the panel's code, and cleared a frame after it arrives: a panel mounted open shows at rest,
+  // so in between it is drawn closed, and enters once it opens.
+  const [waited, setWaited] = useState(false);
+  if (isOpenNow && !Picker && !waited) setWaited(true);
+  const entering = waited && Picker !== undefined;
+  useEffect(() => {
+    // Stryker disable next-line ConditionalExpression: clearing it while nothing enters changes nothing, as a wait sets it again in its render.
+    if (entering) requestAnimationFrame(() => setWaited(false));
+  }, [entering]);
+  const panelOpen = isOpenNow && !waited;
+  const { pending: sheetPending } = useLatchedSheet(useSheetPresentation(presentation), panelOpen);
 
   const focusOwner = useRef<Element | null>(null);
   const wasOpen = useRef(false);
-  const failureHandled = useRef(false);
 
-  const isPending = isOpenNow && ((!module && !failed) || sheetPending);
+  const isPending = isOpenNow && (waited || sheetPending);
   useLayoutEffect(() => {
     if (!isOpenNow) {
       wasOpen.current = false;
@@ -110,18 +123,6 @@ export function EmojiPicker(props: EmojiPickerProps): JSX.Element {
     document.addEventListener("focusin", handleFocus);
     return () => document.removeEventListener("focusin", handleFocus);
   }, [isOpenNow, isPending, setOpen]);
-
-  useEffect(() => {
-    if (!isOpenNow) {
-      failureHandled.current = false;
-      return;
-    }
-    if (isOpenNow && failed && !failureHandled.current) {
-      failureHandled.current = true;
-      setOpen(false);
-      announce(loadFailure);
-    }
-  }, [failed, isOpenNow, setOpen]);
 
   const triggerRef = useRef<HTMLElement>(null);
   const triggerElement = serverElement(trigger);
@@ -147,10 +148,9 @@ export function EmojiPicker(props: EmojiPickerProps): JSX.Element {
       "aria-busy": isPending ? true : triggerProps["aria-busy"],
     });
 
-  const Picker = module?.EmojiPickerLoaded;
   const pickerProps = {
     ...contentProps,
-    open: isOpenNow,
+    open: panelOpen,
     onOpenChange: setOpen,
     anchor: controlled ? anchor! : triggerRef,
     presentation,

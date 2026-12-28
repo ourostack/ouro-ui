@@ -1,71 +1,79 @@
 "use client";
 
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
 
 type EmojiPickerModule = typeof import("@/registry/ouro/components/ouro/emoji-picker/emoji-picker-lazy");
 
-let state: EmojiPickerModule | false | undefined;
+let state: EmojiPickerModule | undefined;
 let loading: Promise<EmojiPickerModule> | undefined;
-let generation = 0;
 const listeners = new Set<() => void>();
-const notify = () => listeners.forEach((listener) => listener());
 
-const subscribe = (listener: () => void) => {
-  listeners.add(listener);
-  return () => void listeners.delete(listener);
-};
+/** How long a load may take before it counts as failed, so a picker opened on a stalled connection doesn't stay busy. */
+const loadLimitMs = 15_000;
 
 /**
- * Loads the emoji picker panel once; a failed or stalled load is forgotten so the next open can retry.
+ * Loads the emoji picker's panel once; a failed or stalled load is forgotten so the next call tries again. `load` is the
+ * import, which a test can stand in for.
  *
  * @internal
  */
-function loadEmojiPicker(
+export function loadEmojiPicker(
   load: () => Promise<EmojiPickerModule> = () => import("@/registry/ouro/components/ouro/emoji-picker/emoji-picker-lazy"),
 ): Promise<EmojiPickerModule> {
-  if (loading !== undefined) return loading;
-  if (state) return Promise.resolve(state);
-
-  state = undefined;
-  notify();
-  const attempt = ++generation;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const request = new Promise<EmojiPickerModule>((resolve, reject) => {
-    timer = setTimeout(() => reject(new Error("EmojiPicker panel load timed out")), 15_000);
-    Promise.resolve().then(load).then(resolve, reject);
-  });
-  loading = request.then(
+  loading ??= new Promise<EmojiPickerModule>((resolve, reject) => {
+    setTimeout(() => reject(new Error("EmojiPicker's panel took too long to load")), loadLimitMs);
+    load().then(resolve, reject);
+  }).then(
     (module) => {
-      if (attempt === generation) {
-        state = module;
-        loading = undefined;
-        notify();
-      }
+      state = module;
+      listeners.forEach((listener) => listener());
       return module;
     },
     (error: unknown) => {
-      if (attempt === generation) {
-        state = false;
-        loading = undefined;
-        notify();
-      }
+      loading = undefined;
       throw error;
     },
-  ).finally(() => {
-    if (timer !== undefined) clearTimeout(timer);
-  });
+  );
   return loading;
 }
 
 /**
- * The panel module and whether its last requested load failed.
+ * The load `loadEmojiPicker` started, while it is on its way or once it brought the panel; undefined before any load and
+ * after a failed one. A test that waits for a page to settle waits on it too.
  *
  * @internal
  */
-export function useLoadedEmojiPicker(wanted: boolean): { module: EmojiPickerModule | undefined; failed: boolean } {
-  const current = useSyncExternalStore(subscribe, () => state, () => undefined);
+export function emojiPickerLoad(): Promise<EmojiPickerModule> | undefined {
+  return loading;
+}
+
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  // Stryker disable next-line ArrowFunction: React ignores a store change for an unmounted component, so a listener left behind costs memory and nothing a test can see.
+  return () => void listeners.delete(listener);
+};
+
+/**
+ * The panel's module once it is here. It starts to load when the picker mounts, so it is usually here before a person
+ * opens it, and loads again on an open after a failure. `onLost` runs when the load an open is waiting for fails.
+ *
+ * @internal
+ */
+export function useLoadedEmojiPicker(isOpen: boolean, onLost: () => void): EmojiPickerModule | undefined {
+  // Stryker disable next-line ArrowFunction: the server snapshot is read only when rendering on a server, where nothing loads.
+  const module = useSyncExternalStore(subscribe, () => state, () => undefined);
+  const latestOnLost = useRef(onLost);
+  useLayoutEffect(() => {
+    latestOnLost.current = onLost;
+  });
   useEffect(() => {
-    if (wanted) loadEmojiPicker().catch(() => {});
-  }, [wanted]);
-  return { module: current || undefined, failed: current === false };
+    let waiting = isOpen;
+    loadEmojiPicker().catch(() => {
+      if (waiting) latestOnLost.current();
+    });
+    return () => {
+      waiting = false;
+    };
+  }, [isOpen]);
+  return module;
 }

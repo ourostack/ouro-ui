@@ -11,9 +11,12 @@ import {
   type EmojiPickerSelection,
   type EmojiSkinTone,
 } from "@/registry/ouro/components/ouro/emoji-picker/emoji-picker";
+import { loadEmojiPicker } from "@/registry/ouro/components/ouro/emoji-picker/emoji-picker-loader";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { watchAnnouncements } from "@/registry/ouro/lib/ouro/testing/announcements";
+
+beforeAll(async () => void (await loadEmojiPicker()));
 
 // Runs in Chromium and WebKit.
 
