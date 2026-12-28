@@ -1538,8 +1538,8 @@ test("published-release verification validates its tag, reads protected main and
   assert.match(text, /^permissions:\n {2}contents: read\n/m);
   assert.doesNotMatch(text, /^\s+(contents|actions|pages|id-token|pull-requests): write$/m);
   assert.match(text, /ref: main\n\s+persist-credentials: false/);
-  assert.match(text, /node scripts\/published-release\.mjs "\$TAG" --wait 900/);
-  assert.match(text, /node scripts\/public-registry\.mjs verify-live "\$TAG" --wait 900/);
+  assert.match(text, /node scripts\/published-release\.mjs "\$TAG" --wait 900 --allow-superseded\n/);
+  assert.match(text, /node scripts\/public-registry\.mjs verify-live "\$TAG" --wait 900 --allow-superseded\n/);
   const block = /- name: Validate the release tag\n[\s\S]*?run: \|\n((?: {10}[^\n]*\n)+)/.exec(text)?.[1];
   assert.ok(block, "The tag validator must run before repository setup.");
   const script = block.replace(/^ {10}/gm, "");
@@ -1561,17 +1561,20 @@ test("published-release verification refuses unfinished main, drafts, prerelease
   const script = block.replace(/^ {10}/gm, "");
   const bin = scratchDir("ouro-verify-release-");
   writeFileSync(join(bin, "node"), '#!/usr/bin/env bash\nprintf "%s\\n" "$RECORDED_TAG"\n');
-  writeFileSync(join(bin, "gh"), '#!/usr/bin/env bash\nif [ "${GH_EXIT:-0}" != 0 ]; then echo "release not found" >&2; exit "$GH_EXIT"; fi\nprintf "%s\\n" "$RELEASE_JSON"\n');
+  writeFileSync(join(bin, "gh"), '#!/usr/bin/env bash\nif [ "${GH_EXIT:-0}" != 0 ]; then echo "release not found" >&2; exit "$GH_EXIT"; fi\ncase "$*" in *tagName*) printf "%s\\n" "$NEWEST_TAG" ;; *) printf "%s\\n" "$RELEASE_JSON" ;; esac\n');
   chmodSync(join(bin, "node"), 0o755);
   chmodSync(join(bin, "gh"), 0o755);
   const run = (extra = {}) => spawnSync("bash", ["-e", "-c", script], {
     encoding: "utf8",
-    env: sandboxEnv({ TAG: "v1.2.1", RECORDED_TAG: "v1.2.1", RELEASE_JSON: '{"isDraft":false,"isPrerelease":false}', GH_EXIT: "0", ...extra }, [bin]),
+    env: sandboxEnv({ TAG: "v1.2.1", RECORDED_TAG: "v1.2.1", NEWEST_TAG: "v1.2.1", RELEASE_JSON: '{"isDraft":false,"isPrerelease":false}', GH_EXIT: "0", ...extra }, [bin]),
   });
   assert.equal(run().status, 0);
   const unfinished = run({ RECORDED_TAG: "v1.2.0" });
   assert.equal(unfinished.status, 1);
-  assert.match(unfinished.stdout, /Merge the release preparation PR/);
+  assert.match(unfinished.stdout, /::error::Main records v1\.2\.0\. Merge the pull request that points the docs at v1\.2\.1/);
+  const superseded = [{ RECORDED_TAG: "v1.2.10", NEWEST_TAG: "v1.2.10" }, { RECORDED_TAG: "v1.2.0", NEWEST_TAG: "v1.2.10" }];
+  for (const tags of superseded) assert.equal(run(tags).status, 0, `a newer release superseded the tag: ${JSON.stringify(tags)}`);
+  assert.equal(run({ RECORDED_TAG: "v1.2.0", NEWEST_TAG: "v1.2.0" }).status, 1, "a newest release older than the tag supersedes nothing");
   for (const metadata of ['{"isDraft":true,"isPrerelease":false}', '{"isDraft":false,"isPrerelease":true}', "{}"]) {
     const result = run({ RELEASE_JSON: metadata });
     assert.equal(result.status, 1);
