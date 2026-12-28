@@ -1663,6 +1663,21 @@ test("an Apple check on main that finds nothing behind closes its open issue, an
   assert.deepEqual(run([]), []);
 });
 
+test("a red Apple check labels the open Apple pin red-main-fix, so it goes to the front of the merge queue", () => {
+  const job = workflow("apple-release.yml").split("\n  report:\n")[1].split("\n  resolve:\n")[0];
+  assert.match(job, /^ {6}pull-requests: write/m);
+  const bin = scratchDir("ouro-gh-");
+  writeFileSync(join(bin, "gh"), `#!/usr/bin/env bash\nprintf 'CALL gh %s\\n' "$*" >&2\ncase "$2" in *"head=o:docs/point-at-apple") printf '%s' "$PINS" | jq -r "\${@: -1}" ;; esac\n`);
+  chmodSync(join(bin, "gh"), 0o755);
+  const labelled = (pins) => {
+    const result = runStep(stepScript(job, "Send the Apple pin to the front of the merge queue"), { PINS: JSON.stringify(pins), GITHUB_REPOSITORY: "o/r" }, { bins: [bin] });
+    assert.equal(result.status, 0, result.calls);
+    return result.calls.split("\n").filter((line) => line.includes("/labels"));
+  };
+  assert.deepEqual(labelled([{ number: 42 }]), ["CALL gh api repos/o/r/issues/42/labels -f labels[]=red-main-fix --silent"]);
+  assert.deepEqual(labelled([]), []);
+});
+
 test("Pages writes the other kits' newest releases into the parity matrix before it builds, and keeps main's copy when GitHub cannot be read", () => {
   const pages = workflow("pages.yml");
   const core = pages.indexOf("node scripts/platform-versions.mjs --write || code=$?");
