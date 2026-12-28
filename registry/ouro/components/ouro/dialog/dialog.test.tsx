@@ -957,7 +957,7 @@ describe("centered dialog", () => {
     }
   });
 
-  it("measures its text again when the dialog widens, when text changes in place, and when a style shows it", async () => {
+  it("measures its text again when the dialog or a pane in it widens, when text changes in place, and when a style shows it", async () => {
     const prose = "A sentence that runs on. ".repeat(40);
     let update!: (step: number) => void;
     function Steps() {
@@ -974,20 +974,31 @@ describe("centered dialog", () => {
           <div className="flex flex-col items-center">
             <p data-status="">{step === 1 ? prose : "Done"}</p>
           </div>
-          <div style={{ display: step === 0 ? "none" : "block" }}>
-            <p data-shown="">{prose}</p>
+          <p data-shown="" style={{ display: step < 2 ? "none" : "block" }}>
+            {prose}
+          </p>
+          <div className="flex">
+            <div style={{ flexShrink: 0, width: 240, display: step < 3 ? "block" : "none" }} />
+            <div className="@container min-w-0 flex-1">
+              <div data-pane="" className="flex flex-col gap-4 @min-[750px]:flex-row">
+                <p>{prose}</p>
+                <button type="button">Copy</button>
+              </div>
+            </div>
           </div>
           <div>{step > 0 && <div style={{ width: 820, height: 40 }} />}</div>
         </>
       );
     }
     const element = await openUncontrolled({ children: <Steps /> } as Partial<DialogProps>);
-    const filled = () => ["[data-stack] p", "[data-status]", "[data-shown]"].map((selector) => element.querySelector(selector)!.hasAttribute("data-ouro-fill"));
-    expect(filled()).toEqual([true, false, false]);
+    const filled = () => ["[data-stack] p", "[data-status]", "[data-shown]", "[data-pane] p"].map((selector) => element.querySelector(selector)!.hasAttribute("data-ouro-fill"));
+    expect(filled()).toEqual([true, false, false, true]);
     await act(() => update(1));
-    await expect.poll(filled).toEqual([false, true, true]);
+    await expect.poll(filled).toEqual([false, true, false, true]);
     await act(() => update(2));
-    await expect.poll(filled).toEqual([false, false, true]);
+    await expect.poll(filled).toEqual([false, false, true, true]);
+    await act(() => update(3));
+    await expect.poll(filled).toEqual([false, false, true, false]);
   });
 
   it("measures a kept-mounted dialog's text only once it is open, and keeps its marks while it is closed", async () => {
