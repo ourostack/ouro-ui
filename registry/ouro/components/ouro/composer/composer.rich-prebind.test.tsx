@@ -329,10 +329,16 @@ describe("Composer edits made as Markdown before the rich editor binds", () => {
       await settle();
       // The bound box counts words without their marks.
       const plain = (offset: number) => start.slice(0, offset).replace(/\*\*|^- /gm, "").length + Math.max(0, offset - start.length);
-      for (const step of steps) {
+      for (const [index, step] of steps.entries()) {
+        const next = steps[index + 1];
         if ("type" in step) await userEvent.keyboard(step.type === "\n" ? "{Shift>}{Enter}{/Shift}" : step.type);
         else run(box, ["select" in step ? { select: [plain(step.select[0]), plain(step.select[1])] } : step]);
         await settle();
+        // A caret the keys bring takes the formats of the words it is in, as a person's does; one a script puts there takes none.
+        if ("select" in step && step.select[0] === step.select[1] && next && "type" in next) {
+          await userEvent.keyboard(step.select[0] === 0 ? "{ArrowRight}{ArrowLeft}" : "{ArrowLeft}{ArrowRight}");
+          await settle();
+        }
       }
       await expect.poll(shown).toBe(written);
     });
@@ -434,6 +440,27 @@ describe("Composer edits made as Markdown before the rich editor binds", () => {
       await expect.poll(() => bound(box)).toBe(true);
       await expect.poll(() => box.querySelector(query)?.textContent).toBe(formatted);
       expect(box.textContent).toBe(`one ${formatted}`);
+    }
+  });
+
+  it("leaves alone the words typed after a paste of nothing, and the ones by a link whose words an earlier paste took", async () => {
+    for (const [start, steps, expected] of [
+      ["a [bc](https://x.test/) d", [{ select: [4, 4] }, paste("<b> </b>", ""), { type: "KEEP" }], "a [bKEEPc](https://x.test/) d"],
+      ["", [paste("<code>a`b</code>", "a`b, and more"), { select: [9, 13] }, paste("<b>x</b>", "https://x.test/")], undefined],
+    ] as [string, Step[], string | undefined][]) {
+      forgetRichEditor();
+      clearComposerDrafts();
+      const { host, shown } = setup("uncontrolled", "reused", start);
+      const box = boxOf(host);
+      box.focus();
+      run(box, steps);
+      await expect.poll(() => bound(box)).toBe(true);
+      await settle();
+      if (expected !== undefined) expect(shown()).toBe(expected);
+      else {
+        expect(box.querySelector("code")!.textContent).toBe("a`b");
+        expect(box.textContent).toBe("a`b");
+      }
     }
   });
 

@@ -1239,9 +1239,11 @@ function RichBox({ Editor, onNeedEditor, handleRef, label, value, onValueChange,
     const edits = pendingRef.current
       .splice(0)
       .filter(({ range }) => range !== null)
-      .map(({ range, asks, run }) => ({ range: range ? editor.place(range) : undefined, asks, run }))
+      .map(({ range, caret, asks, run }) => ({ range: range ? editor.place(range) : undefined, caret, asks, run }))
       .sort((a, b) => Number(a.asks) - Number(b.asks));
-    edits.forEach(({ range, run }, index) => {
+    edits.forEach(({ range, caret, run }, index) => {
+      // An edit before this one took its words.
+      if (range && !caret && range.start === range.end) return;
       const moved = run(editor, range);
       if (!moved) return;
       for (const later of edits.slice(index + 1)) later.range &&= { start: moved(later.range.start), end: moved(later.range.end) };
@@ -1309,7 +1311,7 @@ function RichBox({ Editor, onNeedEditor, handleRef, label, value, onValueChange,
                 const words = fallback || (htmlRuns(html, "") ?? []).map((line) => line.map((run) => run.text).join("")).join("\n");
                 insertPlain(words);
                 const now = read();
-                wait((editor, range) => editor.within(range!, () => editor.pasteHtml(html, fallback, true)), { on: { start, end: now.end } });
+                if (words) wait((editor, range) => editor.within(range!, () => editor.pasteHtml(html, fallback, true)), { on: { start, end: now.end } });
               }
             }
             onNeedEditor();
