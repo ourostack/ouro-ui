@@ -1,6 +1,6 @@
 # What the native kits cost to keep in step
 
-A shared core feeds the web, Apple, Windows and Android kits. This page measures what following the core costs them, from their git history, with the method written down so anyone can rerun it.
+A shared core feeds the web, Apple, Windows and Android kits. This page measures part of the work of following the core, from their git history. It does not measure the total cost of maintaining four native app codebases.
 
 ## The measurement
 
@@ -20,15 +20,15 @@ What the table says:
 
 - When a kit follows a release it does so within hours of the release (the longest lag is under half a day), and its own tagged release follows within a few days.[^release]
 - A pin is a modest change, a few hundred lines at the median.[^web] The largest ones are a few thousand lines and came with a core release that changed the vendored files wholesale.[^largest]
-- The kits skip releases: they took a handful of pins from the releases core made, so the upkeep of a kit is a handful of pins.[^skip]
-- Every kit still follows core v0.21.0, two releases behind core's latest, which was tagged hours before this was measured.[^current]
+- In this historical sample, the kits skipped releases: they took a handful of pins from the releases core made.[^skip] Those pins are not all of their upkeep.
+- At the time of this measurement, the kits followed core v0.21.0, two releases behind the latest sampled core tag.[^current]
 
 ## What this does not show
 
 - Lag is measured only for the releases a kit chose to follow, so a short lag is nearly guaranteed. It describes how quickly a kit follows, and says nothing about which releases it skips.
 - A kit's release is the first tag without a pre-release suffix that contains the pin commit, so a later release that carries the pin counts.
 - A pin commit's diff is the upkeep this counts. Work a kit does between pins to use what a release brought shows only as commits between pins, not as lines, and a pin commit can carry other changes, so its lines are an upper bound.
-- The kits are young and were built beside the core, so the lags are short partly because one lane did the pinning. A kit run by a separate team would lag more; that is not measured here.
+- The kits were built beside the core. A separately managed kit might behave differently; that is not measured here.
 - It is one project, not a controlled comparison with a single shared implementation. The finding asks for that comparison; this page publishes the cost side of it.
 
 ## Rerun it
