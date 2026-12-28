@@ -4,7 +4,7 @@ import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { Message } from "@/registry/ouro/components/ouro/message/message";
+import { Message, type MessageProps } from "@/registry/ouro/components/ouro/message/message";
 import { MessageList, type MessageListActions } from "@/registry/ouro/components/ouro/message/message-list";
 import { OLDER_CHUNK } from "@/registry/ouro/components/ouro/message/message-list-styles";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
@@ -169,11 +169,11 @@ const viewport = (width: number, height: number) =>
   });
 
 /** A post the app's own component draws, its variant set by the component's own state, not by the list's render. */
-function OwnPost({ expose }: { expose: (set: (variant: "post" | "chat") => void) => void }) {
+function OwnPost({ expose, ...own }: { expose: (set: (variant: "post" | "chat") => void) => void } & Pick<MessageProps, "pending" | "actions">) {
   const [variant, setVariant] = useState<"post" | "chat">("post");
   useLayoutEffect(() => expose(setVariant), [expose]);
   return (
-    <Message id="m1" variant={variant} role="assistant" name="Mara Quill">
+    <Message id="m1" variant={variant} role="assistant" name="Mara Quill" {...own}>
       Message 1
     </Message>
   );
@@ -572,14 +572,19 @@ describe("MessageList windowing", () => {
     expect(line("m2").content).not.toBe("none");
   });
 
-  it("takes a post's hairline away when the post before it changes variant with no render of the list", async () => {
+  it.each([
+    ["plain", {}],
+    ["pending", { pending: true }],
+    // Keeps every element as it changes variant, so only its data-variant tells the list.
+    ["given an empty actions list", { actions: [] }],
+  ])("takes a post's hairline away when the post before it, %s, changes variant with no render of the list", async (_, own) => {
     let setOwn!: (variant: "post" | "chat") => void;
     const { host } = await render(
       <MessageList label="Channel" style={{ height: 400, width: 360 }}>
         <Message key={0} id="m0" variant="post" role="assistant" name="Mara Quill">
           Message 0
         </Message>
-        <OwnPost key={1} expose={(set) => (setOwn = set)} />
+        <OwnPost key={1} {...own} expose={(set) => (setOwn = set)} />
         <Message key={2} id="m2" variant="post" role="assistant" name="Mara Quill">
           Message 2
         </Message>
