@@ -5478,7 +5478,7 @@ for (const [file, who] of [["core-pin.yml", "Core pin"], ["kit-pin.yml", "Kit pi
   const pin = workflow(file).split("\n  pin:\n")[1];
   const script = stepScript(pin, "Open or update the pull request, and turn auto-merge on");
   assert.match(script, /export GH_TOKEN="\$\{APP_TOKEN:-\$ARM_TOKEN\}"/);
-  assert.match(script, /GH_TOKEN="\$\{ARM_TOKEN:-\$GH_TOKEN\}" bash scripts\/open-pin-pr\.sh /, "the maintainer opens it");
+  assert.match(script, /GH_TOKEN="\$\{ARM_TOKEN:-\$GH_TOKEN\}" FALLBACK_TOKEN="\$APP_TOKEN" bash scripts\/open-pin-pr\.sh /, "the maintainer opens it, and the app only when he can't");
   assert.match(pin, /ARM_TOKEN: \$\{\{ secrets\.DOCS_PIN_TOKEN \}\}/);
   const run = (armToken, openIssue, appToken = "") => {
     const dir = scratchDir("ouro-docs-pin-arm-");
@@ -5576,6 +5576,34 @@ export -f gh`;
     assert.doesNotMatch(alone.calls, /\] pr /, file);
     assert.match(run({ APP_TOKEN: "", GH_TOKEN: "person", LEFT: "9" }).calls, /pr create/, file);
   }
+});
+
+test("Core pin and Kit pin open the pull request as the app when the maintainer's quotas are both spent, and Docs pin and Sync brand art never do (#7414)", () => {
+  const name = "Open or update the pull request, and turn auto-merge on";
+  const gh = `gh() {
+  printf 'gh[%s] %s\\n' "$GH_TOKEN" "$*" >&2
+  case "$GH_TOKEN $*" in
+    "person pr create"*|"person api -X POST"*) echo "gh: ${spentQuota}" >&2; return 1 ;;
+    "app api -X POST"*) [ -z "$REFUSED" ] || { echo "gh: $REFUSED" >&2; return 1; } ;;
+    *" pr view "*"--json number"*) echo 8 ;;
+  esac
+}
+export -f gh`;
+  for (const [file, branch] of [["core-pin.yml", "docs/point-at-core"], ["kit-pin.yml", "docs/point-at-apple"]]) {
+    const script = stepScript(workflow(file), name);
+    const run = (refused) => runStep(`${gh}\n${script}`, { TAG: "v1.17.3", BRANCH: branch, NAME: "Apple", KIT: "apple", GITHUB_REPOSITORY: "ourostack/ouro-ui", GITHUB_STEP_SUMMARY: join(scratchDir("ouro-pin-app-"), "summary"), GH_TOKEN: "app", APP_TOKEN: "app", ARM_TOKEN: "person", REFUSED: refused });
+    const opened = run("");
+    assert.equal(opened.status, 0, `${file}: ${opened.calls}`);
+    assert.match(opened.calls, /^gh\[person\] api -X POST[\s\S]*^gh\[app\] api -X POST[\s\S]*^gh\[app\] pr merge 8 --auto --merge/m, file);
+    assert.equal(opened.output.number, "8", file);
+    const later = run("API rate limit exceeded for installation ID 12345.");
+    assert.equal(later.status, 0, `${file}: ${later.calls}`);
+    assert.match(later.calls, /^gh\[app\] api -X POST[\s\S]*for installation ID/m, file);
+    assert.doesNotMatch(later.calls, /pr merge/, file);
+    assert.equal(later.output.number, undefined, file);
+    assert.notEqual(run("Resource not accessible by integration").status, 0, file);
+  }
+  for (const file of ["docs-pin.yml", "sync-brand.yml"]) assert.doesNotMatch(workflow(file), /FALLBACK_TOKEN/, file);
 });
 
 test("Docs pin takes its push back and passes when neither quota can open its pull request, and fails when the push can't be taken back (#7248)", () => {
