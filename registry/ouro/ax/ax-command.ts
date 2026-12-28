@@ -382,14 +382,33 @@ function wordDefaultProblem(a: ArgSpec): string | null {
   return null;
 }
 
-/** The least number to suggest: `min`, or the next whole number above `exclusiveMinimum` (halfway to `max` when that is too big). */
+/**
+ * The least number to suggest: `min`, or the next whole number above `exclusiveMinimum` (halfway to `max` when that is too
+ * big). A sum that rounds back to the limit is passed over for `max`, zero or twice the limit.
+ */
 function leastOf({ min, exclusiveMinimum: above, max }: Pick<FlagSpec, "min" | "exclusiveMinimum" | "max">): number | undefined {
   if (min !== undefined || above === undefined) return min;
-  const next = Math.floor(above) + 1;
-  return max !== undefined && next > max ? (above + max) / 2 : next;
+  const candidates = [Math.floor(above) + 1, ...(max === undefined ? [] : [(above + max) / 2, max]), 0, above * 2];
+  return candidates.find((n) => n > above && (max === undefined || n <= max));
 }
 
 const tooSmall = (n: number, { min, exclusiveMinimum: above }: Pick<FlagSpec, "min" | "exclusiveMinimum">) => (min !== undefined && n < min) || (above !== undefined && n <= above);
+
+/** The number itself when its limits allow it, else the nearest one to suggest. */
+function numberWithin(n: number, limits: Pick<FlagSpec, "min" | "exclusiveMinimum" | "max">): number {
+  if (limits.max !== undefined && n > limits.max) return limits.max;
+  return tooSmall(n, limits) ? leastOf(limits)! : n;
+}
+
+/** Why a flag's `exclusiveMinimum` can't hold, or null when it can. */
+function flagLimitProblem(name: string, { type, min, exclusiveMinimum: above, max }: FlagSpec): string | null {
+  if (above === undefined) return null;
+  if (type !== "number") return `--${name} takes no number, so it takes no exclusiveMinimum. Fix: remove it, or type: "number".`;
+  if (!Number.isFinite(above)) return `--${name}'s exclusiveMinimum is ${String(above)}. Fix: a number the value must be more than, such as 0.`;
+  if (min !== undefined) return `--${name} has both min and exclusiveMinimum, two lower limits. Fix: min for "at least", or exclusiveMinimum for "more than".`;
+  if (max !== undefined && max <= above) return `--${name}'s max ${max} leaves no value more than exclusiveMinimum ${above}. Fix: a higher max, or a lower exclusiveMinimum.`;
+  return null;
+}
 
 /** Why a flag's default does not fit the flag's kind and range, as the refusal's problem reads, or null when it fits. */
 function flagDefaultProblem(name: string, spec: FlagSpec): string | null {
@@ -455,7 +474,7 @@ function defineCli<C extends RunContext = RunContext>(def: CliDef<C>): Cli<C> {
     const where = cmd === defaultCommand ? def.name : `${def.name} ${cmd.name}`;
     for (const [name, spec] of Object.entries(flags)) {
       if (spec.repeat !== undefined && (spec.repeat !== true || spec.type !== "string")) throw new Error(`${where}: --${name} takes repeat only as true on a string flag. Fix: type: "string" with repeat: true, or leave repeat out.`);
-      const problem = spec.default === undefined ? null : flagDefaultProblem(name, spec);
+      const problem = flagLimitProblem(name, spec) ?? (spec.default === undefined ? null : flagDefaultProblem(name, spec));
       if (problem) throw new Error(`${where}: ${problem}`);
     }
     args.forEach((a, i) => {
@@ -999,8 +1018,9 @@ function checkInput(cli: Cli, cmd: CommandDef, raw: unknown, thing: string = cmd
     const value = given[key];
     if (value === undefined || value === null) continue;
     const want = s.type;
+    const limits = { min: s.minimum, exclusiveMinimum: s.exclusiveMinimum, max: s.maximum };
     if (want === "array" ? !Array.isArray(value) || value.some((v) => typeof v !== "string") : typeName(value) !== want) {
-      fixed[key] = want === "array" ? [String(value)] : want === "number" ? Number(value) || 0 : want === "boolean" ? true : String(value);
+      fixed[key] = want === "array" ? [String(value)] : want === "number" ? numberWithin(Number(value) || 0, limits) : want === "boolean" ? true : String(value);
       fail("bad-value", `"${key}" is ${want === "array" ? "an array of strings" : `a ${want}`}, not ${typeName(value)}`);
     }
     if (s.enum && !s.enum.includes(value as string)) {
@@ -1014,7 +1034,6 @@ function checkInput(cli: Cli, cmd: CommandDef, raw: unknown, thing: string = cmd
       fail("bad-value", `"${key}" is one of ${listed.join(", ")}, not "${outside}"`);
     }
     if (typeof value === "number") {
-      const limits = { min: s.minimum, exclusiveMinimum: s.exclusiveMinimum, max: s.maximum };
       if (tooSmall(value, limits) || (s.maximum !== undefined && value > s.maximum)) {
         fixed[key] = leastOf(limits) ?? s.maximum;
         const least = s.exclusiveMinimum !== undefined ? `more than ${s.exclusiveMinimum}` : (s.minimum ?? "-");

@@ -100,7 +100,24 @@ test("exclusiveMinimum: a number must be more than it, on the command line, in a
   assert.equal(factor("9", scale({ max: 4 }))![1], "t scale --factor 4");
   assert.throws(() => scale({ default: 0 }), /--factor's default 0 is outside its range\. Fix: default: 1\./);
   assert.throws(() => scale({ default: "2", exclusiveMinimum: 2.5 }), /Fix: default: 3\./);
+  assert.throws(() => scale({ default: -1 }), /--factor's default -1 is outside its range\. Fix: default: 1\./);
   assert.doesNotThrow(() => scale({ default: 0.5 }));
+  assert.equal(factor("-1")![1], "t scale --factor 1");
+  assert.deepEqual(called(-1), ['"factor" is out of range (more than 0 to -)', '{"factor":1}']);
+  // A number sent as text gets a fix that fits too.
+  assert.deepEqual(called("0" as never), ['"factor" is a number, not string', '{"factor":1}']);
+  assert.equal(called("2" as never)![1], '{"factor":2}');
+  // Where adding one rounds back to the limit, the suggestion still fits.
+  for (const [exclusiveMinimum, max] of [[1, 1 + Number.EPSILON], [2 ** 53, undefined], [-1e300, undefined]] as const) {
+    const edge = scale({ exclusiveMinimum, ...(max === undefined ? {} : { max }) });
+    const { factor: fixed } = JSON.parse(called(exclusiveMinimum, edge)![1]!) as { factor: number };
+    assert.equal(called(fixed, edge), null, `${fixed} is refused`);
+  }
+  // Limits no value can meet, and two lower limits, are refused where the command is declared.
+  assert.throws(() => scale({ max: 0 }), /--factor's max 0 leaves no value more than exclusiveMinimum 0\./);
+  assert.throws(() => scale({ min: 0 }), /--factor has both min and exclusiveMinimum, two lower limits\./);
+  assert.throws(() => scale({ exclusiveMinimum: NaN }), /--factor's exclusiveMinimum is NaN\. Fix: a number/);
+  assert.throws(() => scale({ type: "string" }), /--factor takes no number, so it takes no exclusiveMinimum\./);
 });
 
 test("multi-word commands: the longest name wins, a bare group word lists its commands", () => {
