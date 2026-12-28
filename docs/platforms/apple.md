@@ -32,7 +32,7 @@ ContentView().ouroTheme(.pearl)
 
 ## For Siri
 
-On Apple, Siri is the agent and App Intents are the door.[^siri] Siri AI arrived as a developer preview in the Xcode 27.3 beta SDK, so check [Apple's page](https://developer.apple.com/documentation/appintents/siri-ai-developer-preview) for when you can ship an app that uses it.
+On Apple, Siri is the agent and App Intents are the door.[^siri] Siri AI arrived as a developer preview in the Xcode 27.3 beta SDK, so check [Apple's page](https://developer.apple.com/documentation/appintents/siri-ai-developer-preview) for when you can ship an app that uses it.[^siri]
 
 These parts need that SDK. With an older one they compile to nothing, and the rest of your app builds the same:[^fenced]
 

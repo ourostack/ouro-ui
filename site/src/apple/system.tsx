@@ -16,7 +16,7 @@ const GRID = [
     who: "People",
     name: "Ouro HX",
     web: "React components you copy into your app with the shadcn CLI.",
-    apple: "SwiftUI views you add as a Swift package, plus the spring, the press, haptics and six themes.",
+    apple: claim("SwiftUI views you add as a Swift package, plus the spring, the press, haptics and six themes.", { source: { file: "site/src/apple/kit.json" }, verify: { count: "site/src/apple/kit.json#themes", is: 6 } }),
   },
   {
     who: "Agents",

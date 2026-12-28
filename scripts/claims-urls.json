@@ -491,10 +491,6 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-apple/blob/d8fc1fa845ff44d3edb44e3eb270786a5f61898b/README.md#whats-in-the-box": {
-    "status": 200,
-    "checked": "2026-12-14"
-  },
   "https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.23.0": {
     "status": 200,
     "checked": "2026-12-28"
@@ -536,10 +532,6 @@
     "checked": "2026-12-14"
   },
   "https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.5.0": {
-    "status": 200,
-    "checked": "2026-12-14"
-  },
-  "https://github.com/ourostack/ouro-ui-apple/tree/d8fc1fa845ff44d3edb44e3eb270786a5f61898b/Sources/OuroHX/Components": {
     "status": 200,
     "checked": "2026-12-14"
   },
