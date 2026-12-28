@@ -294,8 +294,7 @@ function chartWarnings(props: ChartProps<Record<string, unknown>>, series: Serie
  * Only `ChartTooltip` and `ChartLegend` load recharts' parts, in a chunk of their own after the
  * page has painted; a recharts chart passed as children draws in the task after the first
  * paint, so the rest of a page shows without waiting for recharts to lay it out. Recharts
- * itself comes with the app's own import of it; Bundlephobia measures the whole package at
- * about 150 KB gzip (566 KB minified).
+ * itself comes with the app's own import of it.
  *
  * Colors come from the theme's `--chart-1` to `--chart-5`, which must reach 3:1 against the
  * background for the marks to be seen (WCAG's non-text contrast).
@@ -317,7 +316,6 @@ function chartWarnings(props: ChartProps<Record<string, unknown>>, series: Serie
  * @claim "A chart drawn in the theme's" registry/ouro/components/ouro/chart/chart.test.tsx verify:testExists(registry/ouro/components/ouro/chart/chart.test.tsx::Chart > renders its title, summary and table in server HTML and hydrates without a warning)
  * @claim "A chart drawn in the theme's" registry/ouro/components/ouro/chart/chart.test.tsx verify:testExists(registry/ouro/components/ouro/chart/chart.test.tsx::Chart > colors each series from the theme's chart tokens, in light and dark)
  * @claim "Colors come from the theme's `--chart-1`" registry/ouro/components/ouro/chart/chart.test.tsx verify:testExists(registry/ouro/components/ouro/chart/chart.test.tsx::Chart > colors each series from the theme's chart tokens, in light and dark)
- * @claim "Colors come from the theme's `--chart-1`" https://bundlephobia.com/package/recharts@3.10.1 verify:urlOk(https://bundlephobia.com/package/recharts@3.10.1)
  * @claim "Colors come from the theme's `--chart-1`" https://www.w3.org/TR/WCAG22/#non-text-contrast verify:urlOk(https://www.w3.org/TR/WCAG22/#non-text-contrast)
  * @claim "Each series is labeled in a" registry/ouro/components/ouro/chart/chart.test.tsx verify:testExists(registry/ouro/components/ouro/chart/chart.test.tsx::Chart > labels each series in a legend with a marker shape, so color is not the only cue)
  * @claim "Each series is labeled in a" registry/ouro/components/ouro/chart/chart.test.tsx verify:testExists(registry/ouro/components/ouro/chart/chart.test.tsx::Chart > gives five series five marker shapes)
@@ -328,7 +326,6 @@ function chartWarnings(props: ChartProps<Record<string, unknown>>, series: Serie
  * @claim "The plot draws before the first" registry/ouro/components/ouro/chart/chart.test.tsx verify:testExists(registry/ouro/components/ouro/chart/chart.test.tsx::Chart > draws its plot with the page, in the frame the figure first shows, and nothing under it moves)
  * @claim "Only `ChartTooltip` and `ChartLegend` load" scripts/chart-weight.test.mjs verify:testExists(scripts/chart-weight.test.mjs::ChartTooltip and ChartLegend load recharts in a chunk of its own, after the page (control))
  * @claim "Only `ChartTooltip` and `ChartLegend` load" registry/ouro/components/ouro/chart/chart.test.tsx verify:testExists(registry/ouro/components/ouro/chart/chart.test.tsx::Chart > draws a recharts chart passed as children after the first paint, in the room the plot box keeps)
- * @claim "Bundlephobia measures the whole package" https://bundlephobia.com/package/recharts@3.10.1 verify:urlOk(https://bundlephobia.com/package/recharts@3.10.1)
  */
 export function Chart<Row extends object = Record<string, unknown>>(props: ChartProps<Row>): JSX.Element {
   const {
