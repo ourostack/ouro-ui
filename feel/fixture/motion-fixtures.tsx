@@ -213,9 +213,10 @@ function KeyShownShared() {
 
 /**
  * A picker whose menu a key changes, as a model picker's does. A press on a choice chooses it and closes the menu; Space on B
- * chooses it and keeps the menu open, which then shows what B brings in place of the choices: Model, whose menu holds the same
- * choices, and Effort and Speed, alike rows whose menus hold levels. A press on any of those closes everything. A fresh render
- * chooses A again.
+ * does too, and gives focus back to Picker a frame later, so the Space let go there opens the menu again, which then shows
+ * what B brings in place of the choices: Model, whose menu holds the same choices, and Effort and Speed, alike rows whose
+ * menus hold levels. A press on any of those closes everything. Each menu is an unmarked control itself, as Base UI's popups
+ * are. A fresh render chooses A again.
  */
 function KeyShownOpener() {
   const [open, setOpen] = useState(false);
@@ -223,22 +224,27 @@ function KeyShownOpener() {
   const [row, setRow] = useState<string>();
   const part = (name: string) => ({ "data-ouro-control": "keyopener", "data-ouro-part": name });
   const close = () => { setRow(undefined); setOpen(false); };
+  const picker = useRef<HTMLDivElement>(null);
+  const toggle = () => { setRow(undefined); setOpen((was) => !was); };
   const choices = ["a", "b"].map((choice) => (
     <button key={choice} type="button" role="menuitem" {...part("choice")} onClick={() => { setChosen(choice); close(); }}
-      onKeyDown={(event) => { if (event.key === " " && choice === "b") { event.preventDefault(); setChosen("b"); } }}>
+      onKeyDown={(event) => { if (event.key === " " && choice === "b") { event.preventDefault(); setChosen("b"); close(); requestAnimationFrame(() => picker.current?.focus()); } }}>
       {choice.toUpperCase()}
     </button>
   ));
   return (
     <div data-ouro="keyopener" style={{ display: "grid", gap: 8, justifyItems: "start", paddingBottom: 200 }}>
-      <button type="button" {...part("trigger")} aria-haspopup="menu" aria-expanded={open} aria-controls="keyopener-menu" onClick={() => { setRow(undefined); setOpen((was) => !was); }}>Picker</button>
+      <div ref={picker} role="button" tabIndex={0} {...part("trigger")} aria-haspopup="menu" aria-expanded={open} aria-controls="keyopener-menu" onClick={toggle}
+        onKeyDown={(event) => { if (event.key === "Enter") toggle(); if (event.key === " ") event.preventDefault(); }} onKeyUp={(event) => { if (event.key === " ") toggle(); }}>
+        Picker
+      </div>
       {open ? (
-        <div id="keyopener-menu" role="menu" style={{ display: "grid", gap: 4 }}>
+        <div id="keyopener-menu" role="menu" tabIndex={-1} style={{ display: "grid", gap: 4, padding: 12 }}>
           {chosen === "a" ? choices : ["Model", "Effort", "Speed"].map((name) => (
             <div key={name} style={{ display: "flex", gap: 4 }}>
               <button type="button" role="menuitem" {...part(name === "Model" ? "model" : "row")} aria-haspopup="menu" aria-expanded={row === name} aria-controls={`keyopener-${name}`} onClick={() => setRow((was) => (was === name ? undefined : name))}>{name}</button>
               {row === name ? (
-                <div id={`keyopener-${name}`} role="menu" style={{ display: "flex", gap: 4 }}>
+                <div id={`keyopener-${name}`} role="menu" tabIndex={-1} style={{ display: "flex", gap: 4, padding: 12 }}>
                   {name === "Model" ? choices : ["Low", "Medium", "High"].map((level) => <button key={level} type="button" role="menuitem" {...part("level")} onClick={close}>{level}</button>)}
                 </div>
               ) : null}

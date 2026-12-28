@@ -764,6 +764,11 @@ async function focusRests(): Promise<void> {
       idle++;
     }
   }
+  await focusStays();
+}
+
+/** Waits, up to `REST_MS`, for focus to stay where it is for 3 frames. */
+async function focusStays(): Promise<void> {
   const start = performance.now();
   let at = document.activeElement;
   for (let still = 0; still < 3 && performance.now() - start < REST_MS;) {
@@ -1105,6 +1110,8 @@ const calls = {
   async still() {
     await drawn(0, STILL_MS);
   },
+  /** Waits for focus to stay where the key now down put it, before that key is let go. */
+  focusStays,
   /** Waits for the story to rest, holding its intervals first when it declares them. */
   async rest(name: string) {
     if (stories.get(name)?.holdIntervals) holding = true;

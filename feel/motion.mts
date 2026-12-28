@@ -32,8 +32,11 @@ type Step = { target: string; shifted?: { path: string; revealed: Set<string> };
 const shapeOf = (name: string) => name.replace(/~\d+$/, "").replace(/(?::\d+|@[^>⇢]*)(?=(?:>|⇢|$))/g, "");
 /** The popup a control's name says it is in, by its innermost popup's name; none for a control in the page. */
 const popupNamed = (name: string) => /^(.*⇢[^>⇢]*)/.exec(name)?.[1];
-/** The Ouro part a control's name ends in (`[model-picker:option]`), wherever on the page it is drawn; none for an unmarked one. */
-const partNamed = (name: string) => /(\[[^\]]+\])(?::\d+|@[^>⇢]*)?(?:~\d+)?$/.exec(name)?.[1];
+/** What a control is, wherever on the page it is drawn: its name from its last Ouro part on (`[model-picker:option]`), or from its popup on when neither it nor what holds it there is marked. */
+const kindNamed = (name: string) => {
+  const inside = shapeOf(name).split("⇢").at(-1)!;
+  return inside.slice(Math.max(0, inside.lastIndexOf("[")));
+};
 /** The rows of long lists a control's name says it is in (`@<key>`), so a control in one row never answers for another's. */
 const rowsOf = (name: string) => (name.match(/@[^>⇢]*/g) ?? []).join(">");
 type Located = Target & { x: number; y: number; axis: "x" | "y"; reachable: boolean; concealed?: boolean; focused: boolean; focusedOn?: string; blocked?: string; absent?: string; unjudged?: string };
@@ -462,6 +465,17 @@ if (!internal) {
   workerProcesses.close();
 } else {
 const supplied = values["internal-story"] && values["internal-allowances"] ? await receiveAllowances() : undefined;
+/**
+ * Presses a key as a person does. Space is let go once the page has answered its going down, because a Space let go on a
+ * button that has just been given focus presses it: a model picker's option closes its menu and hands focus to the picker,
+ * which Space then opens again. Let go at once, whether it did so was a race (#6811).
+ */
+async function pressKey(page: Page, service: ProbeService, key: string) {
+  if (key !== "Space") return page.keyboard.press(key);
+  await page.keyboard.down(key);
+  await call(service, "focusStays");
+  await page.keyboard.up(key);
+}
 const paint = (page: Page) => page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => done())));
 const settle = async (page: Page, service: ProbeService, story: string) => {
   await page.waitForTimeout(600);
@@ -804,11 +818,11 @@ for (const engine of engines) {
               for (const start of from > 0 ? [from, 0] : [0]) {
                 for (const [index, ancestor] of ancestors.entries()) {
                   if (index < start) continue;
-                  // A key's way is its key: a press may do something else (choose an option and close its menu, where Space keeps it open).
+                  // A key's way is its key: a press may do something else (choose an option and close its menu, where Space opens it again).
                   if (ancestor.key) {
-                    const keyed = await call<Located | undefined>(service, "locate", ancestor.target, true);
+                    const keyed = await call<Located | undefined>(service, "locate", ancestor.target, true, false, index > start);
                     if (!keyed?.focused) continue;
-                    await page.keyboard.press(ancestor.key);
+                    await pressKey(page, service, ancestor.key);
                     await paint(page);
                     await drawnOut();
                     found = await call<Located | undefined>(service, "locate", target, focus, rest, true);
@@ -1058,9 +1072,9 @@ for (const engine of engines) {
                 }
                 if (step.key) {
                   // A control a key revealed is reached by the same key on its opener, as a person's keyboard reaches it.
-                  const keyed = await call<Located | undefined>(service, "locate", step.target, true);
+                  const keyed = await call<Located | undefined>(service, "locate", step.target, true, false, index > 0);
                   if (!keyed || keyed.absent) break;
-                  await page.keyboard.press(step.key);
+                  await pressKey(page, service, step.key);
                   await paint(page);
                   await drawnOut();
                   continue;
@@ -1335,16 +1349,17 @@ for (const engine of engines) {
                     // through it can end with the popup closed, or without them (a choice that leaves its list).
                     const popup = popupNamed(target.target);
                     if (popup !== undefined) revealed = revealed.filter((item) => popupNamed(item.target) !== popup || !queued.has(item.target) || seen.has(item.target));
-                    // A popup opened from what only a key showed, whose every part the sweep has exercised elsewhere in this
+                    // A popup opened from what only a key showed, whose every kind of control the sweep has exercised elsewhere in this
                     // exercise (a picker's Model row, which opens the list its trigger opened before), is that list again.
+                    let shownAlready = false;
                     if ([...keySamples.values()].includes(target.target)) {
                       const opened = revealed.filter((item) => item.target.startsWith(`${target.target}⇢`));
-                      const parts = opened.map((item) => partNamed(item.target));
-                      const exercised = new Set(Object.keys(attempt.controls ?? {}).map(partNamed));
-                      if (parts.length > 0 && parts.every((part) => part !== undefined && exercised.has(part))) {
+                      const exercised = new Set(Object.keys(attempt.controls ?? {}).map(kindNamed));
+                      shownAlready = opened.length > 0 && opened.every((item) => exercised.has(kindNamed(item.target)));
+                      if (shownAlready) {
                         for (const item of opened) {
                           seen.add(item.target);
-                          (attempt.skipped ??= []).push(`${item.target}: ${target.target}, which only a key showed, opened it, and the sweep has exercised every part that popup holds elsewhere in this exercise, so not visited`);
+                          (attempt.skipped ??= []).push(`${item.target}: ${target.target}, which only a key showed, opened it, and the sweep has exercised every kind of control that popup holds elsewhere in this exercise, so not visited`);
                         }
                         revealed = revealed.filter((item) => !opened.includes(item));
                       }
@@ -1356,7 +1371,7 @@ for (const engine of engines) {
                     }
                     // A menu or list trigger the presses left open must show what it opened.
                     // One that says it has a popup only once open (a calendar event's details) is held to it the same way.
-                    if ((target.haspopup || state.haspopup) && expandedBefore !== "true" && state.expanded === "true" && revealed.filter((item) => !rested.has(item.target)).length === 0) {
+                    if (!shownAlready && (target.haspopup || state.haspopup) && expandedBefore !== "true" && state.expanded === "true" && revealed.filter((item) => !rested.has(item.target)).length === 0) {
                       attempt.incomplete.push(`${target.target}: opened its popup, which showed no control`);
                     }
                     // Where the trigger was when what it revealed was named: as its hovers left it, or, when it moved only after
@@ -1422,7 +1437,7 @@ for (const engine of engines) {
                     if (!located?.focused && located?.focusedOn) {
                       const handed = `${target.target}: hands focus to ${located.focusedOn}, which takes its keys`;
                       if (!(attempt.skipped ?? []).includes(handed)) (attempt.skipped ??= []).push(handed);
-                      await page.keyboard.press(key);
+                      await pressKey(page, service, key);
                       count(key, target.target);
                       await paint(page);
                       continue;
@@ -1431,7 +1446,7 @@ for (const engine of engines) {
                       attempt.incomplete.push(`${target.target}: ${located?.absent ? `gone before ${key}` : `takes focus but did not for ${key}`}`);
                       continue;
                     }
-                    await page.keyboard.press(key);
+                    await pressKey(page, service, key);
                     count(key, target.target);
                     await paint(page);
                     await drawnOut();
@@ -1524,7 +1539,7 @@ for (const engine of engines) {
               }
             };
             await visitKeyed();
-            // What opens a popup and only a key showed (a picker's Effort row, once Space on a model kept its menu open) leads to
+            // What opens a popup and only a key showed (a picker's Effort row, once Space on a model opened its menu again) leads to
             // controls no other way reaches, so one of each such catalogue is visited through that key, once every other path has
             // had its turn and all that keys showed of it is known. They are queued together, so none is visited through another.
             for (;;) {
