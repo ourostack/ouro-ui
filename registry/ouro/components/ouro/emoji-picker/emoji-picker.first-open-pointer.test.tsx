@@ -42,7 +42,9 @@ it("keeps the trigger and page still while the first pointer open loads, then fo
     ),
   );
   const trigger = host.querySelector<HTMLButtonElement>("button")!;
-  const bounds = trigger.getBoundingClientRect().toJSON();
+  // Its place in the layout: a pressed button is still growing back to its size just after the click, which moves nothing else.
+  const place = () => [trigger.offsetLeft, trigger.offsetTop, trigger.offsetWidth, trigger.offsetHeight];
+  const before = place();
   const pageHeight = document.body.scrollHeight;
   await userEvent.click(trigger);
 
@@ -50,7 +52,7 @@ it("keeps the trigger and page still while the first pointer open loads, then fo
   expect(trigger.getAttribute("aria-busy")).toBe("true");
   expect(document.querySelector('[data-ouro="emoji-picker"]')).toBeNull();
   expect(document.activeElement).toBe(trigger);
-  expect(trigger.getBoundingClientRect().toJSON()).toEqual(bounds);
+  expect(place()).toEqual(before);
   expect(document.body.scrollHeight).toBe(pageHeight);
 
   // Whether the surface had its starting style when it first drew: mounted open, it would first draw at rest, with no entrance.

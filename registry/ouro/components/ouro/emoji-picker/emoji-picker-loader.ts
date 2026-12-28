@@ -100,6 +100,7 @@ export function useLoadedEmojiPicker(isOpen: boolean, onFail: () => void): { loa
  * @internal
  */
 export function useWaitDismissal(waiting: boolean, onDismiss: () => void, target: () => Element | null | undefined): void {
+  // Stryker disable next-line ObjectLiteral: the layout effect fills it before any listener reads it.
   const latest = useRef({ onDismiss, target });
   useLayoutEffect(() => {
     latest.current = { onDismiss, target };
@@ -134,7 +135,7 @@ export function useWaitDismissal(waiting: boolean, onDismiss: () => void, target
     window.addEventListener("click", onClick, true);
     return () => {
       window.removeEventListener("keydown", onKey, true);
-      // Stryker disable next-line StringLiteral,BooleanLiteral: only the click listener removed below reads what this one notes, so one left behind does nothing.
+      // Stryker disable next-line CallExpression,StringLiteral,BooleanLiteral: only the click listener removed below reads what this one notes, so one left behind does nothing.
       window.removeEventListener("pointerdown", onPress, true);
       window.removeEventListener("click", onClick, true);
       clearTimeout(timer);
