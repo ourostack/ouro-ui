@@ -1642,9 +1642,9 @@ test("the scheduled Apple check holds only what is pinned, through --live, and o
   assert.match(workflow("pages.yml"), /node scripts\/parity-matrix\.mjs --write/);
 });
 
-test("a passing Apple check on main closes its open issue, and nothing else does", () => {
+test("a passing hourly Apple check on main closes its open issue, and nothing else does", () => {
   const job = workflow("apple-release.yml").split("\n  resolve:\n")[1];
-  assert.match(job, /^ {4}needs: \[compare\]\n {4}if: needs\.compare\.result == 'success' && github\.event_name != 'pull_request' && github\.ref == 'refs\/heads\/main'$/m);
+  assert.match(job, /^ {4}needs: \[compare\]\n {4}if: needs\.compare\.result == 'success' && github\.event_name != 'pull_request' && github\.event_name != 'push' && github\.ref == 'refs\/heads\/main'$/m);
   assert.match(job, /^ {4}permissions:\n {6}issues: write\n {4}steps:$/m);
   const bin = scratchDir("ouro-gh-");
   writeFileSync(join(bin, "gh"), `#!/usr/bin/env bash\nprintf 'CALL gh %s\\n' "$*" >&2\nif [ "$1 $2" = "issue list" ]; then printf '%s' "$ISSUES" | jq -r "\${@: -1}"; fi\n`);

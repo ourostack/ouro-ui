@@ -129,25 +129,27 @@ test("a pull request that moves a page behind a release main already has fails, 
   assert.equal(onPull({ stale, baseStale: [{ where: "other", version: "0.4.1", kind: "ahead" }], now: hoursAfter(0.1) }).fail, true, "a base that is not behind on this page leaves it the pull request's own");
 });
 
-test("on a push to main or a schedule, a pin behind the newest release warns for two hours after it came out, then fails and files the issue", () => {
+test("on the hourly run, a pin behind the newest release warns for two hours after it came out, then fails and files the issue; a push to main only warns", () => {
   const stale = [behindIn("site/src/apple/kit.json release")];
-  for (const event of ["push", "schedule", "workflow_dispatch", undefined]) {
+  for (const event of ["schedule", "workflow_dispatch", undefined]) {
     const early = judge({ event, latest: "0.4.1", stale, publishedAt: RELEASED, now: hoursAfter(1) });
     assert.equal(early.fail, false, `${event} within the window`);
     assert.deepEqual(early.messages.map((message) => message.level), ["warning"], String(event));
-    assert.match(early.messages[0].text, /no issue is filed before then/);
+    assert.match(early.messages[0].text, /fails and files the issue once that is more than two/);
     const late = judge({ event, latest: "0.4.1", stale, publishedAt: RELEASED, now: hoursAfter(2.5) });
     assert.equal(late.fail, true, `${event} after the window`);
     assert.deepEqual(late.messages.map((message) => message.level), ["error"], String(event));
   }
-  assert.equal(judge({ event: "push", latest: "0.4.1", stale: [behindIn("x")], publishedAt: RELEASED, now: hoursAfter(2) }).fail, false, "exactly two hours is still the window");
+  assert.equal(judge({ event: "schedule", latest: "0.4.1", stale: [behindIn("x")], publishedAt: RELEASED, now: hoursAfter(2) }).fail, false, "exactly two hours is still the window");
+  const push = judge({ event: "push", latest: "0.4.1", stale, publishedAt: RELEASED, now: hoursAfter(50) });
+  assert.deepEqual([push.fail, push.messages.map((message) => message.level)], [false, ["warning"]], "the pushed commit did not make the release");
 });
 
 test("on a push to main or a schedule, a page ahead of the newest release or unreadable fails at once, whatever the release's age", () => {
-  for (const kind of ["ahead", "unreadable"]) {
-    const verdict = judge({ event: "schedule", latest: "0.4.1", stale: [{ where: "docs/platforms/apple.md, Release", version: "9.9.9", kind }], publishedAt: RELEASED, now: hoursAfter(0.1) });
+  for (const kind of ["ahead", "unreadable"]) for (const event of ["push", "schedule"]) {
+    const verdict = judge({ event, latest: "0.4.1", stale: [behindIn("x"), { where: "docs/platforms/apple.md, Release", version: "9.9.9", kind }], publishedAt: RELEASED, now: hoursAfter(0.1) });
     assert.equal(verdict.fail, true, kind);
-    assert.deepEqual(verdict.messages.map((message) => message.level), ["error"], kind);
+    assert.deepEqual(verdict.messages.map((message) => message.level), ["error", "error"], kind);
   }
   assert.deepEqual(judge({ event: "push", latest: "0.4.1", stale: [], publishedAt: RELEASED }), { fail: false, messages: [] });
 });

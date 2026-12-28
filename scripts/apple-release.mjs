@@ -127,12 +127,13 @@ export async function listReleases({ fetch = globalThis.fetch, token, repository
   }
 }
 
-/** How long a behind pin may stay a warning after the newest release came out, on a pull request and on main. */
+/** How long a behind pin may stay a warning after the newest release came out, on a pull request and on the hourly run. */
 export const LAG_LIMIT_MS = 2 * 60 * 60 * 1000;
 
 /**
- * What the check says and whether it fails. On main, a statement behind the newest release is a warning until LAG_LIMIT_MS
- * after it came out, and then fails the check (and files the issue the workflow opens): the pin workflow has had its window.
+ * What the check says and whether it fails. On a push to main, a statement behind the newest release only warns: the other
+ * repository released, and the pushed commit did not cause that. On the hourly run it warns until LAG_LIMIT_MS after the release
+ * came out, and then fails the check (and files the issue the workflow opens): the pin workflow has had its window.
  * Anything else that is stale (`ahead` or `unreadable`) fails at once. On a pull request a statement fails it when the pull
  * request makes it wrong (`ahead` or `unreadable`, or behind where the base is not), and a statement that is behind on the base
  * too is main's lag: a warning until the newest release is over LAG_LIMIT_MS old, then a failure, since the pin pull request
@@ -142,10 +143,10 @@ export function judge({ event, latest, stale, baseStale, publishedAt, now = Date
   const age = now - Date.parse(publishedAt);
   const hours = (age / 3_600_000).toFixed(1);
   if (event !== "pull_request") {
-    const grace = stale.length > 0 && stale.every((item) => item.kind === "behind") && age <= LAG_LIMIT_MS;
+    const grace = stale.length > 0 && stale.every((item) => item.kind === "behind") && (event === "push" || age <= LAG_LIMIT_MS);
     const messages = stale.map((item) => ({
       level: grace ? "warning" : "error",
-      text: grace ? `${describe(item, latest)} The newest release came out ${hours} hours ago, so the pin has until two hours after it, and no issue is filed before then.` : describe(item, latest),
+      text: grace ? `${describe(item, latest)} The newest release came out ${hours} hours ago, and the hourly run fails and files the issue once that is more than two.` : describe(item, latest),
     }));
     return { fail: stale.length > 0 && !grace, messages };
   }
