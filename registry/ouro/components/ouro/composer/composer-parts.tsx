@@ -20,7 +20,7 @@ import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Popover } from "@/registry/ouro/components/ouro/popover/popover";
 import { TextField } from "@/registry/ouro/components/ouro/text-field/text-field";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
-import { CARET, bindRichControl, drawPicture, htmlRuns, normalizeLineBreaks, pictureMarkdown, readPictureSource, safeHref, separateBlocks, unescapeSafeMarkText, writePictureSource, type HtmlRun, type PictureSize } from "@/registry/ouro/components/ouro/composer/composer-styles";
+import { CARET, bindRichControl, drawBox, drawPicture, htmlRuns, normalizeLineBreaks, pictureMarkdown, readPictureSource, safeHref, separateBlocks, unescapeSafeMarkText, writePictureSource, type HtmlRun, type PictureSize } from "@/registry/ouro/components/ouro/composer/composer-styles";
 
 export { RichEditor };
 export type { RichEditorHandle, RichEditorProps, RichKeys };
@@ -41,10 +41,10 @@ interface RichEditorHandle {
   arm: (formats: ComposerFormat[]) => void;
   /** Pastes HTML (or plain text fallback) at the current selection through the allowlist, or in place of the words selected. */
   pasteHtml: (html: string, text: string, instead?: boolean) => void;
-  /** Where a range of the Markdown is in the text, which no format moves. */
+  /** Where a range of the box's text, as the editor found it, is in the editor's own, which no format moves. */
   place: (range: { start: number; end: number }) => { start: number; end: number };
-  /** Runs an edit on a range of the text, then puts the selection back where it was, moved by what the edit put in before it. */
-  within: (range: { start: number; end: number }, edit: () => void) => void;
+  /** Runs an edit on a range of the text, then puts the selection back where it was, moved by what the edit put in before it. Returns where an offset in the text is after it. */
+  within: (range: { start: number; end: number }, edit: () => void) => (at: number) => number;
 }
 
 /** The keys and presses the editor sees before Lexical does, which the box Composer draws hands it once it binds. @internal */
@@ -797,6 +797,16 @@ function textOffsetOf(editor: LexicalEditor, scratch: LexicalEditor, target: num
   }
   return low;
 }
+// Where an offset in the box's text is in the Markdown the editor writes for it, which may put a backslash or a blank line in, take a backslash out, or write a mark another way.
+function markdownOffset(box: string, markdown: string, offset: number): number {
+  let at = 0;
+  for (let i = 0; i < offset; i++) {
+    if (box[i] !== markdown[at] && box[i] === "\\") continue;
+    while (box[i] !== markdown[at] && (markdown[at] === "\\" || markdown[at] === "\n")) at++;
+    at++;
+  }
+  return at;
+}
 // The Markdown, with the selection's ends as offsets into it.
 function readMarkdownControl(editor: LexicalEditor, scratch: LexicalEditor, value: string) {
   if (plainMarkdownIfSimple(editor) !== null) return readControl(editor);
@@ -1139,7 +1149,8 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
     };
     // The text offset a Markdown offset stands at.
     const place = (offset: number) => (inMarkdown.current ? textOffsetOf(editor, copy(), offset) : offset);
-    placeRef.current = (offset) => textOffsetOf(editor, copy(), offset);
+    const placeInBox = (offset: number) => textOffsetOf(editor, copy(), markdownOffset(before.text, readMarkdown(), offset));
+    placeRef.current = placeInBox;
     // Puts Markdown in place of the Markdown between two offsets, and the caret after it.
     const putMarkdown = (text: string, start: number, end: number) => {
       const markdown = toMarkdown(editor);
@@ -1373,7 +1384,10 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
         if (!tags.has(hadInput)) rootRef.current!.dispatchEvent(new InputEvent("input", { bubbles: true }));
       }),
     ];
-    const [first, ...later] = [...stepsRef.current.splice(0), held.current].filter((text, index, all) => text !== all[index - 1]);
+    const steps = [...stepsRef.current.splice(0), held.current].filter((text, index, all) => text !== all[index - 1]);
+    const [first, ...later] = steps;
+    // StrictMode takes the editor off and puts it back in this same task, and the steps to undo go with it.
+    queueMicrotask(() => (steps.length = 0));
     editor.update(
       () => {
         $fromMarkdown(first!, reading, undefined, true);
@@ -1393,7 +1407,7 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
       attaching = false;
     }
     if (focused) {
-      const [from, to] = [textOffsetOf(editor, copy(), before.start), textOffsetOf(editor, copy(), before.end)];
+      const [from, to] = [placeInBox(before.start), placeInBox(before.end)];
       // Stryker disable next-line ObjectLiteral,BooleanLiteral: a selection that waits a microtask is in place before the person's next key or a test's next read.
       editor.update(() => $selectText(from, to), { discrete: true });
     }
@@ -1409,9 +1423,17 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
       root.removeEventListener("drop", dropPictures);
       root.removeEventListener("dragover", overPictures);
       made.forEach((src) => URL.revokeObjectURL(src));
-      // Stryker disable next-line CallExpression: the editor is dropped with the box, so the cleared root is never read.
+      // The box outlives the editor under StrictMode, which binds it again, so it gets back the words and the caret Lexical clears from it.
+      const left = document.activeElement === root ? readMarkdownControl(editor, copy(), readMarkdown()) : undefined;
+      const text = readMarkdown();
       editor.setRootElement(null);
       unbindControl();
+      if (root.isConnected) {
+        stepsRef.current.push(...steps);
+        drawBox(root, text);
+        // A hidden box has no control left to ask.
+        if (left) (root as unknown as Partial<HTMLTextAreaElement>).setSelectionRange?.(left.start, left.end);
+      }
       editorRef.current = null;
       keysRef.current = null;
       placeRef.current = null;
@@ -1621,10 +1643,10 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
       edit();
       // An edit that waits its turn is in the text before it is measured.
       editor.update(() => {}, { discrete: true });
-      if (was.start === from && was.end === to) return;
       const by = readControl(editor).value.length - was.value.length;
-      const moved = (at: number) => (at >= to ? at + by : at);
-      select(moved(was.start), moved(was.end));
+      const moved = (at: number) => (at >= to ? at + by : Math.min(at, to + by));
+      if (was.start !== from || was.end !== to) select(moved(was.start), moved(was.end));
+      return moved;
     },
   }));
 

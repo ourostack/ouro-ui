@@ -1,7 +1,7 @@
 import type { ComposerFormat } from "@/registry/ouro/components/ouro/composer/composer";
 import { lazyImport } from "@/registry/ouro/lib/ouro/lazy-import";
 
-export { CARET, armedAfter, armedFormats, armedMarkdown, formatsAt, htmlRuns, isMark, linkEdit, movedRange, normalizeLineBreaks, pasteEdit, richFormatEdit, safeHref, separateBlocks, separatedOffset, unescapeSafeMarkText, bindRichControl, clearComposerDrafts, drawPicture, forgetRichEditor, loadRich, pictureMarkdown, preloadRichEditor, readPictureSource, writePictureSource, richEditorModule, composerDrafts, composerShortcuts, formatEdit, isApple, markFormats, pressed, richShortcuts };
+export { CARET, armedAfter, armedFormats, armedMarkdown, formatsAt, htmlRuns, isMark, linkEdit, movedRange, normalizeLineBreaks, pasteEdit, richFormatEdit, safeHref, separateBlocks, separatedOffset, unescapeSafeMarkText, bindRichControl, clearComposerDrafts, drawBox, drawPicture, forgetRichEditor, loadRich, pictureMarkdown, preloadRichEditor, readPictureSource, writePictureSource, richEditorModule, composerDrafts, composerShortcuts, formatEdit, isApple, markFormats, pressed, richShortcuts };
 export type { ArmedFormats, HtmlRun, RichControl, ComposerEdit, PictureSize, RichModule };
 
 // The text edits and keys Composer's formatting uses, apart from the component so its file
@@ -229,6 +229,40 @@ function drawPicture(src: string, alt: string, size?: PictureSize): HTMLSpanElem
 
 // A picture's slot: its height fixed, its width its own shape's or, for an unknown size, `w-40`.
 const pictureFrameClass = "inline-block h-20 max-w-full align-text-bottom rounded-ouro-lg outline-2 outline-offset-2 outline-transparent data-selected:outline-ring";
+
+/**
+ * Draws text in the box as the editor draws plain lines: a paragraph to a line, with a line break in an empty one. A
+ * picture's Markdown draws as the editor draws the picture, in its slot, and reads back as that Markdown, so a line with a
+ * picture is as tall before the editor binds as after.
+ *
+ * @internal
+ */
+function drawBox(root: HTMLElement, text: string): void {
+  root.replaceChildren(
+    ...text.split("\n").map((line) => {
+      const paragraph = document.createElement("p");
+      if (!line) paragraph.append(document.createElement("br"));
+      const run = (words: string) => {
+        if (!words) return;
+        const span = document.createElement("span");
+        span.setAttribute("data-lexical-text", "true");
+        span.textContent = words;
+        paragraph.append(span);
+      };
+      let at = 0;
+      for (const match of line.matchAll(new RegExp(pictureMarkdown, "g"))) {
+        run(line.slice(at, match.index));
+        const { src, size } = readPictureSource(match[2]!);
+        const picture = drawPicture(src, match[1]!, size);
+        picture.dataset.ouroMarkdown = match[0];
+        paragraph.append(picture);
+        at = match.index + match[0].length;
+      }
+      run(line.slice(at));
+      return paragraph;
+    }),
+  );
+}
 
 /**
  * A picture's width and height in pixels, as its Markdown's size hint gives them.
@@ -670,8 +704,8 @@ function pasteEdit(value: string, start: number, end: number, html: string, plai
   if (!first || !last) return undefined;
   const lines = htmlRuns(html, plain) ?? [[{ text: normalizeLineBreaks(plain), formats: first.formats }]];
   const words = lines.flat().filter((run) => !run.link);
-  // Markdown has no way to write a backtick inside code, and would read a link or a picture in words that spell one.
-  if (lines.flat().some((run) => run.formats.includes("code") && run.text.includes("`")) || /\]\(/.test(words.map((run) => run.text).join(""))) return undefined;
+  // Markdown has no way to write a backtick inside code, and would read a link, a picture or an underline in words that spell one.
+  if (lines.flat().some((run) => run.formats.includes("code") && run.text.includes("`")) || /\]\(|\+\+/.test(words.map((run) => run.text).join(""))) return undefined;
   const pasted = writeLinks(lines.flatMap((line, index) => (index > 0 ? [{ text: "\n", formats: [] }, ...line] : line)));
   if (!pasted) return undefined;
   const places: [number, number][] = [];
@@ -753,15 +787,23 @@ function linkEdit(value: string, start: number, end: number, address = value.sli
 
 /**
  * Where a range of `before` is in `now`, after one change that did not touch it; `undefined` after one that did. Words
- * typed at a caret become its range.
+ * typed at a caret become its range. `at` is the caret the change left, which tells it from the same words beside it.
  *
  * @internal
  */
-function movedRange({ start, end }: { start: number; end: number }, before: string, now: string, caret: boolean): { start: number; end: number } | undefined {
+function movedRange({ start, end }: { start: number; end: number }, before: string, now: string, caret: boolean, at?: number): { start: number; end: number } | undefined {
   const by = now.length - before.length;
-  if (caret && end + by >= start && now.startsWith(before.slice(0, start)) && now.endsWith(before.slice(end))) return { start, end: end + by };
-  if (now.endsWith(before.slice(start)) && by !== 0) return { start: start + by, end: end + by };
-  return now.startsWith(before.slice(0, end)) ? { start, end } : undefined;
+  const most = Math.min(before.length, now.length);
+  const typed = at !== undefined && before.endsWith(now.slice(at));
+  // The change is what is left between the words both texts start with and those both end with.
+  let tail = typed ? now.length - at : 0;
+  let from = 0;
+  while (from < most - tail && before[from] === now[from]) from++;
+  while (!typed && tail < most - from && before.at(-1 - tail) === now.at(-1 - tail)) tail++;
+  const to = before.length - tail;
+  if (caret && start <= from && to <= end) return { start, end: end + by };
+  if (start >= to) return { start: start + by, end: end + by };
+  return end <= from ? { start, end } : undefined;
 }
 
 /**
@@ -787,9 +829,17 @@ interface ArmedFormats {
 function armedAfter(armed: ArmedFormats, text: string, caret: number): ArmedFormats | null {
   const { before, words, after } = armed;
   const now = text.slice(before.length, Math.max(before.length, text.length - after.length));
-  // The same letter typed before or after them would read the same, so the caret says where it went.
-  const typedHere = caret <= before.length + now.length && caret >= before.length + (now.length > words.length ? 1 : 0);
-  if (typedHere && text === before + now + after) return { ...armed, words: now, marks: armed.marks.map(({ at, format }) => ({ at: Math.min(at, now.length), format })) };
+  const by = now.length - words.length;
+  const into = caret - before.length;
+  // The same letter typed before or after them would read the same, so the caret says where it went. A letter typed right
+  // before them takes the formats of what it follows, which is theirs only at the start of a line.
+  const typedHere = into <= now.length && into >= (by > 0 ? 1 : 0) && (words === "" || into !== by || by <= 0 || /(^|\n)$/.test(before));
+  if (typedHere && text === before + now + after) {
+    // Where the change ended in the words as they were: a press after it moves with them, and one at it too, unless the words were typed on from it.
+    const end = into - by;
+    const moved = (at: number) => (at > end || (at === end && at > 0 && at < words.length) ? at + by : Math.min(at, into));
+    return { ...armed, words: now, marks: armed.marks.map(({ at, format }) => ({ at: moved(at), format })) };
+  }
   if (words === "") return null;
   if (text.endsWith(words + after)) return { ...armed, before: text.slice(0, text.length - words.length - after.length) };
   if (text.startsWith(before + words)) return { ...armed, after: text.slice(before.length + words.length) };

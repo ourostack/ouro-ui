@@ -6,7 +6,7 @@ import type { ClipboardEvent, FocusEventHandler, FormEventHandler, HTMLAttribute
 import { flushSync } from "react-dom";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import type { RichEditor, RichEditorHandle, RichEditorProps, RichKeys } from "@/registry/ouro/components/ouro/composer/composer-parts";
-import { armedAfter, armedFormats, armedMarkdown, bindRichControl, composerDrafts, composerShortcuts, drawPicture, formatEdit, formatsAt, htmlRuns, isApple, isMark, linkEdit, loadRich, markFormats, movedRange, pasteEdit, pictureMarkdown, pressed, readPictureSource, richEditorModule, richFormatEdit, richShortcuts, safeHref, separateBlocks, separatedOffset, type ArmedFormats, type ComposerEdit, type RichControl } from "@/registry/ouro/components/ouro/composer/composer-styles";
+import { armedAfter, armedFormats, armedMarkdown, bindRichControl, composerDrafts, composerShortcuts, drawBox, formatEdit, formatsAt, htmlRuns, isApple, isMark, linkEdit, loadRich, markFormats, movedRange, pasteEdit, pressed, richEditorModule, richFormatEdit, richShortcuts, safeHref, separateBlocks, separatedOffset, type ArmedFormats, type ComposerEdit, type RichControl } from "@/registry/ouro/components/ouro/composer/composer-styles";
 import type { EmojiCatalogue } from "@/registry/ouro/components/ouro/emoji/emoji";
 import { emojiTextToTokens } from "@/registry/ouro/components/ouro/emoji/emoji-styles";
 import { Kbd } from "@/registry/ouro/components/ouro/kbd/kbd";
@@ -976,38 +976,6 @@ function boxPoint(root: Node, offset: number): [Node, number] {
   return point;
 }
 
-/**
- * Draws text in the box as the editor draws plain lines: a paragraph to a line, with a line break in an empty one. A
- * picture's Markdown draws as the editor draws the picture, in its slot, and reads back as that Markdown, so a line with a
- * picture is as tall before the editor binds as after.
- */
-function drawBox(root: HTMLElement, text: string): void {
-  root.replaceChildren(
-    ...text.split("\n").map((line) => {
-      const paragraph = document.createElement("p");
-      if (!line) paragraph.append(document.createElement("br"));
-      const run = (words: string) => {
-        if (!words) return;
-        const span = document.createElement("span");
-        span.setAttribute("data-lexical-text", "true");
-        span.textContent = words;
-        paragraph.append(span);
-      };
-      let at = 0;
-      for (const match of line.matchAll(new RegExp(pictureMarkdown, "g"))) {
-        run(line.slice(at, match.index));
-        const { src, size } = readPictureSource(match[2]!);
-        const picture = drawPicture(src, match[1]!, size);
-        picture.dataset.ouroMarkdown = match[0];
-        paragraph.append(picture);
-        at = match.index + match[0].length;
-      }
-      run(line.slice(at));
-      return paragraph;
-    }),
-  );
-}
-
 function selectBox(root: HTMLElement, start: number, end: number): void {
   const range = document.createRange();
   range.setStart(...boxPoint(root, start));
@@ -1051,7 +1019,8 @@ interface PendingEdit {
   caret: boolean;
   /** Asks the person something, so it runs after the edits. */
   asks: boolean;
-  run: (editor: RichEditorHandle, range: TextRange | undefined) => void;
+  /** Makes the edit, and returns where an offset in the text is after it when it may have moved. */
+  run: (editor: RichEditorHandle, range: TextRange | undefined) => ((at: number) => number) | void;
 }
 
 type RichBoxHandle = Pick<RichEditorHandle, "format" | "insert" | "focus">;
@@ -1109,11 +1078,11 @@ function RichBox({ Editor, onNeedEditor, handleRef, label, value, onValueChange,
   const stepsRef = useRef<string[]>([]);
   const held = useRef(value);
   const [empty, setEmpty] = useState(value === "");
-  // Moves the range of each edit that waits with the box's text.
-  const follow = () => {
+  // Moves the range of each edit that waits with the box's text; `caret` is where typing left it.
+  const follow = (caret?: number) => {
     const now = readBox(rootRef.current!).text;
     for (const edit of pendingRef.current) {
-      edit.range &&= movedRange(edit.range, edit.text, now, edit.caret) ?? null;
+      edit.range &&= movedRange(edit.range, edit.text, now, edit.caret, caret) ?? null;
       edit.text = now;
     }
   };
@@ -1173,9 +1142,10 @@ function RichBox({ Editor, onNeedEditor, handleRef, label, value, onValueChange,
   }, [value]); // eslint-disable-line react-hooks/exhaustive-deps
   const typed = () => {
     const words = readBox(rootRef.current!).text;
+    const caret = read().end;
     setEmpty(words === "");
-    follow();
-    armedRef.current &&= armedAfter(armedRef.current, words, read().end);
+    follow(document.activeElement === rootRef.current ? caret : undefined);
+    armedRef.current &&= armedAfter(armedRef.current, words, caret);
     const text = armedRef.current ? armedMarkdown(armedRef.current).text : words;
     if (text === held.current) return;
     held.current = text;
@@ -1264,14 +1234,18 @@ function RichBox({ Editor, onNeedEditor, handleRef, label, value, onValueChange,
     // Stryker disable next-line ConditionalExpression: on initial mount before Editor arrives, pendingRef is always empty so splicing it is a no-op.
     if (!Editor) return;
     const editor = editorRef.current!;
-    // Every range is found in the text before an edit changes the Markdown. From the end back, no edit moves the range of
-    // the next, and one whose words have changed has nothing left to change.
-    pendingRef.current
+    // Every range is found in the text before an edit changes the Markdown. The edits run in the order they were made, as
+    // a format taken off part of a word depends on the one put on it, and each moves the ranges after it.
+    const edits = pendingRef.current
       .splice(0)
       .filter(({ range }) => range !== null)
       .map(({ range, asks, run }) => ({ range: range ? editor.place(range) : undefined, asks, run }))
-      .sort((a, b) => Number(a.asks) - Number(b.asks) || (b.range?.start ?? 0) - (a.range?.start ?? 0))
-      .forEach(({ range, run }) => run(editor, range));
+      .sort((a, b) => Number(a.asks) - Number(b.asks));
+    edits.forEach(({ range, run }, index) => {
+      const moved = run(editor, range);
+      if (!moved) return;
+      for (const later of edits.slice(index + 1)) later.range &&= { start: moved(later.range.start), end: moved(later.range.end) };
+    });
   }, [Editor]);
   useImperativeHandle(handleRef, () => ({
     format: (kind) => {
@@ -1283,7 +1257,7 @@ function RichBox({ Editor, onNeedEditor, handleRef, label, value, onValueChange,
         wait((editor, range) => {
           // Words typed since a press at the caret take the format, which stays on there.
           if (range && caret && range.end > range.start) editor.format(kind, range);
-          else if (range && !caret) editor.within(range, () => editor.format(kind));
+          else if (range && !caret) return editor.within(range, () => editor.format(kind));
           else editor.format(kind);
         });
       }
