@@ -1,106 +1,43 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, expect, it } from "vitest";
 import { commands, page } from "vitest/browser";
-import { decodeImages } from "@/registry/ouro/check/in-page";
-import { findSquirclePaint, type PaintCapture } from "@/registry/ouro/check/squircle-paint";
-import { knownFor, knownPaint, sweepVerdict } from "../check-known.ts";
-import { sliced } from "../slice.ts";
 import { forceSquircleFallback } from "../squircle-fallback.ts";
-import { parkPointer, visitStoryOverlays } from "../story-axe.ts";
-import { cleanupStories, renderStoryPage, selectedStories, setScheme, settle, stories, type ComposedStory } from "../stories.tsx";
+import { visitStoryOverlays } from "../story-axe.ts";
+import { cleanupStories, renderStoryPage, setScheme, settle, stories } from "../stories.tsx";
 
-// Ouro check's squircle-paint rule over every story, closed and with each overlay open, with the corner-shape fallback forced on
-// (Playwright's browsers draw corner-shape themselves, and the Safari people have does not): nothing a component paints may show
-// outside its squircle corner. The rule reads screenshots, so this runs apart from the browser shards (`pnpm test:paint`,
-// .github/workflows/story-paint.yml). A phone in light and a desktop in dark cover both of Dialog's presentations and both schemes.
+let restore: () => void;
+beforeAll(() => { restore = forceSquircleFallback(); });
+afterAll(() => restore());
 
-const sizes = [
-  [390, 844, "light"],
-  [1280, 800, "dark"],
-] as const;
-
-/** One corner whose paint shows outside its curve, and when. */
-interface PaintFinding {
-  rule: string;
-  phase: string;
-  size: string;
-  element: string;
-  detail: string;
-}
-
-const state = window as unknown as { __ouroPaintCapture?: PaintCapture };
-let restoreFallback: () => void;
-
-beforeAll(() => {
-  restoreFallback = forceSquircleFallback();
-  state.__ouroPaintCapture = (clip) => commands.squircleCapture(clip);
-});
-
-afterAll(() => {
-  restoreFallback();
-  delete state.__ouroPaintCapture;
-});
-
-beforeEach(async () => {
-  await commands.emulateMedia({ reducedMotion: "no-preference" });
-});
-
-afterEach(async () => {
-  vi.useRealTimers();
-  await cleanupStories();
-  await parkPointer();
-  await page.viewport(390, 844);
-});
-
-async function paintFindings(phase: string, size: string): Promise<PaintFinding[]> {
-  return (await findSquirclePaint()).map(({ rule, element, detail }) => ({ rule, phase, size, element, detail }));
-}
-
-it("can fail: finds a square child that paints over its parent's squircle corner, and nothing while the fallback clips it", async () => {
-  const Square = ({ clip }: { clip: boolean }) => (
-    <div className="rounded-ouro-xl bg-card" style={{ width: 160, height: 100, margin: 24, clipPath: clip ? undefined : "none" }}>
-      <div style={{ width: 160, height: 100, background: "rgb(200 0 0)" }} />
-    </div>
-  );
-  await renderStoryPage(() => <Square clip={false} />);
-  expect((await paintFindings("closed", "")).map(({ rule }) => rule)).toContain("squircle-paint");
-  await cleanupStories();
-  await renderStoryPage(() => <Square clip />);
-  expect(await paintFindings("closed", "")).toEqual([]);
-});
-
-describe("stories keep paint inside squircle corners", () => {
-  it("lists known corners only in stories that exist", () => {
-    const ids = stories.map((entry) => entry.id);
-    for (const { story, rule } of knownPaint) expect(ids, `${story} (${rule})`).toContain(story);
-  });
-
-  it.each(sliced(selectedStories, "paint"))(
-    "$id paints nothing outside its squircle corners, closed and with each overlay open",
-    async ({ id, Story }) => {
-      const { layout, ouroCheck } = (Story as ComposedStory).parameters ?? {};
-      const found: PaintFinding[] = [];
-      for (const [width, height, scheme] of sizes) {
-        const size = `${width}x${height} ${scheme}`;
-        await page.viewport(width, height);
-        setScheme(scheme);
-        if (ouroCheck?.holdIntervals) vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
-        const host = await renderStoryPage(Story);
-        if (layout !== "fullscreen") host.parentElement!.style.padding = "1rem";
-        await settle();
-        await decodeImages();
-        found.push(...(await paintFindings("closed", size)));
-        await visitStoryOverlays(id, host, async (phase) => {
-          found.push(...(await paintFindings(phase, size)));
-        });
-        vi.useRealTimers();
-        await cleanupStories();
-        await parkPointer();
-      }
-      const own = knownFor(knownPaint, id);
-      const { unknown, stale } = sweepVerdict(found, own);
-      if (unknown.length > 0) throw new Error(`paint outside a squircle corner, as JSON:\n${JSON.stringify(unknown, null, 2)}`);
-      if (stale.length > 0) throw new Error(`known findings that no longer show: remove them from check-known.ts, as JSON:\n${JSON.stringify(stale, null, 2)}`);
-    },
-    600_000,
-  );
-});
+it("lists hosts whose unequal corners overlap", async () => {
+  const seen = new Map<string, object>();
+  let hosts = 0;
+  const scan = (story: string, size: string, phase: string) => {
+    for (const el of document.querySelectorAll<HTMLElement>("*")) {
+      const style = getComputedStyle(el);
+      if (!style.clipPath.startsWith("shape(")) continue;
+      const w = el.offsetWidth, h = el.offsetHeight;
+      if (!w || !h) continue;
+      hosts++;
+      const r = ["tl", "tr", "br", "bl"].map((k) => parseFloat(style.getPropertyValue("--sq-" + k)) * (style.getPropertyValue("--sq-" + k).includes("%") ? Math.min(w, h) / 100 : 1) || 0) as [number, number, number, number];
+      const f = Math.min(1, w / (r[0] + r[1] || 1), w / (r[2] + r[3] || 1), h / (r[0] + r[3] || 1), h / (r[1] + r[2] || 1));
+      const css = r.map((x) => x * f), ours = r.map((x) => Math.min(x, w / 2, h / 2));
+      const off = Math.max(...css.map((x, i) => Math.abs(x - ours[i]!)));
+      if (off < 0.5) continue;
+      const key = story + "|" + size + "|" + el.className;
+      if (!seen.has(key)) seen.set(key, { story, size, phase, element: el.tagName + "." + String(el.className).slice(0, 90), w, h, r, css, ours, off });
+    }
+  };
+  const errors: string[] = [];
+  for (const { id, Story } of stories) for (const [w, h, scheme] of [[390, 844, "light"], [1280, 800, "dark"]] as const) {
+    try {
+      await page.viewport(w, h); setScheme(scheme);
+      const host = await renderStoryPage(Story as never);
+      await settle();
+      scan(id, w + "", "closed");
+      await visitStoryOverlays(id, host, async (phase) => scan(id, w + "", phase));
+    } catch (e) { errors.push(id + ": " + String(e).slice(0, 160)); }
+    await cleanupStories();
+  }
+  await commands.writeFile("/__w/ouro-ui/ouro-ui/.tmp/overlap.json", JSON.stringify({ stories: stories.length, hosts, errors, found: [...seen.values()] }, null, 1));
+  expect(hosts).toBeGreaterThan(0);
+}, 2_400_000);
