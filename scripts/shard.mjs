@@ -272,7 +272,8 @@ const fileOf = (kind, key) => (kind === "vitest" ? key.slice(projectOf(key).leng
 /**
  * `previous` (every kind's times) with the times of `files` alone replaced by the ones in `found`, for a
  * new test file whose run timed nothing else. Throws when `found` has no time for one of them, or when one
- * is a sliced suite, whose recorded time is one shard's slice and not the whole file's.
+ * is a sliced suite, whose recorded time is one shard's slice and not the whole file's. Every other line
+ * stays where it is, so two pull requests that each add a test rarely conflict.
  */
 export function mergeTimings(previous, found, files) {
   if (files.length === 0) throw new Error("--only needs the test files whose times to add.");
@@ -283,9 +284,12 @@ export function mergeTimings(previous, found, files) {
     const kinds = ["vitest", "e2e"].filter((kind) => Object.keys(found[kind]).some((key) => fileOf(kind, key) === file));
     if (kinds.length === 0) throw new Error(`The timing reports have no time for ${file}.`);
     for (const kind of kinds) {
-      const others = Object.entries(next[kind] ?? {}).filter(([key]) => fileOf(kind, key) !== file);
-      const its = Object.entries(found[kind]).filter(([key]) => fileOf(kind, key) === file);
-      next[kind] = Object.fromEntries([...others, ...its]);
+      const entries = Object.entries(next[kind] ?? {}).filter(([key]) => fileOf(kind, key) !== file);
+      for (const [key, ms] of Object.entries(found[kind]).filter(([key]) => fileOf(kind, key) === file)) {
+        const after = entries.findIndex(([other]) => other > key);
+        entries.splice(after === -1 ? entries.length : after, 0, [key, ms]);
+      }
+      next[kind] = Object.fromEntries(entries);
     }
   }
   return next;
@@ -463,7 +467,7 @@ function main([command, ...args]) {
     const previous = existsSync(timingsFile) ? JSON.parse(readFileSync(timingsFile, "utf8")) : {};
     if (only) {
       const merged = mergeTimings(previous, found, files);
-      writeFileSync(timingsFile, `${JSON.stringify(Object.fromEntries(Object.entries(merged).map(([kind, times]) => [kind, sortedObject(times)])), null, 2)}\n`);
+      writeFileSync(timingsFile, `${JSON.stringify(merged, null, 2)}\n`);
       console.log(`Wrote ${relative(root, timingsFile)}: the times of ${files.join(", ")}.`);
       return 0;
     }

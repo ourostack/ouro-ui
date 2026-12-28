@@ -16,7 +16,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 /** How to add the times of new test files, whose own check stops the CI run that would have timed them (#7512). */
 const howToTime = (files) => {
   const list = files.join(" ");
-  return `time them on the pushed branch, with main merged in: gh workflow run time-tests.yml --ref <branch> -f files="${list}"; when that run ends, gh run download <run id> -n timings -D .tmp/new-timings && node scripts/shard.mjs refresh .tmp/new-timings --only ${list}`;
+  return `time them on the pushed branch, with main merged in: gh workflow run time-tests.yml --ref <branch> -f files="${list}"; when that run ends, gh run download <run id> -n timings -D .tmp/new-timings-<run id> && node scripts/shard.mjs refresh .tmp/new-timings-<run id> --only ${list}`;
 };
 
 const scratch = () => scratchDir("ouro-shard-");
@@ -165,6 +165,10 @@ test("a new file's times join the others, which stay as they were, and a file wi
     scripts: previous.scripts,
     e2e: { ...previous.e2e, "site/e2e/new.spec.ts": 30 },
   });
+  // Lines out of order stay put, so the change to the file is the new line alone.
+  const unsorted = { vitest: { "site (chromium) a.test.tsx": 1, "site (chromium) z.test.tsx": 2, "site (chromium) b.test.tsx": 3 } };
+  const added = { vitest: { "site (chromium) n.test.tsx": 4 }, e2e: {} };
+  assert.deepEqual(Object.keys(mergeTimings(unsorted, added, ["n.test.tsx"]).vitest), ["site (chromium) a.test.tsx", "site (chromium) n.test.tsx", "site (chromium) z.test.tsx", "site (chromium) b.test.tsx"]);
   // A file timed again loses the times of a project it no longer runs in, and a path that only ends the same keeps its own.
   assert.deepEqual(mergeTimings(previous, found, ["site/src/a.test.tsx"]).vitest, { "site (chromium) test/site/src/a.test.tsx": 7, "site (chromium) site/src/a.test.tsx": 50 });
   assert.throws(() => mergeTimings(previous, found, ["site/src/missing.test.tsx"]), /no time for site\/src\/missing\.test\.tsx/);
