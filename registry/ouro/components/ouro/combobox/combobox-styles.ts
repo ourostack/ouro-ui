@@ -57,8 +57,8 @@ const chipsInputClass =
  */
 const chipClass =
   "inline-flex h-8 max-w-full min-w-0 items-center gap-1 rounded-ouro-sm bg-secondary ps-2 text-sm text-secondary-foreground " +
-  // An avatar is 24px with a corner of 44%: the chip rounds the 4px outside it on a phone, and with a mouse the two are one height and one corner.
-  "has-[[data-ouro=avatar]]:rounded-[calc(var(--spacing)*3.64)] sm:pointer-fine:has-[[data-ouro=avatar]]:rounded-[calc(var(--spacing)*2.64)] " +
+  // A person's avatar is 24px with a corner of 44%: the chip rounds the 4px outside it on a phone, and with a mouse the two are one height and one corner.
+  "has-[[data-ouro=avatar][data-shape=circle]]:rounded-[calc(var(--spacing)*3.64)] sm:pointer-fine:has-[[data-ouro=avatar][data-shape=circle]]:rounded-[calc(var(--spacing)*2.64)] " +
   "sm:pointer-fine:h-6 outline-ring outline-offset-1 data-highlighted:outline-2 data-highlighted:outline-solid " +
   "[&>span]:truncate";
 

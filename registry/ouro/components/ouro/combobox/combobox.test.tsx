@@ -1548,6 +1548,19 @@ describe("Combobox looks", () => {
     expect(getComputedStyle(remove).borderTopRightRadius).toBe(getComputedStyle(chip).borderTopRightRadius);
   });
 
+  it.each(["square", "agent"] as const)("keeps a %s avatar inside its chip's corners with a mouse", async (shape) => {
+    await page.viewport(1280, 800);
+    const items = [{ value: "ouro", label: "Ouro", media: <Avatar alt="" name="Ouro" size="xs" shape={shape} /> }];
+    const { host } = await render(<Combobox label="To" multiple items={items} defaultValue={["ouro"]} />);
+    const chip = host.querySelector<HTMLElement>("[data-ouro-combobox-chip]")!;
+    const face = chip.querySelector<HTMLElement>("[data-ouro-avatar-surface]")!;
+    const [box, at] = [chip.getBoundingClientRect(), face.getBoundingClientRect()];
+    const [outer, inner] = [parseFloat(getComputedStyle(chip).borderTopLeftRadius), at.width * 0.24];
+    // The middle of the avatar's round corner, measured from the middle of the chip's: past the chip's radius, it is outside.
+    const reach = Math.hypot(outer - (at.left - box.left) - inner, outer - (at.top - box.top) - inner) + inner;
+    expect(reach).toBeLessThanOrEqual(outer);
+  });
+
   it("outlines the box when the input has keyboard focus and marks it when invalid", async () => {
     const { host } = await render(
       <>
