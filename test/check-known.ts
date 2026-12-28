@@ -82,30 +82,6 @@ export const knownFindings: KnownFinding[] = [
     sometimes: true,
   },
   {
-    story: "Message/Chat",
-    rule: "overlap",
-    issue: 1957,
-    reason:
-      "The list's hover bar, whose Like button is a thumbs-up, shows over the first message's text on some CI runs at this width, as though a pointer rested on that row. A stale pointer position was one cause, fixed; the failure record names what was hovered and focused, for the other (#1957).",
-    sometimes: true,
-  },
-  {
-    story: "Message/ChatRaised",
-    rule: "overlap",
-    issue: 1957,
-    reason:
-      "The same conversation as Message/Chat with raised bubbles, so the same hover bar shows over the first message on some CI runs (#1957).",
-    sometimes: true,
-  },
-  {
-    story: "Message/Thread",
-    rule: "overlap",
-    issue: 3337,
-    reason:
-      "The same hover-bar overlap as Message/Chat, sighted on this standalone Message (added after #2177, neither hovered nor focused). It renders its own inline bar, never MessageList's layered one row-hover.ts tracks, so #2177's pointer-position fix could not reach it: a third sighting of the still-open second path, not a stale pointer (#3337, #1957).",
-    sometimes: true,
-  },
-  {
     story: "Composer/EmojiTokens",
     rule: "near-miss",
     issue: 3286,

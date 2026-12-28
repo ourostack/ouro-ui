@@ -33,6 +33,17 @@ function cells(line: string): string[] {
 
 export function parse(markdown: string): Block[] {
   const lines = markdown.replace(/<!--[\s\S]*?-->/g, "").split("\n");
+  /** The items from line `i` on. A blank line between two items keeps them one list, as on GitHub. */
+  const itemsFrom = (marker: RegExp): string[] => {
+    const items: string[] = [];
+    let next = i;
+    while (next < lines.length && marker.test(lines[next]!)) {
+      items.push(lines[next]!.replace(marker, "").trim());
+      i = ++next;
+      while (next < lines.length && lines[next]!.trim() === "") next++;
+    }
+    return items;
+  };
   const blocks: Block[] = [];
   const sources: Array<{ id: string; text: string }> = [];
   let i = 0;
@@ -63,13 +74,9 @@ export function parse(markdown: string): Block[] {
       const [header = [], , ...body] = rows;
       blocks.push({ kind: "table", header, rows: body });
     } else if (line.startsWith("- ")) {
-      const items: string[] = [];
-      while (i < lines.length && lines[i]!.startsWith("- ")) items.push(lines[i++]!.slice(2).trim());
-      blocks.push({ kind: "list", items });
+      blocks.push({ kind: "list", items: itemsFrom(/^- /) });
     } else if (/^\d+\. /.test(line)) {
-      const items: string[] = [];
-      while (i < lines.length && /^\d+\. /.test(lines[i]!)) items.push(lines[i++]!.replace(/^\d+\. /, "").trim());
-      blocks.push({ kind: "list", ordered: true, items });
+      blocks.push({ kind: "list", ordered: true, items: itemsFrom(/^\d+\. /) });
     } else {
       const text: string[] = [];
       while (i < lines.length && lines[i]!.trim() !== "" && !/^(#{1,6} |```|\||- |\d+\. |\[\^[^\]]+\]:)/.test(lines[i]!)) text.push(lines[i++]!.trim());
