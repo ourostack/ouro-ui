@@ -1,11 +1,13 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { commands, page } from "vitest/browser";
+import { commands, page, userEvent } from "vitest/browser";
+import { composeStories } from "@storybook/react";
 import { createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { findCornerIssues, findFocusRingIssues } from "@/registry/ouro/check/corner-check";
 import { findDesignIssues } from "@/registry/ouro/check/design-check";
 import { findHardCornerIssues } from "@/registry/ouro/check/rounded-check";
 import { SegmentedControl } from "@/registry/ouro/components/ouro/segmented-control/segmented-control";
+import * as messageStories from "@/registry/ouro/components/ouro/message/message.stories";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { findSquirclePaint, type PaintClip } from "@/registry/ouro/check/squircle-paint";
 import { forceSquircleFallback as createSquircleFallback } from "./squircle-fallback";
@@ -51,6 +53,41 @@ function render(content: string): HTMLDivElement {
   document.body.append(host);
   return host;
 }
+
+it("checks the reply action's corners with its tooltip open", async () => {
+  await page.viewport(1280, 800);
+  const dark = document.documentElement.classList.contains("dark");
+  document.documentElement.classList.add("dark");
+  const container = render("");
+  container.style.width = "640px";
+  const root = createRoot(container);
+  try {
+    const { ReplyActions } = composeStories(messageStories);
+    await act(async () => root.render(createElement(ReplyActions)));
+    await userEvent.hover(container.querySelector('[data-ouro="message"]')!);
+    const reply = page.getByRole("button", { name: "Reply" }).first();
+    await expect.element(reply).toBeVisible();
+    await userEvent.hover(reply);
+    await expect.poll(() => document.querySelector('[data-ouro="tooltip"]')?.textContent).toBe("Reply");
+    const button = reply.element() as HTMLElement;
+    const onReply = (issues: Awaited<ReturnType<typeof findSquirclePaint>>) =>
+      issues.filter(({ ref }) => button.getAttribute("data-ouro-check-ref")?.split(" ").includes(ref));
+    expect(onReply(await findSquirclePaint())).toEqual([]);
+    const leak = document.createElement("span");
+    leak.style.cssText = "position:absolute;inset:0;background:#f40;pointer-events:none";
+    button.append(leak);
+    try {
+      expect(onReply(await findSquirclePaint())).not.toEqual([]);
+    } finally {
+      leak.remove();
+    }
+  } finally {
+    await commands.parkPointer();
+    await act(async () => root.unmount());
+    document.documentElement.classList.toggle("dark", dark);
+    await page.viewport(390, 844);
+  }
+}, paintTimeout);
 
 it("keeps a later forced fallback when an earlier cleanup runs again", () => {
   const root = render(`<style>
