@@ -520,6 +520,32 @@ export function judgeOwnRun({ run, ids, entries }) {
   return { explained: problems.length === 0, problems, retried };
 }
 
+/**
+ * Whether a merge group's run failed for its runners alone: `{ runner, problems, jobs }`, where `jobs` says
+ * each such job and why. Every failed job must be one `retry` would run again for its runner (an unjudged
+ * check, a failed image pull, a runner shutdown), or a gate on those. A quarantined test is no runner's
+ * fault, so none is forgiven here. Fail-fast cancels the rest of a merge group's run, so a cancelled job is
+ * no reason against it, unless it had already failed a step or a test.
+ */
+export function runnerFailure(run) {
+  const failed = run.jobs.filter((job) => job.conclusion === "failure" || job.conclusion === "timed_out");
+  if (failed.length === 0) return { runner: false, problems: ["no job failed"], jobs: [] };
+  const { explain, problems, pulls, shutdowns, unjudged } = makeExplainer([], { pullRetry: true });
+  const settled = { ...run, jobs: run.jobs.filter((job) => job.conclusion !== "cancelled") };
+  for (const job of failed) explain(settled, job, jobGraph(run.workflow));
+  for (const job of run.jobs.filter((one) => one.conclusion === "cancelled")) {
+    const found = failedTests(job.log ?? "");
+    if (job.failedSteps.length > 0) problems.push(`${job.name} failed in "${job.failedSteps[0]}" before it was cancelled`);
+    else if (found.tests.length + found.failed + found.unexplained.length > 0) problems.push(`${job.name} had a failed test before it was cancelled`);
+  }
+  const jobs = [
+    ...unjudged.map(({ job, url, why }) => ({ job, url, why })),
+    ...pulls.map(({ job, url }) => ({ job, url, why: "its container image could not be pulled" })),
+    ...shutdowns.map(({ job, url }) => ({ job, url, why: "GitHub shut its runner down" })),
+  ];
+  return { runner: problems.length === 0 && jobs.length > 0, problems, jobs };
+}
+
 /** The record of one retry, for the step summary, the log and the entry's issue. */
 export const record = ({ entry, test, job, url }, by) =>
   `Retried once, as quarantined: ${test.project} ${test.file} > ${test.title} failed in ${job} (${url}). Issue ${entry.issue}, owner @${entry.owner}.${by ? ` By ${by}.` : ""}`;
@@ -578,10 +604,13 @@ export async function readJobLog(job, read, { tries = 5, delayMs = 10_000, log =
   return "";
 }
 
-/** Reads one run's own jobs (and, for each failed one, its log) and the workflow text it ran. */
-async function buildRun(repo, id) {
+/**
+ * Reads one run's own jobs (and, for each failed one, its log) and the workflow text it ran. `cancelled` reads the log of
+ * each cancelled job that had started too, once: one that cannot be read has nothing to say.
+ */
+export async function buildRun(repo, id, { cancelled = false } = {}) {
   const [attempt, path] = gh(["api", `repos/${repo}/actions/runs/${id}`, "--jq", "[.run_attempt, .path] | @tsv"]).trim().split("\t");
-  const jobs = gh(["api", `repos/${repo}/actions/runs/${id}/jobs?per_page=${JOBS_PER_PAGE}`, "--paginate", "--jq", ".jobs[] | {id, name, conclusion, url: .html_url, failedSteps: [.steps[] | select(.conclusion == \"failure\") | .name]} | tojson"])
+  const jobs = gh(["api", `repos/${repo}/actions/runs/${id}/jobs?per_page=${JOBS_PER_PAGE}`, "--paginate", "--jq", ".jobs[] | {id, name, conclusion, url: .html_url, started: ((.steps | length) > 0), failedSteps: [.steps[] | select(.conclusion == \"failure\") | .name]} | tojson"])
     .split("\n")
     .filter(Boolean)
     .map((line) => JSON.parse(line));
@@ -590,6 +619,7 @@ async function buildRun(repo, id) {
     // is always so for `judge`, called from inside the run it judges, and would leave the log empty.
     // gh refuses a log with colours in it, which every job's has, without --allow-escape-sequences.
     if (job.conclusion === "failure") job.log = await readJobLog(job, () => ghWithError(["api", `repos/${repo}/actions/jobs/${job.id}/logs`, "--allow-escape-sequences"]));
+    else if (cancelled && job.conclusion === "cancelled" && job.started) job.log = ghWithError(["api", `repos/${repo}/actions/jobs/${job.id}/logs`, "--allow-escape-sequences"]).text ?? "";
   }
   return { id, attempt: Number(attempt), workflow: readFileSync(join(root, path), "utf8"), jobs };
 }

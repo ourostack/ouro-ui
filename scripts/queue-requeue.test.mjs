@@ -1,0 +1,183 @@
+// The merge queue's own case of #7199: an entry dropped only because its runner failed goes back in the queue, and
+// one with a real failure stays out. The run is #7344's (CI run 52346893763): one design shard on a slow runner,
+// the ci gate that repeats it, and an install shard that fail-fast cancelled.
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { runnerFailure } from "./quarantine.mjs";
+import { comment, entryState, marker, otherFailures, pullOf } from "./queue-requeue.mjs";
+import { scratchDir } from "./scratch.mjs";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const ciYml = readFileSync(join(root, ".github/workflows/ci.yml"), "utf8");
+const group = "5c5b545b2368f552fcf1fa44b5a1609b5674c37d";
+const head = "f070dd172ab86aba48636ae748dda7672080c463";
+const parents = ["2b4430a91d280fe5fbf3235fb9c5b3ce2b1a9810", head];
+
+const lines = (...said) => said.map((one) => `2026-12-28T18:17:07.541Z ${one}`).join("\n");
+const errors = (...said) => lines(...said.map((one) => `##[error]${one}`), "##[error]Process completed with exit code 1.");
+const slow = "Ouro check could not judge every page: runner slow (calibration 93 ms vs baseline 15 ms). Out of time: /docs/ at 390×844 dark. Run this job again on another runner.";
+const finding = "Ouro check found what the job's summary lists: fix it, or waive it with a reason in ouro-check.json. It also could not judge every page: runner slow (calibration 93 ms vs baseline 15 ms).";
+const failedTest = lines(" FAIL  ouro-chromium (chromium) registry/ouro/components/ouro/tabs/tabs.test.tsx > Tabs > moves", "      Tests  1 failed | 20 passed (21)");
+const job = (id, name, conclusion, extra = {}) => ({ id, name, conclusion, started: true, url: `https://github.com/o/r/actions/runs/5/job/${id}`, failedSteps: [], log: "", ...extra });
+const design = (said) => job(4, "design (4/28)", "failure", { failedSteps: ["Run ./.github/actions/check"], log: errors(said) });
+const gate = (part = "design") => job(1, "ci", "failure", { failedSteps: ["Every part passed, or was forgiven as quarantined"], log: errors(`The ${part} jobs did not pass (failure): see them above this run's ci check.`) });
+const install = (extra) => job(6, "install (shadcn, nova, 3/10)", "cancelled", extra);
+const rest = [job(2, "plan", "success"), job(7, "ci-budget", "cancelled", { started: false }), job(8, "screen-reader", "skipped")];
+const run = (...jobs) => ({ id: "5", attempt: 1, workflow: ciYml, jobs: [...jobs, ...rest] });
+
+test("a merge group's run failed for its runner when the slow shard and its gate are all that failed", () => {
+  const verdict = runnerFailure(run(design(slow), gate(), install()));
+  assert.equal(verdict.runner, true, verdict.problems.join("; "));
+  assert.deepEqual(verdict.jobs.map((one) => one.job), ["design (4/28)"]);
+  assert.match(verdict.jobs[0].why, /^runner slow \(calibration 93 ms/);
+  const shutdown = job(9, "browser (3/12)", "failure", { log: lines("##[error]The runner has received a shutdown signal. This can happen when the runner service is stopped.") });
+  const pull = job(10, "design (5/28)", "failure", { failedSteps: ["Initialize containers"], log: lines("##[error]Docker pull failed with exit code 1") });
+  assert.deepEqual(runnerFailure(run(shutdown, pull)).jobs.map((one) => one.why), ["its container image could not be pulled", "GitHub shut its runner down"]);
+});
+
+test("a finding, a failed test or another workflow's failed check keeps the entry out", () => {
+  const stays = (...jobs) => {
+    const verdict = runnerFailure(run(...jobs));
+    assert.equal(verdict.runner, false);
+    return verdict.problems.join("; ");
+  };
+  stays(design(finding), gate(), install());
+  const browser = job(9, "browser (3/12)", "failure", { failedSteps: ["Browser tests"], log: failedTest });
+  assert.match(stays(design(slow), browser, gate()), /tabs\.test\.tsx > Tabs > moves failed in browser \(3\/12\)/);
+  // Fail-fast cancelled these, after they had already failed a test or a step.
+  assert.match(stays(design(slow), gate(), install({ log: failedTest })), /install \(shadcn, nova, 3\/10\) had a failed test before it was cancelled/);
+  assert.match(stays(design(slow), gate(), install({ failedSteps: ["Lint"] })), /failed in "Lint" before it was cancelled/);
+  // A job that timed out, a gate with nothing behind it, and a run that was only cancelled.
+  assert.match(stays(design(slow), job(9, "lint", "timed_out")), /lint .* is timed_out/);
+  stays(gate(), install());
+  assert.equal(stays(install()), "no job failed");
+  const checks = [{ name: "ci", conclusion: "failure" }, { name: "Release note", conclusion: "failure" }, { name: "LCD text", conclusion: "failure" }, { name: "Conformance exemptions", conclusion: "success" }];
+  assert.deepEqual(otherFailures(checks, ["ci", "Release note", "Conformance exemptions"], ["ci"]), ["Release note"]);
+});
+
+const removed = { type: "RemovedFromMergeQueueEvent", reason: "failed_checks", actor: "github-merge-queue", group };
+const added = { type: "AddedToMergeQueueEvent" };
+const pull = (extra = {}) => ({ state: "OPEN", isDraft: false, isInMergeQueue: false, headRefOid: head, comments: [], events: [added, removed], ...extra });
+
+test("only an entry the queue itself dropped, unchanged since, goes back", () => {
+  const state = (extra) => entryState(pull(extra), { sha: group, parents });
+  assert.deepEqual(state(), { dropped: true });
+  // Still being recorded: worth another look.
+  assert.equal(state({ isInMergeQueue: true, events: [added] }).wait, true);
+  assert.equal(state({ events: [added] }).wait, true);
+  for (const [extra, why] of [
+    [{ state: "MERGED" }, /merged/],
+    [{ isDraft: true }, /draft/],
+    [{ events: [added, { ...removed, group: "0".repeat(40) }] }, /another group/],
+    [{ events: [added, { ...removed, actor: "arimendelow", reason: "manual" }] }, /arimendelow took it out \(manual\)/],
+    [{ headRefOid: "1".repeat(40) }, /newer commit/],
+    [{ comments: [{ author: "github-actions", body: `${marker(head)}\nx` }] }, /already queued again once/],
+  ]) {
+    const answer = state(extra);
+    assert.equal(answer.dropped, false);
+    assert.ok(!answer.wait);
+    assert.match(answer.why, why);
+  }
+  // Another commit's comment, or somebody quoting one, does not count.
+  assert.equal(state({ comments: [{ author: "github-actions", body: marker("2".repeat(40)) }, { author: "someone", body: marker(head) }] }).dropped, true);
+  assert.equal(pullOf(`gh-readonly-queue/main/pr-7344-${parents[0]}`), "7344");
+  assert.equal(pullOf("main"), undefined);
+});
+
+/** Runs the script on #7344's run with a gh that answers from files, and returns what it said and did. */
+function play({ command = "run", jobs = [design(slow), gate(), install()], request = {}, refuse = "", token = "app" } = {}) {
+  const dir = scratchDir("ouro-queue-requeue-");
+  try {
+    mkdirSync(join(dir, "bin"));
+    const file = (name, content) => {
+      writeFileSync(join(dir, name), content);
+      return join(dir, name);
+    };
+    const all = [...jobs, ...rest];
+    const node = { id: "PR_1", ...pull(), comments: { nodes: [] }, timelineItems: { nodes: [added, { type: removed.type, reason: removed.reason, actor: { login: removed.actor }, beforeCommit: { oid: group } }] }, ...request };
+    const answers = file("answers.json", JSON.stringify({
+      run: JSON.stringify({ event: "merge_group", path: ".github/workflows/ci.yml", head_branch: `gh-readonly-queue/main/pr-7344-${parents[0]}`, head_sha: group, html_url: "https://github.com/o/r/actions/runs/5" }),
+      commit: JSON.stringify({ sha: group, parents }),
+      pull: JSON.stringify({ data: { repository: { pullRequest: node } } }),
+      jobs: all.map((one) => JSON.stringify({ ...one, log: undefined })).join("\n"),
+      checks: all.map((one) => JSON.stringify({ name: one.name, conclusion: one.conclusion })).join("\n"),
+      logs: Object.fromEntries(all.map((one) => [one.id, one.log])),
+    }));
+    const calls = file("calls", "");
+    file("bin/gh", `#!${process.execPath}
+const { appendFileSync, readFileSync } = require("node:fs");
+const args = process.argv.slice(2).join(" ");
+const a = JSON.parse(readFileSync(${JSON.stringify(answers)}, "utf8"));
+const did = (what) => appendFileSync(${JSON.stringify(calls)}, what + " as " + process.env.GH_TOKEN + "\\n");
+const answer = () => {
+  if (args.includes("enablePullRequestAutoMerge")) { did("enable " + /head=(\\S+)/.exec(args)[1]); if (process.env.REFUSE) { console.error(process.env.REFUSE); process.exit(1); } return ""; }
+  if (args.startsWith("api graphql")) return a.pull;
+  if (args.includes("-X POST")) { did(args.includes("goes back") || args.includes("going back") ? "comment" : "comment refused"); return ""; }
+  if (args.includes("/rules/branches/main")) return "ci\\nci-budget\\n";
+  if (args.includes("/check-runs")) return a.checks;
+  if (args.includes("/commits/")) return a.commit;
+  if (args.includes("[.run_attempt, .path]")) return "1\\t.github/workflows/ci.yml\\n";
+  if (args.includes("/runs/5/jobs")) return a.jobs;
+  const log = /\\/jobs\\/(\\d+)\\/logs --allow-escape-sequences/.exec(args);
+  if (log) return a.logs[log[1]];
+  if (args.endsWith("/actions/runs/5")) return a.run;
+  console.error("unexpected: " + args); process.exit(1);
+};
+process.stdout.write(answer());
+`);
+    chmodSync(join(dir, "bin/gh"), 0o755);
+    const result = spawnSync(process.execPath, [join(root, "scripts/queue-requeue.mjs"), command, "5"], {
+      encoding: "utf8",
+      env: { ...process.env, PATH: `${join(dir, "bin")}:${process.env["PATH"]}`, GITHUB_REPOSITORY: "o/r", GH_TOKEN: "actions", QUEUE_TOKEN: token, REFUSE: refuse },
+    });
+    return { ...result, calls: readFileSync(calls, "utf8").split("\n").filter(Boolean) };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test("#7344's group, dropped for one slow runner, goes back in the queue once, with a comment first", () => {
+  const result = play();
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /::notice::Queued #7344 again, because only its runner failed: design \(4\/28\): runner slow/);
+  assert.deepEqual(result.calls, ["comment as actions", `enable ${head} as app`]);
+  const said = comment({ head, run: "https://r", jobs: [{ job: "design (4/28)", url: "https://j", why: "runner slow" }] });
+  assert.ok(said.startsWith(marker(head)));
+  assert.match(said, /- \[design \(4\/28\)\]\(https:\/\/j\): runner slow/);
+  const again = play({ request: { comments: { nodes: [{ body: said, author: { login: "github-actions" } }] } } });
+  assert.equal(again.status, 0, again.stderr);
+  assert.deepEqual(again.calls, []);
+});
+
+test("the requeue does nothing for a finding or in a plan, and says so when GitHub refuses", () => {
+  const real = play({ jobs: [design(finding), gate()] });
+  assert.equal(real.status, 0, real.stderr);
+  assert.match(real.stdout, /#7344 stays out of the queue: /);
+  assert.deepEqual(real.calls, []);
+  const planned = play({ command: "plan" });
+  assert.match(planned.stdout, /^Would queue #7344 again/);
+  assert.deepEqual(planned.calls, []);
+  const refused = play({ refuse: "refusing to allow a GitHub App to update workflow without `workflows` permission" });
+  assert.equal(refused.status, 1);
+  assert.deepEqual(refused.calls, ["comment as actions", `enable ${head} as app`, "comment refused as actions"]);
+  const tokenless = play({ token: "" });
+  assert.equal(tokenless.status, 1);
+  assert.deepEqual(tokenless.calls, []);
+});
+
+test("the workflow reads every merge group run that did not pass, from main, and queues with the Merge Keeper app", () => {
+  const text = readFileSync(join(root, ".github/workflows/queue-requeue.yml"), "utf8");
+  assert.match(text, /workflow_run:\n {4}workflows: \[CI\]\n {4}types: \[completed\]/);
+  assert.match(text, /workflow_run\.event == 'merge_group' && github\.event\.workflow_run\.conclusion != 'success'/);
+  assert.doesNotMatch(text, /^\s*ref:/m);
+  assert.doesNotMatch(text, /workflow_run\.head_sha/);
+  assert.match(text, /client-id: Iv23lieT9cDMxqkJuA11 /);
+  assert.match(text, /QUEUE_TOKEN: \$\{\{ steps\.app\.outputs\.token \}\}/);
+  assert.match(text, /node scripts\/queue-requeue\.mjs run "\$RUN_ID"/);
+  // Every module the script imports is in the sparse checkout.
+  for (const name of ["queue-requeue", "quarantine", "ci-budget", "run-jobs"]) assert.ok(text.includes(`            scripts/${name}.mjs\n`), name);
+});

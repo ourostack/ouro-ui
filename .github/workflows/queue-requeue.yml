@@ -1,0 +1,59 @@
+name: Queue requeue
+# When a merge group's CI run ends, puts its pull request back in the merge queue if the queue dropped it only
+# because its runner failed: too slow to judge, no container image, or shut down (scripts/queue-requeue.mjs,
+# #7199). Once for each head commit, with a comment saying so. Anything else that failed keeps it out. It
+# checks out main, as workflow_run does by default, never the code of the group it reads.
+# By hand, for a run it missed: gh workflow run queue-requeue.yml -f run=<CI run id>
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      run:
+        description: The id of the merge group's CI run
+        required: true
+permissions: {}
+concurrency:
+  group: queue-requeue-${{ github.event.workflow_run.id || inputs.run }}
+  cancel-in-progress: false
+jobs:
+  requeue:
+    # Fail-fast cancels a merge group's run once a job fails, so a dropped entry's run ends cancelled as often as failed.
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.event == 'merge_group' && github.event.workflow_run.conclusion != 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      actions: read # the run's jobs and their logs
+      checks: read # the group's other required checks
+      contents: read
+      pull-requests: write # say on the pull request why it is queued again
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_ID: ${{ github.event.workflow_run.id || inputs.run }}
+    steps:
+      - id: app
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: Iv23lieT9cDMxqkJuA11 # Ouro Merge Keeper: a merge group queued with this workflow's own token starts no checks
+          private-key: ${{ secrets.MERGE_KEEPER_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .github/workflows/ci.yml
+            scripts/ci-budget.mjs
+            scripts/quarantine.mjs
+            scripts/queue-requeue.mjs
+            scripts/run-jobs.mjs
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Queue it again if only its runner failed
+        env:
+          QUEUE_TOKEN: ${{ steps.app.outputs.token }}
+        run: node scripts/queue-requeue.mjs run "$RUN_ID"
