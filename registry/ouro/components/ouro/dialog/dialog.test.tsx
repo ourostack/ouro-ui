@@ -901,6 +901,10 @@ describe("centered dialog", () => {
           <style>{".lede { max-width: 40ch }"}</style>
           <p className="lede">{prose}</p>
           <p className="w-40">Short</p>
+          <p className="w-3/4">{prose}</p>
+          <figure data-row="" style={{ position: "relative", margin: 0, height: 200 }}>
+            <p style={{ position: "absolute", insetInline: 16, bottom: 16 }}>{prose}</p>
+          </figure>
           <span>
             <h4 style={{ display: "inline-block" }}>Short</h4>
           </span>
@@ -909,7 +913,7 @@ describe("centered dialog", () => {
     } as Partial<DialogProps>);
     for (const row of element.querySelectorAll("[data-row]")) expect(row.scrollWidth).toBe(row.clientWidth);
     const paragraphs = [...element.querySelectorAll<HTMLElement>("[data-ouro-dialog-content] :is(p, h4)")];
-    expect(paragraphs).toHaveLength(10);
+    expect(paragraphs).toHaveLength(12);
     for (const paragraph of paragraphs) {
       expect(paragraph.getBoundingClientRect().width).toBeLessThanOrEqual(parseFloat(getComputedStyle(paragraph).maxWidth) + 0.5);
     }
@@ -951,6 +955,39 @@ describe("centered dialog", () => {
     } finally {
       await page.viewport(innerWidth, innerHeight);
     }
+  });
+
+  it("measures its text again when the dialog widens, when text changes in place, and when a style shows it", async () => {
+    const prose = "A sentence that runs on. ".repeat(40);
+    let update!: (step: number) => void;
+    function Steps() {
+      const [step, setStep] = useState(0);
+      update = setStep;
+      return (
+        <>
+          <div className="@container">
+            <div data-stack="" className="flex flex-col gap-4 @min-[750px]:flex-row">
+              <p>{prose}</p>
+              <button type="button">Copy</button>
+            </div>
+          </div>
+          <div className="flex flex-col items-center">
+            <p data-status="">{step === 1 ? prose : "Done"}</p>
+          </div>
+          <div style={{ display: step === 0 ? "none" : "block" }}>
+            <p data-shown="">{prose}</p>
+          </div>
+          <div>{step > 0 && <div style={{ width: 820, height: 40 }} />}</div>
+        </>
+      );
+    }
+    const element = await openUncontrolled({ children: <Steps /> } as Partial<DialogProps>);
+    const filled = () => ["[data-stack] p", "[data-status]", "[data-shown]"].map((selector) => element.querySelector(selector)!.hasAttribute("data-ouro-fill"));
+    expect(filled()).toEqual([true, false, false]);
+    await act(() => update(1));
+    await expect.poll(filled).toEqual([false, true, true]);
+    await act(() => update(2));
+    await expect.poll(filled).toEqual([false, false, true]);
   });
 
   it("measures a kept-mounted dialog's text only once it is open, and keeps its marks while it is closed", async () => {

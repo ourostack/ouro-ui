@@ -24,6 +24,10 @@ function spans(text: HTMLElement): boolean {
   const style = getComputedStyle(text);
   // The fixed sizes have no cap, so there is nothing to lift and nothing to measure.
   if (style.maxWidth === "none") return false;
+  // Text placed over a picture is sized by its insets.
+  if (style.position === "absolute" || style.position === "fixed") return false;
+  // The width as set, because the cap hides one wider than itself. A browser without computedStyleMap cannot say.
+  if ("computedStyleMap" in text && !/^(auto|100%)$/.test(String(text.computedStyleMap().get("width")))) return false;
   const { inner, row } = room(text);
   if (row || text.offsetWidth === 0 || parseFloat(style.marginInlineStart) !== 0 || parseFloat(style.marginInlineEnd) !== 0) return false;
   // offsetWidth and clientWidth are whole pixels.
@@ -42,7 +46,7 @@ function fillWidenedText(popup: HTMLElement): () => void {
   // What has changed since it was last measured. A hidden dialog lays nothing out, so its changes wait until it opens.
   const changed = new Set<Element>([popup]);
   const fill = () => {
-    if (popup.hidden) return;
+    if (popup.hidden || changed.size === 0) return;
     const texts = new Set<HTMLElement>();
     for (const root of changed) {
       if (root.matches(running)) texts.add(root as HTMLElement);
@@ -63,15 +67,32 @@ function fillWidenedText(popup: HTMLElement): () => void {
   fill();
   const observer = new MutationObserver((records) => {
     for (const { target, attributeName } of records) {
-      if (target !== popup || attributeName !== "hidden") changed.add(target as Element);
+      // The popup's own attributes are its state and the position it is held at; only its class can change the cap.
+      if (attributeName === mark || (target === popup && attributeName !== null && attributeName !== "class")) continue;
+      const element = target instanceof Element ? target : target.parentElement;
+      // Text that changed and then left the page has no parent.
+      if (element) changed.add(element);
     }
     fill();
   });
-  observer.observe(popup, { subtree: true, childList: true, attributeFilter: ["class", "hidden", "open"] });
-  // A breakpoint can turn a stack into a row.
+  observer.observe(popup, { subtree: true, childList: true, characterData: true, attributes: true });
+  // A wider dialog can turn a stack into a row anywhere in it. Filling changes the popup's height, so it waits a frame,
+  // or the browser reports a ResizeObserver loop.
+  let width = popup.offsetWidth;
+  let frame = 0;
+  const size = new ResizeObserver(() => {
+    if (popup.hidden || popup.offsetWidth === width) return;
+    width = popup.offsetWidth;
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(fillAll);
+  });
+  size.observe(popup);
+  // A breakpoint can turn a stack into a row in a dialog that keeps its width.
   window.addEventListener("resize", fillAll);
   return () => {
     observer.disconnect();
+    size.disconnect();
+    cancelAnimationFrame(frame);
     window.removeEventListener("resize", fillAll);
   };
 }
