@@ -164,8 +164,8 @@ const clock = (at: number) => `${new Date(at).toISOString().slice(11, 19)}Z`;
 function describeLost({ project, file, name, startedAt, phase = "running", hook, lastFinished }: InFlight): string {
   const head = label(project, file);
   if (name !== null) return oneLine(`${head} > ${name}`, 280) + ` (started ${clock(startedAt)})`;
-  const doing = hook ? `in ${hook} since ${clock(startedAt)}` : phase === "collecting" ? `loading its module since ${clock(startedAt)}` : phase === "waiting" ? "loaded, not started" : "no test running";
-  return oneLine(head, 280) + ` (${doing}${lastFinished ? `; last finished: ${oneLine(lastFinished, 200)}` : ""})`;
+  const doing = hook ? `in ${hook} since ${clock(startedAt)}` : phase === "collecting" ? `loading its module since ${clock(startedAt)}` : phase === "waiting" ? "loaded, not started" : "no test reported running";
+  return oneLine(head, 280) + ` (${doing}${lastFinished ? `; last finished: ${oneLine(lastFinished, 200)}` : ""}${doing === "no test reported running" ? "; the next may have started unreported" : ""})`;
 }
 
 /** The browser page error in an error or its causes: Vitest wraps a closed connection in "Failed to run the test". */
@@ -181,8 +181,8 @@ function pageLoss(error: unknown): { message: string } | undefined {
  * The line written at the run's end for a browser page that crashed or closed, or undefined when `error` is something
  * else. A lost page sends no more results, so what it ran is still in `inFlight`, and files it never opened are in
  * `notStarted`. Vitest names the browser of a page that crashed, and only that browser's are listed; a closed
- * connection names none, so all of them are. A page sends its test events up to 100 ms late, so the line says what was
- * last reported, not what the page was doing. Other browsers run on after a crash, so the memory low carries its time.
+ * connection names none, so all of them are. A page sends its test events from a timer, which a test that blocks the page
+ * holds back, so the line says what was last reported, and that a test may have started since. Other browsers run on after a crash, so the memory low carries its time.
  */
 export function pageLossText(error: unknown, inFlight: readonly InFlight[], notStarted: PendingRun["notStarted"], memory: MemoryReading): string | undefined {
   const lost = pageLoss(error);
@@ -193,7 +193,7 @@ export function pageLossText(error: unknown, inFlight: readonly InFlight[], notS
   const waiting = notStarted.filter(there).length;
   return [
     `[ouro-ui] Vitest: ${browser ? `the ${browser} page crashed` : "a browser page closed while its tests ran"}.`,
-    entries.length === 0 ? "It had reported no test or file running." : `Last reported running there, up to 100 ms late: ${entries.join("; ")}.`,
+    entries.length === 0 ? "It had reported no test or file running." : `Last reported running there: ${entries.join("; ")}.`,
     ...(waiting > 0 ? [`Files that never started there: ${waiting}.`] : []),
     `Least memory free during the run: ${gigabytes(memory.leastFree)} of ${gigabytes(memory.total)} GB, at ${clock(memory.leastAt)}.`,
   ].join(" ");
