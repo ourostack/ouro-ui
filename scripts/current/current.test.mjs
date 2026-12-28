@@ -2881,6 +2881,24 @@ test("an update refused because main's workflows changed under it is built again
   }
 });
 
+test("a refused update whose pull request someone else then pushed to leaves their commit there, with auto-merge on", async () => {
+  const repo = fakeRepo({ "Package.swift": SWIFT, ".github/workflows/checks.yml": "name: Old\n" });
+  await keepRepo(repo.gh, "o/r", RELEASES, {});
+  let theirs;
+  const { gh, writes } = refusingOldWorkflows(repo, () => {
+    repo.setMain({ ".github/workflows/checks.yml": "name: New\n", "fix.txt": "theirs" });
+    theirs = repo.refs.get("main");
+    repo.setMain({ "fix.txt": "main" });
+    repo.refs.set(BRANCH, theirs);
+  });
+  const kept = await keepRepo(gh, "o/r", { ...RELEASES, apple: { ...RELEASES.apple, tag: "v0.10.0", sha: "f".repeat(40) } }, {});
+  assert.equal(kept.pr.edited, true);
+  assert.equal(writes.length, 1);
+  assert.equal(repo.refs.get(BRANCH), theirs);
+  assert.equal(repo.calls.filter((call) => call.startsWith("disarm ")).length, 1);
+  assert.ok(repo.pulls[0].autoMerge, "auto-merge, turned off before the refused push, is on again");
+});
+
 test("a refused update fails the repository when main has not moved, or moves under every try", async () => {
   const files = { "Package.swift": SWIFT, ".github/workflows/checks.yml": "name: 0\n" };
   const still = fakeRepo(files);
